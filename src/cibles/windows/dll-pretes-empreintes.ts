@@ -90,19 +90,19 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
     x64: {
       'humalis-vision.dll': {
         fichier: 'humalis-vision-win-x64.dll.gz',
-        taille: 29563392,
-        sha256: '46ca5f9844a496df8394f366744b1a5ab650e9b67de22c73ed62f8c60ff63b44',
-        tailleCompressee: 11004637,
-        sha256Compresse: '1e7b9a74bbb77db4c7518a3fe01d8f9af14a9254a84736fa87e417a23c8aeea8'
+        taille: 29588480,
+        sha256: 'e2ec97d76a183b5d6fc93e6f5d5fb09a2e50b3f433e8240d702d8e348ab33698',
+        tailleCompressee: 11018057,
+        sha256Compresse: '632d687ef96da73eb178a3ef0ba99331e397280a5e0e34c4decf070dfd043273'
       }
     },
     arm64: {
       'humalis-vision.dll': {
         fichier: 'humalis-vision-win-arm64.dll.gz',
-        taille: 17730048,
-        sha256: 'b45f92099dc01bb3d7cf99a3001f8476cc24ca3c9af2adf4d9a1372d46fcbfb9',
-        tailleCompressee: 6980020,
-        sha256Compresse: '2894ecb7284c0ab30eb1a400841711b3d15e34c6d6ddb9469a12eb8b5ec1ec3a'
+        taille: 17733632,
+        sha256: 'e0780f024941dc0b6edfa7c86f43bc3b4b6ab2175916bd3d00e80a7b9020471e',
+        tailleCompressee: 6981911,
+        sha256Compresse: '25876ab27758de83348aa7ad43ad0ad88ac45f1acaaf444823ccacda64012ba1'
       }
     },
     licences: {
@@ -224,19 +224,19 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
     x64: {
       'onnx_humalis.dll': {
         fichier: 'onnx_humalis-win-x64.dll.gz',
-        taille: 26092544,
-        sha256: '9703064e69bc39cc2cdc13c09a4c36879b8c44ef55baa6909d85adc2a5464280',
-        tailleCompressee: 9531046,
-        sha256Compresse: '57ead3fa4f189880c8f9b0a34b4cd87fa3cbc9b89cd74079ade563652369a4fe'
+        taille: 26166272,
+        sha256: '13187e2d58ed9add6f9bc2ae686c307775b70de3b0c914a63f22e2c3e1d3dd1a',
+        tailleCompressee: 9570094,
+        sha256Compresse: '9f644a46ccb115c449ba670da821dbc2a75f81133572d6930195012831104b5a'
       }
     },
     arm64: {
       'onnx_humalis.dll': {
         fichier: 'onnx_humalis-win-arm64.dll.gz',
         taille: 20180992,
-        sha256: '55238e9e37f0ba8ee229a08593f765c3057044ef55040a1b6500b8fc31a13fb9',
-        tailleCompressee: 7960064,
-        sha256Compresse: '9c278f193cb944ad9bfb95c1328bc836559180d3523feb7784b09482380efe05'
+        sha256: '2665690a713abc4b5eb5d9abda3c46d9684752a094ad850c7b869fd6a38bcd06',
+        tailleCompressee: 7960084,
+        sha256Compresse: '04d9139459b134fea40fda46eeb78948ca319a88e3f6a19d98be2c385a8bdb83'
       }
     },
     licences: {

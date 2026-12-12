@@ -36,6 +36,7 @@ import { preparerEnTetesBoost, preparerSourcesSymEngine } from '../src/cibles/co
 import { VERSION_LLAMA_CPP, VERSION_ONNX_RUNTIME } from '../src/cibles/commun/ia-natif.ts';
 import { assurerBasis, dossierCacheBasis } from '../src/cibles/commun/textures-natif.ts';
 import { defautsImportations, lirePe } from './dll-windows/lire-pe.mjs';
+import { isoler } from './dll-windows/isoler.mjs';
 import { ENVELOPPES, empreinteDesSources } from './dll-windows/sources.mjs';
 
 const ICI = dirname(fileURLToPath(import.meta.url));
@@ -206,14 +207,25 @@ set(CMAKE_SHARED_LINKER_FLAGS_INIT "-static")
 
 const emplois = String(Math.max(1, Number(emploisDemandes) || Math.min(8, cpus().length - 2)));
 
-function cmake(sources, construction, arch, reglages, { cibles = [], drapeaux = [], drapeauxCxx = [], installer = false } = {}) {
+/** Compile ; `aiguille` : le moteur choisit ses noyaux selon le processeur, chaque jeu d'instructions garde ses fonctions. */
+function construireObjets(construction, cibles = [], aiguille = false) {
+  const compiler = () => execFileSync('cmake', ['--build', construction, '-j', emplois, ...cibles.flatMap((c) => ['--target', c])], { stdio: 'inherit' });
+  compiler();
+  if (!aiguille) return;
+  const renommes = isoler(outils.llvm, construction);
+  dire(`${renommes} fonctions communes isolées par jeu d'instructions`);
+  if (renommes > 0) compiler();
+  if (isoler(outils.llvm, construction) > 0) throw new Error("des fonctions restent communes à plusieurs jeux d'instructions : la DLL s'arrêterait sur un PC plus ancien.");
+}
+
+function cmake(sources, construction, arch, reglages, { cibles = [], drapeaux = [], drapeauxCxx = [], installer = false, aiguille = false } = {}) {
   if (!garder) rmSync(construction, { recursive: true, force: true });
   mkdirSync(construction, { recursive: true });
   if (!existsSync(join(construction, 'build.ninja'))) {
     execFileSync('cmake', ['-S', sources, '-B', construction, '-G', 'Ninja', `-DCMAKE_MAKE_PROGRAM=${outils.ninja}`,
       `-DCMAKE_TOOLCHAIN_FILE=${chaineCmake(arch, drapeaux, drapeauxCxx)}`, '-DCMAKE_BUILD_TYPE=Release', ...reglages], { stdio: 'inherit' });
   }
-  execFileSync('cmake', ['--build', construction, '-j', emplois, ...cibles.flatMap((c) => ['--target', c])], { stdio: 'inherit' });
+  construireObjets(construction, cibles, aiguille);
   if (installer) execFileSync('cmake', ['--install', construction], { stdio: 'inherit' });
 }
 
@@ -416,7 +428,7 @@ function construireVision(arch) {
   const dossiers = join(m, 'opencv_data_config.hpp');
   if (!existsSync(dossiers)) throw new Error(`dossiers de données d'OpenCV introuvables : ${dossiers}`);
   writeFileSync(dossiers, '#define OPENCV_INSTALL_PREFIX ""\n#define OPENCV_DATA_INSTALL_PATH ""\n#define OPENCV_BUILD_DIR ""\n#define OPENCV_DATA_BUILD_DIR_SEARCH_PATHS ""\n#define OPENCV_INSTALL_DATA_DIR_RELATIVE ""\n');
-  execFileSync('cmake', ['--build', m, '-j', emplois], { stdio: 'inherit' });
+  construireObjets(m, [], true);
   execFileSync('cmake', ['--install', m], { stdio: 'inherit' });
   const e = join(c, 'enveloppe');
   ecrireSources(e, ENVELOPPES.vision);
@@ -514,7 +526,7 @@ function construireOnnx(arch) {
       .map((o) => `-Donnxruntime_${o}=OFF`),
     // Humalis n'emploie que le processeur : inutile de chercher les cartes du PC.
     '-Donnxruntime_DISABLE_DEVICE_DISCOVERY=ON', '-DCMAKE_CXX_SCAN_FOR_MODULES=OFF', '-DCMAKE_POLICY_VERSION_MINIMUM=3.5', '-Wno-dev'],
-  { cibles: ['all', 're2'], drapeaux: ['-w', '-D_USE_MATH_DEFINES'], drapeauxCxx: ['-DPLATFORM_WINDOWS', '-DNOGDI', '-DNOMINMAX'] });
+  { cibles: ['all', 're2'], aiguille: true, drapeaux: ['-w', '-D_USE_MATH_DEFINES'], drapeauxCxx: ['-DPLATFORM_WINDOWS', '-DNOGDI', '-DNOMINMAX'] });
   const e = join(c, 'enveloppe');
   ecrireSources(e, ENVELOPPES.onnx);
   return {

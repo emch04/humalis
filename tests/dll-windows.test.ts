@@ -339,6 +339,33 @@ describe('DLL Windows toutes prêtes : les contrôles de la construction', () =>
     expect(defautsImportations([], Buffer.from('wininet.dll', 'utf16le')).join()).toMatch(/emploie le réseau \(wininet\)/);
   });
 
+  it('un jeu d’instructions garde ses propres fonctions communes : AVX-512 ne prend jamais la place des autres', async () => {
+    const { jeuxParObjet, renommages } = await import(new URL('../scripts/dll-windows/isoler.mjs', import.meta.url).href) as {
+      jeuxParObjet: (n: string) => Map<string, string>;
+      renommages: (j: Map<string, string>, d: Map<string, [string, string][]>) => Map<string, [string, string][]>;
+    };
+    const regle = (objet: string, options: string) => `build ${objet}: CXX_COMPILER__noyaux_Release source.cpp || ordre\n  DEFINES = -DMLAS\n  FLAGS = -O3 ${options} -std=c++20\n\n`;
+    const jeux = jeuxParObjet(regle('commun.cpp.obj', '-mno-red-zone') + regle('avx2.cpp.obj', '-mavx2 -mfma') + regle('C$:/noyaux/avx512.cpp.obj', '-mavx512f'));
+    expect([...jeux]).toEqual([['commun.cpp.obj', ''], ['avx2.cpp.obj', '-mavx2 -mfma'], ['C:/noyaux/avx512.cpp.obj', '-mavx512f']]);
+
+    // Le cas d'ONNX Runtime : la même fonction d'en-tête dans deux jeux, sans exemplaire de base.
+    const definis = new Map<string, [string, string][]>([
+      ['commun.cpp.obj', [['T', 'Lancer'], ['T', '_ZN5boiteD2Ev'], ['R', '_ZTV5boite'], ['B', '_ZZ6reglervE1r']]],
+      ['avx2.cpp.obj', [['T', 'NoyauAvx2'], ['T', 'PackQuantB']]],
+      ['C:/noyaux/avx512.cpp.obj', [['T', 'NoyauAvx512'], ['T', 'PackQuantB'], ['T', '_ZN5boiteD2Ev'], ['R', '_ZTV5boite'], ['R', '.refptr._ZTV5boite'], ['T', '_ZNSt6vectorE4pushEv'], ['R', '_ZTI5boite'], ['B', '_ZZ6reglervE1r']]],
+    ]);
+    const faits = renommages(jeux, definis);
+    const noms = (o: string) => (faits.get(o) ?? []).map(([avant]) => avant);
+    expect(noms('commun.cpp.obj')).toEqual([]);
+    expect(noms('avx2.cpp.obj')).toEqual(['PackQuantB']);
+    // Ni le point d'entrée du noyau, ni l'identité du type, ni la donnée partagée (un singleton n'a qu'un exemplaire).
+    expect(noms('C:/noyaux/avx512.cpp.obj')).toEqual(['.refptr._ZTV5boite', 'PackQuantB', '_ZN5boiteD2Ev', '_ZNSt6vectorE4pushEv', '_ZTV5boite']);
+    expect(faits.get('avx2.cpp.obj')![0]![1]).not.toBe(faits.get('C:/noyaux/avx512.cpp.obj')!.find(([a]) => a === 'PackQuantB')![1]);
+    // Une fois renommés, plus rien n'est commun : la construction peut le vérifier en recommençant.
+    const apres = new Map([...definis].map(([o, s]) => [o, s.map(([t, n]) => [t, new Map(faits.get(o)).get(n) ?? n] as [string, string])]));
+    expect(renommages(jeux, apres).size).toBe(0);
+  });
+
   it('lire-pe refuse ce qui n’est pas une DLL Windows', async () => {
     const { lirePe } = await import(new URL('../scripts/dll-windows/lire-pe.mjs', import.meta.url).href) as { lirePe: (b: Buffer) => unknown };
     expect(() => lirePe(Buffer.alloc(200))).toThrow(/DLL Windows/);
