@@ -213,6 +213,23 @@ public static class SymboliqueHumalis
     private static string SansNul(string texte, int ligne) =>
         texte.Contains('\0') ? throw new InvalidOperationException($"la formule contient un caractère nul (U+0000) : elle est refusée, seul son début serait lu (ligne {ligne}).") : texte;
 
+    private static int LireOrdreEntier(object? valeur, int min, int max, string libelle, int ligne)
+    {
+        double d = valeur switch
+        {
+            double x => x,
+            float x => x,
+            int x => x,
+            long x => x,
+            decimal x => (double)x,
+            string s when double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) => parsed,
+            _ => double.NaN,
+        };
+        if (!double.IsFinite(d) || Math.Truncate(d) != d || d < min || d > max)
+            throw new InvalidOperationException($"l’ordre {libelle} doit être un entier entre {min} et {max} (ligne {ligne}).");
+        return (int)d;
+    }
+
     private static IntPtr Reconstruire(object? v, List<IntPtr> alloues, int ligne)
     {
         IntPtr p;
@@ -366,7 +383,7 @@ public static class SymboliqueHumalis
     public static Task<object?> DeriveeAsync(object? f, object? variable, object? ordre, int ligne) => Task.Run<object?>(() =>
     {
         SymboliqueNatif.hs_fixer_delai_ms(DelaiDefautMs);
-        int n = Convert.ToInt32(ordre, CultureInfo.InvariantCulture);
+        int n = LireOrdreEntier(ordre, 1, 20, "d’une dérivée", ligne);
         var alloues = new List<IntPtr>();
         try
         {
@@ -633,7 +650,7 @@ public static class SymboliqueHumalis
     public static Task<object?> SerieAsync(object? f, object? variable, object? centre, object? ordre, int ligne) => Task.Run<object?>(() =>
     {
         SymboliqueNatif.hs_fixer_delai_ms(DelaiDefautMs);
-        int n = Convert.ToInt32(ordre, CultureInfo.InvariantCulture);
+        int n = LireOrdreEntier(ordre, 0, 30, "d’une série de Taylor", ligne);
         var alloues = new List<IntPtr>();
         try
         {

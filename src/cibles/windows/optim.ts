@@ -349,6 +349,16 @@ public sealed class OptimContexteHumalis
     public static List<object?> EnListe(object? v) =>
         OutilsOptim.ListeOuRien(v) ?? throw new InvalidOperationException("l'optimisation attend une liste.");
 
+    public static (int deb, int fin) BornesBoucle(object? debVal, object? finVal, int l)
+    {
+        double d = Math.Truncate(EnNombre(debVal));
+        double f = Math.Truncate(EnNombre(finVal));
+        if (double.IsNaN(d) || double.IsNaN(f)) return (1, 0);
+        if (!double.IsFinite(d) || !double.IsFinite(f) || d < -10_000_000.0 || f > 10_000_000.0)
+            throw OutilsOptim.Refus("les bornes de boucle dans « optimiser : » doivent être finies et raisonnables", l);
+        return ((int)d, (int)f);
+    }
+
     private void VerifierPlafond(int enPlus, int l)
     {
         if ((long)Variables.Count + enPlus > OutilsOptim.MaxVars)
@@ -1153,7 +1163,7 @@ function exprLinCs(
       const corps = ctx.avecLocales([{ nom: expr.variable, code: `(double)${vCs}` }], () =>
         exprLinCs(expr.corps, echelle, termesVar, constVar, sousRangs, ctx),
       );
-      return `{ int ${deb} = (int)OptimContexteHumalis.EnNombre(${debCode}); int ${fin} = (int)OptimContexteHumalis.EnNombre(${finCode}); for (int ${vCs} = ${deb}; ${vCs} <= ${fin}; ${vCs}++) { ${corps} } }`;
+      return `{ var (${deb}, ${fin}) = OptimContexteHumalis.BornesBoucle(${debCode}, ${finCode}, ${expr.ligne}); for (int ${vCs} = ${deb}; ${vCs} <= ${fin}; ${vCs}++) { ${corps} } }`;
     }
   }
 }
@@ -1208,7 +1218,7 @@ function contrainteCs(c: ContrainteOptimRI, rangs: ReadonlyMap<string, string>, 
     const corps = ctx.avecLocales([{ nom: c.variable, code: `(double)${vCs}` }], () =>
       c.corps.map((s) => contrainteCs(s, sousRangs, ctx)).join(' '),
     );
-    return `{ int ${deb} = (int)OptimContexteHumalis.EnNombre(${debCode}); int ${fin} = (int)OptimContexteHumalis.EnNombre(${finCode}); for (int ${vCs} = ${deb}; ${vCs} <= ${fin}; ${vCs}++) { ${corps} } }`;
+    return `{ var (${deb}, ${fin}) = OptimContexteHumalis.BornesBoucle(${debCode}, ${finCode}, ${c.ligne}); for (int ${vCs} = ${deb}; ${vCs} <= ${fin}; ${vCs}++) { ${corps} } }`;
   }
   if (c.genre === 'lineaire') {
     const tVar = tmpCs('t');
@@ -1248,7 +1258,7 @@ function contrainteCs(c: ContrainteOptimRI, rangs: ReadonlyMap<string, string>, 
   const sousRangs = new Map(rangs);
   sousRangs.delete(c.variable!);
   const corps = ctx.avecLocales([{ nom: c.variable!, code: `(double)${vCs}` }], () => emettreExpr(c.corps!, sousRangs));
-  return `{ var ${arrVar} = new List<Dictionary<string, object?>>(); int ${deb} = (int)OptimContexteHumalis.EnNombre(${ctx.expr(c.debut!)}); int ${fin} = (int)OptimContexteHumalis.EnNombre(${ctx.expr(c.fin!)}); for (int ${vCs} = ${deb}; ${vCs} <= ${fin}; ${vCs}++) { ${corps} } _ctx.TousDifferents(${arrVar}, ${c.ligne}); }`;
+  return `{ var ${arrVar} = new List<Dictionary<string, object?>>(); var (${deb}, ${fin}) = OptimContexteHumalis.BornesBoucle(${ctx.expr(c.debut!)}, ${ctx.expr(c.fin!)}, ${c.ligne}); for (int ${vCs} = ${deb}; ${vCs} <= ${fin}; ${vCs}++) { ${corps} } _ctx.TousDifferents(${arrVar}, ${c.ligne}); }`;
 }
 
 /** Un nombre, ou `null` quand l'option n'est pas écrite. */
