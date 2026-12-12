@@ -2,12 +2,12 @@
  * MCP dans les deux sens sur le serveur (Zone 4, étape IA3 : P15 et P16).
  *
  * - P15 (client MCP dans un agent) : « peut utiliser les outils de "meteo" » → réglé dans le .env
- *   (HUMALIS_MCP_METEO_ADRESSE, HUMALIS_MCP_METEO_JETON), jamais dans le programme ; @astratra/mcp 1.1.0
+ *   (HUMALIS_MCP_METEO_ADRESSE, HUMALIS_MCP_METEO_JETON), jamais dans le programme ; @astratra/mcp 1.1.1
  *   (norme 2026-07-28, repli 2025-11-25) ; descriptions et résultats passés par @astratra/ai/guards ;
  *   préfixe mcp_<source>_ empêchant toute collision avec les actions du programme ; bornes strictes ;
  *   empreinte SHA-256 vérifiée avant chaque appel (anti rug pull) ; journal des étapes.
  * - P16 (serveur MCP HTTP streamable) : « route "outils" : agent externe connecte peut … » → point
- *   /api/outils sur @astratra/mcp 1.1.0 (createStreamableHttpHandler) + métadonnées RFC 9728 ;
+ *   /api/outils sur @astratra/mcp 1.1.1 (createStreamableHttpHandler) + métadonnées RFC 9728 ;
  *   l'agent se connecte par OAuth 2.1 (serveur d'autorisation de @astratra/security : consentement de la personne
  *   connectée, PKCE, jeton limité au point MCP, court, rafraîchi par rotation, révocable ; jamais une session) ;
  *   droits, séparation et file d'accords IA2 (@astratra/agent) vérifiés à chaque appel.
@@ -307,7 +307,7 @@ export function mcpTs(options: { client: boolean; serveur: boolean; accords: boo
   parties.push(imports.join('\n') + '\n');
 
   parties.push(String.raw`/**
- * Produit par Humalis : MCP dans les deux sens (Zone 4, IA3 : P15 et P16), sur @astratra/mcp 1.1.0.
+ * Produit par Humalis : MCP dans les deux sens (Zone 4, IA3 : P15 et P16), sur @astratra/mcp 1.1.1.
  * Norme 2026-07-28 sans état par défaut, repli automatique sur 2025-11-25.
  */
 
@@ -842,8 +842,7 @@ export async function appelerOutilMcpAccorde(
       throw refusAccordMcp('L’outil extérieur « ' + nomOriginal + ' » n’a pas répondu correctement.', 502);
     }
     const valeur = sansJeton(extraireResultatMcp(appel, RESULTAT_MCP_MAX), jeton);
-    // Toujours un objet : le magasin d'accords PostgreSQL de @astratra/agent 1.5.0 relit mal un résultat qui n'est qu'un texte.
-    return appel.isError ? { erreur: 'L’outil extérieur a répondu par une erreur.', reponse: valeur } : { reponse: valeur };
+    return appel.isError ? { erreur: 'L’outil extérieur a répondu par une erreur.', reponse: valeur } : valeur;
   } finally {
     await client.close().catch(() => {});
   }

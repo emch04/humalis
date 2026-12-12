@@ -552,7 +552,7 @@ describe('le module agents produit (4 formats, IA simulée, attaques et garde-fo
     expect(commandes[0]!.statut).toBe('relancee');
   });
 
-  it('budget en euros exact au jeton près (@astratra/ai 2.2.0 streamUsage + usage) et magasin SQLite du pack (@astratra/agent 1.5.0)', async () => {
+  it('budget en euros exact au jeton près (@astratra/ai 2.2.1 streamUsage + usage) et magasin SQLite du pack (@astratra/agent 1.6.0)', async () => {
     const { application } = compiler(SOURCE);
     const fichiers = genererProjetServeur(application!.serveurs[0]!, { nom: 'b', source: 'b.humalis' });
     const codeAgents = fichiers.get('src/humalis/agents.ts')!;
