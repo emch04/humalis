@@ -1039,10 +1039,20 @@ function basePublique(req: { headers?: Record<string, unknown>; socket?: unknown
       throw new Error('HUMALIS_ADRESSE doit être une adresse https:// (ou http:// vers cette machine) sans chemin');
     }
   }
-  // Sans elle (essais, machine locale) : l'adresse de la requête, protocole vu par Express (HUMALIS_RELAIS règle trust proxy).
-  const host = typeof req.headers?.host === 'string' && /^[A-Za-z0-9.\-]+(:\d{1,5})?$|^\[[0-9A-Fa-f:.]+\](:\d{1,5})?$/.test(req.headers.host.trim()) ? req.headers.host.trim() : '127.0.0.1';
-  const proto = (req as { protocol?: string }).protocol === 'https' || (req.socket as { encrypted?: boolean } | undefined)?.encrypted ? 'https' : 'http';
-  return canonicalResourceUri(proto + '://' + host);
+  // Sans elle : seulement cette machine (essais), comme le dit le .env. L'adresse est celle de la prise par où la
+  // requête est arrivée, jamais l'en-tête Host, que le visiteur choisit : sinon, derrière un relais, chaque nom d'hôte
+  // ferait un émetteur OAuth de plus, avec sa propre limite de demandes. Rien (chaîne vide) si la requête n'est pas
+  // arrivée sur cette machine : OAuth et le point MCP répondent alors qu'il faut HUMALIS_ADRESSE.
+  const prise = req.socket as { localAddress?: unknown; localPort?: unknown } | undefined;
+  if (typeof prise?.localAddress === 'string' && Number.isInteger(prise.localPort)) {
+    const adresse = prise.localAddress.replace(/^::ffff:/i, '');
+    if (adresse === '::1') return canonicalResourceUri('http://[::1]:' + String(prise.localPort));
+    if (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(adresse)) return canonicalResourceUri('http://' + adresse + ':' + String(prise.localPort));
+    return '';
+  }
+  // Sans prise (le module appelé directement) : l'en-tête Host, seulement s'il nomme cette machine.
+  const host = typeof req.headers?.host === 'string' ? req.headers.host.trim() : '127.0.0.1';
+  return /^(127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[::1\])(:\d{1,5})?$/.test(host) ? canonicalResourceUri('http://' + host) : '';
 }
 
 /* ─── P16 sur OAuth 2.1 : le serveur d'autorisation de @astratra/security ────────────────────── */
@@ -1205,6 +1215,7 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
   }
   const instancesOAuth = new Map<string, InstanceOAuth | null>();
   const oauthPour = (base: string): InstanceOAuth | null => {
+    if (!base) return null;
     if (instancesOAuth.has(base)) return instancesOAuth.get(base)!;
     let instance: InstanceOAuth | null = null;
     try {
@@ -1531,6 +1542,10 @@ export function creerServeurMcp(options: OptionsServeurMcp) {
   const deleguerHandler = (adresseRoute: string): RequestHandler => async (req, res, next) => {
     try {
       const base = basePublique(req, env);
+      if (!base) {
+        res.status(503).set('Cache-Control', 'no-store').json({ erreur: "le point MCP demande HUMALIS_ADRESSE en https:// (ou http://127.0.0.1 sur cette machine)" });
+        return;
+      }
       const handler = obtenirHandler(adresseRoute, base);
       const urlOriginale = req.url;
       // Express retire le préfixe de montage de req.url ; createStreamableHttpHandler attend le chemin complet.
