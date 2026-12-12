@@ -73,7 +73,9 @@ export function presetsExport(options: OptionsExport): string {
     'package.json', 'package-lock.json', 'tsconfig.json', 'firebase*.json',
     'google-services.json', 'GoogleService-Info.plist',
     '*?ecret*.json', '*?ecrets.*', '?ecrets/*', '*credential*', '*service-account*',
-    '*token*.json', '*jeton*.json', '*cle*.json', '*key*.json', '*auth*.json', '*config*.json',
+    // Le mot entier, jamais un morceau de mot : obstacles.json, articles.json ou monkey.json restent dans le jeu.
+    ...['token', 'tokens', 'jeton', 'jetons', 'cle', 'cles', 'key', 'keys', 'apikey', 'apikeys', 'auth'].flatMap((mot) =>
+      [`*/${mot}.json`, `*/${mot}-*.json`, `*/${mot}_*.json`, `*-${mot}.json`, `*_${mot}.json`, `*-${mot}-*.json`, `*_${mot}_*.json`]),
   ].join(', ');
   const icones = options.icones;
   // Android : les mêmes réglages pour l'APK et pour l'AAB du Play Store.

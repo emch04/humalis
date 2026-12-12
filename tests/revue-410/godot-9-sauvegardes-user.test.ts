@@ -15,6 +15,7 @@ const SOURCE_JEU = `page "jeu" :
     variable pseudo = "Ada" avec memorisee
     variable profil = fiche avec niveau 1 et actif vrai avec memorisee
     variable etat = fiche avec vies 3 et nom "Héros"
+    variable journal = ["départ"] avec memorisee
     variable erreur_charge = ""
     scene "monde" de 320 par 240 avec description "Monde" :
         rectangle a 10, 10 de 20 par 20 avec couleur "#336699"
@@ -77,9 +78,9 @@ func _process(_delta: float) -> bool:
 \tvar pseudo_type_ok: bool = typeof(jeu.pseudo) == TYPE_STRING and jeu.pseudo == "Ada"
 \tvar profil_ok: bool = typeof(jeu.profil) == TYPE_DICTIONARY and is_finite(float(jeu.profil.get("niveau", NAN))) and typeof(jeu.profil.get("actif")) == TYPE_BOOL
 
-\t# 2) user://memoire.cfg énorme (600 Ko > plafond 256 Ko) : doit être ignoré sans écraser la valeur par défaut
+\t# 2) user://memoire.cfg énorme (5 Mo > plafond 4 Mo) : doit être ignoré sans écraser la valeur par défaut
 \tvar fm2 := FileAccess.open("user://memoire.cfg", FileAccess.WRITE)
-\tfm2.store_string('[memoire]\\n"jeu:meilleur"=999\\n#' + "A".repeat(600 * 1024))
+\tfm2.store_string('[memoire]\\n"jeu:meilleur"=999\\n#' + "A".repeat(5 * 1024 * 1024))
 \tfm2.close()
 \tvar lu_geant = jeu._jeu.lire_memoire("jeu:meilleur", 10.0)
 \tvar memoire_geante_rejetee: bool = float(lu_geant) == 10.0
@@ -199,7 +200,16 @@ func _process(_delta: float) -> bool:
 \t\tjeu1.meilleur = 42.0
 \t\tjeu1.pseudo = "Léo"
 \t\tjeu1.profil = {"niveau": 4.0, "actif": false}
+\t\tjeu1.journal = []
+\t\tfor i in 5000:
+\t\t\tjeu1.journal.append("étape %d" % i)
 \t\tjeu1._garder()
+\t\t# Une partie et une mémoire d'un ancien format, sans un champ ajouté depuis : gardées, jamais perdues.
+\t\tH.enregistrer_partie({"vies": 2.0}, "ancienne", 1.0)
+\t\tvar cfg := ConfigFile.new()
+\t\tcfg.load("user://memoire.cfg")
+\t\tcfg.set_value("memoire", "jeu:profil", {"niveau": 4.0})
+\t\tcfg.save("user://memoire.cfg")
 \t\tH.enregistrer_partie({"vies": 7.0, "nom": "Éclaireur"}, "auto", 1.0)
 \t\troot.remove_child(jeu1)
 \t\tjeu1.free()
@@ -208,7 +218,11 @@ func _process(_delta: float) -> bool:
 \t\tetape = 1
 \t\treturn false
 \tjeu2._clic("bouton_charger")
+\tvar ancienne = H.lire_partie("ancienne")
+\tvar ancienne_acceptee: bool = H.valider_partie_chargee(ancienne, {"g": "fiche", "c": {"vies": {"g": "nombre"}, "nom": {"g": "texte"}}})
 \tvar bilan := {
+\t\t"journal": jeu2.journal.size(),
+\t\t"ancienne_acceptee": ancienne_acceptee,
 \t\t"meilleur": jeu2.meilleur,
 \t\t"pseudo": jeu2.pseudo,
 \t\t"niveau": jeu2.profil.get("niveau"),
@@ -236,7 +250,10 @@ func _process(_delta: float) -> bool:
         meilleur: 42,
         pseudo: 'Léo',
         niveau: 4,
-        actif: false,
+        // Le champ absent de l'ancienne mémoire prend sa valeur de départ.
+        actif: true,
+        journal: 5000,
+        ancienne_acceptee: true,
         vies: 8,
         nom: 'Éclaireur',
         erreur: '',

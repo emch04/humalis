@@ -642,7 +642,8 @@ func arreter_musique() -> void:
 # ─── Les variables mémorisées ────────────────────────────────────────────
 
 const MEMOIRE := "user://memoire.cfg"
-const TAILLE_MEMOIRE_MAX := 256 * 1024
+## Comme une partie sauvegardée : au-delà, rien n'est lu. Une valeur trop grande n'est pas gardée non plus (garder_memoire).
+const TAILLE_MEMOIRE_MAX := 4 * 1024 * 1024
 const PROFONDEUR_MEMOIRE_MAX := 16
 
 ## Refuse tout appel de constructeur VariantParser (Object(...), Resource(...), Callable(...)) hors chaîne entre guillemets.
@@ -709,13 +710,11 @@ static func _valeur_json_saine(v, profondeur: int) -> Dictionary:
 			var x := float(v)
 			return {"ok": true, "v": x} if is_finite(x) else {"ok": false}
 		TYPE_STRING:
-			return {"ok": true, "v": v} if (v as String).length() <= 65536 else {"ok": false}
+			return {"ok": true, "v": v}
 		TYPE_BOOL:
 			return {"ok": true, "v": v}
 		TYPE_ARRAY:
 			var arr: Array = v
-			if arr.size() > 4096:
-				return {"ok": false}
 			var res := []
 			for el in arr:
 				var r := _valeur_json_saine(el, profondeur + 1)
@@ -725,11 +724,9 @@ static func _valeur_json_saine(v, profondeur: int) -> Dictionary:
 			return {"ok": true, "v": res}
 		TYPE_DICTIONARY:
 			var d: Dictionary = v
-			if d.size() > 1024:
-				return {"ok": false}
 			var res := {}
 			for k in d:
-				if typeof(k) != TYPE_STRING or (k as String).length() > 1024:
+				if typeof(k) != TYPE_STRING:
 					return {"ok": false}
 				var r := _valeur_json_saine(d[k], profondeur + 1)
 				if not r.get("ok", false):
@@ -747,13 +744,13 @@ static func _normaliser_memoire(valeur, modele, profondeur := 0) -> Dictionary:
 				return {"ok": true, "v": float(valeur)}
 			return {"ok": false}
 		TYPE_STRING:
-			if typeof(valeur) == TYPE_STRING and (valeur as String).length() <= 65536:
+			if typeof(valeur) == TYPE_STRING:
 				return {"ok": true, "v": valeur}
 			return {"ok": false}
 		TYPE_BOOL:
 			return {"ok": true, "v": valeur} if typeof(valeur) == TYPE_BOOL else {"ok": false}
 		TYPE_ARRAY:
-			if typeof(valeur) != TYPE_ARRAY or (valeur as Array).size() > 4096:
+			if typeof(valeur) != TYPE_ARRAY:
 				return {"ok": false}
 			var mod_arr: Array = modele
 			var res := []
@@ -764,20 +761,22 @@ static func _normaliser_memoire(valeur, modele, profondeur := 0) -> Dictionary:
 				res.append(r["v"])
 			return {"ok": true, "v": res}
 		TYPE_DICTIONARY:
-			if typeof(valeur) != TYPE_DICTIONARY or (valeur as Dictionary).size() > 1024:
+			if typeof(valeur) != TYPE_DICTIONARY:
 				return {"ok": false}
 			var mod_d: Dictionary = modele
 			var val_d: Dictionary = valeur
 			var res := {}
 			for k in mod_d:
 				if not val_d.has(k):
-					return {"ok": false}
+					# Un champ ajouté depuis par une nouvelle version du jeu : sa valeur de départ, sans perdre le reste.
+					res[k] = H.copie(mod_d[k])
+					continue
 				var r := _normaliser_memoire(val_d[k], mod_d[k], profondeur + 1)
 				if not r.get("ok", false):
 					return {"ok": false}
 				res[k] = r["v"]
 			for k in val_d:
-				if typeof(k) != TYPE_STRING or (k as String).length() > 1024:
+				if typeof(k) != TYPE_STRING:
 					return {"ok": false}
 				if not res.has(k):
 					var r := _valeur_json_saine(val_d[k], profondeur + 1)
@@ -814,6 +813,9 @@ func garder_memoire(cle: String, valeur) -> void:
 			cfg.set_value("memoire", k, _memoire[k])
 	else:
 		cfg.set_value("memoire", cle, valeur)
+	if cfg.encode_to_text().to_utf8_buffer().size() > TAILLE_MEMOIRE_MAX:
+		_dire_une_fois("les variables mémorisées dépassent 4 Mio : les derniers changements ne sont pas gardés (une grande partie se range avec « sauvegarder … dans la partie … »).")
+		return
 	cfg.save(MEMOIRE)
 
 

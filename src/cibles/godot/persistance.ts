@@ -77,7 +77,8 @@ static func verifier_modele_partie(v, modele, profondeur := 0) -> bool:
 			var champs_modele: Dictionary = modele.get("c", {})
 			var d: Dictionary = v
 			for k in champs_modele:
-				if not d.has(k) or not verifier_modele_partie(d[k], champs_modele[k], profondeur + 1):
+				# Un champ absent vient d'un ancien format : le jeu le complète d'après « version de la partie … ».
+				if d.has(k) and not verifier_modele_partie(d[k], champs_modele[k], profondeur + 1):
 					return false
 			return true
 	return true

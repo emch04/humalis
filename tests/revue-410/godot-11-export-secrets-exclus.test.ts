@@ -53,6 +53,10 @@ describe('revue 4.1.0 — Godot, constat 11 : exclusion des secrets et fichiers 
       // Fichiers sensibles ou de développement posés dans le dossier du projet avant export
       mkdirSync(join(dossier, 'modeles'), { recursive: true });
       writeFileSync(join(dossier, 'modeles/placements.json'), '{"temoin":"PLACEMENTS_3D_LEGITIMES_410"}\n');
+      // Des noms ordinaires qui contiennent « cle », « key », « auth » ou « config » : ils restent dans le jeu.
+      for (const nom of ['obstacles', 'articles', 'monkey', 'author', 'config-niveaux']) writeFileSync(join(dossier, `modeles/${nom}.json`), `{"temoin":"LEGITIME_${nom}_410"}`);
+      writeFileSync(join(dossier, 'modeles/ma_cle.json'), '{"cle":"CLE_SOULIGNEE_410"}');
+      writeFileSync(join(dossier, 'modeles/api-key.json'), '{"cle":"CLE_ANGLAISE_410"}');
       writeFileSync(join(dossier, 'secrets.json'), '{"api_key":"CLE_API_CONFIDENTIELLE_410"}');
       writeFileSync(join(dossier, 'cles-api.json'), '{"cle":"CLE_FRANCAISE_410"}');
       writeFileSync(join(dossier, 'jetons.json'), '{"jeton":"JETON_FRANCAIS_410"}');
@@ -84,6 +88,8 @@ describe('revue 4.1.0 — Godot, constat 11 : exclusion des secrets et fichiers 
       for (const marqueur of [
         'CLE_API_CONFIDENTIELLE_410',
         'CLE_FRANCAISE_410',
+        'CLE_SOULIGNEE_410',
+        'CLE_ANGLAISE_410',
         'JETON_FRANCAIS_410',
         'CLE_PRIVEE_OAUTH_410',
         'SECRET_FIREBASE_410',
@@ -100,6 +106,7 @@ describe('revue 4.1.0 — Godot, constat 11 : exclusion des secrets et fichiers 
       // Essai négatif : l'image légitime (« passage-secret.png ») et modeles/placements.json sont bien conservés dans le .pck
       expect(pckTexte).toContain('images/passage-secret.png');
       expect(pckTexte).toContain('PLACEMENTS_3D_LEGITIMES_410');
+      for (const nom of ['obstacles', 'articles', 'monkey', 'author', 'config-niveaux']) expect(pckTexte).toContain(`LEGITIME_${nom}_410`);
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }
