@@ -405,7 +405,8 @@ function moteurTableauxHumalis() {
   }
   etatDuckdbHumalis ??= {
     requete(sql, valeurs) {
-      return attenduHumalis('q' + sql + '\u0000' + JSON.stringify(valeurs), async () => {
+      const cle = 'q' + sql + '\u0000' + JSON.stringify(valeurs, (_, v) => (typeof v === 'number' && !Number.isFinite(v) ? { hNum: String(v) } : typeof v === 'bigint' ? { hBig: String(v) } : v));
+      return attenduHumalis(cle, async () => {
         const { connexion } = attenduHumalis('duckdb', demarrerDuckdbHumalis);
         const preparee = await connexion.prepare(sql);
         try {

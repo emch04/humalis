@@ -979,7 +979,7 @@ static const char *ht_nommer(HtRequete *q, HTab *t) {
     }
     ht_ajouter_c(&f, ", __rang FROM (SELECT *, row_number() OVER () AS __rang FROM (");
     ht_ajouter_c(&f, n->requete);
-    ht_ajouter_c(&f, "))");
+    ht_ajouter_c(&f, "\n))");
     ht_remplacer(&sql, f.c, decalage, e0, e1, t->nval, t->val);
     free(f.c);
     for (size_t i = 0; i < t->nval; i++) ht_parametre(q, t->val[i]);

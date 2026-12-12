@@ -402,7 +402,12 @@ function calculLigneHumalis(operateur, a, b, ligne) {
 }
 
 const JOURS_HUMALIS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
-const dateUtcHumalis = (d) => new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))));
+const dateUtcHumalis = (d, ligne = 0) => {
+  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new RangeError('date invalide (ligne ' + ligne + ').');
+  const dt = new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))));
+  if (Number.isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== d) throw new RangeError('date invalide (ligne ' + ligne + ').');
+  return dt;
+};
 const texteDateUtcHumalis = (date) => date.toISOString().slice(0, 10);
 /** L'arrondi d'un double en entier, un demi loin de zéro (comme un CAST de DuckDB). */
 const entierLoinDeZeroHumalis = (x) => Math.sign(x) * Math.round(Math.abs(x));
@@ -411,17 +416,23 @@ function fonctionLigneHumalis(nom, a, chiffres, ligne) {
   if (a.some((x) => x === null || x === undefined)) return null;
   const [x, y] = a;
   switch (nom) {
-    case 'annee': return Number(x.slice(0, 4));
-    case 'mois': return Number(x.slice(5, 7));
-    case 'jourDuMois': return Number(x.slice(8, 10));
-    case 'jourDeLaSemaine': return JOURS_HUMALIS[dateUtcHumalis(x).getUTCDay()];
+    case 'annee': return dateUtcHumalis(x, ligne).getUTCFullYear();
+    case 'mois': return dateUtcHumalis(x, ligne).getUTCMonth() + 1;
+    case 'jourDuMois': return dateUtcHumalis(x, ligne).getUTCDate();
+    case 'jourDeLaSemaine': return JOURS_HUMALIS[dateUtcHumalis(x, ligne).getUTCDay()];
     case 'debutSemaine': {
-      const date = dateUtcHumalis(x);
+      const date = dateUtcHumalis(x, ligne);
       date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
       return texteDateUtcHumalis(date);
     }
-    case 'debutMois': return x.slice(0, 8) + '01';
-    case 'debutAnnee': return x.slice(0, 5) + '01-01';
+    case 'debutMois': {
+      dateUtcHumalis(x, ligne);
+      return x.slice(0, 8) + '01';
+    }
+    case 'debutAnnee': {
+      dateUtcHumalis(x, ligne);
+      return x.slice(0, 5) + '01-01';
+    }
     case 'arrondi': return arrondirNombreHumalis(x, chiffres ?? 0);
     case 'majuscules': return String(x).toLocaleUpperCase('fr');
     case 'minuscules': return String(x).toLocaleLowerCase('fr');
@@ -620,6 +631,7 @@ function decouperCsvHumalis(texte, separateur, maximum = Infinity) {
       ligne = [];
     } else caseLue += c;
   }
+  if (maximum === Infinity && dansGuillemets) throw new SyntaxError('un guillemet du fichier CSV n’est pas fermé.');
   if (lignes.length < maximum && (caseLue !== '' || ligne.length)) {
     ligne.push(caseLue);
     lignes.push(ligne);
@@ -721,13 +733,13 @@ function lireJsonRepliHumalis(d, source) {
       const x = objet?.[c[3] ?? c[0]];
       const ou = () => 'le fichier « ' + chemin + ' », à son objet ' + (n + 1) + ', colonne « ' + c[0] + ' »';
       if (x === null || x === undefined) l[c[0]] = null;
-      else if (c[1] === 'texte') l[c[0]] = String(x);
+      else if (c[1] === 'texte') l[c[0]] = typeof x === 'object' ? JSON.stringify(x) : String(x);
       else if (c[1] === 'decimal') {
         if (typeof x !== 'number' && typeof x !== 'string') throw new TypeError(ou() + ' : ' + JSON.stringify(x) + ' n’est pas un nombre décimal.');
         l[c[0]] = valeurDeCaseHumalis(String(x), 'decimal', false, ou, d.ligne);
       }
       else if (c[1] === 'entier' || c[1] === 'nombre') {
-        if (typeof x !== 'number' || (c[1] === 'entier' && !Number.isInteger(x))) throw new TypeError(ou() + ' : ' + JSON.stringify(x) + ' n’est pas ' + (c[1] === 'entier' ? 'un nombre entier' : 'un nombre') + '.');
+        if (typeof x !== 'number' || !Number.isFinite(x) || (c[1] === 'entier' && !Number.isSafeInteger(x))) throw new TypeError(ou() + ' : ' + JSON.stringify(x) + ' n’est pas ' + (c[1] === 'entier' ? 'un nombre entier' : 'un nombre') + '.');
         l[c[0]] = x;
       } else if (c[1] === 'booleen') {
         if (typeof x !== 'boolean') throw new TypeError(ou() + ' : ' + JSON.stringify(x) + ' n’est pas un booléen.');
@@ -803,9 +815,12 @@ function lignesRepliHumalis(t) {
       lignes = rangs.map((x) => x[0]);
       break;
     }
-    case 'premiers':
-      lignes = source().slice(0, Math.max(0, entierLoinDeZeroHumalis(Number(v[0]))));
+    case 'premiers': {
+      const n = Number(v[0]);
+      if (!Number.isFinite(n)) throw new RangeError('le nombre de lignes n’est pas un nombre fini (ligne ' + d.ligne + ').');
+      lignes = source().slice(0, Math.max(0, entierLoinDeZeroHumalis(n)));
       break;
+    }
     case 'colonnes':
       lignes = source().map((l) => Object.fromEntries(d.colonnes.map((c) => [c[0], l[c[0]] ?? null])));
       break;
@@ -1185,7 +1200,7 @@ function requeteDuckdbHumalis(t, fin, valeursFin = [], envelopper = (requete) =>
       for (const [nom, table] of d.tables) ctes.push(nomSqlHumalis(nom) + ' AS (SELECT * EXCLUDE (__rang) FROM ' + nommer(table) + ' ORDER BY __rang)');
       // L'ordre du résultat est celui que donne la requête (son ORDER BY) ; les colonnes, celles du type écrit.
       const choix = d.colonnes.map((c) => (c[1] === 'decimal' ? nomSqlHumalis(c[0]) : 'CAST(' + nomSqlHumalis(c[0]) + ' AS ' + TYPES_SQL_HUMALIS[c[1]] + ')') + ' AS ' + nomSqlHumalis(c[0]));
-      sql = 'SELECT ' + choix.join(', ') + ', __rang FROM (SELECT *, row_number() OVER () AS __rang FROM (' + d.requete + '))';
+      sql = 'SELECT ' + choix.join(', ') + ', __rang FROM (SELECT *, row_number() OVER () AS __rang FROM (' + d.requete + '\n))';
     } else if (d.op === 'lire') {
       sql = lectureSqlHumalis(d, locales[0]);
       locales = [cheminPourDuckdbHumalis(locales[0])];

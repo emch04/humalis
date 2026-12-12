@@ -267,4 +267,74 @@ programme :
       expect(kotlin).toContain('throw IllegalArgumentException');
     });
   }, 60_000);
+
+  it('Constat 5 : commentaire -- final en requete sql et divergence repli vs DuckDB (date invalide, guillemet ouvert, entier 1e30)', () => {
+    // 1. requete sql avec commentaire -- final : doit réussir dans DuckDB Node et C.
+    dansDossierTemporaire((dossier) => {
+      writeFileSync(join(dossier, 'ventes.csv'), 'nom;prix\na;2\n');
+      const source = `type vente :\n    nom : texte\n    prix : nombre\n\nprogramme :\n    variable ventes (tableau de vente) = lire tableau "ventes.csv"\n    variable r (tableau de vente) = requete sql :\n        SELECT nom, prix FROM ventes -- fin sans saut de ligne\n    afficher nombre de r\n`;
+      const principal = join(dossier, 'sql-com.humalis');
+      writeFileSync(principal, source);
+      const r = compilerProjet(principal, (c) => (existsSync(c) && statSync(c).isFile() ? readFileSync(c, 'utf8') : undefined), source, {
+        lireMorceau: (c) => (existsSync(c) ? { octets: new Uint8Array(readFileSync(c)), complet: true } : undefined),
+      });
+      expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+      writeFileSync(join(dossier, 'programme.mjs'), genererProgramme(r.application!, { nom: 'sql', source: 'sql-com.humalis' }).get('programme.mjs')!);
+      const lance = spawnSync(process.execPath, ['programme.mjs'], {
+        cwd: dossier,
+        encoding: 'utf8',
+        env: { ...process.env, HUMALIS_DONNEES: '' },
+      });
+      expect(lance.status, lance.stderr).toBe(0);
+      expect(lance.stdout.trim()).toBe('1');
+    });
+
+    // 2. Divergences repli vs DuckDB : le repli doit refuser les mêmes entrées invalides que DuckDB.
+    dansDossierTemporaire((dossier) => {
+      const lancer = (humalis: string, moteur: 'repli' | 'duckdb') => {
+        const principal = join(dossier, 'essai.humalis');
+        writeFileSync(principal, humalis);
+        const r = compilerProjet(principal, (c) => (existsSync(c) && statSync(c).isFile() ? readFileSync(c, 'utf8') : undefined), humalis, {
+          lireMorceau: (c) => (existsSync(c) ? { octets: new Uint8Array(readFileSync(c)), complet: true } : undefined),
+        });
+        expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+        writeFileSync(join(dossier, 'programme.mjs'), genererProgramme(r.application!, { nom: 'essai', source: 'essai.humalis' }).get('programme.mjs')!);
+        return spawnSync(process.execPath, ['programme.mjs'], {
+          cwd: dossier,
+          encoding: 'utf8',
+          env: { ...process.env, HUMALIS_DONNEES: moteur === 'repli' ? 'repli' : '' },
+        });
+      };
+
+      // 2a. Date invalide ("2026-02-30") via « en tableau de » + « debut de mois »
+      const srcDateInvalide = `type evt :\n    jour : date\n\nprogramme :\n    variable f (liste de evt) = [fiche avec jour "2026-02-30"]\n    variable t = en tableau de f\n    variable d = t avec colonne m = debut de mois de jour\n    afficher d\n`;
+      expect(lancer(srcDateInvalide, 'duckdb').status).not.toBe(0);
+      expect(lancer(srcDateInvalide, 'repli').status).not.toBe(0);
+
+      // Cas sain voisin : date valide ("2026-03-14") -> identique sur repli et DuckDB.
+      const srcDateSaine = `type evt :\n    jour : date\n\nprogramme :\n    variable f (liste de evt) = [fiche avec jour "2026-03-14"]\n    variable t = en tableau de f\n    variable d = t avec colonne m = debut de mois de jour\n    afficher d\n`;
+      const resDateRepli = lancer(srcDateSaine, 'repli');
+      const resDateDuck = lancer(srcDateSaine, 'duckdb');
+      expect(resDateRepli.status, resDateRepli.stderr).toBe(0);
+      expect(resDateDuck.status, resDateDuck.stderr).toBe(0);
+      expect(resDateRepli.stdout).toContain('2026-03-01');
+      expect(resDateDuck.stdout).toContain('2026-03-01');
+
+      // 2b. CSV à guillemet non fermé
+      writeFileSync(join(dossier, 'ouvert.csv'), 'nom;prix\n"non ferme;1\n');
+      const srcCsv = `type vente :\n    nom : texte\n    prix : nombre\n\nprogramme :\n    variable t (tableau de vente) = lire tableau "ouvert.csv"\n    afficher nombre de t\n`;
+      expect(lancer(srcCsv, 'duckdb').status).not.toBe(0);
+      expect(lancer(srcCsv, 'repli').status).not.toBe(0);
+
+      // 2c. JSON avec entier 1e30 hors entier sûr
+      writeFileSync(join(dossier, 'grand.json'), '[{"k": 1e30}]');
+      const srcJson = `type ent :\n    k : nombre entier\n\nprogramme :\n    variable t (tableau de ent) = lire tableau "grand.json"\n    afficher t\n`;
+      expect(lancer(srcJson, 'duckdb').status).not.toBe(0);
+      expect(lancer(srcJson, 'repli').status).not.toBe(0);
+    });
+
+    // 3. Cache web DuckDB-WASM : NaN et null ne doivent pas avoir la même clé.
+    const webScript = tableauxJs({ duckdb: true });
+    expect(webScript).not.toContain("'q' + sql + '\\u0000' + JSON.stringify(valeurs)");
+  }, 60_000);
 });
