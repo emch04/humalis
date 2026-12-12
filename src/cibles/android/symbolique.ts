@@ -9,6 +9,7 @@
 import type { NoeudSymboliqueRI, ValeurSymboliqueRI } from '../../ri/symbolique.js';
 import type { Valeur } from '../../ri/types.js';
 import { EMPREINTE_SYMENGINE, HUMALIS_SYMBOLIQUE_CPP, HUMALIS_SYMBOLIQUE_H, VERSION_BOOST, VERSION_SYMENGINE } from '../commun/symbolique-natif.js';
+import { ERREUR_EVALUATION_BRUTE, ERREUR_EVALUATION_REELLE } from '../commun/symbolique-meta.js';
 import { chaineKotlin } from './noms.js';
 
 const prefixeJni = (paquet: string): string => paquet.replaceAll('_', '_1').replaceAll('.', '_');
@@ -49,6 +50,7 @@ static std::string hs_json_str(const char *s) {
 static jstring hs_ret_erreur(JNIEnv *env, const char *defaut) {
   const char *err = hs_derniere_erreur();
   std::string msg = (err && err[0]) ? err : defaut;
+  if (msg == ${JSON.stringify(ERREUR_EVALUATION_BRUTE)}) msg = ${JSON.stringify(ERREUR_EVALUATION_REELLE)};
   std::string j = "{\\"erreur\\":" + hs_json_str(msg.c_str()) + "}";
   return env->NewStringUTF(j.c_str());
 }

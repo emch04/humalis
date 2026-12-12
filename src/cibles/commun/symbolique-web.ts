@@ -10,6 +10,7 @@
  * - `TRAVAILLEUR_SYMBOLIQUE_WEB_JS` → `public/humalis/symbolique/travailleur.js` : charge localement
  *   `./humalis-symbolique.mjs` et `./humalis-symbolique.wasm` (jamais un CDN).
  */
+import { ERREUR_EVALUATION_BRUTE, ERREUR_EVALUATION_REELLE } from './symbolique-meta.js';
 
 export const SYMBOLIQUE_EVAL_AST_JS = `
 function compilerFonctionSymboliqueHumalis(source, parametres, ligne) {
@@ -197,7 +198,8 @@ function compilerFonctionSymboliqueHumalis(source, parametres, ligne) {
 
 export const SYMBOLIQUE_TRAVAILLEUR_CORPS_JS = `
 function __symErreurWorker(mod) {
-  const brut = mod.UTF8ToString(mod._hs_derniere_erreur());
+  const message = mod.UTF8ToString(mod._hs_derniere_erreur());
+  const brut = message === ${JSON.stringify(ERREUR_EVALUATION_BRUTE)} ? ${JSON.stringify(ERREUR_EVALUATION_REELLE)} : message;
   return new Error(brut || 'erreur de calcul symbolique.');
 }
 

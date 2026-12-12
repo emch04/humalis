@@ -4,6 +4,7 @@
  */
 import type { NoeudSymboliqueRI, ValeurSymboliqueRI } from '../../ri/symbolique.js';
 import type { Valeur } from '../../ri/types.js';
+import { ERREUR_EVALUATION_BRUTE, ERREUR_EVALUATION_REELLE } from '../commun/symbolique-meta.js';
 import { chaineC } from './noms.js';
 
 export const C_SYMBOLIQUE_AIDES = `
@@ -285,7 +286,8 @@ static H_PEUT_SERVIR HValeur h_sym_evaluer(HValeur vf, int nb, const HValeur *ci
   if (libf) hs_liberer(f);
   if (!ok) {
     h_ligne = ligne;
-    h_erreur("%s", hs_derniere_erreur());
+    const char *message = hs_derniere_erreur();
+    h_erreur("%s", strcmp(message, ${chaineC(ERREUR_EVALUATION_BRUTE)}) == 0 ? ${chaineC(ERREUR_EVALUATION_REELLE)} : message);
   }
   return h_nombre(out);
 }
@@ -345,7 +347,8 @@ static H_PEUT_SERVIR HValeur h_sym_valeur_numerique(HValeur vf, int ligne) {
   if (lib) hs_liberer(f);
   if (!ok) {
     h_ligne = ligne;
-    h_erreur("%s", hs_derniere_erreur());
+    const char *message = hs_derniere_erreur();
+    h_erreur("%s", strcmp(message, ${chaineC(ERREUR_EVALUATION_BRUTE)}) == 0 ? ${chaineC(ERREUR_EVALUATION_REELLE)} : message);
   }
   return h_nombre(out);
 }

@@ -7,7 +7,7 @@
 import type { NoeudSymboliqueRI, ValeurSymboliqueRI } from '../../ri/symbolique.js';
 import type { Valeur } from '../../ri/types.js';
 import { chaine } from '../web/noms.js';
-import { VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE } from './symbolique-meta.js';
+import { ERREUR_EVALUATION_BRUTE, ERREUR_EVALUATION_REELLE, VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE } from './symbolique-meta.js';
 
 export const IMPORTS_SYMBOLIQUE_NODE = `import { fileURLToPath as cheminDeUrlSymHumalis, pathToFileURL as urlDeCheminSymHumalis } from 'node:url';
 import { dirname as dossierSymHumalis, join as joindreSymHumalis } from 'node:path';
@@ -160,7 +160,8 @@ function __symExigerMod(ligne) {
 }
 
 function __symErreur(mod, ligne) {
-  const brut = mod.UTF8ToString(mod._hs_derniere_erreur());
+  const message = mod.UTF8ToString(mod._hs_derniere_erreur());
+  const brut = message === ${JSON.stringify(ERREUR_EVALUATION_BRUTE)} ? ${JSON.stringify(ERREUR_EVALUATION_REELLE)} : message;
   return new Error((brut || 'erreur de calcul symbolique.') + ' (ligne ' + ligne + ')');
 }
 

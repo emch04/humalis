@@ -8,6 +8,7 @@
 import type { NoeudSymboliqueRI, ValeurSymboliqueRI } from '../../ri/symbolique.js';
 import type { TypeValeur, Valeur } from '../../ri/types.js';
 import { EMPREINTE_SYMENGINE, VERSION_SYMENGINE } from '../commun/symbolique-natif.js';
+import { ERREUR_EVALUATION_BRUTE, ERREUR_EVALUATION_REELLE } from '../commun/symbolique-meta.js';
 import { chaineSwift } from './noms.js';
 import { VERSION_IOS, VERSION_MACOS } from './xcode.js';
 
@@ -101,7 +102,8 @@ enum SymboliqueHumalis {
 
     #if canImport(HumalisSymbolique)
     private static func derniereErreur(_ ligne: Int) -> ErreurHumalis {
-        let brut = hs_derniere_erreur().map { String(cString: $0) } ?? ""
+        let message = hs_derniere_erreur().map { String(cString: $0) } ?? ""
+        let brut = message == ${JSON.stringify(ERREUR_EVALUATION_BRUTE)} ? ${JSON.stringify(ERREUR_EVALUATION_REELLE)} : message
         return ErreurHumalis.refus((brut.isEmpty ? "erreur de calcul symbolique." : brut) + " (ligne \(ligne))")
     }
 

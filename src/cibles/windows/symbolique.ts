@@ -7,6 +7,7 @@
 import type { NoeudSymboliqueRI, ValeurSymboliqueRI } from '../../ri/symbolique.js';
 import type { Valeur } from '../../ri/types.js';
 import { EMPREINTE_SYMENGINE, HUMALIS_SYMBOLIQUE_CPP, HUMALIS_SYMBOLIQUE_H, VERSION_BOOST, VERSION_SYMENGINE } from '../commun/symbolique-natif.js';
+import { ERREUR_EVALUATION_BRUTE, ERREUR_EVALUATION_REELLE } from '../commun/symbolique-meta.js';
 import { chaineCs } from './noms.js';
 
 function cmakeSymboliqueWindows(): string {
@@ -196,6 +197,7 @@ public static class SymboliqueHumalis
     private static InvalidOperationException DerniereErreur(int ligne)
     {
         string msg = LireUtf8(SymboliqueNatif.hs_derniere_erreur());
+        if (msg == ${JSON.stringify(ERREUR_EVALUATION_BRUTE)}) msg = ${JSON.stringify(ERREUR_EVALUATION_REELLE)};
         return new InvalidOperationException((string.IsNullOrEmpty(msg) ? "erreur de calcul symbolique." : msg) + $" (ligne {ligne})");
     }
 

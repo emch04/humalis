@@ -6,3 +6,7 @@ export const VERSION_BOOST = '1.87.0';
 
 /** Version interne de l'enveloppe C/WASM : incrémentée si l'ABI C ou l'implémentation C++ change. */
 export const VERSION_ENVELOPPE_SYMBOLIQUE = '5';
+
+/** Le moteur ne distingue pas toujours une fonction non prise en charge d'une valeur complexe. */
+export const ERREUR_EVALUATION_BRUTE = "impossible d'evaluer numeriquement la formule : Not Implemented";
+export const ERREUR_EVALUATION_REELLE = "Le moteur ne peut pas évaluer cette formule dans le domaine réel. Vérifiez notamment le signe des arguments des logarithmes et des racines.";

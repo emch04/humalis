@@ -1,0 +1,56 @@
+programme :
+    symbole x
+    variable f = lire formule "x^4-2*x^2+sin(3*x)"
+    afficher derivee de f par rapport a x
+    afficher derivee d'ordre 2 de f par rapport a x
+    variable g = lire formule "5*x^4-6*x+cos(2*x)"
+    variable p = primitive de g par rapport a x
+    afficher p
+    afficher simplifier ((derivee de p par rapport a x) - g)
+    afficher integrale de g par rapport a x de 0 a pi
+    variable h = lire formule "1/(x-2)"
+    afficher limite de h quand x tend vers 2 par la gauche
+    afficher limite de h quand x tend vers 2 par la droite
+    essayer :
+        afficher limite de h quand x tend vers 2
+    si erreur :
+        afficher raison
+    afficher serie de (lire formule "exp(2*x)") par rapport a x a l'ordre 4
+    afficher serie de (lire formule "ln(x)") par rapport a x autour de 1 a l'ordre 3
+    variable poly = lire formule "(x-4)^2*(x+3)*(x-1)"
+    variable r = resoudre equation poly est egal a 0 pour x
+    afficher joindre r avec ", "
+    variable q = resoudre equation (lire formule "x^2+9") est egal a 0 pour x
+    afficher nombre de q
+    variable z = resoudre equation (lire formule "x^2+9") est egal a 0 pour x dans les complexes
+    afficher joindre z avec ", "
+    variable rac = simplifier (lire formule "sqrt(x^2)")
+    afficher rac
+    afficher evaluer rac avec x = -3
+    variable absolue = simplifier (lire formule "abs(-x)")
+    afficher absolue
+    afficher evaluer absolue avec x = -5
+    variable loga = simplifier (lire formule "ln(x^2)")
+    afficher loga
+    afficher evaluer loga avec x = -2
+    afficher r
+    variable trou = resoudre equation (lire formule "(x^2-9)/(x-3)") est egal a 0 pour x
+    afficher joindre trou avec ", "
+    essayer :
+        afficher integrale de h par rapport a x de 1 a 3
+    si erreur :
+        afficher raison
+    essayer :
+        afficher evaluer loga avec x = 0
+    si erreur :
+        afficher raison
+    essayer :
+        variable neg = simplifier (lire formule "ln(x)")
+        afficher evaluer neg avec x = -2
+    si erreur :
+        afficher raison
+    variable u = lire formule "1/(1+x^2)"
+    variable v = primitive de u par rapport a x
+    afficher v
+    afficher simplifier ((derivee de v par rapport a x) - u)
+    afficher integrale de u par rapport a x de -1 a 1

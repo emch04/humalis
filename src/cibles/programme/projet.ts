@@ -231,7 +231,7 @@ process.on('exit', () => {
 function afficherHumalis(valeur) {
   const francais = (v) => {
     if (Object.is(v, -0)) return 0;
-    if (estDecimalHumalis(v) || typeof v === 'boolean') {
+    if (estDecimalHumalis(v) || typeof v === 'boolean' || (typeof estFormuleHumalis === 'function' && estFormuleHumalis(v))) {
       return { [Symbol.for('nodejs.util.inspect.custom')]: () => typeof v === 'boolean' ? (v ? 'vrai' : 'faux') : String(v) };
     }
     if (v instanceof Uint8Array) return Array.from(v);
