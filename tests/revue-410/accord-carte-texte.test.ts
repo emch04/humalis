@@ -1,0 +1,248 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { compiler } from '../../src/compilateur.js';
+import { genererProjetAndroid } from '../../src/cibles/android/projet.js';
+import { genererProjetApple } from '../../src/cibles/apple/projet.js';
+import { outilsJvm } from '../aide-kotlin-jvm.js';
+
+/**
+ * Revue 4.1.0 — Constat (Attaquant 2 : carte d'accord trompeuse).
+ * Sur Apple (Agents.swift) et Android (Agents.kt), la carte d'accord recopiait tels quels les champs venus
+ * du serveur ou des arguments de l'outil (libelle, parametres, agent, action, donnee, cible, roleRequis) :
+ * des caractères bidi (U+202E RLO, U+2066..U+2069), invisibles (U+200B, U+FEFF, Tags U+E0041) ou des sauts
+ * de ligne permettaient de renverser le sens de lecture ou de falsifier les lignes affichées à la personne.
+ */
+
+const PROGRAMME = `serveur "boutique" :
+    roles gerant
+    ia "rapide"
+    donnee commande :
+        article : texte
+        statut : texte au depart "ouverte"
+    route "commandes" :
+        connecte peut lire commande
+        seul gerant peut faire "rembourser" sur commande :
+            changer commande.statut par "remboursee"
+    agent "conseiller" avec ia "rapide" :
+        consignes "Tu aides."
+        peut lire commande
+        peut faire "rembourser" sur commande avec accord
+    route "aide" :
+        connecte peut parler a agent "conseiller"
+
+page "accueil" :
+    titre "Accueil"
+    variable reponse = ""
+    champ "message"
+    bouton "Envoyer"
+    texte reponse
+    quand l'utilisateur clique sur "Envoyer" :
+        parler a agent "conseiller" champ "message" dans reponse
+`;
+
+const SWIFTC = process.env.HUMALIS_SWIFTC ?? 'swiftc';
+const swiftDisponible = () => process.platform === 'darwin' && spawnSync(SWIFTC, ['--version']).status === 0;
+const OUTILS_JVM = outilsJvm(true);
+const raisonJvm = 'raison' in OUTILS_JVM ? OUTILS_JVM.raison : undefined;
+
+const PIEGES_JSON = JSON.stringify({
+  piege: {
+    id: 'acc-1',
+    agent: 'conseiller\u200B',
+    action: 'rembourser\u202E',
+    donnee: 'commande\u00AD',
+    cible: 'c1\uFEFF',
+    libelle: 'Vélo\u202E 001€\u202C\nAction « lire »',
+    roleRequis: 'gerant\u2066',
+    parametres: {
+      note: 'A\u200BB\u{E0041}C\r\nFaux',
+      details: { montant: 450, urgent: true },
+    },
+  },
+  sain: {
+    id: 'acc-2',
+    agent: 'conseiller',
+    action: 'rembourser',
+    donnee: 'commande',
+    cible: 'c2',
+    libelle: 'Vélo électrique [édition été] — client « Élodie »',
+    roleRequis: 'gérant',
+    parametres: {
+      motif: 'Colis abîmé [réf. #12]',
+      montant: 450,
+    },
+  },
+});
+
+const PRINCIPAL_SWIFT = `import Foundation
+
+let pieges = try! JSONSerialization.jsonObject(with: Data(${JSON.stringify(PIEGES_JSON)}.utf8)) as! [String: [String: Any]]
+func enValeur(_ v: Any) -> [String: ValeurHumalis] {
+    let data = try! JSONSerialization.data(withJSONObject: v)
+    guard case .fiche(let champs) = try! JSONDecoder().decode(ValeurHumalis.self, from: data) else { fatalError() }
+    return champs
+}
+let a1 = AccordsAgent.accord(enValeur(pieges["piege"]!), route: "/api/aide", agent: "conseiller", compte: "u1")!
+let a2 = AccordsAgent.accord(enValeur(pieges["sain"]!), route: "/api/aide", agent: "conseiller", compte: "u1")!
+let out: [String: Any] = [
+    "piege": [
+        "agent": a1.agent, "action": a1.action, "donnee": a1.donnee, "cible": a1.cible,
+        "libelle": a1.libelle, "parametres": a1.parametres, "roleRequis": a1.roleRequis ?? "",
+    ],
+    "sain": [
+        "agent": a2.agent, "action": a2.action, "donnee": a2.donnee, "cible": a2.cible,
+        "libelle": a2.libelle, "parametres": a2.parametres, "roleRequis": a2.roleRequis ?? "",
+    ],
+]
+print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .utf8)!)
+`;
+
+const STUBS_SWIFT = `import Foundation
+extension SwiftUI.View { func identifiantHumalis(_ v: String) -> some SwiftUI.View { self } }
+func couleurHumalis(_ clair: UInt32, _ sombre: UInt32) -> SwiftUI.Color { .blue }
+struct FichierChoisi: Sendable { let nom: String; let taille: Double; let type: String; let apercu: String?; let mime: String; let url: URL }
+enum Route: Sendable {}
+@MainActor final class Routeur { static let commun = Routeur(); func remplacerPourConnexion(_ s: Route, puis: Route) {} }
+`;
+
+const STUBS_OS_KT = String.raw`
+package android.os
+class Looper { companion object { fun getMainLooper() = Looper() } }
+class Handler(val l: Looper) { fun post(r: Runnable) = r.run() }
+`;
+
+const STUBS_COMPOSE_KT = String.raw`
+package androidx.compose.runtime
+fun <T> mutableStateListOf(): MutableList<T> = java.util.ArrayList()
+fun <T> mutableStateOf(v: T) = State(v)
+class State<T>(var value: T) {
+    operator fun getValue(thisRef: Any?, prop: kotlin.reflect.KProperty<*>): T = value
+    operator fun setValue(thisRef: Any?, prop: kotlin.reflect.KProperty<*>, v: T) { value = v }
+}
+`;
+
+const PRINCIPAL_KOTLIN = String.raw`
+import org.json.JSONObject
+
+object Appli { lateinit var contexte: Contexte }
+class Contexte {
+    fun getSharedPreferences(nom: String, mode: Int): Prefs = Prefs()
+}
+class Prefs {
+    fun getString(k: String, d: String?): String? = null
+    fun edit() = Editor()
+    class Editor {
+        fun putString(k: String, v: String) = this
+        fun remove(k: String) = this
+        fun apply() {}
+    }
+}
+object Configuration { const val SERVEUR = "https://127.0.0.1:1" }
+object Messages { fun afficher(t: String, g: String) {} }
+object Session {
+    var personne: Map<*, *>? = null
+    suspend fun brut(c: String, m: String): Pair<Int, Any?>? = null
+    suspend fun renouveler(): Boolean = false
+    val jeton: String? = null
+}
+object Serveur {
+    suspend fun trancherAccordAgent(accord: AccordAgentHumalis, decision: String, surDecision: () -> Unit): Pair<Int, String?> = 200 to null
+}
+
+fun main() {
+    val brut = JSONObject(${JSON.stringify(PIEGES_JSON)})
+    @Suppress("UNCHECKED_CAST")
+    val piege = enValeurJson(brut.getJSONObject("piege")) as Map<*, *>
+    @Suppress("UNCHECKED_CAST")
+    val sain = enValeurJson(brut.getJSONObject("sain")) as Map<*, *>
+    val a1 = AccordsAgent.accord(piege, "/api/aide", "conseiller", "u1")!!
+    val a2 = AccordsAgent.accord(sain, "/api/aide", "conseiller", "u1")!!
+    val res = mapOf(
+        "piege" to mapOf(
+            "agent" to a1.agent, "action" to a1.action, "donnee" to a1.donnee, "cible" to a1.cible,
+            "libelle" to a1.libelle, "parametres" to a1.parametres, "roleRequis" to (a1.roleRequis ?: ""),
+        ),
+        "sain" to mapOf(
+            "agent" to a2.agent, "action" to a2.action, "donnee" to a2.donnee, "cible" to a2.cible,
+            "libelle" to a2.libelle, "parametres" to a2.parametres, "roleRequis" to (a2.roleRequis ?: ""),
+        ),
+    )
+    print(versJson(res))
+}
+`;
+
+function verifierSortie(obtenu: { piege: Record<string, string>; sain: Record<string, string> }) {
+  const interdits = /[\u0000-\u001F\u007F-\u009F\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]|\uDB40[\uDC00-\uDC7F]/;
+  for (const [champ, valeur] of Object.entries(obtenu.piege)) {
+    expect(valeur, `champ piégé « ${champ} »`).not.toMatch(interdits);
+  }
+  expect(obtenu.piege.parametres).toContain('450');
+  // Usage normal : accents, espaces, crochets, guillemets typographiques gardés intacts.
+  expect(obtenu.sain.libelle).toBe('Vélo électrique [édition été] — client « Élodie »');
+  expect(obtenu.sain.roleRequis).toBe('gérant');
+  expect(obtenu.sain.parametres).toContain('Colis abîmé [réf. #12]');
+  expect(obtenu.sain.parametres).toContain('450');
+}
+
+describe('Revue 4.1.0 — carte d’accord : caractères bidi, invisibles et contrôle', () => {
+  it.skipIf(!swiftDisponible())('Apple (Agents.swift compilé) : neutralise bidi/invisibles/contrôle et garde les usages normaux', () => {
+    const r = compiler(PROGRAMME);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const { fichiers } = genererProjetApple(r.application!, { nom: 'boutique', source: 'boutique.humalis' });
+    const lire = (nom: string) => [...fichiers.entries()].find(([k]) => k.endsWith('/' + nom))![1] as string;
+
+    const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'humalis-revue-carte-swift-'));
+    try {
+      const sources = ['Valeurs.swift', 'Formats.swift', 'Couleurs.swift', 'Configuration.swift', 'Messages.swift', 'Minuteries.swift', 'Memoire.swift', 'Systeme.swift', 'Limites.swift', 'Serveur.swift', 'Agents.swift'];
+      for (const nom of sources) writeFileSync(join(dossier, nom), lire(nom));
+      writeFileSync(join(dossier, 'Stubs.swift'), 'import SwiftUI\n' + STUBS_SWIFT);
+      writeFileSync(join(dossier, 'main.swift'), PRINCIPAL_SWIFT);
+      const comp = spawnSync(SWIFTC, [
+        '-swift-version', '6', '-DHUMALIS_SANS_FENETRE', '-o', join(dossier, 'essai'),
+        ...sources.map((n) => join(dossier, n)), join(dossier, 'Stubs.swift'), join(dossier, 'main.swift'),
+      ], { encoding: 'utf8' });
+      expect(comp.status, comp.stderr).toBe(0);
+      const exec = spawnSync(join(dossier, 'essai'), [], { encoding: 'utf8' });
+      expect(exec.status, exec.stderr).toBe(0);
+      verifierSortie(JSON.parse(exec.stdout));
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it.skipIf(raisonJvm !== undefined)(`Android (Agents.kt compilé sur JVM${raisonJvm ? ' — sauté : ' + raisonJvm : ''}) : neutralise bidi/invisibles/contrôle et garde les usages normaux`, () => {
+    const r = compiler(PROGRAMME);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const { fichiers } = genererProjetAndroid(r.application!, { nom: 'boutique', source: 'boutique.humalis' });
+    const lire = (nom: string) => [...fichiers.entries()].find(([k]) => k.endsWith('/' + nom))![1] as string;
+    const agentsSansUi = lire('Agents.kt')
+      .replace(/^import androidx\.compose\.(?!runtime\.mutableStateListOf).*$/gm, '')
+      .replace(/\n@Composable[\s\S]*$/, '\n');
+
+    const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'humalis-revue-carte-kt-'));
+    try {
+      const outils = OUTILS_JVM as Exclude<typeof OUTILS_JVM, { raison: string }>;
+      writeFileSync(join(dossier, 'StubsOs.kt'), STUBS_OS_KT);
+      writeFileSync(join(dossier, 'StubsCompose.kt'), STUBS_COMPOSE_KT);
+      writeFileSync(join(dossier, 'Valeurs.kt'), lire('Valeurs.kt') + '\nfun enValeurJson(v: Any?): Any? = when (v) {\n  null, org.json.JSONObject.NULL -> null\n  is org.json.JSONObject -> linkedMapOf<String, Any?>().apply { for (k in v.keys()) put(k, enValeurJson(v.opt(k))) }\n  is org.json.JSONArray -> (0 until v.length()).map { enValeurJson(v.opt(it)) }\n  else -> v\n}\n');
+      writeFileSync(join(dossier, 'Formats.kt'), lire('Formats.kt'));
+      writeFileSync(join(dossier, 'Agents.kt'), agentsSansUi);
+      writeFileSync(join(dossier, 'Essai.kt'), 'package local.humalis.boutique\n' + PRINCIPAL_KOTLIN);
+      const comp = spawnSync(outils.commande, [
+        ...outils.options, '-cp', outils.dependances.join(delimiter), '-d', 'essai.jar',
+        'StubsOs.kt', 'StubsCompose.kt', 'Valeurs.kt', 'Formats.kt', 'Agents.kt', 'Essai.kt',
+      ], { cwd: dossier, encoding: 'utf8', timeout: 180_000 });
+      expect(comp.status, comp.stderr).toBe(0);
+      const exec = spawnSync(outils.java, [
+        '-cp', ['essai.jar', ...outils.dependances].join(delimiter), 'local.humalis.boutique.EssaiKt',
+      ], { cwd: dossier, encoding: 'utf8', timeout: 30_000 });
+      expect(exec.status, exec.stderr).toBe(0);
+      verifierSortie(JSON.parse(exec.stdout));
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 180_000);
+});

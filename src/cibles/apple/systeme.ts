@@ -1808,25 +1808,52 @@ struct AccordAgentHumalis: Identifiable, Sendable {
     /** La variable de chaque agent (« dans reponse ») : la conclusion après un accord y arrive aussi. */
     @ObservationIgnored var rappels: [String: @MainActor (String) -> Void] = [:]
 
+    /** Retire les caractères de contrôle, invisibles et d'inversion de sens d'écriture des textes montrés sur la carte. */
+    private static func sain(_ texte: String) -> String {
+        var out = ""
+        out.unicodeScalars.reserveCapacity(texte.unicodeScalars.count)
+        for u in texte.unicodeScalars {
+            let v = u.value
+            if v == 0x09 || v == 0x0A || v == 0x0D || v == 0x2028 || v == 0x2029 {
+                out.append(" ")
+                continue
+            }
+            if v < 0x20 || (v >= 0x7F && v <= 0x9F) || v == 0x00AD || v == 0x034F || v == 0x061C || v == 0x180E
+                || (v >= 0x200B && v <= 0x200F) || (v >= 0x202A && v <= 0x202E) || (v >= 0x2060 && v <= 0x206F)
+                || v == 0xFEFF || (v >= 0xFFF9 && v <= 0xFFFB) || (v >= 0xE0000 && v <= 0xE007F) {
+                continue
+            }
+            out.unicodeScalars.append(u)
+        }
+        return out.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func texteParametre(_ v: ValeurHumalis?) -> String {
+        guard let v else { return "" }
+        if case .fiche = v, let d = try? JSONEncoder().encode(v), let t = String(data: d, encoding: .utf8) { return sain(t) }
+        return sain(v.enTexte)
+    }
+
     /** Une demande d'accord lue dans le flux ou dans la liste du serveur. */
     static func accord(_ champs: [String: ValeurHumalis], route: String, agent: String, compte: String) -> AccordAgentHumalis? {
         let id = champs["id"]?.enTexte ?? ""
         guard !id.isEmpty else { return nil }
         var params = ""
         if case .fiche(let p) = champs["parametres"], !p.isEmpty {
-            params = p.keys.sorted().map { "\($0) : \(p[$0]?.enTexte ?? "")" }.joined(separator: ", ")
+            params = p.keys.sorted().map { "\(sain($0)) : \(texteParametre(p[$0]))" }.joined(separator: ", ")
         }
-        let role = champs["roleRequis"]?.enTexte ?? ""
-        let nom = champs["agent"]?.enTexte ?? ""
+        let role = sain(champs["roleRequis"]?.enTexte ?? "")
+        let nom = sain(champs["agent"]?.enTexte ?? "")
+        let action = sain(champs["action"]?.enTexte ?? "")
         return AccordAgentHumalis(
             id: id,
             compte: compte,
             route: route,
-            agent: nom.isEmpty ? agent : nom,
-            action: champs["action"]?.enTexte ?? "action",
-            donnee: champs["donnee"]?.enTexte ?? "",
-            cible: champs["cible"]?.enTexte ?? "",
-            libelle: champs["libelle"]?.enTexte ?? "",
+            agent: nom.isEmpty ? sain(agent) : nom,
+            action: action.isEmpty ? "action" : action,
+            donnee: sain(champs["donnee"]?.enTexte ?? ""),
+            cible: sain(champs["cible"]?.enTexte ?? ""),
+            libelle: sain(champs["libelle"]?.enTexte ?? ""),
             parametres: params,
             roleRequis: role.isEmpty ? nil : role
         )

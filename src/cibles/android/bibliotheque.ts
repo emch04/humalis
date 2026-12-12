@@ -2802,23 +2802,47 @@ object AccordsAgent {
     /** La variable de chaque agent (« dans reponse ») : la conclusion après un accord y arrive aussi. */
     val rappels = java.util.concurrent.ConcurrentHashMap<String, (String) -> Unit>()
 
+    /** Retire les caractères de contrôle, invisibles et d'inversion de sens d'écriture des textes montrés sur la carte. */
+    private fun sain(texte: String): String {
+        val out = StringBuilder(texte.length)
+        var i = 0
+        while (i < texte.length) {
+            val v = texte.codePointAt(i)
+            i += Character.charCount(v)
+            if (v == 0x09 || v == 0x0A || v == 0x0D || v == 0x2028 || v == 0x2029) {
+                out.append(' ')
+                continue
+            }
+            if (v < 0x20 || v in 0x7F..0x9F || v == 0x00AD || v == 0x034F || v == 0x061C || v == 0x180E
+                || v in 0x200B..0x200F || v in 0x202A..0x202E || v in 0x2060..0x206F
+                || v == 0xFEFF || v in 0xFFF9..0xFFFB || v in 0xE0000..0xE007F) {
+                continue
+            }
+            out.appendCodePoint(v)
+        }
+        return out.toString().trim()
+    }
+
     /** Une demande d'accord lue dans le flux ou dans la liste du serveur. */
     fun accord(champs: Map<*, *>, route: String, agent: String, compte: String): AccordAgentHumalis? {
         val id = texte(champs["id"])
         if (id.isEmpty()) return null
         val paramsMap = champs["parametres"] as? Map<*, *>
-        val paramsTexte = paramsMap?.entries?.joinToString(", ") { (k, v) -> k.toString() + " : " + texte(v) } ?: ""
+        val paramsTexte = paramsMap?.entries?.sortedBy { it.key.toString() }?.joinToString(", ") { (k, v) ->
+            val valTexte = if (v is Map<*, *> || v is List<*>) versJson(v) else texte(v)
+            sain(k.toString()) + " : " + sain(valTexte)
+        } ?: ""
         return AccordAgentHumalis(
             id = id,
             compte = compte,
             route = route,
-            agent = texte(champs["agent"]).ifEmpty { agent },
-            action = texte(champs["action"]).ifEmpty { "action" },
-            donnee = texte(champs["donnee"]),
-            cible = texte(champs["cible"]),
-            libelle = texte(champs["libelle"]),
+            agent = sain(texte(champs["agent"])).ifEmpty { sain(agent) },
+            action = sain(texte(champs["action"])).ifEmpty { "action" },
+            donnee = sain(texte(champs["donnee"])),
+            cible = sain(texte(champs["cible"])),
+            libelle = sain(texte(champs["libelle"])),
             parametres = paramsTexte,
-            roleRequis = texte(champs["roleRequis"]).ifEmpty { null },
+            roleRequis = sain(texte(champs["roleRequis"])).ifEmpty { null },
         )
     }
 
