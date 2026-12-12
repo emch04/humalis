@@ -142,6 +142,7 @@ static H_PEUT_SERVIR HValeur h_sym_lire_formule(HValeur v, int ligne) {
   h_ligne = ligne;
   if (v.genre != H_TEXTE || !v.v.o) h_erreur("« lire formule » attend un texte.");
   HTexte *t = (HTexte *)v.v.o;
+  if (memchr(t->car, 0, t->octets)) h_erreur("la formule contient un caractère nul (U+0000) : elle est refusée, seul son début serait lu.");
   return h_sym_emballer(hs_lire_formule(t->car), ligne);
 }
 

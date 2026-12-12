@@ -279,6 +279,8 @@ bool h_moins_que(double fois, HValeur limite);
 
 /** String(v) de JavaScript : le texte d'une valeur dans « {…} » ou « + ». */
 HValeur h_en_texte(HValeur v);
+/** Le texte d'un chemin de fichier. Un caractère nul le couperait (il ouvrirait un autre fichier) : il est refusé. */
+const char *h_chemin(HValeur chemin);
 /** « {liste} » d'une variable liste : les éléments joints par « , ». */
 HValeur h_texte_liste(HValeur v);
 /** « {vrai} » d'une variable booléenne : « vrai » ou « faux ». */

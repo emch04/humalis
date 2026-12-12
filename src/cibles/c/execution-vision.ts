@@ -312,7 +312,7 @@ void h_vision_enregistrer(HValeur img, HValeur chemin) {
   if (chemin.genre != H_TEXTE) h_erreur("vision : le chemin d'enregistrement doit être un texte.");
   HumalisImage *tmp = NULL;
   const HumalisImage *src = h_vision_extraire(img, &tmp);
-  const char *c = ((HTexte *)chemin.v.o)->car;
+  const char *c = h_chemin(chemin);
   char err[256] = {0};
   int rc = hv_enregistrer(src, c, err, sizeof err);
   if (tmp) hv_liberer_image(tmp);
@@ -481,7 +481,7 @@ static void h_vision_lire_manifeste_modele(const char *chemin_modele, char *sha_
 
 HValeur h_vision_objets(HValeur img, HValeur modele) {
   if (modele.genre != H_TEXTE) h_erreur("vision : le chemin du modèle ONNX doit être un texte.");
-  const char *chemin = ((HTexte *)modele.v.o)->car;
+  const char *chemin = h_chemin(modele);
   char sha[80] = {0};
   char *etiq = NULL;
   h_vision_lire_manifeste_modele(chemin, sha, sizeof sha, &etiq);

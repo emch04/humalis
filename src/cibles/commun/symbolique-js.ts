@@ -167,6 +167,7 @@ function __symErreur(mod, ligne) {
 
 function __symChaine(mod, s) {
   const str = String(s);
+  if (str.includes('\\0')) throw new Error('la formule contient un caractère nul (U+0000) : elle est refusée, seul son début serait lu.');
   const len = mod.lengthBytesUTF8(str) + 1;
   const ptr = mod._malloc(len);
   mod.stringToUTF8(str, ptr, len);

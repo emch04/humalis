@@ -871,7 +871,7 @@ static const char *ht_nommer(HtRequete *q, HTab *t) {
     if (t->val[0].genre != H_TEXTE) h_erreur("« lire tableau » attend le chemin du fichier (ligne %d).", n->ligne);
     HtTexte lecture = { 0 };
     ht_ajouter(&lecture, "", 0);
-    ht_lecture_sql(&lecture, n, ht_car(t->val[0]));
+    ht_lecture_sql(&lecture, n, h_chemin(t->val[0]));
     ht_remplacer(&sql, lecture.c, decalage, e0, e1, 0, NULL);
     free(lecture.c);
     ht_parametre(q, t->val[0]);
@@ -1347,7 +1347,7 @@ static void ht_texte_des_lignes(HtTexte *e, HtResultat *r, size_t ncol, const HC
  */
 static void ht_ecrire(HObjet *o, HValeur chemin_v) {
   HTab *t = (HTab *)o;
-  const char *chemin = ht_car(h_en_texte(chemin_v));
+  const char *chemin = h_chemin(chemin_v);
   size_t l = strlen(chemin);
   const char *format = (l >= 8 && strcmp(chemin + l - 8, ".parquet") == 0) ? "parquet" : (l >= 6 && strcmp(chemin + l - 6, ".jsonl") == 0) || (l >= 7 && strcmp(chemin + l - 7, ".ndjson") == 0) ? "jsonl"
     : (l >= 5 && strcmp(chemin + l - 5, ".json") == 0) ? "json" : (l >= 4 && (strcmp(chemin + l - 4, ".csv") == 0 || strcmp(chemin + l - 4, ".txt") == 0)) ? "csv" : NULL;

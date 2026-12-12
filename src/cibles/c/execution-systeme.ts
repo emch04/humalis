@@ -351,7 +351,11 @@ static const char *h_raison_fichier(int code) {
 
 #endif
 
-static const char *h_chemin(HValeur chemin) { return h_t(h_en_texte(chemin))->car; }
+const char *h_chemin(HValeur chemin) {
+  HTexte *t = h_t(h_en_texte(chemin));
+  if (memchr(t->car, 0, t->octets)) h_erreur("le chemin « %s… » contient un caractère nul (U+0000) : il est refusé, il désignerait un autre fichier.", t->car);
+  return t->car;
+}
 
 #ifndef H_SANS_SYSTEME
 

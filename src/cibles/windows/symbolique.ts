@@ -209,13 +209,17 @@ public static class SymboliqueHumalis
         finally { SymboliqueNatif.hs_liberer_texte(p); }
     }
 
+    /// <summary>L'interface de SymEngine est en C : un texte s'y arrête au premier caractère nul. Il est refusé avant.</summary>
+    private static string SansNul(string texte, int ligne) =>
+        texte.Contains('\0') ? throw new InvalidOperationException($"la formule contient un caractère nul (U+0000) : elle est refusée, seul son début serait lu (ligne {ligne}).") : texte;
+
     private static IntPtr Reconstruire(object? v, List<IntPtr> alloues, int ligne)
     {
         IntPtr p;
         if (v is FormuleHumalis fh)
             p = fh.EstSymbole ? SymboliqueNatif.hs_symbole(fh.Texte) : SymboliqueNatif.hs_lire_formule(fh.Texte);
         else if (v is string s)
-            p = SymboliqueNatif.hs_lire_formule(s);
+            p = SymboliqueNatif.hs_lire_formule(SansNul(s, ligne));
         else if (v is double or float or int or long or decimal)
             p = SymboliqueNatif.hs_nombre_double(Convert.ToDouble(v, CultureInfo.InvariantCulture));
         else
@@ -338,7 +342,7 @@ public static class SymboliqueHumalis
     public static Task<object?> LireFormuleAsync(object? texte, int ligne) => Task.Run<object?>(() =>
     {
         SymboliqueNatif.hs_fixer_delai_ms(DelaiDefautMs);
-        IntPtr p = SymboliqueNatif.hs_lire_formule(texte?.ToString() ?? "");
+        IntPtr p = SymboliqueNatif.hs_lire_formule(SansNul(texte?.ToString() ?? "", ligne));
         if (p == IntPtr.Zero) throw DerniereErreur(ligne);
         try { return new FormuleHumalis(EnTexte(p, ligne)); }
         finally { SymboliqueNatif.hs_liberer(p); }

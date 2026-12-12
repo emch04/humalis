@@ -114,6 +114,8 @@ enum SymboliqueHumalis {
     }
 
     private static func reconstruire(_ arg: SymArgHumalis, dans alloues: inout [OpaquePointer], ligne: Int) throws -> OpaquePointer {
+        // L'interface de SymEngine est en C : un texte s'y arrête au premier caractère nul.
+        if case .formule(let txt) = arg, txt.utf8.contains(0) { throw ErreurHumalis.refus("la formule contient un caractère nul (U+0000) : elle est refusée, seul son début serait lu (ligne \(ligne))") }
         let p: OpaquePointer?
         switch arg {
         case .symbole(let nom):
