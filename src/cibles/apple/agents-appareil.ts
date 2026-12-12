@@ -160,17 +160,32 @@ enum DecisionAgent {
     }
 
 ${session ? `    private var suitLeCompte = false
+    private var dernierCompte: String? = nil
     private func suivreLeCompte() {
+        let actuel = Session.commun.compteGarde
+        if let prec = dernierCompte, actuel != prec {
+            oublier()
+            dernierCompte = actuel
+        } else if actuel != nil {
+            dernierCompte = actuel
+        }
         guard !suitLeCompte else { return }
         suitLeCompte = true
-        observerLeCompte(Session.commun.compteGarde)
+        observerLeCompte(actuel)
     }
     /// Déconnexion ou autre compte : la mémoire et le journal des agents s'en vont.
     private func observerLeCompte(_ avant: String?) {
+        if let prec = avant ?? dernierCompte, Session.commun.compteGarde != prec {
+            oublier()
+            dernierCompte = nil
+        }
         let compte = withObservationTracking({ Session.commun.compteGarde }, onChange: {
-            Task { @MainActor in AgentsAppareil.commun.observerLeCompte(avant) }
+            Task { @MainActor in
+                let actuel = AgentsAppareil.commun.dernierCompte
+                AgentsAppareil.commun.observerLeCompte(actuel)
+            }
         })
-        if avant != nil, compte != avant { oublier() }
+        if let compte { dernierCompte = compte }
     }
     private var compteActuel: String { Session.commun.compteGarde ?? "appareil" }
 ` : `    private func suivreLeCompte() {}

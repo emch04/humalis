@@ -2003,38 +2003,65 @@ object Serveur {
         return lire(adresse + "/proches", filtres = listOf("texte" to cherche, "nombre" to nombre.toString())) ?: emptyList<Any?>()
     }
 
+    private fun lireTexteBorne(flux: java.io.InputStream?, maxOctets: Int = 1_048_576): String {
+        if (flux == null) return ""
+        return flux.use { entree ->
+            val out = java.io.ByteArrayOutputStream()
+            val tampon = ByteArray(8192)
+            var restant = maxOctets
+            while (restant > 0) {
+                val n = entree.read(tampon, 0, minOf(tampon.size, restant))
+                if (n <= 0) break
+                out.write(tampon, 0, n)
+                restant -= n
+            }
+            out.toString(Charsets.UTF_8.name())
+        }
+    }
+
     /** Lit un flux d'événements (« data: {…} ») ; rend l'erreur à dire, ou rien. */
     private fun lireFlux(url: String, entetes: Map<String, String>, corps: String, message: (Any?) -> Unit): ErreurHumalis? {
+        var connexion: HttpURLConnection? = null
         try {
-            val connexion = URL(url).openConnection() as HttpURLConnection
-            connexion.requestMethod = "POST"
-            connexion.doOutput = true
-            connexion.connectTimeout = 15000
-            connexion.readTimeout = 300000
-            for ((nom, valeur) in entetes) connexion.setRequestProperty(nom, valeur)
-            connexion.setRequestProperty("Content-Type", "application/json")
+            connexion = (URL(url).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 15000
+                readTimeout = 300000
+                for ((nom, valeur) in entetes) setRequestProperty(nom, valeur)
+                setRequestProperty("Content-Type", "application/json")
+            }
             connexion.outputStream.use { it.write(corps.toByteArray(Charsets.UTF_8)) }
             val code = connexion.responseCode
             if (code !in 200..299) {
-                val texteRecu = connexion.errorStream?.bufferedReader()?.readText() ?: ""
-                connexion.disconnect()
+                val texteRecu = lireTexteBorne(connexion.errorStream)
                 return refus(Reponse(code, texteRecu, emptyList()), null)
             }
-            val lecteur = connexion.inputStream.bufferedReader(Charsets.UTF_8)
-            var ligne = lecteur.readLine()
-            while (ligne != null) {
-                if (ligne.startsWith("data: ")) {
-                    val lue = lireJson(ligne.substring(6))
-                    val raison = texte(champ(lue, "erreur"))
-                    if (raison.isNotEmpty()) return ErreurHumalis(raison)
-                    message(lue)
+            connexion.inputStream.bufferedReader(Charsets.UTF_8).use { lecteur ->
+                var lignes = 0
+                var octets = 0
+                var ligne = lecteur.readLine()
+                while (ligne != null) {
+                    lignes += 1
+                    octets += ligne.length
+                    if (lignes > 100_000 || octets > 8_388_608) {
+                        return ErreurHumalis("La réponse de l'agent était trop longue : elle a été coupée.")
+                    }
+                    if (ligne.startsWith("data: ")) {
+                        val lue = lireJson(ligne.substring(6))
+                        val raison = texte(champ(lue, "erreur"))
+                        if (raison.isNotEmpty()) return ErreurHumalis(raison)
+                        message(lue)
+                    }
+                    ligne = lecteur.readLine()
                 }
-                ligne = lecteur.readLine()
             }
-            connexion.disconnect()
             return null
         } catch (e: IOException) {
             return ErreurHumalis(PAS_DE_REPONSE)
+        } finally {
+            connexion?.disconnect()
         }
     }
 
@@ -2208,9 +2235,16 @@ object Session {
         (champ(corps, "refreshToken") as? String)?.let { Coffre.ecrire(CLE_RENOUVELLEMENT, it) }
     }
 
+    /** Ce que la déconnexion ou la fermeture de session efface aussitôt sur l'appareil. */
+    val quandSessionFermee = mutableListOf<() -> Unit>()
+
     private fun oublier() {
+        personne = null
+        compteDeLAppareil = null
+        Coffre.effacer(CLE_COMPTE)
         Coffre.effacer(CLE_JETON)
         Coffre.effacer(CLE_RENOUVELLEMENT)
+        quandSessionFermee.forEach { it() }
     }
 
     private fun demander() {
@@ -2225,6 +2259,7 @@ object Session {
     suspend fun brut(chemin: String, methode: String, corps: Map<String, Any?>? = null, entetes: Map<String, String> = emptyMap()): Pair<Int, Any?>? = withContext(Dispatchers.IO) {
         try {
             val connexion = URL(Configuration.SERVEUR.trimEnd('/') + chemin).openConnection() as HttpURLConnection
+            connexion.instanceFollowRedirects = false
             connexion.requestMethod = methode
             connexion.useCaches = false
             connexion.connectTimeout = 10000
@@ -2609,6 +2644,7 @@ export const AGENTS_SERVEUR_KT = String.raw`
         val erreur = withContext(Dispatchers.IO) { lireFlux(url, entetes, versJson(envoi)) { lue -> if (!lecture.traiter(lue)) throw java.io.InterruptedIOException("déconnexion") } }
         // Déconnexion pendant la réponse : rien n'est écrit, rien n'est dit.
         if (lecture.interrompu) return
+        if (lecture.tropLong) throw ErreurHumalis("La réponse de l'agent était trop longue : elle a été coupée.")
         if (erreur != null) throw erreur
         lecture.verifierFin()
     }
@@ -2623,6 +2659,9 @@ export const AGENTS_SERVEUR_KT = String.raw`
      * elle est connue, sinon dans un message). Rend le statut et, s'il y en a une, l'erreur à dire.
      */
     suspend fun trancherAccordAgent(accord: AccordAgentHumalis, decision: String, surDecision: () -> Unit): Pair<Int, String?> {
+        if (accord.id.isEmpty() || accord.id == "." || accord.id == ".." || '/' in accord.id || '\\' in accord.id) {
+            return 400 to "Impossible d'enregistrer votre décision."
+        }
         val echappe = java.net.URLEncoder.encode(accord.id, "UTF-8").replace("+", "%20")
         val url = adresseComplete(accord.route.trimEnd('/') + "/accords/" + echappe, null, null, emptyList())
         val entetes = entetesDe(url, "POST", null)
@@ -2630,32 +2669,44 @@ export const AGENTS_SERVEUR_KT = String.raw`
         val lecture = LectureFluxAgent(accord.route, accord.agent, accord.compte, rappel, surDecision)
         val ecran = android.os.Handler(android.os.Looper.getMainLooper())
         return withContext(Dispatchers.IO) {
+            var connexion: HttpURLConnection? = null
             try {
-                val connexion = URL(url).openConnection() as HttpURLConnection
-                connexion.requestMethod = "POST"
-                connexion.doOutput = true
-                connexion.connectTimeout = 15000
-                connexion.readTimeout = 300000
-                for ((nom, valeur) in entetes) connexion.setRequestProperty(nom, valeur)
-                connexion.setRequestProperty("Content-Type", "application/json")
-                connexion.setRequestProperty("Accept", "text/event-stream")
+                connexion = (URL(url).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    requestMethod = "POST"
+                    doOutput = true
+                    connectTimeout = 15000
+                    readTimeout = 300000
+                    for ((nom, valeur) in entetes) setRequestProperty(nom, valeur)
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "text/event-stream")
+                }
                 connexion.outputStream.use { it.write(versJson(fiche("decision" to decision)).toByteArray(Charsets.UTF_8)) }
                 val code = connexion.responseCode
                 if (code in 200..299) {
                     if ((connexion.contentType ?: "").contains("text/event-stream")) {
                         var erreurFlux: String? = null
                         val lecteur = connexion.inputStream.bufferedReader(Charsets.UTF_8)
+                        var lignes = 0
+                        var octets = 0
                         var ligne = lecteur.readLine()
-                        while (ligne != null && erreurFlux == null && !lecture.interrompu) {
+                        while (ligne != null && erreurFlux == null && !lecture.interrompu && !lecture.tropLong) {
+                            lignes += 1
+                            octets += ligne.length
+                            if (lignes > 100_000 || octets > 8_388_608) {
+                                erreurFlux = "La réponse de l'agent était trop longue : elle a été coupée."
+                                break
+                            }
                             if (ligne.startsWith("data: ")) {
                                 val lue = try { lireJson(ligne.substring(6)) } catch (_: Throwable) { null }
                                 val raison = texte(champ(lue, "erreur"))
-                                if (raison.isNotEmpty()) erreurFlux = raison else lecture.traiter(lue)
+                                if (raison.isNotEmpty()) erreurFlux = raison else if (!lecture.traiter(lue) && lecture.tropLong) {
+                                    erreurFlux = "La réponse de l'agent était trop longue : elle a été coupée."
+                                }
                             }
-                            if (erreurFlux == null && !lecture.interrompu) ligne = lecteur.readLine()
+                            if (erreurFlux == null && !lecture.interrompu && !lecture.tropLong) ligne = lecteur.readLine()
                         }
                         lecteur.close()
-                        connexion.disconnect()
                         // Déconnexion pendant la suite : la décision est faite, rien d'autre n'est écrit ni dit.
                         if (lecture.interrompu) return@withContext code to null
                         // La décision est faite même si la suite de l'agent manque : la carte s'en va dans tous les cas.
@@ -2666,12 +2717,10 @@ export const AGENTS_SERVEUR_KT = String.raw`
                         return@withContext code to erreurFlux
                     }
                     connexion.inputStream.close()
-                    connexion.disconnect()
                     ecran.post(surDecision)
                     return@withContext code to null
                 }
-                val texteRecu = connexion.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
-                connexion.disconnect()
+                val texteRecu = lireTexteBorne(connexion.errorStream)
                 val lue = try { lireJson(texteRecu) } catch (_: Throwable) { null }
                 val msg = texte(champ(lue, "erreur"))
                 val repli = when (code) {
@@ -2684,6 +2733,8 @@ export const AGENTS_SERVEUR_KT = String.raw`
                 code to msg.ifEmpty { repli }
             } catch (_: IOException) {
                 0 to PAS_DE_REPONSE
+            } finally {
+                connexion?.disconnect()
             }
         }
     }
@@ -2750,13 +2801,14 @@ class LectureFluxAgent(
     private val rassemble = StringBuilder()
     var recuFin = false
         private set
-    private var tropLong = false
+    var tropLong = false
+        private set
     /** Vrai quand le compte n'est plus connecté : la lecture s'arrête, plus rien n'est écrit. */
     var interrompu = false
         private set
     val recu: String get() = rassemble.toString()
 
-    /** Rend faux quand la lecture doit s'arrêter (déconnexion ou autre compte). */
+    /** Rend faux quand la lecture doit s'arrêter (déconnexion, autre compte ou réponse trop longue). */
     fun traiter(lue: Any?): Boolean {
         if (interrompu || texte(Session.personne?.get("id")) != compte) {
             interrompu = true
@@ -2772,6 +2824,9 @@ class LectureFluxAgent(
             if (rassemble.length + morceau.length > 250_000) {
                 rassemble.append(morceau.take((250_000 - rassemble.length).coerceAtLeast(0)))
                 tropLong = true
+                val t = rassemble.toString()
+                recevoir?.let { r -> ecran.post { r(t) } }
+                return false
             } else {
                 rassemble.append(morceau)
             }
@@ -2795,6 +2850,9 @@ class LectureFluxAgent(
 }
 
 object AccordsAgent {
+    init {
+        Session.quandSessionFermee.add { garderSeulement("") }
+    }
     /** Les routes d'agents que les pages appellent : leurs demandes encore en attente reviennent à l'ouverture. */
     val routes: List<Pair<String, String>> = ROUTES_AGENTS
     val liste = mutableStateListOf<AccordAgentHumalis>()
@@ -2863,7 +2921,7 @@ object AccordsAgent {
         val fin = "|$compte"
         conversations.keys.removeAll { compte.isEmpty() || !it.endsWith(fin) }
         rappels.keys.removeAll { compte.isEmpty() || !it.endsWith(fin) }
-        liste.removeAll { it.compte != compte }
+        liste.removeAll { compte.isEmpty() || it.compte != compte }
     }
 
     /** La personne connue : les demandes encore en attente de SON compte reviennent (jamais celles d'un autre). */

@@ -142,7 +142,13 @@ ${reglages}
     }
 
     private var dernierCompte: String? = null
-    private fun suivreLeCompte(compte: String) {
+${application.serveurs.length > 0 ? `    init {
+        Session.quandSessionFermee.add {
+            oublier()
+            dernierCompte = null
+        }
+    }
+` : ''}    private fun suivreLeCompte(compte: String) {
         val avant = dernierCompte
         if (avant != null && avant != compte) oublier()
         dernierCompte = compte

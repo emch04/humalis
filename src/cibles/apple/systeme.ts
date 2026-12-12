@@ -467,9 +467,16 @@ struct SourceHumalis: Sendable {
     var delai: Double = 10_000
 }
 
+private final class SansRedirectionHumalis: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 @MainActor final class Serveur {
     static let commun = Serveur()
 
+    private static let redirection = SansRedirectionHumalis()
     private let session: URLSession = {
         let reglages = URLSessionConfiguration.default
         reglages.httpCookieStorage = nil
@@ -477,8 +484,9 @@ struct SourceHumalis: Sendable {
         // Pas de cache caché : après un envoi, une lecture doit voir la nouvelle réponse.
         reglages.urlCache = nil
         reglages.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: reglages)
+        return URLSession(configuration: reglages, delegate: redirection, delegateQueue: nil)
     }()
+    var sessionSansRedirection: URLSession { session }
 
     /**
      * L'adresse du serveur : celle de la compilation. HUMALIS_SERVEUR la remplace seulement dans une construction de
@@ -1047,11 +1055,16 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         if case .texte(let v) = corps["refreshToken"] { Coffre.ecrire(Session.cleRenouvellement, Data(v.utf8)) }
     }
 
+    /** Ce que la déconnexion ou la fermeture de session efface aussitôt sur l'appareil. */
+    var quandSessionFermee: [@MainActor () -> Void] = []
+
     private func oublier() {
         compteGarde = nil
+        personne = nil
         Coffre.effacer(Session.cleCompte)
         Coffre.effacer(Session.cleJeton)
         Coffre.effacer(Session.cleRenouvellement)
+        for fermee in quandSessionFermee { fermee() }
     }
 
     private func requete(_ chemin: String, methode: String, corps: [String: String]? = nil) -> URLRequest? {
@@ -1084,7 +1097,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
 
     private func relire() async {
         defer { reponseRecue = true }
-        guard let r = requete("/auth/me", methode: "GET"), let (donnees, reponse) = try? await URLSession.shared.data(for: r), let http = reponse as? HTTPURLResponse else {
+        guard let r = requete("/auth/me", methode: "GET"), let (donnees, reponse) = try? await Serveur.commun.sessionSansRedirection.data(for: r), let http = reponse as? HTTPURLResponse else {
             personne = nil
             return
         }
@@ -1108,7 +1121,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         let tache = Task<Bool, Never> { [self] in
             defer { renouvellement = nil }
             guard let jeton = jetonRenouvellement, let r = requete("/auth/refresh", methode: "POST", corps: ["refreshToken": jeton]) else { return false }
-            guard let (donnees, reponse) = try? await URLSession.shared.data(for: r), let http = reponse as? HTTPURLResponse else { return false }
+            guard let (donnees, reponse) = try? await Serveur.commun.sessionSansRedirection.data(for: r), let http = reponse as? HTTPURLResponse else { return false }
             guard (200..<300).contains(http.statusCode) else {
                 // Une coupure ou une limite ne ferme pas la session ; un refus, si.
                 if [400, 401, 403].contains(http.statusCode) {
@@ -1140,7 +1153,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     }
 
     private func envoyer(_ chemin: String, _ corps: [String: String]) async throws -> (Data, HTTPURLResponse) {
-        guard let r = requete(chemin, methode: "POST", corps: corps), let (donnees, reponse) = try? await URLSession.shared.data(for: r), let http = reponse as? HTTPURLResponse else {
+        guard let r = requete(chemin, methode: "POST", corps: corps), let (donnees, reponse) = try? await Serveur.commun.sessionSansRedirection.data(for: r), let http = reponse as? HTTPURLResponse else {
             throw ErreurHumalis.refus(pasDeReponse)
         }
         return (donnees, http)
@@ -1177,13 +1190,13 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     func ouvrirAvecJeton(_ chemin: String, jeton: String, nonce: String, fournisseur: String) async throws {
         guard var demande = requete(chemin, methode: "POST", corps: ["idToken": jeton, "nonce": nonce]) else { throw ErreurHumalis.refus(pasDeReponse) }
         // Un visiteur : le serveur demande le jeton CSRF qu'il pose à la première lecture.
-        if let amorce = requete(chemin, methode: "GET"), let (_, lue) = try? await URLSession.shared.data(for: amorce), let cookies = (lue as? HTTPURLResponse)?.value(forHTTPHeaderField: "Set-Cookie"), let debut = cookies.range(of: "astratra_csrf=") {
+        if let amorce = requete(chemin, methode: "GET"), let (_, lue) = try? await Serveur.commun.sessionSansRedirection.data(for: amorce), let cookies = (lue as? HTTPURLResponse)?.value(forHTTPHeaderField: "Set-Cookie"), let debut = cookies.range(of: "astratra_csrf=") {
             let valeur = String(cookies[debut.upperBound...].prefix { $0 != ";" && $0 != "," })
             demande.httpShouldHandleCookies = false
             demande.setValue("astratra_csrf=\(valeur)", forHTTPHeaderField: "Cookie")
             demande.setValue(valeur, forHTTPHeaderField: "x-csrf-token")
         }
-        guard let (donnees, reponse) = try? await URLSession.shared.data(for: demande), let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
+        guard let (donnees, reponse) = try? await Serveur.commun.sessionSansRedirection.data(for: demande), let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
         if http.statusCode == 429 { throw ErreurHumalis.refus("Trop de tentatives de connexion. Réessayez dans quelques minutes.") }
         let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)
         guard (200..<300).contains(http.statusCode) else {
@@ -1643,7 +1656,10 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
         guard let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
         guard (200..<300).contains(http.statusCode) else {
             var corps = Data()
-            for try await octet in flux { corps.append(octet) }
+            for try await octet in flux {
+                corps.append(octet)
+                if corps.count >= 1_048_576 { break }
+            }
             throw refus(corps, code: http.statusCode, source: nil)
         }
         recevoir("")
@@ -1666,9 +1682,19 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
         let cle = "\(route)|\(agent)|\(compte)"
         var texte = ""
         var recuFin = false
+        var lignes = 0
+        var octetsFlux = 0
         let limite = 250_000
+        let lignesMax = 100_000
+        let octetsMax = 8_388_608
         do {
-            for try await ligne in flux.lines where ligne.hasPrefix("data: ") {
+            for try await ligne in flux.lines {
+                lignes += 1
+                octetsFlux += ligne.utf8.count
+                if lignes > lignesMax || octetsFlux > octetsMax {
+                    throw ErreurHumalis.refus("La réponse de l'agent était trop longue : elle a été coupée.")
+                }
+                guard ligne.hasPrefix("data: ") else { continue }
                 // Un flux d'un compte qui n'est plus connecté s'arrête : ni texte, ni conversation, ni demande d'accord.
                 if (Session.commun.compteGarde ?? "") != compte { throw CancellationError() }
                 let brut = String(ligne.dropFirst(6))
@@ -1722,7 +1748,11 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
      * elle est connue, sinon dans un message). Rend le statut et, s'il y en a une, l'erreur à dire.
      */
     func trancherAccordAgent(_ accord: AccordAgentHumalis, decision: String, surDecision: @escaping @MainActor () -> Void) async throws -> (statut: Int, erreur: String?) {
-        let echappe = accord.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? accord.id
+        if accord.id.isEmpty || accord.id == "." || accord.id == ".." || accord.id.contains("/") || accord.id.contains("\\") {
+            return (400, "Impossible d'enregistrer votre décision.")
+        }
+        let segment = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        let echappe = accord.id.addingPercentEncoding(withAllowedCharacters: segment) ?? accord.id
         var demande = try requete("\(accord.route)/accords/\(echappe)", methode: "POST", id: nil, envoi: ["decision": .texte(decision)], source: nil, filtres: [])
         demande.timeoutInterval = 300
         demande.setValue("text/event-stream", forHTTPHeaderField: "Accept")
@@ -1748,12 +1778,19 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
                     return (http.statusCode, raisonDe(error))
                 }
             }
-            for try await _ in flux {}
+            var lus = 0
+            for try await _ in flux {
+                lus += 1
+                if lus >= 65_536 { break }
+            }
             surDecision()
             return (http.statusCode, nil)
         }
         var donnees = Data()
-        for try await octet in flux { donnees.append(octet) }
+        for try await octet in flux {
+            donnees.append(octet)
+            if donnees.count >= 1_048_576 { break }
+        }
         let msg = (try? JSONDecoder().decode(ValeurHumalis.self, from: donnees))?["erreur"].enTexte
         let repli: String
         switch http.statusCode {
@@ -1801,6 +1838,9 @@ struct AccordAgentHumalis: Identifiable, Sendable {
 
 @MainActor @Observable final class AccordsAgent {
     static let commun = AccordsAgent()
+    private init() {
+        Session.commun.quandSessionFermee.append { AccordsAgent.commun.garderSeulement("") }
+    }
     /** Les routes d'agents que les pages appellent : leurs demandes encore en attente reviennent à l'ouverture. */
     static let routes: [(route: String, agent: String)] = ROUTES_AGENTS
     var liste: [AccordAgentHumalis] = []
@@ -1880,7 +1920,7 @@ struct AccordAgentHumalis: Identifiable, Sendable {
         let fin = "|\(compte)"
         conversations = conversations.filter { !compte.isEmpty && $0.key.hasSuffix(fin) }
         rappels = rappels.filter { !compte.isEmpty && $0.key.hasSuffix(fin) }
-        liste.removeAll { $0.compte != compte }
+        liste.removeAll { compte.isEmpty || $0.compte != compte }
     }
 
     /** La personne connue : les demandes encore en attente de SON compte reviennent (jamais celles d'un autre). */
