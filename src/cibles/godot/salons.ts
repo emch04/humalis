@@ -28,6 +28,11 @@ const RETARD := 100.0
 const REMONTEE := 0.5
 const TAILLE_ETAT := 4 * 1024
 const TAILLE_EVENEMENT := 16 * 1024
+const ENTIER_SUR_MAX := 9007199254740991.0
+const PROFONDEUR_MAX := 6
+const JOUEURS_MAX := 256
+const FILE_MAX := 256
+const SAUT_HORLOGE_MAX := 60000.0
 const RELANCES := [500, 1000, 2000]
 const DEFINITIFS := [1008, 1009, 4001, 4002, 4003, 4004, 4005]
 
@@ -75,31 +80,86 @@ static func _maintenant() -> float:
 	return floorf(Time.get_unix_time_from_system() * 1000.0)
 
 
+static func _est_nombre_fini(v) -> bool:
+	return (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT) and is_finite(float(v))
+
+
+static func _est_horodatage(v) -> bool:
+	return _est_nombre_fini(v) and float(v) >= 0.0 and float(v) <= ENTIER_SUR_MAX
+
+
+static func _est_numero(v, minimum := 0.0) -> bool:
+	if not _est_nombre_fini(v):
+		return false
+	var n := float(v)
+	return n >= minimum and n <= ENTIER_SUR_MAX and floorf(n) == n
+
+
+static func _est_valeur_saine(v, profondeur := 0) -> bool:
+	if profondeur > PROFONDEUR_MAX:
+		return false
+	var g := typeof(v)
+	if g == TYPE_NIL or g == TYPE_BOOL or g == TYPE_STRING:
+		return true
+	if g == TYPE_INT or g == TYPE_FLOAT:
+		return is_finite(float(v))
+	if g == TYPE_ARRAY:
+		for element in v:
+			if not _est_valeur_saine(element, profondeur + 1):
+				return false
+		return true
+	if g == TYPE_DICTIONARY:
+		for cle in v:
+			if typeof(cle) != TYPE_STRING or not _est_valeur_saine(v[cle], profondeur + 1):
+				return false
+		return true
+	return false
+
+
 ## Entre deux états : x, y, z au prorata du temps, rotation par le plus court chemin ; le reste, l'état d'avant.
 static func interpoler(echantillons: Array, t: float) -> Dictionary:
 	if echantillons.is_empty():
 		return {}
 	var i := echantillons.size() - 1
-	while i >= 0 and echantillons[i]["h"] > t:
+	while i >= 0 and float(echantillons[i]["h"]) > t:
 		i -= 1
 	if i < 0:
-		return echantillons[0]["d"].duplicate(true)
+		var premier = echantillons[0].get("d", {})
+		return premier.duplicate(true) if typeof(premier) == TYPE_DICTIONARY else {}
 	var a: Dictionary = echantillons[i]
-	if i + 1 >= echantillons.size() or echantillons[i + 1]["h"] <= a["h"]:
-		return a["d"].duplicate(true)
+	var da = a.get("d", {})
+	if typeof(da) != TYPE_DICTIONARY:
+		return {}
+	if i + 1 >= echantillons.size() or float(echantillons[i + 1]["h"]) <= float(a["h"]):
+		return da.duplicate(true)
 	var b: Dictionary = echantillons[i + 1]
-	var f: float = (t - a["h"]) / (b["h"] - a["h"])
-	var r: Dictionary = a["d"].duplicate(true)
+	var db = b.get("d", {})
+	if typeof(db) != TYPE_DICTIONARY:
+		return da.duplicate(true)
+	var denom := float(b["h"]) - float(a["h"])
+	if not is_finite(denom) or denom <= 0.0:
+		return da.duplicate(true)
+	var f := clampf((t - float(a["h"])) / denom, 0.0, 1.0)
+	var r: Dictionary = da.duplicate(true)
 	for cle in ["x", "y", "z"]:
-		var va = a["d"].get(cle)
-		var vb = b["d"].get(cle)
-		if H.est_nombre(va) and H.est_nombre(vb):
-			r[cle] = float(va) + (float(vb) - float(va)) * f
-	var ra = a["d"].get("rotation")
-	var rb = b["d"].get("rotation")
-	if H.est_nombre(ra) and H.est_nombre(rb):
-		var ecart := fmod(fmod(float(rb) - float(ra), 360.0) + 540.0, 360.0) - 180.0
-		r["rotation"] = float(ra) + ecart * f
+		var va = da.get(cle)
+		var vb = db.get(cle)
+		if _est_nombre_fini(va) and _est_nombre_fini(vb):
+			var fa := float(va)
+			var fb := float(vb)
+			var diff := fb - fa
+			var melange := fa + diff * f if is_finite(diff) else fa * (1.0 - f) + fb * f
+			r[cle] = melange if is_finite(melange) else fa
+	var ra = da.get("rotation")
+	var rb = db.get("rotation")
+	if _est_nombre_fini(ra) and _est_nombre_fini(rb):
+		var fra := float(ra)
+		var frb := float(rb)
+		var diff_r := frb - fra
+		var brut := diff_r if is_finite(diff_r) else fmod(frb, 360.0) - fmod(fra, 360.0)
+		var ecart := fmod(fmod(brut, 360.0) + 540.0, 360.0) - 180.0
+		var rot := fra + ecart * f
+		r["rotation"] = rot if is_finite(rot) else fmod(fra, 360.0) + ecart * f
 	return r
 
 
@@ -160,10 +220,11 @@ static func _lire(texte: String):
 
 
 func _accuser(a) -> void:
-	if H.est_nombre(a):
+	if _est_numero(a, 0.0):
 		var gardes := []
+		var seuil := float(a)
 		for m in _file:
-			if m["s"] > float(a):
+			if float(m["s"]) > seuil:
 				gardes.append(m)
 		_file = gardes
 
@@ -171,17 +232,27 @@ func _accuser(a) -> void:
 func _recevoir(m) -> void:
 	if typeof(m) != TYPE_DICTIONARY:
 		return
-	match m.get("t"):
+	var genre = m.get("t")
+	if typeof(genre) != TYPE_STRING:
+		return
+	match genre:
 		"entre":
-			_jeton = m.get("jeton")
-			code = str(m.get("code", ""))
-			_cadence = float(m.get("cadence", 20))
+			var jeton = m.get("jeton")
+			if typeof(jeton) != TYPE_STRING or jeton == "" or jeton.length() >= 2048:
+				return
+			_jeton = jeton
+			var c = m.get("code", "")
+			code = c if typeof(c) == TYPE_STRING and c.length() <= 64 else ""
+			var cad = m.get("cadence", 20)
+			_cadence = clampf(float(cad), 1.0, 120.0) if _est_nombre_fini(cad) and float(cad) > 0.0 else 20.0
 			_essais = 0
 			if _recu == 0.0:
-				_recu = float(m.get("s", 0))
+				var s0 = m.get("s", 0)
+				_recu = float(s0) if _est_numero(s0, 0.0) else 0.0
 			_accuser(m.get("a"))
-			for ev in _file:
-				_ws.send_text(H.json(ev, false))
+			if _ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+				for ev in _file:
+					_ws.send_text(H.json(ev, false))
 			connecte = true
 			_prochain_envoi = _maintenant() + roundf(1000.0 / _cadence)
 			if _attente != null:
@@ -189,36 +260,78 @@ func _recevoir(m) -> void:
 				_attente = null
 				H.envoyer(attente, true)
 		"etats":
+			if not connecte or not _est_horodatage(m.get("h")):
+				return
+			var liste_j = m.get("j", [])
+			if typeof(liste_j) != TYPE_ARRAY:
+				return
+			var h := float(m["h"])
 			var local := _maintenant()
-			var ecart: float = local - float(m["h"])
-			_decalage = ecart if ecart < _decalage else minf(ecart, _decalage + REMONTEE)
+			var ecart: float = local - h
+			if not is_finite(_decalage) or absf(ecart - _decalage) > SAUT_HORLOGE_MAX:
+				_decalage = ecart
+				_affiche = local - _decalage - RETARD
+			else:
+				_decalage = ecart if ecart < _decalage else minf(ecart, _decalage + REMONTEE)
 			var presents := {}
-			for j in m.get("j", []):
-				var id = j["id"]
+			var limite := mini(liste_j.size(), JOUEURS_MAX)
+			for idx in limite:
+				var j = liste_j[idx]
+				if typeof(j) != TYPE_DICTIONARY:
+					continue
+				var id = j.get("id")
+				if typeof(id) != TYPE_STRING or id == "" or id.length() > 128:
+					continue
+				var d = j.get("d", {})
+				if typeof(d) != TYPE_DICTIONARY or not _est_valeur_saine(d):
+					continue
 				presents[id] = true
 				var tampon: Array = _tampons.get(id, [])
-				tampon.append({"h": float(m["h"]), "d": j.get("d", {})})
+				tampon.append({"h": h, "d": d})
 				if tampon.size() > 64:
 					tampon = tampon.slice(tampon.size() - 64)
 				_tampons[id] = tampon
-				_infos[id] = {"id": id, "nom": j.get("nom"), "latence": j.get("latence"), "connecte": j.get("connecte")}
+				var nom_j = j.get("nom")
+				var lat = j.get("latence")
+				var conn = j.get("connecte")
+				_infos[id] = {
+					"id": id,
+					"nom": nom_j.substr(0, 80) if typeof(nom_j) == TYPE_STRING else "",
+					"latence": maxi(0, int(roundf(float(lat)))) if _est_nombre_fini(lat) else 0,
+					"connecte": conn if typeof(conn) == TYPE_BOOL else true,
+				}
 			for id in _infos.keys():
 				if not presents.has(id):
 					_infos.erase(id)
 					_tampons.erase(id)
 			_accuser(m.get("a"))
 		"ev":
-			if float(m["s"]) <= _recu:
+			if not connecte or not _est_numero(m.get("s"), 1.0):
 				return
-			_recu = float(m["s"])
+			var nom_ev = m.get("n")
+			if typeof(nom_ev) != TYPE_STRING or nom_ev == "" or nom_ev.length() > 128:
+				return
+			var donnees = m.get("d", {})
+			if donnees == null:
+				donnees = {}
+			if typeof(donnees) != TYPE_DICTIONARY or not _est_valeur_saine(donnees):
+				return
+			var s_ev := float(m["s"])
+			if s_ev <= _recu:
+				return
+			_recu = s_ev
+			var de_ev = m.get("de", "")
 			var avant = _courant
-			_courant = m
-			racine._evenement_salon(str(m.get("n", "")))
+			_courant = {"n": nom_ev, "d": donnees, "de": de_ev if typeof(de_ev) == TYPE_STRING and de_ev.length() <= 128 else ""}
+			if racine != null:
+				racine._evenement_salon(nom_ev)
 			_courant = avant
 		"ping":
-			_envoyer_texte({"t": "pong", "h": m.get("h")})
+			if connecte and _est_horodatage(m.get("h")):
+				_envoyer_texte({"t": "pong", "h": float(m["h"])})
 		"refus":
-			_refus = m
+			var r_texte = m.get("raison", "")
+			_refus = {"raison": r_texte.substr(0, 512) if typeof(r_texte) == TYPE_STRING else ""}
 
 
 func _fermeture(ws: WebSocketPeer, code_fermeture: int, raison_fermeture: String) -> void:
@@ -386,6 +499,8 @@ func envoyer(nom_evenement: String, valeur = null) -> void:
 		_numero -= 1
 		H.erreur("l'événement « " + nom_evenement + " » dépasse 16 Kio.")
 		return
+	if _file.size() >= FILE_MAX:
+		_file.pop_front()
 	_file.append(ev)
 	if _ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN and _jeton != null:
 		_ws.send_text(H.json(ev, false))
@@ -404,5 +519,6 @@ func expediteur() -> String:
 func fermer() -> void:
 	if _nom != null:
 		quitter()
+	racine = null
 `;
 }
