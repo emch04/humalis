@@ -31,6 +31,9 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { pourLaCible } from '../src/ri/plateforme.js';
 
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+// Ces essais disent eux-mêmes d'où viennent les DLL : les réglages de la machine qui les joue ne comptent pas.
+delete process.env.HUMALIS_DLL_WINDOWS;
+delete process.env.HUMALIS_HORS_LIGNE;
 const racine = mkdtempSync(join(tmpdir(), 'humalis-dll-'));
 afterAll(() => rmSync(racine, { recursive: true, force: true }));
 
