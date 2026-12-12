@@ -118,9 +118,16 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
   };
   const fermer = (code = 1000, raison = '') => {
     if (fini || fermeEnvoye) return;
-    const corps = Buffer.alloc(2 + Buffer.byteLength(raison));
+    // RFC 6455 §5.5 : une trame de contrôle fait 125 octets au plus (2 octets de code + 123 octets UTF-8 valides).
+    let octetsRaison: Buffer = Buffer.from(raison, 'utf8');
+    if (octetsRaison.length > 123) {
+      let fin = 123;
+      while (fin > 0 && (octetsRaison[fin]! & 0xc0) === 0x80) fin--;
+      octetsRaison = octetsRaison.subarray(0, fin);
+    }
+    const corps = Buffer.allocUnsafe(2 + octetsRaison.length);
     corps.writeUInt16BE(code, 0);
-    corps.write(raison, 2);
+    octetsRaison.copy(corps, 2);
     ecrire(0x8, corps);
     fermeEnvoye = true;
     tampon = Buffer.alloc(0);

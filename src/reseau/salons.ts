@@ -130,6 +130,7 @@ interface Joueur {
   depuis: number;
   ping?: number;
   grace?: ReturnType<typeof setTimeout>;
+  enEntree?: true;
   parti?: true;
   distant?: true;
   connecteDistant?: boolean;
@@ -164,6 +165,8 @@ class Fermee extends Error {
   }
 }
 
+const CLES_PROTOTYPE = new Set(['__proto__', 'constructor', 'prototype']);
+
 /** Vrai si la valeur est une fiche JSON acceptable : profondeur bornée, nombres finis. */
 function valeurSaine(valeur: unknown, profondeur = 0): boolean {
   if (profondeur > PROFONDEUR) return false;
@@ -172,6 +175,19 @@ function valeurSaine(valeur: unknown, profondeur = 0): boolean {
   if (Array.isArray(valeur)) return valeur.every((v) => valeurSaine(v, profondeur + 1));
   if (typeof valeur === 'object') return Object.values(valeur as object).every((v) => valeurSaine(v, profondeur + 1));
   return false;
+}
+
+function nettoyerValeur(valeur: unknown, supprimerReserves = false): unknown {
+  if (Array.isArray(valeur)) return valeur.map((v) => nettoyerValeur(v));
+  if (estFiche(valeur)) {
+    const propre: Record<string, unknown> = {};
+    for (const [cle, v] of Object.entries(valeur)) {
+      if (CLES_PROTOTYPE.has(cle) || (supprimerReserves && RESERVES.has(cle))) continue;
+      Object.defineProperty(propre, cle, { value: nettoyerValeur(v), enumerable: true, writable: true, configurable: true });
+    }
+    return propre;
+  }
+  return valeur;
 }
 
 const estFiche = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -230,8 +246,10 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
     parCode.delete(salon.code);
   };
 
-  const fichesDesJoueurs = (salon: Salon): Record<string, unknown>[] =>
-    [...salon.joueurs.values()].map((j) => ({ ...j.etat, id: j.id, nom: j.nom, compte: j.compte, latence: j.latence, connecte: j.distant ? Boolean(j.connecteDistant) : j.connexion !== undefined }));
+  const fichesDesJoueurs = (salon: Salon, candidatId?: string): Record<string, unknown>[] =>
+    [...salon.joueurs.values()]
+      .filter((j) => !j.enEntree || j.id === candidatId)
+      .map((j) => ({ ...j.etat, id: j.id, nom: j.nom, compte: j.compte, latence: j.latence, connecte: j.id === candidatId ? true : j.distant ? Boolean(j.connecteDistant) : j.connexion !== undefined }));
 
   const envoyerA = (j: Joueur, message: unknown) => j.connexion?.envoyer(typeof message === 'string' ? message : JSON.stringify(message));
 
@@ -242,15 +260,16 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
     salon.anneau.push({ s, de: sauf ?? '', texte });
     salon.octets += texte.length;
     while (salon.anneau.length > ANNEAU || salon.octets > ANNEAU_OCTETS) salon.octets -= salon.anneau.shift()!.texte.length;
-    for (const j of salon.joueurs.values()) if (!j.distant && j.id !== sauf) envoyerA(j, texte);
+    for (const j of salon.joueurs.values()) if (!j.distant && !j.enEntree && j.id !== sauf) envoyerA(j, texte);
     if (!localSeulement) relayer({ t: 'ev', salonId: salon.id, n: nom, d: valeur, de, sauf });
   };
 
   /** Joue un bloc ; ce qu'il envoie est gardé, puis diffusé s'il réussit. Rend l'erreur d'un « refuser ». */
   const jouer = async (salon: Salon, quand: QuandSalon, contexte: Omit<ContexteBlocSalon, 'envoyer' | 'joueurs'>, evenement?: string, avant?: () => void): Promise<Error | undefined> => {
     const envois: { nom: string; valeur: unknown }[] = [];
+    const candidatId = quand === 'rejoint' ? contexte.joueur?.id : undefined;
     try {
-      await crochets.jouer(salon.regles.nom, quand, { ...contexte, joueurs: fichesDesJoueurs(salon), envoyer: (nom, valeur) => { envois.push({ nom, valeur }); } }, evenement);
+      await crochets.jouer(salon.regles.nom, quand, { ...contexte, joueurs: fichesDesJoueurs(salon, candidatId), envoyer: (nom, valeur) => { envois.push({ nom, valeur }); } }, evenement);
     } catch (erreur) {
       return erreur instanceof Error ? erreur : new Error(String(erreur));
     }
@@ -261,16 +280,17 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
 
   const tic = (salon: Salon) => {
     const maintenant = Date.now();
+    const admis = [...salon.joueurs.values()].filter((j) => !j.enEntree);
     if (salon.change || maintenant - salon.dernierEnvoi >= 1000) {
       salon.change = false;
       salon.dernierEnvoi = maintenant;
-      const fiches = [...salon.joueurs.values()].map((j) => ({ id: j.id, nom: j.nom, latence: j.latence, connecte: j.distant ? Boolean(j.connecteDistant) : j.connexion !== undefined, d: j.etat }));
-      for (const j of salon.joueurs.values()) {
+      const fiches = admis.map((j) => ({ id: j.id, nom: j.nom, latence: j.latence, connecte: j.distant ? Boolean(j.connecteDistant) : j.connexion !== undefined, d: j.etat }));
+      for (const j of admis) {
         if (!j.connexion) continue;
         envoyerA(j, { t: 'etats', h: maintenant, a: j.recu, j: fiches.filter((f) => f.id !== j.id) });
       }
     }
-    if (salon.regles.avecPas && !salon.pasEnCours && salon.joueurs.size > 0) {
+    if (salon.regles.avecPas && !salon.pasEnCours && admis.length > 0) {
       salon.pasEnCours = true;
       void jouer(salon, 'pas', { ecart: 1 / salon.regles.cadence })
         .then((erreur) => { if (erreur) journal(`Le pas du salon « ${salon.regles.nom} » : ${erreur.message}`); })
@@ -344,6 +364,12 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
       const j = this.joueur;
       const salon = this.salon;
       if (!j || !salon || j.parti || j.session !== this) return;
+      if (j.enEntree) {
+        j.parti = true;
+        salon.joueurs.delete(j.id);
+        if (salon.joueurs.size === 0 && salons.has(salon.id)) fermerSalon(salon);
+        return;
+      }
       j.connexion = undefined;
       j.session = undefined;
       salon.change = true;
@@ -382,7 +408,7 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
       }
       const j = this.joueur;
       const salon = this.salon!;
-      if (j.parti || j.session !== this) return;
+      if (j.parti || j.enEntree || j.session !== this) return;
       switch (m.t) {
         case 'etat': {
           if (taille > TAILLE_ETAT + 32) throw new Fermee(1009, 'état trop grand');
@@ -390,10 +416,7 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
           if (n > 6 * this.regles.cadence) throw new Fermee(1008, "trop d'états par seconde");
           if (n > 2 * this.regles.cadence) return;
           if (!estFiche(m.d) || !valeurSaine(m.d)) throw new Fermee(1008, 'un état est une fiche');
-          const etat: Record<string, unknown> = {};
-          for (const [cle, valeur] of Object.entries(m.d)) {
-            if (!RESERVES.has(cle)) Object.defineProperty(etat, cle, { value: valeur, enumerable: true, writable: true, configurable: true });
-          }
+          const etat = nettoyerValeur(m.d, true) as Record<string, unknown>;
           j.etat = etat;
           j.nom = typeof etat.nom === 'string' && etat.nom.trim() !== '' && etat.nom.length <= 40 ? etat.nom : `Joueur ${j.numero}`;
           salon.change = true;
@@ -411,7 +434,7 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
           // Un numéro déjà reçu (renvoyé après une reprise) : écarté.
           if (s <= j.recu) return;
           j.recu = s;
-          const donnees = (m.d ?? {}) as Record<string, unknown>;
+          const donnees = (m.d !== undefined ? nettoyerValeur(m.d) : {}) as Record<string, unknown>;
           if (this.regles.evenementsServeur.includes(nom)) {
             const erreur = await jouer(salon, 'evenement', { joueur: { id: j.id, nom: j.nom, compte: j.compte }, evenement: donnees }, nom);
             if (erreur) journal(`L'événement « ${nom} » du salon « ${this.regles.nom} » est refusé : ${erreur.message}`);
@@ -461,14 +484,18 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
       let numero = 1;
       while (occupes.has(numero)) numero++;
       const depuis = salon.s;
-      const j: Joueur = { id: randomUUID(), numero, nom: `Joueur ${numero}`, compte: this.compte, connexion: this.connexion, session: this, etat: {}, latence: 0, recu: 0, depuis };
-      // La place est prise tout de suite (deux entrées en même temps ne dépassent pas le maximum).
+      const j: Joueur = { id: randomUUID(), numero, nom: `Joueur ${numero}`, compte: this.compte, connexion: undefined, session: this, etat: {}, latence: 0, recu: 0, depuis: salon.s, enEntree: true };
+      // La place est réservée tout de suite (deux entrées en même temps ne dépassent pas le maximum), mais rien ne part
+      // vers ce joueur ni à son sujet tant que « quand un joueur rejoint » ne l'a pas admis.
       salon.joueurs.set(j.id, j);
       this.joueur = j;
       this.salon = salon;
       const jeton = await crochets.signer({ s: this.regles.nom, i: salon.id, j: j.id, c: this.compte });
       const erreur = await jouer(salon, 'rejoint', { joueur: { id: j.id, nom: j.nom, compte: j.compte } }, undefined, () => {
-        envoyerA(j, { t: 'entre', id: j.id, nom: j.nom, code: salon.code, jeton, cadence: this.regles.cadence, s: depuis });
+        delete j.enEntree;
+        j.depuis = salon.s;
+        if (!this.finie && !this.terminee) j.connexion = this.connexion;
+        envoyerA(j, { t: 'entre', id: j.id, nom: j.nom, code: salon.code, jeton, cadence: this.regles.cadence, s: j.depuis });
       });
       if (erreur) {
         salon.joueurs.delete(j.id);
