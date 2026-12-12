@@ -106,7 +106,8 @@ import {
 } from './cibles/unreal/rendu-video.js';
 import { actifsSequences } from './cibles/unreal/sequences.js';
 import { livrerGroupe } from './cibles/unreal/sorties.js';
-import { analyserOptionsImporterBlender, importerBlender } from './cibles/unreal/blender.js';
+import { analyserOptionsImporterBlender, importerBlender, listeDeFichiers } from './cibles/unreal/blender.js';
+import { avertissementCodeRecu, retirerCachePython } from './cibles/unreal/code-recu.js';
 import { origineWebSocketUnreal } from './cibles/unreal/jeu-projet.js';
 import { scenesDe } from './ri/jeux.js';
 import { cheminsRes, DOSSIER_NATIF, estTexteGodot, placeDuFichierJoint, placeNatif } from './cibles/godot/natifs.js';
@@ -162,7 +163,7 @@ const AIDE = `Utilisation :
   humalis compile <jeu.humalis> --cible godot --sortie <dossier> [--serveur https://…] [--identifiant org.exemple.jeu] [--equipe ABCDE12345] [--sans-importer]
   humalis compile <scene.humalis> --cible unreal --sortie <dossier> [--serveur https://…] [--identifiant org.exemple.jeu] [--sans-importer]
   humalis filmer <scene.humalis> [--sequence <nom>] --cible unreal --sortie <film.mp4> [--format mp4|prores|images] [--qualite apercu|haute|cinema|photo] [--duree-max <secondes>] [--delai-max <secondes>]
-  humalis importer-blender <modele.blend> [--sortie <modele.glb>]
+  humalis importer-blender <modele.blend> [--sortie <modele.glb>] [--avec-fichiers-exterieurs]
   humalis compile <fichier.humalis> --cible serveur --sortie <dossier> [--service <nom>]
   humalis compile <fichier.humalis> --cible programme --sortie <dossier>
   humalis compile <fichier.humalis> --cible programme --natif --sortie <dossier> [--sans-construire]
@@ -223,6 +224,8 @@ filmer    rend une « sequence » d'une scène 3d en vidéo cinématographique h
           les PNG).
 importer-blender convertit un fichier Blender (.blend) en modèle glTF (.glb)
           prêt pour Humalis et Unreal (--factory-startup --disable-autoexec).
+          Un fichier lu hors du dossier du .blend est refusé, sauf avec
+          --avec-fichiers-exterieurs (pour un .blend à vous).
 packs     compare les packs Astratra du compilateur à leur dernière version
           sur npm. Avec --verifier, dit si un projet déjà produit est en retard.
 editeur   le serveur de langage Humalis (LSP), sur l'entrée et la sortie
@@ -1897,7 +1900,7 @@ function compileGodot(application: Application, chemin: string, sortie: string, 
 }
 
 /** « --cible unreal » : un projet Unreal Engine 5.9 (sans C++ en U1), réservé aux scènes 3d. */
-function compileUnreal(application: Application, chemin: string, sortie: string, reglages: { sansImporter: boolean; serveur?: string; identifiant?: string }): number {
+function compileUnreal(application: Application, chemin: string, sortie: string, reglages: { sansImporter: boolean; filmeEnsuite?: boolean; serveur?: string; identifiant?: string }): number {
   // L'identifiant du jeu empaqueté (U8) : un nom inversé, comme pour Godot.
   if (reglages.identifiant !== undefined && !/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(reglages.identifiant)) {
     console.error(`L'identifiant « ${reglages.identifiant} » doit être un nom inversé d'au moins deux parties, chacune commençant par une lettre (par exemple --identifiant org.exemple.jeu).`);
@@ -1980,8 +1983,14 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
   const nomProjet = nomProjetUnreal(nom);
   console.error(`Projet Unreal Engine ${VERSION_UNREAL_CLI} écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
 
-  if (!reglages.sansImporter) {
-    const ue = trouverUnreal();
+  retirerCachePython(sortie);
+  const ue = reglages.sansImporter ? undefined : trouverUnreal();
+  // Un dossier reçu déjà rempli peut porter du code qu'Unreal lance de lui-même : dit avant de le lancer.
+  if (ue?.ok || reglages.filmeEnsuite) {
+    const avertissement = avertissementCodeRecu(sortie, new Set(fichiers.keys()));
+    if (avertissement !== undefined) console.error(avertissement);
+  }
+  if (ue) {
     if (ue.ok) {
       const uprojectAbs = resolve(sortie, `${nomProjet}.uproject`);
       // Un jeu interactif (U6) a un module C++ : Unreal ne l'ouvre qu'une fois compilé (UnrealBuildTool, deux tâches à la
@@ -2166,7 +2175,7 @@ function filmerCommande(arguments_: string[]): number {
   let conserverImages = false;
 
   try {
-    const codeCompile = compileUnreal(application, opts.fichier, dossierProjet, { sansImporter: Boolean(opts.sansImporter) });
+    const codeCompile = compileUnreal(application, opts.fichier, dossierProjet, { sansImporter: Boolean(opts.sansImporter), filmeEnsuite: true });
     if (codeCompile !== 0) return codeCompile;
 
     // Un projet gardé (--projet) vient parfois d'ailleurs : la prise et le rapport ne passent par aucun lien symbolique.
@@ -2294,12 +2303,13 @@ function importerBlenderCommande(arguments_: string[]): number {
     console.error(analyse.message);
     return 2;
   }
-  const res = importerBlender({ entree: analyse.entree, sortie: analyse.sortie });
+  const res = importerBlender({ entree: analyse.entree, sortie: analyse.sortie, avecExterieurs: analyse.avecExterieurs });
   if (!res.ok) {
     console.error(res.message);
     return 1;
   }
   console.error(`Modèle glTF écrit dans « ${res.sortie} » (${res.tailleOctets} octets, Blender ${res.versionBlender}).`);
+  if (res.exterieurs.length > 0) console.error(`Fichiers lus hors du dossier du fichier Blender :${listeDeFichiers(res.exterieurs)}`);
   return 0;
 }
 

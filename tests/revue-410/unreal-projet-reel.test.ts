@@ -1,10 +1,10 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { trouverFfmpeg, trouverUnreal, verifierMetalToolchainMac } from '../../src/cibles/unreal/outils.js';
+import { OPTIONS_UNREAL_FERMEES, trouverFfmpeg, trouverUnreal, verifierMetalToolchainMac } from '../../src/cibles/unreal/outils.js';
 
 // Revue 4.1.0, recherche d'attaques sur la cible Unreal : ce qui ne se prouve que dans le vrai moteur. Ces essais se
 // lancent avec HUMALIS_UNREAL (le dossier d'Unreal Engine 5.9), après « npm run build », un seul Unreal à la fois :
@@ -115,4 +115,52 @@ describe.skipIf(!pret)('avec le vrai Unreal Engine : un dossier dont le chemin p
     expect(existsSync(join(ici, 'sortie', 'Content', 'Cartes', 'Principale.umap'))).toBe(true);
     expect(existsSync(join(ici, 'sortie', 'Saved', 'humalis-import.json'))).toBe(true);
   }, 1_500_000);
+});
+
+describe.skipIf(!pret)('avec le vrai Unreal Engine : un dossier reçu avec du code, et les statistiques d\'Epic', () => {
+  it('un « Content/Python/init_unreal.py » déjà là est lancé par Unreal : la commande l\'a dit avant ; un projet repris sans lui ne dit rien', () => {
+    const d = dossier();
+    const humalis = () => spawnSync(process.execPath, [cli, 'compile', 'film.humalis', '--cible', 'unreal', '--sortie', 'projet'], { cwd: d, encoding: 'utf8', timeout: 1_200_000, maxBuffer: 64 * 1024 * 1024 });
+    writeFileSync(join(d, 'film.humalis'), scene('film'));
+    const neuf = humalis();
+    expect(neuf.status, neuf.stderr.slice(-1500)).toBe(0);
+    expect(neuf.stderr).not.toContain('Attention :');
+    // Ce qu'Unreal a écrit lui-même dans le projet (Saved/Config, Content, Binaries…) ne fait rien dire.
+    const repris = humalis();
+    expect(repris.status, repris.stderr.slice(-1500)).toBe(0);
+    expect(repris.stderr).not.toContain('Attention :');
+    const temoin = join(d, 'temoin.txt');
+    mkdirSync(join(d, 'projet', 'Content', 'Python'));
+    writeFileSync(join(d, 'projet', 'Content', 'Python', 'init_unreal.py'), `open(${JSON.stringify(temoin)}, "w").write("lancé")\n`);
+    const recu = humalis();
+    expect(recu.status, recu.stderr.slice(-1500)).toBe(0);
+    expect(readFileSync(temoin, 'utf8')).toBe('lancé');
+    expect(recu.stderr).toMatch(/Attention : [^]*Content\/Python\/init_unreal\.py/);
+  }, 3_000_000);
+
+  it.skipIf(process.platform !== 'darwin')('les statistiques d\'usage ne partent pas, et le choix enregistré par l\'utilisateur dans l\'éditeur reste en place', () => {
+    const d = dossier();
+    writeFileSync(join(d, 'film.humalis'), scene('film'));
+    expect(spawnSync(process.execPath, [cli, 'compile', 'film.humalis', '--cible', 'unreal', '--sans-importer', '--sortie', 'projet'], { cwd: d }).status).toBe(0);
+    const script = join(d, 'quitter.py');
+    writeFileSync(script, 'import unreal\nunreal.SystemLibrary.quit_editor()\n');
+    // Un compte d'essai : le dossier personnel du programme est déplacé, jamais celui de la machine.
+    for (const choix of ['aucun', 'False']) {
+      const compte = join(d, `compte-${choix}`);
+      const reglages = join(compte, 'Library', 'Application Support', 'Epic', 'UnrealEngine', '5.9', 'Saved', 'Config', 'MacEditor', 'EditorSettings.ini');
+      mkdirSync(join(reglages, '..'), { recursive: true });
+      if (choix !== 'aucun') writeFileSync(reglages, `[/Script/UnrealEd.AnalyticsPrivacySettings]\nbSendUsageData=${choix}\n\n`);
+      const r = spawnSync((ue as { editeurCmd: string }).editeurCmd, [join(d, 'projet', 'Film.uproject'), '-Unattended', '-NoSplash', ...OPTIONS_UNREAL_FERMEES, '-RenderOffScreen', `-ExecutePythonScript=${script}`, '-stdout'], { encoding: 'utf8', timeout: 900_000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, CFFIXED_USER_HOME: compte } });
+      const envois = r.stdout.split('\n').filter((ligne) => /LogHttp.*datarouter\.ol\.epicgames\.com/.test(ligne));
+      if (choix === 'aucun') {
+        // L'éditeur essaie (c'est son réglage par défaut) ; chaque requête est refusée sur place, sans un octet envoyé.
+        expect(envois.length, r.stdout.slice(-2000)).toBeGreaterThan(0);
+        for (const envoi of envois) expect(envoi).toMatch(/completed with reason 'Other' after 0\.00s/);
+      } else {
+        expect(envois).toEqual([]);
+        expect(existsSync(reglages)).toBe(true);
+        expect(readFileSync(reglages, 'utf8')).toMatch(/bSendUsageData=False/);
+      }
+    }
+  }, 3_000_000);
 });

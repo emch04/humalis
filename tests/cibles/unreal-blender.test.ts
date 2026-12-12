@@ -15,10 +15,11 @@ import { trouverBlender } from '../../src/cibles/unreal/outils.js';
 describe('U5 — analyse des options et sécurité de « humalis importer-blender »', () => {
   it('accepte un fichier .blend et une sortie .glb (ou déduit la sortie par défaut)', () => {
     const r1 = analyserOptionsImporterBlender(['villa.blend', '--sortie', 'villa.glb']);
-    expect(r1).toEqual({ ok: true, entree: 'villa.blend', sortie: 'villa.glb' });
+    expect(r1).toEqual({ ok: true, entree: 'villa.blend', sortie: 'villa.glb', avecExterieurs: false });
 
     const r2 = analyserOptionsImporterBlender(['modele.blend']);
-    expect(r2).toEqual({ ok: true, entree: 'modele.blend', sortie: 'modele.glb' });
+    expect(r2).toEqual({ ok: true, entree: 'modele.blend', sortie: 'modele.glb', avecExterieurs: false });
+    expect(analyserOptionsImporterBlender(['modele.blend', '--avec-fichiers-exterieurs'])).toEqual({ ok: true, entree: 'modele.blend', sortie: 'modele.glb', avecExterieurs: true });
   });
 
   it('refuse une mauvaise extension d’entrée ou de sortie, ou un argument manquant', () => {

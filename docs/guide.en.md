@@ -10954,7 +10954,9 @@ humalis filmer studio.humalis --sequence presentation --cible unreal --format pr
 - **Safe Blender export (`humalis importer-blender`).** Convert a `.blend` file to a `.glb` model ready for Humalis and
   Unreal: `humalis importer-blender model.blend --sortie model.glb`. Blender (5.2 LTS or newer, discovered via
   `HUMALIS_BLENDER` or `PATH`) is always invoked with `--background --factory-startup --disable-autoexec` so no embedded
-  script inside a `.blend` file can auto-run.
+  script inside a `.blend` file can auto-run. A `.blend` that reads an image or a library stored **outside its folder**
+  (`../textures`) is refused, with the list of those files: they would end up in the exported model. For a file of your
+  own, `--avec-fichiers-exterieurs` allows them.
 - **3D scenes only.** A file without a scene is refused (pointing to `web`, `apple`, `android`, `windows` or
   `programme`); a 2D scene (`scene "…"`) is refused with a pointer to `--cible godot` or `--cible web`.
 - **Automatic coordinate conversion.** Humalis coordinates (metres, +Y up, right-handed) are converted exactly into
@@ -11129,6 +11131,16 @@ An Unreal project reads files that come from elsewhere (models, sets, colour tab
   the scripts and the C++ as escaped data: a name containing quotes, line breaks or a shell command stays a name.
 - **Blender runs nothing.** `humalis importer-blender` always starts Blender with `--background --factory-startup
   --disable-autoexec`: a `.blend` that embeds an auto-run script is converted without the script running.
+- **A project folder you received is code.** Unreal runs by itself what it finds in a project: `Content/Python`, the
+  plugins in `Plugins/`, startup settings. If the output folder (or the one given to `filmer --projet`) contains code that
+  Humalis did not write, the command lists it before starting Unreal. It does not stop Unreal, and cannot recognise an
+  already compiled C++ module (`Binaries/`): someone else's project is recompiled in a new folder, from its `.humalis`
+  file.
+- **What Unreal sends and opens.** During the launches made by Humalis, the engine's web calls (including Epic's usage
+  statistics) and the editor's message bus and trace server are turned off; your editor settings do not change. A crash
+  report, if there is one, follows the editor's setting. Two doors of the engine stay open on the network, and no Humalis
+  option closes them: its trace control (port 1985) and its Zen cache (port 8558, which stays open after the editor). On a
+  network you do not control, keep the firewall on or disconnect while rendering.
 - **Video rendering is bounded.** `humalis filmer` refuses a sequence longer than 5 minutes (unless `--duree-max`), stops
   Unreal past `--delai-max`, and keeps 20 GiB free on every disk it writes to (the images' disk and the video's). The
   output carries its format's extension (`.mp4`, `.mov`, a folder for images): a typo cannot overwrite another file.

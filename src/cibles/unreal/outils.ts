@@ -240,9 +240,20 @@ export const OPTION_UNREAL_SANS_BUS = '-UDPMESSAGING_TRANSPORT_ENABLE=0';
  */
 export const OPTION_UNREAL_SANS_SERVEUR_DE_TRACES = '-notraceserver';
 
+/**
+ * L'éditeur envoie des statistiques d'usage à Epic (machine, durée, type de projet), sauf si son réglage le refuse : Humalis
+ * les coupe pour ses propres lancements, en coupant les appels web du moteur, dont un import et un rendu n'ont pas l'usage.
+ *
+ * Surtout pas par le réglage `bSendUsageData` lui-même, ni sur la ligne de commande ni dans les fichiers du projet : en
+ * gardant ses réglages, l'éditeur retire du compte une valeur égale à celle qu'on lui donne. Le « non » déjà enregistré
+ * d'un utilisateur serait effacé, et les envois repris à sa prochaine ouverture de l'éditeur (vu avec Unreal 5.9).
+ */
+export const OPTION_UNREAL_SANS_STATISTIQUES = '-ini:Engine:[HTTP]:bEnableHttp=False';
+
 /** Ce que porte chaque lancement d'Unreal par Humalis, et par les scripts joints au projet (shell, puis PowerShell). */
-export const OPTIONS_UNREAL_FERMEES: readonly string[] = [OPTION_UNREAL_SANS_BUS, OPTION_UNREAL_SANS_SERVEUR_DE_TRACES];
-export const OPTIONS_UNREAL_FERMEES_SH = OPTIONS_UNREAL_FERMEES.join(' ');
+export const OPTIONS_UNREAL_FERMEES: readonly string[] = [OPTION_UNREAL_SANS_BUS, OPTION_UNREAL_SANS_SERVEUR_DE_TRACES, OPTION_UNREAL_SANS_STATISTIQUES];
+// Entre apostrophes : les crochets d'un réglage seraient un motif de fichiers pour le shell.
+export const OPTIONS_UNREAL_FERMEES_SH = OPTIONS_UNREAL_FERMEES.map((option) => `'${option}'`).join(' ');
 export const OPTIONS_UNREAL_FERMEES_PS1 = OPTIONS_UNREAL_FERMEES.map((option) => `'${option}'`).join(' ');
 
 /**

@@ -1,5 +1,5 @@
 /**
- * Commande `humalis importer-blender <fichier.blend> [--sortie <fichier.glb>]` (Zone 8, § 6.6 & § 10).
+ * Commande `humalis importer-blender <fichier.blend> [--sortie <fichier.glb>] [--avec-fichiers-exterieurs]` (Zone 8, § 6.6 & § 10).
  *
  * Exporte un fichier Blender (`.blend`) en modèle glTF 2.0 (`.glb` ou `.gltf`) prêt pour Humalis et Unreal Engine 5.
  * Sécurité (§ 10) :
@@ -15,13 +15,17 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { trouverBlender } from './outils.js';
 
 export type ResultatAnalyseBlender =
-  | { ok: true; entree: string; sortie: string }
+  | { ok: true; entree: string; sortie: string; avecExterieurs: boolean }
   | { ok: false; message: string };
+
+/** Permet, pour un fichier Blender à soi, les fichiers qu'il lit hors de son dossier (des textures rangées ailleurs). */
+export const OPTION_FICHIERS_EXTERIEURS = '--avec-fichiers-exterieurs';
 
 /** Analyse les arguments de `humalis importer-blender`. */
 export function analyserOptionsImporterBlender(args: readonly string[]): ResultatAnalyseBlender {
   let entree: string | undefined;
   let sortie: string | undefined;
+  let avecExterieurs = false;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
@@ -32,6 +36,8 @@ export function analyserOptionsImporterBlender(args: readonly string[]): Resulta
       }
       sortie = val;
       i++;
+    } else if (a === OPTION_FICHIERS_EXTERIEURS) {
+      avecExterieurs = true;
     } else if (a.startsWith('--')) {
       return { ok: false, message: `Option « ${a} » inconnue pour « humalis importer-blender ».` };
     } else if (!entree) {
@@ -53,7 +59,7 @@ export function analyserOptionsImporterBlender(args: readonly string[]): Resulta
     return { ok: false, message: `Le fichier de sortie « ${destination} » doit porter l'extension .glb ou .gltf.` };
   }
 
-  return { ok: true, entree, sortie: destination };
+  return { ok: true, entree, sortie: destination, avecExterieurs };
 }
 
 /** Script Python exécuté dans Blender (zéro interpolation de chemin utilisateur). */
@@ -71,8 +77,8 @@ if not sortie or not rapport:
     sys.exit(2)
 
 # Un fichier Blender nomme des fichiers de la machine (images, bibliothèques liées, caches) : ceux qui existent hors de
-# son dossier entreraient dans le modèle exporté. Rien n'est exporté tant qu'il en reste. Les fichiers livrés avec Blender
-# (ses pinceaux, ses polices) restent permis.
+# son dossier entreraient dans le modèle exporté. Rien n'est exporté tant qu'il en reste, sauf si la commande les permet.
+# Les fichiers livrés avec Blender (ses pinceaux, ses polices) restent permis.
 permis = [os.path.realpath(os.path.dirname(bpy.data.filepath))]
 for genre in ("LOCAL", "SYSTEM"):
     ressources = bpy.utils.resource_path(genre)
@@ -103,7 +109,7 @@ for bloc, chemins in bpy.data.file_path_map(include_libraries=True).items():
             dehors.append(reel)
 with open(rapport, "w", encoding="utf-8") as f:
     json.dump({"dehors": dehors}, f)
-if dehors:
+if dehors and os.environ.get("HUMALIS_BLENDER_EXTERIEURS") != "1":
     sys.exit(3)
 
 bpy.ops.export_scene.gltf(
@@ -134,12 +140,14 @@ export function argumentsBlenderExport(entreeAbs: string, scriptPyAbs: string): 
 export interface OptionsExecutionBlender {
   entree: string;
   sortie: string;
+  /** Les fichiers lus hors du dossier du `.blend` entrent dans le modèle (choix dit sur la ligne de commande). */
+  avecExterieurs?: boolean;
   env?: Record<string, string | undefined>;
   plateforme?: NodeJS.Platform;
 }
 
 export type ResultatImporterBlender =
-  | { ok: true; sortie: string; versionBlender: string; tailleOctets: number }
+  | { ok: true; sortie: string; versionBlender: string; tailleOctets: number; exterieurs: string[] }
   | { ok: false; message: string };
 
 /** Vérifie le conteneur sans charger le maillage binaire en mémoire. */
@@ -175,6 +183,11 @@ export function verifierExportBlender(fichier: string): string[] {
   } finally {
     closeSync(fd);
   }
+}
+
+/** Au plus huit chemins, un par ligne. */
+export function listeDeFichiers(chemins: readonly string[]): string {
+  return chemins.slice(0, 8).map((c) => `\n  ${c}`).join('') + (chemins.length > 8 ? `\n  … et ${chemins.length - 8} de plus` : '');
 }
 
 /** Les fichiers que Blender a lus hors du dossier du `.blend`, d'après le rapport du script d'export. */
@@ -257,15 +270,17 @@ export function importerBlender(options: OptionsExecutionBlender): ResultatImpor
           HUMALIS_BLENDER_SORTIE: produit,
           HUMALIS_BLENDER_FORMAT: formatGltf,
           HUMALIS_BLENDER_RAPPORT: rapport,
+          // Toujours posée : seule l'option de la commande permet, jamais une variable de la machine.
+          HUMALIS_BLENDER_EXTERIEURS: options.avecExterieurs ? '1' : '0',
         },
       });
 
       const dehors = fichiersHorsDuDossier(rapport);
-      if (dehors.length > 0) {
-        const liste = dehors.slice(0, 8).map((c) => `\n  ${c}`).join('') + (dehors.length > 8 ? `\n  … et ${dehors.length - 8} de plus` : '');
+      if (dehors.length > 0 && !options.avecExterieurs) {
+        const liste = listeDeFichiers(dehors);
         return {
           ok: false,
-          message: `« ${options.entree} » lit ${dehors.length > 1 ? `${dehors.length} fichiers` : 'un fichier'} hors de son dossier, qui ${dehors.length > 1 ? 'entreraient' : 'entrerait'} dans le modèle exporté : rien n'a été écrit.${liste}\nRangez ${dehors.length > 1 ? 'ces fichiers' : 'ce fichier'} dans le dossier du fichier Blender, ou empaquetez-${dehors.length > 1 ? 'les' : 'le'} dedans (Blender : Fichier › Données externes › Empaqueter les ressources).`,
+          message: `« ${options.entree} » lit ${dehors.length > 1 ? `${dehors.length} fichiers` : 'un fichier'} hors de son dossier, qui ${dehors.length > 1 ? 'entreraient' : 'entrerait'} dans le modèle exporté : rien n'a été écrit.${liste}\nRangez ${dehors.length > 1 ? 'ces fichiers' : 'ce fichier'} dans le dossier du fichier Blender, ou empaquetez-${dehors.length > 1 ? 'les' : 'le'} dedans (Blender : Fichier › Données externes › Empaqueter les ressources). Si ce fichier Blender est à vous, « ${OPTION_FICHIERS_EXTERIEURS} » les permet.`,
         };
       }
       if (r.error || r.status !== 0 || !existsSync(produit)) {
@@ -279,7 +294,7 @@ export function importerBlender(options: OptionsExecutionBlender): ResultatImpor
       const voisins = voisinsALivrer(dossier, sortieAbs, verifierExportBlender(produit));
       const tailleOctets = statSync(produit).size;
       livrerGroupe(dossier, dirname(sortieAbs), [...voisins, basename(sortieAbs)], true);
-      return { ok: true, sortie: sortieAbs, versionBlender: blender.version, tailleOctets };
+      return { ok: true, sortie: sortieAbs, versionBlender: blender.version, tailleOctets, exterieurs: dehors };
     });
   } catch (e) {
     return { ok: false, message: `Impossible d’exporter « ${options.sortie} » : ${(e as Error).message}` };

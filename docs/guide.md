@@ -11018,7 +11018,9 @@ humalis filmer studio.humalis --sequence presentation --cible unreal --format pr
 - **Export Blender sécurisé (`humalis importer-blender`).** Pour convertir un `.blend` en `.glb` prêt pour Humalis et
   Unreal : `humalis importer-blender modele.blend --sortie modele.glb`. Blender (5.2 LTS ou plus récent, détecté via
   `HUMALIS_BLENDER` ou le `PATH`) est toujours lancé avec `--background --factory-startup --disable-autoexec` afin
-  d'interdire l'exécution automatique de tout script embarqué dans un `.blend`.
+  d'interdire l'exécution automatique de tout script embarqué dans un `.blend`. Un `.blend` qui lit une image ou une
+  bibliothèque rangée **hors de son dossier** (`../textures`) est refusé, avec la liste de ces fichiers : ils entreraient
+  dans le modèle exporté. Pour un fichier à vous, `--avec-fichiers-exterieurs` les permet.
 - **Réservée aux scènes 3D.** Un fichier sans scène est refusé (renvoyé vers `web`, `apple`, `android`, `windows` ou
   `programme`) ; une scène 2D (`scene "…"`) est refusée avec renvoi vers `--cible godot` ou `--cible web`.
 - **Conversion de repère automatique.** Les coordonnées Humalis (mètres, +Y vers le haut, main droite) sont converties
@@ -11197,6 +11199,17 @@ outils (Unreal, Blender, FFmpeg, RunUAT) : chaque entrée est vérifiée avant d
 - **Blender n'exécute rien.** `humalis importer-blender` lance toujours Blender avec `--background --factory-startup
   --disable-autoexec` : un `.blend` qui embarque un script à exécution automatique est converti sans que le script
   tourne.
+- **Un dossier de projet reçu est du code.** Unreal lance de lui-même ce qu'il trouve dans un projet :
+  `Content/Python`, les greffons de `Plugins/`, des réglages de démarrage. Si le dossier de sortie (ou celui de
+  `filmer --projet`) contient du code que Humalis n'a pas écrit, la commande en donne la liste avant de lancer Unreal. Elle
+  ne l'arrête pas, et ne reconnaît pas un module C++ déjà compilé (`Binaries/`) : le projet de quelqu'un d'autre se
+  recompile dans un dossier neuf, depuis son fichier `.humalis`.
+- **Ce qu'Unreal envoie et ouvre.** Pendant les lancements faits par Humalis, les appels web du moteur (dont les
+  statistiques d'usage d'Epic), le bus de messages et le serveur de traces de l'éditeur sont coupés ; vos réglages de
+  l'éditeur ne changent pas. Un rapport de plantage, s'il y en a un, suit le réglage de l'éditeur. Deux portes du moteur
+  restent ouvertes sur le réseau et ne se ferment par aucune option de Humalis : sa commande de traces (port 1985) et son
+  cache Zen (port 8558, qui reste ouvert après l'éditeur). Sur un réseau que vous ne maîtrisez pas, gardez le pare-feu
+  actif ou coupez le réseau pendant le rendu.
 - **Le rendu vidéo est borné.** `humalis filmer` refuse une séquence de plus de 5 minutes (sauf `--duree-max`), arrête
   Unreal au-delà de `--delai-max`, et garde 20 Gio libres sur chaque disque où il écrit (celui des images, celui de la
   vidéo). La sortie porte l'extension de son format (`.mp4`, `.mov`, un dossier pour les images) : une faute de

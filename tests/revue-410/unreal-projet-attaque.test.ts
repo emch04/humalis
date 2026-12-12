@@ -8,6 +8,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { compiler } from '../../src/compilateur.js';
 import { genererProjetUnreal } from '../../src/cibles/unreal/projet.js';
 import { cheminMalLuParUnreal, trouverBlender, trouverFfmpeg } from '../../src/cibles/unreal/outils.js';
+import { codeRecuDansLeProjet } from '../../src/cibles/unreal/code-recu.js';
 import { COPIES_DES_MOTEURS } from '../../src/outils/ecriture.js';
 
 // Revue 4.1.0, recherche d'attaques sur la cible Unreal (projet, rendu, vidéo, import Blender). Chaque essai joue la vraie
@@ -298,6 +299,23 @@ describe.skipIf(!blender)('importer-blender : un fichier Blender reçu ne fait p
     }
   }, 240_000);
 
+  it('--avec-fichiers-exterieurs : la même image entre dans le modèle, et la commande la nomme ; une variable de la machine ne suffit pas', () => {
+    const d = dossier();
+    mkdirSync(join(d, 'pack'));
+    mkdirSync(join(d, 'textures'));
+    const photo = png(4, 4, [200, 10, 10]);
+    writeFileSync(join(d, 'textures', 'bois.png'), photo);
+    fabriquerBlend(join(d, 'pack', 'modele.blend'), join(d, 'textures', 'bois.png'), '//../textures/bois.png');
+    const sans = humalis(['importer-blender', join('pack', 'modele.blend'), '--sortie', 'sans.glb'], { cwd: d, env: { ...process.env, HUMALIS_BLENDER_EXTERIEURS: '1' } });
+    expect(sans.status, sans.stderr).toBe(1);
+    expect(sans.stderr).toContain('--avec-fichiers-exterieurs');
+    expect(existsSync(join(d, 'sans.glb'))).toBe(false);
+    const avec = humalis(['importer-blender', join('pack', 'modele.blend'), '--avec-fichiers-exterieurs', '--sortie', 'avec.glb'], { cwd: d });
+    expect(avec.status, avec.stderr).toBe(0);
+    expect(readFileSync(join(d, 'avec.glb')).includes(photo)).toBe(true);
+    expect(avec.stderr).toContain(join('textures', 'bois.png'));
+  }, 240_000);
+
   /** Lance un script dans Blender (sans exécution automatique), avec des variables d'environnement. */
   const blenderScript = (lignes: string[], env: Record<string, string>) => {
     const r = spawnSync(blender!.chemin, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python-expr', lignes.join('\n')], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, ...env } });
@@ -473,6 +491,10 @@ describe('le bus de messages de l\'éditeur (UDP, réseau local) reste fermé', 
         expect(ligne, script).toMatch(/(^|[\s'"])-UDPMESSAGING_TRANSPORT_ENABLE=0($|[\s'"])/);
         // Le serveur de traces d'Unreal (ports 1981 et 1989, ouverts au réseau) n'est pas lancé non plus.
         expect(ligne, script).toMatch(/(^|[\s'"])-notraceserver($|[\s'"])/);
+        // Les statistiques d'usage d'Epic sont coupées pour ce lancement ; entre apostrophes, à cause des crochets.
+        expect(ligne, script).toContain("'-ini:Engine:[HTTP]:bEnableHttp=False'");
+        // Jamais par le réglage du compte : l'éditeur y effacerait le « non » déjà enregistré de l'utilisateur.
+        expect(ligne, script).not.toContain('bSendUsageData');
       }
       expect(fichiers.get(script)).not.toContain('OPTION_UNREAL');
       if (script.endsWith('.sh')) expect(spawnSync('sh', ['-n'], { input: fichiers.get(script)! }).status).toBe(0);
@@ -563,5 +585,106 @@ describe.skipIf(process.platform === 'win32')('un dossier dont le chemin porte �
       }
     }
     for (const script of ['construire.ps1', 'filmer.ps1']) expect(fichiers.get(script)).toContain("if ($Ici -match '\\.py|=.* ') { throw");
+  });
+});
+
+// ─── Un dossier de projet reçu déjà rempli : le code qu'Unreal lancerait de lui-même ───
+
+describe.skipIf(process.platform === 'win32')('un dossier de projet qui porte du code que Humalis n\'a pas écrit : dit avant de lancer Unreal', () => {
+  /** Un faux Unreal qui écrit sur l'erreur standard : sa ligne se range après l'avertissement, s'il est bien dit avant. */
+  function preparer(): { d: string; env: NodeJS.ProcessEnv; compile: (...plus: string[]) => ReturnType<typeof humalis>; poser: (relatif: string, contenu: string | Buffer) => void; lancements: () => string } {
+    const d = dossier();
+    writeFileSync(join(d, 'film.humalis'), SCENE);
+    const racine = fauxUnreal(d);
+    const journal = join(d, 'lancements.txt');
+    writeFileSync(join(racine, 'Engine', 'Binaries', process.platform === 'darwin' ? 'Mac' : 'Linux', 'UnrealEditor-Cmd'), `#!/bin/sh\necho lancé >> "${journal}"\n`, { mode: 0o755 });
+    const env = { ...process.env, HUMALIS_UNREAL: racine };
+    return {
+      d,
+      env,
+      compile: (...plus) => humalis(['compile', 'film.humalis', '--cible', 'unreal', '--sortie', 'projet', ...plus], { cwd: d, env }),
+      poser: (relatif, contenu) => {
+        mkdirSync(join(d, 'projet', relatif, '..'), { recursive: true });
+        writeFileSync(join(d, 'projet', relatif), contenu);
+      },
+      lancements: () => (existsSync(journal) ? readFileSync(journal, 'utf8') : ''),
+    };
+  }
+
+  it('Python de démarrage, greffon, module posé près des scripts, réglages, outil d\'éditeur : chacun est nommé', () => {
+    const { compile, poser, lancements } = preparer();
+    expect(compile('--sans-importer').status).toBe(0);
+    poser('Content/Python/init_unreal.py', 'print("x")');
+    poser('Plugins/Outil/Outil.uplugin', '{}');
+    poser('Scripts/json.py', 'print("x")');
+    poser('Source/Autre.Target.cs', '//');
+    poser('Saved/Config/MacEditor/Engine.ini', Buffer.from('\ufeff[/Script/PythonScriptPlugin.PythonScriptPluginSettings]\r\n+StartupScripts=/x/y.py\r\n', 'utf16le'));
+    poser('Config/Mac/MacEngine.ini', '[/Script/PythonScriptPlugin.PythonScriptPluginSettings]\nbRemoteExecution=True\n');
+    poser('Content/Outils/Demarrage.uasset', Buffer.concat([Buffer.alloc(3000), Buffer.from('bRunEditorUtilityOnStartup\0'), Buffer.alloc(50)]));
+    const r = compile();
+    expect(r.status, r.stderr).toBe(0);
+    expect(lancements()).toBe('lancé\n');
+    expect(r.stderr).toMatch(/Attention : .*code que Humalis n'a pas écrit/);
+    for (const attendu of ['Content/Python/init_unreal.py', 'Plugins/Outil/Outil.uplugin', 'Scripts/json.py', 'Source/Autre.Target.cs', 'Saved/Config/MacEditor/Engine.ini', 'Config/Mac/MacEngine.ini', 'Content/Outils/Demarrage.uasset']) {
+      expect(r.stderr).toContain(attendu);
+    }
+    // Dit avant l'annonce du lancement.
+    expect(r.stderr.indexOf('Attention :')).toBeLessThan(r.stderr.indexOf('Import et assemblage du niveau'));
+  });
+
+  it('un dossier de code remplacé par un lien est nommé ; un nom de fichier ne commande pas le terminal', () => {
+    const { d, compile, poser } = preparer();
+    expect(compile('--sans-importer').status).toBe(0);
+    mkdirSync(join(d, 'ailleurs'));
+    symlinkSync(join(d, 'ailleurs'), join(d, 'projet', 'Plugins'));
+    poser('Content/Python/a\u001b[2J\nb.py', '');
+    const r = compile();
+    expect(r.stderr).toMatch(/\n {2}Plugins \(/);
+    expect(r.stderr).not.toContain('\u001b[2J');
+    expect(r.stderr).toContain('a?[2J?b.py');
+  });
+
+  it('filmer --projet le dit aussi, même avec --sans-importer', () => {
+    const { d, env, compile, poser } = preparer();
+    expect(compile('--sans-importer').status).toBe(0);
+    poser('Content/Python/init_unreal.py', 'print("x")');
+    const r = humalis(['filmer', 'film.humalis', '--projet', 'projet', '--sans-importer', '--sortie', 'film.mp4'], { cwd: d, env });
+    expect(r.stderr).toContain('Content/Python/init_unreal.py');
+    expect(r.stderr.indexOf('Attention :')).toBeLessThan(r.stderr.indexOf('Rendu Movie Render Queue'));
+  });
+
+  it('un fichier que la liste des produits nomme à tort est retiré avant, pas lancé', () => {
+    const { d, compile, poser } = preparer();
+    expect(compile('--sans-importer').status).toBe(0);
+    poser('Content/Python/init_unreal.py', 'print("x")');
+    const liste = join(d, 'projet', '.humalis-fichiers.json');
+    writeFileSync(liste, JSON.stringify([...(JSON.parse(readFileSync(liste, 'utf8')) as string[]), 'Content/Python/init_unreal.py']));
+    const r = compile();
+    expect(existsSync(join(d, 'projet', 'Content', 'Python', 'init_unreal.py'))).toBe(false);
+    expect(r.stderr).not.toContain('Attention :');
+  });
+
+  it('le cache que Python garde des scripts de Humalis, préparé ailleurs, est retiré avant le lancement', () => {
+    const { d, compile, poser } = preparer();
+    expect(compile('--sans-importer').status).toBe(0);
+    poser('Scripts/__pycache__/construire_sequences.cpython-313.pyc', 'x');
+    const r = compile();
+    expect(existsSync(join(d, 'projet', 'Scripts', '__pycache__'))).toBe(false);
+    expect(r.stderr).not.toContain('Attention :');
+  });
+
+  it('usage normal : un dossier neuf, un projet repris avec ce qu\'Unreal y écrit, --sans-importer : rien n\'est dit', () => {
+    const { d, compile, poser, lancements } = preparer();
+    expect(compile().stderr).not.toContain('Attention :');
+    poser('Saved/Config/MacEditor/EditorPerProjectUserSettings.ini', '[/Script/PythonScriptPlugin.PythonScriptPluginUserSettings]\nbDeveloperMode=False\n');
+    poser('Saved/Config/MacEditor/Engine.ini', '[/Script/PythonScriptPlugin.PythonScriptPluginSettings]\nbRemoteExecution=False\n-StartupScripts=x\n');
+    poser('Content/Cartes/Principale.umap', Buffer.alloc(5000));
+    poser('Binaries/Mac/UnrealEditor.modules', '{}');
+    poser('Scripts/.DS_Store', '');
+    expect(compile().stderr).not.toContain('Attention :');
+    expect(lancements()).toBe('lancé\nlancé\n');
+    expect(codeRecuDansLeProjet(join(d, 'absent'), new Set())).toEqual([]);
+    poser('Content/Python/init_unreal.py', '');
+    expect(compile('--sans-importer').stderr).not.toContain('Attention :');
   });
 });
