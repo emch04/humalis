@@ -215,9 +215,17 @@ nettoyer() {
 }
 trap nettoyer EXIT
 if [ -n "\${HUMALIS_VERSION:-}" ]; then
+  if [ "$(printf '%s' "$HUMALIS_VERSION" | wc -l | tr -d ' ')" != "0" ] || ! printf '%s\\n' "$HUMALIS_VERSION" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$'; then
+    echo "HUMALIS_VERSION invalide (« $HUMALIS_VERSION ») : utilisez un numéro de version simple (chiffres, lettres, points, tirets, par exemple 1.2.0)." >&2
+    exit 2
+  fi
   printf '[application]\\n\\nconfig/version="%s"\\n' "$HUMALIS_VERSION" > override.cfg
 fi
 if [ -n "\${HUMALIS_NUMERO:-}" ]; then
+  if [ "$(printf '%s' "$HUMALIS_NUMERO" | wc -l | tr -d ' ')" != "0" ] || ! printf '%s\\n' "$HUMALIS_NUMERO" | grep -Eq '^[1-9][0-9]{0,9}$' || [ "$HUMALIS_NUMERO" -gt 2100000000 ]; then
+    echo "HUMALIS_NUMERO invalide (« $HUMALIS_NUMERO ») : utilisez un entier positif entre 1 et 2100000000." >&2
+    exit 2
+  fi
   cp export_presets.cfg export_presets.cfg.humalis
   sed "s/^version\\/code=.*/version\\/code=$HUMALIS_NUMERO/" export_presets.cfg.humalis > export_presets.cfg
 fi
@@ -377,8 +385,20 @@ function Play {
 }
 
 try {
-  if ($env:HUMALIS_VERSION) { Ecrire 'override.cfg' "[application]\`n\`nconfig/version=\`"$($env:HUMALIS_VERSION)\`"\`n" }
-  if ($env:HUMALIS_NUMERO) { Ecrire 'export_presets.cfg' ($presets -replace '(?m)^version/code=.*$', "version/code=$($env:HUMALIS_NUMERO)") }
+  if ($env:HUMALIS_VERSION) {
+    if ($env:HUMALIS_VERSION -notmatch '^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}\\z') {
+      Write-Error "HUMALIS_VERSION invalide : utilisez un numéro de version simple (chiffres, lettres, points, tirets, par exemple 1.2.0)."
+      exit 2
+    }
+    Ecrire 'override.cfg' "[application]\`n\`nconfig/version=\`"$($env:HUMALIS_VERSION)\`"\`n"
+  }
+  if ($env:HUMALIS_NUMERO) {
+    if ($env:HUMALIS_NUMERO -notmatch '^[1-9][0-9]{0,9}\\z' -or [long]$env:HUMALIS_NUMERO -gt 2100000000) {
+      Write-Error "HUMALIS_NUMERO invalide : utilisez un entier positif entre 1 et 2100000000."
+      exit 2
+    }
+    Ecrire 'export_presets.cfg' ($presets -replace '(?m)^version/code=.*$', "version/code=$($env:HUMALIS_NUMERO)")
+  }
   & $godot --headless --path . --import
   switch ($Plateforme) {
     'windows' { Exporter 'Windows' 'exports/windows/${fichier}.exe' }
