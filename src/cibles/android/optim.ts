@@ -121,7 +121,19 @@ JNIEXPORT jstring JNICALL ${p}_nativeResoudre(
 
   ho_objectif(m, static_cast<HOSens>(sens), static_cast<double>(constanteObj));
 
-  jsize nbVars = bassesArr ? env->GetArrayLength(bassesArr) : 0;
+  /* Toutes les longueurs sont comparées avant toute lecture : aucune région hors d'un tableau Java (l'exception
+     resterait en attente pendant les appels JNI suivants), aucun décalage de contrainte hors des termes. */
+  auto longueur = [env](jarray a) -> jsize { return a ? env->GetArrayLength(a) : 0; };
+  jsize nbVars = longueur(bassesArr);
+  jsize nbRows = longueur(cBassesArr);
+  jsize nbOffsets = longueur(cOffsetsArr);
+  jsize nbTermes = longueur(cIndicesArr);
+  if (longueur(hautesArr) != nbVars || longueur(coutsArr) != nbVars || longueur(sortesArr) != nbVars ||
+      longueur(cHautesArr) != nbRows || longueur(cCoeffsArr) != nbTermes ||
+      (nbRows > 0 && nbOffsets != nbRows + 1) || (nbRows == 0 && nbTermes != 0)) {
+    ho_detruire(m);
+    return env->NewStringUTF("{\\"erreur\\":\\"tableaux du modèle de longueurs incohérentes.\\"}");
+  }
   std::vector<jdouble> basses(static_cast<size_t>(nbVars));
   std::vector<jdouble> hautes(static_cast<size_t>(nbVars));
   std::vector<jdouble> couts(static_cast<size_t>(nbVars));
@@ -131,6 +143,7 @@ JNIEXPORT jstring JNICALL ${p}_nativeResoudre(
     env->GetDoubleArrayRegion(hautesArr, 0, nbVars, hautes.data());
     env->GetDoubleArrayRegion(coutsArr, 0, nbVars, couts.data());
     env->GetIntArrayRegion(sortesArr, 0, nbVars, sortes.data());
+    if (env->ExceptionCheck()) { ho_detruire(m); return nullptr; }
   }
   for (jsize i = 0; i < nbVars; ++i) {
     if (ho_ajouter_variable(m, basses[i], hautes[i], couts[i], static_cast<HOVarType>(sortes[i])) < 0) {
@@ -139,10 +152,7 @@ JNIEXPORT jstring JNICALL ${p}_nativeResoudre(
     }
   }
 
-  jsize nbRows = cBassesArr ? env->GetArrayLength(cBassesArr) : 0;
-  jsize nbOffsets = cOffsetsArr ? env->GetArrayLength(cOffsetsArr) : 0;
-  jsize nbTermes = cIndicesArr ? env->GetArrayLength(cIndicesArr) : 0;
-  if (nbRows > 0 && nbOffsets >= nbRows + 1) {
+  if (nbRows > 0) {
     std::vector<jint> offsets(static_cast<size_t>(nbOffsets));
     std::vector<jint> indices(static_cast<size_t>(nbTermes));
     std::vector<jdouble> coeffs(static_cast<size_t>(nbTermes));
@@ -155,6 +165,13 @@ JNIEXPORT jstring JNICALL ${p}_nativeResoudre(
     }
     env->GetDoubleArrayRegion(cBassesArr, 0, nbRows, cb.data());
     env->GetDoubleArrayRegion(cHautesArr, 0, nbRows, ch.data());
+    if (env->ExceptionCheck()) { ho_detruire(m); return nullptr; }
+    for (jsize r = 0; r < nbRows; ++r) {
+      if (offsets[r] < 0 || offsets[r] > offsets[r + 1] || offsets[r + 1] > nbTermes) {
+        ho_detruire(m);
+        return env->NewStringUTF("{\\"erreur\\":\\"décalages de contraintes incohérents.\\"}");
+      }
+    }
 
     for (jsize r = 0; r < nbRows; ++r) {
       int deb = offsets[r];

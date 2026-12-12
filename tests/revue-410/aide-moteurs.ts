@@ -44,7 +44,7 @@ export function ecrire(chemin: string, contenu: string | Buffer): void {
  */
 export function construireBanc(dossier: string, nom: string, sources: string[], drapeaux: string[], liens: string[], cxx = false, sanitiseurs = true): string {
   const h = createHash('sha256').update(drapeaux.join(' ')).update(liens.join(' ')).update(String(cxx)).update(String(sanitiseurs));
-  for (const s of sources) h.update(readFileSync(s));
+  for (const s of sources) if (existsSync(s)) h.update(readFileSync(s));
   const sortie = join(dossier, `${nom}-${h.digest('hex').slice(0, 16)}`);
   if (existsSync(sortie)) return sortie;
   const compilateur = cxx ? '/usr/bin/clang++' : '/usr/bin/clang';
