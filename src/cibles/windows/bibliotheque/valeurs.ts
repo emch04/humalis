@@ -1831,7 +1831,7 @@ ${DECIMAUX_OCTETS_CS}
         string Cellule(object? v)
         {
             var t = T(v);
-            if (v is string && t.Length > 0 && "=+-@\t\r".Contains(t[0]) && !System.Text.RegularExpressions.Regex.IsMatch(t, @"^[+-]?[\d\s().-]+$")) t = "'" + t;
+            if (v is string && t.Length > 0 && "=+-@\t\r".Contains(t[0]) && !System.Text.RegularExpressions.Regex.IsMatch(t, @"^[+-]?[0-9 \t\n\r   ().,-]+$")) t = "'" + t;
             return t.Contains(';') || t.Contains('"') || t.Contains('\n') || t.Contains('\r') ? "\"" + t.Replace("\"", "\"\"") + "\"" : t;
         }
         var sb = new StringBuilder();

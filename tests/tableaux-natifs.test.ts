@@ -56,6 +56,17 @@ programme :
     afficher t avec colonne x = n / (k - k)
 `,
   },
+  // Les mêmes cases protégées sur toutes les cibles (Windows compris) : une formule, jamais un téléphone ni un nombre.
+  csv_formules: {
+    source: `type ligne :
+    nom : texte
+
+programme :
+    variable t (tableau de ligne) = lire tableau "pieges.json"
+    ecrire t dans le fichier "t.csv"
+`,
+    fichiers: { 'pieges.json': JSON.stringify(['+33 6 12 34 56 78', '+33\u00a06\u202f12', '-5', '-5,2', '-', '+', '=1+1', '@SUM(A1)', '+1+1', '-A1', '\t=1', '\r=1', '\r\n=1', '=\u0301', '+336\n=1', 'a;b', 'ordinaire', ''].map((nom) => ({ nom }))) },
+  },
   decimaux_divers: {
     source: `type article :
     nom : texte

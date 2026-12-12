@@ -1039,7 +1039,7 @@ func caseCsvHumalis(_ x: ValeurHumalis) -> String {
         let brut = x.enTexte
         let premier = brut.unicodeScalars.first
         let formule = premier.map { $0 == "=" || $0 == "+" || $0 == "-" || $0 == "@" || $0 == "\t" || $0 == "\r" } == true
-        let texte = formule && brut.range(of: "^[+-]?[0-9\\s().,-]+$", options: .regularExpression) == nil ? "'" + brut : brut
+        let texte = formule && brut.range(of: "^[+-]?[0-9 \t\n\r\u{00A0}\u{2009}\u{202F}().,-]+$", options: .regularExpression) == nil ? "'" + brut : brut
         if texte.unicodeScalars.contains(where: { $0 == ";" || $0 == "\"" || $0 == "\r" || $0 == "\n" }) {
             return "\"" + texte.replacingOccurrences(of: "\"", with: "\"\"") + "\""
         }

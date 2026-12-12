@@ -942,7 +942,7 @@ fun caseCsvTableauHumalis(x: Any?): String = when (x) {
     is Boolean -> if (x) "true" else "false"
     else -> {
         val brut = x.toString()
-        val texte = if (brut.isNotEmpty() && brut[0] in "=+-@\t\r" && !Regex("^[+-]?[0-9\\s().,-]+$").matches(brut)) "'$brut" else brut
+        val texte = if (brut.isNotEmpty() && brut[0] in "=+-@\t\r" && !Regex("^[+-]?[0-9 \t\n\r   ().,-]+$").matches(brut)) "'$brut" else brut
         if (texte.any { it == ';' || it == '"' || it == '\r' || it == '\n' }) "\"" + texte.replace("\"", "\"\"") + "\"" else texte
     }
 }

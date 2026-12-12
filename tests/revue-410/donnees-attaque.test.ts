@@ -200,6 +200,7 @@ programme :
         { nom: '-5', prix: 0 },
         { nom: '-5,2', prix: 12 },
         { nom: '-', prix: -0.25 },
+        { nom: '+33\u00a06\u202f12\u200934', prix: 13 },
         // Protégés : formules et débuts composés (tab, CR, CRLF, accent combinant, + puis saut de ligne + formule)
         { nom: '=1+1', prix: 1 },
         { nom: '@SUM(A1)', prix: 2 },
@@ -229,6 +230,7 @@ programme :
         '-5;0',
         '-5,2;12',
         '-;-0,25',
+        '+33\u00a06\u202f12\u200934;13',
         "'=1+1;1",
         "'@SUM(A1);2",
         "'+1+1;3",

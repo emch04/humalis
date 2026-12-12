@@ -343,7 +343,7 @@ fun montrerFichier(fichier: File, mime: String) {
 /** Une cellule du CSV : neutralisée si c'est une formule, entre guillemets si elle contient ; " ou un saut de ligne. */
 fun celluleCsv(v: Any?): String {
     val lu = texte(v)
-    val sur = if (v is String && lu.isNotEmpty() && lu[0] in "=+-@\t\r" && !Regex("^[+-]?[0-9\\s().-]+$").matches(lu)) "'" + lu else lu
+    val sur = if (v is String && lu.isNotEmpty() && lu[0] in "=+-@\t\r" && !Regex("^[+-]?[0-9 \t\n\r   ().,-]+$").matches(lu)) "'" + lu else lu
     return if (sur.any { it in ";\"\n\r" }) "\"" + sur.replace("\"", "\"\"") + "\"" else sur
 }
 

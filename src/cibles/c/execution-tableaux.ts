@@ -1305,8 +1305,10 @@ static int ht_est_nombre_ou_tel(const char *s) {
   if (*p == '\0') return 0;
   for (; *p; p++) {
     unsigned char c = *p;
-    if ((c >= '0' && c <= '9') || c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f' ||
-        c == '(' || c == ')' || c == '.' || c == ',' || c == '-') continue;
+    if ((c >= '0' && c <= '9') || c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '(' || c == ')' || c == '.' || c == ',' || c == '-') continue;
+    /* Les espaces insécables d'un nombre français : U+00A0, U+2009, U+202F. */
+    if (c == 0xC2 && p[1] == 0xA0) { p++; continue; }
+    if (c == 0xE2 && p[1] == 0x80 && (p[2] == 0x89 || p[2] == 0xAF)) { p += 2; continue; }
     return 0;
   }
   return 1;

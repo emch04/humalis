@@ -380,8 +380,9 @@ import UIKit
 func celluleCsv(_ v: ValeurHumalis) -> String {
     let lu = v.enTexte
     var sur = lu
-    if case .texte = v, let premier = lu.first, "=+-@\t\r".contains(premier), lu.range(of: "^[+-]?[0-9\\s().-]+$", options: .regularExpression) == nil { sur = "'" + lu }
-    return sur.contains(where: { ";\"\n\r".contains($0) }) ? "\"" + sur.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : sur
+    // Scalaire par scalaire : « \r\n » ou un accent combinant forment un seul caractère de Swift, qui cacherait la formule.
+    if case .texte = v, let premier = lu.unicodeScalars.first, "=+-@\t\r".unicodeScalars.contains(premier), lu.range(of: "^[+-]?[0-9 \t\n\r\u{00A0}\u{2009}\u{202F}().,-]+$", options: .regularExpression) == nil { sur = "'" + lu }
+    return sur.unicodeScalars.contains(where: { ";\"\n\r".unicodeScalars.contains($0) }) ? "\"" + sur.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : sur
 }
 
 /** Montre un fichier : la feuille de partage sur iPhone et iPad, le Finder sur Mac. */

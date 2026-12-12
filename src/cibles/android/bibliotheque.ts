@@ -720,7 +720,7 @@ fun enCsvHumalis(l: Any?): String {
     val champs = LinkedHashSet<String>().also { s -> lignes.forEach { s.addAll(it.keys) } }.toList()
     fun cellule(v: Any?): String {
         val lu = if (v == null) "" else brutHumalis(v)
-        val sur = if (v is String && lu.isNotEmpty() && lu[0] in "=+-@\t\r" && lu.toDoubleOrNull() == null) "'$lu" else lu
+        val sur = if (v is String && lu.isNotEmpty() && lu[0] in "=+-@\t\r" && !Regex("^[+-]?[0-9 \t\n\r   ().,-]+$").matches(lu)) "'$lu" else lu
         return if (sur.any { it in ";\"\n\r" }) "\"" + sur.replace("\"", "\"\"") + "\"" else sur
     }
     return (listOf(champs.map { cellule(it) }) + lignes.map { m -> champs.map { cellule(m[it]) } }).joinToString("\r\n") { it.joinToString(";") }

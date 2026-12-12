@@ -1107,6 +1107,8 @@ public static class FichiersTableau
             case bool b: return b ? "true" : "false";
             default:
                 var texte = x.ToString() ?? "";
+                // Un texte lu par un tableur comme une formule reçoit une apostrophe ; un nombre ou un téléphone reste tel quel.
+                if (texte.Length > 0 && "=+-@\t\r".Contains(texte[0]) && !System.Text.RegularExpressions.Regex.IsMatch(texte, @"^[+-]?[0-9 \t\n\r   ().,-]+$")) texte = "'" + texte;
                 return texte.IndexOfAny(new[] { ';', '"', '\r', '\n' }) >= 0 ? "\"" + texte.Replace("\"", "\"\"") + "\"" : texte;
         }
     }

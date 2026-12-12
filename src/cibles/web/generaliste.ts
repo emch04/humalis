@@ -845,7 +845,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   /** Une cellule CSV : une formule de tableur est neutralisée, un « ; », un guillemet ou une fin de ligne met des guillemets. */
   function celluleCsvHumalis(v) {
     const lu = v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'vrai' : 'faux') : typeof v === 'object' ? JSON.stringify(v) : String(v);
-    const sur = typeof v === 'string' && /^[=+\\-@\\t\\r]/.test(lu) && !/^[+-]?[\\d\\s().-]+$/.test(lu) ? "'" + lu : lu;
+    const sur = typeof v === 'string' && /^[=+\\-@\\t\\r]/.test(lu) && !/^[+-]?[0-9 \\t\\n\\r   ().,-]+$/.test(lu) ? "'" + lu : lu;
     return /[;"\\n\\r]/.test(sur) ? '"' + sur.replace(/"/g, '""') + '"' : sur;
   }
 

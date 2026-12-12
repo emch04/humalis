@@ -2205,6 +2205,8 @@ serveur "boutique" :
 - HUM-1777 Une accolade non fermée dans le SQL : n’est pas fermée
 - HUM-1778 Deux requêtes SQL dans un bloc : une seule requête
 - HUM-1779 Une requête SQL qui ne lit pas : elle commence par SELECT, WITH ou FROM
+- HUM-3503 Un commentaire SQL non fermé : de la requête SQL n’est pas fermé
+- HUM-3504 Une requête SQL qui lit un fichier : lit les tableaux du programme, pas un fichier
 - HUM-1780 Une valeur de requête SQL qui n’est pas simple : une valeur passée à une requête SQL
 - HUM-1781 Une requête SQL sans type pour son résultat : le compilateur ne lit pas le SQL
 - HUM-1789 Un tableau de page montré par un nombre qui n’est pas entier : « par » donne combien de lignes montrer à la fois

@@ -1140,14 +1140,15 @@ export const PRESSE_PAPIER_JS = `
   /**
    * « telecharger … en csv » : une ligne de titres (les champs), puis une ligne par élément. Le point-virgule et
    * le BOM font ouvrir le fichier correctement par Excel en français. Une valeur qui commence par = + - ou @
-   * reçoit une apostrophe : le tableur ne la lira pas comme une formule.
+   * reçoit une apostrophe : le tableur ne la lira pas comme une formule. Un nombre ou un téléphone (« +33 6… ») reste
+   * tel quel. La même règle partout : « en csv de », « telecharger … en csv », « ecrire t dans le fichier "….csv" ».
    */
   function texteCsv(liste) {
     const lignes = liste.map((e) => (e !== null && typeof e === 'object' && !Array.isArray(e) ? e : { valeur: e }));
     const champs = [...new Set(lignes.flatMap((l) => Object.keys(l)))];
     const cellule = (v) => {
       const lu = v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'vrai' : 'faux') : typeof v === 'object' ? JSON.stringify(v) : String(v);
-      const sur = typeof v === 'string' && /^[=+\\-@\\t\\r]/.test(lu) && !/^[+-]?[\\d\\s().-]+$/.test(lu) ? \`'\${lu}\` : lu;
+      const sur = typeof v === 'string' && /^[=+\\-@\\t\\r]/.test(lu) && !/^[+-]?[0-9 \\t\\n\\r   ().,-]+$/.test(lu) ? \`'\${lu}\` : lu;
       return /[;"\\n\\r]/.test(sur) ? \`"\${sur.replace(/"/g, '""')}"\` : sur;
     };
     return [champs.map(cellule), ...lignes.map((l) => champs.map((c) => cellule(l[c])))].map((l) => l.join(';')).join('\\r\\n');

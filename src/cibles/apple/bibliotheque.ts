@@ -873,8 +873,9 @@ func enCsvHumalis(_ valeur: ValeurHumalis) -> String {
     for l in lignes { for c in l.keys.sorted() where !champs.contains(c) { champs.append(c) } }
     func cellule(_ v: ValeurHumalis?) -> String {
         let lu = v?.brutHumalis ?? ""
-        let sur = (lu.first.map { "=+-@\t\r".contains($0) } ?? false) && Double(lu) == nil ? "'" + lu : lu
-        return sur.contains(where: { ";\"\n\r".contains($0) }) ? "\"" + sur.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : sur
+        let formule = lu.unicodeScalars.first.map { "=+-@\t\r".unicodeScalars.contains($0) } ?? false
+        let sur = formule && lu.range(of: "^[+-]?[0-9 \t\n\r\u{00A0}\u{2009}\u{202F}().,-]+$", options: .regularExpression) == nil ? "'" + lu : lu
+        return sur.unicodeScalars.contains(where: { ";\"\n\r".unicodeScalars.contains($0) }) ? "\"" + sur.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : sur
     }
     return ([champs.map { cellule(.texte($0)) }] + lignes.map { l in champs.map { cellule(l[$0]) } }).map { $0.joined(separator: ";") }.joined(separator: "\r\n")
 }

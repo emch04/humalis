@@ -1235,7 +1235,7 @@ function caseCsvHumalis(x) {
   if (estDecimalHumalis(x)) return x.toJSON().replace('.', ',');
   if (typeof x === 'boolean') return x ? 'true' : 'false';
   const brut = String(x);
-  const texte = /^[=+\-@\t\r]/.test(brut) && !/^[+-]?[\d\s().,-]+$/.test(brut) ? "'" + brut : brut;
+  const texte = /^[=+\-@\t\r]/.test(brut) && !/^[+-]?[0-9 \t\n\r   ().,-]+$/.test(brut) ? "'" + brut : brut;
   return /[;"\r\n]/.test(texte) ? '"' + texte.replace(/"/g, '""') + '"' : texte;
 }
 

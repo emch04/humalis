@@ -173,7 +173,7 @@ function moteurTableauxHumalis() {
   }
   etatDuckdbHumalis ??= {
     requete(sql, valeurs) {
-      return attenduHumalis('q' + sql + '\u0000' + JSON.stringify(valeurs, (_, v) => (typeof v === 'bigint' ? String(v) : v)), async () => {
+      return attenduHumalis('q' + sql + '\u0000' + JSON.stringify(valeurs, (_, v) => (typeof v === 'number' && !Number.isFinite(v) ? { hNum: String(v) } : typeof v === 'bigint' ? { hBig: String(v) } : v)), async () => {
         const { connexion, DOUBLE } = attenduHumalis('duckdb', demarrerDuckdbHumalis, true);
         // Un nombre entier au-delà de 2⁵³ est un nombre à virgule : lié en DOUBLE, et non en BIGINT (qui déborderait).
         const types = valeurs.map((v) => (typeof v === 'number' && Number.isInteger(v) && !Number.isSafeInteger(v) ? DOUBLE : undefined));
