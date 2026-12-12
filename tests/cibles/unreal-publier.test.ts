@@ -87,7 +87,7 @@ describe('cible Unreal (U8) : publier.sh et publier.ps1', () => {
       expect(f.has('publier.sh')).toBe(true);
       expect(f.has('publier.ps1')).toBe(true);
       expect(f.get('Config/DefaultGame.ini')!).toContain('+DirectoriesToAlwaysCook=(Path="/Game/Cartes")');
-      for (const [chemin, contenu] of f) if (/publier|\.ini$|LISEZMOI/.test(chemin)) expect(contenu, chemin).not.toMatch(/\/Volumes\/|\/Users\/|EQUIPE_APPLE/);
+      for (const [chemin, contenu] of f) if (/publier|\.ini$|LISEZMOI/.test(chemin)) expect(contenu, chemin).not.toMatch(/\/Volumes\/|\/Users\/|\b(?!ABCDE12345)(?=[A-Z0-9]*[0-9])[A-Z0-9]{10}\b/);
       expect(f.get('LISEZMOI.md')!).toContain('## Empaqueter et publier');
     }
     // Une seule section d'empaquetage dans DefaultGame.ini, avec ce que le jeu charge par son nom.
