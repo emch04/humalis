@@ -121,6 +121,11 @@ ${aide}`);
     expect(kt).toContain('refuserTexteNul(listOf(consigne ?: "", invite))');
     expect(kt).toContain('refuserTexteNul(listOf(complet))');
     expect(kt).not.toContain('sortie.take(');
+    const manifeste = fichiers.get('app/src/main/AndroidManifest.xml') as string;
+    expect(manifeste).toContain('xmlns:tools="http://schemas.android.com/tools"');
+    expect(manifeste).toMatch(/android:name="ai\.onnxruntime\.TelemetryInitializer"\s+android:authorities="\$\{applicationId\}\.onnxruntime_telemetry_initializer"\s+tools:node="remove"/);
+    const sans = genererProjetAndroid(application('page "a" :\n    titre "A"\n'), { nom: 'a', source: 'a.humalis' }).fichiers.get('app/src/main/AndroidManifest.xml') as string;
+    expect(sans).not.toMatch(/onnx|xmlns:tools/);
   });
 });
 

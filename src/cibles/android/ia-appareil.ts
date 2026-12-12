@@ -174,8 +174,8 @@ class MoteurLlamaAndroidHumalis : MoteurIaAppareilHumalis {
   const blocOnnx = avecOnnx
     ? `
 /**
- * ONNX Runtime pour Android envoie de la télémétrie à Microsoft dès que son environnement est créé. L'IA sur l'appareil n'envoie
- * rien : elle est coupée avant (ORT_DISABLE_TELEMETRY est lu à la création, et setTelemetry seul arrive trop tard).
+ * ONNX Runtime pour Android sait envoyer des statistiques d'emploi à Microsoft. L'IA sur l'appareil n'envoie rien : son client
+ * réseau est retiré du manifeste, et la télémétrie est coupée avant la création de l'environnement, qui lit ORT_DISABLE_TELEMETRY.
  */
 private val environnementOnnx: OrtEnvironment by lazy {
     android.system.Os.setenv("ORT_DISABLE_TELEMETRY", "1", true)

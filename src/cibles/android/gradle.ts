@@ -179,7 +179,7 @@ ${avec.appareil ? `    implementation("androidx.biometric:biometric:${VERSIONS.b
 ${STRATE_HUMALIS}`;
 }
 
-export function manifeste(reseau: boolean, liens?: { schema: string; domaine?: string }, besoins: { photo?: boolean; position?: boolean; vibration?: boolean; fichiers?: boolean; notifications?: boolean; micro?: boolean; camera?: boolean; ecranCapture?: boolean; audio?: boolean; reconnaissance?: boolean; voix?: boolean } = {}, formes?: { activite: string; application: string; permissions: string[] }): string {
+export function manifeste(reseau: boolean, liens?: { schema: string; domaine?: string }, besoins: { photo?: boolean; position?: boolean; vibration?: boolean; fichiers?: boolean; notifications?: boolean; micro?: boolean; camera?: boolean; ecranCapture?: boolean; audio?: boolean; reconnaissance?: boolean; voix?: boolean; onnx?: boolean } = {}, formes?: { activite: string; application: string; permissions: string[] }): string {
   const permissions = [...new Set([
     ...(reseau ? ['android.permission.INTERNET'] : []),
     ...(besoins.vibration ? ['android.permission.VIBRATE'] : []),
@@ -232,7 +232,7 @@ export function manifeste(reseau: boolean, liens?: { schema: string; domaine?: s
     : '';
   return `<?xml version="1.0" encoding="utf-8"?>
 <!-- Produit par Humalis. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"${besoins.onnx ? ' xmlns:tools="http://schemas.android.com/tools"' : ''}>
 ${permissions.map((p) => `    <uses-permission android:name="${p}" />\n`).join('')}${besoins.photo || besoins.camera ? '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n' : ''}${besoins.micro ? '    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n' : ''}${besoins.reconnaissance || besoins.voix ? `
     <!-- La parole : la reconnaissance et les voix du système (visibilité des paquets, Android 11+). -->
     <queries>${besoins.reconnaissance ? `
@@ -266,7 +266,12 @@ ${permissions.map((p) => `    <uses-permission android:name="${p}" />\n`).join('
         <activity
             android:name=".EcranCaptureHumalis"
             android:exported="false"
-            android:screenOrientation="locked" />` : ''}${fournisseur}${service}${formes?.application ?? ''}
+            android:screenOrientation="locked" />` : ''}${besoins.onnx ? `
+        <!-- ONNX Runtime ouvre ici, dès le lancement, son client de statistiques vers Microsoft : il est retiré. -->
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            android:authorities="\${applicationId}.onnxruntime_telemetry_initializer"
+            tools:node="remove" />` : ''}${fournisseur}${service}${formes?.application ?? ''}
     </application>
 </manifest>
 `;
