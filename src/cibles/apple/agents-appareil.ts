@@ -275,7 +275,7 @@ ${session ? `    private var suitLeCompte = false
         case "number", "integer":
             guard let n = valeur as? NSNumber, !estBooleen(valeur), n.doubleValue.isFinite else { return "\\(nom) devait être un nombre" }
             let d = n.doubleValue
-            if (schema["type"] as? String) == "integer", d.rounded() != d { return "\\(nom) devait être un entier" }
+            if (schema["type"] as? String) == "integer", (d.rounded() != d || abs(d) > 9_007_199_254_740_991) { return "\\(nom) devait être un entier" }
             if let min = (schema["minimum"] as? NSNumber)?.doubleValue, d < min { return "\\(nom) est inférieur à \\(nombreEcrit(min))" }
             if let max = (schema["maximum"] as? NSNumber)?.doubleValue, d > max { return "\\(nom) dépasse \\(nombreEcrit(max))" }
             return nil
@@ -308,9 +308,9 @@ ${session ? `    private var suitLeCompte = false
         }
     }
 
-    private static func motif(_ m: String) -> NSRegularExpression { try! NSRegularExpression(pattern: m) }
+    private static func motif(_ m: String, options: NSRegularExpression.Options = []) -> NSRegularExpression { try! NSRegularExpression(pattern: m, options: options) }
     private static let debutReponse = motif("^\\\\s*(?:\`\`\`(?:json)?\\\\s*)?\\\\{\\\\s*\\"reponse\\"\\\\s*:\\\\s*\\"")
-    private static let bloc = motif("^\`\`\`(?:json)?\\\\s*([\\\\s\\\\S]*?)\\\\s*\`\`\`$")
+    private static let bloc = motif("^\`\`\`(?:json)?\\\\s*([\\\\s\\\\S]*?)\\\\s*\`\`\`$", options: [.caseInsensitive])
 
     /// La réponse lue dans une décision encore incomplète : {"reponse":"Bon… → « Bon ».
     static func reponsePartielle(_ brut: String) -> String? {

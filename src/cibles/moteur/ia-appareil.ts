@@ -404,7 +404,7 @@ export function ecartAuSchema(valeur, schema, chemin = '') {
     case 'number':
     case 'integer': {
       if (typeof valeur !== 'number' || !Number.isFinite(valeur)) return \`\${nom} devait être un nombre\`;
-      if (schema.type === 'integer' && !Number.isInteger(valeur)) return \`\${nom} devait être un entier\`;
+      if (schema.type === 'integer' && !Number.isSafeInteger(valeur)) return \`\${nom} devait être un entier\`;
       if (schema.minimum !== undefined && valeur < schema.minimum) return \`\${nom} est inférieur à \${schema.minimum}\`;
       if (schema.maximum !== undefined && valeur > schema.maximum) return \`\${nom} dépasse \${schema.maximum}\`;
       return undefined;

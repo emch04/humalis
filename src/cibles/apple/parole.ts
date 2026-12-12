@@ -128,6 +128,7 @@ enum TranscriptionHumalis {
         let audio: AVAudioFile
         do { audio = try AVAudioFile(forReading: fichier.url) } catch { throw ErreurParoleHumalis.pasUnSon }
         guard audio.length > 0 else { throw ErreurParoleHumalis.vide }
+        guard audio.processingFormat.sampleRate > 0 else { throw ErreurParoleHumalis.pasUnSon }
         guard Double(audio.length) / audio.processingFormat.sampleRate <= dureeMax else { throw ErreurParoleHumalis.tropLong }
         let locale = Locale(identifier: ParoleHumalis.langue)
         if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
@@ -410,11 +411,19 @@ enum TranscriptionWhisperHumalis {
     static func echantillons16k(_ url: URL) throws -> [Float] {
         let source: AVAudioFile
         do { source = try AVAudioFile(forReading: url) } catch { throw ErreurParoleHumalis.pasUnSon }
-        guard let cible = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: TranscriptionHumalis.taux, channels: 1, interleaved: false),
+        let tauxSource = source.processingFormat.sampleRate
+        guard tauxSource > 0 else { throw ErreurParoleHumalis.pasUnSon }
+        guard source.length > 0 else { throw ErreurParoleHumalis.vide }
+        guard Double(source.length) / tauxSource <= TranscriptionHumalis.dureeMax else { throw ErreurParoleHumalis.tropLong }
+        let ratio = TranscriptionHumalis.taux / tauxSource
+        let sortieEstimee = Double(source.length) * ratio + 4096
+        guard source.length <= Int64(UInt32.max),
+              sortieEstimee.isFinite, sortieEstimee > 0, sortieEstimee <= Double(UInt32.max),
+              let cible = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: TranscriptionHumalis.taux, channels: 1, interleaved: false),
               let convertisseur = AVAudioConverter(from: source.processingFormat, to: cible),
               let entree = AVAudioPCMBuffer(pcmFormat: source.processingFormat, frameCapacity: AVAudioFrameCount(source.length)) else { throw ErreurParoleHumalis.pasUnSon }
-        try source.read(into: entree)
-        let capacite = AVAudioFrameCount(Double(source.length) * TranscriptionHumalis.taux / source.processingFormat.sampleRate) + 4096
+        do { try source.read(into: entree) } catch { throw ErreurParoleHumalis.pasUnSon }
+        let capacite = AVAudioFrameCount(sortieEstimee)
         guard let sortie = AVAudioPCMBuffer(pcmFormat: cible, frameCapacity: capacite) else { throw ErreurParoleHumalis.pasUnSon }
         let fourni = ReponseUniqueHumalis()
         var erreur: NSError?

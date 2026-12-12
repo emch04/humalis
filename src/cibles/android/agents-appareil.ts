@@ -243,7 +243,7 @@ ${application.serveurs.length > 0 ? `    init {
             "number", "integer" -> {
                 if (valeur !is Number || !valeur.toDouble().isFinite()) return nom + " devait être un nombre"
                 val d = valeur.toDouble()
-                if (schema.optString("type") == "integer" && Math.rint(d) != d) return nom + " devait être un entier"
+                if (schema.optString("type") == "integer" && (Math.rint(d) != d || kotlin.math.abs(d) > 9_007_199_254_740_991.0)) return nom + " devait être un entier"
                 if (schema.has("minimum") && d < schema.getDouble("minimum")) return nom + " est inférieur à " + texteNombreJsHumalis(schema.getDouble("minimum"))
                 if (schema.has("maximum") && d > schema.getDouble("maximum")) return nom + " dépasse " + texteNombreJsHumalis(schema.getDouble("maximum"))
                 return null
@@ -281,7 +281,133 @@ ${application.serveurs.length > 0 ? `    init {
     }
 
     private val debutReponse = Regex("^\\\\s*(?:\`\`\`(?:json)?\\\\s*)?\\\\{\\\\s*\\"reponse\\"\\\\s*:\\\\s*\\"")
-    private val bloc = Regex("^\`\`\`(?:json)?\\\\s*([\\\\s\\\\S]*?)\\\\s*\`\`\`$")
+    private val bloc = Regex("^\`\`\`(?:json)?\\\\s*([\\\\s\\\\S]*?)\\\\s*\`\`\`$", RegexOption.IGNORE_CASE)
+
+    /** Lecture JSON stricte (RFC 8259) : pas de texte en queue, pas de guillemets simples ni NaN/Infinity ni récursion infinie. */
+    @Suppress("UNCHECKED_CAST")
+    private fun lireObjetJsonStrict(texte: String): Map<String, Any?>? {
+        var i = 0
+        val n = texte.length
+        fun sauterEspaces() {
+            while (i < n && (texte[i] == ' ' || texte[i] == '\\t' || texte[i] == '\\r' || texte[i] == '\\n')) i++
+        }
+        fun lireChaine(): String? {
+            if (i >= n || texte[i] != '"') return null
+            i++
+            val sb = StringBuilder()
+            while (i < n) {
+                val c = texte[i++]
+                if (c == '"') return sb.toString()
+                if (c.code < 0x20) return null
+                if (c != '\\\\') { sb.append(c); continue }
+                if (i >= n) return null
+                when (val e = texte[i++]) {
+                    '"', '\\\\', '/' -> sb.append(e)
+                    'b' -> sb.append('\\b')
+                    'f' -> sb.append('\\u000C')
+                    'n' -> sb.append('\\n')
+                    'r' -> sb.append('\\r')
+                    't' -> sb.append('\\t')
+                    'u' -> {
+                        if (i + 4 > n) return null
+                        val h = texte.substring(i, i + 4).toIntOrNull(16) ?: return null
+                        sb.append(h.toChar())
+                        i += 4
+                    }
+                    else -> return null
+                }
+            }
+            return null
+        }
+        fun lireNombre(): Double? {
+            val debut = i
+            if (i < n && texte[i] == '-') i++
+            if (i >= n) return null
+            if (texte[i] == '0') {
+                i++
+                if (i < n && texte[i] in '0'..'9') return null
+            } else if (texte[i] in '1'..'9') {
+                while (i < n && texte[i] in '0'..'9') i++
+            } else {
+                return null
+            }
+            if (i < n && texte[i] == '.') {
+                i++
+                if (i >= n || texte[i] !in '0'..'9') return null
+                while (i < n && texte[i] in '0'..'9') i++
+            }
+            if (i < n && (texte[i] == 'e' || texte[i] == 'E')) {
+                i++
+                if (i < n && (texte[i] == '+' || texte[i] == '-')) i++
+                if (i >= n || texte[i] !in '0'..'9') return null
+                while (i < n && texte[i] in '0'..'9') i++
+            }
+            val d = texte.substring(debut, i).toDoubleOrNull() ?: return null
+            return if (d.isFinite()) d else null
+        }
+        val echec = Any()
+        fun lireValeur(profondeur: Int): Any? {
+            if (profondeur > 64) return echec
+            sauterEspaces()
+            if (i >= n) return echec
+            return when (texte[i]) {
+                '"' -> lireChaine() ?: echec
+                '{' -> {
+                    i++
+                    val map = LinkedHashMap<String, Any?>()
+                    sauterEspaces()
+                    if (i < n && texte[i] == '}') { i++; return map }
+                    while (true) {
+                        sauterEspaces()
+                        val cle = lireChaine() ?: return echec
+                        sauterEspaces()
+                        if (i >= n || texte[i] != ':') return echec
+                        i++
+                        val valLu = lireValeur(profondeur + 1)
+                        if (valLu === echec) return echec
+                        map[cle] = valLu
+                        sauterEspaces()
+                        if (i >= n) return echec
+                        when (texte[i]) {
+                            ',' -> i++
+                            '}' -> { i++; return map }
+                            else -> return echec
+                        }
+                    }
+                }
+                '[' -> {
+                    i++
+                    val liste = ArrayList<Any?>()
+                    sauterEspaces()
+                    if (i < n && texte[i] == ']') { i++; return liste }
+                    while (true) {
+                        val valLu = lireValeur(profondeur + 1)
+                        if (valLu === echec) return echec
+                        liste.add(valLu)
+                        sauterEspaces()
+                        if (i >= n) return echec
+                        when (texte[i]) {
+                            ',' -> i++
+                            ']' -> { i++; return liste }
+                            else -> return echec
+                        }
+                    }
+                }
+                't' -> if (texte.startsWith("true", i)) { i += 4; true } else echec
+                'f' -> if (texte.startsWith("false", i)) { i += 5; false } else echec
+                'n' -> if (texte.startsWith("null", i)) { i += 4; null } else echec
+                '-', in '0'..'9' -> lireNombre() ?: echec
+                else -> echec
+            }
+        }
+        sauterEspaces()
+        if (i >= n || texte[i] != '{') return null
+        val racine = lireValeur(0)
+        if (racine === echec) return null
+        sauterEspaces()
+        if (i != n) return null
+        return racine as? Map<String, Any?>
+    }
 
     /** La réponse lue dans une décision encore incomplète : {"reponse":"Bon… → « Bon ». */
     fun reponsePartielle(brut: String): String? {
@@ -317,9 +443,7 @@ ${application.serveurs.length > 0 ? `    init {
         if (!propre.startsWith("{")) return DecisionAgent.Reponse(brut)
         val tropLongue = "La décision de l'agent est trop longue : rien n'a été fait."
         val illisible = "L'agent a rendu une décision illisible : rien n'a été fait."
-        val lu = try { JSONObject(propre) } catch (_: Exception) { return DecisionAgent.Erreur(if (brut.length > DECISION_MAX) tropLongue else illisible) }
-        @Suppress("UNCHECKED_CAST")
-        val objet = enValeur(lu) as Map<String, Any?>
+        val objet = lireObjetJsonStrict(propre) ?: return DecisionAgent.Erreur(if (brut.length > DECISION_MAX) tropLongue else illisible)
         if (objet.size == 1 && objet["reponse"] is String) return DecisionAgent.Reponse(objet["reponse"] as String)
         if (brut.length > DECISION_MAX) return DecisionAgent.Erreur(tropLongue)
         if (!objet.containsKey("outil")) return DecisionAgent.Refus(null, "une décision est {\\"outil\\": \\"<nom>\\", \\"arguments\\": {…}} ou {\\"reponse\\": \\"<texte>\\"}.")

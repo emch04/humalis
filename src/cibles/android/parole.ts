@@ -165,56 +165,80 @@ object TranscriptionHumalis {
             } ?: throw pasUnSon
             val format = extracteur.getTrackFormat(piste)
             if (format.containsKey(MediaFormat.KEY_DURATION) && format.getLong(MediaFormat.KEY_DURATION) > DUREE_MAX_US) throw tropLong
-            extracteur.selectTrack(piste)
-            val decodeur = try { MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!) } catch (e: Exception) { throw pasUnSon }
-            decodeur.configure(format, null, null, 0)
-            decodeur.start()
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: throw pasUnSon
+            if (!format.containsKey(MediaFormat.KEY_SAMPLE_RATE) || !format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) throw pasUnSon
             var taux = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var canaux = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            if (taux <= 0 || canaux <= 0 || canaux > 32) throw pasUnSon
+            extracteur.selectTrack(piste)
+            val decodeur = try { MediaCodec.createDecoderByType(mime) } catch (e: Exception) { throw pasUnSon }
             val brut = ByteArrayOutputStream()
             val info = MediaCodec.BufferInfo()
             var finEntree = false
             var finSortie = false
+            var tours = 0
+            var sansProgres = 0
             try {
+                try {
+                    decodeur.configure(format, null, null, 0)
+                    decodeur.start()
+                } catch (e: Exception) {
+                    throw pasUnSon
+                }
                 while (!finSortie) {
+                    if (++tours > 2_000_000 || sansProgres > 6_000) throw pasUnSon
+                    var progres = false
                     if (!finEntree) {
                         val i = decodeur.dequeueInputBuffer(10_000)
                         if (i >= 0) {
-                            val n = extracteur.readSampleData(decodeur.getInputBuffer(i)!!, 0)
+                            val entree = decodeur.getInputBuffer(i) ?: throw pasUnSon
+                            val n = extracteur.readSampleData(entree, 0)
                             if (n < 0) {
                                 decodeur.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                                 finEntree = true
+                                progres = true
                             } else {
                                 decodeur.queueInputBuffer(i, 0, n, extracteur.sampleTime, 0)
                                 extracteur.advance()
+                                progres = true
                             }
                         }
                     }
                     val o = decodeur.dequeueOutputBuffer(info, 10_000)
                     if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        taux = decodeur.outputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                        canaux = decodeur.outputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        val fmt = decodeur.outputFormat
+                        if (!fmt.containsKey(MediaFormat.KEY_SAMPLE_RATE) || !fmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) throw pasUnSon
+                        taux = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        canaux = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        if (taux <= 0 || canaux <= 0 || canaux > 32) throw pasUnSon
+                        progres = true
                     } else if (o >= 0) {
-                        val sortie = decodeur.getOutputBuffer(o)!!
-                        val octets = ByteArray(info.size)
-                        sortie.position(info.offset)
-                        sortie.get(octets)
-                        brut.write(octets)
+                        progres = true
+                        if (info.size > 0) {
+                            val sortie = decodeur.getOutputBuffer(o) ?: throw pasUnSon
+                            val octets = ByteArray(info.size)
+                            sortie.position(info.offset)
+                            sortie.get(octets)
+                            brut.write(octets)
+                        }
                         decodeur.releaseOutputBuffer(o, false)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) finSortie = true
                         if (brut.size().toLong() / 2 / canaux > taux.toLong() * ${DUREE_MAX_SECONDES}) throw tropLong
                     }
+                    sansProgres = if (progres) 0 else sansProgres + 1
                 }
             } finally {
-                decodeur.stop()
+                try { decodeur.stop() } catch (_: Exception) {}
                 decodeur.release()
             }
             val echantillons = ByteBuffer.wrap(brut.toByteArray()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
             val images = echantillons.remaining() / canaux
-            if (images == 0) throw vide
+            if (images <= 0) throw vide
             // Mono, puis 16 kHz (interpolation linéaire).
             val mono = FloatArray(images) { i -> var somme = 0f; for (c in 0 until canaux) somme += echantillons.get(i * canaux + c); somme / canaux }
-            val n = (images.toLong() * TAUX / taux).toInt().coerceAtLeast(1)
+            val nbSortie = images.toLong() * TAUX / taux
+            if (nbSortie > TAUX.toLong() * (${DUREE_MAX_SECONDES}L + 1L)) throw tropLong
+            val n = nbSortie.toInt().coerceAtLeast(1)
             var crete = 0
             val resultat = ShortArray(n) { i ->
                 val position = i.toDouble() * taux / TAUX
