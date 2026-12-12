@@ -251,6 +251,31 @@ describe.skipIf(!blender)('importer-blender : un fichier Blender reçu ne fait p
     }
   }, 240_000);
 
+  it('un pilote Python (« driver ») du fichier n\'est jamais évalué par importer-blender', () => {
+    const d = dossier();
+    const temoin = join(d, 'temoin.txt');
+    const blend = join(d, 'pilote.blend');
+    const script = [
+      'import bpy, os',
+      'bpy.ops.mesh.primitive_cube_add()',
+      'pilote = bpy.context.active_object.driver_add("location", 0).driver',
+      'pilote.type = "SCRIPTED"',
+      'pilote.expression = "open(" + repr(os.environ["TEMOIN"]) + ", \'w\').close() or 1"',
+      'bpy.ops.wm.save_as_mainfile(filepath=os.environ["BLEND"])',
+    ].join('\n');
+    const lancer = (args: string[]) => spawnSync(blender!.chemin, ['--background', '--factory-startup', ...args], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, TEMOIN: temoin, BLEND: blend } });
+    expect(lancer(['--python-exit-code', '1', '--python-expr', script]).status).toBe(0);
+    expect(existsSync(temoin)).toBe(false);
+    // Le piège est réel : Blender l'évalue quand on lui permet l'exécution automatique.
+    lancer(['--enable-autoexec', blend, '--python-expr', 'import bpy; bpy.context.view_layer.update(); bpy.context.scene.frame_set(2); bpy.context.view_layer.update()']);
+    expect(existsSync(temoin)).toBe(true);
+    rmSync(temoin);
+    const r = humalis(['importer-blender', 'pilote.blend'], { cwd: d });
+    expect(r.status, r.stderr).toBe(0);
+    expect(existsSync(join(d, 'pilote.glb'))).toBe(true);
+    expect(existsSync(temoin)).toBe(false);
+  }, 240_000);
+
   it('usage normal : une image à côté du fichier, une image empaquetée, une image absente de cette machine', () => {
     const d = dossier();
     const pack = join(d, nom);
