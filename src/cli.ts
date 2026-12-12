@@ -348,13 +348,18 @@ function compilerLeFichier(chemin: string, source: string, ecrireVerrou = false)
     // « lire tableau "ventes.parquet" » : un morceau du fichier (le début d'un CSV, la fin d'un Parquet), dans le projet.
     lireMorceau: (autre, ou, taille) => {
       try {
+        if (!Number.isFinite(taille) || taille <= 0) return undefined;
         const cible = resolve(autre);
         const rel = relative(dossierProjet, cible);
-        if (rel === '' || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel) || !statSync(cible).isFile()) return undefined;
+        if (rel === '' || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel) || lstatSync(cible).isSymbolicLink() || !statSync(cible).isFile()) return undefined;
+        if (racineReelleProjet) {
+          const relReel = relative(racineReelleProjet, realpathSync(cible));
+          if (!relReel || relReel === '..' || relReel.startsWith('..' + sep) || isAbsolute(relReel)) return undefined;
+        }
         const descripteur = openSync(cible, 'r');
         try {
           const total = fstatSync(descripteur).size;
-          const n = Math.min(taille, total);
+          const n = Math.min(Math.floor(taille), total, 16 * 1024 * 1024);
           const octets = new Uint8Array(n);
           readSync(descripteur, octets, 0, n, ou === 'debut' ? 0 : total - n);
           return { octets, complet: n === total };

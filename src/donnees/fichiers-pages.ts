@@ -3,8 +3,8 @@
  * (« lire tableau "ventes.csv" », recopiés sous public/humalis/donnees/), et les extensions de DuckDB-WASM (icu,
  * parquet, json), que le site héberge lui-même quand on les lui fournit (HUMALIS_DUCKDB_EXTENSIONS).
  */
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { isAbsolute, join, normalize, resolve } from 'node:path';
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { EXTENSIONS_DUCKDB_WASM, VERSION_DUCKDB_WASM } from '../cibles/moteur/tableaux.js';
 
 /** Les chemins écrits dans « lire tableau "…" » (un texte écrit tel quel), dans l'ordre où on les trouve. */
@@ -35,18 +35,32 @@ export function cheminsDesTableauxLus(racine: unknown): { chemin: string; ligne:
 export function donneesDesTableaux(racine: unknown, dossier: string): { fichiers: Map<string, Buffer>; erreurs: { ligne: number; message: string }[] } {
   const fichiers = new Map<string, Buffer>();
   const erreurs: { ligne: number; message: string }[] = [];
+  let racineReelle: string | undefined;
+  try { racineReelle = realpathSync(dossier); } catch { racineReelle = undefined; }
   for (const { chemin, ligne } of cheminsDesTableauxLus(racine)) {
-    const propre = normalize(chemin).replace(/\\/g, '/');
-    if (isAbsolute(chemin) || propre.startsWith('../') || propre === '..' || /^[a-z]+:/i.test(chemin)) {
+    const remplace = chemin.replace(/\\/g, '/');
+    const propre = posix.normalize(remplace).replace(/^\.\//, '');
+    if (
+      !propre || propre === '.' || propre === '..' || propre.startsWith('../') ||
+      propre.startsWith('/') || isAbsolute(chemin) || /^[a-z]+:/i.test(chemin)
+    ) {
       erreurs.push({ ligne, message: `« ${chemin} » : une page lit un fichier de données placé à côté du fichier Humalis (le site le recopie), ou un fichier choisi par la personne.` });
       continue;
     }
     const complet = resolve(dossier, propre);
-    if (!existsSync(complet) || !statSync(complet).isFile()) {
+    if (!existsSync(complet) || lstatSync(complet).isSymbolicLink() || !statSync(complet).isFile()) {
       erreurs.push({ ligne, message: `le fichier « ${chemin} » n'est pas à côté du fichier Humalis : le site ne pourrait pas le lire.` });
       continue;
     }
-    fichiers.set(propre.replace(/^\.\//, ''), readFileSync(complet));
+    if (racineReelle) {
+      let relReel = '';
+      try { relReel = relative(racineReelle, realpathSync(complet)); } catch { relReel = '..'; }
+      if (!relReel || relReel === '..' || relReel.startsWith('..' + sep) || isAbsolute(relReel)) {
+        erreurs.push({ ligne, message: `« ${chemin} » : lien symbolique hors du dossier du projet.` });
+        continue;
+      }
+    }
+    fichiers.set(propre, readFileSync(complet));
   }
   return { fichiers, erreurs };
 }
