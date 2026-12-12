@@ -25,7 +25,9 @@ export function guidStable(texte: string): string {
   return `${parts.slice(0, 8)}-${parts.slice(8, 12)}-4${parts.slice(13, 16)}-${((parseInt(parts[16]!, 16) & 0x3) | 0x8).toString(16)}${parts.slice(17, 20)}-${parts.slice(20, 32)}`.toUpperCase();
 }
 
-const xml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const xml = (t: string) => t.replace(/[\r\n\0]/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const psChaine = (t: string) => `'${t.replace(/[\r\n\0]/g, ' ').replace(/'/g, "''")}'`;
+const psCommentaire = (t: string) => t.replace(/[\r\n\0]/g, ' ');
 
 /** installateur/Application.wxs (WiX v4 et plus). La version et le chemin du .exe sont donnés par publier.ps1. */
 export function paquetWix(application: string, nomAffiche: string, editeur: string, identifiant: string, avecKtx2 = false, version?: string, moteurs: readonly MoteurWindows[] = [], aLaMain = false): string {
@@ -94,9 +96,11 @@ export const OUTILS_DOTNET = `{
 
 /** publier.ps1 : le .exe, puis le .msi, signés tous deux quand un certificat est donné. */
 export function scriptPublierWindows(application: string, nomAffiche: string, avecKtx2 = false, version?: string, dll: readonly string[] = []): string {
+  const appPs = psChaine(application);
+  const nomPs = psChaine(nomAffiche);
   // La marque UTF-8 en tête : sans elle, Windows PowerShell 5.1 lit le script en ANSI et abîme les accents.
   return `\uFEFF# Produit par Humalis : publier l'application Windows (voir LISEZMOI.md, « Publier »).
-#   .\\publier.ps1${version === undefined ? ' -Version 1.2.0' : ''}                      publication\\${application}-${version ?? '1.2.0'}-x64.msi
+#   .\\publier.ps1${version === undefined ? ' -Version 1.2.0' : ''}                      publication\\${psCommentaire(application)}-${psCommentaire(version ?? '1.2.0')}-x64.msi
 #   .\\publier.ps1${version === undefined ? ' -Version 1.2.0' : ''} -Architecture arm64   pour les PC ARM
 #
 # Signer (conseillé : sans signature, SmartScreen avertit au premier lancement) :
@@ -104,17 +108,19 @@ export function scriptPublierWindows(application: string, nomAffiche: string, av
 #   $env:HUMALIS_WINDOWS_CERTIFICAT_MOT_DE_PASSE = "…"
 #   $env:HUMALIS_WINDOWS_HORODATAGE = "http://…"   le serveur d'horodatage de votre autorité de certification
 param(
-  ${version === undefined ? '[Parameter(Mandatory = $true)][string]$Version' : `[string]$Version = '${version}'`},
+  ${version === undefined ? '[Parameter(Mandatory = $true)][string]$Version' : `[string]$Version = ${psChaine(version)}`},
   [ValidateSet('x64', 'arm64')][string]$Architecture = 'x64'
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 if ($Version -notmatch '^\\d+\\.\\d+\\.\\d+$') { throw "La version s'écrit comme 1.2.0 (trois nombres)." }
 
+$nomApplication = ${appPs}
+$nomAffiche = ${nomPs}
 $sortie = Join-Path 'publication' "app-$Architecture"
 dotnet publish -c Release -r "win-$Architecture" -p:Version=$Version -o $sortie
 if ($LASTEXITCODE -ne 0) { throw 'La publication du .exe a échoué.' }
-$executable = Join-Path $sortie '${application}.exe'${avecKtx2 ? "\n$textures = Join-Path $sortie 'textures_humalis.dll'" : ''}
+$executable = Join-Path $sortie "$nomApplication.exe"${avecKtx2 ? "\n$textures = Join-Path $sortie 'textures_humalis.dll'" : ''}
 
 function Signer([string]$fichier) {
   if (-not $env:HUMALIS_WINDOWS_CERTIFICAT) { return }
@@ -128,16 +134,16 @@ function Signer([string]$fichier) {
   if ($LASTEXITCODE -ne 0) { throw "La signature de $fichier a échoué." }
 }
 
-Signer $executable${avecKtx2 ? '\nSigner $textures' : ''}${dll.length > 0 ? `\nforeach ($natif in @(${dll.map((d) => `'${d}'`).join(', ')})) { Signer (Join-Path $sortie $natif) }` : ''}
+Signer $executable${avecKtx2 ? '\nSigner $textures' : ''}${dll.length > 0 ? `\nforeach ($natif in @(${dll.map((d) => psChaine(d)).join(', ')})) { Signer (Join-Path $sortie $natif) }` : ''}
 
 dotnet tool restore
 if ($LASTEXITCODE -ne 0) { throw "L'outil WiX ne s'est pas installé (dotnet tool restore)." }
-$msi = Join-Path 'publication' "${application}-$Version-$Architecture.msi"
+$msi = Join-Path 'publication' "$nomApplication-$Version-$Architecture.msi"
 dotnet wix build installateur\\Application.wxs -arch $Architecture -d "Version=$Version" -d "Source=$executable"${avecKtx2 ? ' -d "SourceTextures=$textures"' : ''}${dll.length > 0 ? ' -d "SourceNatifs=$sortie"' : ''} -o $msi
 if ($LASTEXITCODE -ne 0) { throw "La construction de l'installateur a échoué." }
 Signer $msi
 
 if (-not $env:HUMALIS_WINDOWS_CERTIFICAT) { Write-Warning "Installateur non signé (HUMALIS_WINDOWS_CERTIFICAT manque) : SmartScreen avertira au premier lancement." }
-Write-Host "Installateur de ${nomAffiche.replace(/"/g, '')} : $msi"
+Write-Host "Installateur de $nomAffiche : $msi"
 `;
 }

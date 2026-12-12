@@ -407,7 +407,7 @@ function csproj(nom: string, application: Application, aDesRessources: boolean, 
   const troisD = JSON.stringify(application.ecrans).includes('"troisD":true');
   const son3d = troisD && emploieLeSon3d(application);
   return `<Project Sdk="Microsoft.NET.Sdk">
-  <!-- Produit par Humalis depuis ${nom} : une application WPF pour Windows 10 et 11. -->
+  <!-- Produit par Humalis depuis ${commentaireXml(nom)} : une application WPF pour Windows 10 et 11. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>${formes?.toasts || winrt ? DOTNET_WINRT : DOTNET}</TargetFramework>${formes?.toasts || winrt ? `
@@ -467,7 +467,8 @@ ${PAQUETS_3D_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Versio
 `;
 }
 
-const echapperXml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const echapperXml = (t: string) => t.replace(/[\r\n\0]/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const commentaireXml = (t: string) => t.replace(/[\r\n\0<>]/g, ' ').replace(/--+/g, '-');
 
 const MANIFESTE = `<?xml version="1.0" encoding="utf-8"?>
 <!-- Produit par Humalis : Windows 10 et 11, et un affichage net sur chaque écran. -->
@@ -625,7 +626,7 @@ export function genererProjetWindows(application: Application, options: OptionsW
     const cles = stylesXamlDu(contenu);
     if (cles.length === 0) diagnostics.push({ gravite: 'avertissement', ligne: f.ligne, message: `« ${f.chemin} » ne déclare aucun style : écrivez <Style x:Key="carte" TargetType="Border"> pour le style « carte ».` });
     cles.forEach((c) => stylesNatifs.add(c));
-    dictionnaires.push({ nom: f.chemin.split('/').pop()!, contenu });
+    dictionnaires.push({ nom: f.chemin.split(/[/\\]/).pop()!.replace(/[\r\n\0]/g, '_'), contenu });
   }
   const { code: couleurs, noms: nomsCouleurs } = couleursCs(application.theme);
   const { code: styles, noms: nomsStyles, ignorees: cssIgnore } = stylesCs(application, options, nomsCouleurs, diagnostics);
@@ -767,7 +768,7 @@ ${formes.actives ? `        // Les formes de l'application : un seul lancement �
         HumalisLignes.Installer(application);
 ${application.formes?.erreurArrive ? '        CaptureErreurs.Installer(application);\n' : ''}
         Apparence.Appliquer();
-${dictionnaires.map((d) => `        // « utiliser style "${d.nom}" sur windows » : chargé après le thème, il passe devant.
+${dictionnaires.map((d) => `        // « utiliser style "${commentaireCs(d.nom)}" sur windows » : chargé après le thème, il passe devant.
         application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(${chaineCs(`/${app};component/Styles/${d.nom}`)}, UriKind.Relative) });
 `).join('')}${ongletsWindows.length ? `        FenetrePrincipale.Onglets = new (string, string, string?)[] { ${ongletsWindows.map((o) => `(${chaineCs(o.titre)}, ${chaineCs(o.page)}, ${o.icone ? chaineCs(o.icone) : 'null'})`).join(', ')} };\n` : ''}        Routeur.Fabrique = Pages.Creer;
         Routeur.ParAdresse = Pages.ParAdresse;
