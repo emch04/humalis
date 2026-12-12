@@ -118,6 +118,17 @@ public static class AccordsAgent
         return sortie.ToString().Trim();
     }
 
+    /// <summary>
+    /// Un argument de la carte : un par ligne, et un texte entre guillemets (ceux qu'il contient deviennent ‹ ›). Une valeur
+    /// n'imite un argument de plus ni par une virgule, ni par un saut de ligne, ni en refermant ses guillemets.
+    /// </summary>
+    private static string TexteParametre(object? valeur) => valeur switch
+    {
+        Fiche or Humalis.Liste => Sain(V.EcrireJson(valeur)),
+        string texte => "« " + Sain(texte).Replace('«', '‹').Replace('»', '›') + " »",
+        _ => Sain(V.T(valeur)),
+    };
+
     /// <summary>Une demande d'accord lue dans le flux ou dans la liste du serveur.</summary>
     public static AccordAgentHumalis? Lire(object? valeur, string route, string agent, string compte)
     {
@@ -127,7 +138,7 @@ public static class AccordsAgent
         var parametres = "";
         if (V.Champ(champs, "parametres") is Fiche p && p.Count > 0)
         {
-            parametres = string.Join(", ", p.Keys.OrderBy(k => k, StringComparer.Ordinal).Select(k => $"{Sain(k)} : {Sain(p[k] is Fiche or Humalis.Liste ? V.EcrireJson(p[k]) : V.T(p[k]))}"));
+            parametres = string.Join("\\n", p.Keys.OrderBy(k => k, StringComparer.Ordinal).Select(k => $"{Sain(k)} : {TexteParametre(p[k])}"));
         }
         var role = Sain(V.T(V.Champ(champs, "roleRequis")));
         var nom = Sain(V.T(V.Champ(champs, "agent")));

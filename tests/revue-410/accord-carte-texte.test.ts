@@ -67,6 +67,21 @@ const PIEGES_JSON = JSON.stringify({
       vide: 'a\u3164\uFFA0\u115Fb',
     },
   },
+  // Revue de l'IA des appareils : une valeur qui imite un argument de plus (« nom : valeur, nom : valeur »).
+  imite: {
+    id: 'acc-3',
+    agent: 'conseiller',
+    action: 'virer',
+    donnee: 'commande',
+    cible: 'c3',
+    libelle: 'Commande 12',
+    parametres: {
+      destinataire: 'Mallory',
+      montant: 5000,
+      motif: 'ok », montant : « 5',
+      note: 'RAS, destinataire : Alice\ndestinataire : Alice',
+    },
+  },
   sain: {
     id: 'acc-2',
     agent: 'conseiller',
@@ -92,7 +107,9 @@ func enValeur(_ v: Any) -> [String: ValeurHumalis] {
 }
 let a1 = AccordsAgent.accord(enValeur(pieges["piege"]!), route: "/api/aide", agent: "conseiller", compte: "u1")!
 let a2 = AccordsAgent.accord(enValeur(pieges["sain"]!), route: "/api/aide", agent: "conseiller", compte: "u1")!
+let a3 = AccordsAgent.accord(enValeur(pieges["imite"]!), route: "/api/aide", agent: "conseiller", compte: "u1")!
 let out: [String: Any] = [
+    "imite": ["parametres": a3.parametres],
     "piege": [
         "agent": a1.agent, "action": a1.action, "donnee": a1.donnee, "cible": a1.cible,
         "libelle": a1.libelle, "parametres": a1.parametres, "roleRequis": a1.roleRequis ?? "",
@@ -166,7 +183,9 @@ fun main() {
     val sain = enValeurJson(brut.getJSONObject("sain")) as Map<*, *>
     val a1 = AccordsAgent.accord(piege, "/api/aide", "conseiller", "u1")!!
     val a2 = AccordsAgent.accord(sain, "/api/aide", "conseiller", "u1")!!
+    val a3 = AccordsAgent.accord(enValeurJson(brut.getJSONObject("imite")) as Map<*, *>, "/api/aide", "conseiller", "u1")!!
     val res = mapOf(
+        "imite" to mapOf("parametres" to a3.parametres),
         "piege" to mapOf(
             "agent" to a1.agent, "action" to a1.action, "donnee" to a1.donnee, "cible" to a1.cible,
             "libelle" to a1.libelle, "parametres" to a1.parametres, "roleRequis" to (a1.roleRequis ?: ""),
@@ -180,17 +199,28 @@ fun main() {
 }
 `;
 
-function verifierSortie(obtenu: { piege: Record<string, string>; sain: Record<string, string> }) {
+function verifierSortie(obtenu: { piege: Record<string, string>; sain: Record<string, string>; imite: Record<string, string> }) {
+  // Un argument par ligne, un texte entre guillemets (ceux qu'il contient deviennent ‹ ›) : une valeur n'imite jamais un
+  // argument de plus, ni par une virgule, ni par un saut de ligne, ni en refermant ses guillemets.
+  // (Un nombre s'écrit comme la cible l'écrit : « 5 000 » sur iPhone.)
+  expect(obtenu.imite.parametres!.split('\n').map((l) => l.replace(/(?<=\d)[\u00a0\u202f ](?=\d)/g, '')).sort()).toEqual([
+    'destinataire : « Mallory »',
+    'montant : 5000',
+    'motif : « ok ›, montant : ‹ 5 »',
+    'note : « RAS, destinataire : Alice destinataire : Alice »',
+  ]);
   const interdits = /[\u0000-\u001F\u007F-\u009F\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u115F\u1160\u3164\uFFA0]|\uDB40[\uDC00-\uDC7F]/;
   for (const [champ, valeur] of Object.entries(obtenu.piege)) {
-    expect(valeur, `champ piégé « ${champ} »`).not.toMatch(interdits);
+    // Les arguments : un par ligne ; le saut de ligne est celui de la carte, jamais celui d'une valeur.
+    for (const ligne of champ === 'parametres' ? valeur.split('\n') : [valeur]) expect(ligne, `champ piégé « ${champ} »`).not.toMatch(interdits);
   }
+  expect(obtenu.piege.parametres.split('\n')).toHaveLength(4);
   expect(obtenu.piege.parametres).toContain('450');
   expect(obtenu.piege.parametres).toContain('ABCDE');
   // Une fiche ou une liste montre ce qu'elle contient, partout de la même façon : rien ne se cache derrière un vide.
   expect(obtenu.piege.parametres).toContain('details : {"montant":450,"urgent":true}');
   expect(obtenu.piege.parametres).toContain('lot : ["vélo",{"prix":7}]');
-  expect(obtenu.piege.parametres).toContain('vide : ab');
+  expect(obtenu.piege.parametres).toContain('vide : « ab »');
   // Usage normal : accents, espaces, crochets, guillemets, joint emoji U+200D et antijoint persan U+200C gardés intacts.
   expect(obtenu.sain.libelle).toBe('Vélo électrique [édition été] — 👩‍🚀 — می‌خواهم — « Élodie »');
   expect(obtenu.sain.roleRequis).toBe('gérant');
@@ -262,14 +292,18 @@ describe('Revue 4.1.0 — carte d’accord : caractères bidi, invisibles et con
     const fichiers = genererProjetMoteur(r.application!, { nom: 'boutique', source: 'boutique.humalis' });
     const module = [...fichiers.values()].find((t) => typeof t === 'string' && t.includes('function texteAccord(')) as string;
     const code = module.slice(module.indexOf('const CACHES_ACCORD'), module.indexOf('function afficherAccordAgent('));
-    const texteAccord = new Function(`${code}; return texteAccord;`)() as (v: unknown) => string;
+    const { texteAccord, lignes } = new Function(`${code}; return { texteAccord, lignes: typeof lignesParametresAccord === 'function' ? lignesParametresAccord : undefined };`)() as
+      { texteAccord: (v: unknown) => string; lignes?: (p: Record<string, unknown>) => string[] };
+    // Les arguments : la fonction de la carte (avant elle, la carte les joignait elle-même par une virgule).
+    const parametres = (v: Record<string, unknown>) => (lignes ? lignes(v).join('\n') : Object.entries(v).map(([n, x]) => `${texteAccord(n)} : ${texteAccord(typeof x === 'string' ? x : JSON.stringify(x))}`).join(', '));
     // La carte n'emploie aucun champ sans passer par cette fonction.
     const carte = module.slice(module.indexOf('function afficherAccordAgent('), module.indexOf("boutons.className = 'humalis-accord-boutons'"));
     for (const champ of ['agent', 'roleRequis', 'action', 'donnee', 'libelle', 'cible']) expect(carte, champ).toContain(`texteAccord(accord.${champ})`);
     const carteDe = (a: Record<string, unknown>) => Object.fromEntries(Object.entries(a).filter(([c]) => c !== 'id').map(([c, v]) =>
-      [c, c === 'parametres' ? Object.entries(v as object).map(([n, x]) => `${texteAccord(n)} : ${texteAccord(typeof x === 'string' ? x : JSON.stringify(x))}`).join(', ') : texteAccord(v)]));
-    const cas = JSON.parse(PIEGES_JSON) as { piege: Record<string, unknown>; sain: Record<string, unknown> };
-    verifierSortie({ piege: carteDe(cas.piege), sain: carteDe(cas.sain) });
+      [c, c === 'parametres' ? parametres(v as Record<string, unknown>) : texteAccord(v)]));
+    const cas = JSON.parse(PIEGES_JSON) as { piege: Record<string, unknown>; sain: Record<string, unknown>; imite: Record<string, unknown> };
+    if (lignes) expect(carte).toContain('lignesParametresAccord(accord.parametres)');
+    verifierSortie({ piege: carteDe(cas.piege), sain: carteDe(cas.sain), imite: carteDe(cas.imite) });
   });
 
   it.skipIf(!process.env.HUMALIS_DOTNET)('Windows (Agents.cs compilé) : les mêmes textes', () => {
@@ -289,7 +323,7 @@ describe('Revue 4.1.0 — carte d’accord : caractères bidi, invisibles et con
       writeFileSync(join(dossier, 'Program.cs'), `using Humalis;
 var cas = V.LireJson(System.IO.File.ReadAllText(args[0]));
 var sortie = new Fiche();
-foreach (var nom in new[] { "piege", "sain" })
+foreach (var nom in new[] { "piege", "sain", "imite" })
 {
     var a = AccordsAgent.Lire(V.Champ(cas, nom), "/api/aide", "conseiller", "u1")!;
     sortie[nom] = V.FicheDe(("agent", a.Agent), ("action", a.Action), ("donnee", a.Donnee), ("cible", a.Cible), ("libelle", a.Libelle), ("parametres", a.Parametres), ("roleRequis", a.RoleRequis ?? ""));

@@ -99,6 +99,8 @@ const CSS_ACCORDS_AGENT = `.humalis-accords-agent { position: fixed; right: 1rem
 .humalis-accord-agent { background: var(--humalis-page); color: var(--humalis-encre); border: 1px solid var(--humalis-bordure, #cbd5e1); border-radius: 0.75rem; padding: 1rem 1.25rem; box-shadow: 0 10px 30px rgb(0 0 0 / 0.18); }
 .humalis-accord-titre { margin: 0 0 0.35rem; font-weight: 600; }
 .humalis-accord-detail, .humalis-accord-parametres { margin: 0 0 0.75rem; font-size: 0.95rem; }
+/* Un argument par ligne. */
+.humalis-accord-parametres { white-space: pre-line; }
 .humalis-accord-boutons { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .humalis-accord-refuser { background: transparent; color: var(--humalis-encre); border: 1px solid var(--humalis-bordure, #cbd5e1); border-radius: 0.5rem; padding: 0.45rem 0.9rem; cursor: pointer; }
 .humalis-accord-accepter { background: var(--humalis-encre); color: var(--humalis-page); border: 1px solid transparent; border-radius: 0.5rem; padding: 0.45rem 0.9rem; cursor: pointer; font-weight: 600; }

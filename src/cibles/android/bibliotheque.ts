@@ -2912,9 +2912,15 @@ object AccordsAgent {
         val id = texte(champs["id"])
         if (id.isEmpty()) return null
         val paramsMap = champs["parametres"] as? Map<*, *>
-        val paramsTexte = paramsMap?.entries?.sortedBy { it.key.toString() }?.joinToString(", ") { (k, v) ->
-            val valTexte = if (v is Map<*, *> || v is List<*>) versJson(v) else texte(v)
-            sain(k.toString()) + " : " + sain(valTexte)
+        // Un argument par ligne, et un texte entre guillemets (ceux qu'il contient deviennent ‹ ›) : une valeur n'imite un
+        // argument de plus ni par une virgule, ni par un saut de ligne (il y devient une espace), ni en refermant ses guillemets.
+        val paramsTexte = paramsMap?.entries?.sortedBy { it.key.toString() }?.joinToString("\n") { (k, v) ->
+            val valTexte = when (v) {
+                is Map<*, *>, is List<*> -> sain(versJson(v))
+                is String -> "« " + sain(v).replace('«', '‹').replace('»', '›') + " »"
+                else -> sain(texte(v))
+            }
+            sain(k.toString()) + " : " + valTexte
         } ?: ""
         return AccordAgentHumalis(
             id = id,

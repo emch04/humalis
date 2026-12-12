@@ -1923,6 +1923,8 @@ struct AccordAgentHumalis: Identifiable, Sendable {
             let encodeur = JSONEncoder()
             encodeur.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             return sain((try? encodeur.encode(v)).map { String(decoding: $0, as: UTF8.self) } ?? "")
+        // Un texte s'écrit entre guillemets ; ceux qu'il contient deviennent ‹ › : il ne peut pas les refermer.
+        case .texte(let t): return "« " + sain(t).replacingOccurrences(of: "«", with: "‹").replacingOccurrences(of: "»", with: "›") + " »"
         default: return sain(v.enTexte)
         }
     }
@@ -1933,7 +1935,8 @@ struct AccordAgentHumalis: Identifiable, Sendable {
         guard !id.isEmpty else { return nil }
         var params = ""
         if case .fiche(let p) = champs["parametres"], !p.isEmpty {
-            params = p.keys.sorted().map { "\(sain($0)) : \(texteParametre(p[$0]))" }.joined(separator: ", ")
+            // Un argument par ligne : une valeur n'en imite pas un de plus par une virgule (un saut de ligne y devient une espace).
+            params = p.keys.sorted().map { "\(sain($0)) : \(texteParametre(p[$0]))" }.joined(separator: "\n")
         }
         let role = sain(champs["roleRequis"]?.enTexte ?? "")
         let nom = sain(champs["agent"]?.enTexte ?? "")
