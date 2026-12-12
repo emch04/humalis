@@ -388,7 +388,7 @@ public static class SymboliqueHumalis
         try
         {
             IntPtr pf = Reconstruire(f, alloues, ligne);
-            var outList = new List<object?>();
+            var outList = new Liste();
             foreach (var v in vars)
             {
                 IntPtr pv = Reconstruire(v, alloues, ligne);
@@ -544,7 +544,7 @@ public static class SymboliqueHumalis
                 throw DerniereErreur(ligne);
             try
             {
-                var outList = new List<object?>();
+                var outList = new Liste();
                 for (int i = 0; i < nb; i++)
                 {
                     IntPtr el = SymboliqueNatif.hs_liste_element(racines, i);
@@ -583,7 +583,7 @@ public static class SymboliqueHumalis
             try
             {
                 if (statut == 0) return null;
-                var dico = new Dictionary<string, object?>();
+                var dico = new Fiche();
                 for (int i = 0; i < noms.Length; i++)
                 {
                     IntPtr el = SymboliqueNatif.hs_liste_element(vals, i);
