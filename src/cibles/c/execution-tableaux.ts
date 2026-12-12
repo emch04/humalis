@@ -1287,8 +1287,14 @@ static void ht_case_csv(HtTexte *e, HValeur v) {
     return;
   }
   const char *s = ht_car(v);
-  if (!strpbrk(s, ";\"\r\n")) { ht_ajouter_c(e, s); return; }
+  int formule = (s[0] == '=' || s[0] == '+' || s[0] == '-' || s[0] == '@' || s[0] == '\t' || s[0] == '\r');
+  if (!strpbrk(s, ";\"\r\n")) {
+    if (formule) ht_ajouter_c(e, "'");
+    ht_ajouter_c(e, s);
+    return;
+  }
   ht_ajouter_c(e, "\"");
+  if (formule) ht_ajouter_c(e, "'");
   for (const char *p = s; *p; p++) {
     if (*p == '"') ht_ajouter_c(e, "\"\"");
     else ht_ajouter(e, p, 1);

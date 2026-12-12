@@ -941,7 +941,8 @@ fun caseCsvTableauHumalis(x: Any?): String = when (x) {
     is BigDecimal -> x.stripTrailingZeros().toPlainString().replaceFirst('.', ',')
     is Boolean -> if (x) "true" else "false"
     else -> {
-        val texte = x.toString()
+        val brut = x.toString()
+        val texte = if (brut.isNotEmpty() && brut[0] in "=+-@\t\r") "'$brut" else brut
         if (texte.any { it == ';' || it == '"' || it == '\r' || it == '\n' }) "\"" + texte.replace("\"", "\"\"") + "\"" else texte
     }
 }

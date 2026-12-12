@@ -3,9 +3,13 @@
  * Chaque bloc prouve un défaut avant correction, puis la fermeture de la classe de défauts et les cas sains voisins.
  */
 import { describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
+import { compilerProjet } from '../../src/fichiers.js';
+import { genererProgramme } from '../../src/cibles/programme/projet.js';
+import { genererProgrammeC } from '../../src/cibles/c/projet.js';
 import { donneesDesTableaux } from '../../src/donnees/fichiers-pages.js';
 import { schemaParquet } from '../../src/donnees/schema.js';
 
@@ -111,4 +115,66 @@ describe('Revue 4.1.0 — Données : attaques', () => {
       colonnes: [{ nom: 'x', type: 'entier' }],
     });
   });
+
+  it('Constat 3 : l’export CSV neutralise les formules de tableur (=, +, -, @, tab) sans altérer les nombres négatifs', () => {
+    dansDossierTemporaire((dossier) => {
+      const source = `type entree :
+    nom : texte
+    prix : decimal
+
+programme :
+    variable t (tableau de entree) = lire tableau "entree.csv"
+    ecrire t dans le fichier "sortie.csv"
+`;
+      const entree = [
+        'nom;prix',
+        '"=CMD|\'/C calc\'!A0";-5',
+        '+1+1;-0,25',
+        '-2+3;12',
+        '@SUM(1,1);0',
+        '"\t=1+1";1,5',
+        'client normal;-3,5',
+        '',
+      ].join('\n');
+      const principal = join(dossier, 'essai.humalis');
+      writeFileSync(principal, source);
+      writeFileSync(join(dossier, 'entree.csv'), entree);
+      const r = compilerProjet(principal, (c) => (existsSync(c) && statSync(c).isFile() ? readFileSync(c, 'utf8') : undefined), source, {
+        lireMorceau: (c) => (existsSync(c) ? { octets: new Uint8Array(readFileSync(c)), complet: true } : undefined),
+      });
+      expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+      writeFileSync(join(dossier, 'programme.mjs'), genererProgramme(r.application!, { nom: 'essai', source: 'essai.humalis' }).get('programme.mjs')!);
+
+      let sortieRef = '';
+      for (const envExtra of [{ HUMALIS_DONNEES: 'repli' }, { HUMALIS_DONNEES: '' }]) {
+        const lance = spawnSync(process.execPath, ['programme.mjs'], {
+          cwd: dossier,
+          encoding: 'utf8',
+          env: { ...process.env, ...envExtra },
+        });
+        expect(lance.status, lance.stderr).toBe(0);
+        const sortie = readFileSync(join(dossier, 'sortie.csv'), 'utf8');
+        if (!sortieRef) sortieRef = sortie;
+        const lignes = sortie.trimEnd().split('\n').slice(1);
+        expect(lignes[0]).toBe("'=CMD|'/C calc'!A0;-5");
+        expect(lignes[1]).toBe("'+1+1;-0,25");
+        expect(lignes[2]).toBe("'-2+3;12");
+        expect(lignes[3]).toBe("'@SUM(1,1);0");
+        expect(lignes[4]).toBe("'\t=1+1;1,5");
+        expect(lignes[5]).toBe('client normal;-3,5');
+      }
+
+      const duckdbC = process.env.HUMALIS_DUCKDB_C;
+      expect(Boolean(duckdbC && existsSync(duckdbC))).toBe(true);
+      const dossierC = join(dossier, 'c');
+      mkdirSync(dossierC, { recursive: true });
+      for (const [nom, contenu] of genererProgrammeC(r.application!, { nom: 'essai', source: 'essai.humalis' })) writeFileSync(join(dossierC, nom), contenu);
+      const m = spawnSync('make', [`DUCKDB_C=${duckdbC}`, `CC=${process.env.CC || 'cc'}`], { cwd: dossierC, encoding: 'utf8' });
+      expect(m.status, m.stderr).toBe(0);
+      const execC = spawnSync(join(dossierC, 'programme'), [], { cwd: dossier, encoding: 'utf8' });
+      expect(execC.status, execC.stderr).toBe(0);
+      const sortieC = readFileSync(join(dossier, 'sortie.csv'), 'utf8');
+      expect(sortieC).toBe(sortieRef);
+    });
+  }, 60_000);
 });

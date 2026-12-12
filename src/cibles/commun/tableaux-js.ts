@@ -1209,9 +1209,11 @@ function requeteDuckdbHumalis(t, fin, valeursFin = [], envelopper = (requete) =>
 function caseCsvHumalis(x) {
   if (x === null || x === undefined) return '';
   if (typeof x === 'number') return String(x).replace('.', ',');
+  if (typeof x === 'bigint') return String(x);
   if (estDecimalHumalis(x)) return x.toJSON().replace('.', ',');
   if (typeof x === 'boolean') return x ? 'true' : 'false';
-  const texte = String(x);
+  const brut = String(x);
+  const texte = /^[=+\-@\t\r]/.test(brut) ? "'" + brut : brut;
   return /[;"\r\n]/.test(texte) ? '"' + texte.replace(/"/g, '""') + '"' : texte;
 }
 
