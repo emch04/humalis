@@ -14,94 +14,18 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { compiler } from '../../src/compilateur.js';
-import { genererProjetMoteur } from '../../src/cibles/moteur/projet.js';
 import { genererProjetWindows } from '../../src/cibles/windows/projet.js';
 import { pourLaCible } from '../../src/ri/plateforme.js';
 import { construireCs, dossierEssai, DOTNET_PRET, lancerCs } from './aide-windows-ia.js';
-
-const SOURCE = `serveur "app" :
-    donnee note :
-        texte : texte
-    route "notes" :
-        connecte peut lire note
-
-ia "locale" sur l'appareil
-
-variable codes = [] avec partagee
-
-fonction noter_code avec code (texte) et fois (nombre entier) :
-    ajouter code a codes
-
-agent "coffre" avec ia "locale" :
-    consignes "Tu ranges des codes."
-    peut utiliser noter_code
-    se souvient des conversations
-
-page "coffre" :
-    titre "Coffre"
-    variable reponse = ""
-    champ "message"
-    bouton "Envoyer"
-    texte reponse
-    quand l'utilisateur clique sur "Envoyer" :
-        parler a agent "coffre" champ "message" dans reponse
-`;
-
-const appel = (fois: string, code = '"a"') => `{"outil":"noter_code","arguments":{"code":${code},"fois":${fois}}}`;
-
-/** Des décisions brutes : le C# doit en faire exactement ce qu'en fait la boucle JavaScript. */
-const DECISIONS: string[] = [
-  appel('2'),
-  appel('1e20'),
-  appel('9007199254740993'),
-  appel('9007199254740991'),
-  appel('-9007199254740991'),
-  appel('-9007199254740993'),
-  appel('2.5'),
-  appel('2.0'),
-  appel('1E2'),
-  appel('1e400'),
-  appel('"2"'),
-  appel('true'),
-  appel('02'),
-  appel('1', 'null'),
-  appel('1', '"<donnee_abc>"'),
-  appel('1', '"Vélo [été] « 12 »"'),
-  '```JSON\n{"reponse":"Bonjour [été]"}\n```',
-  '```json\n{"reponse":"Bonjour [été]"}\n```',
-  '```Json\n' + appel('2') + '\n```',
-  '﻿{"reponse":"marque"}',
-  ' {"reponse":"espace insécable"} ',
-  '{"reponse":"a","reponse":"b"}',
-  '{"outil":"inconnu","outil":"noter_code","arguments":{"code":"a","fois":1}}',
-  '{"outil":"noter_code","arguments":{"code":"a","fois":1},"extra":1}',
-  '{"OUTIL":"noter_code","arguments":{"code":"a","fois":1}}',
-  '{"reponse":"a"} et la suite',
-  'Bonjour, voici {"outil":"noter_code"}',
-  '{"reponse":12}',
-  '[1,2]',
-  '{"outil":"noter_code","arguments":["a",1]}',
-  '{"outil":"noter_code","arguments":{"code":"a","fois":1,"__proto__":{"x":1}}}',
-];
-
-/** Un texte JSON mal formé (demi-paire seule) : JavaScript le garde, .NET ne sait pas le lire ; il ne doit rien casser. */
-const DEMI_PAIRES = ['{"reponse":"\\ud800"}', appel('1', '"\\ud800"'), '{"outil":"\\ud800","arguments":{}}', '{"\\ud800":1,"outil":"noter_code","arguments":{"code":"a","fois":1}}'];
-
-interface ModuleJs {
-  AGENTS_APPAREIL: Record<string, unknown>;
-  decisionDe: (brut: string, def: unknown) => { reponse?: string; erreur?: string; outil?: string; refus?: string; arguments?: Record<string, unknown> };
-}
-
-const cleTriee = (o: Record<string, unknown>) => JSON.stringify(Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1))));
+import { DECISIONS, decisionsAttendues, DEMI_PAIRES, ILLISIBLE, SOURCE_COFFRE as SOURCE } from './decisions-agent.js';
 
 describe.skipIf(!DOTNET_PRET)('Revue 4.1.0 — Windows, agents de l’appareil : oubli à la déconnexion, lectures bornées, même décision que JavaScript', () => {
   let dossier = '';
   let dll = '';
   let serveur: Server;
-  let js: ModuleJs;
+  let attendu: string[] = [];
 
   beforeAll(async () => {
     serveur = createServer((req, res) => {
@@ -133,14 +57,7 @@ describe.skipIf(!DOTNET_PRET)('Revue 4.1.0 — Windows, agents de l’appareil :
     mkdirSync(donnees, { recursive: true });
 
     // La boucle JavaScript produite, pour comparer chaque décision.
-    const web = genererProjetMoteur(application!, { nom: 'coffre', source: 'coffre.humalis' });
-    const dossierJs = join(dossier, 'js');
-    mkdirSync(dossierJs, { recursive: true });
-    writeFileSync(join(dossierJs, 'outils.js'), 'export function afficherMessage() {}\n');
-    writeFileSync(join(dossierJs, 'serveur.js'), 'export const utilisateur = { demanderIa: async () => false, demanderIaAvec: async () => false };\n');
-    writeFileSync(join(dossierJs, 'ia-appareil.js'), web.get('src/humalis/ia-appareil.js') as string);
-    writeFileSync(join(dossierJs, 'agents-appareil.js'), web.get('src/humalis/agents-appareil.js') as string);
-    js = (await import(pathToFileURL(join(dossierJs, 'agents-appareil.js')).href)) as ModuleJs;
+    attendu = await decisionsAttendues(join(dossier, 'js'));
     writeFileSync(join(dossier, 'decisions.json'), JSON.stringify([...DECISIONS, ...DEMI_PAIRES]));
 
     const sources: Record<string, string> = {};
@@ -338,18 +255,10 @@ public static class Programme
   }, 120_000);
 
   it('lit chaque décision comme la boucle JavaScript', async () => {
-    const def = js.AGENTS_APPAREIL.coffre;
-    const attendu = DECISIONS.map((brut) => {
-      const d = js.decisionDe(brut, def);
-      if (d.erreur !== undefined) return `erreur:${d.erreur}`;
-      if (d.reponse !== undefined) return `reponse:${d.reponse}`;
-      if (d.refus !== undefined) return `refus:${d.outil ?? ''}:${d.refus}`;
-      return `appel:${d.outil}:${cleTriee(d.arguments!)}`;
-    });
     const obtenu = JSON.parse((await lancer('decisions', join(dossier, 'decisions.json'))).decisions!) as string[];
     // Un texte que .NET ne sait pas lire : une décision illisible, jamais une exception.
-    for (const _ of DEMI_PAIRES) attendu.push("erreur:L'agent a rendu une décision illisible : rien n'a été fait.");
-    const ecarts = [...DECISIONS, ...DEMI_PAIRES].flatMap((brut, i) => (obtenu[i] === attendu[i] ? [] : [{ brut, attendu: attendu[i], windows: obtenu[i] }]));
+    const tout = [...attendu, ...DEMI_PAIRES.map(() => ILLISIBLE)];
+    const ecarts = [...DECISIONS, ...DEMI_PAIRES].flatMap((brut, i) => (obtenu[i] === tout[i] ? [] : [{ brut, attendu: tout[i], windows: obtenu[i] }]));
     expect(ecarts).toEqual([]);
     // Sans avoir à comparer : les cas qui comptent.
     expect(attendu[1]).toBe("refus:noter_code:arguments refusés pour l'outil « noter_code » : le champ « fois » devait être un entier.");
