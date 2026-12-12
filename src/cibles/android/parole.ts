@@ -20,7 +20,7 @@ export const utiliseParoleAndroid = (application: Application): boolean => {
   return emploi.transcrire !== undefined || emploi.lire !== undefined;
 };
 
-const k = chaineKotlin;
+const k = (texte: string): string => chaineKotlin(texte).replace(/#\{/g, '\\u0023{');
 
 /** whisper.cpp sur Android : le modèle déclaré (ses sources sont compilées par le NDK dans le projet). */
 export interface WhisperAndroid {

@@ -1157,7 +1157,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     // Les routes d'agents que les pages appellent : leurs demandes encore en attente reviennent à l'ouverture.
     const routesAgents = new Map<string, string>();
     JSON.stringify([complete.ecrans, complete.composants], (_cle, v: unknown) => { const a = v as { type?: string; route?: string; agent?: string }; if (a && typeof a === 'object' && a.type === 'parlerAgent' && a.route && a.agent) routesAgents.set(a.route, a.agent); return v; });
-    ecrireCode('Agents.kt', kotlin(paquet, AGENTS_KT.replace('ROUTES_AGENTS', `listOf(${[...routesAgents].map(([route, agent]) => `${chaineKotlin(route)} to ${chaineKotlin(agent)}`).join(', ')})`)));
+    ecrireCode('Agents.kt', kotlin(paquet, AGENTS_KT).replace('ROUTES_AGENTS', () => `listOf(${[...routesAgents].map(([route, agent]) => `${chaineKotlin(route)} to ${chaineKotlin(agent)}`).join(', ')})`));
     const cheminServeur = `app/src/main/java/${paquet.replace(/\./g, '/')}/Serveur.kt`;
     const contenuServeur = fichiers.get(cheminServeur);
     if (typeof contenuServeur === 'string') {
@@ -1412,7 +1412,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   }
   if (app.langues) {
     const codes = app.langues;
-    ecrireCode('Langues.kt', kotlin(paquet, LANGUES_KT).replace('LANGUES_DU_SITE', `listOf(${application.langues!.map((l) => `${chaineKotlin(l.code)} to ${chaineKotlin(l.nom)}`).join(', ')})`));
+    ecrireCode('Langues.kt', kotlin(paquet, LANGUES_KT).replace('LANGUES_DU_SITE', () => `listOf(${application.langues!.map((l) => `${chaineKotlin(l.code)} to ${chaineKotlin(l.nom)}`).join(', ')})`));
     // Les messages de Humalis écrits dans la bibliothèque passent par t(), dans chaque langue du site.
     const messages = MESSAGES.map((m) => ({ fr: m.fr, versions: Object.fromEntries(codes.map((c) => [c, versionDe(m, c)])) }));
     for (const fichier of ['Interface.kt', 'Serveur.kt', 'MainActivity.kt', ...donneesComptes.aTraduire]) {

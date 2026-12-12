@@ -10,8 +10,9 @@
 import type { Application } from '../../ri/types.js';
 import { DUREE_MAX_SECONDES, MESSAGES_PAROLE, TAUX_PAROLE, emploiDeLaParole, langueParole } from '../commun/parole.js';
 import { TAILLE_MAX_MO_DEFAUT, type ReglageModeleIa } from '../commun/ia-appareil.js';
+import { chaineSwift } from './noms.js';
 
-const s = (texte: string): string => JSON.stringify(texte);
+const s = chaineSwift;
 
 export const utiliseParoleApple = (application: Application): boolean => {
   const emploi = emploiDeLaParole(application);

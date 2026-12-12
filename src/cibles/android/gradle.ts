@@ -52,7 +52,7 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "${nom}"
+rootProject.name = ${JSON.stringify(nom.replace(/[\r\n\x00-\x1f\x7f]/g, '')).replace(/\$/g, '\\$')}
 include(":app")
 `;
 }
@@ -102,7 +102,7 @@ android {
         // La version de chaque publication : gradle bundleRelease -Phumalis.version=1.2.0 -Phumalis.numero=12
         versionCode = (project.findProperty("humalis.numero") as String?)?.toInt() ?: ${avec.numero ?? 1}
         versionName = (project.findProperty("humalis.version") as String?) ?: ${JSON.stringify(avec.version ?? "1.0")}
-        resValue("string", "app_name", "${nomAffiche.replace(/["\\$]/g, '')}")
+        resValue("string", "app_name", "${nomAffiche.replace(/[\x00-\x1f\x7f"\\$]/g, '')}")
 ${natifCpp ? `        // ${avec.whisper && !natifJeu ? "Les bibliothèques natives (whisper.cpp compilé depuis ses sources) : téléphones (arm64) et émulateurs (x86_64)." : avec.iaGguf && !natifJeu ? "Les bibliothèques natives (llama.cpp GGUF arm64-v8a)." : "Les bibliothèques natives (physique Jolt / transcodeur KTX2 / son 3d miniaudio) : téléphones (arm64) et émulateurs (x86_64)."}
         ndk { abiFilters += listOf(${abisNatif}) }
 ` : ''}    }
@@ -174,7 +174,7 @@ ${avec.appareil ? `    implementation("androidx.biometric:biometric:${VERSIONS.b
     implementation("com.google.mlkit:genai-prompt:${VERSIONS.mlkitGenaiPrompt}")
 ` : ''}${avec.iaOnnx ? `    // IA sur l'appareil (.onnx) : Microsoft ONNX Runtime (licence MIT, AAR SHA-256 8e8dbb412ed4939675a157702f0c1e3621b436a645af7f7244536ac20bfad628).
     implementation("com.microsoft.onnxruntime:onnxruntime-android:${VERSIONS.onnxRuntime}")
-` : ''}${formes.length ? `    // Les formes de l'application (widget, recherche, voiture…).\n${formes.map((d) => `    ${d}\n`).join('')}` : ''}${(avec.paquets ?? []).map((p) => `    // « paquet android » : pour les vues et les styles écrits à la main.\n    implementation(${JSON.stringify(`${p.nom}:${p.version}`)})\n`).join('')}    debugImplementation("androidx.compose.ui:ui-tooling")
+` : ''}${formes.length ? `    // Les formes de l'application (widget, recherche, voiture…).\n${formes.map((d) => `    ${d}\n`).join('')}` : ''}${(avec.paquets ?? []).map((p) => `    // « paquet android » : pour les vues et les styles écrits à la main.\n    implementation(${JSON.stringify(`${p.nom}:${p.version}`).replace(/\$/g, '\\$')})\n`).join('')}    debugImplementation("androidx.compose.ui:ui-tooling")
 }
 ${STRATE_HUMALIS}`;
 }

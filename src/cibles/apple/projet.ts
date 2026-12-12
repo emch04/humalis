@@ -1415,7 +1415,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
     // Les routes d'agents que les pages appellent : leurs demandes encore en attente reviennent à l'ouverture.
     const routesAgents = new Map<string, string>();
     JSON.stringify([application.ecrans, application.composants], (_cle, v: unknown) => { const a = v as { type?: string; route?: string; agent?: string }; if (a && typeof a === 'object' && a.type === 'parlerAgent' && a.route && a.agent) routesAgents.set(a.route, a.agent); return v; });
-    ecrire('Humalis/Agents.swift', AGENTS_SWIFT.replace('ROUTES_AGENTS', `[${[...routesAgents].map(([route, agent]) => `(route: ${JSON.stringify(route)}, agent: ${JSON.stringify(agent)})`).join(', ')}]`));
+    ecrire('Humalis/Agents.swift', AGENTS_SWIFT.replace('ROUTES_AGENTS', () => `[${[...routesAgents].map(([route, agent]) => `(route: ${chaineSwift(route)}, agent: ${chaineSwift(agent)})`).join(', ')}]`));
     const appPath = `${dossier}/${nom}App.swift`;
     const contenuApp = fichiers.get(appPath);
     if (typeof contenuApp === 'string') {

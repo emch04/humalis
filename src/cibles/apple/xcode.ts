@@ -107,7 +107,16 @@ const ID = {
 };
 
 /** Une valeur du fichier du projet, entre guillemets si elle en a besoin. */
-const pb = (valeur: string): string => (/^[A-Za-z0-9_./]+$/.test(valeur) ? valeur : `"${valeur.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`);
+const pb = (valeur: string): string => (/^[A-Za-z0-9_./]+$/.test(valeur) ? valeur : `"${valeur.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t').replace(/[\x00-\x1f\x7f]/g, '')}"`);
+
+/** Échappe un texte inséré dans un nœud XML `<string>` d'Info.plist ou d'entitlements. */
+const xmlEsc = (valeur: string): string => valeur
+  .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&apos;');
 
 function reglagesCible(o: OptionsXcode, debug: boolean): string[] {
   const infos = Object.entries(o.infos ?? {}).map(([cle, valeur]) => `INFOPLIST_KEY_${cle} = ${pb(valeur)};`);
@@ -582,8 +591,8 @@ export function droits(fichiers: boolean, notifications?: 'ios' | 'mac', positio
 	<true/>` : ''}${domaine || domaineCles ? `
 	<key>com.apple.developer.associated-domains</key>
 	<array>${domaine ? `
-		<string>applinks:${domaine.split('/')[0]}</string>` : ''}${domaineCles ? `
-		<string>webcredentials:${domaineCles}</string>` : ''}
+		<string>applinks:${xmlEsc(domaine.split('/')[0])}</string>` : ''}${domaineCles ? `
+		<string>webcredentials:${xmlEsc(domaineCles)}</string>` : ''}
 	</array>` : ''}${connexionApple ? `
 	<key>com.apple.developer.applesignin</key>
 	<array>
@@ -593,7 +602,7 @@ export function droits(fichiers: boolean, notifications?: 'ios' | 'mac', positio
 	<string>development</string>` : ''}${groupe ? `
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>${groupe}</string>
+		<string>${xmlEsc(groupe)}</string>
 	</array>` : ''}${autres}
 </dict>
 </plist>
@@ -623,7 +632,7 @@ export function infoSupplementaire(serveurLocal: boolean, usages: { reunion?: bo
 	<key>NSMicrophoneUsageDescription</key>
 	<string>${usages.reunion ? "L'application utilise le micro pendant les réunions et les appels, et pour enregistrer un son ou une vidéo." : "L'application utilise le micro pour enregistrer un son ou une vidéo."}</string>` : ''}${usages.reconnaissance ? `
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>${usages.reconnaissance}</string>` : ''}${usages.identite ? `
+	<string>${xmlEsc(usages.reconnaissance)}</string>` : ''}${usages.identite ? `
 	<key>NSFaceIDUsageDescription</key>
 	<string>L'application vérifie qu'il s'agit bien de vous.</string>` : ''}${usages.position ? `
 	<key>NSLocationWhenInUseUsageDescription</key>
@@ -634,16 +643,16 @@ export function infoSupplementaire(serveurLocal: boolean, usages: { reunion?: bo
 	<array>${schemas.map((s) => `
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>${s.nom}</string>
+			<string>${xmlEsc(s.nom)}</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>${s.schema}</string>
+				<string>${xmlEsc(s.schema)}</string>
 			</array>
 		</dict>`).join('')}
 	</array>` : ''}${usages.arrierePlan ? `
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>${usages.arrierePlan}</string>
+		<string>${xmlEsc(usages.arrierePlan)}</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>
