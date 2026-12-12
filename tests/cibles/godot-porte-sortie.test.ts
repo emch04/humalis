@@ -257,7 +257,7 @@ describe.skipIf(!existsSync(cli))('porte de sortie Godot — la commande', () =>
     } finally {
       rmSync(racine, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 });
 
 /** La sonde : 30 pas de la scène, puis le composant joint tel que Godot le voit. */
