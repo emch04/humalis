@@ -255,9 +255,9 @@ describe('P15 et P16 : refus à la compilation, avec la ligne', () => {
 });
 
 describe('P15 et P16 : code produit, packs, .env.exemple, relais et machine', () => {
-  it('épingle @astratra/mcp 1.1.0 dans PACKS et ne l’ajoute au package.json que si MCP est utilisé', () => {
+  it('épingle @astratra/mcp 1.1.1 dans PACKS et ne l’ajoute au package.json que si MCP est utilisé', () => {
     const packMcp = PACKS.find((p) => p.nom === '@astratra/mcp');
-    expect(packMcp).toEqual({ nom: '@astratra/mcp', version: '1.1.0', cible: 'serveur' });
+    expect(packMcp).toEqual({ nom: '@astratra/mcp', version: '1.1.1', cible: 'serveur' });
 
     const sansMcp = application(`serveur "simple" :
     donnee produit :
@@ -271,7 +271,7 @@ describe('P15 et P16 : code produit, packs, .env.exemple, relais et machine', ()
     const avecMcp = application(BOUTIQUE_MCP);
     const fichiers = genererProjetServeur(avecMcp.serveurs[0]!, { nom: 'boutique', source: 'boutique.humalis' });
     const pkgAvec = JSON.parse(fichiers.get('package.json')!);
-    expect(pkgAvec.dependencies['@astratra/mcp']).toBe('1.1.0');
+    expect(pkgAvec.dependencies['@astratra/mcp']).toBe('1.1.1');
     expect(fichiers.has('src/humalis/mcp.ts')).toBe(true);
 
     const env = fichiers.get('.env.exemple')!;
@@ -307,7 +307,7 @@ describe('P15 et P16 : code produit, packs, .env.exemple, relais et machine', ()
     const app = application(src);
     const fichiers = genererProjetServeur(app.serveurs[0]!, { nom: 'boutique', source: 'boutique.humalis' });
     const pkg = JSON.parse(fichiers.get('package.json')!);
-    expect(pkg.dependencies['@astratra/mcp']).toBe('1.1.0');
+    expect(pkg.dependencies['@astratra/mcp']).toBe('1.1.1');
     expect(pkg.dependencies['@astratra/agent']).toBeDefined();
     expect(pkg.dependencies['@astratra/ai']).toBeUndefined();
     const serveurTs = fichiers.get('src/serveur.ts')!;

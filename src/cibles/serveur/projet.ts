@@ -132,18 +132,18 @@ export function avecJournal(serveur: ServeurRI): boolean {
 
 export const VERSIONS_SERVEUR = {
   // @astratra/ai : la route de l'IA (routeur des services, garde-fous) ; @astratra/agent : budget et accords ; @astratra/resilience : disjoncteurs.
-  ai: '2.2.0',
-  agent: '1.5.0',
+  ai: '2.2.1',
+  agent: '1.6.0',
   resilience: '1.2.0',
   core: '1.3.2',
   // @astratra/mcp : client et serveur MCP (IA3, P15 et P16).
-  mcp: '1.1.0',
+  mcp: '1.1.1',
   notify: '1.3.1',
   saasKit: '3.0.1',
-  security: '1.19.0',
+  security: '1.20.0',
   storePostgres: '1.2.1',
   credentials: '1.2.2',
-  tooling: '1.7.1',
+  tooling: '1.7.2',
   pdf: '1.1.0',
   pdfkit: '0.18.0',
   typesPdfkit: '0.17.7',

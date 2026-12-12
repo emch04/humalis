@@ -115,7 +115,7 @@ ${AIDE_OAUTH}
 const BASE = process.env.BASE_ESSAI;
 const r = { base: BASE };
 
-// 1. Vrai serveur MCP local « meteo » (@astratra/mcp 1.1.0, norme 2026-07-28).
+// 1. Vrai serveur MCP local « meteo » (@astratra/mcp 1.1.1, norme 2026-07-28).
 const meteoHandler = createStreamableHttpHandler({
   createServer: () => {
     const s = createMcpServer({ name: 'meteo', version: '1.0.0' });
@@ -345,7 +345,7 @@ const verRes = await fetch(url + '/api/outils', {
 r.versionStatut = verRes.status;
 r.versionCode = (await verRes.json()).error?.code;
 
-// ─── D. Vrai client MCP @astratra/mcp 1.1.0 (2026-07-28 sans état) : séparation, secrets, droits, accord ───
+// ─── D. Vrai client MCP @astratra/mcp 1.1.1 (2026-07-28 sans état) : séparation, secrets, droits, accord ───
 const clientAlice = createMcpClient({ name: 'agent-externe-1', version: '1.0.0' });
 await clientAlice.connect(createStreamableHttpClientTransport(url + '/api/outils', { token: jAlice.corps.jeton }));
 r.protoAlice = clientAlice.protocolVersion;

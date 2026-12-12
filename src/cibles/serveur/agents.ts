@@ -856,7 +856,7 @@ export function creerAgents(options: OptionsAgents) {
 
   // Un outil extérieur (« peut utiliser les outils de "…" avec accord ») dont l'appel échoue après l'accord : la demande
   // est close (refusée), l'agent doit en refaire une (l'outil a pu changer). Les actions du programme reviennent en
-  // attente. L'option est celle de @astratra/agent 1.6.0 ; un pack plus ancien l'ignore (la demande revient en attente).
+  // attente. L'option est celle de @astratra/agent 1.6.0.
   const fermerApresEchec = { closeOnFailure: ({ action }: { action: { type: string } }) => String(action.type).includes(':mcp:') };
   const approbations = createApprovalQueue({
     ...fermerApresEchec,

@@ -9,7 +9,7 @@ import { dossierDEssai, installerSiBesoin } from './aide-installation.js';
 
 /**
  * Étape IA3 : le module `src/humalis/mcp.ts` (et son branchement dans `agents.ts`), chargé avec les vrais
- * packs publiés (@astratra/mcp 1.1.0, @astratra/ai, @astratra/agent, @astratra/security, @astratra/saas-kit).
+ * packs publiés (@astratra/mcp 1.1.1, @astratra/ai, @astratra/agent, @astratra/security, @astratra/saas-kit).
  *
  * Couvre :
  * - P15 contre un vrai serveur MCP local @astratra/mcp (2026-07-28 et repli 2025-11-25) ;
@@ -664,7 +664,7 @@ describe('module mcp.ts produit (P15 client, P16 serveur, attaques et négatifs)
     supprimes.add(String(fantome.id));
     expect(await lister(jetonFantome.jeton)).toBe(401);
 
-    // 9. Vrai client MCP @astratra/mcp 1.1.0 (norme 2026-07-28 sans état) : lecture + action avec accord + refus client sans droit.
+    // 9. Vrai client MCP @astratra/mcp 1.1.1 (norme 2026-07-28 sans état) : lecture + action avec accord + refus client sans droit.
     const clientMcpGerant = astratraMcp.createMcpClient({ name: 'test-client', version: '1.0.0' });
     await clientMcpGerant.connect(astratraMcp.createStreamableHttpClientTransport(url + '/api/outils', { token: jetonGerant.jeton }));
     expect(clientMcpGerant.protocolVersion).toBe('2026-07-28');
