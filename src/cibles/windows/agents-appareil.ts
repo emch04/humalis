@@ -115,7 +115,7 @@ public static class AgentsAppareil
     private static readonly JsonSerializerOptions OptionsJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private static readonly Regex MotifBalise = new("<(/?)DONNEE_", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex MotifDebutReponse = new("^\\\\s*(?:\`\`\`(?:json)?\\\\s*)?\\\\{\\\\s*\\"reponse\\"\\\\s*:\\\\s*\\"", RegexOptions.Compiled);
-    private static readonly Regex MotifBloc = new("^\`\`\`(?:json)?\\\\s*([\\\\s\\\\S]*?)\\\\s*\`\`\`$", RegexOptions.Compiled);
+    private static readonly Regex MotifBloc = new("^\`\`\`(?:json)?\\\\s*([\\\\s\\\\S]*?)\\\\s*\`\`\`$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     public static readonly Dictionary<string, ReglageAgentAppareil> Agents = new(StringComparer.Ordinal)
     {
@@ -133,6 +133,22 @@ ${reglages}
     }
 
     private static string Fichier(string nom) => Path.Combine(Dossier(), nom);
+
+    /// <summary>Le journal et la mémoire tiennent en quelques centaines de Ko : au-delà, le fichier n'est pas le nôtre.</summary>
+    private const long FichierMax = 4L * 1024 * 1024;
+
+    /// <summary>Le texte d'un fichier des agents ; rien s'il est absent ou démesuré (il est alors effacé, sans être lu).</summary>
+    private static string? LireBorne(string chemin)
+    {
+        var info = new FileInfo(chemin);
+        if (!info.Exists) return null;
+        if (info.Length > FichierMax)
+        {
+            try { info.Delete(); } catch (Exception) { }
+            return null;
+        }
+        return File.ReadAllText(chemin, Encoding.UTF8);
+    }
 
     private static void EcrireAtomique(string chemin, string contenu)
     {
@@ -153,9 +169,8 @@ ${reglages}
     {
         try
         {
-            var chemin = Fichier("journal.json");
-            if (!File.Exists(chemin)) return new List<Dictionary<string, string>>();
-            return JsonSerializer.Deserialize<List<Dictionary<string, string>>>(File.ReadAllText(chemin, Encoding.UTF8)) ?? new List<Dictionary<string, string>>();
+            if (LireBorne(Fichier("journal.json")) is not { } texte) return new List<Dictionary<string, string>>();
+            return JsonSerializer.Deserialize<List<Dictionary<string, string>>>(texte) ?? new List<Dictionary<string, string>>();
         }
         catch (Exception) { return new List<Dictionary<string, string>>(); }
     }
@@ -186,24 +201,42 @@ ${reglages}
     }
 
 ${session ? `    private static bool suitLeCompte;
-    private static string? dernierCompte;
     private static Effet? effetCompte;
 
-    private static void SuivreLeCompte()
+    /// <summary>
+    /// La mémoire et le journal appartiennent au compte qui les a écrits : dès qu'un autre compte est là, ou plus personne,
+    /// ils sont oubliés. L'empreinte de ce compte est gardée à côté d'eux : l'application relancée s'en souvient, même si
+    /// aucun agent n'a parlé depuis. Appelé au lancement de l'application, et avant chaque échange.
+    /// </summary>
+    public static void SuivreLeCompte()
     {
         if (suitLeCompte) return;
         suitLeCompte = true;
-        dernierCompte = Session.IdCompte;
         effetCompte = new Effet(() =>
         {
-            var compte = Session.IdCompte;
-            if (dernierCompte is not null && compte != dernierCompte) Oublier();
-            dernierCompte = compte;
+            // Tant que la session n'est pas lue, on ne sait pas qui est là : rien n'est oublié.
+            if (!Session.Pret) return;
+            VerifierLeProprietaire(Session.IdCompte ?? "");
         });
     }
 
+    private static void VerifierLeProprietaire(string compte)
+    {
+        try
+        {
+            var marque = Fichier("compte");
+            var garde = File.Exists(marque) && new FileInfo(marque).Length <= 256 ? File.ReadAllText(marque).Trim() : "";
+            var actuel = compte.Length > 0 ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("humalis-agents\\0" + compte))).ToLowerInvariant() : "";
+            if (garde == actuel) return;
+            if (garde.Length > 0) Oublier();
+            if (actuel.Length > 0) File.WriteAllText(marque, actuel);
+            else File.Delete(marque);
+        }
+        catch (Exception) { }
+    }
+
     private static string CompteActuel => Session.IdCompte ?? "appareil";
-` : `    private static void SuivreLeCompte() { }
+` : `    public static void SuivreLeCompte() { }
     private static string CompteActuel => "appareil";
 `}
     private static string FichierMemoire(string agent, string compte)
@@ -216,9 +249,8 @@ ${session ? `    private static bool suitLeCompte;
     {
         try
         {
-            var chemin = FichierMemoire(agent, compte);
-            if (!File.Exists(chemin)) return new List<MessageAgent>();
-            var lu = JsonSerializer.Deserialize<List<MessageAgent>>(File.ReadAllText(chemin, Encoding.UTF8));
+            if (LireBorne(FichierMemoire(agent, compte)) is not { } texte) return new List<MessageAgent>();
+            var lu = JsonSerializer.Deserialize<List<MessageAgent>>(texte);
             return lu?.Where(m => m.Role is "user" or "assistant").ToList() ?? new List<MessageAgent>();
         }
         catch (Exception) { return new List<MessageAgent>(); }
@@ -294,7 +326,8 @@ ${session ? `    private static bool suitLeCompte;
             case "integer":
                 if (valeur.ValueKind != JsonValueKind.Number || !valeur.TryGetDouble(out var d) || !double.IsFinite(d))
                     return $"{nom} devait être un nombre";
-                if (type == "integer" && Math.Floor(d) != d) return $"{nom} devait être un entier";
+                // Un entier sûr, comme en JavaScript : au-delà, le nombre lu n'est plus celui que le modèle a écrit.
+                if (type == "integer" && (Math.Floor(d) != d || Math.Abs(d) > 9_007_199_254_740_991d)) return $"{nom} devait être un entier";
                 if (schema.TryGetProperty("minimum", out var minEl) && minEl.TryGetDouble(out var min) && d < min)
                     return $"{nom} est inférieur à {NombreEcrit(min)}";
                 if (schema.TryGetProperty("maximum", out var maxEl) && maxEl.TryGetDouble(out var max) && d > max)
@@ -428,9 +461,28 @@ ${session ? `    private static bool suitLeCompte;
     /// <summary>Ce que veut dire une décision brute (même règle qu'en JavaScript, Swift et Kotlin).</summary>
     public static DecisionAgent DecisionDe(string brut, ReglageAgentAppareil def)
     {
-        var propre = (brut ?? "").Trim();
+        const string illisible = "L'agent a rendu une décision illisible : rien n'a été fait.";
+        // Un texte JSON que .NET ne sait pas lire (une demi-paire seule) : une décision illisible, jamais une exception.
+        try { return LireDecision(brut, def); }
+        catch (InvalidOperationException) { return new DecisionAgent(GenreDecisionAgent.Erreur, Raison: illisible); }
+    }
+
+    /// <summary>Les blancs que retire « trim » en JavaScript : ceux d'Unicode et la marque d'ordre des octets, sans U+0085.</summary>
+    private static string Rogner(string texte)
+    {
+        static bool Blanc(char c) => c == '\\uFEFF' || (char.IsWhiteSpace(c) && c != '\\u0085');
+        var debut = 0;
+        var fin = texte.Length;
+        while (debut < fin && Blanc(texte[debut])) debut++;
+        while (fin > debut && Blanc(texte[fin - 1])) fin--;
+        return texte[debut..fin];
+    }
+
+    private static DecisionAgent LireDecision(string brut, ReglageAgentAppareil def)
+    {
+        var propre = Rogner(brut ?? "");
         var m = MotifBloc.Match(propre);
-        if (m.Success) propre = m.Groups[1].Value.Trim();
+        if (m.Success) propre = Rogner(m.Groups[1].Value);
         // Un texte qui n'est pas une décision est une réponse, jamais un appel.
         if (!propre.StartsWith('{')) return new DecisionAgent(GenreDecisionAgent.Reponse, Reponse: brut ?? "");
 
@@ -446,8 +498,9 @@ ${session ? `    private static bool suitLeCompte;
             if (racine.ValueKind != JsonValueKind.Object) return new DecisionAgent(GenreDecisionAgent.Erreur, Raison: illisible);
 
             var props = racine.EnumerateObject().ToList();
-            if (props.Count == 1 && props[0].Name == "reponse" && props[0].Value.ValueKind == JsonValueKind.String)
-                return new DecisionAgent(GenreDecisionAgent.Reponse, Reponse: props[0].Value.GetString() ?? "");
+            // Un champ écrit deux fois compte une fois, et sa dernière valeur l'emporte (comme en JavaScript).
+            if (props.All(p => p.Name == "reponse") && props.Count > 0 && props[^1].Value.ValueKind == JsonValueKind.String)
+                return new DecisionAgent(GenreDecisionAgent.Reponse, Reponse: props[^1].Value.GetString() ?? "");
 
             if ((brut?.Length ?? 0) > DecisionMax) return new DecisionAgent(GenreDecisionAgent.Erreur, Raison: tropLongue);
             if (!racine.TryGetProperty("outil", out var outilEl))

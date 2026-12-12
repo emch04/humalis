@@ -846,7 +846,12 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   // Les vues C# écrites à la main, recopiées telles quelles.
   for (const [nom, fichier] of options.natifs ?? []) if (natifs.has(nom)) fichiers.set(`Natif/${fichier.nom}`, fichier.contenu);
   fichiers.set('app.manifest', MANIFESTE);
-  fichiers.set('App.cs', avecParlerAgent ? appCs.replace('        Routeur.Aller(Pages.Entree);', '        AccordsAgent.Installer(fenetre);\n        Routeur.Aller(Pages.Entree);') : appCs);
+  // Au lancement : les cartes d'accord, et la mémoire des agents de l'appareil, qui suit le compte dès maintenant.
+  const auLancement = [
+    ...(avecParlerAgent ? ['AccordsAgent.Installer(fenetre);'] : []),
+    ...(avecAgentsAppareil && application.serveurs.length > 0 ? ['AgentsAppareil.SuivreLeCompte();'] : []),
+  ];
+  fichiers.set('App.cs', auLancement.length > 0 ? appCs.replace('        Routeur.Aller(Pages.Entree);', () => `${auLancement.map((l) => `        ${l}\n`).join('')}        Routeur.Aller(Pages.Entree);`) : appCs);
   fichiers.set('Pages.cs', quatreEspaces(pages.texte()));
   fichiers.set('Humalis/Couleurs.cs', quatreEspaces(couleurs));
   fichiers.set('Humalis/Styles.cs', quatreEspaces(styles));
