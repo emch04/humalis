@@ -3903,7 +3903,7 @@ serveur "atelier" :
 | Web / Bureau (`--cible web`, `--cible linux`) | WebAssembly local en Web Worker | Optionnel via `HUMALIS_ORTOOLS_WASM` (sinon `HUM-4092`) |
 | Apple (`--cible apple`) | `Highs.xcframework` (`Task.detached`) | Refusé sur mobile (`HUM-4093` : calculer sur le serveur) |
 | Android (`--cible android`) | NDK / JNI (`Dispatchers.Default`) | Refusé sur mobile (`HUM-4093` : calculer sur le serveur) |
-| Windows (`--cible windows`) | `humalis-optim.dll` par P/Invoke (`Task.Run`) | `humalis-ortools.dll` par P/Invoke (`Task.Run`, sans NuGet tiers) |
+| Windows (`--cible windows`) | `humalis-optim.dll` toute prête, par P/Invoke (`Task.Run`) | `humalis-ortools.dll` toute prête, par P/Invoke (`Task.Run`) |
 | Site statique (`--statique`), `carte`, `godot`, `ros2` | Refusé (`HUM-4091`) | Refusé (`HUM-4091`) |
 
 **Sécurité et plafonds** : avant d'appeler le solveur, Humalis borne le nombre de variables (`HUMALIS_OPTIM_MAX_VARS`, 50 000 sur serveur/web), de contraintes (`HUMALIS_OPTIM_MAX_ROWS`, 100 000), d'arrêts (`HUMALIS_OPTIM_MAX_ARRETS`, 500), de tâches (`HUMALIS_OPTIM_MAX_TACHES`, 2 000) et la taille des fichiers `.lp`/`.mps` (`HUMALIS_OPTIM_TAILLE_MAX_FICHIER`, 10 Mo, confinés dans `HUMALIS_DOSSIER_MODELES` sur serveur, sans `..` ni liens symboliques sortants).
@@ -3999,7 +3999,7 @@ serveur "labo" :
 | Web / Bureau (`--cible web`, `--cible linux`) | WebAssembly local dans un Web Worker dédié (zéro CDN, CSP `wasm-unsafe-eval`) |
 | Apple (`--cible apple`) | `HumalisSymbolique.xcframework` (`Task.detached`) |
 | Android (`--cible android`) | NDK / JNI `libsymbolique_humalis.so` (`Dispatchers.Default`) |
-| Windows (`--cible windows`) | `humalis-symbolique.dll` par P/Invoke (`Task.Run`, zéro NuGet tiers) |
+| Windows (`--cible windows`) | `humalis-symbolique.dll` toute prête, par P/Invoke (`Task.Run`) |
 | Site statique (`--statique`), `carte`, `godot`, `ros2` | Refusé explicitement à la compilation |
 
 **Sécurité et plafonds** : les formules littérales de `lire formule` sont validées dès la compilation ; à l'exécution, le lecteur et les opérations symboliques bornent la longueur (≤ 4 096 caractères), la profondeur d'imbrication (≤ 64), le nombre de symboles distincts (≤ 64), les ordres de dérivation (≤ 20) et de série (≤ 30), les exposants et tailles d'expansion (rejet rapide de `(x+1)^100000`, `2^(2^100)`, formule de 1 Mo, imbrication de 500 niveaux) ainsi que le temps de calcul (arrêt propre du worker). Toutes les erreurs — ainsi que tout refus hors forme fermée (ex. `primitive de (exponentielle de (-puissance de x par 2))`) — sont rattrapables par `essayer … si erreur`.
@@ -6204,7 +6204,7 @@ page "dictee" :
   - **Apple** : iOS et macOS 26 et plus, le modèle de reconnaissance du système (SpeechAnalyzer), installé au premier usage ; avant, la reconnaissance du système seulement si elle sait se passer du réseau. L'application demande l'autorisation de reconnaissance de la parole.
   - **Android** : Android 13 et plus, la reconnaissance du système **sur l'appareil** ; le modèle de la langue est installé par le système au besoin.
   - **Web et bureau** : whisper.cpp (licence MIT) en WebAssembly, dans un Web Worker, avec un modèle déclaré dans `humalis.modeles.json` (sans lui, la compilation pour le web refuse `transcrire` avec la ligne). La reconnaissance du navigateur n'est pas employée : elle enverrait la voix à un service. Le site est servi isolé (en-têtes `Cross-Origin-Opener-Policy` et `Cross-Origin-Embedder-Policy`, écrits dans `public/_headers`). Le WebAssembly est livré avec Humalis, construit depuis les sources officielles de whisper.cpp ; la commande vérifie ses empreintes avant de le recopier dans le projet, avec la licence de whisper.cpp. `scripts/construire-whisper-web.mjs` (avec emsdk) le reconstruit et retombe sur les mêmes fichiers.
-  - Sur **Apple, Android et Windows**, ce même modèle sert de relais quand la reconnaissance du système n'est pas là (le simulateur iPhone, un appareil sans le modèle de la langue, Windows) : whisper.cpp est lié par son XCFramework officiel sur Apple, compilé depuis ses sources par le NDK sur Android et par CMake + P/Invoke (`whisper_humalis.dll`) sur Windows, seulement si un modèle est déclaré. Sur Windows, le son (`.wav` ou `.m4a`/`.mp3` transcodé par WinRT) est vérifié et décodé localement avant l'appel à whisper.cpp.
+  - Sur **Apple, Android et Windows**, ce même modèle sert de relais quand la reconnaissance du système n'est pas là (le simulateur iPhone, un appareil sans le modèle de la langue, Windows) : whisper.cpp est lié par son XCFramework officiel sur Apple, compilé depuis ses sources par le NDK sur Android et livré tout prêt sur Windows (`whisper_humalis.dll`), seulement si un modèle est déclaré. Sur Windows, le son (`.wav` ou `.m4a`/`.mp3` transcodé par WinRT) est vérifié et décodé localement avant l'appel à whisper.cpp.
 
 ```json
 {
@@ -9151,7 +9151,7 @@ chose de faux.
 | Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé) | oui | non | oui | oui | oui | oui | oui | oui (glTF par Interchange + Nanite, PBR complet, projecteur et panneau lumineux, ciel et brouillard, rendu réaliste Lumen et LUT, mise au point, lumière indirecte, reflets, eau, vent, terrain, décors `.hscene`, animations des modèles, séquences filmées par `humalis filmer`) |
 | Jeux, niveau 4 : la physique (Jolt : masse, rebond, gravité, véhicule, personnage, rayon, caméra qui ne traverse pas les murs) | oui | non | oui | oui | oui | oui | oui | oui (Chaos : corps, véhicules du greffon ChaosVehicles, personnages, rayons, caméra qui ne traverse pas les murs) |
 | Carte graphique | oui (WebGPU, sinon le processeur) | non | oui (WebGPU, sinon le processeur) | oui (Metal) | oui (OpenGL ES 3.1, sinon le processeur) | oui (sur le processeur) | non | non |
-| Vision par ordinateur (OpenCV 5.1.0) | oui (WebAssembly) | non | oui (WebAssembly) | oui (framework OpenCV) | oui (SDK Android NDK) | oui (enveloppe C par P/Invoke) | non | non |
+| Vision par ordinateur (OpenCV 5.1.0) | oui (WebAssembly) | non | oui (WebAssembly) | oui (framework OpenCV) | oui (SDK Android NDK) | oui (DLL toute prête) | non | non |
 
 Le serveur (`--cible serveur`) se produit à part, depuis le bloc `serveur`. La cible `godot` produit un jeu pour Godot : voir [la partie 42](#42-les-jeux-dans-godot). La cible `unreal` produit un projet Unreal Engine 5.9 pour une scène 3d : voir [la partie 44](#44-les-scènes-3d-dans-unreal-engine-5).
 
@@ -9236,9 +9236,38 @@ dotnet publish -c Release -r win-x64
 ```
 
 Le dossier produit est un projet .NET 10 en C# et WPF, lisible, à ne pas modifier à
-la main. `dotnet publish` donne un seul fichier `.exe` qui contient .NET : rien à
-installer sur le PC (`-r win-arm64` pour un PC à processeur ARM). La construction
+la main. `dotnet publish` donne un seul fichier `.exe` qui contient .NET (avec ses bibliothèques
+natives à côté, si le programme en a) : rien à installer sur le PC (`-r win-arm64` pour un PC à processeur ARM). La construction
 marche aussi sur un Mac ou sous Linux ; seul le lancement demande Windows 10 ou 11.
+
+Si le programme optimise, calcule avec des formules, voit, transcrit ou lance une IA sur l'appareil,
+il lui faut un moteur écrit en C ou en C++. Tu n'as rien à construire : ni Visual Studio, ni CMake.
+À la compilation, Humalis télécharge la bibliothèque (DLL) déjà construite, et seulement celle dont
+ton programme a besoin :
+
+| Ton programme | La bibliothèque | Moteur |
+|---|---|---|
+| `optimiser :`, `affecter` | `humalis-optim.dll` | HiGHS |
+| `planifier tournees`, `planifier emploi du temps`, les contraintes logiques (`tous differents`, `si … alors`) | `humalis-ortools.dll` | Google OR-Tools |
+| `formule`, `derivee de`, `primitive de`… | `humalis-symbolique.dll` | SymEngine |
+| `codes qr dans`, `objets dans`, `bords de`… | `humalis-vision.dll` | OpenCV |
+| `ia … avec le modele "….gguf"` | `llama_humalis.dll` et ses deux variantes | llama.cpp |
+| `ia … avec le modele "….onnx"` | `onnx_humalis.dll` | ONNX Runtime |
+| `transcrire` avec un modèle | `whisper_humalis.dll` et ses deux variantes | whisper.cpp |
+| une texture `.ktx2` | `textures_humalis.dll` | Basis Universal |
+
+- Chaque fichier est vérifié par son empreinte SHA-256, au téléchargement puis à chaque compilation,
+  et gardé dans le cache de Humalis : la fois suivante, la connexion n'est plus nécessaire. Une
+  empreinte fausse ou une connexion absente arrête la compilation avec une phrase claire.
+- Le projet reçoit les DLL pour x64 et ARM64, avec leurs licences (`natif/dll`). `dotnet build` et
+  `dotnet publish` mettent à côté du `.exe` celles de l'architecture construite, et l'installateur
+  `.msi` les emporte : garde-les à côté du `.exe`, l'application ne les cherche que là.
+- Elles ne demandent que Windows 10 ou 11 : aucun « Visual C++ Redistributable » à installer chez
+  ceux qui utilisent ton application.
+- `HUMALIS_DLL_WINDOWS` change leur provenance : une adresse `https://…` ou un dossier à toi, qui
+  contient les mêmes fichiers. `HUMALIS_HORS_LIGNE=1` interdit tout téléchargement.
+- Pour les construire toi-même, compile avec `HUMALIS_DLL_WINDOWS=a-la-main` : le `LISEZMOI.md` du
+  projet dit où est le CMake de chacune et où poser le résultat.
 
 - L'apparence suit Windows 11 (thème Fluent), en clair ou en sombre comme le système ;
   `changer theme par sombre` change ce choix, et il est gardé.

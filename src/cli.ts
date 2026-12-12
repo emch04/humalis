@@ -91,6 +91,7 @@ import { transcritAvecWhisper } from './cibles/moteur/parole.js';
 import { emploieModeleGguf, emploieModeleOnnx, installerBinairesIaAndroid, installerBinairesIaApple, installerBinairesIaWindows } from './cibles/commun/ia-natif.js';
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
 import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js';
+import { installerDllWindows, preparerDllWindows, provenanceDllWindows, type DllPreparees } from './cibles/windows/dll-pretes.js';
 import { genererProjetGodot, verifierPourGodot, fichiers3dDuJeu, fichiers3dDesMorceaux, MARQUE_GODOT, VERSION_GODOT as VERSION_GODOT_CLI } from './cibles/godot/projet.js';
 import { copieDeLaMusique, genererProjetUnreal, verifierPourUnreal, fichiers3dPourUnreal, nomProjetUnreal, MARQUE_UNREAL, VERSION_UNREAL as VERSION_UNREAL_CLI } from './cibles/unreal/projet.js';
 import { trouverFfmpeg, trouverUnreal, verifierMetalToolchainMac } from './cibles/unreal/outils.js';
@@ -1678,37 +1679,49 @@ function compileWindows(application: Application, chemin: string, sortie: string
   const natifs = lireNatifs(application, chemin, 'windows', 'C#');
   if (!natifs) return 1;
   const identifiant = option(arguments_, 'identifiant');
-  const basis = sourcesBasisSiBesoin(application, medias);
+  let dllALaMain: boolean;
+  try {
+    dllALaMain = provenanceDllWindows().genre === 'a-la-main';
+  } catch (erreur) {
+    console.error(`Erreur : ${(erreur as Error).message}`);
+    return 2;
+  }
+  const basis = dllALaMain ? sourcesBasisSiBesoin(application, medias) : undefined;
   const donneesTableaux = donneesDesPagesNatives(application, chemin);
   if (!donneesTableaux) return 1;
   const modelesIa = lireModelesIa(application, chemin, true);
   if (modelesIa === null) return 1;
   const whisperWindows = emploiDeLaParole(application).transcrire !== undefined && modeleDeTranscription(modelesIa) !== undefined;
-  const { fichiers, diagnostics } = genererProjetWindows(application, { nom, source: basename(chemin), fichiersStyle, medias, natifs, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(whisperWindows ? { whisperWindows: true } : {}), ...(icone ? { icone } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(basis ? { basis } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const { fichiers, diagnostics, moteurs } = genererProjetWindows(application, { nom, source: basename(chemin), ...(dllALaMain ? { dllALaMain } : {}), fichiersStyle, medias, natifs, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(whisperWindows ? { whisperWindows: true } : {}), ...(icone ? { icone } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(basis ? { basis } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Windows : rien n\'a été écrit.');
     return 1;
   }
-  ecrire(sortie, fichiers);
-  if (emploieModeleOnnx(application)) {
+  // Les DLL natives du programme sont téléchargées et vérifiées avant d'écrire : un refus ne laisse pas un projet à moitié prêt.
+  const avecDll = moteurs.length > 0 && !dllALaMain && !aBlanc && !controleMagasin;
+  let dll: DllPreparees | undefined;
+  if (avecDll) {
     try {
-      installerBinairesIaWindows(sortie, application, (m) => console.error(m));
+      dll = preparerDllWindows(moteurs, { dire: (m) => console.error(m) });
     } catch (erreur) {
       console.error(`Erreur : ${(erreur as Error).message}`);
       return 1;
     }
   }
-  if (whisperWindows) {
+  ecrire(sortie, fichiers);
+  if (dll) installerDllWindows(sortie, dll);
+  if (dllALaMain && !aBlanc && !controleMagasin) {
     try {
-      installerWhisperWindows(sortie, (m) => console.error(m));
+      if (emploieModeleOnnx(application)) installerBinairesIaWindows(sortie, application, (m) => console.error(m));
+      if (whisperWindows) installerWhisperWindows(sortie, (m) => console.error(m));
     } catch (erreur) {
       console.error(`Erreur : ${(erreur as Error).message}`);
       return 1;
     }
   }
   console.error(`Projet Windows (C# et WPF) écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
-  const produit = fichiers.has('Natif/textures/CMakeLists.txt') ? 'le .exe et sa DLL de textures' : 'un seul fichier .exe';
+  const produit = moteurs.length > 0 ? 'le .exe et ses bibliothèques natives' : fichiers.has('Natif/textures/CMakeLists.txt') ? 'le .exe et sa DLL de textures' : 'un seul fichier .exe';
   console.error(`Pour le construire : dotnet build, puis dotnet publish -c Release -r win-x64 pour ${produit} (voir LISEZMOI.md).`);
   return 0;
 }

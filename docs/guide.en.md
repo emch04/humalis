@@ -3910,7 +3910,7 @@ serveur "atelier" :
 | Web / Desktop (`--cible web`, `--cible linux`) | Self-hosted WebAssembly in Web Worker | Optional via `HUMALIS_ORTOOLS_WASM` (else `HUM-4092`) |
 | Apple (`--cible apple`) | `Highs.xcframework` (`Task.detached`) | Rejected on mobile (`HUM-4093`: run on server) |
 | Android (`--cible android`) | NDK / JNI (`Dispatchers.Default`) | Rejected on mobile (`HUM-4093`: run on server) |
-| Windows (`--cible windows`) | `humalis-optim.dll` via P/Invoke (`Task.Run`) | `humalis-ortools.dll` via P/Invoke (`Task.Run`, no third-party NuGet) |
+| Windows (`--cible windows`) | prebuilt `humalis-optim.dll`, via P/Invoke (`Task.Run`) | prebuilt `humalis-ortools.dll`, via P/Invoke (`Task.Run`) |
 | Static site (`--statique`), `carte`, `godot`, `ros2` | Rejected (`HUM-4091`) | Rejected (`HUM-4091`) |
 
 **Security and bounds**: before invoking any solver, Humalis enforces upper bounds on variables (`HUMALIS_OPTIM_MAX_VARS`, 50,000 on server/web), constraints (`HUMALIS_OPTIM_MAX_ROWS`, 100,000), route stops (`HUMALIS_OPTIM_MAX_ARRETS`, 500), scheduled tasks (`HUMALIS_OPTIM_MAX_TACHES`, 2,000), and `.lp`/`.mps` file size (`HUMALIS_OPTIM_TAILLE_MAX_FICHIER`, 10 MB, confined to `HUMALIS_DOSSIER_MODELES` on the server, rejecting `..` and escaping symlinks).
@@ -4006,7 +4006,7 @@ serveur "labo" :
 | Web / Desktop (`--cible web`, `--cible linux`) | Local WebAssembly in a dedicated Web Worker (no CDN, CSP `wasm-unsafe-eval`) |
 | Apple (`--cible apple`) | `HumalisSymbolique.xcframework` (`Task.detached`) |
 | Android (`--cible android`) | NDK / JNI `libsymbolique_humalis.so` (`Dispatchers.Default`) |
-| Windows (`--cible windows`) | `humalis-symbolique.dll` via P/Invoke (`Task.Run`, no third-party NuGet) |
+| Windows (`--cible windows`) | prebuilt `humalis-symbolique.dll`, via P/Invoke (`Task.Run`) |
 | Static site (`--statique`), `carte`, `godot`, `ros2` | Explicitly rejected at compile time |
 
 **Security and bounds**: literal `lire formule` strings are validated at compile time; at runtime, the parser and symbolic operations enforce strict bounds on length (≤ 4,096 chars), nesting depth (≤ 64), distinct symbols (≤ 64), derivative order (≤ 20), Taylor series order (≤ 30), exponents and expansion size (fast rejection of `(x+1)^100000`, `2^(2^100)`, 1 MB inputs, 500-level nesting) as well as wall-clock timeout (terminating the worker cleanly). All runtime errors — including clean refusals outside closed forms (such as `primitive de (exponentielle de (-puissance de x par 2))`) — can be caught with `essayer … si erreur`.
@@ -6198,7 +6198,7 @@ page "dictee" :
   - **Apple**: iOS and macOS 26 and later, the system recognition model (SpeechAnalyzer), installed on first use; before that, the system recognition only when it works without the network. The application asks for the speech recognition permission.
   - **Android**: Android 13 and later, the system recognition **on the device**; the system installs the language model when needed.
   - **Web and desktop**: whisper.cpp (MIT licence) in WebAssembly, in a Web Worker, with a model declared in `humalis.modeles.json` (without it, compiling for the web refuses `transcrire` with the line). The browser's recognition is not used: it would send the voice to a service. The site is served isolated (`Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers, written in `public/_headers`). The WebAssembly ships with Humalis, built from the official whisper.cpp sources; the command checks its fingerprints before copying it into the project, with the whisper.cpp licence. `scripts/construire-whisper-web.mjs` (with emsdk) rebuilds it and gets the same files.
-  - On **Apple, Android and Windows**, the same model takes over when the system recognition is missing (the iPhone simulator, a device without the language model, Windows): whisper.cpp is linked through its official XCFramework on Apple, compiled from its sources by the NDK on Android and by CMake + P/Invoke (`whisper_humalis.dll`) on Windows, only when a model is declared. On Windows, audio (`.wav`, or `.m4a`/`.mp3` transcoded via WinRT) is validated and decoded locally before invoking whisper.cpp.
+  - On **Apple, Android and Windows**, the same model takes over when the system recognition is missing (the iPhone simulator, a device without the language model, Windows): whisper.cpp is linked through its official XCFramework on Apple, compiled from its sources by the NDK on Android and shipped prebuilt on Windows (`whisper_humalis.dll`), only when a model is declared. On Windows, audio (`.wav`, or `.m4a`/`.mp3` transcoded via WinRT) is validated and decoded locally before invoking whisper.cpp.
 
 ```json
 {
@@ -9125,7 +9125,7 @@ target, the compiler says so clearly instead of producing something wrong.
 | Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound) | yes | no | yes | yes | yes | yes | yes | yes (glTF through Interchange + Nanite, full PBR, spotlight and area panel, sky and fog, realistic Lumen and LUT rendering, depth of field, indirect lighting, reflections, water, wind, terrain, `.hscene` sets, model animations, sequences filmed by `humalis filmer`) |
 | Games, level 4: physics (Jolt: mass, bounce, gravity, vehicle, character, ray, camera that does not go through walls) | yes | no | yes | yes | yes | yes | yes | yes (Chaos: bodies, ChaosVehicles vehicles, characters, rays, camera that does not go through walls) |
 | Graphics card | yes (WebGPU, else the processor) | no | yes (WebGPU, else the processor) | yes (Metal) | yes (OpenGL ES 3.1, else the processor) | yes (on the processor) | no | no |
-| Computer vision (OpenCV 5.1.0) | yes (WebAssembly) | no | yes (WebAssembly) | yes (OpenCV framework) | yes (Android NDK SDK) | yes (C wrapper via P/Invoke) | no | no |
+| Computer vision (OpenCV 5.1.0) | yes (WebAssembly) | no | yes (WebAssembly) | yes (OpenCV framework) | yes (Android NDK SDK) | yes (prebuilt DLL) | no | no |
 
 The server (`--cible serveur`) is generated separately, from the `serveur`
 block. The `godot` target produces a game for Godot: see [part 42](#42-games-in-godot). The `unreal` target produces an Unreal Engine 5.9 project for a 3D scene: see [part 44](#44-3d-scenes-in-unreal-engine-5).
@@ -9208,9 +9208,37 @@ dotnet publish -c Release -r win-x64
 ```
 
 The generated folder is a readable .NET 10 project in C# and WPF, not meant to be
-edited by hand. `dotnet publish` gives a single `.exe` file that contains .NET:
-nothing to install on the PC (`-r win-arm64` for an ARM PC). Building also works on a
+edited by hand. `dotnet publish` gives a single `.exe` file that contains .NET (with its native
+libraries next to it, if the program has any): nothing to install on the PC (`-r win-arm64` for an ARM PC). Building also works on a
 Mac or on Linux; only running it needs Windows 10 or 11.
+
+If the program optimizes, works with formulas, sees, transcribes or runs an AI on the device, it
+needs an engine written in C or C++. There is nothing for you to build: no Visual Studio, no CMake.
+At compile time, Humalis downloads the prebuilt library (DLL), and only the one your program needs:
+
+| Your program | The library | Engine |
+|---|---|---|
+| `optimiser :`, `affecter` | `humalis-optim.dll` | HiGHS |
+| `planifier tournees`, `planifier emploi du temps`, logical constraints (`tous differents`, `si … alors`) | `humalis-ortools.dll` | Google OR-Tools |
+| `formule`, `derivee de`, `primitive de`… | `humalis-symbolique.dll` | SymEngine |
+| `codes qr dans`, `objets dans`, `bords de`… | `humalis-vision.dll` | OpenCV |
+| `ia … avec le modele "….gguf"` | `llama_humalis.dll` and its two variants | llama.cpp |
+| `ia … avec le modele "….onnx"` | `onnx_humalis.dll` | ONNX Runtime |
+| `transcrire` with a model | `whisper_humalis.dll` and its two variants | whisper.cpp |
+| a `.ktx2` texture | `textures_humalis.dll` | Basis Universal |
+
+- Every file is checked against its SHA-256 fingerprint, when it is downloaded and then at every
+  compilation, and kept in the Humalis cache: the next time, no connection is needed. A wrong
+  fingerprint or a missing connection stops the compilation with a clear sentence.
+- The project gets the DLLs for x64 and ARM64, with their licences (`natif/dll`). `dotnet build` and
+  `dotnet publish` put the ones of the architecture being built next to the `.exe`, and the `.msi`
+  installer carries them: keep them next to the `.exe`, the only place where the application looks.
+- They only need Windows 10 or 11: no “Visual C++ Redistributable” to install for the people who
+  use your application.
+- `HUMALIS_DLL_WINDOWS` changes where they come from: an `https://…` address or a folder of yours
+  that holds the same files. `HUMALIS_HORS_LIGNE=1` forbids any download.
+- To build them yourself, compile with `HUMALIS_DLL_WINDOWS=a-la-main`: the project's `LISEZMOI.md`
+  says where the CMake of each one is and where to put the result.
 
 - The look follows Windows 11 (Fluent theme), light or dark like the system;
   `changer theme par sombre` changes that choice, and it is kept.

@@ -90,8 +90,18 @@ describe('jeux et cibles secondaires sur Apple', () => {
 });
 
 describe('construction du transcodeur KTX2 sur Windows', () => {
-  it('construit et copie la DLL avec MSBuild sur Windows et saute CMake ailleurs', () => {
-    const { fichiers, diagnostics } = genererProjetWindows(application(jeu3d('sol.ktx2'), 'windows'), { ...options, medias });
+  it('toute prête par défaut : ni sources ni CMake dans le projet, la DLL de natif/dll à côté du .exe', () => {
+    const { fichiers, moteurs } = genererProjetWindows(application(jeu3d('sol.ktx2'), 'windows'), { ...options, medias });
+    expect(moteurs).toEqual(['textures']);
+    expect(fichiers.get('Essai.csproj')).toContain('natif/dll/$(CibleDllHumalis)/textures_humalis.dll');
+    expect(fichiers.get('Essai.csproj')).not.toMatch(/cmake/i);
+    expect([...fichiers.keys()].some((chemin) => chemin.startsWith('Natif/textures'))).toBe(false);
+    expect(fichiers.get('Humalis/TexturesKtx2.cs')).toContain('DllImport("textures_humalis"');
+  });
+
+  it('à la main : construit et copie la DLL avec MSBuild sur Windows et saute CMake ailleurs', () => {
+    const { fichiers, diagnostics, moteurs } = genererProjetWindows(application(jeu3d('sol.ktx2'), 'windows'), { ...options, medias, dllALaMain: true });
+    expect(moteurs).toEqual([]);
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const projet = fichiers.get('Essai.csproj')!;
     expect(projet).toMatch(/<Target Name="ConstruireTexturesHumalis"[^>]+Inputs="[^"]+"[^>]+Outputs="[^"]+"/);
@@ -121,7 +131,7 @@ describe('construction du transcodeur KTX2 sur Windows', () => {
   });
 
   it('inclut la DLL publiée dans l’installateur avec le jeu KTX2', () => {
-    const { fichiers } = genererProjetWindows(application(jeu3d('sol.ktx2'), 'windows'), { ...options, medias });
+    const { fichiers } = genererProjetWindows(application(jeu3d('sol.ktx2'), 'windows'), { ...options, medias, dllALaMain: true });
     expect(fichiers.get('installateur/Application.wxs')).toContain('Source="$(var.SourceTextures)" Name="textures_humalis.dll"');
     expect(fichiers.get('installateur/Application.wxs')).toContain('<ComponentRef Id="TexturesHumalis" />');
     expect(fichiers.get('publier.ps1')).toContain('-d "SourceTextures=$textures"');

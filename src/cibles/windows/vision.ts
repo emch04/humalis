@@ -310,7 +310,7 @@ public static partial class V
         try
         {
             var err = new byte[512];
-            var outImg = VisionNatif.hv_redimensionner(img, Convert.ToInt32(Nombre(largeur)), Convert.ToInt32(Nombre(hauteur)), err, (nuint)err.Length);
+            var outImg = VisionNatif.hv_redimensionner(img, Convert.ToInt32(N(largeur)), Convert.ToInt32(N(hauteur)), err, (nuint)err.Length);
             if (outImg == IntPtr.Zero) throw new InvalidOperationException(LireErreurVision(err, "échec du redimensionnement."));
             try { return EmballerVision(outImg); } finally { VisionNatif.hv_liberer_image(outImg); }
         }
@@ -323,7 +323,7 @@ public static partial class V
         try
         {
             var err = new byte[512];
-            var outImg = VisionNatif.hv_flou(img, Convert.ToInt32(Nombre(rayon)), err, (nuint)err.Length);
+            var outImg = VisionNatif.hv_flou(img, Convert.ToInt32(N(rayon)), err, (nuint)err.Length);
             if (outImg == IntPtr.Zero) throw new InvalidOperationException(LireErreurVision(err, "échec du flou."));
             try { return EmballerVision(outImg); } finally { VisionNatif.hv_liberer_image(outImg); }
         }
@@ -349,8 +349,8 @@ public static partial class V
         try
         {
             var err = new byte[512];
-            var tol = tolerance == null ? -1.0 : Nombre(tolerance);
-            var rc = VisionNatif.hv_taches(img, Texte(couleur), tol, out var ptr, out var nb, err, (nuint)err.Length);
+            var tol = tolerance == null ? -1.0 : N(tolerance);
+            var rc = VisionNatif.hv_taches(img, Brut(couleur), tol, out var ptr, out var nb, err, (nuint)err.Length);
             if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de la détection de taches."));
             try
             {
@@ -438,7 +438,7 @@ public static partial class V
         try
         {
             var err = new byte[512];
-            var rc = VisionNatif.hv_pixel(img, Convert.ToInt32(Nombre(x)), Convert.ToInt32(Nombre(y)), out var p, err, (nuint)err.Length);
+            var rc = VisionNatif.hv_pixel(img, Convert.ToInt32(N(x)), Convert.ToInt32(N(y)), out var p, err, (nuint)err.Length);
             if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de la lecture du pixel."));
             return new Dictionary<string, object?> { ["rouge"] = (double)p.Rouge, ["vert"] = (double)p.Vert, ["bleu"] = (double)p.Bleu };
         }
@@ -488,7 +488,7 @@ public static partial class V
             foreach (var item in seq) ptrs.Add(DecoderVision(item));
             if (ptrs.Count == 0) throw new InvalidOperationException("« etalonner la camera » attend au moins une image.");
             var err = new byte[512];
-            var rc = VisionNatif.hv_etalonner_camera(ptrs.ToArray(), (nuint)ptrs.Count, Convert.ToInt32(Nombre(colonnes)), Convert.ToInt32(Nombre(lignes)), Nombre(tailleCase), out var etal, err, (nuint)err.Length);
+            var rc = VisionNatif.hv_etalonner_camera(ptrs.ToArray(), (nuint)ptrs.Count, Convert.ToInt32(N(colonnes)), Convert.ToInt32(N(lignes)), N(tailleCase), out var etal, err, (nuint)err.Length);
             if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de l'étalonnage de la caméra."));
             return new Dictionary<string, object?>
             {
@@ -551,7 +551,7 @@ public static partial class V
 
     public static List<object?> VisionObjets(object? source, object? modeleObj)
     {
-        var modele = Texte(modeleObj).Trim();
+        var modele = Brut(modeleObj).Trim();
         if (string.IsNullOrEmpty(modele) || Path.IsPathRooted(modele) || modele.Contains("://") || modele.Split('/', '\\').Contains("..") || !modele.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("chemin de modèle ONNX interdit : utilisez un chemin relatif .onnx dans le projet.");
         var racine = Path.GetFullPath(Directory.GetCurrentDirectory());
@@ -637,8 +637,8 @@ public static partial class V
         foreach (var item in seq)
         {
             double score = double.NegativeInfinity;
-            if (item is IDictionary<string, object?> d && d.TryGetValue("surface", out var s)) score = Nombre(s);
-            else if (item is double or int or long or float or decimal) score = Nombre(item);
+            if (item is IDictionary<string, object?> d && d.TryGetValue("surface", out var s)) score = N(s);
+            else if (item is double or int or long or float or decimal) score = N(item);
             if (!trouve || score > maxScore)
             {
                 trouve = true;

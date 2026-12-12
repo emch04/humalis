@@ -93,6 +93,7 @@ import { lireVueNatifCs, type VueNatifCs } from './natifs.js';
 import { langueDuStyle, stylesXamlDu } from '../commun/styles-natifs.js';
 import { PAQUETS_REUNION_WINDOWS, REUNION_CS } from './bibliotheque/reunion.js';
 import { CHARGEMENT_NATIF_CS } from './chargement-natif.js';
+import { copieDllMsbuild, nomsDllWindows, type MoteurWindows } from './dll-pretes.js';
 
 export const MARQUE_WINDOWS = '.humalis-windows';
 
@@ -128,6 +129,8 @@ export interface OptionsWindows {
   serveurLocal?: boolean;
   /** Vrai quand la commande lie whisper.cpp v1.9.6 au projet Windows pour « transcrire ». */
   whisperWindows?: boolean;
+  /** HUMALIS_DLL_WINDOWS=a-la-main : les DLL natives sont construites par celui qui publie, avec les CMakeLists.txt du projet. */
+  dllALaMain?: boolean;
 }
 
 const LARGEURS: Record<ThemeRI['largeur'], number> = { etroite: 576, normale: 768, large: 1152, pleine: 1600 };
@@ -398,7 +401,7 @@ const CONSTRUCTION_TEXTURES = `  <!-- Le transcodeur KTX2 accompagne l'exécutab
   </Target>
 `;
 
-function csproj(nom: string, application: Application, aDesRessources: boolean, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, reunion = false, avecKtx2 = false, icone = false): string {
+function csproj(nom: string, application: Application, aDesRessources: boolean, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, reunion = false, avecKtx2 = false, icone = false, copieDll = ''): string {
   const physique = emploieLaPhysique(application);
   const matrices = utiliseMatrices(application);
   const troisD = JSON.stringify(application.ecrans).includes('"troisD":true');
@@ -430,7 +433,7 @@ function csproj(nom: string, application: Application, aDesRessources: boolean, 
     <!-- Le son 3d (miniaudio) : ses voix et sa réverbération sont en mémoire native. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>` : ''}
   </PropertyGroup>
-  <!-- Publication (dotnet publish -r win-x64) : ${avecKtx2 ? 'le .exe contient .NET et reste à côté de la DLL de textures.' : 'un seul fichier .exe, avec .NET dedans (rien à installer).'} -->
+  <!-- Publication (dotnet publish -r win-x64) : ${avecKtx2 || copieDll ? (copieDll ? 'le .exe contient .NET et reste à côté de ses bibliothèques natives.' : 'le .exe contient .NET et reste à côté de la DLL de textures.') : 'un seul fichier .exe, avec .NET dedans (rien à installer).'} -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
@@ -460,7 +463,7 @@ ${PAQUETS_3D_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Versio
   <ItemGroup>
     <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
   </ItemGroup>
-` : ''}${avecKtx2 ? CONSTRUCTION_TEXTURES : ''}</Project>
+` : ''}${avecKtx2 ? CONSTRUCTION_TEXTURES : ''}${copieDll}</Project>
 `;
 }
 
@@ -485,8 +488,54 @@ const MANIFESTE = `<?xml version="1.0" encoding="utf-8"?>
 </assembly>
 `;
 
-function lisezmoi(nom: string, options: OptionsWindows, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, avecKtx2 = false, version?: string): string {
+/** Les sources de l'enveloppe de chaque moteur dans le projet, et ce que son CMake attend pour le trouver. */
+const A_LA_MAIN: Record<MoteurWindows, string> = {
+  optim: '`natif/optim` (HiGHS : `HIGHS_DIR` ou `HUMALIS_HIGHS_C`)',
+  ortools: '`natif/optim` (OR-Tools : `ortools_DIR` ou `HUMALIS_ORTOOLS_C`)',
+  symbolique: '`natif/symbolique` (SymEngine : `SymEngine_DIR` ou `HUMALIS_SYMENGINE_C`, et `HUMALIS_BOOST_INCLUDE`)',
+  vision: '`natif/vision` (OpenCV : `OpenCV_DIR`)',
+  llama: '`natif/llama` (llama.cpp : `llama_DIR` ou `HUMALIS_LLAMA_WIN`)',
+  whisper: '`natif/whisper` (whisper.cpp : ses sources sont dans le projet)',
+  onnx: '`natif/onnx` (ONNX Runtime : ses en-têtes et ses bibliothèques sont dans le projet)',
+  textures: '`Natif/textures`',
+};
+
+const DOSSIER_A_LA_MAIN: Record<MoteurWindows, string> = { optim: 'natif\\optim', ortools: 'natif\\optim', symbolique: 'natif\\symbolique', vision: 'natif\\vision', llama: 'natif\\llama', whisper: 'natif\\whisper', onnx: 'natif\\onnx', textures: 'Natif\\textures' };
+
+function lisezmoiDll(moteurs: readonly MoteurWindows[], aLaMain: boolean): string {
+  const noms = nomsDllWindows(moteurs, aLaMain).map((n) => `\`${n}\``);
+  if (!aLaMain) {
+    return `Les bibliothèques natives du programme (${noms.join(', ')}) sont déjà construites, dans \`natif/dll\`, pour x64 et
+ARM64, avec leurs licences. Ni Visual Studio ni CMake à installer : \`dotnet build\` et \`dotnet publish\` mettent à côté
+du \`.exe\` celles de l'architecture construite.
+
+## Construire les bibliothèques natives soi-même
+
+Compilez le programme avec \`HUMALIS_DLL_WINDOWS=a-la-main\` : Humalis ne télécharge alors aucune DLL, et le LISEZMOI du
+projet dit où les construire et où les poser.
+
+`;
+  }
+  return `## Construire les bibliothèques natives soi-même
+
+Ce projet a été compilé avec \`HUMALIS_DLL_WINDOWS=a-la-main\` : construisez ses bibliothèques avec CMake et les outils C++
+de Visual Studio, puis posez-les dans \`natif/dll/win-x64\` ou \`natif/dll/win-arm64\` avant \`dotnet build\`.
+
+${moteurs.map((m) => `- ${nomsDllWindows([m], true).map((n) => `\`${n}\``).join(', ')} : ${A_LA_MAIN[m]}`).join('\n')}
+
+\`\`\`powershell
+cmake -S ${DOSSIER_A_LA_MAIN[moteurs[0]!]} -B construction -A x64     # ou -A ARM64
+cmake --build construction --config Release
+\`\`\`
+
+`;
+}
+
+function lisezmoi(nom: string, options: OptionsWindows, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, avecKtx2 = false, version?: string, moteurs: readonly MoteurWindows[] = []): string {
   const app = nomApplication(nom);
+  const dll = nomsDllWindows(moteurs, options.dllALaMain);
+  const aCote = [...(avecKtx2 ? ['textures_humalis.dll'] : []), ...dll].map((d) => `\`${d}\``).join(', ');
+  const plusieurs = dll.length + (avecKtx2 ? 1 : 0) > 1;
   return `# ${nom} — application Windows
 
 Produit par Humalis depuis \`${options.source}\` : une application native pour Windows 10 et 11
@@ -507,7 +556,7 @@ Installez les outils de construction C++ de Visual Studio, le SDK Windows et le 
 de la cible. Installez CMake et ajoutez-le au PATH (CMake 4.2 ou ultérieur avec Visual Studio 2026).
 Sous macOS et Linux, seule la partie .NET est construite.
 
-` : ''}## ${avecKtx2 ? 'Publier l’exécutable et sa DLL' : 'Publier un seul fichier .exe'}
+` : ''}${dll.length > 0 ? lisezmoiDll(moteurs, Boolean(options.dllALaMain)) : ''}## ${dll.length > 0 ? 'Publier l’exécutable et ses bibliothèques' : avecKtx2 ? 'Publier l’exécutable et sa DLL' : 'Publier un seul fichier .exe'}
 
 \`\`\`sh
 dotnet publish -c Release -r win-x64
@@ -515,7 +564,7 @@ dotnet publish -c Release -r win-arm64
 \`\`\`
 
 Le fichier \`${app}.exe\` est dans \`bin/Release/${formes?.toasts || winrt ? DOTNET_WINRT : DOTNET}/win-x64/publish/\`. Il contient .NET :
-rien d'autre à installer sur le PC. ${avecKtx2 ? 'Gardez `textures_humalis.dll` à côté du `.exe`. ' : ''}Sans signature de code, Windows affiche un avertissement
+rien d'autre à installer sur le PC. ${aCote ? `Gardez ${aCote} à côté du \`.exe\`${plusieurs ? ' (elles ne sont cherchées que là)' : ''}. ` : ''}Sans signature de code, Windows affiche un avertissement
 (SmartScreen) au premier lancement : « Informations complémentaires », puis « Exécuter quand même ».
 
 ## Publier un installateur (.msi), signé
@@ -528,7 +577,7 @@ Sur Windows, avec le SDK .NET 10 :
 \`\`\`
 
 Le script publie le \`.exe\`, construit \`publication\\${app}-${version ?? '1.2.0'}-x64.msi\` avec WiX ${VERSION_WIX} (installé dans le
-projet par \`dotnet tool restore\`), et signe les deux quand un certificat est donné :
+projet par \`dotnet tool restore\`), et signe ${dll.length > 0 ? 'le tout' : 'les deux'} quand un certificat est donné :
 \`HUMALIS_WINDOWS_CERTIFICAT\` (le fichier \`.pfx\`), \`HUMALIS_WINDOWS_CERTIFICAT_MOT_DE_PASSE\` et
 \`HUMALIS_WINDOWS_HORODATAGE\` (le serveur d'horodatage de votre autorité de certification). La signature passe par
 \`signtool\`, du SDK Windows. L'installateur met l'application dans Program Files avec un raccourci du menu Démarrer ;
@@ -559,7 +608,7 @@ ${nomApplication(nom)}.exe --desinstaller
 ` : ''}`;
 }
 
-export function genererProjetWindows(application: Application, options: OptionsWindows): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
+export function genererProjetWindows(application: Application, options: OptionsWindows): { fichiers: Map<string, string>; diagnostics: Diagnostic[]; moteurs: MoteurWindows[] } {
   const { diagnostics, natifs } = verifier(application, options);
   const fichiers = new Map<string, string>();
   const app = nomApplication(options.nom);
@@ -922,10 +971,12 @@ internal static class InitTexturesKtx2Humalis
     }
 }
 `);
-      fichiers.set('Natif/textures/CMakeLists.txt', CMAKE_TEXTURES_WINDOWS);
-      fichiers.set('Natif/textures/textures_humalis.h', TEXTURES_H);
-      fichiers.set('Natif/textures/textures_humalis.cpp', TEXTURES_CPP);
-      for (const [chemin, contenu] of options.basis ?? []) fichiers.set(`Natif/textures/${chemin}`, contenu);
+      if (options.dllALaMain) {
+        fichiers.set('Natif/textures/CMakeLists.txt', CMAKE_TEXTURES_WINDOWS);
+        fichiers.set('Natif/textures/textures_humalis.h', TEXTURES_H);
+        fichiers.set('Natif/textures/textures_humalis.cpp', TEXTURES_CPP);
+        for (const [chemin, contenu] of options.basis ?? []) fichiers.set(`Natif/textures/${chemin}`, contenu);
+      }
       const demarrage = fichiers.get('App.cs');
       if (demarrage) fichiers.set('App.cs', demarrage.replace('        Routeur.Aller(Pages.Entree);', '        InitTexturesKtx2Humalis.Installer();\n        Routeur.Aller(Pages.Entree);'));
     }
@@ -981,7 +1032,20 @@ internal static class InitTexturesKtx2Humalis
     const existant = fichiers.get('LICENCES-TIERCES.md');
     fichiers.set('LICENCES-TIERCES.md', existant ? `${existant}\n\n${licencesZone4.join('\n\n')}` : licencesZone4.join('\n\n'));
   }
-  let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion || avecParole, donnees, avecReunion, avecKtx2, options.icone !== undefined);
+  // Les DLL natives du programme, et elles seules : toutes prêtes, ou construites à la main.
+  const moteurs: MoteurWindows[] = [
+    ...(avecOptimWindows && (utiliseHighs(partieClientWindows) || !utiliseOrTools(partieClientWindows)) ? ['optim' as const] : []),
+    ...(avecOptimWindows && utiliseOrTools(partieClientWindows) ? ['ortools' as const] : []),
+    ...(avecSymboliqueWindows ? ['symbolique' as const] : []),
+    ...(avecVisionWindows ? ['vision' as const] : []),
+    ...(avecGguf ? ['llama' as const] : []),
+    ...(avecWhisper ? ['whisper' as const] : []),
+    ...(avecOnnx ? ['onnx' as const] : []),
+    ...(avecKtx2 && !options.dllALaMain ? ['textures' as const] : []),
+  ];
+  // À la main, la DLL des textures garde sa construction automatique par MSBuild et CMake.
+  const texturesConstruites = avecKtx2 && Boolean(options.dllALaMain);
+  let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion || avecParole, donnees, avecReunion, texturesConstruites, options.icone !== undefined, copieDllMsbuild(moteurs, options.dllALaMain));
   if (avecTableaux && options.donneesTableaux?.size) {
     projetCs = projetCs.replace('</Project>', `  <!-- Les fichiers que lisent les tableaux des pages : à côté de l'application, hors du fichier unique publié. -->
   <ItemGroup>
@@ -1004,19 +1068,21 @@ internal static class InitTexturesKtx2Humalis
   if (cssPerdu) fichiers.set('CSS-SUR-WINDOWS.md', `# Le CSS sur Windows\n\n${cssPerdu.message}\n\n## Les déclarations sans équivalent\n\n${cssIgnore.map((l) => `- \`${l}\``).join('\n')}\n`);
   // Publier : l'installateur .msi (WiX) et la signature de code, par publier.ps1.
   const nomAffiche = application.site?.nom ?? options.nom;
-  fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, avecKtx2, application.site?.version));
+  fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, texturesConstruites, application.site?.version, moteurs, options.dllALaMain));
   fichiers.set('.config/dotnet-tools.json', OUTILS_DOTNET);
-  fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche, avecKtx2, application.site?.version));
-  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement || avecParole, donnees, avecKtx2, application.site?.version) + (fichiers.has('Humalis/Son3D.cs')
+  fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche, texturesConstruites, application.site?.version, nomsDllWindows(moteurs, options.dllALaMain)));
+  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement || avecParole, donnees, texturesConstruites, application.site?.version, moteurs) + (fichiers.has('Humalis/Son3D.cs')
     ? lisezmoiSon3d('il est déjà compilé dans le paquet Hexa.NET.MiniAudio, pour Windows x64 (`win-x64`) et ARM64 (`win-arm64`) ; `dotnet publish -r …` met dans le `.exe` la bibliothèque `miniaudio.dll` de cette architecture.', [{ ...PAQUET_SON_WINDOWS, licence: 'MIT' }, { ...PAQUET_RUNTIME_SON_WINDOWS, licence: 'MIT' }])
     : ''));
   // Le débogueur de Visual Studio (« Uniquement mon code ») ne s'arrête pas dans la bibliothèque produite.
-  for (const [chemin, contenu] of fichiers) if (estBibliotheque(chemin, contenu)) fichiers.set(chemin, horsCodeUtilisateur(contenu));
+  // Un type « partial » écrit dans plusieurs fichiers (la classe V et sa vision) ne reçoit l'attribut qu'une fois.
+  const partiels = new Set<string>();
+  for (const [chemin, contenu] of fichiers) if (estBibliotheque(chemin, contenu)) fichiers.set(chemin, horsCodeUtilisateur(contenu, partiels));
   // Avec les lignes Humalis (compile), le C# sans ligne Humalis est caché au débogueur, comme le reste du code produit (lignes-humalis.ts).
   if ([...fichiers.values()].some(aDesReperes)) {
     for (const [chemin, contenu] of fichiers) if (chemin.endsWith('.cs') && !aDesReperes(contenu)) fichiers.set(chemin, `#line hidden\n${contenu}`);
   }
-  return { fichiers, diagnostics };
+  return { fichiers, diagnostics, moteurs };
 }
 
 /** Les fichiers sous Humalis/ qui portent le code de l'auteur (fonctions, valeurs partagées, « quand une erreur arrive »). */
@@ -1034,9 +1100,17 @@ const TYPE_DE_PREMIER_NIVEAU = /^(?:(?:public|internal|static|sealed|abstract|pa
  * fichiers .humalis. Les fichiers produits ont un espace de noms « fichier »
  * (`namespace Humalis;`) : leurs types commencent à la colonne 0.
  */
-export function horsCodeUtilisateur(cs: string): string {
+export function horsCodeUtilisateur(cs: string, partiels = new Set<string>()): string {
   return cs
     .split('\n')
-    .map((ligne) => (TYPE_DE_PREMIER_NIVEAU.test(ligne) ? `[System.Diagnostics.DebuggerNonUserCode]\n${ligne}` : ligne))
+    .map((ligne) => {
+      if (!TYPE_DE_PREMIER_NIVEAU.test(ligne)) return ligne;
+      const partiel = /\bpartial\s+(?:class|struct|record)\s+(\w+)/.exec(ligne)?.[1];
+      if (partiel !== undefined) {
+        if (partiels.has(partiel)) return ligne;
+        partiels.add(partiel);
+      }
+      return `[System.Diagnostics.DebuggerNonUserCode]\n${ligne}`;
+    })
     .join('\n');
 }

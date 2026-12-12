@@ -9,6 +9,7 @@
  * .pfx donné par l'environnement : rien de secret n'est écrit dans le projet, et aucun service n'est imposé (le serveur
  * d'horodatage est celui que donne la personne qui publie).
  */
+import { nomsDllWindows, type MoteurWindows } from './dll-pretes.js';
 
 /** WiX Toolset, publié avant le 15 octobre 2026. */
 export const VERSION_WIX = '5.0.2';
@@ -27,7 +28,10 @@ export function guidStable(texte: string): string {
 const xml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** installateur/Application.wxs (WiX v4 et plus). La version et le chemin du .exe sont donnés par publier.ps1. */
-export function paquetWix(application: string, nomAffiche: string, editeur: string, identifiant: string, avecKtx2 = false, version?: string): string {
+export function paquetWix(application: string, nomAffiche: string, editeur: string, identifiant: string, avecKtx2 = false, version?: string, moteurs: readonly MoteurWindows[] = [], aLaMain = false): string {
+  const dll = nomsDllWindows(moteurs, aLaMain);
+  // Les notices des moteurs viennent avec les DLL toutes prêtes.
+  const licences = aLaMain ? [] : moteurs;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- Produit par Humalis : l'installateur Windows. Construit par publier.ps1 (dotnet wix build). -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">${version !== undefined ? `
@@ -46,7 +50,15 @@ export function paquetWix(application: string, nomAffiche: string, editeur: stri
         </Component>${avecKtx2 ? `
         <Component Id="TexturesHumalis">
           <File Source="$(var.SourceTextures)" Name="textures_humalis.dll" KeyPath="yes" />
-        </Component>` : ''}
+        </Component>` : ''}${dll.map((d, i) => `
+        <Component Id="Natif${i + 1}">
+          <File Id="FichierNatif${i + 1}" Source="$(var.SourceNatifs)\\${d}" Name="${d}" KeyPath="yes" />
+        </Component>`).join('')}${licences.length > 0 ? `
+        <Directory Id="LICENCES" Name="licences">${licences.map((m) => `
+          <Component Id="Licence_${m}">
+            <File Id="FichierLicence_${m}" Source="$(var.SourceNatifs)\\licences\\${m}.txt" Name="${m}.txt" KeyPath="yes" />
+          </Component>`).join('')}
+        </Directory>` : ''}
       </Directory>
     </StandardDirectory>
 
@@ -58,7 +70,7 @@ export function paquetWix(application: string, nomAffiche: string, editeur: stri
     </StandardDirectory>
 
     <Feature Id="Principal">
-      <ComponentRef Id="Application" />${avecKtx2 ? '\n      <ComponentRef Id="TexturesHumalis" />' : ''}
+      <ComponentRef Id="Application" />${avecKtx2 ? '\n      <ComponentRef Id="TexturesHumalis" />' : ''}${[...dll.map((_, i) => `Natif${i + 1}`), ...licences.map((m) => `Licence_${m}`)].map((id) => `\n      <ComponentRef Id="${id}" />`).join('')}
       <ComponentRef Id="Raccourci" />
     </Feature>
   </Package>
@@ -81,7 +93,7 @@ export const OUTILS_DOTNET = `{
 `;
 
 /** publier.ps1 : le .exe, puis le .msi, signés tous deux quand un certificat est donné. */
-export function scriptPublierWindows(application: string, nomAffiche: string, avecKtx2 = false, version?: string): string {
+export function scriptPublierWindows(application: string, nomAffiche: string, avecKtx2 = false, version?: string, dll: readonly string[] = []): string {
   // La marque UTF-8 en tête : sans elle, Windows PowerShell 5.1 lit le script en ANSI et abîme les accents.
   return `\uFEFF# Produit par Humalis : publier l'application Windows (voir LISEZMOI.md, « Publier »).
 #   .\\publier.ps1${version === undefined ? ' -Version 1.2.0' : ''}                      publication\\${application}-${version ?? '1.2.0'}-x64.msi
@@ -116,12 +128,12 @@ function Signer([string]$fichier) {
   if ($LASTEXITCODE -ne 0) { throw "La signature de $fichier a échoué." }
 }
 
-Signer $executable
+Signer $executable${avecKtx2 ? '\nSigner $textures' : ''}${dll.length > 0 ? `\nforeach ($natif in @(${dll.map((d) => `'${d}'`).join(', ')})) { Signer (Join-Path $sortie $natif) }` : ''}
 
 dotnet tool restore
 if ($LASTEXITCODE -ne 0) { throw "L'outil WiX ne s'est pas installé (dotnet tool restore)." }
 $msi = Join-Path 'publication' "${application}-$Version-$Architecture.msi"
-dotnet wix build installateur\\Application.wxs -arch $Architecture -d "Version=$Version" -d "Source=$executable"${avecKtx2 ? ' -d "SourceTextures=$textures"' : ''} -o $msi
+dotnet wix build installateur\\Application.wxs -arch $Architecture -d "Version=$Version" -d "Source=$executable"${avecKtx2 ? ' -d "SourceTextures=$textures"' : ''}${dll.length > 0 ? ' -d "SourceNatifs=$sortie"' : ''} -o $msi
 if ($LASTEXITCODE -ne 0) { throw "La construction de l'installateur a échoué." }
 Signer $msi
 
