@@ -422,7 +422,11 @@ describe('le bus de messages de l\'éditeur (UDP, réseau local) reste fermé', 
     for (const script of ['construire.sh', 'construire.ps1', 'filmer.sh', 'filmer.ps1']) {
       const lancements = fichiers.get(script)!.split('\n').filter((ligne) => /-Unattended/.test(ligne));
       expect(lancements.length, script).toBeGreaterThan(0);
-      for (const ligne of lancements) expect(ligne, script).toMatch(/(^|[\s'"])-UDPMESSAGING_TRANSPORT_ENABLE=0($|[\s'"])/);
+      for (const ligne of lancements) {
+        expect(ligne, script).toMatch(/(^|[\s'"])-UDPMESSAGING_TRANSPORT_ENABLE=0($|[\s'"])/);
+        // Le serveur de traces d'Unreal (ports 1981 et 1989, ouverts au réseau) n'est pas lancé non plus.
+        expect(ligne, script).toMatch(/(^|[\s'"])-notraceserver($|[\s'"])/);
+      }
       expect(fichiers.get(script)).not.toContain('OPTION_UNREAL');
       if (script.endsWith('.sh')) expect(spawnSync('sh', ['-n'], { input: fichiers.get(script)! }).status).toBe(0);
     }

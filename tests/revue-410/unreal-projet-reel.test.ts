@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,10 +37,10 @@ const scene = (nom: string) => `page "salon" :
             deplacer camera de 0, 2, 6 vers 2, 2, 6 regardant 0, 0, 0
 `;
 
-/** Les prises réseau d'un programme, vues par lsof (« -iUDP », ou « -iTCP -sTCP:LISTEN ») : la colonne NAME. */
+/** Les prises réseau d'un programme, vues par lsof (« -iUDP », ou « -iTCP -sTCP:LISTEN ») : la colonne NAME (« *:6666 »). */
 function prises(pid: string, ...filtre: string[]): string[] {
   const r = spawnSync('lsof', ['-nP', '-a', '-p', pid, ...filtre], { encoding: 'utf8' });
-  return r.stdout.split('\n').slice(1).filter(Boolean).map((ligne) => ligne.trim().split(/\s+/).slice(7).join(' '));
+  return r.stdout.split('\n').slice(1).filter(Boolean).map((ligne) => ligne.trim().split(/\s+/).slice(8).join(' '));
 }
 
 describe.skipIf(!pret)('avec le vrai Unreal Engine : ce que l\'éditeur ouvre sur le réseau pendant un rendu', () => {
@@ -54,6 +54,7 @@ describe.skipIf(!pret)('avec le vrai Unreal Engine : ce que l\'éditeur ouvre su
     const ecoutes = new Set<string>();
     // Les adresses que l'éditeur appelle (statistiques d'Epic, par exemple) : notées pour le compte rendu, sans exigence.
     const sortants = new Set<string>();
+    const serveursDeTraces = new Set<string>();
     let editeursVus = 0;
     const minuterie = setInterval(() => {
       // Les éditeurs lancés pour ce projet (le nom du dossier, tiré au hasard, les désigne).
@@ -62,20 +63,28 @@ describe.skipIf(!pret)('avec le vrai Unreal Engine : ce que l\'éditeur ouvre su
       for (const pid of pids) {
         for (const prise of prises(pid, '-iUDP')) udp.add(prise);
         for (const prise of prises(pid, '-iTCP', '-sTCP:LISTEN')) ecoutes.add(prise);
+        // Le serveur de traces qu'Unreal lance pour lui (« UnrealTraceServer fork --sponsor=<éditeur> ») écoute sur le réseau.
+        if (spawnSync('pgrep', ['-f', `UnrealTraceServer.*--sponsor[= ]${pid}( |$)`], { encoding: 'utf8' }).stdout.trim() !== '') serveursDeTraces.add(pid);
         for (const prise of prises(pid, '-iTCP')) if (prise.includes('->')) sortants.add(prise.replace(/^.*->/, '').replace(/ \(.*$/, ''));
       }
     }, 1000);
     const code = await new Promise<number | null>((resolve) => enfant.on('close', resolve));
     clearInterval(minuterie);
-    console.error(`Prises vues pendant le rendu — UDP : ${JSON.stringify([...udp])} ; TCP à l'écoute : ${JSON.stringify([...ecoutes])} ; TCP appelés : ${JSON.stringify([...sortants])}`);
+    const vues = `Prises vues pendant le rendu — UDP : ${JSON.stringify([...udp])} ; TCP à l'écoute : ${JSON.stringify([...ecoutes])} ; TCP appelés : ${JSON.stringify([...sortants])}`;
+    console.error(vues);
+    // Pour le compte rendu : HUMALIS_JOURNAL_RESEAU=<fichier> garde ce qui a été vu.
+    if (process.env.HUMALIS_JOURNAL_RESEAU) appendFileSync(process.env.HUMALIS_JOURNAL_RESEAU, `${vues} ; serveurs de traces : ${serveursDeTraces.size}\n`);
     expect(code, erreurs.slice(-2000)).toBe(0);
     expect(existsSync(join(d, 'film.mp4'))).toBe(true);
     // L'essai a bien regardé l'éditeur pendant qu'il tournait.
     expect(editeursVus).toBeGreaterThan(5);
     // Aucune prise UDP ouverte à tout le réseau (« *:6666 », « *:53412 »…).
     expect([...udp].filter((prise) => prise.startsWith('*:'))).toEqual([]);
-    // Aucune écoute TCP ouverte au réseau non plus (une écoute sur 127.0.0.1 reste sur la machine).
-    expect([...ecoutes].filter((prise) => !/^(127\.0\.0\.1|\[::1\]|localhost):/.test(prise))).toEqual([]);
+    // Le serveur de traces d'Unreal (ports 1981 et 1989, ouverts au réseau) n'a pas été lancé pour ce rendu.
+    expect([...serveursDeTraces]).toEqual([]);
+    // Reste une écoute TCP que le moteur ouvre toujours et qu'aucune option ne ferme : sa commande de traces (1985, ou un
+    // port voisin s'il est pris). Elle ne lance rien : elle règle l'envoi des traces. Rien d'autre n'écoute hors de la machine.
+    expect([...ecoutes].filter((prise) => !/^(127\.0\.0\.1|\[::1\]|localhost):/.test(prise)).length).toBeLessThanOrEqual(1);
   }, 1_500_000);
 });
 

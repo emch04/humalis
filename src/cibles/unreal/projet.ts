@@ -21,7 +21,7 @@ import { contenuBinaire } from '../binaire.js';
 import { refusAgentsAppareil } from '../commun/agents-appareil.js';
 import { focaleEnChamp } from '../commun/camera-cinema.js';
 import { refusVisionPourUnreal } from '../../analyse/vision.js';
-import { configurationConstruction16Go, GARDE_CHEMIN_UNREAL_PS1, GARDE_CHEMIN_UNREAL_SH, OPTION_UNREAL_SANS_BUS } from './outils.js';
+import { configurationConstruction16Go, GARDE_CHEMIN_UNREAL_PS1, GARDE_CHEMIN_UNREAL_SH, OPTIONS_UNREAL_FERMEES_PS1, OPTIONS_UNREAL_FERMEES_SH } from './outils.js';
 import { hlutVersLutPng256x16, hterrVersGlb } from './ressources.js';
 import {
   extraireSequencesUnreal,
@@ -1310,10 +1310,10 @@ EDITEUR=$(trouver_editeur) || {
   exit 1
 }
 
-${jeu ? compilerModuleSh(nomProjet) : ''}"$EDITEUR" "$PROJET" -run=pythonscript -script="$ICI/Scripts/construire_projet.py" -Unattended -NoSplash ${OPTION_UNREAL_SANS_BUS}
-${jeu ? `"$EDITEUR" "$PROJET" -run=pythonscript -script="$ICI/Scripts/construire_jeu.py" -Unattended -NoSplash ${OPTION_UNREAL_SANS_BUS}\n` : ''}
+${jeu ? compilerModuleSh(nomProjet) : ''}"$EDITEUR" "$PROJET" -run=pythonscript -script="$ICI/Scripts/construire_projet.py" -Unattended -NoSplash ${OPTIONS_UNREAL_FERMEES_SH}
+${jeu ? `"$EDITEUR" "$PROJET" -run=pythonscript -script="$ICI/Scripts/construire_jeu.py" -Unattended -NoSplash ${OPTIONS_UNREAL_FERMEES_SH}\n` : ''}
 if [ "\${1:-}" = "--apercu" ]; then
-  "$EDITEUR" "$PROJET" -Unattended -NoSplash ${OPTION_UNREAL_SANS_BUS} -RenderOffScreen -ExecutePythonScript="$ICI/Scripts/capturer_apercu.py"
+  "$EDITEUR" "$PROJET" -Unattended -NoSplash ${OPTIONS_UNREAL_FERMEES_SH} -RenderOffScreen -ExecutePythonScript="$ICI/Scripts/capturer_apercu.py"
 fi
 `;
 }
@@ -1344,12 +1344,12 @@ function Trouver-Editeur {
 
 $Editeur = Trouver-Editeur
 ${jeu ? compilerModulePs1(nomProjet) : ''}$Script = Join-Path $Ici 'Scripts\\construire_projet.py'
-& $Editeur $Projet '-run=pythonscript' "-script=$Script" '-Unattended' '-NoSplash' '${OPTION_UNREAL_SANS_BUS}'
+& $Editeur $Projet '-run=pythonscript' "-script=$Script" '-Unattended' '-NoSplash' ${OPTIONS_UNREAL_FERMEES_PS1}
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-${jeu ? "$ScriptJeu = Join-Path $Ici 'Scripts\\\\construire_jeu.py'\n& $Editeur $Projet '-run=pythonscript' \"-script=$ScriptJeu\" '-Unattended' '-NoSplash' '" + OPTION_UNREAL_SANS_BUS + "'\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n" : ''}
+${jeu ? "$ScriptJeu = Join-Path $Ici 'Scripts\\\\construire_jeu.py'\n& $Editeur $Projet '-run=pythonscript' \"-script=$ScriptJeu\" '-Unattended' '-NoSplash' " + OPTIONS_UNREAL_FERMEES_PS1 + "\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n" : ''}
 if ($Apercu) {
   $ScriptCapture = Join-Path $Ici 'Scripts\\capturer_apercu.py'
-  & $Editeur $Projet '-Unattended' '-NoSplash' '${OPTION_UNREAL_SANS_BUS}' '-RenderOffScreen' "-ExecutePythonScript=$ScriptCapture"
+  & $Editeur $Projet '-Unattended' '-NoSplash' ${OPTIONS_UNREAL_FERMEES_PS1} '-RenderOffScreen' "-ExecutePythonScript=$ScriptCapture"
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 `;

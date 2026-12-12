@@ -235,6 +235,17 @@ export function cheminBuildConfiguration(plateforme: NodeJS.Platform = process.p
 export const OPTION_UNREAL_SANS_BUS = '-UDPMESSAGING_TRANSPORT_ENABLE=0';
 
 /**
+ * Unreal lance aussi de lui-même un serveur de traces (UnrealTraceServer), qui écoute sur le réseau (ports 1981 et 1989)
+ * tant que l'éditeur tourne : Humalis ne trace rien, et ne le demande pas.
+ */
+export const OPTION_UNREAL_SANS_SERVEUR_DE_TRACES = '-notraceserver';
+
+/** Ce que porte chaque lancement d'Unreal par Humalis, et par les scripts joints au projet (shell, puis PowerShell). */
+export const OPTIONS_UNREAL_FERMEES: readonly string[] = [OPTION_UNREAL_SANS_BUS, OPTION_UNREAL_SANS_SERVEUR_DE_TRACES];
+export const OPTIONS_UNREAL_FERMEES_SH = OPTIONS_UNREAL_FERMEES.join(' ');
+export const OPTIONS_UNREAL_FERMEES_PS1 = OPTIONS_UNREAL_FERMEES.map((option) => `'${option}'`).join(' ');
+
+/**
  * Unreal relit sa ligne de commande d'un seul tenant, et son greffon Python coupe le chemin d'un script au premier « .py » :
  * de « …/demo.py films/Scripts/construire_projet.py », il lance le fichier « …/demo.py ». Un guillemet y ouvre une chaîne.
  * Rend ce qui, dans le chemin du dossier d'un projet, ferait lancer autre chose que le script produit ; rien sinon.

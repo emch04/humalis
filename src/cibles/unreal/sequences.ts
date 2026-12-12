@@ -25,7 +25,7 @@ import {
   type RotateurUnreal,
   type Vecteur3,
 } from './repere.js';
-import { GARDE_CHEMIN_UNREAL_PS1, GARDE_CHEMIN_UNREAL_SH, OPTION_UNREAL_SANS_BUS } from './outils.js';
+import { GARDE_CHEMIN_UNREAL_PS1, GARDE_CHEMIN_UNREAL_SH, OPTIONS_UNREAL_FERMEES_PS1, OPTIONS_UNREAL_FERMEES_SH } from './outils.js';
 import { VERSION_UNREAL } from './version.js';
 
 /** Paramètres Movie Render Queue et encodage associés à chacune des 4 qualités du langage. */
@@ -1175,7 +1175,7 @@ mkdir -p "$ICI/Rendus"
 DOSSIER_IMAGES=$(mktemp -d "$ICI/Rendus/images-XXXXXXXX")
 
 HUMALIS_SEQUENCE="$SEQ" HUMALIS_QUALITE="$QUALITE" HUMALIS_DOSSIER_IMAGES="$DOSSIER_IMAGES" \\
-  "$EDITEUR" "$PROJET" -Unattended -NoSplash ${OPTION_UNREAL_SANS_BUS} -RenderOffScreen -ExecutePythonScript="$ICI/Scripts/rendre_sequence.py"
+  "$EDITEUR" "$PROJET" -Unattended -NoSplash ${OPTIONS_UNREAL_FERMEES_SH} -RenderOffScreen -ExecutePythonScript="$ICI/Scripts/rendre_sequence.py"
 
 if [ ! -f "$DOSSIER_IMAGES/image_0000.png" ]; then
   rmdir "$DOSSIER_IMAGES" 2>/dev/null || true
@@ -1257,7 +1257,7 @@ $env:HUMALIS_SEQUENCE = $Sequence
 $env:HUMALIS_QUALITE = $Qualite
 $env:HUMALIS_DOSSIER_IMAGES = $DossierImages
 $ScriptRendu = Join-Path $Ici 'Scripts\\rendre_sequence.py'
-& $Editeur $Projet '-Unattended' '-NoSplash' '${OPTION_UNREAL_SANS_BUS}' '-RenderOffScreen' "-ExecutePythonScript=$ScriptRendu"
+& $Editeur $Projet '-Unattended' '-NoSplash' ${OPTIONS_UNREAL_FERMEES_PS1} '-RenderOffScreen' "-ExecutePythonScript=$ScriptRendu"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if (-not (Test-Path -LiteralPath (Join-Path $DossierImages 'image_0000.png'))) {
