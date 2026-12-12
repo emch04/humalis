@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { trouverFfmpeg } from '../../src/cibles/unreal/outils.js';
+import { crc32, deflateSync } from 'node:zlib';
+import { trouverBlender, trouverFfmpeg } from '../../src/cibles/unreal/outils.js';
 
 // Revue 4.1.0, recherche d'attaques sur la cible Unreal (projet, rendu, vidéo, import Blender). Chaque essai joue la vraie
 // commande (dist/cli.js) : « npm run build » d'abord.
@@ -178,4 +179,96 @@ describe('une scène démesurée : la compilation refuse avec une ligne, sans é
     const donnees = JSON.parse(readFileSync(join(d, nom, 'Scripts', 'donnees_scene.json'), 'utf8')) as { formes: unknown[] };
     expect(donnees.formes).toHaveLength(90_000);
   });
+});
+
+// ─── importer-blender : un fichier Blender reçu ───
+
+const blender = trouverBlender();
+
+/** Un PNG uni, écrit à la main. */
+function png(largeur: number, hauteur: number, rvb: [number, number, number]): Buffer {
+  const lignes = Buffer.concat(Array.from({ length: hauteur }, () => Buffer.concat([Buffer.from([0]), ...Array.from({ length: largeur }, () => Buffer.from(rvb))])));
+  const bloc = (type: string, donnees: Buffer) => {
+    const corps = Buffer.concat([Buffer.from(type, 'latin1'), donnees]);
+    const taille = Buffer.alloc(4);
+    taille.writeUInt32BE(donnees.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(corps));
+    return Buffer.concat([taille, corps, crc]);
+  };
+  const entete = Buffer.alloc(13);
+  entete.writeUInt32BE(largeur, 0);
+  entete.writeUInt32BE(hauteur, 4);
+  entete.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), bloc('IHDR', entete), bloc('IDAT', deflateSync(lignes)), bloc('IEND', Buffer.alloc(0))]);
+}
+
+/**
+ * Fabrique « <dossier>/<nom>.blend » : un cube dont la matière lit l'image donnée (chemin absolu sur le disque), nommée
+ * dans le fichier par « cheminEcrit » (« //… » : relatif au fichier Blender), empaquetée ou non.
+ */
+function fabriquerBlend(blend: string, image: string, cheminEcrit: string, empaqueter = false): void {
+  const script = [
+    'import bpy, os',
+    'bpy.ops.wm.read_factory_settings(use_empty=True)',
+    'bpy.ops.mesh.primitive_cube_add()',
+    'cube = bpy.context.active_object',
+    'img = bpy.data.images.load(os.environ["IMAGE"])',
+    ...(empaqueter ? ['img.pack()'] : []),
+    'img.filepath = os.environ["CHEMIN_ECRIT"]',
+    'm = bpy.data.materials.new("M"); m.use_nodes = True',
+    't = m.node_tree.nodes.new("ShaderNodeTexImage"); t.image = img',
+    'b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")',
+    'm.node_tree.links.new(t.outputs["Color"], b.inputs["Base Color"])',
+    'cube.data.materials.append(m)',
+    'bpy.ops.wm.save_as_mainfile(filepath=os.environ["BLEND"])',
+  ].join('\n');
+  const r = spawnSync(blender!.chemin, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python-expr', script], {
+    encoding: 'utf8', timeout: 120_000, env: { ...process.env, IMAGE: image, CHEMIN_ECRIT: cheminEcrit, BLEND: blend },
+  });
+  expect(r.status, r.stderr).toBe(0);
+}
+
+describe.skipIf(!blender)('importer-blender : un fichier Blender reçu ne fait pas entrer dans le modèle un fichier pris hors de son dossier', () => {
+  it('une image hors du dossier du fichier Blender (« //../secret/photo.png ») : refus qui la nomme, rien d\'écrit', () => {
+    const d = dossier();
+    mkdirSync(join(d, 'pack'));
+    mkdirSync(join(d, 'secret'));
+    const photo = png(4, 4, [200, 10, 10]);
+    writeFileSync(join(d, 'secret', 'photo.png'), photo);
+    fabriquerBlend(join(d, 'pack', 'modele.blend'), join(d, 'secret', 'photo.png'), '//../secret/photo.png');
+    for (const sortie of ['modele.glb', 'modele.gltf']) {
+      const r = humalis(['importer-blender', join('pack', 'modele.blend'), '--sortie', join('sortie', sortie)], { cwd: d });
+      const ecrits = existsSync(join(d, 'sortie')) ? readdirSync(join(d, 'sortie')) : [];
+      // Sans le refus, les octets de la photo se retrouvaient dans le modèle (ou à côté, pour un .gltf).
+      expect(ecrits.some((f) => readFileSync(join(d, 'sortie', f)).includes(photo))).toBe(false);
+      expect(r.status, r.stderr).toBe(1);
+      expect(r.stderr).toMatch(/hors de son dossier/);
+      expect(r.stderr).toContain(join('secret', 'photo.png'));
+      expect(ecrits).toEqual([]);
+    }
+  }, 240_000);
+
+  it('usage normal : une image à côté du fichier, une image empaquetée, une image absente de cette machine', () => {
+    const d = dossier();
+    const pack = join(d, nom);
+    mkdirSync(join(pack, 'textures'), { recursive: true });
+    mkdirSync(join(d, 'ailleurs'));
+    const bois = png(4, 4, [120, 80, 40]);
+    writeFileSync(join(pack, 'textures', 'bois clair.png'), bois);
+    writeFileSync(join(d, 'ailleurs', 'peinture.png'), png(4, 4, [10, 10, 200]));
+    // À côté du fichier Blender, dans un sous-dossier.
+    fabriquerBlend(join(pack, 'voisine.blend'), join(pack, 'textures', 'bois clair.png'), '//textures/bois clair.png');
+    const un = humalis(['importer-blender', join(nom, 'voisine.blend')], { cwd: d });
+    expect(un.status, un.stderr).toBe(0);
+    expect(readFileSync(join(pack, 'voisine.glb')).includes(bois)).toBe(true);
+    // Empaquetée dans le fichier Blender : l'image d'origine, hors du dossier, n'est plus lue.
+    fabriquerBlend(join(pack, 'empaquetee.blend'), join(d, 'ailleurs', 'peinture.png'), '//../ailleurs/peinture.png', true);
+    const deux = humalis(['importer-blender', join(nom, 'empaquetee.blend')], { cwd: d });
+    expect(deux.status, deux.stderr).toBe(0);
+    // Un chemin de la machine de l'auteur, qui n'existe pas ici : rien à lire, donc rien à refuser.
+    fabriquerBlend(join(pack, 'absente.blend'), join(pack, 'textures', 'bois clair.png'), '/dossier/qui/n/existe/pas/bois.png');
+    const trois = humalis(['importer-blender', join(nom, 'absente.blend')], { cwd: d });
+    expect(trois.status, trois.stderr).toBe(0);
+  }, 300_000);
 });

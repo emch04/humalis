@@ -58,15 +58,51 @@ export function analyserOptionsImporterBlender(args: readonly string[]): Resulta
 
 /** Script Python exécuté dans Blender (zéro interpolation de chemin utilisateur). */
 const SCRIPT_EXPORTER_BLENDER_PY = `# -*- coding: utf-8 -*-
+import json
 import os
 import sys
 import bpy
 
 sortie = os.environ.get("HUMALIS_BLENDER_SORTIE", "")
 fmt = os.environ.get("HUMALIS_BLENDER_FORMAT", "GLB")
-if not sortie:
-    sys.stderr.write("HUMALIS_BLENDER_SORTIE manquant\\n")
+rapport = os.environ.get("HUMALIS_BLENDER_RAPPORT", "")
+if not sortie or not rapport:
+    sys.stderr.write("HUMALIS_BLENDER_SORTIE ou HUMALIS_BLENDER_RAPPORT manquant\\n")
     sys.exit(2)
+
+# Un fichier Blender nomme des fichiers de la machine (images, bibliothèques liées, caches) : ceux qui existent hors de
+# son dossier entreraient dans le modèle exporté. Rien n'est exporté tant qu'il en reste. Les fichiers livrés avec Blender
+# (ses pinceaux, ses polices) restent permis.
+permis = [os.path.realpath(os.path.dirname(bpy.data.filepath))]
+for genre in ("LOCAL", "SYSTEM"):
+    ressources = bpy.utils.resource_path(genre)
+    if ressources:
+        permis.append(os.path.realpath(ressources))
+
+
+def dans_un_dossier_permis(reel):
+    for racine in permis:
+        try:
+            if os.path.commonpath([racine, reel]) == racine:
+                return True
+        except ValueError:
+            pass
+    return False
+
+
+dehors = []
+for chemin in bpy.utils.blend_paths(absolute=True, packed=False, local=False):
+    reel = os.path.realpath(chemin)
+    # Une image en tuiles (« <UDIM> ») ou une suite numérotée se juge à son dossier.
+    present = os.path.exists(reel) or (("<UDIM>" in reel or "#" in os.path.basename(reel)) and os.path.isdir(os.path.dirname(reel)))
+    if not present:
+        continue
+    if not dans_un_dossier_permis(reel) and reel not in dehors:
+        dehors.append(reel)
+with open(rapport, "w", encoding="utf-8") as f:
+    json.dump({"dehors": dehors}, f)
+if dehors:
+    sys.exit(3)
 
 bpy.ops.export_scene.gltf(
     filepath=sortie,
@@ -139,6 +175,16 @@ export function verifierExportBlender(fichier: string): string[] {
   }
 }
 
+/** Les fichiers que Blender a lus hors du dossier du `.blend`, d'après le rapport du script d'export. */
+function fichiersHorsDuDossier(rapport: string): string[] {
+  try {
+    const lu = JSON.parse(readFileSync(rapport, 'utf8')) as { dehors?: unknown };
+    return Array.isArray(lu.dehors) ? lu.dehors.filter((c): c is string => typeof c === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Convertit un fichier `.blend` en `.glb` / `.gltf` via Blender (5.2 LTS / 5.3+) si installé, sinon refus clair. */
 export function importerBlender(options: OptionsExecutionBlender): ResultatImporterBlender {
   const entreeAbs = resolve(options.entree);
@@ -168,6 +214,7 @@ export function importerBlender(options: OptionsExecutionBlender): ResultatImpor
   try {
     return avecDossierExport(sortieAbs, (dossier) => {
       const scriptPy = join(dossier, 'exporter_glb.py');
+      const rapport = join(dossier, 'rapport.json');
       const produit = join(dossier, basename(sortieAbs));
       writeFileSync(scriptPy, SCRIPT_EXPORTER_BLENDER_PY, 'utf8');
       const formatGltf = /\.gltf$/i.test(sortieAbs) ? 'GLTF_SEPARATE' : 'GLB';
@@ -180,9 +227,18 @@ export function importerBlender(options: OptionsExecutionBlender): ResultatImpor
           ...(options.env ?? process.env),
           HUMALIS_BLENDER_SORTIE: produit,
           HUMALIS_BLENDER_FORMAT: formatGltf,
+          HUMALIS_BLENDER_RAPPORT: rapport,
         },
       });
 
+      const dehors = fichiersHorsDuDossier(rapport);
+      if (dehors.length > 0) {
+        const liste = dehors.slice(0, 8).map((c) => `\n  ${c}`).join('') + (dehors.length > 8 ? `\n  … et ${dehors.length - 8} de plus` : '');
+        return {
+          ok: false,
+          message: `« ${options.entree} » lit ${dehors.length > 1 ? `${dehors.length} fichiers` : 'un fichier'} hors de son dossier, qui ${dehors.length > 1 ? 'entreraient' : 'entrerait'} dans le modèle exporté : rien n'a été écrit.${liste}\nRangez ${dehors.length > 1 ? 'ces fichiers' : 'ce fichier'} dans le dossier du fichier Blender, ou empaquetez-${dehors.length > 1 ? 'les' : 'le'} dedans (Blender : Fichier › Données externes › Empaqueter les ressources).`,
+        };
+      }
       if (r.error || r.status !== 0 || !existsSync(produit)) {
         const detail = `${r.stderr ?? ''}\n${r.stdout ?? ''}`.trim().split('\n').slice(-12).join('\n');
         return {
