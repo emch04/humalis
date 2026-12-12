@@ -260,9 +260,17 @@ whisper_context *g_ctx = nullptr;
 
 void silence_whisper(enum ggml_log_level, const char *, void *) {}
 
+// Copie bornée par la capacité, coupée avant un caractère UTF-8 qui ne tiendrait pas en entier.
 void ecrire(char *buf, int cap, const char *msg) {
     if (!buf || cap <= 0) return;
-    std::snprintf(buf, static_cast<size_t>(cap), "%s", msg ? msg : "");
+    const char *m = msg ? msg : "";
+    size_t n = std::strlen(m);
+    if (n > static_cast<size_t>(cap) - 1) {
+        n = static_cast<size_t>(cap) - 1;
+        while (n > 0 && (static_cast<unsigned char>(m[n]) & 0xC0) == 0x80) --n;
+    }
+    std::memcpy(buf, m, n);
+    buf[n] = '\\0';
 }
 
 int transcrire_sans_garde(

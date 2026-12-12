@@ -213,3 +213,19 @@ describe('whisper : une exception du moteur ne traverse jamais l’interface C',
     expect(r.sortie).toContain('sain rc=0 texte= And so my fellow Americans');
   }, 400_000);
 });
+
+describe('whisper, enveloppe commune : un tampon de sortie trop petit ne coupe jamais un caractère', () => {
+  // « Et donc mes meilleurs américains » : le « é » occupe les octets 26 et 27 du texte.
+  it.each([
+    [27, 25, ' Et donc mes meilleurs am'],
+    [28, 27, ' Et donc mes meilleurs amé'],
+    [1, 0, ''],
+  ])('capacité %i : %i octets, UTF-8 valide', (cap, octets, texte) => {
+    const r = appeler(['win', base, jfk, 'wav', 'fr', String(cap)]);
+    expect(faute(r), r.erreurs.slice(-2000)).toBe('');
+    expect(r.champs.rc).toBe('0');
+    expect(r.champs.valide).toBe('1');
+    expect(r.champs.octets).toBe(String(octets));
+    expect(r.champs.texte).toBe(texte);
+  }, 400_000);
+});
