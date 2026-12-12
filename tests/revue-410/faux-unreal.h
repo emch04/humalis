@@ -437,6 +437,8 @@ public:
 	TWeakObjectPtr(T* Ptr) : P(Ptr) {}
 	template <typename U, typename = std::enable_if_t<std::is_convertible_v<U*, T*>>>
 	TWeakObjectPtr(const TWeakObjectPtr<U>& O) : P(O.P) {}
+	template <typename U, typename = std::enable_if_t<std::is_convertible_v<U*, T*>>>
+	TWeakObjectPtr(const TObjectPtr<U>& O) : P(O.Get()) {}
 	bool IsValid() const { return P != nullptr && UObject::Vivants.count(static_cast<const UObject*>(P)) > 0; }
 	T* Get() const { return IsValid() ? P : nullptr; }
 	T* operator->() const { return Get(); }
@@ -532,7 +534,11 @@ public:
 	void RecreatePhysicsState() {}
 };
 
-class UBoxComponent : public UPrimitiveComponent { public: void SetBoxExtent(const FVector&) {} };
+class UBoxComponent : public UPrimitiveComponent {
+public:
+	void SetBoxExtent(const FVector&) {}
+	void SetCenterOfMass(const FVector&) {}
+};
 class USphereComponent : public UPrimitiveComponent { public: void SetSphereRadius(float) {} };
 class UCapsuleComponent : public UPrimitiveComponent { public: void SetCapsuleSize(float, float) {} };
 
@@ -589,20 +595,23 @@ public:
 	using Super = AActor;
 	FPrimaryActorTickFunction PrimaryActorTick;
 	USceneComponent* Racine = nullptr;
+	USceneComponent* RootComponent = nullptr;
 	FTransform Transform;
 	UWorld* Monde = nullptr;
 	TArray<UObject*> Composants;
 	bool bHidden = false;
 	static UClass* StaticClass() { static UClass C; return &C; }
+	template <typename T> T* CreateDefaultSubobject(const char*) { return NewObject<T>(); }
 	UWorld* GetWorld() const { return Monde; }
-	USceneComponent* GetRootComponent() const { return Racine; }
-	void SetRootComponent(USceneComponent* C) { Racine = C; }
+	USceneComponent* GetRootComponent() const { return RootComponent ? RootComponent : Racine; }
+	void SetRootComponent(USceneComponent* C) { Racine = RootComponent = C; }
 	void SetActorLocation(const FVector& L, bool = false, void* = nullptr, ETeleportType = ETeleportType::None) { Transform.Translation = L; }
 	void SetActorRotation(const FRotator&) {}
 	void SetActorTransform(const FTransform& T, bool = false, void* = nullptr, ETeleportType = ETeleportType::None) { Transform = T; }
 	void SetActorLocationAndRotation(const FVector& L, const FQuat& Q, bool = false, void* = nullptr, ETeleportType = ETeleportType::None) { Transform.Translation = L; Transform.Rotation = Q; }
 	void SetActorLocationAndRotation(const FVector& L, const FRotator&) { Transform.Translation = L; }
 	void SetActorScale3D(const FVector&) {}
+	void FinishSpawning(const FTransform&) {}
 	FVector GetActorLocation() const { return Transform.Translation; }
 	FQuat GetActorQuat() const { return Transform.Rotation; }
 	void SetActorEnableCollision(bool) {}
@@ -905,6 +914,7 @@ public:
 	FTransmissionSetup TransmissionSetup;
 	FDifferentialSetup DifferentialSetup;
 	TArray<FChaosWheelSetup> WheelSetups;
+	bool bReverseAsBrake = false;
 	void SetRequiresControllerForInputs(bool) {}
 	void RecreatePhysicsState() {}
 	virtual void SetupVehicle(TUniquePtr<Chaos::FSimpleWheeledVehicle>&) {}

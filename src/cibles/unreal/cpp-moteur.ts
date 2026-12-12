@@ -158,6 +158,7 @@ public:
 
 export const SAUVEGARDE_CPP = String.raw`// Produit par Humalis : la sauvegarde du jeu (voir HumalisSauvegarde.h).
 #include "HumalisSauvegarde.h"
+#include <limits>
 #include <memory>
 `;
 
@@ -738,6 +739,7 @@ const JEU_CPP = String.raw`// Produit par Humalis : l'acteur du jeu (voir Humali
 #include "HumalisLogique.h"
 #include "HumalisInterface.h"
 #include "HumalisSauvegarde.h"
+#include <limits>
 #include <memory>
 #if HUMALIS_VEHICULES
 #include "HumalisVehicule.h"
@@ -1445,6 +1447,18 @@ public:
 		return Lu;
 	}
 
+	static float EnFloat(double X)
+	{
+		if (!std::isfinite(X)) return 0.0f;
+		constexpr double MaxF = double(std::numeric_limits<float>::max());
+		return float(FMath::Clamp(X, -MaxF, MaxF));
+	}
+	static int32 EnInt32(double X)
+	{
+		if (!std::isfinite(X)) return 0;
+		return int32(FMath::Clamp(std::trunc(X), -2147483648.0, 2147483647.0));
+	}
+
 	USoundAttenuation* LAttenuation(double Portee)
 	{
 		AHumalisJeu* J = Jeu.Get();
@@ -1454,7 +1468,7 @@ public:
 		A->Attenuation.bSpatialize = true;
 		A->Attenuation.AttenuationShape = EAttenuationShape::Sphere;
 		A->Attenuation.AttenuationShapeExtents = FVector(100.0, 0, 0);
-		A->Attenuation.FalloffDistance = float(std::max(1.0, Portee) * CM);
+		A->Attenuation.FalloffDistance = EnFloat(std::max(1.0, Portee) * CM);
 		A->Attenuation.bEnableOcclusion = MursEtouffent;
 		A->Attenuation.OcclusionLowPassFilterFrequency = 1200.0f;
 		A->Attenuation.OcclusionVolumeAttenuation = 0.35f;
@@ -1467,7 +1481,7 @@ public:
 	{
 		AHumalisJeu* J = Jeu.Get();
 		if (!J) return;
-		if (USoundBase* S = Son(Fichier)) UGameplayStatics::PlaySound2D(J, S, float(hm::nombre_ou(Volume, 1.0)));
+		if (USoundBase* S = Son(Fichier)) UGameplayStatics::PlaySound2D(J, S, EnFloat(hm::nombre_ou(Volume, 1.0)));
 	}
 
 	void jouer_son_3d(const std::string& Fichier, const hm::Valeur& Volume, const hm::Valeur& Depuis) override
@@ -1476,7 +1490,7 @@ public:
 		if (!J) return;
 		USoundBase* S = Son(Fichier);
 		if (!S) return;
-		UGameplayStatics::PlaySoundAtLocation(J, S, VersUnreal(Nb(Depuis, "x"), Nb(Depuis, "y"), Nb(Depuis, "z")), float(hm::nombre_ou(Volume, 1.0)), 1.0f, 0.0f, LAttenuation(20.0));
+		UGameplayStatics::PlaySoundAtLocation(J, S, VersUnreal(Nb(Depuis, "x"), Nb(Depuis, "y"), Nb(Depuis, "z")), EnFloat(hm::nombre_ou(Volume, 1.0)), 1.0f, 0.0f, LAttenuation(20.0));
 	}
 
 	void jouer_musique(const std::string& Fichier, bool Boucle, const hm::Valeur& Volume) override
@@ -1487,7 +1501,7 @@ public:
 		USoundBase* S = Son(Fichier);
 		if (!S) return;
 		if (USoundWave* Onde = Cast<USoundWave>(S)) Onde->bLooping = Boucle;
-		UAudioComponent* C = UGameplayStatics::CreateSound2D(J, S, float(hm::nombre_ou(Volume, 1.0)), 1.0f, 0.0f, nullptr, true);
+		UAudioComponent* C = UGameplayStatics::CreateSound2D(J, S, EnFloat(hm::nombre_ou(Volume, 1.0)), 1.0f, 0.0f, nullptr, true);
 		if (C) { C->Play(); Musique = C; }
 	}
 
@@ -2348,7 +2362,7 @@ public:
 		if (Peaux.Num() == 0) return;
 		const FString Voulue = VersFString(Tx(F, "animation"));
 		const FString Dossier = VersFString(Tx(F, "modele"));
-		const float Vitesse = float(Nb(F, "vitesse_animation", 1.0));
+		const float Vitesse = EnFloat(Nb(F, "vitesse_animation", 1.0));
 		const bool Boucle = !Oui(F, "sans_boucle");
 		for (USkeletalMeshComponent* Peau : Peaux)
 		{
@@ -2442,7 +2456,7 @@ public:
 		if (!C) return;
 		const double Debut = Nb(F, "debut", 20.0);
 		const double Fin = std::max(Debut + 1.0, Nb(F, "fin", 150.0));
-		C->SetStartDistance(float(Debut * CM));
+		C->SetStartDistance(EnFloat(Debut * CM));
 		C->SetFogDensity(float(FMath::Clamp(4.0 / std::max(10.0, Fin - Debut), 0.002, 0.25)));
 		if (const hm::Valeur* V = Lu(F, "couleur")) if (auto Lin = Couleur(*V)) C->SetFogInscatteringColor(*Lin);
 		C->SetVolumetricFog(Oui(F, "rayons"));
@@ -2643,8 +2657,8 @@ public:
 			if (!P) continue;
 			void* Adresse = P->ContainerPtrToValuePtr<void>(A);
 			if (FDoubleProperty* D = CastField<FDoubleProperty>(P)) D->SetPropertyValue(Adresse, hm::nombre_ou(V, 0.0));
-			else if (FFloatProperty* Fl = CastField<FFloatProperty>(P)) Fl->SetPropertyValue(Adresse, float(hm::nombre_ou(V, 0.0)));
-			else if (FIntProperty* I = CastField<FIntProperty>(P)) I->SetPropertyValue(Adresse, int32(hm::nombre_ou(V, 0.0)));
+			else if (FFloatProperty* Fl = CastField<FFloatProperty>(P)) Fl->SetPropertyValue(Adresse, EnFloat(hm::nombre_ou(V, 0.0)));
+			else if (FIntProperty* I = CastField<FIntProperty>(P)) I->SetPropertyValue(Adresse, EnInt32(hm::nombre_ou(V, 0.0)));
 			else if (FBoolProperty* B = CastField<FBoolProperty>(P)) B->SetPropertyValue(Adresse, V.estBooleen() && V.booleen());
 			else if (FStrProperty* S = CastField<FStrProperty>(P)) S->SetPropertyValue(Adresse, VersFString(hm::en_texte(V)));
 			else continue;
@@ -2680,8 +2694,8 @@ public:
 			A->SetActorLocation(VersUnreal(Nb(F, "x"), Nb(F, "y"), Nb(F, "z")));
 			if (UPointLightComponent* C = L ? Cast<UPointLightComponent>(L->GetLightComponent()) : nullptr)
 			{
-				C->SetIntensity(float(Nb(F, "intensite", 1.0) * 5000.0));
-				C->SetAttenuationRadius(float(Nb(F, "portee", 10.0) * CM));
+				C->SetIntensity(EnFloat(Nb(F, "intensite", 1.0) * 5000.0));
+				C->SetAttenuationRadius(EnFloat(Nb(F, "portee", 10.0) * CM));
 				if (const hm::Valeur* V = Lu(F, "couleur")) if (auto Lin = Couleur(*V)) C->SetLightColor(*Lin);
 			}
 			return;
@@ -2694,7 +2708,7 @@ public:
 			{
 				if (ULightComponent* C = L->GetLightComponent())
 				{
-					C->SetIntensity(float(Nb(F, "intensite", 3.0) * 2.0));
+					C->SetIntensity(EnFloat(Nb(F, "intensite", 3.0) * 2.0));
 					if (const hm::Valeur* V = Lu(F, "couleur")) if (auto Lin = Couleur(*V)) C->SetLightColor(*Lin);
 				}
 			}
@@ -2854,7 +2868,7 @@ public:
 			AHumalisJeu* J = Jeu.Get();
 			if (!Joue || !J) return;
 			if (USoundWave* Onde = Cast<USoundWave>(Joue)) Onde->bLooping = true;
-			UAudioComponent* C = UGameplayStatics::SpawnSoundAtLocation(J, Joue, Ici, FRotator::ZeroRotator, float(Nb(F, "volume", 1.0)), 1.0f, 0.0f, LAttenuation(Nb(F, "portee", 20.0)), nullptr, false);
+			UAudioComponent* C = UGameplayStatics::SpawnSoundAtLocation(J, Joue, Ici, FRotator::ZeroRotator, EnFloat(Nb(F, "volume", 1.0)), 1.0f, 0.0f, LAttenuation(Nb(F, "portee", 20.0)), nullptr, false);
 			if (!C) return;
 			FSourceHumalis Nouvelle;
 			Nouvelle.Composant = C;
@@ -2862,7 +2876,7 @@ public:
 		}
 		S->Vu = true;
 		S->Composant->SetWorldLocation(Ici);
-		S->Composant->SetVolumeMultiplier(float(Nb(F, "volume", 1.0)));
+		S->Composant->SetVolumeMultiplier(EnFloat(Nb(F, "volume", 1.0)));
 	}
 
 	// ─── La physique (Chaos), comme le moteur de Humalis et la cible Godot ───
@@ -2969,7 +2983,7 @@ public:
 		AHumalisJeu* J = Jeu.Get();
 		if (!J) return nullptr;
 		UPhysicalMaterial* M = NewObject<UPhysicalMaterial>(J);
-		M->Friction = float(std::max(0.0, Nb(F, "frottement", 0.5)));
+		M->Friction = EnFloat(std::max(0.0, Nb(F, "frottement", 0.5)));
 		M->StaticFriction = M->Friction;
 		M->Restitution = float(FMath::Clamp(Nb(F, "rebond", 0.0), 0.0, 1.0));
 		// Comme Jolt : le rebond le plus fort des deux corps l'emporte.
@@ -3002,7 +3016,7 @@ public:
 			C->YCentre = H / 2.0;
 			ACharacter* P = Monde->SpawnActor<ACharacter>(ACharacter::StaticClass(), VersUnreal(C->Dernier[0], C->Dernier[1] + H / 2.0, C->Dernier[2]), FRotator::ZeroRotator, Parametres);
 			if (!P || !P->GetCapsuleComponent() || !P->GetCharacterMovement()) return nullptr;
-			P->GetCapsuleComponent()->SetCapsuleSize(float(R * CM), float(H / 2.0 * CM));
+			P->GetCapsuleComponent()->SetCapsuleSize(EnFloat(R * CM), EnFloat(H / 2.0 * CM));
 			UCharacterMovementComponent* M = P->GetCharacterMovement();
 			M->SetWalkableFloorAngle(50.0f);
 			M->MaxStepHeight = 40.0f;
@@ -3032,7 +3046,7 @@ public:
 			const FTransform Place(VersUnreal(Q) * DEMI_TOUR, VersUnreal(C->Dernier[0] + D[0], C->Dernier[1] + D[1], C->Dernier[2] + D[2]));
 			AHumalisVehicule* V = Monde->SpawnActorDeferred<AHumalisVehicule>(AHumalisVehicule::StaticClass(), Place, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 			if (!V) return nullptr;
-			V->Regler(FVector(Pr / 2.0 * CM, L / 2.0 * CM, Hy * CM), float(std::max(0.001, Nb(F, "masse", 1200.0))), int32(Nb(F, "roues", 4.0)), float(std::max(0.0, Nb(F, "frottement", 0.5))), float(FMath::Clamp(Nb(F, "rebond", 0.0), 0.0, 1.0)));
+			V->Regler(FVector(Pr / 2.0 * CM, L / 2.0 * CM, Hy * CM), EnFloat(std::max(0.001, Nb(F, "masse", 1200.0))), EnInt32(FMath::Clamp(Nb(F, "roues", 4.0), 2.0, 16.0)), EnFloat(std::max(0.0, Nb(F, "frottement", 0.5))), float(FMath::Clamp(Nb(F, "rebond", 0.0), 0.0, 1.0)));
 			V->FinishSpawning(Place);
 			// Le modèle : posé sous la caisse (sa place d'origine est au sol), tourné pour regarder vers l'avant de Humalis.
 			if (Visible)
@@ -3058,7 +3072,7 @@ public:
 		if (C->Genre == TEXT("sphere"))
 		{
 			USphereComponent* S = NewObject<USphereComponent>(Acteur);
-			S->SetSphereRadius(float(std::max(0.005, Nb(F, "rayon", 1.0) * E) * CM));
+			S->SetSphereRadius(EnFloat(std::max(0.005, Nb(F, "rayon", 1.0) * E) * CM));
 			Racine = S;
 		}
 		else
@@ -3080,7 +3094,7 @@ public:
 		if (Mobile)
 		{
 			Racine->SetSimulatePhysics(true);
-			Racine->SetMassOverrideInKg(NAME_None, float(std::max(0.001, Nb(F, "masse", 1.0))), true);
+			Racine->SetMassOverrideInKg(NAME_None, EnFloat(std::max(0.001, Nb(F, "masse", 1.0))), true);
 			Racine->SetLinearDamping(0.05f);
 			Racine->SetAngularDamping(0.05f);
 			Racine->SetEnableGravity(true);
@@ -3188,9 +3202,9 @@ public:
 			GraviteActuelle = G;
 			AWorldSettings* Reglages = Monde->GetWorldSettings();
 			Reglages->bGlobalGravitySet = true;
-			Reglages->GlobalGravityZ = float(-G * CM);
+			Reglages->GlobalGravityZ = EnFloat(-G * CM);
 			Reglages->bWorldGravitySet = true;
-			Reglages->WorldGravityZ = float(-G * CM);
+			Reglages->WorldGravityZ = EnFloat(-G * CM);
 		}
 		for (const TSharedPtr<FCorpsHumalis>& C : Corps)
 		{
@@ -3369,7 +3383,7 @@ public:
 			const FString T = Texte ? VersFString(hm::texte_calcul(*Texte)) : FString();
 			const hm::Valeur* Options = Lu(E, "options");
 			const std::string Taille = Options ? Tx(*Options, "taille") : std::string();
-			int32 Points = int32(Nb(E, "taille_defaut", 16.0));
+			int32 Points = int32(FMath::Clamp(Nb(E, "taille_defaut", 16.0), 6.0, 200.0));
 			if (Taille == "grande") Points = Points * 3 / 2;
 			else if (Taille == "petite") Points = Points * 3 / 4;
 			Ui->Element(VersFString(Tx(E, "cle")), VersFString(Tx(E, "place")), VersFString(Genre), T, Nb(E, "valeur", -1.0), Nb(E, "maximum", -1.0), Oui(E, "desactive"), VersFString(Tx(E, "id")), VersFString(Tx(E, "indice")), Points);

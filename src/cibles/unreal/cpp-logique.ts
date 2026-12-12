@@ -227,8 +227,14 @@ export class GenerateurCpp {
   // ─── Les valeurs ──────────────────────────────────────────────────────
 
   private texteDe(v: Extract<Valeur, { type: 'texte' }>, p: PorteeCpp): string {
-    if (v.parties.every((q) => 'texte' in q)) return `hm::Valeur(${chaineCpp(v.parties.map((q) => (q as { texte: string }).texte).join(''))})`;
-    const morceaux = v.parties.map((q) => ('texte' in q ? `std::string(${chaineCpp(q.texte)})` : this.partie(q, p))).filter((m) => m !== 'std::string("")');
+    const lit = (t: string) => (t.includes('\0') ? `std::string(${chaineCpp(t)}, ${Buffer.byteLength(t, 'utf8')})` : null);
+    if (v.parties.every((q) => 'texte' in q)) {
+      const complet = v.parties.map((q) => (q as { texte: string }).texte).join('');
+      return `hm::Valeur(${lit(complet) ?? chaineCpp(complet)})`;
+    }
+    const morceaux = v.parties
+      .map((q) => ('texte' in q ? (lit(q.texte) ?? `std::string(${chaineCpp(q.texte)})`) : this.partie(q, p)))
+      .filter((m) => m !== 'std::string("")');
     return `hm::Valeur(${morceaux.length === 1 ? morceaux[0] : morceaux.join(' + ')})`;
   }
 

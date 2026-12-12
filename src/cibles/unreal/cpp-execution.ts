@@ -48,6 +48,11 @@ public:
 	enum class Genre : std::uint8_t { Rien, Booleen, Nombre, Texte, Liste, Fiche, Fonction };
 
 	Valeur() = default;
+	Valeur(const Valeur&) = default;
+	Valeur(Valeur&&) noexcept = default;
+	Valeur& operator=(const Valeur&) = default;
+	Valeur& operator=(Valeur&&) noexcept = default;
+	~Valeur();
 	Valeur(std::nullptr_t) {}
 	Valeur(bool b) : g_(Genre::Booleen), b_(b) {}
 	Valeur(double n) : g_(Genre::Nombre), n_(n) {}
@@ -363,6 +368,34 @@ Valeur::Valeur(std::string t) : g_(Genre::Texte), t_(std::make_shared<const std:
 Valeur::Valeur(Liste l) : g_(Genre::Liste), l_(std::make_shared<Liste>(std::move(l))) {}
 Valeur::Valeur(Fiche f) : g_(Genre::Fiche), f_(std::make_shared<Fiche>(std::move(f))) {}
 
+Valeur::~Valeur() {
+	if (g_ != Genre::Liste && g_ != Genre::Fiche) return;
+	if ((g_ == Genre::Liste && l_.use_count() != 1) || (g_ == Genre::Fiche && f_.use_count() != 1)) return;
+	std::vector<std::shared_ptr<Liste>> listes;
+	std::vector<std::shared_ptr<Fiche>> fiches;
+	if (g_ == Genre::Liste) listes.push_back(std::move(l_));
+	else fiches.push_back(std::move(f_));
+	auto emmener = [&](Valeur& enfant) {
+		if (enfant.g_ == Genre::Liste && enfant.l_) listes.push_back(std::move(enfant.l_));
+		else if (enfant.g_ == Genre::Fiche && enfant.f_) fiches.push_back(std::move(enfant.f_));
+	};
+	while (!listes.empty() || !fiches.empty()) {
+		if (!listes.empty()) {
+			auto p = std::move(listes.back());
+			listes.pop_back();
+			if (p.use_count() != 1) continue;
+			for (auto& el : *p) emmener(el);
+			p->clear();
+		} else {
+			auto p = std::move(fiches.back());
+			fiches.pop_back();
+			if (p.use_count() != 1) continue;
+			for (auto& kv : p->champs) emmener(kv.second);
+			p->champs.clear();
+		}
+	}
+}
+
 Valeur Valeur::fonction(std::string nom, int arite, std::function<Valeur(const Liste&)> appel, bool anonyme) {
 	Valeur v;
 	v.g_ = Genre::Fonction;
@@ -595,7 +628,8 @@ std::string nombre_js(double x) {
 	return signe + d.substr(0, 1) + "." + d.substr(1) + e;
 }
 
-static std::string ecrit_js(const Valeur& v, bool dans_liste) {
+static std::string ecrit_js(const Valeur& v, bool dans_liste, int niveau = 0) {
+	if ((v.estListe() || v.estFiche()) && niveau >= 512) erreur("la valeur dépasse 512 niveaux imbriqués.");
 	switch (v.genre()) {
 		case Valeur::Genre::Rien: return dans_liste ? "" : "null";
 		case Valeur::Genre::Booleen: return v.booleen() ? "true" : "false";
@@ -607,7 +641,7 @@ static std::string ecrit_js(const Valeur& v, bool dans_liste) {
 			for (const auto& x : v.liste()) {
 				if (!premier_) r += ",";
 				premier_ = false;
-				r += ecrit_js(x, true);
+				r += ecrit_js(x, true, niveau + 1);
 			}
 			return r;
 		}
@@ -730,32 +764,53 @@ double divise(const Valeur& a, const Valeur& b) { return en_double(a) / en_doubl
 // ─── Les comparaisons ──────────────────────────────────────────────────────
 
 bool egal(const Valeur& a, const Valeur& b) {
-	if (a.estNombre() && b.estNombre()) return a.nombre() == b.nombre();
-	if (a.genre() != b.genre()) return false;
-	switch (a.genre()) {
-		case Valeur::Genre::Rien: return true;
-		case Valeur::Genre::Booleen: return a.booleen() == b.booleen();
-		case Valeur::Genre::Texte: return a.texte() == b.texte();
-		case Valeur::Genre::Liste: {
-			const Liste& x = a.liste();
-			const Liste& y = b.liste();
-			if (x.size() != y.size()) return false;
-			for (size_t i = 0; i < x.size(); i++) if (!egal(x[i], y[i])) return false;
-			return true;
+	std::vector<std::pair<const Valeur*, const Valeur*>> pile;
+	pile.emplace_back(&a, &b);
+	while (!pile.empty()) {
+		const auto [pa, pb] = pile.back();
+		pile.pop_back();
+		const Valeur& x = *pa;
+		const Valeur& y = *pb;
+		if (x.estNombre() && y.estNombre()) {
+			if (x.nombre() != y.nombre()) return false;
+			continue;
 		}
-		case Valeur::Genre::Fiche: {
-			const Fiche& x = a.fiche();
-			const Fiche& y = b.fiche();
-			if (x.champs.size() != y.champs.size()) return false;
-			for (const auto& [k, v] : x.champs) {
-				const Valeur* w = y.trouver(k);
-				if (!w || !egal(v, *w)) return false;
+		if (x.genre() != y.genre()) return false;
+		switch (x.genre()) {
+			case Valeur::Genre::Rien: break;
+			case Valeur::Genre::Booleen:
+				if (x.booleen() != y.booleen()) return false;
+				break;
+			case Valeur::Genre::Texte:
+				if (x.texte() != y.texte()) return false;
+				break;
+			case Valeur::Genre::Liste: {
+				const Liste& lx = x.liste();
+				const Liste& ly = y.liste();
+				if (&lx == &ly) break;
+				if (lx.size() != ly.size()) return false;
+				for (size_t i = lx.size(); i > 0; i--) pile.emplace_back(&lx[i - 1], &ly[i - 1]);
+				break;
 			}
-			return true;
+			case Valeur::Genre::Fiche: {
+				const Fiche& fx = x.fiche();
+				const Fiche& fy = y.fiche();
+				if (&fx == &fy) break;
+				if (fx.champs.size() != fy.champs.size()) return false;
+				for (const auto& [k, v] : fx.champs) {
+					const Valeur* w = fy.trouver(k);
+					if (!w) return false;
+					pile.emplace_back(&v, w);
+				}
+				break;
+			}
+			case Valeur::Genre::Fonction:
+				if (&x.fonctionLue() != &y.fonctionLue()) return false;
+				break;
+			default: return false;
 		}
-		case Valeur::Genre::Fonction: return &a.fonctionLue() == &b.fonctionLue();
-		default: return false;
 	}
+	return true;
 }
 
 static bool meme_valeur(const Valeur& a, const Valeur& b) {
@@ -2204,8 +2259,13 @@ Valeur lire_json(const Valeur& texte) {
 
 // ─── Les fichiers ──────────────────────────────────────────────────────────
 
+static void refuser_octet_nul(const std::string& t, const char* quoi) {
+	if (t.find('\0') != std::string::npos) erreur(std::string(quoi) + " contient un octet nul interdit.");
+}
+
 static std::string chemin_de(const Valeur& chemin) {
 	std::string c = en_texte(chemin);
+	refuser_octet_nul(c, "le chemin de fichier");
 	if (!c.empty() && c[0] == '/') return c;
 	return dossier.empty() ? c : dossier + "/" + c;
 }
@@ -2279,7 +2339,9 @@ void creer_dossier(const Valeur& chemin) {
 }
 
 Valeur environnement(const Valeur& nom) {
-	const char* v = std::getenv(en_texte(nom).c_str());
+	std::string t = en_texte(nom);
+	refuser_octet_nul(t, "le nom de variable d'environnement");
+	const char* v = std::getenv(t.c_str());
 	return v ? Valeur(std::string(v)) : Valeur();
 }
 
