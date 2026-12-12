@@ -469,15 +469,20 @@ constexpr int HO_OR_MAX_VEHICULES = 100000;
  * limite des entiers 64 bits. Au-delà, la donnée est refusée au lieu de déborder (comportement indéfini en C++).
  */
 constexpr int64_t HO_OR_MAX_VALEUR = (int64_t)1 << 44;
+/*
+ * Une heure de fenêtre ne fait que s'ajouter à la durée totale (au plus 2^55) : 2^56 suffit. Une fin « sans limite » comme
+ * 1 000 000 000, multipliée par un million quand les durées ont des décimales, reste donc acceptée.
+ */
+constexpr int64_t HO_OR_MAX_HEURE = (int64_t)1 << 56;
 
 bool hors_plage(int64_t v) {
   return v < -HO_OR_MAX_VALEUR || v > HO_OR_MAX_VALEUR;
 }
 
-bool tableau_hors_plage(const int64_t *t, int64_t n) {
+bool tableau_hors_plage(const int64_t *t, int64_t n, int64_t plafond = HO_OR_MAX_VALEUR) {
   if (!t) return false;
   for (int64_t i = 0; i < n; i++) {
-    if (hors_plage(t[i])) return true;
+    if (t[i] < -plafond || t[i] > plafond) return true;
   }
   return false;
 }
@@ -880,7 +885,7 @@ HOTourneesResultat ho_tournees_resoudre(const HOTourneesSpec *spec) {
     const int64_t nn = (int64_t)spec->nb_noeuds;
     if (tableau_hors_plage(spec->distances, nn * nn) || tableau_hors_plage(spec->durees, nn * nn) ||
         tableau_hors_plage(spec->demandes, nn) || tableau_hors_plage(spec->capacites, spec->nb_vehicules) ||
-        (spec->a_fenetres && (tableau_hors_plage(spec->fenetre_debut, nn) || tableau_hors_plage(spec->fenetre_fin, nn))) ||
+        (spec->a_fenetres && (tableau_hors_plage(spec->fenetre_debut, nn, HO_OR_MAX_HEURE) || tableau_hors_plage(spec->fenetre_fin, nn, HO_OR_MAX_HEURE))) ||
         hors_plage(spec->duree_service) || hors_plage(spec->cout_fixe_vehicule)) {
       res.statut = HO_OR_ERREUR;
       copier_erreur(res.erreur, "une distance, une duree, une demande, une capacite ou une fenetre de la tournee est demesuree.");

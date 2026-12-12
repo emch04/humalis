@@ -91,6 +91,13 @@ describe('OR-Tools natif : entiers démesurés', () => {
     expect(JSON.parse(r.sortie).erreur).toMatch(/demesuree/);
   });
 
+  it('accepte une fin de fenêtre « sans limite », même multipliée par un million', () => {
+    const r = requete({ genre: 'tournees', nbNoeuds: 3, depot: 0, nbVehicules: 1, distances: [0, 1, 2, 1, 0, 1, 2, 1, 0], fenetresDebut: [0, 0, 0], fenetresFin: [1e15, 1e15, 1e15], delai: 2 });
+    expect(r.faute).toBeUndefined();
+    expect(JSON.parse(r.sortie).erreur).toBeUndefined();
+    expect(JSON.parse(r.sortie).statut).toBe('trouve');
+  }, 120_000);
+
   it('une distance démesurée dans une tournée à fenêtres est refusée sans débordement', () => {
     const r = requete({ genre: 'tournees', nbNoeuds: 3, depot: 0, nbVehicules: 1, distances: [0, 1e300, 1, 1, 0, 1, 1, 1, 0], fenetresDebut: [0, 0, 0], fenetresFin: [10, 10, 10], delai: 2 });
     sansFaute(r);
