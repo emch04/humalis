@@ -6,6 +6,7 @@
  * - le pont JNI d'Android (WHISPER_HUMALIS_JNI_CPP), avec le faux JNIEnv (faux-jni.h).
  */
 import { createHash } from 'node:crypto';
+import { openSync, readSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { fichiersWhisperAndroid } from '../../src/cibles/android/parole.js';
@@ -80,6 +81,18 @@ int main(int argc, char **argv) {
     auto *t = new FauxTableau{2, {}, {}, e, {}};
     jstring r = transcrire(env, nullptr, faux_jni_chaine(modele), reinterpret_cast<jfloatArray>(t), faux_jni_chaine(langue), 4);
     std::printf("rendu=%s\\nfautes JNI=%d\\n", r ? faux_jni_texte(r).c_str() : "(nul)", faux_jni_appels_fautifs);
+  } else if (mode == "abime-puis-sain") {
+    /* L'enveloppe commune avec un modèle abîmé (argv[5]), puis avec le bon, dans le même processus. */
+    std::vector<char> sortie(4096), erreur(512);
+    int rc1 = humalis_whisper_transcrire(argv[5], e.data(), static_cast<int>(e.size()), "en", sortie.data(), 4096, erreur.data(), 512);
+    std::printf("abime rc=%d erreur=%s\\n", rc1, erreur.data());
+    int rc2 = humalis_whisper_transcrire(modele, e.data(), static_cast<int>(e.size()), "en", sortie.data(), 4096, erreur.data(), 512);
+    std::printf("sain rc=%d texte=%s\\n", rc2, sortie.data());
+  } else if (mode == "jni-abime") {
+    JNIEnv *env = faux_jni_env();
+    auto *t = new FauxTableau{2, {}, {}, e, {}};
+    jstring r = transcrire(env, nullptr, faux_jni_chaine(argv[5]), reinterpret_cast<jfloatArray>(t), faux_jni_chaine("en"), 4);
+    std::printf("rendu=%s\\nfautes JNI=%d\\n", r ? faux_jni_texte(r).c_str() : "(nul)", faux_jni_appels_fautifs);
   } else if (mode == "simultane") {
     /* Quatre fils : deux par l'enveloppe commune, deux par le pont JNI ; un modèle sain et un modèle abîmé (argv[5]). */
     std::atomic<int> ok{0}, refus{0};
@@ -107,9 +120,11 @@ int main(int argc, char **argv) {
 let banc = '';
 let base = '';
 let jfk = '';
+let abime = '';
+let melNegatif = '';
 
-function appeler(args: string[], delaiMs = 300_000) {
-  const r = lancer(banc, args, { delaiMs });
+function appeler(args: string[], delaiMs = 300_000, env: NodeJS.ProcessEnv = {}) {
+  const r = lancer(banc, args, { delaiMs, env });
   const champs: Record<string, string> = {};
   for (const ligne of r.sortie.split('\n')) {
     const i = ligne.indexOf('=');
@@ -124,6 +139,19 @@ beforeAll(() => {
   const JDK = jdk();
   exiger(join(JDK, 'include', 'jni.h'));
   const dossier = dossierRevue('whisper');
+  // Une copie abîmée du modèle, dans le dossier temporaire : ses 48 premiers octets (en-tête et hyperparamètres seuls).
+  const tete = Buffer.alloc(48);
+  const fd = openSync(base, 'r');
+  readSync(fd, tete, 0, 48, 0);
+  closeSync(fd);
+  abime = join(dossier, 'modele-48-octets.bin');
+  ecrire(abime, tete);
+  // Le même en-tête suivi d'un filtre mel de -1 × 1 : std::length_error, que whisper_init rattrape lui-même (témoin).
+  const mel = Buffer.alloc(8);
+  mel.writeInt32LE(-1, 0);
+  mel.writeInt32LE(1, 4);
+  melNegatif = join(dossier, 'modele-mel-negatif.bin');
+  ecrire(melNegatif, Buffer.concat([tete, mel]));
   const fw = frameworkMac(join(cacheMoteurs(), 'whisper', PUBLICATION_WHISPER_APPLE, 'whisper.xcframework'), 'whisper', dossier);
   const pont = fichiersWhisperAndroid('org.essai', 'w').get('w/whisper_humalis_jni.cpp')!;
   ecrire(join(dossier, 'whisper_humalis.h'), WHISPER_HUMALIS_WIN_H);
@@ -148,5 +176,40 @@ describe('pont JNI de whisper : la transcription passe en UTF-16', () => {
     expect(r.champs['fautes JNI']).toBe('0');
     expect(r.champs.rendu).toMatch(/[àâçéèêëîïôûùüÿœ]/);
     expect(r.champs.rendu).not.toContain('�');
+  }, 400_000);
+});
+
+/**
+ * Comme en production : whisper.cpp lit au-delà de la fin d'un modèle tronqué sans le voir et garde alors des champs
+ * jamais écrits (taille du filtre mel). ASan remplit le tas neuf d'octets 0xBE (taille démesurée, et son « new » ne
+ * lève jamais std::bad_alloc) ; rempli de zéros comme un tas neuf ordinaire, le banc suit le chemin de la version
+ * optimisée : le modèle se charge et whisper_full lève std::out_of_range (map::at).
+ */
+const TAS_A_ZERO = { ASAN_OPTIONS: 'detect_leaks=0:abort_on_error=0:halt_on_error=1:malloc_fill_byte=0' };
+
+const ABIMES = [['tronqué à 48 octets (std::out_of_range dans whisper_full)', () => abime]] as const;
+
+describe('whisper : une exception du moteur ne traverse jamais l’interface C', () => {
+  it.each(ABIMES)('enveloppe commune (DLL Windows) : un modèle %s est refusé, puis le bon modèle transcrit', (_nom, quel) => {
+    const r = appeler(['abime-puis-sain', base, jfk, 'wav', quel()], 300_000, TAS_A_ZERO);
+    expect(r.signal, /libc\+\+abi: [^\n]*/.exec(r.erreurs)?.[0] ?? r.erreurs.slice(-300)).toBeNull();
+    expect(faute(r), r.erreurs.slice(-2000)).toBe('');
+    expect(r.sortie).toMatch(/abime rc=-5 erreur=whisper\.cpp a refusé la transcription \(/);
+    expect(r.sortie).toContain('sain rc=0 texte= And so my fellow Americans');
+  }, 400_000);
+
+  it.each(ABIMES)('pont JNI : un modèle %s rend null (échec ordinaire), sans faute JNI', (_nom, quel) => {
+    const r = appeler(['jni-abime', base, jfk, 'wav', quel()], 300_000, TAS_A_ZERO);
+    expect(r.signal, /libc\+\+abi: [^\n]*/.exec(r.erreurs)?.[0] ?? r.erreurs.slice(-300)).toBeNull();
+    expect(faute(r), r.erreurs.slice(-2000)).toBe('');
+    expect(r.champs.rendu).toBe('(nul)');
+    expect(r.champs['fautes JNI']).toBe('0');
+  }, 400_000);
+
+  it('témoin : un filtre mel de -1 × 1 est refusé au chargement (le moteur rattrape std::length_error), code -3', () => {
+    const r = appeler(['abime-puis-sain', base, jfk, 'wav', melNegatif], 300_000, TAS_A_ZERO);
+    expect(faute(r), r.erreurs.slice(-2000)).toBe('');
+    expect(r.sortie).toContain('abime rc=-3 erreur=Le modèle de transcription ne peut pas être chargé.');
+    expect(r.sortie).toContain('sain rc=0 texte= And so my fellow Americans');
   }, 400_000);
 });

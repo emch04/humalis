@@ -247,6 +247,7 @@ export const WHISPER_HUMALIS_WIN_CPP = `// Produit par Humalis : transcription l
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -264,9 +265,7 @@ void ecrire(char *buf, int cap, const char *msg) {
     std::snprintf(buf, static_cast<size_t>(cap), "%s", msg ? msg : "");
 }
 
-} // namespace
-
-extern "C" int humalis_whisper_transcrire(
+int transcrire_sans_garde(
     const char *chemin_modele,
     const float *echantillons,
     int n_echantillons,
@@ -319,6 +318,37 @@ extern "C" int humalis_whisper_transcrire(
     }
     ecrire(sortie_buf, sortie_cap, texte.c_str());
     return 0;
+}
+
+} // namespace
+
+// Aucune exception C++ ne traverse l'interface C : whisper.cpp en lève (modèle tronqué ou abîmé, mémoire épuisée).
+// Le contexte, peut-être laissé à moitié, est libéré : l'appel suivant recharge le modèle.
+extern "C" int humalis_whisper_transcrire(
+    const char *chemin_modele,
+    const float *echantillons,
+    int n_echantillons,
+    const char *langue,
+    char *sortie_buf,
+    int sortie_cap,
+    char *erreur_buf,
+    int erreur_cap) {
+    try {
+        return transcrire_sans_garde(chemin_modele, echantillons, n_echantillons, langue, sortie_buf, sortie_cap, erreur_buf, erreur_cap);
+    } catch (const std::exception &e) {
+        std::string message = std::string("whisper.cpp a refusé la transcription (") + e.what() + ").";
+        ecrire(erreur_buf, erreur_cap, message.c_str());
+    } catch (...) {
+        ecrire(erreur_buf, erreur_cap, "whisper.cpp a refusé la transcription.");
+    }
+    try {
+        std::lock_guard<std::mutex> verrou(g_mutex_whisper);
+        if (g_ctx) { whisper_free(g_ctx); g_ctx = nullptr; }
+        g_modele_chemin.clear();
+    } catch (...) {
+    }
+    if (sortie_buf && sortie_cap > 0) sortie_buf[0] = '\\0';
+    return -5;
 }
 `;
 

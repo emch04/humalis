@@ -491,6 +491,8 @@ object TranscriptionWhisperHumalis {
 /** Le pont JNI entre Kotlin et whisper.cpp (enregistré par RegisterNatives : le nom du paquet n'importe pas). */
 export const WHISPER_HUMALIS_JNI_CPP = String.raw`// Produit par Humalis : whisper.cpp (licence MIT) pour « transcrire », par JNI.
 #include <jni.h>
+#include <exception>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -500,12 +502,17 @@ ${TEXTE_JNI_CPP}
 // whisper.cpp et ggml écrivent leur journal : rien dans le journal de l'application.
 static void silence(enum ggml_log_level, const char *, void *) {}
 
-static jstring transcrire(JNIEnv * env, jclass, jstring chemin, jfloatArray audio, jstring langue, jint fils) {
+struct HumalisLibereWhisper {
+    void operator()(whisper_context * c) const { whisper_free(c); }
+};
+
+static jstring transcrire_sans_garde(JNIEnv * env, jstring chemin, jfloatArray audio, jstring langue, jint fils) {
     whisper_log_set(silence, nullptr);
     const HumalisTexteJava cheminC = humalis_texte_java(env, chemin);
     whisper_context_params reglages = whisper_context_default_params();
     reglages.use_gpu = false;
-    whisper_context * contexte = whisper_init_from_file_with_params(cheminC.texte.c_str(), reglages);
+    std::unique_ptr<whisper_context, HumalisLibereWhisper> tenu(whisper_init_from_file_with_params(cheminC.texte.c_str(), reglages));
+    whisper_context * contexte = tenu.get();
     if (contexte == nullptr) return nullptr;
 
     const jsize n = env->GetArrayLength(audio);
@@ -528,9 +535,19 @@ static jstring transcrire(JNIEnv * env, jclass, jstring chemin, jfloatArray audi
         const int segments = whisper_full_n_segments(contexte);
         for (int i = 0; i < segments; ++i) texte += whisper_full_get_segment_text(contexte, i);
     }
-    whisper_free(contexte);
+    tenu.reset();
     // Le texte de whisper.cpp est fait d'octets de jetons : passé en UTF-16, jamais par NewStringUTF (voir jni-texte.ts).
     return reussi ? humalis_chaine_java(env, texte.c_str()) : nullptr;
+}
+
+// Aucune exception C++ ne traverse JNI : whisper.cpp en lève (modèle tronqué ou abîmé, mémoire épuisée). Elle
+// devient null, l'échec ordinaire que Kotlin traduit en message ; le contexte est libéré pendant le déroulement.
+static jstring transcrire(JNIEnv * env, jclass, jstring chemin, jfloatArray audio, jstring langue, jint fils) {
+    try {
+        return transcrire_sans_garde(env, chemin, audio, langue, fils);
+    } catch (...) {
+        return nullptr;
+    }
 }
 
 JNIEXPORT jint JNI_OnLoad(JavaVM * vm, void *) {
