@@ -5,6 +5,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { compiler } from '../src/compilateur.js';
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { executerReference, executerWindows, manqueWindowsConsole, type Cas } from './aide-windows-console.js';
 
 const exemple = (chemin: string): Cas => ({ nom: chemin, source: readFileSync(new URL(`../exemples/${chemin}.humalis`, import.meta.url), 'utf8') });
@@ -223,4 +225,33 @@ describe.skipIf(manque !== null)('Calculs d’une application Windows : la même
     expect(recu).not.toContain('accepté');
     expect(normaliser(recu)).toBe(normaliser(executerReference(REFUS[i]!, FICHIERS)));
   }, 90_000);
+});
+
+describe('Ce que les moteurs rendent à une page Windows', () => {
+  it('vision, calcul symbolique et optimisation : des Fiche et des Liste, les seuls types dont une page lit les champs', () => {
+    const { fichiers } = genererProjetWindows(compiler(`page "essai" :
+    variable cliche = rien
+    variable suite = ""
+    fichier "Image" dans cliche accepte images
+    bouton "Voir"
+    quand l'utilisateur clique sur "Voir" :
+        variable p = pixel de cliche a 1, 1
+        pour chaque q dans codes qr dans cliche :
+            changer suite par "{q.texte} {p.rouge}"
+        symbole x
+        changer suite par joindre (resoudre equation x est egal a 1 pour x) avec " "
+        variable plan = optimiser :
+            choisir n (nombre entre 0 et 1)
+            maximiser n
+        changer suite par plan.statut
+`).application!, { nom: 'essai', source: 'essai.humalis' });
+    const vision = fichiers.get('Humalis/Vision.cs') as string;
+    expect(vision.match(/public static \S+ Vision\w+\(/g)!.length).toBeGreaterThan(10);
+    expect(vision).not.toMatch(/public static (?!Liste|Fiche|double|void|object\?|ImageVisionHumalis)\S+ Vision\w+\(/);
+    for (const cs of [vision, fichiers.get('Humalis/Symbolique.cs') as string]) {
+      expect(cs).not.toMatch(/new Dictionary<string, object\?>/);
+      expect(cs).not.toMatch(/\breturn new List<object\?>\(\(int\)|outList = new List</);
+    }
+    expect(fichiers.get('Humalis/Optim.cs')).not.toMatch(/return new Dictionary<string, object\?>\s*\{\s*\["statut"\]/);
+  });
 });

@@ -343,7 +343,7 @@ public static partial class V
         finally { VisionNatif.hv_liberer_image(img); }
     }
 
-    public static List<object?> VisionTaches(object? source, object? couleur, object? tolerance = null)
+    public static Liste VisionTaches(object? source, object? couleur, object? tolerance = null)
     {
         var img = DecoderVision(source);
         try
@@ -354,16 +354,16 @@ public static partial class V
             if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de la détection de taches."));
             try
             {
-                var liste = new List<object?>((int)nb);
+                var liste = new Liste();
                 var taille = Marshal.SizeOf<VisionNatif.HumalisTache>();
                 for (var i = 0; i < (int)nb; i++)
                 {
                     var t = Marshal.PtrToStructure<VisionNatif.HumalisTache>(IntPtr.Add(ptr, i * taille));
-                    liste.Add(new Dictionary<string, object?>
+                    liste.Add(new Fiche
                     {
-                        ["centre"] = new Dictionary<string, object?> { ["x"] = t.CentreX, ["y"] = t.CentreY },
+                        ["centre"] = new Fiche { ["x"] = t.CentreX, ["y"] = t.CentreY },
                         ["surface"] = t.Surface,
-                        ["boite"] = new Dictionary<string, object?> { ["x"] = (double)t.BoiteX, ["y"] = (double)t.BoiteY, ["largeur"] = (double)t.BoiteLargeur, ["hauteur"] = (double)t.BoiteHauteur },
+                        ["boite"] = new Fiche { ["x"] = (double)t.BoiteX, ["y"] = (double)t.BoiteY, ["largeur"] = (double)t.BoiteLargeur, ["hauteur"] = (double)t.BoiteHauteur },
                     });
                 }
                 return liste;
@@ -373,7 +373,7 @@ public static partial class V
         finally { VisionNatif.hv_liberer_image(img); }
     }
 
-    public static List<object?> VisionLignes(object? source)
+    public static Liste VisionLignes(object? source)
     {
         var img = DecoderVision(source);
         try
@@ -383,15 +383,15 @@ public static partial class V
             if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de la détection de lignes."));
             try
             {
-                var liste = new List<object?>((int)nb);
+                var liste = new Liste();
                 var taille = Marshal.SizeOf<VisionNatif.HumalisLigne>();
                 for (var i = 0; i < (int)nb; i++)
                 {
                     var l = Marshal.PtrToStructure<VisionNatif.HumalisLigne>(IntPtr.Add(ptr, i * taille));
-                    liste.Add(new Dictionary<string, object?>
+                    liste.Add(new Fiche
                     {
-                        ["debut"] = new Dictionary<string, object?> { ["x"] = l.DebutX, ["y"] = l.DebutY },
-                        ["fin"] = new Dictionary<string, object?> { ["x"] = l.FinX, ["y"] = l.FinY },
+                        ["debut"] = new Fiche { ["x"] = l.DebutX, ["y"] = l.DebutY },
+                        ["fin"] = new Fiche { ["x"] = l.FinX, ["y"] = l.FinY },
                         ["angle"] = l.Angle,
                     });
                 }
@@ -402,7 +402,7 @@ public static partial class V
         finally { VisionNatif.hv_liberer_image(img); }
     }
 
-    public static List<object?> VisionCodesQr(object? source)
+    public static Liste VisionCodesQr(object? source)
     {
         var img = DecoderVision(source);
         try
@@ -412,17 +412,17 @@ public static partial class V
             if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de la lecture des codes QR."));
             try
             {
-                var liste = new List<object?>((int)nb);
+                var liste = new Liste();
                 var taille = Marshal.SizeOf<VisionNatif.HumalisCodeQr>();
                 for (var i = 0; i < (int)nb; i++)
                 {
                     var c = Marshal.PtrToStructure<VisionNatif.HumalisCodeQr>(IntPtr.Add(ptr, i * taille));
                     var texte = c.Texte == IntPtr.Zero ? "" : (Marshal.PtrToStringUTF8(c.Texte) ?? "");
-                    liste.Add(new Dictionary<string, object?>
+                    liste.Add(new Fiche
                     {
                         ["texte"] = texte,
-                        ["centre"] = new Dictionary<string, object?> { ["x"] = c.CentreX, ["y"] = c.CentreY },
-                        ["boite"] = new Dictionary<string, object?> { ["x"] = (double)c.BoiteX, ["y"] = (double)c.BoiteY, ["largeur"] = (double)c.BoiteLargeur, ["hauteur"] = (double)c.BoiteHauteur },
+                        ["centre"] = new Fiche { ["x"] = c.CentreX, ["y"] = c.CentreY },
+                        ["boite"] = new Fiche { ["x"] = (double)c.BoiteX, ["y"] = (double)c.BoiteY, ["largeur"] = (double)c.BoiteLargeur, ["hauteur"] = (double)c.BoiteHauteur },
                     });
                 }
                 return liste;
@@ -432,7 +432,7 @@ public static partial class V
         finally { VisionNatif.hv_liberer_image(img); }
     }
 
-    public static Dictionary<string, object?> VisionPixel(object? source, object? x, object? y)
+    public static Fiche VisionPixel(object? source, object? x, object? y)
     {
         var img = DecoderVision(source);
         try
@@ -440,7 +440,7 @@ public static partial class V
             var err = new byte[512];
             var rc = VisionNatif.hv_pixel(img, Convert.ToInt32(N(x)), Convert.ToInt32(N(y)), out var p, err, (nuint)err.Length);
             if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de la lecture du pixel."));
-            return new Dictionary<string, object?> { ["rouge"] = (double)p.Rouge, ["vert"] = (double)p.Vert, ["bleu"] = (double)p.Bleu };
+            return new Fiche { ["rouge"] = (double)p.Rouge, ["vert"] = (double)p.Vert, ["bleu"] = (double)p.Bleu };
         }
         finally { VisionNatif.hv_liberer_image(img); }
     }
@@ -478,7 +478,7 @@ public static partial class V
         finally { VisionNatif.hv_liberer_image(img); }
     }
 
-    public static Dictionary<string, object?> VisionEtalonner(object? source, object? colonnes, object? lignes, object? tailleCase)
+    public static Fiche VisionEtalonner(object? source, object? colonnes, object? lignes, object? tailleCase)
     {
         if (source is not System.Collections.IEnumerable seq)
             throw new InvalidOperationException("« etalonner la camera » attend une liste d'images.");
@@ -490,7 +490,7 @@ public static partial class V
             var err = new byte[512];
             var rc = VisionNatif.hv_etalonner_camera(ptrs.ToArray(), (nuint)ptrs.Count, Convert.ToInt32(N(colonnes)), Convert.ToInt32(N(lignes)), N(tailleCase), out var etal, err, (nuint)err.Length);
             if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de l'étalonnage de la caméra."));
-            return new Dictionary<string, object?>
+            return new Fiche
             {
                 ["largeur"] = (double)etal.Largeur,
                 ["hauteur"] = (double)etal.Hauteur,
@@ -498,8 +498,8 @@ public static partial class V
                 ["fy"] = etal.Fy,
                 ["cx"] = etal.Cx,
                 ["cy"] = etal.Cy,
-                ["matrice"] = new List<object?> { etal.M0, etal.M1, etal.M2, etal.M3, etal.M4, etal.M5, etal.M6, etal.M7, etal.M8 },
-                ["distorsion"] = new List<object?> { etal.D0, etal.D1, etal.D2, etal.D3, etal.D4 },
+                ["matrice"] = new Liste { etal.M0, etal.M1, etal.M2, etal.M3, etal.M4, etal.M5, etal.M6, etal.M7, etal.M8 },
+                ["distorsion"] = new Liste { etal.D0, etal.D1, etal.D2, etal.D3, etal.D4 },
                 ["erreur"] = etal.Erreur,
             };
         }
@@ -509,7 +509,7 @@ public static partial class V
         }
     }
 
-    public static List<object?> VisionMarqueurs(object? source)
+    public static Liste VisionMarqueurs(object? source)
     {
         var img = DecoderVision(source);
         try
@@ -519,25 +519,25 @@ public static partial class V
             if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de la détection de marqueurs."));
             try
             {
-                var liste = new List<object?>((int)nb);
+                var liste = new Liste();
                 var taille = Marshal.SizeOf<VisionNatif.HumalisMarqueur>();
                 for (var i = 0; i < (int)nb; i++)
                 {
                     var m = Marshal.PtrToStructure<VisionNatif.HumalisMarqueur>(IntPtr.Add(ptr, i * taille));
-                    var coins = new List<object?>
+                    var coins = new Liste
                     {
-                        new Dictionary<string, object?> { ["x"] = m.Coin0X, ["y"] = m.Coin0Y },
-                        new Dictionary<string, object?> { ["x"] = m.Coin1X, ["y"] = m.Coin1Y },
-                        new Dictionary<string, object?> { ["x"] = m.Coin2X, ["y"] = m.Coin2Y },
-                        new Dictionary<string, object?> { ["x"] = m.Coin3X, ["y"] = m.Coin3Y },
+                        new Fiche { ["x"] = m.Coin0X, ["y"] = m.Coin0Y },
+                        new Fiche { ["x"] = m.Coin1X, ["y"] = m.Coin1Y },
+                        new Fiche { ["x"] = m.Coin2X, ["y"] = m.Coin2Y },
+                        new Fiche { ["x"] = m.Coin3X, ["y"] = m.Coin3Y },
                     };
-                    object? pos = m.APose != 0 ? new Dictionary<string, object?> { ["x"] = m.PosX, ["y"] = m.PosY, ["z"] = m.PosZ } : null;
-                    object? ori = m.APose != 0 ? new Dictionary<string, object?> { ["x"] = m.OrientX, ["y"] = m.OrientY, ["z"] = m.OrientZ } : null;
-                    liste.Add(new Dictionary<string, object?>
+                    object? pos = m.APose != 0 ? new Fiche { ["x"] = m.PosX, ["y"] = m.PosY, ["z"] = m.PosZ } : null;
+                    object? ori = m.APose != 0 ? new Fiche { ["x"] = m.OrientX, ["y"] = m.OrientY, ["z"] = m.OrientZ } : null;
+                    liste.Add(new Fiche
                     {
                         ["numero"] = (double)m.Numero,
                         ["coins"] = coins,
-                        ["centre"] = new Dictionary<string, object?> { ["x"] = m.CentreX, ["y"] = m.CentreY },
+                        ["centre"] = new Fiche { ["x"] = m.CentreX, ["y"] = m.CentreY },
                         ["position"] = pos,
                         ["orientation"] = ori,
                     });
@@ -549,7 +549,7 @@ public static partial class V
         finally { VisionNatif.hv_liberer_image(img); }
     }
 
-    public static List<object?> VisionObjets(object? source, object? modeleObj)
+    public static Liste VisionObjets(object? source, object? modeleObj)
     {
         var modele = Brut(modeleObj).Trim();
         if (string.IsNullOrEmpty(modele) || Path.IsPathRooted(modele) || modele.Contains("://") || modele.Split('/', '\\').Contains("..") || !modele.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase))
@@ -583,17 +583,17 @@ public static partial class V
             if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de la détection d'objets ONNX."));
             try
             {
-                var liste = new List<object?>((int)nb);
+                var liste = new Liste();
                 var taille = Marshal.SizeOf<VisionNatif.HumalisObjet>();
                 for (var i = 0; i < (int)nb; i++)
                 {
                     var o = Marshal.PtrToStructure<VisionNatif.HumalisObjet>(IntPtr.Add(ptr, i * taille));
                     var et = o.Etiquette == IntPtr.Zero ? "" : (Marshal.PtrToStringUTF8(o.Etiquette) ?? "");
-                    liste.Add(new Dictionary<string, object?>
+                    liste.Add(new Fiche
                     {
                         ["etiquette"] = et,
                         ["confiance"] = o.Confiance,
-                        ["boite"] = new Dictionary<string, object?> { ["x"] = o.BoiteX, ["y"] = o.BoiteY, ["largeur"] = o.BoiteLargeur, ["hauteur"] = o.BoiteHauteur },
+                        ["boite"] = new Fiche { ["x"] = o.BoiteX, ["y"] = o.BoiteY, ["largeur"] = o.BoiteLargeur, ["hauteur"] = o.BoiteHauteur },
                     });
                 }
                 return liste;
@@ -603,7 +603,7 @@ public static partial class V
         finally { VisionNatif.hv_liberer_image(img); }
     }
 
-    public static Dictionary<string, object?> VisionMouvement(object? source1, object? source2)
+    public static Fiche VisionMouvement(object? source1, object? source2)
     {
         var img1 = DecoderVision(source1);
         try
@@ -614,7 +614,7 @@ public static partial class V
                 var err = new byte[512];
                 var rc = VisionNatif.hv_mouvement(img1, img2, out var mv, err, (nuint)err.Length);
                 if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec du calcul de mouvement."));
-                return new Dictionary<string, object?>
+                return new Fiche
                 {
                     ["x"] = mv.X,
                     ["y"] = mv.Y,
