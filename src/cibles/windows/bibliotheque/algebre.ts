@@ -39,6 +39,38 @@ export const ALGEBRE_CS = String.raw`
         return r;
     }
 
+    /// <summary>
+    /// Met à 0 le bruit du calcul dans une solution (1,9e-16 au lieu de 0) : un coefficient tout petit à l'échelle du
+    /// système et qui ne pèse rien (1e-13) dans aucune équation. Un petit coefficient demandé par une équation reste.
+    /// </summary>
+    static void EffacerNegligeables(double[][] x, double[][] rhs, double[] sol, int nrhs)
+    {
+        var n = x.Length;
+        var maxA = x.Max(l => l.Max(Math.Abs));
+        var echelle = new double[n];
+        for (var c = 0; c < nrhs; c++)
+        {
+            var maxB = 0.0;
+            for (var r = 0; r < n; r++)
+            {
+                var s = Math.Abs(rhs[r][c]);
+                if (s > maxB) maxB = s;
+                for (var j = 0; j < n; j++) s += Math.Abs(x[r][j] * sol[j * nrhs + c]);
+                echelle[r] = s * 1e-13;
+            }
+            if (!echelle.All(double.IsFinite)) continue;
+            var seuil = 1e-13 * (maxB / maxA);
+            for (var i = 0; i < n; i++)
+            {
+                var v = sol[i * nrhs + c];
+                if (!(Math.Abs(v) <= seuil)) continue;
+                var r = 0;
+                while (r < n && Math.Abs(x[r][i] * v) <= echelle[r]) r++;
+                if (r == n) sol[i * nrhs + c] = 0.0;
+            }
+        }
+    }
+
     /// <summary>« resoudre systeme a et b » : résout A x = b (vecteur ou matrice).</summary>
     public static object ResoudreSysteme(object? a, object? b)
     {
@@ -63,10 +95,19 @@ export const ALGEBRE_CS = String.raw`
             rhs = new double[n][];
             for (var i = 0; i < n; i++) rhs[i] = new[] { N(vec[i]) };
         }
-        double maxA = 0.0;
-        for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) if (Math.Abs(x[i][j]) > maxA) maxA = Math.Abs(x[i][j]);
-        var maxB = new double[nrhs];
-        for (var i = 0; i < n; i++) for (var c = 0; c < nrhs; c++) if (Math.Abs(rhs[i][c]) > maxB[c]) maxB[c] = Math.Abs(rhs[i][c]);
+        // Deux lignes entières : former les mineurs avant de diviser, sans arrondir les pivots.
+        if (n == 2 && MatriceEntiere(x) && MatriceEntiere(rhs))
+        {
+            var det = MineurEntier(x[0][0], x[0][1], x[1][0], x[1][1]);
+            if (det == 0.0) throw new ArgumentException("« resoudre systeme » : ce système n'a pas de solution unique (la matrice n'est pas inversible).");
+            var exacte = new[] { new double[nrhs], new double[nrhs] };
+            for (var j = 0; j < nrhs; j++)
+            {
+                exacte[0][j] = DouzeChiffres(MineurEntier(rhs[0][j], x[0][1], rhs[1][j], x[1][1]) / det);
+                exacte[1][j] = DouzeChiffres(MineurEntier(x[0][0], rhs[0][j], x[1][0], rhs[1][j]) / det);
+            }
+            if (double.IsFinite(det) && exacte.All(l => l.All(double.IsFinite))) return estMatB ? EnMatrice(exacte) : new Liste { exacte[0][0], exacte[1][0] };
+        }
         var lu = new double[n * n];
         for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) lu[i * n + j] = x[i][j];
         var sol = new double[n * nrhs];
@@ -112,14 +153,14 @@ export const ALGEBRE_CS = String.raw`
                 sol[i * nrhs + c] = s / diag;
             }
         }
+        EffacerNegligeables(x, rhs, sol, nrhs);
         if (!estMatB)
         {
-            var seuil = maxA > 0.0 ? 1e-13 * (maxB[0] / maxA) : 0.0;
             var res = new Liste();
             for (var i = 0; i < n; i++)
             {
                 var v = sol[i];
-                res.Add(Math.Abs(v) <= seuil ? 0.0 : DouzeChiffres(v));
+                res.Add(DouzeChiffres(v));
             }
             return res;
         }
@@ -127,11 +168,10 @@ export const ALGEBRE_CS = String.raw`
         for (var i = 0; i < n; i++) outM[i] = new double[nrhs];
         for (var c = 0; c < nrhs; c++)
         {
-            var seuil = maxA > 0.0 ? 1e-13 * (maxB[c] / maxA) : 0.0;
             for (var i = 0; i < n; i++)
             {
                 var v = sol[i * nrhs + c];
-                outM[i][c] = Math.Abs(v) <= seuil ? 0.0 : DouzeChiffres(v);
+                outM[i][c] = DouzeChiffres(v);
             }
         }
         return EnMatrice(outM);
@@ -240,10 +280,8 @@ export const ALGEBRE_CS = String.raw`
     {
         var x = MatriceCarree("decomposition cholesky de", a);
         var n = x.Length;
-        double maxDiag = 0.0;
         for (var i = 0; i < n; i++)
         {
-            if (Math.Abs(x[i][i]) > maxDiag) maxDiag = Math.Abs(x[i][i]);
             for (var j = i + 1; j < n; j++)
             {
                 var refv = Math.Max(1.0, Math.Max(Math.Abs(x[i][j]), Math.Abs(x[j][i])));
@@ -262,7 +300,7 @@ export const ALGEBRE_CS = String.raw`
             }
             var d = x[i][i];
             for (var k = 0; k < i; k++) d -= l[i][k] * l[i][k];
-            if (!(d > 0.0) || (maxDiag > 0.0 && d <= 1e-15 * maxDiag))
+            if (!(d > 0.0) || d <= 1e-15 * x[i][i])
                 throw new ArgumentException("« decomposition cholesky de » : cette matrice n'est pas symétrique définie positive.");
             l[i][i] = Math.Sqrt(d);
         }

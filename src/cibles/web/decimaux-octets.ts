@@ -5,6 +5,27 @@ export const DECIMAUX_OCTETS_JS = String.raw`
   const erreurUtf8Humalis = '« texte de » : les octets ne forment pas un texte UTF-8 valide.';
   const erreurPositionOctetsHumalis = '« element … de » : la position dans les octets est hors des bornes.';
 
+  /**
+   * « arrondi de x a 2 chiffres » : la moitié s'éloigne de zéro, sur le nombre tel qu'il s'écrit (1,005 donne 1,01, alors
+   * que 1,005 × 100 vaut 100,49999999999999 en machine). Loin d'une moitié, la multiplication suffit et va plus vite.
+   */
+  function arrondirNombreHumalis(n, chiffres) {
+    if (!Number.isFinite(n) || Number.isInteger(n)) return n;
+    const absolu = Math.abs(n);
+    if (chiffres <= 22) {
+      const facteur = 10 ** chiffres;
+      const p = absolu * facteur;
+      if (p < 1099511627776 && Math.abs(p - Math.floor(p) - 0.5) > 1e-3) return Math.sign(n) * Math.round(p) / facteur || 0;
+    }
+    const [mantisse, exposant] = absolu.toExponential().split('e');
+    const suite = mantisse.replace('.', '');
+    const garde = Number(exposant) + 1 + chiffres;
+    if (garde >= suite.length) return n;
+    if (garde < 0) return 0;
+    const entier = BigInt(suite.slice(0, garde)) + BigInt(suite[garde] >= '5');
+    return Math.sign(n) * Number(String(entier) + 'e-' + chiffres) || 0;
+  }
+
   function estDecimalHumalis(valeur) {
     return valeur?.[marqueDecimalHumalis] === true;
   }

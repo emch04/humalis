@@ -763,12 +763,7 @@ public static class CalculsTableau
             case "debutSemaine": { var d = Date(texte); return Iso(d.AddDays(-(((int)d.DayOfWeek + 6) % 7))); }
             case "debutMois": return texte[..8] + "01";
             case "debutAnnee": return texte[..5] + "01-01";
-            case "arrondi":
-            {
-                var facteur = Math.Pow(10, chiffres);
-                var n = Nombre(x);
-                return Math.Sign(n) * ArrondiPositif(Math.Abs(n) * facteur) / facteur;
-            }
+            case "arrondi": return V.Arrondi(Nombre(x), chiffres);
             case "majuscules": return texte.ToUpper(Francais);
             case "minuscules": return texte.ToLower(Francais);
             case "longueur": return (double)texte.EnumerateRunes().Count();

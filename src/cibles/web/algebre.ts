@@ -22,6 +22,35 @@ export const ALGEBRE_JS = String.raw`
     return maxLigne;
   }
 
+  /**
+   * Met à 0 le bruit du calcul dans une solution (1,9e-16 au lieu de 0) : un coefficient tout petit à l'échelle du
+   * système et qui ne pèse rien (1e-13) dans aucune équation. Un petit coefficient demandé par une équation (1e-14) reste.
+   */
+  function effacerNegligeablesHumalis(x, rhs, sol, nrhs) {
+    const n = x.length;
+    const echelle = new Float64Array(n);
+    let maxA = 0;
+    for (const ligne of x) for (const v of ligne) maxA = Math.max(maxA, Math.abs(v));
+    for (let c = 0; c < nrhs; c++) {
+      let maxB = 0;
+      for (let r = 0; r < n; r++) {
+        let s = Math.abs(rhs[r][c]);
+        if (s > maxB) maxB = s;
+        for (let j = 0; j < n; j++) s += Math.abs(x[r][j] * sol[j * nrhs + c]);
+        echelle[r] = s * 1e-13;
+      }
+      if (!echelle.every(Number.isFinite)) continue;
+      const seuil = 1e-13 * (maxB / maxA);
+      for (let i = 0; i < n; i++) {
+        const v = sol[i * nrhs + c];
+        if (!(Math.abs(v) <= seuil)) continue;
+        let r = 0;
+        while (r < n && Math.abs(x[r][i] * v) <= echelle[r]) r++;
+        if (r === n) sol[i * nrhs + c] = 0;
+      }
+    }
+  }
+
   /** Nettoyage d'une matrice unitaire/orthogonale ou de vecteurs propres (norme 1) à 12 chiffres. */
   function arrondiUnitaireHumalis(m) {
     for (let i = 0; i < m.length; i++) {
@@ -55,15 +84,20 @@ export const ALGEBRE_JS = String.raw`
       for (let i = 0; i < n; i++) rhs[i] = [nombreLuHumalis('resoudre systeme', vec[i])];
       nrhs = 1;
     }
-    let maxA = 0;
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-      const av = Math.abs(x[i][j]);
-      if (av > maxA) maxA = av;
-    }
-    const maxB = new Array(nrhs).fill(0);
-    for (let i = 0; i < n; i++) for (let c = 0; c < nrhs; c++) {
-      const bv = Math.abs(rhs[i][c]);
-      if (bv > maxB[c]) maxB[c] = bv;
+    // Deux lignes entières : former les mineurs avant de diviser, sans arrondir les pivots.
+    if (n === 2 && matriceEntiereHumalis(x) && matriceEntiereHumalis(rhs)) {
+      const det = mineurEntierHumalis(x[0][0], x[0][1], x[1][0], x[1][1]);
+      if (det === 0) throw new RangeError("« resoudre systeme » : ce système n'a pas de solution unique (la matrice n'est pas inversible).");
+      if (Number.isFinite(det)) {
+        const r = matriceVideHumalis(2, nrhs);
+        let fini = true;
+        for (let j = 0; j < nrhs; j++) {
+          r[0][j] = douzeChiffresHumalis(mineurEntierHumalis(rhs[0][j], x[0][1], rhs[1][j], x[1][1]) / det);
+          r[1][j] = douzeChiffresHumalis(mineurEntierHumalis(x[0][0], rhs[0][j], x[1][0], rhs[1][j]) / det);
+          if (!Number.isFinite(r[0][j]) || !Number.isFinite(r[1][j])) fini = false;
+        }
+        if (fini) return estMatB ? r : [r[0][0], r[1][0]];
+      }
     }
     const lu = new Float64Array(n * n);
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) lu[i * n + j] = x[i][j];
@@ -110,21 +144,20 @@ export const ALGEBRE_JS = String.raw`
         sol[i * nrhs + c] = s / diag;
       }
     }
+    effacerNegligeablesHumalis(x, rhs, sol, nrhs);
     if (!estMatB) {
-      const seuil = maxA > 0 ? 1e-13 * (maxB[0] / maxA) : 0;
       const out = new Array(n);
       for (let i = 0; i < n; i++) {
         const v = sol[i];
-        out[i] = Math.abs(v) <= seuil ? 0 : douzeChiffresHumalis(v);
+        out[i] = douzeChiffresHumalis(v);
       }
       return out;
     }
     const outM = matriceVideHumalis(n, nrhs);
     for (let c = 0; c < nrhs; c++) {
-      const seuil = maxA > 0 ? 1e-13 * (maxB[c] / maxA) : 0;
       for (let i = 0; i < n; i++) {
         const v = sol[i * nrhs + c];
-        outM[i][c] = Math.abs(v) <= seuil ? 0 : douzeChiffresHumalis(v);
+        outM[i][c] = douzeChiffresHumalis(v);
       }
     }
     return outM;
@@ -236,9 +269,7 @@ export const ALGEBRE_JS = String.raw`
   function decompositionCholeskyHumalis(a) {
     const x = matriceCarreeHumalis('decomposition cholesky de', a);
     const n = x.length;
-    let maxDiag = 0;
     for (let i = 0; i < n; i++) {
-      if (Math.abs(x[i][i]) > maxDiag) maxDiag = Math.abs(x[i][i]);
       for (let j = i + 1; j < n; j++) {
         const ref = Math.max(1, Math.abs(x[i][j]), Math.abs(x[j][i]));
         if (Math.abs(x[i][j] - x[j][i]) > 1e-10 * ref) {
@@ -255,7 +286,7 @@ export const ALGEBRE_JS = String.raw`
       }
       let d = x[i][i];
       for (let k = 0; k < i; k++) d -= l[i][k] * l[i][k];
-      if (!(d > 0) || (maxDiag > 0 && d <= 1e-15 * maxDiag)) {
+      if (!(d > 0) || d <= 1e-15 * x[i][i]) {
         throw new RangeError("« decomposition cholesky de » : cette matrice n'est pas symétrique définie positive.");
       }
       l[i][i] = Math.sqrt(d);

@@ -1026,10 +1026,47 @@ static func _math_round(x: float) -> float:
 	return r + 1.0 if x - r >= 0.5 else r
 
 static func arrondi(v, chiffres: int) -> float:
+	# La moitié s'éloigne de zéro, sur le nombre tel qu'il s'écrit (1,005 donne 1,01, alors que 1,005 × 100 vaut
+	# 100,49999999999999 en machine). Loin d'une moitié, la multiplication suffit et va plus vite.
 	var n := en_double(v)
-	var f := pow(10.0, chiffres)
-	var s := 1.0 if n > 0.0 else (-1.0 if n < 0.0 else n)
-	return s * _math_round(absf(n) * f) / f
+	if not is_finite(n) or n == _tronquer(n):
+		return n
+	var absolu := absf(n)
+	var signe := -1.0 if n < 0.0 else 1.0
+	if chiffres <= 22:
+		var f := _puissance_de_dix(chiffres)
+		var p := absolu * f
+		if p < 1099511627776.0 and absf(p - floorf(p) - 0.5) > 1e-3:
+			var r := _math_round(p) / f
+			return 0.0 if r == 0.0 else signe * r
+	var c := _chiffres(absolu)
+	var suite: String = c[0]
+	var garde: int = c[1] + chiffres
+	if garde >= suite.length():
+		return n
+	if garde < 0:
+		return 0.0
+	var entier := (int(suite.substr(0, garde)) if garde > 0 else 0) + (1 if suite.unicode_at(garde) >= 53 else 0)
+	if entier == 0:
+		return 0.0
+	# Deux nombres exacts : la division rend le nombre le plus proche.
+	if chiffres <= 22 and entier <= 9007199254740992:
+		return signe * float(entier) / _puissance_de_dix(chiffres)
+	# Au-delà, le texte lu par Godot peut tomber sur un voisin : on garde celui qui s'écrit avec ces chiffres-là.
+	var proche := (str(entier) + "e-" + str(chiffres)).to_float()
+	var voulu := str(entier).rstrip("0")
+	for ecart in [0, -1, 1, -2, 2]:
+		var voisin := _bits_en_double(_bits_de(proche) + ecart)
+		if voisin > 0.0 and _chiffres(voisin)[0] == voulu:
+			return signe * voisin
+	return signe * proche
+
+## 10 puissance n, exact jusqu'à 22 (un produit de puissances exactes, sans passer par pow).
+static func _puissance_de_dix(n: int) -> float:
+	var r := 1.0
+	for i in n:
+		r *= 10.0
+	return r
 
 static func hasard(borne_min, borne_max) -> float:
 	var a := en_double(borne_min)
@@ -2585,6 +2622,21 @@ static func _matrice_carree(mot: String, a):
 		return null
 	return x
 
+## a·d − b·c pour des entiers : les restes des deux multiplications sont repris, la différence ne se perd pas.
+static func _mineur_entier(a: float, b: float, c: float, d: float) -> float:
+	return (a * d - b * c) + (_reste_produit(a, d) - _reste_produit(b, c))
+
+## Ce que l'arrondi de x × y a perdu, exactement (produit de Dekker).
+static func _reste_produit(x: float, y: float) -> float:
+	var p := x * y
+	var tx := 134217729.0 * x
+	var xh := tx - (tx - x)
+	var xl := x - xh
+	var ty := 134217729.0 * y
+	var yh := ty - (ty - y)
+	var yl := y - yh
+	return ((xh * yh - p) + xh * yl + xl * yh) + xl * yl
+
 ## Le déterminant par la méthode de Bareiss (les nombres sont changés sur place).
 static func _bareiss(n: int, m: PackedFloat64Array, entiers: bool) -> float:
 	var signe := 1.0
@@ -2612,14 +2664,29 @@ static func determinant(a):
 	var x = _matrice_carree("determinant de", a)
 	if x == null:
 		return null
+	var entiers := _tous_entiers(x[2])
+	if x[0] == 2 and entiers:
+		var d := _mineur_entier(x[2][0], x[2][1], x[2][2], x[2][3])
+		if is_finite(d):
+			return _arrondi_resultat_matrice(d, true)
 	var nombres: PackedFloat64Array = x[2].duplicate()
-	return _bareiss(x[0], nombres, _tous_entiers(x[2]))
+	return _bareiss(x[0], nombres, entiers)
 
 static func inverse_matrice(a):
 	var x = _matrice_carree("matrice inverse de", a)
 	if x == null:
 		return null
 	var n: int = x[0]
+	if n == 2 and _tous_entiers(x[2]):
+		var det := _mineur_entier(x[2][0], x[2][1], x[2][2], x[2][3])
+		if det == 0.0:
+			erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).")
+			return null
+		if is_finite(det):
+			return [
+				[_douze_chiffres(x[2][3] / det), _douze_chiffres(-x[2][1] / det)],
+				[_douze_chiffres(-x[2][2] / det), _douze_chiffres(x[2][0] / det)],
+			]
 	var copie_m: PackedFloat64Array = x[2].duplicate()
 	if _bareiss(n, copie_m, _tous_entiers(x[2])) == 0.0:
 		erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).")

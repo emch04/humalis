@@ -139,11 +139,16 @@ function fonctionSql(nom: string, a: string[], chiffres: number | undefined, lig
     case 'debutSemaine': return `CAST(date_trunc('week', ${a[0]}) AS DATE)`;
     case 'debutMois': return `CAST(date_trunc('month', ${a[0]}) AS DATE)`;
     case 'debutAnnee': return `CAST(date_trunc('year', ${a[0]}) AS DATE)`;
-    // Comme « arrondi de » partout ailleurs : le nombre multiplié par 10ⁿ, arrondi (un demi s'éloigne de zéro),
-    // puis divisé. 142,785 donne 142,79, ce qu'on lit, et non 142,78 (round(x, 2) de DuckDB arrondit la valeur binaire).
     case 'arrondi': {
-      const facteur = 10 ** (chiffres ?? 0);
-      return `(sign(CAST(${a[0]} AS DOUBLE)) * round(abs(CAST(${a[0]} AS DOUBLE)) * ${facteur}) / ${facteur})`;
+      // Comme « arrondi de » partout ailleurs : la moitié s'éloigne de zéro, sur le nombre tel qu'il s'écrit (1,005 donne
+      // 1,01). k + 0,5 divisé par 10ⁿ est le nombre de 64 bits de cette moitié : le comparer à x suffit, sans passer par
+      // un texte (DuckDB lit mal « 5.9e-07 » en DECIMAL : 1). Passé 15 chiffres, deux écritures voisines peuvent être
+      // le même nombre : on prend alors le texte décimal, là où DuckDB l'écrit sans exposant.
+      const n = chiffres ?? 0;
+      const v = `CAST(${a[0]} AS DOUBLE)`;
+      const p = `abs(${v}) * 1e${n}`;
+      const texte = n > 38 ? v : `coalesce(CAST(try_cast(CAST(${v} AS VARCHAR) AS DECIMAL(38, ${n})) AS DOUBLE), ${v})`;
+      return `(CASE WHEN ${v} = trunc(${v}) THEN ${v} WHEN ${p} >= 1e14 AND abs(${v}) >= 0.001 AND abs(${v}) < 1e16 THEN ${texte} WHEN ${p} >= 1e17 THEN ${v} ELSE sign(${v}) * (floor(${p}) + CASE WHEN abs(${v}) >= (floor(${p}) + 0.5) / 1e${n} THEN 1 ELSE 0 END) / 1e${n} + 0.0 END)`;
     }
     case 'majuscules': return `upper(${a[0]})`;
     case 'minuscules': return `lower(${a[0]})`;

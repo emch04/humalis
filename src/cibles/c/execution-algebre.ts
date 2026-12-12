@@ -19,6 +19,35 @@ static double h_norme_inf_mat(HMatrice m) {
   return max_l;
 }
 
+/* Met à 0 le bruit du calcul dans une solution : un coefficient tout petit à l'échelle du système et qui ne pèse rien
+   (1e-13) dans aucune équation. Même règle que dans le moteur JavaScript. */
+static void h_effacer_negligeables(HMatrice x, const double *rhs, double *sol, size_t nrhs) {
+  size_t n = x.lignes;
+  double *echelle = h_bloc((n + 1) * sizeof(double));
+  double max_a = 0.0;
+  for (size_t i = 0; i < n * n; i++) if (fabs(x.v[i]) > max_a) max_a = fabs(x.v[i]);
+  for (size_t c = 0; c < nrhs; c++) {
+    bool fini = true;
+    double max_b = 0.0;
+    for (size_t r = 0; r < n; r++) {
+      double s = fabs(rhs[r * nrhs + c]);
+      if (s > max_b) max_b = s;
+      for (size_t j = 0; j < n; j++) s += fabs(H_M(x, r, j) * sol[j * nrhs + c]);
+      echelle[r] = s * 1e-13;
+      if (!isfinite(echelle[r])) fini = false;
+    }
+    if (!fini) continue;
+    double seuil = 1e-13 * (max_b / max_a);
+    for (size_t i = 0; i < n; i++) {
+      double v = sol[i * nrhs + c];
+      if (!(fabs(v) <= seuil)) continue;
+      size_t r = 0;
+      while (r < n && fabs(H_M(x, r, i) * v) <= echelle[r]) r++;
+      if (r == n) sol[i * nrhs + c] = 0.0;
+    }
+  }
+}
+
 static void h_arrondi_unitaire(HMatrice m) {
   size_t total = m.lignes * m.colonnes;
   if (total <= 256) {
@@ -100,23 +129,23 @@ HValeur h_resoudre_systeme(HValeur a, HValeur b) {
     rhs = h_bloc((n + 1) * sizeof(double));
     for (size_t i = 0; i < n; i++) rhs[i] = h_nombre_lu("resoudre systeme", vb->elements[i]);
   }
-  double max_a = 0.0;
-  for (size_t i = 0; i < n * n; i++) {
-    double av = fabs(x.v[i]);
-    if (av > max_a) max_a = av;
-  }
-  double *max_b = h_bloc((nrhs + 1) * sizeof(double));
-  memset(max_b, 0, nrhs * sizeof(double));
-  for (size_t i = 0; i < n; i++) {
-    for (size_t c = 0; c < nrhs; c++) {
-      double bv = fabs(rhs[i * nrhs + c]);
-      if (bv > max_b[c]) max_b[c] = bv;
+  double *sol = h_bloc((n * nrhs + 1) * sizeof(double));
+  bool resolu = false, exact = false;
+  if (n == 2 && h_tous_entiers(x.v, 4) && h_tous_entiers(rhs, 2 * nrhs)) {
+    double det = h_mineur_entier(x.v[0], x.v[1], x.v[2], x.v[3]);
+    if (det == 0.0) h_erreur("« resoudre systeme » : ce système n'a pas de solution unique (la matrice n'est pas inversible).");
+    if (isfinite(det)) {
+      resolu = true;
+      for (size_t j = 0; j < nrhs; j++) {
+        sol[j] = h_mineur_entier(rhs[j], x.v[1], rhs[nrhs + j], x.v[3]) / det;
+        sol[nrhs + j] = h_mineur_entier(x.v[0], rhs[j], x.v[2], rhs[nrhs + j]) / det;
+        if (!isfinite(sol[j]) || !isfinite(sol[nrhs + j])) { resolu = false; break; }
+      }
+      exact = resolu;
     }
   }
-  double *sol = h_bloc((n * nrhs + 1) * sizeof(double));
-  bool resolu = false;
 #ifdef H_AVEC_BLAS
-  if (n <= 2147483647u && nrhs <= 2147483647u) {
+  if (!resolu && n <= 2147483647u && nrhs <= 2147483647u) {
     HBlasInt ni = (HBlasInt)n, nr = (HBlasInt)nrhs, info = 0, info_con = 0;
     double *ac = h_bloc(n * n * sizeof(double));
     double *bc = h_bloc(n * nrhs * sizeof(double));
@@ -159,12 +188,12 @@ HValeur h_resoudre_systeme(HValeur a, HValeur b) {
       h_erreur("« resoudre systeme » : ce système n'a pas de solution unique (la matrice n'est pas inversible).");
     }
   }
+  if (!exact) h_effacer_negligeables(x, rhs, sol, nrhs);
   if (!est_mat_b) {
-    double seuil = max_a > 0.0 ? 1e-13 * (max_b[0] / max_a) : 0.0;
     HValeur r = h_liste_vide(n);
     for (size_t i = 0; i < n; i++) {
       double v = sol[i];
-      double fin = fabs(v) <= seuil ? 0.0 : (n <= 256 ? h_douze_chiffres(v) : h_douze_chiffres_rapide(v));
+      double fin = n <= 256 ? h_douze_chiffres(v) : h_douze_chiffres_rapide(v);
       h_liste_pousser(h_l(r), h_nombre_matrice(fin));
     }
     return r;
@@ -172,10 +201,9 @@ HValeur h_resoudre_systeme(HValeur a, HValeur b) {
   HMatrice out = h_matrice_allouee(n, nrhs);
   bool grand = n * nrhs > 256;
   for (size_t c = 0; c < nrhs; c++) {
-    double seuil = max_a > 0.0 ? 1e-13 * (max_b[c] / max_a) : 0.0;
     for (size_t i = 0; i < n; i++) {
       double v = sol[i * nrhs + c];
-      H_M(out, i, c) = fabs(v) <= seuil ? 0.0 : (grand ? h_douze_chiffres_rapide(v) : h_douze_chiffres(v));
+      H_M(out, i, c) = grand ? h_douze_chiffres_rapide(v) : h_douze_chiffres(v);
     }
   }
   return h_depuis_matrice(out);
@@ -359,10 +387,7 @@ HValeur h_decomposition_qr(HValeur a) {
 HValeur h_decomposition_cholesky(HValeur a) {
   HMatrice x = h_matrice_carree("decomposition cholesky de", a);
   size_t n = x.lignes;
-  double max_diag = 0.0;
   for (size_t i = 0; i < n; i++) {
-    double di = fabs(H_M(x, i, i));
-    if (di > max_diag) max_diag = di;
     for (size_t j = i + 1; j < n; j++) {
       double xij = H_M(x, i, j), xji = H_M(x, j, i);
       double ref = 1.0;
@@ -389,7 +414,7 @@ HValeur h_decomposition_cholesky(HValeur a) {
     }
     for (size_t i = 0; i < n; i++) {
       double d = ac[i * n + i];
-      if (!(d > 0.0) || (max_diag > 0.0 && d * d <= 1e-15 * max_diag)) {
+      if (!(d > 0.0) || d * d <= 1e-15 * H_M(x, i, i)) {
         h_erreur("« decomposition cholesky de » : cette matrice n'est pas symétrique définie positive.");
       }
       for (size_t j = 0; j <= i; j++) H_M(l_mat, i, j) = ac[j * n + i];
@@ -406,7 +431,7 @@ HValeur h_decomposition_cholesky(HValeur a) {
       }
       double d = H_M(x, i, i);
       for (size_t k = 0; k < i; k++) d -= H_M(l_mat, i, k) * H_M(l_mat, i, k);
-      if (!(d > 0.0) || (max_diag > 0.0 && d <= 1e-15 * max_diag)) {
+      if (!(d > 0.0) || d <= 1e-15 * H_M(x, i, i)) {
         h_erreur("« decomposition cholesky de » : cette matrice n'est pas symétrique définie positive.");
       }
       H_M(l_mat, i, i) = sqrt(d);

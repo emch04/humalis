@@ -55,6 +55,37 @@ static func _arrondi_unitaire_plat(lignes: int, colonnes: int, r: PackedFloat64A
 		r[i] = 0.0 if absf(r[i]) <= 1e-12 else _douze_chiffres(r[i])
 	return _depuis_matrice(lignes, colonnes, r)
 
+## Met à 0 le bruit du calcul dans une solution (1,9e-16 au lieu de 0) : un coefficient tout petit à l'échelle du système
+## et qui ne pèse rien (1e-13) dans aucune équation. Un petit coefficient demandé par une équation (1e-14) reste.
+static func _effacer_negligeables(n: int, x: PackedFloat64Array, rhs: PackedFloat64Array, sol: PackedFloat64Array, nrhs: int) -> void:
+	var max_a := 0.0
+	for v in x:
+		max_a = maxf(max_a, absf(v))
+	var echelle := PackedFloat64Array()
+	echelle.resize(n)
+	for c in nrhs:
+		var max_b := 0.0
+		var fini := true
+		for r in n:
+			var s := absf(rhs[r * nrhs + c])
+			max_b = maxf(max_b, s)
+			for j in n:
+				s += absf(x[r * n + j] * sol[j * nrhs + c])
+			echelle[r] = s * 1e-13
+			fini = fini and is_finite(echelle[r])
+		if not fini:
+			continue
+		var seuil := 1e-13 * (max_b / max_a)
+		for i in n:
+			var v := sol[i * nrhs + c]
+			if not (absf(v) <= seuil):
+				continue
+			var r := 0
+			while r < n and absf(x[r * n + i] * v) <= echelle[r]:
+				r += 1
+			if r == n:
+				sol[i * nrhs + c] = 0.0
+
 static func resoudre_systeme(a, b):
 	var x = _matrice_carree("resoudre systeme", a)
 	if x == null:
@@ -84,21 +115,23 @@ static func resoudre_systeme(a, b):
 			rhs[i] = _nombre_lu("resoudre systeme", vec[i])
 			if e:
 				return null
-	var max_a := 0.0
-	for v in x[2]:
-		var av := absf(v)
-		if av > max_a:
-			max_a = av
-	var max_b := PackedFloat64Array()
-	max_b.resize(nrhs)
-	max_b.fill(0.0)
-	for i in n:
-		for c in nrhs:
-			var bv := absf(rhs[i * nrhs + c])
-			if bv > max_b[c]:
-				max_b[c] = bv
+	# Deux lignes entières : former les mineurs avant de diviser, sans arrondir les pivots.
+	if n == 2 and _tous_entiers(x[2]) and _tous_entiers(rhs):
+		var det := _mineur_entier(x[2][0], x[2][1], x[2][2], x[2][3])
+		if det == 0.0:
+			erreur("« resoudre systeme » : ce système n'a pas de solution unique (la matrice n'est pas inversible).")
+			return null
+		var exacte := PackedFloat64Array()
+		exacte.resize(2 * nrhs)
+		var fini := is_finite(det)
+		for j in nrhs:
+			exacte[j] = _douze_chiffres(_mineur_entier(rhs[j], x[2][1], rhs[nrhs + j], x[2][3]) / det)
+			exacte[nrhs + j] = _douze_chiffres(_mineur_entier(x[2][0], rhs[j], x[2][2], rhs[nrhs + j]) / det)
+			fini = fini and is_finite(exacte[j]) and is_finite(exacte[nrhs + j])
+		if fini:
+			return _depuis_matrice(2, nrhs, exacte) if est_mat_b else [exacte[0], exacte[1]]
 	var lu: PackedFloat64Array = x[2].duplicate()
-	var sol := rhs
+	var sol := rhs.duplicate()
 	var max_p := 0.0
 	var min_p := INF
 	var pivot_nul := false
@@ -151,19 +184,11 @@ static func resoudre_systeme(a, b):
 			for j in range(i + 1, n):
 				s -= lu[i * n + j] * sol[j * nrhs + c]
 			sol[i * nrhs + c] = s / diag
+	_effacer_negligeables(n, x[2], rhs, sol, nrhs)
+	for i in sol.size():
+		sol[i] = _douze_chiffres(sol[i])
 	if not est_mat_b:
-		var seuil := 1e-13 * (max_b[0] / max_a) if max_a > 0.0 else 0.0
-		var res := []
-		for i in n:
-			var v := sol[i]
-			res.append(0.0 if absf(v) <= seuil else _douze_chiffres(v))
-		return res
-	for c in nrhs:
-		var seuil := 1e-13 * (max_b[c] / max_a) if max_a > 0.0 else 0.0
-		for i in n:
-			var idx := i * nrhs + c
-			var v := sol[idx]
-			sol[idx] = 0.0 if absf(v) <= seuil else _douze_chiffres(v)
+		return Array(sol)
 	return _depuis_matrice(n, nrhs, sol)
 
 static func decomposition_lu(a):
@@ -300,10 +325,7 @@ static func decomposition_cholesky(a):
 		return null
 	var n: int = x[0]
 	var xv: PackedFloat64Array = x[2]
-	var max_diag := 0.0
 	for i in n:
-		if absf(xv[i * n + i]) > max_diag:
-			max_diag = absf(xv[i * n + i])
 		for j in range(i + 1, n):
 			var ref := maxf(1.0, maxf(absf(xv[i * n + j]), absf(xv[j * n + i])))
 			if absf(xv[i * n + j] - xv[j * n + i]) > 1e-10 * ref:
@@ -321,7 +343,7 @@ static func decomposition_cholesky(a):
 		var d := xv[i * n + i]
 		for k in i:
 			d -= l_plat[i * n + k] * l_plat[i * n + k]
-		if not (d > 0.0) or (max_diag > 0.0 and d <= 1e-15 * max_diag):
+		if not (d > 0.0) or d <= 1e-15 * xv[i * n + i]:
 			erreur("« decomposition cholesky de » : cette matrice n'est pas symétrique définie positive.")
 			return null
 		l_plat[i * n + i] = sqrt(d)

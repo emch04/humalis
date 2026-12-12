@@ -151,7 +151,7 @@ const OUTILS = {
 } as const satisfies Record<OperationOutilCommun, string>;
 
 /** Les outils des dictionnaires changés : une copie (dans une page) ou sur place (dans une fonction, une liste à elle). */
-export const NOMS_GENERALISTE = [...NOMS_TACHES, ...Object.values(OUTILS), 'egauxHumalis', 'ajouterUniqueHumalis', 'sansCleHumalis', 'avecValeurHumalis', 'changerValeurHumalis', 'attendreHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis'];
+export const NOMS_GENERALISTE = [...NOMS_TACHES, ...Object.values(OUTILS), 'arrondirNombreHumalis', 'egauxHumalis', 'ajouterUniqueHumalis', 'sansCleHumalis', 'avecValeurHumalis', 'changerValeurHumalis', 'attendreHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis'];
 
 /** Égalité par contenu : listes, listes imbriquées, dictionnaires, fiches, et dedans les décimaux exacts et les octets. */
 export function egauxHumalis(a: unknown, b: unknown): boolean {
@@ -1090,11 +1090,18 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
     if (x.length !== x[0].length) throw new RangeError('« ' + mot + ' » se calcule sur une matrice carrée ; celle-ci a ' + x.length + ' ligne' + (x.length > 1 ? 's' : '') + ' et ' + x[0].length + ' colonne' + (x[0].length > 1 ? 's' : '') + '.');
     return x;
   }
+  /** Les deux produits peuvent dépasser la précision entière même si leur différence vaut un. */
+  function mineurEntierHumalis(a, b, c, d) {
+    return Number(BigInt(a) * BigInt(d) - BigInt(b) * BigInt(c));
+  }
   /** « determinant de a » : Bareiss sur petits entiers (<= 12), LU avec pivotage partiel sur Float64Array plat sinon. */
   function determinantHumalis(a) {
     const m = matriceCarreeHumalis('determinant de', a);
     const entiers = matriceEntiereHumalis(m);
     const n = m.length;
+    if (entiers && n === 2) {
+      return arrondiResultatMatriceHumalis(mineurEntierHumalis(m[0][0], m[0][1], m[1][0], m[1][1]), true);
+    }
     if (entiers && n <= 12) {
       let signe = 1;
       let precedent = 1;
@@ -1155,6 +1162,14 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   function inverseMatriceHumalis(a) {
     const x = matriceCarreeHumalis('matrice inverse de', a);
     const n = x.length;
+    if (n === 2 && matriceEntiereHumalis(x)) {
+      const det = mineurEntierHumalis(x[0][0], x[0][1], x[1][0], x[1][1]);
+      if (det === 0) throw new RangeError("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
+      if (Number.isFinite(det)) {
+        return [[douzeChiffresHumalis(x[1][1] / det), douzeChiffresHumalis(-x[0][1] / det)],
+                [douzeChiffresHumalis(-x[1][0] / det), douzeChiffresHumalis(x[0][0] / det)]];
+      }
+    }
     const lu = new Float64Array(n * n);
     const echelleLigne = new Float64Array(n);
     let normeA = 0;
@@ -1334,6 +1349,11 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
 /** Les outils, puis les tâches et les canaux (niveau 5 ; ni le serveur ni le HTML de départ ne les lancent). */
 export const GENERALISTE_JS = MATHS_EXACTES_JS + DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + ALGEBRE_JS + STATISTIQUES_JS + FOURIER_JS + EDO_JS + PERSISTANCE_JS + TACHES_JS + XML_JS;
 export { NOMS_MATHS_EXACTES };
+
+/** L'arrondi du HTML initial doit être celui du programme généré. */
+export function arrondirNombre(n: number, chiffres: number): number {
+  return (OUTILS_EVALUES().arrondirNombreHumalis as (x: number, c: number) => number)(n, chiffres);
+}
 
 /** La même opération, calculée tout de suite (le serveur en mémoire de « humalis lancer ») : une erreur est levée. */
 export function appliquerGeneraliste(operation: Generaliste['operation'], args: unknown[]): unknown {

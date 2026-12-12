@@ -26,6 +26,32 @@ private fun arrondiUnitaireHumalis(m: Array<DoubleArray>): List<List<Double>> =
 private fun arrondiMatriceTabHumalis(m: Array<DoubleArray>): List<List<Double>> =
     arrondiMatriceHumalis(m.map { it.toList() })
 
+/**
+ * Met à 0 le bruit du calcul dans une solution (1,9e-16 au lieu de 0) : un coefficient tout petit à l'échelle du
+ * système et qui ne pèse rien (1e-13) dans aucune équation. Un petit coefficient demandé par une équation (1e-14) reste.
+ */
+private fun effacerNegligeablesHumalis(x: List<List<Double>>, rhs: Array<DoubleArray>, sol: DoubleArray, nrhs: Int) {
+    val n = x.size
+    var maxA = 0.0
+    for (lig in x) for (v in lig) maxA = maxOf(maxA, Math.abs(v))
+    val echelle = DoubleArray(n)
+    for (c in 0 until nrhs) {
+        var maxB = 0.0
+        for (r in 0 until n) {
+            var s = Math.abs(rhs[r][c])
+            maxB = maxOf(maxB, s)
+            for (j in 0 until n) s += Math.abs(x[r][j] * sol[j * nrhs + c])
+            echelle[r] = s * 1e-13
+        }
+        if (!echelle.all { it.isFinite() }) continue
+        val seuil = 1e-13 * (maxB / maxA)
+        for (i in 0 until n) {
+            val v = sol[i * nrhs + c]
+            if (Math.abs(v) <= seuil && (0 until n).all { r -> Math.abs(x[r][i] * v) <= echelle[r] }) sol[i * nrhs + c] = 0.0
+        }
+    }
+}
+
 /** « resoudre systeme a et b » : résout A x = b (b vecteur ou matrice). */
 fun resoudreSystemeHumalis(a: Any?, b: Any?): Any {
     val x = matriceCarreeHumalis("resoudre systeme", a)
@@ -48,12 +74,18 @@ fun resoudreSystemeHumalis(a: Any?, b: Any?): Any {
         nrhs = 1
         rhs = Array(n) { i -> doubleArrayOf(nombre(vec[i])) }
     }
-    var maxA = 0.0
-    for (lig in x) for (v in lig) if (Math.abs(v) > maxA) maxA = Math.abs(v)
-    val maxB = DoubleArray(nrhs)
-    for (i in 0 until n) for (c in 0 until nrhs) {
-        val bv = Math.abs(rhs[i][c])
-        if (bv > maxB[c]) maxB[c] = bv
+    // Deux lignes entières : former les mineurs avant de diviser, sans arrondir les pivots.
+    if (n == 2 && matriceEntiereHumalis(x) && rhs.all { lig -> lig.all { it.isFinite() && it == Math.floor(it) } }) {
+        val det = mineurEntierHumalis(x[0][0], x[0][1], x[1][0], x[1][1])
+        if (det == 0.0) throw IllegalArgumentException("« resoudre systeme » : ce système n'a pas de solution unique (la matrice n'est pas inversible).")
+        val exacte = listOf(
+            List(nrhs) { j -> mineurEntierHumalis(rhs[0][j], x[0][1], rhs[1][j], x[1][1]) / det },
+            List(nrhs) { j -> mineurEntierHumalis(x[0][0], rhs[0][j], x[1][0], rhs[1][j]) / det },
+        )
+        if (det.isFinite() && exacte.all { lig -> lig.all { it.isFinite() } }) {
+            val r = exacte.map { lig -> lig.map { douzeChiffresHumalis(it) } }
+            return if (estMatB) r else listOf(r[0][0], r[1][0])
+        }
     }
     val lu = DoubleArray(n * n) { idx -> x[idx / n][idx % n] }
     val sol = DoubleArray(n * nrhs) { idx -> rhs[idx / nrhs][idx % nrhs] }
@@ -94,20 +126,9 @@ fun resoudreSystemeHumalis(a: Any?, b: Any?): Any {
             sol[i * nrhs + c] = s / diag
         }
     }
-    if (!estMatB) {
-        val seuil = if (maxA > 0.0) 1e-13 * (maxB[0] / maxA) else 0.0
-        return List(n) { i ->
-            val v = sol[i]
-            if (Math.abs(v) <= seuil) 0.0 else douzeChiffresHumalis(v)
-        }
-    }
-    return List(n) { i ->
-        List(nrhs) { c ->
-            val seuil = if (maxA > 0.0) 1e-13 * (maxB[c] / maxA) else 0.0
-            val v = sol[i * nrhs + c]
-            if (Math.abs(v) <= seuil) 0.0 else douzeChiffresHumalis(v)
-        }
-    }
+    effacerNegligeablesHumalis(x, rhs, sol, nrhs)
+    if (!estMatB) return List(n) { i -> douzeChiffresHumalis(sol[i]) }
+    return List(n) { i -> List(nrhs) { c -> douzeChiffresHumalis(sol[i * nrhs + c]) } }
 }
 
 /** « decomposition lu de m » : A = P * L * U. */
@@ -200,9 +221,7 @@ fun decompositionQrHumalis(a: Any?): Map<String, Any?> {
 fun decompositionCholeskyHumalis(a: Any?): List<List<Double>> {
     val x = matriceCarreeHumalis("decomposition cholesky de", a)
     val n = x.size
-    var maxDiag = 0.0
     for (i in 0 until n) {
-        if (Math.abs(x[i][i]) > maxDiag) maxDiag = Math.abs(x[i][i])
         for (j in i + 1 until n) {
             val ref = maxOf(1.0, Math.abs(x[i][j]), Math.abs(x[j][i]))
             if (Math.abs(x[i][j] - x[j][i]) > 1e-10 * ref) {
@@ -219,7 +238,7 @@ fun decompositionCholeskyHumalis(a: Any?): List<List<Double>> {
         }
         var d = x[i][i]
         for (k in 0 until i) d -= l[i][k] * l[i][k]
-        if (!(d > 0.0) || (maxDiag > 0.0 && d <= 1e-15 * maxDiag)) {
+        if (!(d > 0.0) || d <= 1e-15 * x[i][i]) {
             throw IllegalArgumentException("« decomposition cholesky de » : cette matrice n'est pas symétrique définie positive.")
         }
         l[i][i] = Math.sqrt(d)

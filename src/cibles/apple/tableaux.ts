@@ -663,7 +663,6 @@ private func texteDateUtcHumalis(_ date: Date) -> String {
 /** L'arrondi d'un nombre en entier, un demi loin de zéro. */
 func entierLoinDeZeroHumalis(_ x: Double) -> Double { (x < 0 ? -1 : 1) * abs(x).rounded(.toNearestOrAwayFromZero) }
 
-private func signeHumalis(_ x: Double) -> Double { x > 0 ? 1 : x < 0 ? -1 : x }
 
 func calculLigneHumalis(_ operateur: String, _ a: ValeurHumalis, _ b: ValeurHumalis, _ ligne: Int) throws -> ValeurHumalis {
     if a == .rien || b == .rien { return .rien }
@@ -708,8 +707,7 @@ func fonctionLigneHumalis(_ nom: String, _ a: [ValeurHumalis], _ chiffres: Int, 
     case "debutMois": return .texte(String(texte.prefix(8)) + "01")
     case "debutAnnee": return .texte(String(texte.prefix(5)) + "01-01")
     case "arrondi":
-        let facteur = pow(10.0, Double(chiffres))
-        return .nombre(signeHumalis(x.enNombre) * (abs(x.enNombre) * facteur).rounded(.toNearestOrAwayFromZero) / facteur)
+        return .nombre(arrondi(x.enNombre, chiffres: chiffres))
     case "majuscules": return .texte(texte.uppercased(with: Locale(identifier: "fr")))
     case "minuscules": return .texte(texte.lowercased(with: Locale(identifier: "fr")))
     case "longueur": return .nombre(Double(texte.unicodeScalars.count))

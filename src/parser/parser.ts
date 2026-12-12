@@ -5247,7 +5247,7 @@ export function analyserFacteurSeul(flux: FluxTokens): Expression {
   }
   // « arrondi de x », « arrondi de x a 2 chiffres » (« a » est un petit mot écarté), « arrondi de (a - b) ».
   const apresArrondi = flux.regarder(1);
-  if (estLeMot(token, 'arrondi') && (commenceUneValeur(apresArrondi) || (apresArrondi.type === 'PONCTUATION' && apresArrondi.valeur === '(' && flux.liaisonA(1)?.valeur === 'de'))) {
+  if (estLeMot(token, 'arrondi') && (commenceUneValeur(apresArrondi) || (flux.liaisonA(1)?.valeur === 'de' && commenceUneValeurOuParenthese(apresArrondi)))) {
     flux.avancer();
     const valeur = analyserFacteur(flux);
     if (flux.verifier('NOMBRE') && estLeMot(flux.regarder(1), 'chiffres')) {

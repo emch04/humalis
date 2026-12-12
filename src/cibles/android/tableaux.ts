@@ -607,11 +607,7 @@ fun fonctionLigneTableauHumalis(nom: String, a: List<Any?>, chiffres: Int, ligne
         "debutSemaine" -> { val d = dateTableauHumalis(texte); d.minusDays(((d.dayOfWeek.value % 7 + 6) % 7).toLong()).toString() }
         "debutMois" -> texte.take(8) + "01"
         "debutAnnee" -> texte.take(5) + "01-01"
-        "arrondi" -> {
-            val facteur = Math.pow(10.0, chiffres.toDouble())
-            val n = nombreTableauHumalis(x)
-            Math.signum(n) * arrondiPositifTableauHumalis(Math.abs(n) * facteur) / facteur
-        }
+        "arrondi" -> arrondi(nombreTableauHumalis(x), chiffres)
         "majuscules" -> texte.uppercase(Locale.FRENCH)
         "minuscules" -> texte.lowercase(Locale.FRENCH)
         "longueur" -> texte.codePointCount(0, texte.length).toDouble()

@@ -171,11 +171,25 @@ fun moyenne(l: Any?): Double = liste(l).let { if (it.isEmpty()) 0.0 else somme(i
 fun minimum(l: Any?): Double = liste(l).minOfOrNull { nombre(it) } ?: 0.0
 fun maximum(l: Any?): Double = liste(l).maxOfOrNull { nombre(it) } ?: 0.0
 
+/**
+ * « arrondi de x a 2 chiffres » : la moitié s'éloigne de zéro, sur le nombre tel qu'il s'écrit (1,005 donne 1,01, alors
+ * que 1,005 × 100 vaut 100,49999999999999 en machine). Loin d'une moitié, la multiplication suffit et va plus vite.
+ */
 fun arrondi(v: Any?, chiffres: Int = 0): Double {
-    val facteur = Math.pow(10.0, chiffres.toDouble())
-    // La moitié s'éloigne de zéro, comme sur les autres cibles (Math.round seul donne -2 pour -2,5).
     val n = nombre(v)
-    return Math.signum(n) * Math.round(Math.abs(n) * facteur) / facteur
+    if (!n.isFinite() || n == Math.rint(n)) return n
+    val absolu = Math.abs(n)
+    val signe = if (n < 0) -1.0 else 1.0
+    if (chiffres <= 22) {
+        val facteur = Math.pow(10.0, chiffres.toDouble())
+        val p = absolu * facteur
+        if (p < 1099511627776.0 && Math.abs(p - Math.floor(p) - 0.5) > 1e-3) {
+            val r = Math.round(p) / facteur
+            return if (r == 0.0) 0.0 else signe * r
+        }
+    }
+    val r = BigDecimal(texteNombreJsHumalis(absolu)).setScale(chiffres, RoundingMode.HALF_UP).toDouble()
+    return if (r == 0.0) 0.0 else signe * r
 }
 
 /** « de 1 a 3 » : les entiers du début à la fin (rien si la fin est plus petite), 10 000 au plus. */
@@ -913,11 +927,18 @@ private fun matriceCarreeHumalis(mot: String, a: Any?): List<List<Double>> {
     if (x.size != x[0].size) throw IllegalArgumentException("« $mot » se calcule sur une matrice carrée ; celle-ci a #{plurielHumalis(x.size, "ligne")} et #{plurielHumalis(x[0].size, "colonne")}.")
     return x
 }
+/** a·d − b·c pour des entiers, sans perdre la différence de deux grands produits. */
+private fun mineurEntierHumalis(a: Double, b: Double, c: Double, d: Double): Double =
+    (BigDecimal(a).multiply(BigDecimal(d)) - BigDecimal(b).multiply(BigDecimal(c))).toDouble()
 /** « determinant de a » : Bareiss sur petits entiers (<= 12), EJML ou LU sur DoubleArray plat sinon. */
 fun determinantHumalis(a: Any?): Double {
     val x = matriceCarreeHumalis("determinant de", a)
     val entiers = matriceEntiereHumalis(x)
     val n = x.size
+    if (entiers && n == 2) {
+        val d = mineurEntierHumalis(x[0][0], x[0][1], x[1][0], x[1][1])
+        if (d.isFinite()) return arrondiResultatMatriceHumalis(d, true)
+    }
     if (entiers && n <= 12) {
         val m = x.map { it.toMutableList() }.toMutableList()
         var signe = 1.0
@@ -961,6 +982,16 @@ fun determinantHumalis(a: Any?): Double {
 fun inverseMatriceHumalis(a: Any?): List<List<Double>> {
     val x = matriceCarreeHumalis("matrice inverse de", a)
     val n = x.size
+    if (n == 2 && matriceEntiereHumalis(x)) {
+        val det = mineurEntierHumalis(x[0][0], x[0][1], x[1][0], x[1][1])
+        if (det == 0.0) throw IllegalArgumentException("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).")
+        if (det.isFinite()) {
+            return listOf(
+                listOf(douzeChiffresHumalis(x[1][1] / det), douzeChiffresHumalis(-x[0][1] / det)),
+                listOf(douzeChiffresHumalis(-x[1][0] / det), douzeChiffresHumalis(x[0][0] / det)),
+            )
+        }
+    }
     val lu = DoubleArray(n * n)
     val echelleLigne = DoubleArray(n)
     var normeA = 0.0

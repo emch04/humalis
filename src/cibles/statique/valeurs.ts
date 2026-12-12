@@ -18,7 +18,7 @@ import { valeurJeuJs, valeurJeuInitiale } from '../commun/jeux-web.js';
 import { valeurSalonJs, valeurSalonInitiale } from '../commun/salons-js.js';
 import { valeurGpuJs } from '../commun/gpu-web.js';
 import { typeDe, dateEnCode, combiner, aParentheser, calculDeListe, operationDeListe, operationDeNombres, operationDeTexte, habillage, trierNombres } from '../web/valeurs.js';
-import { egauxHumalis, evaluerGeneraliste, operationGeneraliste, NOMS_GENERALISTE, appelDeValeurJs, fonctionAnonymeJs, listeAvecFonctionJs, evaluerListeAvecFonction } from '../web/generaliste.js';
+import { arrondirNombre, egauxHumalis, evaluerGeneraliste, operationGeneraliste, NOMS_GENERALISTE, appelDeValeurJs, fonctionAnonymeJs, listeAvecFonctionJs, evaluerListeAvecFonction } from '../web/generaliste.js';
 import { formaterDate, formaterNombre, formaterArgent, formaterTaille, accorder, formaterDateLongue, formaterEnLettres, avecMajuscule, initialesDe } from '../format.js';
 
 /**
@@ -613,11 +613,8 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
       const somme = liste.reduce((s, n) => s + n, 0);
       return valeur.operation === 'somme' ? somme : somme / liste.length;
     }
-    case 'arrondi': {
-      const facteur = 10 ** (valeur.chiffres ?? 0);
-      const n = evaluer(valeur.valeur, env) as number;
-      return (Math.sign(n) * Math.round(Math.abs(n) * facteur)) / facteur;
-    }
+    case 'arrondi':
+      return arrondirNombre(evaluer(valeur.valeur, env) as number, valeur.chiffres ?? 0);
     // Les dates ne sont pas figées dans le HTML de départ : le script les calcule au chargement.
     case 'dateDuJour':
     case 'dateDecalee':

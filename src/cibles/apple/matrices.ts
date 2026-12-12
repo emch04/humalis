@@ -178,6 +178,12 @@ private func arrondiPlatHumalis(_ plat: inout [Double], _ n: Int) {
     }
 }
 
+/** a·d − b·c pour des entiers : les restes des deux multiplications sont repris, la différence ne se perd pas. */
+private func mineurEntierHumalis(_ a: Double, _ b: Double, _ c: Double, _ d: Double) -> Double {
+    let bc = b * c
+    return (-bc).addingProduct(a, d) + bc.addingProduct(-b, c)
+}
+
 /** Déterminant par la méthode de Bareiss (exacte sur les petites matrices entières, identique à JavaScript). */
 private func bareissHumalis(_ a: [[Double]], _ entiers: Bool) -> Double {
     var m = a
@@ -380,6 +386,10 @@ func determinantHumalis(_ a: [[Double]]) -> Double {
     let n = x.count
     let entiers = x.allSatisfy { $0.allSatisfy { $0 == trunc($0) } }
     if n == 1 { return arrondiResultatMatriceHumalis(x[0][0], entiers, false) }
+    if n == 2 && entiers {
+        let d = mineurEntierHumalis(x[0][0], x[0][1], x[1][0], x[1][1])
+        if d.isFinite { return arrondiResultatMatriceHumalis(d, true, false) }
+    }
     if n <= 12 {
         let d = bareissHumalis(x, entiers)
         if d.isFinite { return d }
@@ -408,6 +418,14 @@ func inverseMatriceHumalis(_ a: [[Double]]) -> [[Double]] {
     if n == 1 {
         guard x[0][0] != 0 else { fatalError("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).") }
         return [[douzeChiffresExactHumalis(1.0 / x[0][0])]]
+    }
+    if n == 2 && tousEntiersHumalis(x[0]) && tousEntiersHumalis(x[1]) {
+        let det = mineurEntierHumalis(x[0][0], x[0][1], x[1][0], x[1][1])
+        guard det != 0 else { fatalError("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).") }
+        if det.isFinite {
+            return [[douzeChiffresExactHumalis(x[1][1] / det), douzeChiffresExactHumalis(-x[0][1] / det)],
+                    [douzeChiffresExactHumalis(-x[1][0] / det), douzeChiffresExactHumalis(x[0][0] / det)]]
+        }
     }
     var plat = aplatirMatriceHumalis(x)
     var anorm = normeInfMatriceHumalis(plat, n)

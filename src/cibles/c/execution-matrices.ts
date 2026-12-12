@@ -356,6 +356,12 @@ static bool h_lu_repli(HMatrice m, size_t *perm, double *signe_out, double *min_
   return true;
 }
 
+/** Différence de produits compensée par les résidus exacts des multiplications. */
+static double h_mineur_entier(double a, double b, double c, double d) {
+  double bc = b * c;
+  return fma(a, d, -bc) + fma(-b, c, bc);
+}
+
 /** Le déterminant par la méthode de Bareiss (exacte sur les petites matrices entières, identique à JavaScript). */
 static double h_bareiss(HMatrice m, bool entiers) {
   size_t n = m.lignes;
@@ -414,6 +420,10 @@ static double h_determinant_calcul(HMatrice m) {
   size_t n = m.lignes;
   bool entiers = h_tous_entiers(m.v, n * n);
   if (n == 1) return h_arrondi_resultat_matrice(m.v[0], entiers, false);
+  if (n == 2 && entiers) {
+    double det = h_mineur_entier(m.v[0], m.v[1], m.v[2], m.v[3]);
+    if (isfinite(det)) return h_arrondi_resultat_matrice(det, true, false);
+  }
   /* Petites matrices : Bareiss garde exactement les mêmes chiffres que Node (entiers et singulières flottantes). */
   if (n <= 12) {
     HMatrice copie = h_matrice_allouee(n, n);
@@ -448,6 +458,18 @@ HValeur h_inverse_matrice(HValeur a) {
     if (x.v[0] == 0.0) h_erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
     x.v[0] = h_douze_chiffres(1.0 / x.v[0]);
     return h_depuis_matrice(x);
+  }
+  if (n == 2 && h_tous_entiers(x.v, 4)) {
+    double det = h_mineur_entier(x.v[0], x.v[1], x.v[2], x.v[3]);
+    if (det == 0.0) h_erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
+    if (isfinite(det)) {
+      HMatrice r = h_matrice_allouee(2, 2);
+      r.v[0] = h_douze_chiffres(x.v[3] / det);
+      r.v[1] = h_douze_chiffres(-x.v[1] / det);
+      r.v[2] = h_douze_chiffres(-x.v[2] / det);
+      r.v[3] = h_douze_chiffres(x.v[0] / det);
+      return h_depuis_matrice(r);
+    }
   }
   double anorm = h_norme_inf_matrice(x);
   if (anorm == 0.0) h_erreur("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");

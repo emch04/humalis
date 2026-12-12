@@ -121,9 +121,28 @@ double h_quotient_n(double a, double b, int ligne) {
 }
 
 double h_arrondi_n(double n, int chiffres) {
-  double f = pow(10, chiffres);
-  double s = n > 0 ? 1 : n < 0 ? -1 : n;
-  return s * h_math_round(fabs(n) * f) / f;
+  if (!isfinite(n) || n == trunc(n) || chiffres >= 324) return n;
+  double absolu = fabs(n), signe = n < 0 ? -1 : 1;
+  /* Loin d'une moitié, la multiplication suffit ; sinon, la moitié se juge sur l'écriture courte (1,005 donne 1,01). */
+  if (chiffres <= 22) {
+    double facteur = pow(10, chiffres), p = absolu * facteur;
+    if (p < 1099511627776.0 && fabs(p - floor(p) - 0.5) > 1e-3) {
+      double r = h_math_round(p) / facteur;
+      return r == 0 ? 0 : signe * r;
+    }
+  }
+  char suite[24], texte[48];
+  int exposant;
+  int taille = h_chiffres(absolu, suite, &exposant);
+  int garde = exposant + chiffres;
+  if (garde >= taille) return n;
+  if (garde < 0) return 0;
+  bool monter = suite[garde] >= '5';
+  suite[garde] = 0;
+  unsigned long long entier = strtoull(suite, NULL, 10) + (monter ? 1 : 0);
+  if (entier == 0) return 0;
+  snprintf(texte, sizeof texte, "%llue-%d", entier, chiffres);
+  return signe * strtod(texte, NULL);
 }
 
 double h_math_n(const char *mot, HFonctionMath f, double x, int ligne) {
@@ -565,9 +584,7 @@ static double h_math_round(double x) {
 }
 
 HValeur h_arrondi(HValeur v, int chiffres) {
-  double n = h_en_double(v), f = pow(10, chiffres);
-  double s = n > 0 ? 1 : n < 0 ? -1 : n;
-  return h_nombre(s * h_math_round(fabs(n) * f) / f);
+  return h_nombre(h_arrondi_n(h_en_double(v), chiffres));
 }
 
 static uint64_t h_graine_hasard = 0;

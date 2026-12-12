@@ -205,9 +205,37 @@ func moyenne(_ nombres: [Double]) -> Double { nombres.isEmpty ? 0 : somme(nombre
 func minimum(_ nombres: [Double]) -> Double { nombres.min() ?? 0 }
 func maximum(_ nombres: [Double]) -> Double { nombres.max() ?? 0 }
 
+/**
+ * « arrondi de x a 2 chiffres » : la moitié s'éloigne de zéro, sur le nombre tel qu'il s'écrit (1,005 donne 1,01, alors
+ * que 1,005 × 100 vaut 100,49999999999999 en machine). Loin d'une moitié, la multiplication suffit et va plus vite.
+ */
 func arrondi(_ valeur: Double, chiffres: Int) -> Double {
-    let facteur = pow(10, Double(chiffres))
-    return (valeur * facteur).rounded() / facteur
+    if !valeur.isFinite || valeur == valeur.rounded(.towardZero) { return valeur }
+    let absolu = abs(valeur), signe = valeur < 0 ? -1.0 : 1.0
+    if chiffres <= 22 {
+        let facteur = pow(10, Double(chiffres))
+        let p = absolu * facteur
+        if p < 1_099_511_627_776 && abs(p - p.rounded(.down) - 0.5) > 1e-3 {
+            let r = p.rounded() / facteur
+            return r == 0 ? 0 : signe * r
+        }
+    }
+    // Les chiffres les plus courts qui redonnent le nombre, et la place de la virgule.
+    let ecrit = "\(absolu)"
+    var mantisse = Substring(ecrit)
+    var exposant = 0
+    if let e = ecrit.firstIndex(where: { $0 == "e" || $0 == "E" }) {
+        mantisse = ecrit[..<e]
+        exposant = Int(ecrit[ecrit.index(after: e)...]) ?? 0
+    }
+    let morceaux = mantisse.split(separator: ".", omittingEmptySubsequences: false)
+    let suite = Array((String(morceaux[0]) + (morceaux.count > 1 ? String(morceaux[1]) : "")).utf8)
+    let garde = morceaux[0].count + exposant + chiffres
+    if garde >= suite.count { return valeur }
+    if garde < 0 { return 0 }
+    let entier = (UInt64(String(decoding: suite[..<garde], as: UTF8.self)) ?? 0) + (suite[garde] >= 53 ? 1 : 0)
+    if entier == 0 { return 0 }
+    return signe * (Double("\(entier)e-\(chiffres)") ?? absolu)
 }
 
 /** « de 1 a 3 » : les entiers du début à la fin (rien si la fin est plus petite), 10 000 au plus. */

@@ -65,7 +65,51 @@ private func resoudreLuRepliHumalis(_ x: [[Double]], _ rhs: [Double], _ nrhs: In
     return sol
 }
 
+/**
+ * Met à 0 le bruit du calcul dans une solution (1,9e-16 au lieu de 0) : un coefficient tout petit à l'échelle du
+ * système et qui ne pèse rien (1e-13) dans aucune équation. Un petit coefficient demandé par une équation (1e-14) reste.
+ */
+private func effacerNegligeablesHumalis(_ x: [[Double]], _ rhs: [Double], _ sol: inout [Double], _ nrhs: Int) {
+    let n = x.count
+    var maxA = 0.0
+    for lig in x { for v in lig { maxA = max(maxA, abs(v)) } }
+    var echelle = [Double](repeating: 0.0, count: n)
+    for c in 0..<nrhs {
+        var maxB = 0.0
+        for r in 0..<n {
+            var s = abs(rhs[r * nrhs + c])
+            maxB = max(maxB, s)
+            for j in 0..<n { s += abs(x[r][j] * sol[j * nrhs + c]) }
+            echelle[r] = s * 1e-13
+        }
+        if !echelle.allSatisfy({ $0.isFinite }) { continue }
+        let seuil = 1e-13 * (maxB / maxA)
+        for i in 0..<n {
+            let v = sol[i * nrhs + c]
+            if abs(v) <= seuil && (0..<n).allSatisfy({ abs(x[$0][i] * v) <= echelle[$0] }) { sol[i * nrhs + c] = 0.0 }
+        }
+    }
+}
+
 private func resoudreCommunHumalis(_ x: [[Double]], _ rhs: [Double], _ nrhs: Int) -> [Double]? {
+    let n = x.count
+    // Deux lignes entières : former les mineurs avant de diviser, sans arrondir les pivots.
+    if n == 2 && tousEntiersHumalis(x[0]) && tousEntiersHumalis(x[1]) && tousEntiersHumalis(rhs) {
+        let det = mineurEntierHumalis(x[0][0], x[0][1], x[1][0], x[1][1])
+        if det == 0 { return nil }
+        var exacte = [Double](repeating: 0.0, count: 2 * nrhs)
+        for j in 0..<nrhs {
+            exacte[j] = mineurEntierHumalis(rhs[j], x[0][1], rhs[nrhs + j], x[1][1]) / det
+            exacte[nrhs + j] = mineurEntierHumalis(x[0][0], rhs[j], x[1][0], rhs[nrhs + j]) / det
+        }
+        if det.isFinite && exacte.allSatisfy({ $0.isFinite }) { return exacte }
+    }
+    guard var sol = resoudreLuHumalis(x, rhs, nrhs) else { return nil }
+    effacerNegligeablesHumalis(x, rhs, &sol, nrhs)
+    return sol
+}
+
+private func resoudreLuHumalis(_ x: [[Double]], _ rhs: [Double], _ nrhs: Int) -> [Double]? {
     let n = x.count
     #if canImport(Accelerate)
     var ni = __LAPACK_int(n)
@@ -124,13 +168,8 @@ func resoudreSystemeHumalis(_ a: [[Double]], _ b: [Double]) -> [Double] {
     guard let sol = resoudreCommunHumalis(x, b, 1) else {
         fatalError("« resoudre systeme » : ce système n'a pas de solution unique (la matrice n'est pas inversible).")
     }
-    var maxA = 0.0
-    for lig in x { for v in lig { if abs(v) > maxA { maxA = abs(v) } } }
-    var maxB = 0.0
-    for v in b { if abs(v) > maxB { maxB = abs(v) } }
-    let seuil = maxA > 0.0 ? 1e-13 * (maxB / maxA) : 0.0
     let grand = n > 256
-    return sol.map { abs($0) <= seuil ? 0.0 : (grand ? douzeChiffresRapideHumalis($0) : douzeChiffresExactHumalis($0)) }
+    return sol.map { grand ? douzeChiffresRapideHumalis($0) : douzeChiffresExactHumalis($0) }
 }
 
 /** « resoudre systeme a et b » (second membre matrice). */
@@ -146,17 +185,12 @@ func resoudreSystemeMatriceHumalis(_ a: [[Double]], _ b: [[Double]]) -> [[Double
     guard let sol = resoudreCommunHumalis(x, rhs, nrhs) else {
         fatalError("« resoudre systeme » : ce système n'a pas de solution unique (la matrice n'est pas inversible).")
     }
-    var maxA = 0.0
-    for lig in x { for v in lig { if abs(v) > maxA { maxA = abs(v) } } }
-    var maxB = [Double](repeating: 0.0, count: nrhs)
-    for i in 0..<n { for c in 0..<nrhs { if abs(mb[i][c]) > maxB[c] { maxB[c] = abs(mb[i][c]) } } }
     var out = Array(repeating: Array(repeating: 0.0, count: nrhs), count: n)
     let grand = n * nrhs > 256
     for c in 0..<nrhs {
-        let seuil = maxA > 0.0 ? 1e-13 * (maxB[c] / maxA) : 0.0
         for i in 0..<n {
             let v = sol[i * nrhs + c]
-            out[i][c] = abs(v) <= seuil ? 0.0 : (grand ? douzeChiffresRapideHumalis(v) : douzeChiffresExactHumalis(v))
+            out[i][c] = grand ? douzeChiffresRapideHumalis(v) : douzeChiffresExactHumalis(v)
         }
     }
     return out
@@ -354,9 +388,7 @@ func decompositionQrHumalis(_ a: [[Double]]) -> (q: [[Double]], r: [[Double]]) {
 func decompositionCholeskyHumalis(_ a: [[Double]]) -> [[Double]] {
     let x = matriceCarreeHumalis("decomposition cholesky de", a)
     let n = x.count
-    var maxDiag = 0.0
     for i in 0..<n {
-        if abs(x[i][i]) > maxDiag { maxDiag = abs(x[i][i]) }
         if i + 1 < n {
             for j in (i + 1)..<n {
                 let ref = max(1.0, max(abs(x[i][j]), abs(x[j][i])))
@@ -379,7 +411,7 @@ func decompositionCholeskyHumalis(_ a: [[Double]]) -> [[Double]] {
     }
     for i in 0..<n {
         let d = ac[i * n + i]
-        if !(d > 0.0) || (maxDiag > 0.0 && d * d <= 1e-15 * maxDiag) {
+        if !(d > 0.0) || d * d <= 1e-15 * x[i][i] {
             fatalError("« decomposition cholesky de » : cette matrice n'est pas symétrique définie positive.")
         }
         for j in 0...i { lPlat[i * n + j] = ac[j * n + i] }
@@ -393,7 +425,7 @@ func decompositionCholeskyHumalis(_ a: [[Double]]) -> [[Double]] {
         }
         var d = x[i][i]
         for k in 0..<i { d -= lPlat[i * n + k] * lPlat[i * n + k] }
-        if !(d > 0.0) || (maxDiag > 0.0 && d <= 1e-15 * maxDiag) {
+        if !(d > 0.0) || d <= 1e-15 * x[i][i] {
             fatalError("« decomposition cholesky de » : cette matrice n'est pas symétrique définie positive.")
         }
         lPlat[i * n + i] = d.squareRoot()

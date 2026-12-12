@@ -422,10 +422,7 @@ function fonctionLigneHumalis(nom, a, chiffres, ligne) {
     }
     case 'debutMois': return x.slice(0, 8) + '01';
     case 'debutAnnee': return x.slice(0, 5) + '01-01';
-    case 'arrondi': {
-      const facteur = 10 ** chiffres;
-      return (Math.sign(x) * Math.round(Math.abs(x) * facteur)) / facteur;
-    }
+    case 'arrondi': return arrondirNombreHumalis(x, chiffres ?? 0);
     case 'majuscules': return String(x).toLocaleUpperCase('fr');
     case 'minuscules': return String(x).toLocaleLowerCase('fr');
     case 'longueur': return Array.from(String(x)).length;

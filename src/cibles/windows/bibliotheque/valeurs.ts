@@ -142,7 +142,36 @@ ${DECIMAUX_OCTETS_CS}
         return b == -1 ? 0 : a % b;
     }
 
-    public static double Arrondi(object? v, int chiffres = 0) => Math.Round(N(v), chiffres, MidpointRounding.AwayFromZero);
+    /// <summary>
+    /// « arrondi de x a 2 chiffres » : la moitié s'éloigne de zéro, sur le nombre tel qu'il s'écrit (1,005 donne 1,01,
+    /// alors que 1,005 × 100 vaut 100,49999999999999 en machine). Loin d'une moitié, la multiplication suffit.
+    /// </summary>
+    public static double Arrondi(object? v, int chiffres = 0)
+    {
+        var n = N(v);
+        if (!double.IsFinite(n) || n == Math.Truncate(n)) return n;
+        double absolu = Math.Abs(n), signe = n < 0 ? -1 : 1;
+        if (chiffres <= 22)
+        {
+            double facteur = Math.Pow(10, chiffres), p = absolu * facteur;
+            if (p < 1099511627776.0 && Math.Abs(p - Math.Floor(p) - 0.5) > 1e-3)
+            {
+                var proche = Math.Floor(p + 0.5) / facteur;
+                return proche == 0 ? 0 : signe * proche;
+            }
+        }
+        var ecrit = TexteNombreJs(absolu);
+        var exposant = 0;
+        var e = ecrit.IndexOf('e');
+        if (e >= 0) { exposant = int.Parse(ecrit[(e + 1)..], CultureInfo.InvariantCulture); ecrit = ecrit[..e]; }
+        var point = ecrit.IndexOf('.');
+        var suite = ecrit.Replace(".", "");
+        var garde = (point >= 0 ? point : ecrit.Length) + exposant + chiffres;
+        if (garde >= suite.Length) return n;
+        if (garde < 0) return 0;
+        var entier = (garde == 0 ? 0 : ulong.Parse(suite[..garde], CultureInfo.InvariantCulture)) + (suite[garde] >= '5' ? 1UL : 0UL);
+        return entier == 0 ? 0 : signe * double.Parse(entier.ToString(CultureInfo.InvariantCulture) + "e-" + chiffres.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+    }
 
     /// « de 1 a 3 » : les entiers du début à la fin (rien si la fin est plus petite), 10 000 au plus.
     public static Liste Intervalle(object? debut, object? fin)
@@ -1083,11 +1112,22 @@ ${DECIMAUX_OCTETS_CS}
         }
         return x;
     }
+    /// <summary>a·d − b·c pour des entiers : les restes des deux multiplications sont repris, la différence ne se perd pas.</summary>
+    static double MineurEntier(double a, double b, double c, double d)
+    {
+        var bc = b * c;
+        return Math.FusedMultiplyAdd(a, d, -bc) + Math.FusedMultiplyAdd(-b, c, bc);
+    }
     /// <summary>Le déterminant : Bareiss sur petits entiers (<= 12), Math.NET ou LU sur double[] plat sinon.</summary>
     static double DeterminantDe(double[][] carree)
     {
         var entiers = MatriceEntiere(carree);
         var n = carree.Length;
+        if (entiers && n == 2)
+        {
+            var d = MineurEntier(carree[0][0], carree[0][1], carree[1][0], carree[1][1]);
+            if (double.IsFinite(d)) return ArrondiResultatMatrice(d, true);
+        }
         if (entiers && n <= 12)
         {
             var m = carree.Select(l => (double[])l.Clone()).ToArray();
@@ -1143,6 +1183,17 @@ ${DECIMAUX_OCTETS_CS}
     {
         var x = MatriceCarree("matrice inverse de", a);
         var n = x.Length;
+        if (n == 2 && MatriceEntiere(x))
+        {
+            var det = MineurEntier(x[0][0], x[0][1], x[1][0], x[1][1]);
+            if (det == 0) throw new ArgumentException("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
+            if (double.IsFinite(det))
+                return EnMatrice(new[]
+                {
+                    new[] { DouzeChiffres(x[1][1] / det), DouzeChiffres(-x[0][1] / det) },
+                    new[] { DouzeChiffres(-x[1][0] / det), DouzeChiffres(x[0][0] / det) },
+                });
+        }
         var lu = new double[n * n];
         var echelleLigne = new double[n];
         var normeA = 0.0;

@@ -1216,10 +1216,27 @@ static double math_round(double x) {
 }
 
 double arrondi(const Valeur& v, int chiffres) {
+	// La moitié s'éloigne de zéro, sur le nombre tel qu'il s'écrit (1,005 donne 1,01, alors que 1,005 × 100 vaut
+	// 100,49999999999999 en machine). Loin d'une moitié, la multiplication suffit et va plus vite.
 	double n = en_double(v);
-	double f = std::pow(10.0, chiffres);
-	double s = n > 0.0 ? 1.0 : (n < 0.0 ? -1.0 : n);
-	return s * math_round(std::fabs(n) * f) / f;
+	if (!std::isfinite(n) || n == std::trunc(n)) return n;
+	double absolu = std::fabs(n), signe = n < 0 ? -1.0 : 1.0;
+	if (chiffres <= 22) {
+		double f = std::pow(10.0, chiffres), p = absolu * f;
+		if (p < 1099511627776.0 && std::fabs(p - std::floor(p) - 0.5) > 1e-3) {
+			double r = math_round(p) / f;
+			return r == 0.0 ? 0.0 : signe * r;
+		}
+	}
+	std::string suite;
+	int place = 0;
+	chiffres_de(absolu, suite, place);
+	int garde = place + chiffres;
+	if (garde >= static_cast<int>(suite.size())) return n;
+	if (garde < 0) return 0.0;
+	unsigned long long entier = std::strtoull(suite.substr(0, garde).c_str(), nullptr, 10) + (suite[garde] >= '5' ? 1 : 0);
+	if (entier == 0) return 0.0;
+	return signe * std::strtod((std::to_string(entier) + "e-" + std::to_string(chiffres)).c_str(), nullptr);
 }
 
 double hasard(const Valeur& min, const Valeur& max) {

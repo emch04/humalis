@@ -320,11 +320,8 @@ export function calculDeListe(
       }
       break;
     }
-    case 'arrondi': {
-      // Comme Apple, Android et Windows : la moitié s'éloigne de zéro (2,5 → 3, -2,5 → -3), pas Math.round seul (-2,5 → -2).
-      const facteur = 10 ** (valeur.chiffres ?? 0);
-      return `((n) => Math.sign(n) * Math.round(Math.abs(n) * ${facteur}) / ${facteur})(${x(valeur.valeur)})`;
-    }
+    case 'arrondi':
+      return `arrondirNombreHumalis(${x(valeur.valeur)}, ${valeur.chiffres ?? 0})`;
     case 'hasard': {
       const min = membre(valeur.minimum);
       return `${min} + Math.floor(Math.random() * (${membre(valeur.maximum)} - ${min} + 1))`;
