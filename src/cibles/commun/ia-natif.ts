@@ -293,6 +293,7 @@ export const LLAMA_HUMALIS_CPP = `// Produit par Humalis : exécution GGUF local
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -431,21 +432,34 @@ bool formater_conversation(const llama_model *modele, const char *consigne, cons
 
 const char *const MESSAGE_MARQUES = "Le texte contient des marques réservées au modèle qui ne peuvent pas être lues comme du texte.";
 
+/**
+ * Une exception de llama.cpp (son API C en lève : point de code invalide, grammaire sans issue) ou de la mémoire ne
+ * sort jamais de l'interface C, où elle arrêterait l'application : elle devient un refus (code -11).
+ */
+int refuser_exception(char *buf, int cap, const char *quoi) {
+    if (buf && cap > 0) std::snprintf(buf, static_cast<size_t>(cap), "llama.cpp a refusé la demande (%s).", (quoi && quoi[0] != '\\0') ? quoi : "erreur inconnue");
+    return -11;
+}
+
 int executer_invite(const std::string &prompt, const char *grammaire_gbnf, int max_tokens, humalis_llama_morceau_cb sur_morceau, void *cb_ctx, char *erreur_buf, int erreur_cap);
 int preparer_modele(const char *chemin_modele, char *erreur_buf, int erreur_cap);
 
 } // namespace
 
 extern "C" void humalis_llama_init(const char *dossier_backends) {
-    std::lock_guard<std::mutex> verrou(g_mutex);
-    if (g_init) return;
-    if (dossier_backends && dossier_backends[0] != '\\0') {
-        ggml_backend_load_all_from_path(dossier_backends);
-    } else {
-        ggml_backend_load_all();
+    try {
+        std::lock_guard<std::mutex> verrou(g_mutex);
+        if (g_init) return;
+        if (dossier_backends && dossier_backends[0] != '\\0') {
+            ggml_backend_load_all_from_path(dossier_backends);
+        } else {
+            ggml_backend_load_all();
+        }
+        llama_backend_init();
+        g_init = true;
+    } catch (...) {
+        // Rien n'est noté initialisé : preparer_modele réessaiera.
     }
-    llama_backend_init();
-    g_init = true;
 }
 
 extern "C" int humalis_llama_generer(
@@ -462,15 +476,21 @@ extern "C" int humalis_llama_generer(
         ecrire_erreur(erreur_buf, erreur_cap, "Chemin du modèle GGUF manquant.");
         return -1;
     }
-    std::lock_guard<std::mutex> verrou(g_mutex);
-    const int pret = preparer_modele(chemin_modele, erreur_buf, erreur_cap);
-    if (pret != 0) return pret;
-    std::string prompt;
-    if (!formater_conversation(g_modele, consigne, invite, prompt)) {
-        ecrire_erreur(erreur_buf, erreur_cap, MESSAGE_MARQUES);
-        return -10;
+    try {
+        std::lock_guard<std::mutex> verrou(g_mutex);
+        const int pret = preparer_modele(chemin_modele, erreur_buf, erreur_cap);
+        if (pret != 0) return pret;
+        std::string prompt;
+        if (!formater_conversation(g_modele, consigne, invite, prompt)) {
+            ecrire_erreur(erreur_buf, erreur_cap, MESSAGE_MARQUES);
+            return -10;
+        }
+        return executer_invite(prompt, grammaire_gbnf, max_tokens, sur_morceau, cb_ctx, erreur_buf, erreur_cap);
+    } catch (const std::exception &e) {
+        return refuser_exception(erreur_buf, erreur_cap, e.what());
+    } catch (...) {
+        return refuser_exception(erreur_buf, erreur_cap, nullptr);
     }
-    return executer_invite(prompt, grammaire_gbnf, max_tokens, sur_morceau, cb_ctx, erreur_buf, erreur_cap);
 }
 
 extern "C" int humalis_llama_generer_tours(
@@ -492,22 +512,28 @@ extern "C" int humalis_llama_generer_tours(
         ecrire_erreur(erreur_buf, erreur_cap, "Conversation vide ou trop longue.");
         return -9;
     }
-    std::lock_guard<std::mutex> verrou(g_mutex);
-    const int pret = preparer_modele(chemin_modele, erreur_buf, erreur_cap);
-    if (pret != 0) return pret;
-    // Chaque contenu est lu comme du texte (voir neutraliser) ; les messages pointent dans « textes », déjà à sa taille.
-    std::vector<std::string> textes(static_cast<size_t>(n_messages));
-    std::vector<llama_chat_message> msgs;
-    for (int i = 0; i < n_messages; ++i) {
-        const char *role = roles[i] ? roles[i] : "user";
-        if (std::strcmp(role, "system") != 0 && std::strcmp(role, "user") != 0 && std::strcmp(role, "assistant") != 0) role = "user";
-        if (!neutraliser(contenus[i], textes[static_cast<size_t>(i)])) {
-            ecrire_erreur(erreur_buf, erreur_cap, MESSAGE_MARQUES);
-            return -10;
+    try {
+        std::lock_guard<std::mutex> verrou(g_mutex);
+        const int pret = preparer_modele(chemin_modele, erreur_buf, erreur_cap);
+        if (pret != 0) return pret;
+        // Chaque contenu est lu comme du texte (voir neutraliser) ; les messages pointent dans « textes », déjà à sa taille.
+        std::vector<std::string> textes(static_cast<size_t>(n_messages));
+        std::vector<llama_chat_message> msgs;
+        for (int i = 0; i < n_messages; ++i) {
+            const char *role = roles[i] ? roles[i] : "user";
+            if (std::strcmp(role, "system") != 0 && std::strcmp(role, "user") != 0 && std::strcmp(role, "assistant") != 0) role = "user";
+            if (!neutraliser(contenus[i], textes[static_cast<size_t>(i)])) {
+                ecrire_erreur(erreur_buf, erreur_cap, MESSAGE_MARQUES);
+                return -10;
+            }
+            msgs.push_back({role, textes[static_cast<size_t>(i)].c_str()});
         }
-        msgs.push_back({role, textes[static_cast<size_t>(i)].c_str()});
+        return executer_invite(formater_messages(g_modele, msgs), grammaire_gbnf, max_tokens, sur_morceau, cb_ctx, erreur_buf, erreur_cap);
+    } catch (const std::exception &e) {
+        return refuser_exception(erreur_buf, erreur_cap, e.what());
+    } catch (...) {
+        return refuser_exception(erreur_buf, erreur_cap, nullptr);
     }
-    return executer_invite(formater_messages(g_modele, msgs), grammaire_gbnf, max_tokens, sur_morceau, cb_ctx, erreur_buf, erreur_cap);
 }
 
 namespace {
@@ -552,8 +578,10 @@ int preparer_modele(const char *chemin_modele, char *erreur_buf, int erreur_cap)
             ecrire_erreur(erreur_buf, erreur_cap, "Impossible d'initialiser la mémoire de contexte du modèle GGUF.");
             return -3;
         }
-        g_chemin_charge = chemin_modele;
+        // Le modèle n'est noté chargé qu'une fois ses jetons de contrôle recensés : si le recensement échoue (mémoire),
+        // l'appel suivant recharge tout au lieu de garder une liste incomplète.
         recenser_textes_controle(llama_model_get_vocab(g_modele));
+        g_chemin_charge = chemin_modele;
     }
     return 0;
 }
@@ -594,28 +622,28 @@ int executer_invite(const std::string &prompt, const char *grammaire_gbnf, int m
     }
 
     llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
-    llama_sampler *echantillonneur = llama_sampler_chain_init(sparams);
+    // Libéré à la sortie, même par une exception (grammaire sans issue, rappel qui lève).
+    std::unique_ptr<llama_sampler, void (*)(llama_sampler *)> echantillonneur(llama_sampler_chain_init(sparams), llama_sampler_free);
     const bool avec_grammaire = (grammaire_gbnf && grammaire_gbnf[0] != '\\0');
     if (avec_grammaire) {
         llama_sampler *g = llama_sampler_init_grammar(vocab, grammaire_gbnf, "root");
         if (!g) {
-            llama_sampler_free(echantillonneur);
             ecrire_erreur(erreur_buf, erreur_cap, "La grammaire GBNF du schéma est invalide.");
             return -8;
         }
-        llama_sampler_chain_add(echantillonneur, g);
-        llama_sampler_chain_add(echantillonneur, llama_sampler_init_greedy());
+        llama_sampler_chain_add(echantillonneur.get(), g);
+        llama_sampler_chain_add(echantillonneur.get(), llama_sampler_init_greedy());
     } else {
-        llama_sampler_chain_add(echantillonneur, llama_sampler_init_top_p(0.9f, 1));
-        llama_sampler_chain_add(echantillonneur, llama_sampler_init_temp(0.4f));
-        llama_sampler_chain_add(echantillonneur, llama_sampler_init_dist(42));
+        llama_sampler_chain_add(echantillonneur.get(), llama_sampler_init_top_p(0.9f, 1));
+        llama_sampler_chain_add(echantillonneur.get(), llama_sampler_init_temp(0.4f));
+        llama_sampler_chain_add(echantillonneur.get(), llama_sampler_init_dist(42));
     }
 
     std::string attente_utf8;
     char piece[256];
 
     for (int i = 0; i < limite; ++i) {
-        llama_token tok = llama_sampler_sample(echantillonneur, g_contexte, -1);
+        llama_token tok = llama_sampler_sample(echantillonneur.get(), g_contexte, -1);
         if (llama_vocab_is_eog(vocab, tok)) break;
 
         int32_t n = llama_token_to_piece(vocab, tok, piece, static_cast<int32_t>(sizeof(piece)), 0, false);
@@ -639,7 +667,6 @@ int executer_invite(const std::string &prompt, const char *grammaire_gbnf, int m
         sur_morceau(attente_utf8.c_str(), cb_ctx);
     }
 
-    llama_sampler_free(echantillonneur);
     return 0;
 }
 

@@ -181,3 +181,31 @@ describe('llama : le texte des messages reste du texte, jamais des jetons de con
     expect(accent.champs.texte).toBe('été');
   }, 400_000);
 });
+
+describe('llama : une exception du moteur ne traverse jamais l’interface C', () => {
+  it('un point de code au-delà de U+10FFFF (octets F4 90 80 80) : refus, puis le même processus répond encore', () => {
+    const r = generer('gen', Buffer.from([0x78, 0x20, 0xf4, 0x90, 0x80, 0x80, 0x20, 0x79]), '', 1, true);
+    expect(r.signal, /libc\+\+abi: [^\n]*/.exec(r.erreurs)?.[0] ?? r.erreurs.slice(-300)).toBeNull();
+    expect(faute(r), r.erreurs).toBe('');
+    expect(Number(r.champs.rc)).toBeLessThan(0);
+    expect(r.champs.erreur).toMatch(/^llama\.cpp a refusé la demande/);
+    expect(r.sortie).toContain('ensuite rc=0 texte=oui');
+  }, 400_000);
+
+  it('une grammaire sans issue (aucun jeton ne la satisfait) : refus, puis le même processus répond encore', () => {
+    const r = generer('gen', 'Bonjour', 'root ::= [\\x00]', 4, true);
+    expect(r.signal, /libc\+\+abi: [^\n]*/.exec(r.erreurs)?.[0] ?? r.erreurs.slice(-300)).toBeNull();
+    expect(faute(r), r.erreurs).toBe('');
+    expect(Number(r.champs.rc)).toBeLessThan(0);
+    expect(r.champs.erreur).toMatch(/^llama\.cpp a refusé la demande/);
+    expect(r.sortie).toContain('ensuite rc=0 texte=oui');
+  }, 400_000);
+
+  it('témoins : UTF-8 invalide ordinaire (octet FF, suite isolée, caractère coupé) toujours accepté', () => {
+    for (const octets of [[0x61, 0xff, 0x62], [0x61, 0x80, 0x62], [0x63, 0x61, 0x66, 0xc3], [0x78, 0xed, 0xa0, 0x80, 0x79]]) {
+      const r = generer('gen', Buffer.from(octets), '', 1);
+      expect(faute(r), r.erreurs).toBe('');
+      expect(r.champs.rc).toBe('0');
+    }
+  }, 400_000);
+});
