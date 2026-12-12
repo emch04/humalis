@@ -11,7 +11,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { closeSync, cpSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, join, resolve } from 'node:path';
-import { homedir } from 'node:os';
 import { compiler } from '../src/compilateur.js';
 import { compilerProjet } from '../src/fichiers.js';
 import { genererProgramme } from '../src/cibles/programme/projet.js';
@@ -21,6 +20,7 @@ import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { TABLEAUX_KT } from '../src/cibles/android/tableaux.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { TABLEAUX_CS } from '../src/cibles/windows/tableaux.js';
+import { outilsJvm } from './aide-kotlin-jvm.js';
 import { dossierDEssai } from './aide-installation.js';
 
 const DONNEES = resolve(import.meta.dirname, 'donnees');
@@ -256,39 +256,9 @@ describe.skipIf(!SWIFTC)('l’exécuteur de repli en Swift', () => {
   }, 120_000);
 });
 
-/** Le compilateur Kotlin que Gradle a déjà téléchargé (aucun téléchargement ici), et les jars de kotlin-stdlib et org.json. */
-function kotlinDuCacheGradle(): { compilateur: string; stdlib: string; json: string } | undefined {
-  const racineGradle = join(process.env.GRADLE_USER_HOME ?? join(homedir(), '.gradle'), 'caches', 'modules-2', 'files-2.1');
-  const trouver = (groupe: string, artefact: string, motif: RegExp): string | undefined => {
-    const dossier = join(racineGradle, groupe, artefact);
-    if (!existsSync(dossier)) return undefined;
-    for (const version of readdirSync(dossier).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).reverse()) {
-      for (const empreinte of readdirSync(join(dossier, version))) {
-        const jar = readdirSync(join(dossier, version, empreinte)).find((nom) => motif.test(nom));
-        if (jar) return join(dossier, version, empreinte, jar);
-      }
-    }
-    return undefined;
-  };
-  const compilateur = trouver('org.jetbrains.kotlin', 'kotlin-compiler-embeddable', /^kotlin-compiler-embeddable-[\d.]+\.jar$/);
-  const version = compilateur?.match(/kotlin-compiler-embeddable-([\d.]+)\.jar$/)?.[1];
-  if (!compilateur || !version) return undefined;
-  const meme = (artefact: string) => {
-    const dossier = join(racineGradle, 'org.jetbrains.kotlin', artefact, version);
-    if (!existsSync(dossier)) return undefined;
-    for (const empreinte of readdirSync(dossier)) {
-      const jar = join(dossier, empreinte, `${artefact}-${version}.jar`);
-      if (existsSync(jar)) return jar;
-    }
-    return undefined;
-  };
-  const autres = [meme('kotlin-stdlib'), meme('kotlin-script-runtime'), meme('kotlin-reflect'), meme('kotlin-daemon-embeddable'),
-    trouver('org.jetbrains.intellij.deps', 'trove4j', /\.jar$/), trouver('org.jetbrains.kotlinx', 'kotlinx-coroutines-core-jvm', /\.jar$/), trouver('org.jetbrains', 'annotations', /^annotations-13\.0\.jar$/)];
-  const json = trouver('org.json', 'json', /^json-.*\.jar$/);
-  if (autres.some((jar) => !jar) || !json || spawnSync('java', ['-version']).status !== 0) return undefined;
-  return { compilateur: [compilateur, ...autres].join(delimiter), stdlib: autres[0]!, json };
-}
-const KOTLIN = kotlinDuCacheGradle();
+/** Le compilateur Kotlin déjà sur la machine (aucun téléchargement ici) : kotlinc ou celui de Gradle, et org.json. */
+const KOTLIN = outilsJvm();
+const SANS_KOTLIN = 'raison' in KOTLIN ? KOTLIN.raison : undefined;
 
 /** Le main d'essai Kotlin : il rejoue chaque lecture de plans.jsonl (dans le dossier courant) et écrit son résultat. */
 const MAIN_KT = String.raw`
@@ -357,7 +327,9 @@ fun main(arguments: Array<String>) {
 }
 `;
 
-describe.skipIf(!KOTLIN)('l’exécuteur de repli en Kotlin (sur la JVM)', () => {
+describe.skipIf(SANS_KOTLIN !== undefined)(`l’exécuteur de repli en Kotlin (sur la JVM)${SANS_KOTLIN ? ` (${SANS_KOTLIN})` : ''}`, () => {
+  if ('raison' in KOTLIN) return;
+  const dependances = KOTLIN.dependances.join(delimiter);
   let classes = '';
   beforeAll(() => {
     const dossier = join(racine, 'kotlin');
@@ -369,18 +341,17 @@ describe.skipIf(!KOTLIN)('l’exécuteur de repli en Kotlin (sur la JVM)', () =>
     writeFileSync(join(dossier, 'Tableaux.kt'), `package ${paquet}\n${TABLEAUX_KT}`);
     writeFileSync(join(dossier, 'Rejouer.kt'), `package ${paquet}\n${MAIN_KT}`);
     const commun = { cwd: dossier, encoding: 'utf8' as const, timeout: 600_000, env: { ...process.env, TMPDIR: dossier } };
-    const compilation = spawnSync('java', ['-cp', KOTLIN!.compilateur, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib', '-no-reflect',
-      '-cp', [KOTLIN!.stdlib, KOTLIN!.json].join(delimiter), '-d', 'rejouer.jar', 'Valeurs.kt', 'Formats.kt', 'Tableaux.kt', 'Rejouer.kt'], commun);
+    const compilation = spawnSync(KOTLIN.commande, [...KOTLIN.options, '-cp', dependances, '-d', 'rejouer.jar', 'Valeurs.kt', 'Formats.kt', 'Tableaux.kt', 'Rejouer.kt'], commun);
     expect(compilation.stderr).not.toMatch(/(error|warning):.*Tableaux\.kt/);
     expect(compilation.status, compilation.stderr).toBe(0);
-    classes = [join(dossier, 'rejouer.jar'), KOTLIN!.stdlib, KOTLIN!.json].join(delimiter);
+    classes = [join(dossier, 'rejouer.jar'), dependances].join(delimiter);
     (globalThis as Record<string, unknown>).paquetKotlinTableaux = paquet;
   }, 600_000);
 
   it.each([...PROGRAMMES, ...Object.keys(AUTRES)])('%s : les mêmes résultats que le repli JavaScript', (nom) => {
     const dossier = dossiers.get(nom)!;
     const paquet = (globalThis as Record<string, unknown>).paquetKotlinTableaux as string;
-    const lance = spawnSync('java', ['-cp', classes, `${paquet}.RejouerKt`, join(dossier, 'plans.jsonl')], { cwd: dossier, encoding: 'utf8', timeout: 120_000 });
+    const lance = spawnSync(KOTLIN.java, ['-cp', classes, `${paquet}.RejouerKt`, join(dossier, 'plans.jsonl')], { cwd: dossier, encoding: 'utf8', timeout: 120_000 });
     expect(lance.stderr).toBe('');
     expect(lance.status).toBe(0);
     comparer(nom, lance.stdout.trim().split('\n').filter(Boolean));

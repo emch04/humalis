@@ -21,7 +21,7 @@ import json
 import math
 import os
 import sys
-from decimal import Decimal, getcontext
+from decimal import ROUND_HALF_UP, Decimal, getcontext
 from fractions import Fraction
 
 import duckdb
@@ -104,10 +104,10 @@ def trier_pd(t, cles):
 
 
 def arrondi(x, chiffres):
-    if x is None or (isinstance(x, float) and math.isnan(x)):
+    """Le nombre tel qu'il s'écrit (1,005 donne 1,01), la moitié s'éloignant de zéro : calcul décimal exact."""
+    if x is None or pd.isna(x):
         return None
-    f = 10 ** chiffres
-    return math.copysign(math.floor(abs(x) * f + 0.5), x) / f
+    return float(Decimal(repr(float(x))).quantize(Decimal(1).scaleb(-chiffres), ROUND_HALF_UP)) + 0.0
 
 
 # ─── Les mises en forme communes ──────────────────────────────────────────────
@@ -268,12 +268,12 @@ def _():
 
 @cas('arrondi_deux')
 def _():
-    # 142,785 est en réalité 142,78499… : Humalis multiplie puis arrondit, comme partout (142,79), et non round(x, 2).
+    # 516,795 est en réalité 516,79499… : Humalis arrondit le nombre tel qu'il s'écrit (516,8), et non round(x, 2).
     t = pd_ventes()
     t['x'] = t.quantite * t.prix * (1 - t.remise.fillna(0)) - 300
     t['a2'] = [arrondi(x, 2) for x in t.x]
     p = t[['id', 'a2']]
-    s = lignes_sql(f'SELECT id, sign(x) * round(abs(x) * 100) / 100 AS a2 FROM (SELECT id, ordinality, quantite * prix * (1 - coalesce(remise, 0)) - 300 AS x '
+    s = lignes_sql(f'SELECT id, CAST(CAST(CAST(x AS VARCHAR) AS DECIMAL(38, 2)) AS DOUBLE) AS a2 FROM (SELECT id, ordinality, quantite * prix * (1 - coalesce(remise, 0)) - 300 AS x '
                    f'FROM {sql_ventes()}) ORDER BY ordinality')
     return {'lignes': lignes_pd(p)}, {'lignes': s}
 

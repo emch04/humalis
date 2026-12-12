@@ -1,0 +1,42 @@
+type halte :
+    nom : texte
+    volume : nombre entier
+    mini : nombre entier
+    maxi : nombre entier
+type etape :
+    nom : texte
+    temps : nombre entier
+    outil : texte
+programme :
+    variable lieux = [halte avec nom "A" et volume 2 et mini 4 et maxi 5, halte avec nom "B" et volume 3 et mini 11 et maxi 12, halte avec nom "C" et volume 1 et mini 19 et maxi 22]
+    variable trajets = matrice [[0, 4, 8, 2], [4, 0, 3, 5], [8, 3, 0, 4], [2, 5, 4, 0]]
+    variable route = planifier tournees :
+        depot 1
+        arrets lieux
+        vehicules 1 avec capacite 6
+        distances trajets
+        demande volume
+        fenetres de mini a maxi
+        duree de service 3
+        en au plus 1 secondes
+    afficher "{route.statut} {route.distance_totale}"
+    afficher en json de route.tournees
+    variable trop = planifier tournees :
+        depot 1
+        arrets lieux
+        vehicules 1 avec capacite 5
+        distances trajets
+        demande volume
+        fenetres de mini a maxi
+        duree de service 3
+        en au plus 1 secondes
+    afficher trop.statut
+    variable ops = [etape avec nom "A" et temps 4 et outil "X", etape avec nom "B" et temps 5 et outil "X", etape avec nom "C" et temps 3 et outil "Y"]
+    variable horaire = planifier emploi du temps :
+        taches ops avec duree temps et ressource outil
+        horizon 20
+        ordre "A" avant "C"
+        indisponible "X" de 4 a 7
+        minimiser duree totale
+    afficher "{horaire.statut} {horaire.duree_totale}"
+    afficher en json de horaire.etapes

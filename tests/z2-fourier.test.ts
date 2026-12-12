@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { kotlinDuCacheGradle } from './aide-kotlin-jvm.js';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProgramme } from '../src/cibles/programme/projet.js';
@@ -29,41 +30,6 @@ const godotBin = process.env.HUMALIS_GODOT;
 const godotPresent = !!godotBin && existsSync(godotBin);
 const numpyPresent = spawnSync(pythonBin, ['-c', 'import numpy'], { encoding: 'utf8' }).status === 0;
 
-function kotlinDuCacheGradle(): { compilateur: string; stdlib: string; json: string } | undefined {
-  const racineGradle = join(process.env.GRADLE_USER_HOME ?? join(homedir(), '.gradle'), 'caches', 'modules-2', 'files-2.1');
-  const trouver = (groupe: string, artefact: string, motif: RegExp): string | undefined => {
-    const dossier = join(racineGradle, groupe, artefact);
-    if (!existsSync(dossier)) return undefined;
-    for (const version of readdirSync(dossier).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).reverse()) {
-      for (const empreinte of readdirSync(join(dossier, version))) {
-        const jar = readdirSync(join(dossier, version, empreinte)).find((nom) => motif.test(nom));
-        if (jar) return join(dossier, version, empreinte, jar);
-      }
-    }
-    return undefined;
-  };
-  const compilateur = trouver('org.jetbrains.kotlin', 'kotlin-compiler-embeddable', /^kotlin-compiler-embeddable-[\d.]+\.jar$/);
-  const version = compilateur?.match(/kotlin-compiler-embeddable-([\d.]+)\.jar$/)?.[1];
-  if (!compilateur || !version) return undefined;
-  const meme = (artefact: string) => {
-    const dossier = join(racineGradle, 'org.jetbrains.kotlin', artefact, version);
-    if (!existsSync(dossier)) return undefined;
-    for (const empreinte of readdirSync(dossier)) {
-      const jar = join(dossier, empreinte, `${artefact}-${version}.jar`);
-      if (existsSync(jar)) return jar;
-    }
-    return undefined;
-  };
-  const autres = [
-    meme('kotlin-stdlib'), meme('kotlin-script-runtime'), meme('kotlin-reflect'), meme('kotlin-daemon-embeddable'),
-    trouver('org.jetbrains.intellij.deps', 'trove4j', /\.jar$/),
-    trouver('org.jetbrains.kotlinx', 'kotlinx-coroutines-core-jvm', /\.jar$/),
-    trouver('org.jetbrains', 'annotations', /^annotations-13\.0\.jar$/),
-  ];
-  const json = trouver('org.json', 'json', /^json-.*\.jar$/);
-  if (autres.some((jar) => !jar) || !json || spawnSync('java', ['-version']).status !== 0) return undefined;
-  return { compilateur: [compilateur, ...autres].join(delimiter), stdlib: autres[0]!, json };
-}
 const kotlinCache = kotlinDuCacheGradle();
 
 const asanDisponible = ccPresent && (() => {

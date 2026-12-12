@@ -15,11 +15,11 @@ function executable(nom: string): string | undefined {
   });
 }
 
-export function outilsJvm(avecCoroutines = false) {
+export function outilsJvm(avecCoroutines = false, avecKotlinc = true) {
   const cache = process.env.GRADLE_USER_HOME ?? join(homedir(), '.gradle');
   const bibliotheques = join(cache, 'caches', 'modules-2', 'files-2.1');
   const recents = (motif: string) => globSync(motif).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
-  const kotlinc = executable(process.env.HUMALIS_KOTLINC ?? 'kotlinc');
+  const kotlinc = avecKotlinc ? executable(process.env.HUMALIS_KOTLINC ?? 'kotlinc') : undefined;
   const gradle = executable('gradle');
   const distributions = [
     ...(gradle ? [dirname(dirname(realpathSync(gradle)))] : []),
@@ -76,4 +76,11 @@ export function executerKotlinJvm(
   if (execution.error) throw execution.error;
   if (execution.status !== 0) throw new Error(`Exécution Kotlin JVM (${execution.status ?? execution.signal}) :\n${execution.stderr}`);
   return execution.stdout;
+}
+
+/** Le compilateur Kotlin de la distribution Gradle, kotlin-stdlib et org.json, pour un essai qui lance « java » lui-même. */
+export function kotlinDuCacheGradle(): { compilateur: string; stdlib: string; json: string } | undefined {
+  const outils = outilsJvm(false, false);
+  if ('raison' in outils) return undefined;
+  return { compilateur: outils.options[1]!, stdlib: outils.dependances[0]!, json: outils.dependances[1]! };
 }

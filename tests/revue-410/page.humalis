@@ -1,0 +1,6 @@
+page "calculs" :
+    titre "Mesures"
+    calcul m = matrice [[10001, 10000], [10000, 9999]]
+    calcul sol = resoudre systeme m et [2, 2]
+    calcul arr = arrondi de 1,005 a 2 chiffres
+    texte "{joindre sol avec ", "} et {arr}"

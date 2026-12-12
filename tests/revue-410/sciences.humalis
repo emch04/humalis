@@ -1,0 +1,36 @@
+programme :
+    variable serrée = matrice [[10001, 10000], [10000, 9999]]
+    afficher en json de (resoudre systeme serrée et [2, 2])
+    afficher en json de (matrice inverse de serrée)
+    afficher determinant de serrée
+    variable diag = matrice [[0,000000001, 0], [0, 1000000000]]
+    afficher en json de (resoudre systeme diag et [0,000000003, -4000000000])
+    afficher en json de (matrice inverse de diag)
+    afficher determinant de diag
+    afficher en json de (valeurs propres de matrice [[6, 2, 0], [0, 6, 0], [0, 0, -3]])
+    afficher en json de (valeurs propres de matrice [[-2, -7], [7, -2]])
+    variable rect = matrice [[4, 1], [-3, 5], [2, 9]]
+    variable qr = decomposition qr de rect
+    afficher en json de qr.q
+    afficher en json de qr.r
+    afficher en json de (decomposition cholesky de matrice [[9, -6], [-6, 20]])
+    variable sv = decomposition svd de rect
+    afficher en json de sv.u
+    afficher en json de sv.valeurs
+    afficher en json de sv.vt
+    variable tf = transformee de fourier de [3, -1, 0, 5, 6, -2, 4]
+    afficher en json de tf
+    afficher en json de (transformee inverse de fourier de tf)
+    afficher en json de (spectre de [4, 2, -1, 0, 1, 7, 9, 3, 2, -2, 1])
+    variable trajet = resoudre equation differentielle (t et y donne [-800 * (element 1 de y - t) + 1]) depuis [2] de 0 a 0,04 avec pas 0,01 methode raide
+    afficher en json de trajet
+    variable xs = [2, 8, 3, 11, 6]
+    variable ys = [-4, 9, 0, 7, 3]
+    afficher variance de xs
+    afficher ecart type echantillon de xs
+    afficher quantile 0,35 de xs
+    afficher covariance de xs et ys
+    afficher correlation de xs et ys
+    afficher en json de (regression lineaire de xs et ys)
+    afficher en json de (test de student de xs et ys)
+    afficher en json de (test de student de [2, 2] et [1, 4, 7])

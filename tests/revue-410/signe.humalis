@@ -1,0 +1,5 @@
+programme :
+    afficher arrondi de -2,5
+    afficher arrondi de -1,005 a 2 chiffres
+    variable arrondi = 8
+    afficher arrondi - 2

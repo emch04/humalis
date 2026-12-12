@@ -1,0 +1,36 @@
+type mesure :
+    jour : date
+    zone : nombre entier
+    lot : texte
+    poids : nombre
+type tarif :
+    zone : nombre entier
+    indice : nombre
+programme :
+    variable m (tableau de mesure) = lire tableau "mesures.csv"
+    variable t (tableau de tarif) = lire tableau "tarifs.csv"
+    afficher m dont poids est superieur a 5 et mois de jour est 3
+    afficher compter m par zone
+    variable bilan = resume de m :
+        calcul masse = somme de poids
+        calcul milieu = mediane de poids
+        calcul dispersion = ecart type de poids
+        regroupe par zone
+    afficher bilan
+    afficher joindre m et t par zone
+    afficher joindre m et t par zone en gardant toutes les lignes de m
+    afficher joindre m et t par zone en gardant toutes les lignes
+    afficher tableau croise de m par zone et lot avec somme de poids
+    variable semaines = resume de m :
+        calcul masse = somme de poids
+        regroupe par debut de semaine de jour
+    afficher semaines
+    variable mois_groupes = resume de m :
+        calcul masse = somme de poids
+        regroupe par debut de mois de jour
+    afficher mois_groupes
+    afficher mediane de m.poids
+    afficher ecart type de m.poids
+    afficher nombre de manquants de m.zone
+    variable tarifs_arrondis = t avec colonne prix = arrondi de (indice - 3,995) a 2 chiffres
+    afficher tarifs_arrondis

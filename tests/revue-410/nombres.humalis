@@ -1,0 +1,36 @@
+programme :
+    variable haut (nombre entier) = 9007199254740991
+    afficher haut
+    afficher haut - 13
+    afficher haut + 1
+    afficher quotient de 987654321 par 37
+    afficher reste de 987654321 par 37
+    afficher arrondi de 2,5
+    afficher arrondi de (-2,5)
+    afficher arrondi de 1,005 a 2 chiffres
+    afficher arrondi de (-1,005) a 2 chiffres
+    afficher arrondi de 2,675 a 2 chiffres
+    afficher arrondi inferieur de -7,01
+    afficher arrondi superieur de -7,01
+    variable valeurs = lire json "[-0,7e-324,3.456e-306,-4.56789e-8,0.0000023,9.876543210123456e19,3.2e21,1.725e308]"
+    pour chaque v dans valeurs :
+        afficher v
+    afficher en json de valeurs
+    variable prix (decimal) = 9007199254740997,03
+    variable brut (decimal) = prix - 0,08
+    variable montant (decimal) = 3,35 * 1,05
+    variable part (decimal) = 5 / 7
+    variable tres_petit (decimal) = -0,00000000000000000003 / 2
+    variable long (decimal) = 123456789012345678901234567,8 + 0,05
+    afficher prix
+    afficher en json de brut
+    afficher en json de montant
+    afficher en json de part
+    afficher en json de tres_petit
+    afficher en json de long
+    afficher "{montant en euros}"
+    variable liste_prix (liste de decimaux) = [1,01, 1,07, 1,13]
+    afficher en json de (moyenne de liste_prix)
+    afficher arrondi de (element 8 de valeurs) a 2 chiffres
+    afficher arrondi de 1,0049999999999997 a 2 chiffres
+    afficher arrondi de 0,000000045 a 8 chiffres

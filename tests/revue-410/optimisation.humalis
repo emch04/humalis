@@ -1,0 +1,30 @@
+programme :
+    variable gain = optimiser :
+        choisir x (nombre entier entre 0 et 6)
+        choisir y (nombre entier entre 0 et 8)
+        maximiser 7 * x + 5 * y + 3
+        contrainte 3 * x + 2 * y est inferieur ou egal a 13
+        contrainte x + 3 * y est inferieur ou egal a 12
+    afficher "{gain.statut} {gain.objectif} {gain.solution.x} {gain.solution.y}"
+    variable cout = optimiser :
+        choisir x (nombre au moins 0)
+        choisir y (nombre au moins 0)
+        minimiser 3 * x + 4 * y - 2
+        contrainte 2 * x + y est superieur ou egal a 9
+        contrainte x + 3 * y est superieur ou egal a 10
+    afficher "{cout.statut} {cout.objectif} {cout.solution.x} {cout.solution.y}"
+    variable libre = optimiser :
+        choisir x (nombre au moins 0)
+        maximiser x
+    afficher "{libre.statut} {libre.objectif}"
+    variable vide = optimiser :
+        choisir x (nombre entier entre 0 et 5)
+        minimiser x
+        contrainte 2 * x est egal a 5
+    afficher "{vide.statut} {vide.objectif}"
+    variable multiple = optimiser :
+        choisir x (nombre entre 0 et 10)
+        choisir y (nombre entre 0 et 10)
+        maximiser x + y
+        contrainte x + y est inferieur ou egal a 7
+    afficher "{multiple.statut} {multiple.objectif} {multiple.solution.x} {multiple.solution.y}"

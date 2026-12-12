@@ -1,0 +1,33 @@
+programme :
+    afficher en json de (resoudre systeme identite de 2 et [1, 0,00000000000001])
+    afficher en json de (resoudre systeme identite de 2 et matrice [[1, 0,00000000000001], [0,00000000000001, 1]])
+    variable m = matrice [[0,00000001, 0], [0, 100000000]]
+    afficher en json de (valeurs propres de m)
+    variable sv = decomposition svd de m
+    afficher en json de sv.valeurs
+    essayer :
+        afficher en json de (decomposition cholesky de m)
+    si erreur :
+        afficher raison
+    afficher determinant de matrice [[100000001, 100000000], [100000000, 99999999]]
+    essayer :
+        afficher decomposition cholesky de matrice [[4, 6], [6, 9]]
+    si erreur :
+        afficher raison
+    essayer :
+        afficher resoudre systeme matrice [[4, 6], [6, 9]] et [1, 1]
+    si erreur :
+        afficher raison
+    afficher en json de (resoudre systeme matrice [[0,1, 0,2, 0,7], [0,3, 0,4, 0,9], [1,1, 1,3, 0,5]] et [0,2, 0,4, 1,3])
+    variable bruit = 0,1 + 0,2 - 0,3
+    variable dependante = matrice [[1, 2, bruit], [2, 4, 0], [3, 6, 0]]
+    afficher en json de (valeurs propres de dependante)
+    variable sd = decomposition svd de dependante
+    afficher en json de sd.valeurs
+    variable rang = matrice [[0,0001, 300, 7], [0,0002, 600, 14], [0,0003, 900, 21]]
+    variable sr = decomposition svd de rang
+    afficher en json de sr.valeurs
+    essayer :
+        afficher en json de (test de student de [0,1, 0,1, 0,1] et [0,2, 0,2, 0,2])
+    si erreur :
+        afficher raison
