@@ -1423,6 +1423,7 @@ static size_t hs_lie_nombre(char *t, size_t place, const HValeur *v) {
 
 static void hs_lie_publier(int p) {
   const HPublicationRos *x = &hs_m->ros->publications[p];
+  bool urgence = hc_ros_en_urgence();
   static char ligne[1 << 17];
   size_t k = (size_t)snprintf(ligne, sizeof ligne, "P %s recoit", x->sujet);
   for (int i = 0; i < x->nombre_champs && k < sizeof ligne - 256; i++) {
@@ -1442,6 +1443,8 @@ static void hs_lie_publier(int p) {
       ligne[k] = 0;
     } else if (c->booleen) {
       k += (size_t)snprintf(ligne + k, sizeof ligne - k, "%s", c->variable->v.b ? "vrai" : "faux");
+    } else if (c->twist && urgence) {
+      k += (size_t)snprintf(ligne + k, sizeof ligne - k, "0");
     } else {
       k += hs_lie_nombre(ligne + k, sizeof ligne - k, c->variable);
     }
@@ -1455,6 +1458,7 @@ bool hcs_ros_publier_champs(int p) {
   if (strcmp(x->message, "Twist") == 0 || strcmp(x->message, "Odometry") == 0
       || strcmp(x->message, "Imu") == 0 || strcmp(x->message, "BatteryState") == 0
       || strcmp(x->message, "LaserScan") == 0) return false;
+  bool urgence = hc_ros_en_urgence();
   char ligne[1200] = { 0 };
   size_t place = 0;
   hcs_verrouiller();
@@ -1470,7 +1474,8 @@ bool hcs_ros_publier_champs(int p) {
       place += (size_t)snprintf(ligne + place, sizeof ligne - place, "%s%s %s", sep, c->chemin, c->variable->v.b ? "vrai" : "faux");
     } else {
       char valeur[48];
-      hs_nombre_fr(valeur, sizeof valeur, c->variable->genre == H_ENTIER ? (double)c->variable->v.e : c->variable->v.n);
+      double nombre = (c->twist && urgence) ? 0.0 : (c->variable->genre == H_ENTIER ? (double)c->variable->v.e : c->variable->v.n);
+      hs_nombre_fr(valeur, sizeof valeur, nombre);
       place += (size_t)snprintf(ligne + place, sizeof ligne - place, "%s%s %s", sep, c->chemin, valeur);
     }
   }

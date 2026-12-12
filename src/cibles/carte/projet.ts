@@ -138,7 +138,7 @@ function decrireEvenement(m: MicrologicielRI, e: MicrologicielRI['evenements'][n
 /** Le stockage d'un champ de message est celui de la variable Humalis associée. */
 function champRosC(c: ChampRosRI): string {
   const variable = nomC(c.variable);
-  return `{ ${chaineC(c.chemin)}, ${c.texte ? 'NULL' : '&hcv_' + variable}, ${c.liste ? 'true' : 'false'}, ${c.texte ? '&hct_' + variable : 'NULL'}, ${c.booleen ? 'true' : 'false'}, ${c.listeTextes ? 'true' : 'false'} }`;
+  return `{ ${chaineC(c.chemin)}, ${c.texte ? 'NULL' : '&hcv_' + variable}, ${c.liste ? 'true' : 'false'}, ${c.texte ? '&hct_' + variable : 'NULL'}, ${c.booleen ? 'true' : 'false'}, ${c.listeTextes ? 'true' : 'false'}, ${c.twist ? 'true' : 'false'} }`;
 }
 
 /** Ce que l'écriture des corps connaît d'un nœud : les places des publications, des états, des messages reçus. */

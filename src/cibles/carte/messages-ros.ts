@@ -101,7 +101,8 @@ function adaptateur(message: MessageRos, feuilles: FeuilleRos[]): string {
           : `      for (size_t j = 0; j < n; j++) liste->elements[j] = ${lireNombre(f, `${champ}${f.fixe ? '' : '.data'}[j]`)};`,
         '      liste->nombre = n;', '    }', '  }');
     } else {
-      vers.push(`  ${champ} = ${affecterNombre(f, `(*${variable})`)};`);
+      const valeur = affecterNombre(f, `(*${variable})`);
+      vers.push(`  ${champ} = ${f.twist ? `(hc_ros_en_urgence() ? 0.0 : ${valeur})` : valeur};`);
       // Un nombre NaN ou infini venu du réseau ne change pas la variable (il passerait toutes les bornes du programme).
       depuis.push(f.type === 'float32' || f.type === 'float64' ? `  if (isfinite(${champ})) *${variable} = ${lireNombre(f, champ)};` : `  *${variable} = ${lireNombre(f, champ)};`);
     }

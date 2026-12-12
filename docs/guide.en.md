@@ -10313,7 +10313,8 @@ superviser base_mobile :
   `aucune commande depuis 500 millisecondes` is true when the last message received is older (or none ever came).
   `passer en etat "…"` changes the robot's state, published on `/diagnostics`; `etat` reads it.
   `arreter les moteurs` sets every PWM output to 0 %; until the robot is back to the "normal" state, `regler` on
-  them is ignored.
+  them is ignored. The "urgence" state also zeroes every published `Twist`, on entry and on each publication (other
+  states let it through).
 
 ### Declaring a message
 

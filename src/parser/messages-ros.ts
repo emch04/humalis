@@ -87,6 +87,7 @@ export const MESSAGES_ROS: Readonly<Record<string, MessageRos>> = Object.fromEnt
 
 export interface FeuilleRos extends ChampMessageRos {
   chemin: string;
+  twist?: true;
 }
 
 export const TYPES_CHAMP_ROS = new Set(['float64', 'float32', 'bool', 'string', 'int32', 'uint32', 'uint8']);
@@ -94,11 +95,12 @@ export const TYPES_CHAMP_ROS = new Set(['float64', 'float32', 'bool', 'string', 
 /** Déplie les deux chemins, côté Humalis et côté ROS, jusqu'aux valeurs contenues dans le message. */
 export function feuillesDe(message: string, types: Readonly<Record<string, MessageRos>> = MESSAGES_ROS): FeuilleRos[] {
   const joindre = (avant: string, apres: string) => avant ? `${avant}.${apres}` : apres;
-  const parcourir = (champs: ChampMessageRos[], avant: string, cheminRos: string): FeuilleRos[] =>
+  const parcourir = (champs: ChampMessageRos[], avant: string, cheminRos: string, dansTwist: boolean): FeuilleRos[] =>
     champs.flatMap((c) => {
       const chemin = joindre(avant, c.nom);
       const ros = joindre(cheminRos, c.ros);
-      return TYPES_CHAMP_ROS.has(c.type) ? [{ ...c, chemin, ros }] : parcourir(types[c.type]!.champs, chemin, ros);
+      const twist = dansTwist || c.type === 'Twist';
+      return TYPES_CHAMP_ROS.has(c.type) ? [{ ...c, chemin, ros, ...(twist ? { twist: true as const } : {}) }] : parcourir(types[c.type]!.champs, chemin, ros, twist);
     });
-  return parcourir(types[message]!.champs, '', '');
+  return parcourir(types[message]!.champs, '', '', message === 'Twist');
 }

@@ -10371,7 +10371,8 @@ superviser base_mobile :
   `aucune commande depuis 500 millisecondes` est vrai si le dernier message reçu est plus vieux (ou s'il n'y en a
   jamais eu). `passer en etat "…"` change l'état du robot, publié sur `/diagnostics` ; `etat` le lit.
   `arreter les moteurs` met chaque sortie en modulation à 0 % ; tant que le robot n'est pas revenu à l'état
-  « normal », `regler` y est ignoré.
+  « normal », `regler` y est ignoré. L'état « urgence » met aussi à zéro tout `Twist` publié, dès le passage et à
+  chaque publication (les autres états le laissent passer).
 
 ### Déclarer un message
 

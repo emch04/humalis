@@ -112,7 +112,7 @@ typedef struct { const char *sujet; HCorpsCarte corps; int ligne; } HAbonnement;
 
 /** Un champ d'un message : son chemin (« vitesse.lineaire.x ») et la variable de la carte qui le porte (un nombre, ou
  * une liste bornée de nombres pour les distances d'un LaserScan). */
-typedef struct { const char *chemin; HValeur *variable; bool liste; HTexteCarte *texte; bool booleen, liste_textes; } HChampRos;
+typedef struct { const char *chemin; HValeur *variable; bool liste; HTexteCarte *texte; bool booleen, liste_textes, twist; } HChampRos;
 /** Un message reçu (« recevoir commande (Twist) sur "/cmd_vel" : ») : son sujet, son type, ses champs, son événement. */
 typedef struct { int noeud; const char *nom, *message, *type_ros, *sujet; const HChampRos *champs; int nombre_champs; int evenement; int ligne; } HRecevoirRos;
 /** Une publication : un message et son sujet. */
@@ -324,6 +324,7 @@ void hc_ros_publier(int publication);
 void hc_ros_passer(int etat);
 HValeur hc_ros_etat_texte(void);
 int hc_ros_etat_numero(void);
+bool hc_ros_en_urgence(void);
 void hc_ros_arreter(void);
 void hc_ros_rendre(HValeur texte);
 void hc_ros_copier(const HChampRos *vers, const HChampRos *de, size_t n);
@@ -1270,8 +1271,9 @@ bool hc_ros_aucune(int r, int64_t microsecondes) {
 
 void hc_ros_publier(int p) {
   const HPublicationRos *x = &hc_m->ros->publications[p];
-  /* Niveau 5 : hors état « normal », un ordre Twist publié reste nul. */
-  if (hc_ros_etat_numero() != 0 && strcmp(x->message, "Twist") == 0) {
+  bool urgence = hc_ros_en_urgence();
+  /* Niveau 5 : en état « urgence », tout ordre Twist publié reste nul. */
+  if (urgence && strcmp(x->message, "Twist") == 0) {
     static const double zero[6] = { 0 };
     hcs_ros_publier(p, zero, NULL, 0);
     return;
@@ -1297,7 +1299,7 @@ void hc_ros_publier(int p) {
       HListe *l = h_l(*v);
       nombre_liste = l->nombre < place ? l->nombre : place;
       for (size_t q = 0; q < nombre_liste; q++) liste[q] = hc_ros_nombre(&l->elements[q]);
-    } else valeurs[n++] = v ? (v->genre == H_BOOLEEN ? v->v.b : hc_ros_nombre(v)) : 0.0;
+    } else valeurs[n++] = (urgence && x->champs[k].twist) ? 0.0 : v ? (v->genre == H_BOOLEEN ? v->v.b : hc_ros_nombre(v)) : 0.0;
   }
   hcs_deverrouiller();
   hcs_ros_publier(p, valeurs, liste, nombre_liste);
@@ -1327,7 +1329,19 @@ void hc_ros_passer(int etat) {
   bool change = hc_ros_etat_courant != etat;
   hc_ros_etat_courant = etat;
   hcs_deverrouiller();
-  if (change) hcs_ros_etat(etat);
+  if (change) {
+    hcs_ros_etat(etat);
+    if (hc_ros_en_urgence() && hc_m && hc_m->ros) {
+      for (int p = 0; p < hc_m->ros->nombre_publications; p++) {
+        const HPublicationRos *x = &hc_m->ros->publications[p];
+        bool contient_twist = strcmp(x->message, "Twist") == 0;
+        for (int k = 0; !contient_twist && k < x->nombre_champs; k++) {
+          if (x->champs[k].twist) contient_twist = true;
+        }
+        if (contient_twist) hc_ros_publier(p);
+      }
+    }
+  }
 }
 
 int hc_ros_etat_numero(void) {
@@ -1335,6 +1349,12 @@ int hc_ros_etat_numero(void) {
   int e = hc_ros_etat_courant;
   hcs_deverrouiller();
   return e;
+}
+
+bool hc_ros_en_urgence(void) {
+  if (!hc_m || !hc_m->ros) return false;
+  int e = hc_ros_etat_numero();
+  return e >= 0 && e < hc_m->ros->nombre_etats && strcmp(hc_m->ros->etats[e], "urgence") == 0;
 }
 
 HValeur hc_ros_etat_texte(void) {

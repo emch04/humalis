@@ -1696,6 +1696,7 @@ export interface ChampRosRI {
   texte?: true;
   listeTextes?: true;
   booleen?: true;
+  twist?: true;
 }
 
 /** Les nœuds ROS 2 d'un micrologiciel (niveau 5). */

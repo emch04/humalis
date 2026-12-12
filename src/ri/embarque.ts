@@ -119,6 +119,7 @@ function construireRos(m: Programme['micrologiciel'] & object): RosRI | undefine
       ...(f.liste ? { liste: true as const } : {}),
       ...(f.type === 'string' ? (f.liste ? { listeTextes: true as const } : { texte: true as const }) : {}),
       ...(f.type === 'bool' ? { booleen: true as const } : {}),
+      ...(f.twist ? { twist: true as const } : {}),
     }));
 
   const noeudDe = (nom: string) => Math.max(0, noeuds.findIndex((n) => n.nom === nom));
