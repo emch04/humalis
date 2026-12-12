@@ -483,7 +483,8 @@ function preparerInvite(question) {
   const invite = question.map((m) => {
     if (m && typeof m === 'object' && 'd' in m) {
       avecDonnees = true;
-      return \`<DONNEE_\${nonce}>\${String(m.d ?? '')}</DONNEE_\${nonce}>\`;
+      // Une balise imitée dans la donnée ne peut pas fermer le cadre.
+      return \`<DONNEE_\${nonce}>\${String(m.d ?? '').replace(/<(\\/?)DONNEE_/gi, '‹$1DONNEE_')}</DONNEE_\${nonce}>\`;
     }
     return String(m?.t ?? '');
   }).join('');

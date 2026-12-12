@@ -498,7 +498,9 @@ ${gbnfKt}
             val map = m as? Map<*, *>
             if (map != null && map.containsKey("d")) {
                 avecDonnees = true
-                sb.append("<DONNEE_").append(nonce).append(">").append(texte(map["d"])).append("</DONNEE_").append(nonce).append(">")
+                // Une balise imitée dans la donnée ne peut pas fermer le cadre.
+                val propre = texte(map["d"]).replace(Regex("<(/?)DONNEE_", RegexOption.IGNORE_CASE), "‹\$1DONNEE_")
+                sb.append("<DONNEE_").append(nonce).append(">").append(propre).append("</DONNEE_").append(nonce).append(">")
             } else if (map != null && map.containsKey("t")) {
                 sb.append(texte(map["t"]))
             } else {

@@ -476,7 +476,9 @@ final class IaAppareil: @unchecked Sendable {
         for m in morceaux {
             if case .fiche(let champs) = m, let d = champs["d"] {
                 avecDonnees = true
-                texte += "<DONNEE_\\(nonce)>\\(d.enTexte)</DONNEE_\\(nonce)>"
+                // Une balise imitée dans la donnée ne peut pas fermer le cadre.
+                let propre = d.enTexte.replacingOccurrences(of: "<(/?)DONNEE_", with: "‹$1DONNEE_", options: [.regularExpression, .caseInsensitive])
+                texte += "<DONNEE_\\(nonce)>\\(propre)</DONNEE_\\(nonce)>"
             } else if case .fiche(let champs) = m, let t = champs["t"] {
                 texte += t.enTexte
             } else {
