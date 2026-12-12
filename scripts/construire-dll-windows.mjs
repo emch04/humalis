@@ -29,14 +29,14 @@ import { cpus, homedir, platform } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { dossierCacheHumalis, preparerSourcesWhisper, WHISPER_HUMALIS_WIN_CPP, WHISPER_HUMALIS_WIN_H } from '../src/cibles/commun/whisper-natif.ts';
-import { HUMALIS_VISION_CPP, HUMALIS_VISION_H, preparerSourcesOpenCv } from '../src/cibles/commun/vision-natif.ts';
-import { HUMALIS_OPTIM_C, HUMALIS_OPTIM_H, preparerSourcesHighs } from '../src/cibles/commun/optim-natif.ts';
-import { HUMALIS_ORTOOLS_CLI_CPP, HUMALIS_ORTOOLS_CPP, HUMALIS_ORTOOLS_H } from '../src/cibles/commun/optim-ortools-natif.ts';
-import { HUMALIS_SYMBOLIQUE_CPP, HUMALIS_SYMBOLIQUE_H, preparerEnTetesBoost, preparerSourcesSymEngine } from '../src/cibles/commun/symbolique-natif.ts';
-import { LLAMA_HUMALIS_CPP, LLAMA_HUMALIS_H, ONNX_HUMALIS_C, ONNX_HUMALIS_H, VERSION_LLAMA_CPP, VERSION_ONNX_RUNTIME } from '../src/cibles/commun/ia-natif.ts';
-import { TEXTURES_CPP, TEXTURES_H, assurerBasis, dossierCacheBasis } from '../src/cibles/commun/textures-natif.ts';
+import { dossierCacheHumalis, preparerSourcesWhisper } from '../src/cibles/commun/whisper-natif.ts';
+import { preparerSourcesOpenCv } from '../src/cibles/commun/vision-natif.ts';
+import { preparerSourcesHighs } from '../src/cibles/commun/optim-natif.ts';
+import { preparerEnTetesBoost, preparerSourcesSymEngine } from '../src/cibles/commun/symbolique-natif.ts';
+import { VERSION_LLAMA_CPP, VERSION_ONNX_RUNTIME } from '../src/cibles/commun/ia-natif.ts';
+import { assurerBasis, dossierCacheBasis } from '../src/cibles/commun/textures-natif.ts';
 import { lirePe } from './dll-windows/lire-pe.mjs';
+import { ENVELOPPES, empreinteDesSources } from './dll-windows/sources.mjs';
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 
@@ -286,7 +286,7 @@ function construireOptim(arch) {
   cmake(sources, join(c, 'moteur'), arch, [`-DCMAKE_INSTALL_PREFIX=${join(c, 'installe')}`, '-DHIPO=OFF', '-DZLIB=OFF', '-DBUILD_SHARED_LIBS=OFF', '-DBUILD_TESTING=OFF',
     '-DBUILD_EXAMPLES=OFF', '-DBUILD_CXX_EXE=OFF', '-DFORTRAN=OFF', '-DCSHARP=OFF', '-DPYTHON_BUILD_SETUP=OFF', '-DFAST_BUILD=ON'], { installer: true });
   const e = join(c, 'enveloppe');
-  ecrireSources(e, { 'humalis-optim.h': HUMALIS_OPTIM_H, 'humalis-optim.c': HUMALIS_OPTIM_C });
+  ecrireSources(e, ENVELOPPES.optim);
   return {
     dll: [lier(join(c, 'humalis-optim.dll'), arch, {
       sources: [join(e, 'humalis-optim.c')], inclusions: [e, join(c, 'installe', 'include', 'highs')],
@@ -306,7 +306,7 @@ function construireSymbolique(arch) {
     // Teuchos appelle std::terminate sans inclure <exception>, que libc++ n'apporte pas par ailleurs.
     '-DWITH_SYMENGINE_TEUCHOS=ON'], { installer: true, drapeauxCxx: ['-include', 'exception'] });
   const e = join(c, 'enveloppe');
-  ecrireSources(e, { 'humalis-symbolique.h': HUMALIS_SYMBOLIQUE_H, 'humalis-symbolique.cpp': HUMALIS_SYMBOLIQUE_CPP });
+  ecrireSources(e, ENVELOPPES.symbolique);
   return {
     dll: [lier(join(c, 'humalis-symbolique.dll'), arch, {
       sources: [join(e, 'humalis-symbolique.cpp')], inclusions: [e, join(c, 'installe', 'include'), boost],
@@ -353,7 +353,7 @@ function construireLlama(arch) {
       moteur: 'llama', sources, fichier: 'llama_humalis', cible: 'llama', inclusions: ['include', 'ggml/include'],
       reglages: ['-DLLAMA_BUILD_COMMON=OFF', '-DLLAMA_BUILD_TESTS=OFF', '-DLLAMA_BUILD_TOOLS=OFF', '-DLLAMA_BUILD_EXAMPLES=OFF', '-DLLAMA_BUILD_SERVER=OFF', '-DLLAMA_BUILD_APP=OFF',
         '-DLLAMA_BUILD_UI=OFF', '-DLLAMA_OPENSSL=OFF', '-DGGML_CPU_KLEIDIAI=OFF'],
-      enveloppe: { 'llama_humalis.h': LLAMA_HUMALIS_H, 'llama_humalis.cpp': LLAMA_HUMALIS_CPP },
+      enveloppe: ENVELOPPES.llama,
       definition: ['-DHUMALIS_LLAMA_EXPORTS', '-DHUMALIS_LLAMA_LOCAL_HEADERS'],
       // llama-graph.h appelle getenv et atoi sans inclure <cstdlib>, que libc++ n'apporte pas par ailleurs.
       drapeauxCxx: ['-include', 'cstdlib'],
@@ -368,7 +368,7 @@ function construireWhisper(arch) {
     dll: construireGgml(arch, {
       moteur: 'whisper', sources, fichier: 'whisper_humalis', cible: 'whisper', inclusions: ['include', 'ggml/include'],
       reglages: ['-DWHISPER_BUILD_TESTS=OFF', '-DWHISPER_BUILD_EXAMPLES=OFF', '-DWHISPER_BUILD_SERVER=OFF'],
-      enveloppe: { 'whisper_humalis.h': WHISPER_HUMALIS_WIN_H, 'whisper_humalis.cpp': WHISPER_HUMALIS_WIN_CPP },
+      enveloppe: ENVELOPPES.whisper,
       definition: ['-DHUMALIS_WHISPER_EXPORTS'],
     }),
     licences: [['whisper.cpp et ggml (MIT)', join(sources, 'LICENSE')]],
@@ -380,7 +380,7 @@ function construireTextures(arch) {
   const basis = dossierCacheBasis();
   const c = construction('textures', arch);
   const e = join(c, 'enveloppe');
-  ecrireSources(e, { 'textures_humalis.h': TEXTURES_H, 'textures_humalis.cpp': TEXTURES_CPP });
+  ecrireSources(e, ENVELOPPES.textures);
   cpSync(join(basis, 'transcoder'), join(e, 'BasisUniversal', 'transcoder'), { recursive: true });
   cpSync(join(basis, 'zstd'), join(e, 'BasisUniversal', 'zstd'), { recursive: true });
   return {
@@ -419,7 +419,7 @@ function construireVision(arch) {
   execFileSync('cmake', ['--build', m, '-j', emplois], { stdio: 'inherit' });
   execFileSync('cmake', ['--install', m], { stdio: 'inherit' });
   const e = join(c, 'enveloppe');
-  ecrireSources(e, { 'humalis-vision.h': HUMALIS_VISION_H, 'humalis-vision.cpp': HUMALIS_VISION_CPP });
+  ecrireSources(e, ENVELOPPES.vision);
   // OpenCV installe la licence de chaque composant qu'il embarque, sauf celle de libwebp.
   const embarquees = join(installe, 'share', 'licenses', 'opencv5');
   const composants = readdirSync(embarquees).filter((f) => !/README(\.md)?$/.test(f)).sort().map((f) => [f.replace(/[-_]?(LICENSE|COPYING|OFL)?(\.txt|\.md)?$/i, '').replace(/-README\.ijg$/, ' (IJG)'), join(embarquees, f)]);
@@ -480,7 +480,7 @@ function construireOrTools(arch) {
     ...['BUILD_TESTING', 'BUILD_SAMPLES', 'BUILD_EXAMPLES', 'BUILD_FLATZINC', 'BUILD_DOC', 'USE_COINOR', 'USE_HIGHS', 'USE_PDLP', 'USE_SCIP', 'USE_GLPK'].map((o) => `-D${o}=OFF`),
     '-DENABLE_SHARED_LIB=OFF', '-DENABLE_STATIC_LIB=ON', '-DCMAKE_POLICY_VERSION_MINIMUM=3.5'], { installer: true, drapeaux: ['-DNOMINMAX', '-DWIN32_LEAN_AND_MEAN', '-DNOGDI', '-D_USE_MATH_DEFINES', '-w'] });
   const e = join(c, 'enveloppe');
-  ecrireSources(e, { 'humalis-ortools.h': HUMALIS_ORTOOLS_H, 'humalis-ortools.cpp': HUMALIS_ORTOOLS_CPP, 'humalis-ortools-json.cpp': HUMALIS_ORTOOLS_CLI_CPP });
+  ecrireSources(e, ENVELOPPES.ortools);
   return {
     dll: [lier(join(c, 'humalis-ortools.dll'), arch, {
       sources: [join(e, 'humalis-ortools.cpp'), join(e, 'humalis-ortools-json.cpp')], inclusions: [e, join(installe, 'include'), join(installe, 'include', 'eigen3')],
@@ -516,7 +516,7 @@ function construireOnnx(arch) {
     '-Donnxruntime_DISABLE_DEVICE_DISCOVERY=ON', '-DCMAKE_CXX_SCAN_FOR_MODULES=OFF', '-DCMAKE_POLICY_VERSION_MINIMUM=3.5', '-Wno-dev'],
   { cibles: ['all', 're2'], drapeaux: ['-w', '-D_USE_MATH_DEFINES'], drapeauxCxx: ['-DPLATFORM_WINDOWS', '-DNOGDI', '-DNOMINMAX'] });
   const e = join(c, 'enveloppe');
-  ecrireSources(e, { 'onnx_humalis.h': ONNX_HUMALIS_H, 'onnx_humalis.c': ONNX_HUMALIS_C });
+  ecrireSources(e, ENVELOPPES.onnx);
   return {
     dll: [lier(join(c, 'onnx_humalis.dll'), arch, {
       sources: [join(e, 'onnx_humalis.c')], inclusions: [e, join(sources, 'include', 'onnxruntime', 'core', 'session')],
@@ -588,6 +588,7 @@ for (const moteur of demandes) {
     }
     const texte = [...licences, ...LICENCES_OUTILS()].map(([titre, f]) => `${REGLE}\n${titre}\n${REGLE}\n\n${readFileSync(f, 'utf8').replace(/\r\n/g, '\n').trim()}\n`).join('\n');
     writeFileSync(join(sortie, `${moteur}-LICENCES.txt`), texte);
+    ((empreintes[moteur] ??= {}).sources ??= {})[arch] = empreinteDesSources(moteur);
     (empreintes[moteur] ??= {}).licences = { fichier: `${moteur}-LICENCES.txt`, taille: Buffer.byteLength(texte), sha256: sha256(Buffer.from(texte)) };
     writeFileSync(registre, `${JSON.stringify(empreintes, null, 2)}\n`);
   }
@@ -595,7 +596,9 @@ for (const moteur of demandes) {
 if (epingler) {
   const manquants = MOTEURS.filter((m) => !empreintes[m]?.x64 || !empreintes[m]?.arm64);
   if (manquants.length > 0) throw new Error(`--epingler demande tous les moteurs et les deux architectures ; il manque ${manquants.join(', ')}.`);
-  const ordonnes = Object.fromEntries(MOTEURS.map((m) => [m, { x64: empreintes[m].x64, arm64: empreintes[m].arm64, licences: empreintes[m].licences }]));
+  const perimes = MOTEURS.filter((m) => ['x64', 'arm64'].some((a) => empreintes[m].sources?.[a] !== empreinteDesSources(m)));
+  if (perimes.length > 0) throw new Error(`--epingler : les sources de ${perimes.join(', ')} ont changé depuis leur construction ; reconstruisez-les (--garder ne refait que les enveloppes).`);
+  const ordonnes = Object.fromEntries(MOTEURS.map((m) => [m, { sources: empreinteDesSources(m), x64: empreintes[m].x64, arm64: empreintes[m].arm64, licences: empreintes[m].licences }]));
   writeFileSync(TABLE, `/**
  * Écrit par \`scripts/construire-dll-windows.mjs --epingler\` : ne pas modifier à la main.
  * Les DLL toutes prêtes de la cible Windows, leur taille et leur empreinte SHA-256, compressées puis décompressées.

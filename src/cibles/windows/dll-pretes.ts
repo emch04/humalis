@@ -46,6 +46,8 @@ export interface EmpreinteDll {
   sha256Compresse: string;
 }
 export interface EmpreintesMoteur {
+  /** L'empreinte des sources (enveloppe, correctif, version du moteur) dont viennent ces DLL. */
+  sources: string;
   x64: Record<string, EmpreinteDll>;
   arm64: Record<string, EmpreinteDll>;
   licences: { fichier: string; taille: number; sha256: string };

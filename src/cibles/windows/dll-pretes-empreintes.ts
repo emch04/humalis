@@ -8,22 +8,23 @@ export const REVISION_DLL_WINDOWS = '1';
 
 export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
   optim: {
+    sources: '92302dc6e3b9afe2103993d4e16bab6f5ca4c9674293f2560cf622d49df4b6de',
     x64: {
       'humalis-optim.dll': {
         fichier: 'humalis-optim-win-x64.dll.gz',
         taille: 5395456,
-        sha256: 'c651ffb56b3a235aaf0ab865faf5e42e303b1dd7ea0ed1624f6a97b26e08b709',
-        tailleCompressee: 2486353,
-        sha256Compresse: '3a2ce3992a6352f3015d50ee53619d04b413be2af27e899c6f6406137079047f'
+        sha256: '9d28ed9dfce00992bbf644fcf5059bc481a1616a24158a2ccee6490e5436e82b',
+        tailleCompressee: 2486398,
+        sha256Compresse: '96e25117fc850ecc16fdcf09a8a64db300878b9cb3bc8f172cd059f88518bfa1'
       }
     },
     arm64: {
       'humalis-optim.dll': {
         fichier: 'humalis-optim-win-arm64.dll.gz',
         taille: 4535296,
-        sha256: 'c9b09c351f232cc39fc932203ba89f93b435becf6affdae4486587942b09c748',
-        tailleCompressee: 2207942,
-        sha256Compresse: 'a031039fc2bbdeb99ce036d8bcb03705f98225c356608b2b5b48edd30b5b42a8'
+        sha256: '1f5c5c0578203b758f2813bc6722bc136f1cf3c7c950f241b4ede7615937d5c5',
+        tailleCompressee: 2208007,
+        sha256Compresse: 'a05051bfa59add1d6a131f3825f2862920352d5ee0bd5442a83e4e51759be39f'
       }
     },
     licences: {
@@ -33,22 +34,23 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
     }
   },
   ortools: {
+    sources: '3ccb79d6cdff92febce18da080b2019fe1a23f49c8f6d7b8f7fb45fd92f24448',
     x64: {
       'humalis-ortools.dll': {
         fichier: 'humalis-ortools-win-x64.dll.gz',
         taille: 12751360,
-        sha256: 'dd5b85fe173eb266f38db50922e4863bcf8604ced9175625d6c4b5651d240114',
-        tailleCompressee: 5795361,
-        sha256Compresse: '99e4ea6b0b067c7e99d598cb004bd0f6041994d07a3372033993b509f8902dee'
+        sha256: '951e2cadf4870f6799eb7f3d47dbdcbbb553f4f47dde8922ae0764bb2d2c8c9d',
+        tailleCompressee: 5796070,
+        sha256Compresse: '66ece7e0f8c627e442af0ef941ff9faf629a52a67b48ec16b75d85fd3c4b19ed'
       }
     },
     arm64: {
       'humalis-ortools.dll': {
         fichier: 'humalis-ortools-win-arm64.dll.gz',
-        taille: 11113472,
-        sha256: '4462c7496144054f0e9934586d21f9378bb4a44bf5eb5b021606507af6f432b3',
-        tailleCompressee: 5359318,
-        sha256Compresse: 'b1d840c4bee1750cf86b4d74c186c3d12de1d7e61fa6e8458308499fe60de7e1'
+        taille: 11113984,
+        sha256: '8006003f1dc5f45490f18213e19d944df017ea896210f134078546a230c773f2',
+        tailleCompressee: 5360644,
+        sha256Compresse: 'cdce3e20f4a432cd1c8629827c6c4bb51a9580659b4925ec7ad839d0be9f5c87'
       }
     },
     licences: {
@@ -58,22 +60,23 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
     }
   },
   symbolique: {
+    sources: '6a40bd4cb0a3df64abb81b0494a757e18c2616b452aed45b8983e088f7b70741',
     x64: {
       'humalis-symbolique.dll': {
         fichier: 'humalis-symbolique-win-x64.dll.gz',
-        taille: 2426880,
-        sha256: '401a26f2bd078d0ca72c375bfa8c18c16a5188b760088e90615bc8cdce1bc1de',
-        tailleCompressee: 896290,
-        sha256Compresse: 'd2df9a08ee3cc86d1e40b287d8bd7c9c30d16028a91a146312a36505c9b4dda9'
+        taille: 2440192,
+        sha256: '2295cbb2c59d9f91f88bfab4ef8374b89a406ca82b35fbeee8db6518c4ff053b',
+        tailleCompressee: 902384,
+        sha256Compresse: 'b05edb8b7a9ea52031776f98dd1acad3043cef08f1c8464817a3ecce83eab7f2'
       }
     },
     arm64: {
       'humalis-symbolique.dll': {
         fichier: 'humalis-symbolique-win-arm64.dll.gz',
-        taille: 2492928,
-        sha256: 'ec07c6352fd7c5597e08e33d8d0820e6b9d52cceb480b8a38754d22329f4250f',
-        tailleCompressee: 816451,
-        sha256Compresse: 'f5a05db641cb4e7ef1052d13e980db782a8f0163750168b58a52452435e1b487'
+        taille: 2504704,
+        sha256: 'dc8d98a8b5fcbe9a84a8a9cf5fd177d144b3d427c4d96ffe0a4b909e818d5756',
+        tailleCompressee: 823300,
+        sha256Compresse: '24d0c808d7c6505456cfea963dcff795ac0bf26315a6f668e8e55ec5dc98ecc7'
       }
     },
     licences: {
@@ -83,6 +86,7 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
     }
   },
   vision: {
+    sources: '6216fd48d2d0bf93426e12c956c3497c0596f18df32aa2c196b732d032a2c83f',
     x64: {
       'humalis-vision.dll': {
         fichier: 'humalis-vision-win-x64.dll.gz',
@@ -96,18 +100,19 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
       'humalis-vision.dll': {
         fichier: 'humalis-vision-win-arm64.dll.gz',
         taille: 17730048,
-        sha256: 'ca636b0f2050ac581f8b846a0f14c3db1504cd77c8eb25454806c47bd279995b',
-        tailleCompressee: 6980088,
-        sha256Compresse: 'd8be756011a8d46f96f0eb6d9da5785b33b607f69b8d085a4303d3d1c7f2c158'
+        sha256: 'b45f92099dc01bb3d7cf99a3001f8476cc24ca3c9af2adf4d9a1372d46fcbfb9',
+        tailleCompressee: 6980020,
+        sha256Compresse: '2894ecb7284c0ab30eb1a400841711b3d15e34c6d6ddb9469a12eb8b5ec1ec3a'
       }
     },
     licences: {
       fichier: 'vision-LICENCES.txt',
-      taille: 58250,
-      sha256: '550ddb10b1e4b484535de60e7c663469dde0bdfc87c2bff527051f751e94250f'
+      taille: 93620,
+      sha256: '3c4b53047c45b3b7f64f9be3f825e18933af9b4b3a21a45f256de646df17e3c5'
     }
   },
   llama: {
+    sources: '6e8445e4a5a90306a0d0b0dfeb7516ae1f3dba9cafce3fd74507792ac4ab6bb6',
     x64: {
       'llama_humalis.dll': {
         fichier: 'llama_humalis-win-x64.dll.gz',
@@ -118,17 +123,17 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
       },
       'llama_humalis-base.dll': {
         fichier: 'llama_humalis-base-win-x64.dll.gz',
-        taille: 4257280,
-        sha256: 'a79ff3750440351d139828eacaf4be8984bc535c2b79aa0924e6bbf9555b8251',
-        tailleCompressee: 1703083,
-        sha256Compresse: 'c3c16a38776637f53ac27604228db55976b863bebeaf398e9ce4072011f3b023'
+        taille: 4271104,
+        sha256: 'ebf7527c48a329155be860082d8b057f8705883e5f611715fcdcafcddc3838d0',
+        tailleCompressee: 1708628,
+        sha256Compresse: 'd7e55190cad0a9ae519dc829deab53ae0b9b14231cc9a063a80095c453340225'
       },
       'llama_humalis-rapide.dll': {
         fichier: 'llama_humalis-rapide-win-x64.dll.gz',
-        taille: 4449280,
-        sha256: 'f7681453e6fc347de6147563b48525bd63c40a4178a25d829bebbf782f25b80d',
-        tailleCompressee: 1772843,
-        sha256Compresse: 'fb9a4918b22446fc8888f291806e9db503f0831f28c1aced15d7711da1c076d6'
+        taille: 4462592,
+        sha256: '240726061eccbc325784a3d3586e7aa73f11d15e38c5fb9d2faac003cb36ef2a',
+        tailleCompressee: 1779122,
+        sha256Compresse: '9d52b73b6a9ff599d1fb2d392e0137082c2c35d7d4a0ddfe1700aa391a04c60a'
       }
     },
     arm64: {
@@ -141,17 +146,17 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
       },
       'llama_humalis-base.dll': {
         fichier: 'llama_humalis-base-win-arm64.dll.gz',
-        taille: 3748864,
-        sha256: '4467ac6f17b414a6a39b44864eb6d05d3b2597613204d8cdc2755709f6b5d7de',
-        tailleCompressee: 1643077,
-        sha256Compresse: '55b4de7c27cebb29972232e4e519a5e7f0d0e2f148bb5f6d64a86022a4d23a1c'
+        taille: 3760640,
+        sha256: 'c02f0f708a715b13e9de1968408e08c6b9bc12298d2d05eb97511393198ff018',
+        tailleCompressee: 1649143,
+        sha256Compresse: 'ee9ca8b3ec77aba5a5cb62e7c013604b8e733dc21a9428fc7fe5806b0aaf4700'
       },
       'llama_humalis-rapide.dll': {
         fichier: 'llama_humalis-rapide-win-arm64.dll.gz',
-        taille: 3753472,
-        sha256: '25dbd32512471c92b90aac47a21b3e418b0cf73b1604b154658f99774bd42591',
-        tailleCompressee: 1644823,
-        sha256Compresse: 'd7ce56c639fdf3515df86b113e17be8da37452fb56abd0f45a7d1b7a97ba54fd'
+        taille: 3764736,
+        sha256: 'a4439d1f19ef5cac59473c637f2bd60c0b543685927da97fd9e9a006de2a84b9',
+        tailleCompressee: 1650747,
+        sha256Compresse: 'bd550be191558651d822811d370f1d1662983c2a98e9c2318f5f1837864cb989'
       }
     },
     licences: {
@@ -161,6 +166,7 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
     }
   },
   whisper: {
+    sources: '91784594fc177a9dc133bdef663dddd4c4fb2759b1a6110a5761b96d7e449cef',
     x64: {
       'whisper_humalis.dll': {
         fichier: 'whisper_humalis-win-x64.dll.gz',
@@ -171,17 +177,17 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
       },
       'whisper_humalis-base.dll': {
         fichier: 'whisper_humalis-base-win-x64.dll.gz',
-        taille: 1967616,
-        sha256: '1b3fe06b7b8a41cf5f1eb81dcc5bae737968280c8b55800a42880ccc33fb1321',
-        tailleCompressee: 806655,
-        sha256Compresse: 'f7331a828c3b28ce0b00581b8eb19f076cd940a687d15b0ba7694ef55bf9ec47'
+        taille: 1968640,
+        sha256: '782e1b9631c15d87f8c71c00d3073548616fa001381c4395181bedab13307144',
+        tailleCompressee: 807160,
+        sha256Compresse: '93a6c992e4c38cc26a4f1eda4431b72e5d3b19d4eb0f0741171c9acc15bd0f1e'
       },
       'whisper_humalis-rapide.dll': {
         fichier: 'whisper_humalis-rapide-win-x64.dll.gz',
-        taille: 2192384,
-        sha256: '8ff57b394dc2c505604a355dc726b392f3a8fdf6e8bf8e83fa97f0e025879c0c',
-        tailleCompressee: 886215,
-        sha256Compresse: '6c3f7f0417659f92da1dd7abde8621103d9469af11b9a3d1ef4b5abd4bde9b30'
+        taille: 2193408,
+        sha256: '803206c1b6d2c0ba5a0c02979f43cc7e43083002e7067d808b516f70e1dc97da',
+        tailleCompressee: 886690,
+        sha256Compresse: '444905a3820c5f17e4b8fd3d87914c8e0b6f00af0f46545acebefc50f7c16ee0'
       }
     },
     arm64: {
@@ -194,17 +200,17 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
       },
       'whisper_humalis-base.dll': {
         fichier: 'whisper_humalis-base-win-arm64.dll.gz',
-        taille: 1566208,
-        sha256: '340e6862aa3caaeff869436b1ef9509a697d0dfc458e21a83e277bbb2a612963',
-        tailleCompressee: 713553,
-        sha256Compresse: 'ef84c47aae732977941e03f9edd03efe18ca20c4307f5661526ad86613257db0'
+        taille: 1567744,
+        sha256: 'ea1f8d645b50606593a9dddc5d753c0a6c945ff881a63a0f486f942b1fe63f0a',
+        tailleCompressee: 714146,
+        sha256Compresse: '57618c96309acfa704a39b6323b6d7d00635c0392de21cb528223238df3c1ae9'
       },
       'whisper_humalis-rapide.dll': {
         fichier: 'whisper_humalis-rapide-win-arm64.dll.gz',
-        taille: 1556480,
-        sha256: '1cbcbd3b4bac6c41ebb66f2c81f54972392db41cb1aa2944bbf2358bdea671fd',
-        tailleCompressee: 704831,
-        sha256Compresse: '6622a9a85091ac223a00a227fc0003d75691b486a3715c8876a38e0af8c10f76'
+        taille: 1556992,
+        sha256: '04711ee95f969c31bcf0cd853f55ab4f88dd18750913d0bca9a47bac10ed0f76',
+        tailleCompressee: 705293,
+        sha256Compresse: 'd39ce004d4ea459201b42e3c81e92501011a20472def7c2d30e6812f4e973aca'
       }
     },
     licences: {
@@ -214,31 +220,33 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
     }
   },
   onnx: {
+    sources: 'c54d813189eef37bb53e98811f5ba79bf132e485a2c3cd84a0ce8f8c8f724825',
     x64: {
       'onnx_humalis.dll': {
         fichier: 'onnx_humalis-win-x64.dll.gz',
-        taille: 26110464,
-        sha256: 'b0ba928e3443a8c3d9d3fcdd047a336ec177193c1249a1b4a461dfbdee78ef39',
-        tailleCompressee: 9336803,
-        sha256Compresse: '374fbc0594a4790edacc8dee1c2210aa8d7a6001ee7a2e20bd088b04bdcca466'
+        taille: 26092544,
+        sha256: '9703064e69bc39cc2cdc13c09a4c36879b8c44ef55baa6909d85adc2a5464280',
+        tailleCompressee: 9531046,
+        sha256Compresse: '57ead3fa4f189880c8f9b0a34b4cd87fa3cbc9b89cd74079ade563652369a4fe'
       }
     },
     arm64: {
       'onnx_humalis.dll': {
         fichier: 'onnx_humalis-win-arm64.dll.gz',
-        taille: 20199424,
-        sha256: '3cc3e9cd6f77b2944f280bc126fd3c1a7e65c8b4592cedee38decfb21d6f299f',
-        tailleCompressee: 7676826,
-        sha256Compresse: '990916a939625a0c635353a60de8afc5288145754514939ba972b570caa5877f'
+        taille: 20180992,
+        sha256: '55238e9e37f0ba8ee229a08593f765c3057044ef55040a1b6500b8fc31a13fb9',
+        tailleCompressee: 7960064,
+        sha256Compresse: '9c278f193cb944ad9bfb95c1328bc836559180d3523feb7784b09482380efe05'
       }
     },
     licences: {
       fichier: 'onnx-LICENCES.txt',
-      taille: 10,
-      sha256: '28e55d1d25cd6e50cf4933c85636299367813225cecd7fd73c88282ed9e2c0d8'
+      taille: 366967,
+      sha256: 'b2fcf4ebefa3b9c9071c811206d168c893dae51c6b66a8fac945b96032bca6ea'
     }
   },
   textures: {
+    sources: '2ea45d0b7ba6c06fe8d9a887ba07c57ff5c9b7e9a3578045304116b1d0a66952',
     x64: {
       'textures_humalis.dll': {
         fichier: 'textures_humalis-win-x64.dll.gz',

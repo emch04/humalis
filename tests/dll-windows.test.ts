@@ -39,7 +39,7 @@ function hebergement(dossier: string): EmpreintesDllWindows {
   mkdirSync(dossier, { recursive: true });
   const table = {} as EmpreintesDllWindows;
   for (const moteur of MOTEURS_WINDOWS) {
-    const parArch = { x64: {}, arm64: {} } as EmpreintesDllWindows[MoteurWindows];
+    const parArch = { sources: '', x64: {}, arm64: {} } as unknown as EmpreintesDllWindows[MoteurWindows];
     for (const arch of ['x64', 'arm64'] as const) {
       for (const nom of DLL_PAR_MOTEUR[moteur]) {
         const dll = Buffer.from(`fausse ${nom} ${arch} `.repeat(50));
@@ -92,6 +92,12 @@ describe('DLL Windows toutes prêtes : la table', () => {
       }
       expect(m.licences.sha256).toMatch(hexa);
     }
+  });
+
+  it('les DLL épinglées viennent des enveloppes d’aujourd’hui : une enveloppe changée demande de les reconstruire', async () => {
+    const { empreinteDesSources } = await import(new URL('../scripts/dll-windows/sources.mjs', import.meta.url).href) as { empreinteDesSources: (m: string) => string };
+    const perimes = MOTEURS_WINDOWS.filter((m) => EMPREINTES_DLL_WINDOWS[m].sources !== empreinteDesSources(m));
+    expect(perimes, 'reconstruire avec scripts/construire-dll-windows.mjs, puis --epingler').toEqual([]);
   });
 
   it('les DLL appelées par le C# sont toutes chargées par leur chemin complet (zone 11)', () => {
