@@ -1316,6 +1316,17 @@ Cette cible assemble le projet Unreal Engine ${VERSION_UNREAL} et ses niveaux st
 `;
 }
 
+function estServeurClairDistant(adresse: string): boolean {
+  try {
+    const u = new URL(adresse);
+    if (u.protocol !== 'http:' && u.protocol !== 'ws:') return false;
+    const h = u.hostname.toLowerCase();
+    return h !== 'localhost' && h !== '127.0.0.1' && h !== '[::1]' && h !== '::1';
+  } catch {
+    return /^(http|ws):\/\//i.test(adresse) && !/^(http|ws):\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i.test(adresse);
+  }
+}
+
 /** Produit le projet Unreal Engine 5.9 complet : fichiers (chemin → contenu) et diagnostics. */
 export function genererProjetUnreal(application: Application, options: OptionsUnreal): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   const refus = verifierPourUnreal(application);
@@ -1357,6 +1368,14 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
   if (projetJeu) {
     diagnostics.push(...projetJeu.diagnostics);
     if (projetJeu.diagnostics.some((d) => d.gravite === 'erreur')) return { fichiers: new Map(), diagnostics };
+    const adresseSalons = options.serveur ?? 'http://localhost:3000';
+    if (projetJeu.jeu.salons && estServeurClairDistant(adresseSalons)) {
+      diagnostics.push({
+        gravite: 'avertissement',
+        ligne: scene.ligne,
+        message: `la connexion au serveur « ${adresseSalons} » n'est pas chiffrée (http:// / ws://) : utilisez https:// pour publier le jeu.`,
+      });
+    }
   }
 
   for (const autre of scenes) {

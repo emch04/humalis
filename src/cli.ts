@@ -1898,9 +1898,9 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
     console.error(`L'identifiant « ${reglages.identifiant} » doit être un nom inversé d'au moins deux parties, chacune commençant par une lettre (par exemple --identifiant org.exemple.jeu).`);
     return 2;
   }
-  // Le serveur des salons (U6) : une adresse http(s) complète, comme pour les autres cibles.
+  // Le serveur des salons (U6) : une adresse http(s) complète, sans identifiants ni paramètres.
   if (reglages.serveur !== undefined && !adresseServeurValide(reglages.serveur)) {
-    console.error(`L'adresse du serveur « ${reglages.serveur} » doit commencer par http:// ou https:// (par exemple --serveur https://mon-serveur.fr).`);
+    console.error(`L'adresse du serveur « ${reglages.serveur} » doit être une adresse http:// ou https:// valide, sans identifiants ni paramètres (par exemple --serveur https://mon-serveur.fr).`);
     return 2;
   }
   const refus = verifierPourUnreal(application);
@@ -2026,14 +2026,17 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
   return 0;
 }
 
-/** Une adresse de serveur http(s) complète, lisible par URL (sans espace ni hôte vide). */
+/** Une adresse de serveur http(s) complète, sans identifiants, requête ni fragment. */
 function adresseServeurValide(adresse: string): boolean {
-  if (!/^https?:\/\/[^/\s]+(\/\S*)?$/.test(adresse)) return false;
+  let u: URL;
   try {
-    return new URL(adresse).hostname !== '';
+    u = new URL(adresse);
   } catch {
     return false;
   }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+  if (!u.hostname || u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '') return false;
+  return true;
 }
 
 /** « humalis filmer » : rend une séquence 3d hors écran avec Unreal Engine 5.9 (MRQ) puis assemble en .mp4 / .mov (FFmpeg) ou suite PNG. */

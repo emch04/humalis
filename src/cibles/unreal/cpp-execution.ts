@@ -1967,6 +1967,10 @@ static std::string apercu(const Valeur& v, int profondeur) {
 }
 
 void noter(const std::string& lieu, const std::vector<std::string>& libelles, const Liste& valeurs, const std::vector<bool>& titres) {
+#if defined(UE_BUILD_SHIPPING) && UE_BUILD_SHIPPING
+	(void)lieu; (void)libelles; (void)valeurs; (void)titres;
+	return;
+#else
 	const char* env = std::getenv("NODE_ENV");
 	if (env && std::string(env) == "production") return;
 	std::string r = lieu.empty() ? "" : "[" + lieu + "] ";
@@ -1976,6 +1980,7 @@ void noter(const std::string& lieu, const std::vector<std::string>& libelles, co
 		else m.push_back(libelles[i] + " = " + apercu(valeurs[i], 0));
 	}
 	std::cerr << r << joindre_textes(m, " ; ") << '\n';
+#endif
 }
 
 // ─── Le JSON ───────────────────────────────────────────────────────────────

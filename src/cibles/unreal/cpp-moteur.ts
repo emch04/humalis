@@ -1659,6 +1659,31 @@ public:
 		return R;
 	}
 
+	bool AvertiClair = false;
+	static bool EstClairDistant(const FString& Url)
+	{
+		std::string S;
+		for (const char C : VersTexte(Url)) S.push_back((C >= 'A' && C <= 'Z') ? char(C + 32) : C);
+		std::string Reste;
+		if (S.rfind("http://", 0) == 0) Reste = S.substr(7);
+		else if (S.rfind("ws://", 0) == 0) Reste = S.substr(5);
+		else return false;
+		const size_t Barre = Reste.find('/');
+		const std::string Autorite = Barre == std::string::npos ? Reste : Reste.substr(0, Barre);
+		std::string Hote = Autorite;
+		if (!Autorite.empty() && Autorite[0] == '[')
+		{
+			const size_t Fin = Autorite.find(']');
+			Hote = Fin == std::string::npos ? Autorite : Autorite.substr(0, Fin + 1);
+		}
+		else
+		{
+			const size_t DeuxPoints = Autorite.find(':');
+			if (DeuxPoints != std::string::npos) Hote = Autorite.substr(0, DeuxPoints);
+		}
+		return Hote != "localhost" && Hote != "127.0.0.1" && Hote != "[::1]";
+	}
+
 	FString AdresseSalon(const std::string& Nom) const
 	{
 		FString Racine = Serveur;
@@ -1712,6 +1737,11 @@ public:
 		Fermeture.reset();
 		DetacherSocket();
 		if (Ws.IsValid()) Ws->Close();
+		if (!AvertiClair && EstClairDistant(Serveur))
+		{
+			AvertiClair = true;
+			UE_LOG(LogHumalis, Warning, TEXT("Connexion WebSocket non chiffrée vers « %s » : utilisez https:// (wss://) pour un jeu publié."), *Serveur);
+		}
 		const int64 Ce = ++NumeroWs;
 		Ws = FWebSocketsModule::Get().CreateWebSocket(AdresseSalon(*NomSalon), FString());
 		if (!Ws.IsValid()) { Fermeture = std::make_pair(1006, FString()); return; }
