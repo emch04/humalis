@@ -292,6 +292,7 @@ export const LLAMA_HUMALIS_CPP = `// Produit par Humalis : exécution GGUF local
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -304,6 +305,10 @@ bool g_init = false;
 std::string g_chemin_charge;
 llama_model *g_modele = nullptr;
 llama_context *g_contexte = nullptr;
+/** Les textes des jetons de contrôle du modèle chargé (« <|im_start|> », « <|im_end|> »...), du plus long au plus court. */
+std::vector<std::string> g_textes_controle;
+/** Les premiers octets de ces textes : un octet absent de cette table ne commence aucun jeton de contrôle. */
+bool g_premiers_octets[256] = {};
 
 void ecrire_erreur(char *buf, int cap, const char *msg) {
     if (!buf || cap <= 0) return;
@@ -327,6 +332,62 @@ size_t longueur_utf8_complete(const std::string &s) {
     else if ((lead & 0xF8) == 0xF0) attendu = 4;
     else return i - 1;
     return (n - (i - 1) >= attendu) ? n : (i - 1);
+}
+
+/**
+ * Recense les textes des jetons de contrôle du modèle : la conversation mise en forme est découpée avec ses jetons de
+ * contrôle (ceux du gabarit), donc le contenu d'un message ne doit en écrire aucun.
+ */
+void recenser_textes_controle(const llama_vocab *vocab) {
+    g_textes_controle.clear();
+    const int32_t n = llama_vocab_n_tokens(vocab);
+    for (int32_t i = 0; i < n; ++i) {
+        if (!(llama_vocab_get_attr(vocab, i) & (LLAMA_TOKEN_ATTR_CONTROL | LLAMA_TOKEN_ATTR_UNKNOWN))) continue;
+        const char *texte = llama_vocab_get_text(vocab, i);
+        if (texte && texte[0] != '\\0') g_textes_controle.emplace_back(texte);
+    }
+    std::sort(g_textes_controle.begin(), g_textes_controle.end(), [](const std::string &a, const std::string &b) { return a.size() > b.size() || (a.size() == b.size() && a < b); });
+    g_textes_controle.erase(std::unique(g_textes_controle.begin(), g_textes_controle.end()), g_textes_controle.end());
+    std::fill(std::begin(g_premiers_octets), std::end(g_premiers_octets), false);
+    for (const auto &t : g_textes_controle) g_premiers_octets[static_cast<unsigned char>(t[0])] = true;
+}
+
+/**
+ * Le contenu d'un message, lu comme du texte : tout texte de jeton de contrôle qu'il écrit est coupé par U+2060 (gluon
+ * de mots, invisible) après son premier caractère, ou remplacé par U+FFFD s'il n'a qu'un caractère. Une donnée ne peut
+ * donc ni fermer son tour ni ouvrir celui d'un autre rôle. Rend false si une marque subsiste malgré tout.
+ */
+bool neutraliser(const char *texte, std::string &sortie) {
+    const std::string source = texte ? texte : "";
+    sortie.clear();
+    sortie.reserve(source.size());
+    // Un seul passage, de gauche à droite : le plus long texte de contrôle qui commence ici est coupé.
+    for (size_t pos = 0; pos < source.size();) {
+        const std::string *trouve = nullptr;
+        if (g_premiers_octets[static_cast<unsigned char>(source[pos])]) {
+            for (const auto &t : g_textes_controle) {
+                if (t[0] == source[pos] && source.compare(pos, t.size(), t) == 0) { trouve = &t; break; }
+            }
+        }
+        if (!trouve) {
+            sortie += source[pos++];
+            continue;
+        }
+        size_t premier = 1;
+        while (premier < trouve->size() && (static_cast<unsigned char>((*trouve)[premier]) & 0xC0) == 0x80) ++premier;
+        if (premier >= trouve->size()) {
+            sortie += "\\xEF\\xBF\\xBD";
+        } else {
+            sortie.append(*trouve, 0, premier);
+            sortie += "\\xE2\\x81\\xA0";
+            sortie.append(*trouve, premier, std::string::npos);
+        }
+        pos += trouve->size();
+    }
+    for (const auto &t : g_textes_controle) {
+        if (sortie.find(t) != std::string::npos) return false;
+    }
+    return true;
 }
 
 std::string formater_messages(const llama_model *modele, const std::vector<llama_chat_message> &msgs) {
@@ -355,14 +416,20 @@ std::string formater_messages(const llama_model *modele, const std::vector<llama
     return repli;
 }
 
-std::string formater_conversation(const llama_model *modele, const char *consigne, const char *invite) {
+/** La consigne et la question mises en forme, leur contenu lu comme du texte ; false si l'un ne peut pas l'être. */
+bool formater_conversation(const llama_model *modele, const char *consigne, const char *invite, std::string &sortie) {
+    std::string consigne_texte, invite_texte;
+    if (!neutraliser(consigne, consigne_texte) || !neutraliser(invite, invite_texte)) return false;
     std::vector<llama_chat_message> msgs;
-    if (consigne && consigne[0] != '\\0') {
-        msgs.push_back({"system", consigne});
+    if (!consigne_texte.empty()) {
+        msgs.push_back({"system", consigne_texte.c_str()});
     }
-    msgs.push_back({"user", invite ? invite : ""});
-    return formater_messages(modele, msgs);
+    msgs.push_back({"user", invite_texte.c_str()});
+    sortie = formater_messages(modele, msgs);
+    return true;
 }
+
+const char *const MESSAGE_MARQUES = "Le texte contient des marques réservées au modèle qui ne peuvent pas être lues comme du texte.";
 
 int executer_invite(const std::string &prompt, const char *grammaire_gbnf, int max_tokens, humalis_llama_morceau_cb sur_morceau, void *cb_ctx, char *erreur_buf, int erreur_cap);
 int preparer_modele(const char *chemin_modele, char *erreur_buf, int erreur_cap);
@@ -398,7 +465,12 @@ extern "C" int humalis_llama_generer(
     std::lock_guard<std::mutex> verrou(g_mutex);
     const int pret = preparer_modele(chemin_modele, erreur_buf, erreur_cap);
     if (pret != 0) return pret;
-    return executer_invite(formater_conversation(g_modele, consigne, invite), grammaire_gbnf, max_tokens, sur_morceau, cb_ctx, erreur_buf, erreur_cap);
+    std::string prompt;
+    if (!formater_conversation(g_modele, consigne, invite, prompt)) {
+        ecrire_erreur(erreur_buf, erreur_cap, MESSAGE_MARQUES);
+        return -10;
+    }
+    return executer_invite(prompt, grammaire_gbnf, max_tokens, sur_morceau, cb_ctx, erreur_buf, erreur_cap);
 }
 
 extern "C" int humalis_llama_generer_tours(
@@ -420,15 +492,21 @@ extern "C" int humalis_llama_generer_tours(
         ecrire_erreur(erreur_buf, erreur_cap, "Conversation vide ou trop longue.");
         return -9;
     }
+    std::lock_guard<std::mutex> verrou(g_mutex);
+    const int pret = preparer_modele(chemin_modele, erreur_buf, erreur_cap);
+    if (pret != 0) return pret;
+    // Chaque contenu est lu comme du texte (voir neutraliser) ; les messages pointent dans « textes », déjà à sa taille.
+    std::vector<std::string> textes(static_cast<size_t>(n_messages));
     std::vector<llama_chat_message> msgs;
     for (int i = 0; i < n_messages; ++i) {
         const char *role = roles[i] ? roles[i] : "user";
         if (std::strcmp(role, "system") != 0 && std::strcmp(role, "user") != 0 && std::strcmp(role, "assistant") != 0) role = "user";
-        msgs.push_back({role, contenus[i] ? contenus[i] : ""});
+        if (!neutraliser(contenus[i], textes[static_cast<size_t>(i)])) {
+            ecrire_erreur(erreur_buf, erreur_cap, MESSAGE_MARQUES);
+            return -10;
+        }
+        msgs.push_back({role, textes[static_cast<size_t>(i)].c_str()});
     }
-    std::lock_guard<std::mutex> verrou(g_mutex);
-    const int pret = preparer_modele(chemin_modele, erreur_buf, erreur_cap);
-    if (pret != 0) return pret;
     return executer_invite(formater_messages(g_modele, msgs), grammaire_gbnf, max_tokens, sur_morceau, cb_ctx, erreur_buf, erreur_cap);
 }
 
@@ -475,6 +553,7 @@ int preparer_modele(const char *chemin_modele, char *erreur_buf, int erreur_cap)
             return -3;
         }
         g_chemin_charge = chemin_modele;
+        recenser_textes_controle(llama_model_get_vocab(g_modele));
     }
     return 0;
 }

@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -79,3 +79,30 @@ export function faute(r: Resultat): string {
 }
 
 export { tmpdir };
+
+/**
+ * Un framework macOS du cache, recopié avec des liens relatifs (Versions/Current, Headers, binaire) : le cache peut
+ * garder des liens absolus vers un dossier d'extraction effacé (voir le compte rendu de la revue). Rend le dossier
+ * parent, à passer à -F et à -rpath.
+ */
+export function frameworkMac(xcframework: string, nom: string, dossier: string): string {
+  const source = exiger(join(xcframework, 'macos-arm64_x86_64', `${nom}.framework`, 'Versions', 'A', nom));
+  const parent = join(dossier, 'frameworks');
+  const fw = join(parent, `${nom}.framework`);
+  if (existsSync(join(fw, nom)) && readFileSync(join(fw, nom)).equals(readFileSync(source))) return parent;
+  rmSync(fw, { recursive: true, force: true });
+  mkdirSync(join(fw, 'Versions'), { recursive: true });
+  cpSync(dirname(source), join(fw, 'Versions', 'A'), { recursive: true });
+  symlinkSync('A', join(fw, 'Versions', 'Current'));
+  for (const x of ['Headers', 'Modules', 'Resources', nom]) {
+    if (existsSync(join(fw, 'Versions', 'A', x))) symlinkSync(join('Versions', 'Current', x), join(fw, x));
+  }
+  return parent;
+}
+
+/** Un vrai modèle, rangé sous HUMALIS_MODELES (le dossier des modèles) ; absent : l'essai échoue avec la raison. */
+export function modele(relatif: string): string {
+  const dossier = process.env.HUMALIS_MODELES;
+  if (!dossier) throw new Error(`HUMALIS_MODELES n'est pas réglé : il faut le dossier des modèles (${relatif})`);
+  return exiger(join(dossier, relatif));
+}
