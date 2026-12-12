@@ -446,7 +446,8 @@ public static class AgentsServeur
                 var code = (int)reponse.StatusCode;
                 if (code < 200 || code >= 300)
                 {
-                    var corps = await reponse.Content.ReadAsStringAsync(cts.Token);
+                    // Le début du refus suffit pour son message : un corps démesuré n'est pas gardé.
+                    var corps = await CorpsBorneHumalis.Lire(reponse, annulation: cts.Token);
                     throw RefusHttp(corps, code);
                 }
                 if ((Session.IdCompte ?? "") != compte || AccordsAgent.Epoque != epoqueDebut) return;
@@ -481,8 +482,9 @@ public static class AgentsServeur
         try
         {
             await using var flux = await reponse.Content.ReadAsStreamAsync(annulation);
-            using var lecteur = new StreamReader(flux, Encoding.UTF8);
-            while (await lecteur.ReadLineAsync(annulation) is { } ligne)
+            // Jamais plus de 8 Mio en mémoire, ni pour une ligne ni pour le flux : une ligne sans fin ne s'attend pas.
+            var lignes = new LignesBorneesHumalis(flux);
+            while (await lignes.Suivante(annulation) is { } ligne)
             {
                 if ((Session.IdCompte ?? "") != compte || AccordsAgent.Epoque != epoqueDebut) throw new OperationCanceledException();
                 if (!ligne.StartsWith("data: ", StringComparison.Ordinal)) continue;
@@ -523,6 +525,7 @@ public static class AgentsServeur
                     }
                 }
             }
+            if (lignes.TropLong) throw new ErreurHumalis("La réponse de l'agent était trop longue : elle a été coupée.");
         }
         catch (ErreurHumalis) { throw; }
         catch (OperationCanceledException) { throw; }
@@ -591,11 +594,10 @@ public static class AgentsServeur
                             return (code, e.Message);
                         }
                     }
-                    _ = await reponse.Content.ReadAsStringAsync(cts.Token);
                     surDecision();
                     return (code, null);
                 }
-                var corps = await reponse.Content.ReadAsStringAsync(cts.Token);
+                var corps = await CorpsBorneHumalis.Lire(reponse, annulation: cts.Token);
                 var msg = V.T(V.Champ(V.LireJson(corps), "erreur"));
                 var repli = code switch
                 {
@@ -621,16 +623,23 @@ public static class AgentsServeur
         {
             var chemin = $"{route.TrimEnd('/')}/accords?pour=moi";
             using var req = await Preparer(chemin, HttpMethod.Get, null, "application/json");
-            using var reponse = await http.SendAsync(req);
+            using var delai = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var reponse = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, delai.Token);
             var finale = reponse;
-            if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.Renouveler())
+            HttpResponseMessage? seconde = null;
+            try
             {
-                using var req2 = await Preparer(chemin, HttpMethod.Get, null, "application/json");
-                finale = await http.SendAsync(req2);
+                if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.Renouveler())
+                {
+                    using var req2 = await Preparer(chemin, HttpMethod.Get, null, "application/json");
+                    finale = seconde = await http.SendAsync(req2, HttpCompletionOption.ResponseHeadersRead, delai.Token);
+                }
+                if (!finale.IsSuccessStatusCode) return new Liste();
+                // Une liste démesurée n'est pas gardée : au plus 50 demandes en attente par personne.
+                var corps = await CorpsBorneHumalis.Lire(finale, LignesBorneesHumalis.OctetsMax, delai.Token);
+                return V.LireJson(corps) as Liste ?? new Liste();
             }
-            if (!finale.IsSuccessStatusCode) return new Liste();
-            var corps = await finale.Content.ReadAsStringAsync();
-            return V.LireJson(corps) as Liste ?? new Liste();
+            finally { seconde?.Dispose(); }
         }
         catch (Exception) { return new Liste(); }
     }

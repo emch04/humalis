@@ -78,6 +78,7 @@ import { agentsServeurCs } from './agents-serveur.js';
 import { NOM_TELECHARGEMENT_CS, TELECHARGEMENT_BORNE_CS } from './telechargement.js';
 import { fichiersLlamaWindows, fichiersOnnxWindows, iaAppareilCs, licencesTiercesIaWindows, utiliseIaAppareilWindows } from './ia-appareil.js';
 import { agentsAppareilCs, conversationsIaCs, utiliseAgentsAppareilWindows } from './agents-appareil.js';
+import { FLUX_BORNES_CS, NOM_FLUX_BORNES_CS } from './flux-bornes.js';
 import { QR_CS } from './bibliotheque/qr.js';
 import { MEDIAS_CS } from './bibliotheque/medias.js';
 import { FORMES_CS, TOASTS_CS, ZONE_CS } from './bibliotheque/formes.js';
@@ -809,6 +810,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const avecTelechargement = avecIaAppareil || avecWhisper;
 
   if (avecIaServeur) fichiers.set('Humalis/IaServeur.cs', IA_SERVEUR_CS);
+  if (avecIaServeur || avecParlerAgent) fichiers.set(NOM_FLUX_BORNES_CS, FLUX_BORNES_CS);
   if (avecParlerAgent) {
     const routesAgents = new Map<string, string>();
     JSON.stringify([application.ecrans, application.composants], (_cle, v: unknown) => {

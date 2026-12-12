@@ -159,14 +159,16 @@ public static class IaServeur
             var code = (int)reponse.StatusCode;
             if (code < 200 || code >= 300)
             {
-                var corps = await reponse.Content.ReadAsStringAsync(annulation);
+                // Le début du refus suffit pour son message : un corps démesuré n'est pas gardé.
+                var corps = await CorpsBorneHumalis.Lire(reponse, annulation: annulation);
                 throw RefusHttp(corps, code);
             }
             try
             {
                 await using var flux = await reponse.Content.ReadAsStreamAsync(annulation);
-                using var lecteur = new StreamReader(flux, Encoding.UTF8);
-                while (await lecteur.ReadLineAsync(annulation) is { } ligne)
+                // Jamais plus de 8 Mio en mémoire, ni pour une ligne ni pour le flux : une ligne sans fin ne s'attend pas.
+                var lignes = new LignesBorneesHumalis(flux);
+                while (await lignes.Suivante(annulation) is { } ligne)
                 {
                     if (!ligne.StartsWith("data: ", StringComparison.Ordinal)) continue;
                     var brut = ligne[6..];
@@ -176,6 +178,7 @@ public static class IaServeur
                     if (erreur.Length > 0) throw new ErreurHumalis(erreur);
                     surMessage(lue);
                 }
+                if (lignes.TropLong) throw new ErreurHumalis("La réponse était trop longue : elle a été coupée.");
             }
             catch (ErreurHumalis) { throw; }
             catch (OperationCanceledException) { throw; }

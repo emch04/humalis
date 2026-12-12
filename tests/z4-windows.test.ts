@@ -432,6 +432,7 @@ describe.skipIf(!dotnetDisponible())('Z4-W — exécution C# réelle : attaques 
     writeFileSync(join(dossier, 'Valeurs.cs'), fBoutique.get('Humalis/Valeurs.cs')!);
     writeFileSync(join(dossier, 'TelechargementBorne.cs'), fLocal.get('Humalis/TelechargementBorne.cs')!);
     writeFileSync(join(dossier, 'IaServeur.cs'), fLocal.get('Humalis/IaServeur.cs')!);
+    writeFileSync(join(dossier, 'FluxBornes.cs'), fLocal.get('Humalis/FluxBornes.cs')!);
     writeFileSync(join(dossier, 'IaAppareil.cs'), fLocal.get('Humalis/IaAppareil.cs')!);
     writeFileSync(join(dossier, 'Agents.cs'), fBoutique.get('Humalis/Agents.cs')!);
     writeFileSync(join(dossier, 'Parole.cs'), fParole.get('Humalis/Parole.cs')!);
