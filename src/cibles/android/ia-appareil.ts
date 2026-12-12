@@ -278,6 +278,8 @@ class MoteurOnnxAndroidHumalis : MoteurIaAppareilHumalis {
 package PAQUET
 
 ${importsMlKit}${importsOnnx}import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -370,7 +372,16 @@ ${gbnfKt}
      * Télécharge un modèle au premier lancement dans filesDir/humalis_modeles, vérifie son SHA-256 en flux,
      * et refuse/efface tout fichier faux, tronqué, trop volumineux ou non https://.
      */
-    suspend fun telechargerModeleVerifie(reglage: ReglageModeleIa): File = withContext(Dispatchers.IO) {
+    suspend fun telechargerModeleVerifie(reglage: ReglageModeleIa): File {
+        // Un seul téléchargement à la fois par modèle : sans ce verrou, une seconde demande écrivait dans le fichier que
+        // la première venait de vérifier et de rendre au moteur, puis l'effaçait. Elle attend, et trouve le modèle rangé.
+        val cle = reglage.sha256.trim().lowercase() + if (reglage.chemin.lowercase().endsWith(".onnx")) ".onnx" else ".gguf"
+        return verrousModeles.getOrPut(cle) { Mutex() }.withLock { telechargerSousVerrou(reglage) }
+    }
+
+    private val verrousModeles = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+    private suspend fun telechargerSousVerrou(reglage: ReglageModeleIa): File = withContext(Dispatchers.IO) {
         val shaAttendu = reglage.sha256.trim().lowercase()
         if (!estSha256Valide(shaAttendu)) {
             throw ErreurHumalis("Le modèle « \${reglage.chemin} » n'a pas d'empreinte SHA-256 valide dans humalis.modeles.json.")
