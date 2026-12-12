@@ -725,6 +725,26 @@ export const ONNX_HUMALIS_C = `// Produit par Humalis : exécution ONNX Runtime 
 #define HUMALIS_ORT_DISPO 1
 #endif
 
+#ifdef HUMALIS_ORT_DISPO
+// ONNX Runtime 1.32 (macOS, iOS, Android) envoie de la télémétrie à Microsoft (1DS, « OneCollector ») dès qu'un
+// environnement est créé ; Windows passe par ETW. Le texte reste sur l'appareil : la télémétrie est coupée avant le
+// premier environnement (ORT_DISABLE_TELEMETRY, lu à sa création ; DisableTelemetryEvents seul ne suffit pas).
+#if defined(_WIN32)
+static INIT_ONCE humalis_ort_une_fois = INIT_ONCE_STATIC_INIT;
+static BOOL CALLBACK humalis_ort_sans_telemetrie(PINIT_ONCE une, PVOID p, PVOID *c) {
+    (void)une; (void)p; (void)c;
+    _putenv_s("ORT_DISABLE_TELEMETRY", "1");
+    return TRUE;
+}
+#define HUMALIS_ORT_COUPER_TELEMETRIE() InitOnceExecuteOnce(&humalis_ort_une_fois, humalis_ort_sans_telemetrie, NULL, NULL)
+#else
+#include <pthread.h>
+static pthread_once_t humalis_ort_une_fois = PTHREAD_ONCE_INIT;
+static void humalis_ort_sans_telemetrie(void) { setenv("ORT_DISABLE_TELEMETRY", "1", 1); }
+#define HUMALIS_ORT_COUPER_TELEMETRIE() pthread_once(&humalis_ort_une_fois, humalis_ort_sans_telemetrie)
+#endif
+#endif
+
 static void ecrire_msg(char *buf, int cap, const char *msg) {
     if (!buf || cap <= 0) return;
     snprintf(buf, (size_t)cap, "%s", msg ? msg : "Erreur ONNX Runtime.");
@@ -781,8 +801,11 @@ int humalis_onnx_executer(
     OrtStatus *st = NULL;
     int code = -3;
 
+    HUMALIS_ORT_COUPER_TELEMETRIE();
     st = api->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "humalis", &env);
     if (st) { ecrire_msg(erreur_buf, erreur_cap, api->GetErrorMessage(st)); api->ReleaseStatus(st); goto fin; }
+    st = api->DisableTelemetryEvents(env);
+    if (st) api->ReleaseStatus(st);
     st = api->CreateSessionOptions(&opts);
     if (st) { ecrire_msg(erreur_buf, erreur_cap, api->GetErrorMessage(st)); api->ReleaseStatus(st); goto fin; }
 
