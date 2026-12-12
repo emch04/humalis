@@ -67,6 +67,24 @@ const nombres = (texte: string | undefined, compte: number, fichier: string, lig
   return valeurs;
 };
 
+const nombreBorne = (texte: string | undefined, fichier: string, ligne: number, quoi: string, defaut?: number): number => {
+  if (texte === undefined) {
+    if (defaut !== undefined) return defaut;
+    throw new ErreurXml(`${fichier}, ligne ${ligne} : il manque ${quoi}.`);
+  }
+  const v = Number(texte);
+  if (!texte.trim() || !Number.isFinite(v) || Math.abs(v) > 1e6) throw new ErreurXml(`${fichier}, ligne ${ligne} : ${quoi} est un nombre fini et borné (« ${texte} »).`);
+  return v;
+};
+
+const suiteNombres = (texte: string, fichier: string, ligne: number, quoi: string): string => {
+  const parts = texte.trim().split(/\s+/);
+  if (!texte.trim() || parts.some((p) => !Number.isFinite(Number(p)) || Math.abs(Number(p)) > 1e6)) {
+    throw new ErreurXml(`${fichier}, ligne ${ligne} : ${quoi} contient des nombres non finis ou hors bornes (« ${texte} »).`);
+  }
+  return parts.map((p) => n(Number(p))).join(' ');
+};
+
 /** roulis, tangage, lacet (axes fixes X, Y, Z, comme URDF et SDF) en quaternion (w, x, y, z). */
 export function quaternionRpy(r: number, p: number, y: number): [number, number, number, number] {
   const [cr, sr, cp, sp, cy, sy] = [Math.cos(r / 2), Math.sin(r / 2), Math.cos(p / 2), Math.sin(p / 2), Math.cos(y / 2), Math.sin(y / 2)];
@@ -130,22 +148,24 @@ export function importerUrdf(source: string, fichier: string, robot: string): Im
       if (genre === 'revolute' || genre === 'continuous' || genre === 'prismatic') {
         const axe = nombres(enfant(joint, 'axis')?.attributs.xyz, 3, fichier, joint.ligne, 'l\'axe', [1, 0, 0]) as [number, number, number];
         const limite = enfant(joint, 'limit');
-        const borne = genre !== 'continuous' && limite ? [Number(limite.attributs.lower ?? 0), Number(limite.attributs.upper ?? 0)] as [number, number] : undefined;
-        const amortissement = Number(enfant(joint, 'dynamics')?.attributs.damping ?? 0);
+        const borne = genre !== 'continuous' && limite ? [nombreBorne(limite.attributs.lower, fichier, limite.ligne, 'la borne basse (lower)', 0), nombreBorne(limite.attributs.upper, fichier, limite.ligne, 'la borne haute (upper)', 0)] as [number, number] : undefined;
+        const dyn = enfant(joint, 'dynamics');
+        const amortissement = nombreBorne(dyn?.attributs.damping, fichier, dyn?.ligne ?? joint.ligne, 'l\'amortissement', 0);
         c.articulation = { nom: nommer(robot, joint.attributs.name ?? nomLien), genre: genre === 'prismatic' ? 'slide' : 'hinge', axe, ...(borne && borne[1] > borne[0] ? { borne } : {}), ...(amortissement > 0 ? { amortissement } : {}) };
       } else if (genre !== 'fixed') {
         throw new ErreurXml(`${fichier}, ligne ${joint.ligne} : l'articulation « ${joint.attributs.name} » est ${genre} : seules revolute, continuous, prismatic et fixed sont lues.`);
       }
     }
     const inertiel = enfant(lien, 'inertial');
-    const masse = inertiel ? Number(enfant(inertiel, 'mass')?.attributs.value) : NaN;
+    const masse = inertiel ? nombreBorne(enfant(inertiel, 'mass')?.attributs.value, fichier, inertiel.ligne, 'la masse') : NaN;
     if (inertiel) {
       if (!(masse > 0)) throw new ErreurXml(`${fichier}, ligne ${inertiel.ligne} : la masse du lien « ${nomLien} » est un nombre plus grand que zéro.`);
       const o = enfant(inertiel, 'origin');
       const op = nombres(o?.attributs.xyz, 3, fichier, o?.ligne ?? inertiel.ligne, 'la place du centre de masse', [0, 0, 0]);
       const [or, opp, oy] = nombres(o?.attributs.rpy, 3, fichier, o?.ligne ?? inertiel.ligne, 'l\'orientation de l\'inertie', [0, 0, 0]);
-      const i = enfant(inertiel, 'inertia')?.attributs ?? {};
-      const valeurs = ['ixx', 'iyy', 'izz', 'ixy', 'ixz', 'iyz'].map((k) => Number(i[k] ?? 0));
+      const inertieEl = enfant(inertiel, 'inertia');
+      const i = inertieEl?.attributs ?? {};
+      const valeurs = ['ixx', 'iyy', 'izz', 'ixy', 'ixz', 'iyz'].map((k) => nombreBorne(i[k], fichier, inertieEl?.ligne ?? inertiel.ligne, `l'inertie (${k})`, 0));
       const diagonale = valeurs.slice(0, 3).every((v) => v > 0) ? valeurs : [masse * 1e-4, masse * 1e-4, masse * 1e-4, 0, 0, 0];
       c.inertie = `<inertial pos="${op.map(n).join(' ')}" quat="${quaternionRpy(or!, opp!, oy!).map(n).join(' ')}" mass="${n(masse)}" fullinertia="${diagonale.map(n).join(' ')}"/>`;
     }
@@ -161,15 +181,25 @@ export function importerUrdf(source: string, fichier: string, robot: string): Im
       const nomGeom = k === 0 ? nom : `${nom}-${k + 1}`;
       const suite = inertiel ? ' mass="0" group="1"' : ' group="1"';
       let lu;
-      if (forme.nom === 'box') lu = geometrie('box', { taille: nombres(forme.attributs.size, 3, fichier, forme.ligne, 'la taille de la boîte') }, nomGeom, gp, quaternionRpy(gr!, gpp!, gy!), suite);
-      else if (forme.nom === 'cylinder') lu = geometrie('cylinder', { cylindre: [Number(forme.attributs.radius), Number(forme.attributs.length)] }, nomGeom, gp, quaternionRpy(gr!, gpp!, gy!), suite);
-      else if (forme.nom === 'sphere') lu = geometrie('sphere', { sphere: [Number(forme.attributs.radius)] }, nomGeom, gp, quaternionRpy(gr!, gpp!, gy!), suite);
-      else if (forme.nom === 'mesh') {
+      if (forme.nom === 'box') {
+        const t = nombres(forme.attributs.size, 3, fichier, forme.ligne, 'la taille de la boîte');
+        if (t.some((v) => !(v > 0))) throw new ErreurXml(`${fichier}, ligne ${forme.ligne} : la boîte doit avoir des tailles positives.`);
+        lu = geometrie('box', { taille: t }, nomGeom, gp, quaternionRpy(gr!, gpp!, gy!), suite);
+      } else if (forme.nom === 'cylinder') {
+        const r = nombreBorne(forme.attributs.radius, fichier, forme.ligne, 'le rayon du cylindre');
+        const l = nombreBorne(forme.attributs.length, fichier, forme.ligne, 'la longueur du cylindre');
+        if (!(r > 0 && l > 0)) throw new ErreurXml(`${fichier}, ligne ${forme.ligne} : le cylindre doit avoir un rayon et une longueur positifs.`);
+        lu = geometrie('cylinder', { cylindre: [r, l] }, nomGeom, gp, quaternionRpy(gr!, gpp!, gy!), suite);
+      } else if (forme.nom === 'sphere') {
+        const r = nombreBorne(forme.attributs.radius, fichier, forme.ligne, 'le rayon de la sphère');
+        if (!(r > 0)) throw new ErreurXml(`${fichier}, ligne ${forme.ligne} : la sphère doit avoir un rayon positif.`);
+        lu = geometrie('sphere', { sphere: [r] }, nomGeom, gp, quaternionRpy(gr!, gpp!, gy!), suite);
+      } else if (forme.nom === 'mesh') {
         const chemin = cheminDeModele(forme.attributs.filename ?? '', fichier, forme.ligne);
         maillages.push({ nom: nomGeom, fichier: chemin, ...(forme.attributs.scale ? { echelle: nombres(forme.attributs.scale, 3, fichier, forme.ligne, 'l\'échelle').map(n).join(' ') } : {}) });
         lu = geometrie('mesh', {}, nomGeom, gp, quaternionRpy(gr!, gpp!, gy!), suite);
       } else throw new ErreurXml(`${fichier}, ligne ${forme.ligne} : la forme <${forme.nom}> n'est pas lue (box, cylinder, sphere, mesh).`);
-      if (Number.isNaN(lu.demi)) throw new ErreurXml(`${fichier}, ligne ${forme.ligne} : la forme a des tailles qui ne sont pas des nombres.`);
+      if (!Number.isFinite(lu.demi)) throw new ErreurXml(`${fichier}, ligne ${forme.ligne} : la forme a des tailles qui ne sont pas des nombres.`);
       c.geoms.push(lu.mjcf);
       if (lu.boite) c.boites.push({ taille: lu.boite, pos: gp as [number, number, number] });
       bas = Math.min(bas, gp[2]! - lu.demi);
@@ -188,8 +218,13 @@ export function importerUrdf(source: string, fichier: string, robot: string): Im
 
 const PERMIS_MJCF = new Set(['body', 'geom', 'joint', 'freejoint', 'site', 'inertial', 'camera', 'light']);
 const ATTRIBUTS_REFUSES = ['class', 'childclass', 'material', 'hfield', 'plugin', 'user'];
+const ATTRIBUTS_NOMBRES_MJCF = new Set([
+  'pos', 'quat', 'axisangle', 'xyaxes', 'zaxis', 'euler', 'size', 'fromto', 'mass', 'diaginertia',
+  'fullinertia', 'range', 'damping', 'stiffness', 'armature', 'friction', 'solref', 'solimp',
+  'fovy', 'ipd', 'dir', 'diffuse', 'ambient', 'specular', 'cutoff', 'exponent', 'density', 'rgba', 'axis', 'ref', 'springref',
+]);
 
-/** Un élément MJCF recopié (sans classe ni greffon), ses noms préfixés. */
+/** Un élément MJCF recopié (sans classe ni greffon), ses noms préfixés et ses nombres bornés. */
 function recopier(e: ElementXml, prefixe: (nom: string) => string, fichier: string, maillages: Importe['maillages'], meshes: Map<string, { fichier: string; echelle?: string }>): string {
   if (!PERMIS_MJCF.has(e.nom)) throw new ErreurXml(`${fichier}, ligne ${e.ligne} : <${e.nom}> n'est pas lu dans un robot ou un monde importé (seulement body, geom, joint, site, inertial, camera, light).`);
   const attributs = Object.entries(e.attributs).filter(([k]) => !ATTRIBUTS_REFUSES.includes(k)).map(([k, v]) => {
@@ -200,6 +235,7 @@ function recopier(e: ElementXml, prefixe: (nom: string) => string, fichier: stri
       if (!maillages.some((x) => x.nom === prefixe(v))) maillages.push({ nom: prefixe(v), ...m });
       return [k, prefixe(v)];
     }
+    if (ATTRIBUTS_NOMBRES_MJCF.has(k)) return [k, suiteNombres(v, fichier, e.ligne, `l'attribut « ${k} »`)];
     return [k, v];
   });
   const debut = `<${e.nom}${attributs.map(([k, v]) => ` ${k}="${echapper(v!)}"`).join('')}`;
@@ -214,7 +250,8 @@ function meshesDuMjcf(doc: ElementXml, fichier: string): Map<string, { fichier: 
   }
   for (const a of enfants(doc, 'asset')) for (const m of enfants(a, 'mesh')) {
     const chemin = cheminDeModele(m.attributs.file ?? '', fichier, m.ligne);
-    meshes.set(m.attributs.name ?? chemin.replace(/\.[^.]+$/, '').split('/').pop()!, { fichier: chemin, ...(m.attributs.scale ? { echelle: m.attributs.scale } : {}) });
+    const echelle = m.attributs.scale !== undefined ? nombres(m.attributs.scale, 3, fichier, m.ligne, 'l\'échelle').map(n).join(' ') : undefined;
+    meshes.set(m.attributs.name ?? chemin.replace(/\.[^.]+$/, '').split('/').pop()!, { fichier: chemin, ...(echelle ? { echelle } : {}) });
   }
   return meshes;
 }
@@ -280,10 +317,13 @@ export function importerSdf(source: string, fichier: string): MondeImporte {
     const pose = nombres(texteDe(e, 'pose'), 6, fichier, enfant(e, 'pose')?.ligne ?? e.ligne, 'la pose (x y z roulis tangage lacet)', [0, 0, 0, 0, 0, 0]);
     if (enfants(e, 'model').length || enfants(e, 'include').length) throw new ErreurXml(`${fichier}, ligne ${e.ligne} : le modèle « ${nom} » contient d'autres modèles : ils ne sont pas lus.`);
     const geoms: string[] = [];
+    const nomsGeoms: string[] = [];
     let masse = 0;
     for (const lien of enfants(e, 'link')) {
       const pl = nombres(texteDe(lien, 'pose'), 6, fichier, enfant(lien, 'pose')?.ligne ?? lien.ligne, 'la pose du lien', [0, 0, 0, 0, 0, 0]);
-      const m = Number(texteDe(enfant(lien, 'inertial'), 'mass') ?? 0);
+      const inertiel = enfant(lien, 'inertial');
+      const m = nombreBorne(texteDe(inertiel, 'mass'), fichier, inertiel?.ligne ?? lien.ligne, 'la masse', 0);
+      if (m < 0) throw new ErreurXml(`${fichier}, ligne ${inertiel?.ligne ?? lien.ligne} : la masse du lien doit être positive.`);
       if (m > 0) masse += m;
       for (const col of enfants(lien, 'collision')) {
         const pc = nombres(texteDe(col, 'pose'), 6, fichier, enfant(col, 'pose')?.ligne ?? col.ligne, 'la pose de la collision', [0, 0, 0, 0, 0, 0]);
@@ -296,27 +336,38 @@ export function importerSdf(source: string, fichier: string): MondeImporte {
         const priorite = ' priority="1"';
         if (forme.nom === 'plane') {
           const taille = nombres(texteDe(forme, 'size'), 2, fichier, forme.ligne, 'la taille du plan', [100, 100]);
+          if (taille.some((v) => !(v > 0))) throw new ErreurXml(`${fichier}, ligne ${forme.ligne} : la taille du plan doit être positive.`);
           geoms.push(`<geom name="${echapper(nomGeom)}" type="plane" size="${n(taille[0]! / 2)} ${n(taille[1]! / 2)} 0.1" pos="${p.map(n).join(' ')}" quat="${q.map(n).join(' ')}"${priorite}/>`);
+          nomsGeoms.push(nomGeom);
           if (!sol) sol = nomGeom;
           continue;
         }
         const attributs: Record<string, number[]> = {};
         let type = forme.nom;
-        if (forme.nom === 'box') attributs.taille = nombres(texteDe(forme, 'size'), 3, fichier, forme.ligne, 'la taille de la boîte');
-        else if (forme.nom === 'cylinder') attributs.cylindre = [Number(texteDe(forme, 'radius')), Number(texteDe(forme, 'length'))];
-        else if (forme.nom === 'sphere') attributs.sphere = [Number(texteDe(forme, 'radius'))];
-        else if (forme.nom === 'mesh') {
+        if (forme.nom === 'box') {
+          attributs.taille = nombres(texteDe(forme, 'size'), 3, fichier, forme.ligne, 'la taille de la boîte');
+          if (attributs.taille.some((v) => !(v > 0))) throw new ErreurXml(`${fichier}, ligne ${forme.ligne} : la boîte doit avoir des tailles positives.`);
+        } else if (forme.nom === 'cylinder') {
+          const r = nombreBorne(texteDe(forme, 'radius'), fichier, forme.ligne, 'le rayon du cylindre');
+          const l = nombreBorne(texteDe(forme, 'length'), fichier, forme.ligne, 'la longueur du cylindre');
+          if (!(r > 0 && l > 0)) throw new ErreurXml(`${fichier}, ligne ${forme.ligne} : le cylindre doit avoir un rayon et une longueur positifs.`);
+          attributs.cylindre = [r, l];
+        } else if (forme.nom === 'sphere') {
+          const r = nombreBorne(texteDe(forme, 'radius'), fichier, forme.ligne, 'le rayon de la sphère');
+          if (!(r > 0)) throw new ErreurXml(`${fichier}, ligne ${forme.ligne} : la sphère doit avoir un rayon positif.`);
+          attributs.sphere = [r];
+        } else if (forme.nom === 'mesh') {
           const chemin = cheminDeModele(texteDe(forme, 'uri') ?? '', fichier, forme.ligne);
           const echelle = texteDe(forme, 'scale');
           maillages.push({ nom: nomGeom, fichier: chemin, ...(echelle ? { echelle: nombres(echelle, 3, fichier, forme.ligne, 'l\'échelle').map(n).join(' ') } : {}) });
           type = 'mesh';
         } else throw new ErreurXml(`${fichier}, ligne ${forme.ligne} : la forme <${forme.nom}> n'est pas lue (box, cylinder, sphere, plane, mesh).`);
         const lu = geometrie(type, attributs, nomGeom, p, q, fixe ? priorite : ` mass="0"${priorite}`);
-        if (Number.isNaN(lu.demi)) throw new ErreurXml(`${fichier}, ligne ${forme.ligne} : la forme a des tailles qui ne sont pas des nombres.`);
+        if (!Number.isFinite(lu.demi)) throw new ErreurXml(`${fichier}, ligne ${forme.ligne} : la forme a des tailles qui ne sont pas des nombres.`);
         geoms.push(lu.mjcf);
+        nomsGeoms.push(nomGeom);
       }
     }
-    const nomsGeoms = geoms.map((g) => /name="([^"]*)"/.exec(g)![1]!);
     const quat = quaternionRpy(pose[3]!, pose[4]!, pose[5]!);
     if (fixe || geoms.every((g) => g.includes('type="plane"'))) {
       lignes.push(`    <body name="${echapper(nom)}" pos="${pose.slice(0, 3).map(n).join(' ')}" quat="${quat.map(n).join(' ')}">`, ...geoms.map((g) => `      ${g}`), '    </body>');

@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { compilerProjet } from '../../src/fichiers.js';
 import { composeYaml, genererGazebo, pontEnYaml } from '../../src/robotique/gazebo.js';
+import { importerMjcfMonde, importerMjcfRobot, importerSdf, importerUrdf } from '../../src/robotique/import.js';
+import { ecrireMjcf } from '../../src/robotique/mjcf.js';
 import { fichiersPaquetRos } from '../../src/cibles/carte/ros2.js';
 import type { Robot } from '../../src/parser/ast-robots.js';
 
@@ -66,5 +68,46 @@ describe('Revue 4.1.0 — Robotique, ROS 2 et Gazebo : attaques', () => {
     const composeSain = composeYaml('salle', ['cerveau']);
     expect(composeSain).toContain('  cerveau:');
     expect(composeSain).toContain('    build: noeuds/cerveau');
+  });
+
+  it('Constat 7 : injection XML via scale MJCF et valeurs NaN/Infinity/démesurées en MJCF, URDF et SDF', () => {
+    // 1. MJCF <mesh scale="..."> non validé ni échappé -> injection XML dans <asset> lors de mondeEnMjcf.
+    const mjcfScaleXml = `<mujoco><asset><mesh name="m" file="a.obj" scale="1 1 1&quot;/&gt;&lt;mesh name=&quot;evil&quot; file=&quot;/etc/passwd"/></asset><worldbody><body name="b"><geom type="mesh" mesh="m"/></body></worldbody></mujoco>`;
+    expect(() => importerMjcfMonde(mjcfScaleXml, 'piege.xml')).toThrow(/échelle|nombre/i);
+    // Vérifie aussi que ecrireMjcf échappe même si on passait un objet MondeImporte directement.
+    const xmlDirect = ecrireMjcf(
+      { type: 'Monde', nom: 'm', formes: [], robots: [], ligne: 1 },
+      new Map(),
+      {
+        robots: new Map(),
+        monde: {
+          dossier: '.',
+          donnees: {
+            lignes: [],
+            formes: [],
+            maillages: [{ nom: 'm', fichier: 'a.obj', echelle: '1 1 1"/><mesh name="evil" file="/etc/passwd' }],
+          },
+        },
+      },
+    ).xml;
+    expect(xmlDirect).not.toContain('file="/etc/passwd"');
+
+    // 2. MJCF : NaN / Infinity / 1e308 dans pos, mass, size.
+    const mjcfNan = `<mujoco><worldbody><body name="b" pos="NaN 0 0"><inertial pos="0 0 0" mass="1e308"/><geom type="box" size="Infinity 1 1"/></body></worldbody></mujoco>`;
+    expect(() => importerMjcfRobot(mjcfNan, 'nan.xml', 'r')).toThrow(/nombre|taille|borne/i);
+
+    // 3. URDF : Infinity dans mass/limit, NaN dans inertia (ixy), rayon négatif dans cylinder.
+    const urdfInf = `<robot name="r"><link name="base"><inertial><mass value="Infinity"/><inertia ixx="1" iyy="1" izz="1" ixy="NaN" ixz="0" iyz="0"/></inertial><collision><geometry><cylinder radius="-1" length="1e308"/></geometry></collision></link></robot>`;
+    expect(() => importerUrdf(urdfInf, 'piege.urdf', 'r')).toThrow(/nombre|positif|borne/i);
+
+    // 4. SDF : taille infinie / masse démesurée.
+    const sdfInf = `<sdf><world name="w"><model name="m"><link name="l"><inertial><mass>1e308</mass></inertial><collision><geometry><sphere><radius>Infinity</radius></sphere></geometry></collision></link></model></world></sdf>`;
+    expect(() => importerSdf(sdfInf, 'piege.sdf')).toThrow(/nombre|positif|borne/i);
+
+    // Cas sain voisin : URDF et MJCF valides restent acceptés.
+    const urdfSain = `<robot name="r"><link name="base"><inertial><mass value="2"/><inertia ixx="0.1" iyy="0.1" izz="0.1" ixy="0" ixz="0" iyz="0"/></inertial><collision><geometry><box size="0.3 0.2 0.1"/></geometry></collision></link></robot>`;
+    expect(importerUrdf(urdfSain, 'sain.urdf', 'r').racine.nom).toBe('r/base');
+    const mjcfSain = `<mujoco><asset><mesh name="m" file="a.stl" scale="0.5 0.5 0.5"/></asset><worldbody><body name="b" pos="0 0 0"><geom type="mesh" mesh="m"/></body></worldbody></mujoco>`;
+    expect(importerMjcfMonde(mjcfSain, 'sain.xml').maillages[0]?.echelle).toBe('0.5 0.5 0.5');
   });
 });

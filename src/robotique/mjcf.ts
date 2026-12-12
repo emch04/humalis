@@ -153,7 +153,7 @@ export function ecrireMjcf(monde: Monde, robots: ReadonlyMap<string, Robot>, imp
     for (const x of m.donnees.maillages) {
       const chemin = joindreRelatif(m.dossier, x.fichier);
       fichiers.push(chemin);
-      maillages.push(`    <mesh name="${echapper(x.nom)}" file="${echapper(chemin)}"${x.echelle ? ` scale="${x.echelle}"` : ''}/>`);
+      maillages.push(`    <mesh name="${echapper(x.nom)}" file="${echapper(chemin)}"${x.echelle ? ` scale="${echapper(x.echelle)}"` : ''}/>`);
     }
     plan.formes.push(...m.donnees.formes);
     if (!plan.sol && m.donnees.sol) plan.sol = m.donnees.sol;
@@ -354,7 +354,7 @@ function ecrireRobotImporte(robot: Robot, importe: Importe & { dossier: string; 
   for (const m of importe.maillages) {
     const chemin = joindreRelatif(importe.dossier, m.fichier);
     s.fichiers.push(chemin);
-    s.maillages.push(`    <mesh name="${echapper(m.nom)}" file="${echapper(chemin)}"${m.echelle ? ` scale="${m.echelle}"` : ''}/>`);
+    s.maillages.push(`    <mesh name="${echapper(m.nom)}" file="${echapper(chemin)}"${m.echelle ? ` scale="${echapper(m.echelle)}"` : ''}/>`);
   }
   s.corps.push(ecrireCorps(racine, '    ').join('\n'));
   s.plan.robots.push(entree);
