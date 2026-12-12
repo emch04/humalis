@@ -572,13 +572,13 @@ export class ExpressionsCs {
       case 'different':
         return `!V.Egal(${gauche}, ${droite()})`;
       case 'inferieur':
-        return `(V.Comparer(${gauche}, ${droite()}) < 0)`;
+        return `V.PlusPetit(${gauche}, ${droite()})`;
       case 'superieur':
-        return `(V.Comparer(${gauche}, ${droite()}) > 0)`;
+        return `V.PlusGrand(${gauche}, ${droite()})`;
       case 'inferieurOuEgal':
-        return `(V.Comparer(${gauche}, ${droite()}) <= 0)`;
+        return `V.AuPlus(${gauche}, ${droite()})`;
       case 'superieurOuEgal':
-        return `(V.Comparer(${gauche}, ${droite()}) >= 0)`;
+        return `V.AuMoins(${gauche}, ${droite()})`;
     }
   }
 }

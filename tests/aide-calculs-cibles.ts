@@ -120,7 +120,7 @@ const reussir = (commande: string, args: string[], dossier: string, env: NodeJS.
 export function executerApple(cas: Cas[], fichiers: [string, string][] = []): string[] {
   const projet = genererProjetApple(application(page(cas)), { nom: 'essai', source: 'essai.humalis' }).fichiers;
   const code = [...projet].find(([c]) => c.endsWith('/Pages/PageEssai.swift'))![1] as string;
-  const methodes = evenements(code, /^  private func (quandClique\w+)\(\) async \{\n[\s\S]*?\n  \}\n/gm, cas);
+  const methodes = evenements(code, /^  private func (quandClique\w+)\(\)(?: async)? \{\n[\s\S]*?\n  \}\n/gm, cas);
   return dansUnDossier('apple', (dossier) => {
     const { optim, symbolique } = bibliotheques(dossier);
     // Les fonctions du programme demandent SwiftUI par habitude, sans s'en servir.

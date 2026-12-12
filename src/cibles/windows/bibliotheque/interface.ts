@@ -882,12 +882,15 @@ public static class UI
 
     private static TextBlock WithForeground(TextBlock t, Brush b) { t.Foreground = b; return t; }
 
+    /// <summary>Une barre de WPF refuse l'infini et « pas un nombre » (une division par zéro) : elle reste vide.</summary>
+    private static double Fini(double v) => double.IsFinite(v) ? v : 0;
+
     public static FrameworkElement Progression(Func<double> valeur, double maximum = 100, string? nom = null)
     {
         var p = new ProgressBar { Maximum = maximum, Height = 6, MinWidth = 160 };
         // « avec description "Vie" » : le nom que le Narrateur lit avec la valeur.
         if (nom is not null) AutomationProperties.SetName(p, nom);
-        new Effet(() => p.Value = valeur());
+        new Effet(() => p.Value = Fini(valeur()));
         return p;
     }
 
@@ -899,8 +902,8 @@ public static class UI
         new Effet(() =>
         {
             var m = maximum();
-            p.Maximum = m > 0 ? m : 1;
-            p.Value = m > 0 ? valeur() : 0;
+            p.Maximum = m > 0 && double.IsFinite(m) ? m : 1;
+            p.Value = m > 0 ? Fini(valeur()) : 0;
         });
         return p;
     }

@@ -95,7 +95,7 @@ describe('cible Windows — la réactivité', () => {
   });
 
   it('une condition ne construit que sa branche', () => {
-    expect(page).toContain('UI.Si(() => (V.Comparer(clics.Lire(), 3d) > 0), () => UI.Texte(() => "Bravo", "texte_bravo"))');
+    expect(page).toContain('UI.Si(() => V.PlusGrand(clics.Lire(), 3d), () => UI.Texte(() => "Bravo", "texte_bravo"))');
   });
 
   it('le C# s\'indente de quatre espaces', () => {

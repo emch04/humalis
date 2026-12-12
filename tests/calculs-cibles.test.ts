@@ -67,6 +67,26 @@ const CAS: Cas[] = [
 `,
   },
   {
+    nom: 'division par zéro calculée : la même décision partout (0 / 0 n’est ni plus grand ni plus petit)',
+    source: `programme :
+    variable listes = [4, 0]
+    variable diviseurs = [2, 0]
+    pour chaque n dans listes :
+        pour chaque d dans diviseurs :
+            calcul q = n / d
+            si q est plus grand que 100 :
+                afficher "{n} sur {d} : grand"
+            sinon :
+                afficher "{n} sur {d} : pas grand"
+            si q est plus petit que 100 :
+                afficher "{n} sur {d} : petit"
+            si q est 0 :
+                afficher "{n} sur {d} : nul"
+            si 100 est superieur ou egal a q :
+                afficher "{n} sur {d} : au plus 100"
+`,
+  },
+  {
     nom: 'affecter : règles, interdits, obligés, HiGHS',
     source: `programme :
     variable equipe = ["Awa", "Léo", "Mina"]

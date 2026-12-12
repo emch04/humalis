@@ -39,7 +39,10 @@ public static class Medias
         var fichier = Path.Combine(dossier, nom.Replace('/', '_'));
         if (!File.Exists(fichier))
         {
-            var ressource = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Ressources/" + nom));
+            System.Windows.Resources.StreamResourceInfo? ressource;
+            // Une ressource absente lève une erreur : pour l'appelant, le son ou le modèle est introuvable.
+            try { ressource = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Ressources/" + nom)); }
+            catch (IOException) { return null; }
             if (ressource is null) return null;
             Directory.CreateDirectory(dossier);
             using var sortie = File.Create(fichier);

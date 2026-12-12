@@ -20,6 +20,7 @@ import { preparerEnveloppeSymEngine, trouverLibSymEngineNative } from '../../src
 import { genererProjetWindows } from '../../src/cibles/windows/projet.js';
 import { SYMBOLIQUE_CS } from '../../src/cibles/windows/symbolique.js';
 import { VISION_CS } from '../../src/cibles/windows/vision.js';
+import { chargerLumiere3d } from '../../src/ri/lumiere/index.js';
 import { pourLaCible } from '../../src/ri/plateforme.js';
 
 const DOTNET = process.env.HUMALIS_DOTNET ?? 'dotnet';
@@ -52,9 +53,9 @@ function compilerProjetCSharp(dossier: string, sources: Record<string, string>, 
   if (build.status !== 0) throw new Error(`dotnet build a échoué :\n${build.stdout}\n${build.stderr}`);
 }
 
-function executerBinaire(dossier: string): string {
+function executerBinaire(dossier: string, args: string[] = []): string {
   const dll = join(dossier, 'bin', 'Debug', 'net10.0', 'Essai.dll');
-  const r = spawnSync(DOTNET, [dll], {
+  const r = spawnSync(DOTNET, [dll, ...args], {
     cwd: dossier,
     encoding: 'utf8',
     timeout: 60_000,
@@ -222,6 +223,10 @@ Console.WriteLine("encoder_taille_tronquee=" + Tester(() => V.VisionGris(fake).O
 `;
     const projet = genererProjetWindows(compiler(src).application!, { nom: 'patio', source: 'patio.humalis' }).fichiers;
     const jeuxCs = projet.get('Humalis/Jeux3D.cs') as string;
+    // Les vraies sondes de cette scène, telles que la compilation les écrit (elles suivent le soleil : plusieurs heures).
+    const vraiesSondes = Buffer.from([...chargerLumiere3d(compiler(src).application!, new Map(), { rayons: 16, passages: 1 }).medias.values()][0]!.contenu!, 'base64');
+    mkdirSync(appDir, { recursive: true });
+    writeFileSync(join(appDir, 'vraies.hlum'), vraiesSondes);
 
     // Extraction exacte du code produit pour SondesHumalis et ChargerKtx2 (avec bouchons minimaux D3D11 sans WPF).
     const debSondes = jeuxCs.indexOf('public sealed class SondesHumalis');
@@ -359,6 +364,11 @@ BitConverter.GetBytes(jsonSain.Length).CopyTo(hlumSain, 8);
 jsonSain.CopyTo(hlumSain, 12);
 Console.WriteLine("hlum_valide=" + Appel(() => SondesHumalis.Lire(hlumSain, dev, ctx, false) is not null ? "OK" : "NULL"));
 
+// 2c. Les vraies sondes de la compilation, puis les mêmes coupées avant la fin de leurs données
+var vraies = File.ReadAllBytes(args[0]);
+Console.WriteLine("hlum_vraies=" + Appel(() => SondesHumalis.Lire(vraies, dev, ctx, false) is not null ? "OK" : "NULL"));
+Console.WriteLine("hlum_coupees=" + Appel(() => SondesHumalis.Lire(vraies[..(vraies.Length / 2)], dev, ctx, false) is null ? "NULL" : "NON_NULL"));
+
 // 3. KTX2 avec ulong nivLen tronqué par (int)
 var lk = new LanceurKtx2();
 var bTronque = Convert.FromBase64String("${bTronque64.toString('base64')}");
@@ -379,7 +389,7 @@ Console.WriteLine("ktx2_valide=" + Appel(() => lk.Charger(bValide) is { } r ? "O
     });
 
     const res = Object.fromEntries(
-      executerBinaire(appDir).trim().split('\n').map((l) => {
+      executerBinaire(appDir, [join(appDir, 'vraies.hlum')]).trim().split('\n').map((l) => {
         const i = l.indexOf('=');
         return [l.slice(0, i), l.slice(i + 1)];
       }),
@@ -388,6 +398,9 @@ Console.WriteLine("ktx2_valide=" + Appel(() => lk.Charger(bValide) is { } r ? "O
     expect(res.hlum_neg).toBe('NULL');
     expect(res.hlum_overflow).toBe('NULL');
     expect(res.hlum_valide).toBe('OK');
+    expect(vraiesSondes.length).toBeGreaterThan(10_000);
+    expect(res.hlum_vraies).toBe('OK');
+    expect(res.hlum_coupees).toBe('NULL');
     expect(res.ktx2_tronque64).toBe('NULL');
     // Seuls les 16 octets de la texture annoncée (2 × 2) sont dépliés, jamais les 20 Mo.
     expect(res.ktx2_bombe).toBe('CHARGEE:16');

@@ -536,13 +536,13 @@ export class Valeurs {
       case 'different':
         return d === 'null' ? `(${g} != null)` : `!egal(${g}, ${d})`;
       case 'inferieur':
-        return `(comparer(${g}, ${d}) < 0)`;
+        return `plusPetitHumalis(${g}, ${d})`;
       case 'superieur':
-        return `(comparer(${g}, ${d}) > 0)`;
+        return `plusGrandHumalis(${g}, ${d})`;
       case 'inferieurOuEgal':
-        return `(comparer(${g}, ${d}) <= 0)`;
+        return `auPlusHumalis(${g}, ${d})`;
       case 'superieurOuEgal':
-        return `(comparer(${g}, ${d}) >= 0)`;
+        return `auMoinsHumalis(${g}, ${d})`;
     }
   }
 }

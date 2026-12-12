@@ -119,7 +119,8 @@ ${DECIMAUX_OCTETS_CS}
     public static object? Plus(object? a, object? b) => a is string || b is string ? T(a) + T(b) : N(a) + N(b);
     public static object? Moins(object? a, object? b) => N(a) - N(b);
     public static object? Fois(object? a, object? b) => N(a) * N(b);
-    public static object? Divise(object? a, object? b) => N(b) == 0 ? 0d : N(a) / N(b);
+    // Par zéro : l'infini, ou « pas un nombre » pour 0 / 0, comme sur toutes les cibles (jamais 0) ; l'affichage n'écrit rien.
+    public static object? Divise(object? a, object? b) => N(a) / N(b);
 
     /// <summary>« + », « - », « * » entre nombres entiers (long) : exacts, et une erreur qui le dit au-delà du plus grand long.</summary>
     public static long PlusEntier(long a, long b) { try { return checked(a + b); } catch (OverflowException) { throw Depassement("+"); } }
@@ -231,6 +232,13 @@ ${DECIMAUX_OCTETS_CS}
         if (EstNombre(a) && EstNombre(b)) return N(a).CompareTo(N(b));
         return string.Compare(T(a), T(b), Fr, CompareOptions.None);
     }
+
+    /// <summary>« Pas un nombre » (0 / 0) n'est ni plus petit ni plus grand que rien, comme sur toutes les cibles ; CompareTo, lui, le range avant tout.</summary>
+    private static bool Comparables(object? a, object? b) => a is not double.NaN && b is not double.NaN;
+    public static bool PlusPetit(object? a, object? b) => Comparables(a, b) && Comparer(a, b) < 0;
+    public static bool PlusGrand(object? a, object? b) => Comparables(a, b) && Comparer(a, b) > 0;
+    public static bool AuPlus(object? a, object? b) => Comparables(a, b) && Comparer(a, b) <= 0;
+    public static bool AuMoins(object? a, object? b) => Comparables(a, b) && Comparer(a, b) >= 0;
 
     public static bool Vide(object? v) => v switch
     {
@@ -1603,6 +1611,7 @@ ${DECIMAUX_OCTETS_CS}
     public static string Argent(object? v, string devise)
     {
         var d = N(v);
+        if (!double.IsFinite(d)) return "";
         var c = Langues.Culture;
         var francais = Langues.Actuelle == "fr";
         return devise switch
@@ -1616,6 +1625,7 @@ ${DECIMAUX_OCTETS_CS}
     public static string Taille(object? v, string unite)
     {
         var octets = N(v);
+        if (!double.IsFinite(octets)) return "";
         var valeur = unite == "Mo" ? octets / 1_048_576 : octets / 1024;
         var francais = Langues.Actuelle == "fr";
         return valeur.ToString("#,##0.#", Langues.Culture) + " " + (francais ? unite : unite == "Mo" ? "MB" : "KB");
@@ -1745,6 +1755,7 @@ ${DECIMAUX_OCTETS_CS}
     public static string Decaler(object? date, object? nombre, string unite, int signe)
     {
         var jour = JourDe(T(date)) ?? DateTime.Today;
+        if (!double.IsFinite(N(nombre))) return "";
         var n = (int)N(nombre) * signe;
         var resultat = unite switch { "semaines" => jour.AddDays(7 * n), "mois" => jour.AddMonths(n), _ => jour.AddDays(n) };
         return resultat.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

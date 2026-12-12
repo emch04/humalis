@@ -147,6 +147,13 @@ fun comparer(a: Any?, b: Any?): Int = when {
     else -> nombre(a).compareTo(nombre(b))
 }
 
+/** « Pas un nombre » (0 / 0) n'est ni plus petit ni plus grand que rien, comme sur toutes les cibles ; Kotlin, lui, le range après l'infini. */
+private fun comparables(a: Any?, b: Any?): Boolean = (a is String && b is String) || !(nombre(a).isNaN() || nombre(b).isNaN())
+fun plusPetitHumalis(a: Any?, b: Any?): Boolean = comparables(a, b) && comparer(a, b) < 0
+fun plusGrandHumalis(a: Any?, b: Any?): Boolean = comparables(a, b) && comparer(a, b) > 0
+fun auPlusHumalis(a: Any?, b: Any?): Boolean = comparables(a, b) && comparer(a, b) <= 0
+fun auMoinsHumalis(a: Any?, b: Any?): Boolean = comparables(a, b) && comparer(a, b) >= 0
+
 fun estVide(v: Any?): Boolean = when (v) {
     null -> true
     is String -> v.isEmpty()
