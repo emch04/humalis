@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { arrondirNombre } from '../src/cibles/web/generaliste.js';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { LOGIQUE } from '../src/cibles/serveur/logique.js';
@@ -40,10 +41,9 @@ describe('la revue Codex : justesse', () => {
     const { application, diagnostics } = compiler(source);
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const web = [...genererProjetMoteur(application!, { nom: 'a', adresse: 'https://a.cd', source: 'a.humalis' }).values()].join('\n');
-    const expression = /\(\(n\) => Math\.sign\(n\) \* Math\.round\(Math\.abs\(n\) \* 1\) \/ 1\)/.exec(web)?.[0];
-    expect(expression).toBeDefined();
-    const arrondir = new Function('v', `return ${expression}(v);`) as (v: number) => number;
-    expect([arrondir(2.5), arrondir(-2.5), arrondir(-2.4), arrondir(0)]).toEqual([3, -3, -2, 0]);
+    // La page appelle l'arrondi commun (tests/revue-410/justesse-cibles.test.ts le lance sur toutes les cibles).
+    expect(web).toMatch(/arrondirNombreHumalis\([^;]*, 0\)/);
+    expect([2.5, -2.5, -2.4, 0].map((n) => arrondirNombre(n, 0))).toEqual([3, -3, -2, 0]);
     expect(genererProjetStatique(application!, { nom: 'a', source: 'a.humalis' }).get('index.html')).toContain('-3');
   });
 

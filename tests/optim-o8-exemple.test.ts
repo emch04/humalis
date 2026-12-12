@@ -82,7 +82,7 @@ function executerC(fichier: string, copierCsv = false): string | null {
       '-O2',
       `-I${dir}`,
       ...(highs ? [`-I${highs.dossierInclude}`] : []),
-      ...(aTableaux && duckdbDir ? [`-I${duckdbDir}`, `-L${duckdbDir}`, '-lduckdb'] : []),
+      ...(aTableaux && duckdbDir ? [`-I${duckdbDir}`, `-L${duckdbDir}`, '-lduckdb', `-Wl,-rpath,${duckdbDir}`] : []),
       ...cSources,
       ...(ortools ? [ortools.objetWrapper] : []),
       ...(highs ? [highs.bibliotheque] : []),
