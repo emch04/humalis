@@ -514,7 +514,7 @@ ${DECIMAUX_OCTETS_CS}
 
     static object? ValeurDuJson(JsonElement e) => e.ValueKind switch
     {
-        JsonValueKind.Object => new Fiche(e.EnumerateObject().ToDictionary(p => p.Name, p => ValeurDuJson(p.Value))),
+        JsonValueKind.Object => FicheDuJson(e, ValeurDuJson),
         JsonValueKind.Array => new Liste(e.EnumerateArray().Select(ValeurDuJson)),
         JsonValueKind.String => e.GetString(),
         JsonValueKind.Number => e.GetDouble(),
@@ -531,7 +531,7 @@ ${DECIMAUX_OCTETS_CS}
             using var document = JsonDocument.Parse(Brut(texte));
             return ValeurDuJson(document.RootElement);
         }
-        catch (JsonException erreur)
+        catch (Exception erreur) when (erreur is JsonException or InvalidOperationException)
         {
             throw new FormatException($"« lire json » : ce texte n'est pas du JSON valide ({erreur.Message}).");
         }
@@ -1770,6 +1770,14 @@ ${DECIMAUX_OCTETS_CS}
 
     // ─── JSON ────────────────────────────────────────────────────────────
 
+    /// <summary>Une clé écrite deux fois : la dernière valeur l'emporte, comme en JavaScript (« ToDictionary » lèverait une exception).</summary>
+    static Fiche FicheDuJson(JsonElement e, Func<JsonElement, object?> valeur)
+    {
+        var fiche = new Fiche();
+        foreach (var p in e.EnumerateObject()) fiche[p.Name] = valeur(p.Value);
+        return fiche;
+    }
+
     public static object? DepuisJson(JsonElement e) => e.ValueKind switch
     {
         JsonValueKind.String => e.GetString(),
@@ -1777,7 +1785,7 @@ ${DECIMAUX_OCTETS_CS}
         JsonValueKind.True => true,
         JsonValueKind.False => false,
         JsonValueKind.Array => new Liste(e.EnumerateArray().Select(DepuisJson)),
-        JsonValueKind.Object => new Fiche(e.EnumerateObject().ToDictionary(p => p.Name, p => DepuisJson(p.Value))),
+        JsonValueKind.Object => FicheDuJson(e, DepuisJson),
         _ => null,
     };
 
@@ -1789,7 +1797,8 @@ ${DECIMAUX_OCTETS_CS}
             using var document = JsonDocument.Parse(texte);
             return DepuisJson(document.RootElement);
         }
-        catch (JsonException)
+        // Un texte que .NET ne sait pas lire (une demi-paire seule) lève une autre exception qu'un JSON mal formé.
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             return null;
         }
