@@ -2515,6 +2515,8 @@ page "notes" :
 
 Sur une liste de fiches ou de données, ces calculs lisent un champ : `somme de panier.prix`, même si `panier` est vide au départ (`variable panier = []`).
 
+`arrondi de … a 2 chiffres` arrondit le nombre tel qu'il s'écrit, et une moitié s'éloigne de zéro : 1,005 donne 1,01 et -2,5 donne -3, sur toutes les cibles.
+
 La racine carrée, le reste et la division entière :
 
 ```humalis
@@ -3637,7 +3639,7 @@ programme :
     afficher "{joindre x avec ", "} ; {element 1, 1 de chol} ; {joindre svd.valeurs avec ", "}"
 ```
 
-Les erreurs numériques sont explicites en français (matrice non carrée, système sans solution unique, matrice non symétrique définie positive…). L'[exemple d'algèbre linéaire](../exemples/calcul/algebre-lineaire.humalis) regroupe ces opérations.
+Les erreurs numériques sont explicites en français (matrice non carrée, système sans solution unique, matrice non symétrique définie positive…). Le bruit du calcul ne s'affiche pas : un coefficient d'une solution qui ne pèse rien dans aucune équation vaut 0, comme une valeur propre ou singulière mille milliards de fois plus petite que la plus grande. L'[exemple d'algèbre linéaire](../exemples/calcul/algebre-lineaire.humalis) regroupe ces opérations.
 
 ### Transformée de Fourier
 

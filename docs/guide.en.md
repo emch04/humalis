@@ -2537,7 +2537,8 @@ On a list of records or data, these calculations read a field: `somme de panier.
 
 `moyenne de` (average of), `arrondi de … a 1 chiffres` (rounded to 1 digit),
 `maximum de`, `minimum de`, `somme de` (sum of), `hasard entre 1 et 6`
-(random between 1 and 6).
+(random between 1 and 6). Rounding works on the number as it is written, and a
+half moves away from zero: 1.005 gives 1.01 and -2.5 gives -3, on every target.
 
 Square root, remainder and integer division:
 
@@ -3645,7 +3646,7 @@ programme :
     afficher "{joindre x avec ", "} ; {element 1, 1 de chol} ; {joindre svd.valeurs avec ", "}"
 ```
 
-Numerical errors are clear and consistent across targets (non-square matrix, singular system, non-positive-definite matrix…). See the [linear algebra example](../exemples/calcul/algebre-lineaire.humalis).
+Numerical errors are clear and consistent across targets (non-square matrix, singular system, non-positive-definite matrix…). Computing noise is not shown: a coefficient of a solution that weighs nothing in any equation is 0, and so is an eigenvalue or singular value a trillion times smaller than the largest one. See the [linear algebra example](../exemples/calcul/algebre-lineaire.humalis).
 
 ### Fourier transform
 

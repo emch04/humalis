@@ -2958,7 +2958,7 @@ page "documentation_9" dans "documentation" adresse "/documentation/variables-et
                 quand l'utilisateur clique sur "Roll the dice" :
                     changer roll par hasard entre 1 et 6
         texte "On a list of records or data, these calculations read a field: `somme de panier.prix`, even when `panier` starts empty (`variable panier = []`)."
-        texte "`moyenne de` (average of), `arrondi de … a 1 chiffres` (rounded to 1 digit), `maximum de`, `minimum de`, `somme de` (sum of), `hasard entre 1 et 6` (random between 1 and 6)."
+        texte "`moyenne de` (average of), `arrondi de … a 1 chiffres` (rounded to 1 digit), `maximum de`, `minimum de`, `somme de` (sum of), `hasard entre 1 et 6` (random between 1 and 6). Rounding works on the number as it is written, and a half moves away from zero: 1.005 gives 1.01 and -2.5 gives -3, on every target."
         texte "Square root, remainder and integer division:"
         code humalis :
             page "measures" :
@@ -3042,6 +3042,7 @@ page "documentation_9" dans "documentation" adresse "/documentation/variables-et
                 quand l'utilisateur clique sur "Lancer le dé" :
                     changer tirage par hasard entre 1 et 6
         texte "Sur une liste de fiches ou de données, ces calculs lisent un champ : `somme de panier.prix`, même si `panier` est vide au départ (`variable panier = []`)."
+        texte "`arrondi de … a 2 chiffres` arrondit le nombre tel qu'il s'écrit, et une moitié s'éloigne de zéro : 1,005 donne 1,01 et -2,5 donne -3, sur toutes les cibles."
         texte "La racine carrée, le reste et la division entière :"
         code humalis :
             page "mesures" :
@@ -4111,7 +4112,7 @@ page "documentation_13" dans "documentation" adresse "/documentation/fonctions" 
                 variable chol = decomposition cholesky de sym
                 variable svd = decomposition svd de matrice [[3, 2, 2], [2, 3, -2]]
                 afficher "{joindre x avec ", "} ; {element 1, 1 de chol} ; {joindre svd.valeurs avec ", "}"
-        texte "Numerical errors are clear and consistent across targets (non-square matrix, singular system, non-positive-definite matrix…). See the linear algebra example."
+        texte "Numerical errors are clear and consistent across targets (non-square matrix, singular system, non-positive-definite matrix…). Computing noise is not shown: a coefficient of a solution that weighs nothing in any equation is 0, and so is an eigenvalue or singular value a trillion times smaller than the largest one. See the linear algebra example."
         soustitre "Fourier transform"
         tableau "Phrase, Gives" :
             colonnes "Phrase", "Gives"
@@ -4904,7 +4905,7 @@ page "documentation_13" dans "documentation" adresse "/documentation/fonctions" 
                 variable chol = decomposition cholesky de sym
                 variable svd = decomposition svd de matrice [[3, 2, 2], [2, 3, -2]]
                 afficher "{joindre x avec ", "} ; {element 1, 1 de chol} ; {joindre svd.valeurs avec ", "}"
-        texte "Les erreurs numériques sont explicites en français (matrice non carrée, système sans solution unique, matrice non symétrique définie positive…). L'exemple d'algèbre linéaire regroupe ces opérations."
+        texte "Les erreurs numériques sont explicites en français (matrice non carrée, système sans solution unique, matrice non symétrique définie positive…). Le bruit du calcul ne s'affiche pas : un coefficient d'une solution qui ne pèse rien dans aucune équation vaut 0, comme une valeur propre ou singulière mille milliards de fois plus petite que la plus grande. L'exemple d'algèbre linéaire regroupe ces opérations."
         soustitre "Transformée de Fourier"
         tableau "Phrase, Rend" :
             colonnes "Phrase", "Rend"
