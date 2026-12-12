@@ -170,8 +170,8 @@ internal static class VisionNatif
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern IntPtr hv_bords(IntPtr img, byte[] erreur, nuint tailleErreur);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
-    internal static extern int hv_taches(IntPtr img, string couleur, double tolerance, out IntPtr outTaches, out nuint outNb, byte[] erreur, nuint tailleErreur);
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
+    internal static extern int hv_taches(IntPtr img, [MarshalAs(UnmanagedType.LPUTF8Str)] string couleur, double tolerance, out IntPtr outTaches, out nuint outNb, byte[] erreur, nuint tailleErreur);
 
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void hv_liberer_taches(IntPtr taches);
@@ -191,8 +191,8 @@ internal static class VisionNatif
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern int hv_pixel(IntPtr img, int x, int y, out HumalisPixel pixel, byte[] erreur, nuint tailleErreur);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
-    internal static extern int hv_encoder(IntPtr img, string extension, out IntPtr outOctets, out nuint outTaille, byte[] erreur, nuint tailleErreur);
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
+    internal static extern int hv_encoder(IntPtr img, [MarshalAs(UnmanagedType.LPUTF8Str)] string extension, out IntPtr outOctets, out nuint outTaille, byte[] erreur, nuint tailleErreur);
 
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void hv_liberer_octets(IntPtr octets);
@@ -206,8 +206,8 @@ internal static class VisionNatif
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void hv_liberer_marqueurs(IntPtr marqueurs);
 
-    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
-    internal static extern int hv_objets(IntPtr img, byte[] modeleOctets, nuint modeleTaille, string sha256, string? etiquettes, out IntPtr outObjets, out nuint outNb, byte[] erreur, nuint tailleErreur);
+    [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
+    internal static extern int hv_objets(IntPtr img, byte[] modeleOctets, nuint modeleTaille, [MarshalAs(UnmanagedType.LPUTF8Str)] string sha256, [MarshalAs(UnmanagedType.LPUTF8Str)] string? etiquettes, out IntPtr outObjets, out nuint outNb, byte[] erreur, nuint tailleErreur);
 
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory)]
     internal static extern void hv_liberer_objets(IntPtr objets, nuint nb);
@@ -327,14 +327,26 @@ public static partial class V
         return img;
     }
 
+    private static string SansNulVision(string texte) =>
+        texte.Contains('\0') ? throw new InvalidOperationException("le texte fourni contient un caractère nul (U+0000) interdit.") : texte;
+
+    private static int BornerNombreElementsVision(nuint nb)
+    {
+        if (nb > 10_000_000UL)
+            throw new InvalidOperationException("le résultat natif dépasse le plafond d'éléments autorisé.");
+        return checked((int)nb);
+    }
+
     private static byte[] EncoderVision(IntPtr img, string ext)
     {
         var err = new byte[512];
-        var rc = VisionNatif.hv_encoder(img, ext, out var ptr, out var taille, err, (nuint)err.Length);
+        var rc = VisionNatif.hv_encoder(img, SansNulVision(ext), out var ptr, out var taille, err, (nuint)err.Length);
         if (rc != 0 || ptr == IntPtr.Zero) throw new InvalidOperationException(LireErreurVision(err, "impossible d'encoder l'image."));
         try
         {
-            var res = new byte[(int)taille];
+            if (taille > 256UL * 1024 * 1024)
+                throw new InvalidOperationException("l'image encodée dépasse la taille maximale autorisée.");
+            var res = new byte[checked((int)taille)];
             Marshal.Copy(ptr, res, 0, res.Length);
             return res;
         }
@@ -406,18 +418,20 @@ public static partial class V
 
     public static Liste VisionTaches(object? source, object? couleur, object? tolerance = null)
     {
+        var couleurTexte = SansNulVision(Brut(couleur));
         var img = DecoderVision(source);
         try
         {
             var err = new byte[512];
             var tol = tolerance == null ? -1.0 : N(tolerance);
-            var rc = VisionNatif.hv_taches(img, Brut(couleur), tol, out var ptr, out var nb, err, (nuint)err.Length);
+            var rc = VisionNatif.hv_taches(img, couleurTexte, tol, out var ptr, out var nb, err, (nuint)err.Length);
             if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de la détection de taches."));
             try
             {
+                var n = BornerNombreElementsVision(nb);
                 var liste = new Liste();
                 var taille = Marshal.SizeOf<VisionNatif.HumalisTache>();
-                for (var i = 0; i < (int)nb; i++)
+                for (var i = 0; i < n; i++)
                 {
                     var t = Marshal.PtrToStructure<VisionNatif.HumalisTache>(IntPtr.Add(ptr, i * taille));
                     liste.Add(new Fiche
@@ -444,9 +458,10 @@ public static partial class V
             if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de la détection de lignes."));
             try
             {
+                var n = BornerNombreElementsVision(nb);
                 var liste = new Liste();
                 var taille = Marshal.SizeOf<VisionNatif.HumalisLigne>();
-                for (var i = 0; i < (int)nb; i++)
+                for (var i = 0; i < n; i++)
                 {
                     var l = Marshal.PtrToStructure<VisionNatif.HumalisLigne>(IntPtr.Add(ptr, i * taille));
                     liste.Add(new Fiche
@@ -473,9 +488,10 @@ public static partial class V
             if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de la lecture des codes QR."));
             try
             {
+                var n = BornerNombreElementsVision(nb);
                 var liste = new Liste();
                 var taille = Marshal.SizeOf<VisionNatif.HumalisCodeQr>();
-                for (var i = 0; i < (int)nb; i++)
+                for (var i = 0; i < n; i++)
                 {
                     var c = Marshal.PtrToStructure<VisionNatif.HumalisCodeQr>(IntPtr.Add(ptr, i * taille));
                     var texte = c.Texte == IntPtr.Zero ? "" : (Marshal.PtrToStringUTF8(c.Texte) ?? "");
@@ -580,9 +596,10 @@ public static partial class V
             if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de la détection de marqueurs."));
             try
             {
+                var n = BornerNombreElementsVision(nb);
                 var liste = new Liste();
                 var taille = Marshal.SizeOf<VisionNatif.HumalisMarqueur>();
-                for (var i = 0; i < (int)nb; i++)
+                for (var i = 0; i < n; i++)
                 {
                     var m = Marshal.PtrToStructure<VisionNatif.HumalisMarqueur>(IntPtr.Add(ptr, i * taille));
                     var coins = new Liste
@@ -647,13 +664,14 @@ public static partial class V
         try
         {
             var err = new byte[512];
-            var rc = VisionNatif.hv_objets(img, modOctets, (nuint)modOctets.Length, sha, etiq, out var ptr, out var nb, err, (nuint)err.Length);
+            var rc = VisionNatif.hv_objets(img, modOctets, (nuint)modOctets.Length, SansNulVision(sha), etiq is null ? null : SansNulVision(etiq), out var ptr, out var nb, err, (nuint)err.Length);
             if (rc != 0) throw new InvalidOperationException(LireErreurVision(err, "échec de la détection d'objets ONNX."));
             try
             {
+                var n = BornerNombreElementsVision(nb);
                 var liste = new Liste();
                 var taille = Marshal.SizeOf<VisionNatif.HumalisObjet>();
-                for (var i = 0; i < (int)nb; i++)
+                for (var i = 0; i < n; i++)
                 {
                     var o = Marshal.PtrToStructure<VisionNatif.HumalisObjet>(IntPtr.Add(ptr, i * taille));
                     var et = o.Etiquette == IntPtr.Zero ? "" : (Marshal.PtrToStringUTF8(o.Etiquette) ?? "");

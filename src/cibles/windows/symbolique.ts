@@ -217,7 +217,7 @@ public static class SymboliqueHumalis
     {
         IntPtr p;
         if (v is FormuleHumalis fh)
-            p = fh.EstSymbole ? SymboliqueNatif.hs_symbole(fh.Texte) : SymboliqueNatif.hs_lire_formule(fh.Texte);
+            p = fh.EstSymbole ? SymboliqueNatif.hs_symbole(SansNul(fh.Texte, ligne)) : SymboliqueNatif.hs_lire_formule(SansNul(fh.Texte, ligne));
         else if (v is string s)
             p = SymboliqueNatif.hs_lire_formule(SansNul(s, ligne));
         else if (v is double or float or int or long or decimal)
@@ -250,7 +250,7 @@ public static class SymboliqueHumalis
     public static Task<object?> SymboleAsync(string nom, int ligne) => Task.Run<object?>(() =>
     {
         SymboliqueNatif.hs_fixer_delai_ms(DelaiDefautMs);
-        IntPtr p = SymboliqueNatif.hs_symbole(nom);
+        IntPtr p = SymboliqueNatif.hs_symbole(SansNul(nom, ligne));
         if (p == IntPtr.Zero) throw DerniereErreur(ligne);
         try { return new FormuleHumalis(EnTexte(p, ligne), true); }
         finally { SymboliqueNatif.hs_liberer(p); }
@@ -269,7 +269,7 @@ public static class SymboliqueHumalis
     public static Task<object?> DecimalAsync(string ecriture, int ligne) => Task.Run<object?>(() =>
     {
         SymboliqueNatif.hs_fixer_delai_ms(DelaiDefautMs);
-        IntPtr p = SymboliqueNatif.hs_decimal_texte(ecriture);
+        IntPtr p = SymboliqueNatif.hs_decimal_texte(SansNul(ecriture, ligne));
         if (p == IntPtr.Zero) throw DerniereErreur(ligne);
         try { return new FormuleHumalis(EnTexte(p, ligne)); }
         finally { SymboliqueNatif.hs_liberer(p); }

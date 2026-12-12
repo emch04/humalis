@@ -769,66 +769,86 @@ public sealed class SondesHumalis : IDisposable
     {
         if (o.Length < 12 || o[0] != 0x48 || o[1] != 0x4C || o[2] != 0x55 || o[3] != 0x4D) return null;
         var longueur = BitConverter.ToInt32(o, 8);
-        using var doc = System.Text.Json.JsonDocument.Parse(new ReadOnlyMemory<byte>(o, 12, longueur));
-        var r = doc.RootElement;
-        var org = r.GetProperty("origine").EnumerateArray().Select(e => (float)e.GetDouble()).ToArray();
-        var taille = r.GetProperty("n").EnumerateArray().Select(e => e.GetInt32()).ToArray();
-        var nb = r.GetProperty("sondes").GetInt32();
-        var lues = r.GetProperty("heures").GetArrayLength();
-        var p = 12 + longueur;
-        if (o.Length < p + lues * nb * 24 + nb * 4) return null;
-        var heures = new List<ushort[]>();
-        for (var h = 0; h < lues; h++)
+        if (longueur <= 0 || longueur > 16 * 1024 * 1024 || longueur > o.Length - 12) return null;
+        ID3D11Texture3D[]? textures = null;
+        ID3D11ShaderResourceView[]? vues = null;
+        ID3D11Buffer? cb = null;
+        try
         {
-            var d = new ushort[nb * 12];
-            Buffer.BlockCopy(o, p, d, 0, nb * 24);
-            p += nb * 24;
-            heures.Add(d);
-        }
-        var textures = new ID3D11Texture3D[4];
-        var vues = new ID3D11ShaderResourceView[4];
-        for (var k = 0; k < 4; k++)
-        {
-            textures[k] = appareil.CreateTexture3D(new Texture3DDescription(k < 3 ? Format.R16G16B16A16_Float : Format.R8G8B8A8_UNorm, (uint)taille[0], (uint)taille[1], (uint)taille[2], 1, BindFlags.ShaderResource)); // @!suitsoleil
-            // « qui suit le soleil » (R3d) : au niveau 11_0, le noyau de calcul écrit aussi ces textures.
-            var ecrire = suit && k < 3 && r.TryGetProperty("suit", out _) && appareil.FeatureLevel >= FeatureLevel.Level_11_0; // @suitsoleil
-            textures[k] = appareil.CreateTexture3D(new Texture3DDescription(k < 3 ? Format.R16G16B16A16_Float : Format.R8G8B8A8_UNorm, (uint)taille[0], (uint)taille[1], (uint)taille[2], 1, ecrire ? BindFlags.ShaderResource | BindFlags.UnorderedAccess : BindFlags.ShaderResource)); // @suitsoleil
-            vues[k] = appareil.CreateShaderResourceView(textures[k]);
-        }
-        var cielVie = new byte[nb * 4];
-        Buffer.BlockCopy(o, p, cielVie, 0, nb * 4);
-        Envoyer(ctx, textures[3], cielVie, taille[0] * 4, taille[0] * taille[1] * 4);
-        var cb = appareil.CreateBuffer(new BufferDescription(32, BindFlags.ConstantBuffer));
-        ctx.UpdateSubresource<float>(new[] { org[0], org[1], org[2], (float)r.GetProperty("pas").GetDouble(), taille[0], taille[1], taille[2], 0f }, cb);
-        var s = new SondesHumalis(org, (float)r.GetProperty("pas").GetDouble(), taille, heures, textures, vues, cb);
-        s.ChargerCouleurs(heures[0], ctx);
-        // @suitsoleil:debut
-        if (suit && r.TryGetProperty("suit", out var lu) && appareil.FeatureLevel >= FeatureLevel.Level_11_0)
-        {
-            var nn = lu.GetProperty("noeuds").GetInt32();
-            var nt = lu.GetProperty("triangles").GetInt32();
-            var echelles = lu.GetProperty("echelles").EnumerateArray().Select(e => (float)e.GetDouble()).ToArray();
-            var q = p + nb * 4;
-            if (o.Length >= q + nn * 32 + nt * 60 && echelles.Length == 24)
+            using var doc = System.Text.Json.JsonDocument.Parse(new ReadOnlyMemory<byte>(o, 12, longueur));
+            var r = doc.RootElement;
+            var org = r.GetProperty("origine").EnumerateArray().Select(e => (float)e.GetDouble()).ToArray();
+            var taille = r.GetProperty("n").EnumerateArray().Select(e => e.GetInt32()).ToArray();
+            var nb = r.GetProperty("sondes").GetInt32();
+            var lues = r.GetProperty("heures").GetArrayLength();
+            if (org.Length != 3 || taille.Length != 3 || taille[0] <= 0 || taille[1] <= 0 || taille[2] <= 0) return null;
+            if (nb <= 0 || lues <= 0 || lues > 4096 || (long)taille[0] * taille[1] * taille[2] != nb || nb > 10_000_000) return null;
+            var p = 12 + longueur;
+            long octetsAttendus = (long)p + (long)lues * nb * 24L + (long)nb * 4L;
+            if ((long)o.Length < octetsAttendus) return null;
+            var heures = new List<ushort[]>(lues);
+            int tailleBloc = checked(nb * 24);
+            for (var h = 0; h < lues; h++)
             {
-                var noeuds = new byte[Math.Max(32, nn * 32)];
-                Buffer.BlockCopy(o, q, noeuds, 0, nn * 32);
-                q += nn * 32;
-                var geometrie = new float[nt * 15 + nb];
-                Buffer.BlockCopy(o, q, geometrie, 0, nt * 60);
-                for (var k = 0; k < nb; k++) geometrie[nt * 15 + k] = cielVie[k * 4 + 1] > 127 ? 1 : 0;
-                var ponctuelles = new List<float>();
-                if (lu.TryGetProperty("ponctuelles", out var pl))
-                    foreach (var l in pl.EnumerateArray().Take(${PONCTUELLES_SUIT}))
-                    {
-                        var c = l.GetProperty("couleur").EnumerateArray().Select(e => (float)e.GetDouble()).ToArray();
-                        ponctuelles.AddRange(new[] { (float)l.GetProperty("x").GetDouble(), (float)l.GetProperty("y").GetDouble(), (float)l.GetProperty("z").GetDouble(), (float)l.GetProperty("portee").GetDouble(), c[0], c[1], c[2], 0f });
-                    }
-                s.suivi = SuiviSoleilHumalis.Creer(appareil, noeuds, geometrie, nt, echelles, ponctuelles.ToArray(), textures.Take(3).ToArray(), org, s.pas, taille);
+                var d = new ushort[checked(nb * 12)];
+                Buffer.BlockCopy(o, p, d, 0, tailleBloc);
+                p += tailleBloc;
+                heures.Add(d);
             }
+            textures = new ID3D11Texture3D[4];
+            vues = new ID3D11ShaderResourceView[4];
+            for (var k = 0; k < 4; k++)
+            {
+                textures[k] = appareil.CreateTexture3D(new Texture3DDescription(k < 3 ? Format.R16G16B16A16_Float : Format.R8G8B8A8_UNorm, (uint)taille[0], (uint)taille[1], (uint)taille[2], 1, BindFlags.ShaderResource)); // @!suitsoleil
+                // « qui suit le soleil » (R3d) : au niveau 11_0, le noyau de calcul écrit aussi ces textures.
+                var ecrire = suit && k < 3 && r.TryGetProperty("suit", out _) && appareil.FeatureLevel >= FeatureLevel.Level_11_0; // @suitsoleil
+                textures[k] = appareil.CreateTexture3D(new Texture3DDescription(k < 3 ? Format.R16G16B16A16_Float : Format.R8G8B8A8_UNorm, (uint)taille[0], (uint)taille[1], (uint)taille[2], 1, ecrire ? BindFlags.ShaderResource | BindFlags.UnorderedAccess : BindFlags.ShaderResource)); // @suitsoleil
+                vues[k] = appareil.CreateShaderResourceView(textures[k]);
+            }
+            var cielVie = new byte[checked(nb * 4)];
+            Buffer.BlockCopy(o, p, cielVie, 0, cielVie.Length);
+            Envoyer(ctx, textures[3], cielVie, checked(taille[0] * 4), checked(taille[0] * taille[1] * 4));
+            cb = appareil.CreateBuffer(new BufferDescription(32, BindFlags.ConstantBuffer));
+            ctx.UpdateSubresource<float>(new[] { org[0], org[1], org[2], (float)r.GetProperty("pas").GetDouble(), taille[0], taille[1], taille[2], 0f }, cb);
+            var s = new SondesHumalis(org, (float)r.GetProperty("pas").GetDouble(), taille, heures, textures, vues, cb);
+            s.ChargerCouleurs(heures[0], ctx);
+            // @suitsoleil:debut
+            if (suit && r.TryGetProperty("suit", out var lu) && appareil.FeatureLevel >= FeatureLevel.Level_11_0)
+            {
+                var nn = lu.GetProperty("noeuds").GetInt32();
+                var nt = lu.GetProperty("triangles").GetInt32();
+                var echelles = lu.GetProperty("echelles").EnumerateArray().Select(e => (float)e.GetDouble()).ToArray();
+                long q = (long)p + (long)nb * 4L;
+                if (nn >= 0 && nt >= 0 && nn <= 10_000_000 && nt <= 10_000_000
+                    && (long)o.Length >= q + (long)nn * 32L + (long)nt * 60L && echelles.Length == 24)
+                {
+                    var noeuds = new byte[Math.Max(32, checked(nn * 32))];
+                    Buffer.BlockCopy(o, (int)q, noeuds, 0, checked(nn * 32));
+                    q += (long)nn * 32L;
+                    var geometrie = new float[checked(nt * 15 + nb)];
+                    Buffer.BlockCopy(o, (int)q, geometrie, 0, checked(nt * 60));
+                    for (var k = 0; k < nb; k++) geometrie[nt * 15 + k] = cielVie[k * 4 + 1] > 127 ? 1 : 0;
+                    var ponctuelles = new List<float>();
+                    if (lu.TryGetProperty("ponctuelles", out var pl))
+                        foreach (var l in pl.EnumerateArray().Take(${PONCTUELLES_SUIT}))
+                        {
+                            var c = l.GetProperty("couleur").EnumerateArray().Select(e => (float)e.GetDouble()).ToArray();
+                            if (c.Length < 3) continue;
+                            ponctuelles.AddRange(new[] { (float)l.GetProperty("x").GetDouble(), (float)l.GetProperty("y").GetDouble(), (float)l.GetProperty("z").GetDouble(), (float)l.GetProperty("portee").GetDouble(), c[0], c[1], c[2], 0f });
+                        }
+                    s.suivi = SuiviSoleilHumalis.Creer(appareil, noeuds, geometrie, nt, echelles, ponctuelles.ToArray(), textures.Take(3).ToArray(), org, s.pas, taille);
+                }
+            }
+            // @suitsoleil:fin
+            return s;
         }
-        // @suitsoleil:fin
-        return s;
+        catch
+        {
+            if (vues is not null) foreach (var v in vues) v?.Dispose();
+            if (textures is not null) foreach (var t in textures) t?.Dispose();
+            cb?.Dispose();
+            return null;
+        }
     }
 
     private static void Envoyer<T>(ID3D11DeviceContext ctx, ID3D11Texture3D t, T[] donnees, int ligne, int tranche) where T : unmanaged
@@ -2181,22 +2201,35 @@ public sealed class Scene3dHumalis : FrameworkElement
 
     private ID3D11ShaderResourceView? ChargerKtx2(byte[] b)
     {
+        if (!EstKtx2(b)) return null;
+        const long MaxOctetsTexture = 128L * 1024 * 1024;
         var vkFormat = BitConverter.ToUInt32(b, 12);
-        var l = (int)BitConverter.ToUInt32(b, 20);
-        var h = (int)BitConverter.ToUInt32(b, 24);
+        var lu = BitConverter.ToUInt32(b, 20);
+        var hu = BitConverter.ToUInt32(b, 24);
+        if (lu == 0 || hu == 0 || lu > 16384 || hu > 16384) return null;
+        int l = (int)lu, h = (int)hu;
+        long attenduRgba = (long)l * h * 4L;
+        if (attenduRgba > MaxOctetsTexture) return null;
         var supercomp = BitConverter.ToUInt32(b, 44);
-        var nivOff = (int)BitConverter.ToUInt64(b, 80);
-        var nivLen = (int)BitConverter.ToUInt64(b, 88);
-        if (l <= 0 || h <= 0) return null;
-        if ((vkFormat == 37 || vkFormat == 43) && nivOff >= 0 && nivOff + nivLen <= b.Length)
+        var nivOff64 = BitConverter.ToUInt64(b, 80);
+        var nivLen64 = BitConverter.ToUInt64(b, 88);
+        if ((vkFormat == 37 || vkFormat == 43) && nivOff64 <= (ulong)b.Length && nivLen64 <= (ulong)b.Length - nivOff64 && nivLen64 <= (ulong)MaxOctetsTexture)
         {
+            int nivOff = (int)nivOff64, nivLen = (int)nivLen64;
             byte[] rgba;
             if (supercomp == 3)
             {
                 using var entree = new MemoryStream(b, nivOff, nivLen);
                 using var zlib = new System.IO.Compression.ZLibStream(entree, System.IO.Compression.CompressionMode.Decompress);
                 using var sortie = new MemoryStream();
-                zlib.CopyTo(sortie);
+                var tampon = new byte[Math.Min(65536, (int)attenduRgba)];
+                while (true)
+                {
+                    int n = zlib.Read(tampon, 0, tampon.Length);
+                    if (n == 0) break;
+                    if (sortie.Length + n > attenduRgba) return null;
+                    sortie.Write(tampon, 0, n);
+                }
                 rgba = sortie.ToArray();
             }
             else
@@ -2204,13 +2237,14 @@ public sealed class Scene3dHumalis : FrameworkElement
                 rgba = new byte[nivLen];
                 Array.Copy(b, nivOff, rgba, 0, nivLen);
             }
-            if (rgba.Length >= l * h * 4) return Texture(rgba, l, h, Format.R8G8B8A8_UNorm, l * 4, genererMips: true);
+            if (rgba.Length == attenduRgba) return Texture(rgba, l, h, Format.R8G8B8A8_UNorm, l * 4, genererMips: true);
+            if (rgba.Length > attenduRgba) return null;
         }
         if (TranscodeurKtx2Humalis.Transcoder is { } trans)
         {
             // 2 = BC7 (Format.BC7_UNorm, 16 octets par bloc 4x4), 0 = RGBA8 repli.
             var res = trans(b, 2);
-            if (res is var (tw, th, fmt, donnees, niveaux) && tw > 0 && th > 0 && donnees.Length > 0)
+            if (res is var (tw, th, fmt, donnees, niveaux) && tw > 0 && th > 0 && tw <= 16384 && th <= 16384 && donnees.Length > 0 && donnees.Length <= MaxOctetsTexture)
             {
                 var nivs = niveaux.Length > 0 ? niveaux : new[] { (tw, th, 0, donnees.Length) };
                 if (fmt == 2) return TextureNiveaux(donnees, tw, th, Format.BC7_UNorm, nivs, compresse: true);
