@@ -52,6 +52,8 @@ describe.skipIf(!pret)('avec le vrai Unreal Engine : ce que l\'éditeur ouvre su
     enfant.stderr.on('data', (morceau: Buffer) => { erreurs += morceau.toString('utf8'); });
     const udp = new Set<string>();
     const ecoutes = new Set<string>();
+    // Les adresses que l'éditeur appelle (statistiques d'Epic, par exemple) : notées pour le compte rendu, sans exigence.
+    const sortants = new Set<string>();
     let editeursVus = 0;
     const minuterie = setInterval(() => {
       // Les éditeurs lancés pour ce projet (le nom du dossier, tiré au hasard, les désigne).
@@ -60,11 +62,12 @@ describe.skipIf(!pret)('avec le vrai Unreal Engine : ce que l\'éditeur ouvre su
       for (const pid of pids) {
         for (const prise of prises(pid, '-iUDP')) udp.add(prise);
         for (const prise of prises(pid, '-iTCP', '-sTCP:LISTEN')) ecoutes.add(prise);
+        for (const prise of prises(pid, '-iTCP')) if (prise.includes('->')) sortants.add(prise.replace(/^.*->/, '').replace(/ \(.*$/, ''));
       }
     }, 1000);
     const code = await new Promise<number | null>((resolve) => enfant.on('close', resolve));
     clearInterval(minuterie);
-    console.error(`Prises vues pendant le rendu — UDP : ${JSON.stringify([...udp])} ; TCP à l'écoute : ${JSON.stringify([...ecoutes])}`);
+    console.error(`Prises vues pendant le rendu — UDP : ${JSON.stringify([...udp])} ; TCP à l'écoute : ${JSON.stringify([...ecoutes])} ; TCP appelés : ${JSON.stringify([...sortants])}`);
     expect(code, erreurs.slice(-2000)).toBe(0);
     expect(existsSync(join(d, 'film.mp4'))).toBe(true);
     // L'essai a bien regardé l'éditeur pendant qu'il tournait.
