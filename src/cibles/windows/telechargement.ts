@@ -48,6 +48,19 @@ public sealed class RefusTelechargementHumalis : Exception
 public static class TelechargementBorneHumalis
 {
     private const int MaxRedirections = 5;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Verrous = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Un seul téléchargement à la fois par modèle : sans cela, une seconde demande se dispute le fichier partiel de la
+    /// première, échoue, puis efface le modèle qu'elle venait de vérifier. Elle attend, et trouve le modèle rangé.
+    /// </summary>
+    public static async Task<T> UnParCle<T>(string cle, Func<Task<T>> action)
+    {
+        var verrou = Verrous.GetOrAdd(cle, _ => new SemaphoreSlim(1, 1));
+        await verrou.WaitAsync();
+        try { return await action(); }
+        finally { verrou.Release(); }
+    }
     private static readonly HttpClient Http = new(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false })
     {
         Timeout = TimeSpan.FromMinutes(30),

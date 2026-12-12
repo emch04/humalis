@@ -11,8 +11,10 @@ import type { Application } from '../../../ri/types.js';
 import type { ReglageModeleIa } from '../../commun/ia-appareil.js';
 import { TAILLE_MAX_MO_DEFAUT } from '../../commun/ia-appareil.js';
 import { DUREE_MAX_SECONDES, MESSAGES_PAROLE, TAUX_PAROLE, emploiDeLaParole, langueParole } from '../../commun/parole.js';
+import { chaineCs } from '../noms.js';
 
-const cs = (texte: string): string => JSON.stringify(texte);
+// Une chaîne C# : U+2028, U+2029 et U+0085 y sont des fins de ligne, que JSON.stringify laisse passer.
+const cs = chaineCs;
 
 export interface WhisperWindows {
   modele: { chemin: string; reglage: ReglageModeleIa };
@@ -127,7 +129,10 @@ internal static class ModeleTranscriptionHumalis
         return Convert.ToHexString(h.GetHashAndReset()).ToLowerInvariant();
     }
 
-    public static async Task<string> CheminVerifie()
+    /// <summary>Un seul téléchargement à la fois : une seconde demande attend la première, puis trouve le modèle rangé.</summary>
+    public static Task<string> CheminVerifie() => TelechargementBorneHumalis.UnParCle("parole:" + Sha256Attendu, CheminSousVerrou);
+
+    private static async Task<string> CheminSousVerrou()
     {
         var dossier = Path.Combine(Memoire.Dossier, "modeles");
         Directory.CreateDirectory(dossier);
@@ -165,7 +170,8 @@ internal static class ModeleTranscriptionHumalis
             }
             if (recu.empreinte != Sha256Attendu)
                 throw new ErreurHumalis($"L'empreinte SHA-256 du modèle « {CheminModele} » ne correspond pas : fichier refusé et effacé.");
-            File.Move(part, final, overwrite: true);
+            try { File.Move(part, final, overwrite: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ErreurHumalis("Le téléchargement du modèle de transcription a échoué."); }
             return final;
         }
         catch

@@ -428,6 +428,11 @@ ${gbnfCs}
             throw new ErreurHumalis($"L'adresse du modèle « {reglage.Chemin} » doit utiliser https://.");
 
         var ext = reglage.Chemin.EndsWith(".onnx", StringComparison.OrdinalIgnoreCase) ? "onnx" : "gguf";
+        return await TelechargementBorneHumalis.UnParCle($"ia:{shaAttendu}.{ext}", () => TelechargerSousVerrou(reglage, shaAttendu, ext, url));
+    }
+
+    private static async Task<string> TelechargerSousVerrou(ReglageModeleIa reglage, string shaAttendu, string ext, Uri url)
+    {
         var dossier = DossierModeles();
         var cheminFinal = Path.Combine(dossier, $"{shaAttendu}.{ext}");
         var cheminPart = Path.Combine(dossier, $"{shaAttendu}.{ext}.part");
@@ -465,7 +470,8 @@ ${gbnfCs}
             }
             if (recu.empreinte != shaAttendu)
                 throw new ErreurHumalis($"L'empreinte SHA-256 du modèle « {reglage.Chemin} » ne correspond pas : fichier refusé et effacé.");
-            File.Move(cheminPart, cheminFinal, overwrite: true);
+            try { File.Move(cheminPart, cheminFinal, overwrite: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ErreurHumalis("Impossible d'enregistrer le modèle vérifié sur l'appareil."); }
             return cheminFinal;
         }
         catch
