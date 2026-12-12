@@ -158,8 +158,6 @@ public:
 
 export const SAUVEGARDE_CPP = String.raw`// Produit par Humalis : la sauvegarde du jeu (voir HumalisSauvegarde.h).
 #include "HumalisSauvegarde.h"
-#include <limits>
-#include <memory>
 `;
 
 // ─── Le mode de jeu ──────────────────────────────────────────────────────────────────
@@ -739,8 +737,6 @@ const JEU_CPP = String.raw`// Produit par Humalis : l'acteur du jeu (voir Humali
 #include "HumalisLogique.h"
 #include "HumalisInterface.h"
 #include "HumalisSauvegarde.h"
-#include <limits>
-#include <memory>
 #if HUMALIS_VEHICULES
 #include "HumalisVehicule.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
@@ -753,7 +749,6 @@ const JEU_CPP = String.raw`// Produit par Humalis : l'acteur du jeu (voir Humali
 #include "IWebSocket.h"
 #include "WebSocketsModule.h"
 #include <chrono>
-#include <set>
 #endif
 
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -810,11 +805,20 @@ const JEU_CPP = String.raw`// Produit par Humalis : l'acteur du jeu (voir Humali
 #include "Sound/SoundBase.h"
 #include "Sound/SoundWave.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <exception>
+#include <initializer_list>
+#include <limits>
 #include <map>
+#include <memory>
+#include <new>
 #include <optional>
+#include <set>
+#include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 DEFINE_LOG_CATEGORY_STATIC(LogHumalis, Log, All);
