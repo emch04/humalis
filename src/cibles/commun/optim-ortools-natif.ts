@@ -462,6 +462,25 @@ constexpr int HO_OR_MAX_VARS = 200000;
 constexpr int HO_OR_MAX_CONSTRAINTS = 500000;
 constexpr int HO_OR_MAX_NOEUDS = 2000;
 constexpr int HO_OR_MAX_TACHES = 10000;
+constexpr int HO_OR_MAX_VEHICULES = 100000;
+/*
+ * Plus grande valeur absolue acceptée pour une donnée de tournée ou d'emploi du temps (2^44, environ 1,7e13) : les sommes,
+ * produits et différences de cette enveloppe (au plus 100 000 termes, facteur au plus 2 002) restent alors loin de la
+ * limite des entiers 64 bits. Au-delà, la donnée est refusée au lieu de déborder (comportement indéfini en C++).
+ */
+constexpr int64_t HO_OR_MAX_VALEUR = (int64_t)1 << 44;
+
+bool hors_plage(int64_t v) {
+  return v < -HO_OR_MAX_VALEUR || v > HO_OR_MAX_VALEUR;
+}
+
+bool tableau_hors_plage(const int64_t *t, int64_t n) {
+  if (!t) return false;
+  for (int64_t i = 0; i < n; i++) {
+    if (hors_plage(t[i])) return true;
+  }
+  return false;
+}
 
 void copier_erreur(char dest[512], const char *msg) {
   if (!msg) {
@@ -559,7 +578,12 @@ static bool construire_expr(HOCpSat *m, int nb_termes, const int *vars, const in
       copier_erreur(m->erreur, "indice de variable invalide dans CP-SAT.");
       return false;
     }
-    agg[v] += coeffs[i];
+    int64_t somme = 0;
+    if (__builtin_add_overflow(agg[v], coeffs[i], &somme)) {
+      copier_erreur(m->erreur, "coefficient trop grand dans une expression CP-SAT.");
+      return false;
+    }
+    agg[v] = somme;
   }
   for (const auto &kv : agg) {
     if (kv.second != 0) {
@@ -629,36 +653,27 @@ int ho_cpsat_lit_comparaison(HOCpSat *m, int nb_termes, const int *vars, const i
   if (!m) return -1;
   operations_research::sat::LinearExpr expr;
   if (!construire_expr(m, nb_termes, vars, coeffs, 0, expr)) return -1;
-  operations_research::sat::BoolVar b = m->cp.NewBoolVar();
+  /*
+   * La condition est le domaine des valeurs de l'expression qui la rendent vraie ; sa négation est le complément de ce
+   * domaine. Aucun « rhs + 1 » ni « rhs - 1 » qui déborderait aux extrémités des entiers 64 bits.
+   */
+  const int64_t min64 = std::numeric_limits<int64_t>::min();
+  const int64_t max64 = std::numeric_limits<int64_t>::max();
+  operations_research::Domain vrai;
   switch (op) {
-    case HO_CP_LE:
-      m->cp.AddLessOrEqual(expr, rhs).OnlyEnforceIf(b);
-      m->cp.AddGreaterOrEqual(expr, rhs + 1).OnlyEnforceIf(b.Not());
-      break;
-    case HO_CP_LT:
-      m->cp.AddLessOrEqual(expr, rhs - 1).OnlyEnforceIf(b);
-      m->cp.AddGreaterOrEqual(expr, rhs).OnlyEnforceIf(b.Not());
-      break;
-    case HO_CP_GE:
-      m->cp.AddGreaterOrEqual(expr, rhs).OnlyEnforceIf(b);
-      m->cp.AddLessOrEqual(expr, rhs - 1).OnlyEnforceIf(b.Not());
-      break;
-    case HO_CP_GT:
-      m->cp.AddGreaterOrEqual(expr, rhs + 1).OnlyEnforceIf(b);
-      m->cp.AddLessOrEqual(expr, rhs).OnlyEnforceIf(b.Not());
-      break;
-    case HO_CP_EQ:
-      m->cp.AddEquality(expr, rhs).OnlyEnforceIf(b);
-      m->cp.AddNotEqual(expr, rhs).OnlyEnforceIf(b.Not());
-      break;
-    case HO_CP_NE:
-      m->cp.AddNotEqual(expr, rhs).OnlyEnforceIf(b);
-      m->cp.AddEquality(expr, rhs).OnlyEnforceIf(b.Not());
-      break;
+    case HO_CP_LE: vrai = operations_research::Domain(min64, rhs); break;
+    case HO_CP_LT: vrai = rhs == min64 ? operations_research::Domain() : operations_research::Domain(min64, rhs - 1); break;
+    case HO_CP_GE: vrai = operations_research::Domain(rhs, max64); break;
+    case HO_CP_GT: vrai = rhs == max64 ? operations_research::Domain() : operations_research::Domain(rhs + 1, max64); break;
+    case HO_CP_EQ: vrai = operations_research::Domain(rhs); break;
+    case HO_CP_NE: vrai = operations_research::Domain(rhs).Complement(); break;
     default:
       copier_erreur(m->erreur, "operateur de comparaison CP-SAT inconnu.");
       return -1;
   }
+  operations_research::sat::BoolVar b = m->cp.NewBoolVar();
+  m->cp.AddLinearConstraint(expr, vrai).OnlyEnforceIf(b);
+  m->cp.AddLinearConstraint(expr, vrai.Complement()).OnlyEnforceIf(b.Not());
   int id = (int)m->lits.size();
   m->lits.push_back(b);
   return id;
@@ -855,6 +870,22 @@ HOTourneesResultat ho_tournees_resoudre(const HOTourneesSpec *spec) {
     res.statut = HO_OR_ERREUR;
     copier_erreur(res.erreur, "l'indice du depot est hors de la matrice de distances.");
     return res;
+  }
+  if (spec->nb_vehicules > HO_OR_MAX_VEHICULES) {
+    res.statut = HO_OR_ERREUR;
+    copier_erreur(res.erreur, "le nombre de vehicules depasse le plafond autorise.");
+    return res;
+  }
+  {
+    const int64_t nn = (int64_t)spec->nb_noeuds;
+    if (tableau_hors_plage(spec->distances, nn * nn) || tableau_hors_plage(spec->durees, nn * nn) ||
+        tableau_hors_plage(spec->demandes, nn) || tableau_hors_plage(spec->capacites, spec->nb_vehicules) ||
+        (spec->a_fenetres && (tableau_hors_plage(spec->fenetre_debut, nn) || tableau_hors_plage(spec->fenetre_fin, nn))) ||
+        hors_plage(spec->duree_service) || hors_plage(spec->cout_fixe_vehicule)) {
+      res.statut = HO_OR_ERREUR;
+      copier_erreur(res.erreur, "une distance, une duree, une demande, une capacite ou une fenetre de la tournee est demesuree.");
+      return res;
+    }
   }
 
   auto t0 = std::chrono::steady_clock::now();
@@ -1112,6 +1143,13 @@ HOEdtResultat ho_edt_resoudre(const HOEdtSpec *spec) {
   if (spec->nb_taches > HO_OR_MAX_TACHES) {
     res.statut = HO_OR_ERREUR;
     copier_erreur(res.erreur, "le nombre de taches depasse le plafond autorise.");
+    return res;
+  }
+  if (hors_plage(spec->horizon) || tableau_hors_plage(spec->durees, spec->nb_taches) ||
+      tableau_hors_plage(spec->debut_min, spec->nb_taches) || tableau_hors_plage(spec->fin_max, spec->nb_taches) ||
+      (spec->nb_indispos > 0 && (tableau_hors_plage(spec->indispo_debut, spec->nb_indispos) || tableau_hors_plage(spec->indispo_fin, spec->nb_indispos)))) {
+    res.statut = HO_OR_ERREUR;
+    copier_erreur(res.erreur, "une duree, une date ou l'horizon de l'emploi du temps est demesure.");
     return res;
   }
   if (spec->nb_taches == 0) {
