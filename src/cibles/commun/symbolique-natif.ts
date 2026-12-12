@@ -12,10 +12,11 @@
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { arch, cpus, homedir, platform } from 'node:os';
 import { join } from 'node:path';
-import { VERSION_BOOST, VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE } from './symbolique-meta.js';
+import { poserGardesSymEngine } from './symbolique-gardes.js';
+import { MARQUE_SYMENGINE, VERSION_BOOST, VERSION_ENVELOPPE_SYMBOLIQUE, VERSION_SYMENGINE } from './symbolique-meta.js';
 import { licencesTiercesSymboliquePur, type CibleLicenceSymbolique } from './symbolique-licences.js';
 import { HUMALIS_SYMBOLIQUE_COUCHE_CPP } from './symbolique-couche-cpp.js';
 import { HUMALIS_SYMBOLIQUE_Y4_CPP } from './symbolique-y4-cpp.js';
@@ -106,11 +107,12 @@ export function telechargerEtVerifierSymbolique(
 }
 
 /**
- * Télécharge (si absent), vérifie par SHA-256 et extrait les sources officielles de SymEngine 0.15.0 (MIT).
+ * Télécharge (si absent), vérifie par SHA-256 et extrait les sources officielles de SymEngine 0.15.0 (MIT), puis y pose
+ * nos gardes sur les grands nombres (symbolique-gardes.ts).
  */
 export function preparerSourcesSymEngine(options?: OptionsPreparationSymbolique): string {
   const parent = join(dossierCacheSymbolique(options?.cache), 'symbolique');
-  const dossierSources = join(parent, `symengine-${VERSION_SYMENGINE}`);
+  const dossierSources = join(parent, `symengine-${MARQUE_SYMENGINE}`);
   if (!existsSync(join(dossierSources, 'symengine', 'basic.h'))) {
     const archive = join(parent, `symengine-${VERSION_SYMENGINE}.tar.gz`);
     telechargerEtVerifierSymbolique(
@@ -120,8 +122,17 @@ export function preparerSourcesSymEngine(options?: OptionsPreparationSymbolique)
       `sources SymEngine ${VERSION_SYMENGINE} (licence MIT)`,
       options,
     );
-    mkdirSync(parent, { recursive: true });
-    execFileSync('tar', ['-xzf', archive, '-C', parent], { stdio: 'ignore' });
+    // Extraites à part, retouchées, puis rangées d'un coup : un arrêt au milieu ne laisse pas de sources sans leurs gardes.
+    const provisoire = mkdtempSync(join(parent, 'extraction-symengine-'));
+    try {
+      execFileSync('tar', ['-xzf', archive, '-C', provisoire], { stdio: 'ignore' });
+      const extraites = join(provisoire, `symengine-${VERSION_SYMENGINE}`);
+      poserGardesSymEngine(extraites);
+      rmSync(dossierSources, { recursive: true, force: true });
+      renameSync(extraites, dossierSources);
+    } finally {
+      rmSync(provisoire, { recursive: true, force: true });
+    }
   }
   return dossierSources;
 }
@@ -184,7 +195,7 @@ export function trouverLibSymEngineNative(options?: { cache?: string }): Install
   const candidats: string[] = [];
   if (process.env.HUMALIS_SYMENGINE_C) candidats.push(process.env.HUMALIS_SYMENGINE_C);
   if (process.env.SYMENGINE_C) candidats.push(process.env.SYMENGINE_C);
-  candidats.push(join(parent, `install-${VERSION_SYMENGINE}-${platform()}-${arch()}`));
+  candidats.push(join(parent, `install-${MARQUE_SYMENGINE}-${platform()}-${arch()}`));
 
   for (const dossierInstall of candidats) {
     const dossierInclude = join(dossierInstall, 'include');
@@ -221,7 +232,7 @@ export function preparerLibSymEngineNative(options?: OptionsPreparationSymboliqu
   const sources = preparerSourcesSymEngine(options);
   const boostHeaders = preparerEnTetesBoost(options);
   const parent = join(dossierCacheSymbolique(options?.cache), 'symbolique');
-  const tag = `${VERSION_SYMENGINE}-${platform()}-${arch()}`;
+  const tag = `${MARQUE_SYMENGINE}-${platform()}-${arch()}`;
   const dossierBuild = join(parent, `build-${tag}`);
   const dossierInstall = join(parent, `install-${tag}`);
   mkdirSync(dossierBuild, { recursive: true });
@@ -324,8 +335,8 @@ export function preparerSymboliqueWasm(options?: OptionsPreparationSymbolique): 
   const parent = join(dossierCacheSymbolique(options?.cache), 'symbolique');
   const sources = preparerSourcesSymEngine(options);
   const boostHeaders = preparerEnTetesBoost(options);
-  const dossierBuild = join(parent, `build-${VERSION_SYMENGINE}-wasm32`);
-  const dossierInstall = join(parent, `install-${VERSION_SYMENGINE}-wasm32`);
+  const dossierBuild = join(parent, `build-${MARQUE_SYMENGINE}-wasm32`);
+  const dossierInstall = join(parent, `install-${MARQUE_SYMENGINE}-wasm32`);
   const libWasm = join(dossierInstall, 'lib', 'libsymengine.a');
   const teuchosWasm = join(dossierInstall, 'lib', 'libteuchos.a');
 
@@ -730,6 +741,7 @@ export const HUMALIS_SYMBOLIQUE_CPP = `/* Produit par Humalis : enveloppe C++17 
 #include <set>
 #include <unordered_map>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -812,10 +824,12 @@ size_t compter_noeuds(const RCP<const Basic> &e, size_t limite) {
   return n;
 }
 
+/* Le nombre de chiffres, a un pres, d'apres la longueur en bits : l'ecrire en decimal pour les compter prendrait plus de
+   temps que le calcul lui-meme (son cout est quadratique). */
 size_t nb_chiffres_entier(const integer_class &val) {
-  std::string s = val.str();
-  if (!s.empty() && s[0] == '-') s.erase(0, 1);
-  return s.size();
+  if (val == 0) return 1;
+  const integer_class absolu = boost::multiprecision::abs(val);
+  return static_cast<size_t>(static_cast<double>(boost::multiprecision::msb(absolu)) * 0.30102999566398120) + 1;
 }
 
 bool verifier_taille_entier(const integer_class &val) {
@@ -831,7 +845,21 @@ bool verifier_taille_nombre(const RCP<const Basic> &e) {
     return verifier_taille_entier(get_num(rat.as_rational_class()))
         && verifier_taille_entier(get_den(rat.as_rational_class()));
   }
+  if (is_a<Complex>(*e)) {
+    const auto &z = down_cast<const Complex &>(*e);
+    return verifier_taille_nombre(z.real_part()) && verifier_taille_nombre(z.imaginary_part());
+  }
+  /* Le nombre en facteur d'un produit, ou seul dans une somme. */
+  if (is_a<Mul>(*e)) return verifier_taille_nombre(down_cast<const Mul &>(*e).get_coef());
+  if (is_a<Add>(*e)) return verifier_taille_nombre(down_cast<const Add &>(*e).get_coef());
   return true;
+}
+
+/** Apres chaque operation lue : un produit de soixante puissances permises ferait un nombre d'un million de chiffres. */
+bool garder_taille(const RCP<const Basic> &e, std::string &raison) {
+  if (verifier_taille_nombre(e)) return true;
+  raison = "le nombre produit depasse la taille maximale autorisee.";
+  return false;
 }
 
 /**
@@ -855,6 +883,14 @@ size_t chiffres_base_puissance(const RCP<const Basic> &base, int prof = 0) {
     if (den < 0) den = -den;
     if (num <= 1 && den <= 1) return 0;
     return std::max(nb_chiffres_entier(num), nb_chiffres_entier(den));
+  }
+  if (is_a<Complex>(*base)) {
+    /* 1+i grossit comme un entier ; i seul tourne (1, i, -1, -i). */
+    const auto &z = down_cast<const Complex &>(*base);
+    size_t cr = chiffres_base_puissance(z.real_part(), prof + 1);
+    size_t ci = chiffres_base_puissance(z.imaginary_part(), prof + 1);
+    if (cr == 0 && ci == 0) return z.real_part()->is_zero() ? 0 : 1;
+    return std::max(cr, ci);
   }
   if (is_a<Pow>(*base)) {
     return chiffres_base_puissance(down_cast<const Pow &>(*base).get_base(), prof + 1);
@@ -1334,11 +1370,13 @@ class ParseurFormule {
         auto d = parse_terme();
         if (d.is_null()) return {};
         g = add(g, d);
+        if (!garder_taille(g, erreur_)) return {};
       } else if (c == '-') {
         pos_++;
         auto d = parse_terme();
         if (d.is_null()) return {};
         g = sub(g, d);
+        if (!garder_taille(g, erreur_)) return {};
       } else {
         break;
       }
@@ -1360,6 +1398,7 @@ class ParseurFormule {
         auto d = parse_unaire();
         if (d.is_null()) return {};
         g = mul(g, d);
+        if (!garder_taille(g, erreur_)) return {};
       } else if (c == '/') {
         pos_++;
         auto d = parse_unaire();
@@ -1369,6 +1408,7 @@ class ParseurFormule {
           return {};
         }
         g = div(g, d);
+        if (!garder_taille(g, erreur_)) return {};
       } else {
         break;
       }
@@ -1570,7 +1610,7 @@ struct HSFormule {
 };
 
 /**
- * Vrai si l'arbre ne depasse pas limite niveaux ; sans recursion, une seule fois par sous-arbre egal. Les noeuds sont
+ * Vrai si l'arbre ne depasse pas limite niveaux ; leve une erreur si un nombre y est demesure. Sans recursion, une seule fois par sous-arbre egal. Les noeuds sont
  * tenus par des RCP : get_args() d'un produit fabrique des puissances temporaires, qu'un pointeur nu laisserait liberer.
  */
 static bool profondeur_raisonnable(const RCP<const Basic> &e, size_t limite) {
@@ -1585,6 +1625,7 @@ static bool profondeur_raisonnable(const RCP<const Basic> &e, size_t limite) {
     }
     const vec_basic args = n->get_args();
     if (!pile.back().second) {
+      if (!verifier_taille_nombre(n)) throw std::length_error("le nombre produit depasse la taille maximale autorisee.");
       pile.back().second = true;
       for (const auto &a : args) {
         if (!prof.count(a)) pile.emplace_back(a, false);
@@ -1608,6 +1649,9 @@ static HSFormule *envelopper(const RCP<const Basic> &e) {
   bool raisonnable = false;
   try {
     raisonnable = profondeur_raisonnable(e, HS_MAX_PROFONDEUR_ARBRE);
+  } catch (const std::length_error &ex) {
+    fixer_erreur(ex.what());
+    return nullptr;
   } catch (...) {
     fixer_erreur("memoire insuffisante.");
     return nullptr;
@@ -2312,8 +2356,8 @@ export function preparerSymEngineXcframework(
 
   const argsXcf: string[] = ['-create-xcframework'];
   for (const tranche of tranches) {
-    const buildDir = join(parent, `build-apple-${VERSION_SYMENGINE}-${tranche}`);
-    const installDir = join(parent, `install-apple-${VERSION_SYMENGINE}-${tranche}`);
+    const buildDir = join(parent, `build-apple-${MARQUE_SYMENGINE}-${tranche}`);
+    const installDir = join(parent, `install-apple-${MARQUE_SYMENGINE}-${tranche}`);
     const libSym = join(installDir, 'lib', 'libsymengine.a');
     const libTeuchos = join(installDir, 'lib', 'libteuchos.a');
     const incSym = join(installDir, 'include');
@@ -2468,7 +2512,7 @@ export function preparerSymEngineAndroidNdk(
 ): InstallationSymEngineNative {
   const parent = join(dossierCacheSymbolique(options?.cache), 'symbolique');
   const boostHeaders = preparerEnTetesBoost(options);
-  const installDir = join(parent, `android-${VERSION_SYMENGINE}`, abi);
+  const installDir = join(parent, `android-${MARQUE_SYMENGINE}`, abi);
   const inc = join(installDir, 'include');
   const libDir = join(installDir, 'lib');
   const lib = join(libDir, 'libsymengine.a');
@@ -2488,7 +2532,7 @@ export function preparerSymEngineAndroidNdk(
     throw new Error('Android NDK est introuvable (définissez ANDROID_NDK_HOME).');
   }
   const sources = preparerSourcesSymEngine(options);
-  const buildDir = join(parent, `build-android-${VERSION_SYMENGINE}-${abi}`);
+  const buildDir = join(parent, `build-android-${MARQUE_SYMENGINE}-${abi}`);
   const jobs = String(Math.max(1, Math.min(cpus().length, 6)));
   (options?.dire ?? (() => {}))(`Compilation de SymEngine ${VERSION_SYMENGINE} (boostmp) pour Android NDK (${abi})…`);
   execFileSync('cmake', [

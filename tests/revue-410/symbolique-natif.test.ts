@@ -8,7 +8,7 @@
  */
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { HUMALIS_SYMBOLIQUE_CPP, HUMALIS_SYMBOLIQUE_H } from '../../src/cibles/commun/symbolique-natif.js';
+import { HUMALIS_SYMBOLIQUE_CPP, HUMALIS_SYMBOLIQUE_H, preparerLibSymEngineNative } from '../../src/cibles/commun/symbolique-natif.js';
 import { cacheMoteurs, construireBanc, dossierRevue, ecrire, exiger, faute, lancer } from './aide-moteurs.js';
 
 const BANC = `#include "humalis-symbolique.h"
@@ -57,9 +57,9 @@ let dossier = '';
 let numero = 0;
 
 beforeAll(() => {
-  const racine = join(cacheMoteurs(), 'symbolique');
-  const inst = exiger(join(racine, 'install-0.15.0-darwin-arm64'));
-  const boost = exiger(join(racine, 'boost-headers-1.87.0'));
+  // SymEngine avec nos gardes : construit une fois dans le cache (quelques minutes), puis repris.
+  const { dossierInstall: inst } = preparerLibSymEngineNative({ cache: cacheMoteurs() });
+  const boost = exiger(join(cacheMoteurs(), 'symbolique', 'boost-headers-1.87.0'));
   dossier = dossierRevue('symbolique');
   ecrire(join(dossier, 'humalis-symbolique.h'), HUMALIS_SYMBOLIQUE_H);
   ecrire(join(dossier, 'humalis-symbolique.cpp'), HUMALIS_SYMBOLIQUE_CPP);
@@ -91,6 +91,50 @@ function sansFaute(r: ReturnType<typeof formule>): void {
   expect(r.signal, `arrêté par ${r.signal} après ${r.ms} ms`).toBeNull();
   expect(r.code).toBe(0);
 }
+
+/**
+ * Les voies par lesquelles un nombre démesuré se formait hors de vue de l'enveloppe : un nombre complexe, une base qui ne
+ * devient un nombre qu'après la substitution, et surtout SymEngine lui-même, qui additionne les exposants d'un produit.
+ * La garde est donc dans sa puissance d'entiers (symbolique-gardes.ts). Aucune de ces formules ne doit tenir le fil : un
+ * refus ou un résultat, vite.
+ */
+const X3 = Array.from({ length: 60 }, (_, i) => `${[3, 5, 7, 11, 13, 17, 19, 23, 29, 31][i % 10]! + 30 * Math.floor(i / 10)}^9999`).join('*');
+const VOIES: readonly (readonly [string, string, string?])[] = [
+  // Nombres complexes.
+  ['(1+sqrt(-1))^(10^7)', 'texte'], ['(2*sqrt(-1))^(10^7)', 'texte'], ['(3+sqrt(-4))^(10^7)', 'texte'],
+  ['x^(10^7)', 'substituer', '1+sqrt(-1)'], ['x^(10^7)', 'substituer', 'sqrt(-4)'], ['sqrt(-4)', 'puissance', '10^7'],
+  ['(1+I)^x*(1+I)^(10^7-x)', 'texte'], ['(1/2+I/3)^x*(1/2+I/3)^(10^7-x)', 'texte'],
+  // Une base ou un exposant qui n'apparaît qu'après la substitution.
+  ['(x+2)^(10^7)', 'substituer', '1'], ['(x-1)^(-10^7)', 'substituer', '1/2'], ['abs(x)^(10^7)', 'substituer', '-2'],
+  ['sin(x)^(10^7)', 'substituer', 'pi/6'], ['cos(x)^(10^7)', 'substituer', 'pi/4'], ['(2^x)^x', 'substituer', '9999'],
+  ['2^(x^2)', 'substituer', '9999'], ['2^(x/2)', 'substituer', '20000001'], ['2^x*3^(x^3)', 'substituer', '999'],
+  // Les exposants d'un produit, additionnés par SymEngine.
+  ['2^(x+10^7)*2^(-x)', 'texte'], ['2^(x+10^7)/2^x', 'texte'], ['2^(10^7*x)*2^(10^7-10^7*x)', 'texte'],
+  ['(3/2)^(x+10^7)*(3/2)^(-x)', 'texte'], ['(2^(x+10^7)*2^(-x))^(1/2)', 'texte'],
+  // Le même produit, formé par un développement ou une dérivée.
+  ['2^(x+10^7)*(1+2^(-x))', 'developper'], ['2^(x+10^7)*(1+2^(-x))', 'deriver'], ['exp(10000000*ln(2))', 'simplifier'],
+  ['2^(x+10^7)*(1+2^(-x))', 'simplifier'], ['2^(x+10^7)*(1+2^(-x))', 'primitive'], ['2^(x+10^7)*(1+2^(-x))', 'substituer', '1'],
+  // Les racines et les produits de grands nombres permis.
+  ['(10^9999+7)^(1/3)', 'texte'], ['(10^9999+7)^(1/7)', 'texte'], ['2^(1/10^7)', 'texte'], [X3, 'texte'], [`(${X3})^20`, 'texte'],
+  [`x*${X3}`, 'texte'], [`(x+${X3})*y`, 'texte'], [X3.split('*').slice(0, 17).join('*'), 'texte'], [`sqrt(${X3})`, 'texte'], [`1/(${X3})+1/(${X3}+1)`, 'texte'],
+];
+describe('SymEngine natif : aucune voie ne forme un nombre démesuré', () => {
+  it.each(VOIES.map(([texte, op, arg]) => [texte.length > 60 ? `${texte.slice(0, 57)}…` : texte, `${op}${arg ? ` ${arg}` : ''}`, texte, op, arg] as const))('« %s » (%s) répond vite', (_titre, _action, texte, op, arg) => {
+    const r = formule(texte, op, arg);
+    sansFaute(r);
+    expect(r.sortie).toMatch(/^(refus|ok): /);
+    expect(r.ms).toBeLessThan(5000);
+  }, 60_000);
+
+  it('les racines restent exactes, et la puissance permise la plus grande aussi', () => {
+    expect(formule('(10^9999)^(1/3)').sortie.trim()).toBe(`ok: 1${'0'.repeat(119)} (longueur 3334)`);
+    expect(formule('(7^1001)^(1/7)').sortie.trim()).toBe(`ok: ${String(7n ** 143n).slice(0, 120)} (longueur ${String(7n ** 143n).length})`);
+    expect(formule('8^(1/3)').sortie.trim()).toBe('ok: 2 (longueur 1)');
+    expect(formule('(-27)^(1/3)').sortie).toMatch(/^ok: 3\*/);
+    expect(formule('10^9999').sortie.trim()).toBe(`ok: 1${'0'.repeat(119)} (longueur 10000)`);
+    expect(formule('(1+I)^8').sortie.trim()).toBe('ok: 16 (longueur 2)');
+  }, 60_000);
+});
 
 describe('SymEngine natif : puissances qui contournaient la garde', () => {
   for (const [texte, op, arg] of [
