@@ -93,9 +93,9 @@ export function nomProjetUnreal(nom: string): string {
   return /^[A-Za-z]/.test(pascal) ? pascal : `Projet${pascal}`;
 }
 
-/** Nettoie une valeur écrite dans un fichier `.ini` Unreal (une seule ligne, aucun caractère de contrôle). */
+/** Nettoie une valeur écrite dans un fichier `.ini` Unreal (une seule ligne, aucun caractère de contrôle ni antislash final). */
 function valeurIni(texte: string): string {
-  return texte.replace(/[\r\n\t]+/g, ' ').replace(/\[/g, '(').replace(/\]/g, ')').trim();
+  return texte.replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, ' ').replace(/\[/g, '(').replace(/\]/g, ')').replace(/[\\\s]+$/, '').trim();
 }
 
 /** Chemin confiné dans `Medias/<sous>/…` : refuse `..`, chemins absolus et dossiers cachés. */

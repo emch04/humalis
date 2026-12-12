@@ -42,9 +42,16 @@ export function classeNative(fichier: string): string | undefined {
   return /^[A-Z][A-Za-z0-9]*$/.test(base) ? base : undefined;
 }
 
+/** Exige un identifiant Unreal ASCII sûr pour le nom du module ou du projet. */
+export function verifierNomModuleUnreal(nom: string): string {
+  if (!/^[A-Za-z][A-Za-z0-9]*$/.test(nom)) throw new Error(`Nom de module Unreal invalide : « ${nom} ».`);
+  return nom;
+}
+
 // ─── Le module : règles de construction, cibles, point d'entrée ─────────────────────
 
 export function fichierBuildCs(r: ReglagesMoteurUnreal): string {
+  verifierNomModuleUnreal(r.module);
   const dependances = ['Core', 'CoreUObject', 'Engine', 'InputCore', 'EnhancedInput', 'UMG', 'Slate', 'SlateCore', 'LevelSequence', 'MovieScene', 'PhysicsCore', 'AssetRegistry', 'AudioMixer', 'CinematicCamera'];
   if (r.vehicules) dependances.push('ChaosVehicles');
   if (r.salons) dependances.push('WebSockets');
@@ -69,6 +76,7 @@ public class ${r.module} : ModuleRules
 }
 
 export function fichierTargetCs(module: string, editeur: boolean): string {
+  verifierNomModuleUnreal(module);
   const nom = editeur ? `${module}EditorTarget` : `${module}Target`;
   return `// Produit par Humalis : la cible ${editeur ? 'de l\'éditeur' : 'du jeu'} (UnrealBuildTool).
 using UnrealBuildTool;
@@ -87,6 +95,7 @@ public class ${nom} : TargetRules
 }
 
 export function fichierModuleCpp(module: string): string {
+  verifierNomModuleUnreal(module);
   return `// Produit par Humalis : le module principal du jeu.
 #include "Modules/ModuleManager.h"
 

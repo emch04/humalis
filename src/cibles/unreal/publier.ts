@@ -81,6 +81,9 @@ export function identifiantParDefaut(nomProjet: string): string {
 
 /** Les réglages d'empaquetage de DefaultEngine.ini : l'identifiant du jeu sur macOS, iOS et Android. */
 export function reglagesEmpaquetageIni(identifiant: string): string[] {
+  if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(identifiant)) {
+    throw new Error(`Identifiant Unreal invalide : « ${identifiant} ».`);
+  }
   const prefixe = identifiant.split('.').slice(0, -1).join('.');
   return [
     '[/Script/MacTargetPlatform.XcodeProjectSettings]',
@@ -101,6 +104,7 @@ export const CARTES_A_CUIRE_INI = '+DirectoriesToAlwaysCook=(Path="/Game/Cartes"
 
 /** `publier.sh` : empaqueter le jeu (macOS, Linux ; Android et iOS depuis un Mac), par RunUAT BuildCookRun. */
 export function scriptPublierSh(nomProjet: string, avecCpp: boolean): string {
+  if (!/^[A-Za-z][A-Za-z0-9]*$/.test(nomProjet)) throw new Error(`Nom de projet Unreal invalide : « ${nomProjet} ».`);
   return `#!/bin/sh
 # Produit par Humalis (cible unreal) : empaqueter le jeu avec Unreal Engine ${VERSION_UNREAL} (RunUAT BuildCookRun).
 #   sh publier.sh macos      Empaquetage/Mac/${nomProjet}.app (sur un Mac)
@@ -274,6 +278,7 @@ esac
 
 /** `publier.ps1` : empaqueter le jeu sur Windows (Windows, Linux par la chaîne croisée d'Epic, Android). */
 export function scriptPublierPs1(nomProjet: string, avecCpp: boolean): string {
+  if (!/^[A-Za-z][A-Za-z0-9]*$/.test(nomProjet)) throw new Error(`Nom de projet Unreal invalide : « ${nomProjet} ».`);
   return `# Produit par Humalis (cible unreal) : empaqueter le jeu avec Unreal Engine ${VERSION_UNREAL} (RunUAT BuildCookRun).
 #   .\\publier.ps1 windows     Empaquetage\\Windows\\${nomProjet}.exe
 #   .\\publier.ps1 linux       Empaquetage\\Linux\\ (la chaîne de compilation croisée d'Epic : LINUX_MULTIARCH_ROOT)
@@ -311,7 +316,7 @@ if ($Configuration -eq 'Shipping') {
     }
   }
 }
-if ($env:HUMALIS_VERSION -and $env:HUMALIS_VERSION -notmatch '^[0-9]+(\\.[0-9]+){0,3}$') { Refuser "HUMALIS_VERSION s'écrit avec des nombres et des points, par exemple 1.2.0 (pas « $($env:HUMALIS_VERSION) »)." }
+if ($env:HUMALIS_VERSION -and $env:HUMALIS_VERSION -notmatch '^[0-9]+(\\.[0-9]+){0,3}\\z') { Refuser "HUMALIS_VERSION s'écrit avec des nombres et des points, par exemple 1.2.0 (pas « $($env:HUMALIS_VERSION) »)." }
 
 function Module-Installe([string]$Nom) {
   (Test-Path (Join-Path $Racine "Engine\\Binaries\\$Nom")) -or (Test-Path (Join-Path $Racine "Engine\\Platforms\\$Nom\\Binaries"))

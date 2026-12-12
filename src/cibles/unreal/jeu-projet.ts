@@ -30,6 +30,7 @@ import {
   fichierReglagesH,
   fichierTargetCs,
   jeuCpp,
+  verifierNomModuleUnreal,
 } from './cpp-moteur.js';
 
 export { estJeuInteractif, formeFixeUnreal } from './cpp-jeu.js';
@@ -54,6 +55,7 @@ function copieMedias(sous: string, chemin: string): string | undefined {
 
 /** Le module C++ et ce qui l'accompagne, pour la scène 3d `scene` de la page `ecran`. */
 export function genererProjetJeuUnreal(application: Application, ecran: Ecran, scene: SceneRI, module: string, source: string, serveur?: string): ProjetJeuUnreal {
+  verifierNomModuleUnreal(module);
   const jeu = genererLogiqueJeu(application, ecran, scene, source);
   const diagnostics: Diagnostic[] = [...jeu.diagnostics];
   const fichiers = new Map<string, string>();
@@ -272,8 +274,12 @@ def _importer_gltf_humalis(taches):
 
 
 def _importer(racine, chemin_relatif, dossier, prefixe):
-    chemin_disque = os.path.normpath(os.path.join(racine, chemin_relatif))
-    if not chemin_disque.startswith(os.path.join(racine, "Medias")) or not os.path.isfile(chemin_disque):
+    if not chemin_relatif or os.path.isabs(chemin_relatif):
+        unreal.log_warning(f"Humalis : chemin interdit : {chemin_relatif}")
+        return False
+    medias_dir = os.path.realpath(os.path.join(racine, "Medias"))
+    chemin_disque = os.path.realpath(os.path.join(racine, chemin_relatif))
+    if (chemin_disque != medias_dir and not chemin_disque.startswith(medias_dir + os.sep)) or not os.path.isfile(chemin_disque):
         unreal.log_warning(f"Humalis : fichier introuvable : {chemin_relatif}")
         return False
     nom = _nom_actif(os.path.splitext(os.path.basename(chemin_relatif))[0], prefixe)

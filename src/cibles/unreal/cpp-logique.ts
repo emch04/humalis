@@ -54,7 +54,7 @@ export function chaineCpp(texte: string): string {
  * Un retour à la ligne y commencerait du code ; un antislash en fin de ligne y avalerait la ligne suivante.
  */
 export function commentaireCpp(texte: string): string {
-  return texte.replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]/g, ' ').replace(/\\+$/, '');
+  return texte.replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]/g, ' ').replace(/[\\\s]+$/, (m) => m.replace(/\\/g, ''));
 }
 
 /** Un nombre C++ de 64 bits, relu exactement (l'écriture la plus courte de JavaScript, que le C++ relit au plus proche). */

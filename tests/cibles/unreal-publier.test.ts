@@ -184,7 +184,7 @@ describe('cible Unreal (U8) : publier.sh et publier.ps1', () => {
     }
     expect(jouer(['macos'], { HUMALIS_VERSION: '2.10.3' }).code).toBe(0);
     const ps1 = fichiers.get('publier.ps1')!;
-    expect(ps1).toContain("$env:HUMALIS_VERSION -notmatch '^[0-9]+(\\.[0-9]+){0,3}$'");
+    expect(ps1).toContain("$env:HUMALIS_VERSION -notmatch '^[0-9]+(\\.[0-9]+){0,3}\\z'");
   });
 
   it('revue 4.1.0 : un jeu à plusieurs dont le serveur est en http:// (localhost compris) est refusé en Shipping, accepté en Development', () => {
