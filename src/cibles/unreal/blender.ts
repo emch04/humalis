@@ -91,14 +91,16 @@ def dans_un_dossier_permis(reel):
 
 
 dehors = []
-for chemin in bpy.utils.blend_paths(absolute=True, packed=False, local=False):
-    reel = os.path.realpath(chemin)
-    # Une image en tuiles (« <UDIM> ») ou une suite numérotée se juge à son dossier.
-    present = os.path.exists(reel) or (("<UDIM>" in reel or "#" in os.path.basename(reel)) and os.path.isdir(os.path.dirname(reel)))
-    if not present:
+for bloc, chemins in bpy.data.file_path_map(include_libraries=True).items():
+    # Une police ou un son n'entre pas dans un modèle glTF ; un fichier empaqueté se lit dans le fichier Blender lui-même.
+    if isinstance(bloc, (bpy.types.VectorFont, bpy.types.Sound)) or getattr(bloc, "packed_file", None) is not None:
         continue
-    if not dans_un_dossier_permis(reel) and reel not in dehors:
-        dehors.append(reel)
+    for chemin in chemins:
+        reel = os.path.realpath(bpy.path.abspath(chemin, library=getattr(bloc, "library", None)))
+        # Une image en tuiles (« <UDIM> ») ou une suite numérotée se juge à son dossier.
+        present = os.path.exists(reel) or (("<UDIM>" in reel or "#" in os.path.basename(reel)) and os.path.isdir(os.path.dirname(reel)))
+        if present and not dans_un_dossier_permis(reel) and reel not in dehors:
+            dehors.append(reel)
 with open(rapport, "w", encoding="utf-8") as f:
     json.dump({"dehors": dehors}, f)
 if dehors:

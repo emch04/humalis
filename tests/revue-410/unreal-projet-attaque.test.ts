@@ -251,6 +251,50 @@ describe.skipIf(!blender)('importer-blender : un fichier Blender reçu ne fait p
     }
   }, 240_000);
 
+  /** Lance un script dans Blender (sans exécution automatique), avec des variables d'environnement. */
+  const blenderScript = (lignes: string[], env: Record<string, string>) => {
+    const r = spawnSync(blender!.chemin, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python-expr', lignes.join('\n')], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, ...env } });
+    expect(r.status, r.stderr).toBe(0);
+  };
+
+  it('une bibliothèque liée hors du dossier (un autre fichier Blender de la machine) : refus qui la nomme', () => {
+    const d = dossier();
+    mkdirSync(join(d, 'pack'));
+    mkdirSync(join(d, 'ailleurs'));
+    blenderScript(['import bpy, os', 'bpy.ops.wm.save_as_mainfile(filepath=os.environ["BIBLIOTHEQUE"])'], { BIBLIOTHEQUE: join(d, 'ailleurs', 'prive.blend') });
+    blenderScript([
+      'import bpy, os',
+      'bpy.ops.wm.read_factory_settings(use_empty=True)',
+      'with bpy.data.libraries.load(os.environ["BIBLIOTHEQUE"], link=True) as (source, lie):',
+      '    lie.objects = list(source.objects)',
+      'for objet in lie.objects:',
+      '    bpy.context.scene.collection.objects.link(objet)',
+      'bpy.ops.wm.save_as_mainfile(filepath=os.environ["BLEND"])',
+    ], { BIBLIOTHEQUE: join(d, 'ailleurs', 'prive.blend'), BLEND: join(d, 'pack', 'lie.blend') });
+    const r = humalis(['importer-blender', join('pack', 'lie.blend')], { cwd: d });
+    expect(r.status, r.stderr).toBe(1);
+    expect(r.stderr).toContain(join('ailleurs', 'prive.blend'));
+    expect(readdirSync(join(d, 'pack'))).toEqual(['lie.blend']);
+  }, 240_000);
+
+  it('usage normal : un texte en relief écrit avec une police rangée ailleurs sur la machine s\'exporte', () => {
+    const d = dossier();
+    mkdirSync(join(d, 'pack'));
+    mkdirSync(join(d, 'polices'));
+    blenderScript([
+      'import bpy, glob, os, shutil',
+      'police = os.path.join(bpy.utils.system_resource("DATAFILES"), "fonts", "Inter.woff2")',
+      'shutil.copy(police, os.environ["POLICE"])',
+      'bpy.ops.wm.read_factory_settings(use_empty=True)',
+      'bpy.ops.object.text_add()',
+      'bpy.context.active_object.data.font = bpy.data.fonts.load(os.environ["POLICE"])',
+      'bpy.ops.wm.save_as_mainfile(filepath=os.environ["BLEND"])',
+    ], { POLICE: join(d, 'polices', 'police.woff2'), BLEND: join(d, 'pack', 'texte.blend') });
+    const r = humalis(['importer-blender', join('pack', 'texte.blend')], { cwd: d });
+    expect(r.status, r.stderr).toBe(0);
+    expect(existsSync(join(d, 'pack', 'texte.glb'))).toBe(true);
+  }, 240_000);
+
   it('un pilote Python (« driver ») du fichier n\'est jamais évalué par importer-blender', () => {
     const d = dossier();
     const temoin = join(d, 'temoin.txt');
