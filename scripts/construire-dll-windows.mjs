@@ -338,9 +338,9 @@ function construireGgml(arch, { moteur, sources, reglages, enveloppe, fichier, d
     }));
   }
   const a = join(c, 'aiguillage');
-  ecrireSources(a, { 'aiguillage.c': readFileSync(join(ICI, 'dll-windows', 'aiguillage.c'), 'utf8') });
+  ecrireSources(a, { ...enveloppe, 'aiguillage.c': readFileSync(join(ICI, 'dll-windows', 'aiguillage.c'), 'utf8') });
   dll.unshift(lier(join(c, `${fichier}.dll`), arch, {
-    sources: [join(a, 'aiguillage.c')], drapeaux: [`-DNOM_MOTEUR=L"${fichier}"`, moteur === 'llama' ? '-DMOTEUR_LLAMA' : '-DMOTEUR_WHISPER'],
+    sources: [join(a, 'aiguillage.c')], inclusions: [a], drapeaux: [...definition, `-DNOM_MOTEUR=L"${fichier}"`, moteur === 'llama' ? '-DMOTEUR_LLAMA' : '-DMOTEUR_WHISPER'],
   }));
   return dll;
 }

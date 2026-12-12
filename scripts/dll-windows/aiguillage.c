@@ -5,6 +5,13 @@
  * rapide ou sa variante de base, par son chemin complet, dans son propre dossier, et lui passe les appels. */
 #include <windows.h>
 
+/* L'en-tête de l'enveloppe : si une fonction y change de paramètres, ce fichier ne se compile plus. */
+#if defined(MOTEUR_LLAMA)
+#include "llama_humalis.h"
+#elif defined(MOTEUR_WHISPER)
+#include "whisper_humalis.h"
+#endif
+
 #if !defined(NOM_MOTEUR)
 #error "NOM_MOTEUR manque (L\"llama_humalis\" ou L\"whisper_humalis\")"
 #endif
@@ -61,35 +68,30 @@ static int echec(char *buf, int cap) {
     return -100;
 }
 
-#define PUBLIC __declspec(dllexport)
-
 #if defined(MOTEUR_LLAMA)
-typedef void (*morceau_cb)(const char *, void *);
-
-PUBLIC void humalis_llama_init(const char *dossier) {
-    void (*f)(const char *) = (void (*)(const char *))fonction("humalis_llama_init");
-    if (f) f(dossier);
+HUMALIS_LLAMA_API void humalis_llama_init(const char *dossier_backends) {
+    __typeof__(&humalis_llama_init) f = (__typeof__(&humalis_llama_init))fonction("humalis_llama_init");
+    if (f) f(dossier_backends);
 }
 
-PUBLIC int humalis_llama_generer(const char *modele, const char *consigne, const char *invite, const char *gbnf, int max,
-                                 morceau_cb cb, void *ctx, char *err, int cap) {
-    int (*f)(const char *, const char *, const char *, const char *, int, morceau_cb, void *, char *, int) =
-        (int (*)(const char *, const char *, const char *, const char *, int, morceau_cb, void *, char *, int))fonction("humalis_llama_generer");
-    return f ? f(modele, consigne, invite, gbnf, max, cb, ctx, err, cap) : echec(err, cap);
+HUMALIS_LLAMA_API int humalis_llama_generer(const char *chemin_modele, const char *consigne, const char *invite, const char *grammaire_gbnf,
+                                            int max_tokens, humalis_llama_morceau_cb sur_morceau, void *cb_ctx, char *erreur_buf, int erreur_cap) {
+    __typeof__(&humalis_llama_generer) f = (__typeof__(&humalis_llama_generer))fonction("humalis_llama_generer");
+    return f ? f(chemin_modele, consigne, invite, grammaire_gbnf, max_tokens, sur_morceau, cb_ctx, erreur_buf, erreur_cap) : echec(erreur_buf, erreur_cap);
 }
 
-PUBLIC int humalis_llama_generer_tours(const char *modele, const char *const *roles, const char *const *contenus, int n,
-                                       const char *gbnf, int max, morceau_cb cb, void *ctx, char *err, int cap) {
-    int (*f)(const char *, const char *const *, const char *const *, int, const char *, int, morceau_cb, void *, char *, int) =
-        (int (*)(const char *, const char *const *, const char *const *, int, const char *, int, morceau_cb, void *, char *, int))fonction("humalis_llama_generer_tours");
-    return f ? f(modele, roles, contenus, n, gbnf, max, cb, ctx, err, cap) : echec(err, cap);
+HUMALIS_LLAMA_API int humalis_llama_generer_tours(const char *chemin_modele, const char *const *roles, const char *const *contenus, int n_messages,
+                                                  const char *grammaire_gbnf, int max_tokens, humalis_llama_morceau_cb sur_morceau, void *cb_ctx,
+                                                  char *erreur_buf, int erreur_cap) {
+    __typeof__(&humalis_llama_generer_tours) f = (__typeof__(&humalis_llama_generer_tours))fonction("humalis_llama_generer_tours");
+    return f ? f(chemin_modele, roles, contenus, n_messages, grammaire_gbnf, max_tokens, sur_morceau, cb_ctx, erreur_buf, erreur_cap) : echec(erreur_buf, erreur_cap);
 }
 #endif
 
 #if defined(MOTEUR_WHISPER)
-PUBLIC int humalis_whisper_transcrire(const char *modele, const float *son, int n, const char *langue, char *texte, int tcap, char *err, int cap) {
-    int (*f)(const char *, const float *, int, const char *, char *, int, char *, int) =
-        (int (*)(const char *, const float *, int, const char *, char *, int, char *, int))fonction("humalis_whisper_transcrire");
-    return f ? f(modele, son, n, langue, texte, tcap, err, cap) : echec(err, cap);
+HUMALIS_WHISPER_API int humalis_whisper_transcrire(const char *chemin_modele, const float *echantillons, int n_echantillons, const char *langue,
+                                                   char *sortie_buf, int sortie_cap, char *erreur_buf, int erreur_cap) {
+    __typeof__(&humalis_whisper_transcrire) f = (__typeof__(&humalis_whisper_transcrire))fonction("humalis_whisper_transcrire");
+    return f ? f(chemin_modele, echantillons, n_echantillons, langue, sortie_buf, sortie_cap, erreur_buf, erreur_cap) : echec(erreur_buf, erreur_cap);
 }
 #endif
