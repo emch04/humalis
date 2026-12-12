@@ -542,6 +542,8 @@ ${gbnfKt}
             if (debut >= 0 && fin > debut) propre = propre.substring(debut, fin + 1)
         }
         val objet = try {
+            // « JSONObject » lit aussi un texte après la fiche, des clés sans guillemets, des apostrophes : le JSON strict d'abord.
+            if (!estJsonStrict(propre)) throw IllegalArgumentException()
             JSONObject(propre)
         } catch (_: Exception) {
             throw ErreurHumalis("La réponse guidée de l'appareil n'est pas un JSON lisible.")
@@ -551,6 +553,85 @@ ${gbnfKt}
             throw ErreurHumalis("Réponse non conforme au schéma : \$ecart. Rien n'a été rangé.")
         }
         return jsonEnValeurHumalis(objet)
+    }
+
+    /** Le JSON de la RFC 8259, rien de plus (64 niveaux au plus) : ce que lit le web. */
+    private fun estJsonStrict(t: String): Boolean {
+        var i = 0
+        fun blancs() { while (i < t.length && (t[i] == ' ' || t[i] == '\\t' || t[i] == '\\n' || t[i] == '\\r')) i++ }
+        fun chiffres(): Boolean { val d = i; while (i < t.length && t[i] in '0'..'9') i++; return i > d }
+        fun chaine(): Boolean {
+            if (i >= t.length || t[i] != '"') return false
+            i++
+            while (i < t.length) {
+                val c = t[i]
+                if (c == '"') { i++; return true }
+                if (c < ' ') return false
+                if (c != '\\\\') { i++; continue }
+                val e = if (i + 1 < t.length) t[i + 1] else return false
+                if (e == 'u') {
+                    if (i + 6 > t.length || !t.substring(i + 2, i + 6).all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return false
+                    i += 6
+                } else if (e == '"' || e == '\\\\' || e == '/' || e == 'b' || e == 'f' || e == 'n' || e == 'r' || e == 't') i += 2 else return false
+            }
+            return false
+        }
+        fun nombre(): Boolean {
+            if (i < t.length && t[i] == '-') i++
+            if (i >= t.length) return false
+            if (t[i] == '0') i++ else if (!chiffres()) return false
+            if (i < t.length && t[i] == '.') { i++; if (!chiffres()) return false }
+            if (i < t.length && (t[i] == 'e' || t[i] == 'E')) {
+                i++
+                if (i < t.length && (t[i] == '+' || t[i] == '-')) i++
+                if (!chiffres()) return false
+            }
+            return true
+        }
+        fun valeur(niveau: Int): Boolean {
+            blancs()
+            if (niveau > 64 || i >= t.length) return false
+            val ouvre = t[i]
+            if (ouvre == '{' || ouvre == '[') {
+                val ferme = if (ouvre == '{') '}' else ']'
+                i++
+                blancs()
+                if (i < t.length && t[i] == ferme) { i++; return true }
+                while (true) {
+                    if (ouvre == '{') {
+                        blancs()
+                        if (!chaine()) return false
+                        blancs()
+                        if (i >= t.length || t[i] != ':') return false
+                        i++
+                    }
+                    if (!valeur(niveau + 1)) return false
+                    blancs()
+                    if (i >= t.length) return false
+                    if (t[i] == ferme) { i++; return true }
+                    if (t[i] != ',') return false
+                    i++
+                }
+            }
+            if (ouvre == '"') return chaine()
+            for (mot in listOf("true", "false", "null")) if (t.startsWith(mot, i)) { i += mot.length; return true }
+            return nombre()
+        }
+        if (!valeur(0)) return false
+        blancs()
+        return i == t.length
+    }
+
+    /** Une date « AAAA-MM-JJ » qui existe. La règle du web : des chiffres de 0 à 9, et une année d'au moins 100. */
+    private fun estUneDate(s: String): Boolean {
+        if (s.length != 10 || s[4] != '-' || s[7] != '-') return false
+        for (i in 0 until 10) if (i != 4 && i != 7 && s[i] !in '0'..'9') return false
+        val annee = s.substring(0, 4).toInt()
+        val mois = s.substring(5, 7).toInt()
+        val jour = s.substring(8, 10).toInt()
+        if (annee < 100 || mois !in 1..12 || jour < 1) return false
+        val bissextile = (annee % 4 == 0 && annee % 100 != 0) || annee % 400 == 0
+        return jour <= intArrayOf(31, if (bissextile) 29 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[mois - 1]
     }
 
     private fun ecartAuSchema(valeur: Any?, schema: JSONObject, chemin: String = ""): String? {
@@ -569,7 +650,8 @@ ${gbnfKt}
                 if (valeur !is Number || valeur is Boolean) return "\$nom devait être un nombre"
                 val d = valeur.toDouble()
                 if (!d.isFinite()) return "\$nom devait être un nombre"
-                if (schema.optString("type") == "integer" && kotlin.math.floor(d) != d) return "\$nom devait être un entier"
+                // Un entier sûr, comme sur le web : au-delà, le nombre lu n'est plus celui que le modèle a écrit.
+                if (schema.optString("type") == "integer" && (kotlin.math.floor(d) != d || kotlin.math.abs(d) > 9_007_199_254_740_991.0)) return "\$nom devait être un entier"
                 if (schema.has("minimum") && d < schema.getDouble("minimum")) return "\$nom est trop petit"
                 if (schema.has("maximum") && d > schema.getDouble("maximum")) return "\$nom est trop grand"
                 null
@@ -583,6 +665,7 @@ ${gbnfKt}
                 }
                 if (schema.has("minLength") && valeur.length < schema.getInt("minLength")) return "\$nom est trop court"
                 if (schema.has("maxLength") && valeur.length > schema.getInt("maxLength")) return "\$nom est trop long"
+                if (schema.optString("format") == "date" && !estUneDate(valeur)) return "\$nom devait être une date qui existe (AAAA-MM-JJ)"
                 null
             }
             "array" -> {

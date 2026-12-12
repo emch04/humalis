@@ -547,9 +547,17 @@ ${gbnfCs}
         catch (Exception) { throw new ErreurHumalis("La réponse guidée de l'appareil n'est pas un JSON lisible."); }
         using (doc)
         {
-            var ecart = EcartAuSchema(doc.RootElement, schema, "");
+            string? ecart;
+            object? valeur;
+            // Un texte JSON que .NET ne sait pas lire (une demi-paire seule) : une réponse illisible, jamais une exception.
+            try
+            {
+                ecart = EcartAuSchema(doc.RootElement, schema, "");
+                valeur = ecart is null ? ConvertirVersHumalis(doc.RootElement) : null;
+            }
+            catch (InvalidOperationException) { throw new ErreurHumalis("La réponse guidée de l'appareil n'est pas un JSON lisible."); }
             if (ecart is not null) throw new ErreurHumalis($"Réponse non conforme au schéma : {ecart}. Rien n'a été rangé.");
-            return ConvertirVersHumalis(doc.RootElement);
+            return valeur;
         }
     }
 
@@ -576,6 +584,20 @@ ${gbnfCs}
         ? ((long)Math.Round(n)).ToString(CultureInfo.InvariantCulture)
         : n.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// Une date « AAAA-MM-JJ » : -1 si elle n'en a pas la forme, 0 si ce jour n'existe pas, 1 sinon. La règle du web : des
+    /// chiffres de 0 à 9, et une année d'au moins 100.
+    /// </summary>
+    private static int JoursDuMoisDe(string s)
+    {
+        if (s.Length != 10 || s[4] != '-' || s[7] != '-') return -1;
+        for (var i = 0; i < 10; i++)
+            if (i != 4 && i != 7 && (s[i] < '0' || s[i] > '9')) return -1;
+        int Lu(int debut, int longueur) { var n = 0; for (var i = debut; i < debut + longueur; i++) n = n * 10 + (s[i] - '0'); return n; }
+        var (annee, mois, jour) = (Lu(0, 4), Lu(5, 2), Lu(8, 2));
+        return annee >= 100 && mois is >= 1 and <= 12 && jour >= 1 && jour <= DateTime.DaysInMonth(annee, mois) ? 1 : 0;
+    }
+
     public static string? EcartAuSchema(JsonElement valeur, JsonElement schema, string chemin = "")
     {
         var nom = chemin.Length == 0 ? "la réponse" : $"le champ « {chemin} »";
@@ -596,7 +618,8 @@ ${gbnfCs}
             case "integer":
                 if (valeur.ValueKind != JsonValueKind.Number || !valeur.TryGetDouble(out var d) || !double.IsFinite(d))
                     return $"{nom} devait être un nombre";
-                if (type == "integer" && Math.Floor(d) != d) return $"{nom} devait être un entier";
+                // Un entier sûr, comme sur le web : au-delà, le nombre lu n'est plus celui que le modèle a écrit.
+                if (type == "integer" && (Math.Floor(d) != d || Math.Abs(d) > 9_007_199_254_740_991d)) return $"{nom} devait être un entier";
                 if (schema.TryGetProperty("minimum", out var minEl) && minEl.TryGetDouble(out var min) && d < min)
                     return $"{nom} est inférieur à {NombreEcrit(min)}";
                 if (schema.TryGetProperty("maximum", out var maxEl) && maxEl.TryGetDouble(out var max) && d > max)
@@ -615,6 +638,12 @@ ${gbnfCs}
                     return $"{nom} est trop court (minimum {mi} caractères)";
                 if (schema.TryGetProperty("maxLength", out var maxL) && maxL.TryGetInt32(out var ma) && s.Length > ma)
                     return $"{nom} dépasse {ma} caractères";
+                if (schema.TryGetProperty("format", out var fmt) && fmt.ValueKind == JsonValueKind.String && fmt.GetString() == "date")
+                {
+                    var jours = JoursDuMoisDe(s);
+                    if (jours < 0) return $"{nom} devait être une date (AAAA-MM-JJ)";
+                    if (jours == 0) return $"{nom} n'est pas une date valide";
+                }
                 return null;
             case "array":
                 if (valeur.ValueKind != JsonValueKind.Array) return $"{nom} devait être une liste";

@@ -511,6 +511,18 @@ final class IaAppareil: @unchecked Sendable {
         return valeur
     }
 
+    /// Une date « AAAA-MM-JJ » qui existe. La règle du web : des chiffres de 0 à 9, et une année d'au moins 100.
+    private static func estUneDate(_ s: String) -> Bool {
+        let u = Array(s.utf8)
+        guard u.count == 10, u[4] == 45, u[7] == 45 else { return false }
+        for (i, c) in u.enumerated() where i != 4 && i != 7 && (c < 48 || c > 57) { return false }
+        func lu(_ debut: Int, _ longueur: Int) -> Int { u[debut..<(debut + longueur)].reduce(0) { $0 * 10 + Int($1) - 48 } }
+        let (annee, mois, jour) = (lu(0, 4), lu(5, 2), lu(8, 2))
+        guard annee >= 100, (1...12).contains(mois), jour >= 1 else { return false }
+        let bissextile = (annee % 4 == 0 && annee % 100 != 0) || annee % 400 == 0
+        return jour <= [31, bissextile ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mois - 1]
+    }
+
     private func ecartAuSchema(_ valeur: ValeurHumalis, schema: [String: Any], chemin: String = "") -> String? {
         let nom = chemin.isEmpty ? "la réponse" : "le champ « \\(chemin) »"
         if let branches = schema["anyOf"] as? [[String: Any]] {
@@ -525,15 +537,18 @@ final class IaAppareil: @unchecked Sendable {
             return "\\(nom) devait être un booléen"
         case "number", "integer":
             guard case .nombre(let n) = valeur, n.isFinite else { return "\\(nom) devait être un nombre" }
-            if (schema["type"] as? String) == "integer", floor(n) != n { return "\\(nom) devait être un entier" }
+            // Un entier sûr, comme sur le web : au-delà, le nombre lu n'est plus celui que le modèle a écrit.
+            if (schema["type"] as? String) == "integer", floor(n) != n || abs(n) > 9_007_199_254_740_991 { return "\\(nom) devait être un entier" }
             if let min = schema["minimum"] as? Double, n < min { return "\\(nom) est inférieur à \\(min)" }
             if let max = schema["maximum"] as? Double, n > max { return "\\(nom) dépasse \\(max)" }
             return nil
         case "string":
             guard case .texte(let s) = valeur else { return "\\(nom) devait être un texte" }
             if let liste = schema["enum"] as? [String], !liste.contains(s) { return "\\(nom) n'est pas parmi les valeurs attendues" }
-            if let min = schema["minLength"] as? Int, s.count < min { return "\\(nom) est trop court" }
-            if let max = schema["maxLength"] as? Int, s.count > max { return "\\(nom) est trop long" }
+            // Les longueurs se comptent comme sur le web (en unités UTF-16) : un émoji n'y compte pas pour un seul caractère.
+            if let min = schema["minLength"] as? Int, s.utf16.count < min { return "\\(nom) est trop court" }
+            if let max = schema["maxLength"] as? Int, s.utf16.count > max { return "\\(nom) est trop long" }
+            if (schema["format"] as? String) == "date", !Self.estUneDate(s) { return "\\(nom) devait être une date qui existe (AAAA-MM-JJ)" }
             return nil
         case "array":
             guard case .liste(let elts) = valeur else { return "\\(nom) devait être une liste" }
