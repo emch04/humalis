@@ -70,27 +70,67 @@ static func lire(chemin: String) -> Dictionary:
 	var d := {}
 	if chemin != "" and FileAccess.file_exists(chemin):
 		var o := FileAccess.get_file_as_bytes(chemin)
-		# « HTER » lu comme un entier petit-boutiste.
-		if o.size() >= 12 and o.decode_u32(0) == 0x52455448:
+		# « HTER » lu comme un entier petit-boutiste, version 1.
+		if o.size() >= 12 and o.decode_u32(0) == 0x52455448 and o.decode_u32(4) == 1:
 			var longueur := o.decode_u32(8)
-			var debut := 12 + longueur
-			var json = JSON.parse_string(o.slice(12, debut).get_string_from_utf8())
-			if typeof(json) == TYPE_DICTIONARY:
-				var colonnes := int(json.get("colonnes", 0))
-				var lignes := int(json.get("lignes", 0))
-				var plage_h: Array = json.get("hauteurs", [0, 0])
-				var plage_n: Array = json.get("normales", [0, 0])
-				var ok := colonnes >= 2 and lignes >= 2 and int(plage_h[1]) >= colonnes * lignes and int(plage_n[1]) >= colonnes * lignes * 3
-				ok = ok and debut + int(plage_h[0]) + int(plage_h[1]) * 4 <= o.size() and debut + int(plage_n[0]) + int(plage_n[1]) * 4 <= o.size()
-				if ok:
-					var origine_defaut: Array = json.get("origineDefaut", [0, 0, 0])
-					d = {
-						"colonnes": colonnes, "lignes": lignes,
-						"largeur": float(json.get("largeurDefaut", 100)), "profondeur": float(json.get("profondeurDefaut", 100)), "hauteur": float(json.get("hauteurDefaut", 20)),
-						"origine": [float(origine_defaut[0]), float(origine_defaut[1]), float(origine_defaut[2])],
-						"hauteurs": o.slice(debut + int(plage_h[0]), debut + int(plage_h[0]) + colonnes * lignes * 4).to_float32_array(),
-						"normales": o.slice(debut + int(plage_n[0]), debut + int(plage_n[0]) + colonnes * lignes * 12).to_float32_array(),
-					}
+			if longueur > 0 and longueur <= 1048576 and 12 + longueur <= o.size():
+				var debut := 12 + longueur
+				var json = JSON.parse_string(o.slice(12, debut).get_string_from_utf8())
+				if typeof(json) == TYPE_DICTIONARY:
+					var c_brut = json.get("colonnes", 0)
+					var l_brut = json.get("lignes", 0)
+					var ph_brut = json.get("hauteurs", null)
+					var pn_brut = json.get("normales", null)
+					var orig_brut = json.get("origineDefaut", [0, 0, 0])
+					if (typeof(c_brut) == TYPE_INT or typeof(c_brut) == TYPE_FLOAT) and (typeof(l_brut) == TYPE_INT or typeof(l_brut) == TYPE_FLOAT) and is_finite(float(c_brut)) and is_finite(float(l_brut)) and typeof(ph_brut) == TYPE_ARRAY and ph_brut.size() >= 2 and typeof(pn_brut) == TYPE_ARRAY and pn_brut.size() >= 2 and typeof(orig_brut) == TYPE_ARRAY and orig_brut.size() >= 3:
+						var colonnes := int(c_brut)
+						var lignes := int(l_brut)
+						var off_h_f := float(ph_brut[0]) if (typeof(ph_brut[0]) == TYPE_INT or typeof(ph_brut[0]) == TYPE_FLOAT) else -1.0
+						var nb_h_f := float(ph_brut[1]) if (typeof(ph_brut[1]) == TYPE_INT or typeof(ph_brut[1]) == TYPE_FLOAT) else -1.0
+						var off_n_f := float(pn_brut[0]) if (typeof(pn_brut[0]) == TYPE_INT or typeof(pn_brut[0]) == TYPE_FLOAT) else -1.0
+						var nb_n_f := float(pn_brut[1]) if (typeof(pn_brut[1]) == TYPE_INT or typeof(pn_brut[1]) == TYPE_FLOAT) else -1.0
+						var ok := colonnes >= 2 and colonnes <= 4096 and lignes >= 2 and lignes <= 4096
+						ok = ok and is_finite(off_h_f) and is_finite(nb_h_f) and is_finite(off_n_f) and is_finite(nb_n_f)
+						if ok:
+							var total := colonnes * lignes
+							var off_h := int(off_h_f)
+							var nb_h := int(nb_h_f)
+							var off_n := int(off_n_f)
+							var nb_n := int(nb_n_f)
+							ok = off_h >= 0 and off_h <= o.size() - debut and nb_h >= total and nb_h <= 16777216
+							ok = ok and off_n >= 0 and off_n <= o.size() - debut and nb_n >= total * 3 and nb_n <= 50331648
+							ok = ok and debut + off_h + nb_h * 4 <= o.size() and debut + off_n + nb_n * 4 <= o.size()
+							var larg_raw = json.get("largeurDefaut", 100)
+							var prof_raw = json.get("profondeurDefaut", 100)
+							var haut_raw = json.get("hauteurDefaut", 20)
+							var larg := float(larg_raw) if (typeof(larg_raw) == TYPE_INT or typeof(larg_raw) == TYPE_FLOAT) else NAN
+							var prof := float(prof_raw) if (typeof(prof_raw) == TYPE_INT or typeof(prof_raw) == TYPE_FLOAT) else NAN
+							var haut := float(haut_raw) if (typeof(haut_raw) == TYPE_INT or typeof(haut_raw) == TYPE_FLOAT) else NAN
+							var ox := float(orig_brut[0]) if (typeof(orig_brut[0]) == TYPE_INT or typeof(orig_brut[0]) == TYPE_FLOAT) else NAN
+							var oy := float(orig_brut[1]) if (typeof(orig_brut[1]) == TYPE_INT or typeof(orig_brut[1]) == TYPE_FLOAT) else NAN
+							var oz := float(orig_brut[2]) if (typeof(orig_brut[2]) == TYPE_INT or typeof(orig_brut[2]) == TYPE_FLOAT) else NAN
+							ok = ok and is_finite(larg) and larg > 0.0 and is_finite(prof) and prof > 0.0 and is_finite(haut) and haut > 0.0
+							ok = ok and is_finite(ox) and is_finite(oy) and is_finite(oz)
+							if ok:
+								var hauteurs := o.slice(debut + off_h, debut + off_h + total * 4).to_float32_array()
+								var normales := o.slice(debut + off_n, debut + off_n + total * 12).to_float32_array()
+								for v in hauteurs:
+									if not is_finite(v):
+										ok = false
+										break
+								if ok:
+									for v in normales:
+										if not is_finite(v):
+											ok = false
+											break
+								if ok:
+									d = {
+										"colonnes": colonnes, "lignes": lignes,
+										"largeur": larg, "profondeur": prof, "hauteur": haut,
+										"origine": [ox, oy, oz],
+										"hauteurs": hauteurs,
+										"normales": normales,
+									}
 	_lus[chemin] = d
 	return d
 

@@ -1833,10 +1833,10 @@ static func table_etalonnage(chemin: String):
 	if not FileAccess.file_exists(chemin):
 		return null
 	var o := FileAccess.get_file_as_bytes(chemin)
-	if o.size() < 12 or o.decode_u32(0) != 0x54554c48:
+	if o.size() < 12 or o.decode_u32(0) != 0x54554c48 or o.decode_u32(4) != 1:
 		return null
 	var n := o.decode_u32(8)
-	if o.size() < 12 + n * n * n * 4:
+	if n < 2 or n > 128 or o.size() < 12 + n * n * n * 4:
 		return null
 	var tranches: Array[Image] = []
 	for b in n:

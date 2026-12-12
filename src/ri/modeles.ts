@@ -121,24 +121,34 @@ function matriceUv(tt: Json): number[] {
 
 // ─── La lecture du fichier ───
 
-function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) => Uint8Array | undefined): { json: Json; tampons: Uint8Array[]; dossier: string } {
+function decouper(
+  fichier: string,
+  octets: Uint8Array,
+  lire: (chemin: string) => Uint8Array | undefined,
+  verifierTaillesExternes = true,
+): { json: Json; tampons: Uint8Array[]; dossier: string } {
   const dossier = posix.dirname(fichier.split('\\').join('/'));
   let json: Json;
   let bin: Uint8Array | undefined;
   const vue = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
   if (octets.byteLength >= 12 && vue.getUint32(0, true) === 0x46546c67) {
     if (vue.getUint32(4, true) !== 2) throw new Error(`« ${fichier} » est un glTF ${vue.getUint32(4, true)} : Humalis lit le glTF 2.0 (le format exporté par Blender aujourd'hui).`);
+    const longueurTotale = vue.getUint32(8, true);
+    if (longueurTotale < 12 || longueurTotale !== octets.byteLength) {
+      throw new Error(`« ${fichier} » : taille .glb invalide ou fichier tronqué (${octets.byteLength} octets lus pour ${longueurTotale} annoncés).`);
+    }
     let position = 12;
     let texte: string | undefined;
-    while (position + 8 <= octets.byteLength) {
+    while (position + 8 <= longueurTotale) {
       const longueur = vue.getUint32(position, true);
-      if (longueur > octets.byteLength - position - 8) throw new Error(`« ${fichier} » : morceau .glb tronqué.`);
+      if (longueur > longueurTotale - position - 8) throw new Error(`« ${fichier} » : morceau .glb tronqué.`);
       const genre = vue.getUint32(position + 4, true);
       const morceau = octets.subarray(position + 8, position + 8 + longueur);
       if (genre === 0x4e4f534a) texte = new TextDecoder().decode(morceau);
       else if (genre === 0x004e4942 && bin === undefined) bin = morceau;
       position += 8 + longueur;
     }
+    if (position !== longueurTotale) throw new Error(`« ${fichier} » : en-tête de morceau .glb tronqué.`);
     if (texte === undefined) throw new Error(`« ${fichier} » n'a pas de partie JSON : ce n'est pas un .glb lisible.`);
     try {
       json = JSON.parse(texte) as Json;
@@ -159,17 +169,27 @@ function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) =>
   const refusee = requises.find((e) => NON_PRIS.includes(e)) ?? requises.find((e) => !EXTENSIONS_PRISES.has(e));
   if (refusee) throw new Error(`« ${fichier} » demande l'extension « ${refusee} », que Humalis ne lit pas encore : exportez-le sans compression (Blender : décochez « Compression »).`);
   const tampons = ((json.buffers as Json[] | undefined) ?? []).map((b, i) => {
+    const longueurAnnoncee = b.byteLength === undefined ? undefined : Number(b.byteLength);
+    if (longueurAnnoncee !== undefined && (!Number.isSafeInteger(longueurAnnoncee) || longueurAnnoncee < 0)) {
+      throw new Error(`le tampon ${i} de « ${fichier} » annonce une taille invalide (${JSON.stringify(b.byteLength)}).`);
+    }
+    const verifierTaille = (tampon: Uint8Array) => {
+      if (longueurAnnoncee !== undefined && tampon.byteLength < longueurAnnoncee) {
+        throw new Error(`le tampon ${i} de « ${fichier} » est tronqué (${tampon.byteLength} octets lus pour ${longueurAnnoncee} annoncés).`);
+      }
+      return tampon;
+    };
     const uri = b.uri as string | undefined;
     if (uri === undefined) {
       if (i !== 0 || !bin) throw new Error(`le tampon ${i} de « ${fichier} » n'a pas de données.`);
-      return bin;
+      return verifierTaille(bin);
     }
     if (uri.startsWith('data:')) {
       const virgule = uri.indexOf(',');
       if (virgule < 0 || !uri.slice(0, virgule).includes(';base64')) {
         throw new Error(`le tampon ${i} de « ${fichier} » a une adresse data: mal formée.`);
       }
-      return Uint8Array.from(Buffer.from(uri.slice(virgule + 1), 'base64'));
+      return verifierTaille(Uint8Array.from(Buffer.from(uri.slice(virgule + 1), 'base64')));
     }
     const chemin = cheminDeRessource(dossier, uri, fichier, true);
     if (!/\.bin$/i.test(chemin)) {
@@ -177,7 +197,7 @@ function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) =>
     }
     const lu = lire(chemin);
     if (!lu) throw new Error(`le fichier « ${chemin} » de « ${fichier} » est introuvable.`);
-    return lu;
+    return verifierTaillesExternes ? verifierTaille(lu) : lu;
   });
   return { json, tampons, dossier };
 }
@@ -188,7 +208,7 @@ function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) =>
  * du morceau binaire d'un .glb. Pour les cibles qui recopient le modèle tel qu'il est écrit (Godot l'importe lui-même).
  */
 export function fichiersDuGltf(fichier: string, octets: Uint8Array): string[] {
-  const { json, dossier } = decouper(fichier, octets, () => new Uint8Array(0));
+  const { json, dossier } = decouper(fichier, octets, () => new Uint8Array(0), false);
   const trouves: string[] = [];
   for (const element of (Array.isArray(json.buffers) ? json.buffers : []) as Json[]) {
     const uri = element?.uri;

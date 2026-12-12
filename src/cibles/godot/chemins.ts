@@ -43,7 +43,16 @@ static func lire_hnav(octets: PackedByteArray) -> Dictionary:
 	if octets.size() < 32 or octets.decode_u32(0) != 0x56414e48 or octets.decode_u32(4) != 1:
 		return {}
 	var n := octets.decode_u32(8)
-	var carte := {"cs": octets.decode_float(12), "hauteur": octets.decode_float(16), "rayon": octets.decode_float(20), "montee": octets.decode_float(24), "taille": octets.decode_float(28), "tuiles": []}
+	if n > 65536:
+		return {}
+	var cs_lu := octets.decode_float(12)
+	var h_lu := octets.decode_float(16)
+	var r_lu := octets.decode_float(20)
+	var m_lu := octets.decode_float(24)
+	var taille_lue := octets.decode_float(28)
+	if not (is_finite(cs_lu) and cs_lu > 0.0 and is_finite(h_lu) and h_lu >= 0.0 and is_finite(r_lu) and r_lu >= 0.0 and is_finite(m_lu) and m_lu >= 0.0 and is_finite(taille_lue) and taille_lue > 0.0):
+		return {}
+	var carte := {"cs": cs_lu, "hauteur": h_lu, "rayon": r_lu, "montee": m_lu, "taille": taille_lue, "tuiles": []}
 	var o := 32
 	for _i in n:
 		if o + 16 > octets.size():
@@ -52,21 +61,41 @@ static func lire_hnav(octets: PackedByteArray) -> Dictionary:
 		var tz := octets.decode_s32(o + 4)
 		var ns := octets.decode_u32(o + 8)
 		var np := octets.decode_u32(o + 12)
+		if ns > 65535 or np > 65535:
+			return {}
 		o += 16
-		if o + ns * 12 + np * 24 > octets.size():
+		var rembourrage := 2 if (np * 12) % 2 == 1 else 0
+		if o + ns * 12 + np * 24 + rembourrage > octets.size():
 			return {}
 		var s := PackedFloat64Array()
 		s.resize(ns * 3)
 		for k in ns * 3:
-			s[k] = octets.decode_float(o)
+			var coord := octets.decode_float(o)
+			if not is_finite(coord):
+				return {}
+			s[k] = coord
 			o += 4
 		var p := PackedInt32Array()
 		p.resize(np * 12)
 		for k in np * 12:
 			p[k] = octets.decode_u16(o)
 			o += 2
-		if (np * 12) % 2 == 1:
-			o += 2
+		o += rembourrage
+		for i in np:
+			var nb_s := 0
+			while nb_s < 6 and p[i * 12 + nb_s] != AUCUN:
+				if p[i * 12 + nb_s] >= ns:
+					return {}
+				nb_s += 1
+			if nb_s < 3:
+				return {}
+			for j in range(nb_s, 6):
+				if p[i * 12 + j] != AUCUN:
+					return {}
+			for j in nb_s:
+				var voisin := p[i * 12 + 6 + j]
+				if voisin != AUCUN and (voisin & BORD) == 0 and voisin >= np:
+					return {}
 		carte.tuiles.append({"tx": tx, "tz": tz, "s": s, "p": p})
 	return carte
 

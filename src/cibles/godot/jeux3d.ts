@@ -719,8 +719,11 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
     const contenu = e ? this.medias?.get(e.fichier)?.contenu : undefined;
     if (!e || contenu === undefined) return undefined;
     const source = Uint8Array.from(Buffer.from(contenu, 'base64'));
+    if (source.byteLength < 12) return undefined;
     const vue = new DataView(source.buffer, source.byteOffset, source.byteLength);
+    if (vue.getUint32(0, true) !== 0x54554c48 || vue.getUint32(4, true) !== 1) return undefined;
     const n = vue.getUint32(8, true);
+    if (n < 2 || n > 128 || source.byteLength < 12 + n * n * n * 4) return undefined;
     const m = Math.max(n, 33);
     const lire = (r: number, g: number, b: number, c: number) => source[12 + ((b * n + g) * n + r) * 4 + c]! / 255;
     const sortie = new Uint8Array(12 + m * m * m * 4);
