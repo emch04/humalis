@@ -144,6 +144,7 @@ object Configuration { const val SERVEUR = "https://127.0.0.1:1" }
 object Messages { fun afficher(t: String, g: String) {} }
 object Session {
     var personne: Map<*, *>? = null
+    val quandSessionFermee = mutableListOf<() -> Unit>()
     suspend fun brut(c: String, m: String): Pair<Int, Any?>? = null
     suspend fun renouveler(): Boolean = false
     val jeton: String? = null
