@@ -182,6 +182,9 @@ export function schemaJson(texte: string, parLignes: boolean, complet: boolean):
 
 // ─── Parquet ──────────────────────────────────────────────────────────────────
 
+const LIMITE_METADONNEES_PARQUET = 16 * 1024 * 1024;
+const LIMITE_PROFONDEUR_THRIFT = 64;
+
 /**
  * Les colonnes d'un Parquet, d'après sa fin : « …métadonnées, longueur (4 octets), PAR1 ». Les métadonnées sont une
  * structure Thrift compacte (FileMetaData) dont seul le schéma (champ 2) est lu.
@@ -189,7 +192,8 @@ export function schemaJson(texte: string, parLignes: boolean, complet: boolean):
 export function schemaParquet(fin: Uint8Array): FichierTableau | { manque: number } {
   const n = fin.length;
   if (n < 12 || String.fromCharCode(...fin.subarray(n - 4)) !== 'PAR1') throw new Error('ce n’est pas un fichier Parquet (il ne finit pas par « PAR1 »).');
-  const longueur = fin[n - 8]! | (fin[n - 7]! << 8) | (fin[n - 6]! << 16) | (fin[n - 5]! << 24);
+  const longueur = (fin[n - 8]! | (fin[n - 7]! << 8) | (fin[n - 6]! << 16) | (fin[n - 5]! << 24)) >>> 0;
+  if (longueur < 1 || longueur > LIMITE_METADONNEES_PARQUET) throw new Error('la taille des métadonnées du fichier Parquet est invalide.');
   if (longueur + 8 > n) return { manque: longueur + 8 };
   const lecteur = new LecteurThrift(fin.subarray(n - 8 - longueur, n - 8));
   const elements = lecteur.schema();
@@ -236,7 +240,13 @@ function typeParquet(e: ElementSchema): TypeColonne {
 /** Un lecteur du protocole Thrift compact, juste ce qu'il faut pour le schéma de FileMetaData. */
 class LecteurThrift {
   private position = 0;
+  private profondeur = 0;
+  private etapes = 0;
   constructor(private readonly octets: Uint8Array) {}
+
+  private compterEtape(): void {
+    if (++this.etapes > this.octets.length * 4 + 1024) throw new Error('les métadonnées du fichier Parquet sont trop complexes.');
+  }
 
   private octet(): number {
     if (this.position >= this.octets.length) throw new Error('les métadonnées du fichier Parquet sont coupées.');
@@ -262,50 +272,75 @@ class LecteurThrift {
 
   private binaire(): Uint8Array {
     const n = this.varint();
+    if (n < 0 || n > this.octets.length - this.position) throw new Error('les métadonnées du fichier Parquet sont coupées.');
     const debut = this.position;
     this.position += n;
-    if (this.position > this.octets.length) throw new Error('les métadonnées du fichier Parquet sont coupées.');
     return this.octets.subarray(debut, this.position);
   }
 
   /** Les champs d'une structure : pour chacun, `lire` reçoit son numéro et son type compact ; il le lit ou le saute. */
   private structure(lire: (champ: number, type: number) => boolean): void {
-    let dernier = 0;
-    for (;;) {
-      const entete = this.octet();
-      if (entete === 0) return;
-      const type = entete & 0x0f;
-      const delta = entete >> 4;
-      const champ = delta ? dernier + delta : this.zigzag();
-      dernier = champ;
-      if (!lire(champ, type)) this.sauter(type);
+    if (this.profondeur >= LIMITE_PROFONDEUR_THRIFT) throw new Error('les métadonnées du fichier Parquet sont trop imbriquées.');
+    this.profondeur++;
+    try {
+      let dernier = 0;
+      for (;;) {
+        this.compterEtape();
+        const entete = this.octet();
+        if (entete === 0) return;
+        const type = entete & 0x0f;
+        const delta = entete >> 4;
+        const champ = delta ? dernier + delta : this.zigzag();
+        dernier = champ;
+        if (!lire(champ, type)) this.sauter(type);
+      }
+    } finally {
+      this.profondeur--;
     }
   }
 
   private sauter(type: number): void {
-    switch (type) {
-      case 1: case 2: return; // booléens vrai et faux
-      case 3: this.octet(); return;
-      case 4: case 5: case 6: this.varint(); return;
-      case 7: this.position += 8; return;
-      case 8: this.binaire(); return;
-      case 9: case 10: {
-        const entete = this.octet();
-        let n = entete >> 4;
-        if (n === 15) n = this.varint();
-        const sorte = entete & 0x0f;
-        for (let i = 0; i < n; i++) this.sauter(sorte);
-        return;
+    if (this.profondeur >= LIMITE_PROFONDEUR_THRIFT) throw new Error('les métadonnées du fichier Parquet sont trop imbriquées.');
+    this.profondeur++;
+    try {
+      switch (type) {
+        case 1: case 2: return; // booléens vrai et faux
+        case 3: this.octet(); return;
+        case 4: case 5: case 6: this.varint(); return;
+        case 7:
+          if (8 > this.octets.length - this.position) throw new Error('les métadonnées du fichier Parquet sont coupées.');
+          this.position += 8;
+          return;
+        case 8: this.binaire(); return;
+        case 9: case 10: {
+          const entete = this.octet();
+          let n = entete >> 4;
+          if (n === 15) n = this.varint();
+          const sorte = entete & 0x0f;
+          if (n < 0 || (sorte >= 3 && n > this.octets.length - this.position)) throw new Error('les métadonnées du fichier Parquet sont coupées.');
+          for (let i = 0; i < n; i++) {
+            this.compterEtape();
+            this.sauter(sorte);
+          }
+          return;
+        }
+        case 11: {
+          const n = this.varint();
+          if (!n) return;
+          const sortes = this.octet();
+          if (n < 0 || n > this.octets.length - this.position) throw new Error('les métadonnées du fichier Parquet sont coupées.');
+          for (let i = 0; i < n; i++) {
+            this.compterEtape();
+            this.sauter(sortes >> 4);
+            this.sauter(sortes & 0x0f);
+          }
+          return;
+        }
+        case 12: this.structure(() => false); return;
+        default: throw new Error(`un champ des métadonnées Parquet a un type inconnu (${type}).`);
       }
-      case 11: {
-        const n = this.varint();
-        if (!n) return;
-        const sortes = this.octet();
-        for (let i = 0; i < n; i++) { this.sauter(sortes >> 4); this.sauter(sortes & 0x0f); }
-        return;
-      }
-      case 12: this.structure(() => false); return;
-      default: throw new Error(`un champ des métadonnées Parquet a un type inconnu (${type}).`);
+    } finally {
+      this.profondeur--;
     }
   }
 
@@ -317,6 +352,7 @@ class LecteurThrift {
       const entete = this.octet();
       let n = entete >> 4;
       if (n === 15) n = this.varint();
+      if (n < 0 || n > this.octets.length - this.position) throw new Error('les métadonnées du fichier Parquet sont coupées.');
       for (let i = 0; i < n; i++) {
         const element: ElementSchema = { nom: '' };
         this.structure((c, t) => {

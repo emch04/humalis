@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { donneesDesTableaux } from '../../src/donnees/fichiers-pages.js';
+import { schemaParquet } from '../../src/donnees/schema.js';
 
 function dansDossierTemporaire(fn: (racine: string) => void): void {
   const racine = mkdtempSync(join(tmpdir(), 'humalis-revue-donnees-'));
@@ -49,6 +50,65 @@ describe('Revue 4.1.0 — Données : attaques', () => {
       const resTravers = donneesDesTableaux(riTravers, projet);
       expect(resTravers.fichiers.size).toBe(0);
       expect(resTravers.erreurs.length).toBe(1);
+    });
+  });
+
+  it('Constat 2 : schemaParquet borne la taille annoncée, la profondeur Thrift et les boucles de saut', () => {
+    const creerParquet = (meta: Uint8Array, longueurAnnoncee?: number): Uint8Array => {
+      const sortie = new Uint8Array(meta.length + 8);
+      sortie.set(meta, 0);
+      const v = new DataView(sortie.buffer);
+      v.setUint32(meta.length, longueurAnnoncee ?? meta.length, true);
+      sortie.set([0x50, 0x41, 0x52, 0x31], meta.length + 4); // PAR1
+      return sortie;
+    };
+
+    // 1. Taille > 16 Mio (2 Gio) : ne doit pas renvoyer { manque: 2 Gio }.
+    expect(() => schemaParquet(creerParquet(new Uint8Array(16), 0x7fffffff))).toThrow(/taille|Parquet/i);
+
+    // 2. Taille avec bit 31 à 1 (0xffffffff = -1 signé) : ne doit pas lire un intervalle négatif.
+    expect(() => schemaParquet(creerParquet(new Uint8Array(16), 0xffffffff))).toThrow(/taille|Parquet/i);
+
+    // 3. Liste Thrift de booléens à 0 octet annoncée à 100 millions avant un schéma valide.
+    // Champ 1 (delta=1, type=9 liste) : 0x19 ; entête liste (n=15, elem=1 bool) : 0xf1 ; varint(100_000_000) = [0x80, 0xc2, 0xd7, 0x2f]
+    // Champ 2 (delta=1, type=9 liste) : 0x19 ; entête liste (n=2, elem=12 struct) : 0x2c
+    //   Elem 0 (racine "r", num_children=1): nom(4,8)=0x48 + 1 + 'r' ; num_children(5-4=1,5)=0x15 + zigzag(1)=0x02 ; fin=0x00
+    //   Elem 1 ("x", INT64=2): type(1,5)=0x15 + zigzag(2)=0x04 ; nom(4-1=3,8)=0x38 + 1 + 'x' ; fin=0x00
+    // Fin FileMetaData : 0x00
+    const metaBoucle = new Uint8Array([
+      0x19, 0xf1, 0x80, 0xc2, 0xd7, 0x2f,
+      0x19, 0x2c,
+      0x48, 0x01, 0x72, 0x15, 0x02, 0x00,
+      0x15, 0x04, 0x38, 0x01, 0x78, 0x00,
+      0x00,
+    ]);
+    const debutBoucle = performance.now();
+    expect(() => schemaParquet(creerParquet(metaBoucle))).toThrow(/Parquet/i);
+    expect(performance.now() - debutBoucle).toBeLessThan(100);
+
+    // 4. Profondeur excessive de structures imbriquées : pas de RangeError (débordement de pile).
+    const profondeur = 12_000;
+    const metaProfonde = new Uint8Array(profondeur * 2);
+    for (let i = 0; i < profondeur; i++) metaProfonde[i] = 0x1c;
+    let erreurProfonde: unknown;
+    try {
+      schemaParquet(creerParquet(metaProfonde));
+    } catch (e) {
+      erreurProfonde = e;
+    }
+    expect(erreurProfonde).toBeInstanceOf(Error);
+    expect(erreurProfonde).not.toBeInstanceOf(RangeError);
+
+    // Cas sain voisin : un schéma minimal valide reste lu normalement.
+    const metaSain = new Uint8Array([
+      0x29, 0x2c,
+      0x48, 0x01, 0x72, 0x15, 0x02, 0x00,
+      0x15, 0x04, 0x38, 0x01, 0x78, 0x00,
+      0x00,
+    ]);
+    expect(schemaParquet(creerParquet(metaSain))).toEqual({
+      format: 'parquet',
+      colonnes: [{ nom: 'x', type: 'entier' }],
     });
   });
 });
