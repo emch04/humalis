@@ -648,6 +648,7 @@ serveur "boutique" :
 - HUM-0028 Un guillemet oublié : guillemet manquant
 - HUM-0029 Une accolade oubliée dans un texte : accolade non fermée
 - HUM-0030 Deux pages avec le même nom : est déjà déclarée
+- HUM-3502 Un nom écrit sur plusieurs lignes : un nom tient sur une ligne
 - HUM-0031 Une instruction que Humalis ne connaît pas : instruction inconnue
 - HUM-0032 Un mot prévu, pas encore disponible : n’est pas encore disponible
 - HUM-0033 Une option sans nom après « avec » : un nom de propriété de style est attendu

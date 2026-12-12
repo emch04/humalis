@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compiler } from '../../src/compilateur.js';
@@ -55,7 +55,7 @@ describe('revue 4.1.0 — Godot, constat 12 : avertissement sur les connexions -
         expect(res.status, `L'adresse ${mauvaise} aurait dû être refusée`).toBe(2);
       }
 
-      // 3) publier.sh en version publiée avertit sur stderr quand humalis_salons.gd pointe encore vers http://
+      // 3) publier.sh refuse une version publiée dont humalis_salons.gd pointe vers http:// (localhost compris) ; l'essai l'accepte
       const projPub = join(dossier, 'proj-clair');
       for (const [chemin, contenu] of distantClair.fichiers) {
         const dest = join(projPub, chemin);
@@ -69,13 +69,43 @@ describe('revue 4.1.0 — Godot, constat 12 : avertissement sur les connexions -
         '#!/bin/sh\nif [ "$4" = "--export-release" ] || [ "$4" = "--export-debug" ]; then mkdir -p "$(dirname "$6")" && touch "$6"; fi\nexit 0\n',
         { mode: 0o755 },
       );
-      const pub = spawnSync('sh', [join(projPub, 'publier.sh'), 'web'], {
-        cwd: projPub,
-        encoding: 'utf8',
-        env: { ...process.env, GODOT: fauxGodot },
-      });
-      expect(pub.status).toBe(0);
-      expect(pub.stderr).toMatch(/http:\/\/|https:\/\/|chiffr/i);
+      const publier = (env: Record<string, string> = {}) =>
+        spawnSync('sh', [join(projPub, 'publier.sh'), 'web'], { cwd: projPub, encoding: 'utf8', env: { ...process.env, GODOT: fauxGodot, HUMALIS_DEBOGAGE: '', ...env } });
+      const script = readFileSync(join(projPub, 'humalis_salons.gd'), 'utf8');
+      for (const adresse of ['http://salon.exemple.org:3000', 'http://localhost:3000', 'http://127.0.0.1:4993', 'HTTP://salon.exemple.org', 'ws://salon.exemple.org']) {
+        writeFileSync(join(projPub, 'humalis_salons.gd'), script.replace(/^const SERVEUR := ".*"$/m, `const SERVEUR := "${adresse}"`));
+        const refus = publier();
+        expect(refus.status, adresse).toBe(2);
+        expect(refus.stderr, adresse).toContain("Le jeu n'est pas publié");
+        expect(existsSync(join(projPub, 'exports/web/index.html')), adresse).toBe(false);
+        const essai = publier({ HUMALIS_DEBOGAGE: '1' });
+        expect(essai.status, `${adresse} ${essai.stderr}`).toBe(0);
+        rmSync(join(projPub, 'exports'), { recursive: true, force: true });
+      }
+      writeFileSync(join(projPub, 'humalis_salons.gd'), script.replace(/^const SERVEUR := ".*"$/m, 'const SERVEUR := "https://salon.exemple.org"'));
+      const chiffre = publier();
+      expect(chiffre.status, chiffre.stderr).toBe(0);
+      expect(chiffre.stderr).not.toContain('http://');
+
+      // publier.ps1 fait de même (PowerShell, quand il est installé : HUMALIS_PWSH)
+      const pwsh = process.env.HUMALIS_PWSH;
+      if (pwsh) {
+        const publierPs1 = (env: Record<string, string> = {}) =>
+          spawnSync(pwsh, ['-NoProfile', '-File', join(projPub, 'publier.ps1'), 'web'], { cwd: projPub, encoding: 'utf8', env: { ...process.env, GODOT: fauxGodot, HUMALIS_DEBOGAGE: '', ...env } });
+        rmSync(join(projPub, 'exports'), { recursive: true, force: true });
+        expect(publierPs1().status).toBe(0);
+        rmSync(join(projPub, 'exports'), { recursive: true, force: true });
+        for (const adresse of ['http://localhost:3000', 'HTTP://salon.exemple.org']) {
+          writeFileSync(join(projPub, 'humalis_salons.gd'), script.replace(/^const SERVEUR := ".*"$/m, `const SERVEUR := "${adresse}"`));
+          const refus = publierPs1();
+          expect(refus.status, `${refus.stdout}${refus.stderr}`).toBe(2);
+          expect(refus.stderr).toContain("Le jeu n'est pas publié");
+          expect(existsSync(join(projPub, 'exports/web/index.html'))).toBe(false);
+          expect(publierPs1({ HUMALIS_DEBOGAGE: '1' }).status).toBe(0);
+          rmSync(join(projPub, 'exports'), { recursive: true, force: true });
+        }
+      }
+      writeFileSync(join(projPub, 'humalis_salons.gd'), script);
 
       // 4) À l'exécution dans Godot 4.6, humalis_salons.gd émet un WARNING explicite sur une adresse ws:// distante non chiffrée
       writeFileSync(

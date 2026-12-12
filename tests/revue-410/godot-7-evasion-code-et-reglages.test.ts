@@ -7,6 +7,7 @@ import { compiler } from '../../src/compilateur.js';
 import { genererProjetGodot } from '../../src/cibles/godot/projet.js';
 import { genererProgrammeGodot } from '../../src/cibles/godot/gdscript.js';
 import { texteSceneDuMorceau } from '../../src/cibles/godot/decors.js';
+import { poserSautsDeLigne, REPERE_SAUT } from '../aide-noms-pieges.js';
 
 const godot = process.env.HUMALIS_GODOT ?? process.env.GODOT ?? 'godot';
 
@@ -14,7 +15,7 @@ describe('revue 4.1.0 — Godot, constat 7 : évasion hors des commentaires et c
   it('un nom d’événement, de page ou de scène contenant un retour à la ligne ne peut pas injecter ni exécuter de GDScript dans Godot', () => {
     const dossier = mkdtempSync(join(tmpdir(), 'humalis-r410-g7-gd-'));
     try {
-      const nomPage = 'accueil{saut de ligne}func _init() -> void:{saut de ligne}\tprint(\\"EVASION_COMMENTAIRE_GDSCRIPT\\"){saut de ligne}#';
+      const nomPage = `accueil${REPERE_SAUT}func _init() -> void:${REPERE_SAUT}\tprint(\\"EVASION_COMMENTAIRE_GDSCRIPT\\")${REPERE_SAUT}#`;
       const source = `page "${nomPage}" :
     titre "Jeu partagé"
     scene "monde" de 320 par 240 avec description "Monde" :
@@ -22,7 +23,7 @@ describe('revue 4.1.0 — Godot, constat 7 : évasion hors des commentaires et c
 `;
       const r = compiler(source);
       expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-      const projet = genererProjetGodot(r.application!, {
+      const projet = genererProjetGodot(poserSautsDeLigne(r.application!), {
         nom: 'jeu',
         source: 'jeu.humalis',
       });
@@ -52,16 +53,16 @@ describe('revue 4.1.0 — Godot, constat 7 : évasion hors des commentaires et c
     const dossier = mkdtempSync(join(tmpdir(), 'humalis-r410-g7-cfg-'));
     try {
       const source = `site :
-    nom "Mon Jeu{saut de ligne}permissions/record_audio=true"
+    nom "Mon Jeu${REPERE_SAUT}permissions/record_audio=true"
 
-page "jeu{saut de ligne}#injection" :
+page "jeu${REPERE_SAUT}#injection" :
     titre "Mon Jeu{saut de ligne}version/code=999999"
-    scene "monde{saut de ligne}#scene" de 320 par 240 avec description "Desc{saut de ligne}[autoload]{saut de ligne}Mal=\\"*res://mal.gd\\"" :
+    scene "monde${REPERE_SAUT}#scene" de 320 par 240 avec description "Desc{saut de ligne}[autoload]{saut de ligne}Mal=\\"*res://mal.gd\\"" :
         rectangle a 10, 10 de 20 par 20 avec couleur "#336699"
 `;
       const r = compiler(source);
       expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-      const projet = genererProjetGodot(r.application!, {
+      const projet = genererProjetGodot(poserSautsDeLigne(r.application!), {
         nom: 'jeu',
         source: 'jeu.humalis\n[autoload]\nIntrus="*res://intrus.gd"',
       });

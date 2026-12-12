@@ -329,6 +329,18 @@ page "contact" :
     texte "Une deuxième page"
 `),
     'est déjà déclarée'),
+  e('nom-sur-plusieurs-lignes', 'sens', 'Un nom écrit sur plusieurs lignes',
+    'Le nom d’une page, d’une scène, d’un serveur, d’une donnée ou d’un événement tient sur une seule ligne, sans caractère invisible. « {saut de ligne} » s’écrit dans un texte à afficher, jamais dans un nom.',
+    'Écris le nom sur une ligne, et garde le saut de ligne pour le titre ou le texte.',
+    p(`
+page "mon{saut de ligne}accueil" :
+    titre "Mon accueil"
+`),
+    p(`
+page "mon accueil" :
+    titre "Mon{saut de ligne}accueil"
+`),
+    'un nom tient sur une ligne'),
   e('instruction-inconnue', 'grammaire', 'Une instruction que Humalis ne connaît pas',
     'Dans une page, chaque ligne commence par un mot que Humalis connaît : un élément (titre, texte…), « variable », « si », « pour », « quand » ou une action. Ici, le mot n’en est aucun, souvent à cause d’une faute de frappe.',
     'Vérifie l’orthographe, ou cherche le mot dans la page du vocabulaire.',

@@ -40,6 +40,7 @@ export const CODES: Record<string, string> = {
   "chaine-non-fermee": "HUM-0028",
   "accolade-non-fermee": "HUM-0029",
   "page-doublon": "HUM-0030",
+  "nom-sur-plusieurs-lignes": "HUM-3502",
   "instruction-inconnue": "HUM-0031",
   "mot-prevu": "HUM-0032",
   "propriete-attendue": "HUM-0033",

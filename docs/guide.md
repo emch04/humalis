@@ -268,7 +268,7 @@ page "offre" :
 ```
 
 `{a la ligne}` passe à la ligne dans un texte. `{saut de ligne}` fait la même
-chose.
+chose. Le nom d'une page, d'une scène ou d'un serveur, lui, tient sur une seule ligne.
 
 ```humalis
 page "horaires" :
@@ -10746,6 +10746,9 @@ sh jardin-godot/publier.sh web       # exports/web/index.html
 sh jardin-godot/publier.sh tout      # toutes les plateformes que cette machine sait faire
 ```
 
+Un jeu à plusieurs dont le serveur est en `http://` (localhost compris) n'est pas publié : recompile avec
+`--serveur https://…`. Pour un essai, `HUMALIS_DEBOGAGE=1` l'accepte.
+
 | Plateforme | Fichier | À savoir |
 |---|---|---|
 | `macos` | `exports/macos/<jeu>.zip` | universel (puce Apple et Intel) ; `HUMALIS_SIGNATURE` signe avec ton certificat, la clé d'App Store Connect (`HUMALIS_ASC_CLE`, `HUMALIS_ASC_CLE_ID`, `HUMALIS_ASC_EMETTEUR`) le notarise |
@@ -11117,6 +11120,8 @@ sh jeu-ue/publier.sh android        # avec ANDROID_HOME et NDKROOT
 - Une plateforme dont Unreal n'a pas le module installé (Epic Games Launcher : Options > Plateformes cibles), ou que
   la machine ne peut pas construire (Windows depuis un Mac, iOS hors d'un Mac), est refusée clairement, avant de lancer
   quoi que ce soit.
+- Un jeu à plusieurs dont le serveur est en `http://` (localhost compris) n'est pas empaqueté en `Shipping` : recompile
+  avec `--serveur https://…`. Pour un essai, `HUMALIS_CONFIGURATION=Development` l'accepte.
 - `HUMALIS_CONFIGURATION` : `Shipping` par défaut, ou `Development` (journaux et console) ; `HUMALIS_VERSION` : la
   version du jeu. Son identifiant se donne à la compilation, comme pour Godot (`--identifiant org.exemple.jeu`,
   `local.humalis.<nom>` sans lui).

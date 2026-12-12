@@ -28,6 +28,7 @@
  *   l'identifiant de chaque message reçu : un message livré deux fois n'est traité qu'une fois.
  * - Aucun outil externe : ni file de messages, ni courtier. Les adresses des autres services sont dans le .env.
  */
+import { enCommentaire } from '../commun/commentaire.js';
 import type { ServeurRI } from '../../ri/types.js';
 
 /** HUMALIS_SERVICE_CATALOGUE : l'adresse du service « catalogue ». */
@@ -51,7 +52,7 @@ import { createEnvelope, envelopeKeyIdOf, type Envelope } from '@astratra/securi
 import type { Request, RequestHandler } from 'express';
 import { idImpose, type Stockage } from './stockage.js';
 
-/** Produit par Humalis : ce service, « ${serveur.nom.replace(/[`\\$]/g, '')} », parle aux autres services du projet. */
+/** Produit par Humalis : ce service, « ${enCommentaire(serveur.nom).replace(/[`\\$]/g, '')} », parle aux autres services du projet. */
 export const NOM_DU_SERVICE = ${JSON.stringify(serveur.nom)};
 /** Le service qui garde les comptes : lui seul annonce un jeton ou un compte fermé. */
 export const SERVICE_DES_COMPTES = ${JSON.stringify(projet.comptes)};

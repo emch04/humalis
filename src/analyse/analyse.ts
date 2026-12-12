@@ -116,7 +116,7 @@ import { simplifier } from './elements.js';
 import { analyserNavigation, lireCible } from './navigation.js';
 import { verifierRoles } from './roles.js';
 import { analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, type InfoSource } from './sources.js';
-import { avertirNomsDuLangage } from './noms.js';
+import { avertirNomsDuLangage, refuserNomsSurPlusieursLignes } from './noms.js';
 import { Portees, type Symbole } from './portees.js';
 import { proposerNom } from './suggestions.js';
 import { analyserAgentsAppareil } from './agents-appareil.js';
@@ -690,6 +690,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   };
 
   resultat.diagnostics.push(...diagnosticsDesRoles);
+  resultat.diagnostics.push(...refuserNomsSurPlusieursLignes(programme));
   resultat.avecPages = programme.pages.length > 0;
   resultat.fonctionsLancees = nomsLances(programme);
   // Les fonctions d'abord : les pages connaissent ce qu'elles rendent.

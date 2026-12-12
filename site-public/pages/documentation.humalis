@@ -303,7 +303,7 @@ page "documentation_4" dans "documentation" adresse "/documentation/elements" :
             page "offer" :
                 titre "A {accent "simple"} offer"
                 texte "Price: {accent "free"} forever"
-        texte "`{a la ligne}` starts a new line inside a text. `{saut de ligne}` does the same."
+        texte "`{a la ligne}` starts a new line inside a text. `{saut de ligne}` does the same. The name of a page, a scene or a server, however, stays on a single line."
         code humalis :
             page "hours" :
                 titre "Opening hours"
@@ -551,7 +551,7 @@ page "documentation_4" dans "documentation" adresse "/documentation/elements" :
             page "offre" :
                 titre "Une offre {accent "simple"}"
                 texte "Prix : {accent "gratuit"} pour toujours"
-        texte "`{a la ligne}` passe à la ligne dans un texte. `{saut de ligne}` fait la même chose."
+        texte "`{a la ligne}` passe à la ligne dans un texte. `{saut de ligne}` fait la même chose. Le nom d'une page, d'une scène ou d'un serveur, lui, tient sur une seule ligne."
         code humalis :
             page "horaires" :
                 titre "Horaires"
@@ -13469,6 +13469,7 @@ page "documentation_42" dans "documentation" adresse "/documentation/jeux-dans-g
             sh garden-godot/publier.sh macos     # exports/macos/garden.zip: the Mac app, universal
             sh garden-godot/publier.sh web       # exports/web/index.html
             sh garden-godot/publier.sh tout      # every platform this machine can build
+        texte "A multiplayer game whose server uses `http://` (localhost included) is not published: compile it again with `--serveur https://…`. For a trial, `HUMALIS_DEBOGAGE=1` accepts it."
         tableau "Platform, File, Good to know" :
             colonnes "Platform", "File", "Good to know"
             rangee "`macos`", "`exports/macos/<game>.zip`", "universal (Apple silicon and Intel); `HUMALIS_SIGNATURE` signs with your certificate, the App Store Connect key (`HUMALIS_ASC_CLE`, `HUMALIS_ASC_CLE_ID`, `HUMALIS_ASC_EMETTEUR`) notarizes it"
@@ -13594,6 +13595,7 @@ page "documentation_42" dans "documentation" adresse "/documentation/jeux-dans-g
             sh jardin-godot/publier.sh macos     # exports/macos/jardin.zip : l'application Mac, universelle
             sh jardin-godot/publier.sh web       # exports/web/index.html
             sh jardin-godot/publier.sh tout      # toutes les plateformes que cette machine sait faire
+        texte "Un jeu à plusieurs dont le serveur est en `http://` (localhost compris) n'est pas publié : recompile avec `--serveur https://…`. Pour un essai, `HUMALIS_DEBOGAGE=1` l'accepte."
         tableau "Plateforme, Fichier, À savoir" :
             colonnes "Plateforme", "Fichier", "À savoir"
             rangee "`macos`", "`exports/macos/<jeu>.zip`", "universel (puce Apple et Intel) ; `HUMALIS_SIGNATURE` signe avec ton certificat, la clé d'App Store Connect (`HUMALIS_ASC_CLE`, `HUMALIS_ASC_CLE_ID`, `HUMALIS_ASC_EMETTEUR`) le notarise"
@@ -13959,6 +13961,7 @@ page "documentation_44" dans "documentation" adresse "/documentation/scenes-3d-d
             .\jeu-ue\publier.ps1 windows        # on Windows
         liste :
             texte "A platform whose Unreal module is not installed (Epic Games Launcher: Options > Target Platforms), or that the machine cannot build (Windows from a Mac, iOS outside a Mac), is refused clearly, before anything runs."
+            texte "A multiplayer game whose server uses `http://` (localhost included) is not packaged in `Shipping`: compile it again with `--serveur https://…`. For a trial, `HUMALIS_CONFIGURATION=Development` accepts it."
             texte "`HUMALIS_CONFIGURATION`: `Shipping` by default, or `Development` (logs and console); `HUMALIS_VERSION`: the game's version. Its identifier is given at compile time, as for Godot (`--identifiant org.exemple.jeu`, `local.humalis.<name>` without it)."
             texte "{accent "Icons"} come from the `site` block logo (a square PNG, 1024 × 1024 ideally), as for Godot: macOS icon catalog, Windows `Application.ico`, iOS icon without transparency, Android and Linux icons."
             texte "{accent "macOS signing"}: `HUMALIS_SIGNATURE="Developer ID Application: …"` signs the nested code, then the application, with the hardened runtime; `HUMALIS_ASC_CLE`, `HUMALIS_ASC_CLE_ID` and `HUMALIS_ASC_EMETTEUR` (the App Store Connect key) notarize it. No certificate, team or password is ever written into the project."
@@ -14129,6 +14132,7 @@ page "documentation_44" dans "documentation" adresse "/documentation/scenes-3d-d
             .\jeu-ue\publier.ps1 windows        # sur Windows
         liste :
             texte "Une plateforme dont Unreal n'a pas le module installé (Epic Games Launcher : Options > Plateformes cibles), ou que la machine ne peut pas construire (Windows depuis un Mac, iOS hors d'un Mac), est refusée clairement, avant de lancer quoi que ce soit."
+            texte "Un jeu à plusieurs dont le serveur est en `http://` (localhost compris) n'est pas empaqueté en `Shipping` : recompile avec `--serveur https://…`. Pour un essai, `HUMALIS_CONFIGURATION=Development` l'accepte."
             texte "`HUMALIS_CONFIGURATION` : `Shipping` par défaut, ou `Development` (journaux et console) ; `HUMALIS_VERSION` : la version du jeu. Son identifiant se donne à la compilation, comme pour Godot (`--identifiant org.exemple.jeu`, `local.humalis.<nom>` sans lui)."
             texte "{accent "Les icônes"} viennent du logo du bloc `site` (un PNG carré, 1024 × 1024 de préférence), comme pour Godot : catalogue d'icônes de macOS, `Application.ico` de Windows, icône iOS sans transparence, icônes d'Android et de Linux."
             texte "{accent "La signature macOS"} : `HUMALIS_SIGNATURE="Developer ID Application: …"` signe le code imbriqué puis l'application, avec le moteur durci ; `HUMALIS_ASC_CLE`, `HUMALIS_ASC_CLE_ID` et `HUMALIS_ASC_EMETTEUR` (la clé d'App Store Connect) la notarisent. Aucun certificat, aucune équipe ni aucun mot de passe n'est écrit dans le projet."

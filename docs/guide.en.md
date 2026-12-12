@@ -277,7 +277,7 @@ page "offer" :
 ```
 
 `{a la ligne}` starts a new line inside a text. `{saut de ligne}` does the
-same.
+same. The name of a page, a scene or a server, however, stays on a single line.
 
 ```humalis
 page "hours" :
@@ -10685,6 +10685,9 @@ sh garden-godot/publier.sh web       # exports/web/index.html
 sh garden-godot/publier.sh tout      # every platform this machine can build
 ```
 
+A multiplayer game whose server uses `http://` (localhost included) is not published: compile it again with
+`--serveur https://…`. For a trial, `HUMALIS_DEBOGAGE=1` accepts it.
+
 | Platform | File | Good to know |
 |---|---|---|
 | `macos` | `exports/macos/<game>.zip` | universal (Apple silicon and Intel); `HUMALIS_SIGNATURE` signs with your certificate, the App Store Connect key (`HUMALIS_ASC_CLE`, `HUMALIS_ASC_CLE_ID`, `HUMALIS_ASC_EMETTEUR`) notarizes it |
@@ -11052,6 +11055,8 @@ sh jeu-ue/publier.sh android        # with ANDROID_HOME and NDKROOT
 
 - A platform whose Unreal module is not installed (Epic Games Launcher: Options > Target Platforms), or that the
   machine cannot build (Windows from a Mac, iOS outside a Mac), is refused clearly, before anything runs.
+- A multiplayer game whose server uses `http://` (localhost included) is not packaged in `Shipping`: compile it again
+  with `--serveur https://…`. For a trial, `HUMALIS_CONFIGURATION=Development` accepts it.
 - `HUMALIS_CONFIGURATION`: `Shipping` by default, or `Development` (logs and console); `HUMALIS_VERSION`: the game's
   version. Its identifier is given at compile time, as for Godot (`--identifiant org.exemple.jeu`,
   `local.humalis.<name>` without it).

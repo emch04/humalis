@@ -9,6 +9,7 @@
  * charge », puis sa vue. Ce qui agit (tuile, partage, fichier, commande vocale, bouton) devient une fonction
  * Kotlin, écrite avec les mêmes actions que les pages.
  */
+import { enCommentaire } from '../commun/commentaire.js';
 import type { FonctionsConnues } from '../commun/entiers-natifs.js';
 import { simplifier } from '../../analyse/elements.js';
 import type { Action, Application, Ecran, NoeudVue, Valeur } from '../../ri/types.js';
@@ -1012,7 +1013,7 @@ ${corps}
       const valeurs = new Valeurs(portee, (q) => ctx.refuser(v.ligne, `${q} ne se traduit pas en Kotlin (l'écran de voiture)`));
       const source = application.sources.some((s) => s.nom === v.liste) && !ctx.partages.has(v.liste);
       e.ligne();
-      e.ligne(`/** L'écran de voiture « ${v.nom} ». */`);
+      e.ligne(`/** L'écran de voiture « ${enCommentaire(v.nom)} ». */`);
       e.bloc(`class EcranVoiture${i + 1}(contexte: CarContext) : Screen(contexte) {`, () => {
         e.ligne('private var fiches: List<Any?>? = null');
         if (source) {

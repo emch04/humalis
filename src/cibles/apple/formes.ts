@@ -9,6 +9,7 @@
  * les pages et la bibliothèque Humalis n'y sont écrites qu'une fois. `HUMALIS_AUTRE_CIBLE` y écarte ce qui n'est
  * qu'à l'application. Les valeurs partagées passent par un groupe d'applications (App Group).
  */
+import { enCommentaire } from '../commun/commentaire.js';
 import type { Application, Ecran, Etat } from '../../ri/types.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { EcrivainActions, type HotePage } from './actions.js';
@@ -479,7 +480,7 @@ struct ActiviteHumalis: ActivityAttributes {
 
   // Les tuiles : l'intention est lue par l'application et par l'extension des widgets.
   tuiles.forEach((t, i) => {
-    ligne(`/** La tuile « ${t.nom} » : ses actions se font dans l'application. */
+    ligne(`/** La tuile « ${enCommentaire(t.nom)} » : ses actions se font dans l'application. */
 struct IntentionTuile${i + 1}: AppIntent {
     static let title: LocalizedStringResource = ${chaineSwift(t.nom)}
     static let openAppWhenRun: Bool = true
@@ -766,7 +767,7 @@ final class FenetreRaccourcisHumalis: NSObject, UIWindowSceneDelegate {
 final class ServicesHumalis: NSObject, @unchecked Sendable {
     static let commun = ServicesHumalis()
 ${menus.map((m, i) => `
-    /** « ${m.titre} » (${m.extensions.join(', ')}). */
+    /** « ${enCommentaire(m.titre)} » (${enCommentaire(m.extensions.join(', '))}). */
     @objc func menuClicDroit${i + 1}(_ presse: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
         let adresses = presse.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         Task { @MainActor in
@@ -808,7 +809,7 @@ final class VoitureHumalis: UIResponder, CPTemplateApplicationSceneDelegate {
 ${voitures.map((v, i) => {
       const element = listeElement(c, v.liste);
       return `
-    /** « ${v.nom} ». */
+    /** « ${enCommentaire(v.nom)} ». */
     static func liste${i + 1}() -> CPListTemplate {
         let lignes = Partage.commun.${nomSwift(v.liste)}.map { element in
             let ligne = CPListItem(text: ${element(v.titre)}, detailText: ${v.texte ? element(v.texte) : 'nil'})${v.vers ? `
@@ -1087,7 +1088,7 @@ function widgetsSwift(c: ContexteFormes, schema: string): string {
   const widgets = f.widgets.map((w, i) => {
     const minutes = w.actualiser ? w.actualiser.nombre * (w.actualiser.unite === 'heures' ? 60 : 1) : 0;
     return `
-/** Le widget « ${w.nom} ». */
+/** Le widget « ${enCommentaire(w.nom)} ». */
 struct Widget${i + 1}: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: ${chaineSwift(`widget.${w.nom}`)}, provider: FournisseurHumalis(minutes: ${minutes})) { _ in
@@ -1141,7 +1142,7 @@ struct VueActiviteHumalis: View {
   const tuiles = f.tuiles.map((t, i) => `
 
 #if os(iOS)
-/** La tuile « ${t.nom} » : le Centre de contrôle, l'écran verrouillé, le bouton Action. */
+/** La tuile « ${enCommentaire(t.nom)} » : le Centre de contrôle, l'écran verrouillé, le bouton Action. */
 @available(iOS 18.0, *)
 struct Tuile${i + 1}: ControlWidget {
     var body: some ControlWidgetConfiguration {

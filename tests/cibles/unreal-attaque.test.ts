@@ -9,6 +9,7 @@ import { BINAIRE } from '../../src/cibles/binaire.js';
 import { commentaireCpp } from '../../src/cibles/unreal/cpp-logique.js';
 import { SCRIPT_CONSTRUIRE_PROJET_PY } from '../../src/cibles/unreal/scripts-python.js';
 import { SCRIPT_CONSTRUIRE_JEU_PY } from '../../src/cibles/unreal/jeu-projet.js';
+import { poserSautsDeLigne, REPERE_SAUT } from '../aide-noms-pieges.js';
 
 // Zone 8, étape U9 : la revue d'attaque (plan § 10). Un programme dont chaque nom et chaque texte est piégé (guillemets
 // de Python, triples guillemets, retours à la ligne, sections d'ini, commandes du shell, antislashs) : chaque fichier du
@@ -16,7 +17,7 @@ import { SCRIPT_CONSTRUIRE_JEU_PY } from '../../src/cibles/unreal/jeu-projet.js'
 // .ini n'y gagnent ni section ni clé, les scripts du shell n'exécutent rien, le C++ n'y voit le piège que dans ses
 // chaînes.
 
-const PIEGE = String.raw`x\"'''\"\"\";PIEGE();#{saut de ligne}[PIEGE]{saut de ligne}PIEGE=1 $(touch PIEGE) ?\\`;
+const PIEGE = String.raw`x\"'''\"\"\";PIEGE();#{saut de ligne}[PIEGE]{saut de ligne}PIEGE=1 $(touch PIEGE) ?\\`.replaceAll('{saut de ligne}', REPERE_SAUT);
 
 const SOURCE = `site :
     nom "${PIEGE}"
@@ -60,7 +61,7 @@ describe('cible Unreal (U9) : la revue d\'attaque des fichiers produits', () => 
   it('le programme piégé se compile (les textes sont des données)', () => {
     expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`)).toEqual([]);
   });
-  const { fichiers, diagnostics } = genererProjetUnreal(r.application!, { nom: 'escalier', source: 'escalier.humalis' });
+  const { fichiers, diagnostics } = genererProjetUnreal(poserSautsDeLigne(r.application!), { nom: 'escalier', source: 'escalier.humalis' });
   const textes = [...fichiers].filter(([, c]) => !c.startsWith(BINAIRE));
 
   it('le projet est produit (un jeu : son module C++, ses scripts, sa séquence)', () => {

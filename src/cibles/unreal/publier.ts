@@ -148,6 +148,15 @@ case "$CONFIGURATION" in
   Shipping|Development|DebugGame) ;;
   *) echo "HUMALIS_CONFIGURATION vaut Shipping, Development ou DebugGame (pas « $CONFIGURATION »)." >&2; exit 2 ;;
 esac
+# Un jeu publié ne parle à son serveur que par une adresse chiffrée : http:// (localhost compris) ne sert qu'aux essais.
+if [ "$CONFIGURATION" = "Shipping" ]; then
+  for reglages in "$ICI"/Source/*/HumalisReglages.h; do
+    if [ -f "$reglages" ] && grep -Eq '^#define HUMALIS_SALONS 1' "$reglages" && grep -Eiq '^#define HUMALIS_SERVEUR.*"(http|ws)://' "$reglages"; then
+      echo "Le jeu n'est pas empaqueté : l'adresse de son serveur, dans HumalisReglages.h, n'est pas chiffrée (http://). Recompilez avec --serveur https://… ; pour un essai, HUMALIS_CONFIGURATION=Development l'accepte." >&2
+      exit 2
+    fi
+  done
+fi
 # La version devient un argument de RunUAT : des nombres et des points seulement (1.2.0), rien d'autre ne passe.
 case "\${HUMALIS_VERSION:-1}" in
   *[!0-9.]* | .* | *. | *..* | *.*.*.*.*)
@@ -293,6 +302,15 @@ function Trouver-Racine {
 $Racine = Trouver-Racine
 $Configuration = if ($env:HUMALIS_CONFIGURATION) { $env:HUMALIS_CONFIGURATION } else { 'Shipping' }
 if ($Configuration -notin @('Shipping', 'Development', 'DebugGame')) { Refuser "HUMALIS_CONFIGURATION vaut Shipping, Development ou DebugGame (pas « $Configuration »)." }
+# Un jeu publié ne parle à son serveur que par une adresse chiffrée : http:// (localhost compris) ne sert qu'aux essais.
+if ($Configuration -eq 'Shipping') {
+  foreach ($Reglages in @(Get-ChildItem -Path (Join-Path $Ici 'Source') -Filter 'HumalisReglages.h' -Recurse -File -ErrorAction SilentlyContinue)) {
+    if ((Select-String -Quiet -Path $Reglages.FullName -Pattern '^#define HUMALIS_SALONS 1') -and (Select-String -Quiet -Path $Reglages.FullName -Pattern '^#define HUMALIS_SERVEUR.*"(http|ws)://')) {
+      [Console]::Error.WriteLine("Le jeu n'est pas empaqueté : l'adresse de son serveur, dans HumalisReglages.h, n'est pas chiffrée (http://). Recompilez avec --serveur https://… ; pour un essai, HUMALIS_CONFIGURATION=Development l'accepte.")
+      exit 2
+    }
+  }
+}
 if ($env:HUMALIS_VERSION -and $env:HUMALIS_VERSION -notmatch '^[0-9]+(\\.[0-9]+){0,3}$') { Refuser "HUMALIS_VERSION s'écrit avec des nombres et des points, par exemple 1.2.0 (pas « $($env:HUMALIS_VERSION) »)." }
 
 function Module-Installe([string]$Nom) {
@@ -354,7 +372,8 @@ export function lisezmoiPublier(nomProjet: string): string {
 font de même pour les autres plateformes, et refusent clairement celle dont Unreal n'a pas le module installé (Epic Games
 Launcher : Bibliothèque > Unreal Engine > Options > Plateformes cibles) ou que la machine ne peut pas construire.
 
-- \`HUMALIS_CONFIGURATION\` : \`Shipping\` (par défaut) ou \`Development\` (journaux et console gardés).
+- \`HUMALIS_CONFIGURATION\` : \`Shipping\` (par défaut) ou \`Development\` (journaux et console gardés). En \`Shipping\`, un jeu
+  à plusieurs dont le serveur est en \`http://\` est refusé : recompilez avec \`--serveur https://…\`.
 - \`HUMALIS_VERSION\` : la version du jeu ; son identifiant (\`org.exemple.jeu\`) se donne à la compilation
   (\`--identifiant\`), dans \`Config/DefaultEngine.ini\` (macOS, iOS, Android).
 - Mac : \`HUMALIS_SIGNATURE="Developer ID Application: …"\` signe l'application ; \`HUMALIS_ASC_CLE\`, \`HUMALIS_ASC_CLE_ID\`

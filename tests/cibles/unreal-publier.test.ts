@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { compiler } from '../../src/compilateur.js';
 import { genererProjetUnreal } from '../../src/cibles/unreal/projet.js';
+import { ARENE_3D } from '../aide-unreal.js';
 import { BINAIRE } from '../../src/cibles/binaire.js';
 import { decoderPngRgba } from '../../src/image/png.js';
 
@@ -184,6 +185,40 @@ describe('cible Unreal (U8) : publier.sh et publier.ps1', () => {
     expect(jouer(['macos'], { HUMALIS_VERSION: '2.10.3' }).code).toBe(0);
     const ps1 = fichiers.get('publier.ps1')!;
     expect(ps1).toContain("$env:HUMALIS_VERSION -notmatch '^[0-9]+(\\.[0-9]+){0,3}$'");
+  });
+
+  it('revue 4.1.0 : un jeu à plusieurs dont le serveur est en http:// (localhost compris) est refusé en Shipping, accepté en Development', () => {
+    const { fichiers } = projet(ARENE_3D, 'escalier');
+    const chemin = [...fichiers.keys()].find((f) => f.endsWith('/HumalisReglages.h'))!;
+    expect(fichiers.get(chemin)).toMatch(/^#define HUMALIS_SALONS 1$/m);
+    const { jouer, projetDossier } = fauxUnreal(fichiers, ['Mac']);
+    const poser = (adresse: string, salons = 1) => {
+      mkdirSync(join(projetDossier, chemin, '..'), { recursive: true });
+      writeFileSync(join(projetDossier, chemin), fichiers.get(chemin)!.replace(/^#define HUMALIS_SALONS 1$/m, `#define HUMALIS_SALONS ${salons}`).replace(/^#define HUMALIS_SERVEUR ".*"$/m, `#define HUMALIS_SERVEUR "${adresse}"`));
+    };
+    for (const adresse of ['http://localhost:3000', 'http://jeux.exemple.org', 'HTTP://jeux.exemple.org']) {
+      poser(adresse);
+      const refus = jouer(['macos']);
+      expect(refus.code, adresse).toBe(2);
+      expect(refus.erreur).toContain("Le jeu n'est pas empaqueté");
+      expect(refus.args, 'RunUAT n\'est pas lancé').toEqual([]);
+    }
+    const pwsh = process.env.HUMALIS_PWSH;
+    if (pwsh) {
+      // PowerShell hors de Windows : le .bat n'y est qu'un fichier présent ; seul le refus, avant RunUAT, est essayé.
+      const ue = join(projetDossier, '../UE');
+      writeFileSync(join(ue, 'Engine/Build/BatchFiles/RunUAT.bat'), '');
+      const ps = (configuration: string) => spawnSync(pwsh, ['-NoProfile', '-File', join(projetDossier, 'publier.ps1'), 'macos'], { encoding: 'utf8', env: { ...process.env, HUMALIS_UNREAL: ue, HUMALIS_CONFIGURATION: configuration } });
+      const refus = ps('Shipping');
+      expect(refus.status, refus.stderr).toBe(2);
+      expect(refus.stderr).toContain("Le jeu n'est pas empaqueté");
+      expect(ps('Development').stderr).not.toContain("Le jeu n'est pas empaqueté");
+    }
+    expect(jouer(['macos'], { HUMALIS_CONFIGURATION: 'Development' }).code).toBe(0);
+    poser('https://jeux.exemple.org');
+    expect(jouer(['macos']).code).toBe(0);
+    poser('http://localhost:3000', 0);
+    expect(jouer(['macos']).code, 'un jeu sans salon n\'emploie pas cette adresse').toBe(0);
   });
 
   it('publier.ps1 : Windows, Linux par la chaîne croisée, Android ; macOS et iOS renvoyés vers un Mac', () => {

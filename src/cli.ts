@@ -82,6 +82,7 @@ import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
 import { validerTableModelesIa, type TableModelesIa } from './cibles/commun/ia-appareil.js';
 import { emploiDeLaParole, modeleDeTranscription, verifierParolePourCible } from './cibles/commun/parole.js';
+import { copierFramework } from './cibles/commun/copie-frameworks.js';
 import { copierSourcesWhisper, dossierCacheHumalis, installerWhisperWindows, lireWhisperWeb, preparerSourcesWhisper, preparerWhisperApple } from './cibles/commun/whisper-natif.js';
 import { lireVisionWeb, preparerOpenCvAndroid, preparerOpenCvApple } from './cibles/commun/vision-natif.js';
 import { modelesVisionDans } from './analyse/vision.js';
@@ -1414,8 +1415,7 @@ function compileApple(application: Application, chemin: string, sortie: string, 
     try {
       const xcframework = preparerWhisperApple((m) => console.error(m));
       const destination = join(sortie, 'WhisperHumalis', 'whisper.xcframework');
-      rmSync(destination, { recursive: true, force: true });
-      cpSync(xcframework, destination, { recursive: true });
+      copierFramework(xcframework, destination);
     } catch (erreur) {
       console.error(`Erreur : ${(erreur as Error).message}`);
       return 1;
@@ -1426,8 +1426,7 @@ function compileApple(application: Application, chemin: string, sortie: string, 
       const framework = preparerOpenCvApple((m) => console.error(m));
       const nomCadre = basename(framework);
       const destination = join(sortie, 'VisionHumalis', nomCadre);
-      rmSync(destination, { recursive: true, force: true });
-      cpSync(framework, destination, { recursive: true });
+      copierFramework(framework, destination);
     } catch (erreur) {
       console.error(`Erreur : ${(erreur as Error).message}`);
       return 1;
@@ -1438,8 +1437,7 @@ function compileApple(application: Application, chemin: string, sortie: string, 
     try {
       const xcf = trouverHighsXcframework() ?? preparerHighsXcframework({ dire: (m) => console.error(m) });
       const destination = join(sortie, 'OptimHumalis', 'Highs.xcframework');
-      rmSync(destination, { recursive: true, force: true });
-      cpSync(xcf, destination, { recursive: true });
+      copierFramework(xcf, destination);
     } catch (erreur) {
       console.error(`Erreur : ${(erreur as Error).message}`);
       return 1;
@@ -1449,8 +1447,7 @@ function compileApple(application: Application, chemin: string, sortie: string, 
     try {
       const xcf = trouverSymEngineXcframework() ?? preparerSymEngineXcframework({ dire: (m) => console.error(m) });
       const destination = join(sortie, 'SymboliqueHumalis', 'HumalisSymbolique.xcframework');
-      rmSync(destination, { recursive: true, force: true });
-      cpSync(xcf, destination, { recursive: true });
+      copierFramework(xcf, destination);
     } catch (erreur) {
       console.error(`Erreur : ${(erreur as Error).message}`);
       return 1;
@@ -3334,8 +3331,13 @@ function principal(tous: string[]): number | Promise<number> {
 
 const argumentsCli = process.argv.slice(2);
 const reponse = reponseSimple(argumentsCli, AIDE);
+// Le nom du fichier est cité dans le code et les réglages produits : il tient sur une ligne, comme tout nom.
+const fichierSurPlusieursLignes = argumentsCli.find((argument) => argument.endsWith('.humalis') && /[\x00-\x08\x0a-\x1f\x7f\u0085\u2028\u2029]/.test(argument));
 if (reponse !== undefined) {
   console.log(reponse);
+} else if (fichierSurPlusieursLignes !== undefined) {
+  console.error(`Le nom du fichier ${JSON.stringify(fichierSurPlusieursLignes)} contient un saut de ligne ou un caractère invisible : renommez-le sur une seule ligne.`);
+  process.exitCode = 2;
 } else if (argumentsCli[0] === 'tester') {
   const optionsTester = argumentsCli.slice(1);
   const ciblesTester = optionsTester.filter((argument) => argument !== '--detail');

@@ -243,8 +243,10 @@ fi
 
 genre="--export-release"
 [ -n "\${HUMALIS_DEBOGAGE:-}" ] && genre="--export-debug"
-if [ "$genre" = "--export-release" ] && [ -f humalis_salons.gd ] && grep -Eq '^const SERVEUR := "http://' humalis_salons.gd; then
-  echo "Attention : humalis_salons.gd utilise une adresse non chiffrée (http:// / ws://) ; recompilez avec --serveur https://… avant de publier." >&2
+# Un jeu publié ne parle à son serveur que par une adresse chiffrée : http:// (localhost compris) ne sert qu'aux essais.
+if [ "$genre" = "--export-release" ] && [ -f humalis_salons.gd ] && grep -Eiq '^const SERVEUR.*"(http|ws)://' humalis_salons.gd; then
+  echo "Le jeu n'est pas publié : l'adresse de son serveur, en tête de humalis_salons.gd, n'est pas chiffrée (http://). Recompilez avec --serveur https://… ; pour un essai, HUMALIS_DEBOGAGE=1 l'accepte." >&2
+  exit 2
 fi
 
 # Les fichiers du jeu (images, sons, modèles) sont importés une fois avant d'exporter.
@@ -368,8 +370,10 @@ function Ecrire([string]$chemin, [string]$texte) {
 }
 
 $genre = if ($env:HUMALIS_DEBOGAGE) { '--export-debug' } else { '--export-release' }
-if ($genre -eq '--export-release' -and (Test-Path 'humalis_salons.gd') -and (Select-String -Quiet -Path 'humalis_salons.gd' -Pattern '^const SERVEUR := "http://')) {
-  Write-Warning "humalis_salons.gd utilise une adresse non chiffrée (http:// / ws://) ; recompilez avec --serveur https://… avant de publier."
+# Un jeu publié ne parle à son serveur que par une adresse chiffrée : http:// (localhost compris) ne sert qu'aux essais.
+if ($genre -eq '--export-release' -and (Test-Path 'humalis_salons.gd') -and (Select-String -Quiet -Path 'humalis_salons.gd' -Pattern '^const SERVEUR.*"(http|ws)://')) {
+  [Console]::Error.WriteLine("Le jeu n'est pas publié : l'adresse de son serveur, en tête de humalis_salons.gd, n'est pas chiffrée (http://). Recompilez avec --serveur https://… ; pour un essai, HUMALIS_DEBOGAGE=1 l'accepte.")
+  exit 2
 }
 $presets = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'export_presets.cfg'))
 
