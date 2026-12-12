@@ -1,0 +1,140 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { trouverFfmpeg } from '../../src/cibles/unreal/outils.js';
+
+// Revue 4.1.0, recherche d'attaques sur la cible Unreal (projet, rendu, vidéo, import Blender). Chaque essai joue la vraie
+// commande (dist/cli.js) : « npm run build » d'abord.
+
+const cli = fileURLToPath(new URL('../../dist/cli.js', import.meta.url));
+const nom = 'scène [1] été';
+const dossiers: string[] = [];
+function dossier(): string {
+  const d = mkdtempSync(join(tmpdir(), nom + '-'));
+  dossiers.push(d);
+  return d;
+}
+afterEach(() => {
+  for (const d of dossiers.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+const SCENE = `page "salon" :
+    titre "${nom}"
+    scene 3d "${nom}" de 320 par 180 avec description "${nom}" :
+        camera a 0, 2, 6 regardant 0, 0, 0
+        cube a 0, 0, 0 de 1 par 1 par 1
+    sequence "${nom}" de 320 par 180 a 24 images par seconde :
+        plan "${nom}" de 0 a 1 secondes :
+            deplacer camera de 0, 2, 6 vers 2, 2, 6 regardant 0, 0, 0
+`;
+
+const humalis = (args: string[], options: { cwd?: string; env?: NodeJS.ProcessEnv } = {}) =>
+  spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', timeout: 110_000, ...options });
+
+const compilerUnreal = (entree: string, sortie: string, cwd?: string) =>
+  humalis(['compile', entree, '--cible', 'unreal', '--sans-importer', '--sortie', sortie], cwd ? { cwd } : {});
+
+/** Un faux Unreal Engine : il écrit les images et le rapport demandés. */
+function fauxUnreal(d: string): string {
+  const racine = join(d, 'UE_5.9');
+  const plateforme = process.platform === 'darwin' ? 'Mac' : 'Linux';
+  const bin = join(racine, 'Engine', 'Binaries', plateforme, 'UnrealEditor-Cmd');
+  mkdirSync(join(bin, '..'), { recursive: true });
+  mkdirSync(join(racine, 'Engine', 'Build', 'BatchFiles'), { recursive: true });
+  writeFileSync(join(racine, 'Engine', 'Build', 'Build.version'), JSON.stringify({ MajorVersion: 5, MinorVersion: 9, PatchVersion: 0 }));
+  writeFileSync(bin, `#!/bin/sh
+d="$HUMALIS_DOSSIER_IMAGES"; projet=$(dirname "$1")
+"${trouverFfmpeg()!.chemin}" -v error -f lavfi -i "color=c=red:duration=1:size=320x180:rate=24" -start_number 0 "$d/image_%04d.png" || exit 1
+mkdir -p "$projet/Saved"
+printf '{"succes":true,"sequence":"%s","actif":"Scene1Ete","cadence":24,"largeur":320,"hauteur":180,"nb_images_ecrites":24,"dossier_images":"%s"}' "$HUMALIS_SEQUENCE" "$d" > "$projet/Saved/humalis-rendu.json"
+`, { mode: 0o755 });
+  return racine;
+}
+
+describe.skipIf(process.platform === 'win32')('un dossier de sortie reçu avec le projet : ses liens symboliques ne font rien écrire ni retirer ailleurs', () => {
+  /** Le projet reçu : le programme, et un dossier « sortie » déjà rempli, avec la marque de Humalis. */
+  function projetRecu() {
+    const d = dossier();
+    const projet = join(d, 'projet reçu');
+    const victime = join(d, 'ailleurs');
+    mkdirSync(join(projet, 'sortie'), { recursive: true });
+    mkdirSync(join(victime, 'dossier'), { recursive: true });
+    writeFileSync(join(projet, 'film.humalis'), SCENE);
+    writeFileSync(join(projet, 'sortie', '.humalis-unreal'), 'Ce dossier a été produit par Humalis.\n');
+    writeFileSync(join(victime, 'profil.txt'), 'à moi');
+    writeFileSync(join(victime, 'dossier', 'garde.txt'), 'à garder');
+    return { d, projet, victime, sortie: join(projet, 'sortie') };
+  }
+
+  it('un fichier produit remplacé par un lien : rien n\'est écrit, le fichier visé reste intact', () => {
+    const p = projetRecu();
+    symlinkSync(join(p.victime, 'profil.txt'), join(p.sortie, 'construire.sh'));
+    const r = compilerUnreal('film.humalis', 'sortie', p.projet);
+    expect(readFileSync(join(p.victime, 'profil.txt'), 'utf8')).toBe('à moi');
+    expect(r.status, r.stderr).toBe(1);
+    expect(r.stderr).toMatch(/construire\.sh.*lien symbolique/);
+    expect(readdirSync(p.sortie).sort()).toEqual(['.humalis-unreal', 'construire.sh']);
+  });
+
+  it('un dossier produit remplacé par un lien : rien n\'est écrit dans le dossier visé', () => {
+    const p = projetRecu();
+    symlinkSync(join(p.victime, 'dossier'), join(p.sortie, 'Config'));
+    const r = compilerUnreal('film.humalis', 'sortie', p.projet);
+    expect(readdirSync(join(p.victime, 'dossier'))).toEqual(['garde.txt']);
+    expect(r.status, r.stderr).toBe(1);
+    expect(r.stderr).toMatch(/Config.*lien symbolique/);
+  });
+
+  it('la liste des fichiers produits, écrite par un autre : elle ne fait rien retirer au travers d\'un lien, ni ne s\'écrit au travers', () => {
+    const p = projetRecu();
+    symlinkSync(join(p.victime, 'dossier'), join(p.sortie, 'Anciens'));
+    writeFileSync(join(p.sortie, '.humalis-fichiers.json'), JSON.stringify(['Anciens/garde.txt', 'vieux.txt']));
+    writeFileSync(join(p.sortie, 'vieux.txt'), 'un ancien fichier produit');
+    const r = compilerUnreal('film.humalis', 'sortie', p.projet);
+    expect(readdirSync(join(p.victime, 'dossier'))).toEqual(['garde.txt']);
+    // Le reste de la compilation se fait : un ancien fichier du dossier est bien retiré.
+    expect(r.status, r.stderr).toBe(0);
+    expect(existsSync(join(p.sortie, 'vieux.txt'))).toBe(false);
+    expect(existsSync(join(p.sortie, 'LISEZMOI.md'))).toBe(true);
+
+    const q = projetRecu();
+    symlinkSync(join(q.victime, 'profil.txt'), join(q.sortie, '.humalis-fichiers.json'));
+    const s = compilerUnreal('film.humalis', 'sortie', q.projet);
+    expect(readFileSync(join(q.victime, 'profil.txt'), 'utf8')).toBe('à moi');
+    expect(s.status, s.stderr).toBe(1);
+  });
+
+  it.skipIf(!trouverFfmpeg())('filmer dans un projet gardé : la prise d\'une séquence ne remplace pas un dossier visé par un lien', () => {
+    const p = projetRecu();
+    mkdirSync(join(p.victime, 'photos', 'images'), { recursive: true });
+    writeFileSync(join(p.victime, 'photos', 'images', 'vacances.png'), 'photo');
+    mkdirSync(join(p.sortie, 'Rendus'));
+    symlinkSync(join(p.victime, 'photos'), join(p.sortie, 'Rendus', 'Scene1Ete'));
+    const r = humalis(['filmer', 'film.humalis', '--sortie', 'film.mp4', '--projet', 'sortie', '--sans-importer'], { cwd: p.projet, env: { ...process.env, HUMALIS_UNREAL: fauxUnreal(p.d) } });
+    expect(readdirSync(join(p.victime, 'photos', 'images'))).toEqual(['vacances.png']);
+    expect(readdirSync(join(p.victime, 'photos'))).toEqual(['images']);
+    expect(r.status, r.stderr).toBe(1);
+    expect(r.stderr).toMatch(/Rendus.*lien symbolique/);
+    expect(existsSync(join(p.projet, 'film.mp4'))).toBe(false);
+  });
+
+  it('usage normal : un dossier de sortie qui est lui-même un lien, un dossier repris, un lien que Humalis n\'écrit pas', () => {
+    const d = dossier();
+    writeFileSync(join(d, 'film.humalis'), SCENE);
+    // Le dossier de sortie est un lien choisi par celui qui lance la commande (un autre disque, par exemple).
+    mkdirSync(join(d, 'autre disque', nom), { recursive: true });
+    symlinkSync(join(d, 'autre disque', nom), join(d, 'sortie'));
+    const un = compilerUnreal('film.humalis', 'sortie', d);
+    expect(un.status, un.stderr).toBe(0);
+    expect(existsSync(join(d, 'autre disque', nom, 'Scripts', 'donnees_scene.json'))).toBe(true);
+    // Un lien posé dans le projet à un endroit que Humalis n'écrit pas (le contenu d'Unreal sur un autre disque) ne gêne pas.
+    mkdirSync(join(d, 'contenu'));
+    symlinkSync(join(d, 'contenu'), join(d, 'sortie', 'Content'));
+    const deux = compilerUnreal('film.humalis', 'sortie', d);
+    expect(deux.status, deux.stderr).toBe(0);
+    expect(readdirSync(join(d, 'contenu'))).toEqual([]);
+  });
+});

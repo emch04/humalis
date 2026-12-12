@@ -125,7 +125,7 @@ import { formaterSource } from './outils/formatage.js';
 import { developper, trouverPrincipal } from './outils/developpement.js';
 import { lancer, listerFichiers } from './machine/lancer.js';
 import { extraitDeCode } from './outils/extrait.js';
-import { ecrireSiChange, retirerAnciensProduits } from './outils/ecriture.js';
+import { ecrireSiChange, refuserLesLiens, RefusDEcrire, retirerAnciensProduits } from './outils/ecriture.js';
 import { testerProjet } from './outils/tests.js';
 import { CIBLES_MAGASIN, pointsMagasin, type CompilationMagasin } from './outils/magasins.js';
 import { reponseSimple } from './outils/version.js';
@@ -767,6 +767,8 @@ function ecrire(sortie: string, produits: Map<string, string>): void {
       return '';
     }
   };
+  // Un dossier repris, ou reçu déjà rempli avec un projet : rien ne s'écrit au travers d'un lien symbolique qu'il contient.
+  refuserLesLiens(sortie, fichiers.keys());
   const avant = dependances();
   for (const [relatif, contenu] of fichiers) ecrireSiChange(join(sortie, relatif), contenu);
   retirerAnciensProduits(sortie, fichiers);
@@ -2155,6 +2157,8 @@ function filmerCommande(arguments_: string[]): number {
     const codeCompile = compileUnreal(application, opts.fichier, dossierProjet, { sansImporter: Boolean(opts.sansImporter) });
     if (codeCompile !== 0) return codeCompile;
 
+    // Un projet gardé (--projet) vient parfois d'ailleurs : la prise et le rapport ne passent par aucun lien symbolique.
+    refuserLesLiens(dossierProjet, [join('Rendus', actif, 'images'), join('Saved', 'humalis-rendu.json')], false);
     const parentImages = opts.format === 'images' ? sortieFinale : join(dossierProjet, 'Rendus', actif);
     mkdirSync(parentImages, { recursive: true });
     dossierImages = mkdtempSync(join(parentImages, 'images-'));
@@ -3491,4 +3495,12 @@ if (reponse !== undefined) {
     const serveur = './editeur/serveur.js';
     await import(serveur);
   }
-} else process.exitCode = await principal(argumentsCli);
+} else {
+  try {
+    process.exitCode = await principal(argumentsCli);
+  } catch (erreur) {
+    if (!(erreur instanceof RefusDEcrire)) throw erreur;
+    console.error(erreur.message);
+    process.exitCode = 1;
+  }
+}
