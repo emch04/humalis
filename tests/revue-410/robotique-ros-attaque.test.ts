@@ -3,13 +3,19 @@
  * Chaque bloc prouve un défaut avant correction, puis la fermeture de la classe de défauts et les cas sains voisins.
  */
 import { describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { compilerProjet } from '../../src/fichiers.js';
+import { compiler } from '../../src/compilateur.js';
+import { genererMicrologiciel, verifierPourCarte } from '../../src/cibles/carte/projet.js';
+import { avecReperes, appliquerLignesHumalis } from '../../src/cibles/lignes-humalis.js';
 import { composeYaml, genererGazebo, pontEnYaml } from '../../src/robotique/gazebo.js';
 import { importerMjcfMonde, importerMjcfRobot, importerSdf, importerUrdf } from '../../src/robotique/import.js';
 import { ecrireMjcf } from '../../src/robotique/mjcf.js';
+import { MONDE_JS } from '../../src/robotique/monde-js.js';
+import { MONDE_SIMULE_C } from '../../src/robotique/monde-simule.js';
 import { fichiersPaquetRos } from '../../src/cibles/carte/ros2.js';
 import type { Robot } from '../../src/parser/ast-robots.js';
 
@@ -110,4 +116,361 @@ describe('Revue 4.1.0 — Robotique, ROS 2 et Gazebo : attaques', () => {
     const mjcfSain = `<mujoco><asset><mesh name="m" file="a.stl" scale="0.5 0.5 0.5"/></asset><worldbody><body name="b" pos="0 0 0"><geom type="mesh" mesh="m"/></body></worldbody></mujoco>`;
     expect(importerMjcfMonde(mjcfSain, 'sain.xml').maillages[0]?.echelle).toBe('0.5 0.5 0.5');
   });
+
+  it('Constat 8 : ROS 2 C sous ASan/UBSan (pointeurs NULL / longueurs fausses), Twist publié en état urgence et NaN moteurs', () => {
+    const cc = process.env.CC || 'cc';
+    expect(spawnSync(cc, ['--version'], { encoding: 'utf8' }).status).toBe(0);
+
+    // 1. Paquet ROS 2 compilé sous ASan + UBSan avec faux en-têtes ROS 2 : messages nuls / longueurs fausses / urgence Twist.
+    dansDossierTemporaire((dossier) => {
+      const source = `noeud "pilote" :
+    variable ordre (Twist)
+    variable vue (Image)
+    variable scan (LaserScan)
+    variable articulations (JointState)
+
+    recevoir v (Image) sur "/image_raw" :
+        changer vue par v
+
+    recevoir s (LaserScan) sur "/scan" :
+        changer scan par s
+
+    recevoir j (JointState) sur "/joint_states" :
+        changer articulations par j
+
+    publier ordre sur "/cmd_vel" toutes les 20 millisecondes
+
+    service "arret_urgence" :
+        passer en etat "urgence"
+        arreter les moteurs
+        rendre "arret"
+`;
+      const r = compiler(source);
+      expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+      expect(verifierPourCarte(r.application!, 'pilote.humalis', false)).toEqual([]);
+      const fichiers = genererMicrologiciel(r.application!, { nom: 'pilote', source: 'pilote.humalis', simulee: false });
+      for (const [chemin, contenu] of fichiers) {
+        mkdirSync(join(dossier, chemin, '..'), { recursive: true });
+        writeFileSync(join(dossier, chemin), contenu);
+      }
+
+      // Faux en-têtes ROS 2 minimaux pour tester carte-ros2.c sous ASan + UBSan sans Docker.
+      const inc = join(dossier, 'faux-ros');
+      for (const sub of ['rcl', 'rclc', 'rclc_parameter', 'rosidl_runtime_c', 'geometry_msgs/msg', 'nav_msgs/msg', 'sensor_msgs/msg', 'std_srvs/srv', 'diagnostic_msgs/msg']) {
+        mkdirSync(join(inc, sub), { recursive: true });
+      }
+      writeFileSync(join(inc, 'faux_sys.h'), `
+#ifndef FAUX_SYS_H
+#define FAUX_SYS_H
+#include <pthread.h>
+#include <string.h>
+#include <time.h>
+typedef int cpu_set_t;
+#define CPU_ZERO(p) (*(p) = 0)
+#define CPU_SET(c, p) ((void)(c), *(p) = 1)
+static inline int humalis_setaffinity_np(pthread_t t, size_t s, const cpu_set_t *c) { (void)t; (void)s; (void)c; return 0; }
+static inline int humalis_setname_np(pthread_t t, const char *n) { (void)t; (void)n; return 0; }
+#define pthread_setaffinity_np humalis_setaffinity_np
+#ifdef __APPLE__
+#define pthread_setname_np humalis_setname_np
+#ifndef TIMER_ABSTIME
+#define TIMER_ABSTIME 1
+static inline int clock_nanosleep(clockid_t id, int fl, const struct timespec *req, struct timespec *rem) { (void)id; (void)fl; (void)req; (void)rem; return 0; }
+#endif
+#endif
+#endif
+`);
+      writeFileSync(join(inc, 'rcl/rcl.h'), `
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+typedef int rcl_ret_t;
+#define RCL_RET_OK 0
+typedef struct { int dummy; } rcl_allocator_t;
+typedef struct { int dummy; } rcl_node_t;
+typedef struct { int dummy; } rcl_subscription_t;
+typedef struct { int dummy; } rcl_publisher_t;
+typedef struct { int dummy; } rcl_service_t;
+typedef struct { int dummy; } rcl_node_options_t;
+typedef struct { int dummy; } rcl_subscription_options_t;
+typedef struct { int dummy; } rcl_publisher_options_t;
+typedef struct { int dummy; } rcl_service_options_t;
+typedef struct { int dummy; } rosidl_message_type_support_t;
+typedef struct { int dummy; } rosidl_service_type_support_t;
+typedef struct { int dummy; } rmw_qos_profile_t;
+static const rmw_qos_profile_t rmw_qos_profile_default = {0};
+static const rmw_qos_profile_t rmw_qos_profile_sensor_data = {0};
+static inline rcl_allocator_t rcl_get_default_allocator(void) { return (rcl_allocator_t){0}; }
+static inline rcl_node_t rcl_get_zero_initialized_node(void) { return (rcl_node_t){0}; }
+static inline rcl_node_options_t rcl_node_get_default_options(void) { return (rcl_node_options_t){0}; }
+static inline rcl_ret_t rcl_node_fini(rcl_node_t *n) { (void)n; return 0; }
+static inline rcl_ret_t rcl_subscription_fini(rcl_subscription_t *s, rcl_node_t *n) { (void)s; (void)n; return 0; }
+static inline rcl_ret_t rcl_publisher_fini(rcl_publisher_t *p, rcl_node_t *n) { (void)p; (void)n; return 0; }
+static inline rcl_ret_t rcl_service_fini(rcl_service_t *s, rcl_node_t *n) { (void)s; (void)n; return 0; }
+extern double faux_dernier_twist_vx;
+extern int faux_nb_twist;
+`);
+      writeFileSync(join(inc, 'rcl/error_handling.h'), `
+#pragma once
+typedef struct { const char *str; } rcutils_error_string_t;
+static inline rcutils_error_string_t rcl_get_error_string(void) { return (rcutils_error_string_t){"ok"}; }
+static inline void rcl_reset_error(void) {}
+`);
+      writeFileSync(join(inc, 'rclc/rclc.h'), `
+#pragma once
+#include <rcl/rcl.h>
+typedef struct { int context; } rclc_support_t;
+static inline rcl_ret_t rclc_support_init(rclc_support_t *s, int argc, const char *const *argv, rcl_allocator_t *a) { (void)s; (void)argc; (void)argv; (void)a; return 0; }
+static inline rcl_ret_t rclc_support_fini(rclc_support_t *s) { (void)s; return 0; }
+static inline rcl_ret_t rclc_node_init_default(rcl_node_t *n, const char *name, const char *ns, rclc_support_t *s) { (void)n; (void)name; (void)ns; (void)s; return 0; }
+static inline rcl_ret_t rclc_subscription_init(rcl_subscription_t *sub, rcl_node_t *n, const rosidl_message_type_support_t *ts, const char *topic, const rmw_qos_profile_t *qos) { (void)sub; (void)n; (void)ts; (void)topic; (void)qos; return 0; }
+static inline rcl_ret_t rclc_subscription_init_default(rcl_subscription_t *sub, rcl_node_t *n, const rosidl_message_type_support_t *ts, const char *topic) { (void)sub; (void)n; (void)ts; (void)topic; return 0; }
+static inline rcl_ret_t rclc_publisher_init_default(rcl_publisher_t *pub, rcl_node_t *n, const rosidl_message_type_support_t *ts, const char *topic) { (void)pub; (void)n; (void)ts; (void)topic; return 0; }
+static inline rcl_ret_t rclc_service_init_default(rcl_service_t *srv, rcl_node_t *n, const rosidl_service_type_support_t *ts, const char *name) { (void)srv; (void)n; (void)ts; (void)name; return 0; }
+#define ROSIDL_GET_MSG_TYPE_SUPPORT(p, m, n) ((const rosidl_message_type_support_t *)0)
+#define ROSIDL_GET_SRV_TYPE_SUPPORT(p, s, n) ((const rosidl_service_type_support_t *)0)
+rcl_ret_t rcl_publish(const rcl_publisher_t *p, const void *msg, void *alloc);
+`);
+      writeFileSync(join(inc, 'rclc/executor.h'), `
+#pragma once
+#include <rcl/rcl.h>
+typedef struct { int dummy; } rclc_executor_t;
+#define RCL_MS_TO_NS(ms) ((ms) * 1000000ULL)
+#define ON_NEW_DATA 0
+static inline rclc_executor_t rclc_executor_get_zero_initialized_executor(void) { return (rclc_executor_t){0}; }
+static inline rcl_ret_t rclc_executor_init(rclc_executor_t *e, void *c, size_t n, rcl_allocator_t *a) { (void)e; (void)c; (void)n; (void)a; return 0; }
+static inline rcl_ret_t rclc_executor_fini(rclc_executor_t *e) { (void)e; return 0; }
+static inline rcl_ret_t rclc_executor_spin_some(rclc_executor_t *e, uint64_t t) { (void)e; (void)t; return 0; }
+static inline rcl_ret_t rclc_executor_add_subscription_with_context(rclc_executor_t *e, rcl_subscription_t *s, void *m, void (*cb)(const void *, void *), void *ctx, int o) { (void)e; (void)s; (void)m; (void)cb; (void)ctx; (void)o; return 0; }
+static inline rcl_ret_t rclc_executor_add_service_with_context(rclc_executor_t *e, rcl_service_t *s, void *rq, void *rp, void (*cb)(const void *, void *, void *), void *ctx) { (void)e; (void)s; (void)rq; (void)rp; (void)cb; (void)ctx; return 0; }
+`);
+      writeFileSync(join(inc, 'rclc_parameter/rclc_parameter.h'), `
+#pragma once
+#include <rclc/executor.h>
+typedef struct { int dummy; } rclc_parameter_server_t;
+typedef struct { int type; bool bool_value; int64_t integer_value; double double_value; } ParameterValue;
+typedef struct { struct { char *data; } name; ParameterValue value; } Parameter;
+#define RCLC_PARAMETER_MAX_STRING_LENGTH 64
+#define RCLC_PARAMETER_EXECUTOR_HANDLES_NUMBER 0
+#define RCLC_EXECUTOR_PARAMETER_SERVER_HANDLES 0
+enum { RCLC_PARAMETER_BOOL = 1, RCLC_PARAMETER_INT = 2, RCLC_PARAMETER_DOUBLE = 3 };
+typedef bool (*rclc_parameter_callback_t)(const Parameter *, const Parameter *, void *);
+static inline rcl_ret_t rclc_parameter_server_init_default(rclc_parameter_server_t *s, rcl_node_t *n) { (void)s; (void)n; return 0; }
+static inline rcl_ret_t rclc_parameter_server_fini(rclc_parameter_server_t *s, rcl_node_t *n) { (void)s; (void)n; return 0; }
+static inline rcl_ret_t rclc_executor_add_parameter_server(rclc_executor_t *e, rclc_parameter_server_t *s, rclc_parameter_callback_t cb) { (void)e; (void)s; (void)cb; return 0; }
+static inline rcl_ret_t rclc_executor_add_parameter_server_with_context(rclc_executor_t *e, rclc_parameter_server_t *s, rclc_parameter_callback_t cb, void *ctx) { (void)e; (void)s; (void)cb; (void)ctx; return 0; }
+static inline rcl_ret_t rclc_add_parameter(rclc_parameter_server_t *s, const char *n, int t) { (void)s; (void)n; (void)t; return 0; }
+static inline rcl_ret_t rclc_parameter_set_bool(rclc_parameter_server_t *s, const char *n, bool v) { (void)s; (void)n; (void)v; return 0; }
+static inline rcl_ret_t rclc_parameter_set_double(rclc_parameter_server_t *s, const char *n, double v) { (void)s; (void)n; (void)v; return 0; }
+`);
+      writeFileSync(join(inc, 'rosidl_runtime_c/string_functions.h'), `
+#pragma once
+#include <stdlib.h>
+#include <string.h>
+#include <stdbool.h>
+typedef struct { char *data; size_t size; size_t capacity; } rosidl_runtime_c__String;
+typedef struct { rosidl_runtime_c__String *data; size_t size; size_t capacity; } rosidl_runtime_c__String__Sequence;
+static inline bool rosidl_runtime_c__String__assignn(rosidl_runtime_c__String *s, const char *v, size_t n) {
+  free(s->data); s->data = malloc(n + 1); if (!s->data) return false;
+  if (n && v) memcpy(s->data, v, n); s->data[n] = 0; s->size = n; s->capacity = n + 1; return true;
+}
+static inline bool rosidl_runtime_c__String__assign(rosidl_runtime_c__String *s, const char *v) { return rosidl_runtime_c__String__assignn(s, v, v ? strlen(v) : 0); }
+static inline void rosidl_runtime_c__String__fini(rosidl_runtime_c__String *s) { free(s->data); s->data = NULL; s->size = 0; s->capacity = 0; }
+static inline bool rosidl_runtime_c__String__Sequence__init(rosidl_runtime_c__String__Sequence *q, size_t n) {
+  q->data = calloc(n ? n : 1, sizeof *q->data); q->size = n; q->capacity = n; return q->data != NULL;
+}
+static inline void rosidl_runtime_c__String__Sequence__fini(rosidl_runtime_c__String__Sequence *q) {
+  if (q->data) { for (size_t i = 0; i < q->size; i++) free(q->data[i].data); free(q->data); }
+  q->data = NULL; q->size = 0; q->capacity = 0;
+}
+`);
+      writeFileSync(join(inc, 'rosidl_runtime_c/primitives_sequence_functions.h'), `
+#pragma once
+#include <stdlib.h>
+#include <stdint.h>
+#include <stdbool.h>
+#define FAUX_SEQ(T, NOM) \
+  typedef struct { T *data; size_t size; size_t capacity; } rosidl_runtime_c__##NOM##__Sequence; \
+  static inline bool rosidl_runtime_c__##NOM##__Sequence__init(rosidl_runtime_c__##NOM##__Sequence *q, size_t n) { \
+    q->data = calloc(n ? n : 1, sizeof(T)); q->size = n; q->capacity = n; return q->data != NULL; } \
+  static inline void rosidl_runtime_c__##NOM##__Sequence__fini(rosidl_runtime_c__##NOM##__Sequence *q) { \
+    free(q->data); q->data = NULL; q->size = 0; q->capacity = 0; }
+FAUX_SEQ(float, float)
+FAUX_SEQ(double, double)
+FAUX_SEQ(bool, boolean)
+FAUX_SEQ(int32_t, int32)
+FAUX_SEQ(uint32_t, uint32)
+FAUX_SEQ(uint8_t, uint8)
+`);
+      writeFileSync(join(inc, 'geometry_msgs/msg/twist.h'), `
+#pragma once
+#include <stdbool.h>
+#include <string.h>
+typedef struct { double x, y, z; } geometry_msgs__msg__Vector3;
+typedef struct { double x, y, z, w; } geometry_msgs__msg__Quaternion;
+typedef struct { geometry_msgs__msg__Vector3 linear, angular; } geometry_msgs__msg__Twist;
+static inline bool geometry_msgs__msg__Twist__init(geometry_msgs__msg__Twist *m) { memset(m, 0, sizeof *m); return true; }
+static inline void geometry_msgs__msg__Twist__fini(geometry_msgs__msg__Twist *m) { (void)m; }
+`);
+      writeFileSync(join(inc, 'nav_msgs/msg/odometry.h'), `
+#pragma once
+#include <rosidl_runtime_c/string_functions.h>
+#include <geometry_msgs/msg/twist.h>
+typedef struct { int32_t sec; uint32_t nanosec; } builtin_interfaces__msg__Time;
+typedef struct { builtin_interfaces__msg__Time stamp; rosidl_runtime_c__String frame_id; } std_msgs__msg__Header;
+typedef struct { double x, y, z; } geometry_msgs__msg__Point;
+typedef struct { geometry_msgs__msg__Point position; geometry_msgs__msg__Quaternion orientation; } geometry_msgs__msg__Pose;
+typedef struct { std_msgs__msg__Header header; rosidl_runtime_c__String child_frame_id; struct { geometry_msgs__msg__Pose pose; } pose; struct { geometry_msgs__msg__Twist twist; } twist; } nav_msgs__msg__Odometry;
+static inline bool nav_msgs__msg__Odometry__init(nav_msgs__msg__Odometry *m) { memset(m, 0, sizeof *m); return true; }
+static inline void nav_msgs__msg__Odometry__fini(nav_msgs__msg__Odometry *m) { rosidl_runtime_c__String__fini(&m->header.frame_id); rosidl_runtime_c__String__fini(&m->child_frame_id); }
+`);
+      writeFileSync(join(inc, 'sensor_msgs/msg/imu.h'), `
+#pragma once
+#include <nav_msgs/msg/odometry.h>
+typedef struct { std_msgs__msg__Header header; geometry_msgs__msg__Quaternion orientation; geometry_msgs__msg__Vector3 angular_velocity, linear_acceleration; } sensor_msgs__msg__Imu;
+static inline bool sensor_msgs__msg__Imu__init(sensor_msgs__msg__Imu *m) { memset(m, 0, sizeof *m); return true; }
+static inline void sensor_msgs__msg__Imu__fini(sensor_msgs__msg__Imu *m) { rosidl_runtime_c__String__fini(&m->header.frame_id); }
+`);
+      writeFileSync(join(inc, 'sensor_msgs/msg/battery_state.h'), `
+#pragma once
+#include <nav_msgs/msg/odometry.h>
+typedef struct { std_msgs__msg__Header header; float voltage, current, percentage; bool present; } sensor_msgs__msg__BatteryState;
+static inline bool sensor_msgs__msg__BatteryState__init(sensor_msgs__msg__BatteryState *m) { memset(m, 0, sizeof *m); return true; }
+static inline void sensor_msgs__msg__BatteryState__fini(sensor_msgs__msg__BatteryState *m) { rosidl_runtime_c__String__fini(&m->header.frame_id); }
+`);
+      writeFileSync(join(inc, 'sensor_msgs/msg/laser_scan.h'), `
+#pragma once
+#include <nav_msgs/msg/odometry.h>
+#include <rosidl_runtime_c/primitives_sequence_functions.h>
+typedef struct { std_msgs__msg__Header header; float angle_min, angle_max, angle_increment; rosidl_runtime_c__float__Sequence ranges; } sensor_msgs__msg__LaserScan;
+static inline bool sensor_msgs__msg__LaserScan__init(sensor_msgs__msg__LaserScan *m) { memset(m, 0, sizeof *m); return true; }
+static inline void sensor_msgs__msg__LaserScan__fini(sensor_msgs__msg__LaserScan *m) { rosidl_runtime_c__String__fini(&m->header.frame_id); rosidl_runtime_c__float__Sequence__fini(&m->ranges); }
+`);
+      writeFileSync(join(inc, 'sensor_msgs/msg/image.h'), `
+#pragma once
+#include <nav_msgs/msg/odometry.h>
+#include <rosidl_runtime_c/primitives_sequence_functions.h>
+typedef struct { std_msgs__msg__Header header; uint32_t height, width; rosidl_runtime_c__String encoding; uint8_t is_bigendian; uint32_t step; rosidl_runtime_c__uint8__Sequence data; } sensor_msgs__msg__Image;
+static inline bool sensor_msgs__msg__Image__init(sensor_msgs__msg__Image *m) { memset(m, 0, sizeof *m); return true; }
+static inline void sensor_msgs__msg__Image__fini(sensor_msgs__msg__Image *m) { rosidl_runtime_c__String__fini(&m->header.frame_id); rosidl_runtime_c__String__fini(&m->encoding); rosidl_runtime_c__uint8__Sequence__fini(&m->data); }
+`);
+      writeFileSync(join(inc, 'sensor_msgs/msg/joint_state.h'), `
+#pragma once
+#include <nav_msgs/msg/odometry.h>
+#include <rosidl_runtime_c/primitives_sequence_functions.h>
+typedef struct { std_msgs__msg__Header header; rosidl_runtime_c__String__Sequence name; rosidl_runtime_c__double__Sequence position, velocity, effort; } sensor_msgs__msg__JointState;
+static inline bool sensor_msgs__msg__JointState__init(sensor_msgs__msg__JointState *m) { memset(m, 0, sizeof *m); return true; }
+static inline void sensor_msgs__msg__JointState__fini(sensor_msgs__msg__JointState *m) { rosidl_runtime_c__String__fini(&m->header.frame_id); rosidl_runtime_c__String__Sequence__fini(&m->name); rosidl_runtime_c__double__Sequence__fini(&m->position); rosidl_runtime_c__double__Sequence__fini(&m->velocity); rosidl_runtime_c__double__Sequence__fini(&m->effort); }
+`);
+      writeFileSync(join(inc, 'std_srvs/srv/trigger.h'), `
+#pragma once
+#include <rosidl_runtime_c/string_functions.h>
+typedef struct { int dummy; } std_srvs__srv__Trigger_Request;
+typedef struct { bool success; rosidl_runtime_c__String message; } std_srvs__srv__Trigger_Response;
+static inline void std_srvs__srv__Trigger_Request__init(std_srvs__srv__Trigger_Request *r) { (void)r; }
+static inline void std_srvs__srv__Trigger_Response__init(std_srvs__srv__Trigger_Response *r) { memset(r, 0, sizeof *r); }
+`);
+      writeFileSync(join(inc, 'diagnostic_msgs/msg/diagnostic_status.h'), `
+#pragma once
+#include <rosidl_runtime_c/string_functions.h>
+typedef struct { uint8_t level; rosidl_runtime_c__String name, message, hardware_id; } diagnostic_msgs__msg__DiagnosticStatus;
+enum { diagnostic_msgs__msg__DiagnosticStatus__OK = 0, diagnostic_msgs__msg__DiagnosticStatus__WARN = 1, diagnostic_msgs__msg__DiagnosticStatus__ERROR = 2 };
+typedef struct { diagnostic_msgs__msg__DiagnosticStatus *data; size_t size, capacity; } diagnostic_msgs__msg__DiagnosticStatus__Sequence;
+static inline bool diagnostic_msgs__msg__DiagnosticStatus__Sequence__init(diagnostic_msgs__msg__DiagnosticStatus__Sequence *q, size_t n) { q->data = calloc(n ? n : 1, sizeof *q->data); q->size = n; q->capacity = n; return q->data != NULL; }
+static inline void diagnostic_msgs__msg__DiagnosticStatus__Sequence__fini(diagnostic_msgs__msg__DiagnosticStatus__Sequence *q) { free(q->data); q->data = NULL; }
+`);
+      writeFileSync(join(inc, 'diagnostic_msgs/msg/diagnostic_array.h'), `
+#pragma once
+#include <nav_msgs/msg/odometry.h>
+#include <diagnostic_msgs/msg/diagnostic_status.h>
+typedef struct { std_msgs__msg__Header header; diagnostic_msgs__msg__DiagnosticStatus__Sequence status; } diagnostic_msgs__msg__DiagnosticArray;
+static inline void diagnostic_msgs__msg__DiagnosticArray__init(diagnostic_msgs__msg__DiagnosticArray *m) { memset(m, 0, sizeof *m); }
+static inline void diagnostic_msgs__msg__DiagnosticArray__fini(diagnostic_msgs__msg__DiagnosticArray *m) { rosidl_runtime_c__String__fini(&m->header.frame_id); diagnostic_msgs__msg__DiagnosticStatus__Sequence__fini(&m->status); }
+`);
+
+      writeFileSync(join(dossier, 'harnais.c'), `
+#define main humalis_main
+#define hcs_tourner hcs_tourner_origine
+#include "src/carte-ros2.c"
+#undef hcs_tourner
+#undef main
+
+double faux_dernier_twist_vx = -999.0;
+int faux_nb_twist = 0;
+
+rcl_ret_t rcl_publish(const rcl_publisher_t *p, const void *msg, void *alloc) {
+  (void)alloc;
+  if (p == &hr_editeurs[0]) {
+    const geometry_msgs__msg__Twist *t = msg;
+    faux_dernier_twist_vx = t->linear.x;
+    faux_nb_twist++;
+  }
+  return RCL_RET_OK;
+}
+
+int hcs_tourner(const HMicrologiciel *m) {
+  (void)m;
+  hr_tourne = false;
+
+  // Attaque 1 : Image avec encoding.data == NULL et size > 0, data.data == NULL et size > 0.
+  sensor_msgs__msg__Image img = {0};
+  img.width = 4; img.height = 4; img.step = 12;
+  img.encoding.size = 10; img.encoding.data = NULL;
+  img.data.size = 100; img.data.data = NULL;
+  hr_recu(&img, (void *)(intptr_t)0);
+
+  // Attaque 2 : LaserScan avec ranges.data == NULL et size = 999999, angle_min = NAN.
+  sensor_msgs__msg__LaserScan scan = {0};
+  scan.angle_min = 0.0f / 0.0f;
+  scan.ranges.size = 999999; scan.ranges.data = NULL;
+  hr_recu(&scan, (void *)(intptr_t)1);
+
+  // Attaque 3 : JointState avec name.data == NULL et size > 0.
+  sensor_msgs__msg__JointState js = {0};
+  js.name.size = 5; js.name.data = NULL;
+  js.position.size = 5; js.position.data = NULL;
+  hr_recu(&js, (void *)(intptr_t)2);
+
+  // Attaque 4 : Passage en état d'urgence, puis publication Twist non nulle -> Twist doit être mis à zéro !
+  *hc_micrologiciel.ros->publications[0].champs[0].variable = h_nombre(0.5);
+  hc_ros_passer(1); // "urgence"
+  hc_ros_publier(0);
+  if (faux_nb_twist == 0 || faux_dernier_twist_vx != 0.0) {
+    fprintf(stderr, "Twist non nul publié en urgence : %g\\n", faux_dernier_twist_vx);
+    return 2;
+  }
+
+  // Cas sain voisin : retour en état normal (0) -> publication Twist 0.5 passe normalement.
+  hc_ros_passer(0);
+  hc_ros_publier(0);
+  if (faux_dernier_twist_vx != 0.5) {
+    fprintf(stderr, "Twist sain bloqué en état normal : %g\\n", faux_dernier_twist_vx);
+    return 3;
+  }
+  return 0;
+}
+
+int main(void) {
+  return hc_lancer(&hc_micrologiciel);
+}
+`);
+
+      const srcsMaths = [...fichiers.keys()].filter((f) => f.startsWith('src/maths/') && f.endsWith('.c'));
+      const resCompil = spawnSync(cc, [
+        '-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-std=c11', '-pthread',
+        '-DH_CARTE', '-DH_CARTE_ROS2',
+        '-Isrc', '-I' + inc, '-include', join(inc, 'faux_sys.h'),
+        '-o', 'harnais', 'harnais.c', 'src/programme.c', 'src/humalis.c', ...srcsMaths, '-lm',
+      ], { cwd: dossier, encoding: 'utf8' });
+      expect(resCompil.status, resCompil.stderr).toBe(0);
+
+      const exec = spawnSync(join(dossier, 'harnais'), [], { cwd: dossier, encoding: 'utf8', env: { ...process.env, ASAN_OPTIONS: 'detect_leaks=0' } });
+      expect(exec.status, exec.stderr).toBe(0);
+    });
+
+    // 2. Moteurs : NaN/Infinity jamais transmis à d.ctrl / hm_d->ctrl et hc_regler refuse Infinity.
+    expect(MONDE_JS).toContain('Number.isFinite(u)');
+    expect(MONDE_SIMULE_C).toContain('!isfinite(u)');
+  }, 60_000);
 });

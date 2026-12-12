@@ -1479,10 +1479,24 @@ bool hcs_ros_publier_champs(int p) {
   return true;
 }
 
+static void hs_lie_twist(const HPublicationRos *x, const double *valeurs) {
+  if (!hs_lie || strcmp(x->message, "Twist") != 0) return;
+  char pbuf[256];
+  size_t pk = (size_t)snprintf(pbuf, sizeof pbuf, "P %s recoit", x->sujet);
+  for (int c = 0, j = 0; c < x->nombre_champs && pk < sizeof pbuf - 64; c++) {
+    if (x->champs[c].liste) continue;
+    char t[48];
+    hs_nombre_fr(t, sizeof t, valeurs[j++]);
+    pk += (size_t)snprintf(pbuf + pk, sizeof pbuf - pk, "%s %s %s", c ? "," : "", x->champs[c].chemin, t);
+  }
+  printf("%s\n", pbuf);
+}
+
 /* « [100 ms] /odom : vitesse.lineaire.x 0,3 » : les champs non nuls ; « tout à zéro » sinon. */
 void hcs_ros_publier(int p, const double *valeurs, const double *liste, size_t nombre_liste) {
   (void)liste;
   const HPublicationRos *x = &hs_m->ros->publications[p];
+  hs_lie_twist(x, valeurs);
   char ligne[1200];
   size_t k = 0;
   ligne[0] = 0;
@@ -1512,7 +1526,11 @@ void hcs_ros_repondre(int service, bool reussi, const char *texte, size_t octets
   else hs_dire("service %s : fait", nom);
 }
 
-void hcs_ros_arreter(void) {}
+void hcs_ros_arreter(void) {
+  if (!hs_lie || !hs_m->ros) return;
+  static const double zero[6] = { 0 };
+  for (int p = 0; p < hs_m->ros->nombre_publications; p++) hs_lie_twist(&hs_m->ros->publications[p], zero);
+}
 
 /* ─── La boucle de la simulation ──────────────────────────────────────── */
 

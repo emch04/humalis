@@ -796,7 +796,7 @@ void hc_regler(int i, HValeur pourcents) {
   if (hc_ros_etat_courant != 0 && b->mode == HC_MODULATION) return;
   if (!h_est_nombre(pourcents)) h_erreur("« regler %s » attend un rapport en pourcents.", b->nom);
   double p = h_double(pourcents);
-  if (p != p) h_erreur("« regler %s » : le rapport n'est pas un nombre.", b->nom);
+  if (!isfinite(p)) h_erreur("« regler %s » : le rapport n'est pas un nombre fini.", b->nom);
   if (p < b->min || p > b->max) {
     double ramene = p < b->min ? b->min : b->max;
     char demande[32], borne[32];
@@ -1206,9 +1206,11 @@ void hc_ros_recevoir(int r, const double *valeurs, const double *liste, size_t n
     if (x->champs[k].texte) { j++; continue; }
     if (x->champs[k].liste) {
       HListe *l = h_l(*v);
-      size_t n = nombre_liste < l->borne ? nombre_liste : l->borne;
-      for (size_t q = 0; q < n; q++) l->elements[q] = h_nombre(liste[q]);
-      l->nombre = n;
+      if (l && l->elements) {
+        size_t n = liste ? (nombre_liste < l->borne ? nombre_liste : l->borne) : 0;
+        for (size_t q = 0; q < n; q++) l->elements[q] = h_nombre(liste[q]);
+        l->nombre = n;
+      }
     } else {
       /* Un champ NaN ou infini ne change pas la variable : il passerait toutes les bornes du programme et de la
        * supervision (« si v est superieur a vitesse_max »). Les listes gardent NaN et l'infini (REP 117 : un laser
@@ -1267,8 +1269,14 @@ bool hc_ros_aucune(int r, int64_t microsecondes) {
 }
 
 void hc_ros_publier(int p) {
-  if (hcs_ros_publier_champs(p)) return;
   const HPublicationRos *x = &hc_m->ros->publications[p];
+  /* Niveau 5 : hors état « normal », un ordre Twist publié reste nul. */
+  if (hc_ros_etat_numero() != 0 && strcmp(x->message, "Twist") == 0) {
+    static const double zero[6] = { 0 };
+    hcs_ros_publier(p, zero, NULL, 0);
+    return;
+  }
+  if (hcs_ros_publier_champs(p)) return;
   double valeurs[64];
   /* La liste du message (un balayage…) va dans la zone de la tâche qui publie, à sa taille : deux tâches publient sans
    * se gêner, et aucune tâche (ni celles d'ESP-IDF) ne porte 8 ko de variables propres pour rien. */

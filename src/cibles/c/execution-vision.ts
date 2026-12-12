@@ -140,7 +140,7 @@ HValeur h_vision_depuis_ros(HValeur largeur, HValeur hauteur, HValeur codage, HV
     lib = true;
     for (size_t i = 0; i < taille; i++) {
       double d = h_en_double(liste->elements[i]);
-      tampon[i] = (uint8_t)(d < 0 ? 0 : d > 255 ? 255 : d);
+      tampon[i] = (uint8_t)(!isfinite(d) || d < 0 ? 0 : d > 255 ? 255 : d);
     }
   } else {
     h_erreur("vision : données d'image ROS invalides.");

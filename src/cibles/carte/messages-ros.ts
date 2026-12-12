@@ -57,41 +57,49 @@ function adaptateur(message: MessageRos, feuilles: FeuilleRos[]): string {
         '    if (!rosidl_runtime_c__String__assignn(texte, vide, HC_TEXTE_CARTE)) goto echec;',
         '    texte->data[0] = 0;', '    texte->size = 0;', '  }', `  ${champ}.size = 0;`);
       vers.push('  {', `    const HListe *liste = (const HListe *)${variable}->v.o;`,
-        '    const HTexteCarte *textes = liste->textes_carte;',
-        `    size_t n = liste->nombre < ${f.liste} ? liste->nombre : ${f.liste};`,
-        '    for (size_t j = 0; j < n; j++) {',
-        `      rosidl_runtime_c__String *texte = &${champ}.data[j];`,
-        '      memcpy(texte->data, textes[j].octets, textes[j].n + 1);',
-        '      texte->size = textes[j].n;', '    }', `    ${champ}.size = n;`, '  }');
+        '    if (liste && liste->textes_carte) {',
+        '      const HTexteCarte *textes = liste->textes_carte;',
+        `      size_t n = liste->nombre < ${f.liste} ? liste->nombre : ${f.liste};`,
+        '      for (size_t j = 0; j < n; j++) {',
+        `        rosidl_runtime_c__String *texte = &${champ}.data[j];`,
+        '        size_t m = textes[j].n < HC_TEXTE_CARTE ? textes[j].n : HC_TEXTE_CARTE;',
+        '        memcpy(texte->data, textes[j].octets, m);',
+        '        texte->data[m] = 0;',
+        '        texte->size = m;', '      }', `      ${champ}.size = n;`,
+        `    } else ${champ}.size = 0;`, '  }');
       depuis.push('  {', `    HListe *liste = (HListe *)${variable}->v.o;`,
-        '    HTexteCarte *textes = liste->textes_carte;',
-        `    size_t n = ${champ}.size < liste->borne ? ${champ}.size : liste->borne;`,
-        '    for (size_t j = 0; j < n; j++) {',
-        `      const rosidl_runtime_c__String *texte = &${champ}.data[j];`,
-        '      textes[j].n = texte->size < HC_TEXTE_CARTE ? texte->size : HC_TEXTE_CARTE;',
-        '      if (textes[j].n) memcpy(textes[j].octets, texte->data, textes[j].n);',
-        '      textes[j].octets[textes[j].n] = 0;', '    }', '    liste->nombre = n;', '  }');
+        '    if (liste && liste->textes_carte) {',
+        '      HTexteCarte *textes = liste->textes_carte;',
+        `      size_t n = ${champ}.data ? (${champ}.size < liste->borne ? ${champ}.size : liste->borne) : 0;`,
+        '      for (size_t j = 0; j < n; j++) {',
+        `        const rosidl_runtime_c__String *texte = &${champ}.data[j];`,
+        '        textes[j].n = texte->data ? (texte->size < HC_TEXTE_CARTE ? texte->size : HC_TEXTE_CARTE) : 0;',
+        '        if (textes[j].n) memcpy(textes[j].octets, texte->data, textes[j].n);',
+        '        textes[j].octets[textes[j].n] = 0;', '      }', '      liste->nombre = n;', '    }', '  }');
     } else if (f.type === 'string') {
       reserver.push(`  if (!rosidl_runtime_c__String__assignn(&${champ}, vide, HC_TEXTE_CARTE)) goto echec;`,
         `  ${champ}.size = 0;`, `  ${champ}.data[0] = 0;`);
-      vers.push(`  memcpy(${champ}.data, ${texte}->octets, ${texte}->n + 1);`, `  ${champ}.size = ${texte}->n;`);
-      depuis.push(`  ${texte}->n = ${champ}.size < HC_TEXTE_CARTE ? ${champ}.size : HC_TEXTE_CARTE;`,
-        `  if (${texte}->n) memcpy(${texte}->octets, ${champ}.data, ${texte}->n);`, `  ${texte}->octets[${texte}->n] = 0;`);
+      vers.push(`  if (${texte}) { size_t m = ${texte}->n < HC_TEXTE_CARTE ? ${texte}->n : HC_TEXTE_CARTE; memcpy(${champ}.data, ${texte}->octets, m); ${champ}.data[m] = 0; ${champ}.size = m; }`);
+      depuis.push(`  if (${texte}) {`, `    ${texte}->n = ${champ}.data ? (${champ}.size < HC_TEXTE_CARTE ? ${champ}.size : HC_TEXTE_CARTE) : 0;`,
+        `    if (${texte}->n) memcpy(${texte}->octets, ${champ}.data, ${texte}->n);`, `    ${texte}->octets[${texte}->n] = 0;`, '  }');
     } else if (f.liste) {
       const sequence = `rosidl_runtime_c__${sequences[f.type]}__Sequence`;
       if (!f.fixe) reserver.push(`  ${sequence}__fini(&${champ});`,
         `  if (!${sequence}__init(&${champ}, ${f.liste})) goto echec;`, `  ${champ}.size = 0;`);
       vers.push('  {', `    const HListe *liste = (HListe *)${variable}->v.o;`,
-        `    size_t n = liste->nombre < ${f.liste} ? liste->nombre : ${f.liste};`,
-        `    for (size_t j = 0; j < n; j++) ${champ}${f.fixe ? '' : '.data'}[j] = ${affecterNombre(f, 'liste->elements[j]')};`,
-        ...(!f.fixe ? [`    ${champ}.size = n;`] : []), '  }');
+        '    if (liste && liste->elements) {',
+        `      size_t n = liste->nombre < ${f.liste} ? liste->nombre : ${f.liste};`,
+        `      for (size_t j = 0; j < n; j++) ${champ}${f.fixe ? '' : '.data'}[j] = ${affecterNombre(f, 'liste->elements[j]')};`,
+        ...(!f.fixe ? [`      ${champ}.size = n;`] : []),
+        '    }' + (!f.fixe ? ` else ${champ}.size = 0;` : ''), '  }');
       depuis.push('  {', `    HListe *liste = (HListe *)${variable}->v.o;`,
-        `    size_t n = ${f.fixe ? f.liste : `${champ}.size < liste->borne ? ${champ}.size : liste->borne`};`,
+        '    if (liste && liste->elements) {',
+        `      size_t n = ${f.fixe ? f.liste : `${champ}.data ? (${champ}.size < liste->borne ? ${champ}.size : liste->borne) : 0`};`,
         // Un nombre qui n'en est pas un (inf, NaN : une mesure manquée) devient 0.
         f.type === 'float32' || f.type === 'float64'
-          ? `    for (size_t j = 0; j < n; j++) liste->elements[j] = ${lireNombre(f, `(isfinite(${champ}${f.fixe ? '' : '.data'}[j]) ? ${champ}${f.fixe ? '' : '.data'}[j] : 0)`)};`
-          : `    for (size_t j = 0; j < n; j++) liste->elements[j] = ${lireNombre(f, `${champ}${f.fixe ? '' : '.data'}[j]`)};`,
-        '    liste->nombre = n;', '  }');
+          ? `      for (size_t j = 0; j < n; j++) liste->elements[j] = ${lireNombre(f, `(isfinite(${champ}${f.fixe ? '' : '.data'}[j]) ? ${champ}${f.fixe ? '' : '.data'}[j] : 0)`)};`
+          : `      for (size_t j = 0; j < n; j++) liste->elements[j] = ${lireNombre(f, `${champ}${f.fixe ? '' : '.data'}[j]`)};`,
+        '      liste->nombre = n;', '    }', '  }');
     } else {
       vers.push(`  ${champ} = ${affecterNombre(f, `(*${variable})`)};`);
       // Un nombre NaN ou infini venu du réseau ne change pas la variable (il passerait toutes les bornes du programme).

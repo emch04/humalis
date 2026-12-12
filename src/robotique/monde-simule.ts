@@ -510,7 +510,7 @@ static void hm_commandes(void) {
       u = hm_broche(p, x->modulation);
       if (x->sens && hm_broche(p, x->sens) > 0.5) u = -u;
     }
-    hm_d->ctrl[a] = u < -1 ? -1 : u > 1 ? 1 : u;
+    hm_d->ctrl[a] = !isfinite(u) ? 0.0 : u < -1 ? -1 : u > 1 ? 1 : u;
   }
 }
 

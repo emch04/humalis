@@ -128,6 +128,7 @@ export async function simulerMonde(o) {
     for (const b of bases) {
       if (b.sujet !== sujet) continue;
       const v = valeurs['lineaire.x'] ?? 0, w = valeurs['angulaire.z'] ?? 0;
+      if (!Number.isFinite(v) || !Number.isFinite(w)) continue;
       b.gauche.cible = (v - w * b.entraxe / 2) / b.rayon;
       b.droite.cible = (v + w * b.entraxe / 2) / b.rayon;
     }
@@ -444,7 +445,7 @@ export async function simulerMonde(o) {
         u = p.broches.get(x.modulation) ?? 0;
         if (x.sens && (p.broches.get(x.sens) ?? 0) > 0.5) u = -u;
       }
-      d.ctrl[x.actionneur] = Math.max(-1, Math.min(1, u));
+      d.ctrl[x.actionneur] = Number.isFinite(u) ? Math.max(-1, Math.min(1, u)) : 0;
     }
   };
   const rapport = () => {
