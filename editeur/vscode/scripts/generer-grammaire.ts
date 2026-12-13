@@ -1,7 +1,9 @@
 /**
  * Génère syntaxes/humalis.tmLanguage.json à partir des listes de
- * src/lexer/motsCles.ts. La grammaire n'est jamais écrite à la main :
- * un mot ajouté au vocabulaire est colorié sans autre travail.
+ * src/lexer/motsCles.ts (les mots du lexer) et de
+ * src/vocabulaire/coloration.ts (tous les autres, avec leur place). La
+ * grammaire n'est jamais écrite à la main : un mot ajouté au vocabulaire
+ * est colorié sans autre travail (tests/couverture-grammaire.test.ts).
  *
  * Lancer : npm run grammaire (fait aussi par `npm test` et `npm run build`).
  */
@@ -9,6 +11,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as motsCles from '../../../src/lexer/motsCles.js';
+import { ACTIONS_PERMISES, MOTS_AU_MILIEU, MOTS_EN_TETE, OPTIONS, TOURNURES as TOURNURES_DE_LA_TABLE, UNITES, VALEURS_DE_STYLE } from '../../../src/vocabulaire/coloration.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..');
 const sortie = join(racine, 'syntaxes', 'humalis.tmLanguage.json');
@@ -114,6 +117,40 @@ const TOURNURES: string[] = [
   `(?<=^[ ]*)${suite('choisir', 'le', 'mot', 'de', 'passe')}`,
 ];
 
+/** Entre deux mots d'une tournure : des espaces, et les mots de liaison que le parser saute (« tout le monde », « emploi du temps »). */
+const ENTRE = "[ ]+(?:(?:[cdjlmnst]['’][ ]*)|(?:l(?:[aà]|es?)|une?|d(?:u|es?)|aux?|[aà]|se)[ ]+)*";
+
+/**
+ * Une liste de mots en une expression courte : les débuts communs ne sont écrits qu'une fois (« se(?:ction|quence) »).
+ * Avec presque mille mots, l'expression reste lisible d'un trait par le moteur, et le plus long l'emporte.
+ */
+function arbre(mots: readonly string[]): string {
+  interface Noeud { fin: boolean; suite: Map<string, Noeud> }
+  const neuf = (): Noeud => ({ fin: false, suite: new Map() });
+  const tete = neuf();
+  for (const mot of mots) {
+    let n = tete;
+    for (const lettre of mot) { if (!n.suite.has(lettre)) n.suite.set(lettre, neuf()); n = n.suite.get(lettre)!; }
+    n.fin = true;
+  }
+  const ecrire = (n: Noeud): string => {
+    const branches = [...n.suite].map(([lettre, s]) => (lettre === ' ' ? ENTRE : (CLASSES[lettre] ?? lettre)) + ecrire(s));
+    if (branches.length === 0) return '';
+    // Un mot qui finit ici et continue ailleurs (« plan », « planifier ») : il doit finir pour de bon, ou continuer.
+    if (n.fin) return `(?:${branches.join('|')})?`;
+    return branches.length === 1 ? branches[0]! : `(?:${branches.join('|')})`;
+  };
+  return ecrire(tete);
+}
+/** Un mot de liaison peut ouvrir la phrase : « a chaque image », « se souvient des conversations », « au plus 6 etapes ». */
+const LIAISON = "(?:(?:aux?|[aà]|en|se|les?|la)[ ]+){0,2}";
+const FIN_DE_MOT = '(?![\\p{L}0-9_])';
+/** Un nom qu'on règle, appelle ou déclare n'est pas un mot du langage : « couleur = 3 », « plan.ouvrir », « prix : nombre ». */
+const PAS_UN_NOM = `(?![ ]*(?:[=(.\\[]|[+\\-]=|:[ ]*[^ #\\n]))`;
+
+/** Un composant de l'auteur, avec sa majuscule : « Fiche avec nom "Livre" ». */
+const PAS_UN_COMPOSANT = `(?!\\p{Lu}[\\p{L}0-9_]*[ ]*(?:$|[ ]avec\\b))`;
+
 const grammaire = {
   $schema:
     'https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json',
@@ -126,8 +163,11 @@ const grammaire = {
     { include: '#chaine' },
     { include: '#constante' },
     { include: '#tournures' },
+    { include: '#tetes' },
+    { include: '#options' },
     { include: '#reserve' },
     { include: '#contextuel' },
+    { include: '#milieu' },
     { include: '#nombre' },
     { include: '#ponctuation' },
   ],
@@ -157,6 +197,30 @@ const grammaire = {
     tournures: {
       name: 'support.function.humalis',
       match: `(?<![\\p{L}0-9_])(?i:${TOURNURES.join('|')})(?![\\p{L}0-9_])`,
+    },
+    // En tête de ligne : une tournure entière (« planifier emploi du temps »), sinon son premier mot.
+    tetes: {
+      patterns: [
+        { match: `^([ ]*)((?i:${LIAISON}${arbre(TOURNURES_DE_LA_TABLE)}))${FIN_DE_MOT}${PAS_UN_NOM}`, captures: { '2': { name: 'support.function.humalis' } } },
+        // Les mots réservés (« si », « page ») gardent leur couleur.
+        { match: `^([ ]*)${PAS_UN_COMPOSANT}(?!(?i:${alternatives([...motsReserves, ...constantes])})${FIN_DE_MOT})((?i:${LIAISON}${arbre(MOTS_EN_TETE)}))${FIN_DE_MOT}${PAS_UN_NOM}`, captures: { '2': { name: 'support.function.humalis' } } },
+        // Ailleurs dans la ligne, une tournure de plusieurs mots ne peut pas être un nom : un nom tient en un mot.
+        { match: `(?<![\\p{L}0-9_.])(?i:${arbre(TOURNURES_DE_LA_TABLE)})${FIN_DE_MOT}`, name: 'support.function.humalis' },
+      ],
+    },
+    // « avec couleur rouge et taille grande » : l'option, et sa valeur quand elle est du langage.
+    options: {
+      match: `(?<![\\p{L}0-9_])((?i:avec|et))[ ]+((?i:${arbre(OPTIONS)}))${FIN_DE_MOT}(?![ ]*(?:[.(+\\-*/]|(?i:est|sont)\\b))(?:[ ]+((?i:${arbre(VALEURS_DE_STYLE)}))${FIN_DE_MOT})?`,
+      captures: { '1': { name: 'keyword.control.humalis' }, '2': { name: 'support.function.humalis' }, '3': { name: 'support.constant.humalis' } },
+    },
+    milieu: {
+      patterns: [
+        // « gerant peut lire et modifier » : le droit, puis chaque action.
+        { match: `(?<=[ ])((?i:${arbre(['peut', 'peuvent'])}))[ ]+((?i:${arbre(ACTIONS_PERMISES)}))(?:[ ]+(et|ou)[ ]+((?i:${arbre(ACTIONS_PERMISES)})))?${FIN_DE_MOT}`, captures: { '1': { name: 'support.function.humalis' }, '2': { name: 'support.function.humalis' }, '3': { name: 'keyword.control.humalis' }, '4': { name: 'support.function.humalis' } } },
+        // Un mot entre deux autres : « variable depuis = 3 » est un nom, « lire a depuis b » non.
+        { match: `(?<=[\\p{L}0-9_)"\\]][ ])(?i:${arbre(MOTS_AU_MILIEU)})(?=[ ]+["\\[\\p{L}0-9{(])`, name: 'support.function.humalis' },
+        { match: `(?<![\\p{L}0-9_])([0-9]+(?:,[0-9]+)?)[ ]+((?i:${arbre(UNITES)}))${FIN_DE_MOT}`, captures: { '1': { name: 'constant.numeric.humalis' }, '2': { name: 'support.constant.humalis' } } },
+      ],
     },
     commentaire: {
       name: 'comment.line.number-sign.humalis',
