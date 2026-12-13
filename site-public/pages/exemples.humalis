@@ -4,26 +4,165 @@ page "exemples" a l'adresse "/exemples" :
     apercu :
         titre "Exemples" en anglais "Examples"
         description "Des exemples écrits en Humalis : des applications, un jeu, un programme en ligne de commande, le micrologiciel d’une carte et un robot." en anglais "Examples written in Humalis: apps, a game, a command-line program, microcontroller firmware and a robot."
-    ligne avec style "install-hero" :
-        colonne avec style "install-hero-texte" et animation montee :
-            texte "Six exemples à ouvrir" en anglais "Six examples to open" avec style "eyebrow"
-            titre "Des {accent "exemples"} qui tiennent en quelques lignes." en anglais "{accent "Examples"} that fit in a few lines." avec style "install-titre"
-            texte "Chaque exemple est un vrai programme, écrit en Humalis. Ouvre-le dans le bac à sable, change une phrase, et regarde le résultat changer avec toi. Plus bas : des applications complètes, un jeu, une carte électronique et un robot." en anglais "Each example is a real program, written in Humalis. Open it in the playground, change one sentence, and watch the result change with you. Further down: complete apps, a game, a microcontroller and a robot." avec style "hero-intro"
-            ligne avec style "install-pastilles" :
-                texte "100 % Humalis" sans traduction avec style "pastille"
-                texte "Modifiables en direct" en anglais "Editable live" avec style "pastille"
-                texte "Moins de 40 lignes" en anglais "Under 40 lines" avec style "pastille"
-        bloc avec style "install-terminal" et animation agrandissement :
-            ligne avec style "pane-top" :
-                texte "compteur.humalis" sans traduction
-            code humalis avec animation frappe :
-                page "compteur" :
-                    variable clics = 0
-                    titre "Compteur"
-                    texte "Tu as cliqué {clics} fois"
-                    bouton "Cliquer"
-                    quand l'utilisateur clique sur "Cliquer" :
-                        changer clics par clics + 1
+    materiau "sol" avec texture "./scene/sol.jpg" et relief "./scene/sol-relief.jpg" et repetition 110 et rugosite 0,95
+    materiau "falaise" avec texture "./scene/falaise.jpg" et relief "./scene/falaise-relief.jpg" et repetition 34 et rugosite 0,9
+    materiau "nappe" avec texture "./scene/brume.png" et rugosite 1 et lueur 0,05 de couleur "#7f93b8" et transparence 0,5
+    materiau "fumee" avec texture "./scene/fumee.png" et rugosite 1 et lueur 0,16 de couleur "#a9b4cc" et transparence 0,2
+    materiau "reflet" avec texture "./scene/reflet.png" et rugosite 1 et lueur 1,9 de couleur "#ff9436" et transparence 0,1
+    variable animee = faux
+    variable temps = 0
+    variable prete = faux
+    variable sapins = [fiche avec x 88 et z 176 et r 40 et e 0,7, fiche avec x 60 et z 132 et r 90 et e 0,5, fiche avec x 76 et z 136 et r 200 et e 0,62, fiche avec x 90 et z 114 et r 10 et e 0,8, fiche avec x 110 et z 130 et r 300 et e 0,9, fiche avec x 112 et z 112 et r 120 et e 0,8, fiche avec x 62 et z 104 et r 60 et e 0,6, fiche avec x 94 et z 100 et r 20 et e 0,85, fiche avec x 126 et z 132 et r 220 et e 0,9, fiche avec x 126 et z 112 et r 80 et e 1, fiche avec x 112 et z 163 et r 150 et e 0,8, fiche avec x 124 et z 150 et r 30 et e 0,95, fiche avec x 140 et z 120 et r 200 et e 1, fiche avec x 75 et z 94 et r 130 et e 0,55, fiche avec x 96 et z 186 et r 70 et e 1, fiche avec x 56 et z 205 et r 250 et e 0,85, fiche avec x 98 et z 170 et r 10 et e 0,9, fiche avec x 120 et z 120 et r 10 et e 0,8, fiche avec x 106 et z 104 et r 50 et e 0,7]
+    # Les maisons du village : leur place sur la berge, leur orientation, et la hauteur de leur cheminée.
+    variable grands = [fiche avec x 79 et y 6,18 et z 164 et rotation 232 et echelle 1, fiche avec x 69 et y 5,3 et z 121 et rotation 212 et echelle 0,95, fiche avec x 101 et y 5,89 et z 122 et rotation 222 et echelle 1]
+    variable moyens = [fiche avec x 93 et y 6,27 et z 143 et rotation 236 et echelle 1, fiche avec x 84 et y 6,33 et z 103 et rotation 206 et echelle 1, fiche avec x 118 et y 9,18 et z 139 et rotation 232 et echelle 0,95, fiche avec x 119 et y 8,48 et z 104 et rotation 214 et echelle 1]
+    variable petits = [fiche avec x 66 et y 5,94 et z 143 et rotation 228 et echelle 1, fiche avec x 104 et y 10,65 et z 157 et rotation 240 et echelle 1, fiche avec x 100 et y 5,86 et z 92 et rotation 206 et echelle 1, fiche avec x 134 et y 12,11 et z 122 et rotation 226 et echelle 1, fiche avec x 131 et y 10,43 et z 91 et rotation 214 et echelle 1, fiche avec x 112 et y 15,12 et z 172 et rotation 246 et echelle 1]
+    variable lanternes = [fiche avec x 53 et y 5,92 et z 166 et rotation 180 et echelle 1, fiche avec x 61 et y 6,07 et z 156 et rotation 200 et echelle 1, fiche avec x 59 et y 5,3 et z 140 et rotation 190 et echelle 1, fiche avec x 57 et y 5,3 et z 125 et rotation 180 et echelle 1, fiche avec x 66 et y 6,09 et z 174 et rotation 210 et echelle 1, fiche avec x 84 et y 6,04 et z 150 et rotation 220 et echelle 1]
+    variable fumees = [fiche avec x 78,7 et y 16,48 et z 163 et l 5 et h 16, fiche avec x 68,7 et y 14,95 et z 120 et l 5 et h 16, fiche avec x 100,7 et y 16,19 et z 121 et l 5 et h 16, fiche avec x 93 et y 14,67 et z 142 et l 4 et h 13, fiche avec x 84 et y 14,73 et z 102 et l 4 et h 13, fiche avec x 118 et y 17,58 et z 138 et l 4 et h 13, fiche avec x 66 et y 14,14 et z 142 et l 3,6 et h 12, fiche avec x 104 et y 18,85 et z 156 et l 3,6 et h 12, fiche avec x 134 et y 20,31 et z 121 et l 3,6 et h 12]
+    variable lueurs = [fiche avec x 47 et z 165 et l 2,6 et p 30, fiche avec x 52 et z 150 et l 3,8 et p 34, fiche avec x 43 et z 176 et l 2 et p 26, fiche avec x 50 et z 135 et l 3 et p 30, fiche avec x 48 et z 143 et l 2 et p 32, fiche avec x 39 et z 184 et l 1,6 et p 22, fiche avec x 55 et z 160 et l 2,4 et p 20, fiche avec x 46 et z 128 et l 2,4 et p 28]
+    variable brumes = [fiche avec x 20 et y 10 et z 70 et l 300 et h 16, fiche avec x 30 et y 12 et z 10 et l 360 et h 22, fiche avec x 10 et y 17 et z -90 et l 460 et h 36, fiche avec x 10 et y 26 et z -240 et l 600 et h 60]
+    variable arbres_a = [fiche avec x 0 et y -60 et z 0 et rotation 20 et echelle 0,1]
+    variable arbres_b = [fiche avec x 0 et y -60 et z 0 et rotation 20 et echelle 0,1]
+    variable arbres_c = [fiche avec x 0 et y -60 et z 0 et rotation 20 et echelle 0,1]
+    variable devant = [fiche avec x 0 et y -60 et z 0 et rotation 20 et echelle 0,1]
+    variable herbes = [fiche avec x 0 et y -60 et z 0 et rotation 20 et echelle 0,1]
+    variable pierres_a = [fiche avec x 0 et y -60 et z 0 et rotation 20 et echelle 0,1]
+    variable pierres_b = [fiche avec x 0 et y -60 et z 0 et rotation 20 et echelle 0,1]
+    bloc avec style "hero hero-aube tete-page tete-village" :
+        # Le fond : une image tout de suite, puis la scène, dessinée par Humalis.
+        bloc avec style "hero-affiche" :
+            image "./scene/village.webp" avec decoratif et style "affiche-mer"
+        si animee est vrai et mouvement n'est pas reduit :
+            bloc avec style "hero-scene" :
+                scene 3d "village" de 1600 par 900 avec description "Un village de chalets enneigés au bord d'une rivière, le soir, les fenêtres allumées" :
+                    rendu realiste avec exposition 1,25 et halo 0,75
+                    etalonnage "./scene/film.cube" a 70 %
+                    ciel avec image "./scene/ciel-soir.hdr"
+                    lumiere du soleil venant de 0,35, -0,5, 0,8 avec intensite 0,16 et couleur "#9db8ff" et ombres sur 120 metres
+                    lumiere ambiante 0,11
+                    brouillard entre 40 et 900 metres avec couleur "#26344f"
+                    vent venant de 1, 0, 0,3 avec force 0,18
+                    camera a 22 + sinus de (temps * 5) * 7, 8,6 + sinus de (temps * 3,1) * 0,9, 214 - cosinus de (temps * 5) * 9 + 9 regardant 74 + sinus de (temps * 5) * 3, 4,5, 124 avec champ de vision 42 degres
+                    CielDuSoir a 0, 0, 0
+                    Flocons a 0, 0, 0 avec force 0,8 et jour 0,05
+                    terrain "./scene/vallee.png" a 0, 0, 0 de 900 par 900 metres et hauteur 240 metres avec materiau "sol" et materiau de pente "falaise"
+                    eau a 0, 5, 0 de 900 par 900 avec couleur "#0a1726" et vagues 0,05
+                    lumiere a 71, 11, 172 avec couleur "#ffa860" et intensite 150 et portee 30
+                    lumiere a 66, 9,5, 132 avec couleur "#ffa860" et intensite 120 et portee 26
+                    lumiere a 92, 10, 131 avec couleur "#ffa860" et intensite 120 et portee 26
+                    lumiere a 84, 9, 152 avec couleur "#ffa860" et intensite 90 et portee 22
+                    lumiere a 80, 9, 112 avec couleur "#ffa860" et intensite 90 et portee 22
+                    lumiere a 56, 8, 160 avec couleur "#ffa860" et intensite 50 et portee 18
+                    lumiere a 107, 13, 146 avec couleur "#ffa860" et intensite 90 et portee 22
+                    lumiere a 112, 12, 112 avec couleur "#ffa860" et intensite 90 et portee 24
+                    modeles "./scene/chalet-a.glb" selon grands avec portee 600 metres
+                    modeles "./scene/chalet-b.glb" selon moyens avec portee 600 metres
+                    modeles "./scene/chalet-c.glb" selon petits avec portee 600 metres
+                    modeles "./scene/lanterne.glb" selon lanternes avec portee 300 metres
+                    modele "./scene/pont.glb" a 37, 6,1, 168 avec rotation 0, 8, 0 degres
+                    modeles "./scene/pres-a.glb" selon arbres_a avec feuillage et portee 900 metres et modele lointain "./scene/loin-a.glb" apres 46 metres
+                    modeles "./scene/pres-a.glb" selon arbres_b avec feuillage et portee 900 metres et modele lointain "./scene/loin-b.glb" apres 46 metres
+                    modeles "./scene/loin-c.glb" selon arbres_c avec feuillage et portee 900 metres
+                    modeles "./scene/pres-a.glb" selon devant avec feuillage
+                    modeles "./scene/herbe.glb" selon herbes avec feuillage et portee 46 metres sans ombre
+                    modeles "./scene/pierre-1.glb" selon pierres_a avec portee 160 metres
+                    modeles "./scene/pierre-2.glb" selon pierres_b avec portee 160 metres
+                    pour chaque r dans lueurs :
+                        plan a r.x, 5,06, r.z de r.l par r.p avec materiau "reflet" et rotation 0, -29, 0 degres
+                    pour chaque b dans brumes :
+                        plan a b.x + sinus de (temps * 1,2 + b.z) * 10, b.y, b.z de b.l par b.h avec materiau "nappe" et rotation 90, 0, 0 degres
+                    pour chaque f dans fumees :
+                        plan a f.x, f.y + f.h / 2 - 1, f.z de f.l * (1 + 0,08 * sinus de (temps * 40 + f.x)) par f.h * (1 + 0,05 * sinus de (temps * 27 + f.z)) avec materiau "fumee" et rotation 90, -29, 0 degres
+        ligne avec style "hero-grid" :
+            colonne avec style "install-hero-texte" et animation montee :
+                texte "Six exemples à ouvrir" en anglais "Six examples to open" avec style "eyebrow"
+                titre "Des {accent "exemples"} qui tiennent en quelques lignes." en anglais "{accent "Examples"} that fit in a few lines." avec style "install-titre"
+                texte "Chaque exemple est un vrai programme, écrit en Humalis. Ouvre-le dans le bac à sable, change une phrase, et regarde le résultat changer avec toi. Plus bas : des applications complètes, un jeu, une carte électronique et un robot." en anglais "Each example is a real program, written in Humalis. Open it in the playground, change one sentence, and watch the result change with you. Further down: complete apps, a game, a microcontroller and a robot." avec style "hero-intro"
+                ligne avec style "install-pastilles" :
+                    texte "100 % Humalis" sans traduction avec style "pastille"
+                    texte "Modifiables en direct" en anglais "Editable live" avec style "pastille"
+                    texte "Moins de 40 lignes" en anglais "Under 40 lines" avec style "pastille"
+            bloc avec style "install-terminal" et animation agrandissement :
+                ligne avec style "pane-top" :
+                    texte "compteur.humalis" sans traduction
+                code humalis avec animation frappe :
+                    page "compteur" :
+                        variable clics = 0
+                        titre "Compteur"
+                        texte "Tu as cliqué {clics} fois"
+                        bouton "Cliquer"
+                        quand l'utilisateur clique sur "Cliquer" :
+                            changer clics par clics + 1
+    quand la page se charge :
+        essayer :
+            changer animee par peut_animer()
+        si erreur :
+            changer animee par faux
+    a chaque image :
+        changer temps par temps + ecart
+        si prete est faux :
+            variable sonde = hauteur du terrain "./scene/vallee.png" a 100, 0
+            si sonde est different de 0 :
+                variable sa = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable sb = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable sc = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable sd = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable sh = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable pa = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable pb = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                changer sa par []
+                changer sb par []
+                changer sc par []
+                changer sd par []
+                changer sh par []
+                changer pa par []
+                changer pb par []
+                pour chaque iz de 0 a 78 :
+                    pour chaque ix de 0 a 95 :
+                        variable n = ix * 127,1 + iz * 311,7
+                        variable h1 = hasard_fixe(n)
+                        variable h2 = hasard_fixe(n + 17,3)
+                        variable h3 = hasard_fixe(n + 51,9)
+                        variable ax = -440 + (ix + h1) * 9,2
+                        variable az = -440 + (iz + h2) * 8,8
+                        variable ay = hauteur du terrain "./scene/vallee.png" a ax, az
+                        variable dens = sinus de (ax * 0,8 + az * 0,5) * 0,3 + cosinus de (az * 0,9 - ax * 0,4) * 0,3 + h3
+                        variable village = ax est superieur a 46 et ax est inferieur a 146 et az est superieur a 76 et az est inferieur a 200
+                        si ay est superieur a 6,9 et ay est inferieur a 178 et dens est superieur a 0,12 et village est faux et az est inferieur a 205 :
+                            variable arb = fiche avec x ax et y ay - 0,35 et z az et rotation h1 * 360 et echelle 0,7 + h2 * 0,55
+                            si h3 est superieur a 0,82 :
+                                ajouter arb a sc
+                            sinon :
+                                si h1 est superieur a 0,45 :
+                                    ajouter arb a sa
+                                sinon :
+                                    ajouter arb a sb
+                # quelques sapins entre les maisons, et deux grands au premier plan
+                pour chaque p0 dans sapins :
+                    ajouter fiche avec x p0.x et y (hauteur du terrain "./scene/vallee.png" a p0.x, p0.z) - 0,3 et z p0.z et rotation p0.r et echelle p0.e a sd
+                pour chaque g de 0 a 2600 :
+                    variable g1 = hasard_fixe(g * 2,9 + 31)
+                    variable g2 = hasard_fixe(g * 6,1 + 12)
+                    variable g3 = hasard_fixe(g * 8,7 + 3)
+                    variable gx = -50 + g1 * 130
+                    variable gz = 60 + g2 * 190
+                    variable gy = hauteur du terrain "./scene/vallee.png" a gx, gz
+                    si gy est superieur a 5,2 et gy est inferieur a 6,6 et g3 est superieur a 0,4 :
+                        ajouter fiche avec x gx et y gy - 0,04 et z gz et rotation g3 * 360 et echelle 0,8 + g3 * 0,8 a sh
+                    si gy est superieur a 3,9 et gy est inferieur a 5,8 et g3 est superieur a 0,25 :
+                        variable bloc_r = fiche avec x gx et y gy - 0,35 et z gz et rotation g1 * 360 et echelle 0,2 + g3 * g3 * g3 * 1,5
+                        si g3 est superieur a 0,7 :
+                            ajouter bloc_r a pa
+                        sinon :
+                            ajouter bloc_r a pb
+                changer arbres_a par sa
+                changer arbres_b par sb
+                changer arbres_c par sc
+                changer devant par sd
+                changer herbes par sh
+                changer pierres_a par pa
+                changer pierres_b par pb
+                changer prete par vrai
     bloc avec style "install-section" :
         colonne avec style "section-heading" :
             soustitre "Choisis, ouvre, modifie." en anglais "Pick, open, change."

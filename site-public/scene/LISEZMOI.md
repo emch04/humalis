@@ -1,4 +1,4 @@
-# La vallée de l'accueil
+# Les scènes du site
 
 Le relief, la neige, le trajet de la caméra et les brumes sont calculés pour ce site.
 
@@ -17,3 +17,19 @@ Les sapins, les rochers, les herbes, le sol, la falaise et le ciel partent de mo
 
 `vallee-mer.webp` et `vallee-jour.webp` sont des images de la scène elle-même : la première s'affiche pendant que la
 scène se charge, la seconde la remplace sur téléphone et pour qui préfère moins d'animations.
+
+## Le village (« Exemples »)
+
+Les chalets, le pont et les lanternes sont modelés pour ce site, avec les matières Wood Trunk Wall, Weathered Planks et Rock
+Face 03 ; le ciel vient de Qwantani Dusk 2 (Pure Sky). Poly Haven, CC0.
+
+## La route (« Bancs d'essai »)
+
+La route et les traînées sont calculées pour ce site, avec la matière Asphalt Snow ; les étoiles viennent de Rogland Clear
+Night. Poly Haven, CC0. Les vitesses des traînées sont celles du banc spectral-norm : quand la série change, changer `COUREURS`
+dans `trainees.js`.
+
+## La Terre (« Pourquoi »)
+
+`terre-jour.webp` et `terre-nuit.webp` sont tirés de trois images de la NASA, dans le domaine public : Blue Marble (terres,
+océans et glaces), Blue Marble avec nuages, et les lumières des villes du programme DMSP (1994-1995).

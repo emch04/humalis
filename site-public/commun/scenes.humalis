@@ -1,0 +1,26 @@
+# Ce que les scènes 3d du site partagent. Une scène ne se charge que si l'appareil peut la faire vivre : un grand écran,
+# une souris, pas d'économie de données. Sinon, et pour qui préfère moins d'animations, une image fixe la remplace.
+utiliser bibliotheque "appareil" depuis web "./scene/appareil.js" :
+    fonction peut_animer rend booleen depuis "peutAnimer"
+
+type plante :
+    x : nombre
+    y : nombre
+    z : nombre
+    rotation : nombre
+    echelle : nombre
+
+fonction borne avec v (nombre) rend nombre :
+    si v est inferieur a 0 :
+        rendre 0
+    si v est superieur a 1 :
+        rendre 1
+    rendre v
+
+fonction hasard_fixe avec n (nombre) rend nombre :
+    variable v = sinus de (n * 12,9898) * 43758,5453
+    rendre v - arrondi inferieur de v
+
+# Une courbe douce qui passe par chaque point (Catmull-Rom).
+fonction courbe avec a0 (nombre) et a1 (nombre) et a2 (nombre) et a3 (nombre) et u (nombre) rend nombre :
+    rendre 0,5 * (2 * a1 + (a2 - a0) * u + (2 * a0 - 5 * a1 + 4 * a2 - a3) * u * u + (3 * a1 - a0 - 3 * a2 + a3) * u * u * u)

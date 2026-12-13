@@ -5,9 +5,132 @@ page "bancs" a l'adresse "/bancs" :
     apercu :
         titre "Bancs d'essai" en anglais "Benchmarks"
         description "Humalis face à C++, Rust, Go, JavaScript et Python : les mêmes programmes, sur la même machine, avec tous les résultats." en anglais "Humalis against C++, Rust, Go, JavaScript and Python: the same programs, on the same machine, with every result."
-    bloc avec style "page-intro" :
-        titre "Bancs d'essai" en anglais "Benchmarks"
-        texte "Les mêmes programmes, écrits en Humalis, C++, Rust, Go, JavaScript et Python, mesurés sur la même machine, le même jour. Tous les résultats sont là, y compris ceux où les autres langages restent devant." en anglais "The same programs, written in Humalis, C++, Rust, Go, JavaScript and Python, measured on the same machine, on the same day. Every result is here, including those where the other languages stay ahead."
+    materiau "sol" avec texture "./scene/sol.jpg" et relief "./scene/sol-relief.jpg" et repetition 110 et rugosite 0,95
+    materiau "falaise" avec texture "./scene/falaise.jpg" et relief "./scene/falaise-relief.jpg" et repetition 34 et rugosite 0,9
+    materiau "nappe" avec texture "./scene/brume.png" et rugosite 1 et lueur 0,05 de couleur "#7f93b8" et transparence 0,5
+    variable animee = faux
+    variable temps = 0
+    variable prete = faux
+    # Le milieu de la route, tous les 10 mètres : aucun sapin n'y pousse.
+    variable milieux = [26,0, 26,0, 27,6, 29,2, 30,8, 32,5, 34,2, 36,0, 37,9, 40,0, 42,7, 46,0, 49,6, 53,2, 56,6, 59,4, 61,3, 62,0, 61,1, 58,7, 55,3, 51,4, 47,4, 43,8, 41,2, 40,0, 40,3, 41,5, 43,5, 46,2, 49,3, 52,7, 56,3, 59,9, 64,9, 70,7, 76,8, 82,2, 86,2, 88,0, 87,1, 84,0, 79,7, 74,9, 70,5, 67,1, 66,0, 68,2, 73,4, 80,2, 87,1, 92,3, 93,9, 91,6, 86,5, 80,3, 74,4, 70,5, 70,7, 75,0, 81,4, 87,3, 90,2, 87,9, 80,8, 71,4, 61,8, 54,4, 51,6, 53,5, 58,3, 63,8, 67,5, 67,4, 63,8, 58,6, 53,9, 51,0, 48,8, 46,9, 45,4, 44,4, 44,0, 44,2, 44,9, 45,8, 46,9, 48,1, 49,3, 50,0]
+    variable sapins = [fiche avec x 92 et z 296 et r 40 et e 0,95, fiche avec x 104 et z 282 et r 90 et e 0,8, fiche avec x 30 et z 252 et r 200 et e 0,8, fiche avec x 86 et z 250 et r 10 et e 1, fiche avec x 16 et z 300 et r 70 et e 0,9, fiche avec x 84 et z 318 et r 20 et e 1,1, fiche avec x 36 et z 222 et r 120 et e 0,75, fiche avec x 96 et z 226 et r 300 et e 0,9, fiche avec x 110 et z 306 et r 20 et e 0,85, fiche avec x 74 et z 212 et r 90 et e 0,8]
+    variable brumes = [fiche avec x 20 et y 10 et z 70 et l 300 et h 16, fiche avec x 30 et y 12 et z 10 et l 360 et h 22, fiche avec x 10 et y 17 et z -90 et l 460 et h 36, fiche avec x 10 et y 26 et z -240 et l 600 et h 60]
+    variable arbres_a = [fiche avec x 0 et y -60 et z 0 et rotation 20 et echelle 0,1]
+    variable arbres_b = [fiche avec x 0 et y -60 et z 0 et rotation 20 et echelle 0,1]
+    variable arbres_c = [fiche avec x 0 et y -60 et z 0 et rotation 20 et echelle 0,1]
+    variable devant = [fiche avec x 0 et y -60 et z 0 et rotation 20 et echelle 0,1]
+    variable herbes = [fiche avec x 0 et y -60 et z 0 et rotation 20 et echelle 0,1]
+    variable pierres_a = [fiche avec x 0 et y -60 et z 0 et rotation 20 et echelle 0,1]
+    variable pierres_b = [fiche avec x 0 et y -60 et z 0 et rotation 20 et echelle 0,1]
+    bloc avec style "hero hero-aube tete-page tete-route" :
+        # Le fond : une image tout de suite, puis la scène, dessinée par Humalis.
+        bloc avec style "hero-affiche" :
+            image "./scene/route.webp" avec decoratif et style "affiche-mer"
+        si animee est vrai et mouvement n'est pas reduit :
+            bloc avec style "hero-scene" :
+                scene 3d "route" de 1600 par 900 avec description "Une route de montagne enneigée la nuit, des traînées de lumière et une aurore" :
+                    rendu realiste avec exposition 1,3 et halo 0,75
+                    etalonnage "./scene/film.cube" a 70 %
+                    ciel avec image "./scene/ciel-nuit.hdr"
+                    lumiere du soleil venant de -0,55, -0,75, 0,35 avec intensite 0,2 et couleur "#a9c4ff" et ombres sur 150 metres
+                    lumiere ambiante 0,075
+                    brouillard entre 40 et 900 metres avec couleur "#0b1624"
+                    vent venant de 1, 0, 0,3 avec force 0,18
+                    camera a 31 + sinus de (temps * 4) * 3, 12 + sinus de (temps * 2,7) * 0,8, 336 - cosinus de (temps * 4) * 5 + 5 regardant 66 + sinus de (temps * 4) * 2, 21, 190 avec champ de vision 50 degres
+                    CielDeNuit a 0, 0, 0
+                    Trainees a 0, 0, 0 avec avance 8
+                    terrain "./scene/vallee-route.png" a 0, 0, 0 de 900 par 900 metres et hauteur 240 metres avec materiau "sol" et materiau de pente "falaise"
+                    eau a 0, 5, 0 de 900 par 900 avec couleur "#0a1726" et vagues 0,05
+                    modele "./scene/route.glb" a 0, 0, 0
+                    modeles "./scene/pres-a.glb" selon arbres_a avec feuillage et portee 900 metres et modele lointain "./scene/loin-a.glb" apres 46 metres
+                    modeles "./scene/pres-a.glb" selon arbres_b avec feuillage et portee 900 metres et modele lointain "./scene/loin-b.glb" apres 46 metres
+                    modeles "./scene/loin-c.glb" selon arbres_c avec feuillage et portee 900 metres
+                    modeles "./scene/pres-a.glb" selon devant avec feuillage
+                    modeles "./scene/herbe.glb" selon herbes avec feuillage et portee 46 metres sans ombre
+                    modeles "./scene/pierre-1.glb" selon pierres_a avec portee 160 metres
+                    modeles "./scene/pierre-2.glb" selon pierres_b avec portee 160 metres
+                    pour chaque b dans brumes :
+                        plan a b.x + sinus de (temps * 1,2 + b.z) * 10, b.y, b.z de b.l par b.h avec materiau "nappe" et rotation 90, 0, 0 degres
+        colonne avec style "tete-texte" :
+            titre "Bancs d'essai" en anglais "Benchmarks"
+            texte "Les mêmes programmes, écrits en Humalis, C++, Rust, Go, JavaScript et Python, mesurés sur la même machine, le même jour. Tous les résultats sont là, y compris ceux où les autres langages restent devant." en anglais "The same programs, written in Humalis, C++, Rust, Go, JavaScript and Python, measured on the same machine, on the same day. Every result is here, including those where the other languages stay ahead."
+            texte "Chaque traînée est un langage, à la vitesse mesurée sur spectral-norm. La verte, c’est Humalis ; Python part, lui aussi." en anglais "Each trail is a language, at the speed measured on spectral-norm. The green one is Humalis; Python is on its way too." avec style "tete-legende"
+    quand la page se charge :
+        essayer :
+            changer animee par peut_animer()
+        si erreur :
+            changer animee par faux
+    a chaque image :
+        changer temps par temps + ecart
+        si prete est faux :
+            variable sonde = hauteur du terrain "./scene/vallee-route.png" a 100, 0
+            si sonde est different de 0 :
+                variable sa = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable sb = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable sc = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable sd = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable sh = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable pa = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable pb = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                changer sa par []
+                changer sb par []
+                changer sc par []
+                changer sd par []
+                changer sh par []
+                changer pa par []
+                changer pb par []
+                pour chaque iz de 0 a 78 :
+                    pour chaque ix de 0 a 95 :
+                        variable n = ix * 127,1 + iz * 311,7
+                        variable h1 = hasard_fixe(n)
+                        variable h2 = hasard_fixe(n + 17,3)
+                        variable h3 = hasard_fixe(n + 51,9)
+                        variable ax = -440 + (ix + h1) * 9,2
+                        variable az = -440 + (iz + h2) * 8,8
+                        variable ay = hauteur du terrain "./scene/vallee-route.png" a ax, az
+                        variable dens = sinus de (ax * 0,8 + az * 0,5) * 0,3 + cosinus de (az * 0,9 - ax * 0,4) * 0,3 + h3
+                        variable bande = arrondi de ((az + 440) / 10)
+                        variable route_x = element (bande + 1) de milieux
+                        variable ecart_route = ax - route_x
+                        variable degagee = ecart_route * ecart_route est superieur a 230
+                        si ay est superieur a 6,9 et ay est inferieur a 178 et dens est superieur a 0,12 et degagee est vrai et az est inferieur a 300 :
+                            variable arb = fiche avec x ax et y ay - 0,35 et z az et rotation h1 * 360 et echelle 0,7 + h2 * 0,55
+                            si h3 est superieur a 0,82 :
+                                ajouter arb a sc
+                            sinon :
+                                si h1 est superieur a 0,45 :
+                                    ajouter arb a sa
+                                sinon :
+                                    ajouter arb a sb
+                # quelques sapins entre les maisons, et deux grands au premier plan
+                pour chaque p0 dans sapins :
+                    ajouter fiche avec x p0.x et y (hauteur du terrain "./scene/vallee-route.png" a p0.x, p0.z) - 0,3 et z p0.z et rotation p0.r et echelle p0.e a sd
+                pour chaque g de 0 a 2600 :
+                    variable g1 = hasard_fixe(g * 2,9 + 31)
+                    variable g2 = hasard_fixe(g * 6,1 + 12)
+                    variable g3 = hasard_fixe(g * 8,7 + 3)
+                    variable gx = -20 + g1 * 130
+                    variable gz = 130 + g2 * 200
+                    variable gy = hauteur du terrain "./scene/vallee-route.png" a gx, gz
+                    variable rang_h = arrondi de ((gz + 440) / 10)
+                    variable route_h = element (rang_h + 1) de milieux
+                    variable loin_route = (gx - route_h) * (gx - route_h)
+                    si gy est superieur a 5,2 et gy est inferieur a 6,6 et g3 est superieur a 0,4 et loin_route est superieur a 120 :
+                        ajouter fiche avec x gx et y gy - 0,04 et z gz et rotation g3 * 360 et echelle 0,8 + g3 * 0,8 a sh
+                    si gy est superieur a 3,9 et gy est inferieur a 5,8 et g3 est superieur a 0,25 :
+                        variable bloc_r = fiche avec x gx et y gy - 0,35 et z gz et rotation g1 * 360 et echelle 0,2 + g3 * g3 * g3 * 1,5
+                        si g3 est superieur a 0,7 :
+                            ajouter bloc_r a pa
+                        sinon :
+                            ajouter bloc_r a pb
+                changer arbres_a par sa
+                changer arbres_b par sb
+                changer arbres_c par sc
+                changer devant par sd
+                changer herbes par sh
+                changer pierres_a par pa
+                changer pierres_b par pb
+                changer prete par vrai
     grille avec colonnes 3 et style "page-section bench-grid" et animation montee au defilement et en cascade :
         bloc avec style "bench-card" :
             texte "spectral-norm" sans traduction avec style "bench-name"

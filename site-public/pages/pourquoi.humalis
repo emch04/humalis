@@ -4,9 +4,29 @@ page "pourquoi" a l'adresse "/pourquoi" :
     apercu :
         titre "Pourquoi Humalis" en anglais "Why Humalis"
         description "Pourquoi Humalis : un langage généraliste en français, du code natif et rapide sur chaque plateforme, et ses limites dites franchement." en anglais "Why Humalis: a general-purpose language in French, fast native code on every platform, and its limits stated plainly."
-    bloc avec style "page-intro" :
-        titre "Pourquoi Humalis ?" en anglais "Why Humalis?"
-        texte "Aujourd’hui, chaque projet demande son langage : JavaScript pour le site, Swift pour l’iPhone, Kotlin pour Android, C# pour Windows, C pour une carte électronique, C++ pour un jeu. Humalis part d’une autre idée : un seul langage, en phrases claires, pour tout programmer, et un compilateur qui produit pour chaque plateforme le code natif qu’elle attend." en anglais "Today, every project needs its own language: JavaScript for the website, Swift for the iPhone, Kotlin for Android, C# for Windows, C for a microcontroller, C++ for a game. Humalis starts from another idea: one language, in clear sentences, to program anything, and a compiler that gives each platform the native code it expects."
+    variable animee = faux
+    bloc avec style "hero hero-aube tete-page tete-globe" :
+        # Le fond : une image tout de suite, puis la Terre. Ses deux cartes (le sol ; les nuages et les villes) sont dans la page,
+        # et le dessin « Terre » les lit.
+        bloc avec style "hero-affiche" :
+            image "./scene/globe.webp" avec decoratif et style "affiche-mer"
+        si animee est vrai et mouvement n'est pas reduit :
+            bloc avec style "terre-cartes" :
+                image "./scene/terre-jour.webp" avec decoratif et style "terre-jour"
+                image "./scene/terre-nuit.webp" avec decoratif et style "terre-nuit"
+            bloc avec style "hero-scene" :
+                scene 3d "globe" de 1600 par 900 avec description "La Terre vue de l'espace au lever du Soleil, les villes allumées" :
+                    rendu realiste avec exposition 1 et halo 0,6
+                    camera a 0, 0, 5 regardant 0, 0, 0
+                    Terre a 0, 0, 0 avec x 1,38 et y -1,5 et rayon 2,1
+        colonne avec style "tete-texte" :
+            titre "Pourquoi Humalis ?" en anglais "Why Humalis?"
+            texte "Aujourd’hui, chaque projet demande son langage : JavaScript pour le site, Swift pour l’iPhone, Kotlin pour Android, C# pour Windows, C pour une carte électronique, C++ pour un jeu. Humalis part d’une autre idée : un seul langage, en phrases claires, pour tout programmer, et un compilateur qui produit pour chaque plateforme le code natif qu’elle attend." en anglais "Today, every project needs its own language: JavaScript for the website, Swift for the iPhone, Kotlin for Android, C# for Windows, C for a microcontroller, C++ for a game. Humalis starts from another idea: one language, in clear sentences, to program anything, and a compiler that gives each platform the native code it expects."
+    quand la page se charge :
+        essayer :
+            changer animee par peut_animer()
+        si erreur :
+            changer animee par faux
     grille avec colonnes 3 et style "page-section legal-resume" et animation montee au defilement et en cascade :
         bloc avec style "legal-point" et effet leve :
             soustitre "Écrire comme on parle" en anglais "Write the way you speak"

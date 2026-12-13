@@ -621,3 +621,25 @@ html[data-theme=clair] .bench-value{color:var(--text)}
 .hero-affiche img{position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0;border-radius:0;object-fit:cover;object-position:50% 60%}
 .hero-affiche .affiche-jour{display:none;object-position:64% 60%}
 @media(max-width:899px),(pointer:coarse),(prefers-reduced-motion:reduce){.hero-affiche .affiche-jour{display:block}.hero-affiche .affiche-mer{display:none}}
+
+
+.tete-route,.terre-jour,.terre-nuit{min-width:0}
+/* ─── Les pages qui s'ouvrent sur une scène : Pourquoi, Exemples, Bancs d'essai ─── */
+.hero.tete-page{min-height:calc(min(86svh,860px) + var(--fondu)*.5);justify-content:center}
+.tete-page>.tete-texte{display:flex!important;flex-direction:column;align-items:flex-start;justify-content:center;flex:1;max-width:640px;margin:0}
+.tete-page .tete-texte h1,.tete-page .install-titre{font-family:'Space Grotesk',system-ui,sans-serif;font-size:clamp(40px,4.6vw,72px);letter-spacing:-.05em;line-height:1.03;margin:0 0 20px;color:#f7f8f3;text-shadow:0 1px 22px rgba(6,14,24,.42)}
+.tete-page .install-titre{margin:22px 0 18px}.tete-page .install-titre .humalis-accent{color:#d7ff3a}
+.tete-page .tete-texte p,.tete-page .install-hero-texte>p:not(.eyebrow){font-size:17px;line-height:1.65;color:#e8ecea;margin:0 0 14px;max-width:36em;text-shadow:0 1px 18px rgba(6,14,24,.5)}
+.tete-page .tete-texte .tete-legende{font-size:14px;color:#c9d3cf;margin-top:10px;padding-left:14px;border-left:3px solid #d7ff3a}
+.tete-page>.hero-grid{align-items:center}
+.terre-cartes{display:none!important}
+/* La scène est là : l'image d'attente s'efface, pour ne pas transparaître dans le fondu du bas */
+.hero-aube:has(canvas)>.hero-affiche{animation:affiche-part .9s 2.2s ease-in both}
+@keyframes affiche-part{to{opacity:0;visibility:hidden}}
+.hero-affiche .affiche-mer:only-child{display:block!important}
+.tete-globe{--voile:linear-gradient(to bottom,#000 calc(100% - var(--fondu)*.8),rgba(0,0,0,.6) calc(100% - var(--fondu)*.45),rgba(0,0,0,.2) calc(100% - var(--fondu)*.18),transparent)!important}
+.hero.tete-globe:after{background:radial-gradient(ellipse 60% 90% at 8% 45%,rgba(3,5,9,.6),transparent 75%)}
+/* Sur un écran étroit, la Terre se lève sous le texte */
+@media(max-width:899px){.tete-globe>.tete-texte{justify-content:flex-start;padding-top:12px;padding-bottom:46vh}.tete-globe .hero-affiche{background:#020305!important}.tete-globe .hero-affiche img{inset:auto 0 0 0;height:56%!important;object-position:56% 100%;-webkit-mask-image:linear-gradient(transparent,#000 26%);mask-image:linear-gradient(transparent,#000 26%)}.hero.tete-globe:after{background:none}}
+@media(min-width:1051px){.tete-village .install-terminal{align-self:end;justify-self:end;width:min(430px,100%);margin-bottom:8px;transform:none;background:rgba(10,14,20,.82)}}
+.hero-aube.tete-page+.page-section{padding-top:8px}

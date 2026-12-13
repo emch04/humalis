@@ -1,32 +1,5 @@
 # La page d'accueil : la démonstration, les plateformes, les domaines, la vitesse, les erreurs et l'appel final.
 
-# La vallée en 3d ne se charge que si l'appareil peut la faire vivre : un grand écran, une souris, pas d'économie de
-# données. Sinon, et pour qui préfère moins d'animations, une image fixe la remplace.
-utiliser bibliotheque "appareil" depuis web "./scene/appareil.js" :
-    fonction peut_animer rend booleen depuis "peutAnimer"
-
-type plante :
-    x : nombre
-    y : nombre
-    z : nombre
-    rotation : nombre
-    echelle : nombre
-
-fonction borne avec v (nombre) rend nombre :
-    si v est inferieur a 0 :
-        rendre 0
-    si v est superieur a 1 :
-        rendre 1
-    rendre v
-
-fonction hasard_fixe avec n (nombre) rend nombre :
-    variable v = sinus de (n * 12,9898) * 43758,5453
-    rendre v - arrondi inferieur de v
-
-# Une courbe douce qui passe par chaque point (Catmull-Rom).
-fonction courbe avec a0 (nombre) et a1 (nombre) et a2 (nombre) et a3 (nombre) et u (nombre) rend nombre :
-    rendre 0,5 * (2 * a1 + (a2 - a0) * u + (2 * a0 - 5 * a1 + 4 * a2 - a3) * u * u + (3 * a1 - a0 - 3 * a2 + a3) * u * u * u)
-
 fonction soulevees avec liste (liste de plante) et h (nombre) rend liste de plante :
     variable sortie = []
     pour chaque p0 dans liste :
@@ -101,32 +74,32 @@ page "accueil" :
             image "./scene/vallee-jour.webp" avec decoratif et style "affiche-jour"
         si animee est vrai et mouvement n'est pas reduit :
             bloc avec style "hero-scene" :
-            scene 3d "vallee" de 1600 par 900 avec description "Une vallée enneigée au lever du jour : une rivière, des sapins givrés et quelques flocons" :
-                rendu realiste avec exposition 1,2 et halo 0,55
-                etalonnage "./scene/film.cube" a 90 %
-                ciel avec image "./scene/ciel.hdr"
-                lumiere du soleil venant de 0,05, -0,13, 1 avec intensite 0,12 + aube * 0,8 et couleur "#ffb469" et ombres sur 110 metres
-                brouillard entre (40 + aube * 40) et (1050 + aube * 700) metres avec couleur "#7f90a6" et rayons du soleil
-                lumiere ambiante 0,15 + aube * 0,07
-                vent venant de 1, 0, 0,3 avec force 0,22
-                camera a camx, camy + leve, camz regardant visx, visy + leve, visz avec champ de vision 44 degres
-                Firmament a 0, 0, 0 avec aube aube
-                Flocons a 0, 0, 0 avec force 0,25 + pousse * 0,6 et jour aube
-                terrain "./scene/vallee.png" a 0, 0, 0 de 900 par 900 metres et hauteur 240 metres avec materiau "sol" et materiau de pente "falaise"
-                eau a 0, leve + onde * 9 - 4, 0 de 900 par 900 avec couleur "#0e2230" et vagues 0,08
-                modeles "./scene/pres-a.glb" selon arbres_a avec feuillage et portee vue metres et modele lointain "./scene/loin-a.glb" apres 48 metres
-                modeles "./scene/pres-a.glb" selon arbres_b avec feuillage et portee vue metres et modele lointain "./scene/loin-b.glb" apres 48 metres
-                modeles "./scene/pres-a.glb" selon devant_a avec feuillage
-                modeles "./scene/pres-a.glb" selon devant_b avec feuillage
-                modeles "./scene/loin-c.glb" selon arbres_c avec feuillage et portee vue metres
-                modeles "./scene/loin-c.glb" selon arbres_d avec feuillage et portee vue metres
-                modeles "./scene/herbe.glb" selon herbes avec feuillage et portee vue_herbe metres sans ombre
-                modeles "./scene/herbe.glb" selon fougeres avec feuillage et portee vue_herbe metres sans ombre
-                modeles "./scene/pierre-1.glb" selon pierres_a avec portee 160 metres
-                modeles "./scene/pierre-2.glb" selon pierres_b avec portee 160 metres
-                modeles "./scene/pierre-1.glb" selon pierres_c avec portee 160 metres
-                pour chaque b dans brumes :
-                    plan a b.x + sinus de (temps * 1,2 + b.z) * 12, b.y + leve - b.h * 1,3 * (1 - borne((camz - b.z - 60) / 90) * (1 - borne((camy - 14) / 22))), b.z de b.l par b.h avec materiau "nappe" et rotation 90, 0, 0 degres
+                scene 3d "vallee" de 1600 par 900 avec description "Une vallée enneigée au lever du jour : une rivière, des sapins givrés et quelques flocons" :
+                    rendu realiste avec exposition 1,2 et halo 0,55
+                    etalonnage "./scene/film.cube" a 90 %
+                    ciel avec image "./scene/ciel.hdr"
+                    lumiere du soleil venant de 0,05, -0,13, 1 avec intensite 0,12 + aube * 0,8 et couleur "#ffb469" et ombres sur 110 metres
+                    brouillard entre (40 + aube * 40) et (1050 + aube * 700) metres avec couleur "#7f90a6" et rayons du soleil
+                    lumiere ambiante 0,15 + aube * 0,07
+                    vent venant de 1, 0, 0,3 avec force 0,22
+                    camera a camx, camy + leve, camz regardant visx, visy + leve, visz avec champ de vision 44 degres
+                    Firmament a 0, 0, 0 avec aube aube
+                    Flocons a 0, 0, 0 avec force 0,25 + pousse * 0,6 et jour aube
+                    terrain "./scene/vallee.png" a 0, 0, 0 de 900 par 900 metres et hauteur 240 metres avec materiau "sol" et materiau de pente "falaise"
+                    eau a 0, leve + onde * 9 - 4, 0 de 900 par 900 avec couleur "#0e2230" et vagues 0,08
+                    modeles "./scene/pres-a.glb" selon arbres_a avec feuillage et portee vue metres et modele lointain "./scene/loin-a.glb" apres 48 metres
+                    modeles "./scene/pres-a.glb" selon arbres_b avec feuillage et portee vue metres et modele lointain "./scene/loin-b.glb" apres 48 metres
+                    modeles "./scene/pres-a.glb" selon devant_a avec feuillage
+                    modeles "./scene/pres-a.glb" selon devant_b avec feuillage
+                    modeles "./scene/loin-c.glb" selon arbres_c avec feuillage et portee vue metres
+                    modeles "./scene/loin-c.glb" selon arbres_d avec feuillage et portee vue metres
+                    modeles "./scene/herbe.glb" selon herbes avec feuillage et portee vue_herbe metres sans ombre
+                    modeles "./scene/herbe.glb" selon fougeres avec feuillage et portee vue_herbe metres sans ombre
+                    modeles "./scene/pierre-1.glb" selon pierres_a avec portee 160 metres
+                    modeles "./scene/pierre-2.glb" selon pierres_b avec portee 160 metres
+                    modeles "./scene/pierre-1.glb" selon pierres_c avec portee 160 metres
+                    pour chaque b dans brumes :
+                        plan a b.x + sinus de (temps * 1,2 + b.z) * 12, b.y + leve - b.h * 1,3 * (1 - borne((camz - b.z - 60) / 90) * (1 - borne((camy - 14) / 22))), b.z de b.l par b.h avec materiau "nappe" et rotation 90, 0, 0 degres
         ligne avec style "hero-grid" :
             colonne avec style "hero-copy" :
                 texte "Le code prend la parole" en anglais "Code finds its voice" avec style "eyebrow"
