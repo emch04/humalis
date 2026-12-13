@@ -1,6 +1,5 @@
 /**
- * « humalis verifier --json » et « humalis compile --json » : les diagnostics pour les agents d'IA et les outils
- * (décidé avec le mainteneur le 17 novembre 2026). Une forme stable, versionnée ; les clés en français.
+ * « humalis verifier --json » et « humalis compile --json » : les diagnostics pour les agents d'IA et les outils. Une forme stable, versionnée ; les clés en français.
  */
 import type { Diagnostic } from './erreurs.js';
 import { codeDuMessage } from './codes.js';

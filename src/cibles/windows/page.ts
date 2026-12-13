@@ -605,7 +605,7 @@ export class GenerateurBloc implements HoteActions {
       const formes3d = `() =>\n{\n    var formes = new System.Collections.Generic.List<Forme3dJeu>();\n${lignes3d.map((l) => `    ${l}`).join('\n')}\n    return formes;\n}`;
       const souris = /"operation":"souris"/.test(JSON.stringify(this.ecran.gestionnaires));
       const avecMesures = Boolean(n.mesurer || n.bandeauMesures || this.ctx.mesurer);
-      // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
+      // Le monde de la physique (Jolt), et sa gravité relue à chaque image.
       const physique = n.physique ? `, physique: () => new MondePhysiqueHumalis(), gravite: () => ${n.gravite ? this.x.enNombre(n.gravite) : '9.81'}` : '';
       // Les réglages de la scène hors constructeur : lumière indirecte, lieux de reflets, vent, séquences.
       const initialiseur = [
@@ -669,7 +669,7 @@ export class GenerateurBloc implements HoteActions {
       ['I', n(f.intensite)], ['Portee', f.genre === 'lumiere' ? n(f.portee) : (f.genre === 'projecteur' || f.genre === 'panneau') ? (n(f.portee) ?? '15.0') : f.genre === 'son' ? (n(f.portee) ?? 'FormulesSonHumalis.PorteeDefaut') : undefined],
       ['Natif', f.natif ? chaineCs(f.natif.nom) : undefined],
       ['Reglages', f.natif?.reglages.length ? `new() { ${f.natif.reglages.map((r) => `[${chaineCs(r.nom)}] = ${this.x.enNombre(r.valeur)}`).join(', ')} }` : undefined],
-      // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
+      // Le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
       ['Ph', f.physique ? (f.physique === 'mobile' ? '1' : '0') : undefined],
       ['K', f.physique || f.genre === 'son' ? String(f.cle ?? f.ligne) : f.genre === 'dessus' ? String(f.cle ?? 0) : undefined],
       ['HauteurVue', f.genre === 'dessus' ? n(f.distance) : undefined],

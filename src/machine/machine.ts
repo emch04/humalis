@@ -197,8 +197,8 @@ export class Machine {
   }
 
   /**
-   * La documentation de l'API. Un seul serveur : /openapi.json et /documentation, servis par lui. Un projet en services
-   * (décision du 3 décembre 2026) : une page d'accueil à /documentation, puis chaque service documenté à
+   * La documentation de l'API. Un seul serveur : /openapi.json et /documentation, servis par lui. Un projet en services :
+   * une page d'accueil à /documentation, puis chaque service documenté à
    * /documentation/<service> et /openapi/<service>.json, que son serveur sert à ses propres adresses, avec ses droits.
    */
   private async documentation(requete: Requete): Promise<ReponseHttp | undefined> {

@@ -1006,7 +1006,7 @@ function analyserTypeAnnoteSeul(flux: FluxTokens, description: string): TypeAnno
     }
   }
   if (!estUnNom(token) && token.type !== 'MOT_CLE') throw new ErreurSyntaxique(`il manque ${description}`, token.ligne);
-  // « rend degres celsius », « (metres par seconde) » : un nombre de cette unité (l'embarqué, niveau 2). « (octets) » est
+  // « rend degres celsius », « (metres par seconde) » : un nombre de cette unité (l'embarqué). « (octets) » est
   // le type des données binaires (TYPES_SIMPLES), le même pour un fichier et pour un bus de la carte.
   const unite = uniteEcriteDansUnType(flux);
   if (unite) return { genre: 'nombre', unite, ligne: token.ligne };
@@ -3283,7 +3283,7 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     flux.avancer();
     return { type: 'OperationFichier', operation: 'ecrire', chemin: analyserExpression(flux), valeur, ligne: debut.ligne };
   }
-  // Les tâches et les canaux (niveau 5) : « lancer tache f(x) dans t avec relance 3 fois ».
+  // Les tâches et les canaux : « lancer tache f(x) dans t avec relance 3 fois ».
   if (estLeMot(flux.actuel(), 'lancer') && estLeMot(flux.regarder(1), 'tache')) {
     const debut = flux.avancer();
     flux.avancer();
@@ -4024,7 +4024,7 @@ function analyserAction(
   if (debut.valeur === 'envoyer') {
     // « envoyer fichier photo vers … » ; sinon « envoyer requete vers … ».
     if (estEnvoiFichier(flux)) return analyserEnvoiFichier(flux, debut.ligne, analyserExpression);
-    // « envoyer v dans m » : une valeur dans un canal (niveau 5).
+    // « envoyer v dans m » : une valeur dans un canal.
     if (!estLeMot(flux.actuel(), 'requete') && commenceUneValeurOuParenthese(flux.actuel())) {
       const marque = flux.marque();
       try {
@@ -5096,7 +5096,7 @@ function uniteEcriteDansUnType(flux: FluxTokens): string | undefined {
 }
 
 /**
- * « 100 metres », « 30 degres » : un nombre suivi d'une unité de mesure (niveau 5) ; sinon le nombre seul. Aussi
+ * « 100 metres », « 30 degres » : un nombre suivi d'une unité de mesure ; sinon le nombre seul. Aussi
  * « 21 degres celsius » (deux mots), « 65 % » et « 3000 tours par minute » (une unité composée).
  */
 function mesureOuNombre(flux: FluxTokens, ecriture: string, ligne: number): Expression {
@@ -5873,7 +5873,7 @@ function analyserValeur(flux: FluxTokens): Expression {
     flux.avancer();
     return mesureOuNombre(flux, token.valeur, token.ligne);
   }
-  // « variable m = canal » : un canal vide (niveau 5), seul en fin de ligne.
+  // « variable m = canal » : un canal vide, seul en fin de ligne.
   if (estLeMot(token, 'canal') && ['FIN_LIGNE', 'FIN_FICHIER', 'DEDENT'].includes(flux.regarder(1).type)) {
     flux.avancer();
     return { type: 'CanalVide', ligne: token.ligne };

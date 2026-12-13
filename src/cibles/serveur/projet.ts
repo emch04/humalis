@@ -6,7 +6,7 @@ import { schemaChamp } from './schema-champ.js';
 import { readFileSync } from 'node:fs';
 import { SQLITE, SYNCHRO_SQLITE } from './sqlite.js';
 import { NOMS_GENERALISTE } from '../web/generaliste.js';
-// Les tâches et les canaux (niveau 5) ne vivent pas sur le serveur : leurs outils n'y sont pas.
+// Les tâches et les canaux ne vivent pas sur le serveur : leurs outils n'y sont pas.
 import { NOMS_TACHES } from '../web/taches.js';
 import { MYSQL, SYNCHRO_MYSQL } from './mysql.js';
 import { EXPLOITATION_DOCUMENTS, EXPLOITATION_MYSQL } from './exploitation-bases.js';
@@ -3851,7 +3851,7 @@ function publier(): void {
   for (const cle of cles) {
     // Une annonce faite ici et livrée ici sans relais ne repasse pas par le cache : il a déjà été vidé (avant la réponse
     // d'une route, ou par « annoncer »). Le revider 100 ms plus tard faisait perdre la copie gardée entre-temps, selon
-    // la charge de la machine (essai instable, 3 déc.).
+    // la charge de la machine.
     if (relais?.pret()) relais.publier(CANAL, cle).catch(() => (pool ? pool.query('SELECT pg_notify($1, $2)', [CANAL, cle]).catch(() => prevenirLesPages(cle)) : prevenirLesPages(cle)));
     else if (pool) pool.query('SELECT pg_notify($1, $2)', [CANAL, cle]).catch(() => prevenirLesPages(cle));
     else if (sonde) {

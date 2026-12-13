@@ -1,5 +1,5 @@
 /**
- * Les messages des méthodes et des rôles (1er décembre 2026) : « fonction … » dans le bloc d'un type, « mien.deposer(5) »,
+ * Les messages des méthodes et des rôles : « fonction … » dans le bloc d'un type, « mien.deposer(5) »,
  * « ce compte », « role affichable : », « type compte qui respecte affichable », « variable x (type) = … ». Rangés à part
  * et ajoutés au catalogue (`erreurs.ts`). Comme partout : le site affiche le message que produit le compilateur.
  */

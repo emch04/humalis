@@ -105,7 +105,7 @@ export interface OptionsApple {
   polices?: Map<string, string>;
   /** Un test XCUITest, ajouté au projet pour l'essai de bout en bout. */
   essaisUi?: string;
-  /** Les sources de Jolt (la physique, niveau 4 des jeux), recopiées dans le paquet JoltHumalis ; lues par la commande. */
+  /** Les sources de Jolt (la physique), recopiées dans le paquet JoltHumalis ; lues par la commande. */
   jolt?: ReadonlyMap<string, string>;
   /** Les sources du transcodeur Basis Universal (textures .ktx2), recopiées dans TexturesHumalis. */
   basis?: ReadonlyMap<string, string>;
@@ -130,7 +130,7 @@ export interface OptionsApple {
   onnxApple?: boolean;
   /** Vrai si Highs.xcframework (HiGHS 1.16.1 MIT) est copié localement dans OptimHumalis/Highs.xcframework par la CLI. */
   optimApple?: boolean;
-  /** Vrai si HumalisSymbolique.xcframework (SymEngine 0.15.0 boostmp) est copié localement par la CLI (Y6). */
+  /** Vrai si HumalisSymbolique.xcframework (SymEngine 0.15.0 boostmp) est copié localement par la CLI. */
   symboliqueApple?: boolean;
 }
 
@@ -368,7 +368,7 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
     };
     // Une fonction qui lève une erreur la transmet : ses appels qui échouent s'y écrivent « try ».
     hote.valeurs.peutLever = info.leve === true || f.suite === true;
-    // Une fonction qui attend (niveau 5) : la tâche en cours est son dernier paramètre.
+    // Une fonction qui attend : la tâche en cours est son dernier paramètre.
     hote.valeurs.tache = f.attend ? 'tacheHumalis' : undefined;
     ligne = f.ligne;
     const corps = new Ecrivain();
@@ -1497,7 +1497,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
     'Humalis/CartesTuiles.swift', 'Humalis/Dessins3D.swift', 'Humalis/TexturesKtx2.swift', 'Humalis/Realiste.swift',
   ]);
   for (const [chemin, contenu] of fichiersElements(tout, avecMesures, emploieLesMatieresFines(application, options.medias), emploieLaRefraction(application, options.medias))) ecrire(chemin, contenu);
-  // La physique (niveau 4 des jeux) : Humalis/Physique.swift, et Jolt compilé dans le paquet local JoltHumalis.
+  // La physique : Humalis/Physique.swift, et Jolt compilé dans le paquet local JoltHumalis.
   const physique = /\b(PhysiqueHumalis|MondePhysiqueHumalis)\b/.test(tout);
   if (physique) {
     ecrire('Humalis/Physique.swift', filtrerMesures(PHYSIQUE_SWIFT, avecMesures));

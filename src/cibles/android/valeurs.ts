@@ -44,7 +44,7 @@ export class Valeurs {
   /** Le numéro de la dernière fonction sans nom : chacune nomme ses valeurs reçues à part. */
   private anonymes = 0;
 
-  /** Dans une fonction qui attend (niveau 5) : la tâche en cours (« tacheHumalis »), passée à chaque attente. */
+  /** Dans une fonction qui attend : la tâche en cours (« tacheHumalis »), passée à chaque attente. */
   tache: string | undefined;
 
   constructor(
@@ -119,7 +119,7 @@ export class Valeurs {
         return `JeuHumalis.souris(${chaineKotlin(v.axe ?? 'horizontal')})`;
       case 'objetTouche':
         return `Camera3dHumalis.objetTouche(${this.x(v.gauche!)})`;
-      // Le niveau 4 : la physique (Physique.kt, Jolt).
+      // La physique (Physique.kt, Jolt).
       case 'vitesse':
         return `PhysiqueHumalis.vitesse(${this.x(v.gauche!)})`;
       case 'rayon':
@@ -203,12 +203,12 @@ export class Valeurs {
           this.refuser(`la fonction « ${v.nom} », inconnue ici,`);
           return 'null';
         }
-        // Une fonction qui attend (niveau 5) : la tâche en cours en dernier.
+        // Une fonction qui attend : la tâche en cours en dernier.
         return `${nomKotlin(v.nom)}(${[...v.arguments.map((a, i) => this.argument(v.nom, i, a)), ...(v.attend ? [this.tache ?? 'null'] : [])].join(', ')})`;
       case 'systeme':
         this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
         return 'null';
-      // Les tâches et les canaux (niveau 5, Taches.kt).
+      // Les tâches et les canaux (Taches.kt).
       case 'lectureBroche':
       case 'valeurRos':
       case 'listeBornee':

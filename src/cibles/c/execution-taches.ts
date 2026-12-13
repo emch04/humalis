@@ -1,5 +1,5 @@
 /**
- * humalis.c : les tâches et les canaux (niveau 5), avec la même sémantique que le programme Node
+ * humalis.c : les tâches et les canaux, avec la même sémantique que le programme Node
  * (src/cibles/programme/projet.ts, « Les tâches et les canaux ») :
  *
  * - une tâche travaille à côté ; elle avance chaque fois que les autres attendent ;

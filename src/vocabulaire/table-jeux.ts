@@ -21,17 +21,17 @@ const SCENE = (formes: string, apres = '', avant = '') =>
 const CERCLE = '        cercle a balle.x, balle.y de rayon balle.rayon\n';
 const IMAGE = (lignes: string) => SCENE(CERCLE, `    a chaque image :\n${lignes}`);
 
-/** Une page du niveau 2 ; `formes` et `apres` sont déjà indentés. */
+/** Une page de jeu en 2d ; `formes` et `apres` sont déjà indentés. */
 const NIVEAU = (formes: string, apres = '') =>
   `page "jeu" :\n    variable heros = fiche avec x 64 et y 200 et largeur 24 et hauteur 32 et vx 0 et vy 0 et au_sol faux\n    variable mur = fiche avec x 0 et y 300 et largeur 800 et hauteur 10\n    titre "Jeu"\n    scene "niveau" de 640 par 384 avec description "Le niveau" :\n${formes}${apres}`;
 const HEROS = '        rectangle a heros.x, heros.y de 24 par 32\n';
 
-/** Une page du niveau 3 (la 3d) ; `formes` et `apres` sont déjà indentés. */
+/** Une page de jeu en 3d ; `formes` et `apres` sont déjà indentés. */
 const GARAGE = (formes: string, apres = '', avant = '') =>
   `page "jeu" :\n    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1 et profondeur 4 et rotation 0\n${avant}    titre "Jeu"\n    scene 3d "garage" de 800 par 500 avec description "Le garage" :\n${formes}${apres}`;
 const CUBE3D = '        cube a voiture.x, voiture.y, voiture.z de 2 par 1 par 4\n';
 
-/** Une page du niveau 4 (la physique) ; `formes` et `apres` sont déjà indentés. */
+/** Une page avec de la physique ; `formes` et `apres` sont déjà indentés. */
 const PHYSIQUE = (formes: string, apres = '', avant = '') =>
   `page "jeu" :\n    variable caisse = fiche avec x 0 et y 3 et z 0\n    variable voiture = fiche avec x 0 et y 0 et z 6 et largeur 2 et hauteur 1,4 et profondeur 4 et rotation 0\n    variable heros = fiche avec x 4 et y 0 et z 0 et au_sol faux\n${avant}    titre "Jeu"\n    scene 3d "garage" de 800 par 500 avec description "Le garage" :\n        plan a 0, 0, 0 de 40 par 40\n${formes}${apres}`;
 const CAISSE = '        cube a caisse.x, caisse.y, caisse.z de 1 par 1 par 1 avec masse 10\n';
@@ -171,7 +171,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« jouer le son "rebond.wav" avec volume 0,5 » : de 0 (muet) à 1 (plein).',
     exemple: SCENE(CERCLE, '    bouton "Son"\n    quand l\'utilisateur clique sur "Son" :\n        jouer le son "https://exemple.fr/rebond.wav" avec volume 0,5\n'),
   }),
-  // ─── Le niveau 2 ───
+  // ─── La caméra, les tuiles, les particules ───
   mot({
     mot: 'camera', accentue: 'caméra', categorie: 'element', concept: 'jeu.camera', contextes: ['miseEnPage'],
     cibles: jeu('setTransform : le coin du monde montré, et le zoom'),
@@ -262,7 +262,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« faire vibrer la manette pendant 0,2 seconde » (« de la manette 2 ») : rien sans manette, ou si elle ne vibre pas. Pour le téléphone, « vibrer » seul.',
     exemple: NIVEAU(HEROS, '    a chaque image :\n        si heros touche mur :\n            faire vibrer la manette pendant 0,2 seconde\n'),
   }),
-  // ─── Le niveau 3 : la 3d ───
+  // ─── La 3d ───
   mot({
     mot: 'materiau', accentue: 'matériau', categorie: 'element', concept: 'jeuTroisD.materiau', contextes: ['miseEnPage'],
     cibles: jeu('les réglages de la lumière d’une forme (couleur, métal, rugosité, texture, relief, carte de rugosité, répétition)'),
@@ -365,7 +365,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" » : un dessin écrit à la main dans la langue de chaque plateforme (WebGL 2, Metal ; un script ou une scène pour Godot avec « sur godot "./natif/ocean.gd" » ; une classe C++ qui hérite de AActor pour Unreal avec « sur unreal "./natif/Ocean.cpp" », son en-tête Ocean.h à côté, ses réglages vers les propriétés du même nom), placé dans une scène 3d par « Ocean a x, y, z avec hauteur des vagues 0,5 » ; ses réglages sont des nombres.',
     exemple: `utiliser dessin 3d "Ocean" sur web "./natif/ocean.js"\n\n${GARAGE('        Ocean a 0, 0, 0 avec hauteur des vagues 0,5\n')}`,
   }),
-  // ─── Le niveau 4 : la physique (Jolt) ───
+  // ─── La physique (Jolt) ───
   mot({
     mot: 'masse', categorie: 'option', concept: 'jeuPhysique.masse', contextes: ['tournure'],
     cibles: physique('un corps qui bouge'),
@@ -506,7 +506,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« brouillard entre 20 et 160 metres avec rayons du soleil » : les rayons du soleil qui passent entre les ombres (des arbres, une fenêtre) dans le brouillard. Demandent les ombres du soleil (« … et ombres »).',
     exemple: GARAGE('        lumiere du soleil venant de 1, -1, 0,5 avec intensite 3 et ombres\n        brouillard entre 20 et 160 metres avec rayons du soleil\n' + CUBE3D),
   }),
-  // ─── rendu réaliste du rendu réaliste (validées le 2 décembre) ───
+  // ─── rendu réaliste ───
   mot({
     mot: 'vernis', categorie: 'option', concept: 'jeuTroisD.vernis', contextes: ['tournure'],
     cibles: jeu('seconde couche spéculaire GGX (rugosité 0,03, indice 1,5), qui atténue la couche du dessous ; lue aussi depuis KHR_materials_clearcoat'),
@@ -722,7 +722,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: 'Une place par-dessus la scène : « au centre » (et « a gauche », « a droite » au milieu des bords).',
     exemple: GARAGE(`${CUBE3D}        par-dessus la scene :\n            texte "Prêt ?" au centre avec taille tres_grande\n`),
   }),
-  // ─── Les mesures de la scène (niveau 6) ───
+  // ─── Les mesures de la scène ───
   mot({
     mot: 'mesures', categorie: 'valeur', concept: 'jeu.mesures', contextes: ['tournure'],
     cibles: jeu('bandeau discret et fiche { images_par_seconde, duree_ms, logique_ms, physique_ms, dessin_ms, appels, triangles, textures_mo } (moyenne glissante 500 ms) ; zéro coût sans la phrase ni --mesurer'),

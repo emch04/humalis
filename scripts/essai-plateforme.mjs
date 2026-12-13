@@ -1,4 +1,4 @@
-// Vérifie en vrai le niveau 2 des jeux dans le moteur web : compile exemples/jeux/plateforme/plateforme.humalis,
+// Vérifie en vrai un jeu de plateforme dans le moteur web : compile exemples/jeux/plateforme/plateforme.humalis,
 // l'assemble avec Vite, le sert, puis le joue dans Chromium : les tuiles de Tiled sont dessinées, le héros tombe
 // et s'arrête sur le sol (« deplacer … sans traverser »), court (animation), la caméra le suit, il saute et
 // ramasse des pièces (particules, son, vibration demandée), et le doigt le fait courir et sauter.
@@ -172,4 +172,4 @@ if (problemes.length) {
   console.log(`\n${problemes.length} problème(s). Capture : ${join(travail, 'plateforme.png')}`);
   process.exit(1);
 }
-console.log(`\nLe niveau 2 des jeux marche dans Chromium. Capture : ${join(travail, 'plateforme.png')}`);
+console.log(`\nLe jeu de plateforme marche dans Chromium. Capture : ${join(travail, 'plateforme.png')}`);

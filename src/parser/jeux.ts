@@ -53,7 +53,7 @@ export interface OutilsJeux {
 
 /** Plus que 0 pendant la lecture du corps d'une scène : « rectangle », « cercle », « ligne de » y sont des formes. */
 let profondeurScene = 0;
-/** Plus que 0 dans une scène 3d (niveau 3) : « cube », « camera a … regardant », « lumiere » y sont des formes. */
+/** Plus que 0 dans une scène 3d : « cube », « camera a … regardant », « lumiere » y sont des formes. */
 let profondeur3d = 0;
 
 /** La 3D emprunte au parser ses valeurs, ses blocs et la lecture d'une couleur. */
@@ -78,7 +78,7 @@ export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): In
   // L'interface par-dessus une scène : lue partout, l'analyse dit où elle va.
   if (estParDessus(flux)) return analyserParDessus(flux, (f) => blocParDessus(f, outils));
   if (estVueDessus(flux)) return analyserVueDessus(flux, outils.expression);
-  // Niveau 6 : « montrer les mesures de la scene » (lue partout, l'analyse dit où elle va).
+  // « montrer les mesures de la scene » (lue partout, l'analyse dit où elle va).
   if (token.type === 'MOT_CLE' && token.valeur === 'montrer' && estLeMot(flux.regarder(1), 'mesures') && estLeMot(flux.regarder(2), 'scene') && flux.regarder(1).ligne === token.ligne && flux.regarder(2).ligne === token.ligne) {
     flux.avancer();
     flux.avancer();
@@ -101,7 +101,7 @@ export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): In
   // Bloc « sequence "…" … : » et « jouer la sequence "…" ».
   if (estSequence(flux)) return analyserSequence(flux, outils.expression);
   if (estJouerSequence(flux)) return analyserJouerSequence(flux);
-  // Le niveau 3 : un matériau, « tourner la camera de … ».
+  // Un matériau, « tourner la camera de … ».
   if (estLeMot(token, 'materiau') && flux.regarder(1).type === 'CHAINE') return analyserMateriau(flux, outils3d(outils));
   if (estLeMot(token, 'tourner') && estLeMot(flux.regarder(1), 'camera')) return analyserTourner(flux, outils3d(outils));
   // « a chaque image : » (« a » est un petit mot, écarté).
@@ -112,9 +112,9 @@ export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): In
     flux.avancer();
     return { type: 'SonJeu', operation: 'arreterMusique', ligne: token.ligne } satisfies SonJeu;
   }
-  // Le niveau 4 : la physique (pousser, appliquer une force, conduire, deplacer … de x, y, z).
+  // La physique (pousser, appliquer une force, conduire, deplacer … de x, y, z).
   if (estPhysique(flux)) return analyserPhysique(flux, outils3d(outils));
-  // Le niveau 2.
+  // La caméra, les tuiles, les particules.
   if (estLeMot(token, 'deplacer') && ligneContient(flux, 'traverser')) return analyserDeplacer(flux, outils);
   if (estLeMot(token, 'rebondir') && ligneContient(flux, 'sur')) return analyserRebondir(flux, outils);
   if (estLeMot(token, 'faire') && estLeMot(flux.regarder(1), 'vibrer')) return analyserVibrer(flux, outils);
@@ -269,7 +269,7 @@ function analyserScene(flux: FluxTokens, outils: OutilsJeux): Scene {
         flux.avancer();
         scene.fond = lireCouleur(flux, outils);
       } else if (nomOption === 'gravite' && troisD) {
-        // « avec gravite 9,8 » (niveau 4) : en m/s².
+        // « avec gravite 9,8 » : en m/s².
         flux.avancer();
         scene.gravite = outils.expression(flux);
       } else if (option.type === 'MOT_CLE' && option.valeur === 'style') {
@@ -324,7 +324,7 @@ function analyserJouer(flux: FluxTokens, outils: OutilsJeux): SonJeu {
       flux.avancer();
       son.volume = outils.expression(flux);
     } else if (estLeMot(flux.actuel(), 'depuis') && !musique) {
-      // « jouer le son "moteur.wav" depuis voiture » (niveau 3) : le son vient de cette fiche.
+      // « jouer le son "moteur.wav" depuis voiture » : le son vient de cette fiche.
       flux.avancer();
       if (!valeurSuit(flux.actuel())) throw new ErreurSyntaxique('il manque la fiche d’où vient le son : jouer le son "moteur.wav" depuis voiture', debut.ligne);
       son.depuis = outils.expression(flux);
@@ -532,7 +532,7 @@ export function analyserValeurJeu(flux: FluxTokens, expression?: (flux: FluxToke
   const token = flux.actuel();
   const repere = analyserValeurRepere(flux);
   if (repere) return repere;
-  // Le niveau 4 : « vitesse de caisse », « ce que touche le rayon depuis … ».
+  // « vitesse de caisse », « ce que touche le rayon depuis … ».
   if (expression) {
     const outils = { expression, couleur: () => { throw new Error('pas de couleur ici'); } };
     const physique = analyserValeurPhysique(flux, outils);
@@ -542,7 +542,7 @@ export function analyserValeurJeu(flux: FluxTokens, expression?: (flux: FluxToke
     const chemin = analyserValeurChemin(flux);
     if (chemin) return chemin;
   }
-  // Niveau 6 : « mesures de la scene » ou « mesures de la scene "nom" ».
+  // « mesures de la scene » ou « mesures de la scene "nom" ».
   if (estLeMot(token, 'mesures') && estLeMot(flux.regarder(1), 'scene') && flux.regarder(1).ligne === token.ligne) {
     flux.avancer();
     flux.avancer();
@@ -555,7 +555,7 @@ export function analyserValeurJeu(flux: FluxTokens, expression?: (flux: FluxToke
     const axe = mot(flux.avancer()) as 'horizontal' | 'vertical';
     return { type: 'ValeurJeu', operation: 'axe', axe, manette: lireManette(flux), ligne: token.ligne } satisfies ValeurJeu;
   }
-  // « axe horizontal de la souris » (niveau 3) : le mouvement de la souris depuis le pas d'avant.
+  // « axe horizontal de la souris » : le mouvement de la souris depuis le pas d'avant.
   if (estLeMot(token, 'axe') && (estLeMot(flux.regarder(1), 'horizontal') || estLeMot(flux.regarder(1), 'vertical')) && estLeMot(flux.regarder(2), 'souris')) {
     flux.avancer();
     const axe = mot(flux.avancer()) as 'horizontal' | 'vertical';
@@ -615,7 +615,7 @@ export function analyserComparaisonJeu(flux: FluxTokens, facteur?: (flux: FluxTo
     const scene = flux.avancer().valeur;
     return { type: 'Comparaison', gauche: { type: 'ValeurJeu', operation: 'sceneTouchee', scene, ligne: token.ligne }, operateur: 'vrai', ligne: token.ligne };
   }
-  // « si l'utilisateur touche voiture : » (niveau 3) : le doigt sur une fiche de la scène 3d.
+  // « si l'utilisateur touche voiture : » : le doigt sur une fiche de la scène 3d.
   if (facteur && estLeMot(token, 'utilisateur') && estLeMot(flux.regarder(1), 'touche') && flux.regarder(2).type === 'IDENTIFIANT') {
     flux.avancer();
     flux.avancer();

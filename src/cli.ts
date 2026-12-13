@@ -258,7 +258,7 @@ let exigeantCommande = false;
 let refusExigeant = false;
 /** « --compresser-textures » : compresse les textures PNG/JPEG des matériaux 3D en .ktx2. */
 let compresserTexturesCommande = false;
-/** « --mesurer » (niveau 6) : active le bandeau et les compteurs sur toutes les scènes sans toucher au fichier. */
+/** « --mesurer » : active le bandeau et les compteurs sur toutes les scènes sans toucher au fichier. */
 let mesurerCommande = false;
 
 function afficherDiagnostics(diagnostics: Diagnostic[]): void {
@@ -1494,7 +1494,7 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   return 0;
 }
 
-/** Les sources de Jolt (la physique, niveau 4 des jeux), quand le programme en a ; null si elles manquent (le message est dit). */
+/** Les sources de Jolt (la physique), quand le programme en a ; null si elles manquent (le message est dit). */
 function sourcesJoltSiBesoin(application: Application): Map<string, string> | undefined | null {
   if (controleMagasin || !emploieLaPhysique(application)) return undefined;
   try {
@@ -1528,7 +1528,7 @@ function visionWebSiBesoin(application: Application): Map<string, Buffer> | unde
   }
 }
 
-/** SymEngine WASM local pour les pages web et bureau (Y6). */
+/** SymEngine WASM local pour les pages web et bureau. */
 function symboliquePourLesPages(application: Application): Map<string, Buffer> | undefined | null {
   const client = { ecrans: application.ecrans, composants: application.composants, fonctions: application.fonctions, partages: application.partages };
   if (!utiliseSymbolique(client)) return undefined;

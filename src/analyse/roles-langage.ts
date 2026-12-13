@@ -1,5 +1,5 @@
 /**
- * Les rôles (plan du 1er décembre 2026) : « role affichable : » liste des fonctions ; « type compte qui respecte
+ * Les rôles : « role affichable : » liste des fonctions ; « type compte qui respecte
  * affichable » promet de les écrire. Déplié au début de l'analyse, une fois les fichiers du projet réunis :
  *
  * - chaque type qui respecte un rôle est vérifié, fonction par fonction (même nom, mêmes types reçus, même type rendu) ;

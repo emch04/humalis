@@ -108,7 +108,7 @@ typedef struct { const char *nom; HValeur *variable; HTexteCarte *texte; bool se
 /** Un abonnement de la messagerie : son sujet et ce que fait chaque message reçu. */
 typedef struct { const char *sujet; HCorpsCarte corps; int ligne; } HAbonnement;
 
-/* ─── Niveau 5 : les nœuds ROS 2 ──────────────────────────────────────── */
+/* ─── Les nœuds ROS 2 ──────────────────────────────────────── */
 
 /** Un champ d'un message : son chemin (« vitesse.lineaire.x ») et la variable de la carte qui le porte (un nombre, ou
  * une liste bornée de nombres pour les distances d'un LaserScan). */
@@ -169,7 +169,7 @@ typedef struct {
   unsigned char *zone_commune;
   size_t octets_commune;
   int ligne;
-  /** Le niveau 3 : les variables mémorisées, la messagerie, le Bluetooth, le sommeil léger. */
+  /** Les variables mémorisées, la messagerie, le Bluetooth, le sommeil léger. */
   const HMemorisee *memorisees;
   int nombre_memorisees;
   HValeur *adresse_messagerie;
@@ -187,7 +187,7 @@ typedef struct {
   /** Les variables gardées pendant le sommeil (la carte simulée les garde d'un réveil à l'autre). */
   HValeur *const *gardees;
   int nombre_gardees;
-  /** Les nœuds ROS 2 (niveau 5), ou NULL. */
+  /** Les nœuds ROS 2, ou NULL. */
   const HRos *ros;
 } HMicrologiciel;
 
@@ -233,7 +233,7 @@ HValeur hc_bus_echanger(int bus, HValeur valeur);
 /** Les textes de la carte (variables mémorisées). */
 HValeur hc_lire_texte(HTexteCarte *t);
 void hc_ecrire_texte(HTexteCarte *t, HValeur valeur, const char *nom);
-/** Le niveau 3. */
+/** Le micrologiciel connecté. */
 void hc_wifi(HValeur reseau, HValeur cle);
 void hc_publier(HValeur valeur, HValeur sujet);
 void hc_notifier(int caracteristique);
@@ -319,7 +319,7 @@ void hcs_textes_rendre(void);
 /** Un défaut grave : la carte le dit, puis redémarre (la carte simulée s'arrête). */
 H_SANS_RETOUR void hcs_arreter(const char *raison);
 
-/* Niveau 5, la partie commune : ce que le code produit appelle. */
+/* La partie commune : ce que le code produit appelle. */
 void hc_ros_publier(int publication);
 void hc_ros_passer(int etat);
 HValeur hc_ros_etat_texte(void);
@@ -342,7 +342,7 @@ void hc_adresse_montree(const char *adresse, char *dans, size_t place);
 bool hc_ros_appeler(int service);
 /** Un événement au plus une fois dans la file (un message reçu, un appel, une minuterie) : rend faux si elle est pleine. */
 bool hc_deposer_une_fois(int evenement);
-/* Niveau 5, la carte : ses nœuds lancés, un message publié, l'état changé, la réponse d'un service, les moteurs arrêtés. */
+/* La carte : ses nœuds lancés, un message publié, l'état changé, la réponse d'un service, les moteurs arrêtés. */
 void hcs_ros_lancer(const HMicrologiciel *m);
 void hcs_ros_publier(int publication, const double *valeurs, const double *liste, size_t nombre_liste);
 void hcs_ros_etat(int etat);
@@ -793,7 +793,7 @@ static double hc_rapports[64];
 
 void hc_regler(int i, HValeur pourcents) {
   const HBroche *b = hc_broche(i);
-  /* Niveau 5 : les moteurs sont arrêtés tant que le robot n'est pas revenu à l'état « normal ». */
+  /* Les moteurs sont arrêtés tant que le robot n'est pas revenu à l'état « normal ». */
   if (hc_ros_etat_courant != 0 && b->mode == HC_MODULATION) return;
   if (!h_est_nombre(pourcents)) h_erreur("« regler %s » attend un rapport en pourcents.", b->nom);
   double p = h_double(pourcents);
@@ -820,7 +820,7 @@ bool hc_niveau(int i, int lecture) {
 
 double hc_tension(int i) { return hcs_tension(hc_broche(i), i); }
 
-/* ─── Les bus et les appareils (niveau 2) ─────────────────────────────── */
+/* ─── Les bus et les appareils ─────────────────────────────── */
 
 #define HC_OCTETS_MAX 256
 
@@ -935,7 +935,7 @@ HValeur hc_bus_echanger(int i, HValeur valeur) {
   return hc_liste_octets(recu, n);
 }
 
-/* ─── Le niveau 3 : textes mémorisés, Wi-Fi, messagerie, Bluetooth, mise à jour, sommeil ── */
+/* ─── Textes mémorisés, Wi-Fi, messagerie, Bluetooth, mise à jour, sommeil ── */
 
 static void hc_copier_texte(HTexteCarte *t, const char *octets, size_t n) {
   if (n > HC_TEXTE_CARTE) n = HC_TEXTE_CARTE;
@@ -1188,7 +1188,7 @@ static void hc_corps_messagerie(void *argument) {
   }
 }
 
-/* ─── Niveau 5 : les nœuds ROS 2 ──────────────────────────────────────── */
+/* ─── Les nœuds ROS 2 ──────────────────────────────────────── */
 
 /* Le temps du dernier message de chaque « recevoir » (-1 : jamais). */
 #define HC_RECEVOIRS 32
@@ -1272,7 +1272,7 @@ bool hc_ros_aucune(int r, int64_t microsecondes) {
 void hc_ros_publier(int p) {
   const HPublicationRos *x = &hc_m->ros->publications[p];
   bool urgence = hc_ros_en_urgence();
-  /* Niveau 5 : en état « urgence », tout ordre Twist publié reste nul. */
+  /* En état « urgence », tout ordre Twist publié reste nul. */
   if (urgence && strcmp(x->message, "Twist") == 0) {
     static const double zero[6] = { 0 };
     hcs_ros_publier(p, zero, NULL, 0);

@@ -170,7 +170,7 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
       if (!estLeMot(flux.actuel(), 'derriere')) throw new ErreurSyntaxique(`la caméra se place derrière la fiche suivie : ${exemple}`, token.ligne);
       flux.avancer();
       const forme: FormeScene = { ...base, genre: 'poursuite', suivi, distance };
-      // « sans traverser les murs » (niveau 4) : la caméra s'arrête devant ce qui est solide.
+      // « sans traverser les murs » : la caméra s'arrête devant ce qui est solide.
       if (estLeMot(flux.actuel(), 'sans') && estLeMot(flux.regarder(1), 'traverser')) {
         flux.avancer();
         flux.avancer();
@@ -218,7 +218,7 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
     lireOptions3d(flux, outils, forme, exemple);
     return forme;
   }
-  // « vehicule a x, y, z avec modele "…" et masse 1200 et 4 roues de rayon 0,35 » (niveau 4).
+  // « vehicule a x, y, z avec modele "…" et masse 1200 et 4 roues de rayon 0,35 ».
   if (estLeMot(token, 'vehicule')) {
     const exemple = EXEMPLES_3D.vehicule;
     flux.avancer();
@@ -230,7 +230,7 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
     if (!forme.masse || !forme.roues) throw new ErreurSyntaxique(`un véhicule a sa masse et ses roues : ${exemple}`, token.ligne);
     return forme;
   }
-  // « personnage a heros.x, heros.y, heros.z de 1,8 metres » (niveau 4) : sa place est celle de ses pieds.
+  // « personnage a heros.x, heros.y, heros.z de 1,8 metres » : sa place est celle de ses pieds.
   if (estLeMot(token, 'personnage')) {
     const exemple = EXEMPLES_3D.personnage;
     flux.avancer();
@@ -369,7 +369,7 @@ function lireOptions3d(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ex
   } while (flux.accepter('MOT_CLE', 'et'));
 }
 
-// ─── La physique (niveau 4) ───
+// ─── La physique ───
 
 /** Vrai si la ligne commence par une phrase de la physique : pousser, appliquer une force, conduire, deplacer … de x, y, z. */
 export function estPhysique(flux: FluxTokens): boolean {
@@ -379,7 +379,7 @@ export function estPhysique(flux: FluxTokens): boolean {
   if (estLeMot(t, 'appliquer') && estLeMot(flux.regarder(1), 'force')) return true;
   if (estLeMot(t, 'conduire') && fiche) return true;
   if (estLeMot(t, 'deplacer') && fiche) {
-    // « deplacer heros de dx, 0, dz » : un « de » puis trois valeurs ; « deplacer … sans traverser … » est le niveau 2.
+    // « deplacer heros de dx, 0, dz » : un « de » puis trois valeurs ; « deplacer … sans traverser … » est celui de la 2d.
     for (let i = 1; ; i++) {
       const s = flux.regarder(i);
       if (finDeLigne(s) || (s.type === 'PONCTUATION' && s.valeur === ':')) return false;

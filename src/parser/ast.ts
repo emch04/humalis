@@ -205,7 +205,7 @@ export interface SourceC {
 export type TypeAnnote = (
   /** `entier` : « nombre entier » (une position, un compteur). */
   /** `bornes` : « nombre entre -90 et 90 », un contrat sur la valeur (bornes comprises). */
-  /** `unite` : « (degres celsius) », « rend metres par seconde » : un nombre de cette unité (l'embarqué, niveau 2). */
+  /** `unite` : « (degres celsius) », « rend metres par seconde » : un nombre de cette unité (l'embarqué). */
   | { genre: 'texte' | 'nombre' | 'decimal' | 'octets' | 'elementXml' | 'image' | 'formule' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number }; unite?: string }
   | { genre: 'liste' | 'ensemble'; de: TypeAnnote; ligne: number }
   | { genre: 'tuple'; elements: TypeAnnote[]; ligne: number }
@@ -354,7 +354,7 @@ export interface Attente {
 }
 
 /**
- * Les tâches et les canaux (niveau 5), dans un programme. « lancer tache f(x) dans t » : f travaille à côté, la suite
+ * Les tâches et les canaux, dans un programme. « lancer tache f(x) dans t » : f travaille à côté, la suite
  * continue ; « avec relance 3 fois » la relance si elle échoue.
  */
 export interface LancementTache {
@@ -2632,12 +2632,12 @@ export type OperationGeneralisteNom =
   | 'heureLocale' | 'heureDansFuseau' | 'fuseauHoraire' | 'dateEtHeure'
   // Les ensembles : « ensemble vide », « ensemble de l », « union de a et b », « intersection de a et b », « difference de a et b ».
   | 'ensembleVide' | 'ensembleDe' | 'union' | 'intersection' | 'difference'
-  // Le niveau 4 : « logarithme de x », « exponentielle de x », « tangente de x », « mediane de l », « ecart type de l »,
+  // « logarithme de x », « exponentielle de x », « tangente de x », « mediane de l », « ecart type de l »,
   // « inverse de l », « sans doublons de l », « elements 2 a 4 de l », « empreinte de t »,
   // « identifiant unique », « en base64 de t », « depuis base64 de t », « lire csv t », « en csv de l ».
   | 'logarithme' | 'exponentielle' | 'tangente' | 'mediane' | 'ecartType' | 'inverse' | 'sansDoublons' | 'tranche'
   | 'empreinte' | 'identifiantUnique' | 'enBase64' | 'depuisBase64' | 'lireCsv' | 'enCsv'
-  // Les matrices (niveau 5) : « matrice [[1, 2], [3, 4]] », « a fois b », « transposee de a », « determinant de a »,
+  // Les matrices : « matrice [[1, 2], [3, 4]] », « a fois b », « transposee de a », « determinant de a »,
   // « matrice inverse de a », « identite de 3 », « produit scalaire de u et v », « element 1, 2 de a » ; « a + b »,
   // « a - b » et « 2 * a » sur des matrices deviennent additionMatrices, soustractionMatrices et echelleMatrice.
   | 'matrice' | 'produitMatrices' | 'additionMatrices' | 'soustractionMatrices' | 'echelleMatrice' | 'transposee' | 'determinant'
@@ -2655,7 +2655,7 @@ export type OperationGeneralisteNom =
   | 'resoudreEdo'
   // Les motifs : « t correspond au motif "…" », « trouver le motif "…" dans t », « remplacer le motif "…" par "…" dans t ».
   | 'correspond' | 'trouverMotif' | 'remplacerMotif'
-  // Les nombres du matériel (niveau 2 de l'embarqué), sur 32 bits sans signe : « a et binaire b », « a ou binaire b »,
+  // Les nombres du matériel, sur 32 bits sans signe : « a et binaire b », « a ou binaire b »,
   // « a ou exclusif b », « non binaire a », « a decale de n a gauche », « … a droite », « bit n de a » (un booléen),
   // « entier de l 1 a 2, poids fort d'abord[, signe] » (arguments : liste, début, fin, poids fort, signe).
   | 'etBinaire' | 'ouBinaire' | 'ouExclusif' | 'nonBinaire' | 'decalageGauche' | 'decalageDroite' | 'bit' | 'entierDeOctets'
@@ -2852,13 +2852,13 @@ export interface LitteralNombre {
   ligne: number;
 }
 
-/** « variable m = canal » : un canal vide, où des tâches envoient et reçoivent des valeurs (niveau 5). */
+/** « variable m = canal » : un canal vide, où des tâches envoient et reçoivent des valeurs. */
 export interface CanalVide {
   type: 'CanalVide';
   ligne: number;
 }
 
-/** « 100 metres », « 1,5 kilogramme », « 30 degres » : un nombre écrit avec son unité (niveau 5). */
+/** « 100 metres », « 1,5 kilogramme », « 30 degres » : un nombre écrit avec son unité. */
 export interface LitteralMesure {
   type: 'Mesure';
   /** Le nombre écrit, dans l'unité écrite. */
@@ -3033,7 +3033,7 @@ export interface Branchement {
 export interface TacheCarte {
   nom: string;
   periode?: Expression;
-  /** « supervision » : la tâche d'un bloc « superviser … : » (niveau 5), au-dessus de « haute ». */
+  /** « supervision » : la tâche d'un bloc « superviser … : », au-dessus de « haute ». */
   priorite?: 'haute' | 'normale' | 'basse' | 'supervision';
   echeance?: Expression;
   memoire?: Expression;
@@ -3048,9 +3048,9 @@ export interface TacheCarte {
 export type EvenementCarte =
   | { genre: 'interruption'; broche: string; front: 'monte' | 'descend' | 'change'; corps: Instruction[]; ligne: number }
   | { genre: 'minuterie'; periode: Expression; corps: Instruction[]; ligne: number }
-  /** « quand le wifi se coupe : », « quand le wifi revient : » (niveau 3). */
+  /** « quand le wifi se coupe : », « quand le wifi revient : ». */
   | { genre: 'wifi'; etat: 'coupe' | 'revient'; corps: Instruction[]; ligne: number }
-  /** « recevoir commande (Twist) sur "/cmd_vel" : » et « service "arret_urgence" : » dans un nœud ROS 2 (niveau 5). */
+  /** « recevoir commande (Twist) sur "/cmd_vel" : » et « service "arret_urgence" : » dans un nœud ROS 2. */
   | { genre: 'message'; noeud: string; nom: string; message: string; sujet: Expression; corps: Instruction[]; ligne: number }
   | { genre: 'service'; noeud: string; nom: string; corps: Instruction[]; ligne: number };
 
@@ -3095,7 +3095,7 @@ export interface Micrologiciel {
   evenements: EvenementCarte[];
   /** « chien de garde 2 secondes ». */
   chienDeGarde?: { duree: Expression; ligne: number };
-  /** « bus i2c capteurs : … », « bus spi ecran : … », « liaison serie gps : … » (niveau 2). */
+  /** « bus i2c capteurs : … », « bus spi ecran : … », « liaison serie gps : … ». */
   bus: BusCarte[];
   /** « meteo sur le bus capteurs en bme280 » : un composant, son bus et son pilote. */
   appareils: AppareilCarte[];
@@ -3105,7 +3105,7 @@ export interface Micrologiciel {
   bluetooth?: BluetoothCarte;
   /** « sommeil leger autorise » : la carte s'endort seule entre deux tâches. */
   sommeilLeger?: { ligne: number };
-  /** Les nœuds ROS 2 (niveau 5) et les états nommés par « passer en etat "…" ». */
+  /** Les nœuds ROS 2 et les états nommés par « passer en etat "…" ». */
   ros?: { types: Record<string, import('./messages-ros.js').MessageRos>; noeuds: NoeudRos[]; etats: string[]; superviseurs: { noeud: string; ligne: number }[] };
 }
 
@@ -3116,7 +3116,7 @@ export interface BluetoothCarte {
 }
 
 /**
- * Le niveau 3 de l'embarqué : « se connecter au wifi reseau avec cle_reseau », « publier mesure sur "station/mesures" »,
+ * Le micrologiciel connecté : « se connecter au wifi reseau avec cle_reseau », « publier mesure sur "station/mesures" »,
  * « notifier temperature », « mettre a jour depuis "https://…" signee par cle_publique », « valider la mise a jour »,
  * « dormir 10 minutes », « dormir jusqu'a ce que bouton descende ».
  */

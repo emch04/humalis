@@ -356,7 +356,7 @@ struct Forme3dJeu {
     /// Un dessin écrit à la main (« utiliser dessin 3d "Ocean" sur apple "Ocean.swift" ») et ses réglages.
     var natif: String? = nil
     var reglages: [String: Double] = [:]
-    /// La physique (niveau 4) : -1 pas solide, 0 immobile, 1 un corps qui bouge ; la ligne qui le reconnaît ; sa matière, ses roues.
+    /// La physique : -1 pas solide, 0 immobile, 1 un corps qui bouge ; la ligne qui le reconnaît ; sa matière, ses roues.
     var ph = -1
     var k = 0
     var masse = 0.0
@@ -444,7 +444,7 @@ func instance3dDepuisValeur(_ v: ValeurHumalis) -> Instance3dDonnee {
     return Instance3dDonnee(x: x, y: y, z: z, rx: rx, ry: ry, rz: rz, e: e)
 }
 
-/// La physique d'une scène 3d (niveau 4) : fournie par Humalis/Physique.swift (Jolt) quand la page en a.
+/// La physique d'une scène 3d : fournie par Humalis/Physique.swift (Jolt) quand la page en a.
 @MainActor protocol MondePhysique3d: AnyObject {
     /// Les formes de la scène, à cette lecture : chacune retrouve son corps, ou en crée un.
     func lire(_ liste: [Forme3dJeu], _ gravite: Double, _ modele: (String) -> Modele3dHumalis?, _ terrain: (String) -> Terrain3dHumalis?)
@@ -668,7 +668,7 @@ final class Modele3dHumalis {
     }
 
     /// Les matrices des nœuds à ce moment de cette animation (en boucle).
-    /// Les sommets et les triangles du modèle au repos, dans son repère (niveau 4 : sa forme solide).
+    /// Les sommets et les triangles du modèle au repos, dans son repère (sa forme solide).
     func geometrie() -> (points: [Float], indices: [UInt32]) {
         let mondes = poses(nil, 0)
         var points: [Float] = [], indices: [UInt32] = []
@@ -1581,7 +1581,7 @@ final class DureesR3Humalis: @unchecked Sendable {
     private var profondeurLieux: MTLTexture?
     private var lieuxActifs: [(c: SIMD3<Float>, d: SIMD3<Float>, tex: MTLTexture)] = []
     // @reflets:fin
-    /// La physique (niveau 4) : le monde de la scène, et sa gravité relue à chaque image.
+    /// La physique : le monde de la scène, et sa gravité relue à chaque image.
     var monde: MondePhysique3d?
     var gravite: () -> Double = { 9.81 }
     var sequence: Sequence3dHumalis? = nil // @sequence
@@ -2794,7 +2794,7 @@ final class DureesR3Humalis: @unchecked Sendable {
             let d = max(0.1, cam.d)
             let a = ((b?.rotation ?? 0) + Camera3dHumalis.angle) * .pi / 180
             var v = SIMD3(cible.x - sin(a) * d, cible.y + d / 3, cible.z - cos(a) * d)
-            // « sans traverser les murs » (niveau 4) : l'œil s'arrête devant le premier mur entre la cible et lui.
+            // « sans traverser les murs » : l'œil s'arrête devant le premier mur entre la cible et lui.
             let vise = SIMD3(cible.x, cible.y + 1, cible.z)
             if cam.st, let monde { v = monde.camera(vise, v) }
             voulu = v
@@ -3379,7 +3379,7 @@ final class DureesR3Humalis: @unchecked Sendable {
             encCourant.setFragmentTexture(pano?.reflets ?? cubeVide, index: 2)
             for (numero, f) in liste.enumerated() {
                 let position: [Float] = [Float(f.x), Float(f.y), Float(f.z)]
-                // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
+                // Un corps qui bouge se dessine tourné comme lui.
                 let rotation = (f.ph == 1 ? monde?.orientation(numero) : nil) ?? quaternion(f.rx, f.ry, f.rz)
                 let e = Float(f.e)
                 if f.genre == "cube" || f.genre == "sphere" || f.genre == "plan", let g = geometries[f.genre] {
@@ -4228,7 +4228,7 @@ struct Scene3dHumalis: View {
     var lieux = false // @reflets
     var vent: SIMD3<Float>? = nil // @vent
     var materiaux: () -> [String: Materiau3dJeu] = { [:] }
-    /// La physique (niveau 4) : de quoi créer le monde de la scène, et sa gravité.
+    /// La physique : de quoi créer le monde de la scène, et sa gravité.
     var physique: (() -> MondePhysique3d)? = nil
     var gravite: () -> Double = { 9.81 }
     var sequence: Sequence3dHumalis? = nil // @sequence

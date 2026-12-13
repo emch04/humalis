@@ -525,7 +525,7 @@ func trier<T>(_ liste: [T], decroissant: Bool, par cle: (T) -> Double) -> [T] {
 func puissanceHumalis(_ base: Double, _ exposant: Double) -> Double { puissanceExacteHumalis(base, exposant) }
 func valeurAbsolueHumalis(_ n: Double) -> Double { Swift.abs(n) }
 
-// Les nombres du matériel (niveau 2 de l'embarqué) : des entiers de 32 bits sans signe.
+// Les nombres du matériel : des entiers de 32 bits sans signe.
 func motBinaireHumalis(_ mot: String, _ n: Double) -> UInt32 {
     guard n >= 0, n <= 4294967295, n == n.rounded() else { fatalError("« \(mot) » calcule sur des nombres entiers de 0 à 4294967295 ; \(formaterNombre(n)) n'en est pas un.") }
     return UInt32(n)
@@ -713,7 +713,7 @@ func trouverMotifHumalis(_ motif: String, _ texte: String) -> [String] {
     motifLuHumalis("trouver le motif", motif).matches(in: texte, range: NSRange(texte.startIndex..., in: texte)).compactMap { Range($0.range, in: texte).map { String(texte[$0]) } }
 }
 
-// ─── Le niveau 4 : les ensembles, les nombres, les listes, les dates, l'empreinte, base64 et CSV ─────
+// ─── Les ensembles, les nombres, les listes, les dates, l'empreinte, base64 et CSV ─────
 
 /** « (nombre entre -90 et 90) » : vérifié à l'entrée d'une fonction. */
 func bornesHumalis(_ n: Double, _ min: Double, _ max: Double, _ ou: String) {
@@ -880,14 +880,14 @@ func enCsvHumalis(_ valeur: ValeurHumalis) -> String {
     return ([champs.map { cellule(.texte($0)) }] + lignes.map { l in champs.map { cellule(l[$0]) } }).map { $0.joined(separator: ";") }.joined(separator: "\r\n")
 }
 
-// Les matrices (niveau 5) vivent dans Humalis/Matrices.swift (Accelerate), émis uniquement quand le programme s'en sert.
+// Les matrices vivent dans Humalis/Matrices.swift (Accelerate), émis uniquement quand le programme s'en sert.
 
 /** « remplacer le motif "…" par "…" dans t » : « $1 » reprend le premier groupe. */
 func remplacerMotifHumalis(_ motif: String, _ par: String, _ texte: String) -> String {
     motifLuHumalis("remplacer le motif", motif).stringByReplacingMatches(in: texte, range: NSRange(texte.startIndex..., in: texte), withTemplate: par)
 }
 
-// ─── Les tâches et les canaux (niveau 5) ───────────────────────────────────
+// ─── Les tâches et les canaux ───────────────────────────────────
 // Une tâche est une fonction qui travaille à côté, sur l'acteur principal : elle avance chaque fois que les autres
 // attendent. La tâche en cours est passée à chaque fonction qui attend (« tacheHumalis ») : « arreter t » l'arrête à
 // sa prochaine attente, et la réveille si elle attend un canal.

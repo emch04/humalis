@@ -640,7 +640,7 @@ HUMALIS_SYMBOLIQUE_API void hs_liberer_texte(char *s);
 /** Lit l'élément à l'indice idx d'un tableau de pointeurs HSFormule* (P/Invoke). */
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_liste_element(HSFormule *const *liste, int idx);
 
-/* ─── Construction exacte (Y1) ─────────────────────────────────────────── */
+/* ─── Construction exacte ─────────────────────────────────────────── */
 
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_symbole(const char *nom);
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_entier_texte(const char *chiffres);
@@ -649,7 +649,7 @@ HUMALIS_SYMBOLIQUE_API HSFormule *hs_decimal_texte(const char *ecriture);
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_nombre_double(double v);
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_constante(int genre);
 
-/* ─── Opérations algébriques et fonctions élémentaires (Y1) ────────────── */
+/* ─── Opérations algébriques et fonctions élémentaires ────────────── */
 
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_oppose(const HSFormule *a);
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_ajouter(const HSFormule *a, const HSFormule *b);
@@ -659,7 +659,7 @@ HUMALIS_SYMBOLIQUE_API HSFormule *hs_diviser(const HSFormule *a, const HSFormule
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_puissance(const HSFormule *base, const HSFormule *exposant);
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_fonction_unaire(int fn, const HSFormule *a);
 
-/* ─── Lecture depuis un texte et formatage (Y1) ────────────────────────── */
+/* ─── Lecture depuis un texte et formatage ────────────────────────── */
 
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_lire_formule(const char *texte);
 HUMALIS_SYMBOLIQUE_API char *hs_en_texte(const HSFormule *f);
@@ -667,7 +667,7 @@ HUMALIS_SYMBOLIQUE_API char *hs_en_latex(const HSFormule *f);
 HUMALIS_SYMBOLIQUE_API int hs_est_symbole(const HSFormule *f);
 HUMALIS_SYMBOLIQUE_API int hs_verifier_parametres(const HSFormule *f, int nb, const HSFormule *const *vars);
 
-/* ─── Dérivation, développement, substitution, évaluation, équivalence (Y2) */
+/* ─── Dérivation, développement, substitution, évaluation, équivalence */
 
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_derivee(const HSFormule *f, const HSFormule *var, int ordre);
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_developper(const HSFormule *f);
@@ -676,12 +676,12 @@ HUMALIS_SYMBOLIQUE_API int hs_evaluer(const HSFormule *f, int nb, const HSFormul
 HUMALIS_SYMBOLIQUE_API int hs_valeur_numerique(const HSFormule *f, double *sortie);
 HUMALIS_SYMBOLIQUE_API int hs_est_equivalente(const HSFormule *a, const HSFormule *b);
 
-/* ─── Simplification et factorisation (Y3) ─────────────────────────────── */
+/* ─── Simplification et factorisation ─────────────────────────────── */
 
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_simplifier(const HSFormule *f);
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_factoriser(const HSFormule *f);
 
-/* ─── Résolution d'équations et de systèmes (Y4) ───────────────────────── */
+/* ─── Résolution d'équations et de systèmes ───────────────────────── */
 
 HUMALIS_SYMBOLIQUE_API void hs_liberer_liste(HSFormule **liste, int nb);
 HUMALIS_SYMBOLIQUE_API int hs_resoudre_equation(const HSFormule *gauche, const HSFormule *droite, const HSFormule *var,
@@ -690,7 +690,7 @@ HUMALIS_SYMBOLIQUE_API int hs_resoudre_systeme(int nb_eq, const HSFormule *const
                         int nb_vars, const HSFormule *const *vars,
                         HSFormule ***sortie_vals, int *sortie_statut);
 
-/* ─── Intégration, séries de Taylor et limites (Y5) ────────────────────── */
+/* ─── Intégration, séries de Taylor et limites ────────────────────── */
 
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_primitive(const HSFormule *f, const HSFormule *var);
 HUMALIS_SYMBOLIQUE_API HSFormule *hs_integrale(const HSFormule *f, const HSFormule *var, const HSFormule *debut, const HSFormule *fin);
@@ -2321,7 +2321,7 @@ int hs_est_equivalente(const HSFormule *a, const HSFormule *b) {
 } // extern "C"
 ` + HUMALIS_SYMBOLIQUE_COUCHE_CPP + HUMALIS_SYMBOLIQUE_Y4_CPP + HUMALIS_SYMBOLIQUE_Y5_CPP;
 
-// ─── Construction Apple XCFramework & Android NDK de SymEngine 0.15.0 (Y6) ─
+// ─── Construction Apple XCFramework & Android NDK de SymEngine 0.15.0 ─
 
 /** Cherche `HumalisSymbolique.xcframework` déjà préparé dans le cache Humalis (ou `HUMALIS_SYMENGINE_XCFRAMEWORK`). */
 export function trouverSymEngineXcframework(options?: { cache?: string; tranches?: readonly TrancheApple[] | undefined }): string | undefined {

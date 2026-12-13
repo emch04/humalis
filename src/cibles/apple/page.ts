@@ -2042,7 +2042,7 @@ export class GenerateurPage implements HotePage {
         // Le vent de la scène (direction x, z et force).
         ...(noeud.vent ? [`vent: SIMD3<Float>(${noeud.vent.x}, ${noeud.vent.z}, ${noeud.vent.force})`] : []),
         `materiaux: { [${materiaux.length ? materiaux.join(', ') : ':'}] }`,
-        // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
+        // Le monde de la physique (Jolt), et sa gravité relue à chaque image.
         ...(noeud.physique ? ['physique: { MondePhysiqueHumalis() }', `gravite: { ${noeud.gravite ? this.valeurs.nombre(noeud.gravite) : '9.81'} }`] : []),
         ...(this.ecran.sequences?.length
           ? [`sequence: ${sequencesSwift(
@@ -2222,7 +2222,7 @@ export class GenerateurPage implements HotePage {
       ['portee', f.genre === 'lumiere' ? n(f.portee) : (f.genre === 'projecteur' || f.genre === 'panneau') ? (n(f.portee) ?? '15.0') : f.genre === 'son' ? (n(f.portee) ?? 'FormulesSonHumalis.porteeDefaut') : undefined],
       ['natif', f.natif ? chaineSwift(f.natif.nom) : undefined],
       ['reglages', f.natif?.reglages.length ? `[${f.natif.reglages.map((r) => `${chaineSwift(r.nom)}: ${this.valeurs.nombre(r.valeur)}`).join(', ')}]` : undefined],
-      // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
+      // Le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
       ['ph', f.physique ? (f.physique === 'mobile' ? '1' : '0') : undefined],
       ['k', f.physique || f.genre === 'son' ? String(f.cle ?? f.ligne) : f.genre === 'dessus' ? String(f.cle ?? 0) : undefined],
       ['masse', n(f.masse)],

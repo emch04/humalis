@@ -1,5 +1,5 @@
 /**
- * Les tâches et les canaux (niveau 5) en JavaScript : un programme Node, une page du navigateur, une application de
+ * Les tâches et les canaux en JavaScript : un programme Node, une page du navigateur, une application de
  * bureau. Une tâche est une fonction « async » qui travaille à côté ; elle avance chaque fois que les autres attendent.
  * La tâche en cours est passée à chaque fonction qui attend, en dernier paramètre (« tacheHumalis ») : « arreter t »
  * l'arrête à sa prochaine attente, et la réveille si elle attend un canal.
@@ -9,7 +9,7 @@
 export const NOMS_TACHES = ['CanalHumalis', 'lancerTacheHumalis', 'attendreTacheHumalis', 'arreterTacheHumalis', 'envoyerCanalHumalis', 'recevoirCanalHumalis', 'valeursDuCanalHumalis', 'fermerCanalHumalis', 'verifierArretHumalis', 'tachesHumalis'];
 
 export const TACHES_JS = `
-  // ─── Les tâches et les canaux (niveau 5) ───────────────────────────────
+  // ─── Les tâches et les canaux ───────────────────────────────
 
   /** « arreter t » : levée dans la tâche à sa prochaine attente ; elle finit sans erreur. */
   class ArretTacheHumalis {}

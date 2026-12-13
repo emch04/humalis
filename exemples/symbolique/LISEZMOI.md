@@ -7,7 +7,7 @@ Ce dossier regroupe les exemples de calcul symbolique exact avec **SymEngine 0.1
 - `derivees.humalis` : dérivées d'ordre 1 et 2, gradient, développement, substitution simultanée, évaluation numérique et équivalence algébrique exacte.
 - `analyse.humalis` : primitives exactes, intégrales définies, séries de Taylor et limites (finies, à droite/gauche, ±infini).
 
-## Projet complet : « Étude de fonction et mécanique » (Y7)
+## Projet complet : « Étude de fonction et mécanique »
 
 1. `etude-fonction.humalis` (**Web, Bureau, Apple, Android, Windows**) : page interactive qui lit une formule saisie par l'utilisateur (`x^3 - 3*x + 1`), calcule en Web Worker la dérivée première et seconde, la factorisation, les points critiques exacts (`resoudre equation`), l'intégrale définie de `0` à `2`, le développement de Taylor à l'ordre 5, les limites en ±infini, l'écriture LaTeX, et trace la courbe et sa tangente dans un graphique Humalis via `en fonction de x de`.
 2. `mecanique.humalis` (**Programme Node et C natif**) : part de l'énergie potentielle exacte `V(x) = (1/2) x^2 + (1/4) x^4`, dérive symboliquement la force `F(x) = -dV/dx`, calcule ses équilibres et le travail exact de `0` à `1`, convertit `F(x)` et `V(x)` en fonctions numériques (`en fonction de x de`) et intègre la trajectoire par `resoudre equation differentielle` en vérifiant la conservation de l'énergie mécanique.

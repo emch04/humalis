@@ -1,5 +1,5 @@
 /**
- * Les messages des suites paresseuses (1er décembre 2026) : « rend suite de nombres », « produire n »,
+ * Les messages des suites paresseuses : « rend suite de nombres », « produire n »,
  * « lignes du fichier "x" ». Rangés à part et ajoutés au catalogue (`erreurs.ts`).
  */
 import type { EntreeErreur, GroupeErreur } from './erreurs';

@@ -1,4 +1,4 @@
-# Un personnage au pied d'un escalier (niveau 4 des jeux) : il marche, glisse le long des murs, monte les marches et
+# Un personnage au pied d'un escalier : il marche, glisse le long des murs, monte les marches et
 # la pente, saute quand il est au sol ; un rayon mesure la hauteur sous ses pieds ; le vent pousse la balle.
 #   humalis compile exemples/jeux/escalier/escalier.humalis --cible web --sortie escalier
 

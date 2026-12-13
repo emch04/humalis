@@ -112,7 +112,7 @@ export interface OptionsAndroid {
   natifs?: Map<string, { nom: string; contenu: string }>;
   /** Le module de la montre (Wear OS) ou de la télévision (Android TV) : seulement les pages « sur montre » ou « sur tele ». */
   appareil?: 'montre' | 'tele';
-  /** Les sources de Jolt (la physique, niveau 4 des jeux), recopiées dans app/src/main/cpp ; lues par la commande. */
+  /** Les sources de Jolt (la physique), recopiées dans app/src/main/cpp ; lues par la commande. */
   jolt?: ReadonlyMap<string, string>;
   /** Les sources du transcodeur Basis Universal (textures .ktx2), recopiées dans app/src/main/cpp ; lues par la commande. */
   basis?: ReadonlyMap<string, string>;
@@ -784,7 +784,7 @@ function moduleAppareil(application: Application, options: OptionsAndroid, appar
   if (appareil === 'montre') {
     ecrire(`${appareil}/src/main/res/values/themes.xml`, (t) => t.replace('android:Theme.Material.Light.NoActionBar', 'android:Theme.DeviceDefault.NoActionBar'));
     // L'écran d'une montre est toujours noir (le cadre Wear OS), même quand le système n'est pas « en mode sombre » :
-    // le thème clair du téléphone y écrivait un texte presque noir, illisible (essai sur Wear OS 5, 4 déc.).
+    // le thème clair du téléphone y écrivait un texte presque noir, illisible (essai sur Wear OS 5).
     ecrire(`${code}/Theme.kt`, (t) => {
       const avant = '        val systeme = isSystemInDarkTheme()\n        dernierSombre = when (mode) { "clair" -> false; "sombre" -> true; else -> systeme }';
       if (!t.includes(avant)) throw new Error('Theme.kt de la montre : la lecture du mode a changé');
@@ -946,7 +946,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     e.ligne('// Produit par Humalis : les fonctions écrites en haut du fichier.');
     e.ligne(`package ${paquet}`);
     e.ligne();
-    // Une fonction qui attend (« attendre 2 secondes », niveau 5) : une coroutine.
+    // Une fonction qui attend (« attendre 2 secondes ») : une coroutine.
     if (application.fonctions.some((f) => f.attend)) {
       e.ligne('import kotlinx.coroutines.delay');
       e.ligne();
@@ -960,7 +960,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       const typeParametre = (nom: string) => { const genre = natifs.get(nom); return genre ? TYPES_ENTIERS_KOTLIN[genre] : 'Any?'; };
       const portee: Portee = { variables: new Map([...partages, ...f.parametres.map((p) => [p.nom, nomKotlin(p.nom)] as [string, string])]), champs: new Map(), fonctions, etatsRequetes: new Set(), enPlace, entiers: entiersDuCorps(natifs) };
       const valeurs = new Valeurs(portee, (quoi) => refuser(f.ligne, `${quoi} ne se traduit pas en Kotlin`));
-      // Une fonction qui attend (niveau 5) : « suspend », et la tâche en cours en dernier paramètre.
+      // Une fonction qui attend : « suspend », et la tâche en cours en dernier paramètre.
       valeurs.tache = f.attend ? 'tacheHumalis' : undefined;
       const actions = new EcrivainActions({
         valeurs,
@@ -1143,7 +1143,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     ecrireCode('TableauxPages.kt', `package ${paquet}\n${TABLEAUX_PAGE_KT}`);
     for (const [chemin, contenu] of options.donneesTableaux ?? []) fichiers.set(`app/src/main/assets/${chemin.replace(/^\.\//, '').replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(contenu.toString('base64')));
   }
-  // Les tâches et les canaux (niveau 5) : seulement quand le programme en lance.
+  // Les tâches et les canaux : seulement quand le programme en lance.
   if (utiliseTaches(application)) ecrireCode('Taches.kt', kotlin(paquet, TACHES_KT));
   ecrireCode('Formats.kt', kotlin(paquet, FORMATS_KT));
   ecrireCode('Interface.kt', kotlin(paquet, INTERFACE_KT));
@@ -1250,7 +1250,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       ecrireCode(d.android.split(/[\\/]/).pop()!, /^\s*package\s/m.test(contenu) ? contenu : `package ${paquet}\n\n${contenu}`);
     }
   }
-  // La physique (niveau 4 des jeux) : Physique.kt, et Jolt avec sa couche C compilés par CMake (physique.ts).
+  // La physique : Physique.kt, et Jolt avec sa couche C compilés par CMake (physique.ts).
   const physique = /\b(PhysiqueHumalis|MondePhysiqueHumalis)\b/.test(codePages);
   if (physique) {
     ecrireCode('Physique.kt', kotlin(paquet, filtrerMesures(PHYSIQUE_KT, avecMesures)));

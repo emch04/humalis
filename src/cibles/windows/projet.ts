@@ -276,7 +276,7 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
       const natifs = signatureNative(f);
       const typeParametre = (nom: string) => ({ entier: 'long', entierOuRien: 'long?' } as Record<string, string>)[natifs.get(nom) ?? ''] ?? 'object?';
       const x = new ExpressionsCs({ variables, champs: new Map(), fonctions, enPlace, entiers: entiersDuCorps(natifs) }, (quoi) => refuser(quoi));
-      // Une fonction qui attend (niveau 5) : « async Task<object?> », et la tâche en cours en dernier paramètre.
+      // Une fonction qui attend : « async Task<object?> », et la tâche en cours en dernier paramètre.
       x.tache = f.attend ? 'tacheHumalis' : undefined;
       const actions = new EcrivainActions({ x, refuser, etatsRequetes: new Set(), fenetres: new Set(), dansUnePage: false, retourEntier: retourEntier(f) });
       e.ligne(`/// <summary>« fonction ${commentaireCs(f.nom)} » (ligne ${f.ligne}).</summary>`);
@@ -865,7 +865,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/Valeurs.cs', VALEURS_CS);
   if (utilisePersistance(application)) fichiers.set('Humalis/Parties.cs', PERSISTANCE_CS);
   if (utiliseXml(application)) fichiers.set('Humalis/XmlHumalis.cs', XML_CS);
-  // Les tâches et les canaux (niveau 5) : seulement quand le programme en lance.
+  // Les tâches et les canaux : seulement quand le programme en lance.
   if (utiliseTaches(application)) fichiers.set('Humalis/Taches.cs', TACHES_CS);
   fichiers.set('Humalis/Reactif.cs', REACTIF_CS);
   fichiers.set('Humalis/Interface.cs', INTERFACE_CS);
@@ -894,7 +894,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
     // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données ; leurs images sont recopiées avec les autres médias.
     fichiers.set('Humalis/CartesTuiles.cs', cartesCs(application.cartesTuiles));
   }
-  // La physique (niveau 4 des jeux) : Jolt par JoltPhysicsSharp (physique.ts).
+  // La physique : Jolt par JoltPhysicsSharp (physique.ts).
   if (emploieLaPhysique(application)) fichiers.set('Humalis/Physique.cs', filtrerMesures(PHYSIQUE_CS, avecMesures));
   // Le son 3d : miniaudio par Hexa.NET.MiniAudio, branché au démarrage (son3d.ts).
   if ([...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c)) && emploieLeSon3d(application)) {

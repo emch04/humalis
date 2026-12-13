@@ -1,5 +1,5 @@
 /**
- * Les unités de mesure (niveau 5) : « 100 metres », « 20 secondes », « 3 kilogrammes ». Le compilateur suit la
+ * Les unités de mesure : « 100 metres », « 20 secondes », « 3 kilogrammes ». Le compilateur suit la
  * dimension de chaque nombre : « distance / duree » est une vitesse, additionner des mètres et des secondes est une
  * erreur, et « {d en kilometres} » convertit à l'affichage. À l'exécution, une mesure est un simple nombre, rangé dans
  * l'unité de base (mètre, kilogramme, seconde, ampère, radian) : rien ne coûte de plus.

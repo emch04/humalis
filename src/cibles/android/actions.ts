@@ -501,7 +501,7 @@ export class EcrivainActions {
         // Dans une tâche : « arreter t » l'arrête à la fin de son attente.
         if (this.v.tache) e.ligne(`verifierArretHumalis(${this.v.tache})`);
         return;
-      // Les tâches et les canaux (niveau 5, Taches.kt).
+      // Les tâches et les canaux (Taches.kt).
       case 'lancementTache':
         e.ligne(this.v.tacheLancee(a));
         return;
@@ -564,7 +564,7 @@ export class EcrivainActions {
         return;
       }
       case 'physique': {
-        // La physique (niveau 4, Physique.kt) : le pas, pousser, une force, conduire, deplacer un personnage.
+        // La physique (Physique.kt) : le pas, pousser, une force, conduire, deplacer un personnage.
         if (a.operation === 'avancer') {
           e.ligne('PhysiqueHumalis.avancer()');
           return;

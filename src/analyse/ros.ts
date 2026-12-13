@@ -1,5 +1,5 @@
 /**
- * Les règles du niveau 5 (nœuds ROS 2 et supervision, src/parser/ros.ts) : les sujets, leurs types, les nœuds
+ * Les règles des nœuds ROS 2 et de leur supervision (src/parser/ros.ts) : les sujets, leurs types, les nœuds
  * supervisés, « aucune … depuis », la réponse d'un service.
  */
 import type { ActionRos, Expression, Micrologiciel, ValeurRos } from '../parser/ast.js';
@@ -26,7 +26,7 @@ export function typeValeurRos(v: ValeurRos, typeDe: (e: Expression) => TypeValeu
   return BOOLEEN;
 }
 
-/** La sorte des valeurs des actions du niveau 5. */
+/** La sorte des valeurs des actions de ROS 2. */
 export function verifierActionRos(a: ActionRos, outils: { typeDe(e: Expression): TypeValeur; erreur(m: string, l: number): void }): void {
   if (a.operation === 'rendre') {
     const t = a.valeur ? outils.typeDe(a.valeur) : undefined;

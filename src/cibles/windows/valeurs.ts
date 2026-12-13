@@ -49,7 +49,7 @@ export interface Portee {
 export class ExpressionsCs {
   private numero = 0;
 
-  /** Dans une fonction qui attend (niveau 5) : la tâche en cours (« tacheHumalis »), passée à chaque attente. */
+  /** Dans une fonction qui attend : la tâche en cours (« tacheHumalis »), passée à chaque attente. */
   tache: string | undefined;
 
   /** « lancer tache f(x) dans t » : les valeurs sont calculées tout de suite ; f les reçoit, avec sa tâche (Taches.cs). */
@@ -164,7 +164,7 @@ export class ExpressionsCs {
         return `JeuHumalis.Souris(${chaineCs(v.axe ?? 'horizontal')})`;
       case 'objetTouche':
         return `Camera3dHumalis.ObjetTouche(${this.expr(v.gauche!)})`;
-      // Le niveau 4 : la physique (Humalis/Physique.cs, Jolt).
+      // La physique (Humalis/Physique.cs, Jolt).
       case 'vitesse':
         return `PhysiqueHumalis.Vitesse(${this.expr(v.gauche!)})`;
       case 'rayon':
@@ -247,13 +247,13 @@ export class ExpressionsCs {
           this.refuser(`la fonction « ${v.nom} », inconnue ici,`);
           return '(object?)null';
         }
-        // Une fonction qui attend (niveau 5) : son appel est attendu, avec la tâche en cours en dernier.
+        // Une fonction qui attend : son appel est attendu, avec la tâche en cours en dernier.
         if (v.attend) return `(await Fonctions.${nomMethode(v.nom)}(${[...v.arguments.map((a, i) => this.argument(v.nom, i, a)), this.tache ?? 'null'].join(', ')}))`;
         return `Fonctions.${nomMethode(v.nom)}(${v.arguments.map((a, i) => this.argument(v.nom, i, a)).join(', ')})`;
       case 'systeme':
         this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
         return '(object?)null';
-      // Les tâches et les canaux (niveau 5, Taches.cs).
+      // Les tâches et les canaux (Taches.cs).
       case 'lectureBroche':
       case 'valeurRos':
       case 'listeBornee':

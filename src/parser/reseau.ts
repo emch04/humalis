@@ -121,7 +121,7 @@ export function analyserActionReseau(flux: FluxTokens): ActionReseau | undefined
       if (flux.accepter('MOT_CLE', 'dans')) variable = flux.attendreNom('le nom qui reçoit la réponse').nom;
       return { type: 'ActionReseau', operation: 'envoyerUdp', protocole: 'udp', valeur, adresse, port, ...(variable !== undefined ? { variable } : {}), ligne };
     }
-    // « envoyer v dans m » : un canal (niveau 5), lu plus loin.
+    // « envoyer v dans m » : un canal, lu plus loin.
     if (flux.verifier('MOT_CLE', 'dans')) {
       flux.revenir(marque);
       return undefined;

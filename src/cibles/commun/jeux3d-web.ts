@@ -788,7 +788,7 @@ function evaluerModele(m, f, dt, etatAnim) {
   return matricesMondes(m, pose);
 }
 
-/** Les sommets et les triangles d'un modèle au repos, ou la grille d'un terrain (niveau 4/5C) ; undefined tant qu'il arrive. */
+/** Les sommets et les triangles d'un modèle au repos, ou la grille d'un terrain ; undefined tant qu'il arrive. */
 function geometrieDe(f, redessiner) {
   if (f.g === 'terrain' && f.ht) return terrainDe(f.ht, redessiner);
   const m = f.m ? modeleDe(f.m, redessiner) : undefined;
@@ -1653,7 +1653,7 @@ function cameraDe(etat, liste) {
     const d = Math.max(0.1, nombre(cam.d, 6));
     const a = (nombre(cam.s?.rotation, 0) + angleCamera) * RAD;
     let voulu = [cible[0] - sinusExactHumalis(a) * d, cible[1] + d / 3, cible[2] - cosinusExactHumalis(a) * d];
-    // « sans traverser les murs » (niveau 4) : l'œil s'arrête devant le premier mur entre la cible et lui.
+    // « sans traverser les murs » : l'œil s'arrête devant le premier mur entre la cible et lui.
     const vise = [cible[0], cible[1] + 1, cible[2]];
     if (cam.st && etat.monde) voulu = etat.monde.camera(vise, voulu);
     // Un lissage à pas fixe : la caméra rejoint sa place sans à-coups, la même chose sur chaque appareil.
@@ -2362,7 +2362,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
     };
     for (const f of liste) {
       const position = [nombre(f.x), nombre(f.y), nombre(f.z)];
-      // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
+      // Un corps qui bouge se dessine tourné comme lui.
       const rotation = (f.ph === 'mobile' && etat.monde?.orientation(f)) || quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz));
       const e = nombre(f.e, 1);
       const recoitOmbre = f.so ? 0 : 1;
@@ -3556,7 +3556,7 @@ export function scene3dHumalis(toile, options) {
       aDuSon = aDuSon || sonsLus.length > 0;
       const acoustique = liste.find((f) => f.g === 'acoustique');
       etat.acoustique = acoustique ? { ambiance: acoustique.am, reverberation: acoustique.rv === undefined ? undefined : nombre(acoustique.rv), murs: Boolean(acoustique.me) } : undefined;
-      // La physique (niveau 4/5E) : seules les formes actives (globales + zones chargées) ont un corps Jolt.
+      // La physique : seules les formes actives (globales + zones chargées) ont un corps Jolt.
       etat.monde?.synchroniser(actives, (f) => geometrieDe(f, redessiner));
     } catch (erreur) {
       signalerErreur(erreur);
@@ -3704,7 +3704,7 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['i', x(f.intensite)],
     ['n', f.natif ? chaine(f.natif.nom) : undefined],
     ['r', f.natif ? `{ ${f.natif.reglages.map((r) => `${chaine(r.nom)}: ${t.x(r.valeur)}`).join(', ')} }` : x(f.rayon)],
-    // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
+    // Le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
     ['ph', f.physique ? chaine(f.physique) : undefined],
     ['k', f.physique ? String(f.cle ?? f.ligne) : f.genre === 'dessus' ? String(f.cle ?? 0) : undefined],
     ['ma', x(f.masse)],
@@ -3830,7 +3830,7 @@ export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle
     ...(scene.corps.some((n) => (n as FormeRI).type === 'forme' && (n as FormeRI).genre === 'reflets') ? ['lieux: true'] : []),
     // La lumière indirecte cuite à la compilation (absente sans « lumiere indirecte »).
     ...(scene.indirecte ? [`indirecte: ${chaine(`${racine}lumiere/${nomLumiereScene(scene.id)}`)}`] : []),
-    // Niveau 4 : le monde de la physique (Jolt), sa gravité relue à chaque pas.
+    // Le monde de la physique (Jolt), sa gravité relue à chaque pas.
     ...(scene.physique ? [`monde: mondePhysique(() => ${scene.gravite ? t.x(scene.gravite) : '9.81'})`] : []),
     ...(extra.sequence ? [`sequence: ${extra.sequence}`] : []),
     `get materiaux() { return ${materiauxJs(scene.materiaux, t, racine)}; }`,

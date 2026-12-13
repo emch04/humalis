@@ -1,5 +1,5 @@
 /**
- * Humalis/Matrices.swift : les matrices (niveau 5) pour la cible Apple, accélérées par Accelerate
+ * Humalis/Matrices.swift : les matrices pour la cible Apple, accélérées par Accelerate
  * (BLAS cblas_dgemm, vDSP_dotprD, LAPACK dgetrf_ / dgecon_ / dgetri_), avec repli Swift pur si
  * Accelerate n'est pas disponible. Émis uniquement dans les projets qui utilisent des matrices ou
  * le produit scalaire.
@@ -7,7 +7,7 @@
 import { variantesQuiLevent } from './bibliotheque.js';
 import { ALGEBRE_SWIFT_BASE } from './algebre.js';
 
-const MATRICES_SWIFT_BASE = String.raw`// Produit par Humalis : les matrices (niveau 5), accélérées par Accelerate (BLAS, LAPACK, vDSP).
+const MATRICES_SWIFT_BASE = String.raw`// Produit par Humalis : les matrices, accélérées par Accelerate (BLAS, LAPACK, vDSP).
 import Foundation
 #if canImport(Accelerate)
 import Accelerate

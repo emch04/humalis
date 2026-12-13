@@ -478,7 +478,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   function cosinusHumalis(n) { return cosinusExactHumalis(nombreLuHumalis('cosinus de', n)); }
   function piHumalis() { return Math.PI; }
 
-  // ─── Les nombres du matériel (niveau 2 de l'embarqué) : des entiers de 32 bits sans signe ───
+  // ─── Les nombres du matériel : des entiers de 32 bits sans signe ───
 
   function motBinaireHumalis(mot, valeur) {
     const n = typeof valeur === 'number' ? valeur : Number(valeur);
@@ -645,7 +645,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
     return cumul;
   }
 
-  // ─── Le niveau 4 : les ensembles, les nombres, les listes, les dates, l'empreinte, base64 et CSV ───────
+  // ─── Les ensembles, les nombres, les listes, les dates, l'empreinte, base64 et CSV ───────
   // (Écrits sans fonction fléchée : le serveur les reprend en TypeScript strict, où seules les fonctions nommées sont typées.)
 
   /** Une liste ou un ensemble, sinon l'erreur en français. */
@@ -849,7 +849,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
     return /[;"\\n\\r]/.test(sur) ? '"' + sur.replace(/"/g, '""') + '"' : sur;
   }
 
-  // ─── Les matrices (niveau 5) : une liste de lignes de nombres, toutes de même longueur ───
+  // ─── Les matrices : une liste de lignes de nombres, toutes de même longueur ───
   /** La matrice lue, vérifiée : au moins une ligne, au moins un nombre, des lignes de même longueur. */
   function matriceLueHumalis(mot, valeur) {
     if (!Array.isArray(valeur) || valeur.length === 0) throw new TypeError('« ' + mot + ' » lit une matrice : une liste de lignes de nombres (matrice [[1, 2], [3, 4]]) ; ' + extraitHumalis(valeur) + " n'en est pas une.");
@@ -1346,7 +1346,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
 
 `;
 
-/** Les outils, puis les tâches et les canaux (niveau 5 ; ni le serveur ni le HTML de départ ne les lancent). */
+/** Les outils, puis les tâches et les canaux (ni le serveur ni le HTML de départ ne les lancent). */
 export const GENERALISTE_JS = MATHS_EXACTES_JS + DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + ALGEBRE_JS + STATISTIQUES_JS + FOURIER_JS + EDO_JS + PERSISTANCE_JS + TACHES_JS + XML_JS;
 export { NOMS_MATHS_EXACTES };
 

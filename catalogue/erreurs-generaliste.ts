@@ -79,7 +79,7 @@ export const ENTREES_ERREURS_GENERALISTE: EntreeErreur[] = [
     'Employez une opération de Humalis (racine de, valeur absolue de, sinus de…), ou écrivez une fonction.',
     programme(['afficher cotangente de 1']), programme(['afficher tangente de 1']),
     'n\'est pas une opération de Humalis'),
-  // ─── Le niveau 4 ──────────────────────────────────────────────────────────
+  // ─── Les ensembles, les dates et la bibliothèque ──────────────────────────────────────────────────────────
   e('rien-non-verifie', 'sens', 'Une valeur peut-être rien lue sans vérifier',
     'Une valeur « ou rien », une variable « = rien » ou le résultat d\'une fonction qui « rend … ou rien » peut manquer : lire un de ses champs arrêterait le programme.',
     'Lisez-la sous « si … est different de rien : », ou sortez plus haut avec « si … est rien : » puis rendre.',
@@ -147,7 +147,7 @@ export const ENTREES_ERREURS_GENERALISTE: EntreeErreur[] = [
     'Mettez une espace après chaque virgule qui sépare deux éléments : [3, 1, 2].',
     programme(['variable l = [3,1,2]', 'afficher nombre de l']), programme(['variable l = [3, 1, 2]', 'afficher nombre de l']),
     'une virgule collée entre deux chiffres fait un nombre à virgule'), gravite: 'avertissement' },
-  // Le niveau 5 : les contrats.
+  // Les contrats.
   e('bornes-hors-contrat', 'sens', 'Un nombre écrit hors des bornes d\'un contrat',
     '« (nombre entre 0 et 20) » et « rend nombre entre 0 et 100 » : un nombre écrit tel quel est vérifié à la compilation.',
     'Donnez un nombre entre les deux bornes, ou élargissez le contrat.',
@@ -166,7 +166,7 @@ export const ENTREES_ERREURS_GENERALISTE: EntreeErreur[] = [
     'fonction note avec n (nombre entre 20 et 0) :\n    rendre n\n\nprogramme :\n    afficher note(4)',
     'fonction note avec n (nombre entre 0 et 20) :\n    rendre n\n\nprogramme :\n    afficher note(4)',
     'le premier nombre est le plus petit'),
-  // Le niveau 5 : les matrices.
+  // Les matrices.
   e('matrice-vide', 'sens', 'Une matrice sans nombre',
     'Une matrice a au moins une ligne, et chaque ligne au moins un nombre.',
     'Écrivez ses lignes : matrice [[1, 2], [3, 4]].',
@@ -223,7 +223,7 @@ export const ENTREES_ERREURS_GENERALISTE: EntreeErreur[] = [
     'Multipliez par l\'inverse : m fois matrice inverse de n.',
     programme(['variable m = matrice [[1, 2]]', 'afficher m + 2']), programme(['variable m = matrice [[1, 2]]', 'afficher m + m']),
     'est une matrice ;'),
-  // Le niveau 5 : les unités de mesure.
+  // Les unités de mesure.
   e('unites-addition', 'sens', 'Additionner des mesures de sortes différentes',
     '« + » et « - » réunissent des mesures de même sorte : des mètres avec des mètres (ou des kilomètres), pas avec des secondes.',
     'Additionnez des mesures de même sorte, ou convertissez d\'abord.',
@@ -260,7 +260,7 @@ export const ENTREES_ERREURS_GENERALISTE: EntreeErreur[] = [
     'Donnez un angle : sinus de 30 degres.',
     programme(['afficher sinus de 3 metres']), programme(['afficher sinus de 30 degres']),
     'attend un angle'),
-  // Le niveau 5 : les tâches et les canaux.
+  // Les tâches et les canaux.
   e('tache-dans-l-affichage', 'sens', 'Une tâche ou un canal dans ce qu\'une page affiche',
     'Une tâche se lance, et un canal se lit, dans un événement, le programme ou une fonction ; ce qu\'une page affiche se calcule sans attendre.',
     'Écrivez-les dans un événement (quand l\'utilisateur clique sur …).',

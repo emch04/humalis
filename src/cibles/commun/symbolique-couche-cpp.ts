@@ -1160,7 +1160,7 @@ RCP<const Basic> annuler_fraction(const RCP<const Basic> &e) {
   return quot;
 }
 
-/* ─── Factorisation generale (Y3) ───────────────────────────────────────── */
+/* ─── Factorisation generale ───────────────────────────────────────── */
 
 /* Met en facteur commun le PGCD des termes d'une somme (y compris multivarie, trigo, exp). */
 RCP<const Basic> mettre_facteur_commun(const RCP<const Basic> &e, bool &trouve) {

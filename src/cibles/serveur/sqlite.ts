@@ -1,5 +1,5 @@
 /**
- * SQLite, la seconde base du serveur produit (décidé avec le mainteneur le 12 novembre 2026) : un seul fichier, par le
+ * SQLite, la seconde base du serveur produit : un seul fichier, par le
  * module `node:sqlite` de Node, sans rien installer. PostgreSQL reste la base des serveurs à plusieurs
  * exemplaires ; SQLite sert un serveur seul (petit projet, essai, hébergement simple).
  *

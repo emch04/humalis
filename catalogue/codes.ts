@@ -1,5 +1,5 @@
 /**
- * Le code stable de chaque message du compilateur (décidé avec le mainteneur le 17 novembre 2026), pour les agents d'IA et
+ * Le code stable de chaque message du compilateur, pour les agents d'IA et
  * les outils : « humalis verifier --json », le serveur de langage. Un code est donné une fois pour toutes.
  *
  * - Deux entrées qui produisent le même message (même gabarit, voir src/analyse/codes.ts) ont le même code.

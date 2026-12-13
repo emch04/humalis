@@ -296,7 +296,7 @@ export interface ResultatAnalyse {
   /** « afficher vitesse » quand vitesse est une mesure : le nombre, puis son unité (« 5 m/s »). */
   mesuresAffichees: Map<Expression, string>;
   /**
-   * Les fonctions qui attendent (niveau 5) : un canal, une tâche, une durée, ou une autre fonction qui attend. Dans le
+   * Les fonctions qui attendent : un canal, une tâche, une durée, ou une autre fonction qui attend. Dans le
    * programme, elles sont « async » et leurs appels attendus.
    */
   fonctionsQuiAttendent: Set<string>;
@@ -761,7 +761,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
       },
     });
     if (carte) resultat.carte = carte;
-    // Niveau 5 : un champ de message s'écrit « commande.lineaire.x » dans les messages, comme dans le fichier.
+    // Un champ de message s'écrit « commande.lineaire.x » dans les messages, comme dans le fichier.
     if (programme.micrologiciel.ros) for (const d of resultat.diagnostics) d.message = nomsLisibles(d.message);
   }
   // « robot "…" : » et « monde "…" : » : masses, pièces, liens vers les broches et les sujets (src/analyse/robots.ts).
@@ -985,7 +985,7 @@ class AnalysePage {
    * Le texte reçu peut être rien (l'autre côté a fermé, ou rien n'est venu en UDP).
    */
   private reseau(i: Extract<Instruction, { type: 'ActionReseau' }>, contexte: Contexte, place: Place): void {
-    // « fermer m » quand m est un canal (niveau 5) : la même phrase ferme un canal ou une connexion.
+    // « fermer m » quand m est un canal : la même phrase ferme un canal ou une connexion.
     // Dans une fonction (où le réseau n'existe pas), une valeur reçue sans type se ferme comme un canal.
     const typeFerme = i.operation === 'fermer' ? this.portees.chercher(i.nom!)?.type : undefined;
     if (typeFerme && (typeFerme.genre === 'canal' || (!estConnu(typeFerme) && this.fonctionOuverte))) {
@@ -1717,7 +1717,7 @@ class AnalysePage {
         return;
       }
 
-      // Les tâches et les canaux (niveau 5) : dans un programme, ou une fonction d'un fichier sans page.
+      // Les tâches et les canaux : dans un programme, ou une fonction d'un fichier sans page.
       case 'LancementTache':
       case 'FinDeTache':
       case 'OperationCanal':
@@ -1789,12 +1789,12 @@ class AnalysePage {
       case 'AppelPilote':
         this.typeDe(instruction);
         return;
-      // Le niveau 3 : « se connecter au wifi … », « publier … sur … », « mettre a jour depuis … », « dormir … ».
+      // « se connecter au wifi … », « publier … sur … », « mettre a jour depuis … », « dormir … ».
       case 'ActionCarte':
         if (contexte === 'vue') return this.horsEvenement(instruction.operation, instruction.ligne);
         verifierActionCarte(instruction, { typeDe: (e) => this.typeDe(e), erreur: this.erreur.bind(this) });
         return;
-      // Le niveau 5 : « publier odometrie sur "/odom" », « passer en etat "…" », « arreter les moteurs », « rendre "…" ».
+      // « publier odometrie sur "/odom" », « passer en etat "…" », « arreter les moteurs », « rendre "…" ».
       case 'ActionRos':
         if (contexte === 'vue') return this.horsEvenement(instruction.operation, instruction.ligne);
         verifierActionRos(instruction, { typeDe: (e) => this.typeDe(e), erreur: this.erreur.bind(this) });
@@ -4541,7 +4541,7 @@ class AnalysePage {
       this.erreur(`${mot} attend une matrice (matrice [[1, 2], [3, 4]]) ; ${decrire(expression.arguments[i])} est ${decrireType(type)}.`, expression.ligne);
     };
     switch (expression.operation) {
-      // Les matrices (niveau 5) : une liste de lignes de nombres, de même longueur.
+      // Les matrices : une liste de lignes de nombres, de même longueur.
       case 'matrice': {
         const lignes = expression.arguments[0];
         if (lignes?.type === 'Liste') {

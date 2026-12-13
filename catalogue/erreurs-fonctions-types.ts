@@ -1,5 +1,5 @@
 /**
- * Les messages du niveau 1 de Humalis généraliste : les types déclarés (« type article : »), les types écrits d'une
+ * Les messages des fonctions et des types : les types déclarés (« type article : »), les types écrits d'une
  * fonction (« avec ligne (article) rend nombre »), les fonctions passées comme valeurs (« (n donne n * 2) »,
  * « transformer … avec », « filtrer », « trier … avec », « cumuler ») et « refuser ». Rangés à part et ajoutés au
  * catalogue (`erreurs.ts`). Comme partout : le site affiche le message que produit le compilateur.

@@ -1,6 +1,6 @@
 /**
  * L'analyse du rendu réaliste : la lumière indirecte, les lieux de reflets, l'eau et
- * les rayons du soleil. Choix validés par le responsable : une heure du ciel qui change est
+ * les rayons du soleil. Les choix : une heure du ciel qui change est
  * cuite à plusieurs heures ; « qui suit le soleil » suit l'heure du ciel ; les rayons demandent les ombres du
  * soleil ; un lieu de reflets est fixe.
  */

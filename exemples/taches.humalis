@@ -1,4 +1,4 @@
-# Le niveau 5 : les tâches et les canaux, dans un programme en ligne de commande.
+# Les tâches et les canaux, dans un programme en ligne de commande.
 #   humalis lancer exemples/taches.humalis
 
 # Trois travailleurs reçoivent des nombres par un canal, et rendent leurs carrés par un autre.

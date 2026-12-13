@@ -71,7 +71,7 @@ export const CARTES: ReadonlyMap<string, Carte> = new Map([ESP32_S3, ESP32].map(
 
 /**
  * Un ordinateur sous Linux avec ROS 2 (un Raspberry Pi, un PC) : un fichier de nœuds sans « micrologiciel pour … »
- * (niveau 5). Pas de broches ni de bus : les moteurs et les capteurs sont des sujets ROS 2.
+ *. Pas de broches ni de bus : les moteurs et les capteurs sont des sujets ROS 2.
  */
 export const ROS2: Carte = {
   nom: 'ros2',

@@ -1,5 +1,5 @@
 /**
- * L'analyse d'un micrologiciel (niveaux 1 et 4) : la carte, les broches, les tâches, les interruptions, les minuteries,
+ * L'analyse d'un micrologiciel : la carte, les broches, les tâches, les interruptions, les minuteries,
  * le chien de garde, les variables de la carte et la mémoire. Les règles vérifiées par le compilateur :
  *
  * - une broche existe sur la carte, n'est branchée qu'une fois, et s'emploie selon son mode ;
@@ -101,7 +101,7 @@ export function verifierActionBroche(a: ActionBroche, typeValeur: TypeValeur | u
   }
 }
 
-/* ─── Les pilotes et les appareils (niveau 2) ─────────────────────────── */
+/* ─── Les pilotes et les appareils ─────────────────────────── */
 
 /** Un pilote analysé : ses fonctions (comme celles du fichier) et le type de ses champs. */
 export interface PiloteConnu {
@@ -204,7 +204,7 @@ export function verifierActionBus(a: ActionBus, outils: { typeDe(e: Expression):
   outils.recevoir(a.variable!, octets);
 }
 
-/** Les actions du niveau 3 : la sorte de chaque valeur. */
+/** Les actions du micrologiciel connecté : la sorte de chaque valeur. */
 export function verifierActionCarte(a: ActionCarte, outils: { typeDe(e: Expression): TypeValeur; erreur(m: string, l: number): void }): void {
   const types = a.valeurs.map((v) => outils.typeDe(v));
   const texte = (i: number, quoi: string) => {
@@ -292,7 +292,7 @@ export function analyserMicrologiciel(programme: Programme, outils: OutilsCarte)
     }
   }
 
-  // Les bus (niveau 2) : leurs broches, leur fréquence, leur nombre sur la carte.
+  // Les bus : leurs broches, leur fréquence, leur nombre sur la carte.
   const NOMS_GENRES: Record<GenreBus, string> = { i2c: 'i2c', spi: 'spi', serie: 'série' };
   const comptes: Record<GenreBus, number> = { i2c: 0, spi: 0, serie: 0 };
   for (const b of m.bus) {
@@ -465,7 +465,7 @@ export function analyserMicrologiciel(programme: Programme, outils: OutilsCarte)
   verifierSansLancement(m.corps, outils.erreur);
   outils.corps(m.corps, m.ligne, variables);
 
-  // Les actions du niveau 3 : la messagerie, le Bluetooth et la broche du réveil existent.
+  // Les actions du micrologiciel connecté : la messagerie, le Bluetooth et la broche du réveil existent.
   const caracteristiques = new Map((m.bluetooth?.services ?? []).flatMap((sv) => sv.caracteristiques.map((c) => [c.variable, c] as const)));
   const corpsDuMicrologiciel = [m.corps, ...m.taches.flatMap((t) => [t.corps, t.depasse?.corps ?? []]), ...m.evenements.map((e) => e.corps), ...(m.messagerie?.abonnements.map((a) => a.corps) ?? [])];
   for (const corps of corpsDuMicrologiciel) {
@@ -582,7 +582,7 @@ function verifierCourt(corps: readonly object[], ou: string, fonctions: Map<stri
         verifierCourt(f.corps, ou, fonctions, sortes, (msg) => erreur(msg.replace(/ réserve de la mémoire/, ` (dans la fonction « ${f.nom} », ligne ${f.ligne}) réserve de la mémoire`), l), vues, l);
       }
     }
-    // Niveau 5 : publier un message, changer d'état, arrêter les moteurs : des nombres copiés, rien de réservé.
+    // Publier un message, changer d'état, arrêter les moteurs : des nombres copiés, rien de réservé.
     if (n.type === 'ActionRos') return;
     if (!INSTRUCTIONS_COURTES.has(n.type) && !EXPRESSIONS_COURTES.has(n.type)) return refuser(NOMS[n.type] ?? 'cette ligne', l);
     for (const e of enfants(n)) visiter(e as never, l);

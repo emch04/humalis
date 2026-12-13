@@ -29,11 +29,11 @@ export interface SceneRI {
   hauteur: number;
   description: Valeur;
   fond?: Valeur;
-  /** Niveau 3 : une scène 3d ; `ciel` pour « fond "ciel" » (un dégradé) ; ses matériaux (ceux de la page). */
+  /** Une scène 3d ; `ciel` pour « fond "ciel" » (un dégradé) ; ses matériaux (ceux de la page). */
   troisD?: true;
   ciel?: true;
   materiaux?: MateriauRI[];
-  /** Niveau 4 : la scène a de la physique (Jolt) ; sa gravité, en m/s² (9,81 sans elle). */
+  /** La scène a de la physique (Jolt) ; sa gravité, en m/s² (9,81 sans elle). */
   physique?: true;
   gravite?: Valeur;
   classes: string[];
@@ -43,9 +43,9 @@ export interface SceneRI {
    * jusqu'à chaque élément (une condition à un seul élément), pour que chacun garde sa place. Absent sans le bloc.
    */
   parDessus?: EntreeParDessus[];
-  /** Niveau 6 : « montrer les mesures de la scene » affiche le bandeau discret. */
+  /** « montrer les mesures de la scene » affiche le bandeau discret. */
   bandeauMesures?: true;
-  /** Niveau 6 : vrai si le bandeau est demandé ou si « mesures de la scene » lit cette scène. */
+  /** Vrai si le bandeau est demandé ou si « mesures de la scene » lit cette scène. */
   mesurer?: true;
   /** La chaîne d'image et ses réglages. Absent sans « rendu realiste ». */
   realiste?: ReglagesRealisteRI;
@@ -147,7 +147,7 @@ export interface FormeRI {
   case?: { numero: Valeur; total: number };
   /** La taille d'un texte, en unités de la scène. */
   taille?: number;
-  /** Niveau 2 : la caméra (fiche suivie, monde, zoom), les tuiles (fichier de Tiled), l'animation, les particules. */
+  /** La caméra (fiche suivie, monde, zoom), les tuiles (fichier de Tiled), l'animation, les particules. */
   suivi?: Valeur;
   mondeLargeur?: Valeur;
   mondeHauteur?: Valeur;
@@ -158,7 +158,7 @@ export interface FormeRI {
   duree?: Valeur;
   /** Les particules : leur place dans le programme, pour reconnaître une source d'une image à l'autre. */
   source?: number;
-  /** Niveau 3, en mètres et en degrés (voir FormeScene dans src/parser/ast-jeux.ts). */
+  /** En mètres et en degrés (voir FormeScene dans src/parser/ast-jeux.ts). */
   z?: Valeur;
   rotation3?: [Valeur, Valeur, Valeur];
   echelle?: Valeur;
@@ -179,7 +179,7 @@ export interface FormeRI {
   /** Un dessin écrit à la main : son nom et ses réglages (des nombres). */
   natif?: { nom: string; reglages: { nom: string; valeur: Valeur }[] };
   /**
-   * Niveau 4, dans une scène qui a de la physique : `mobile` (un corps qui bouge, sa place relue dans sa fiche),
+   * Dans une scène qui a de la physique : `mobile` (un corps qui bouge, sa place relue dans sa fiche),
    * `fixe` (immobile et solide) ; sans rôle, la forme n'est pas solide (une lumière, ou ce qui suit un corps).
    * `cle` reconnaît le corps d'une image à l'autre (la ligne de la forme).
    */
@@ -249,13 +249,13 @@ export interface ActionSonRI {
   /** Vibrer : en secondes ; la manette 1 à 4. */
   duree?: Valeur;
   manette?: number;
-  /** Niveau 3 : « jouer le son … depuis voiture » ; « tourner la camera de … » (operation « tourner », en degrés). */
+  /** « jouer le son … depuis voiture » ; « tourner la camera de … » (operation « tourner », en degrés). */
   depuis?: Valeur;
   angle?: Valeur;
 }
 
 /**
- * La physique (niveau 4) : « pousser caisse de 0, 6, 0 », « appliquer une force de … a caisse », « conduire voiture
+ * La physique : « pousser caisse de 0, 6, 0 », « appliquer une force de … a caisse », « conduire voiture
  * avec … », « deplacer heros de … » et le pas de la physique (« avancer », en tête de « a chaque image »).
  */
 export interface ActionPhysiqueRI {
@@ -286,7 +286,7 @@ export interface ValeurJeuRI {
   /** Déplacer : la carte de Tiled et la couche des murs. */
   fichier?: string;
   couche?: string;
-  /** Niveau 4 : le rayon (direction, longueur) ; le corps relu (ses champs, et `liste` pour une liste de fiches). */
+  /** Le rayon (direction, longueur) ; le corps relu (ses champs, et `liste` pour une liste de fiches). */
   vecteur?: [Valeur, Valeur, Valeur];
   distance?: Valeur;
   champs?: string[];
@@ -607,7 +607,7 @@ export function sonDe(son: SonJeu, t: Pick<Traduire, 'valeur'>): ActionSonRI {
   };
 }
 
-/** « pousser … », « appliquer une force … », « conduire … », « deplacer … de … », « avancer » (niveau 4). */
+/** « pousser … », « appliquer une force … », « conduire … », « deplacer … de … », « avancer ». */
 export function physiqueDe(p: PhysiqueJeu, t: Pick<Traduire, 'valeur'>): ActionPhysiqueRI {
   return {
     type: 'physique',
@@ -620,7 +620,7 @@ export function physiqueDe(p: PhysiqueJeu, t: Pick<Traduire, 'valeur'>): ActionP
   };
 }
 
-/** « tourner la camera de … » (niveau 3) : une action de jeu, comme les sons. */
+/** « tourner la camera de … » : une action de jeu, comme les sons. */
 export function tournerDe(t: TournerCamera, tr: Pick<Traduire, 'valeur'>): ActionSonRI {
   return { type: 'son', operation: 'tourner', angle: tr.valeur(t.angle) };
 }
@@ -685,7 +685,7 @@ export function mediasDesJeux(ecrans: { vue: NoeudVue[]; gestionnaires: Gestionn
     const o = x as Record<string, unknown>;
     const ici = typeof o.ligne === 'number' ? o.ligne : ligne;
     if (o.type === 'forme' && typeof o.locale === 'string') trouves.push({ chemin: o.locale, genre: 'image', ligne: ici });
-    // Les textures des matériaux 3d (niveaux 3 et 5C), écrites à côté du fichier Humalis.
+    // Les textures des matériaux 3d, écrites à côté du fichier Humalis.
     if (o.type === 'scene' && Array.isArray(o.materiaux)) {
       for (const m of o.materiaux as { texture?: string; relief?: string; carteRugosite?: string }[]) {
         for (const c of [m.texture, m.relief, m.carteRugosite]) {

@@ -1,4 +1,4 @@
-// Vérifie en vrai la 3D et la physique du moteur web (niveaux 3 et 4 des jeux) : compile
+// Vérifie en vrai la 3D et la physique du moteur web : compile
 // exemples/jeux/garage/garage.humalis, installe ses paquets (dont jolt-physics), l'assemble avec Vite, le sert, puis le
 // joue dans Chromium (WebGL 2, par SwiftShader sans carte) : le ciel, le sol, la voiture et les caisses tombées sont
 // dessinés, les modèles s'animent, la voiture avance, freine, recule jusqu'au mur (un vrai contact), la caméra ne

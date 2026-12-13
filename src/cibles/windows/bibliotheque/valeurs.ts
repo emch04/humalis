@@ -680,7 +680,7 @@ ${DECIMAUX_OCTETS_CS}
     public static double Cosinus(object? n) => MathsExactes.Cosinus(N(n));
     public static double Pi() => Math.PI;
 
-    // ─── Le niveau 4 : les ensembles, les nombres, les listes, les dates, l'empreinte, base64 et CSV ───
+    // ─── Les ensembles, les nombres, les listes, les dates, l'empreinte, base64 et CSV ───
 
     static Liste CollectionLue(string mot, object? v) => v as Liste ?? (v is IEnumerable<object?> e && v is not string ? new Liste(e) : throw new ArgumentException($"« {mot} » lit une liste ou un ensemble ; {Extrait(v)} n'en est pas un."));
 
@@ -721,7 +721,7 @@ ${DECIMAUX_OCTETS_CS}
     public static Liste Difference(object? a, object? b) { var hors = CollectionLue("difference de … et", b); return EnsembleDe(new Liste(CollectionLue("difference de", a).Where(v => !Contient(hors, v)))); }
 
 
-    // Les nombres du matériel (niveau 2 de l'embarqué) : des entiers de 32 bits sans signe.
+    // Les nombres du matériel : des entiers de 32 bits sans signe.
     static uint MotBinaire(string mot, object? v)
     {
         var n = N(v);
@@ -810,7 +810,7 @@ ${DECIMAUX_OCTETS_CS}
         return new Liste(liste.Skip((int)d - 1).Take((int)f - (int)d + 1));
     }
 
-    // ─── Les matrices (niveau 5) : une liste de lignes de nombres, toutes de même longueur ───
+    // ─── Les matrices : une liste de lignes de nombres, toutes de même longueur ───
     static string Pluriel(int n, string mot) => n > 1 ? $"{n} {mot}s" : $"{n} {mot}";
     static string TailleMatrice(double[][] m) => $"{m.Length} × {m[0].Length}";
     static Liste EnMatrice(double[][] m) => new Liste(m.Select(l => (object?)new Liste(l.Select(x => (object?)x))));

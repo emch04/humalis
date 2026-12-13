@@ -1,4 +1,4 @@
-Logo Humalis, proposition C « L’indentation » choisie par le mainteneur le 30/10/2026.
+Logo Humalis, proposition C « L’indentation ».
 Couleurs : noir #121212, jaune citron #d7ff3a, blanc #ffffff.
 Nom en Space Grotesk Bold (licence SIL OFL), vectorisé : aucune police à installer.
 

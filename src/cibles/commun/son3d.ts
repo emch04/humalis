@@ -56,7 +56,7 @@ export function gainDistance(distance: number, portee: number): number {
   return Math.min(1, reference / Math.max(distance, 1e-6)) * (1 - distance / p);
 }
 
-/** Le gain d'un son ponctuel (« jouer le son … depuis … ») : la baisse du niveau 3, gardée. */
+/** Le gain d'un son ponctuel (« jouer le son … depuis … ») */
 export function gainPonctuel(distance: number): number {
   return 1 / Math.max(1, distance / 2);
 }

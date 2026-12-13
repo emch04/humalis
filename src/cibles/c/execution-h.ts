@@ -450,7 +450,7 @@ double h_math_n(const char *mot, HFonctionMath f, double x, int ligne);
 /** Un compteur de « pour chaque n de 1 a 10 » : un nombre entier quand il l'est. */
 HValeur h_compteur(double n);
 HValeur h_logarithme(HValeur v);
-/* Les nombres du matériel (niveau 2 de l'embarqué), sur 32 bits sans signe. */
+/* Les nombres du matériel, sur 32 bits sans signe. */
 HValeur h_et_binaire(HValeur a, HValeur b);
 HValeur h_ou_binaire(HValeur a, HValeur b);
 HValeur h_ou_exclusif(HValeur a, HValeur b);
@@ -560,7 +560,7 @@ double h_arrondi_n(double n, int chiffres);
 double h_puissance_n(double a, double b, int ligne);
 double h_logarithme_n(double x, int ligne);
 
-/* ─── Les tâches et les canaux (niveau 5) ─────────────────────────────── */
+/* ─── Les tâches et les canaux ─────────────────────────────── */
 
 /** Le corps d'une tâche : la fonction Humalis, appelée avec les valeurs de « lancer tache f(…) ». */
 typedef HValeur (*HCorpsTache)(const HValeur *valeurs);

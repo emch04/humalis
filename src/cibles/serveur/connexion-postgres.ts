@@ -11,7 +11,7 @@
  * - Un relais de connexions en mode transaction (l'adresse « -pooler » d'un hébergeur, le port 6543) coupe l'écoute
  *   des annonces (LISTEN) et les verrous de session : `relaisDeConnexions` le repère dans l'adresse.
  *
- * Revu par Codex le 17 novembre 2026. Ce code est produit dans le serveur (`src/humalis/postgres.ts`) et dans les
+ * Ce code est produit dans le serveur (`src/humalis/postgres.ts`) et dans les
  * scripts d'exploitation.
  */
 

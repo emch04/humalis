@@ -218,7 +218,7 @@ export function champsDuCorps(type: TypeValeur): string[] {
   return [...CHAMPS_CORPS_NOMBRES.filter((c) => a(c, 'nombre')), ...(a('au_sol', 'booleen') ? ['au_sol'] : [])];
 }
 
-/** Les vérifications d'une forme 3d du niveau 4 : masse, rebond, frottement, roues, taille d'un personnage. */
+/** Les vérifications d'une forme 3d dans la physique : masse, rebond, frottement, roues, taille d'un personnage. */
 export function formePhysique(hote: Hote, forme: FormeScene, nombre: (e: Expression, message: string) => void): void {
   const ecrit = (e: Expression | undefined) => (e?.type === 'Nombre' ? e.valeur : undefined);
   if (forme.masse) {

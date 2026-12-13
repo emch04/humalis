@@ -13,7 +13,7 @@
  * Les directions : la spirale de Fibonacci de la cuisson, tournée pour chaque sonde et chaque passage par une suite à
  * faible écart (R2 de Roberts) : d'un passage à l'autre, une sonde voit d'autres directions, et la moyenne s'affine.
  *
- * Une tranche se refait en deux temps (allègement décidé par le responsable) : le noyau des rayons lance un fil par
+ * Une tranche se refait en deux temps : le noyau des rayons lance un fil par
  * rayon de la tranche (`rayonSondeHumalis`) et écrit la lumière qu'il rapporte dans une zone de travail, derrière la
  * grille dans le même tampon, rangée sonde par sonde (le fil `rang` suit le rayon `rang % rayons` de la sonde
  * `rang / rayons` de la tranche : des fils voisins partent de la même sonde et parcourent l'arbre de la même façon,

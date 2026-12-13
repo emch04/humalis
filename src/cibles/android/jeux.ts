@@ -117,7 +117,7 @@ import kotlin.math.min
 
 /**
  * Une forme d'une scène, dans les coordonnées du monde (« r » rectangle, « c » cercle, « l » ligne, « t » texte,
- * « i » image ; niveau 2 : « k » caméra, « u » tuiles, « a » animation, « p » particules).
+ * « i » image ; « k » caméra, « u » tuiles, « a » animation, « p » particules).
  */
 data class FormeJeu(
     val genre: Char,
@@ -315,7 +315,7 @@ object JeuHumalis {
         doigts[id]?.pose = e.poses.isNotEmpty()
     }
 
-    // ─── Déplacer, rebondir (niveau 2) ───
+    // ─── Déplacer, rebondir ───
     val cartes: Map<String, CarteTuiles> get() = CartesHumalis.toutes
     private val grilles = mutableMapOf<String, IntArray>()
     val placesDesCartes = mutableMapOf<String, Pair<Double, Double>>()
@@ -395,7 +395,7 @@ object JeuHumalis {
         return resultat(a, vx, vy)
     }
 
-    // ─── La vibration (niveau 2) ───
+    // ─── La vibration ───
     fun vibrer(duree: Double, numero: Int = 1) {
         val appareil = manettesVues.getOrNull(numero - 1)?.let { InputDevice.getDevice(it) } ?: return
         val ms = (max(0.0, min(5.0, duree)) * 1000).toLong()
@@ -414,7 +414,7 @@ object JeuHumalis {
     }
 
     // ─── Les collisions ───
-    /** La physique (niveau 4, Physique.kt) : « touche » devient un vrai contact quand les deux fiches sont des corps. */
+    /** La physique (Physique.kt) : « touche » devient un vrai contact quand les deux fiches sont des corps. */
     @Volatile var contacts: ((Any?, Any?) -> Boolean?)? = null
 
     fun collision(a: Any?, b: Any?): Boolean {
@@ -481,7 +481,7 @@ object JeuHumalis {
     private fun estAdresse(source: String) = source.startsWith("https://") || source.startsWith("http://")
 
     /** Un son court : plusieurs se superposent. Un fichier de l'application, ou une adresse téléchargée une fois. */
-    // ─── La souris (niveau 3) : le doigt qui glisse sur une scène 3d ; le premier pas d'une image le prend ───
+    // ─── La souris : le doigt qui glisse sur une scène 3d ; le premier pas d'une image le prend ───
     var sourisCumul = doubleArrayOf(0.0, 0.0)
     private var sourisPas = doubleArrayOf(0.0, 0.0)
     fun prendreLaSouris(premier: Boolean) {
@@ -490,7 +490,7 @@ object JeuHumalis {
     }
     fun souris(axe: String): Double = (if (axe == "horizontal") sourisPas[0] else sourisPas[1]) * 0.2
 
-    /** L'écouteur d'une scène 3d : la balance et le volume d'un son venu d'une fiche (niveau 3). */
+    /** L'écouteur d'une scène 3d : la balance et le volume d'un son venu d'une fiche. */
     var ecouteur: ((Any?) -> Pair<Double, Double>)? = null
 
     /** Le son 3d : un son « depuis » une fiche, placé dans l'espace ; faux s'il n'a pas pu l'être. */

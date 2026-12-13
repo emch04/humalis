@@ -285,7 +285,7 @@ export class EcrivainActions {
         // Dans une tâche : « arreter t » l'arrête à la fin de son attente.
         if (this.v.tache) e.ligne(`try verifierArretHumalis(${this.v.tache})`);
         return;
-      // Les tâches et les canaux (niveau 5, bibliotheque.swift).
+      // Les tâches et les canaux (bibliotheque.swift).
       case 'lancementTache':
         e.ligne(`_ = ${this.v.tacheLancee(a)}`);
         return;
@@ -665,7 +665,7 @@ export class EcrivainActions {
         return;
       }
       case 'physique': {
-        // La physique (niveau 4, Humalis/Physique.swift) : le pas, pousser, une force, conduire, deplacer un personnage.
+        // La physique (Humalis/Physique.swift) : le pas, pousser, une force, conduire, deplacer un personnage.
         this.hote.valeurs.portee.besoins.add('jeux');
         if (a.operation === 'avancer') {
           e.ligne('PhysiqueHumalis.avancer()');

@@ -8,7 +8,7 @@
 export const VERSIONS = {
   gradle: '9.9.4',
   pluginAndroid: '9.5.3',
-  /** La physique des jeux (niveau 4) : le NDK et CMake qui compilent Jolt. */
+  /** La physique des jeux : le NDK et CMake qui compilent Jolt. */
   ndk: '27.1.12297006',
   cmake: '3.22.1',
   kotlin: '2.5.0',

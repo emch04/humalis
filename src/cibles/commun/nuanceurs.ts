@@ -1,5 +1,5 @@
 /**
- * Les programmes de dessin de la 3D (niveaux 3 et 5A des jeux) : le calcul de la lumière, des ombres, du ciel
+ * Les programmes de dessin de la 3D : le calcul de la lumière, des ombres, du ciel
  * physique, des reflets et du brouillard est écrit une seule fois, ici, et traduit dans la langue de chaque carte
  * graphique : GLSL ES 3.00 (WebGL 2 sur le web, OpenGL ES 3.0 sur Android), MSL (Metal sur Apple), HLSL
  * (Direct3D 11 sur Windows) et WGSL (WebGPU). Le même calcul donne la même image partout ; seule l'entrée et la

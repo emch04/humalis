@@ -11,7 +11,7 @@
  */
 export const HUMALIS_SYMBOLIQUE_Y5_CPP = String.raw`
 /* ═══════════════════════════════════════════════════════════════════════════
- * Couche C++17 MIT (Y5) : séries de Taylor, limites, primitives et intégrales
+ * Couche C++17 MIT : séries de Taylor, limites, primitives et intégrales
  * ═══════════════════════════════════════════════════════════════════════════ */
 
 namespace {

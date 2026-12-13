@@ -1301,7 +1301,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
     const attributs = ['[sub_resource type="CameraAttributesPractical" id="CameraAttributesPractical_scene"]'];
     if (r.exposition !== undefined) attributs.push(`exposure_multiplier = ${n32(r.exposition)}`);
     // L'exposition automatique de Godot n'a pas la zone neutre du moteur (une scène ordinaire garde son exposition) : sa
-    // clé (0,23) est réglée pour donner les tons du moteur sur l'atelier du cinéma (mesuré le 7 déc.).
+    // clé (0,23) est réglée pour donner les tons du moteur sur l'atelier du cinéma.
     else attributs.push('auto_exposure_enabled = true', 'auto_exposure_speed = 1.2', 'auto_exposure_scale = 0.23');
     this.ressources.set('CameraAttributesPractical_scene', attributs.join('\n'));
     return lignes;

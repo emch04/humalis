@@ -509,7 +509,7 @@ fun trier(l: Any?, champ: String?, decroissant: Boolean, parNombre: Boolean): Li
 fun puissanceHumalis(base: Any?, exposant: Any?): Double = puissanceExacteHumalis(nombre(base), nombre(exposant))
 fun valeurAbsolueHumalis(n: Any?): Double = Math.abs(nombre(n))
 
-// Les nombres du matériel (niveau 2 de l'embarqué) : des entiers de 32 bits sans signe.
+// Les nombres du matériel : des entiers de 32 bits sans signe.
 fun motBinaireHumalis(mot: String, v: Any?): Long {
     val n = nombre(v)
     if (n < 0 || n > 4294967295.0 || n != Math.floor(n)) throw IllegalArgumentException("« #{mot} » calcule sur des nombres entiers de 0 à 4294967295 ; #{extraitHumalis(v)} n'en est pas un.")
@@ -580,7 +580,7 @@ private fun dateLueHumalis(mot: String, date: Any?): IntArray {
     return intArrayOf(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
 }
 
-// ─── Le niveau 4 : les ensembles, les nombres, les listes, les dates, l'empreinte, base64 et CSV ─────
+// ─── Les ensembles, les nombres, les listes, les dates, l'empreinte, base64 et CSV ─────
 
 private fun collectionLueHumalis(mot: String, v: Any?): List<Any?> = (v as? List<Any?>) ?: throw IllegalArgumentException("« $mot » lit une liste ou un ensemble ; #{extraitHumalis(v)} n'en est pas un.")
 
@@ -733,7 +733,7 @@ fun enCsvHumalis(l: Any?): String {
     return (listOf(champs.map { cellule(it) }) + lignes.map { m -> champs.map { cellule(m[it]) } }).joinToString("\r\n") { it.joinToString(";") }
 }
 
-// ─── Les matrices (niveau 5) : une liste de lignes de nombres, toutes de même longueur ───
+// ─── Les matrices : une liste de lignes de nombres, toutes de même longueur ───
 private fun plurielHumalis(n: Int, mot: String): String = "$n $mot#{if (n > 1) "s" else ""}"
 private fun tailleMatriceHumalis(m: List<List<Double>>): String = "#{m.size} × #{m[0].size}"
 /** La matrice lue, vérifiée : au moins une ligne, au moins un nombre, des lignes de même longueur. */

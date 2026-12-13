@@ -286,7 +286,7 @@ export function texteSceneDuMorceau(conteneur: string, contenu: ContenuHscene, o
 }
 
 /**
- * L'aperçu des décors dans l'éditeur (`humalis_apercu.gd`, décision du responsable, 7 déc.) : le nœud « ApercuDecors »
+ * L'aperçu des décors dans l'éditeur (`humalis_apercu.gd`) : le nœud « ApercuDecors »
  * de principale.tscn montre dans l'éditeur de Godot les décors et les morceaux de la scène, pour qu'on y voie tout le
  * niveau. Il ne fait que les montrer : ils ne sont pas enregistrés dans principale.tscn (sans propriétaire), et
  * principale.tscn ne nomme que leurs chemins, si bien qu'elle s'ouvre même quand les modèles ne sont pas encore

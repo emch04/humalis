@@ -1,5 +1,5 @@
 /**
- * La cible « carte » : le micrologiciel d'une carte (niveaux 1 et 4 de l'embarqué), écrit en C par la cible C.
+ * La cible « carte » : le micrologiciel d'une carte, écrit en C par la cible C.
  *
  * - `simulee` : programme.c, humalis.c, humalis.h, humalis-carte.h et carte-simulee.c, compilés pour cette machine ;
  *   le micrologiciel tourne avec un temps virtuel et un scénario (essais sans matériel).
@@ -92,7 +92,7 @@ function ecrireProgramme(application: Application, source: string, carte: Carte)
     preparations.push(`  hc_adresse_messagerie = h_texte(${chaineC(m.messagerie.adresse.type === 'texte' ? m.messagerie.adresse.parties.map((p) => ('texte' in p ? p.texte : '')).join('') : '')});`);
   }
 
-  // Niveau 5 : chaque message (ses champs, dans l'ordre) en tableau C, pour « changer batterie par mesure ».
+  // Chaque message (ses champs, dans l'ordre) en tableau C, pour « changer batterie par mesure ».
   const copies = new Set(JSON.stringify(m).match(/"type":"ros","operation":"copier","noms":\["[^"]+","[^"]+"\]/g)?.flatMap((x) => x.match(/"noms":\["([^"]+)","([^"]+)"\]/)!.slice(1)) ?? []);
   for (const [nom, tableau] of ros?.messages ?? []) {
     if (!copies.has(nom)) continue;
@@ -156,7 +156,7 @@ function rosEnCours(m: MicrologicielRI): RosEnCours {
   };
 }
 
-/** Les tables C des nœuds ROS 2 (niveau 5). */
+/** Les tables C des nœuds ROS 2. */
 function tablesRos(m: MicrologicielRI, l: string[]): void {
   const ros = m.ros!;
   const champs = (prefixe: string, c: ChampRosRI[]) => {
@@ -307,7 +307,7 @@ function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparatio
     });
     l.push('};', '');
   }
-  // Le niveau 3 : les variables mémorisées et gardées, la messagerie, le Bluetooth.
+  // Les variables mémorisées et gardées, la messagerie, le Bluetooth.
   const memorisees = m.variables.filter((v) => v.memorisee);
   if (memorisees.length) {
     l.push('static const HMemorisee hc_memorisees[] = {');

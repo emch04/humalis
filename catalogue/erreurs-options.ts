@@ -1,5 +1,5 @@
 /**
- * Les messages des options de la ligne de commande (1er décembre 2026) : « option sortie (texte) = "…" : "…" » au début
+ * Les messages des options de la ligne de commande : « option sortie (texte) = "…" : "…" » au début
  * d'un « programme : ». Rangés à part et ajoutés au catalogue (`erreurs.ts`).
  */
 import type { EntreeErreur, GroupeErreur } from './erreurs';

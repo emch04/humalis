@@ -14,6 +14,8 @@ const INTERDITS: [string, RegExp][] = [
   ['une zone numérotée', /\b[zZ]ones? \d\b(?! \w*[(=])/],
   ['un sigle de chantier', /\b(?:IA\d{1,2}|PQ\d|R400(?:-Z\d+)?|Z\d\.\d)\b/],
   ['un renvoi vers un plan', /\bplans? 20\d\d-\d\d|[fF]euille de route|session centrale/],
+  ['qui a décidé ou relu', /\b(?:[vV]alid|[dD]écid|[tT]ranch)ée?s? (?:par|avec) (?:le|la) (?:responsable|mainteneur)|[dD]écision du (?:responsable|mainteneur|\d)|(?:[rR]evue?|relue?) (?:par )?Codex/],
+  ['un niveau de notre plan', /\((?:du |des )?[nN]iveaux? [1-6][A-Z]?(?: (?:et|à) [1-6])?(?: (?:des jeux|de l['’]embarqué))?[),]|\bLe niveau [1-6](?: :|\.| de l['’]embarqué)|\bdu niveau [1-6] (?:des jeux|de l['’]embarqué)/],
   ['un état d’avancement', /État actuel \(|Current status \(|pas encore traduite? en [A-Z]\d|arrivent? (?:à l['’]étape|aux étapes)/],
 ];
 

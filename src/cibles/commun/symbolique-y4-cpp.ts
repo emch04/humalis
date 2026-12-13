@@ -9,7 +9,7 @@
  */
 export const HUMALIS_SYMBOLIQUE_Y4_CPP = String.raw`
 /* ═══════════════════════════════════════════════════════════════════════════
- * Couche C++17 MIT (Y4) : résolution d'équations et de systèmes exacts
+ * Couche C++17 MIT : résolution d'équations et de systèmes exacts
  * ═══════════════════════════════════════════════════════════════════════════ */
 
 namespace {

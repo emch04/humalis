@@ -1,5 +1,5 @@
 /**
- * Mesures de la scène et profileur des jeux (niveau 6) :
+ * Mesures de la scène et profileur des jeux :
  * - « montrer les mesures de la scene » : bandeau discret et accessible dans une place libre de la scène ;
  * - « mesures de la scene » / « mesures de la scene "nom" » : fiche des 8 mesures, moyenne glissante sur 500 ms ;
  * - zéro coût sans la phrase ni « --mesurer » : `filtrerMesures` retire les points d'accroche avant écriture.

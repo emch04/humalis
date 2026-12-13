@@ -872,7 +872,7 @@ export function codeActions(serveur: ServeurRI, route: Route, variable: string):
   return (route.actions ?? [])
     .map((action) => {
       const fn = `executerAction_${variable}_${simplifier(action.nom)}`;
-      // Règle 6 (décision du responsable) : l'appel à l'IA, la transcription ou l'optimisation sort de la transaction de l'action.
+      // L'appel à l'IA, la transcription ou l'optimisation sort de la transaction de l'action.
       // Le calcul long tourne hors transaction, puis l'action revérifie la fiche et écrit tout ou rien.
       let dernierIa = -1;
       action.corps.forEach((instr, idx) => {

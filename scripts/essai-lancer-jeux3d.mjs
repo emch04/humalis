@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 const racine = join(import.meta.dirname, '..');
 const cli = join(racine, 'dist', 'cli.js');
 const { chromium } = createRequire(import.meta.url)('playwright');
-const dossierTemporaire = join(racine, '.tmp-codex');
+const dossierTemporaire = join(racine, '.tmp-essai');
 
 async function avecMachine(fichier, essayer) {
   const enfant = spawn(process.execPath, [cli, 'lancer', fichier, '--port', '0'], {

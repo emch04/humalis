@@ -1,5 +1,5 @@
 /**
- * Les messages de l'embarqué (niveaux 1 et 4) : la lecture d'un micrologiciel (src/parser/embarque.ts), ses règles
+ * Les messages de l'embarqué : la lecture d'un micrologiciel (src/parser/embarque.ts), ses règles
  * (src/analyse/embarque.ts) et la broche hors d'un événement (src/analyse/analyse.ts). Rangés à part et ajoutés au
  * catalogue (`erreurs.ts`). Comme partout : le site affiche le message que produit le compilateur.
  */
@@ -18,7 +18,7 @@ const BRANCHEMENTS = [
 ];
 const DEMARRAGE = ['micrologiciel pour "esp32-s3" :', '    allumer led'];
 
-/** Les bus et les pilotes (niveau 2). */
+/** Les bus et les pilotes. */
 const BUS = [
   'branchements :',
   '    led sur la broche 2 en sortie',
@@ -35,7 +35,7 @@ const tacheBus = (...lignes: string[]) => avecBus([], 'tache t :', ...lignes.map
 /** Les branchements seuls, sans appareil ni pilote. */
 const busSeul = (...lignes: string[]) => ['branchements :', '    led sur la broche 2 en sortie', ...lignes.map((l) => `    ${l}`), '', ...DEMARRAGE].join('\n');
 
-/** Le niveau 3 : un micrologiciel connecté. */
+/** Un micrologiciel connecté. */
 const NIVEAU3 = ['branchements :', '    led sur la broche 2 en sortie', '    bouton sur la broche 0 en entree, tiree vers le haut', '', 'variable temperature = 21,5'];
 const connecte = (...haut: string[]) => [...NIVEAU3, '', ...haut, ...(haut.length ? [''] : []), ...DEMARRAGE].join('\n');
 const MESSAGERIE = ['messagerie "mqtts://messages.exemple:8883" :', '    quand un message arrive sur "station/commandes" :', '        afficher message'];
@@ -47,7 +47,7 @@ const tacheConnectee = (haut: string[], ...lignes: string[]) => connecte(...haut
 const bluetooth = (...lignes: string[]) => ['bluetooth "Station" :', ...lignes.map((l) => `    ${l}`)];
 const SERVICE = ['service "181A" :', '    caracteristique temperature "2A6E" en lecture et en notification'];
 
-/** Le niveau 5 : un nœud ROS 2 sur la carte (ses lignes, décalées ici). */
+/** Un nœud ROS 2 sur la carte (ses lignes, décalées ici). */
 const ROS = ['branchements :', '    moteur sur la broche 5 en modulation a 20 kilohertz, entre 0 et 100 %', ''];
 const FIN_ROS = ['', 'micrologiciel pour "esp32-s3" :', '    afficher "prêt"'];
 const avecRos = (...lignes: string[]) => [...ROS, ...lignes, ...FIN_ROS].join('\n');
@@ -674,7 +674,7 @@ export const ENTREES_ERREURS_EMBARQUE: EntreeErreur[] = [
     avecBus([], 'tache a1 :', '    afficher thermo.temperature()', '', 'tache a2 :', '    afficher thermo.temperature()'), avecBus([], 'tache a1 :', '    afficher thermo.temperature()'),
     'appartient à une seule tâche'),
 
-  // --- Le niveau 3 : Wi-Fi, messagerie, Bluetooth, mémoire flash, sommeil (src/parser/embarque.ts) ---
+  // --- Wi-Fi, messagerie, Bluetooth, mémoire flash, sommeil (src/parser/embarque.ts) ---
   e('embarque-wifi-etat', 'syntaxe', 'Un état du Wi-Fi inconnu',
     'Le Wi-Fi a deux événements : il se coupe, il revient.',
     'Écrivez « quand le wifi se coupe : » ou « quand le wifi revient : ».',
@@ -726,7 +726,7 @@ export const ENTREES_ERREURS_EMBARQUE: EntreeErreur[] = [
     tacheConnectee([], 'dormir jusqu\'a ce que bouton change'), tacheConnectee([], 'dormir jusqu\'a ce que bouton descende'),
     'la carte se réveille quand une broche « monte » ou « descende »'),
 
-  // --- Le niveau 3 (src/analyse/embarque.ts) ---
+  // --- Le micrologiciel connecté (src/analyse/embarque.ts) ---
   e('embarque-texte-attendu', 'types', 'Un nombre là où la carte attend un texte',
     'Le nom et la clé d\'un réseau Wi-Fi, le sujet d\'un message, l\'adresse d\'une mise à jour et sa clé publique sont des textes.',
     'Écrivez un texte, ou une variable de la carte qui en contient un (« avec memorisee en secret » pour une clé).',
@@ -814,7 +814,7 @@ export const ENTREES_ERREURS_EMBARQUE: EntreeErreur[] = [
     connecte('tache t toutes les 1 seconde :', '    dormir jusqu\'a ce que poussoir descende').replace('    bouton sur', '    poussoir sur la broche 38 en entree, tiree vers le haut\n    bouton sur'), tacheConnectee([], 'dormir jusqu\'a ce que bouton descende'),
     'ne réveille pas l\''),
 
-  // --- Le niveau 5 : les nœuds ROS 2 et leur supervision (src/parser/ros.ts) ---
+  // --- Les nœuds ROS 2 et leur supervision (src/parser/ros.ts) ---
   e('ros-deux-points', 'syntaxe', 'Un bloc du nœud sans deux-points',
     'Un nœud, un « recevoir » et un service ouvrent un bloc : la ligne finit par deux-points.',
     'Ajoutez « : » à la fin de la ligne.',
@@ -891,7 +891,7 @@ export const ENTREES_ERREURS_EMBARQUE: EntreeErreur[] = [
     noeud('variable odometrie (Odometry)', 'recevoir commande (Twist) sur "/cmd_vel" :', '    changer odometrie par commande'), noeud('variable odometrie (Odometry)', 'recevoir commande (Twist) sur "/cmd_vel" :', '    changer odometrie.vitesse.lineaire.x par commande.lineaire.x'),
     'un message se copie dans un message du même type'),
 
-  // --- Le niveau 5 (src/analyse/ros.ts) ---
+  // --- Les nœuds ROS 2 (src/analyse/ros.ts) ---
   e('ros-aucune-duree', 'unites', '« aucune … depuis » sans durée',
     '« aucune commande depuis » compte le temps depuis le dernier message reçu : une durée écrite avec son unité.',
     'Écrivez « aucune commande depuis 500 millisecondes ».',

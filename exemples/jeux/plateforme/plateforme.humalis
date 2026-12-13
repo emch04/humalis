@@ -1,4 +1,4 @@
-# Un jeu de plateforme (niveau 2 des jeux) : la caméra qui suit, une carte faite avec Tiled, l'animation
+# Un jeu de plateforme : la caméra qui suit, une carte faite avec Tiled, l'animation
 # du héros, les particules, « deplacer … sans traverser », « rebondir », les doigts et la vibration.
 #   humalis compile exemples/jeux/plateforme/plateforme.humalis --cible web --sortie plateforme
 #

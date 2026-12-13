@@ -1,4 +1,4 @@
-# Une voiture dans un garage (niveaux 3 et 4 des jeux) : une scène 3d, une vraie voiture à quatre roues, des caisses
+# Une voiture dans un garage : une scène 3d, une vraie voiture à quatre roues, des caisses
 # qui tombent et se renversent, la caméra qui suit sans traverser les murs, un modèle glTF animé, un bras articulé
 # (une peau), des matériaux, des lumières, la souris, le son placé et le toucher.
 #   humalis compile exemples/jeux/garage/garage.humalis --cible web --sortie garage

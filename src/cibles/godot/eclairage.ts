@@ -1,6 +1,6 @@
 /**
  * L'éclairage du moteur de Humalis dans Godot (cible Godot) : les nuanceurs qui donnent dans Godot la lumière
- * du web, des appareils et du bureau (décision du responsable : la même lumière partout, la lumière ambiante sur les
+ * du web, des appareils et du bureau (la même lumière partout, la lumière ambiante sur les
  * métaux comprise — la boule chromée du garage n'est plus noire).
  *
  * Le calcul n'est pas réécrit : c'est celui du moteur (src/cibles/commun/nuanceurs.ts, ECLAIRAGE, ATMOSPHERE,

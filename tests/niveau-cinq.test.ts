@@ -11,7 +11,7 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
 // Le niveau 5 : les contrats, les matrices, les unités de mesure, les tâches et les canaux. Les constructions natives
-// (Xcode, Gradle, dotnet) de exemples/niveau-cinq.humalis sont dans scripts/verifier-natifs.mjs.
+// (Xcode, Gradle, dotnet) de exemples/contrats-et-unites.humalis sont dans scripts/verifier-natifs.mjs.
 
 function lancer(source: string) {
   const r = compiler(source);
@@ -261,7 +261,7 @@ describe('le nombre entier natif', () => {
 
 describe('l’exemple du niveau 5', () => {
   it('compile sans erreur', () => {
-    const r = compiler(readFileSync(new URL('../exemples/niveau-cinq.humalis', import.meta.url), 'utf8'));
+    const r = compiler(readFileSync(new URL('../exemples/contrats-et-unites.humalis', import.meta.url), 'utf8'));
     expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
   });
 });

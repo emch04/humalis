@@ -88,7 +88,7 @@ export const typeTuple = (elements: TypeValeur[]): TypeValeur => ({
 
 export const listeDe = (de: TypeValeur): TypeValeur => ({ genre: 'liste', de });
 
-/** Une matrice : une liste de lignes, chacune une liste de nombres (niveau 5). */
+/** Une matrice : une liste de lignes, chacune une liste de nombres. */
 export const MATRICE: TypeValeur = listeDe(listeDe(NOMBRE));
 
 /** Ce qui peut être une matrice : une liste de listes de nombres, ou une liste dont les éléments ne sont pas encore connus. */

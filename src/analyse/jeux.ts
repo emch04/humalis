@@ -45,7 +45,7 @@ export const TYPE_DEPLACEMENT: TypeValeur = {
 /** « rebondir balle sur raquette » : la nouvelle place et la nouvelle vitesse. */
 export const TYPE_REBOND: TypeValeur = { genre: 'fiche', champs: [{ nom: 'x', type: NOMBRE }, { nom: 'y', type: NOMBRE }, { nom: 'vx', type: NOMBRE }, { nom: 'vy', type: NOMBRE }] };
 
-/** « mesures de la scene » (niveau 6) : la fiche des mesures moyennées sur 500 ms. */
+/** « mesures de la scene » : la fiche des mesures moyennées sur 500 ms. */
 export const TYPE_MESURES: TypeValeur = {
   genre: 'fiche',
   champs: [
@@ -92,7 +92,7 @@ export function sceneDuTest(test: Test): string | undefined {
 
 /**
  * Ce qu'une forme garde d'une valeur qu'on peut heurter : un rectangle (x, y, largeur, hauteur) ou un cercle
- * (x, y, rayon) ; en 3d (niveau 3, la fiche a z), une boîte (largeur, hauteur, profondeur) ou une sphère (rayon).
+ * (x, y, rayon) ; en 3d (la fiche a z), une boîte (largeur, hauteur, profondeur) ou une sphère (rayon).
  */
 export type Boite = 'rectangle' | 'cercle' | 'boite' | 'sphere' | 'inconnue' | { manque: string };
 
@@ -151,20 +151,20 @@ export interface PlaceJeu {
   dansFonction: boolean;
 }
 
-/** Les matériaux de la page de chaque scène 3d (niveau 3) : la représentation intermédiaire les lui donne. */
+/** Les matériaux de la page de chaque scène 3d : la représentation intermédiaire les lui donne. */
 export const MATERIAUX_DES_SCENES = new WeakMap<Scene, Materiau[]>();
 
 export class JeuxDeLaPage {
   /** Les scènes de la page, par nom. */
   readonly scenes = new Map<string, { id: string; ligne: number; troisD: boolean; noeud: Scene }>();
-  /** Les matériaux de la page (niveau 3), par nom. */
+  /** Les matériaux de la page, par nom. */
   readonly materiaux = new Map<string, Materiau>();
   /** La ligne du « a chaque image » de la page. */
   private image?: number;
   /** Plus que 0 pendant l'analyse des formes d'une scène. */
   private profondeur = 0;
 
-  /** Les genres des formes des scènes qui ont de la physique (niveau 4) : « vehicule », « personnage »… */
+  /** Les genres des formes des scènes qui ont de la physique : « vehicule », « personnage »… */
   private readonly genresPhysiques = new Set<string>();
   private aDeLaPhysique = false;
   /** Les fichiers de terrains déclarés dans les scènes 3d de la page. */
@@ -183,7 +183,7 @@ export class JeuxDeLaPage {
   private readonly taillesListes = new Map<string, number>();
 
   constructor(private readonly hote: Hote, corps: Instruction[], private readonly dessins3d: ReadonlySet<string> = new Set()) {
-    // Le niveau 4 : les scènes qui ont de la physique, et le pas écrit en tête de « a chaque image » (physique.ts).
+    // Les scènes qui ont de la physique, et le pas écrit en tête de « a chaque image » (physique.ts).
     preparerPhysique(hote, corps);
     for (const i of corps) {
       if (i.type === 'Variable' && i.valeur.type === 'Liste') this.taillesListes.set(i.nom, i.valeur.elements.length);
@@ -254,7 +254,7 @@ export class JeuxDeLaPage {
     verifierMateriau(this.hote, m, (e) => this.couleur(e));
   }
 
-  /** « pousser … », « appliquer une force … », « conduire … », « deplacer … de x, y, z » (niveau 4, physique.ts). */
+  /** « pousser … », « appliquer une force … », « conduire … », « deplacer … de x, y, z » (physique.ts). */
   physique(p: PhysiqueJeu, place: PlaceJeu): void {
     phrasePhysique(this.hote, p, {
       dansUnEvenement: place.contexte === 'evenement' && !place.dansFonction,
@@ -331,7 +331,7 @@ export class JeuxDeLaPage {
     if (this.profondeur === 0) ligneIndirecteHorsScene(this.hote, ligne);
   }
 
-  /** « montrer les mesures de la scene » (niveau 6) : seulement dans une scène (2d ou 3d). */
+  /** « montrer les mesures de la scene » : seulement dans une scène (2d ou 3d). */
   mesuresScene(m: MesuresScene): void {
     if (this.profondeur === 0) {
       this.hote.erreur('« montrer les mesures de la scene » s’écrit dans une scène (2d ou 3d) : scene "terrain" de 800 par 600 avec description "…" : puis montrer les mesures de la scene', m.ligne);
@@ -361,7 +361,7 @@ export class JeuxDeLaPage {
     if (scene.corps.length === 0) this.hote.avertissement(`la scène « ${scene.nom} » ne dessine rien : écrivez ses formes en dessous, décalées (rectangle a 0, 0 de 10 par 10).`, scene.ligne);
     // « par-dessus la scene : » (par-dessus.ts) : sa forme ici, ses éléments analysés comme ceux de la page.
     verifierBlocsParDessus(this.outilsParDessus, scene);
-    // « montrer les mesures de la scene » (niveau 6) : une fois, directement dans la scène.
+    // « montrer les mesures de la scene » : une fois, directement dans la scène.
     const mesuresDirectes = scene.corps.filter((i): i is MesuresScene => i.type === 'MesuresScene');
     if (mesuresDirectes.length > 0) SCENES_MESUREES.add(scene);
     for (const second of mesuresDirectes.slice(1)) {
@@ -656,7 +656,7 @@ export class JeuxDeLaPage {
         return BOOLEEN;
       case 'deplacer':
         return TYPE_DEPLACEMENT;
-      // Le niveau 4 : la vitesse d'un corps, un rayon, et le corps relu dans sa fiche (écrit par l'analyse).
+      // La vitesse d'un corps, un rayon, et le corps relu dans sa fiche (écrit par l'analyse).
       case 'vitesse':
         if (!this.aDeLaPhysique) erreur('« vitesse de … » lit la vitesse d’un corps d’une scène 3d, et la page n’en a pas : cube a caisse.x, caisse.y, caisse.z de 1 par 1 par 1 avec masse 10.', valeur.ligne);
         this.point3d(valeur.gauche!, 'vitesse de caisse', 'lit la vitesse d’');
@@ -744,7 +744,7 @@ export class JeuxDeLaPage {
       case 'rebondir':
         return TYPE_REBOND;
       case 'collision': {
-        // Le niveau 4 : avec la physique, deux corps se touchent par contact, même si leur fiche n'a pas de taille.
+        // Avec la physique, deux corps se touchent par contact, même si leur fiche n'a pas de taille.
         const corps = (e: Expression) => {
           const t = this.hote.typeDe(e);
           return t.genre === 'fiche' && ['x', 'y', 'z'].every((n) => t.champs.some((c) => c.nom === n)) && !['largeur', 'rayon'].some((n) => t.champs.some((c) => c.nom === n));

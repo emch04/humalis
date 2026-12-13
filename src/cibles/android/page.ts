@@ -794,7 +794,7 @@ export class GenerateurPage implements HoteActions {
         ...(noeud.indirecte?.suitLeSoleil ? ['suitSoleil = true'] : []),
         ...(noeud.corps.some((n) => (n as FormeRI).type === 'forme' && (n as FormeRI).genre === 'reflets') ? ['lieux = true'] : []),
         `materiaux = { mapOf(${materiaux.join(', ')}) }`,
-        // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
+        // Le monde de la physique (Jolt), et sa gravité relue à chaque image.
         ...(noeud.physique ? ['physique = { MondePhysiqueHumalis() }', `gravite = { ${noeud.gravite ? `nombre(${this.valeurs.x(noeud.gravite)})` : '9.81'} }`] : []),
         ...(this.ecran.sequences?.length
           ? [`sequence = { ${sequencesKotlin(
@@ -935,7 +935,7 @@ export class GenerateurPage implements HoteActions {
       ['i', n(f.intensite)], ['portee', f.genre === 'lumiere' ? n(f.portee) : (f.genre === 'projecteur' || f.genre === 'panneau') ? (n(f.portee) ?? '15.0') : f.genre === 'son' ? (n(f.portee) ?? 'FormulesSonHumalis.PORTEE_DEFAUT') : undefined],
       ['natif', f.natif ? chaineKotlin(f.natif.nom) : undefined],
       ['reglages', f.natif?.reglages.length ? `mapOf(${f.natif.reglages.map((r) => `${chaineKotlin(r.nom)} to nombre(${this.valeurs.x(r.valeur)})`).join(', ')})` : undefined],
-      // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
+      // Le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
       ['ph', f.physique ? (f.physique === 'mobile' ? '1' : '0') : undefined],
       ['k', f.physique || f.genre === 'son' ? String(f.cle ?? f.ligne) : f.genre === 'dessus' ? String(f.cle ?? 0) : undefined],
       ['masse', n(f.masse)], ['rebond', n(f.rebond)], ['frottement', n(f.frottement)],

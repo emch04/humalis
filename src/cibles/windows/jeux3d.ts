@@ -387,7 +387,7 @@ public sealed class Forme3dJeu
     public double Portee { get; init; } = 10;
     public string? Natif { get; init; }
     public Dictionary<string, double> Reglages { get; init; } = new();
-    // La physique (niveau 4) : -1 pas solide, 0 immobile, 1 un corps qui bouge ; la ligne qui le reconnaît ; sa matière, ses roues.
+    // La physique : -1 pas solide, 0 immobile, 1 un corps qui bouge ; la ligne qui le reconnaît ; sa matière, ses roues.
     public int Ph { get; init; } = -1;
     public int K { get; init; }
     public double Masse { get; init; }
@@ -446,7 +446,7 @@ public sealed class Forme3dJeu
     public string? Ancre { get; init; } // @sequence
 }
 
-/// <summary>La physique d'une scène 3d (niveau 4) : fournie par Humalis/Physique.cs (Jolt) quand la page en a.</summary>
+/// <summary>La physique d'une scène 3d : fournie par Humalis/Physique.cs (Jolt) quand la page en a.</summary>
 public interface MondePhysique3d
 {
     /// <summary>Les formes de la scène, à cette lecture : chacune retrouve son corps, ou en crée un.</summary>
@@ -1445,7 +1445,7 @@ public sealed class Modele3dHumalis
     }
 
     /// <summary>Les matrices des nœuds à ce moment de cette animation (en boucle).</summary>
-    /// <summary>Les sommets et les triangles du modèle au repos, dans son repère (niveau 4 : sa forme solide).</summary>
+    /// <summary>Les sommets et les triangles du modèle au repos, dans son repère (sa forme solide).</summary>
     public (float[] Points, uint[] Indices) Geometrie()
     {
         var mondes = Poses(null, 0);
@@ -1927,7 +1927,7 @@ public sealed class Scene3dHumalis : FrameworkElement
     private Point? avant;
     private bool capturee, enPanne;
 
-    /// <summary>La physique (niveau 4) : le monde de la scène, créé quand elle s'ouvre, et sa gravité.</summary>
+    /// <summary>La physique : le monde de la scène, créé quand elle s'ouvre, et sa gravité.</summary>
     private readonly Func<MondePhysique3d>? physique;
     private readonly Func<double>? gravite;
     private MondePhysique3d? monde;
@@ -3195,7 +3195,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             var d = Math.Max(0.1, cam.D);
             var a = ((b?.Rotation ?? 0) + Camera3dHumalis.Angle) * Math.PI / 180;
             voulu = new[] { c[0] - Math.Sin(a) * d, c[1] + d / 3, c[2] - Math.Cos(a) * d };
-            // « sans traverser les murs » (niveau 4) : l'œil s'arrête devant le premier mur entre la cible et lui.
+            // « sans traverser les murs » : l'œil s'arrête devant le premier mur entre la cible et lui.
             var vise = new[] { c[0], c[1] + 1, c[2] };
             if (cam.St && monde is not null) voulu = monde.Camera(vise, voulu);
             oeil ??= voulu;
@@ -3239,7 +3239,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             var liste = EvaluerZones(listeBrute); // @!sequence
             var liste = Sequence is not null ? Sequence.Appliquer(EvaluerZones(listeBrute)) : EvaluerZones(listeBrute); // @sequence
             dernieresFormes = liste;
-            // La physique (niveau 4/5E) : seules les formes actives (globales + zones chargées) ont un corps Jolt.
+            // La physique : seules les formes actives (globales + zones chargées) ont un corps Jolt.
             monde?.Lire(liste, gravite?.Invoke() ?? 9.81, ModeleDe, TerrainDe);
             Rendre(l, h, liste, Effet.SansSuivre(() => materiaux()));
         }
@@ -3917,7 +3917,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 var f = liste[numero];
                 var zProp = f.ProprietaireZone;
                 var position = new[] { (float)f.X, (float)f.Y, (float)f.Z };
-                // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
+                // Un corps qui bouge se dessine tourné comme lui.
                 var rotation = (f.Ph == 1 ? monde?.Orientation(numero) : null) ?? M3.Quaternion(f.Rx, f.Ry, f.Rz);
                 var e = (float)f.E;
                 if (f.Genre is "cube" or "sphere" or "plan")

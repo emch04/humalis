@@ -603,7 +603,7 @@ document.title = ${traduit('Page introuvable')};
       fichiers.set('src/humalis/cartes.js', cartesJs(application.cartesTuiles));
     }
   }
-  // La physique (niveau 4) : Jolt, par JoltPhysics.js (commun/physique-web.ts) ; il importe jeux.js.
+  // La physique : Jolt, par JoltPhysics.js (commun/physique-web.ts) ; il importe jeux.js.
   const physique = textes.some((c) => /from '\.\.\/humalis\/physique\.js'|from '\.\/physique\.js'/.test(c));
   if (physique) fichiers.set('src/humalis/physique.js', physiqueJsSource(avecMesures));
   // La carte graphique : WebGPU, sinon le processeur en précision simple (commun/gpu-web.ts).

@@ -693,7 +693,7 @@ export class GenerateurMoteur extends GenerateurPage {
         return true;
       case 'demandeIa': {
         // Une question avec une valeur insérée ({message}) part en morceaux, même sans outil : la valeur est lue comme une
-        // donnée par le serveur (encadrer partout, décision du 8 déc.).
+        // donnée par le serveur (encadrer partout).
         const avecValeurs = action.question.type === 'texte' && !action.question.versions && action.question.parties.some((p) => 'variable' in p);
         const morceaux = avecValeurs && action.question.type === 'texte'
           ? `[${action.question.parties.map((p) => ('variable' in p ? `{ d: ${lit({ type: 'texte', parties: [p] })} }` : `{ t: ${JSON.stringify(p.texte)} }`)).join(', ')}]`

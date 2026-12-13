@@ -113,7 +113,7 @@ export function jeuAxe(axe, numero = 1) {
   return (jeuBouton(plus, numero) ? 1 : 0) - (jeuBouton(moins, numero) ? 1 : 0);
 }
 
-// ─── La souris (niveau 3) ───
+// ─── La souris ───
 // Le mouvement s'accumule entre deux pas ; le premier pas d'une image le prend, les pas de rattrapage n'ont rien.
 // Il compte quand la souris est capturée (un clic dans une scène 3d), ou quand on glisse, bouton ou doigt enfoncé.
 let sourisCumul = { x: 0, y: 0 };
@@ -182,7 +182,7 @@ function collision3d(a, b) {
   const [p, q, ea, eb] = [c(a), c(b), d(a), d(b)];
   return [0, 1, 2].every((i) => Math.abs(p[i] - q[i]) <= ea[i] + eb[i]);
 }
-// La physique (niveau 4, physique.js) : « touche » devient un vrai contact quand les deux fiches sont des corps.
+// La physique (physique.js) : « touche » devient un vrai contact quand les deux fiches sont des corps.
 let contacts;
 export function definirContacts(f) {
   contacts = f;
@@ -211,7 +211,7 @@ export function jeuCollisions(liste, autre, contraire) {
   return (liste ?? []).filter((f) => jeuCollision(f, autre) !== Boolean(contraire));
 }
 
-// ─── Déplacer, rebondir (niveau 2) ───
+// ─── Déplacer, rebondir ───
 /** La boîte d'une fiche : un rectangle (x, y, largeur, hauteur), ou le carré autour d'un cercle (x, y au centre). */
 function boiteDe(f, phrase) {
   if (f == null || typeof f !== 'object') throw new Error('« ' + phrase + ' » attend une fiche avec x et y, et largeur et hauteur ou rayon.');
@@ -293,7 +293,7 @@ export function jeuRebondir(f, obstacle) {
   return resultat(a, vx, vy);
 }
 
-// ─── La vibration (niveau 2) ───
+// ─── La vibration ───
 export function jeuVibrer(duree, numero = 1) {
   const m = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads()[numero - 1] : undefined;
   const ms = Math.max(0, Math.min(5000, (Number(duree) || 0) * 1000));
@@ -333,7 +333,7 @@ if (typeof window !== 'undefined') {
   });
 }
 const volumeDe = (v) => (v === undefined ? 1 : Math.max(0, Math.min(1, Number(v) || 0)));
-/** L'écouteur d'une scène 3d (niveau 3) : rend la place (x, y, z) d'une fiche d'où vient un son, ou undefined. */
+/** L'écouteur d'une scène 3d : rend la place (x, y, z) d'une fiche d'où vient un son, ou undefined. */
 let ecouteur;
 export function definirEcouteur(f) {
   ecouteur = f;
@@ -635,7 +635,7 @@ function imageDe(adresse, redessiner) {
   if (!i.complete) i.addEventListener('load', redessiner, { once: true });
   return i;
 }
-// ─── Le niveau 2 : la caméra, les tuiles, les particules ───
+// ─── La caméra, les tuiles, les particules ───
 /** La caméra d'une scène : le coin du monde montré en haut à gauche, et le zoom. Sans caméra, le monde est la scène. */
 function cameraDe(options, formes) {
   let cam;
@@ -1215,7 +1215,7 @@ export function valeurJeuJs(v: ValeurJeuRI, x: (v: Valeur) => string): string {
       return `jeuSouris(${chaine(v.axe ?? 'horizontal')})`;
     case 'objetTouche':
       return `jeuObjetTouche(${x(v.gauche!)})`;
-    // Le niveau 4 (physique.js).
+    // La physique (physique.js).
     case 'vitesse':
       return `jeuVitesse(${x(v.gauche!)})`;
     case 'rayon':
@@ -1231,13 +1231,13 @@ export function valeurJeuJs(v: ValeurJeuRI, x: (v: Valeur) => string): string {
     // La suite des jeux (chemins.js).
     case 'chemin':
       return `jeuChemin(${x(v.gauche!)}, ${x(v.droite!)}${v.fichier ? `, ${chaine(`/navigation/${v.fichier}`)}` : ''})`;
-    // Le niveau 6 (mesures.js).
+    // Les mesures (mesures.js).
     case 'mesures':
       return `jeuMesures(${chaine(v.scene ?? '')})`;
   }
 }
 
-/** La physique (niveau 4) : pousser, appliquer une force, conduire, deplacer un personnage, et le pas (« avancer »). */
+/** La physique : pousser, appliquer une force, conduire, deplacer un personnage, et le pas (« avancer »). */
 export function physiqueJs(a: ActionPhysiqueRI, x: (v: Valeur) => string): string {
   const v = (a.vecteur ?? []).map(x).join(', ');
   switch (a.operation) {

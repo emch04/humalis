@@ -14,7 +14,7 @@ import { programme, erreurs } from './analyse/aide.js';
 
 // Le niveau 4 : « rien » vérifié, les nombres entiers, les sortes libres, les ensembles, la bibliothèque, les paquets
 // (interne, versions, verrou) et « humalis essayer ». Les constructions natives (Xcode, Gradle, dotnet) de
-// exemples/niveau-quatre.humalis sont dans scripts/verifier-natifs.mjs.
+// exemples/types-et-ensembles.humalis sont dans scripts/verifier-natifs.mjs.
 
 const cli = new URL('../dist/cli.js', import.meta.url).pathname;
 
@@ -87,7 +87,7 @@ describe('les ensembles et la bibliothèque', () => {
   });
 
   it('Swift, Kotlin et C# : les mêmes outils, l’ajout sans doublon et le retrait de clé', () => {
-    const application = compiler(readFileSync(new URL('../exemples/niveau-quatre.humalis', import.meta.url), 'utf8')).application!;
+    const application = compiler(readFileSync(new URL('../exemples/types-et-ensembles.humalis', import.meta.url), 'utf8')).application!;
     const apple = [...genererProjetApple(application, { nom: 'a', source: 'a.humalis' }).fichiers.values()].join('\n');
     expect(apple).toContain('func empreinteHumalis(_ texte: String) -> String');
     expect(apple).toMatch(/if !\w+\.contains\(/);

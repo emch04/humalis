@@ -662,7 +662,7 @@ func chemin(depart, arrivee) -> Array:
 `;
 
 /**
- * La carte navigable d'une scène dans principale.tscn (décision du responsable, 7 déc.) : un `NavigationRegion3D` dont
+ * La carte navigable d'une scène dans principale.tscn : un `NavigationRegion3D` dont
  * le `NavigationMesh` porte les polygones de la carte, pour la voir dans l'éditeur de Godot (l'éditeur ne dessine que
  * les régions allumées). Le jeu la retire dès son départ : la navigation de Godot ne s'en sert pas, les chemins restent
  * ceux de Humalis (humalis_chemins.gd). Les polygones de toutes les tuiles sont rangés dans un seul maillage, tournés dans

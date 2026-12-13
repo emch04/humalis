@@ -210,7 +210,7 @@ export interface FonctionRI {
   retour: TypeValeur;
   /** « rend client ou rien » : la fonction peut rendre rien. */
   retourOuRien?: true;
-  /** Elle attend (un canal, une tâche, une durée) : dans le programme, « async », et ses appels attendus (niveau 5). */
+  /** Elle attend (un canal, une tâche, une durée) : dans le programme, « async », et ses appels attendus. */
   attend?: true;
   /** « rend suite de … » : elle produit ses valeurs une à une (« produire ») ; JavaScript : « function* ». */
   suite?: true;
@@ -1268,7 +1268,7 @@ type ActionSeule =
   | { type: 'refus'; message: Valeur }
   /** « attendre 2 secondes » : `millisecondes` par unité de la durée. */
   | { type: 'attente'; duree: Valeur; millisecondes: number }
-  /** « lancer tache f(x) avec relance 3 fois », sans « dans » : f travaille à côté (niveau 5). Avec « dans t », c'est la valeur `tacheLancee` donnée à t. */
+  /** « lancer tache f(x) avec relance 3 fois », sans « dans » : f travaille à côté. Avec « dans t », c'est la valeur `tacheLancee` donnée à t. */
   | { type: 'lancementTache'; fonction: string; arguments: Valeur[]; relances: number; ligne: number }
   /** « attendre t », « arreter t ». */
   | { type: 'finDeTache'; operation: 'attendre' | 'arreter'; tache: Valeur }
@@ -1300,9 +1300,9 @@ type ActionSeule =
   | { type: 'bus'; operation: 'ecrire'; genre: 'i2c' | 'spi' | 'serie'; bus?: string; adresse?: Valeur; valeur: Valeur }
   /** « meteo.preparer() » seul sur une ligne. */
   | { type: 'appelPilote'; appareil: string; fonction: string; arguments: Valeur[] }
-  /** Le niveau 3 : Wi-Fi, « publier », « notifier », « mettre a jour depuis … signee par … », « valider la mise a jour », « dormir ». */
+  /** Wi-Fi, « publier », « notifier », « mettre a jour depuis … signee par … », « valider la mise a jour », « dormir ». */
   | { type: 'carte'; operation: 'wifi' | 'publier' | 'notifier' | 'mettreAJour' | 'valider' | 'dormir'; valeurs: Valeur[]; nom?: string; front?: 'monte' | 'descend' }
-  /** Niveau 5 : « publier odometrie sur "/odom" », « passer en etat "urgence" », « arreter les moteurs », « rendre "…" », « changer batterie par mesure ». */
+  /** « publier odometrie sur "/odom" », « passer en etat "urgence" », « arreter les moteurs », « rendre "…" », « changer batterie par mesure ». */
   | { type: 'ros'; operation: 'publier' | 'etat' | 'arreter' | 'rendre' | 'copier'; noms: string[]; valeur?: Valeur }
   | {
       type: 'requete';
@@ -1448,7 +1448,7 @@ type ActionSeule =
       typeVariable: TypeValeur;
       liste: Valeur;
       corps: Action[];
-      /** « pour chaque v dans m », m étant un canal : chaque valeur est attendue (niveau 5). */
+      /** « pour chaque v dans m », m étant un canal : chaque valeur est attendue. */
       canal?: true;
       /** « pour chaque n dans pairs(10) » : une suite, parcourue à la demande ; « arreter » la ferme. */
       suite?: true;
@@ -1493,17 +1493,17 @@ export type Valeur =
   /** « fiche avec nom "Livre" et prix 12 ». */
   | { type: 'fiche'; champs: { nom: string; valeur: Valeur }[] }
   /** « remise(prix, 10) » : l'appel d'une fonction. `valeur` : « f(x) », f étant une valeur (un paramètre, une variable). */
-  /** `attend` : la fonction attend (un canal, une tâche, une durée) ; son appel est attendu (niveau 5). */
+  /** `attend` : la fonction attend (un canal, une tâche, une durée) ; son appel est attendu. */
   | { type: 'appel'; nom: string; arguments: Valeur[]; valeur?: true; attend?: true }
   /** Dans un programme : « fichiers du dossier "x" », « le fichier "x" existe », « environnement "PORT" ». */
   | { type: 'systeme'; operation: 'fichiers' | 'existe' | 'environnement' | 'lignes'; argument: Valeur }
   /** « double » sans parenthèses : la fonction écrite en haut du fichier, passée comme valeur. */
   | { type: 'fonctionNommee'; nom: string }
-  /** « canal » : un canal vide (niveau 5). */
+  /** « canal » : un canal vide. */
   | { type: 'canalVide' }
-  /** « lancer tache f(x) dans t » : la tâche lancée, gardée dans t (niveau 5). */
+  /** « lancer tache f(x) dans t » : la tâche lancée, gardée dans t. */
   | { type: 'tacheLancee'; fonction: string; arguments: Valeur[]; relances: number; ligne: number }
-  /** « recevoir v depuis m » : la prochaine valeur du canal, attendue (niveau 5). */
+  /** « recevoir v depuis m » : la prochaine valeur du canal, attendue. */
   | { type: 'reception'; canal: Valeur }
   /** « (n donne n * 2) » : une fonction sans nom ; le type de chaque valeur reçue et de ce qu'elle rend. */
   | { type: 'fonctionAnonyme'; parametres: { nom: string; type: TypeValeur }[]; corps: Valeur; retour: TypeValeur }
@@ -1683,7 +1683,7 @@ export type EvenementCarteRI =
   /** `periode` en microsecondes. */
   | { genre: 'minuterie'; periode: number; corps: Action[]; ligne: number }
   | { genre: 'wifi'; etat: 'coupe' | 'revient'; corps: Action[]; ligne: number }
-  /** Un message reçu par un nœud ROS 2 (`recevoir` : son rang dans `ros.recevoirs`), un service appelé (niveau 5). */
+  /** Un message reçu par un nœud ROS 2 (`recevoir` : son rang dans `ros.recevoirs`), un service appelé. */
   | { genre: 'message'; recevoir: number; corps: Action[]; ligne: number }
   | { genre: 'service'; service: number; corps: Action[]; ligne: number };
 
@@ -1699,7 +1699,7 @@ export interface ChampRosRI {
   twist?: true;
 }
 
-/** Les nœuds ROS 2 d'un micrologiciel (niveau 5). */
+/** Les nœuds ROS 2 d'un micrologiciel. */
 export interface RosRI {
   types: Record<string, import('../parser/messages-ros.js').MessageRos>;
   messages: { nom: string; message: string; champs: ChampRosRI[]; ligne: number }[];

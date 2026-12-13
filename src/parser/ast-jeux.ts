@@ -31,7 +31,7 @@ export interface Scene {
   classes: string[];
   /** « scene 3d "garage" … » : une scène en trois dimensions. */
   troisD?: true;
-  /** « avec gravite 9,8 » (niveau 4) : la pesanteur de la scène 3d, en m/s² (9,81 sans elle ; 0 pour l'espace). */
+  /** « avec gravite 9,8 » : la pesanteur de la scène 3d, en m/s² (9,81 sans elle ; 0 pour l'espace). */
   gravite?: Expression;
   /** Les formes, dans l'ordre du dessin (la dernière par-dessus), avec des « pour chaque » et des « si ». */
   corps: Instruction[];
@@ -39,17 +39,16 @@ export interface Scene {
 }
 
 /**
- * Les formes du niveau 1, puis celles du niveau 2 : `camera` (qui suit une
+ * Les formes d'une scène, puis `camera` (qui suit une
  * fiche dans un monde plus grand que la scène), `tuiles` (une carte faite avec Tiled), `animation` (une bande
  * d'images qui défile) et `particules` (des gerbes).
  */
 export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 'camera' | 'tuiles' | 'animation' | 'particules' | 'dessus' | GenreForme3d;
 
 /**
- * Les formes d'une scène 3d (niveau 3) : `vue` (« camera a x, y, z regardant x, y, z »), `poursuite` (« camera qui
+ * Les formes d'une scène 3d : `vue` (« camera a x, y, z regardant x, y, z »), `poursuite` (« camera qui
  * suit voiture a 6 metres derriere »), `modele` (un fichier glTF), `cube`, `sphere`, `plan`, les lumières
- * (`soleil`, `lumiere`, `ambiante`) et `natif` (un dessin écrit à la main, « Ocean a x, y, z »). Le niveau 4 (la
- * physique) ajoute `vehicule` (« vehicule a … avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35 ») et
+ * (`soleil`, `lumiere`, `ambiante`) et `natif` (un dessin écrit à la main, « Ocean a x, y, z »). La physique ajoute `vehicule` (« vehicule a … avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35 ») et
  * `personnage` (« personnage a heros.x, heros.y, heros.z de 1,8 metres »).
  */
 export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'projecteur' | 'panneau' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain' | 'zone' | 'morceau' | 'navigation' | 'son' | 'acoustique' | 'repere' | 'miseAuPoint' | 'reflets' | 'eau';
@@ -91,7 +90,7 @@ export interface FormeScene {
   /** « particules a x, y avec couleur "orange" et nombre 40 et duree 0,5 seconde ». */
   nombre?: Expression;
   duree?: Expression;
-  // ─── Niveau 3 : la 3D (en mètres, y vers le haut ; les angles en degrés) ───
+  // ─── La 3D (en mètres, y vers le haut ; les angles en degrés) ───
   /** La troisième coordonnée ; le centre d'un cube, d'une sphère, d'un plan, l'origine d'un modèle. */
   z?: Expression;
   /** « avec rotation 0, 90, 0 degres » : autour de x, de y et de z (appliquée en y, puis x, puis z). */
@@ -121,7 +120,7 @@ export interface FormeScene {
   portee?: Expression;
   /** Un dessin écrit à la main : son nom et ses réglages (« hauteur des vagues 0,5 » devient hauteurVagues). */
   natif?: { nom: string; reglages: { nom: string; valeur: Expression }[] };
-  // ─── Niveau 4 : la physique ───
+  // ─── La physique ───
   /** « avec masse 10 » : en kilogrammes ; la forme devient un corps qui tombe, heurte et tourne. Sans elle, immobile et solide. */
   masse?: Expression;
   /** « et rebond 0,3 » (0 à 1, 0 sans lui) et « et frottement 0,8 » (0,5 sans lui). */
@@ -284,7 +283,7 @@ export interface Etalonnage {
   ligne: number;
 }
 
-/** « montrer les mesures de la scene » (niveau 6) : bandeau discret dans la scène (2d ou 3d). */
+/** « montrer les mesures de la scene » : bandeau discret dans la scène (2d ou 3d). */
 export interface MesuresScene {
   type: 'MesuresScene';
   ligne: number;
@@ -363,7 +362,7 @@ export interface MouvementJeu {
 
 /**
  * Les retours d'une partie : « jouer le son "rebond.wav" avec volume 0,5 », « jouer la musique "theme.mp3" en
- * boucle », « arreter la musique », et « faire vibrer la manette 2 pendant 0,2 seconde » (niveau 2).
+ * boucle », « arreter la musique », et « faire vibrer la manette 2 pendant 0,2 seconde ».
  */
 export interface SonJeu {
   type: 'SonJeu';
@@ -380,7 +379,7 @@ export interface SonJeu {
 }
 
 /**
- * La physique d'une scène 3d (niveau 4) :
+ * La physique d'une scène 3d :
  * - `pousser` : « pousser caisse de 0, 6, 0 », un élan d'un coup (la vitesse ajoutée, en m/s) ;
  * - `force` : « appliquer une force de 0, 0, -20 a caisse », en newtons, pendant l'image ;
  * - `conduire` : « conduire voiture avec acceleration A et direction D et frein F », chacun de -1 à 1 (0 s'il manque) ;
@@ -413,13 +412,13 @@ export type BoutonManette = (typeof BOUTONS_MANETTE)[number];
  * - `collision` : « balle touche raquette » ;
  * - `collisions` : « briques qui touchent balle » (`negation` : « qui ne touchent pas ») ;
  * - `doigts` : les doigts posés sur une scène, une liste de fiches { x, y } (« pour chaque doigt sur "niveau" ») ;
- * - `souris` : « axe horizontal de la souris » (niveau 3), le mouvement depuis le pas d'avant ;
- * - `objetTouche` : « l'utilisateur touche voiture » (niveau 3), le doigt sur la fiche `gauche` dans la scène 3d ;
+ * - `souris` : « axe horizontal de la souris », le mouvement depuis le pas d'avant ;
+ * - `objetTouche` : « l'utilisateur touche voiture », le doigt sur la fiche `gauche` dans la scène 3d ;
  * - `deplacer`, `rebondir` : la nouvelle place et la nouvelle vitesse de la fiche `gauche` (contre la couche
  *   `couche` de la carte `fichier`, ou contre la fiche `droite`) ; écrites par l'analyse pour « deplacer … » et
  *   « rebondir … » (src/analyse/jeux.ts), jamais par le parser ;
- * - `vitesse` : « vitesse de caisse » (niveau 4), en m/s ;
- * - `rayon` : « ce que touche le rayon depuis voiture vers 0, -1, 0 sur 2 metres » (niveau 4), une fiche
+ * - `vitesse` : « vitesse de caisse », en m/s ;
+ * - `rayon` : « ce que touche le rayon depuis voiture vers 0, -1, 0 sur 2 metres », une fiche
  *   { touche, distance, x, y, z } ;
  * - `corps` : la fiche `gauche` (ou chaque fiche de la liste `gauche` si `liste`) dont les `champs` sont relus dans
  *   le corps physique qu'elle dessine ; écrite par l'analyse en tête de « a chaque image », jamais par le parser.
@@ -454,7 +453,7 @@ export interface ValeurJeu {
 
 /**
  * « utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" et sur android "…kt" et sur
- * windows "…cs" » (niveau 3) : un dessin écrit à la main dans la langue de chaque plateforme, placé dans
+ * windows "…cs" » : un dessin écrit à la main dans la langue de chaque plateforme, placé dans
  * une scène 3d par « Ocean a x, y, z avec hauteur des vagues 0,5 ». « utiliser composant "Ocean" sur web "./ocean.js" et sur
  * godot "./ocean.gd" » (porte de sortie vers Godot) en déclare un aussi, avec son script ou sa scène Godot.
  */

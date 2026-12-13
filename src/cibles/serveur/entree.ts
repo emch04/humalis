@@ -1,5 +1,5 @@
 /**
- * Le relais « entree » d'un projet en services (décidé avec le mainteneur le 17 novembre 2026) : une seule adresse publique
+ * Le relais « entree » d'un projet en services : une seule adresse publique
  * devant tous les services. Il envoie chaque chemin au service qui le sert (/api/produits au catalogue, /auth au
  * service des comptes…), avec les en-têtes d'un relais. Les pages, le web et les applications ne parlent qu'à lui :
  * une adresse, un cookie, pas de CORS.
@@ -24,7 +24,7 @@ export function tableDesChemins(serveurs: ServeurRI[]): { chemin: string; servic
   for (const s of serveurs) {
     // Les routes du temps réel (« interne » : discussions, présence, appels, réunions) comprises : leur adresse est
     // celle que le service sert. Elles manquaient : par le relais, tout le temps réel répondait 404, sauf les listes
-    // en direct (vérifications d'avant la revue 4.0.0, sur de vrais services lancés en production).
+    // en direct.
     for (const r of s.routes) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
     for (const r of s.routesAgents ?? []) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
     for (const r of s.routesMcp ?? []) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });

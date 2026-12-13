@@ -168,7 +168,7 @@ let carteEnCours: {
   /** Les caractéristiques Bluetooth (variable → place) ; dans un abonnement, « message » est le texte reçu. */
   caracteristiques: Map<string, number>;
   message?: boolean;
-  /** Niveau 5 : chaque publication (« variable\0sujet » → place), chaque état, chaque message reçu (nom → place). */
+  /** Chaque publication (« variable\0sujet » → place), chaque état, chaque message reçu (nom → place). */
   ros?: RosEnCours;
 } | undefined;
 
@@ -1273,7 +1273,7 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'identifiantUnique': return 'h_identifiant_unique()';
       case 'enBase64': return `h_en_base64(${a[0]})`;
       case 'depuisBase64': return `h_depuis_base64(${a[0]})`;
-      // Les matrices (niveau 5).
+      // Les matrices.
       case 'matrice': return `h_matrice(${a[0]})`;
       case 'produitMatrices': return `h_produit_matrices(${a[0]}, ${a[1]})`;
       case 'additionMatrices': return `h_addition_matrices(${a[0]}, ${a[1]})`;
@@ -1611,7 +1611,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         instruction(`hc_bus_ecrire(${b}, ${a.adresse ? x(a.adresse) : 'H_RIEN_V'}, ${x(a.valeur)});`);
         return;
       }
-      // Le niveau 3 : Wi-Fi, messagerie, Bluetooth, mise à jour, sommeil.
+      // Wi-Fi, messagerie, Bluetooth, mise à jour, sommeil.
       case 'carte': {
         const v = a.valeurs.map(x);
         switch (a.operation) {
@@ -1636,7 +1636,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         }
         return;
       }
-      // Le niveau 5 : les nœuds ROS 2 et leur supervision.
+      // Les nœuds ROS 2 et leur supervision.
       case 'ros': {
         const ros = carteEnCours?.ros;
         if (!ros) return void this.refuser('les phrases des nœuds ROS 2 vont avec un nœud (--cible carte ou ros2).');
@@ -1729,7 +1729,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         else if (a.operation === 'supprimerFichier') instruction(`h_supprimer_fichier(${x(a.chemin)});`);
         else this.refuser('« lancer la commande » n\'existe pas encore dans la cible C.');
         return;
-      // Les tâches et les canaux (niveau 5).
+      // Les tâches et les canaux.
       case 'lancementTache':
         instruction(`(void)${this.lancement(a.fonction, a.arguments, a.relances, a.ligne, p)};`);
         return;

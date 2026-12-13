@@ -1,5 +1,5 @@
 /**
- * L'embarqué (niveaux 1 et 4, validés par le responsable le 1er décembre 2026) : le micrologiciel d'une carte.
+ * L'embarqué : le micrologiciel d'une carte.
  *
  *     branchements :
  *         led sur la broche 2 en sortie
@@ -206,7 +206,7 @@ export function lireHautEmbarque(flux: FluxTokens): boolean {
     lu.evenements.push(evenement);
     return true;
   }
-  // Le niveau 3 : « quand le wifi se coupe : », « messagerie "…" : », « bluetooth "…" : », « sommeil leger autorise ».
+  // « quand le wifi se coupe : », « messagerie "…" : », « bluetooth "…" : », « sommeil leger autorise ».
   if (t.type === 'MOT_CLE' && t.valeur === 'quand' && estLeMot(flux.regarder(1), 'wifi')) {
     const debut = flux.avancer();
     flux.avancer();
@@ -458,7 +458,7 @@ export function gardeePendantLeSommeil(flux: FluxTokens): boolean {
   return true;
 }
 
-/** Les actions du niveau 3 : Wi-Fi, messagerie, Bluetooth, mise à jour, sommeil ; sinon undefined. */
+/** Les actions du micrologiciel connecté : Wi-Fi, messagerie, Bluetooth, mise à jour, sommeil ; sinon undefined. */
 function lireActionConnectee(flux: FluxTokens): ActionCarte | undefined {
   const t = flux.actuel();
   if (estLeMot(t, 'connecter') && flux.liaisonAvant()?.valeur === 'se' && estLeMot(flux.regarder(1), 'wifi')) {

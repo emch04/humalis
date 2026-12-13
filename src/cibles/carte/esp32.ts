@@ -345,7 +345,7 @@ double hcs_tension(const HBroche *b, int i) {
 }
 
 
-/* ─── Les bus (niveau 2) ──────────────────────────────────────────────── */
+/* ─── Les bus ──────────────────────────────────────────────── */
 
 #define HCS_ADRESSES 16
 
@@ -498,7 +498,7 @@ int hcs_serie_ligne(HBus *b, char *ligne, size_t place, size_t *n) {
 }
 
 
-/* ─── Le niveau 3 : la flash, le Wi-Fi, la messagerie, le Bluetooth, la mise à jour, le sommeil ─── */
+/* ─── La flash, le Wi-Fi, la messagerie, le Bluetooth, la mise à jour, le sommeil ─── */
 
 static nvs_handle_t hcs_nvs = 0;
 
@@ -956,7 +956,7 @@ void hcs_valider_mise_a_jour(void) {
 #endif
 }
 
-/* ─── Niveau 5 : les nœuds ROS 2, par micro-ROS ────────────────────────
+/* ─── Les nœuds ROS 2, par micro-ROS ────────────────────────
  * La carte parle à un agent micro-ROS (sur l'ordinateur ou le Raspberry Pi) par sa liaison série UART0, à
  * 115 200 bauds : ros2 run micro_ros_agent micro_ros_agent serial --dev /dev/ttyUSB0. Le journal passe par l'USB de
  * la carte (ESP32-S3) ; sur l'ESP32 d'origine, UART0 sert à l'agent et le journal se tait. */

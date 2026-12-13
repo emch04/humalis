@@ -1,5 +1,5 @@
 /**
- * Les méthodes des types (plan du 1er décembre 2026) : « fonction deposer avec montant (nombre) : » écrite dans le bloc
+ * Les méthodes des types : « fonction deposer avec montant (nombre) : » écrite dans le bloc
  * d'un type devient, avant tout le reste, une fonction ordinaire du haut du fichier, « compte__deposer », qui reçoit la
  * fiche en premier (« ce_compte »).
  *

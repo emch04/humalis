@@ -1,4 +1,4 @@
-// Les codes stables des messages (décidé avec le mainteneur le 17 novembre 2026).
+// Les codes stables des messages.
 //   npx tsx scripts/generer-codes.mjs            → src/analyse/codes-erreurs.ts, depuis catalogue/ et catalogue/codes.ts
 //   npx tsx scripts/generer-codes.mjs --numeroter → catalogue/codes.ts : un code pour chaque entrée qui n'en a pas
 // tests/erreurs.test.ts vérifie que les deux fichiers sont à jour.

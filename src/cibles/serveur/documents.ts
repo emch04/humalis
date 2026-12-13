@@ -1,5 +1,5 @@
 /**
- * Une base de documents pour le serveur produit (décidé avec le mainteneur le 17 novembre 2026), par le protocole MongoDB.
+ * Une base de documents pour le serveur produit, par le protocole MongoDB.
  * `DATABASE_URL=mongodb://…/ma_base` (ou `mongodb+srv://…`) la choisit ; le programme ne la nomme jamais.
  *
  * Une base de documents ne parle pas SQL : chaque magasin du serveur (comptes, sessions, envois, coffre, tâches,

@@ -63,7 +63,7 @@ const CONSEILS: Record<LignePack['genre'], string> = {
   a_jour: 'à jour.',
   correctif: 'correctif : change la version dans le compilateur, lance npm run essai:packs, puis publie une version corrective de Humalis.',
   nouveautes: 'nouveautés : change la version, lance npm run essai:packs, et regarde si Humalis peut s’en servir.',
-  grand_changement: 'grand changement : jamais automatique. Il faut un plan (l’API peut changer), puis la décision du mainteneur.',
+  grand_changement: 'grand changement : jamais automatique. Il faut un plan (l’API peut changer), puis l’accord du mainteneur.',
   plus_ancienne: 'la version publiée est plus ancienne que celle du compilateur : vérifie le registre npm.',
   illisible: 'version illisible ou d’essai : elle n’est pas prise.',
   inconnu: 'npm n’a pas répondu (pas de réseau ?) : seule la version épinglée est connue.',

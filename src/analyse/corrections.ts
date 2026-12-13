@@ -1,6 +1,5 @@
 /**
- * La correction suggérée d'un message, seulement quand le compilateur la connaît avec certitude (décidé avec le mainteneur le
- * 17 novembre 2026) : « remplace » → « par », la première fois que « remplace » paraît sur la ligne du message.
+ * La correction suggérée d'un message, seulement quand le compilateur la connaît avec certitude : « remplace » → « par », la première fois que « remplace » paraît sur la ligne du message.
  *
  * Trois cas, et aucun autre :
  * - un nom mal écrit, proche d'un nom connu (« Peut-être « catalogue » ? », donné par proposerNom) ;

@@ -1,8 +1,8 @@
 /**
  * L'analyse du rendu réaliste : les matières fines (vernis, réfraction, velours,
- * translucidité) et le vent. Choix validés par le responsable : la réfraction demande la
+ * translucidité) et le vent. Les choix : la réfraction demande la
  * transparence ; le vent plie les modèles « avec feuillage » et oriente les vagues de l'eau, rien d'autre ;
- * sa force est constante pendant la scène (C17).
+ * sa force est constante pendant la scène.
  */
 import type { Expression, Instruction } from '../parser/ast.js';
 import type { FormeScene, Materiau, Scene, Vent } from '../parser/ast-jeux.js';

@@ -176,7 +176,7 @@ TACHES=$(awk -v o="\${OCTETS:-0}" -v c="\${COEURS:-2}" 'BEGIN { n = int(o / 1073
 export function compilerModulePs1(module: string): string {
   return `# Le module C++ du jeu : compilé par UnrealBuildTool (un fichier à la fois pour 8 Go de mémoire).
 $Memoire = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
-$Taches = [Math]::Max(1, [Math]::Min([Environment]::ProcessorCount, [Math]::Round($Memoire / 8GB)))
+$Taches = [Math]::Max(1, [Math]::Min([Environment]::ProcessorCount, [Math]::Floor($Memoire / 8GB + 0.5)))
 $Racine = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $Editeur)))
 & (Join-Path $Racine 'Engine\\Build\\BatchFiles\\Build.bat') '${module}Editor' 'Win64' 'Development' "-Project=$Projet" '-WaitMutex' "-MaxParallelActions=$Taches"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

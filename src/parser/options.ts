@@ -1,5 +1,5 @@
 /**
- * Les options de la ligne de commande (groupe A, validé le 1er décembre 2026) : au début d'un « programme : »,
+ * Les options de la ligne de commande : au début d'un « programme : »,
  * « option sortie (texte) = "resultat.txt" : "le fichier écrit" ».
  *
  * Elles sont dépliées ici en code Humalis ordinaire, lu par le parser lui-même : une boucle qui parcourt `arguments`,

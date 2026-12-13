@@ -246,7 +246,7 @@ export class EcrivainActions {
         if (this.x.tache) e.ligne(`await Taches.Pause(${this.x.enNombre(a.duree)} * ${a.millisecondes}, ${this.x.tache});`);
         else e.ligne(`await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(0, ${this.x.enNombre(a.duree)}) * ${a.millisecondes}));`);
         return;
-      // Les tâches et les canaux (niveau 5, Taches.cs).
+      // Les tâches et les canaux (Taches.cs).
       case 'lancementTache':
         e.ligne(`_ = ${this.x.tacheLancee(a)};`);
         return;
@@ -600,7 +600,7 @@ export class EcrivainActions {
         return;
       }
       case 'physique': {
-        // La physique (niveau 4, Humalis/Physique.cs) : le pas, pousser, une force, conduire, deplacer un personnage.
+        // La physique (Humalis/Physique.cs) : le pas, pousser, une force, conduire, deplacer un personnage.
         if (a.operation === 'avancer') {
           e.ligne('PhysiqueHumalis.Avancer();');
           return;

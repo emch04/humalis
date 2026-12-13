@@ -1,5 +1,5 @@
 /**
- * Plusieurs services dans un projet (décidé avec le mainteneur le 17 novembre 2026) : le code produit qui les fait parler.
+ * Plusieurs services dans un projet : le code produit qui les fait parler.
  *
  * - Un appel d'un service à un autre (« envoyer requete vers "produits" du serveur "catalogue" … », « faire "reserver"
  *   sur produit du serveur "catalogue" … ») est une requête HTTP signée : la méthode, l'adresse, le corps, l'heure et
@@ -8,13 +8,13 @@
  *   autres (HUMALIS_SERVICE_<NOM>_CLE). Un service ne peut donc ni signer au nom d'un autre, ni faire rejouer chez un
  *   troisième un appel qui ne lui était pas destiné (revue de sécurité du 17 novembre 2026, qui a remplacé le secret
  *   partagé).
- * - Agilité (3 décembre 2026) : la charge voyage dans une enveloppe qui dit son format, son algorithme et sa clé
+ * - Agilité : la charge voyage dans une enveloppe qui dit son format, son algorithme et sa clé
  *   (en-tête signé : version, usage « service », « alg », « kid »), celle du pack de sécurité (createEnvelope de
  *   @astratra/security) : aucune signature n'est écrite ici, hormis l'ancien format lu en transition. Ce
  *   qui est accepté vient du .env (HUMALIS_SECURITE_POLITIQUE, les clés réglées, les clés révoquées), jamais de
  *   l'en-tête reçu. Plusieurs clés par service : une rotation se fait sans coupure. L'ancien format (avant
  *   l'enveloppe) n'est lu qu'en transition, jusqu'à HUMALIS_SECURITE_TRANSITION_JUSQUA.
- * - Hybride (3 décembre 2026) : chaque service a deux clés, ES256 et ML-DSA-65 (FIPS 204) ; l'enveloppe porte les
+ * - Hybride : chaque service a deux clés, ES256 et ML-DSA-65 (FIPS 204) ; l'enveloppe porte les
  *   deux signatures, toutes deux exigées (createEnvelope en politique « hybride »). Une enveloppe à qui l'on a retiré
  *   la signature ML-DSA est refusée. En transition, une enveloppe classique (ES256 seul) n'est lue que
  *   d'un service dont on n'a pas encore la clé ML-DSA (une clé « ancienne »), jamais d'un service déjà hybride ; dès que

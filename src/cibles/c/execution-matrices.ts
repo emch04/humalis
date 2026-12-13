@@ -1,5 +1,5 @@
 /**
- * humalis.c : les matrices (niveau 5), une liste de lignes de nombres, toutes de même longueur.
+ * humalis.c : les matrices, une liste de lignes de nombres, toutes de même longueur.
  * Les mêmes résultats et les mêmes messages d'erreur en français que l'outil JavaScript
  * (src/cibles/web/generaliste.ts, « Les matrices ») ; le produit matriciel, le produit scalaire,
  * le déterminant et l'inverse s'appuient sur BLAS et LAPACK (Accelerate sur macOS via

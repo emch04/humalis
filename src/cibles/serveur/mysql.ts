@@ -1,5 +1,5 @@
 /**
- * MySQL et MariaDB, la troisième base du serveur produit (décidé avec le mainteneur le 17 novembre 2026). La base la plus
+ * MySQL et MariaDB, la troisième base du serveur produit. La base la plus
  * répandue chez les hébergeurs. `DATABASE_URL=mysql://…` (ou `mariadb://…`) la choisit ; le programme ne la nomme
  * jamais.
  *

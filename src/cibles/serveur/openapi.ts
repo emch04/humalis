@@ -10,7 +10,7 @@
  * Servie seulement avec « documentation de l'api » (GET /openapi.json et la page /documentation) ; sans la phrase, le
  * fichier reste dans le dossier produit, rien n'est servi.
  *
- * Dans un projet en services (décidé par le responsable le 3 décembre 2026) : une adresse par service, pas de fusion.
+ * Dans un projet en services : une adresse par service, pas de fusion.
  * /documentation devient une page d'accueil qui liste les services documentés ; chaque service est lu à
  * /documentation/<service> et /openapi/<service>.json, sous « humalis lancer » comme derrière le relais « entree ».
  * Chaque service garde ses propres adresses (/openapi.json, /documentation) : la machine et le relais les lui demandent.

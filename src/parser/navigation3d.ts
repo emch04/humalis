@@ -1,5 +1,5 @@
 /**
- * L'analyse syntaxique des chemins et de la navigation 3D (validée le 1er décembre) :
+ * L'analyse syntaxique des chemins et de la navigation 3D :
  * - « navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre », dans une scène 3d, avec les options
  *   « pente maximale 45 degres » et « hauteur de marche 0,4 metre » (après « avec » ou « et ») ;
  * - « chemin depuis sentinelle vers voyageur » : la liste des étapes { x, y, z } du plus court chemin.

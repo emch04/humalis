@@ -700,7 +700,7 @@ HValeur h_logarithme(HValeur v) {
 
 HValeur h_pi(void) { return h_nombre(3.141592653589793); }
 
-/* ─── Les nombres du matériel (niveau 2 de l'embarqué) : des entiers de 32 bits sans signe ── */
+/* ─── Les nombres du matériel : des entiers de 32 bits sans signe ── */
 
 static uint32_t h_mot_binaire(const char *mot, HValeur v) {
   double x = h_est_nombre(v) ? h_double(v) : NAN;

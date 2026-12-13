@@ -1,5 +1,5 @@
 /**
- * « utiliser bibliotheque "m" : » puis, décalées, les fonctions C qu'un programme appelle (validé le 30 novembre 2026) :
+ * « utiliser bibliotheque "m" : » puis, décalées, les fonctions C qu'un programme appelle :
  *
  *     utiliser bibliotheque "m" :
  *         fonction racine_cubique avec x (nombre) rend nombre depuis "cbrt"

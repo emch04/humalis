@@ -167,7 +167,7 @@ export function analyserValeurSymbolique(flux: FluxTokens, outils: OutilsSymboli
     return { type: 'OperationSymbolique', operation: 'enLatex', formule, ligne };
   }
 
-  // « en fonction de x [et y ...] de f » (Y6).
+  // « en fonction de x [et y ...] de f ».
   if (estLeMot(token, 'en') && estLeMot(flux.regarder(1), 'fonction') && flux.liaisonA(2)?.valeur === 'de') {
     flux.avancer(); // « en »
     flux.avancer(); // « fonction »
@@ -281,14 +281,14 @@ export function analyserValeurSymbolique(flux: FluxTokens, outils: OutilsSymboli
     return { type: 'OperationSymbolique', operation: 'developper', formule, ligne };
   }
 
-  // « simplifier f » (Y3).
+  // « simplifier f ».
   if (estLeMot(token, 'simplifier') && !estAppelColle(flux) && commenceValeurOuParenthese(flux.regarder(1))) {
     flux.avancer();
     const formule = outils.facteurSeul(flux);
     return { type: 'OperationSymbolique', operation: 'simplifier', formule, ligne };
   }
 
-  // « factoriser f » (Y3).
+  // « factoriser f ».
   if (estLeMot(token, 'factoriser') && !estAppelColle(flux) && commenceValeurOuParenthese(flux.regarder(1))) {
     flux.avancer();
     const formule = outils.facteurSeul(flux);
@@ -351,7 +351,7 @@ export function analyserValeurSymbolique(flux: FluxTokens, outils: OutilsSymboli
     return { type: 'OperationSymbolique', operation: 'evaluer', formule, valeurs, ligne };
   }
 
-  // « resoudre equation <gauche> est egal a <droite> pour <symbole> [dans les complexes] » (Y4).
+  // « resoudre equation <gauche> est egal a <droite> pour <symbole> [dans les complexes] ».
   // Laisse passer « resoudre equation differentielle ... ».
   if (estLeMot(token, 'resoudre') && estLeMot(flux.regarder(1), 'equation') && !estLeMot(flux.regarder(2), 'differentielle')) {
     flux.avancer(); // « resoudre »
@@ -393,7 +393,7 @@ export function analyserValeurSymbolique(flux: FluxTokens, outils: OutilsSymboli
     return { type: 'OperationSymbolique', operation: 'resoudreEquation', gauche, droite, variable, complexes, ligne };
   }
 
-  // « resoudre equations [<eq1>, <eq2>, ...] pour [x, y, ...] » (Y4).
+  // « resoudre equations [<eq1>, <eq2>, ...] pour [x, y, ...] ».
   if (estLeMot(token, 'resoudre') && estLeMot(flux.regarder(1), 'equations')) {
     flux.avancer(); // « resoudre »
     flux.avancer(); // « equations »
@@ -440,7 +440,7 @@ export function analyserValeurSymbolique(flux: FluxTokens, outils: OutilsSymboli
     return { type: 'OperationSymbolique', operation: 'resoudreEquations', equations, variables, ligne };
   }
 
-  // « primitive de f par rapport a x » (Y5).
+  // « primitive de f par rapport a x ».
   if (estLeMot(token, 'primitive') && flux.liaisonA(1)?.valeur === 'de') {
     flux.avancer(); // « primitive »
     if (!commenceValeurOuParenthese(flux.actuel())) {
@@ -455,7 +455,7 @@ export function analyserValeurSymbolique(flux: FluxTokens, outils: OutilsSymboli
     return { type: 'OperationSymbolique', operation: 'primitive', formule, variable, ligne };
   }
 
-  // « integrale de f par rapport a x de debut a fin » (Y5).
+  // « integrale de f par rapport a x de debut a fin ».
   if (estLeMot(token, 'integrale') && flux.liaisonA(1)?.valeur === 'de') {
     flux.avancer(); // « integrale »
     if (!commenceValeurOuParenthese(flux.actuel())) {
@@ -498,7 +498,7 @@ export function analyserValeurSymbolique(flux: FluxTokens, outils: OutilsSymboli
     return { type: 'OperationSymbolique', operation: 'integrale', formule, variable, debut, fin, ligne };
   }
 
-  // « serie de f par rapport a x [autour de centre] a l'ordre n » (Y5).
+  // « serie de f par rapport a x [autour de centre] a l'ordre n ».
   if (estLeMot(token, 'serie') && flux.liaisonA(1)?.valeur === 'de') {
     flux.avancer(); // « serie »
     if (!commenceValeurOuParenthese(flux.actuel())) {
@@ -545,7 +545,7 @@ export function analyserValeurSymbolique(flux: FluxTokens, outils: OutilsSymboli
     return { type: 'OperationSymbolique', operation: 'serie', formule, variable, ...(centre ? { centre } : {}), ordre, ligne };
   }
 
-  // « limite de f quand x tend vers cible [par la droite | par la gauche] » (Y5).
+  // « limite de f quand x tend vers cible [par la droite | par la gauche] ».
   if (estLeMot(token, 'limite') && flux.liaisonA(1)?.valeur === 'de') {
     flux.avancer(); // « limite »
     if (!commenceValeurOuParenthese(flux.actuel())) {

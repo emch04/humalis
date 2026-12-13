@@ -1,5 +1,5 @@
 /**
- * Un projet à plusieurs services (décidé avec le mainteneur le 17 novembre 2026) : plusieurs blocs « serveur », dans un
+ * Un projet à plusieurs services : plusieurs blocs « serveur », dans un
  * fichier ou dans plusieurs. Un seul serveur : rien de ce qui suit ne s'applique, et rien ne change.
  *
  * - chaque service a un nom à lui ; chaque route et chaque donnée appartiennent à un seul service (le relais

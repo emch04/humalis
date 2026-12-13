@@ -25,7 +25,7 @@ const TEXTE: TypeValeur = { genre: 'texte' };
 const NOMBRE: TypeValeur = { genre: 'nombre' };
 const DECIMAL: TypeValeur = { genre: 'decimal' };
 const OCTETS: TypeValeur = { genre: 'octets' };
-/** Une matrice : une liste de lignes de nombres (niveau 5). */
+/** Une matrice : une liste de lignes de nombres. */
 const MATRICE: TypeValeur = { genre: 'liste', de: { genre: 'liste', de: NOMBRE } };
 const BOOLEEN: TypeValeur = { genre: 'booleen' };
 const INCONNU: TypeValeur = { genre: 'inconnu' };
@@ -227,7 +227,7 @@ export class Types {
         return estFichierChoisi(type) ? 'FichierChoisi' : this.structFiche(type).nom;
       case 'fonction':
         return 'FonctionHumalis';
-      // Les tâches et les canaux (niveau 5, bibliotheque.swift).
+      // Les tâches et les canaux (bibliotheque.swift).
       case 'canal':
         return 'CanalHumalis';
       case 'tache':
@@ -443,7 +443,7 @@ export class Valeurs {
       case 'systeme':
         this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
         return { code: 'ValeurHumalis.rien', type: INCONNU, opt: false };
-      // Les tâches et les canaux (niveau 5, bibliotheque.swift).
+      // Les tâches et les canaux (bibliotheque.swift).
       case 'lectureBroche':
       case 'valeurRos':
       case 'listeBornee':
@@ -784,7 +784,7 @@ export class Valeurs {
         return { code: `${valeur.operation}Humalis(${this.nombre(a[0])})`, type: NOMBRE, opt: false };
       case 'pi':
         return { code: 'Double.pi', type: NOMBRE, opt: false };
-      // Les nombres du matériel (niveau 2 de l'embarqué), sur 32 bits sans signe.
+      // Les nombres du matériel, sur 32 bits sans signe.
       case 'etBinaire':
       case 'ouBinaire':
       case 'ouExclusif':
@@ -822,7 +822,7 @@ export class Valeurs {
         return { code: this.outil('trouverMotifHumalis', `${this.texte(a[0])}, ${this.texte(a[1])}`), type: liste, opt: false };
       case 'remplacerMotif':
         return { code: this.outil('remplacerMotifHumalis', `${this.texte(a[0])}, ${this.texte(a[1])}, ${this.texte(a[2])}`), type: TEXTE, opt: false };
-      // Le niveau 4 (bibliotheque.swift). Un ensemble est une liste où chaque valeur n'est qu'une fois.
+      // Un ensemble (bibliotheque.swift) est une liste où chaque valeur n'est qu'une fois.
       case 'ensembleVide':
         return { code: '[ValeurHumalis]()', type: { genre: 'liste', de: INCONNU, ensemble: true }, opt: false };
       case 'ensembleDe':
@@ -933,7 +933,7 @@ export class Valeurs {
         return { code: `lireCsvHumalis(${this.texte(a[0])})`, type: INCONNU, opt: false };
       case 'enCsv':
         return { code: `enCsvHumalis(${souple(a[0])})`, type: TEXTE, opt: false };
-      // Les matrices (niveau 5) : [[Double]] ; une forme fausse est une erreur qui dit pourquoi (bibliotheque.swift).
+      // Les matrices : [[Double]] ; une forme fausse est une erreur qui dit pourquoi (bibliotheque.swift).
       case 'matrice':
       case 'transposee':
       case 'inverseMatrice':
@@ -1249,7 +1249,7 @@ export class Valeurs {
       const parametre = fonction.parametres[i];
       return parametre ? `${nomSwift(parametre.nom)}: ${this.vers(this.expr(a, parametre.type), parametre.type, `la fonction « ${valeur.nom} » (${parametre.nom})`)}` : '';
     });
-    // Une fonction qui attend (niveau 5) : son appel est attendu, avec la tâche en cours en dernier.
+    // Une fonction qui attend : son appel est attendu, avec la tâche en cours en dernier.
     if (valeur.attend) args.push(this.tache ?? 'nil');
     const appel = `${nomSwift(valeur.nom)}(${args.filter(Boolean).join(', ')})`;
     const code = valeur.attend ? `await ${appel}` : appel;
@@ -1412,7 +1412,7 @@ export class Valeurs {
         return { code: `JeuHumalis.souris(${chaineSwift(v.axe ?? 'horizontal')})`, type: NOMBRE, opt: false };
       case 'objetTouche':
         return { code: `Camera3dHumalis.objetTouche(${this.boiteJeu(this.expr(v.gauche!))})`, type: BOOLEEN, opt: false };
-      // Le niveau 4 : la physique (Humalis/Physique.swift, Jolt).
+      // La physique (Humalis/Physique.swift, Jolt).
       case 'vitesse':
         return { code: `PhysiqueHumalis.vitesse(${this.place3d(this.expr(v.gauche!))})`, type: NOMBRE, opt: false };
       case 'rayon': {
@@ -1450,7 +1450,7 @@ export class Valeurs {
         const appel = `NavigationHumalis.chemin(${chaineSwift(ressource)}, ${this.place3d(this.expr(v.gauche!))}, ${this.place3d(this.expr(v.droite!))})`;
         return { code: `${appel}.map { ${this.types.swift(etape)}(${['x', 'y', 'z'].map((c) => `${champ(c)}: $0.${c}`).join(', ')}) }`, type, opt: false };
       }
-      // Le niveau 6 : les mesures de la scène (Humalis/Mesures.swift).
+      // Les mesures de la scène (Humalis/Mesures.swift).
       case 'mesures': {
         const champsMesures: [string, string][] = [
           ['images_par_seconde', 'imagesParSeconde'],
@@ -1470,7 +1470,7 @@ export class Valeurs {
     }
   }
 
-  /** La place (x, y, z) d'une fiche 3d, en trois nombres : un corps se retrouve par elle (niveau 4). */
+  /** La place (x, y, z) d'une fiche 3d, en trois nombres : un corps se retrouve par elle. */
   place3d(e: Expr): string {
     return ['x', 'y', 'z'].map((c) => this.vers(this.lireChamp(e, c), NOMBRE)).join(', ');
   }
@@ -1481,7 +1481,7 @@ export class Valeurs {
     const champ = (nom: string) => this.vers(this.lireChamp(e, nom), NOMBRE);
     const a = (nom: string) => e.type.genre === 'fiche' && e.type.champs.some((c) => c.nom === nom);
     const cercle = a('rayon');
-    // En 3d (niveau 3) : z, la profondeur, et la rotation pour la caméra qui suit (dans l'ordre de BoiteJeu).
+    // En 3d : z, la profondeur, et la rotation pour la caméra qui suit (dans l'ordre de BoiteJeu).
     const z = a('z') ? `, z: ${champ('z')}` : '';
     const profondeur = a('z') && !cercle && a('profondeur') ? `, profondeur: ${champ('profondeur')}` : '';
     const rotation = a('z') && a('rotation') ? `, rotation: ${champ('rotation')}` : '';

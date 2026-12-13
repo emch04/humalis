@@ -41,7 +41,7 @@ import simd
 import Observation
 
 /// Une forme d'une scène, dans les coordonnées du monde (« r » rectangle, « c » cercle, « l » ligne, « t » texte,
-/// « i » image ; niveau 2 : « k » caméra, « u » tuiles, « a » animation, « p » particules).
+/// « i » image ; « k » caméra, « u » tuiles, « a » animation, « p » particules).
 struct FormeJeu {
     var genre: Character
     var x = 0.0
@@ -59,7 +59,7 @@ struct FormeJeu {
     var opacite = 1.0
     var kase = 1.0
     var total = 0
-    // Niveau 2 : la caméra (fiche suivie, monde en l × h, zoom), les tuiles (la carte), l'animation (cases, vitesse),
+    // La caméra (fiche suivie, monde en l × h, zoom), les tuiles (la carte), l'animation (cases, vitesse),
     // les particules (nombre, durée, place dans le programme).
     var suivi: BoiteJeu? = nil
     var z = 1.0
@@ -139,7 +139,7 @@ struct JeuTuiles {
     let espacement: Double
 }
 
-/// Ce qu'une collision regarde : un rectangle (largeur, hauteur) ou un cercle (rayon) ; en 3d (niveau 3, avec z),
+/// Ce qu'une collision regarde : un rectangle (largeur, hauteur) ou un cercle (rayon) ; en 3d (avec z),
 /// une boîte centrée (largeur, hauteur, profondeur) ou une sphère (rayon), et sa rotation (pour la caméra qui suit).
 struct BoiteJeu {
     var x: Double
@@ -258,7 +258,7 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
         doigts[id]?.pose = !e.poses.isEmpty
     }
 
-    // ─── Déplacer, rebondir (niveau 2) ───
+    // ─── Déplacer, rebondir ───
     static var cartes: [String: CarteTuiles] { CartesHumalis.toutes }
     static var grilles: [String: [Int32]] = [:]
     static var placesDesCartes: [String: (x: Double, y: Double)] = [:]
@@ -340,7 +340,7 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
         return MouvementJeu(x: boite.rayon != nil ? a.x + a.l / 2 : a.x, y: boite.rayon != nil ? a.y + a.h / 2 : a.y, vx: vx, vy: vy)
     }
 
-    // ─── La vibration (niveau 2) ───
+    // ─── La vibration ───
     static var moteursVibration: [CHHapticEngine] = []
     static func vibrer(_ duree: Double, _ numero: Int = 1) {
         let liste = GCController.controllers().filter { $0.extendedGamepad != nil }
@@ -360,7 +360,7 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
     }
 
     // ─── Les collisions ───
-    /// La physique (niveau 4, Humalis/Physique.swift) : « touche » devient un vrai contact quand les deux fiches sont des corps.
+    /// La physique (Humalis/Physique.swift) : « touche » devient un vrai contact quand les deux fiches sont des corps.
     nonisolated(unsafe) static var contacts: ((BoiteJeu, BoiteJeu) -> Bool?)?
 
     nonisolated static func collision(_ a: BoiteJeu, _ b: BoiteJeu) -> Bool {
@@ -397,7 +397,7 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
         return a.x <= b.x + b.largeur && b.x <= a.x + a.largeur && a.y <= b.y + b.hauteur && b.y <= a.y + a.hauteur
     }
 
-    // ─── La souris (niveau 3) ───
+    // ─── La souris ───
     // Le mouvement s'accumule entre deux pas ; le premier pas d'une image le prend (0,2 degré par point).
     static var sourisCumul = (x: 0.0, y: 0.0)
     static var sourisPas = (x: 0.0, y: 0.0)
@@ -407,7 +407,7 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
     }
     static func souris(_ axe: String) -> Double { (axe == "horizontal" ? sourisPas.x : sourisPas.y) * 0.2 }
 
-    /// L'écouteur d'une scène 3d : la balance et le volume d'un son venu d'une fiche (niveau 3).
+    /// L'écouteur d'une scène 3d : la balance et le volume d'un son venu d'une fiche.
     static var ecouteur: ((BoiteJeu) -> (balance: Double, volume: Double))?
 
     // ─── Les sons ───

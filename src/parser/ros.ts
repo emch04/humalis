@@ -1,5 +1,5 @@
 /**
- * L'embarqué, niveau 5 : les nœuds ROS 2 et leur supervision.
+ * L'embarqué : les nœuds ROS 2 et leur supervision.
  *
  *     noeud "base_mobile" :
  *         parametre vitesse_max = 0,6 metres par seconde

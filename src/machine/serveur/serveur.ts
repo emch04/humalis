@@ -741,7 +741,7 @@ export class ServeurMemoire {
           envoyees = verifie.valeur;
         } else for (const v of i.valeurs) this.garderLimites(i.donnee, v.champ, envoyees[camel(v.champ)]);
         const valeurs = { ...envoyees, ...groupe };
-        // Les calculs de la fiche créée ne citent que des fiches permises (revue Codex : un devis de la boutique A
+        // Les calculs de la fiche créée ne citent que des fiches permises (un devis de la boutique A
         // était calculé avec le tarif d'une boutique B).
         const cercles = this.cercles(liee, e.moi, liee.par !== undefined && liee.par !== 'compte' ? valeurs[camel(liee.par)] : undefined);
         const complete = this.aCompleter(liee) ? await this.completer(liee, valeurs, cercles) : { valeur: valeurs };

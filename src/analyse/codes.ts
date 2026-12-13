@@ -1,6 +1,5 @@
 /**
- * Le code stable d'un message (« HUM-0142 »), pour « humalis verifier --json » et le serveur de langage
- * (décidé avec le mainteneur le 17 novembre 2026). Les codes sont écrits dans catalogue/codes.ts.
+ * Le code stable d'un message (« HUM-0142 »), pour « humalis verifier --json » et le serveur de langage. Les codes sont écrits dans catalogue/codes.ts.
  *
  * Un message se reconnaît à son gabarit : le message sans ce qui change d'un programme à l'autre (les noms entre
  * « », les textes entre guillemets, les nombres, les listes de noms connus, la suggestion « Peut-être … »). Deux

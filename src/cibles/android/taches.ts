@@ -1,10 +1,10 @@
 /**
- * Les tâches et les canaux (niveau 5) en Kotlin : des coroutines sur le fil principal, qui vivent tant que
+ * Les tâches et les canaux en Kotlin : des coroutines sur le fil principal, qui vivent tant que
  * l'application est ouverte (pas seulement la page). Un canal est un Channel sans limite : « envoyer » ne fait jamais
  * attendre, « recevoir » attend. « arreter t » annule la coroutine : elle s'arrête à sa prochaine attente.
  * Les gabarits Kotlin s'écrivent `#{…}` (voir bibliotheque.ts).
  */
-export const TACHES_KT = String.raw`// Produit par Humalis : les tâches et les canaux (niveau 5).
+export const TACHES_KT = String.raw`// Produit par Humalis : les tâches et les canaux.
 package PAQUET
 
 import android.util.Log

@@ -337,7 +337,7 @@ typedef struct { int64_t quand; int broche; int genre; double valeur; int adress
 static HEntree *hs_entrees = NULL;
 static void hs_servir(const HEntree *e);
 static void hs_appliquer_ros(const HEntree *e);
-/* Niveau 5 : les messages et les appels du temps 0, remis quand la file des événements existe (hcs_ros_lancer). */
+/* Les messages et les appels du temps 0, remis quand la file des événements existe (hcs_ros_lancer). */
 static const HEntree *hs_differes[64];
 static int hs_nombre_differes = 0;
 static size_t hs_nombre_entrees = 0, hs_prochaine_entree = 0;
@@ -710,7 +710,7 @@ static bool hs_lire_entree_connectee(HEntree *e, const char *nom, size_t n, cons
   return false;
 }
 
-/* ─── Niveau 5 : le scénario des nœuds ROS 2 ─────────────────────────────
+/* ─── Le scénario des nœuds ROS 2 ─────────────────────────────
  * « 50 ms : /cmd_vel recoit lineaire.x 0,3, angulaire.z 0,1 » (les unités de base : m/s, rad/s, volts…),
  * « 250 ms : appel arret_urgence », « 0 ms : parametre vitesse_max a 0,2 ». */
 
@@ -1028,7 +1028,7 @@ static void hs_appliquer(const HEntree *e) {
 }
 
 
-/* ─── Le niveau 3 : flash, Wi-Fi, messagerie, Bluetooth, mise à jour, sommeil ─── */
+/* ─── Flash, Wi-Fi, messagerie, Bluetooth, mise à jour, sommeil ─── */
 
 /** La flash de la carte simulée : en mémoire, gardée d'un réveil à l'autre avec les variables gardées. */
 typedef struct { char cle[32]; uint8_t valeur[HC_TEXTE_CARTE + 16]; size_t n; } HCleFlash;
@@ -1346,7 +1346,7 @@ static void hs_reprendre(void) {
   }
 }
 
-/* ─── Niveau 5 : les nœuds ROS 2 sur la carte simulée ──────────────────── */
+/* ─── Les nœuds ROS 2 sur la carte simulée ──────────────────── */
 
 /* Un nombre pour le journal, à la française : « 0,3 », « 12 ». */
 static void hs_nombre_fr(char *t, size_t place, double x) {

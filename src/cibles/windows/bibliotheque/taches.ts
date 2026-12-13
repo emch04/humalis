@@ -1,9 +1,9 @@
 /**
- * Les tâches et les canaux (niveau 5) en C# : des Task sur le fil de l'interface (le contexte de WPF les y ramène),
+ * Les tâches et les canaux en C# : des Task sur le fil de l'interface (le contexte de WPF les y ramène),
  * qui vivent tant que l'application est ouverte. Un canal est un Channel sans limite : « envoyer » ne fait jamais
  * attendre, « recevoir » attend. « arreter t » annule la tâche : elle s'arrête à sa prochaine attente.
  */
-export const TACHES_CS = String.raw`// Produit par Humalis : les tâches et les canaux (niveau 5).
+export const TACHES_CS = String.raw`// Produit par Humalis : les tâches et les canaux.
 using System;
 using System.Collections.Generic;
 using System.Threading;

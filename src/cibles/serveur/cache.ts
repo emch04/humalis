@@ -1,7 +1,6 @@
 /**
  * Le cache du serveur produit : « en cache pendant 5 minutes » dans une route, « en cache pendant 30 minutes » dans une
- * source à jeton secret, et « vider le cache de "…" ». Validé avec le mainteneur le 17 novembre 2026 ; revu par Codex
- * le même jour (17 défauts, tous corrigés ici et dans projet.ts).
+ * source à jeton secret, et « vider le cache de "…" ».
  *
  * Sans HUMALIS_CACHE_ADRESSE, le cache vit dans la mémoire de chaque exemplaire du serveur, borné en nombre et en
  * octets ; une écriture le vide ici avant de répondre, et chez les autres exemplaires par les annonces de la base. Avec
@@ -199,7 +198,7 @@ function vider(espace: string): Promise<void> {
       // Le vidage n'a pas pu se faire : plus aucune copie ne sert tant qu'une nouvelle époque n'est pas écrite.
       reparer();
       // Les autres exemplaires l'apprennent avant que la réponse parte : sans cela, ils ressertaient la copie d'avant
-      // l'écriture jusqu'à l'annonce en direct, groupée 100 ms plus tard (vérifications d'avant la revue 4.0.0).
+      // l'écriture jusqu'à l'annonce en direct, groupée 100 ms plus tard.
       if (client!.isReady && Date.now() >= ecarteJusqua) await borne(client!.publish(canalRetard(), '1')).catch(() => undefined);
     }
   })();

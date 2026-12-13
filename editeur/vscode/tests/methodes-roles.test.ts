@@ -3,7 +3,7 @@ import { completerSource, type Completion } from '../src/langage/completion.js';
 import { survoler } from '../src/langage/survol.js';
 import { indexDe, col } from './aide-langage.js';
 
-// Les méthodes et les rôles dans l'éditeur (1er décembre 2026) : la complétion après un point, le survol d'une méthode.
+// Les méthodes et les rôles dans l'éditeur : la complétion après un point, le survol d'une méthode.
 
 const SOURCE = [
   'role affichable :',

@@ -1,5 +1,5 @@
 /**
- * Les messages des types génériques (1er décembre 2026) : « type boite de quelque chose : », « boite de nombres ».
+ * Les messages des types génériques : « type boite de quelque chose : », « boite de nombres ».
  * Rangés à part et ajoutés au catalogue (`erreurs.ts`). Comme partout : le site affiche le message que produit le compilateur.
  */
 import type { EntreeErreur, GroupeErreur } from './erreurs';

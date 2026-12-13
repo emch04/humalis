@@ -11,7 +11,7 @@ export interface PaquetSwift {
   produit: string;
   /** Vrai pour une version épinglée : le projet ne prend ni correctif ni version suivante sans qu'on le décide. */
   exacte?: boolean;
-  /** Un paquet du projet lui-même (« JoltHumalis », niveau 4 des jeux) : son dossier, à côté du .xcodeproj. */
+  /** Un paquet du projet lui-même (« JoltHumalis ») : son dossier, à côté du .xcodeproj. */
   local?: string;
 }
 

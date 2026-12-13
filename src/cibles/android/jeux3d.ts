@@ -367,7 +367,7 @@ data class Forme3dJeu(
     val dx: Double = 1.0, val dy: Double = -1.0, val dz: Double = -0.5,
     val i: Double? = null, val portee: Double = 10.0,
     val natif: String? = null, val reglages: Map<String, Double> = emptyMap(),
-    // La physique (niveau 4) : -1 pas solide, 0 immobile, 1 un corps qui bouge ; la ligne qui le reconnaît ; sa matière,
+    // La physique : -1 pas solide, 0 immobile, 1 un corps qui bouge ; la ligne qui le reconnaît ; sa matière,
     // ses roues ; et la rotation du corps (pour le dessin), mise par le monde.
     val ph: Int = -1, val k: Int = 0, val masse: Double = 0.0, val rebond: Double = 0.0, val frottement: Double = 0.5,
     val roues: Int = 0, val rayonRoues: Double = 0.35, val st: Boolean = false, val q: FloatArray? = null,
@@ -402,7 +402,7 @@ data class Forme3dJeu(
     val ancre: String? = null, // @sequence
 )
 
-/** La physique d'une scène 3d (niveau 4) : fournie par Physique.kt (Jolt) quand la page en a. */
+/** La physique d'une scène 3d : fournie par Physique.kt (Jolt) quand la page en a. */
 interface MondePhysique3d {
     /** Les formes de la scène, à cette lecture : chacune retrouve son corps ; rend la liste avec la rotation des corps. */
     fun lire(liste: List<Forme3dJeu>, gravite: Double, modele: (String) -> Modele3dHumalis?, terrain: (String) -> Terrain3dHumalis? = { null }): List<Forme3dJeu>
@@ -1023,7 +1023,7 @@ class Modele3dHumalis(octets: ByteArray) {
     }
 
     /** Les matrices des nœuds à ce moment de cette animation (en boucle). */
-    /** Les sommets et les triangles du modèle au repos, dans son repère (niveau 4 : sa forme solide). */
+    /** Les sommets et les triangles du modèle au repos, dans son repère (sa forme solide). */
     fun geometrie(): Pair<FloatArray, IntArray> {
         val mondes = poses(null, 0f)
         val points = ArrayList<Float>()
@@ -1604,7 +1604,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private var oeil: DoubleArray? = null
     private var voulu: DoubleArray? = null
     @Volatile var camera: Pair<DoubleArray, DoubleArray>? = null
-    /** La physique (niveau 4) : pour la caméra qui ne traverse pas les murs. */
+    /** La physique : pour la caméra qui ne traverse pas les murs. */
     @Volatile var monde: MondePhysique3d? = null
     @Volatile private var vueProjection = IDENTITE
 
@@ -2790,7 +2790,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             val d = max(0.1, cam.d)
             val a = ((b?.rotation ?: 0.0) + Camera3dHumalis.angle) * Math.PI / 180
             var v = doubleArrayOf(cible[0] - sin(a) * d, cible[1] + d / 3, cible[2] - cos(a) * d)
-            // « sans traverser les murs » (niveau 4) : l'œil s'arrête devant le premier mur entre la cible et lui.
+            // « sans traverser les murs » : l'œil s'arrête devant le premier mur entre la cible et lui.
             val vise = doubleArrayOf(cible[0], cible[1] + 1, cible[2])
             val m = monde
             if (cam.st && m != null) v = m.camera(vise, v)
@@ -3254,7 +3254,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             liste.forEachIndexed { idx, f ->
                 val zProp = f.proprietaireZone
                 val position = floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat())
-                // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
+                // Un corps qui bouge se dessine tourné comme lui.
                 val rotation = f.q ?: quaternion(f.rx, f.ry, f.rz)
                 val e = f.e.toFloat()
                 val g = geometries[f.genre]
@@ -3674,7 +3674,7 @@ fun Scene3dHumalis(
     moteur.suitSoleil = suitSoleil // @suitsoleil
     moteur.lieuxReflets = lieux // @reflets
     moteur.vent = vent // @vent
-    // La physique (niveau 4) : le monde de la scène, lu sur le fil de l'interface comme la partie.
+    // La physique : le monde de la scène, lu sur le fil de l'interface comme la partie.
     val monde = remember(id) { physique?.invoke() }
     DisposableEffect(moteur) {
         Camera3dHumalis.moteurs.add(moteur)

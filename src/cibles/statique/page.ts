@@ -858,7 +858,7 @@ ${prise}${code}}
           // Dans une tâche : « arreter t » l'arrête à la fin de son attente.
           if (this.contexte.tacheCourante) e.ligne(`verifierArretHumalis(${this.contexte.tacheCourante});`);
           break;
-        // Les tâches et les canaux (niveau 5, web/taches.ts).
+        // Les tâches et les canaux (web/taches.ts).
         case 'lancementTache':
           e.ligne(`${x({ type: 'tacheLancee', fonction: action.fonction, arguments: action.arguments, relances: action.relances, ligne: action.ligne })};`);
           break;
@@ -2227,7 +2227,7 @@ export function contientRequete(actions: Action[]): boolean {
   return actions.some(
     (a) =>
       ATTENTES.has(a.type) ||
-      // Les tâches et les canaux (niveau 5) : une attente, une boucle sur un canal, ou une valeur qui attend.
+      // Les tâches et les canaux : une attente, une boucle sur un canal, ou une valeur qui attend.
       a.type === 'attente' ||
       a.type === 'enMemeTemps' ||
       a.type === 'finDeTache' ||

@@ -41,7 +41,7 @@ using System.Windows.Media.Imaging;
 namespace Humalis;
 
 /// <summary>Une forme d'une scène, dans les coordonnées du monde (« r » rectangle, « c » cercle, « l » ligne, « t » texte,
-/// « i » image ; niveau 2 : « k » caméra, « u » tuiles, « a » animation, « p » particules).</summary>
+/// « i » image ; « k » caméra, « u » tuiles, « a » animation, « p » particules).</summary>
 public sealed class FormeJeu
 {
     public char Genre { get; init; }
@@ -148,7 +148,7 @@ public static class JeuHumalis
     [DllImport("xinput1_4.dll", EntryPoint = "XInputSetState"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint XInputSetState(uint joueur, ref VibrationXInput vibration);
 
-    // ─── La vibration (niveau 2) ───
+    // ─── La vibration ───
     private static readonly int[] finsDeVibration = new int[4];
     public static void Vibrer(double duree, int numero = 1)
     {
@@ -243,7 +243,7 @@ public static class JeuHumalis
         DoigtDe(id).Pose = e.Poses.Count > 0;
     }
 
-    // ─── Déplacer, rebondir (niveau 2) ───
+    // ─── Déplacer, rebondir ───
     private static readonly Dictionary<string, int[]> grilles = new();
     internal static readonly Dictionary<string, (double X, double Y)> PlacesDesCartes = new();
     internal static int[] Cases(string fichier, int i, CoucheTuiles couche)
@@ -329,7 +329,7 @@ public static class JeuHumalis
     }
 
     // ─── Les collisions ───
-    // ─── La souris (niveau 3) : le mouvement s'accumule entre deux pas ; le premier pas d'une image le prend ───
+    // ─── La souris : le mouvement s'accumule entre deux pas ; le premier pas d'une image le prend ───
     public static (double X, double Y) SourisCumul;
     private static (double X, double Y) sourisPas;
     internal static void PrendreLaSouris(bool premier)
@@ -339,10 +339,10 @@ public static class JeuHumalis
     }
     public static double Souris(string axe) => (axe == "horizontal" ? sourisPas.X : sourisPas.Y) * 0.2;
 
-    /// <summary>L'écouteur d'une scène 3d : la balance et le volume d'un son venu d'une fiche (niveau 3).</summary>
+    /// <summary>L'écouteur d'une scène 3d : la balance et le volume d'un son venu d'une fiche.</summary>
     public static Func<object?, (double Balance, double Volume)>? Ecouteur;
 
-    /// <summary>La physique (niveau 4, Humalis/Physique.cs) : « touche » devient un vrai contact quand les deux fiches sont des corps.</summary>
+    /// <summary>La physique (Humalis/Physique.cs) : « touche » devient un vrai contact quand les deux fiches sont des corps.</summary>
     public static Func<object?, object?, bool?>? Contacts;
 
     public static bool Collision(object? a, object? b)

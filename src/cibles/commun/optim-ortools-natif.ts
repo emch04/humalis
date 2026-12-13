@@ -4,7 +4,7 @@
  *   archive C++ officielle précompilée téléchargée une fois dans le cache Humalis (HUMALIS_CACHE),
  *   vérifiée par son empreinte SHA-256 épinglée.
  * - Enveloppe C mince `humalis-ortools.h` (API `extern "C"`) + implémentation `humalis-ortools.cpp`
- *   couvrant CP-SAT (O2), Routing (O3) et Ordonnancement par intervalles.
+ *   couvrant CP-SAT, Routing et Ordonnancement par intervalles.
  * - Exécutable auxiliaire natif `humalis-ortools-cli` compilé une fois dans le cache pour la cible
  *   programme Node (`--cible programme` et `humalis lancer`), garantissant une exécution 100 % identique
  *   entre Node et C natif sans dépendance WebAssembly communautaire.
@@ -334,7 +334,7 @@ HUMALIS_ORTOOLS_API int ho_cpsat_objectif(HOCpSat *m, int sens, int nb_termes, c
 HUMALIS_ORTOOLS_API HOCpResultat ho_cpsat_resoudre(HOCpSat *m, double delai_secondes, int deterministe);
 HUMALIS_ORTOOLS_API void ho_cpsat_liberer_resultat(HOCpResultat *res);
 
-/* ─── 2. Tournées de véhicules — OR-Tools Routing (O3) ───────────────── */
+/* ─── 2. Tournées de véhicules — OR-Tools Routing ───────────────── */
 
 typedef struct {
   int nb_noeuds;

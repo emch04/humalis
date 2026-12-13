@@ -509,7 +509,7 @@ HValeur h_verifier_entier(HValeur v, const char *ou) {
   h_erreur("%s attend un nombre entier ; %s n'en est pas un.", ou, ecrit);
 }
 
-/* « (nombre entre -90 et 90) » : le contrat d'une valeur reçue ou rendue (niveau 5). */
+/* « (nombre entre -90 et 90) » : le contrat d'une valeur reçue ou rendue. */
 double h_en_double(HValeur v);
 HValeur h_verifier_bornes(HValeur v, double min, double max, const char *ou, const char *bornes) {
   double n = h_en_double(v);

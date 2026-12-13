@@ -168,7 +168,7 @@ export const ENTREES_ERREURS_JEUX: readonly EntreeErreur[] = [
     's’écrit au premier niveau de la page', { sites: 2 }),
 ];
 
-/** Une page du niveau 2 : `scene` et `suite` sont déjà indentés. */
+/** Une page de jeu en 2d : `scene` et `suite` sont déjà indentés. */
 const plateforme = (scene: string, suite = '') => `page "jeu" :
     variable heros = fiche avec x 64 et y 200 et largeur 24 et hauteur 32 et vx 0 et vy 0
     variable mur = fiche avec x 0 et y 0 et largeur 800 et hauteur 10
@@ -176,7 +176,7 @@ const plateforme = (scene: string, suite = '') => `page "jeu" :
     titre "Jeu"
 ${scene}${suite}`;
 const NIVEAU = '    scene "niveau" de 640 par 384 avec description "Le niveau" :\n        rectangle a heros.x, heros.y de 24 par 32\n';
-/** Une scène du niveau 2 avec ces formes (déjà indentées de deux niveaux). */
+/** Une scène en 2d avec ces formes (déjà indentées de deux niveaux). */
 const niveau = (formes: string) => `    scene "niveau" de 640 par 384 avec description "Le niveau" :\n${formes}`;
 const image = (lignes: string) => `    a chaque image :\n${lignes}`;
 
@@ -291,7 +291,7 @@ export const ENTREES_ERREURS_JEUX_2: readonly EntreeErreur[] = [
     'pas dans une fonction'),
 ];
 
-/** Une page du niveau 3 (la 3d) : `scene` et `suite` sont déjà indentés. */
+/** Une page de jeu en 3d : `scene` et `suite` sont déjà indentés. */
 const garage = (scene: string, suite = '') => `page "jeu" :
     variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1 et profondeur 4
     variable boule = fiche avec x 3 et y 1 et z 0 et rayon 1
@@ -615,7 +615,7 @@ export const ENTREES_ERREURS_CARTE: readonly EntreeErreur[] = [
     'n\'écrit dans aucune liste', { gravite: 'avertissement', sites: 2 }),
 ];
 
-// ─── Le niveau 4 : la physique ───
+// ─── La physique ───
 
 /** Une page de physique : `scene` (déjà indentée) va dans la scène 3d, `suite` après elle. */
 const phys = (scene: string, suite = '', avant = '') => `page "jeu" :

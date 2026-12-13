@@ -1,5 +1,5 @@
 /**
- * Les nombres du matériel (niveau 2 de l'embarqué, validé par le responsable le 1er décembre 2026), sur des entiers de 32 bits
+ * Les nombres du matériel (les registres d'une carte), sur des entiers de 32 bits
  * sans signe (de 0 à 4294967295) :
  *
  *     statut et binaire 0x08          statut ou binaire 0x01          statut ou exclusif 0xFF

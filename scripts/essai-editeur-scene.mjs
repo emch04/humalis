@@ -10,7 +10,7 @@ import { join } from 'node:path';
 const racine = join(import.meta.dirname, '..');
 const cli = join(racine, 'dist', 'cli.js');
 const { chromium } = createRequire(import.meta.url)('playwright');
-const temporaire = join(racine, '.tmp-codex');
+const temporaire = join(racine, '.tmp-essai');
 mkdirSync(temporaire, { recursive: true });
 const travail = mkdtempSync(join(temporaire, 'essai-editeur-scene-'));
 const dossier = join(travail, 'village');
