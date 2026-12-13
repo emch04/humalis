@@ -1,4 +1,4 @@
-// Le niveau 4 des jeux, la physique 3d (plan 2026-12-01-jeux-niveaux-2-3, phrases 32 à 41, Jolt) : la lecture, l'analyse,
+// Le niveau 4 des jeux, la physique 3d : la lecture, l'analyse,
 // le pas et la relecture des corps écrits en tête de « a chaque image », et ce que chaque cible produit (JoltPhysics.js
 // pour le web, la couche C sur les sources de Jolt pour Apple et Android, JoltPhysicsSharp pour Windows).
 import { describe, it, expect } from 'vitest';
@@ -162,7 +162,7 @@ describe('jeux, niveau 4 — les applications natives', () => {
     expect(PHYSIQUE_H).toContain('int hp_corps(double x, double y, double z, double *etat);');
     expect(PHYSIQUE_CPP).toContain('#include <Jolt/Physics/Vehicle/WheeledVehicleController.h>');
     expect(PHYSIQUE_CPP).toContain('#define VERROU std::lock_guard<std::recursive_mutex> garde(verrou())');
-    // 18 fonctions de la physique, hp_occlusion (le son 3d, niveau 5G) et hp_zones_non_chargees (les zones, niveau 5E).
+    // 18 fonctions de la physique, hp_occlusion (le son 3d) et hp_zones_non_chargees (les zones).
     expect(PHYSIQUE_CPP.match(/\n  VERROU;/g)!.length).toBe(20);
     expect(PHYSIQUE_JNI_CPP).toContain('env->FindClass("CLASSE_HUMALIS")');
   });

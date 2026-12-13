@@ -1,5 +1,5 @@
 /**
- * Étape IA6 : le programme d'essai (« carnet ») et les scénarios de la boucle d'agent, communs au JavaScript (Node), au
+ * Le programme d'essai (« carnet ») et les scénarios de la boucle d'agent, communs au JavaScript (Node), au
  * Swift (swiftc sur le Mac) et au Kotlin : chaque langage doit faire exactement la même chose.
  * Les données restent du JSON pur (aucune fonction), pour être recopiées dans les essais Swift et Kotlin.
  */

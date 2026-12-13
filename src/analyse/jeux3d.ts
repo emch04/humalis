@@ -1,5 +1,5 @@
 /**
- * L'analyse de la 3D (niveau 3 des jeux, plan 2026-12-01-jeux-niveaux-2-3) : les formes d'une scène 3d et les
+ * L'analyse de la 3D  : les formes d'une scène 3d et les
  * matériaux. La scène elle-même, le son placé, « tourner la camera », la souris et le toucher d'une fiche sont
  * vérifiés par JeuxDeLaPage (jeux.ts), qui appelle ces fonctions.
  */
@@ -103,7 +103,7 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
   if (forme.materiau !== undefined && !o.materiaux.has(forme.materiau)) {
     hote.erreur(o.materiaux.size ? `la page n’a pas de matériau « ${forme.materiau} ». Matériaux : ${[...o.materiaux.keys()].join(', ')}.` : `la page n’a pas de matériau « ${forme.materiau} » : materiau "${forme.materiau}" avec couleur rouge et metal 0 et rugosite 0,5`, forme.ligne);
   }
-  // Un terrain est un grand sol opaque : il ne prend ni lueur, ni transparence, ni découpe (palier R1).
+  // Un terrain est un grand sol opaque : il ne prend ni lueur, ni transparence, ni découpe.
   if (forme.genre === 'terrain') {
     for (const nom of [forme.materiau, forme.materiauPente]) {
       if (nom !== undefined && estMateriauR1(o.materiaux.get(nom))) hote.erreur(`un terrain ne prend pas le matériau « ${nom} » : sa lueur, sa transparence ou sa découpe ne s’appliquent qu’aux formes et aux modèles. Donnez au terrain un matériau sans elles.`, forme.ligne);
@@ -133,7 +133,7 @@ export function materiau(hote: Hote, m: Materiau, couleur: (e: Expression) => vo
   materiauR4(hote, m);
 }
 
-/** Phrases 61 et 62 (palier R1 du rendu réaliste) : « et lueur N [de couleur "…"] », « et transparence N », « et decoupe ». */
+/** « et lueur N [de couleur "…"] », « et transparence N », « et decoupe ». */
 function materiauR1(hote: Hote, m: Materiau, couleur: (e: Expression) => void): void {
   if (m.lueur) {
     const type = hote.typeDe(m.lueur);
@@ -149,5 +149,5 @@ function materiauR1(hote: Hote, m: Materiau, couleur: (e: Expression) => void): 
   if (m.decoupe && m.texture === undefined) hote.erreur(`la découpe suit la transparence de son image : ajoutez-en une au matériau « ${m.nom} », par exemple et texture "feuille.png"`, m.ligne);
 }
 
-/** Vrai si le matériau brille, se voit au travers ou se découpe (phrases 61 et 62). */
+/** Vrai si le matériau brille, se voit au travers ou se découpe. */
 export const estMateriauR1 = (m: Materiau | undefined): boolean => !!m && (m.lueur !== undefined || m.transparence !== undefined || m.decoupe === true);

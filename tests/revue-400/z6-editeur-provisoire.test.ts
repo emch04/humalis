@@ -1,4 +1,4 @@
-// Revue de sécurité 4.0.0, zone 6 (R400-Z6-6) : « humalis editer » enregistre un décor en écrivant d'abord un fichier
+// Revue de sécurité 4.0.0 : « humalis editer » enregistre un décor en écrivant d'abord un fichier
 // provisoire à côté (« village.hscene.<pid>.enregistrement »), puis en le renommant. L'écriture suivait un lien
 // symbolique posé à ce nom par un pack de décors piégé (le numéro du processus se devine ou se couvre de liens) :
 // l'enregistrement d'un décor écrasait un fichier hors du dossier du jeu.
@@ -37,7 +37,7 @@ const enregistrer = (texte: string) =>
     body: JSON.stringify({ fichier: 'village.hscene', texte }),
   });
 
-describe('R400-Z6-6 : l’enregistrement d’un décor n’écrit jamais hors du dossier du jeu', () => {
+describe('L’enregistrement d’un décor n’écrit jamais hors du dossier du jeu', () => {
   it('un lien symbolique posé au nom du fichier provisoire n’est pas suivi', async () => {
     const victime = join(racine, 'precieux.txt');
     writeFileSync(victime, 'à garder\n');

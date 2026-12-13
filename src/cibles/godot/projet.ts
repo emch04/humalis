@@ -1,11 +1,11 @@
 /**
- * La cible Godot (plan 2026-12-06-cibles-moteurs) : un projet Godot 4.6 natif, écrit en texte comme Godot l'écrit
+ * La cible Godot : un projet Godot 4.6 natif, écrit en texte comme Godot l'écrit
  * lui-même (project.godot, une scène .tscn, des scripts GDScript), qui s'ouvre dans l'éditeur de Godot, s'y retouche
  * et s'y lance. Le compilateur ne dépend pas de Godot : il écrit des fichiers.
  *
  * La scène principale (`principale.tscn`) a une racine `Node2D` ou `Node3D` qui porte le script racine `jeu.gd` ; le
  * projet règle 60 pas par seconde (« a chaque image ») et fixe le moteur physique à Jolt, le même que celui du moteur de
- * Humalis (étape G1). Les jeux 2D (G3, jeux2d.ts) et 3D (G4, jeux3d.ts) y sont traduits ; ce qui vient aux étapes
+ * Humalis. Les jeux 2D (jeux2d.ts) et 3D (jeux3d.ts) y sont traduits ; ce qui vient aux étapes
  * suivantes est signalé avec sa ligne, jamais perdu en silence.
  *
  * La cible est réservée aux jeux : un fichier sans scène est refusé, et renvoyé vers les cibles des applications.
@@ -222,7 +222,7 @@ function projetGodot(application: Application, options: OptionsGodot, scene: Sce
   // Les ombres du soleil : 1 024 points par tranche, comme le moteur de Humalis (quatre tranches dans 2 048).
   if (scene.troisD) rendu.push('lights_and_shadows/directional_shadow/size=2048');
   if (rendu.length) lignes.push('', '[rendering]', '', ...rendu);
-  // Les variables globales des nuanceurs de l'éclairage (étape G7).
+  // Les variables globales des nuanceurs de l'éclairage.
   if (globales) lignes.push('', sectionGlobales(globales));
   return lignes.join('\n') + '\n';
 }
@@ -364,7 +364,7 @@ export function fichiers3dDuJeu(application: Application): { fichier: string; li
     const o = x as Record<string, unknown>;
     const ici = typeof o.ligne === 'number' ? o.ligne : ligne;
     if (o.type === 'forme' && ['modele', 'vehicule', 'modeles', 'ciel'].includes(o.genre as string) && typeof o.fichier === 'string' && !trouves.has(o.fichier)) trouves.set(o.fichier, ici);
-    // Le modèle lointain d'un modèle (étape G7).
+    // Le modèle lointain d'un modèle.
     if (o.type === 'forme' && typeof o.modeleLointain === 'string' && !trouves.has(o.modeleLointain)) trouves.set(o.modeleLointain, ici);
     for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);
   };
@@ -419,7 +419,7 @@ export function genererProjetGodot(application: Application, options: OptionsGod
     [MARQUE_GODOT, `Ce dossier a été produit par Humalis (cible godot) depuis « ${options.source} » : une nouvelle compilation le remplace.\n`],
     ['.gitignore', '# Le cache de Godot, recréé à chaque ouverture.\n.godot/\n'],
   ]);
-  // Étape G3 : les jeux 2D ; étape G4 : les jeux 3D, qui prolongent leur moteur.
+  // Les jeux 2D : les jeux 3D, qui prolongent leur moteur.
   const ecran = application.ecrans.find((e) => scenesDe(e.vue).includes(scene)) as Ecran;
   const jeu: Jeu2dGodot & Partial<Omit<Jeu3dGodot, keyof Jeu2dGodot>> = scene.troisD ? genererJeu3d(application, ecran, scene, options.source, options.medias) : genererJeu2d(application, ecran, scene, options.source);
   // L'icône : tirée du logo du bloc « site » (un PNG carré), sinon l'icône neutre (icon.svg).
@@ -429,12 +429,12 @@ export function genererProjetGodot(application: Application, options: OptionsGod
   fichiers.set('jeu.gd', jeu.jeu);
   fichiers.set('humalis.gd', EXECUTION_GD);
   fichiers.set('humalis_jeux.gd', JEUX2D_GD);
-  // Étape G8 : l'interface (la page et « par-dessus la scene ») et les salons du multijoueur.
+  // L'interface (la page et « par-dessus la scene ») et les salons du multijoueur.
   if (jeu.interface) fichiers.set('humalis_interface.gd', INTERFACE_GD);
   if (jeu.salons) fichiers.set('humalis_salons.gd', salonsGd(options.serveur ?? SERVEUR_PAR_DEFAUT));
   if (scene.troisD) {
     fichiers.set('humalis_jeux3d.gd', JEUX3D_GD);
-    // Étape G7 : l'éclairage du moteur de Humalis (matières, ciel physique, brouillard).
+    // L'éclairage du moteur de Humalis (matières, ciel physique, brouillard).
     fichiers.set('humalis_eclairage.gdshaderinc', eclairageInclus(Boolean(jeu.gi)));
     fichiers.set('humalis_eclairage.gdshader', ECLAIRAGE_GDSHADER);
     fichiers.set('humalis_eclairage_melange.gdshader', ECLAIRAGE_MELANGE_GDSHADER);
@@ -442,7 +442,7 @@ export function genererProjetGodot(application: Application, options: OptionsGod
     fichiers.set('humalis_brouillard.gdshader', BROUILLARD_GDSHADER);
   }
   if (scene.troisD && scene.physique) fichiers.set('humalis_physique.gd', PHYSIQUE_GD);
-  // Étape G6 : les terrains, les chemins et le son 3d, seulement quand le jeu en a.
+  // Les terrains, les chemins et le son 3d, seulement quand le jeu en a.
   const modules = new Set(jeu.modules ?? []);
   if (modules.has('terrain')) fichiers.set('humalis_terrain.gd', TERRAIN_GD);
   if (modules.has('chemins')) fichiers.set('humalis_chemins.gd', CHEMINS_GD);
@@ -459,7 +459,7 @@ export function genererProjetGodot(application: Application, options: OptionsGod
     if (contenu !== undefined) fichiers.set(vers, contenuBinaire(contenu));
   }
   if (jeu.cartes) fichiers.set('cartes.gd', jeu.cartes);
-  // Étape G9 : les préréglages d'exportation (bureau, web, Android, iOS) et les scripts qui publient.
+  // Les préréglages d'exportation (bureau, web, Android, iOS) et les scripts qui publient.
   const titreDuJeu = application.site?.nom ?? jeu.titre ?? options.nom;
   fichiers.set('export_presets.cfg', presetsExport({ nom: options.nom, titre: titreDuJeu, ...(options.identifiant ? { identifiant: options.identifiant } : {}), ...(options.equipe ? { equipe: options.equipe } : {}), internet: Boolean(jeu.salons), ...(icone.icones ? { icones: icone.icones.presets } : {}) }));
   fichiers.set('publier.sh', scriptPublierGodot(options.nom));
@@ -491,7 +491,7 @@ export function genererProjetGodot(application: Application, options: OptionsGod
     if (contenu === undefined) continue;
     fichiers.set(vers, contenuBinaire(contenu));
     // Les textures placées des modèles (rotation, échelle, second jeu d'UV), que l'importation de Godot ne garde pas :
-    // le moteur les relit pour donner à chaque matière le placement du moteur de Humalis (étape G7).
+    // le moteur les relit pour donner à chaque matière le placement du moteur de Humalis.
     if (/\.(glb|gltf)$/i.test(fichier)) {
       try {
         const lus = placementsDesTextures(fichier, Uint8Array.from(Buffer.from(contenu, 'base64')), (c) => {

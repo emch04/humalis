@@ -1,10 +1,10 @@
 /**
- * Humalis/Matrices.swift (suite) : algèbre linéaire avancée (Z2.4) pour la cible Apple,
+ * Humalis/Matrices.swift (suite) : algèbre linéaire avancée pour la cible Apple,
  * accélérée par Accelerate (LAPACK dgetrf_/dgecon_/dgetrs_, dsyev_, dgeev_, dgeqrf_/dorgqr_,
  * dpotrf_, dgesvd_), avec repli Swift pur si Accelerate n'est pas disponible.
  */
 export const ALGEBRE_SWIFT_BASE = String.raw`
-// ─── Algèbre linéaire avancée (Z2.4) ────────────────────────────────────
+// ─── Algèbre linéaire avancée ────────────────────────────────────
 
 private func arrondiUnitaireHumalis(_ m: inout [[Double]]) {
     let grand = m.count * (m.first?.count ?? 0) > 256

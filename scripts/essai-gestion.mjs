@@ -1,4 +1,4 @@
-// Vérifie en vrai « modifier » et « supprimer » depuis une page (trou G2) :
+// Vérifie en vrai « modifier » et « supprimer » depuis une page :
 // exemples/gestion.humalis, où seul l'administrateur change un prix ou
 // supprime un produit. On compile les deux projets, on démarre le serveur et
 // la page (avec son relais), puis, dans Chromium : un visiteur ne peut rien

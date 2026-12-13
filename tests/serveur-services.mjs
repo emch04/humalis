@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { entreeSignee, idDeCle } from '../src/crypto/enveloppe.ts';
 import { attendrePret, portsLibres } from './aide-ports.ts';
 const racine = process.argv[2];
-// COMPOSITE=1 : le projet est produit avec les packs de sécurité qui font les jetons composites (C4) ; la clé des jetons
+// COMPOSITE=1 : le projet est produit avec les packs de sécurité qui font les jetons composites ; la clé des jetons
 // est un JWK ML-DSA-65-ES256, et le jeton reste côté serveur.
 const COMPOSITE = process.env.COMPOSITE === '1';
 const packSecurite = COMPOSITE ? (await import('node:module')).createRequire(racine + '/comptes/package.json')('@astratra/security') : null;
@@ -20,7 +20,7 @@ const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256
 const b64 = (t) => Buffer.from(t).toString('base64');
 const b64u = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
 const encodage = { privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } };
-// Hybride (PQ2) : chaque service a deux paires, ES256 et ML-DSA-65.
+// Hybride : chaque service a deux paires, ES256 et ML-DSA-65.
 const paire = () => ({ ec: generateKeyPairSync('ec', { namedCurve: 'P-256', ...encodage }), ml: generateKeyPairSync('ml-dsa-65', encodage) });
 const clesDesServices = { comptes: paire(), catalogue: paire(), commandes: paire() };
 const privees = (c) => b64(c.ec.privateKey) + ',' + b64(c.ml.privateKey);
@@ -211,7 +211,7 @@ try {
   assert.equal((await fetch(url('catalogue', '/api/produits/faire/reserver/' + tasse.id), { method: 'PATCH', headers: entetes, body: '{}' })).status, 200);
   assert.equal((await fetch(url('catalogue', '/api/produits/faire/reserver/' + tasse.id), { method: 'PATCH', headers: entetes, body: '{}' })).status, 409);
   ok('sans personne, un service n’a que ses droits ; une requête rejouée est refusée');
-  // Agilité et hybride (PQ0, PQ2) : chaque attaque, une à une, sur le catalogue (en transition) et sur « commandes » (hybride).
+  // Agilité et hybride : chaque attaque, une à une, sur le catalogue (en transition) et sur « commandes » (hybride).
   {
     const bol = await (await fetch(url('catalogue', '/api/produits'), { method: 'POST', headers: A, body: JSON.stringify({ nom: 'Bol', stock: 40 }) })).json();
     const reserver = '/api/produits/faire/reserver/' + bol.id;

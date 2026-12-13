@@ -18,7 +18,7 @@ import { positionDepuisUnreal } from '../../src/cibles/unreal/repere.js';
 import { trouverFfmpeg, trouverUnreal, verifierMetalToolchainMac } from '../../src/cibles/unreal/outils.js';
 import { sonderVideoFfprobe } from '../../src/cibles/unreal/rendu-video.js';
 
-// Zone 8, étape U5 : génération Python de ULevelSequence depuis SequenceRI et pilotage Movie Render Queue (4 qualités).
+// Génération Python de ULevelSequence depuis SequenceRI et pilotage Movie Render Queue (4 qualités).
 
 const compile = (source: string) => {
   const { application, diagnostics } = compiler(source);
@@ -65,7 +65,7 @@ page "studio" :
             fondu vers noir pendant 0,5 seconde
 `;
 
-describe('U5 — réglages de qualité Movie Render Queue et aides mathématiques', () => {
+describe('Réglages de qualité Movie Render Queue et aides mathématiques', () => {
   it('définit les quatre qualités apercu, haute, cinema et photo (Path Tracer) avec échauffement', () => {
     expect(Object.keys(REGLAGES_QUALITE_UNREAL).sort()).toEqual(['apercu', 'cinema', 'haute', 'photo']);
     expect(REGLAGES_QUALITE_UNREAL.apercu).toMatchObject({ moteur: 'differe', spatial: 1, temporel: 1, echauffement: 16 });
@@ -100,7 +100,7 @@ describe('U5 — réglages de qualité Movie Render Queue et aides mathématique
   });
 });
 
-describe('U5 — extraction SequenceRI vers JSON UE5 et projet Unreal complet', () => {
+describe('Extraction SequenceRI vers JSON UE5 et projet Unreal complet', () => {
   const app = compile(SCENE_AVEC_SEQUENCE);
   const medias = new Map([['theme.wav', { contenu: Buffer.from('RIFF....WAVE').toString('base64'), genre: 'audio' as const }]]);
   const { fichiers, diagnostics } = genererProjetUnreal(app, { nom: 'film-demo', source: 'film.humalis', medias });
@@ -226,7 +226,7 @@ describe('U5 — extraction SequenceRI vers JSON UE5 et projet Unreal complet', 
   });
 });
 
-describe('U5 — essai réel Unreal Engine 5.9 hors écran (-RenderOffScreen) et vérification ffprobe', () => {
+describe('Essai réel Unreal Engine 5.9 hors écran (-RenderOffScreen) et vérification ffprobe', () => {
   const cli = new URL('../../dist/cli.js', import.meta.url).pathname;
   const ueExplicite = process.env.HUMALIS_UNREAL ? trouverUnreal({ env: process.env }) : undefined;
   const metalPret = ueExplicite?.ok ? verifierMetalToolchainMac().installe : false;

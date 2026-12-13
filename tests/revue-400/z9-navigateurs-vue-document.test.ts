@@ -130,7 +130,7 @@ describe.skipIf(SANS_NAVIGATEUR)('R400-Z9 : rejeu Z7-1 et Z7-2 dans Firefox et W
   }, 600_000);
 
   for (const moteur of ['firefox', 'webkit'] as const) {
-    describe(`${moteur} — R400-Z7-1 et R400-Z7-2`, () => {
+    describe(`${moteur}`, () => {
       let navigateur: any;
       let raisonSaut: string | undefined;
 

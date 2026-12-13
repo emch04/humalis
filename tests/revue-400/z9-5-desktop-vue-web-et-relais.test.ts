@@ -1,4 +1,4 @@
-// R400-Z9-5 — Application de bureau (--cible desktop, Electron) :
+// Application de bureau (--cible desktop, Electron) :
 //   Vérifie en vrai dans Electron (_electron.launch) la page relais, la navigation de sous-cadres (vue web /
 //   vue document), l'ouverture de liens externes (shell.openExternal) et l'isolation de relayer() et du pont IPC.
 //

@@ -1,4 +1,4 @@
-// Les tableaux de données dans une page (zone « données et analyse », D10) : la page d'analyse lit un CSV joint à
+// Les tableaux de données dans une page (zone « données et analyse ») : la page d'analyse lit un CSV joint à
 // l'application, calcule son bilan hors du fil de l'écran, et le montre trois lignes à la fois.
 // Joué par scripts/essai-tableaux-natifs.mjs.
 import XCTest

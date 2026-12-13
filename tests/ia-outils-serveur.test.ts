@@ -171,7 +171,7 @@ const appel = async (methode, chemin, entetes = json, corps) => {
 };
 const attendre = async (condition) => { for (let i = 0; i < 100; i++) { if (await condition()) return true; await new Promise((ok) => setTimeout(ok, 50)); } return false; };
 
-// P7 : des articles écrits par le gérant ; leurs plongements suivent ; la recherche est ouverte à tous (droit de lecture).
+// Des articles écrits par le gérant ; leurs plongements suivent ; la recherche est ouverte à tous (droit de lecture).
 for (const [titre, contenu] of [['A', 'retour d’un colis abîmé pendant la livraison'], ['B', 'recette de la tarte aux pommes'], ['C', 'colis abîmé : comment demander un retour']]) {
   await appel('POST', '/api/articles', gerant, { titre, contenu });
 }
@@ -280,7 +280,7 @@ describe('les outils IA d’un vrai serveur produit', () => {
   describe.each(BASES)('base : %s', (base) => {
     const r = () => resultats[base]!;
 
-    it('P7 : les plongements suivent l’écriture ; la recherche classe par le sens, avec ses bornes', () => {
+    it('Les plongements suivent l’écriture ; la recherche classe par le sens, avec ses bornes', () => {
       expect(r().plongesATemps).toBe(true);
       expect(r().proches).toEqual(['C', 'A']);
       expect(r().prochesTous[0]).toBe('B');
@@ -290,7 +290,7 @@ describe('les outils IA d’un vrai serveur produit', () => {
       expect(r().recalculsInutiles).toBe(0);
     });
 
-    it('P7 : le service de plongements en panne n’empêche pas d’écrire ; le rattrapage finit au redémarrage', () => {
+    it('Le service de plongements en panne n’empêche pas d’écrire ; le rattrapage finit au redémarrage', () => {
       expect(r().ecritureEnPanne).toBe(201);
       expect(r().avantRattrapage).toBe(false);
       if (base !== 'memoire') expect(r().apresRattrapage).toBe(true);
@@ -352,7 +352,7 @@ describe('les outils IA d’un vrai serveur produit', () => {
       expect(r().envoiSimple.corps.stream).toBe(true);
     });
 
-    it('P5 : une image de 4 Mo passe ; 5,5 Mo, 6 Mo (au-delà de la limite du corps) ou un faux type sont refusés', () => {
+    it('Une image de 4 Mo passe ; 5,5 Mo, 6 Mo (au-delà de la limite du corps) ou un faux type sont refusés', () => {
       expect(r().page4Mo).toBe(200);
       expect(r().page5Mo5).toEqual({ statut: 400, corps: { erreur: "l'image dépasse 5 Mo" } });
       expect(r().page6Mo).toEqual({ statut: 413, corps: { erreur: 'cette demande dépasse 8 Mo : une image jointe fait au plus 5 Mo' } });

@@ -1,4 +1,4 @@
-// R400-Z9-2 — Après déconnexion, la page réservée reste affichée et le bouton Précédent (bfcache) la restaure sans
+// Après déconnexion, la page réservée reste affichée et le bouton Précédent (bfcache) la restaure sans
 // revérifier la session, aussi bien sur la cible web que sur la cible statique.
 //
 // Rejouer :

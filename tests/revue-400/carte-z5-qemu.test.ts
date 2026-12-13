@@ -14,7 +14,7 @@ import { racine } from './aide-carte-z5.js';
 // serveur HTTP hostile de cette machine. Le réseau est monté avant le lancement du micrologiciel, par --wrap : le code
 // produit reste celui d'une vraie carte.
 //
-// R400-Z5-2 : la carte, construite en version 3, n'a encore validé aucune mise à jour ; le serveur lui sert la version 2,
+// La carte, construite en version 3, n'a encore validé aucune mise à jour ; le serveur lui sert la version 2,
 // bien signée : sur le commit figé, « Mise à jour 2 installée » ; elle doit être refusée. Puis la version 4 arrive au
 // compte-gouttes (1 ko toutes les 400 ms pendant 12 s, avec « chien de garde 5 secondes ») : elle s'installe, et
 // l'anti-retour retient 4. (Le chien de garde des tâches ne se déclenche pas sous QEMU, même pour un tour bloqué :

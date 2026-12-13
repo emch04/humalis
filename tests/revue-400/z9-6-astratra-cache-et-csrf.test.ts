@@ -1,4 +1,4 @@
-// R400-Z9-6 — Défauts du pack @astratra/saas-kit (2.2.0) constatés en session réelle sur « npm start » :
+// Défauts du pack @astratra/saas-kit (2.2.0) constatés en session réelle sur « npm start » :
 //   1) GET /auth/me (src/modules/auth.js:287), GET /users (src/modules/users.js:68) et GET /settings
 //      (src/modules/settings.js:14) n'émettent aucun en-tête « Cache-Control: no-store » : sur Précédent ou
 //      cache intermédiaire/navigateur, la réponse d'un utilisateur authentifié reste cacheable (sans Z9-2 côté client).
@@ -62,7 +62,7 @@ async function demarrerNpmStart(dossier: string, env: Record<string, string>, po
   return { base, enfant };
 }
 
-describe('R400-Z9-6 : défauts du pack @astratra/saas-kit (2.2.0)', { timeout: 120_000 }, () => {
+describe('Défauts du pack @astratra/saas-kit (2.2.0)', { timeout: 120_000 }, () => {
   let smtp: Awaited<ReturnType<typeof fauxSmtp>>;
   let enfant: ReturnType<typeof spawn>;
   let base = '';

@@ -17,7 +17,7 @@ import { dossierDEssai, installerSiBesoin } from './aide-installation.js';
  *    Attaques : code rejoué, PKCE faux ou absent, « plain », redirect_uri modifiée (autorisation et échange), autre
  *    client, autre audience, autre compte, rafraîchissement réutilisé, jeton OAuth présenté comme session ailleurs,
  *    consentement sans CSRF / avec le CSRF d'une autre session / d'un autre compte, « déconnecter partout », compte
- *    supprimé ; le jeton fait à la main (IA3) n'existe plus.
+ *    supprimé ; le jeton fait à la main n'existe plus.
  * 2. « peut utiliser les outils de "meteo" avec accord » : l'outil extérieur n'est jamais appelé sans l'accord de la
  *    personne ; accord d'un autre compte, d'un agent externe (jeton OAuth) ou sans CSRF refusé ; à l'accord, un appel et
  *    l'agent reprend (réponse encadrée) ; rejoué refusé.
@@ -448,7 +448,7 @@ r.oauthAilleurs = {
 r.oauthToujoursAuPoint = (await accesMcp(jS.access_token));
 r.sessionAliceToujours = (await fetch(url + '/auth/me', { headers: { authorization: 'Bearer ' + sAlice.jeton } })).status;
 
-// ─── G. Le jeton fait à la main (IA3) est retiré : seul OAuth donne accès au point MCP ───
+// ─── G. Le jeton fait à la main est retiré : seul OAuth donne accès au point MCP ───
 r.jetonManuel = {
   creer: (await fetch(url + '/auth/mcp/jeton', { method: 'POST', headers: avecSession(sAlice, { 'content-type': 'application/json' }), body: JSON.stringify({ route: 'outils' }) })).status,
   lister: (await fetch(url + '/auth/mcp/jetons', { headers: avecSession(sAlice) })).status,

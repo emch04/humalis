@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creerSalons, type ChargeJeton, type ContexteBlocSalon, type CrochetsSalons, type ReglesSalon } from '../src/reseau/salons.js';
 
-// Le noyau des salons (étape 6D) : salons ouverts et privés, limites, entrée et reprise, relais à la cadence,
+// Le noyau des salons : salons ouverts et privés, limites, entrée et reprise, relais à la cadence,
 // événements numérotés, latence, blocs du serveur. Les clients sont imités, l'horloge aussi.
 
 interface FauxClient {

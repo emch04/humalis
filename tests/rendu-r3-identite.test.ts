@@ -1,4 +1,4 @@
-// Le rendu réaliste, palier R3 : une application qui n'emploie aucune phrase de R3 (lumière indirecte, reflets d'un
+// Le rendu réaliste : une application qui n'emploie aucune phrase du rendu réaliste (lumière indirecte, reflets d'un
 // lieu, eau, rayons du soleil) produit le même code, octet pour octet, qu'avant R3. Les empreintes de chaque exemple de
 // jeux, sur les quatre cibles (web, Apple, Android, Windows), ont été figées avant le premier changement du code.
 // Pour les refaire (seulement quand un changement voulu, hors de R3, modifie le code produit) :
@@ -16,7 +16,7 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 const RACINE = 'exemples/jeux';
 const FICHIER = 'tests/donnees/empreintes-r3.json';
 
-/** Les exemples qui emploient une phrase de R3 ou de R4 (ils n'existaient pas avant R3). */
+/** Les exemples qui emploient une phrase du rendu réaliste ou de R4 (ils n'existaient pas avant R3). */
 const EXEMPLES_R3 = new Set(['patio', 'vitrine']);
 
 /** Les programmes des exemples de jeux : un fichier à la racine, ou le fichier du même nom dans son dossier. */
@@ -73,7 +73,7 @@ function empreintesDe(chemin: string): Record<string, string> {
   return sortie;
 }
 
-describe('R3 — 0. Sans phrase de R3, le code produit ne change pas', () => {
+describe('0. Sans phrase du rendu réaliste, le code produit ne change pas', () => {
   const liste = exemples();
 
   it.runIf(process.env.REFAIRE_EMPREINTES_R3)('refaire les empreintes', () => {

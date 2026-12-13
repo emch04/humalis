@@ -15,7 +15,7 @@ import type { InfoMedia } from '../../src/ri/medias.js';
 const lireTexte = (c: string) => (existsSync(c) ? readFileSync(c, 'utf8') : undefined);
 const lireOctets = (c: string) => (existsSync(c) ? Uint8Array.from(readFileSync(c)) : undefined);
 
-describe('Zone 8 (U3) : ressources Unreal (LUT .cube → PNG 256×16, terrain .hterr → .glb)', () => {
+describe('Ressources Unreal (LUT .cube → PNG 256×16, terrain .hterr → .glb)', () => {
   it('convertit soir-dore.cube (.hlut) en PNG 256×16 valide pour PostProcessVolume', () => {
     const cube = readFileSync(resolve('exemples/jeux/cinema/soir-dore.cube'), 'utf8');
     const hlut = convertirEtalonnage(cube, 'soir-dore.cube');
@@ -43,7 +43,7 @@ describe('Zone 8 (U3) : ressources Unreal (LUT .cube → PNG 256×16, terrain .h
   });
 });
 
-describe('Zone 8 (U3) : génération projet Unreal sur cinema, patio, foret, village et vitrine', () => {
+describe('Génération projet Unreal sur cinema, patio, foret, village et vitrine', () => {
   it('cinema : assemble les 2 scènes (« sans » et « avec »), rendu realiste, mise au point et table .cube', () => {
     const dossier = resolve('exemples/jeux/cinema');
     const r = compilerProjet(join(dossier, 'cinema.humalis'), lireTexte);
@@ -184,7 +184,7 @@ describe('Zone 8 (U3) : génération projet Unreal sur cinema, patio, foret, vil
   });
 });
 
-describe('Zone 8 (U3) : essais réels dans Unreal Engine 5.9 sans fenêtre (cinema, patio, foret, village)', () => {
+describe('Essais réels dans Unreal Engine 5.9 sans fenêtre (cinema, patio, foret, village)', () => {
   const cli = resolve('dist/cli.js');
   const ue = process.env.HUMALIS_UNREAL ? trouverUnreal({ env: process.env }) : undefined;
   const testerReel = Boolean(existsSync(cli) && ue && ue.ok);

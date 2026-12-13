@@ -1,5 +1,5 @@
 /**
- * Notices de licences tierces de la Zone 6 (HiGHS MIT et OR-Tools Apache 2.0), sans aucune
+ * Notices de licences tierces de l'optimisation (HiGHS MIT et OR-Tools Apache 2.0), sans aucune
  * dépendance Node (`node:*`), afin que le compilateur embarqué dans le navigateur (`dist/navigateur.js`)
  * puisse les importer sans tirer `node:fs` ni `node:child_process`.
  */

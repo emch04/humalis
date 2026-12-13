@@ -1,5 +1,5 @@
 /**
- * Les formes d'application spéciales sur Windows (validées par le mainteneur le 10 novembre 2026), sans paquet MSIX :
+ * Les formes d'application spéciales sur Windows, sans paquet MSIX :
  * la zone de notification (« dans la barre du systeme »), la Jump List (« raccourcis de l'icone »), « Ouvrir avec »
  * (« quand on ouvre un fichier »), le lancement à l'ouverture de la session, les notifications avec boutons,
  * le clic droit de l'Explorateur, « Envoyer vers » (« quand on partage vers l'application ») et la tâche

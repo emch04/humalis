@@ -1,4 +1,4 @@
-// Le rendu réaliste, palier R3 : les rayons du soleil dans le brouillard (phrase 70). La diffusion (Henyey–Greenstein),
+// Le rendu réaliste : les rayons du soleil dans le brouillard. La diffusion (Henyey–Greenstein),
 // la densité tirée des bornes du brouillard et la marche le long du rayon sont écrites une fois en WGSL ; on les
 // vérifie en les exécutant.
 import { describe, it, expect } from 'vitest';
@@ -12,7 +12,7 @@ const f = nuanceurEnJs<{
   tramageRayonsHumalis: (x: number, y: number, image: number) => number;
 }>(RAYONS);
 
-describe('R3 — 16. Les rayons du soleil', () => {
+describe('16. Les rayons du soleil', () => {
   it('la phase de Henyey–Greenstein : somme 1 sur la sphère, plus forte face au soleil', () => {
     let somme = 0;
     const n = 2000;

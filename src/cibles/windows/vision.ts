@@ -1,5 +1,5 @@
 /**
- * La vision (S7) sur Windows : notre propre enveloppe C (`humalis-vision.h` / `humalis-vision.cpp`,
+ * La vision sur Windows : notre propre enveloppe C (`humalis-vision.h` / `humalis-vision.cpp`,
  * compilée en `humalis-vision.dll` autour d'OpenCV 5.1.0 officiel) appelée par P/Invoke depuis C#
  * (décision § 10 bis #9 : pas OpenCvSharp).
  */
@@ -46,7 +46,7 @@ export function fichiersVisionWindows(dossier = 'natif/vision'): Map<string, str
 export const visionCs = (modeles: ModelesVision): string => VISION_CS.replace('new(StringComparer.Ordinal) { };', () => `new(StringComparer.Ordinal) { ${[...modeles].map(([chemin, m]) => `[${chaineCs(chemin)}] = (${chaineCs(m.sha256)}, new string[] { ${m.etiquettes.map(chaineCs).join(', ')} })`).join(', ')} };`);
 
 /** `Humalis/Vision.cs` : P/Invoke C# vers `humalis-vision.dll` + méthodes `V.Vision*` et `V.PlusGrandeDe`. */
-export const VISION_CS = String.raw`// Produit par Humalis : la vision (S7) sur Windows par P/Invoke vers humalis-vision.dll (OpenCV ${VERSION_OPENCV}).
+export const VISION_CS = String.raw`// Produit par Humalis : la vision sur Windows par P/Invoke vers humalis-vision.dll (OpenCV ${VERSION_OPENCV}).
 using System;
 using System.Collections.Generic;
 using System.IO;

@@ -1,5 +1,5 @@
 # La gestion des produits : seul l'administrateur change un prix ou
-# supprime un produit, sur le serveur du même fichier (trou G2).
+# supprime un produit, sur le serveur du même fichier.
 serveur "boutique" :
     donnee produit :
         nom : texte

@@ -1,5 +1,5 @@
 /**
- * La simulation dans une page (Zone 5, S6 ; phrases du plan § 5.6, validées le 10 décembre 2026) :
+ * La simulation dans une page :
  *
  *     simulation "salle" avec base_mobile et cerveau de 800 par 450
  *     recommencer la simulation "salle"

@@ -27,7 +27,7 @@ import {
 } from '../src/cibles/commun/optim-natif.js';
 import { resoudreAvecHighspy, trouverPythonHighspy } from './outils-optim.js';
 
-describe('Zone 6 — O0 : fondations HiGHS (SHA-256, hors ligne, Node, C, highspy)', () => {
+describe('O0 : fondations HiGHS (SHA-256, hors ligne, Node, C, highspy)', () => {
   it('épingle des empreintes SHA-256 valides et vérifie les archives du cache si présentes', () => {
     expect(VERSION_HIGHS).toBe('1.16.1');
     expect(VERSION_HIGHS_NPM).toBe('1.16.0');

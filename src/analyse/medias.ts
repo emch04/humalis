@@ -67,7 +67,7 @@ export function verifierMouvement(styles: Style[], genre: string, dansFormulaire
 export const EXTENSIONS_IMAGE = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'avif'];
 
 /**
- * Une image (décision M4) : une description, ou « decoratif », jamais les
+ * Une image : une description, ou « decoratif », jamais les
  * deux ni aucune ; des proportions entières et positives ; un fichier local
  * d'un format connu. Renvoie vrai si l'image est « prioritaire ».
  */
@@ -111,7 +111,7 @@ export const EXTENSIONS_AUDIO = ['mp3', 'ogg', 'wav', 'm4a', 'aac', 'flac', 'opu
 const NOMS_DE_PAROLE = /entretien|interview|discours|podcast/i;
 
 /**
- * Un audio (décisions M13) : une description obligatoire (elle nomme le lecteur),
+ * Un audio : une description obligatoire (elle nomme le lecteur),
  * jamais de lecture automatique, un fichier d'un format connu. Une transcription
  * est conseillée pour la parole.
  */
@@ -239,7 +239,7 @@ const nomDeLaListe = (liste: Expression) => (liste.type === 'Reference' ? `« ${
 /**
  * Un graphique : une liste de nombres, de fiches ou de données ; des
  * libellés et des valeurs qui existent (quand le type est connu) ; une
- * description (décision M3) ; des réglages cohérents. Les nombres écrits
+ * description ; des réglages cohérents. Les nombres écrits
  * dans le programme sont regardés de plus près (parts négatives, trop de
  * parts ou de barres).
  */

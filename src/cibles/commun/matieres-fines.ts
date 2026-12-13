@@ -1,24 +1,24 @@
 /**
- * Le palier R4 du rendu réaliste (phrase 71) : les matières fines, dans la même fonction de matière que R1 et R3
- * (plan R4 § 8, choix C11 : une seule variante « fines »). Écrites UNE fois ici, dans le sous-ensemble de WGSL des
+ * Le rendu réaliste : les matières fines, dans la même fonction de matière que la matière détaillée et la lumière indirecte
+ * (une seule variante « fines »). Écrites UNE fois ici, dans le sous-ensemble de WGSL des
  * nuanceurs, puis traduites en GLSL ES 3.00, MSL et HLSL ; vérifiées en les exécutant (`nuanceurEnJs`).
  *
  * Elles s'appuient sur les fonctions d'ECLAIRAGE (nuanceurs.ts : ggxHumalis, smithHumalis, lumiereHumalis).
- * Les réglages voyagent en quatre vec4 de plus dans la matière de R1 (16 au lieu de 12) :
- * - f0 : vernis — x force (0 à 1), y rugosité du vernis (0,03 sans réglage, choix C15) ;
+ * Les réglages voyagent en quatre vec4 de plus dans la matière détaillée (16 au lieu de 12) :
+ * - f0 : vernis — x force (0 à 1), y rugosité du vernis (0,03 sans réglage) ;
  * - f1 : velours — rgb teinte (la couleur du matériau, ou sheenColorFactor), w rugosité (celle du matériau) ;
  * - f2 : translucidité — x force (0 à 1), y épaisseur en mètres ;
- * - f3 : réfraction (palier R4c) — x indice, y épaisseur.
- * Un réglage à 0 ne change rien : la matière est alors exactement celle de R1.
+ * - f3 : réfraction — x indice, y épaisseur.
+ * Un réglage à 0 ne change rien : la matière est alors exactement celle de la matière détaillée.
  */
 
 import { TAILLE_MATIERE, traduireNuanceur } from './nuanceurs.js';
 
-/** La rugosité du vernis sans réglage (choix C15 : elle se règle dans Blender, clearcoatRoughnessFactor). */
+/** La rugosité du vernis sans réglage (elle se règle dans Blender, clearcoatRoughnessFactor). */
 export const RUGOSITE_VERNIS = 0.03;
 
 /**
- * Le nombre de vec4 de la matière « fine » : les 12 de R1, f0 à f3, puis trois de la scène pour la réfraction (palier
+ * Le nombre de vec4 de la matière « fine » : les 12 de la matière détaillée, f0 à f3, puis trois de la scène pour la réfraction (palier
  * R4c), remplis au dessin : 16 (taille de l'écran xy, fond déjà en lumière linéaire z, copie prête w), 17 (la droite de
  * la caméra), 18 (son haut).
  */
@@ -86,9 +86,9 @@ fn lumiereFineHumalis(f0: vec4f, f1: vec4f, f2: vec4f, f3: vec4f, n: vec3f, v: v
 `;
 
 /**
- * Le reflet d'une matière fine : celui de R1 (ciel, carte du ciel ou lieu de reflets, déjà lu dans `env`), atténué par
+ * Le reflet d'une matière fine : celui de la matière détaillée (ciel, carte du ciel ou lieu de reflets, déjà lu dans `env`), atténué par
  * ce que renvoie le vernis, plus le reflet du vernis lu à sa propre rugosité (`envVernis`). Sans vernis, c'est
- * exactement le reflet de R1. Et la part de l'ambiance (lumière indirecte comprise) que reçoivent le velours et la
+ * exactement le reflet de la matière détaillée. Et la part de l'ambiance (lumière indirecte comprise) que reçoivent le velours et la
  * translucidité : `c` est la lumière ambiante déjà reçue par la surface (ambiance × base × occlusion).
  */
 export const REFLET_FIN = `
@@ -104,9 +104,9 @@ fn ambianteFineHumalis(c: vec3f, f1: vec4f, f2: vec4f) -> vec3f {
 `;
 
 /**
- * La réfraction (palier R4c, choix C12) : un matériau transparent avec `refraction` lit le fond dans la copie de la scène
+ * La réfraction : un matériau transparent avec `refraction` lit le fond dans la copie de la scène
  * (celle de l'eau), décalé selon la normale et l'indice (à l'écran, épaisseur fixe), teinté de sa couleur ; Fresnel selon
- * l'indice partage la lumière entre ce fond et le reflet du ciel. Sans copie, le mélange de R1 reste.
+ * l'indice partage la lumière entre ce fond et le reflet du ciel. Sans copie, le mélange de la matière détaillée reste.
  */
 export const REFRACTION = `
 fn refractionHumalis(c: vec3f, alpha: f32, fond: vec3f, teinte: vec3f, env: vec3f, n: vec3f, v: vec3f, indice: f32) -> vec3f {
@@ -150,7 +150,7 @@ export function nombreAttendu(fois: RemplacementFin['fois'], n: number): boolean
 }
 
 /**
- * Les remplacements qui font d'un programme « matière » (R1, avec ou sans haute dynamique, lumière indirecte, lieux de
+ * Les remplacements qui font d'un programme « matière » (avec ou sans haute dynamique, lumière indirecte, lieux de
  * reflets, reflets à l'écran) sa variante « fines » : la matière passe à 16 vec4, les deux appels de la lumière
  * deviennent `lumiereFineHumalis`, le reflet `refletFinHumalis` (lu une seconde fois, à la rugosité du vernis), et
  * l'ambiance gagne la part du velours et de la translucidité. Les passages cherchés existent dans toutes ces variantes :

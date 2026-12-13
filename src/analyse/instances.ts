@@ -1,5 +1,5 @@
 /**
- * L'analyse sémantique de l'instanciation 3D et des niveaux de détail (niveau 5D, phrase 46) :
+ * L'analyse sémantique de l'instanciation 3D et des niveaux de détail :
  * - « modeles "sapin.glb" selon foret [avec portee …] [et modele lointain "…" apres …] » ;
  * - « modele "tour.glb" a x, y, z avec modele lointain "…" apres … ».
  */

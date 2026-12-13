@@ -9,7 +9,7 @@ import { genererProjetUnreal, verifierPourUnreal, nomProjetUnreal } from '../../
 import { MARQUE_UNREAL, VERSION_UNREAL } from '../../src/cibles/unreal/version.js';
 import { trouverUnreal, verifierMetalToolchainMac } from '../../src/cibles/unreal/outils.js';
 
-// Zone 8, étape U1 : squelette de la cible --cible unreal (Unreal Engine 5.9, sans C++).
+// Squelette de la cible --cible unreal (Unreal Engine 5.9, sans C++).
 // Les essais qui lancent UnrealEditor-Cmd ne tournent que lorsque HUMALIS_UNREAL (ou UE 5.9) est explicitement activé
 // via HUMALIS_UNREAL afin de ne jamais alourdir la suite sur une machine légère.
 
@@ -51,7 +51,7 @@ const PROGRAMME = `programme :
     afficher "Bonjour"
 `;
 
-describe('cible Unreal (U1) — refus clairs', () => {
+describe('cible Unreal — refus clairs', () => {
   it('refuse une scène 2D et renvoie vers --cible godot ou --cible web', () => {
     const d = verifierPourUnreal(compile(SCENE_2D));
     expect(d).toHaveLength(1);
@@ -79,7 +79,7 @@ describe('cible Unreal (U1) — refus clairs', () => {
   });
 });
 
-describe('cible Unreal (U1) — génération du projet 5.9 complet (sans C++)', () => {
+describe('cible Unreal — génération du projet 5.9 complet (sans C++)', () => {
   const { fichiers, diagnostics } = genererProjetUnreal(compile(SCENE_3D_SIMPLE), { nom: 'mon-studio', source: 'studio.humalis' });
 
   it('normalise proprement le nom du projet Unreal', () => {
@@ -210,7 +210,7 @@ describe('cible Unreal (U1) — génération du projet 5.9 complet (sans C++)', 
   });
 });
 
-describe('cible Unreal (U1) — commande CLI et essai réel hors écran', () => {
+describe('cible Unreal — commande CLI et essai réel hors écran', () => {
   const cli = new URL('../../dist/cli.js', import.meta.url).pathname;
   const racine = mkdtempSync(join(tmpdir(), 'humalis-unreal-'));
 

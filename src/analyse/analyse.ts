@@ -246,27 +246,27 @@ export interface ResultatAnalyse {
   lecturesUn: Set<Requete>;
   /** Les envois vers une route « avec verification humaine » : la page y joint le jeton du contrôle. */
   requetesVerifiees: Set<Requete>;
-  /** Le format français d'un « {…} » de texte : un nombre, la date d'un champ du serveur (F1), ou une devise (L6). */
+  /** Le format français d'un « {…} » de texte : un nombre, la date d'un champ du serveur (F1), ou une devise. */
   formats: Map<PartieChaine, 'nombre' | 'date' | 'depuis' | 'dateLongue' | 'lettres' | 'FC' | 'EUR' | 'USD' | 'Ko' | 'Mo'>;
   /** « {x en lettres avec majuscule} » : la première lettre du résultat. */
   majuscules: Set<PartieChaine>;
   /** Un « {…} » vrai ou faux (même le champ d'une fiche lue sur le serveur) : il s'écrit « vrai » ou « faux ». */
   booleensAffiches: Set<PartieChaine>;
-  /** « {n article} » : le mot à accorder (décision L6). */
+  /** « {n article} » : le mot à accorder. */
   pluriels: Map<PartieChaine, string>;
   /** « {prix en FC} » : le chemin de la valeur (« prix »), quand il diffère du texte entre accolades. */
   chemins: Map<PartieChaine, string>;
-  /** Les fonctions écrites en haut du fichier (décision L2), par nom. */
+  /** Les fonctions écrites en haut du fichier, par nom. */
   fonctions: Map<string, InfoFonction>;
   /** « type point : » : chaque type déclaré, en fiche, par nom. */
   typesDeclares: Map<string, TypeValeur>;
-  /** « calcul proches = les 5 plus proches de … parmi article » d'une page : l'adresse de la route qui lit la donnée (IA1, P7). */
+  /** « calcul proches = les 5 plus proches de … parmi article » d'une page : l'adresse de la route qui lit la donnée. */
   recherchesSens: Map<Expression, string>;
-  /** Les outils IA du programme (IA1) : les formes demandées et les listes d'étiquettes, dans l'ordre de lecture. */
+  /** Les outils IA du programme : les formes demandées et les listes d'étiquettes, dans l'ordre de lecture. */
   outilsIa?: { formes: string[]; etiquettes: string[][]; imagesPages: boolean };
-  /** Les IA déclarées sur l'appareil (IA5, P2 et P3), par nom. */
+  /** Les IA déclarées sur l'appareil, par nom. */
   iasAppareil?: Map<string, DeclarationIaAppareil>;
-  /** Les agents de l'appareil (IA6, P14), par nom. */
+  /** Les agents de l'appareil, par nom. */
   agentsAppareil?: Map<string, AgentAppareil>;
   /** « pour chaque n dans pairs(10) » : les boucles sur une suite (parcourue à la demande). */
   bouclesDeSuite: Set<Instruction>;
@@ -367,7 +367,7 @@ export interface InfoFonction {
   retourDeclare?: TypeValeur;
 }
 
-/** Ce que les pages savent du serveur du même fichier (étape 4). */
+/** Ce que les pages savent du serveur du même fichier. */
 interface Liens {
   /** Les salons des serveurs du fichier (nom → serveur), pour le multijoueur. */
   salons?: Map<string, string>;
@@ -397,15 +397,15 @@ interface Liens {
   payees?: Map<string, string>;
   /** Les IA du serveur qui en a (« » pour l'IA sans nom), et le nom de ce serveur ; absent sans IA. */
   ia?: { noms: string[]; serveur: string; droit?: boolean; donnees?: Donnee[] };
-  /** Les IA déclarées sur l'appareil (IA5, P2 et P3), par nom. */
+  /** Les IA déclarées sur l'appareil, par nom. */
   iasAppareil?: Map<string, DeclarationIaAppareil>;
-  /** Les agents déclarés en haut du fichier, qui tournent sur l'appareil (IA6, P14), par nom. */
+  /** Les agents déclarés en haut du fichier, qui tournent sur l'appareil, par nom. */
   agentsAppareil?: Map<string, AgentAppareil>;
   /** Les agents déclarés sur les serveurs et leurs routes ouvertes (« connecte peut parler a agent "…" »). */
   agents?: { noms: string[]; routes: Map<string, string>; serveur: string };
-  /** Les types déclarés en haut du fichier : « comme commande_lue » (IA1, P4). */
+  /** Les types déclarés en haut du fichier : « comme commande_lue ». */
   typesIa?: DeclarationType[];
-  /** Les serveurs du programme : « les 5 plus proches … parmi article » lit la route de sa donnée (IA1, P7). */
+  /** Les serveurs du programme : « les 5 plus proches … parmi article » lit la route de sa donnée. */
   serveursSens?: Serveur[];
   actionsDonnees?: Map<string, string>;
   actionsParametres?: Map<string, string[]>;
@@ -466,7 +466,7 @@ type Contexte = 'vue' | 'evenement';
 /**
  * Où se trouve un bloc de la vue : dans la page, ou dans une boucle (avec
  * les éléments de son corps). Un « si » ou un bloc de mise en page garde la
- * place de son parent : un événement y vise les mêmes éléments (décision F2).
+ * place de son parent : un événement y vise les mêmes éléments.
  */
 type Place =
   | { genre: 'page' }
@@ -619,7 +619,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     }
   }
 
-  // « ia "locale" sur l'appareil … » (IA5, P2 et P3) : validation des noms, doublons et repli sur le serveur.
+  // « ia "locale" sur l'appareil … » : validation des noms, doublons et repli sur le serveur.
   if (programme.iasAppareil?.length) {
     const mapAppareil = new Map<string, DeclarationIaAppareil>();
     for (const ia of programme.iasAppareil) {
@@ -673,7 +673,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     resultat.iasAppareil = mapAppareil;
   }
 
-  // « agent "coach" avec ia "locale" : » en haut du fichier (IA6, P14) : son IA, ses fonctions-outils, ses bornes.
+  // « agent "coach" avec ia "locale" : » en haut du fichier : son IA, ses fonctions-outils, ses bornes.
   if (programme.agentsAppareil?.length) {
     const agentsServeur = new Map(programme.serveurs.flatMap((s) => (s.agents ?? []).map((a): [string, number] => [a.nom, a.ligne])));
     const agents = analyserAgentsAppareil(programme, { erreur: (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', ligne, message }) }, liens.iasAppareil, liens.ia, agentsServeur);
@@ -764,7 +764,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     // Niveau 5 : un champ de message s'écrit « commande.lineaire.x » dans les messages, comme dans le fichier.
     if (programme.micrologiciel.ros) for (const d of resultat.diagnostics) d.message = nomsLisibles(d.message);
   }
-  // « robot "…" : » et « monde "…" : » (Zone 5) : masses, pièces, liens vers les broches et les sujets (src/analyse/robots.ts).
+  // « robot "…" : » et « monde "…" : » : masses, pièces, liens vers les broches et les sujets (src/analyse/robots.ts).
   if (programme.robots?.length || programme.mondes?.length) analyserRobots(programme, (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }));
 
 
@@ -829,9 +829,9 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   analyserNavigation(programme, resultat.diagnostics);
   analyserPublication(programme, resultat.diagnostics);
 
-  // Un test (décision O3) vise une page de l'application.
+  // Un test vise une page de l'application.
   for (const test of programme.tests) {
-    // « test "…" dans le monde "…" : » (Zone 5) : vérifié par « humalis tester », qui réunit le monde et les nœuds.
+    // « test "…" dans le monde "…" : » : vérifié par « humalis tester », qui réunit le monde et les nœuds.
     if (test.monde) continue;
     // « test "double" : » : un essai de fonctions ; ses valeurs s'analysent comme celles d'un programme.
     if (test.page === undefined) {
@@ -912,7 +912,7 @@ class AnalysePage {
   /** Les variables remplies par une capture de la page : elles s'envoient comme un fichier choisi. */
   private captures = new Set<string>();
 
-  // ─── Les interactions (plan 2026-10-30-interactions) ───────────────────
+  // ─── Les interactions ───────────────────
   /** L'événement ouvert, et les blocs où l'on se trouve (minuterie, question, bouton d'un message, fenêtre). */
   private readonly cadre = {
     evenement: undefined as GenreEvenement | undefined,
@@ -973,7 +973,7 @@ class AnalysePage {
 
   /** La fonction dont on analyse le corps, et les types de ce qu'elle rend. */
   private fonctionOuverte?: { info: InfoFonction; rendus: TypeValeur[] };
-  /** Le corps déplié d'une fonction-outil d'un agent de l'appareil (IA6, P14) : « rendre » y donne la valeur au modèle. */
+  /** Le corps déplié d'une fonction-outil d'un agent de l'appareil : « rendre » y donne la valeur au modèle. */
   private outilOuvert?: { nom: string };
 
   /** Dans « programme : » : les fichiers et « quitter » y sont permis. */
@@ -1485,7 +1485,7 @@ class AnalysePage {
           instruction.valeur = e;
         });
         if (!this.fonctionOuverte && this.outilOuvert) {
-          // La fonction-outil d'un agent de l'appareil, dépliée dans la page : sa valeur va au modèle (IA6, P14).
+          // La fonction-outil d'un agent de l'appareil, dépliée dans la page : sa valeur va au modèle.
         } else if (!this.fonctionOuverte) {
           this.erreur('« rendre » ne s\'écrit que dans une fonction (fonction … avec … :).', instruction.ligne);
         } else {
@@ -1868,7 +1868,7 @@ class AnalysePage {
         analyserTableauMontre(this.hoteTableaux(), instruction, contexte === 'evenement');
         return;
 
-      // La simulation dans une page (Zone 5, S6) : un élément de page, et une action d'événement.
+      // La simulation dans une page : un élément de page, et une action d'événement.
       case 'SimulationPage':
         if (contexte !== 'vue') this.erreur(`« simulation "${instruction.monde}" » est un élément de page : écrivez-le dans le corps de la page, pas dans un événement ni une fonction.`, instruction.ligne);
         return;
@@ -2138,7 +2138,7 @@ class AnalysePage {
         const agentAppareil = this.liens.agentsAppareil?.get(instruction.agent);
         if (!agentAppareil || (agentAppareil.ia !== undefined && this.liens.iasAppareil?.get(agentAppareil.ia)?.repliServeur)) this.litLaSession = true;
         if (contexte === 'vue') this.horsEvenement('parler a agent', instruction.ligne);
-        // Vers un agent de l'appareil (IA6, P14) : aucune route ; ses outils, dépliés ici, sont des blocs de l'événement.
+        // Vers un agent de l'appareil : aucune route ; ses outils, dépliés ici, sont des blocs de l'événement.
         if (agentAppareil) {
           this.typeDe(instruction.message);
           for (const outil of instruction.outils ?? []) {
@@ -2232,7 +2232,7 @@ class AnalysePage {
         if (contexte === 'vue') this.horsEvenement(actionInterditeDansUneFonction(instruction)!, instruction.ligne);
         return;
 
-      // « transcrire note dans texte_dit » (IA7, P8) : un son (fichier) en texte, sur l'appareil.
+      // « transcrire note dans texte_dit » : un son (fichier) en texte, sur l'appareil.
       case 'Transcription': {
         if (contexte === 'vue') this.horsEvenement('transcrire', instruction.ligne);
         const type = this.typeDe(instruction.audio);
@@ -2244,7 +2244,7 @@ class AnalysePage {
         return;
       }
 
-      // « lire a voix haute texte_dit » (IA7, P9) : les voix du système.
+      // « lire a voix haute texte_dit » : les voix du système.
       case 'LectureVoix':
         if (contexte === 'vue') this.horsEvenement('lire a voix haute', instruction.ligne);
         this.typeDe(instruction.texte);
@@ -2931,7 +2931,7 @@ class AnalysePage {
     }
   }
 
-  /** Les valeurs d'un champ (« parmi ») et ses options (décisions F4 à F6 du plan des formulaires). */
+  /** Les valeurs d'un champ (« parmi ») et ses options. */
   private optionsDeChamp(element: Element): void {
     // Les bornes servent aussi à la progression, aux étoiles et au compteur (vérifiés avec eux).
     const avecBornes = ['progression', 'etoiles', 'compteur'].includes(element.element);
@@ -2982,7 +2982,7 @@ class AnalysePage {
     }
   }
 
-  /** « formulaire "message" : » : un bloc de la vue, qui regroupe des champs et un bouton (décision F1). */
+  /** « formulaire "message" : » : un bloc de la vue, qui regroupe des champs et un bouton. */
   private formulaire(formulaire: Formulaire, contexte: Contexte, place: Place): void {
     for (const classe of formulaire.classes ?? []) {
       if (this.classesDefinies && !estClasseInterne(classe) && !estStyleDefini(this.classesDefinies, sansPlateforme(classe))) {
@@ -3026,7 +3026,7 @@ class AnalysePage {
     };
   }
 
-  /** Un graphique (plan des médias, 4.1) : les vérifications sont dans medias.ts. */
+  /** Un graphique : les vérifications sont dans medias.ts. */
   private graphique(graphique: Graphique, contexte: Contexte): void {
     if (graphique.description?.type === 'Chaine' && !graphique.description.parties.some((p) => p.type === 'variable')) this.versionsLues(graphique.description);
     verifierGraphique(graphique, {
@@ -3582,7 +3582,7 @@ class AnalysePage {
   /** Vrai le temps d'analyser « calcul proches = les N plus proches … » au premier niveau d'une page. */
   private rechercheSensPermise = false;
 
-  /** « les 5 plus proches de "…" parmi article » dans une page (IA1, P7) : la route qui lit la donnée, et le type rendu. */
+  /** « les 5 plus proches de "…" parmi article » dans une page : la route qui lit la donnée, et le type rendu. */
   private plusProches(expression: PlusProches): TypeValeur {
     const permise = this.rechercheSensPermise;
     this.rechercheSensPermise = false;
@@ -5137,7 +5137,7 @@ class AnalysePage {
     }
     if (gaucheEcrit) typeGauche = this.typeDe(calcul.gauche);
     if (droiteEcrite) typeDroite = this.typeDe(calcul.droite);
-    // Propagation symbolique exacte (Zone 7) : dès qu'un opérande est une formule, tout le calcul devient une formule exacte.
+    // Propagation symbolique exacte : dès qu'un opérande est une formule, tout le calcul devient une formule exacte.
     if (typeGauche.genre === 'formule' || typeDroite.genre === 'formule') {
       this.resultat.symbolique.typesNoeuds.set(calcul.gauche, typeGauche);
       this.resultat.symbolique.typesNoeuds.set(calcul.droite, typeDroite);
@@ -5294,7 +5294,7 @@ class AnalysePage {
         this.calculDuTexte(partie, { chemin: brute }, chaine.ligne);
         continue;
       }
-      // « {prix en FC} » (argent) et « {n article} » (pluriel), décision L6.
+      // « {prix en FC} » (argent) et « {n article} » (pluriel).
       const habillage = habillageDe(partie.valeur);
       if ('erreur' in habillage) {
         this.erreur(habillage.erreur, chaine.ligne);
@@ -5358,7 +5358,7 @@ class AnalysePage {
         if (habillage.pluriel) this.resultat.pluriels.set(partie, habillage.pluriel);
         continue;
       }
-      // Le format français (décision F1) : les nombres, les champs « date » du serveur, et les dates du programme.
+      // Le format français : les nombres, les champs « date » du serveur, et les dates du programme.
       if (type.genre === 'nombre') this.resultat.formats.set(partie, 'nombre');
       if (type.genre === 'booleen') this.resultat.booleensAffiches.add(partie);
       if (type.genre === 'nombre' && type.unite) this.resultat.unitesAffichees.set(partie, symboleDe(type.unite));
@@ -5870,7 +5870,7 @@ class AnalysePage {
     }
   }
 
-  /** « supprimer p de "produits" », « modifier p dans "produits" avec … » (trou G2). */
+  /** « supprimer p de "produits" », « modifier p dans "produits" avec … ». */
   private operationServeur(operation: Suppression | Modification): void {
     const verbe = operation.type === 'Suppression' ? 'supprimer' : 'modifier';
     if (operation.enAttente && operation.source !== undefined) this.erreur(`« ${verbe} … hors ligne » ne marche qu’avec une route du serveur de ce fichier.`, operation.ligne);
@@ -6378,7 +6378,7 @@ function nomsChanges(instructions: Instruction[], noms = new Set<string>()): Set
 }
 
 /**
- * Ce qui habille un « {…} » de texte (décision L6) : « prix en FC » (une
+ * Ce qui habille un « {…} » de texte : « prix en FC » (une
  * devise) ou « n article » (un mot à accorder), et le chemin de la valeur.
  */
 type FormatDevise = 'FC' | 'EUR' | 'USD' | 'Ko' | 'Mo';

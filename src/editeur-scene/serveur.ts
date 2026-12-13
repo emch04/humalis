@@ -1,5 +1,5 @@
 /**
- * `humalis editer jeu.humalis` (niveau 6C des jeux) : l'éditeur de scène, servi sur la machine locale.
+ * `humalis editer jeu.humalis` : l'éditeur de scène, servi sur la machine locale.
  *
  * La commande démarre la machine de `humalis lancer` sur le jeu (même compilation en mémoire, mêmes fichiers servis,
  * même surveillance du disque : le jeu se recharge quand un décor est enregistré) et lui ajoute les adresses
@@ -333,7 +333,7 @@ export class ServeurEditeur {
         throw new RefusEditeur(409, `« ${relatif} » a changé sur le disque depuis son ouverture : rechargez-le avant d’enregistrer (vos changements restent dans Annuler).`);
       }
       // Un nom tiré au hasard, créé seulement s'il n'existe pas (« wx ») : un lien symbolique posé là d'avance par un
-      // pack de décors piégé n'est jamais suivi, et ne remplace pas le décor au renommage (R400-Z6-6).
+      // pack de décors piégé n'est jamais suivi, et ne remplace pas le décor au renommage.
       const provisoire = `${complet}.${randomBytes(8).toString('hex')}.enregistrement`;
       writeFileSync(provisoire, texte, { encoding: 'utf8', flag: 'wx' });
       renameSync(provisoire, complet);

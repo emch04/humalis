@@ -1,4 +1,4 @@
-// L'interface par-dessus une scène (phrases I1, I2, I3 validées le 2 déc.) :
+// L'interface par-dessus une scène (I3 validées le 2 déc.) :
 // - par-dessus la scene :            (dans une scène 2d ou 3d, une fois)
 // - texte "Score : {score}" en haut a gauche          (les neuf places)
 // - vue de dessus de 160 par 160 en bas a gauche qui suit voiture avec hauteur 120 metres
@@ -98,7 +98,7 @@ const sceneRI = (source: string): SceneRI => {
   return res.application!.ecrans[0]!.vue.find((n): n is SceneRI => n.type === 'scene')!;
 };
 
-describe('I1 et I2 : le bloc « par-dessus la scene » et les neuf places', () => {
+describe('Le bloc « par-dessus la scene » et les neuf places', () => {
   it('lit les phrases validées dans une scène 3d, sans erreur', () => {
     const source = page3d([
       'par-dessus la scene :',
@@ -179,7 +179,7 @@ describe('I1 et I2 : le bloc « par-dessus la scene » et les neuf places', () =
   });
 });
 
-describe('I3 : la vue de dessus', () => {
+describe('La vue de dessus', () => {
   it('lit « vue de dessus de L par H [place] [qui suit …] [avec hauteur N metres] »', () => {
     const source = page3d([
       'par-dessus la scene :',

@@ -1,11 +1,11 @@
 /**
- * L'analyse sémantique du terrain 3D (phrase 45) et des matériaux riches (phrase 47).
+ * L'analyse sémantique du terrain 3D et des matériaux riches.
  */
 import type { FormeScene, Materiau } from '../parser/ast-jeux.js';
 import type { Hote } from './interactions.js';
 import type { OutilsForme3d } from './jeux3d.js';
 
-/** Formats de textures acceptés sur un matériau 3D (phrase 19 + phrase 47). */
+/** Formats de textures acceptés sur un matériau 3D . */
 export const EXTENSIONS_TEXTURES_3D = /\.(png|jpe?g|webp|ktx2)$/i;
 
 /** Vérifie une forme « terrain » : image PNG et matériau de pente connu. */
@@ -24,7 +24,7 @@ export function formeTerrain(hote: Hote, forme: FormeScene, o: OutilsForme3d): v
   }
 }
 
-/** Vérifie les options riches d'un matériau (phrase 47 : relief, carte de rugosité, répétition). */
+/** Vérifie les options riches d'un matériau (relief, carte de rugosité, répétition). */
 export function materiauRiche(hote: Hote, m: Materiau): void {
   if (m.relief !== undefined && !EXTENSIONS_TEXTURES_3D.test(m.relief)) {
     hote.erreur(`« ${m.relief} » n’est pas une image de relief : utilisez un .png, un .jpg, un .webp ou un .ktx2.`, m.ligne);

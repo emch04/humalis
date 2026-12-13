@@ -1,5 +1,5 @@
 /**
- * Les messages de l'IA sur l'appareil (Zone 4, étape IA5, P2 et P3) :
+ * Les messages de l'IA sur l'appareil :
  * - « ia "locale" sur l'appareil »
  * - « ia "assistant" sur l'appareil sinon sur le serveur »
  * - « ia "maison" sur l'appareil avec le modele "modeles/petit.gguf" »

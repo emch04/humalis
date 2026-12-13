@@ -5,7 +5,7 @@ import { analyserSyntaxe } from '../../src/parser/parser.js';
 const corps = (source: string) => analyserSyntaxe(analyser(source)).pages[0].corps;
 const page = (...lignes: string[]) => ['page "a" :', ...lignes.map((l) => `    ${l}`)].join('\n');
 
-describe('parser — les 19 mots réservés (décision Q2)', () => {
+describe('parser — les 19 mots réservés', () => {
   it.each(['par', 'rien', 'non', 'composant', 'serveur', 'dans', 'vers'])(
     'refuse « %s » comme nom de variable, avec un message clair',
     (mot) => {

@@ -1,5 +1,5 @@
 /**
- * Le survol (plan `2026-10-29-outils-editeur.md`, D6) : la fiche d'un mot,
+ * Le survol (plan `2026-10-29-outils-editeur.md`) : la fiche d'un mot,
  * prise dans la table de vocabulaire, ou ce qu'est un nom et où il est
  * déclaré.
  */

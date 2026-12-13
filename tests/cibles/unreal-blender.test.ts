@@ -10,9 +10,9 @@ import {
 } from '../../src/cibles/unreal/blender.js';
 import { trouverBlender } from '../../src/cibles/unreal/outils.js';
 
-// Zone 8, étape U5 : commande `humalis importer-blender` sécurisée (--background --factory-startup --disable-autoexec).
+// Commande `humalis importer-blender` sécurisée (--background --factory-startup --disable-autoexec).
 
-describe('U5 — analyse des options et sécurité de « humalis importer-blender »', () => {
+describe('Analyse des options et sécurité de « humalis importer-blender »', () => {
   it('accepte un fichier .blend et une sortie .glb (ou déduit la sortie par défaut)', () => {
     const r1 = analyserOptionsImporterBlender(['villa.blend', '--sortie', 'villa.glb']);
     expect(r1).toEqual({ ok: true, entree: 'villa.blend', sortie: 'villa.glb', avecExterieurs: false });
@@ -104,7 +104,7 @@ describe('U5 — analyse des options et sécurité de « humalis importer-blende
   }, 120_000);
 });
 
-describe('U9 — attaque : un fichier .blend piégé ne s\'exécute pas', () => {
+describe('Attaque : un fichier .blend piégé ne s\'exécute pas', () => {
   const blender = trouverBlender();
   // Un .blend tiers peut porter un script Python marqué « Register » (lancé à l'ouverture si l'exécution automatique est
   // permise) : il écrit un fichier témoin. Le témoin prouve que le piège est réel ; importer-blender ne doit pas le lancer.

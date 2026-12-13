@@ -523,7 +523,7 @@ export function genererMicrologiciel(application: Application, options: { nom: s
   // Le plancher de l'anti-retour, et le repère que « humalis signer » relit dans le binaire.
   const avecVersion = (carte: string) => version === undefined ? carte : `#define HM_VERSION_PROPRE ${version}u\n#define HM_VERSION_TEXTE "${REPERE_VERSION}${version}"\n${carte}`;
   if (options.simulee) {
-    // La vision d'un nœud ROS 2 joué sur la carte simulée (dans un monde simulé, Zone 5) : l'enveloppe OpenCV de la
+    // La vision d'un nœud ROS 2 joué sur la carte simulée (dans un monde simulé) : l'enveloppe OpenCV de la
     // cible ros2, liée par le lanceur (humalis lancer --monde).
     const visionSimulee: [string, string][] = carte.nom === 'ros2' && utiliseVision([m, application.fonctions]) ? [
       ['humalis-vision.h', HUMALIS_VISION_H],

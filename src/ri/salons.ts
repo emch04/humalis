@@ -1,5 +1,5 @@
 /**
- * La RI du multijoueur (étape 6D) : les salons d'un serveur, les phrases et valeurs de salon d'une page.
+ * La RI du multijoueur : les salons d'un serveur, les phrases et valeurs de salon d'une page.
  */
 import type { Page, Serveur } from '../parser/ast.js';
 import type { ActionSalon, ValeurSalon } from '../parser/salons.js';

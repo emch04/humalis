@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { principalQuiUtilise } from '../src/langage/projet.js';
 
-/** Revue Codex : deux fichiers qui s'utilisent l'un l'autre faisaient chercher la racine sans fin. */
+/** Deux fichiers qui s'utilisent l'un l'autre faisaient chercher la racine sans fin. */
 describe('le fichier principal d’un projet', () => {
   it('s’arrête sur deux fichiers qui s’utilisent l’un l’autre', () => {
     const fichiers = new Map([

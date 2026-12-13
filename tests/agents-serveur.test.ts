@@ -372,7 +372,7 @@ r.regle6ConflitStatut = rempConflit.statut;
 r.regle6ConflitMessage = rempConflit.corps.erreur;
 r.regle6ConflitPreserve = (await stockages.demande.trouver(d2.id)).produit;
 
-// 9. P13 : agent à heure fixe (sans personne derrière lui) + accord de rôle gerant par /auth/agents/accords !
+// 9. Agent à heure fixe (sans personne derrière lui) + accord de rôle gerant par /auth/agents/accords !
 etat.mode = 'veilleur';
 etat.cibleId = cmd2.id;
 // On lance un second serveur avec la tâche activée pour déclencher immédiatement « toutes les heures : » sur les mêmes magasins !
@@ -410,7 +410,7 @@ console.log('RESULTAT_IA2=' + JSON.stringify(r));
 
 const POSTGRES = process.env.HUMALIS_ESSAI_POSTGRES;
 
-describe('étape IA2 : vrai serveur produit, construit et lancé sur mémoire, SQLite et PostgreSQL', () => {
+describe('Vrai serveur produit, construit et lancé sur mémoire, SQLite et PostgreSQL', () => {
   const dossier = dossierDEssai('humalis-ia2-serveur');
   const resultats = new Map<string, Record<string, any>>();
 
@@ -479,7 +479,7 @@ describe('étape IA2 : vrai serveur produit, construit et lancé sur mémoire, S
         expect(r().memoireAdminGet).toBe(200);
       });
 
-      it('empêche toute escalade de droits par délégation (P12)', () => {
+      it('empêche toute escalade de droits par délégation', () => {
         expect(r().delegationRefusee).toBe(true);
         expect(r().statutApresDelegation).toBe('ouverte');
       });
@@ -493,7 +493,7 @@ describe('étape IA2 : vrai serveur produit, construit et lancé sur mémoire, S
         expect(r().regle6ConflitPreserve).toBe('Modifié entre-temps');
       });
 
-      it('exécute un agent à heure fixe (P13) hors transaction, attend l’accord de gerant sur /auth/agents/accords', () => {
+      it('exécute un agent à heure fixe hors transaction, attend l’accord de gerant sur /auth/agents/accords', () => {
         expect(r().p13EmailRecu).toBe(true);
         expect(r().p13StatutAvantAccord).toBe('ouverte');
         expect(r().p13VisibleClient).toBe(false);

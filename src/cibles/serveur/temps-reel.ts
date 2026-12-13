@@ -94,7 +94,7 @@ function monterSalles(app: Application, o: Options, voir: (req: Request) => Moi,
   const annoncer = () => direct.annonce('tr:salles');
   // Une personne exclue d'une réunion n'y revient pas avant douze heures : le serveur ne lui redonne pas de jeton.
   // L'exclusion est gardée dans la base (exclusion_salle) : elle vaut sur chaque exemplaire du serveur et survit
-  // à un redémarrage (revue Codex). Sans cette table, elle reste en mémoire.
+  // à un redémarrage. Sans cette table, elle reste en mémoire.
   const EXCLUSION_MS = 12 * 60 * 60 * 1000;
   const tableExclusions = o.tables.exclusion_salle;
   const exclus = new Map<string, number>();

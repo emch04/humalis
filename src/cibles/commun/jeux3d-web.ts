@@ -1,5 +1,5 @@
 /**
- * La 3D sur le web et le bureau (niveau 3 des jeux, plan 2026-12-01-jeux-niveaux-2-3) : le module
+ * La 3D sur le web et le bureau  : le module
  * `humalis/jeux3d.js` du moteur, notre propre moteur de rendu sur WebGL 2 (approche A). Il lit les modèles
  * convertis à la compilation (.hmod, src/ri/modeles.ts), joue leurs animations (nœuds et squelettes, ceux-ci
  * calculés sur le processeur), dessine cubes, sphères et plans, éclaire avec le soleil, 8 lumières et la lumière
@@ -46,14 +46,14 @@ import { chaineRealiste, hauteDynamiquePossible } from './realiste.js'; // @real
 ${vueDessusJs()}
 let chargeurKtx2 = null;
 export function definirChargeurKtx2(fn) { chargeurKtx2 = fn; }
-/** Les cartes navigables (niveau 5F, chemins.js) : la scène les charge, ses morceaux ajoutent et retirent leurs tuiles. */
+/** Les cartes navigables (chemins.js) : la scène les charge, ses morceaux ajoutent et retirent leurs tuiles. */
 let navigationHumalis = null;
 export function definirNavigation(n) { navigationHumalis = n; }
 const terrainsRevision = typeof signal === 'function' ? signal(0) : { v: 0 };
 const zonesRevision = typeof signal === 'function' ? signal(0) : { v: 0 };
 const zonesChargees = new Map();
 
-/** « si la zone "village" est chargee : » (niveau 5E, phrase 48). */
+/** « si la zone "village" est chargee : ». */
 export function jeuZoneChargee(nom) {
   void zonesRevision.v;
   return zonesChargees.get(nom) === true;
@@ -893,7 +893,7 @@ function tamponDe(gl, g) {
   };
   attribut(0, g.p, 3);
   attribut(1, g.n, 3);
-  // Les programmes « matière » (R1) lisent les deux jeux d'UV dans la même attache : un vec4.
+  // Les programmes « matière » lisent les deux jeux d'UV dans la même attache : un vec4.
   attribut(2, g.u4 ?? g.u, g.u4 ? 4 : 2);
   if (g.j && g.w) {
     attribut(3, g.j, 4);
@@ -906,14 +906,14 @@ function tamponDe(gl, g) {
   gl.bindVertexArray(null);
   return { vao, buffers, n: g.i.length };
 }
-// ─── La matière (palier R1 du rendu réaliste) : lueur, occlusion cuite, découpe, mélange, UV déplacées ───
+// ─── La matière : lueur, occlusion cuite, découpe, mélange, UV déplacées ───
 const TEXTURES_MATIERE = ['texture', 'relief', 'carteRugosite', 'textureLueur', 'occlusion'];
 const CHAMPS_MATIERE = ['lueur', 'textureLueur', 'occlusion', 'alpha', 'doubleFace', 'transformations', 'uv2'];
 /** Vrai si un matériau d'un modèle (.hmod version 2 : forceLueur, forceOcclusion, uvs2…) demande le programme « matière ». */
 function estMatiereModele(mat) {
   return !!mat && CHAMPS_MATIERE.some((k) => mat[k] !== undefined);
 }
-/** Vrai si un matériau écrit à la main brille, se voit au travers ou se découpe (phrases 61 et 62). */
+/** Vrai si un matériau écrit à la main brille, se voit au travers ou se découpe. */
 function estMatiereMain(mat) {
   return !!mat && (mat.lu !== undefined || mat.tr !== undefined || mat.dc === true);
 }
@@ -931,14 +931,14 @@ function remplirMatiere(o) {
   return v;
 }
 // @fines:debut
-// Les matières fines (palier R4) : vernis, velours, translucidité. Leurs programmes sont ceux de la matière (R1) que la
+// Les matières fines : vernis, velours, translucidité. Leurs programmes sont ceux de la matière que la
 // scène a choisis (haute dynamique, lumière indirecte, lieux de reflets, reflets à l'écran), passés par les
 // remplacements de la variante « fines », au premier matériau qui en a besoin.
 const FINES_GLSL = ${chaine('§FINES_GLSL§')};
 function finesGlsl(source) {
   return FINES_GLSL.reduce((s, [avant, apres]) => s.split(avant).join(apres), source);
 }
-/** Vrai si un matériau écrit à la main porte un vernis, un velours ou une translucidité (phrase 71). */
+/** Vrai si un matériau écrit à la main porte un vernis, un velours ou une translucidité. */
 function estFineMain(mat) {
   return !!mat && (mat.vn !== undefined || mat.ve !== undefined || mat.tl !== undefined || mat.rf !== undefined);
 }
@@ -950,7 +950,7 @@ function estFineModele(mat) {
 function finesDe(vernis, rugositeVernis, teinte, rugositeVelours, translucidite, epaisseur, refraction) {
   return [vernis, rugositeVernis, 0, 0, teinte[0], teinte[1], teinte[2], rugositeVelours, translucidite, epaisseur, 0, 0, refraction, epaisseur, 0, 0];
 }
-/** Vrai pour un transparent qui tord ce qu'on voit au travers (palier R4c) : son indice est dans le vec4 15. */
+/** Vrai pour un transparent qui tord ce qu'on voit au travers : son indice est dans le vec4 15. */
 function refringent(mt) {
   return mt.mode === 2 && mt.v.length > ${TAILLE_MATIERE_FINE * 4 - 12} && mt.v[60] > 1;
 }
@@ -966,7 +966,7 @@ function matiereFine(gl, mx) {
 }
 // @fines:fin
 // @vent:debut
-// Le vent (palier R4d, phrase 72) : les modèles « avec feuillage » plient, leurs ombres aussi (choix C18). Les programmes
+// Le vent : les modèles « avec feuillage » plient, leurs ombres aussi. Les programmes
 // « vent » sont ceux de la scène, passés par les remplacements de la variante « vent », au premier modèle qui en a besoin.
 const VENT_GLSL = ${chaine('§VENT_GLSL§')};
 function ventGlsl(source) {
@@ -1086,7 +1086,7 @@ function moteur3d(toile, redessiner, realiste) { // @realiste
   const gl = toile.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: false });
   if (!gl) throw new Error('ce navigateur ne sait pas dessiner en 3d (WebGL 2) : la scène reste vide.');
   // @realiste:debut
-  // Le rendu réaliste (palier R2) : la scène en haute dynamique, si la carte sait dessiner en RGBA16F.
+  // Le rendu réaliste : la scène en haute dynamique, si la carte sait dessiner en RGBA16F.
   const hd = realiste && hauteDynamiquePossible(gl) ? realiste : null;
   const pixels = hd ? ${chaine('§PIXELS_HD§')} : ${chaine('§PIXELS§')};
   // @realiste:fin
@@ -1112,7 +1112,7 @@ function moteur3d(toile, redessiner, realiste) { // @realiste
   }
   const tamponOs = new Float32Array(${OS_MAX} * 16);
   const geometries = { cube: tamponDe(gl, geometrieCube()), sphere: tamponDe(gl, geometrieSphere()), plan: tamponDe(gl, geometriePlan()) };
-  // La matière (palier R1) : ses programmes et ses géométries ne sont créés qu'au premier matériau qui en a besoin ;
+  // La matière : ses programmes et ses géométries ne sont créés qu'au premier matériau qui en a besoin ;
   // une scène sans lueur, occlusion, découpe, transparence ni texture déplacée ne paie rien.
   let matiere = null;
   const preparerMatiere = () => {
@@ -1354,7 +1354,7 @@ function moteur3d(toile, redessiner, realiste) { // @realiste
   const tampons = new Map();
   const tuilesTerrains = new Map();
   const lotsInstances = new Map();
-  // Suivi par comptage de références pour libérer sans fuite au déchargement des zones (niveau 5E).
+  // Suivi par comptage de références pour libérer sans fuite au déchargement des zones.
   const ressourcesParZone = new Map();
   const refs = { tampons: new Map(), textures: new Map(), lots: new Map(), modeles: new Map(), terrains: new Map(), tuiles: new Map(), morceaux: new Map() };
   const acquerirRessource = (nomZone, genre, cle) => {
@@ -1435,7 +1435,7 @@ function moteur3d(toile, redessiner, realiste) { // @realiste
   return moteur;
 }
 
-// ─── Instanciation 3D, élagage frustum/portée et niveaux de détail (niveau 5D, phrase 46) ───
+// ─── Instanciation 3D, élagage frustum/portée et niveaux de détail ───
 function choisirLod(distance, seuil, etaitLointain) {
   if (!(seuil > 0)) return false;
   if (etaitLointain === undefined) return distance > seuil;
@@ -1698,7 +1698,7 @@ function ancreZones(etat, listeBrute) {
  */
 function evaluerZonesWeb(m, etat, options, listeBrute) {
   etat.zonesEtat ??= new Map();
-  // La carte navigable de la scène (niveau 5F) : chargée une fois, quand la page cherche des chemins.
+  // La carte navigable de la scène : chargée une fois, quand la page cherche des chemins.
   if (navigationHumalis) for (const f of listeBrute) if (f.g === 'nav' && f.nv) navigationHumalis.charger('', f.nv);
   const aDesZones = listeBrute.some((f) => f.g === 'zone' || f.g === 'morceau');
   if (!aDesZones) {
@@ -1790,7 +1790,7 @@ function evaluerZonesWeb(m, etat, options, listeBrute) {
       info.etat = 'chargee';
       zonesChargees.set(nom, true);
       changement = true;
-      // Les tuiles de la carte navigable du morceau remplacent celles de la scène (niveau 5F).
+      // Les tuiles de la carte navigable du morceau remplacent celles de la scène.
       if (f.nv) navigationHumalis?.charger(nom, f.nv);
     }
     for (const sub of formesZone) {
@@ -1808,14 +1808,14 @@ function evaluerZonesWeb(m, etat, options, listeBrute) {
 }
 
 // @r3mesures:debut
-/** Palier R3 : le coût d'un effet, mesuré en attendant la carte graphique (une image sur 30, et chaque capture). */
+/** Le coût d'un effet, mesuré en attendant la carte graphique (une image sur 30, et chaque capture). */
 const attendreCarteR3 = (gl) => { gl.finish(); return performance.now(); };
 function noterR3(m, cle, debut, lisser = true) {
   const ms = attendreCarteR3(m.gl) - debut;
   const d = (m.dureesR3 ??= {});
   d[cle] = lisser && d[cle] !== undefined ? d[cle] * 0.7 + ms * 0.3 : ms;
 }
-/** « R3 · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms » (dessinés pendant la scène, d'où leur ligne). */
+/** « Effets · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms » (dessinés pendant la scène, d'où leur ligne). */
 function texteR3(d) {
   const v = (n) => n.toFixed(1).replace('.', ',');
   const morceaux = [];
@@ -1824,7 +1824,7 @@ function texteR3(d) {
   }
   const capture = d.captureMs !== undefined ? 'capture ' + v(d.captureMs) + ' ms' : '';
   if (!morceaux.length && !capture) return '';
-  return ['R3', ...(morceaux.length ? [morceaux.join(' · ') + ' ms'] : []), ...(capture ? [capture] : [])].join(' · ');
+  return ['Effets', ...(morceaux.length ? [morceaux.join(' · ') + ' ms'] : []), ...(capture ? [capture] : [])].join(' · ');
 }
 // @r3mesures:fin
 function dessiner(m, etat, options, listeBrute, toile) {
@@ -1859,7 +1859,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
   etat.vueProjection = multiplier(projection, vue);
   const invVueProj = inverser(etat.vueProjection);
 
-  // L'atmosphère (niveau 5A) : ciel physique ou panoramique, lumières, ombres en cascades, brouillard.
+  // L'atmosphère : ciel physique ou panoramique, lumières, ombres en cascades, brouillard.
   const cielForme = liste.find((f) => f.g === 'ciel');
   const brouillard = liste.find((f) => f.g === 'brouillard');
   const soleil = liste.find((f) => f.g === 'soleil');
@@ -1993,7 +1993,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
     }
   }
 
-  // La matière (palier R1) : null pour un matériau sans lueur, occlusion, alpha, double face ni UV déplacées, qui garde
+  // La matière : null pour un matériau sans lueur, occlusion, alpha, double face ni UV déplacées, qui garde
   // les programmes d'avant. Sinon les ${TAILLE_MATIERE} vec4 du programme « matière », son mode d'alpha et ses textures.
   const matiereMain = (mat, couleurLin, zone) => {
     if (!estMatiereMain(mat)) return null; // @!fines
@@ -2226,7 +2226,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
   const nuagesVal = cielForme ? clamp(nombre(cielForme.nu, 0), 0, 1) : 0;
   const brouillardCouleur = brouillard && brouillard.c ? lineaire(brouillard.c, horizonDefaut) : horizonDefaut;
   const brouillardBornes = brouillard ? [Math.max(0, nombre(brouillard.db, 40)), Math.max(0, nombre(brouillard.fn, 220))] : [0, 0];
-  // La passe de couleur : la vue principale (avec ombres et brouillard), puis chaque vue de dessus dans sa case (I3).
+  // La passe de couleur : la vue principale (avec ombres et brouillard), puis chaque vue de dessus dans sa case.
   const passeCouleur = (vp, oeil, principale) => {
     const prets = new Set();
     let progActif = null;
@@ -2282,7 +2282,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
         gl.uniform1i(u.uTexturePente, 5);
         gl.uniform1i(u.uReliefPente, 6);
         gl.uniform1i(u.uCarteRugositePente, 7);
-        // Les programmes « matière » (R1) : l'image de la lueur (unité 8) et l'occlusion cuite (unité 9).
+        // Les programmes « matière » : l'image de la lueur (unité 8) et l'occlusion cuite (unité 9).
         if (u.uMatiere) {
           gl.uniform1i(u.uTextureLueur, 8);
           gl.uniform1i(u.uOcclusion, 9);
@@ -2292,7 +2292,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
     };
     const lierMatiere = (u, mt) => {
       // @fines:debut
-      // La réfraction (palier R4c) : la taille de la copie de la scène, son espace, et les axes de la caméra.
+      // La réfraction : la taille de la copie de la scène, son espace, et les axes de la caméra.
       if (fondRefraction && refringent(mt)) {
         mt.v.set([fondRefraction.l, fondRefraction.h, fondRefraction.lineaire ? 1 : 0, 1, vue[0], vue[4], vue[8], 0, vue[1], vue[5], vue[9], 0], ${TAILLE_MATIERE * 4 + 16});
         gl.activeTexture(gl.TEXTURE7);
@@ -2528,11 +2528,11 @@ function dessiner(m, etat, options, listeBrute, toile) {
     const tEau = mesurerR3 && principale && eaux.length ? attendreCarteR3(gl) : 0; // @r3mesures // @eau
     if (principale && eaux.length) { dessinerEaux(m, eaux, vp, oeil, temps, { dirSoleil, soleil: couleurSoleil.map((v) => v * forceSoleil), ambiante: couleurAmbiante, modeEnv: pano ? 2 : cielPhysique ? 1 : 0, soleilCiel: soleilCielVec, nuages: nuagesVal, brouillard: brouillardBornes, brouillardCouleur }); progActif = null; } // @eau
     if (tEau) noterR3(m, 'eauMs', tEau); // @r3mesures // @eau
-    // Les transparents (palier R1) : après les opaques et les dessins écrits à la main, du plus loin au plus proche,
+    // Les transparents : après les opaques et les dessins écrits à la main, du plus loin au plus proche,
     // mélangés, sans écrire la profondeur. Une face double dessine son dos avant sa face. Rien à faire sans eux.
     if (transparents.length) {
       trierTransparents(transparents);
-      // La réfraction (palier R4c) : la scène opaque est recopiée une fois, avant les verres qui la lisent. // @fines // @eau
+      // La réfraction : la scène opaque est recopiée une fois, avant les verres qui la lisent. // @fines // @eau
       if (transparents.some((t) => t.rf)) m.refractionVue = true; // @fines // @eau
       if (principale && transparents.some((t) => t.rf)) fondRefraction = copierFondRefraction(m); // @fines // @eau
       progActif = null;
@@ -2556,7 +2556,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
     }
   };
   // @reflets:debut
-  // Les lieux de reflets (palier R3) : capturés au début, quand les modèles arrivent, et quand l'heure du ciel change.
+  // Les lieux de reflets : capturés au début, quand les modèles arrivent, et quand l'heure du ciel change.
   if (m.lieux) {
     const lieux = liste.filter((f) => f.g === 'refl');
     const heureCiel = cielForme && cielForme.he !== undefined ? nombre(cielForme.he, 12) : 12;
@@ -2645,7 +2645,7 @@ function boitesEtendue(liste, listeBrute) {
 }
 
 /**
- * Les vues de dessus (« vue de dessus de L par H … », I3) : une seconde passe WebGL 2 dans la case, découpée par
+ * Les vues de dessus (« vue de dessus de L par H … ») : une seconde passe WebGL 2 dans la case, découpée par
  * viewport et scissor, sans ombres ni ciel ni brouillard. La case est posée par la page (caseVueDessus, jeux.js).
  */
 function dessinerVuesDessus(m, liste, listeBrute, toile, largeur, hauteur, fond, passeCouleur) {
@@ -2810,7 +2810,7 @@ definirEcouteur((depuis) => {
   return b.c;
 });
 let numeroScene3d = 0;
-/** Les sources sonores d'une lecture (niveau 5G) : leur clé (ligne et rang), leur fichier, leur place, portée, volume. */
+/** Les sources sonores d'une lecture : leur clé (ligne et rang), leur fichier, leur place, portée, volume. */
 function sourcesDe(liste) {
   const rangs = new Map();
   const sources = [];
@@ -2834,7 +2834,7 @@ function regarderFace(oeil, face) {
   return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -point(x, oeil), -point(y, oeil), -point(z, oeil), 1];
 }
 /**
- * Les lieux de reflets d'une scène (palier R3, phrase 68) : leurs programmes « reflets » remplacent ceux d'avant
+ * Les lieux de reflets d'une scène : leurs programmes « reflets » remplacent ceux d'avant
  * (avec la lumière indirecte s'il y en a), et chaque lieu a sa carte cube, capturée depuis son centre (formes et ciel)
  * puis floutée par niveaux (mipmaps) pour les matériaux rugueux.
  */
@@ -2847,7 +2847,7 @@ function activerLieux(m) {
   const pixels = ind ? (hd ? ${chaine('§PIXELS_HD_IND_REFL§')} : ${chaine('§PIXELS_IND_REFL§')}) : (hd ? ${chaine('§PIXELS_HD_REFL§')} : ${chaine('§PIXELS_REFL§')}); // @!realiste
   const pixelsR1 = ind ? (hd ? ${chaine('§PIXELS_R1_HD_IND_REFL§')} : ${chaine('§PIXELS_R1_IND_REFL§')}) : (hd ? ${chaine('§PIXELS_R1_HD_REFL§')} : ${chaine('§PIXELS_R1_REFL§')}); // @!realiste
   // @realiste:debut
-  // Avec le rendu réaliste, sur ordinateur : les reflets à l'écran (choix C4) ; les programmes écrivent aussi le terme
+  // Avec le rendu réaliste, sur ordinateur : les reflets à l'écran ; les programmes écrivent aussi le terme
   // et le poids du reflet.
   const ecran = hd && !globalThis.matchMedia?.('(pointer: coarse)').matches;
   const pixels = ecran ? (ind ? ${chaine('§PIXELS_HD_IND_REFL_ECRAN§')} : ${chaine('§PIXELS_HD_REFL_ECRAN§')}) : ind ? (hd ? ${chaine('§PIXELS_HD_IND_REFL§')} : ${chaine('§PIXELS_IND_REFL§')}) : (hd ? ${chaine('§PIXELS_HD_REFL§')} : ${chaine('§PIXELS_REFL§')});
@@ -2964,7 +2964,7 @@ function activerLieux(m) {
 // @reflets:fin
 // @rayons:debut
 /**
- * Les rayons du soleil dans le brouillard (palier R3, phrase 70) : une marche au quart de la résolution, qui lit la
+ * Les rayons du soleil dans le brouillard : une marche au quart de la résolution, qui lit la
  * profondeur de la scène et les ombres du soleil, puis un ajout à la scène (mélange additif).
  */
 function dessinerRayons(m, r) {
@@ -3031,8 +3031,8 @@ const RAYONS_COMPOSITION_HD = ${JSON.stringify(glslRayonsComposition(true))};
 // @rayons:fin
 // @eau:debut
 /**
- * L'eau (palier R3, phrase 69). Elle voit le fond : la scène déjà dessinée est recopiée (couleur et profondeur) avant
- * elle. Sans rendu réaliste, une scène qui a de l'eau est dessinée hors écran, puis recopiée à l'écran (choix C5).
+ * L'eau. Elle voit le fond : la scène déjà dessinée est recopiée (couleur et profondeur) avant
+ * elle. Sans rendu réaliste, une scène qui a de l'eau est dessinée hors écran, puis recopiée à l'écran.
  */
 function texture2dEau(gl, l, h, interne, format, type) {
   const t = gl.createTexture();
@@ -3061,7 +3061,7 @@ function cibleScenePourEau(m, l, h) {
 }
 // @fines:debut
 /**
- * La réfraction (palier R4c, choix C12) : la scène opaque, déjà dessinée hors écran (ou dans la chaîne du rendu
+ * La réfraction : la scène opaque, déjà dessinée hors écran (ou dans la chaîne du rendu
  * réaliste), recopiée pour les verres. Au premier tour, la scène est encore à l'écran : les verres gardent le mélange.
  */
 function copierFondRefraction(m) {
@@ -3118,7 +3118,7 @@ function dessinerEaux(m, eaux, vp, oeil, temps, r) {
   gl.viewport(vx, vy, l, h);
   m.programmesEau ??= {};
   const prog = (m.programmesEau[hd ? 'hd' : 'ldr'] ??= programme(gl, EAU_SOMMETS, hd ? EAU_PIXELS_HD : EAU_PIXELS)); // @!vent
-  // Le vent (palier R4d, choix C16) : les vagues suivent sa direction, leur hauteur × (0,5 + force). // @vent
+  // Le vent : les vagues suivent sa direction, leur hauteur × (0,5 + force). // @vent
   const vent = m.vent; // @vent
   const prog = vent ? (m.programmesEau[hd ? 'hd-vent' : 'ldr-vent'] ??= programme(gl, EAU_SOMMETS_VENT, hd ? EAU_PIXELS_HD_VENT : EAU_PIXELS_VENT)) : (m.programmesEau[hd ? 'hd' : 'ldr'] ??= programme(gl, EAU_SOMMETS, hd ? EAU_PIXELS_HD : EAU_PIXELS)); // @vent
   m.grilleEau ??= grilleEau(gl);
@@ -3206,7 +3206,7 @@ function versDemi(v) {
   const d = signe | (e << 10) | (m >> 13);
   return m & 0x1000 ? d + 1 : d;
 }
-/** La lumière indirecte cuite (.hlum, palier R3) : la grille, les heures (demi-flottants), la part de ciel et la vie. */
+/** La lumière indirecte cuite (.hlum) : la grille, les heures (demi-flottants), la part de ciel et la vie. */
 function lireHlum(octets, adresse) {
   const vue = new DataView(octets);
   if (vue.getUint32(0, false) !== 0x484c554d) throw new Error('« ' + adresse + ' » n’est pas une lumière indirecte cuite par Humalis.');
@@ -3229,7 +3229,7 @@ function lireHlum(octets, adresse) {
   return lu;
 }
 /**
- * Les sondes d'une scène : ses programmes « indirecte » remplacent ceux d'avant (la matière R1 aussi, au premier
+ * Les sondes d'une scène : ses programmes « indirecte » remplacent ceux d'avant (la matière détaillée aussi, au premier
  * besoin), et ses quatre textures 3D sont chargées dès que le fichier arrive ; d'ici là, l'ambiance d'avant reste.
  */
 function sondesIndirectes(m, adresse, redessiner) {
@@ -3315,7 +3315,7 @@ function sondesIndirectes(m, adresse, redessiner) {
     gl.uniform3fv(u.uSondesOrigine, s.donnees.origine);
     gl.uniform1f(u.uSondesPas, s.donnees.pas);
     gl.uniform3fv(u.uSondesTaille, s.donnees.n);
-    // Choix C6 : l'ambiance automatique laisse la place aux sondes ; une « lumiere ambiante » écrite reste ajoutée.
+    // L'ambiance automatique laisse la place aux sondes ; une « lumiere ambiante » écrite reste ajoutée.
     gl.uniform3fv(u.uAmbiante, ambiante);
   };
   // Tant que le fichier n'est pas là, les sondes sont vides (0) et voient tout le ciel (1) : l'ambiance d'avant éclaire.
@@ -3358,10 +3358,10 @@ function sondesIndirectes(m, adresse, redessiner) {
 const NOYAU_SUIT_WGSL = ${JSON.stringify(wgslSuitSoleil())};
 const BUDGET_SUIT = ${JSON.stringify(BUDGET_SUIT)};
 /**
- * « lumiere indirecte qui suit le soleil » (palier R3, R3d) : la grille se refait sur un appareil WebGPU à part ; le
+ * « lumiere indirecte qui suit le soleil » : la grille se refait sur un appareil WebGPU à part ; le
  * dessin reste en WebGL 2. Les deux ne partagent pas de texture : chaque tranche refaite est relue (mapAsync, une à la
  * fois) puis envoyée dans les textures 3D des sondes, avec une ou deux images de retard. Le départ, et chaque saut
- * de plus d'une heure, reprennent les heures cuites (choix C2) ; sans WebGPU, elles seules servent.
+ * de plus d'une heure, reprennent les heures cuites ; sans WebGPU, elles seules servent.
  */
 async function suiviSoleilWeb(gl, s, textures, canauxDe, melanger, redessiner) {
   const d = s.donnees;
@@ -3551,7 +3551,7 @@ export function scene3dHumalis(toile, options) {
         }
       }
       etat.materiaux = options.materiaux;
-      // Le son 3d (niveau 5G) : les sources des formes actives (une zone déchargée se tait) et l'acoustique de la scène.
+      // Le son 3d : les sources des formes actives (une zone déchargée se tait) et l'acoustique de la scène.
       sonsLus = sourcesDe(actives);
       aDuSon = aDuSon || sonsLus.length > 0;
       const acoustique = liste.find((f) => f.g === 'acoustique');
@@ -3582,7 +3582,7 @@ export function scene3dHumalis(toile, options) {
       n++;
       avancer(etat);
       if (options.sequence) options.sequence.avancer(); // @sequence
-      // Le son 3d (niveau 5G) : l'auditeur suit la caméra, chaque source suit sa place, à chaque pas.
+      // Le son 3d : l'auditeur suit la caméra, chaque source suit sa place, à chaque pas.
       if (etat.camera && (aDuSon || etat.acoustique)) sonsScene3d(idSon, { oeil: etat.camera.oeil, cible: etat.camera.cible, sources: sonsLus, acoustique: etat.acoustique, occulte: etat.monde ? (a, b) => etat.monde.occulte(a, b) : undefined });
     }
     if (n === 5) reste = 0;
@@ -3662,7 +3662,7 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl'), 'glsl')));
 
 export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false), 'r3mesures', false), 'fines', false), 'vent', false), 'sources', false), 'cinema', false), 'sequence', false), 'studio', false);
-/** Le module, avec ou sans les mesures (`// @mesures`), le rendu réaliste (`// @realiste`, R2) et la lumière indirecte (`// @indirecte`, R3). */
+/** Le module, avec ou sans les mesures (`// @mesures`), le rendu réaliste (`// @realiste`) et la lumière indirecte (`// @indirecte`). */
 export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false, avecFines = false, avecRefraction = false, avecVent = false, avecCinema = false, avecSequence = false, avecStudio = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons || avecRefraction), 'rayons', avecRayons), 'reflets', avecReflets), 'r3mesures', avecMesures && (avecIndirecte || avecEau || avecRayons || avecReflets)), 'fines', avecFines || avecRefraction), 'vent', avecVent), 'sources', avecFines || avecRefraction || avecVent), 'cinema', avecCinema), 'sequence', avecSequence), 'studio', avecStudio);
 
 // ─── Les formes 3d en JavaScript ───
@@ -3713,7 +3713,7 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['nr', f.roues ? String(f.roues.nombre) : undefined],
     ['rr', f.roues ? t.x(f.roues.rayon) : undefined],
     ['st', f.sansTraverser ? 'true' : undefined],
-    // Niveau 5A : l'atmosphère (ombres du soleil, sans ombre, ciel, brouillard).
+    // L'atmosphère (ombres du soleil, sans ombre, ciel, brouillard).
     ['om', f.ombres ? 'true' : undefined],
     ['po', x(f.porteeOmbres)],
     ['so', f.sansOmbre ? 'true' : undefined],
@@ -3726,23 +3726,23 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['ci', f.genre === 'ciel' && f.fichier !== undefined ? chaine(`${racine}ciels/${nomDeLaCopie(f.fichier)}.hciel`) : undefined],
     ['db', x(f.debut)],
     ['fn', x(f.fin)],
-    // Niveau 5B : squelettes GPU et animations mélangées (phrase 49).
+    // Squelettes GPU et animations mélangées.
     ['fd', x(f.fonduAnimation)],
     ['m1', x(f.melangeAnimation?.premiere)],
     ['m2', x(f.melangeAnimation?.seconde)],
     ['mf', x(f.melangeAnimation?.facteur)],
     ['sb', f.sansBoucle ? 'true' : undefined],
     ['va', x(f.vitesseAnimation)],
-    // Niveau 5C : terrain (.hterr) et matériau de pente > 35° (phrase 45).
+    // Terrain (.hterr) et matériau de pente > 35°.
     ['ht', f.genre === 'terrain' && f.fichier !== undefined ? chaine(`${racine}terrains/${nomDeLaCopie(f.fichier)}.hterr`) : undefined],
     ['hf', f.genre === 'terrain' && f.fichier !== undefined ? chaine(f.fichier) : undefined],
     ['mp', f.materiauPente !== undefined ? chaine(f.materiauPente) : undefined],
-    // Niveau 5D : milliers d'objets instanciés et niveaux de détail (phrase 46).
+    // Milliers d'objets instanciés et niveaux de détail.
     ['src', f.genre === 'modeles' ? x(f.sourceInstances) : undefined],
     ['pt', f.genre === 'modeles' ? x(f.portee) : undefined],
     ['ml', (f.genre === 'modele' || f.genre === 'modeles') && f.modeleLointain !== undefined ? chaine(`${racine}modeles/${nomDeLaCopie(f.modeleLointain)}.hmod`) : undefined],
     ['dl', x(f.distanceLointain)],
-    // Niveau 5G : le son 3D (phrases 51 et 52).
+    // Le son 3D.
     ['au', f.genre === 'son' && f.fichier !== undefined ? chaine(/^([a-z][a-z0-9+.-]*:|\/)/i.test(f.fichier) ? f.fichier : `${racine}audio/${nomDeLaCopie(f.fichier)}`) : undefined],
     ['k', f.genre === 'son' ? String(f.ligne) : undefined],
     ['pt', f.genre === 'son' ? x(f.portee) : undefined],
@@ -3750,15 +3750,15 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['am', f.ambiance !== undefined ? chaine(f.ambiance) : undefined],
     ['rv', x(f.reverberation)],
     ['me', f.mursEtouffent ? 'true' : undefined],
-    // Niveau 5E : monde par morceaux (zone et morceau .hscene, phrase 48).
+    // Monde par morceaux (zone et morceau .hscene).
     ['zn', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaine(f.nomZone) : undefined],
     ['hs', f.genre === 'morceau' && f.fichier !== undefined ? chaine(`${racine}morceaux/${nomDeLaCopie(f.fichier)}`) : undefined],
     ['zc', f.genre === 'zone' && f.corps ? `() => ${formes3dJs(f.corps, t, racine)}` : undefined],
-    // Niveau 6C : un décor (« decor "village.hscene" ») est un morceau toujours chargé.
+    // Un décor (« decor "village.hscene" ») est un morceau toujours chargé.
     ['tj', f.genre === 'morceau' && f.toujours ? 'true' : undefined],
-    // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
+    // La carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
     ['nv', f.carteNavigation !== undefined ? chaine(`${racine}navigation/${f.carteNavigation}`) : undefined],
-    // Palier R2 : le flou de la mise au point (la fiche nette dans « s », la distance dans « d »).
+    // Le flou de la mise au point (la fiche nette dans « s », la distance dans « d »).
     ['fl', x(f.flou)],
   ];
   return `{ ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join(', ')} }`;
@@ -3824,11 +3824,11 @@ export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle
     ...(extra.souris ? ['capturer: true'] : []),
     ...(extra.mesurer ? ['mesurer: true'] : []),
     ...(extra.bandeauMesures ? ['bandeauMesures: true', `placeMesures: ${chaine(extra.placeMesures ?? 'haut-droite')}`] : []),
-    // Palier R2 : la chaîne d'image et ses réglages (absents sans « rendu realiste »).
+    // La chaîne d'image et ses réglages (absents sans « rendu realiste »).
     ...(scene.realiste ? [`realiste: ${realisteJs(scene.realiste, racine)}`] : []),
-    // Palier R3 : les lieux de reflets (leurs places sont dans les formes « refl »).
+    // Les lieux de reflets (leurs places sont dans les formes « refl »).
     ...(scene.corps.some((n) => (n as FormeRI).type === 'forme' && (n as FormeRI).genre === 'reflets') ? ['lieux: true'] : []),
-    // Palier R3 : la lumière indirecte cuite à la compilation (absente sans « lumiere indirecte »).
+    // La lumière indirecte cuite à la compilation (absente sans « lumiere indirecte »).
     ...(scene.indirecte ? [`indirecte: ${chaine(`${racine}lumiere/${nomLumiereScene(scene.id)}`)}`] : []),
     // Niveau 4 : le monde de la physique (Jolt), sa gravité relue à chaque pas.
     ...(scene.physique ? [`monde: mondePhysique(() => ${scene.gravite ? t.x(scene.gravite) : '9.81'})`] : []),

@@ -1748,9 +1748,9 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
   if (emploie(/\b(AnimeHumalis|EffetSurvolHumalis)\b/)) fichiers.set('Humalis/Mouvement.swift', MOUVEMENT);
   if (emploie(/\b(ImageHumalis|BadgeHumalis|AvatarHumalis|ProgressionHumalis|ChargementHumalis|EtoilesHumalis|CompteurHumalis|LecteurHumalis|VideoHumalis|SceneHumalis|Scene3dHumalis|JeuHumalis)\b/)) fichiers.set('Humalis/Images.swift', IMAGES);
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts).
-  // Le rendu réaliste (palier R2) : seulement si une scène a « rendu realiste » (ses réglages sont dans la page).
+  // Le rendu réaliste : seulement si une scène a « rendu realiste » (ses réglages sont dans la page).
   const avecRealiste = emploie(/\bReglagesRealisteHumalis\(/);
-  // Le palier R3 : lumière indirecte, eau, rayons du soleil, lieux de reflets (la ligne « R3 » des mesures).
+  // Le rendu réaliste : lumière indirecte, eau, rayons du soleil, lieux de reflets (la ligne « Effets » des mesures).
   const avecR3 = emploie(/\bindirecte: "|genre: "eau"|rayons: true|lieux: true/);
   if (emploie(/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|boucleDeJeu)\b/)) {
     fichiers.set('Humalis/Jeux.swift', filtrerMesures(JEUX_SWIFT, avecMesures));
@@ -1758,8 +1758,8 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
   }
   // La 3D : Metal (jeux3d.ts).
   if (emploie(/\b(Scene3dHumalis|Camera3dHumalis)\b/)) {
-    // La lumière indirecte (palier R3) : seulement si une scène a « lumiere indirecte » (son .hlum est dans la page).
-    // Le vent (palier R4d) et les sources gardées des pipelines (matières fines ou vent) : filtrés en dernier.
+    // La lumière indirecte : seulement si une scène a « lumiere indirecte » (son .hlum est dans la page).
+    // Le vent et les sources gardées des pipelines (matières fines ou vent) : filtrés en dernier.
     const avecFines3d = avecFines || emploie(/\b(vernis|velours|translucidite|refraction): /);
     const avecVent = emploie(/\bvent: SIMD3<Float>\(/);
     const avecSequence = emploie(/\bSequence3dHumalis\b/);
@@ -1769,7 +1769,7 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
     fichiers.set('Humalis/Jeux3D.swift', swift3d);
     if (avecSequence) fichiers.set('Humalis/Sequence3D.swift', SEQUENCE_SWIFT);
     if (avecRealiste) fichiers.set('Humalis/Realiste.swift', realisteSwift(avecMesures, emploie(/lieux: true/)));
-    // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
+    // Les chemins : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     fichiers.set('Humalis/Navigation3D.swift', NAVIGATION_SWIFT);
   }
   // La carte graphique : Metal, en précision simple (gpu.ts).

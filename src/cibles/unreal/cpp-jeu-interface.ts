@@ -1,5 +1,5 @@
 /**
- * Ce que la logique d'un jeu demande au moteur (cible Unreal, étapes U6 et U7) : `HumalisJeuInterface.h`, une interface
+ * Ce que la logique d'un jeu demande au moteur (cible Unreal) : `HumalisJeuInterface.h`, une interface
  * C++ pure (`hm::Jeu`) que le code produit appelle pour les touches, la manette, la souris, le doigt, les sons, la
  * caméra, les séquences, la physique, les champs de l'interface et les variables mémorisées.
  *
@@ -43,7 +43,7 @@ struct Jeu {
 	virtual void tourner_camera(const Valeur& degres) = 0;
 	virtual void jouer_sequence(const std::string& nom) = 0;
 
-	// ─── La physique (U7) ───
+	// ─── La physique ───
 	virtual void avancer_physique() = 0;
 	virtual Valeur relire(const Valeur& fiche, const std::vector<std::string>& champs) = 0;
 	virtual Valeur relire_liste(const Valeur& liste, const std::vector<std::string>& champs) = 0;

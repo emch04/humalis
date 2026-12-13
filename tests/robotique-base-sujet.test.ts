@@ -9,7 +9,7 @@ import { dossierCacheHumalis } from '../src/cibles/commun/whisper-natif.js';
 import { VERSION_MUJOCO } from '../src/robotique/mujoco.js';
 import { dossierDEssai } from './aide-installation.js';
 
-// Zone 5, S5 : « commande par "/cmd_vel" ». Une base différentielle commandée par un sujet : le monde transforme chaque
+// « commande par "/cmd_vel" ». Une base différentielle commandée par un sujet : le monde transforme chaque
 // consigne (Twist) en vitesses des deux roues, que leurs moteurs suivent ; aucune carte, seulement des nœuds.
 
 const ROBOT = `robot "base" :

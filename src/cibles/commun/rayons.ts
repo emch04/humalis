@@ -1,5 +1,5 @@
 /**
- * Le palier R3 du rendu réaliste : les rayons du soleil dans le brouillard (phrase 70),
+ * Le rendu réaliste : les rayons du soleil dans le brouillard,
  * « brouillard entre 20 et 160 metres avec rayons du soleil ».
  *
  * Une passe au quart de la résolution : pour chaque pixel, PAS_RAYONS pas le long du rayon de vue jusqu'à la scène

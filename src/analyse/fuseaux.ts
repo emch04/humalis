@@ -19,7 +19,7 @@ function fuseauConnu(nom: string): boolean {
   }
 }
 
-/** Le plus long nom IANA fait une trentaine de lettres : au-delà, aucun n'est « proche » (R400-Z6-3). */
+/** Le plus long nom IANA fait une trentaine de lettres : au-delà, aucun n'est « proche ». */
 const LONGUEUR_FUSEAU_MAX = 64;
 
 function fuseauProche(nom: string): string {

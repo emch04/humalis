@@ -1,4 +1,4 @@
-// R400-Z1-2 : par le relais « entree », une demande WebSocket vers une route ordinaire ouvre un tuyau brut vers le
+// Par le relais « entree », une demande WebSocket vers une route ordinaire ouvre un tuyau brut vers le
 // service ; les requêtes suivantes y passent avec les en-têtes de l'attaquant, sans le relais.
 //   node z1-2-relais-tuyau.mjs <dossier des services>
 import { connect } from 'node:net';

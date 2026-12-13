@@ -1,5 +1,5 @@
 /**
- * Le multijoueur sur Windows (étape 6D) : Humalis/Salons.cs. Le même comportement que le module JavaScript du moteur
+ * Le multijoueur sur Windows : Humalis/Salons.cs. Le même comportement que le module JavaScript du moteur
  * (src/cibles/commun/salons-js.ts) : une connexion à la fois (ClientWebSocket de .NET), la reprise après une coupure,
  * la file des événements jusqu'à l'accusé du serveur, et le lissage des autres joueurs
  * (src/cibles/commun/salons-interpolation.ts, recopié ici).

@@ -1,5 +1,5 @@
 /**
- * Les jeux sur le web et le bureau (plan 2026-12-01-jeux-et-gpu) : le module `humalis/jeux.js` du
+ * Les jeux sur le web et le bureau : le module `humalis/jeux.js` du
  * moteur (scène sur un canvas, boucle de 60 pas par seconde, clavier, manettes, doigt, sons) et
  * l'écriture des formes, des valeurs et des sons en JavaScript.
  *
@@ -326,7 +326,7 @@ if (typeof window !== 'undefined') {
     if (musique && musique.paused && musique.voulue) musique.play().catch(() => {});
   };
   for (const type of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(type, premier, { capture: true, passive: true });
-  // L'onglet caché : la partie s'arrête, les sons en boucle aussi (niveau 5G).
+  // L'onglet caché : la partie s'arrête, les sons en boucle aussi.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) contexte?.suspend?.();
     else if (geste) contexte?.resume?.();
@@ -340,7 +340,7 @@ export function definirEcouteur(f) {
 }
 export function jouerSon(adresse, volume, depuis) {
   if (!geste || typeof window === 'undefined') return;
-  // « depuis voiture » : le son est placé dans la scène 3d (niveau 5G), entendu depuis la caméra.
+  // « depuis voiture » : le son est placé dans la scène 3d, entendu depuis la caméra.
   const centre = depuis !== undefined && ecouteur ? ecouteur(depuis) : undefined;
   if (centre && auditeur3d) {
     jouerSon3d(adresse, volume, centre);
@@ -381,7 +381,7 @@ export function arreterMusique() {
   musique.currentTime = 0;
 }
 
-// ─── Le son 3d (niveau 5G) : l'auditeur est la caméra ; chaque source a sa direction (HRTF), sa baisse avec la
+// ─── Le son 3d : l'auditeur est la caméra ; chaque source a sa direction (HRTF), sa baisse avec la
 // distance, son Doppler et son passe-bas (murs), calculés par les formules communes, les mêmes sur chaque plateforme.
 ${FORMULES_SON_JS}
 const PAS_SON = 1 / 60;
@@ -899,7 +899,7 @@ export function caseVueDessus(toile, rang) {
   return { x, y, l: Math.max(1, Math.round(r.width * kx)), h: Math.max(1, Math.round(r.height * ky)) };
 }
 /**
- * Les vues de dessus d'une scène 2d (I3) : toute la scène (ou le monde de la caméra qui suit) réduite dans sa case,
+ * Les vues de dessus d'une scène 2d : toute la scène (ou le monde de la caméra qui suit) réduite dans sa case,
  * en gardant ses proportions, et un cadre blanc autour de ce que voit la caméra.
  */
 function peindreVuesDessus(toile, ctx, options, formes, fond, etat) {
@@ -1097,7 +1097,7 @@ export const JEUX_JS = filtrerMesures(JEUX_JS_SOURCE, false);
 export const jeuxJs = (avecMesures = false): string => filtrerMesures(JEUX_JS_SOURCE, avecMesures);
 
 /**
- * « par-dessus la scene » (I1, I2) : le cadre suit le canevas (sa largeur est l'unité cqw de la vue de dessus) ; les
+ * « par-dessus la scene » : le cadre suit le canevas (sa largeur est l'unité cqw de la vue de dessus) ; les
  * neuf places sont une grille 3 × 3 au-dessus (les rangées du haut et du bas à la hauteur de leur contenu, celle du
  * milieu prend le reste ; la colonne du centre reste au centre), qui laisse passer le doigt sauf sur les éléments. La marge suit la zone
  * sûre de l'écran (encoche, coins arrondis). En haut, les éléments s'empilent du bord vers le bas ; en bas, le premier
@@ -1145,7 +1145,7 @@ export function formeJs(forme: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): 
     return `{ g: 'cam', s: ${t.x(forme.suivi!)}, ml: ${t.x(forme.mondeLargeur!)}, mh: ${t.x(forme.mondeHauteur!)}${forme.zoom ? `, z: ${t.x(forme.zoom)}` : ''} }`;
   }
   if (forme.genre === 'tuiles') return `{ g: 'tu', m: ${chaine(forme.fichier ?? '')}, x: ${t.x(forme.x)}, y: ${t.x(forme.y)} }`;
-  // La vue de dessus (I3) : sa case est dans « par-dessus la scene » ; son rang la retrouve.
+  // La vue de dessus : sa case est dans « par-dessus la scene » ; son rang la retrouve.
   if (forme.genre === 'dessus') return `{ g: 'dessus', k: ${forme.cle ?? 0} }`;
   const champs: string[] = [`g: ${chaine(GENRES_JS[forme.genre] ?? forme.genre)}`, `x: ${t.x(forme.x)}`, `y: ${t.x(forme.y)}`];
   if (forme.largeur) champs.push(`l: ${t.x(forme.largeur)}`);
@@ -1228,7 +1228,7 @@ export function valeurJeuJs(v: ValeurJeuRI, x: (v: Valeur) => string): string {
       return `jeuZoneChargee(${chaine(v.zone ?? '')})`;
     case 'repere':
       throw repereNonLu(v);
-    // Le niveau 5F (chemins.js).
+    // La suite des jeux (chemins.js).
     case 'chemin':
       return `jeuChemin(${x(v.gauche!)}, ${x(v.droite!)}${v.fichier ? `, ${chaine(`/navigation/${v.fichier}`)}` : ''})`;
     // Le niveau 6 (mesures.js).

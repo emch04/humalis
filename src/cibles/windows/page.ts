@@ -349,7 +349,7 @@ export class GenerateurBloc implements HoteActions {
     });
     for (const { g, boucles } of this.enAttente) this.enregistrer(g, boucles);
     for (const g of ecran.gestionnaires) this.enregistrer(g, []);
-    // « calcul proches = les 5 plus proches de … parmi article » (IA1, P7) : relue 300 ms après le dernier changement du texte.
+    // « calcul proches = les 5 plus proches de … parmi article » : relue 300 ms après le dernier changement du texte.
     for (const r of ecran.recherchesSens ?? []) {
       const lieu = this.portee.variables.get(r.variable);
       if (!lieu?.signal) continue;
@@ -537,7 +537,7 @@ export class GenerateurBloc implements HoteActions {
       case 'scene':
         return this.parDessus(n, this.scene(n), boucles, formulaire);
       case 'vueDessus':
-        // La case de la vue de dessus (I3) : la scène y dessine sa seconde passe.
+        // La case de la vue de dessus : la scène y dessine sa seconde passe.
         return `JeuHumalis.CaseVueDessus(${chaineCs(n.scene)}, ${n.rang}, ${n.largeur}, ${n.hauteur}, ${n.largeurScene})`;
       case 'carte':
         return this.carte(n);
@@ -551,7 +551,7 @@ export class GenerateurBloc implements HoteActions {
   // ─── Les jeux (src/cibles/windows/jeux.ts) ───────────────────────────────
 
   /**
-   * « par-dessus la scene » (I1, I2) : JeuHumalis.ParDessus pose la scène et, au-dessus, ses éléments à leurs places,
+   * « par-dessus la scene » : JeuHumalis.ParDessus pose la scène et, au-dessus, ses éléments à leurs places,
    * chacun écrit comme dans la page. Sans le bloc, la scène seule, comme avant.
    */
   private parDessus(n: SceneRI, scene: string, boucles: string[], formulaire: string | undefined): string {
@@ -607,7 +607,7 @@ export class GenerateurBloc implements HoteActions {
       const avecMesures = Boolean(n.mesurer || n.bandeauMesures || this.ctx.mesurer);
       // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
       const physique = n.physique ? `, physique: () => new MondePhysiqueHumalis(), gravite: () => ${n.gravite ? this.x.enNombre(n.gravite) : '9.81'}` : '';
-      // Les réglages de la scène hors constructeur : lumière indirecte (R3), lieux de reflets (R3), vent (R4d), séquences (Z8).
+      // Les réglages de la scène hors constructeur : lumière indirecte, lieux de reflets, vent, séquences.
       const initialiseur = [
         ...(n.indirecte ? [`Indirecte = ${chaineCs(nomDeLaCopieLumiere(n.id))}`] : []),
         ...(n.indirecte?.suitLeSoleil ? ['SuitSoleil = true'] : []),
@@ -701,7 +701,7 @@ export class GenerateurBloc implements HoteActions {
       ['DistanceLointain', n(f.distanceLointain)],
       ['PorteeInstances', f.genre === 'modeles' ? n(f.portee) : undefined],
       ['SourceInstances', f.genre === 'modeles' && f.sourceInstances ? this.x.expr(f.sourceInstances) : undefined],
-      // Niveau 5G : le son 3d (Humalis/Son3D.cs).
+      // Le son 3d (Humalis/Son3D.cs).
       ['Son', f.genre === 'son' && f.fichier !== undefined ? chaineCs(estFichierLocal(f.fichier) ? nomDeLaCopie(f.fichier) : f.fichier) : undefined],
       ['Volume', f.genre === 'son' ? n(f.volume) : undefined],
       ['Ambiance', f.genre === 'acoustique' && f.ambiance !== undefined ? chaineCs(f.ambiance) : undefined],
@@ -710,7 +710,7 @@ export class GenerateurBloc implements HoteActions {
       ['NomZone', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaineCs(f.nomZone) : undefined],
       ['Morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineCs(nomDeLaCopie(f.fichier)) : undefined],
       ['Toujours', f.genre === 'morceau' && f.toujours ? 'true' : undefined],
-      // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
+      // La carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
       ['Navigation', f.carteNavigation !== undefined ? chaineCs(f.carteNavigation) : undefined],
       ['CorpsZone', f.genre === 'zone' && f.corps ? `() => { var formesZone = new System.Collections.Generic.List<Forme3dJeu>(); ${this.formesCs(f.corps, 'formesZone').join(' ')} return formesZone; }` : undefined],
       ['Ancre', f.ancre !== undefined ? chaineCs(f.ancre) : undefined],
@@ -720,7 +720,7 @@ export class GenerateurBloc implements HoteActions {
 
   private formeCs(f: FormeRI): string {
     if (GENRES_3D.has(f.genre) || (f.genre === 'dessus' && this.dansScene3d)) return this.forme3dCs(f);
-    // La vue de dessus d'une scène 2d (I3) : son rang dans Q.
+    // La vue de dessus d'une scène 2d : son rang dans Q.
     if (f.genre === 'dessus') return `new FormeJeu { Genre = 'd', Q = ${f.cle ?? 0} }`;
     const n = (v: Valeur) => this.x.enNombre(v);
     if (f.genre === 'camera') return `new FormeJeu { Genre = 'k', L = ${n(f.mondeLargeur!)}, H = ${n(f.mondeHauteur!)}, Suivi = ${this.x.expr(f.suivi!)}${f.zoom ? `, Z = ${n(f.zoom)}` : ''} }`;
@@ -1183,7 +1183,7 @@ export type { Valeur };
 /** « gauche » → « Gauche » : le nom de la méthode d'un geste. */
 const pascalSens = (sens: string | undefined) => (sens ? sens[0].toUpperCase() + sens.slice(1) : '');
 
-/** Les réglages du rendu réaliste (palier R2) : ReglagesRealisteHumalis (Humalis/Realiste.cs). */
+/** Les réglages du rendu réaliste : ReglagesRealisteHumalis (Humalis/Realiste.cs). */
 function realisteCsRI(r: NonNullable<SceneRI['realiste']>): string {
   const reel = (n: number) => (Number.isInteger(n) ? `${n}.0` : String(n));
   return `new ReglagesRealisteHumalis(${[

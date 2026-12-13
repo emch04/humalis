@@ -10,7 +10,7 @@ import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
 import { attendrePret, portsLibres } from '../aide-ports.js';
 
 /**
- * R400-Z2-1 : après que le serveur a fermé une connexion WebSocket (faute de protocole 1002/1003/1007/1009, ou coupure
+ * Après que le serveur a fermé une connexion WebSocket (faute de protocole 1002/1003/1007/1009, ou coupure
  * applicative 1008 pour dépassement de file), aucune trame envoyée ensuite sur la même connexion TCP semi-ouverte ne
  * doit être exécutée ni provoquer d'écriture après socket.end(). Essayé contre deux services lancés par « npm start »
  * en production, en direct et à travers le relais « entree ».
@@ -132,7 +132,7 @@ function tramesDuServeur(morceaux: Buffer[]): { code: number; donnees: Buffer }[
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-describe('R400-Z2-1 — aucune trame exécutée après fermeture serveur du WebSocket (production, direct et relais)', () => {
+describe('Aucune trame exécutée après fermeture serveur du WebSocket (production, direct et relais)', () => {
   const dossier = dossierDEssai('humalis-r400-z2-1');
   const enfants: ChildProcess[] = [];
   let adresseDirecte = '';

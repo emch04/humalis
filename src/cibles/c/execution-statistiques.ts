@@ -1,9 +1,9 @@
 /**
- * Statistiques avancées (Z2.7) pour la cible C natif (-std=c11 -Wall -Wextra -pedantic).
+ * Statistiques avancées pour la cible C natif (-std=c11 -Wall -Wextra -pedantic).
  * Mémoire temporaire allouée via h_bloc (zéro fuite avec H_COMPTER et ASan/UBSan).
  */
 export const C_STATISTIQUES = String.raw`
-/* ─── Statistiques avancées (Z2.7) ────────────────────────────────────── */
+/* ─── Statistiques avancées ────────────────────────────────────── */
 
 static double h_arrondir_stat(double x) {
   if (!isfinite(x) || x == 0.0) return 0.0;

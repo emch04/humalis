@@ -1,4 +1,4 @@
-// Le rendu réaliste, palier R3 : les reflets d'un lieu (phrase 68). La correction selon la boîte (le rayon réfléchi
+// Le rendu réaliste : les reflets d'un lieu. La correction selon la boîte (le rayon réfléchi
 // prolongé jusqu'à la paroi, puis la direction depuis le centre du lieu) et le fondu au bord sont écrits une fois en
 // WGSL ; on les vérifie en les exécutant.
 import { describe, it, expect } from 'vitest';
@@ -11,7 +11,7 @@ const f = nuanceurEnJs<{
   poidsBoiteHumalis: (p: V, centre: V, demi: V) => number;
 }>(REFLETS);
 
-describe('R3 — 17. Les reflets d’un lieu', () => {
+describe('17. Les reflets d’un lieu', () => {
   it('au centre du lieu, la direction est celle du rayon réfléchi', () => {
     const d = f.directionBoiteHumalis([0, 2, 0], [0.6, 0, 0.8], [0, 2, 0], [10, 3, 10]);
     d.forEach((c, i) => expect(c).toBeCloseTo([0.6, 0, 0.8][i]!, 6));
@@ -42,7 +42,7 @@ import { GLSL_PIXELS, GLSL_PIXELS_R1 } from '../src/cibles/commun/nuanceurs.js';
 import { MSL, MSL_MATIERE } from '../src/cibles/apple/jeux3d.js';
 import { HLSL, HLSL_MATIERE } from '../src/cibles/windows/jeux3d.js';
 
-describe('R3 — 18. Les programmes « reflets »', () => {
+describe('18. Les programmes « reflets »', () => {
   const cas: [string, string, 'glsl' | 'msl' | 'hlsl'][] = [['GLSL', GLSL_PIXELS, 'glsl'], ['GLSL R1', GLSL_PIXELS_R1, 'glsl'], ['MSL', MSL, 'msl'], ['MSL R1', MSL_MATIERE, 'msl'], ['HLSL', HLSL, 'hlsl'], ['HLSL R1', HLSL_MATIERE, 'hlsl']];
   for (const [nom, source, langue] of cas) {
     it(`${nom} : le reflet du ciel passe par les lieux, seul ou avec la lumière indirecte`, () => {

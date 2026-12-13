@@ -1,5 +1,5 @@
 # La boutique complète : le serveur et les pages dans le même fichier.
-# Le compilateur vérifie les deux ensemble (étape 4).
+# Le compilateur vérifie les deux ensemble.
 serveur "boutique" :
     donnee produit :
         nom : texte

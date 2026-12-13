@@ -1,4 +1,4 @@
-// R400-Z7-4 — « verification humaine » côté page, attaquée dans Chromium.
+// « verification humaine » côté page, attaquée dans Chromium.
 //
 // Le défaut : sur le site statique, la page du formulaire n'avait pas reçu les outils du contrôle. À l'envoi, le script
 // s'arrêtait sur « verificationHumaineFaite is not defined » : le formulaire ne partait jamais, sans un mot pour la

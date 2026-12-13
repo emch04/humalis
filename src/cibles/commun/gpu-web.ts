@@ -1,5 +1,5 @@
 /**
- * La carte graphique en JavaScript (plan 2026-12-01-jeux-et-gpu) : WebGPU quand le navigateur l'a (site,
+ * La carte graphique en JavaScript : WebGPU quand le navigateur l'a (site,
  * bureau), sinon le processeur, en précision simple (navigateur sans WebGPU, programme Node, serveur).
  * `CARTE_JS` est le module partagé ; `paralleleJs` et `valeurGpuJs` écrivent l'appel depuis une page ou une
  * fonction. Les noyaux viennent de src/cibles/commun/gpu.ts.

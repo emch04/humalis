@@ -43,7 +43,7 @@ const SOURCE_STUDIO_DYNAMIQUE = [
   '        changer px par px + 0,01',
 ].join('\n');
 
-describe('P2 et P3 : calcul PBR partagé et transformations de nuanceurs', () => {
+describe('Calcul PBR partagé et transformations de nuanceurs', () => {
   const f = nuanceurEnJs<{
     eclairementStudioHumalis: (
       p: number[],
@@ -94,7 +94,7 @@ describe('P2 et P3 : calcul PBR partagé et transformations de nuanceurs', () =>
     expect(derriere[0]).toBe(0);
   });
 
-  it('versStudio transforme sans erreur toutes les variantes de nuanceurs GLSL, MSL et HLSL (y compris R1, R2, R3, R4)', () => {
+  it('versStudio transforme sans erreur toutes les variantes de nuanceurs GLSL, MSL et HLSL (y compris R1)', () => {
     for (const s of [
       GLSL_PIXELS,
       GLSL_PIXELS_HD,

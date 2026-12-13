@@ -6,7 +6,7 @@
  * - vérification du module WebAssembly humalis-symbolique.wasm (taille et SHA-256) ;
  * - essais de fumée Node (WASM) et C natif sur l'enveloppe humalis-symbolique.h, comparés aux références
  *   précalculées SymPy (tests/donnees/symbolique-sympy.json, sans lancer Python) ;
- * - garde-fous de sécurité (§ 8 : taille, profondeur, exposant, ordre de dérivée, division par zéro).
+ * - garde-fous de sécurité (taille, profondeur, exposant, ordre de dérivée, division par zéro).
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -144,7 +144,7 @@ function evaluerWasm(mod: any, f: number, pt: Record<string, number>): number {
   }
 }
 
-describe('Zone 7 — Y0 : fondations SymEngine 0.15.0 (boostmp, zéro LGPL, WASM et C natif)', () => {
+describe('Y0 : fondations SymEngine 0.15.0 (boostmp, zéro LGPL, WASM et C natif)', () => {
   it('épingle des empreintes SHA-256 valides et vérifie les archives du cache si présentes', () => {
     expect(VERSION_SYMENGINE).toBe('0.15.0');
     expect(VERSION_BOOST).toBe('1.87.0');
@@ -265,7 +265,7 @@ describe('Zone 7 — Y0 : fondations SymEngine 0.15.0 (boostmp, zéro LGPL, WASM
       mod._hs_liberer(b);
     }
 
-    // 4. Garde-fous de sécurité (§ 8).
+    // 4. Garde-fous de sécurité.
     expect(lireFormuleWasm(mod, 'x + '.repeat(1500) + '1')).toBe(0);
     expect(mod.UTF8ToString(mod._hs_derniere_erreur())).toMatch(/4 096/);
     expect(lireFormuleWasm(mod, '('.repeat(70) + 'x' + ')'.repeat(70))).toBe(0);

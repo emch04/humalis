@@ -1,5 +1,5 @@
 /**
- * Cœur JavaScript pur de l'optimisation mathématique (Zone 6, O5–O7), partagé entre :
+ * Cœur JavaScript pur de l'optimisation mathématique (O5–O7), partagé entre :
  * - Programme Node (`src/cibles/commun/optim-js.ts`) ;
  * - Web et bureau Electron (`src/cibles/commun/optim-web.ts`) ;
  * - Serveur Node produit (`src/cibles/serveur/optim.ts`).

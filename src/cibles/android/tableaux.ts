@@ -949,7 +949,7 @@ fun caseCsvTableauHumalis(x: Any?): String = when (x) {
 `;
 
 /**
- * Les tableaux de données dans une page Android (D10) : le calcul hors du fil principal, les fichiers lus (joints à
+ * Les tableaux de données dans une page Android : le calcul hors du fil principal, les fichiers lus (joints à
  * l'application dans assets/, ou le fichier choisi), les lectures sûres de la page, et l'élément « tableau t par 50 ».
  * L'état d'un calcul est un EtatRequete, comme celui d'une requête (« bilan est en chargement », « erreur de bilan »).
  */

@@ -1,5 +1,5 @@
 /**
- * L'étalonnage (palier R2 du rendu réaliste, phrase 66) : « etalonnage "soir-dore.cube" a 60 % ».
+ * L'étalonnage : « etalonnage "soir-dore.cube" a 60 % ».
  *
  * À la compilation, Humalis lit la table de couleurs `.cube` (le format que produisent Blender, DaVinci Resolve et
  * les logiciels photo), la remet sur le domaine 0..1 et l'écrit dans un format binaire simple, identique sur toutes

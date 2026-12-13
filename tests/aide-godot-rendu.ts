@@ -1,5 +1,5 @@
 /**
- * Comparer en images le moteur de Humalis et Godot (cible Godot, étape G7) : la même scène, à la même image du jeu.
+ * Comparer en images le moteur de Humalis et Godot (cible Godot) : la même scène, à la même image du jeu.
  *
  * - Godot : le projet produit, lancé dans une vraie fenêtre ; un script de lancement laisse passer N pas de 1/60 s
  *   (`--fixed-fps 60`) et enregistre l'image de la fenêtre.

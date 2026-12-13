@@ -1,5 +1,5 @@
 /**
- * La parole (Zone 4, étape IA7, P8 et P9), commune à toutes les cibles :
+ * La parole, commune à toutes les cibles :
  * - « transcrire note dans texte_dit » : le son d'un fichier en texte, sur l'appareil ;
  * - « lire a voix haute texte_dit » : le texte lu par les voix du système.
  *

@@ -9,7 +9,7 @@ import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
 import { attendrePret, portLibre } from '../aide-ports.js';
 
 /**
- * R400-Z2-4 : limites de connexions et de cadence des salons multijoueurs en production (« npm start ») :
+ * Limites de connexions et de cadence des salons multijoueurs en production (« npm start ») :
  * 1) HUMALIS_WEBSOCKET_MAX plafonne aussi le nombre de connexions ouvertes vers /humalis/salons/<nom> (503 au-delà) ;
  * 2) la limite de cadence d'un joueur (30 événements/s, 6 × cadence états/s) suit le joueur (`j.id`) et non la seule
  *    connexion TCP : se reconnecter en boucle avec `reprise` ne permet pas d'envoyer 60 événements par seconde ni de
@@ -56,7 +56,7 @@ function statutUpgrade(baseHttp: string, chemin: string): Promise<number> {
   });
 }
 
-describe('R400-Z2-4 — plafond de connexions WebSocket et limite de cadence par joueur sur les salons (production)', () => {
+describe('Plafond de connexions WebSocket et limite de cadence par joueur sur les salons (production)', () => {
   const dossier = dossierDEssai('humalis-r400-z2-4');
   let serveur: ChildProcess | undefined;
   let baseHttp = '';

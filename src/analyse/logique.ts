@@ -146,9 +146,9 @@ class Traduction {
   private readonly tableaux = new Map<string, Expression>();
   /** Expressions AST des calculs locaux du bloc, pour typer les listes/matrices passées à un bloc d'optimisation. */
   private readonly expressionsLocales = new Map<string, Expression>();
-  /** Noms des variables locales connues comme étant de type `formule` (Zone 7). */
+  /** Noms des variables locales connues comme étant de type `formule`. */
   private readonly formulesLocales = new Set<string>();
-  /** Noms des variables locales connues comme étant de type `liste de formules` (Zone 7). */
+  /** Noms des variables locales connues comme étant de type `liste de formules`. */
   private readonly listesFormulesLocales = new Set<string>();
 
   /** Transmet les diagnostics d'un sous-analyseur (tableaux ou optimisation) au serveur. */
@@ -207,7 +207,7 @@ class Traduction {
   }
 
   /**
-   * Une expression de calcul symbolique sur le serveur (Zone 7, Y6) : analysée comme un petit programme
+   * Une expression de calcul symbolique sur le serveur : analysée comme un petit programme
    * afin de réutiliser 100 % des vérifications de `src/analyse/symbolique.ts` et de `src/ri/symbolique.ts`.
    */
   private symboliqueDeDonnees(e: Expression, portee: Portee): ValeurServeurRI {
@@ -940,9 +940,9 @@ class Traduction {
     }
   }
 
-  /** Dans une tâche planifiée : « demander a agent » est permis (IA2, P13). */
+  /** Dans une tâche planifiée : « demander a agent » est permis. */
   dansTache = false;
-  /** Les réponses de l'IA rangées « comme » une donnée (IA1, P4) : on les lit comme une fiche, on ne les change pas. */
+  /** Les réponses de l'IA rangées « comme » une donnée : on les lit comme une fiche, on ne les change pas. */
   private readonly reponsesIa = new Set<string>();
 
   private reponseIa(nom: string, donnee: Donnee | undefined): string {
@@ -950,7 +950,7 @@ class Traduction {
     return `« ${nom} » est une réponse de l’IA, pas une fiche rangée : créez la fiche (creer ${donnee?.nom ?? 'demande'} avec ${champ} = ${nom}.${champ} …) ou changez une fiche lue.`;
   }
 
-  /** « demander a ia "…" comme demande dans d » sur le serveur (IA1) : la réponse en texte, ou en fiche vérifiée. */
+  /** « demander a ia "…" comme demande dans d » sur le serveur : la réponse en texte, ou en fiche vérifiée. */
   private demandeIa(i: Extract<InstructionServeur, { type: 'DemandeIa' }>, portee: Portee): InstructionServeurRI {
     const noms = [...(this.serveur.ia ? [''] : []), ...(this.serveur.iasNommees ?? []).map((n) => n.nom)];
     if (!noms.length) this.erreur(`« demander a ia » demande la ligne « ia » dans le serveur "${this.serveur.nom}".`, i.ligne);
@@ -1142,7 +1142,7 @@ class Traduction {
         return { type: 'pourChaque', variable: i.variable, donnee: donnee.nom, filtres, corps: this.corps(i.corps, portee, { variable: i.variable, donnee }), ...(uneParUne ? { uneParUne: true as const } : {}) };
       }
       case 'ValeurServeur': {
-        // « calcul proches = les 5 plus proches de "…" parmi article » (IA1, P7) : les fiches au sens le plus proche.
+        // « calcul proches = les 5 plus proches de "…" parmi article » : les fiches au sens le plus proche.
         if (i.valeur.type === 'PlusProches') {
           const p = i.valeur;
           const refus = refusNombreProches(p.nombre) ?? refusDonneeProches(p.nombre, p.donnee, this.serveur.donnees);
@@ -1269,7 +1269,7 @@ class Traduction {
         this.sortes.set(i.variable, 'texte');
         return { type: 'classerIa', valeur, etiquettes: i.etiquettes, variable: i.variable };
       }
-      // « transcrire memo.audio dans dit » (IA7) : le fichier d'une fiche, envoyé au service réglé dans le .env.
+      // « transcrire memo.audio dans dit » : le fichier d'une fiche, envoyé au service réglé dans le .env.
       case 'Transcription': {
         const type = this.typeChampServeur(i.audio, portee);
         const ecrit = cheminTexte(i.audio);

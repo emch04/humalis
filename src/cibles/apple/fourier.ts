@@ -1,17 +1,17 @@
 /**
- * Transformée de Fourier (Z2.5) pour la cible Apple (Swift 6 + Accelerate vDSP).
+ * Transformée de Fourier pour la cible Apple (Swift 6 + Accelerate vDSP).
  * Utilise vDSP_fft_zopD (Accelerate) pour les puissances de 2 >= 8, et Bluestein O(N log N) sinon.
  * Fonctions en colonne 0 pour la génération automatique des variantes `...Essai` via `variantesQuiLevent`.
  */
 import { variantesQuiLevent } from './bibliotheque.js';
 
-const FOURIER_SWIFT_BASE = String.raw`// Produit par Humalis : transformée de Fourier (Z2.5), avec Accelerate (vDSP) sur Apple.
+const FOURIER_SWIFT_BASE = String.raw`// Produit par Humalis : transformée de Fourier, avec Accelerate (vDSP) sur Apple.
 import Foundation
 #if canImport(Accelerate)
 import Accelerate
 #endif
 
-// ─── Transformée de Fourier (Z2.5) ───
+// ─── Transformée de Fourier ───
 
 private func fftRadix2Humalis(_ re: inout [Double], _ im: inout [Double], _ n: Int, _ inverse: Bool) {
     #if canImport(Accelerate)

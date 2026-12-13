@@ -1,5 +1,5 @@
 /**
- * La cible Unreal Engine 5 (Zone 8, étapes U1 à U3) : un projet Unreal Engine 5.9 natif, en texte, sans C++ requis pour
+ * La cible Unreal Engine 5 : un projet Unreal Engine 5.9 natif, en texte, sans C++ requis pour
  * la mise en scène statique (`.uproject`, `Config/*.ini` avec Lumen, Nanite et Virtual Shadow Maps, scripts Python
  * d'éditeur qui assemblent `/Game/Cartes/Principale.umap`, `construire.sh`, `construire.ps1`, `LISEZMOI.md` avec
  * la licence d'Epic Games).
@@ -21,7 +21,7 @@ import { contenuBinaire } from '../binaire.js';
 import { refusAgentsAppareil } from '../commun/agents-appareil.js';
 import { focaleEnChamp } from '../commun/camera-cinema.js';
 import { refusVisionPourUnreal } from '../../analyse/vision.js';
-import { configurationConstruction16Go, GARDE_CHEMIN_UNREAL_PS1, GARDE_CHEMIN_UNREAL_SH, OPTIONS_UNREAL_FERMEES_PS1, OPTIONS_UNREAL_FERMEES_SH } from './outils.js';
+import { configurationPeuDeMemoire, GARDE_CHEMIN_UNREAL_PS1, GARDE_CHEMIN_UNREAL_SH, OPTIONS_UNREAL_FERMEES_PS1, OPTIONS_UNREAL_FERMEES_SH } from './outils.js';
 import { hlutVersLutPng256x16, hterrVersGlb } from './ressources.js';
 import {
   extraireSequencesUnreal,
@@ -70,11 +70,11 @@ export interface OptionsUnreal {
   medias?: Map<string, InfoMedia>;
   /** Les modèles glTF et ciels panoramiques lus par la commande (contenu en base 64). */
   fichiers3d?: Map<string, string>;
-  /** L'identifiant du jeu (--identifiant org.exemple.jeu), local.humalis.<nom> sans lui (U8). */
+  /** L'identifiant du jeu (--identifiant org.exemple.jeu), local.humalis.<nom> sans lui. */
   identifiant?: string;
-  /** Le logo et l'image du bloc « site » lus par la commande (base 64) : les icônes du jeu empaqueté (U8). */
+  /** Le logo et l'image du bloc « site » lus par la commande (base 64) : les icônes du jeu empaqueté. */
   images?: Map<string, string>;
-  /** Le serveur Humalis des salons du multijoueur (--serveur), http://localhost:3000 sans lui (U6). */
+  /** Le serveur Humalis des salons du multijoueur (--serveur), http://localhost:3000 sans lui. */
   serveur?: string;
 }
 
@@ -235,7 +235,7 @@ export function fichiers3dPourUnreal(application: Application): { fichier: strin
   return [...trouves].map(([fichier, ligne]) => ({ fichier, ligne }));
 }
 
-// ─── Évaluation statique des valeurs de la scène (U1) ────────────────────
+// ─── Évaluation statique des valeurs de la scène ────────────────────
 
 type ValeurStatique = number | string | boolean | null | ValeurStatique[] | { [cle: string]: ValeurStatique };
 
@@ -1041,7 +1041,7 @@ function extraireSceneUnreal(
           diagnostics.push({
             gravite: 'avertissement',
             ligne: f.ligne,
-            message: `« ${f.genre} » n'est pas encore traduit dans le squelette U1 de la cible unreal : la scène est assemblée sans cet élément (étapes U2 à U7).`,
+            message: `« ${f.genre} » n'est pas encore traduit pour Unreal : la scène est assemblée sans cet élément.`,
           });
         }
       }
@@ -1050,7 +1050,7 @@ function extraireSceneUnreal(
 
   const parcourir = (noeuds: NoeudVue[], envLocal: Map<string, ValeurStatique>): void => {
     for (const n of noeuds) {
-      // Un jeu (U6) : le niveau ne reçoit que ce qui est écrit en toutes lettres au premier niveau de la scène (et la caméra
+      // Un jeu : le niveau ne reçoit que ce qui est écrit en toutes lettres au premier niveau de la scène (et la caméra
       // de départ) ; le reste est placé par le module C++ du jeu, à chaque image.
       if (jeuInteractif && (n.type !== 'forme' || !(formeFixeUnreal(n as FormeRI) || ['vue', 'poursuite'].includes((n as FormeRI).genre)))) continue;
       if (n.type === 'forme') {
@@ -1248,7 +1248,7 @@ function defaultGameIni(titre: string, description: string, jeu = false): string
     `ProjectName=${valeurIni(titre)}`,
     `Description=${valeurIni(description)}`,
     '',
-    // L'empaquetage (U8) cuit toutes les cartes du projet ; un jeu, aussi ce qu'il charge par son nom.
+    // L'empaquetage cuit toutes les cartes du projet ; un jeu, aussi ce qu'il charge par son nom.
     '[/Script/UnrealEd.ProjectPackagingSettings]',
     CARTES_A_CUIRE_INI,
     ...(jeu ? DOSSIERS_DU_JEU_INI.slice(1) : ['']),
@@ -1374,7 +1374,7 @@ Il faut **Unreal Engine ${VERSION_UNREAL}** ou plus récent (aucun code C++ ni c
 
 - \`${nomProjet}.uproject\` : descripteur Unreal Engine ${VERSION_UNREAL}, sans module C++, avec les plugins \`PythonScriptPlugin\`, \`EditorScriptingUtilities\` et \`Interchange\`.
 - \`Config/DefaultEngine.ini\` : éclairage global et reflets **Lumen**, géométrie virtualisée **Nanite**, ombres **Virtual Shadow Maps**, Shader Model 6 (Metal SM6 sur macOS, DirectX 12 SM6 sur Windows, Vulkan SM6 sur Linux).
-- \`Config/BuildConfiguration.xml\` : modèle de réglage pour les machines à **16 Go de mémoire unifiée** (plafonne \`UnrealBuildTool\` à 2 actions parallèles ; copiez-le vers \`~/.config/Unreal Engine/UnrealBuildTool/BuildConfiguration.xml\` avant toute compilation C++).
+- \`Config/BuildConfiguration.xml\` : réglage facultatif pour un ordinateur qui a peu de mémoire (deux fichiers C++ à la fois) ; pour l'employer aussi depuis l'éditeur, copiez-le dans \`~/.config/Unreal Engine/UnrealBuildTool/\`, ou \`%APPDATA%\\Unreal Engine\\UnrealBuildTool\\\` sous Windows.
 - \`Scripts/donnees_scene.json\` : scène « ${scene.nom} » (${Math.round(scene.largeur)} × ${Math.round(scene.hauteur)}) déjà convertie dans le repère d'Unreal Engine (centimètres, Z vers le haut, main gauche).
 - \`Scripts/construire_projet.py\` : script Python d'éditeur qui importe les modèles glTF via Interchange, crée les matériaux de base et assemble \`/Game/Cartes/Principale.umap\`.
 - \`Scripts/capturer_apercu.py\` : capture hors écran (\`-RenderOffScreen\`) de la caméra de la scène vers \`Rendus/apercu.png\`.
@@ -1392,9 +1392,9 @@ Unreal Engine n'est **pas** un logiciel libre (contrairement à Godot, sous lice
 
 Unreal Engine n'est jamais imposé par Humalis : le même fichier \`${options.source}\` reste compilable vers \`--cible web\`, \`--cible godot\`, \`--cible apple\`, \`--cible android\` et \`--cible windows\`.
 
-## État de la cible (étapes U1 à U3)
+## Ce que la cible traduit
 
-Cette cible assemble le projet Unreal Engine ${VERSION_UNREAL} et ses niveaux statiques (primitives, modèles glTF par Interchange avec Nanite automatique, matériaux PBR complets y compris vernis/translucidité/verre, caméra et mise au point, projecteurs \`ASpotLight\` et panneaux lumineux \`ARectLight\`, ciel physique ou HDR, brouillard, rendu réaliste Lumen/exposition/halo/table de couleurs, lumière indirecte, reflets, eau, vent, terrain, décors \`.hscene\` et instances HISM). Les séquences vidéo cinématographiques (U4–U5), la logique interactive C++ (U6) et l'empaquetage (U7–U8) arrivent aux étapes suivantes.
+Les niveaux 3d (primitives, modèles glTF par Interchange avec Nanite automatique, matériaux PBR complets y compris vernis, translucidité et verre, caméra et mise au point, projecteurs \`ASpotLight\` et panneaux lumineux \`ARectLight\`, ciel physique ou HDR, brouillard, rendu réaliste Lumen, exposition, halo et table de couleurs, lumière indirecte, reflets, eau, vent, terrain, décors \`.hscene\` et instances HISM), les séquences vidéo, les jeux interactifs (module C++) et l'empaquetage.
 `;
 }
 
@@ -1426,8 +1426,8 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
   const diagnostics: Diagnostic[] = [];
   const donneesScenes: DonneesSceneUnreal[] = [];
   const nomsCartesUtilises = new Set<string>();
-  // U6 : un programme interactif (a chaque image, événements, physique, interface) reçoit un module C++ ; une scène et sa
-  // vidéo restent sans C++ (§ 8.1 du plan). Le jeu joue la scène principale : seule sa carte est filtrée.
+  // Un programme interactif (a chaque image, événements, physique, interface) reçoit un module C++ ; une scène et sa
+  // vidéo restent sans C++. Le jeu joue la scène principale : seule sa carte est filtrée.
   const interactif = estJeuInteractif(application, ecran, scene);
 
   for (let idx = 0; idx < scenes3d.length; idx++) {
@@ -1481,7 +1481,7 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
     diagnostics.push({
       gravite: 'avertissement',
       ligne: chaqueImage.ligne ?? scene.ligne,
-      message: `la boucle « a chaque image » et la logique interactive arrivent à l'étape U6 de la cible unreal : seul le niveau statique est assemblé ici.`,
+      message: `la boucle « a chaque image » et la logique interactive ne sont pas traduites ici : seul le niveau statique est assemblé.`,
     });
   }
 
@@ -1492,7 +1492,7 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
     ['Config/DefaultEngine.ini', defaultEngineIni(scene, projetJeu ? reglagesMoteurDuJeu(nomProjet) : undefined, reglagesEmpaquetageIni(options.identifiant ?? identifiantParDefaut(nomProjet)))],
     ['Config/DefaultGame.ini', defaultGameIni(donneesPrincipale.scene.titre, donneesPrincipale.scene.description, Boolean(projetJeu))],
     ['Config/DefaultEditor.ini', defaultEditorIni()],
-    ['Config/BuildConfiguration.xml', configurationConstruction16Go(2)],
+    ['Config/BuildConfiguration.xml', configurationPeuDeMemoire(2)],
     ['Scripts/donnees_scene.json', `${JSON.stringify(donneesJson, null, 2)}\n`],
     ['Scripts/construire_projet.py', SCRIPT_CONSTRUIRE_PROJET_PY],
     ['Scripts/capturer_apercu.py', SCRIPT_CAPTURER_APERCU_PY],
@@ -1507,7 +1507,7 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
     fichiers.set(chemin, contenu);
   }
 
-  // U8 : les icônes du jeu empaqueté, tirées du logo du bloc « site » (le fond de la scène pour un logo transparent).
+  // Les icônes du jeu empaqueté, tirées du logo du bloc « site » (le fond de la scène pour un logo transparent).
   const fondLineaire = donneesPrincipale.scene.fond;
   const fondIcone: [number, number, number] = fondLineaire ? [fondLineaire.r, fondLineaire.g, fondLineaire.b].map((c) => Math.round(Math.pow(Math.max(0, Math.min(1, c)), 1 / 2.2) * 255)) as [number, number, number] : [29, 53, 87];
   const icones = iconesDuSite(application, options.images, fondIcone);
@@ -1567,7 +1567,7 @@ export function genererProjetUnreal(application: Application, options: OptionsUn
     if (contenu !== undefined && place !== undefined) fichiers.set(place, contenuBinaire(contenu));
   }
 
-  // Séquences cinématographiques ULevelSequence et Movie Render Queue (U5)
+  // Séquences cinématographiques ULevelSequence et Movie Render Queue
   if (ecran.sequences && ecran.sequences.length > 0) {
     const envPage = construireEnvironnementPage(ecran);
     const envObj: Record<string, unknown> = Object.fromEntries(envPage);

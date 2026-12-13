@@ -12,7 +12,7 @@ import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
 import { attendrePret, portsLibres } from '../aide-ports.js';
 
 /**
- * R400-Z2-8 : lecture d'une page d'archive (`GET /:id/<champ>/pages/:n`) dont l'en-tête local ZIP ment sur la longueur
+ * Lecture d'une page d'archive (`GET /:id/<champ>/pages/:n`) dont l'en-tête local ZIP ment sur la longueur
  * du nom, du champ extra, des drapeaux ou de la méthode :
  * - si `debut + compresse` dépasse la fin de l'archive : sur S3 cela provoquait une erreur 500 (statut S3 416), et sur
  *   disque un 200 OK tronqué suivi d'une destruction brutale de la socket ;
@@ -33,7 +33,7 @@ page "accueil" :
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const MOT_DE_PASSE = 'Essai-Solide-2026!';
 
-describe('R400-Z2-8 — servirPage refuse proprement (404) un en-tête local ZIP hors limites ou incohérent (disque et S3)', () => {
+describe('ServirPage refuse proprement (404) un en-tête local ZIP hors limites ou incohérent (disque et S3)', () => {
   const dossier = dossierDEssai('humalis-r400-z2-8');
   const enfants: ChildProcess[] = [];
   let fauxS3: Server | undefined;

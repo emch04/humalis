@@ -8,7 +8,7 @@ import { SENS } from '../src/cibles/serveur/sens.js';
 import { dossierDEssai } from './aide-installation.js';
 
 /**
- * Étape IA1, P7 : le module des plongements produit (src/humalis/sens.ts), contre un faux service de plongements
+ * Le module des plongements produit (src/humalis/sens.ts), contre un faux service de plongements
  * (formats compatible OpenAI et Gemini). Le calcul suit l'écriture sans la bloquer ; un texte inchangé n'est pas
  * recalculé ; la recherche ne rend que les fiches données (celles que la personne peut lire) ; chaque réponse
  * douteuse du service (mauvaise dimension, valeurs non finies, nombre de vecteurs faux) est refusée.

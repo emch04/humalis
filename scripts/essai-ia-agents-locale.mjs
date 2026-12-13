@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Les agents IA (étape IA2) d'un vrai serveur produit contre un vrai modèle local sans clé (Ollama, LM Studio,
+ * Les agents IA d'un vrai serveur produit contre un vrai modèle local sans clé (Ollama, LM Studio,
  * llama.cpp…) : le serveur est compilé, installé, construit et lancé sur une base SQLite ; puis, par la route HTTP
  * /api/aide :
  *   1. l'agent lit une fiche produit par son outil « lire_produit » et répond avec ses données ;

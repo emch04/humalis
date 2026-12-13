@@ -1,10 +1,10 @@
 /**
- * Statistiques avancées (Z2.7) pour la cible Godot (GDScript 4.6).
+ * Statistiques avancées pour la cible Godot (GDScript 4.6).
  * Attention : dans `class H`, `static var e: bool` est le drapeau d'erreur ;
  * ne jamais nommer de variable locale `e`.
  */
 export const STATISTIQUES_GD = String.raw`
-# ─── Statistiques avancées (Z2.7) ─────────────────────────────────────────
+# ─── Statistiques avancées ─────────────────────────────────────────
 
 static func _arrondir_stat(x: float) -> float:
 	if is_nan(x) or is_inf(x) or x == 0.0:

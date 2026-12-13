@@ -96,7 +96,7 @@ export async function testerProjet(cible: string, detail = false): Promise<numbe
   const tousLesCas = [...fichiers, ...(fichierUnique ? [] : [principal])].flatMap((fichier) => lireCasTests(fichier).map((test) => ({ fichier, test })));
   if (tousLesCas.length === 0) { console.error(fichiers.length === 0 ? `Aucun fichier *.test.humalis trouvé dans « ${cible} ».` : 'Aucun bloc test trouvé.'); return 1; }
   const resultatsFonctions: ResultatVerification[] = [];
-  // « test "…" dans le monde "…" » (Zone 5) : joués par MuJoCo, sans navigateur ; le monde et les nœuds sont cherchés
+  // « test "…" dans le monde "…" » : joués par MuJoCo, sans navigateur ; le monde et les nœuds sont cherchés
   // dans le projet (ou, pour un fichier d'essais seul rangé dans tests/, dans le dossier au-dessus).
   const casMonde = tousLesCas.filter((c) => c.test.monde);
   if (casMonde.length > 0) {

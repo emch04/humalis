@@ -1,5 +1,5 @@
 /**
- * Essais de la Zone 7, étape Y7 : sécurité, plafonds, fuzzing du lecteur de formules
+ * Essais de la Zone 7 : sécurité, plafonds, fuzzing du lecteur de formules
  * et essais d'attaque (Node WASM, C natif et serveur produit).
  *
  * Attaques vérifiées (doivent échouer proprement et vite, sans crash ni blocage) :
@@ -113,7 +113,7 @@ function genererEntreesFuzz(nb: number): string[] {
   return cas;
 }
 
-describe('Zone 7 — Y7 : sécurité, plafonds, fuzzing et essais d’attaque', () => {
+describe('Y7 : sécurité, plafonds, fuzzing et essais d’attaque', () => {
   it('1. Zéro eval / new Function dans les runtimes symboliques (web, travailleur et serveur)', () => {
     for (const [nom, code] of [
       ['SYMBOLIQUE_WEB_JS', SYMBOLIQUE_WEB_JS],

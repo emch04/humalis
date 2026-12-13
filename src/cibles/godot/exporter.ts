@@ -1,5 +1,5 @@
 /**
- * L'exportation d'un jeu Godot (cible Godot, étape G9) : `export_presets.cfg`, les préréglages que l'éditeur de Godot
+ * L'exportation d'un jeu Godot (cible Godot) : `export_presets.cfg`, les préréglages que l'éditeur de Godot
  * montre dans Projet > Exporter (bureau macOS, Windows et Linux, web, Android, iOS), et deux scripts qui les exportent en
  * ligne de commande, comme les autres cibles publient leurs applications : `publier.sh` (macOS, Linux) et `publier.ps1`
  * (Windows).

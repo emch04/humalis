@@ -115,7 +115,7 @@ describe.skipIf(!ccPresent)('R400-Z5-1 : un nombre qui n’en est pas un (NaN, i
     expect(r.stdout.match(/messagerie → station\/echo/g)?.length).toBe(2);
   });
 
-  // Le nœud du guide (§ 41) : il plafonne la vitesse et sa supervision surveille la batterie. Un poste du réseau ROS 2
+  // Le nœud du guide : il plafonne la vitesse et sa supervision surveille la batterie. Un poste du réseau ROS 2
   // (DDS sans sécurité, le réglage par défaut) publie NaN : la borne et la supervision sont contournées.
   const NOEUD = programme(
     'noeud "base_mobile" :',

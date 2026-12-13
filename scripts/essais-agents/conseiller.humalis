@@ -1,4 +1,4 @@
-# Une page parle à un agent du serveur (P11), sur le web, l'iPhone et Android : la réponse arrive au fil de l'eau ;
+# Une page parle à un agent du serveur, sur le web, l'iPhone et Android : la réponse arrive au fil de l'eau ;
 # quand l'agent veut rembourser une commande, la page montre la demande d'accord (Accepter, Refuser).
 # Rejoué par scripts/essai-agents-pages.mjs.
 serveur "boutique" :

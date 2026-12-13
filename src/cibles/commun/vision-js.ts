@@ -1,5 +1,5 @@
 /**
- * Exécution de la vision (S7) en JavaScript/TypeScript : s'appuie sur le module WebAssembly
+ * Exécution de la vision en JavaScript/TypeScript : s'appuie sur le module WebAssembly
  * OpenCV 5.1.0 livré dans ressources/vision-web (vision-humalis.js + vision-humalis.wasm),
  * compilé depuis la même enveloppe C (humalis-vision.cpp) que les cibles C et ROS 2.
  */

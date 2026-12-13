@@ -1,5 +1,5 @@
 /**
- * La physique sur iPhone, iPad et Mac (niveau 4 des jeux, plan 2026-12-01-jeux-niveaux-2-3) : `Humalis/Physique.swift`
+ * La physique sur iPhone, iPad et Mac  : `Humalis/Physique.swift`
  * appelle notre couche C sur Jolt (src/cibles/commun/physique-natif.ts), compilée dans le paquet Swift local
  * `JoltHumalis` du projet, avec les sources de Jolt.
  */
@@ -119,7 +119,7 @@ import JoltHumalis
         return (s[0] == 1, s[1], s[2], s[3], s[4])
     }
 
-    /// Le son 3d (niveau 5G) : vrai si un mur ou le terrain coupe le segment de l'auditeur a vers la source b.
+    /// Le son 3d : vrai si un mur ou le terrain coupe le segment de l'auditeur a vers la source b.
     static func occulte(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Bool { hp_occlusion(a.x, a.y, a.z, b.x, b.y, b.z) == 1 }
 }
 `;

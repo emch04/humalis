@@ -1,5 +1,5 @@
-// Le rendu réaliste, palier R4c : la réfraction (phrase 71, « et transparence 1 et refraction 1,5 »), lue dans la copie
-// de la scène (celle de l'eau, choix C12), écrite une fois en WGSL et vérifiée en l'exécutant.
+// Le rendu réaliste : la réfraction (« et transparence 1 et refraction 1,5 »), lue dans la copie
+// de la scène (celle de l'eau), écrite une fois en WGSL et vérifiée en l'exécutant.
 import { describe, it, expect } from 'vitest';
 import { nuanceurEnJs } from '../src/cibles/commun/nuanceur-js.js';
 import { ATMOSPHERE, ECLAIRAGE, GLSL_PIXELS_R1 } from '../src/cibles/commun/nuanceurs.js';
@@ -20,7 +20,7 @@ const f = nuanceurEnJs<{
 const N = [0, 0, 1];
 const norme = (a: V) => { const l = Math.hypot(...a); return a.map((x) => x / l); };
 
-describe('R4c — la réfraction en WGSL', () => {
+describe('La réfraction en WGSL', () => {
   it('un matériau opaque (alpha 1) garde sa lumière ; un verre (alpha 0) montre le fond teinté et le ciel selon Fresnel', () => {
     const c = [0.3, 0.2, 0.1];
     f.refractionHumalis(c, 1, [1, 1, 1], [1, 1, 1], [0, 0, 0], N, N, 1.5).forEach((x, i) => expect(x).toBeCloseTo(c[i]!, 12));
@@ -51,7 +51,7 @@ describe('R4c — la réfraction en WGSL', () => {
   });
 });
 
-describe('R4c — la réfraction dans la variante « fines »', () => {
+describe('La réfraction dans la variante « fines »', () => {
   for (const [langue, source, lecture] of [['glsl', GLSL_PIXELS_R1, 'texture(uFondRefraction'], ['msl', MSL_MATIERE, 'fondRefraction.sample('], ['hlsl', HLSL_MATIERE, 'uFondRefraction.Sample(']] as const) {
     it(`${langue} : le verre lit la copie de la scène et devient opaque ; la matière passe à ${TAILLE_MATIERE_FINE} vec4`, () => {
       const s = versFines(source, langue);
@@ -63,7 +63,7 @@ describe('R4c — la réfraction dans la variante « fines »', () => {
   }
 });
 
-describe('R4c — WebGL et OpenGL ES : seize images au plus dans un programme', () => {
+describe('WebGL et OpenGL ES : seize images au plus dans un programme', () => {
   // Le programme le plus chargé (exemple de la Zone 8, la villa) : rendu réaliste, lumière indirecte, lieux de reflets
   // et un verre de modèle. WebGL refuse de lier un programme de pixels qui déclare plus de seize images
   // (MAX_TEXTURE_IMAGE_UNITS) : la copie de la scène prend le nom de l'image de pente (unité 7, terrains seulement).

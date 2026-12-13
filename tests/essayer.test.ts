@@ -4,7 +4,7 @@ import { Script, createContext } from 'node:vm';
 import { verifierPourLeStatique, genererProjetStatique, SERVEUR_JS } from '../src/cibles/statique/projet.js';
 import { programme, erreurs } from './analyse/aide.js';
 
-// Décision L5 : « essayer : … si erreur : … {raison} », dans un événement.
+// « essayer : … si erreur : … {raison} », dans un événement.
 const COMMANDE = programme(
   'serveur "boutique" :',
   '>donnee commande :',

@@ -1,5 +1,5 @@
 /**
- * Les mots des jeux (plan 2026-12-01-jeux-et-gpu, phrases validées le 1er décembre) : la scène et ses
+ * Les mots des jeux : la scène et ses
  * formes, « a chaque image », les touches tenues, la manette, le doigt, les collisions et les sons.
  *
  * Aucun n'est réservé ni un mot-clé du lexer (contextes « miseEnPage », « tournure », « option »,
@@ -21,7 +21,7 @@ const SCENE = (formes: string, apres = '', avant = '') =>
 const CERCLE = '        cercle a balle.x, balle.y de rayon balle.rayon\n';
 const IMAGE = (lignes: string) => SCENE(CERCLE, `    a chaque image :\n${lignes}`);
 
-/** Une page du niveau 2 (plan 2026-12-01-jeux-niveaux-2-3) ; `formes` et `apres` sont déjà indentés. */
+/** Une page du niveau 2 ; `formes` et `apres` sont déjà indentés. */
 const NIVEAU = (formes: string, apres = '') =>
   `page "jeu" :\n    variable heros = fiche avec x 64 et y 200 et largeur 24 et hauteur 32 et vx 0 et vy 0 et au_sol faux\n    variable mur = fiche avec x 0 et y 300 et largeur 800 et hauteur 10\n    titre "Jeu"\n    scene "niveau" de 640 par 384 avec description "Le niveau" :\n${formes}${apres}`;
 const HEROS = '        rectangle a heros.x, heros.y de 24 par 32\n';
@@ -171,7 +171,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« jouer le son "rebond.wav" avec volume 0,5 » : de 0 (muet) à 1 (plein).',
     exemple: SCENE(CERCLE, '    bouton "Son"\n    quand l\'utilisateur clique sur "Son" :\n        jouer le son "https://exemple.fr/rebond.wav" avec volume 0,5\n'),
   }),
-  // ─── Le niveau 2 (plan 2026-12-01-jeux-niveaux-2-3, phrases validées le 1er décembre) ───
+  // ─── Le niveau 2 ───
   mot({
     mot: 'camera', accentue: 'caméra', categorie: 'element', concept: 'jeu.camera', contextes: ['miseEnPage'],
     cibles: jeu('setTransform : le coin du monde montré, et le zoom'),
@@ -262,7 +262,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« faire vibrer la manette pendant 0,2 seconde » (« de la manette 2 ») : rien sans manette, ou si elle ne vibre pas. Pour le téléphone, « vibrer » seul.',
     exemple: NIVEAU(HEROS, '    a chaque image :\n        si heros touche mur :\n            faire vibrer la manette pendant 0,2 seconde\n'),
   }),
-  // ─── Le niveau 3 : la 3d (plan 2026-12-01-jeux-niveaux-2-3, phrases validées le 1er décembre) ───
+  // ─── Le niveau 3 : la 3d ───
   mot({
     mot: 'materiau', accentue: 'matériau', categorie: 'element', concept: 'jeuTroisD.materiau', contextes: ['miseEnPage'],
     cibles: jeu('les réglages de la lumière d’une forme (couleur, métal, rugosité, texture, relief, carte de rugosité, répétition)'),
@@ -365,7 +365,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" » : un dessin écrit à la main dans la langue de chaque plateforme (WebGL 2, Metal ; un script ou une scène pour Godot avec « sur godot "./natif/ocean.gd" » ; une classe C++ qui hérite de AActor pour Unreal avec « sur unreal "./natif/Ocean.cpp" », son en-tête Ocean.h à côté, ses réglages vers les propriétés du même nom), placé dans une scène 3d par « Ocean a x, y, z avec hauteur des vagues 0,5 » ; ses réglages sont des nombres.',
     exemple: `utiliser dessin 3d "Ocean" sur web "./natif/ocean.js"\n\n${GARAGE('        Ocean a 0, 0, 0 avec hauteur des vagues 0,5\n')}`,
   }),
-  // ─── Le niveau 4 : la physique (phrases 32 à 41, Jolt) ───
+  // ─── Le niveau 4 : la physique (Jolt) ───
   mot({
     mot: 'masse', categorie: 'option', concept: 'jeuPhysique.masse', contextes: ['tournure'],
     cibles: physique('un corps qui bouge'),
@@ -506,7 +506,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« brouillard entre 20 et 160 metres avec rayons du soleil » : les rayons du soleil qui passent entre les ombres (des arbres, une fenêtre) dans le brouillard. Demandent les ombres du soleil (« … et ombres »).',
     exemple: GARAGE('        lumiere du soleil venant de 1, -1, 0,5 avec intensite 3 et ombres\n        brouillard entre 20 et 160 metres avec rayons du soleil\n' + CUBE3D),
   }),
-  // ─── Palier R4 du rendu réaliste (phrases 71 et 72, validées le 2 décembre) ───
+  // ─── rendu réaliste du rendu réaliste (validées le 2 décembre) ───
   mot({
     mot: 'vernis', categorie: 'option', concept: 'jeuTroisD.vernis', contextes: ['tournure'],
     cibles: jeu('seconde couche spéculaire GGX (rugosité 0,03, indice 1,5), qui atténue la couche du dessous ; lue aussi depuis KHR_materials_clearcoat'),
@@ -609,7 +609,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« modele lointain "sapin-loin.glb" apres 80 metres » (sur « modeles » ou « modele ») : remplace automatiquement le maillage détaillé par un modèle plus léger au-delà de la distance indiquée, avec une marge de ±5 % qui évite tout scintillement autour du seuil.',
     exemple: GARAGE('        modele "tour.glb" a 120, 0, -90 avec modele lointain "tour-loin.glb" apres 100 metres\n'),
   }),
-  // ─── Le son 3d (niveau 5G, phrases 51 et 52) ───
+  // ─── Le son 3d ───
   mot({
     mot: 'son', categorie: 'element', concept: 'jeuTroisD.son', contextes: ['tournure'],
     cibles: jeu('Web Audio : PannerNode HRTF, distance et Doppler calculés par Humalis ; miniaudio sur iPhone, Android et Windows'),
@@ -640,7 +640,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« jouer le son "cloche.wav" depuis cloche » dans une page qui a une scène 3d : le son part de la fiche (qui a x, y, z et rayon), une fois.',
     exemple: GARAGE('        cube a voiture.x, voiture.y, voiture.z de 2 par 1 par 4\n', '    bouton "Klaxon"\n    quand l\'utilisateur clique sur "Klaxon" :\n        jouer le son "klaxon.wav" depuis voiture\n').replace('et rotation 0\n', 'et rotation 0 et rayon 1\n'),
   }),
-  // ─── Le niveau 5E : monde par morceaux (phrase 48) ───
+  // ─── La suite des jeux : monde par morceaux ───
   mot({
     mot: 'zone', categorie: 'element', concept: 'jeuTroisD.zone', contextes: ['tournure'],
     cibles: jeu('chargement et déchargement automatiques autour de la caméra (marge 15 %, décodage hors fil principal, libération GPU/physique sans fuite)'),
@@ -665,7 +665,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« si la zone "village" est chargee : » (ou « n\'est pas chargee ») : vrai quand la zone ou le morceau a fini de charger ses modèles et terrains et est actif dans la scène 3d.',
     exemple: GARAGE('        zone "village" autour de 200, 0, -150 de rayon 180 metres :\n            cube a 200, 1, -150 de 4 par 2 par 4\n', '    a chaque image :\n        si la zone "village" est chargee :\n            changer voiture.x par voiture.x\n'),
   }),
-  // ─── Le niveau 6C : le décor préparé dans l'éditeur de scène (phrase 53) ───
+  // ─── La suite des jeux : le décor préparé dans l'éditeur de scène ───
   mot({
     mot: 'decor', accentue: 'décor', categorie: 'element', concept: 'jeuTroisD.decor', contextes: ['tournure'],
     cibles: jeu('fichier .hscene converti en binaire HSCN à la compilation (un par place), chargé dès le départ et jamais déchargé'),
@@ -678,7 +678,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: 'Dans un fichier .hscene, « repere "depart" a 12, 0, -30 avec rotation 90 degres » pose un point nommé, invisible. Dans le programme, « repere "depart" dans "village.hscene" » rend sa fiche x, y, z, rotation : sa place dans le monde (avec la place du décor qui pose le fichier).',
     exemple: GARAGE('        decor "village.hscene"\n', '    variable depart = repere "depart" dans "village.hscene"\n'),
   }),
-  // ─── Le niveau 5F : chemins et navigation (phrase 50) ───
+  // ─── La suite des jeux : chemins et navigation ───
   mot({
     mot: 'navigation', categorie: 'element', concept: 'jeuTroisD.navigation', contextes: ['tournure'],
     cibles: jeu('carte navigable (.hnav) construite à la compilation depuis le terrain et les formes immobiles (algorithmes de Recast)'),
@@ -697,7 +697,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« chemin depuis sentinelle vers voyageur » : la liste des étapes { x, y, z } du plus court chemin sur la carte navigable de la scène (le départ, chaque coin, l’arrivée) ; vide s’il n’y a pas de passage.',
     exemple: GARAGE('        plan a 0, 0, 0 de 40 par 40\n        navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre\n', '    a chaque image :\n        changer etapes par chemin depuis voiture vers cible\n', '    variable cible = fiche avec x 10 et y 0 et z 10\n    variable etapes = [fiche avec x 0 et y 0 et z 0]\n'),
   }),
-  // ─── L'interface par-dessus une scène (I1 à I3, validées le 2 décembre 2026) ───
+  // ─── L'interface par-dessus une scène ───
   mot({
     mot: 'dessus', categorie: 'element', concept: 'jeu.parDessus', contextes: ['tournure'],
     cibles: jeu('<div class="humalis-par-dessus"> au-dessus du canevas (grille des neuf places, zone sûre) ; vue de dessus : seconde passe découpée'),
@@ -722,14 +722,14 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: 'Une place par-dessus la scène : « au centre » (et « a gauche », « a droite » au milieu des bords).',
     exemple: GARAGE(`${CUBE3D}        par-dessus la scene :\n            texte "Prêt ?" au centre avec taille tres_grande\n`),
   }),
-  // ─── Les mesures de la scène (niveau 6, phrase 59) ───
+  // ─── Les mesures de la scène (niveau 6) ───
   mot({
     mot: 'mesures', categorie: 'valeur', concept: 'jeu.mesures', contextes: ['tournure'],
     cibles: jeu('bandeau discret et fiche { images_par_seconde, duree_ms, logique_ms, physique_ms, dessin_ms, appels, triangles, textures_mo } (moyenne glissante 500 ms) ; zéro coût sans la phrase ni --mesurer'),
     description: '« montrer les mesures de la scene » (dans une scène 2d ou 3d) affiche un bandeau discret et accessible ; « mesures de la scene » (ou « mesures de la scene "nom" ») rend la fiche des 8 mesures moyennées sur une demi-seconde.',
     exemple: GARAGE(`${CUBE3D}        montrer les mesures de la scene\n`, '    a chaque image :\n        variable perf = mesures de la scene\n        si perf.images_par_seconde est inferieur a 30 :\n            changer qualite par 1\n', '    variable qualite = 3\n'),
   }),
-  // ─── Zone 8 (P1) : caméra cinéma (focale et ouverture) ───
+  // ─── Caméra cinéma (focale et ouverture) ───
   mot({
     mot: 'focale', categorie: 'option', concept: 'jeuTroisD.focale', contextes: ['option'],
     cibles: jeu('fov = 2·atan(12 / focale) en degrés (capteur plein format 36 × 24 mm, 10 à 300 mm)'),
@@ -742,7 +742,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« et ouverture 2,8 » sur une caméra 3d (de 1 à 22) : règle la profondeur de champ quand « mise au point » est présente.',
     exemple: GARAGE(`        rendu realiste\n        mise au point a 8 metres\n        camera a 12, 2,5, 16 regardant 0, 1,5, 0 avec focale 35 millimetres et ouverture 2,8\n${CUBE3D}`),
   }),
-  // ─── Zone 8 (P4 à P12) : séquences cinématographiques ───
+  // ─── Séquences cinématographiques ───
   mot({
     mot: 'sequence', accentue: 'séquence', categorie: 'element', concept: 'jeuTroisD.sequence', contextes: ['miseEnPage'],
     cibles: jeu('lecteur déterministe de séquence (humalis/sequence.js / humalis_sequence.gd)'),
@@ -779,7 +779,7 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
       '    sequence "presentation" :\n        plan "un" de 0 a 4 secondes :\n            animer heure du ciel de 16,5 vers 18,5\n',
     ),
   }),
-  // ─── Les lumières de studio et d'architecture (Zone 8, P2 et P3) ───
+  // ─── Les lumières de studio et d'architecture ───
   mot({
     mot: 'projecteur', categorie: 'element', concept: 'jeuTroisD.projecteur', contextes: ['tournure'],
     cibles: jeu('cône dirigé dans les nuanceurs (SpotLight3D dans Godot, ASpotLight dans Unreal Engine 5)'),

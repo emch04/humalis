@@ -1,6 +1,6 @@
 import type { EntreeVocabulaire } from './types.js';
 
-// Le multijoueur des jeux (étape 6D) : les salons du serveur Humalis.
+// Le multijoueur des jeux : les salons du serveur Humalis.
 
 const exemple = `serveur "course" :
     salon "circuit" jusqu'a 4 joueurs a 20 envois par seconde

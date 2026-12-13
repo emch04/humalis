@@ -1,5 +1,5 @@
 /**
- * MuJoCo (licence Apache 2, https://github.com/google-deepmind/mujoco), le simulateur physique de la Zone 5 :
+ * MuJoCo (licence Apache 2, https://github.com/google-deepmind/mujoco), le simulateur physique des robots :
  * `humalis lancer … --monde …` et les essais `test "…" dans le monde "…"`. Le compilateur n'en dépend pas : seul le
  * lanceur de simulation s'en sert, comme whisper.cpp pour la parole.
  *

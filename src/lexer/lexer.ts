@@ -376,7 +376,7 @@ export function analyser(brute: string): Token[] {
           valeur += ligne[i];
           i++;
         }
-        // « 2,5 » ou « 2.5 » (décision L1) : une virgule ou un point collé
+        // « 2,5 » ou « 2.5 » : une virgule ou un point collé
         // entre deux chiffres. Dans une liste, la virgule est suivie d'une
         // espace (« [12, 15] ») : elle sépare toujours les éléments.
         if ((ligne[i] === ',' || ligne[i] === '.') && /[0-9]/.test(ligne[i + 1] ?? '')) {
@@ -417,7 +417,7 @@ export function analyser(brute: string): Token[] {
 
         // Petit mot sans valeur pour le compilateur : « si le champ » se lit
         // « si champ ». Il est marqué (avec « à » distinct de « a »), et le
-        // parser le saute (décision Q3).
+        // parser le saute.
         if (estMotLiaison(valeur)) {
           tokens.push({
             type: 'LIAISON',
@@ -430,7 +430,7 @@ export function analyser(brute: string): Token[] {
         }
 
         // « sous-titre » : un mot du vocabulaire écrit avec des traits
-        // d'union est collé (décision Q12). Ailleurs, le - reste un moins.
+        // d'union est collé. Ailleurs, le - reste un moins.
         const colle = motColle(ligne, debut, valeur);
         const original = colle ?? valeur;
         if (colle) {

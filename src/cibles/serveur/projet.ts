@@ -78,7 +78,7 @@ export interface OptionsServeur {
   /** Les textes de tous les fichiers Humalis, dans l’ordre des décalages de ligne. */
   textesSources?: readonly string[];
   /**
-   * La politique des signatures entre services quand le .env n'en dit rien (C2, C3 du plan post-quantique) : « hybride »
+   * La politique des signatures entre services quand le .env n'en dit rien (C3 du plan post-quantique) : « hybride »
    * pour un projet neuf ; « transition » jusqu'à une date pour un dossier déjà produit avant (la CLI la décide).
    */
   politiqueParDefaut?: PolitiqueParDefaut;
@@ -106,7 +106,7 @@ const versionAuMoins = (version: string, minimum: string): boolean => {
 };
 
 /**
- * Les jetons d'accès composites (ML-DSA-65-ES256) et la session côté serveur (C4) demandent @astratra/security 1.16.0
+ * Les jetons d'accès composites (ML-DSA-65-ES256) et la session côté serveur demandent @astratra/security 1.16.0
  * et @astratra/saas-kit 2.2.0 : le code produit ne s'en sert qu'une fois ces versions épinglées (publiées).
  */
 export const jetonsHybridesDisponibles = (versions: Partial<typeof VERSIONS_SERVEUR> = {}): boolean => {
@@ -136,7 +136,7 @@ export const VERSIONS_SERVEUR = {
   agent: '1.6.0',
   resilience: '1.2.0',
   core: '1.3.2',
-  // @astratra/mcp : client et serveur MCP (IA3, P15 et P16).
+  // @astratra/mcp : client et serveur MCP.
   mcp: '1.1.1',
   notify: '1.3.1',
   saasKit: '3.0.1',
@@ -188,7 +188,7 @@ type Action = 'lire' | 'creer' | 'modifier' | 'supprimer';
 const ACTIONS: Action[] = ['lire', 'creer', 'modifier', 'supprimer'];
 
 /**
- * Les fichiers d'un serveur Node + TypeScript complet (étape 3). Toute la
+ * Les fichiers d'un serveur Node + TypeScript complet. Toute la
  * sécurité (connexion, sessions, droits, CSRF, limites, en-têtes) vient
  * des packs Astratra ; le code produit ne fait que les assembler, décrire
  * les données et vérifier la forme des envois.
@@ -723,7 +723,7 @@ const ENV_FICHIERS = `# Les fichiers des données (« fichier : fichier … ») 
 # (donnees/fichiers par défaut), ou un stockage objet compatible S3 (Cloudflare R2, S3, MinIO) : s3://nom-du-seau.
 # Les fichiers se sauvegardent à part (le dossier, ou le seau) : « npm run sauvegarde » ne copie que la base.
 HUMALIS_STOCKAGE=
-# Avec s3://… : l'adresse du service (R2 : https://<compte>.r2.cloudflarestorage.com), la clé, le secret, la région (auto pour R2).
+# Avec s3://… : l'adresse du service (https://<compte>.r2.cloudflarestorage.com), la clé, le secret, la région (auto pour R2).
 HUMALIS_S3_POINT=
 HUMALIS_S3_CLE=
 HUMALIS_S3_SECRET=
@@ -1708,7 +1708,7 @@ function trancher<T>(liste: T[], filtres?: Filtres): T[] {
 
 /**
  * En mémoire, une transaction note de quoi défaire chacune de SES écritures (et seulement les siennes) : annulée,
- * elle les défait une à une, sans toucher à ce qu'une autre requête a écrit pendant ce temps (revue Codex).
+ * elle les défait une à une, sans toucher à ce qu'une autre requête a écrit pendant ce temps.
  */
 export const journalMemoire = new AsyncLocalStorage<(() => void)[]>();
 
@@ -1764,7 +1764,7 @@ export function creerStockageMemoire(options?: OptionsIndexStockage): Stockage {
       ).map((ligne) => ({ ...ligne }));
     },
     // Une copie, jamais la fiche gardée : « changer » sur la fiche lue ne touchait sinon à ce qu'une transaction
-    // annulée remet en place (revue Codex).
+    // annulée remet en place.
     async trouver(id) {
       const ligne = lignes.get(id);
       return ligne ? { ...ligne } : null;
@@ -1989,7 +1989,7 @@ function codeCreationServices(serveur: ServeurRI, hybride = false): string {
         },`}
       })
     : undefined;
-${hybride ? `  // Les jetons composites restent côté serveur (C4) : le service des comptes garde les sessions dans sa base ; les autres
+${hybride ? `  // Les jetons composites restent côté serveur : le service des comptes garde les sessions dans sa base ; les autres
   // les lisent chez lui par une requête signée.
   const sessionsDuServeur = jetonsComposites ? ${gardien ? 'magasinDeSessions(stockages.humalisSessions!)' : 'sessionsDistantes(() => services)'} : undefined;
 ` : ''}  // Une transition dont toutes les clés sont doubles (la sienne et celle de chaque autre service) se comporte en hybride.
@@ -2435,7 +2435,7 @@ ${avecLogique(serveur) ? `  /** Comment écrire tout ou rien ; par défaut, en m
   magasinConversations?: MagasinConversations;
   /** Les accords en attente des agents ; par défaut, en mémoire. */
   magasinAccords?: ApprovalStore;
-  /** Pour les essais (P17) : une IA simulée sans service réseau. */
+  /** Pour les essais : une IA simulée sans service réseau. */
   iaSimulee?: TourSimule;
   /** Un tour d'agent à la fois par conversation, sur tous les exemplaires (Redis ou PostgreSQL) ; par défaut, en mémoire. */
   verrouTours?: VerrouTours;
@@ -2798,7 +2798,7 @@ ${serveur.projet ? `    // Une requête signée par un autre service du projet n
       return ouvert && juste${serveur.doubleAuthentification ? `
         // « double authentification » : la route de connexion du pack n'ouvre jamais, par le seul mot de passe, la session
         // d'un compte qui a le code, quelle que soit la façon dont la requête est écrite. La garde placée devant
-        // /auth/login donne l'étape du code ; la session s'ouvre par /auth/double/verifier (revue de sécurité de la 4.0.0).
+        // /auth/login donne l'étape du code ; la session s'ouvre par /auth/double/verifier.
         && !(await securite.aLeCode(String(utilisateur.id)))` : ''};
     },
     notify: async () => {},

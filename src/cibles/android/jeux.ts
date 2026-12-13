@@ -1,5 +1,5 @@
 /**
- * Les jeux sur Android (plan 2026-12-01-jeux-et-gpu) : `Jeux.kt` (la scène dans un Canvas Compose, la
+ * Les jeux sur Android : `Jeux.kt` (la scène dans un Canvas Compose, la
  * boucle de 60 pas par seconde sur withFrameNanos, le clavier et les boutons de manette par les
  * événements de touche, les leviers par les événements de mouvement, le doigt, les sons par SoundPool
  * et MediaPlayer). Mêmes règles que le web (src/cibles/commun/jeux-web.ts).
@@ -493,7 +493,7 @@ object JeuHumalis {
     /** L'écouteur d'une scène 3d : la balance et le volume d'un son venu d'une fiche (niveau 3). */
     var ecouteur: ((Any?) -> Pair<Double, Double>)? = null
 
-    /** Le son 3d (niveau 5G) : un son « depuis » une fiche, placé dans l'espace ; faux s'il n'a pas pu l'être. */
+    /** Le son 3d : un son « depuis » une fiche, placé dans l'espace ; faux s'il n'a pas pu l'être. */
     @Volatile var sonSpatial: ((String, Double, Any) -> Boolean)? = null
 
     fun jouerSon(source: String, volume: Double = 1.0, depuis: Any? = null) {
@@ -716,7 +716,7 @@ fun SceneHumalis(
                 }
             }
         }
-        // Les vues de dessus (I3) : toute la scène (ou le monde de la caméra) réduite dans sa case, et un cadre blanc
+        // Les vues de dessus : toute la scène (ou le monde de la caméra) réduite dans sa case, et un cadre blanc
         // autour de ce que voit la caméra. La case est posée par « par-dessus la scene » (CaseVueDessusHumalis).
         val monde = liste.lastOrNull { it.genre == 'k' }
         val ml = max(1.0, monde?.l ?: largeur)
@@ -900,7 +900,7 @@ private fun DrawScope.dessinerForme(f: FormeJeu, mesure: androidx.compose.ui.tex
     }
 }
 
-// ─── L'interface par-dessus une scène (I1 à I3) ───
+// ─── L'interface par-dessus une scène ───
 
 ${vueDessusKotlin()}
 /**

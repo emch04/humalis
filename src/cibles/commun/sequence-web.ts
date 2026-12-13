@@ -1,5 +1,5 @@
 /**
- * Lecteur déterministe de séquences pour le moteur web / bureau (`src/humalis/sequence.js`, Zone 8, U4).
+ * Lecteur déterministe de séquences pour le moteur web / bureau (`src/humalis/sequence.js`).
  *
  * Émis uniquement quand au moins une page emploie une `sequence` : zéro changement d'octet
  * pour les applications sans séquence.
@@ -18,7 +18,7 @@ export const NOMS_SEQUENCE: string[] = ['creerLecteurSequence', 'jouerSequenceHu
 const chaine = (s: string) => JSON.stringify(s);
 
 /** Module autonome `src/humalis/sequence.js`. */
-export const SEQUENCE_JS = String.raw`// Produit par Humalis : lecteur déterministe de séquences cinématographiques (Zone 8, U4).
+export const SEQUENCE_JS = String.raw`// Produit par Humalis : lecteur déterministe de séquences cinématographiques.
 import { sinusExactHumalis, cosinusExactHumalis, arcTangenteExactHumalis } from './outils.js';
 import { jouerMusique, arreterMusique } from './jeux.js';
 

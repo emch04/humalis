@@ -1,5 +1,5 @@
 /**
- * La carte graphique dans la cible C (plan 2026-12-01-jeux-et-gpu) : le même calcul que sur la carte, sur
+ * La carte graphique dans la cible C : le même calcul que sur la carte, sur
  * le processeur, en précision simple. Les noyaux sont écrits par src/cibles/commun/gpu.ts ; ici, les listes
  * passent en nombres simples et en reviennent, et somme, produit et transformer ont leurs noyaux.
  */

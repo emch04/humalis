@@ -10,7 +10,7 @@ import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
 import { attendrePret, portLibre } from '../aide-ports.js';
 
 /**
- * R400-Z2-2 : bombe de fragments WebSocket de continuation (opcode 0x0) vides ou minuscules. La limite de 64 Kio ne
+ * Bombe de fragments WebSocket de continuation (opcode 0x0) vides ou minuscules. La limite de 64 Kio ne
  * compte que les octets utiles (`taille += donnees.length`) : des milliers de trames de continuation de 0 octet (6 octets
  * chacune) laissent `taille === 0` tout en empilant des milliers de Buffer dans `morceaux[]` sans déclencher aucune limite.
  */
@@ -83,7 +83,7 @@ function tramesServeur(morceaux: Buffer[]): { code: number; donnees: Buffer }[] 
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-describe('R400-Z2-2 — refus des rafales de fragments WebSocket vides ou excessifs (production)', () => {
+describe('Refus des rafales de fragments WebSocket vides ou excessifs (production)', () => {
   const dossier = dossierDEssai('humalis-r400-z2-2');
   let serveur: ChildProcess | undefined;
   let base = '';

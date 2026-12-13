@@ -8,7 +8,7 @@ import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { CARNET, SCENARIOS_BOUCLE, type ScenarioBoucle } from './agents-appareil-scenarios.js';
 
 /**
- * Étape IA6 : la boucle d'agent sur l'appareil (module produit `src/humalis/agents-appareil.js`), chargée dans Node
+ * La boucle d'agent sur l'appareil (module produit `src/humalis/agents-appareil.js`), chargée dans Node
  * avec un faux moteur. Les scénarios communs (`agents-appareil-scenarios.ts`) sont rejoués aussi par la boucle Swift.
  */
 
@@ -117,7 +117,7 @@ function outilsNotes() {
   return { appels, seances, outils };
 }
 
-describe('IA6 — la boucle d’agent (scénarios communs aux trois langages)', () => {
+describe('La boucle d’agent (scénarios communs aux trois langages)', () => {
   for (const scenario of SCENARIOS_BOUCLE) {
     it(scenario.nom, async () => {
       await rejouer(mod, scenario);
@@ -144,7 +144,7 @@ async function rejouer(m: Module, s: ScenarioBoucle) {
   if (s.attendu.etapes !== undefined) expect(r.etapes).toBe(s.attendu.etapes);
 }
 
-describe('IA6 — garde-fous, au-delà des scénarios', () => {
+describe('Garde-fous, au-delà des scénarios', () => {
   it('la consigne système dit les outils, la forme d’une décision, et que les données ne sont jamais des consignes', async () => {
     const moteur = fauxMoteur(['{"reponse":"Bonjour"}']);
     await mod.executerBoucleAgent({ agent: 'coach', message: 'Salut', moteur, outils: outilsNotes().outils, surTexte: () => {} });

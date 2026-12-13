@@ -54,7 +54,7 @@ export function verifierNavigationPourLaCible(application: Application, cible: '
 }
 
 /**
- * Le choix et l'envoi d'un fichier (plan des médias, 4.3) ne sont produits que
+ * Le choix et l'envoi d'un fichier ne sont produits que
  * pour le web et le desktop : l'envoi passe par le moteur des sources, qui
  * n'existe pas encore sur le site statique. Refusé avec un
  * message clair plutôt qu'un bouton qui n'enverrait rien.

@@ -1118,7 +1118,7 @@ public static class FichiersTableau
 `;
 
 /**
- * Les tableaux de données dans une page Windows (D9) : le calcul hors du fil de l'écran, les fichiers lus (copiés à
+ * Les tableaux de données dans une page Windows : le calcul hors du fil de l'écran, les fichiers lus (copiés à
  * côté de l'application, dans Donnees\, ou le fichier choisi), les lectures sûres de la page, et l'élément « tableau t
  * par 50 ». L'état d'un calcul est l'EtatRequete de la page (« bilan est en chargement », « erreur de bilan »).
  */

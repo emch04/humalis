@@ -1,5 +1,5 @@
 /**
- * Les polygones convexes de la carte navigable (niveau 5F des jeux) : chaque contour triangulé, les triangles fusionnés
+ * Les polygones convexes de la carte navigable : chaque contour triangulé, les triangles fusionnés
  * en polygones d'au plus 6 sommets, leurs voisinages, et les arêtes posées sur le bord de la tuile. Les algorithmes
  * suivent ceux de Recast (recastnavigation, licence zlib, voir NOTICE), réécrits à la main.
  *

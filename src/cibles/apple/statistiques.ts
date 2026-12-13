@@ -1,10 +1,10 @@
 /**
- * Statistiques avancées (Z2.7) pour la cible Apple (Swift 6).
+ * Statistiques avancées pour la cible Apple (Swift 6).
  * Les fonctions commencent en colonne 0 et se terminent par `}` en colonne 0
  * pour que `variantesQuiLevent` génère automatiquement les versions `…Essai(...) throws`.
  */
 export const STATISTIQUES_SWIFT = String.raw`
-// ─── Statistiques avancées (Z2.7) ───
+// ─── Statistiques avancées ───
 
 internal func arrondirStatHumalis(_ x: Double) -> Double {
     if !x.isFinite || x == 0 { return 0 }

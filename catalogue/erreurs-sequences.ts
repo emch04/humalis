@@ -1,5 +1,5 @@
 /**
- * Le catalogue des messages d'erreur de la Zone 8 (caméra cinéma P1 et séquences P4 à P12).
+ * Le catalogue des messages d'erreur de la caméra cinéma et des séquences.
  * Plage de codes réservée dans catalogue/codes.ts : HUM-4600 à HUM-4699.
  */
 import type { EntreeErreur } from './erreurs';
@@ -32,7 +32,7 @@ const e = (
 const p = (texte: string): string => texte.replace(/^\n/, '').replace(/\n\s*$/, '');
 
 export const ENTREES_ERREURS_SEQUENCES: EntreeErreur[] = [
-  // ─── P1 : caméra cinéma (focale et ouverture) ───
+  // ─── Caméra cinéma (focale et ouverture) ───
   e(
     'camera-cinema-ouverture-manquante',
     'grammaire',
@@ -122,7 +122,7 @@ page "studio" :
     'l’ouverture va de 1 à 22',
   ),
 
-  // ─── P4 à P12 : séquences, plans et lecture en jeu ───
+  // ─── Séquences, plans et lecture en jeu ───
   e(
     'sequence-sans-scene-3d',
     'sens',

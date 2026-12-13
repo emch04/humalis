@@ -1,4 +1,4 @@
-# Une clairière qui s'écoute (niveau 5G des jeux, le son 3d) : une rivière, une abeille qui tourne autour de vous,
+# Une clairière qui s'écoute (le son 3d) : une rivière, une abeille qui tourne autour de vous,
 # une voiture qui passe (son moteur monte quand elle approche, puis descend quand elle s'éloigne), un mur de pierre
 # qui étouffe la rivière quand il est entre elle et vous, et une cloche que l'on fait sonner.
 #   humalis compile exemples/jeux/son/son.humalis --cible web --sortie son

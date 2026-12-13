@@ -26,7 +26,7 @@ const ESSAIS_MAX = 50;
 /**
  * Au plus autant de caractères relus en tout, toutes relectures comprises (la première a toujours lieu). Sans cette
  * borne, un fichier piégé de 470 Ko avec cent lignes fautives était relu 50 fois, 11 s à chaque survol, complétion ou
- * coloration (revue de sécurité 4.0.0, R400-Z6-5). Un fichier ordinaire (moins de 40 Ko) garde ses 50 relectures.
+ * coloration. Un fichier ordinaire (moins de 40 Ko) garde ses 50 relectures.
  */
 const CARACTERES_RELUS_MAX = 2_000_000;
 

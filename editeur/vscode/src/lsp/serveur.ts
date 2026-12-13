@@ -1,6 +1,6 @@
 /**
  * Le serveur de langage Humalis (LSP), pour les éditeurs autres que VS Code
- * (plan `2026-10-29-outils-editeur.md`, D1). Il sert les mêmes réponses
+ * (plan `2026-10-29-outils-editeur.md`). Il sert les mêmes réponses
  * que l'extension, au-dessus des mêmes fonctions pures (`../langage/`) et
  * des mêmes diagnostics (`../diagnostics.ts`).
  *

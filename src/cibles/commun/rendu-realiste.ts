@@ -1,5 +1,5 @@
 /**
- * Le palier R2 du rendu réaliste (phrases 63 à 66) : l'image de cinéma, ajoutée après la scène.
+ * Le rendu réaliste : l'image de cinéma, ajoutée après la scène.
  *
  * Avec « rendu realiste », la scène est dessinée en haute dynamique (texture RGBA16F, lumière linéaire), puis des
  * passes d'image la finissent : ombre de contact, lissage temporel, exposition automatique, mise au point, halo,
@@ -88,7 +88,7 @@ export interface DureesEffets {
   echelle: number;
   sceneMs: number;
   contactMs?: number;
-  /** Les reflets à l'écran (palier R3, ordinateur). */
+  /** Les reflets à l'écran (ordinateur). */
   ecranMs?: number;
   lissageMs?: number;
   expositionMs?: number;

@@ -8,7 +8,7 @@ import { compiler } from '../src/compilateur.js';
 import { genererProgramme } from '../src/cibles/programme/projet.js';
 import { genererProgrammeC } from '../src/cibles/c/projet.js';
 
-// Zone 2 (Z2.8) — Exemples du calcul scientifique, documentation et guides.
+// Exemples du calcul scientifique, documentation et guides.
 // Chaque exemple dans exemples/calcul/ compile sans erreur, s'exécute en Node et en C natif,
 // et produit exactement la même sortie.
 
@@ -99,7 +99,7 @@ function executerC(source: string, nom: string): string {
   }
 }
 
-describe('Z2.8 — Exemples du calcul scientifique', () => {
+describe('Exemples du calcul scientifique', () => {
   for (const spec of EXEMPLES_CALCUL) {
     const chemin = join(racine, spec.fichier);
     const nom = spec.fichier.split('/').pop()!.replace('.humalis', '');
@@ -119,7 +119,7 @@ describe('Z2.8 — Exemples du calcul scientifique', () => {
   }
 });
 
-describe('Z2.8 — Documentation du calcul scientifique', () => {
+describe('Documentation du calcul scientifique', () => {
   const phrases = [
     'resoudre systeme',
     'valeurs propres de',

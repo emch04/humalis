@@ -25,7 +25,7 @@ const CATALOGUE = programme(
 
 const TACHES = programme(
   'page "taches" :',
-  '>variable taches = ["Acheter du pain", "Appeler Rey", "Écrire le plan"]',
+  '>variable taches = ["Acheter du pain", "Appeler Léa", "Écrire le plan"]',
   '>titre "Tâches"',
   '>pour chaque t dans taches avec deplacement :',
   '>>texte t',

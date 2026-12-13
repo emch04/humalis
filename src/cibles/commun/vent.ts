@@ -1,5 +1,5 @@
 /**
- * Le palier R4 du rendu réaliste, phrase 72 : le vent qui plie le feuillage (choix C16 à C18), écrit une fois ici dans
+ * Le rendu réaliste : le vent qui plie le feuillage, écrit une fois ici dans
  * le sous-ensemble de WGSL des nuanceurs, traduit en GLSL ES 3.00, MSL et HLSL, vérifié en l'exécutant.
  *
  * `vent` : x, y la direction horizontale normée (x, z du monde), z la force (0 à 2), w la hauteur du modèle en mètres
@@ -53,7 +53,7 @@ fn ventModeleHumalis(p: vec3f, ancre: vec3f, echelle: f32, yModele: f32, plie: f
 
 
 /**
- * Les remplacements qui font d'un programme de sommets (formes ou instances, matière R1 comprise, et ceux de l'ombre)
+ * Les remplacements qui font d'un programme de sommets (formes ou instances, matière détaillée comprise, et ceux de l'ombre)
  * sa variante « vent ». Appliqués par les moteurs à l'exécution, comme la variante « fines ».
  * - GLSL (un programme) : uniformes `uVent` (direction x, z, force), `uVent2` (temps, bas et haut de la boîte,
  *   peinture), `uVent3` (place du modèle, échelle ; une instance prend les siennes), attribut `aPlie` (location 9).

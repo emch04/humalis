@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { compiler } from '../../src/compilateur.js';
 import { genererProjetGodot, verifierPourGodot, MARQUE_GODOT } from '../../src/cibles/godot/projet.js';
 
-// La cible Godot (plan 2026-12-06-cibles-moteurs, étape G1) : un projet Godot 4.6 natif, en texte (project.godot,
+// La cible Godot : un projet Godot 4.6 natif, en texte (project.godot,
 // une scène .tscn, des scripts GDScript), pour un jeu. Les essais qui lancent Godot ne tournent que si HUMALIS_GODOT
 // donne le chemin de son exécutable.
 
@@ -40,7 +40,7 @@ programme :
     afficher double(21)
 `;
 
-describe('cible Godot — le squelette du projet (G1)', () => {
+describe('cible Godot — le squelette du projet', () => {
   const { fichiers, diagnostics } = genererProjetGodot(compile(VIDE_3D), { nom: 'jeu', source: 'jeu.humalis' });
 
   it('écrit project.godot, principale.tscn, jeu.gd et LISEZMOI.md (et la marque du dossier)', () => {
@@ -84,18 +84,18 @@ describe('cible Godot — le squelette du projet (G1)', () => {
     expect(f2.get('project.godot')).not.toContain('default_clear_color');
   });
 
-  it('dit, avec sa ligne, un terrain dont l’image n’a pas été convertie à la compilation (étape G6), sans le perdre en silence', () => {
+  it('dit, avec sa ligne, un terrain dont l’image n’a pas été convertie à la compilation, sans le perdre en silence', () => {
     const { diagnostics: d3 } = genererProjetGodot(compile(`page "jeu" :
     scene 3d "plateau" de 800 par 600 avec description "Un cube" :
         camera a 0, 5, 6 regardant 0, 0, 0
         cube a 0, 0, 0 de 1 par 1 par 1
         terrain "vallee.png" a 0, 0, 0 de 100 par 100 et hauteur 20
 `), { nom: 'plateau', source: 'plateau.humalis' });
-    // Le terrain est traduit (G6) à partir de son image convertie par la commande ; sans elle, il est refusé.
+    // Le terrain est traduit à partir de son image convertie par la commande ; sans elle, il est refusé.
     expect(d3.map((d) => [d.gravite, d.ligne])).toEqual([['erreur', 5]]);
     expect(d3[0]!.message).toContain('le terrain « vallee.png », qui n’a pas été converti à la compilation');
-    // La caméra et le cube sont traduits (étape G4, tests/cibles/godot-jeux3d.test.ts).
-    // Une scène 2d, elle, est traduite (étape G3, tests/cibles/godot-jeux2d.test.ts).
+    // La caméra et le cube sont traduits (tests/cibles/godot-jeux3d.test.ts).
+    // Une scène 2d, elle, est traduite (tests/cibles/godot-jeux2d.test.ts).
     expect(genererProjetGodot(compile(PLATEAU_2D), { nom: 'plateau', source: 'plateau.humalis' }).diagnostics).toEqual([]);
   });
 

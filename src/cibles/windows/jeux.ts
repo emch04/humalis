@@ -1,5 +1,5 @@
 /**
- * Les jeux sur Windows (plan 2026-12-01-jeux-et-gpu) : `Humalis/Jeux.cs` (la scène dessinée par WPF dans
+ * Les jeux sur Windows : `Humalis/Jeux.cs` (la scène dessinée par WPF dans
  * OnRender, la boucle de 60 pas par seconde sur CompositionTarget.Rendering, le clavier par
  * Keyboard.IsKeyDown, les manettes par XInput, la souris et le doigt, les sons par MediaPlayer).
  * Mêmes règles que le web (src/cibles/commun/jeux-web.ts).
@@ -398,7 +398,7 @@ public static class JeuHumalis
     private static string? sourceMusique;
 
     /// <summary>Un son court : plusieurs se superposent.</summary>
-    /// <summary>Le son 3d (niveau 5G) : un son « depuis » une fiche, placé dans l'espace ; faux s'il n'a pas pu l'être.</summary>
+    /// <summary>Le son 3d : un son « depuis » une fiche, placé dans l'espace ; faux s'il n'a pas pu l'être.</summary>
     public static Func<string, double, object, bool>? SonSpatial;
 
     public static void JouerSon(string source, double volume = 1, object? depuis = null)
@@ -498,7 +498,7 @@ public static class JeuHumalis
         => new SceneHumalis(id, largeur, hauteur, description, fond, boucle, touche, formes, anime, mesurer);
 
     /// <summary>
-    /// « par-dessus la scene » (I1, I2) : la scène et, au-dessus, une grille aux neuf places, à ${MARGE_PAR_DESSUS} points du
+    /// « par-dessus la scene » : la scène et, au-dessus, une grille aux neuf places, à ${MARGE_PAR_DESSUS} points du
     /// bord. En haut et au milieu, les éléments s'empilent de haut en bas ; en bas, le premier écrit est au bord. Le fond de
     /// la grille est vide : le doigt et la souris passent à la scène, sauf sur les éléments.
     /// </summary>
@@ -825,7 +825,7 @@ public sealed class SceneHumalis : FrameworkElement
     }
 
     /// <summary>
-    /// Les vues de dessus (I3) : toute la scène (ou le monde de la caméra) réduite dans sa case, et un cadre blanc autour de
+    /// Les vues de dessus : toute la scène (ou le monde de la caméra) réduite dans sa case, et un cadre blanc autour de
     /// ce que voit la caméra. La case est posée par « par-dessus la scene » (CaseVueDessusHumalis).
     /// </summary>
     private void VuesDessus(DrawingContext dc, double ppp)
@@ -967,7 +967,7 @@ public sealed class SceneHumalis : FrameworkElement
     }
 }
 
-// ─── L'interface par-dessus une scène (I1 à I3) ───
+// ─── L'interface par-dessus une scène ───
 
 ${vueDessusCs()}
 /// <summary>

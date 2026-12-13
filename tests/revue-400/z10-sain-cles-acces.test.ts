@@ -53,7 +53,7 @@ describe('zone 10 : les clés d’accès hybrides, de l’enregistrement à la c
   // origine qui ne correspondent pas font lever une erreur sans statut par la bibliothèque WebAuthn, que le pack laisse
   // passer telle quelle ; le serveur répond 500, l'écrit au journal et envoie un rapport d'erreur, pour une requête
   // qu'un visiteur anonyme répète à volonté.
-  it('R400-Z10-6 : une réponse qui ne correspond pas au défi reçoit un refus, jamais une erreur 500', () => {
+  it('Une réponse qui ne correspond pas au défi reçoit un refus, jamais une erreur 500', () => {
     expect(r.defiDUneAutreCeremonie).toBe(401);
     expect(r.cleDUnAutreSite).toBe(400);
   });

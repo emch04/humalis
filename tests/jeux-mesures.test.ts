@@ -1,4 +1,4 @@
-// Mesures de la scène et profileur des jeux (niveau 6, phrase 59) :
+// Mesures de la scène et profileur des jeux (niveau 6) :
 // - montrer les mesures de la scene       (dans une scène 2d ou 3d)
 // - mesures de la scene                   (fiche des 8 mesures ; moyenne glissante 500 ms)
 // - mesures de la scene "nom"             (quand la page a plusieurs scènes)
@@ -59,7 +59,7 @@ const scenesRI = (source: string): SceneRI[] => {
   return res.application!.ecrans[0]!.vue.filter((n): n is SceneRI => n.type === 'scene');
 };
 
-describe('phrase 59 : syntaxe, analyse et RI de « montrer les mesures de la scene » et « mesures de la scene »', () => {
+describe('Syntaxe, analyse et RI de « montrer les mesures de la scene » et « mesures de la scene »', () => {
   it('accepte la phrase validée dans une scène 3d et lit les 8 champs de la fiche', () => {
     const source = page3d(
       ['montrer les mesures de la scene'],

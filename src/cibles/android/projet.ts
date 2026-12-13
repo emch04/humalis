@@ -116,15 +116,15 @@ export interface OptionsAndroid {
   jolt?: ReadonlyMap<string, string>;
   /** Les sources du transcodeur Basis Universal (textures .ktx2), recopiées dans app/src/main/cpp ; lues par la commande. */
   basis?: ReadonlyMap<string, string>;
-  /** Les sources de miniaudio (niveau 5G, le son 3d), recopiées dans app/src/main/cpp ; lues par la commande. */
+  /** Les sources de miniaudio (le son 3d), recopiées dans app/src/main/cpp ; lues par la commande. */
   miniaudio?: ReadonlyMap<string, string>;
   /** Réglages des modèles IA sur l'appareil (humalis.modeles.json). */
   modelesIa?: TableModelesIa;
   /** Les modèles ONNX de « objets dans … », vérifiés, par leur nom dans l'application (voir commun/modeles-vision.ts). */
   modelesVision?: ReadonlyMap<string, Buffer>;
-  /** Vrai si la commande recopie les sources de whisper.cpp dans app/src/main/cpp/whisper/whisper.cpp (IA7). */
+  /** Vrai si la commande recopie les sources de whisper.cpp dans app/src/main/cpp/whisper/whisper.cpp. */
   whisperAndroid?: boolean;
-  /** Vrai si la commande recopie le SDK Android officiel OpenCV 5.1.0 dans app/src/main/cpp/vision/OpenCV-android-sdk (S7). */
+  /** Vrai si la commande recopie le SDK Android officiel OpenCV 5.1.0 dans app/src/main/cpp/vision/OpenCV-android-sdk. */
   visionAndroid?: boolean;
 }
 
@@ -1173,10 +1173,10 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     const localIa = /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)([:/]|$)/i.test(options.serveur ?? '')
       || Object.values(options.modelesIa ?? {}).some((m) => /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)([:/]|$)/i.test(m.adresse));
     ecrireCode('IaAppareil.kt', kotlin(paquet, iaAppareilKotlin(application, options.modelesIa, localIa)));
-    // Les agents de l'appareil (IA6, P14) : la boucle portée en Kotlin.
+    // Les agents de l'appareil : la boucle portée en Kotlin.
     if (utiliseAgentsAppareilAndroid(application)) ecrireCode('AgentsAppareil.kt', agentsAppareilKotlin(application).replace('package PAQUET', `package ${paquet}`));
   }
-  // La parole (IA7, P8 et P9) : la reconnaissance et les voix du système, sur l'appareil.
+  // La parole : la reconnaissance et les voix du système, sur l'appareil.
   // whisper.cpp (sources recopiées par la commande, compilées par le NDK) : seulement si la page transcrit avec un modèle.
   const modeleParole = emploiDeLaParole(application).transcrire !== undefined ? modeleDeTranscription(options.modelesIa) : undefined;
   const whisperAndroid = modeleParole && options.whisperAndroid ? { modele: modeleParole, autoriserLocal: /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)([:/]|$)/i.test(modeleParole.reglage.adresse) } : undefined;
@@ -1224,7 +1224,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts). Une scène 3d s'en sert aussi
   // (couleurs, vue de dessus), même sans logique de jeu.
   const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
-  // Le rendu réaliste (palier R2) : seulement si une scène a « rendu realiste ».
+  // Le rendu réaliste : seulement si une scène a « rendu realiste ».
   const avecRealiste = emploieLeRenduRealiste(application);
   if (/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|boucleDeJeu|ParDessusHumalis|MesuresHumalis|BandeauMesuresHumalis)\b/.test(codePages)) {
     if (avecMesures) ecrireCode('Mesures.kt', kotlin(paquet, filtrerEffetsMesures(MESURES_KT, avecRealiste, emploieLeR3(application))));
@@ -1236,12 +1236,12 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   }
   // La 3d : OpenGL ES 3.0 (jeux3d.ts), les dessins écrits à la main et leur registre.
   if (/\bScene3dHumalis\b/.test(codePages)) {
-    // La lumière indirecte (palier R3) : seulement si une scène a « lumiere indirecte ».
+    // La lumière indirecte : seulement si une scène a « lumiere indirecte ».
     const avecSequences = emploieLesSequences(application);
     ecrireCode('Jeux3D.kt', kotlin(paquet, filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_KT, avecMesures), avecRealiste), 'indirecte', emploieLaLumiereIndirecte(application)), 'suitsoleil', emploieLeSuiviDuSoleil(application)), 'eau', emploieLEau(application) || emploieLesRayons(application) || emploieLaRefraction(application, options.medias)), 'rayons', emploieLesRayons(application)), 'reflets', emploieLesReflets(application)), 'r3mesures', avecMesures && emploieLeR3(application)), 'fines', emploieLesMatieresFines(application, options.medias)), 'vent', emploieLeVent(application)), 'sources', emploieLesMatieresFines(application, options.medias) || emploieLeVent(application)), 'cinema', avecSequences || emploieCameraCinema(application)), 'sequence', avecSequences), 'studio', emploieLesLumieresStudio(application))));
     if (avecSequences) ecrireCode('Sequence3D.kt', kotlin(paquet, SEQUENCE_KT));
     if (avecRealiste) ecrireCode('Realiste.kt', kotlin(paquet, realisteKotlin(avecMesures)));
-    // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
+    // Les chemins : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     ecrireCode('Navigation3D.kt', kotlin(paquet, NAVIGATION_KOTLIN));
     ecrireCode('DessinsHumalis.kt', kotlin(paquet, dessins3dKotlin(application.dessins3d)));
     for (const d of application.dessins3d ?? []) {
@@ -1274,7 +1274,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       fichiers.set('app/src/main/cpp/CMakeLists.txt', `${cmake}\nadd_subdirectory(textures)\n`);
     }
   }
-  // Le son 3d (niveau 5G) : Son3D.kt, et miniaudio avec sa couche C compilés par CMake (son3d.ts).
+  // Le son 3d : Son3D.kt, et miniaudio avec sa couche C compilés par CMake (son3d.ts).
   const avecSon3d = /\bScene3dHumalis\b/.test(codePages) && emploieLeSon3d(application);
   if (avecSon3d) {
     ecrireCode('Son3D.kt', kotlin(paquet, son3dKotlin(physique)));

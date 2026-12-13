@@ -7,7 +7,7 @@ import { dossierDEssai } from '../aide-installation.js';
 import { jouer, preparerServeur, type Releve } from './aide-essais.js';
 
 /**
- * R400-Z1-8 (revue de sécurité de la 4.0.0, zone 1). Dans l'adresse d'une API externe, une valeur placée après l'hôte
+ * R400-Z1-8. Dans l'adresse d'une API externe, une valeur placée après l'hôte
  * est encodée, mais « .. » et « . » ne changent pas à l'encodage : « https://…/v1/objets/{cle}/detail » avec la clé
  * « .. » devient « /v1/objets/../detail », que le serveur appelle comme « /v1/detail ». La personne choisit ainsi une
  * autre adresse de l'API que celle écrite dans le programme (avec la clé secrète de la source, s'il y en a une).
@@ -39,7 +39,7 @@ page "accueil" :
         envoyer requete vers "objets" de la source "depot" dans objets
 `;
 
-describe('R400-Z1-8 : une valeur ne change pas le chemin d’une API externe', () => {
+describe('Une valeur ne change pas le chemin d’une API externe', () => {
   let r: Record<string, { statut: number; cheminRecu: string | null; externe: string | null }>;
   let passerelle: Record<string, { statut: number; cheminRecu: string | null; cleRecue: boolean }>;
   let autres: Record<string, { statut: number; cheminRecu: string | null; externe: string | null }>;

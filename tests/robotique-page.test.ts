@@ -13,7 +13,7 @@ import { dossierCacheHumalis } from '../src/cibles/commun/whisper-natif.js';
 import { VERSION_MUJOCO } from '../src/robotique/mujoco.js';
 import { dossierDEssai } from './aide-installation.js';
 
-// Zone 5, S6 : la simulation dans une page (§ 5.6) : « simulation "salle" avec base_mobile et cerveau de 800 par 450 »
+// La simulation dans une page : « simulation "salle" avec base_mobile et cerveau de 800 par 450 »
 // et « recommencer la simulation "salle" ». MuJoCo et les programmes (compilés par Emscripten) tournent dans la page,
 // le moteur 3d de Humalis dessine le monde.
 

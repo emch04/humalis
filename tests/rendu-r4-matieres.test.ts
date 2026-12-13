@@ -1,5 +1,5 @@
-// Le rendu réaliste, palier R4b : les matières fines (vernis, velours, translucidité), écrites une fois en WGSL dans
-// la même fonction de matière que R1 (plan R4 § 8 : un seul modèle de matière), vérifiées en les exécutant.
+// Le rendu réaliste : les matières fines (vernis, velours, translucidité), écrites une fois en WGSL dans
+// la même fonction de matière que R1 (un seul modèle de matière), vérifiées en les exécutant.
 import { describe, it, expect } from 'vitest';
 import { nuanceurEnJs } from '../src/cibles/commun/nuanceur-js.js';
 import { ECLAIRAGE, traduireNuanceur } from '../src/cibles/commun/nuanceurs.js';
@@ -29,8 +29,8 @@ const RIEN = [0, 0, 0, 0];
 /** Une direction de l'hémisphère au-dessus de n = z, par ses angles. */
 const dir = (theta: number, phi = 0) => [Math.sin(theta) * Math.cos(phi), Math.sin(theta) * Math.sin(phi), Math.cos(theta)];
 
-describe('R4b — les matières fines en WGSL', () => {
-  it('sans réglage fin, la matière est exactement celle de R1', () => {
+describe('Les matières fines en WGSL', () => {
+  it('sans réglage fin, la matière est exactement celle de la matière détaillée', () => {
     for (const [v, l] of [[dir(0.3), dir(0.8, 2)], [dir(1.2, 1), dir(0.1)]] as [V, V][]) {
       const avant = f.lumiereHumalis(N, v, l, BLANC, [0.6, 0.2, 0.1], 0.3, 0.5);
       const fine = f.lumiereFineHumalis(RIEN, RIEN, RIEN, RIEN, N, v, l, BLANC, [0.6, 0.2, 0.1], 0.3, 0.5);
@@ -99,7 +99,7 @@ describe('R4b — les matières fines en WGSL', () => {
   });
 });
 
-describe('R4b — les matières fines dans les trois langues', () => {
+describe('Les matières fines dans les trois langues', () => {
   it('se traduisent en GLSL, MSL et HLSL', () => {
     for (const langue of ['glsl', 'msl', 'hlsl'] as const) {
       const s = traduireNuanceur(ECLAIRAGE + MATIERES_FINES, langue);
@@ -116,7 +116,7 @@ describe('R4b — les matières fines dans les trois langues', () => {
   });
 });
 
-// ─── La variante « fines » des programmes de pixels (choix C11 : une seule variante) ───
+// ─── La variante « fines » des programmes de pixels (une seule variante) ───
 import { ATMOSPHERE, GLSL_PIXELS, GLSL_PIXELS_R1 } from '../src/cibles/commun/nuanceurs.js';
 import { REFLET_FIN, TAILLE_MATIERE_FINE, remplacementsFines, versFines, appliquerFines } from '../src/cibles/commun/matieres-fines.js';
 import { GLSL_PIXELS_R1_HD } from '../src/cibles/commun/rendu-realiste.js';
@@ -126,13 +126,13 @@ import { versEcran } from '../src/cibles/commun/reflets-ecran.js';
 import { MSL_MATIERE, MSL_MATIERE_HD } from '../src/cibles/apple/jeux3d.js';
 import { HLSL_MATIERE, HLSL_MATIERE_HD } from '../src/cibles/windows/jeux3d.js';
 
-describe('R4b — le reflet et l’ambiance des matières fines', () => {
+describe('Le reflet et l’ambiance des matières fines', () => {
   const g = nuanceurEnJs<{
     refletEnvironnementHumalis: (n: V, v: V, base: V, metal: number, rugosite: number, env: V) => V;
     refletFinHumalis: (f0: V, n: V, v: V, base: V, metal: number, rugosite: number, env: V, envVernis: V) => V;
     ambianteFineHumalis: (c: V, f1: V, f2: V) => V;
   }>(ECLAIRAGE + ATMOSPHERE + MATIERES_FINES + REFLET_FIN);
-  it('sans vernis, le reflet est celui de R1 ; avec, la base cède au vernis ce qu’il renvoie', () => {
+  it('sans vernis, le reflet est celui de la matière détaillée ; avec, la base cède au vernis ce qu’il renvoie', () => {
     const v = dir(0.4), base = [0.6, 0.1, 0.1], env = [0.3, 0.5, 0.9], envV = [1, 1, 1];
     const avant = g.refletEnvironnementHumalis(N, v, base, 0, 0.7, env);
     g.refletFinHumalis(RIEN, N, v, base, 0, 0.7, env, envV).forEach((x, i) => expect(x).toBeCloseTo(avant[i]!, 12));
@@ -146,7 +146,7 @@ describe('R4b — le reflet et l’ambiance des matières fines', () => {
   });
 });
 
-describe('R4b — la variante « fines » de chaque programme « matière »', () => {
+describe('La variante « fines » de chaque programme « matière »', () => {
   const glsl: [string, string][] = [
     ['R1', GLSL_PIXELS_R1], ['R1 HD', GLSL_PIXELS_R1_HD],
     ['R1 indirecte', versIndirecte(GLSL_PIXELS_R1, 'glsl')], ['R1 HD indirecte', versIndirecte(GLSL_PIXELS_R1_HD, 'glsl')],
@@ -182,7 +182,7 @@ describe('R4b — la variante « fines » de chaque programme « matière »', (
     });
   }
 
-  it('un programme sans matière R1 est refusé clairement', () => {
+  it('un programme sans matière détaillée est refusé clairement', () => {
     expect(() => versFines(GLSL_PIXELS, 'glsl')).toThrow(/matière fine/);
   });
 

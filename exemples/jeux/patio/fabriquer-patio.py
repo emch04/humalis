@@ -1,4 +1,4 @@
-# Le patio dans Blender (palier R3 du rendu réaliste), pour comparer avec Humalis.
+# Le patio dans Blender, pour comparer avec Humalis.
 #
 #   blender --background --python fabriquer-patio.py -- --rendre eevee patio-eevee.png
 #   blender --background --python fabriquer-patio.py -- --rendre cycles patio-cycles.png

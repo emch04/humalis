@@ -1,6 +1,5 @@
 /**
- * Le thème de l'application (plan 2026-10-30-mise-en-page-et-elements,
- * chapitre 4.3) pour le web, le desktop (qui reprend le web) et le site
+ * Le thème de l'application pour le web, le desktop (qui reprend le web) et le site
  * statique : le CSS des couleurs, des polices, du mode, et le petit script
  * qui retrouve le choix du visiteur avant le premier affichage.
  */

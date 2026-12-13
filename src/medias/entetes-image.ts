@@ -1,6 +1,6 @@
 /**
  * La largeur et la hauteur d'une image, lues à la main dans les premiers
- * octets du fichier (plan des médias, 4.2) : aucune bibliothèque. Le code
+ * octets du fichier : aucune bibliothèque. Le code
  * produit les écrit (`width`, `height`) pour réserver la place de l'image
  * avant qu'elle arrive : la page ne saute pas pendant le chargement.
  *

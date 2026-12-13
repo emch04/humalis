@@ -1,5 +1,5 @@
 /**
- * Le format des cartes navigables (`.hnav`, niveau 5F des jeux) : tout en binaire petit-boutiste, pour que chaque
+ * Le format des cartes navigables (`.hnav`) : tout en binaire petit-boutiste, pour que chaque
  * plateforme le relise en quelques lignes (JavaScript, Swift, Kotlin, C#) :
  *
  *   [0..3]   magique ASCII « HNAV »

@@ -1,4 +1,4 @@
-// R400-Z9-1 — Caches client (« humalis:lectures » dans sessionStorage et « cacheDesSources » en mémoire) non vidés à
+// Caches client (« humalis:lectures » dans sessionStorage et « cacheDesSources » en mémoire) non vidés à
 // la déconnexion ou au changement de compte sur poste partagé.
 //
 // Rejouer :

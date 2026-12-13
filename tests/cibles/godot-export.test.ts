@@ -11,7 +11,7 @@ import { genererProjetGodot } from '../../src/cibles/godot/projet.js';
 import { nomDeFichierExporte, presetsExport } from '../../src/cibles/godot/exporter.js';
 import { playwright } from '../aide-godot-rendu.js';
 
-// La cible Godot, étape G9 : les préréglages d'exportation (bureau, web, Android, iOS), publier.sh et publier.ps1,
+// La cible Godot : les préréglages d'exportation (bureau, web, Android, iOS), publier.sh et publier.ps1,
 // l'import des fichiers du jeu par « humalis compile » quand Godot est là ; puis, pour de vrai, le casse-briques
 // exporté pour macOS et pour le web, lancé hors de l'éditeur.
 //
@@ -79,7 +79,7 @@ function lirePresets(texte: string): Map<string, { plateforme: string; chemin: s
   return presets;
 }
 
-describe('cible Godot (G9) — les préréglages d’exportation et publier.sh', () => {
+describe('cible Godot — les préréglages d’exportation et publier.sh', () => {
   const casse = readFileSync(join(exemples, 'casse-briques.humalis'), 'utf8');
   const { fichiers } = genererProjetGodot(compile(casse), { nom: 'casse-briques', source: 'casse-briques.humalis' });
 
@@ -246,7 +246,7 @@ function fichiersDuChapitre(guide: string, titre: string): Map<string, string> {
   return new Map([...texte.slice(debut, fin === -1 ? undefined : fin).matchAll(/```(?!humalis)\S+ (\S+)\n([\s\S]*?)```/g)].map((m) => [m[1]!, m[2]!] as const));
 }
 
-describe('cible Godot (G9) — les exemples du chapitre « Les jeux dans Godot » du guide', () => {
+describe('cible Godot — les exemples du chapitre « Les jeux dans Godot » du guide', () => {
   const chapitres: [string, string][] = [['docs/guide.md', '## 42. Les jeux dans Godot'], ['docs/guide.en.md', '## 42. Games in Godot']];
   for (const [guide, titre] of chapitres) {
     const exemples = exemplesDuChapitre(guide, titre);
@@ -281,7 +281,7 @@ describe('cible Godot (G9) — les exemples du chapitre « Les jeux dans Godot �
   }
 });
 
-describe.skipIf(!avecGodot || !existsSync(cli))('cible Godot (G9) — humalis compile importe les fichiers du jeu quand Godot est là', () => {
+describe.skipIf(!avecGodot || !existsSync(cli))('cible Godot — humalis compile importe les fichiers du jeu quand Godot est là', () => {
   it('le casse-briques : son son est importé, le jeu se lance sans l’éditeur', () => {
     const dossier = mkdtempSync(join(tmpdir(), 'humalis-godot-import-'));
     try {
@@ -318,7 +318,7 @@ function servir(dossier: string): Promise<{ serveur: Server; port: number }> {
   return new Promise((ok) => serveur.listen(0, '127.0.0.1', () => ok({ serveur, port: (serveur.address() as { port: number }).port })));
 }
 
-describe.skipIf(!avecExport || !existsSync(cli))('cible Godot (G9) — le casse-briques exporté, lancé hors de l’éditeur', () => {
+describe.skipIf(!avecExport || !existsSync(cli))('cible Godot — le casse-briques exporté, lancé hors de l’éditeur', () => {
   const racine = mkdtempSync(join(tmpdir(), 'humalis-godot-export-'));
   const projet = join(racine, 'sortie');
   const preparer = () => {

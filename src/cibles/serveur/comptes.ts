@@ -749,8 +749,7 @@ export function creerComptes({
         // peut-être l'adresse (quelqu'un l'a inscrite avec son propre mot de passe, puis la vraie personne s'inscrit ; ou
         // l'inverse). Le lien de confirmation prouve la boîte aux lettres, pas qui a choisi le mot de passe gardé :
         // l'inscription est marquée, et sa confirmation ne gardera aucun mot de passe (voir « confirmer »). Sans cela,
-        // la personne confirmait, avec le lien reçu, un compte dont un autre avait le mot de passe (revue de sécurité
-        // de la 4.0.0). La comparaison se fait dans tous les cas : le temps de réponse ne dit pas si une inscription attend.
+        // la personne confirmait, avec le lien reçu, un compte dont un autre avait le mot de passe. La comparaison se fait dans tous les cas : le temps de réponse ne dit pas si une inscription attend.
         const attente = (await usersStore.findByEmail(adresse)) as Compte | null;
         const gardee = enAttente(attente) && typeof attente?.passwordHash === 'string' ? attente.passwordHash : null;
         const autreMotDePasse = !(await verifyPasswordHash(corps.motDePasse, gardee ?? passwordHash)) && gardee !== null;

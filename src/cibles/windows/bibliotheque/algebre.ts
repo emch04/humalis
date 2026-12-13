@@ -1,10 +1,10 @@
 /**
- * Algèbre linéaire avancée (Z2.4) pour la cible Windows (C# / Humalis/Valeurs.cs) :
+ * Algèbre linéaire avancée pour la cible Windows (C# / Humalis/Valeurs.cs) :
  * - ResoudreSysteme, ValeursPropres, VecteursPropres
  * - DecompositionLu, DecompositionQr, DecompositionCholesky, DecompositionSvd
  */
 export const ALGEBRE_CS = String.raw`
-    // ─── Algèbre linéaire avancée (Z2.4) ────────────────────────────────
+    // ─── Algèbre linéaire avancée ────────────────────────────────
 
     static double Hypot(double a, double b)
     {

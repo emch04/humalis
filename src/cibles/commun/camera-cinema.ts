@@ -1,5 +1,5 @@
 /**
- * Caméra cinéma (Zone 8, P1) : focale en millimètres (référence plein format 36 × 24 mm, 10 à 300 mm)
+ * Caméra cinéma : focale en millimètres (référence plein format 36 × 24 mm, 10 à 300 mm)
  * et ouverture (diaphragme f-stop, f/1,0 à f/22).
  *
  * Conversion exacte en angle de champ vertical : fov = 2 · atan(12 / f) · (180 / π),

@@ -1,5 +1,5 @@
 /**
- * Essais de la Zone 6, étape O6 : cibles natives Apple (HiGHS en XCFramework),
+ * Essais de la Zone 6 : cibles natives Apple (HiGHS en XCFramework),
  * Android (HiGHS par NDK/JNI) et Windows (HiGHS et OR-Tools par notre enveloppe C
  * en P/Invoke, sans NuGet tiers) + refus HUM-4093 d'OR-Tools sur Apple et Android.
  */

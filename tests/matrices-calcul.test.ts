@@ -9,7 +9,7 @@ import { genererProgrammeC, verifierPourC } from '../src/cibles/c/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { programme } from './analyse/aide.js';
 
-// Zone 2 — Calcul scientifique : les matrices existantes accélérées par BLAS/LAPACK (cible C) et Accelerate (Apple),
+// Calcul scientifique : les matrices existantes accélérées par BLAS/LAPACK (cible C) et Accelerate (Apple),
 // comparées à NumPy de 2×2 à 1 000×1 000, cas limites compris, avec repli C pur sans BLAS.
 
 const compilateurC = process.env.CC || 'cc';
@@ -130,7 +130,7 @@ function procheRelatif(obtenu: number, attendu: number, tolRel: number, tolAbs =
   expect(ecart, `obtenu=${obtenu}, attendu=${attendu}, ecart=${ecart}, limite=${limite}`).toBeLessThanOrEqual(limite);
 }
 
-describe('Z2 — liaison conditionnelle des bibliothèques de calcul', () => {
+describe('Liaison conditionnelle des bibliothèques de calcul', () => {
   it('cible C : ne lie BLAS/LAPACK que lorsque le programme utilise des matrices ou le produit scalaire', () => {
     const sans = compiler(programme('programme :', '>afficher "bonjour"'));
     const makefileSans = genererProgrammeC(sans.application!, { nom: 'sans', source: 'sans.humalis' }).get('Makefile')!;

@@ -1,5 +1,5 @@
 /**
- * Les voxels de la carte navigable (niveau 5F des jeux) : les triangles pixellisés en colonnes de cellules, puis les
+ * Les voxels de la carte navigable : les triangles pixellisés en colonnes de cellules, puis les
  * filtres (petites marches, rebords, plafonds trop bas). Les algorithmes suivent ceux de Recast (recastnavigation,
  * licence zlib, voir NOTICE), réécrits à la main.
  *

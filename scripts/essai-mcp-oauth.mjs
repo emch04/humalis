@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Le point MCP d'une application Humalis sur le vrai parcours OAuth 2.1 (avant IA9), de bout en bout : le serveur produit
+ * Le point MCP d'une application Humalis sur le vrai parcours OAuth 2.1, de bout en bout : le serveur produit
  * est compilé, installé, construit et lancé pour de vrai (node dist/src/demarrer.js) sur la base choisie ; un agent
  * extérieur, fait avec le @astratra/mcp que le serveur vient d'installer, suit tout le parcours ; la personne consent
  * dans un vrai navigateur (Chromium, par Playwright trouvé par NODE_PATH) :

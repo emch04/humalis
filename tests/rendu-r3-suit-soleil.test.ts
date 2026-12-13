@@ -1,4 +1,4 @@
-// Le rendu réaliste, palier R3 : « lumiere indirecte qui suit le soleil » (phrase 67, sous-étape R3d).
+// Le rendu réaliste : « lumiere indirecte qui suit le soleil » (sous-étape R3d).
 // - le traducteur écrit les boucles et les tableaux locaux dans les trois langues ;
 // - le noyau, écrit une fois, exécuté en JavaScript, retrouve la grille cuite par le processeur ;
 // - il est accepté par les compilateurs de chaque langue (glslc pour le GLSL ES 3.10 et le HLSL, Metal sur ce Mac).
@@ -16,7 +16,7 @@ import { etatCiel } from '../src/ri/lumiere/index.js';
 
 type V = number[];
 
-describe('R3d — 1. Le traducteur : boucles et tableaux locaux', () => {
+describe('1. Le traducteur : boucles et tableaux locaux', () => {
   const source = 'fn f(n: i32) -> i32 {\n  var pile: array<i32, 32>;\n  pile[0] = n;\n  var s: i32 = 0;\n  loop {\n    if (s > 3) {\n      break;\n    }\n    s += 1;\n  }\n  for (var i: i32 = 0; i < n; i += 1) {\n    s += pile[0];\n  }\n  return s;\n}\n';
   it('GLSL, MSL, HLSL : « int pile[32]; », « while (true) », « for (int i = 0; … ) »', () => {
     for (const langue of ['glsl', 'msl', 'hlsl'] as const) {
@@ -42,7 +42,7 @@ function patio(): Float32Array {
   return new Float32Array(t);
 }
 
-describe('R3d — 2. Le noyau exécuté en JavaScript retrouve la cuisson', () => {
+describe('2. Le noyau exécuté en JavaScript retrouve la cuisson', () => {
   const tri = patio();
   const arbre = construireArbre(tri);
   const n = arbre.ordre.length;
@@ -218,7 +218,7 @@ describe('R3d — 2. Le noyau exécuté en JavaScript retrouve la cuisson', () =
   });
 });
 
-describe('R3d — 3. Les réglages', () => {
+describe('3. Les réglages', () => {
   it('24 vec4 : grille, soleil, tranche, part gardée, lumières', () => {
     const r = reglagesSuitSoleil({ origine: [1, 2, 3], pas: 0.5, taille: [4, 3, 2], versSoleil: [0, 1, 0], nuages: 0.3, couleurSoleil: [2, 2, 1], echelleCiel: 0.4, debut: 16, nombre: 8, rayons: 64, image: 4097, garde: 0.7, triangles: 12, ponctuelles: [{ x: 5, y: 6, z: 7, portee: 9, couleur: [1, 0.5, 0.25] }] });
     expect(r.length).toBe(REGLAGES_SUIT * 4);
@@ -228,7 +228,7 @@ describe('R3d — 3. Les réglages', () => {
   });
 });
 
-describe('R3d — 4. Les noyaux dans chaque langue', () => {
+describe('4. Les noyaux dans chaque langue', () => {
   it('chaque langue porte ses portes, son point d’entrée et le noyau commun', () => {
     expect(wgslSuitSoleil()).toMatch(/@compute @workgroup_size\(64\)\s*\nfn principal/);
     expect(wgslSuitSoleil()).toMatch(/@compute @workgroup_size\(64\)\s*\nfn rayons/);
@@ -288,7 +288,7 @@ import { lireHlum, ecrireHlum, TRIANGLES_SUIT_MAX } from '../src/ri/lumiere/hlum
 import { compiler } from '../src/compilateur.js';
 import { programme } from './analyse/aide.js';
 
-describe('R3d — 5. Le .hlum de « qui suit le soleil » porte la géométrie', () => {
+describe('5. Le .hlum de « qui suit le soleil » porte la géométrie', () => {
   const src = (ligne: string) =>
     programme(
       'page "patio" :',
@@ -341,7 +341,7 @@ describe('R3d — 5. Le .hlum de « qui suit le soleil » porte la géométrie',
 
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 
-describe('R3d — 6. Le web : le noyau sur un appareil WebGPU à part', () => {
+describe('6. Le web : le noyau sur un appareil WebGPU à part', () => {
   const web = (ligne: string) => genererProjetMoteur(compiler(src6(ligne)).application!, { nom: 'patio', source: 'patio.humalis' }).get('src/humalis/jeux3d.js') as string;
   const src6 = (ligne: string) => programme('page "patio" :', '>variable moment = 17', '>titre "Patio"', '>scene 3d "patio" de 960 par 540 avec description "Un patio" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>ciel avec heure moment', `>>${ligne}`, '>>plan a 0, 0, 0 de 12 par 12');
 
@@ -370,7 +370,7 @@ describe('R3d — 6. Le web : le noyau sur un appareil WebGPU à part', () => {
   });
 });
 
-describe('R3 — défauts vus dans le navigateur (WebGL), corrigés', () => {
+describe('Défauts vus dans le navigateur (WebGL), corrigés', () => {
   const src7 = (lignes: string[]) => programme('page "patio" :', '>titre "Patio"', '>scene 3d "patio" de 960 par 540 avec description "Un patio" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>plan a 0, 0, 0 de 12 par 12', ...lignes.map((l) => `>>${l}`));
   const web = (lignes: string[]) => genererProjetMoteur(compiler(src7(lignes)).application!, { nom: 'patio', source: 'patio.humalis' }).get('src/humalis/jeux3d.js') as string;
 
@@ -395,7 +395,7 @@ describe('R3 — défauts vus dans le navigateur (WebGL), corrigés', () => {
 
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 
-describe('R3d — 7. Apple : le noyau Metal dans le tampon de commandes de l’image', () => {
+describe('7. Apple : le noyau Metal dans le tampon de commandes de l’image', () => {
   const src8 = (ligne: string) => programme('page "patio" :', '>variable moment = 17', '>titre "Patio"', '>scene 3d "patio" de 960 par 540 avec description "Un patio" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>ciel avec heure moment', `>>${ligne}`, '>>plan a 0, 0, 0 de 12 par 12');
   const apple = (ligne: string) => genererProjetApple(compiler(src8(ligne)).application!, { nom: 'patio', source: 'patio.humalis' }).fichiers;
   const swift = (f: Map<string, string | Uint8Array>) => [...f.entries()].find(([c]) => c.endsWith('Jeux3D.swift'))![1] as string;
@@ -425,7 +425,7 @@ describe('R3d — 7. Apple : le noyau Metal dans le tampon de commandes de l’i
 
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 
-describe('R3d — 8. Android : le noyau GLSL ES 3.10 dans le contexte de dessin', () => {
+describe('8. Android : le noyau GLSL ES 3.10 dans le contexte de dessin', () => {
   const src9 = (ligne: string) => programme('page "patio" :', '>variable moment = 17', '>titre "Patio"', '>scene 3d "patio" de 960 par 540 avec description "Un patio" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>ciel avec heure moment', `>>${ligne}`, '>>plan a 0, 0, 0 de 12 par 12');
   const android = (ligne: string) => genererProjetAndroid(compiler(src9(ligne)).application!, { nom: 'patio', source: 'patio.humalis' }).fichiers;
   const kt = (f: Map<string, string | Uint8Array>) => [...f.entries()].find(([c]) => c.endsWith('Jeux3D.kt'))![1] as string;
@@ -455,7 +455,7 @@ describe('R3d — 8. Android : le noyau GLSL ES 3.10 dans le contexte de dessin'
 
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 
-describe('R3d — 9. Windows : le noyau cs_5_0 au niveau 11_0', () => {
+describe('9. Windows : le noyau cs_5_0 au niveau 11_0', () => {
   const src10 = (ligne: string) => programme('page "patio" :', '>variable moment = 17', '>titre "Patio"', '>scene 3d "patio" de 960 par 540 avec description "Un patio" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>ciel avec heure moment', `>>${ligne}`, '>>plan a 0, 0, 0 de 12 par 12');
   const windows = (ligne: string) => genererProjetWindows(compiler(src10(ligne)).application!, { nom: 'patio', source: 'patio.humalis' }).fichiers;
   const cs = (f: Map<string, string | Uint8Array>) => f.get('Humalis/Jeux3D.cs') as string;

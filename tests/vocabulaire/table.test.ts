@@ -113,7 +113,7 @@ describe('la table de vocabulaire : sa forme', () => {
   });
 });
 
-describe('la table de vocabulaire : les mots réservés (décision Q2)', () => {
+describe('la table de vocabulaire : les mots réservés', () => {
   it('réserve partout exactement les 19 mots décidés', () => {
     expect([...MOTS_RESERVES].sort()).toEqual([...RESERVES].sort());
   });
@@ -183,7 +183,7 @@ describe('la table remplace la liste du lexer, sans rien casser', () => {
     expect([...VARIANTES.entries()].sort()).toEqual([...ANCIENNES_VARIANTES, ['soustitres', 'soustitre'] as [string, string], ['listes', 'liste'] as [string, string], ['tableaux', 'tableau'] as [string, string]].sort());
   });
 
-  it('les mots de liaison sont les anciens, plus « au » et « aux » (décision Q3)', () => {
+  it('les mots de liaison sont les anciens, plus « au » et « aux »', () => {
     expect([...MOTS_LIAISON].sort()).toEqual(
       ['le', 'la', 'les', 'un', 'une', 'des', 'de', 'du', 'a', 'se', 'au', 'aux'].sort(),
     );

@@ -1,5 +1,5 @@
 /**
- * L'analyse sémantique des chemins et de la navigation 3D (niveau 5F des jeux, phrase 50).
+ * L'analyse sémantique des chemins et de la navigation 3D.
  *
  * La carte navigable se construit à la compilation : la hauteur et le rayon du marcheur, la pente maximale et la
  * hauteur de marche s'écrivent donc en nombres, dans leurs bornes.
@@ -20,7 +20,7 @@ export const TYPE_ETAPE: TypeValeur = {
 };
 export const TYPE_CHEMIN: TypeValeur = listeDe(TYPE_ETAPE);
 
-/** Les réglages par défaut (phrase 50) : pente maximale 45°, hauteur de marche 0,4 m. */
+/** Les réglages par défaut : pente maximale 45°, hauteur de marche 0,4 m. */
 export const PENTE_MAXIMALE_DEFAUT = 45;
 export const HAUTEUR_MARCHE_DEFAUT = 0.4;
 

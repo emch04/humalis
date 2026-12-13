@@ -1,9 +1,9 @@
 /**
- * IA sur l'appareil pour la cible Windows (C# + WPF, .NET 10 — IA5 & suites, P2 et P3) :
+ * IA sur l'appareil pour la cible Windows (C# + WPF, .NET 10) :
  * - Modèle du système : détection dynamique de Windows AI / Phi Silica (`Microsoft.Windows.AI.Text.LanguageModel`,
  *   Windows 11 Copilot+ avec Windows App SDK) si l'hôte le charge ; sinon message clair qui déclenche le repli
  *   `sinon sur le serveur` lorsque déclaré ;
- * - Modèle GGUF : téléchargement borné vérifié SHA-256 (`TelechargementBorneHumalis`, D5 + D7) + notre couche C++
+ * - Modèle GGUF : téléchargement borné vérifié SHA-256 (`TelechargementBorneHumalis`) + notre couche C++
  *   commune `llama_humalis.cpp` (`llama.cpp b10400`, MIT) appelée par P/Invoke (`llama_humalis.dll`) dans `Task.Run`,
  *   avec streaming UTF-8 et génération guidée GBNF (`schemaEnGbnf`) + revérification stricte `EcartAuSchema` ;
  * - Modèle ONNX : téléchargement borné vérifié SHA-256 + notre couche C commune `onnx_humalis.c` (Microsoft ONNX
@@ -305,7 +305,7 @@ public sealed class MoteurOnnxWindowsHumalis : IMoteurIaAppareilHumalis
 `
     : '';
 
-  return `// Produit par Humalis : modèles d'IA sur l'appareil (IA5, P2 et P3).
+  return `// Produit par Humalis : modèles d'IA sur l'appareil.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -418,7 +418,7 @@ ${gbnfCs}
 
     /// <summary>
     /// Télécharge le modèle au premier usage en flux borné (parade D5), calcule son SHA-256 à la volée,
-    /// refuse et efface tout fichier faux, coupé ou dépassant la taille maximale, puis renomme sans copie (D7).
+    /// refuse et efface tout fichier faux, coupé ou dépassant la taille maximale, puis renomme sans copie.
     /// </summary>
     public static async Task<string> TelechargerModeleVerifie(ReglageModeleIa reglage)
     {

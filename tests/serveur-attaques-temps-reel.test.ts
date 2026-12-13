@@ -9,7 +9,7 @@ import { BASES, surBase } from './aide-bases.js';
 import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 /**
- * Le temps réel sur un VRAI serveur produit (revue du 12 novembre 2026, S4 et S5) : chaque écriture passe la garde
+ * Le temps réel sur un VRAI serveur produit (revue du 12 novembre 2026) : chaque écriture passe la garde
  * CSRF, une personne exclue d'une réunion n'obtient plus de jeton, et le nom affiché n'est jamais l'adresse e-mail.
  * LiveKit est « réglé » vers une adresse injoignable : le jeton se signe sans lui, l'exclusion aussi.
  */
@@ -58,7 +58,7 @@ const r = {
 };
 const charge = r.jetonAutre.corps?.jeton ? JSON.parse(Buffer.from(r.jetonAutre.corps.jeton.split('.')[1], 'base64url').toString()) : {};
 r.nomDansLeJeton = { statut: 0, corps: { nom: charge.name ?? '', duree: (charge.exp ?? 0) - (charge.iat ?? charge.nbf ?? 0) } };
-// Les pièces jointes (S9) : un volume par heure et par compte (ici 1 Mo), et peu de fichiers en attente d'un message.
+// Les pièces jointes : un volume par heure et par compte (ici 1 Mo), et peu de fichiers en attente d'un message.
 process.env.HUMALIS_PIECES_MO_PAR_HEURE = '1';
 const deposer = async (entetes, octets, nom = 'f.txt') => {
   const formulaire = new FormData();
@@ -107,17 +107,17 @@ describe.each(BASES)('le temps réel sur un vrai serveur produit, %s', (_nom, ba
     r = JSON.parse(execFileSync('node', ['scenario.mjs'], { cwd: dossier, encoding: 'utf8' }).trim().split('\n').at(-1)!);
   }, 300_000);
 
-  it('une écriture sans la garde CSRF est refusée (S4)', () => {
+  it('une écriture sans la garde CSRF est refusée', () => {
     expect([r.messageSansCsrf!.statut, r.jetonSansCsrf!.statut]).toEqual([403, 403]);
   });
-  it('une personne exclue n’obtient plus de jeton ; les autres, si (S5)', () => {
+  it('une personne exclue n’obtient plus de jeton ; les autres, si', () => {
     expect([r.jetonAvant!.statut, r.exclusion!.statut, r.jetonExclu!.statut, r.jetonAutre!.statut]).toEqual([201, 201, 403, 201]);
   });
   it('le jeton dure dix minutes, et le nom affiché n’est pas l’adresse e-mail', () => {
     expect(r.nomDansLeJeton!.corps.nom).toBe('eleve.deux');
     expect(r.nomDansLeJeton!.corps.duree).toBeLessThanOrEqual(600);
   });
-  it('les fichiers envoyés puis jamais joints ne s’entassent pas : trois en attente au plus par compte (S9)', () => {
+  it('les fichiers envoyés puis jamais joints ne s’entassent pas : trois en attente au plus par compte', () => {
     expect(r.petitsFichiers!.corps.statuts).toEqual([201, 201, 201, 201, 201, 201]);
     expect(r.petitsFichiers!.corps.enAttente).toBe(3);
   });

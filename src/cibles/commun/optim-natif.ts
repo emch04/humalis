@@ -1,5 +1,5 @@
 /**
- * Optimisation mathématique (Zone 6, étape O0) :
+ * Optimisation mathématique :
  * - HiGHS 1.16.1 (licence MIT, https://github.com/ERGO-Code/HiGHS, variante sans HiPO) : sources officielles
  *   téléchargées une fois dans le cache Humalis (HUMALIS_CACHE), vérifiées par leur empreinte SHA-256, puis
  *   compilées en bibliothèque statique (`libhighs.a`) pour la cible C natif.
@@ -978,7 +978,7 @@ void ho_res_detruire(HOResultat *res) {
 }
 `;
 
-// ─── Construction Apple XCFramework & Android NDK de HiGHS 1.16.1 (O6) ──
+// ─── Construction Apple XCFramework & Android NDK de HiGHS 1.16.1 ──
 
 /** Cherche `Highs.xcframework` déjà préparé dans le cache Humalis (ou `HUMALIS_HIGHS_XCFRAMEWORK`). */
 export function trouverHighsXcframework(options?: { cache?: string; tranches?: readonly TrancheApple[] | undefined }): string | undefined {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * « peut utiliser les outils de "meteo" avec accord » (avant IA9), de bout en bout : le programme
+ * « peut utiliser les outils de "meteo" avec accord », de bout en bout : le programme
  * scripts/essais-agents/meteo-accord.humalis est compilé en serveur (construit et lancé pour de vrai sur une base SQLite)
  * et en page web (construite par Vite, servie à la même adresse que le serveur). Un vrai serveur MCP « meteo » est fait
  * avec le @astratra/mcp que le serveur produit vient d'installer ; il compte ses appels. Dans Chromium (Playwright, par

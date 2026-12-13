@@ -4,7 +4,7 @@ import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { chargerModuleIa, fausseReponse, fauxService, messages, type Comportement, type FauxService } from './aide-ia.js';
 
 /**
- * Étape IA1 : les outils IA du module produit (src/humalis/ia.ts), contre de faux services des quatre formats. La
+ * Les outils IA du module produit (src/humalis/ia.ts), contre de faux services des quatre formats. La
  * réponse d'une fiche est demandée par le schéma de sa forme (chaque format a sa place), puis vérifiée par Humalis ;
  * l'étiquette d'un « classer » est toujours l'une des étiquettes ; une image est bornée et reconnue à ses octets ; une
  * valeur insérée part encadrée comme une donnée. Chaque attaque est refusée, rien n'est rendu à moitié.
@@ -119,7 +119,7 @@ describe('les outils IA du module produit, contre de faux services', () => {
   afterAll(async () => { await service?.fermer(); });
   beforeEach(() => { service.recus.length = 0; });
 
-  describe('P4 : la réponse d’une fiche, demandée par le schéma de chaque format, puis vérifiée', () => {
+  describe('La réponse d’une fiche, demandée par le schéma de chaque format, puis vérifiée', () => {
     it.each(['openai', 'gemini', 'anthropic', 'responses'] as const)('format %s : le schéma part à sa place, la fiche revient vérifiée', async (format) => {
       service.comportement.p4 = reponse(format, JSON.stringify(BONNE), () => service);
       const d = await outils(env(format)).demanderIaHumalis({ question: 'Remplis la demande', comme: 'demande' });
@@ -200,7 +200,7 @@ describe('les outils IA du module produit, contre de faux services', () => {
     });
   });
 
-  describe('P6 : classer', () => {
+  describe('Classer', () => {
     it.each(['openai', 'gemini', 'anthropic', 'responses'] as const)('format %s : l’étiquette demandée par un schéma à une seule valeur possible', async (format) => {
       service.comportement.p4 = reponse(format, '{"etiquette": "mecontent"}', () => service);
       expect(await outils(env(format)).classerIaHumalis('Livré cassé, très déçu.', ['content', 'neutre', 'mecontent'])).toBe('mecontent');
@@ -225,7 +225,7 @@ describe('les outils IA du module produit, contre de faux services', () => {
     });
   });
 
-  describe('P5 : une image, bornée et reconnue à ses octets', () => {
+  describe('Une image, bornée et reconnue à ses octets', () => {
     const image = (octets: Buffer, type = 'image/png') => ({ type, donnees: octets.toString('base64') });
 
     it.each(['openai', 'gemini', 'anthropic', 'responses'] as const)('format %s : l’image part avec la question', async (format) => {

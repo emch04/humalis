@@ -1,5 +1,5 @@
 /**
- * Les lumières de studio et d'architecture (Zone 8, P2 `projecteur` et P3 `panneau lumineux`) :
+ * Les lumières de studio et d'architecture (`projecteur` et `panneau lumineux`) :
  * - calcul PBR écrit UNE fois dans le sous-ensemble WGSL des nuanceurs (`traduireNuanceur`), puis traduit
  *   en GLSL ES 3.00 (WebGL 2 / OpenGL ES 3.0), MSL (Metal) et HLSL (Direct3D 11) ;
  * - injecté uniquement lorsqu'au moins une scène emploie `projecteur` ou `panneau` (`// @studio`),
@@ -78,7 +78,7 @@ export function emploieLesLumieresStudio(application: { ecrans: { vue: NoeudVue[
 
 /**
  * Remplacements injectant les lumières de studio dans n'importe quelle variante de nuanceur de pixels
- * (base, R1, haute dynamique, lumière indirecte, reflets, matières fines), dans les trois langues GPU.
+ * (base, matière détaillée, haute dynamique, lumière indirecte, reflets, matières fines), dans les trois langues GPU.
  */
 export function remplacementsStudio(langue: 'glsl' | 'msl' | 'hlsl'): RemplacementFin[] {
   const fonctions = traduireNuanceur(LUMIERES_STUDIO, langue).replace(/^\n/, '');

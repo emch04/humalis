@@ -1,5 +1,5 @@
 /**
- * Le son 3D des jeux sur Apple et Android (niveau 5G, phrases 51 et 52) : miniaudio 0.11.25 (licence MIT-0 ou
+ * Le son 3D des jeux sur Apple et Android : miniaudio 0.11.25 (licence MIT-0 ou
  * domaine public, au choix), son nœud de réverbération (extras/nodes/ma_reverb_node, verblib, MIT-0 ou domaine
  * public), et notre couche C (`son_humalis.h` et `.c`) que Swift appelle directement et Kotlin par JNI.
  *

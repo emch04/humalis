@@ -1,5 +1,5 @@
 /**
- * Le multijoueur sur Android (étape 6D) : Salons.kt. Le même comportement que le module JavaScript du moteur
+ * Le multijoueur sur Android : Salons.kt. Le même comportement que le module JavaScript du moteur
  * (src/cibles/commun/salons-js.ts) : une connexion à la fois (OkHttp, licence Apache-2.0), la reprise après une
  * coupure, la file des événements jusqu'à l'accusé du serveur, et le lissage des autres joueurs
  * (src/cibles/commun/salons-interpolation.ts, recopié ici).

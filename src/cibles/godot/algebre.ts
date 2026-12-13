@@ -1,10 +1,10 @@
 /**
- * Algèbre linéaire avancée (Z2.4) pour la cible Godot (GDScript, PackedFloat64Array).
+ * Algèbre linéaire avancée pour la cible Godot (GDScript, PackedFloat64Array).
  * Attention : la classe H possède un champ statique `e` (état d'erreur) ; aucune variable locale
  * ne s'appelle `e` ici.
  */
 export const ALGEBRE_GD = String.raw`
-# ─── Algèbre linéaire avancée (Z2.4) ────────────────────────────────────
+# ─── Algèbre linéaire avancée ────────────────────────────────────
 
 static func _hypot(a: float, b: float) -> float:
 	var aa := absf(a)

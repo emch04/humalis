@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Les outils IA (étape IA1) d'un vrai serveur produit contre de vrais modèles locaux, sans clé (Ollama, LM Studio,
+ * Les outils IA d'un vrai serveur produit contre de vrais modèles locaux, sans clé (Ollama, LM Studio,
  * llama.cpp…) : le serveur est compilé, installé, construit et lancé sur une base SQLite ; puis, par la route des
  * pages, une fiche rangée « comme demande » (vérifiée par le serveur), un « classer », une image si un modèle sait les
  * lire, et la recherche par le sens si un modèle de plongements est donné.
@@ -158,14 +158,14 @@ for (const format of formats) {
   }, async (base, jeton) => {
     const p4 = await demander(base, jeton, { question: [{ t: 'Lis ce message et remplis la demande (le produit, la quantité, et si c’est urgent) : ' }, { d: 'Bonjour, il me faudrait trois vélos rouges, c’est urgent, merci !' }], comme: 'demande' });
     const v = p4.v;
-    verifier(`P4 ${format}`, p4.statut === 200 && !p4.erreur && v && typeof v.produit === 'string' && v.quantite === 3 && v.urgent === true, `${p4.ms} ms, ${JSON.stringify(p4.v ?? p4.erreur)}`);
+    verifier(`fiche ${format}`, p4.statut === 200 && !p4.erreur && v && typeof v.produit === 'string' && v.quantite === 3 && v.urgent === true, `${p4.ms} ms, ${JSON.stringify(p4.v ?? p4.erreur)}`);
 
     const p6 = await demander(base, jeton, { classer: 'Livré cassé, et personne ne répond au téléphone. Très déçu.', parmi: 0 });
-    verifier(`P6 ${format}`, p6.statut === 200 && p6.v === 'mecontent', `${p6.ms} ms, ${JSON.stringify(p6.v ?? p6.erreur)}`);
+    verifier(`classer ${format}`, p6.statut === 200 && p6.v === 'mecontent', `${p6.ms} ms, ${JSON.stringify(p6.v ?? p6.erreur)}`);
 
     if (modeleImage) {
       const p5 = await demander(base, jeton, { ia: 'vision', question: 'Quelle est la couleur du carré au centre de cette image ? Réponds en un mot.', image: { type: 'image/png', donnees: carreRouge().toString('base64') } });
-      verifier(`P5 ${format} (${modeleImage})`, p5.statut === 200 && !p5.erreur && /rouge|red/i.test(p5.texte ?? ''), `${p5.ms} ms, ${JSON.stringify(p5.texte ?? p5.erreur)}`);
+      verifier(`image ${format} (${modeleImage})`, p5.statut === 200 && !p5.erreur && /rouge|red/i.test(p5.texte ?? ''), `${p5.ms} ms, ${JSON.stringify(p5.texte ?? p5.erreur)}`);
     }
   });
 }
@@ -181,7 +181,7 @@ if (modelePlongements) {
       titres = await (await fetch(base + '/api/articles/proches?texte=' + encodeURIComponent('mon paquet est arrivé endommagé') + '&nombre=3')).json().then((l) => (Array.isArray(l) ? l.map((a) => a.titre) : []), () => []);
       if (titres.length < 3) await attendre(500);
     }
-    verifier(`P7 (${modelePlongements})`, titres[0] === 'Retours', `${Date.now() - debut} ms, ${JSON.stringify(titres)}`);
+    verifier(`recherche par le sens (${modelePlongements})`, titres[0] === 'Retours', `${Date.now() - debut} ms, ${JSON.stringify(titres)}`);
   });
 }
 

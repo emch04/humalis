@@ -1,5 +1,5 @@
 /**
- * La 3D sur Windows (niveau 3 des jeux, plan 2026-12-01-jeux-niveaux-2-3) : `Humalis/Jeux3D.cs`, le même moteur de
+ * La 3D sur Windows  : `Humalis/Jeux3D.cs`, le même moteur de
  * rendu que le web (src/cibles/commun/jeux3d-web.ts), sur Direct3D 11 par les paquets Vortice (accordés par le
  * mainteneur le 1er décembre). Le calcul de la lumière est celui de src/cibles/commun/nuanceurs.ts, traduit en HLSL.
  *
@@ -245,7 +245,7 @@ float4 cielPixels(CielHumalis e) : SV_TARGET {
 `;
 
 /**
- * Le HLSL « matière » (palier R1 du rendu réaliste), tiré de celui d'avant : le second jeu d'UV dans la même attache
+ * Le HLSL « matière », tiré de celui d'avant : le second jeu d'UV dans la même attache
  * (float4), la lueur, l'occlusion cuite, la découpe et l'alpha de sortie (cbuffer b4, images t9 et t10), et la passe
  * d'ombre d'un matériau découpé. Compilé au premier matériau qui en a besoin.
  */
@@ -320,13 +320,13 @@ float calculerOmbreHlsl(`);
   return s;
 })();
 
-/** Palier R2 : le HLSL de la scène en haute dynamique, et la recopie d'une vue de dessus qui la finit comme avant. */
+/** Le HLSL de la scène en haute dynamique, et la recopie d'une vue de dessus qui la finit comme avant. */
 export const HLSL_HD = `${versHauteDynamique(HLSL, 'tout')}
 float4 copiePixelsHd(CopieHumalis e) : SV_TARGET {
   return float4(finirHumalis(uCopie.Sample(uEchantillon, e.uv).rgb), 1.0);
 }
 `;
-/** Palier R2 : le HLSL « matière » en haute dynamique. */
+/** Le HLSL « matière » en haute dynamique. */
 export const HLSL_MATIERE_HD = versHauteDynamique(HLSL_MATIERE, 'pixels');
 
 export const JEUX3D_CS = String.raw`// Produit par Humalis : la 3d (modèles glTF convertis, formes, lumières, caméra), dessinée avec Direct3D 11.
@@ -399,7 +399,7 @@ public sealed class Forme3dJeu
     public bool Ombres { get; init; }
     public double? PorteeOmbres { get; init; }
     public bool SansOmbre { get; init; }
-    /// <summary>Palier R4d : le modèle plie au vent (« avec feuillage »).</summary> // @vent
+    /// <summary>rendu réaliste : le modèle plie au vent (« avec feuillage »).</summary> // @vent
     public bool Feuillage { get; init; } // @vent
     public double? Heure { get; init; }
     public double Nuages { get; init; }
@@ -419,30 +419,30 @@ public sealed class Forme3dJeu
     public double DistanceLointain { get; init; }
     public double PorteeInstances { get; init; } = ${doubleCs(PORTEE_INSTANCES_DEFAUT)};
     public object? SourceInstances { get; init; }
-    // Niveau 5G : le son 3d (une source en boucle, l'acoustique de la scène), joué par Humalis/Son3D.cs.
+    // Le son 3d (une source en boucle, l'acoustique de la scène), joué par Humalis/Son3D.cs.
     public string? Son { get; init; }
     public double Volume { get; init; } = 1;
     public string? Ambiance { get; init; }
     public double? Reverberation { get; init; }
     public bool Murs { get; init; }
-    // Niveau 5E : monde par morceaux (zone et morceau .hscene, phrase 48).
+    // Monde par morceaux (zone et morceau .hscene).
     public string? NomZone { get; init; }
     public string? Morceau { get; init; }
-    // Niveau 6C : un décor (« decor "village.hscene" ») est un morceau toujours chargé.
+    // Un décor (« decor "village.hscene" ») est un morceau toujours chargé.
     public bool Toujours { get; init; }
-    /// <summary>Niveau 5F : la carte navigable (.hnav) de la scène, sur sa ligne « navigation », ou d'un morceau.</summary>
+    /// <summary>La carte navigable (.hnav) de la scène, sur sa ligne « navigation », ou d'un morceau.</summary>
     public string? Navigation { get; init; }
-    /// <summary>Palier R2 : le flou de la mise au point (genre « map » ; la fiche nette dans Suivi, la distance dans D).</summary> // @realiste
+    /// <summary>rendu réaliste : le flou de la mise au point (genre « map » ; la fiche nette dans Suivi, la distance dans D).</summary> // @realiste
     public double? Flou { get; init; } // @realiste
-    /// <summary>Palier R3 : la force des vagues de l'eau (genre « eau »), de 0 à 1.</summary> // @eau
+    /// <summary>rendu réaliste : la force des vagues de l'eau (genre « eau »), de 0 à 1.</summary> // @eau
     public double? Vagues { get; init; } // @eau
-    /// <summary>Palier R3 : les rayons du soleil dans le brouillard (genre « brouillard »).</summary> // @eau
+    /// <summary>rendu réaliste : les rayons du soleil dans le brouillard (genre « brouillard »).</summary> // @eau
     public bool Rayons { get; init; } // @eau
     public Func<List<Forme3dJeu>>? CorpsZone { get; init; }
     public string ProprietaireZone { get; set; } = "__global__";
-    /// <summary>L'interface par-dessus une scène (I3) : la vue de dessus (genre « dessus », son rang dans K) et sa hauteur.</summary>
+    /// <summary>L'interface par-dessus une scène : la vue de dessus (genre « dessus », son rang dans K) et sa hauteur.</summary>
     public double? HauteurVue { get; init; }
-    /// <summary>Zone 8 (U4) : nom de la fiche qui ancre cette forme pour une séquence.</summary> // @sequence
+    /// <summary>Nom de la fiche qui ancre cette forme pour une séquence.</summary> // @sequence
     public string? Ancre { get; init; } // @sequence
 }
 
@@ -455,7 +455,7 @@ public interface MondePhysique3d
     float[]? Orientation(int i);
     /// <summary>« sans traverser les murs » : l'œil ramené devant le premier mur entre la cible et lui.</summary>
     double[] Camera(double[] cible, double[] oeil);
-    /// <summary>Sphères (x, y, z, rayon) des zones non encore chargées (niveau 5E) : suspend les corps mobiles qui y entrent.</summary>
+    /// <summary>Sphères (x, y, z, rayon) des zones non encore chargées : suspend les corps mobiles qui y entrent.</summary>
     void ZonesNonChargees(double[] spheres);
     void Fermer();
 }
@@ -528,7 +528,7 @@ public sealed class Hscene3dHumalis
     }
 }
 
-/// <summary>Un matériau d'une page : couleur, métal, rugosité, texture, relief, carte de rugosité, répétition ; lueur (et sa couleur), transparence et découpe (palier R1, phrases 61 et 62).</summary>
+/// <summary>Un matériau d'une page : couleur, métal, rugosité, texture, relief, carte de rugosité, répétition ; lueur (et sa couleur), transparence et découpe.</summary>
 public sealed record Materiau3dJeu(
     string? Couleur = null,
     double Metal = 0,
@@ -742,7 +742,7 @@ public sealed class Terrain3dHumalis
 /// <summary>Ce que reçoit un dessin écrit à la main, à chaque image : de quoi dessiner dans la passe de la scène.</summary>
 // @indirecte:debut
 /// <summary>
-/// La lumière indirecte cuite (.hlum, palier R3) : la grille de sondes dans quatre textures 3D (rouge, vert, bleu en
+/// La lumière indirecte cuite (.hlum) : la grille de sondes dans quatre textures 3D (rouge, vert, bleu en
 /// demi-flottants, puis part de ciel et vie), et les heures cuites mêlées quand l'heure du ciel change.
 /// </summary>
 public sealed class SondesHumalis : IDisposable
@@ -800,7 +800,7 @@ public sealed class SondesHumalis : IDisposable
             for (var k = 0; k < 4; k++)
             {
                 textures[k] = appareil.CreateTexture3D(new Texture3DDescription(k < 3 ? Format.R16G16B16A16_Float : Format.R8G8B8A8_UNorm, (uint)taille[0], (uint)taille[1], (uint)taille[2], 1, BindFlags.ShaderResource)); // @!suitsoleil
-                // « qui suit le soleil » (R3d) : au niveau 11_0, le noyau de calcul écrit aussi ces textures.
+                // « qui suit le soleil » : au niveau 11_0, le noyau de calcul écrit aussi ces textures.
                 var ecrire = suit && k < 3 && r.TryGetProperty("suit", out _) && appareil.FeatureLevel >= FeatureLevel.Level_11_0; // @suitsoleil
                 textures[k] = appareil.CreateTexture3D(new Texture3DDescription(k < 3 ? Format.R16G16B16A16_Float : Format.R8G8B8A8_UNorm, (uint)taille[0], (uint)taille[1], (uint)taille[2], 1, ecrire ? BindFlags.ShaderResource | BindFlags.UnorderedAccess : BindFlags.ShaderResource)); // @suitsoleil
                 vues[k] = appareil.CreateShaderResourceView(textures[k]);
@@ -926,9 +926,9 @@ public sealed class SondesHumalis : IDisposable
 }
 // @suitsoleil:debut
 /// <summary>
-/// « lumiere indirecte qui suit le soleil » (palier R3, R3d) : au niveau 11_0, les noyaux de calcul (écrits une fois,
+/// « lumiere indirecte qui suit le soleil » : au niveau 11_0, les noyaux de calcul (écrits une fois,
 /// traduits en HLSL cs_5_0) refont une tranche de sondes par image dans la grille de la carte (un fil par rayon, puis
-/// un fil par sonde qui en fait la somme), puis la recopient dans les textures 3D. Le départ, et chaque saut de plus d'une heure, reprennent les heures cuites (choix C2) ; aux niveaux
+/// un fil par sonde qui en fait la somme), puis la recopient dans les textures 3D. Le départ, et chaque saut de plus d'une heure, reprennent les heures cuites ; aux niveaux
 /// 10_x, ou si le noyau ne se compile pas, les heures cuites seules. Quand l'heure ne change plus et que la grille a fait
 /// ses tours, le noyau se tait.
 /// </summary>
@@ -1217,16 +1217,16 @@ public sealed record Boite3d(double[] C, double[] E, double? Rayon, double Rotat
 }
 
 /// <summary>
-/// La matière d'un dessin (palier R1 du rendu réaliste) : les ${TAILLE_MATIERE} vec4 du programme « matière » (même ordre que
+/// La matière d'un dessin : les ${TAILLE_MATIERE} vec4 du programme « matière » (même ordre que
 /// nuanceurs.ts), son mode d'alpha (0 opaque, 1 découpe, 2 mélange), ses faces et ses images.
 /// </summary>
 public sealed record Matiere3dHumalis(float[] Valeurs, int Mode, bool DoubleFace, ID3D11ShaderResourceView? Texture, ID3D11ShaderResourceView? Lueur, ID3D11ShaderResourceView? Occlusion)
 {
     public bool Decoupe => Valeurs[46] > 0;
     // @fines:debut
-    /// <summary>Vrai pour une matière fine (palier R4) : les quatre vec4 de plus.</summary>
+    /// <summary>Vrai pour une matière fine : les quatre vec4 de plus.</summary>
     public bool Fine => Valeurs.Length > ${TAILLE_MATIERE * 4};
-    /// <summary>Vrai pour un transparent qui tord ce qu'on voit au travers (palier R4c) : son indice est dans le vec4 15.</summary>
+    /// <summary>Vrai pour un transparent qui tord ce qu'on voit au travers : son indice est dans le vec4 15.</summary>
     public bool Refringent => Mode == 2 && Fine && Valeurs[60] > 1;
     /// <summary>Les quatre vec4 de plus (12 à 15) : vernis (force, rugosité), velours (teinte, rugosité), translucidité (force, épaisseur), réfraction (indice, épaisseur).</summary>
     public static float[] FinesDe(float vernis, float rugositeVernis, float[] teinte, float rugositeVelours, float translucidite, float epaisseur, float refraction) =>
@@ -1315,7 +1315,7 @@ public sealed class Modele3dHumalis
 {
     public sealed record Primitive(float[] P, float[] N, float[] U, uint[] I, float[]? J, float[]? W, int Materiau, float[]? U2 = null); // @!vent
     public sealed record Primitive(float[] P, float[] N, float[] U, uint[] I, float[]? J, float[]? W, int Materiau, float[]? U2 = null, float[]? PL = null); // @vent
-    /// <summary>Ce que le palier R1 lit en plus dans un matériau (.hmod version 2) ; null pour un matériau qui n'en a aucun.</summary>
+    /// <summary>Ce que la matière détaillée lit en plus dans un matériau (.hmod version 2) ; null pour un matériau qui n'en a aucun.</summary>
     public sealed record MatiereModele(float[]? Lueur, float ForceLueur, int? TextureLueur, int? Occlusion, float ForceOcclusion, string? Alpha, float Seuil, bool DoubleFace, Dictionary<string, float[]> Transformations, List<string> Uv2);
     public sealed record Noeud(int[] Enfants, float[]? M, float[] T, float[] R, float[] S, int? Maillage, int? Peau);
     public sealed record Canal(int Noeud, string Chemin, float[] T, float[] V, bool Marche);
@@ -1367,7 +1367,7 @@ public sealed class Modele3dHumalis
             float N(string cle, double defaut) => m.TryGetProperty(cle, out var x) ? (float)x.GetDouble() : (float)defaut;
             var teinte = D(m, "couleurVelours", new float[] { 0, 0, 0 });
             if (teinte.Length < 3) throw new ErreurHumalis("couleurVelours HMOD invalide.");
-            // f2.z : la transmission du modèle (palier R4c), que le moteur lit pour en faire un transparent.
+            // f2.z : la transmission du modèle, que le moteur lit pour en faire un transparent.
             var fin = Matiere3dHumalis.FinesDe(N("vernis", 0), N("rugositeVernis", ${RUGOSITE_VERNIS}), teinte, N("rugositeVelours", N("rugosite", 0.5)), N("translucidite", 0), N("epaisseur", 0.1), N("refraction", 1.5));
             fin[10] = N("transparence", 0);
             Fines.Add(fin);
@@ -1675,10 +1675,10 @@ public static class Camera3dHumalis
     public static double Angle;
     public static void Tourner(double degres) { if (double.IsFinite(degres)) Angle += degres; }
     internal static readonly HashSet<Scene3dHumalis> Scenes = new();
-    /// <summary>Le son 3d (niveau 5G, Humalis/Son3D.cs) : chaque image, les formes et la caméra ; à la fin, la scène qui part.</summary>
+    /// <summary>Le son 3d (Humalis/Son3D.cs) : chaque image, les formes et la caméra ; à la fin, la scène qui part.</summary>
     public static Action<object, List<Forme3dJeu>, double[], double[]>? SonPas;
     public static Action<object>? SonFin;
-    /// <summary>« si la zone "village" est chargee : » (niveau 5E, phrase 48).</summary>
+    /// <summary>« si la zone "village" est chargee : ».</summary>
     internal static readonly ConcurrentDictionary<string, bool> ZonesChargees = new();
     public static bool ZoneChargee(string nom) => ZonesChargees.TryGetValue(nom, out var v) && v;
     /// <summary>« si l'utilisateur touche voiture » : un doigt posé sur une scène 3d, dont le rayon rencontre la fiche.</summary>
@@ -1750,17 +1750,17 @@ public sealed class Scene3dHumalis : FrameworkElement
     private readonly string idScene;
     private ID3D11DepthStencilState? avecProfondeur, sansProfondeur;
     private ID3D11ShaderResourceView? blanc, normaleNeutre;
-    // La matière (palier R1) : ses nuanceurs ne sont compilés qu'au premier matériau qui en a besoin.
+    // La matière : ses nuanceurs ne sont compilés qu'au premier matériau qui en a besoin.
     private string profilNuanceurs = "5_0";
     private bool matiereEssayee;
     private ID3D11VertexShader? vsMatiere, vsMatierePeau, vsMatiereInstances, vsOmbreDecoupe, vsOmbreDecoupePeau, vsOmbreDecoupeInstances;
     private ID3D11PixelShader? psMatiere, psOmbreDecoupe;
     // @fines:debut
-    // Les matières fines (palier R4) : le nuanceur « matière » choisi pour la scène, dans sa variante « fines ».
+    // Les matières fines : le nuanceur « matière » choisi pour la scène, dans sa variante « fines ».
     private string? sourcePsMatiere;
     private ID3D11PixelShader? psMatiereFine;
     private ID3D11Buffer? cbMatiereFine;
-    // La réfraction (palier R4c) : la copie de la scène opaque que lisent les verres.
+    // La réfraction : la copie de la scène opaque que lisent les verres.
     private ID3D11Texture2D? copieRefraction;
     private ID3D11ShaderResourceView? vueFondRefraction;
     // @fines:fin
@@ -1812,7 +1812,7 @@ public sealed class Scene3dHumalis : FrameworkElement
     private int dernierPasAnim = -1;
     private readonly Dictionary<string, Modele3dHumalis?> modeles = new();
     private readonly Dictionary<string, Terrain3dHumalis?> terrains = new();
-    // Niveau 5E : chargement asynchrone (Task.Run), file de transferts D3D11 et libération sans fuite.
+    // Chargement asynchrone (Task.Run), file de transferts D3D11 et libération sans fuite.
     private readonly ConcurrentDictionary<string, Hscene3dHumalis> morceauxPrets = new();
     private readonly ConcurrentDictionary<string, Modele3dHumalis> modelesPrets = new();
     private readonly ConcurrentDictionary<string, Terrain3dHumalis> terrainsPrets = new();
@@ -1837,18 +1837,18 @@ public sealed class Scene3dHumalis : FrameworkElement
     private long texturesOctets; // @mesures
     private readonly bool mesurer; // @mesures
     // @realiste:debut
-    /// <summary>Le rendu réaliste (palier R2) : ses réglages, et la chaîne d'image, faite avec la carte graphique.</summary>
+    /// <summary>Le rendu réaliste : ses réglages, et la chaîne d'image, faite avec la carte graphique.</summary>
     private readonly ReglagesRealisteHumalis? realiste;
     private ChaineRealisteHumalis? chaine;
     // @realiste:fin
-    /// <summary>La lumière indirecte (palier R3) : la ressource .hlum, et les sondes, faites avec la carte graphique.</summary> // @indirecte
+    /// <summary>La lumière indirecte : la ressource .hlum, et les sondes, faites avec la carte graphique.</summary> // @indirecte
     public string? Indirecte { get; init; } // @indirecte
     private SondesHumalis? sondes; // @indirecte
     public bool SuitSoleil { get; init; } // @suitsoleil
     public Sequence3dHumalis? Sequence { get; init; } // @sequence
     // @vent:debut
-    /// <summary>Le vent (palier R4d, phrase 72) : direction x, z et force. Les modèles « avec feuillage » plient, leurs ombres
-    /// aussi (C18), et les vagues le suivent (C16). Les nuanceurs de sommets « vent » sont tirés du HLSL de la scène ou de la
+    /// <summary>Le vent : direction x, z et force. Les modèles « avec feuillage » plient, leurs ombres
+    /// aussi, et les vagues le suivent. Les nuanceurs de sommets « vent » sont tirés du HLSL de la scène ou de la
     /// matière au premier modèle qui en a besoin ; ceux des pixels ne changent pas.</summary>
     public float[]? Vent { get; init; }
     private float tempsVent;
@@ -1874,7 +1874,7 @@ public sealed class Scene3dHumalis : FrameworkElement
     private ID3D11BlendState? additifRayons;
     // @rayons:fin
     // @reflets:debut
-    /// <summary>Les lieux de reflets (palier R3) : la scène en a ; leurs cartes cube, capturées depuis leur centre.</summary>
+    /// <summary>Les lieux de reflets : la scène en a ; leurs cartes cube, capturées depuis leur centre.</summary>
     public bool Lieux { get; init; }
     private readonly Dictionary<string, (ID3D11Texture2D Tex, ID3D11ShaderResourceView Srv, ID3D11RenderTargetView[] Rtvs, int Pas, double Heure)> cartesLieux = new();
     private ID3D11Texture2D? profondeurLieux;
@@ -1886,7 +1886,7 @@ public sealed class Scene3dHumalis : FrameworkElement
     private readonly Dictionary<string, Dessin3dHumalis?> dessins = new();
     private int pas;
     // @r3mesures:debut
-    /// <summary>Palier R3 : le coût de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets.</summary>
+    /// <summary>rendu réaliste : le coût de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets.</summary>
     private readonly Dictionary<string, double> dureesR3 = new();
     private int imagesR3;
     private ID3D11Query? requeteR3;
@@ -1903,7 +1903,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         var ms = AttendreR3() - debut;
         dureesR3[cle] = lisser && dureesR3.TryGetValue(cle, out var v) ? v * 0.7 + ms * 0.3 : ms;
     }
-    /// <summary>« R3 · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms » (dessinés pendant la scène, d'où leur ligne).</summary>
+    /// <summary>« Effets · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms » (dessinés pendant la scène, d'où leur ligne).</summary>
     private string TexteR3()
     {
         var fr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
@@ -1913,7 +1913,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             if (dureesR3.TryGetValue(cle, out var v)) morceaux.Add($"{cle} {D1(v)}");
         var capture = dureesR3.TryGetValue("capture", out var vc) ? $"capture {D1(vc)} ms" : "";
         if (morceaux.Count == 0 && capture.Length == 0) return "";
-        var lignes = new List<string> { "R3" };
+        var lignes = new List<string> { "Effets" };
         if (morceaux.Count > 0) lignes.Add(string.Join(" · ", morceaux) + " ms");
         if (capture.Length > 0) lignes.Add(capture);
         return string.Join(" · ", lignes);
@@ -2048,7 +2048,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             vsInstances = appareil.CreateVertexShader(codeVsInstances.Span);
             ps = appareil.CreatePixelShader(Compiler.Compile(source, "pixelsHumalis", "humalis", "ps_" + profil).Span);
             // @indirecte:debut
-            // La lumière indirecte (palier R3) : les sondes dans quatre textures 3D, et le nuanceur de pixels qui les lit.
+            // La lumière indirecte : les sondes dans quatre textures 3D, et le nuanceur de pixels qui les lit.
             if (Indirecte is string nomSondes && Medias.Adresse(nomSondes) is Uri adresseSondes)
             {
                 try
@@ -2073,7 +2073,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 var sourceRefl = realiste is not null ? ${JSON.stringify(versReflets(HLSL_HD, 'hlsl'))} : ${JSON.stringify(versReflets(HLSL, 'hlsl'))}; // @!indirecte // @realiste
                 var sourceRefl = sondes is not null ? ${JSON.stringify(versReflets(versIndirecte(HLSL, 'hlsl'), 'hlsl'))} : ${JSON.stringify(versReflets(HLSL, 'hlsl'))}; // @indirecte // @!realiste
                 var sourceRefl = sondes is not null ? (realiste is not null ? ${JSON.stringify(versReflets(versIndirecte(HLSL_HD, 'hlsl'), 'hlsl'))} : ${JSON.stringify(versReflets(versIndirecte(HLSL, 'hlsl'), 'hlsl'))}) : (realiste is not null ? ${JSON.stringify(versReflets(HLSL_HD, 'hlsl'))} : ${JSON.stringify(versReflets(HLSL, 'hlsl'))}); // @indirecte // @realiste
-                // Avec le rendu réaliste (Windows est un ordinateur) : les reflets à l'écran, choix C4.
+                // Avec le rendu réaliste (Windows est un ordinateur) : les reflets à l'écran.
                 if (realiste is not null) sourceRefl = ${JSON.stringify(versEcran(versReflets(HLSL_HD, 'hlsl'), 'hlsl'))}; // @!indirecte // @realiste
                 if (realiste is not null) sourceRefl = sondes is not null ? ${JSON.stringify(versEcran(versReflets(versIndirecte(HLSL_HD, 'hlsl'), 'hlsl'), 'hlsl'))} : ${JSON.stringify(versEcran(versReflets(HLSL_HD, 'hlsl'), 'hlsl'))}; // @indirecte // @realiste
                 ecranLieux = realiste is not null; // @realiste
@@ -2125,7 +2125,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             rasterOmbre = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true, DepthBias = 2, SlopeScaledDepthBias = 4f });
             rasterTerrain = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.Back, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true });
             rasterOmbreTerrain = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.Back, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true, DepthBias = 2, SlopeScaledDepthBias = 4f });
-            // La vue de dessus (I3) : les mêmes, découpés au rectangle de sa case.
+            // La vue de dessus : les mêmes, découpés au rectangle de sa case.
             rasterDecoupe = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true, ScissorEnable = true });
             rasterTerrainDecoupe = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.Back, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true, ScissorEnable = true });
             avecProfondeur = appareil.CreateDepthStencilState(new DepthStencilDescription(true, DepthWriteMask.All, ComparisonFunction.Less));
@@ -2357,7 +2357,7 @@ public sealed class Scene3dHumalis : FrameworkElement
 
     private List<Forme3dJeu> EvaluerZones(List<Forme3dJeu> listeBrute)
     {
-        // La carte navigable de la scène (niveau 5F) : chargée une fois (Humalis/Navigation3D.cs).
+        // La carte navigable de la scène : chargée une fois (Humalis/Navigation3D.cs).
         foreach (var f in listeBrute) if (f.Genre == "nav" && f.Navigation is string carte) NavigationHumalis.Charger("", carte);
         var aZones = listeBrute.Any(f => f.Genre is "zone" or "morceau");
         if (!aZones)
@@ -2516,7 +2516,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 spheresAttente.Add(f.X); spheresAttente.Add(f.Y); spheresAttente.Add(f.Z); spheresAttente.Add(rayon);
                 continue;
             }
-            // Les tuiles de la carte navigable du morceau remplacent celles de la scène (niveau 5F).
+            // Les tuiles de la carte navigable du morceau remplacent celles de la scène.
             if ((!zonesEtat.TryGetValue(nom, out var avant) || avant != 2) && f.Navigation is string carteMorceau) NavigationHumalis.Charger(nom, carteMorceau);
             zonesEtat[nom] = 2;
             Camera3dHumalis.ZonesChargees[nom] = true;
@@ -2621,7 +2621,7 @@ public sealed class Scene3dHumalis : FrameworkElement
     /// <summary>Les deux lieux les plus proches de la caméra (le plus petit d'abord), pour les pixels de la scène (t10, t15, b8).</summary>
     /// <summary>Vrai pendant la capture d'un lieu : sa carte, cible du dessin, ne doit pas être lue en même temps.</summary>
     private bool enCaptureLieux;
-    /// <summary>Les reflets à l'écran (palier R3, rendu réaliste) : la scène écrit le terme et le poids de son reflet.</summary> // @realiste
+    /// <summary>Les reflets à l'écran (rendu réaliste) : la scène écrit le terme et le poids de son reflet.</summary> // @realiste
     private bool ecranLieux; // @realiste
     private void LierLieux(ID3D11DeviceContext c, double[] o)
     {
@@ -2643,7 +2643,7 @@ public sealed class Scene3dHumalis : FrameworkElement
     // @reflets:fin
     // @rayons:debut
     /// <summary>
-    /// Les rayons du soleil dans le brouillard (palier R3, phrase 70) : la profondeur liée est recopiée, une marche au
+    /// Les rayons du soleil dans le brouillard : la profondeur liée est recopiée, une marche au
     /// quart de la résolution lit les ombres du soleil, puis un ajout additif à la cible liée.
     /// </summary>
     private void DessinerRayons(ID3D11DeviceContext c, float[] invVp, double[] o, float[] lum, int basePostOmbres, float[][] matrices, float[] coupes)
@@ -2738,11 +2738,11 @@ public sealed class Scene3dHumalis : FrameworkElement
     // @rayons:fin
     // @eau:debut
     /// <summary>
-    /// L'eau (palier R3, phrase 69), après les opaques : la cible et la profondeur liées sont recopiées, puis chaque eau
+    /// L'eau, après les opaques : la cible et la profondeur liées sont recopiées, puis chaque eau
     /// est dessinée en lisant ces copies (le fond, l'épaisseur d'eau).
     /// </summary>
     // @fines:debut
-    /// <summary>La réfraction (palier R4c, choix C12) : la scène opaque recopiée pour les verres.</summary>
+    /// <summary>La réfraction : la scène opaque recopiée pour les verres.</summary>
     private void CopierFondRefraction(ID3D11DeviceContext c)
     {
         var rtvs = new ID3D11RenderTargetView[1];
@@ -2798,7 +2798,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 n = (appareil!.CreateVertexShader(codeVs.Span), appareil.CreatePixelShader(Compiler.Compile(source, "eauPixels", "humalis", "ps_" + profilNuanceurs).Span), appareil.CreateInputLayout(new[] { new InputElementDescription("POSITION", 0, Format.R32G32_Float, 0, 0) }, codeVs.Span));
                 nuanceursEau[hd] = n;
             }
-            // Le vent (palier R4d, choix C16) : les vagues suivent sa direction (case 15 des réglages), leur hauteur × (0,5 + force). // @vent
+            // Le vent : les vagues suivent sa direction (case 15 des réglages), leur hauteur × (0,5 + force). // @vent
             if (Vent is not null) // @vent
             { // @vent
                 if (!nuanceursEauVent.TryGetValue(hd, out var nv)) // @vent
@@ -2912,7 +2912,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         c.VSSetShaderResource(17, v.Plie!);
     }
     // @vent:fin
-    /// <summary>Les nuanceurs « matière » (palier R1), compilés une fois, au premier matériau qui en a besoin.</summary>
+    /// <summary>Les nuanceurs « matière », compilés une fois, au premier matériau qui en a besoin.</summary>
     private void PreparerMatiere()
     {
         if (matiereEssayee || appareil is null) return;
@@ -3012,7 +3012,7 @@ public sealed class Scene3dHumalis : FrameworkElement
     }
 
     // @fines:debut
-    /// <summary>Le nuanceur des matières fines (palier R4), tiré de celui de la matière choisi pour la scène, au premier besoin.</summary>
+    /// <summary>Le nuanceur des matières fines, tiré de celui de la matière choisi pour la scène, au premier besoin.</summary>
     private bool PreparerFines()
     {
         PreparerMatiere();
@@ -3584,7 +3584,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                     }
                 }
                 // @vent:debut
-                // L'ombre d'un modèle avec feuillage (choix C18 : les ombres plient aussi) : le nuanceur d'ombre choisi, dans sa variante « vent ».
+                // L'ombre d'un modèle avec feuillage (les ombres plient aussi) : le nuanceur d'ombre choisi, dans sa variante « vent ».
                 void OmbreVent(Matiere3dHumalis? mt, bool instances, (float[] Reglages, ID3D11ShaderResourceView? Plie) v)
                 {
                     var decoupe = mt is not null && mt.Decoupe;
@@ -3785,7 +3785,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         lum[basePostOmbres + 7] = nuagesVal;
         lum[basePostOmbres + 12] = (float)soleilVers[0]; lum[basePostOmbres + 13] = (float)soleilVers[1]; lum[basePostOmbres + 14] = (float)soleilVers[2];
 
-        // La passe de couleur : la vue principale (avec ombres et brouillard), puis chaque vue de dessus dans sa case (I3).
+        // La passe de couleur : la vue principale (avec ombres et brouillard), puis chaque vue de dessus dans sa case.
         void PasseCouleur(float[] vp, double[] o, bool principale)
         {
             var pipeActif = 0;
@@ -3868,7 +3868,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                     c.PSSetConstantBuffer(4, cbM); // @fines
                     c.PSSetShaderResource(9, (mt.Lueur ?? blanc)!);
                     c.PSSetShaderResource(10, (mt.Occlusion ?? blanc)!);
-                    // La réfraction (palier R4c) : la taille de la copie de la scène, son espace, et les axes de la caméra (tirés de la vue-projection). // @fines
+                    // La réfraction : la taille de la copie de la scène, son espace, et les axes de la caméra (tirés de la vue-projection). // @fines
                     if (mt.Refringent && copieRefraction is not null && vueFondRefraction is not null) { var dc = copieRefraction.Description; var lx = (float)Math.Sqrt(vp[0] * vp[0] + vp[4] * vp[4] + vp[8] * vp[8]); var ly = (float)Math.Sqrt(vp[1] * vp[1] + vp[5] * vp[5] + vp[9] * vp[9]); new[] { (float)dc.Width, (float)dc.Height, dc.Format == Format.R16G16B16A16_Float ? 1f : 0f, 1f, vp[0] / lx, vp[4] / lx, vp[8] / lx, 0f, vp[1] / ly, vp[5] / ly, vp[9] / ly, 0f }.CopyTo(mt.Valeurs, ${TAILLE_MATIERE * 4 + 16}); c.UpdateSubresource<float>(mt.Valeurs, cbMatiereFine!); c.PSSetShaderResource(16, vueFondRefraction); } // @fines
                 }
             }
@@ -3908,7 +3908,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             }
             ID3D11ShaderResourceView? TexRessource(string? nom, ID3D11ShaderResourceView? defaut = null, string zone = "__global__") =>
                 nom is string nt ? TextureDe(nt, () => Medias.Adresse(nt) is Uri u ? File.ReadAllBytes(u.LocalPath) : null, defaut, zone) : null;
-            // Les transparents de cette passe (palier R1) : dessinés après les opaques, triés ; vide sans transparence.
+            // Les transparents de cette passe : dessinés après les opaques, triés ; vide sans transparence.
             var transparents = new List<(double Distance, bool DoubleFace, Action Dessiner)>();
             var refractionIci = false; // @fines
             double DistanceA(double[] p) => Math.Sqrt((p[0] - o[0]) * (p[0] - o[0]) + (p[1] - o[1]) * (p[1] - o[1]) + (p[2] - o[2]) * (p[2] - o[2]));
@@ -4075,12 +4075,12 @@ public sealed class Scene3dHumalis : FrameworkElement
             var tEau = mesurerR3 && principale && eaux.Count > 0 ? AttendreR3() : 0; // @r3mesures // @eau
             if (principale && eaux.Count > 0) { DessinerEaux(c, eaux, vp, lum, basePostOmbres, temps); pipeActif = -1; } // @eau
             if (tEau > 0) NoterR3("eau", tEau); // @r3mesures // @eau
-            // Les transparents (palier R1) : après les opaques et les dessins écrits à la main, du plus loin au plus
+            // Les transparents : après les opaques et les dessins écrits à la main, du plus loin au plus
             // proche, mélangés, sans écrire la profondeur ; une face double dessine son dos avant sa face.
             if (transparents.Count > 0)
             {
                 transparents.Sort((a, b) => b.Distance.CompareTo(a.Distance));
-                // La réfraction (palier R4c) : la scène opaque est recopiée une fois, avant les verres qui la lisent. // @fines
+                // La réfraction : la scène opaque est recopiée une fois, avant les verres qui la lisent. // @fines
                 if (principale && refractionIci) CopierFondRefraction(c); // @fines
                 pipeActif = -1;
                 c.OMSetBlendState(melange);
@@ -4107,7 +4107,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         if (brouillard is not null && brouillard.Rayons && cascades is not null) DessinerRayons(c, invVp, o, lum, basePostOmbres, cascades.Value.Matrices, cascades.Value.Coupes); // @rayons
         if (tRayons > 0) NoterR3("rayons", tRayons); // @r3mesures // @rayons
         // @reflets:debut
-        // Les lieux de reflets (palier R3) : capturés après la passe (servis à l'image suivante), au début, après
+        // Les lieux de reflets : capturés après la passe (servis à l'image suivante), au début, après
         // l'arrivée des modèles et quand l'heure du ciel change d'un quart d'heure.
         if (Lieux && cbLieux is not null)
         {
@@ -4211,7 +4211,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             c.RSSetState(raster);
         }
         // @realiste:fin
-        // Les vues de dessus (« par-dessus la scene », I3) : chacune dans sa texture basse résolution, redessinée à chaque
+        // Les vues de dessus (« par-dessus la scene ») : chacune dans sa texture basse résolution, redessinée à chaque
         // image, ou une image sur deux si la scène est lourde (RythmeVueDessusHumalis), puis recopiée dans sa case par le
         // viewport et le rectangle de découpe, sans ombres ni brouillard.
         var instant = horloge.Elapsed.TotalMilliseconds;

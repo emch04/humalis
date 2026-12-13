@@ -38,7 +38,7 @@ export const API_EXTERNE_INDISPONIBLE = "Les API externes sont indisponibles dan
 export const APPEL_SERVICE_INDISPONIBLE = "La machine n'exécute pas les appels entre services.";
 export const MESSAGE_SERVICE_INDISPONIBLE = "La machine ne transmet pas les messages entre services.";
 
-/** Les outils IA (IA1) dans une action ou une tâche : la machine n'a pas de modèle d'IA. */
+/** Les outils IA dans une action ou une tâche : la machine n'a pas de modèle d'IA. */
 export const IA_INDISPONIBLE = "la machine n'a pas de modèle d'IA : cette action n'est pas disponible ici (le vrai serveur interroge l'IA réglée dans son .env)";
 /** « les N plus proches » : la machine n'a pas de service de plongements. */
 export const SENS_INDISPONIBLE = "la machine n'a pas de service de plongements : la recherche par le sens n'est pas disponible ici (le vrai serveur la fait avec le service réglé dans son .env)";

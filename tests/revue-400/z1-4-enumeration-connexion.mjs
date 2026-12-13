@@ -1,4 +1,4 @@
-// R400-Z1-4 : le temps de réponse de la connexion dit si une adresse a un compte ouvert.
+// Le temps de réponse de la connexion dit si une adresse a un compte ouvert.
 //   node z1-4-enumeration-connexion.mjs <dossier du serveur produit>
 import * as A from './aide.mjs';
 

@@ -1,4 +1,4 @@
-// R400-Z1-10 : la limite des essais de connexion ne compte pas « /auth/LOGIN » ni « /auth/login/ ».
+// La limite des essais de connexion ne compte pas « /auth/LOGIN » ni « /auth/login/ ».
 //   node z1-10-limite-connexion-casse.mjs <dossier du serveur produit>
 import * as A from './aide.mjs';
 

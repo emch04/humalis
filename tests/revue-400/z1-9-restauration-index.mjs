@@ -1,4 +1,4 @@
-// R400-Z1-9 : sur PostgreSQL, une sauvegarde modifiée fait créer un index unique de son choix dans une base neuve.
+// Sur PostgreSQL, une sauvegarde modifiée fait créer un index unique de son choix dans une base neuve.
 //   node z1-9-restauration-index.mjs <dossier du serveur produit> [postgres|mysql|mariadb]   (HUMALIS_ESSAI_… dit où créer les bases)
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

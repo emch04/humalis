@@ -1,4 +1,4 @@
-// Vérifie en vrai la cible statique (étape 7) : compile la boutique et la
+// Vérifie en vrai la cible statique : compile la boutique et la
 // connexion en sites statiques, les sert avec un petit serveur HTTP Node,
 // puis les pilote dans Chromium comme le ferait un visiteur. Vérifie aussi
 // le HTML écrit (structure, un seul <h1>, lang="fr") et que le contenu écrit
@@ -262,7 +262,7 @@ await essayer('connexion', connexion, undefined, {
     verifier((await page.getByRole('status').textContent()) === 'Connexion réussie', 'connexion : avec un email → « Connexion réussie » (role="status")');
     verifier((await page.getByLabel('email').inputValue()) === 'awa@exemple.cd', 'connexion : ce qui est tapé reste dans le champ après le redessin');
     await page.screenshot({ path: join(captures, 'connexion-1280.png') });
-    // Une information part après 4 secondes ; une erreur reste 8 secondes (décision I3 des interactions).
+    // Une information part après 4 secondes ; une erreur reste 8 secondes.
     verifier(await page.waitForFunction(() => document.querySelectorAll('.humalis-messages [role="status"]').length === 0, null, { timeout: 6000 }).then(() => true, () => false), 'connexion : le message d’information disparaît seul après 4 secondes');
     verifier(await page.waitForFunction(() => document.querySelector('.humalis-messages').childElementCount === 0, null, { timeout: 6000 }).then(() => true, () => false), 'connexion : le message d’erreur disparaît seul après 8 secondes');
   },

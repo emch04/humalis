@@ -1,8 +1,8 @@
-// Le rendu réaliste, palier R1 : tout le .glb de Blender, et les mêmes réglages écrits à la main.
+// Le rendu réaliste : tout le .glb de Blender, et les mêmes réglages écrits à la main.
 // - glTF : émission (+ KHR_materials_emissive_strength), occlusion cuite (souvent sur TEXCOORD_1), alphaMode MASK et
 //   BLEND, doubleSided, KHR_texture_transform ; le .hmod passe en version 2 seulement quand il porte l'un d'eux.
-// - Phrase 61 : materiau "enseigne" avec couleur "#ff3cac" et lueur 6 (et « de couleur "…" »).
-// - Phrase 62 : materiau "vitre" avec … et transparence 0,85 ; materiau "feuille" avec texture "feuille.png" et decoupe.
+// - Materiau "enseigne" avec couleur "#ff3cac" et lueur 6 (et « de couleur "…" »).
+// - Materiau "vitre" avec … et transparence 0,85 ; materiau "feuille" avec texture "feuille.png" et decoupe.
 // - Les nuanceurs « matière » (lueur, occlusion, découpe, transformation des UV) écrits une fois, traduits en GLSL,
 //   MSL et HLSL, à part des programmes d'avant : une scène sans ces matériaux garde exactement son rendu et son coût.
 import { describe, it, expect } from 'vitest';
@@ -139,7 +139,7 @@ function glbAtelier(): Uint8Array {
   });
 }
 
-describe('R1 — 1. La conversion des .glb de Blender (.hmod version 2)', () => {
+describe('1. La conversion des .glb de Blender (.hmod version 2)', () => {
   const converti = convertirModele('atelier.glb', () => glbAtelier());
   const { version, json, donnees } = lireHmod(converti.octets);
   const mats = json.materiaux as Json[];
@@ -252,7 +252,7 @@ const erreursDe = (src: string) =>
     .diagnostics.filter((d) => d.gravite === 'erreur')
     .map((d) => d.message);
 
-describe('R1 — 2. Les phrases 61 (lueur) et 62 (transparence, decoupe)', () => {
+describe('2. Les phrases 61 (lueur) et 62 (transparence, decoupe)', () => {
   const MATERIAUX = [
     'materiau "enseigne" avec couleur "#ff3cac" et lueur 6',
     'materiau "neon" avec couleur "#202020" et lueur 4 de couleur "#3cc8ff"',
@@ -364,7 +364,7 @@ function appelsMalFormes(code: string): string[] {
   return fautes;
 }
 
-describe('R1 — 3. Les nuanceurs de matière, écrits une fois', () => {
+describe('3. Les nuanceurs de matière, écrits une fois', () => {
   let memo: Record<string, string> | undefined;
   /** Les codes produits pour une scène à lueur (calculés une fois, au premier essai). */
   const produits = (): Record<string, string> => {
@@ -419,7 +419,7 @@ describe('R1 — 3. Les nuanceurs de matière, écrits une fois', () => {
   });
 });
 
-describe('R1 — 4. Les transparents : après les opaques, de l’arrière vers l’avant', () => {
+describe('4. Les transparents : après les opaques, de l’arrière vers l’avant', () => {
   it('web : le tri va du plus loin au plus proche', () => {
     const corps = /function trierTransparents\(liste\) \{([\s\S]*?)\n\}/.exec(JEUX3D_JS);
     expect(corps).not.toBeNull();
@@ -446,7 +446,7 @@ describe('R1 — 4. Les transparents : après les opaques, de l’arrière vers 
   });
 });
 
-describe('R1 — 5. Les modèles convertis passent jusqu’aux projets', () => {
+describe('5. Les modèles convertis passent jusqu’aux projets', () => {
   it('un modèle de version 2 se recopie avec ses réglages, et chaque cible lit les nouveaux champs', () => {
     const src = sceneAtelier([], ['modele "atelier.glb" a 0, 0, 0']);
     const res = compiler(src);
@@ -469,7 +469,7 @@ describe('R1 — 5. Les modèles convertis passent jusqu’aux projets', () => {
   });
 });
 
-describe('R1 — 6. Une scène 3d sans logique de jeu (sans « a chaque image ») compile sur chaque cible', () => {
+describe('6. Une scène 3d sans logique de jeu (sans « a chaque image ») compile sur chaque cible', () => {
   it('Android et Windows emportent le fichier commun des jeux, dont la 3d se sert (JeuHumalis, vue de dessus)', () => {
     const app = compiler(sceneAtelier(['materiau "enseigne" avec couleur "#ff3cac" et lueur 6'], ['cube a 0, 2, 0 de 1 par 1 par 1 avec materiau "enseigne"'])).application!;
     const android = genererProjetAndroid(app, { nom: 'atelier', source: 'atelier.humalis', medias: new Map() }).fichiers;

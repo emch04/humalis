@@ -1,5 +1,5 @@
 /**
- * L'analyse sémantique de l'atmosphère 3D (niveau 5A des jeux, phrases 42 à 44) :
+ * L'analyse sémantique de l'atmosphère 3D :
  * - 42 : portée des ombres du soleil > 0 ;
  * - 43 : heure du ciel entre 0 et 24, couverture de nuages entre 0 et 1, format d'image panoramique (.hdr, .png, .jpg) ;
  * - 44 : distances du brouillard (début >= 0, fin > 0, début < fin).

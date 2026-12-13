@@ -1,5 +1,5 @@
 /**
- * Le transcodeur de textures compressées .ktx2 sur Apple, Android et Windows (niveau 5C, phrase 47) :
+ * Le transcodeur de textures compressées .ktx2 sur Apple, Android et Windows :
  * Basis Universal (licence Apache-2.0, transcodeur SEUL — jamais l'encodeur), suivi sur le même modèle que Jolt
  * (`src/cibles/commun/physique-natif.ts`).
  *

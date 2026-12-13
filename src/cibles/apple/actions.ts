@@ -58,7 +58,7 @@ interface Cadre {
   minuterie: boolean;
   /** Dans une fonction écrite en haut du fichier. */
   fonction: boolean;
-  /** Dans un outil d'agent de l'appareil, déplié dans la page : « rendre » donne la valeur au modèle, en JSON (IA6). */
+  /** Dans un outil d'agent de l'appareil, déplié dans la page : « rendre » donne la valeur au modèle, en JSON. */
   outil?: boolean;
 }
 
@@ -126,7 +126,7 @@ export class EcrivainActions {
   }
 
   /**
-   * « parler a agent "coach" … » vers un agent de l'appareil (IA6, P14) : chaque outil, déplié dans la page, devient une
+   * « parler a agent "coach" … » vers un agent de l'appareil : chaque outil, déplié dans la page, devient une
    * fermeture que la boucle appelle avec des arguments déjà vérifiés ; ses paramètres sont ses premières constantes.
    */
   private parlerAgentAppareil(e: Ecrivain, a: Extract<Action, { type: 'parlerAgent' }>, c: Cadre, reponse: string): void {
@@ -459,7 +459,7 @@ export class EcrivainActions {
       case 'demandeIa': {
         const reponse = this.variable(a.variable);
         if (!reponse) return this.hote.refuser(this.hote.ligne, `« dans ${a.variable} » : cette variable est inconnue ici`);
-        // Les outils IA (IA1) : la forme d'une fiche, une image ; les valeurs insérées partent à part ({ d }).
+        // Les outils IA : la forme d'une fiche, une image ; les valeurs insérées partent à part ({ d }).
         // Une question avec une valeur insérée part aussi en morceaux : la valeur est lue comme une donnée (encadrer partout).
         const avecValeurs = a.question.type === 'texte' && !a.question.versions && a.question.parties.some((p) => 'variable' in p);
         if (a.appareil) {

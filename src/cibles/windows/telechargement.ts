@@ -1,8 +1,8 @@
 /**
  * Le téléchargement borné des modèles sur Windows (`Humalis/TelechargementBorne.cs`), partagé par les modèles d'IA
- * de l'appareil (IA5, `IaAppareil.cs`) et le modèle de transcription (IA7, `Parole.cs`).
+ * de l'appareil (`IaAppareil.cs`) et le modèle de transcription (`Parole.cs`).
  *
- * Parade des défauts IA9 D5 et D7 :
+ * Contre un téléchargement piégé :
  * - `HttpCompletionOption.ResponseHeadersRead` + `AllowAutoRedirect = false` : chaque redirection (5 au plus) est
  *   vérifiée par `estSure` avant d'être suivie ;
  * - taille maximale vérifiée sur `Content-Length` avant toute écriture, puis sur chaque bloc de 64 Ko reçu ;
@@ -12,7 +12,7 @@
 
 export const NOM_TELECHARGEMENT_CS = 'Humalis/TelechargementBorne.cs';
 
-export const TELECHARGEMENT_BORNE_CS = String.raw`// Produit par Humalis : le téléchargement borné des modèles (IA5, IA7, parades D5 et D7).
+export const TELECHARGEMENT_BORNE_CS = String.raw`// Produit par Humalis : le téléchargement borné des modèles (parades D5 et D7).
 using System;
 using System.IO;
 using System.Net;

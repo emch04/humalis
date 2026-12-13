@@ -1,6 +1,6 @@
 /**
  * Couche C++17 sous licence MIT au-dessus de SymEngine 0.15.0 (boostmp, zéro LGPL) :
- * - Étape Y4 : résolution exacte d'équations (`hs_resoudre_equation`, réel par défaut,
+ * - Résolution exacte d'équations (`hs_resoudre_equation`, réel par défaut,
  *   complexe en option, vérification systématique de chaque racine par substitution,
  *   tri déterministe) et de systèmes d'équations (`hs_resoudre_systeme`, Gauss-Jordan
  *   exact numérique et paramétrique + élimination par substitution simple).

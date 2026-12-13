@@ -398,7 +398,7 @@ export function operationDeNombres(valeur: Extract<Valeur, { type: 'element' | '
 }
 
 /**
- * Comment écrire un « {…} » en français (décisions F1 et L6) : la fonction
+ * Comment écrire un « {…} » en français : la fonction
  * qui l'habille (`formaterNombre(x)`, `formaterArgent(x, 'FC')`, `accorder(x, 'article')`), ou rien.
  */
 export function habillage(p: PartieVariable, langue?: string): ((x: string) => string) | undefined {

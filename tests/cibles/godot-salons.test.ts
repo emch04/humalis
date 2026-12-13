@@ -15,7 +15,7 @@ import { ESSAI_SALON_GD } from '../aide-godot-salons.js';
 import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
 import { playwright } from '../aide-godot-rendu.js';
 
-// La cible Godot, étape G8 : le multijoueur. Le projet de l'arène (exemples/jeux/salon) se branche sur les salons du
+// La cible Godot : le multijoueur. Le projet de l'arène (exemples/jeux/salon) se branche sur les salons du
 // serveur produit par Humalis, par le WebSocketPeer de Godot ; deux Godot jouent dans le même salon, avec le vrai
 // serveur (--cible serveur) lancé sur cette machine. Godot ne tourne que si HUMALIS_GODOT donne son exécutable ;
 // HUMALIS_GODOT_FENETRE=1 ouvre deux vraies fenêtres (côte à côte), et HUMALIS_CAPTURES=<dossier> garde leurs captures.
@@ -32,7 +32,7 @@ function compile(texte: string) {
   return r.application!;
 }
 
-describe('cible Godot (G8) — le projet de l’arène : salons, interface et événements', () => {
+describe('cible Godot — le projet de l’arène : salons, interface et événements', () => {
   const { fichiers, diagnostics } = genererProjetGodot(compile(source), { nom: 'arene', source: 'salon.humalis', serveur: 'http://127.0.0.1:4993' });
   const jeu = fichiers.get('jeu.gd')!;
 
@@ -63,7 +63,7 @@ describe('cible Godot (G8) — le projet de l’arène : salons, interface et é
   });
 });
 
-describe.skipIf(!avecGodot)('cible Godot (G8) — le lissage des autres joueurs, comme le moteur de Humalis', () => {
+describe.skipIf(!avecGodot)('cible Godot — le lissage des autres joueurs, comme le moteur de Humalis', () => {
   it('humalis_salons.gd interpole comme interpolerSalon (x, y, z au prorata, rotation par le plus court chemin)', () => {
     const projet = mkdtempSync(join(tmpdir(), 'humalis-godot-lissage-'));
     try {
@@ -115,7 +115,7 @@ interface Releve {
   captures: Record<string, number>;
 }
 
-describe.skipIf(!avecGodot)('cible Godot (G8) — deux Godot jouent dans le même salon, avec le serveur produit par Humalis', () => {
+describe.skipIf(!avecGodot)('cible Godot — deux Godot jouent dans le même salon, avec le serveur produit par Humalis', () => {
   let serveur: ChildProcess | undefined;
   let port = 0;
   let projet = '';

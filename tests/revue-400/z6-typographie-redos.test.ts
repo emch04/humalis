@@ -1,4 +1,4 @@
-// Revue de sécurité 4.0.0, zone 6 (R400-Z6-2) : un texte long et sans espace (ou fait d'espaces) dans un fichier
+// Revue de sécurité 4.0.0 : un texte long et sans espace (ou fait d'espaces) dans un fichier
 // .humalis faisait revenir en arrière les expressions de la typographie française (src/ri/typographie.ts) à chaque
 // position : un temps quadratique. Une chaîne de 150 000 caractères bloquait 46 s les diagnostics de l'éditeur, à chaque
 // frappe ; et la même chose pour « humalis compile », « humalis lancer » et le serveur de langage.
@@ -37,7 +37,7 @@ const mesurer = (f: () => unknown) => {
   return performance.now() - debut;
 };
 
-describe('R400-Z6-2 : la typographie française en temps linéaire', () => {
+describe('La typographie française en temps linéaire', () => {
   for (const [nom, texte] of Object.entries(PIEGES)) {
     it(`« ${nom} » (${texte.length} caractères) s'espace en moins d'une demi-seconde`, () => {
       expect(mesurer(() => espacerEnFrancais(texte))).toBeLessThan(500);
@@ -63,7 +63,7 @@ describe('R400-Z6-2 : la typographie française en temps linéaire', () => {
   });
 });
 
-describe('R400-Z6-2 : le vrai serveur de langage (humalis editeur --stdio) face au même fichier', () => {
+describe('Le vrai serveur de langage (humalis editeur --stdio) face au même fichier', () => {
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-r400-z6-typo-'));
   afterAll(() => rmSync(dossier, { recursive: true, force: true }));
 

@@ -147,7 +147,7 @@ const noter = (nom: string, valeur: number) => {
   return valeur;
 };
 
-describe.skipIf(!avecUnreal)('cible Unreal (U6, U7) : dans Unreal Engine 5.9, hors écran', () => {
+describe.skipIf(!avecUnreal)('cible Unreal : dans Unreal Engine 5.9, hors écran', () => {
   const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'humalis-unreal-jeux-reels-'));
 
   it('l\'escalier (exemples/jeux) : compilé en C++, assemblé, joué 300 pas (code 0) ; la balle tombe, rebondit et le vent la pousse jusqu\'au mur', () => {
@@ -271,7 +271,7 @@ describe.skipIf(!avecUnreal)('cible Unreal (U6, U7) : dans Unreal Engine 5.9, ho
 
   it('le garage (exemples/jeux) : véhicule de Chaos, son placé, interface, et le fanion écrit à la main en C++ (P13), compilé, posé et réglé', () => {
     const { lignes, journal } = jouerDansUnreal('garage.humalis', join(EXEMPLES, 'garage'), 'garage', 240, dossier);
-    // P13 : la classe AFanion (natif/Fanion.cpp et Fanion.h) est compilée avec le module, posée dans la scène, et
+    // La classe AFanion (natif/Fanion.cpp et Fanion.h) est compilée avec le module, posée dans la scène, et
     // « avec vent 1 » renseigne sa propriété Vent.
     expect(journal).toMatch(/Humalis : Fanion\.Vent = 1/);
     // La voiture, sans touche, reste posée sur ses roues à sa place ; les caisses tombent et se posent.
@@ -284,7 +284,7 @@ describe.skipIf(!avecUnreal)('cible Unreal (U6, U7) : dans Unreal Engine 5.9, ho
     for (const c of caisses) expect(c.y).toBeLessThan(3.6);
   }, 3_600_000);
 
-  it('une séquence (U5) jouée en jeu : « jouer la sequence » au chargement lit le vrai actif ULevelSequence', () => {
+  it('une séquence jouée en jeu : « jouer la sequence » au chargement lit le vrai actif ULevelSequence', () => {
     const src = join(dossier, 'src-visite');
     mkdirSync(src, { recursive: true });
     writeFileSync(join(src, 'visite.humalis'), VISITE);
@@ -395,10 +395,10 @@ describe.skipIf(!avecUnreal)('cible Unreal (U6, U7) : dans Unreal Engine 5.9, ho
     }
   }, 3_600_000);
 
-  // U8 : l'escalier empaqueté pour macOS par « sh publier.sh macos » (RunUAT BuildCookRun, Shipping), puis lancé hors de
+  // L'escalier empaqueté pour macOS par « sh publier.sh macos » (RunUAT BuildCookRun, Shipping), puis lancé hors de
   // l'éditeur, dans une vraie fenêtre. HUMALIS_SIGNATURE donne le certificat qui signe l'application (jamais une
   // signature provisoire pour une application qu'on lance) : sans lui, l'empaquetage est vérifié, pas le lancement.
-  it('U8 : l\'escalier empaqueté pour macOS (Shipping), signé, lancé hors de l\'éditeur dans une fenêtre : 300 pas, code 0', () => {
+  it('l\'escalier empaqueté pour macOS (Shipping), signé, lancé hors de l\'éditeur dans une fenêtre : 300 pas, code 0', () => {
     if (process.platform !== 'darwin') return;
     const uproject = construireDansUnreal('escalier.humalis', join(EXEMPLES, 'escalier'), 'escalier-u8', dossier);
     const projetDossier = dirname(uproject);

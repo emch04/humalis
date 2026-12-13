@@ -1,5 +1,5 @@
 /**
- * Le son 3D des jeux (niveau 5G, phrases 51 et 52, et la phrase 28 devenue spatiale) : les constantes et les formules
+ * Le son 3D des jeux (et « son "…" a x, y, z ») : les constantes et les formules
  * écrites UNE fois, puis recopiées à l'identique dans chaque langage du code produit (JavaScript, Swift, Kotlin, C#),
  * pour que la baisse avec la distance, le Doppler, l'occlusion et l'acoustique d'un lieu soient les mêmes partout.
  *

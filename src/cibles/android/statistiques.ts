@@ -1,9 +1,9 @@
 /**
- * Statistiques avancées (Z2.7) pour la cible Android (Kotlin / Valeurs.kt).
+ * Statistiques avancées pour la cible Android (Kotlin / Valeurs.kt).
  * Attention : utiliser `#{...}` pour les interpolations Kotlin (converti en `${...}` par `kotlin()`).
  */
 export const STATISTIQUES_KT = String.raw`
-// ─── Statistiques avancées (Z2.7) ─────────────────────────────────────────
+// ─── Statistiques avancées ─────────────────────────────────────────
 
 private fun arrondirStatHumalis(x: Double): Double {
     if (!x.isFinite() || x == 0.0) return 0.0

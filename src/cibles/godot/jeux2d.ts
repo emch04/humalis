@@ -1,5 +1,5 @@
 /**
- * Les jeux 2D pour Godot (cible Godot, étape G3) : le script racine `jeu.gd` d'une scène 2D, et ses formes fixes
+ * Les jeux 2D pour Godot (cible Godot) : le script racine `jeu.gd` d'une scène 2D, et ses formes fixes
  * écrites dans `principale.tscn`.
  *
  * Le modèle d'exécution de Humalis est traduit tel quel. Le script racine garde l'état du jeu (les variables de la
@@ -43,10 +43,10 @@ const SONS_GODOT = /\.(wav|ogg|mp3)$/i;
 
 /** Les valeurs de jeu de la 3d, de la physique et des autres étapes : refusées avec leur ligne. */
 const VALEURS_PLUS_TARD: Partial<Record<ValeurJeuRI['operation'], string>> = {
-  objetTouche: '« … touche quelque chose » (la physique, étape G5)', vitesse: '« vitesse de … » (la physique, étape G5)',
-  rayon: '« rayon depuis … » (la physique, étape G5)', corps: 'un corps de la physique (étape G5)',
-  hauteurTerrain: '« hauteur du terrain » (la 3d, étape G4)', zoneChargee: '« la zone … est chargee » (les décors, étape G6)',
-  repere: '« repere … » (les décors, étape G6)', chemin: '« chemin de … a … » (la navigation, étape G6)',
+  objetTouche: '« … touche quelque chose » (la physique)', vitesse: '« vitesse de … » (la physique)',
+  rayon: '« rayon depuis … » (la physique)', corps: 'un corps de la physique',
+  hauteurTerrain: '« hauteur du terrain » (la 3d)', zoneChargee: '« la zone … est chargee » (les décors)',
+  repere: '« repere … » (les décors)', chemin: '« chemin de … a … » (la navigation)',
 };
 
 /**
@@ -91,7 +91,7 @@ function suffixe(id: string): string {
 }
 
 export class GenerateurJeu2d extends GenerateurGd {
-  protected override etape = 'étape G8 : les jeux 2D, leur interface, les parties et le multijoueur';
+  protected override etape = 'les jeux 2D, leur interface, les parties et le multijoueur';
   /**
    * Les attentes (une durée, un canal, une tâche, la réponse du serveur des salons) : permises dans les événements et
    * les fonctions, dont la coroutine part en tâche ; pas dans « a chaque image », le dessin ni l'interface, qui se
@@ -176,7 +176,7 @@ export class GenerateurJeu2d extends GenerateurGd {
       return;
     }
     if (a.type === 'physique') {
-      this.refuser('la physique (étape G5)');
+      this.refuser('la physique');
       return;
     }
     const s = a as ActionSonRI & { ligne?: number };
@@ -201,7 +201,7 @@ export class GenerateurJeu2d extends GenerateurGd {
         code = `_jeu.vibrer(${s.duree ? x(s.duree) : '0.2'}, ${s.manette ?? 1})`;
         break;
       default:
-        this.refuser('« tourner la camera » (la 3d, étape G4)');
+        this.refuser('« tourner la camera » (la 3d)');
     }
     if (code) l.push(`${r}${this.poserLigne(a)}; ${code}`);
   }
@@ -385,7 +385,7 @@ export class GenerateurJeu2d extends GenerateurGd {
         }
         const d = this.descripteur(f, cle(`f${j}`), p);
         if (d) l.push(`${r}H.ligne = ${ligneLocale(this.ligne)}; _dessin.append(${d})`, `${r}if H.e: return _dessin`);
-        // Une forme qui en contient d'autres (une zone, étape G6) : ses formes suivent, puis la marque de sa fin.
+        // Une forme qui en contient d'autres (une zone) : ses formes suivent, puis la marque de sa fin.
         const enfants = d ? this.formesDeLaForme(f) : undefined;
         if (enfants) {
           this.formes(enfants, p, l, r, prefixe === undefined ? `"f${j}z_"` : `${prefixe} + "f${j}z_"`, false);

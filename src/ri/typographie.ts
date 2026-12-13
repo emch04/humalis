@@ -21,7 +21,7 @@ const INSECABLE = ' ';
 /**
  * Le texte coupé en morceaux : aux places impaires, les mots qui sont des adresses (« http://… », « www.… »), auxquels
  * on ne touche pas. Repérés mot par mot, en un seul passage : l'expression `\S*(?::\/\/|www\.)\S*` d'avant revenait
- * en arrière à chaque position d'un long mot sans adresse, un temps quadratique (revue de sécurité 4.0.0, R400-Z6-2).
+ * en arrière à chaque position d'un long mot sans adresse, un temps quadratique.
  */
 function couperAuxAdresses(texte: string): string[] {
   const morceaux: string[] = [];
@@ -38,7 +38,7 @@ function couperAuxAdresses(texte: string): string[] {
 /** Les règles sur un morceau de texte qui n'est pas une adresse. */
 function regles(texte: string, apresVariable: boolean): string {
   // Une suite d'espaces n'est essayée qu'à partir de son début (« (?<!…) ») : sinon chaque position d'une longue suite
-  // sans signe derrière repartait jusqu'au bout (R400-Z6-2).
+  // sans signe derrière repartait jusqu'au bout.
   let t = texte
     .replace(/(?<![   ])[   ]+([;?!])/g, `${FINE}$1`)
     .replace(/(?<![   ])[   ]+:/g, `${INSECABLE}:`)

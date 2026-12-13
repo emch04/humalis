@@ -1,5 +1,5 @@
 /**
- * L'analyse syntaxique des jeux (plan 2026-12-01-jeux-et-gpu, phrases validées le 1er décembre) :
+ * L'analyse syntaxique des jeux :
  *
  *     scene "terrain" de 800 par 600 avec description "Le terrain" et fond "#101820" :
  *         rectangle a x, y de 100 par 12 avec couleur blanc
@@ -75,10 +75,10 @@ const finDeLigne = (token: Token): boolean => token.type === 'FIN_LIGNE' || toke
 /** Une phrase des jeux en tête de ligne, ou undefined. */
 export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): Instruction | undefined {
   const token = flux.actuel();
-  // L'interface par-dessus une scène (I1, I3) : lue partout, l'analyse dit où elle va.
+  // L'interface par-dessus une scène : lue partout, l'analyse dit où elle va.
   if (estParDessus(flux)) return analyserParDessus(flux, (f) => blocParDessus(f, outils));
   if (estVueDessus(flux)) return analyserVueDessus(flux, outils.expression);
-  // Niveau 6 (phrase 59) : « montrer les mesures de la scene » (lue partout, l'analyse dit où elle va).
+  // Niveau 6 : « montrer les mesures de la scene » (lue partout, l'analyse dit où elle va).
   if (token.type === 'MOT_CLE' && token.valeur === 'montrer' && estLeMot(flux.regarder(1), 'mesures') && estLeMot(flux.regarder(2), 'scene') && flux.regarder(1).ligne === token.ligne && flux.regarder(2).ligne === token.ligne) {
     flux.avancer();
     flux.avancer();
@@ -89,16 +89,16 @@ export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): In
     }
     return { type: 'MesuresScene', ligne: token.ligne } satisfies MesuresScene;
   }
-  // Palier R2 du rendu réaliste (phrases 63, 64 et 66) : des lignes de la scène 3d (l'analyse dit où elles vont).
+  // Des lignes de la scène 3d (l'analyse dit où elles vont).
   if (estRenduRealiste(flux)) return analyserRenduRealiste(flux, outils.expression);
   if (estEtalonnage(flux, profondeur3d > 0)) return analyserEtalonnage(flux, outils.expression);
-  // Palier R3 (phrase 67) : « lumiere indirecte [qui suit le soleil] », une ligne de la scène 3d.
+  // « lumiere indirecte [qui suit le soleil] », une ligne de la scène 3d.
   if (estLumiereIndirecte(flux)) return analyserLumiereIndirecte(flux);
-  // Palier R4 (phrase 72) : « vent venant de 1, 0, 0,3 avec force 0,4 », une ligne de la scène 3d.
+  // « vent venant de 1, 0, 0,3 avec force 0,4 », une ligne de la scène 3d.
   if (estVent(flux)) return analyserVent(flux, outils.expression);
   if (profondeurParDessus > 0) refuserFormeParDessus(flux);
   if (estLeMot(token, 'scene') && (flux.regarder(1).type === 'CHAINE' || estScene3d(flux))) return analyserScene(flux, outils);
-  // Zone 8 (P4 à P12) : bloc « sequence "…" … : » et « jouer la sequence "…" ».
+  // Bloc « sequence "…" … : » et « jouer la sequence "…" ».
   if (estSequence(flux)) return analyserSequence(flux, outils.expression);
   if (estJouerSequence(flux)) return analyserJouerSequence(flux);
   // Le niveau 3 : un matériau, « tourner la camera de … ».
@@ -114,7 +114,7 @@ export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): In
   }
   // Le niveau 4 : la physique (pousser, appliquer une force, conduire, deplacer … de x, y, z).
   if (estPhysique(flux)) return analyserPhysique(flux, outils3d(outils));
-  // Le niveau 2 (plan 2026-12-01-jeux-niveaux-2-3).
+  // Le niveau 2.
   if (estLeMot(token, 'deplacer') && ligneContient(flux, 'traverser')) return analyserDeplacer(flux, outils);
   if (estLeMot(token, 'rebondir') && ligneContient(flux, 'sur')) return analyserRebondir(flux, outils);
   if (estLeMot(token, 'faire') && estLeMot(flux.regarder(1), 'vibrer')) return analyserVibrer(flux, outils);
@@ -542,7 +542,7 @@ export function analyserValeurJeu(flux: FluxTokens, expression?: (flux: FluxToke
     const chemin = analyserValeurChemin(flux);
     if (chemin) return chemin;
   }
-  // Niveau 6 (phrase 59) : « mesures de la scene » ou « mesures de la scene "nom" ».
+  // Niveau 6 : « mesures de la scene » ou « mesures de la scene "nom" ».
   if (estLeMot(token, 'mesures') && estLeMot(flux.regarder(1), 'scene') && flux.regarder(1).ligne === token.ligne) {
     flux.avancer();
     flux.avancer();

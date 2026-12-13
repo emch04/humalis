@@ -1,5 +1,5 @@
 /**
- * La cuisson de la lumière indirecte (palier R3, phrase 67), à la compilation : une grille de sondes, chacune
+ * La cuisson de la lumière indirecte, à la compilation : une grille de sondes, chacune
  * mesurant la lumière qui lui arrive de toutes les directions (le ciel masqué par les murs et les toits, et la lumière
  * renvoyée par les surfaces), en plusieurs passages (un rebond de plus à chaque passage).
  *

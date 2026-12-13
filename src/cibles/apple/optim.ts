@@ -1,5 +1,5 @@
 /**
- * L'optimisation mathématique (Zone 6, étape O6) sur Apple (iOS / iPadOS / macOS) :
+ * L'optimisation mathématique sur Apple (iOS / iPadOS / macOS) :
  * - HiGHS 1.16.1 (licence MIT, variante sans HiPO) empaqueté en `Highs.xcframework`
  *   dans le paquet Swift local `OptimHumalis`, appelé via notre enveloppe C mince
  *   (`humalis-optim.h` / `humalis-optim.c`).

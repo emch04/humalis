@@ -1,5 +1,5 @@
 /**
- * Essais de la Zone 7, étape Y1 :
+ * Essais de la Zone 7 :
  * - type `formule`, déclaration `symbole x` / `symbole x, y, t`, fonctions typées `formule` ;
  * - propagation exacte `(1 / 3) * x`, `0,5 * x`, `racine de 2 * x`, `sinus de (pi / 6) * x` ;
  * - constantes exactes (`pi`, `infini`, `constante e`, `exponentielle de 1`) ;
@@ -15,7 +15,7 @@ import { executerNodeEtC } from './outils-symbolique.js';
 
 // Ces essais compilent et lancent du C et du WebAssembly : seuls, 1,6 à 4,9 s chacun ; dans la suite complète, en
 // parallèle, ils dépassaient le délai de 5 s par défaut (finitions du 11 déc.).
-describe('Zone 7 — Y1 : type formule, symbole, lire formule, constantes, propagation exacte, LaTeX', { timeout: 60_000 }, () => {
+describe('Y1 : type formule, symbole, lire formule, constantes, propagation exacte, LaTeX', { timeout: 60_000 }, () => {
   it('construit des formules exactes en Humalis pur (propagation rationnelle) en Node et en C', () => {
     const source = `
 programme :

@@ -8,7 +8,7 @@ import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
 import { attendrePret, portLibre } from '../aide-ports.js';
 
 /**
- * R400-Z2-5 : dans une application séparée par groupe (« par ecole »), POST /api/appels ne doit permettre ni d'énumérer
+ * Dans une application séparée par groupe (« par ecole »), POST /api/appels ne doit permettre ni d'énumérer
  * l'adresse e-mail d'un compte d'une autre école, ni de lire son identifiant interne, ni de le faire sonner, ni
  * d'obtenir un jeton de salle d'appel avec lui. Essayé contre un serveur produit lancé par « npm start » en production
  * sur une vraie base SQLite.
@@ -32,7 +32,7 @@ page "accueil" :
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const MOT_DE_PASSE = 'Essai-Solide-2026!';
 
-describe('R400-Z2-5 — POST /api/appels respecte la séparation par groupe et ne divulgue pas les comptes d’autres groupes', () => {
+describe('POST /api/appels respecte la séparation par groupe et ne divulgue pas les comptes d’autres groupes', () => {
   const dossier = dossierDEssai('humalis-r400-z2-5');
   let serveur: ChildProcess | undefined;
   let base = '';

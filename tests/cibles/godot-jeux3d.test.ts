@@ -13,7 +13,7 @@ import type { InfoMedia } from '../../src/ri/medias.js';
 import { importerProjet } from '../aide-godot-jeux.js';
 import { glbEnGltf, imageAttendue, jouerDansGodot3d, jouerSurLeMoteur3d, relu, type Scenario3d } from '../aide-godot-jeux3d.js';
 
-// La cible Godot, étape G4 (plan 2026-12-06-cibles-moteurs) : les jeux 3D. Caméras, primitives, matériaux, lumières,
+// La cible Godot, étape G4 : les jeux 3D. Caméras, primitives, matériaux, lumières,
 // ombres, modèles glTF (et instances), ciel et brouillard deviennent des nœuds natifs de Godot. Les essais qui lancent
 // Godot ne tournent que si HUMALIS_GODOT donne le chemin de son exécutable : ils jouent le même scénario sur le moteur
 // de Humalis (dans Node, sans physique : elle vient à l'étape G5) et dans Godot, et comparent après chaque pas la caméra,
@@ -73,7 +73,7 @@ const ESSAI = `page "essai3d" :
 `;
 const projetEssai = () => genererProjetGodot(compile(ESSAI), { nom: 'essai3d', source: 'essai3d.humalis', fichiers3d: lire('garage', ['voiture.glb']) });
 
-describe('cible Godot — les jeux 3D : le projet de l’atelier (G4)', () => {
+describe('cible Godot — les jeux 3D : le projet de l’atelier', () => {
   const { fichiers, diagnostics } = projetAtelier();
   const tscn = fichiers.get('principale.tscn')!;
   const jeu = fichiers.get('jeu.gd')!;
@@ -93,7 +93,7 @@ describe('cible Godot — les jeux 3D : le projet de l’atelier (G4)', () => {
     expect(tscn).toContain('[node name="Camera" type="Camera3D" parent="."]\ntransform = Transform3D(1, 0, 0, 0, 0.98598087, 0.1668583, 0, -0.1668583, 0.98598087, 0, 2.2, 6.5)\ncurrent = true\nfov = 50');
     // Le néon : un cube de taille 1 agrandi, sans ombre, sa lueur de 5 en bleu.
     expect(tscn).toContain('[node name="Cube_f2" type="MeshInstance3D" parent="Formes"]\ntransform = Transform3D(0.08, 0, 0, 0, 1.4, 0, 0, 0, 0.08, -2.7, 2.2, -2.9)\ncast_shadow = 0');
-    // Sa matière, sur le nuanceur de l'éclairage du moteur de Humalis (G7) : couleur linéaire, lueur = couleur × 5.
+    // Sa matière, sur le nuanceur de l'éclairage du moteur de Humalis : couleur linéaire, lueur = couleur × 5.
     const v = (x: number[]) => `Vector${x.length}(${x.map((n) => nombreTscn(n)).join(', ')})`;
     expect(tscn).toContain(`shader = ExtResource("4_eclairage")\nshader_parameter/matiere_couleur = ${v([...lineaire('#0c0c0c', [0, 0, 0]), 1])}\nshader_parameter/matiere_metal = 0\nshader_parameter/matiere_rugosite = 0.5\nshader_parameter/uv_echelle = Vector2(1, 1)\nshader_parameter/matiere_lueur = ${v(lineaire('#3cc8ff', [0, 0, 0]).map((c) => c * 5))}\nshader_parameter/recoit_ombre = false`);
     expect(tscn).toContain('[ext_resource type="Shader" path="res://humalis_eclairage.gdshader" id="4_eclairage"]');
@@ -121,11 +121,11 @@ describe('cible Godot — les jeux 3D : le projet de l’atelier (G4)', () => {
   });
 });
 
-describe('cible Godot — les jeux 3D : le garage (G4 ; sa physique : godot-physique.test.ts)', () => {
+describe('cible Godot — les jeux 3D : le garage (sa physique : godot-physique.test.ts)', () => {
   const { fichiers, diagnostics } = projetGarage();
   const jeu = fichiers.get('jeu.gd')!;
 
-  it('se traduit : le fanion écrit à la main est dit en avertissement, avec sa ligne (la physique est traduite, G5 ; le son placé, G6)', () => {
+  it('se traduit : le fanion écrit à la main est dit en avertissement, avec sa ligne (la physique est traduite, G5 ; le son placé)', () => {
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const dits = diagnostics.map((d) => `${d.ligne} ${d.message}`);
     expect(dits.map((d) => d.slice(0, 39))).toEqual(['40 le dessin écrit à la main « Fanion »']);
@@ -141,7 +141,7 @@ describe('cible Godot — les jeux 3D : le garage (G4 ; sa physique : godot-phys
     expect(jeu).toContain('"forme": "vehicule", "modele": "res://modeles/voiture.glb"');
     expect(jeu).toContain('_jeu.capturer = true');
     expect(jeu).toContain('_jeu.ciel_degrade = true');
-    // La physique (G5) : la fiche relue dans son corps, la voiture conduite.
+    // La physique : la fiche relue dans son corps, la voiture conduite.
     expect(jeu).toContain('_jeu.conduire(voiture, gaz, volant, freinage)');
   });
 });
@@ -150,7 +150,7 @@ describe('cible Godot — les jeux 3D : ce qui vient aux étapes suivantes', () 
   const diagnosticsDe = (scene: string, image = '') => genererProjetGodot(compile(`page "p" :\n    variable v = fiche avec x 0 et y 0 et z 0\n    scene 3d "s" de 400 par 300 avec description "d" :\n${scene}${image}`), { nom: 'p', source: 'p.humalis' }).diagnostics;
 
 
-  it('le rendu réaliste est traduit (G7) ; les rayons du soleil dans le brouillard sont dits en avertissement', () => {
+  it('le rendu réaliste est traduit ; les rayons du soleil dans le brouillard sont dits en avertissement', () => {
     expect(diagnosticsDe('        rendu realiste\n        cube a 0, 0, 0 de 1 par 1 par 1\n')).toEqual([]);
     const d = diagnosticsDe('        lumiere du soleil venant de 1, -1, 0 avec ombres\n        brouillard entre 10 et 50 metres avec rayons du soleil\n');
     expect(d).toEqual([expect.objectContaining({ gravite: 'avertissement', ligne: 5, message: expect.stringContaining('les rayons du soleil dans le brouillard ne sont pas encore traduits pour Godot') })]);
@@ -299,7 +299,7 @@ func _physics_process(_d: float) -> bool:
 			var m: ShaderMaterial = c.material_override
 			var uv: Vector2 = m.get_shader_parameter("uv_echelle")
 			mats.append({"texture": m.get_shader_parameter("image") != null, "relief": m.get_shader_parameter("relief_actif") == true and m.get_shader_parameter("relief") != null, "rugosite": m.get_shader_parameter("carte_rugosite") != null, "uv": [uv.x, uv.y]})
-	# Le brouillard du moteur (G7) : le quadrilatère posé après la scène, et ses bornes dans les variables globales.
+	# Le brouillard du moteur : le quadrilatère posé après la scène, et ses bornes dans les variables globales.
 	var b: Vector4 = jeu._jeu._globales["humalis_brouillard"]
 	var nuanceur_ciel: String = e.sky.sky_material.shader.resource_path if e.sky != null and e.sky.sky_material is ShaderMaterial else ""
 	print("ENV " + JSON.stringify({"fond": e.background_mode, "ciel": ciel, "nuanceur_ciel": nuanceur_ciel, "brouillard": jeu.get_node_or_null("Camera/Brouillard") != null and not e.fog_enabled, "debut": b.x, "fin": b.y, "ambiante": e.ambient_light_source, "soleil": jeu.get_node("Soleil").light_energy > 0.0, "materiaux": mats}))
@@ -346,7 +346,7 @@ function lancerSonde(dossier: string): unknown {
   return JSON.parse(ligne!.slice(4));
 }
 
-// ─── G5, étape 1 : les restes de G4 décidés par le responsable ────────────
+// ─── Les restes de G4 décidés par le responsable ────────────
 
 /** Des nombres de 32 bits en octets (petit-boutiste), écrits en hexadécimal : comme to_byte_array().hex_encode() de Godot. */
 const hexa32 = (nombres: number[]) => Buffer.from(new Float32Array(nombres).buffer).toString('hex');

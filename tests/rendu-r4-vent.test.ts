@@ -1,4 +1,4 @@
-// Le rendu réaliste, palier R4d : le vent (phrase 72, choix C16 à C18), écrit une fois en WGSL et vérifié en l'exécutant.
+// Le rendu réaliste : le vent, écrit une fois en WGSL et vérifié en l'exécutant.
 import { describe, it, expect } from 'vitest';
 import { nuanceurEnJs } from '../src/cibles/commun/nuanceur-js.js';
 import { traduireNuanceur } from '../src/cibles/commun/nuanceurs.js';
@@ -9,7 +9,7 @@ const f = nuanceurEnJs<{ ventHumalis: (position: V, ancre: V, hauteur: number, p
 const longueur = (d: V) => Math.hypot(...d);
 const EST = [1, 0];
 
-describe('R4d — le vent en WGSL', () => {
+describe('Le vent en WGSL', () => {
   it('rien sans vent, rien au pied du modèle, rien là où la peinture dit de ne pas plier', () => {
     expect(longueur(f.ventHumalis([0, 5, 0], [0, 0, 0], 1, -1, 3.2, [1, 0, 0, 8]))).toBe(0);
     expect(longueur(f.ventHumalis([0, 0, 0], [0, 0, 0], 0, -1, 3.2, [1, 0, 1.5, 8]))).toBeCloseTo(0, 12);
@@ -59,7 +59,7 @@ import { GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_DECOUPE, GLSL_OMBRE_SOMMETS_INST
 import { VENT_MODELE, remplacementsVent, versVent } from '../src/cibles/commun/vent.js';
 import { appliquerFines } from '../src/cibles/commun/matieres-fines.js';
 
-describe('R4d — le vent d’un modèle', () => {
+describe('Le vent d’un modèle', () => {
   const g = nuanceurEnJs<{ ventModeleHumalis: (p: V, ancre: V, echelle: number, yModele: number, plie: number, vent: V, boite: V) => V }>(VENT + VENT_MODELE);
   it('la hauteur relative vient de la boîte du modèle, la peinture ne compte que si le modèle en a', () => {
     const vent = [1, 0, 1, 0];
@@ -75,7 +75,7 @@ describe('R4d — le vent d’un modèle', () => {
   });
 });
 
-describe('R4d — la variante « vent » des programmes de sommets', () => {
+describe('La variante « vent » des programmes de sommets', () => {
   const programmes: [string, string][] = [
     ['formes', GLSL_SOMMETS], ['instances', GLSL_SOMMETS_INSTANCES], ['formes R1', GLSL_SOMMETS_R1], ['instances R1', GLSL_SOMMETS_INSTANCES_R1],
     ['ombre', GLSL_OMBRE_SOMMETS], ['ombre instances', GLSL_OMBRE_SOMMETS_INSTANCES], ['ombre découpe', GLSL_OMBRE_SOMMETS_DECOUPE], ['ombre instances découpe', GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE],
@@ -104,7 +104,7 @@ describe('R4d — la variante « vent » des programmes de sommets', () => {
 });
 
 import { GLSL_EAU_PIXELS_HD_VENT, GLSL_EAU_PIXELS_VENT, GLSL_EAU_SOMMETS_VENT, angleVentEau } from '../src/cibles/commun/eau.js';
-describe('R4d — les vagues suivent le vent (choix C16)', () => {
+describe('Les vagues suivent le vent', () => {
   it('l’angle tourne la vague principale (0,8 ; 0,6) vers le vent ; sans rotation, rien ne change', () => {
     const [c, s] = angleVentEau(0.8, 0.6);
     expect(c).toBeCloseTo(1, 12);
@@ -130,7 +130,7 @@ describe('R4d — les vagues suivent le vent (choix C16)', () => {
   });
 });
 
-// ─── Apple et Windows : la variante « vent » des bibliothèques Metal et du HLSL (R4d) ───
+// ─── Apple et Windows : la variante « vent » des bibliothèques Metal et du HLSL ───
 import { MSL, MSL_HD, MSL_MATIERE, MSL_MATIERE_HD } from '../src/cibles/apple/jeux3d.js';
 import { HLSL, HLSL_HD, HLSL_MATIERE, HLSL_MATIERE_HD } from '../src/cibles/windows/jeux3d.js';
 import { versIndirecte } from '../src/cibles/commun/lumiere-indirecte.js';
@@ -139,7 +139,7 @@ import { versEcran } from '../src/cibles/commun/reflets-ecran.js';
 import { versFines } from '../src/cibles/commun/matieres-fines.js';
 import { hlslEau, mslEau, versVentEau } from '../src/cibles/commun/eau.js';
 
-describe('R4d — la variante « vent » en MSL et en HLSL', () => {
+describe('La variante « vent » en MSL et en HLSL', () => {
   const variantes = (base: string, hd: string, matiere: string, matiereHd: string, l: 'msl' | 'hlsl'): [string, string][] => [
     ['base', base], ['HD', hd], ['indirecte', versIndirecte(base, l)], ['HD indirecte', versIndirecte(hd, l)],
     ['matière', matiere], ['matière HD', matiereHd], ['matière indirecte', versIndirecte(matiere, l)], ['matière HD indirecte', versIndirecte(matiereHd, l)],

@@ -1,5 +1,5 @@
 /**
- * Le cache de la lumière indirecte cuite (palier R3), sur le disque : sous HUMALIS_CACHE (sinon le dossier des caches
+ * Le cache de la lumière indirecte cuite, sur le disque : sous HUMALIS_CACHE (sinon le dossier des caches
  * de l'utilisateur), dans « lumiere/ ». Une recompilation sans changement de la scène ne recalcule rien.
  */
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';

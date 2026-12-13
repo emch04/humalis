@@ -1,5 +1,5 @@
 /**
- * Le son 3D des scènes dans Godot (`humalis_son3d.gd`, cible Godot, étape G6) : « son "riviere.wav" a 12, 0, -20 en
+ * Le son 3D des scènes dans Godot (`humalis_son3d.gd`, cible Godot) : « son "riviere.wav" a 12, 0, -20 en
  * boucle avec portee 40 metres », « son "moteur.wav" sur voiture », « acoustique "grotte" avec murs qui etouffent le
  * son », « jouer le son "cloche.wav" depuis cloche ».
  *

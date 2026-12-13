@@ -1,5 +1,5 @@
 /**
- * La construction d'une carte navigable en tuiles (niveau 5F des jeux) : pour chaque tuile d'une grille alignée sur
+ * La construction d'une carte navigable en tuiles : pour chaque tuile d'une grille alignée sur
  * l'origine du monde, les solides qui la touchent (avec une bordure) sont pixellisés, filtrés, rognés, découpés en
  * régions, puis en contours et en polygones convexes. Les arêtes posées sur le bord d'une tuile se raccordent à celles
  * de ses voisines à l'exécution.

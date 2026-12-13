@@ -1,4 +1,4 @@
-# La Boulangerie-Livraison (Zone 6, § 9) — 3. Ordonnancement de l'atelier (OR-Tools CP-SAT).
+# La Boulangerie-Livraison — 3. Ordonnancement de l'atelier (OR-Tools CP-SAT).
 # Organise les fournées (pétrissage -> cuisson -> emballage), avec indisponibilité de pause, pour finir avant le départ des camionnettes.
 
 type fournee :

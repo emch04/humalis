@@ -1,5 +1,5 @@
 /**
- * Mesures de la scène et profileur des jeux (niveau 6, phrase 59) :
+ * Mesures de la scène et profileur des jeux (niveau 6) :
  * - « montrer les mesures de la scene » : bandeau discret et accessible dans une place libre de la scène ;
  * - « mesures de la scene » / « mesures de la scene "nom" » : fiche des 8 mesures, moyenne glissante sur 500 ms ;
  * - zéro coût sans la phrase ni « --mesurer » : `filtrerMesures` retire les points d'accroche avant écriture.
@@ -112,7 +112,7 @@ export class MesuresFenetre {
 const decimaleFr = (n: number, chiffres = 1) => n.toFixed(chiffres).replace('.', ',');
 const entierFr = (n: number) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
-/** Les durées des effets du palier R3 (ms), mesurées par la carte graphique. */
+/** Les durées des effets du rendu réaliste (ms), mesurées par la carte graphique. */
 export interface DureesR3 {
   eauMs?: number;
   rayonsMs?: number;
@@ -123,7 +123,7 @@ export interface DureesR3 {
 }
 
 /**
- * La ligne « R3 » du bandeau : « R3 · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms ». Ces effets sont
+ * La ligne « Effets » du bandeau : « Effets · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms ». Ces effets sont
  * dessinés pendant la scène (déjà comptés dans « scène » de la ligne Réaliste), d'où leur ligne à part. Vide tant que
  * rien n'est mesuré.
  */
@@ -135,7 +135,7 @@ export function texteR3(d: DureesR3): string {
   }
   const capture = d.captureMs !== undefined ? `capture ${v(d.captureMs)} ms` : '';
   if (!morceaux.length && !capture) return '';
-  return ['R3', ...(morceaux.length ? [`${morceaux.join(' · ')} ms`] : []), ...(capture ? [capture] : [])].join(' · ');
+  return ['Effets', ...(morceaux.length ? [`${morceaux.join(' · ')} ms`] : []), ...(capture ? [capture] : [])].join(' · ');
 }
 
 /** Texte discret et accessible du bandeau (écran et lecteurs d'écran). */
@@ -188,7 +188,7 @@ export function filtrerMesures(source: string, actif: boolean): string {
 
 /**
  * Les points d'accroche des effets dans les modules de mesures : `// @effets` (une 4ᵉ ligne : rendu réaliste ou effet
- * du palier R3) et `// @r3mesures` (la ligne « R3 », filtrée d'abord).
+ * du rendu réaliste) et `// @r3mesures` (la ligne « Effets », filtrée d'abord).
  */
 export function filtrerEffetsMesures(source: string, avecRealiste: boolean, avecR3: boolean): string {
   return filtrerAccroche(filtrerAccroche(source, 'r3mesures', avecR3), 'effets', avecRealiste || avecR3);
@@ -277,7 +277,7 @@ function texteBandeau(m, effets) { // @effets
 }
 // @effets:debut
 
-/** Rendu réaliste (palier R2) : le coût de chaque effet, mesuré par la carte graphique (une image sur 30). */
+/** Rendu réaliste : le coût de chaque effet, mesuré par la carte graphique (une image sur 30). */
 export function enregistrerEffetsMesures(id, texte) {
   const e = etatDe(id);
   e.effets = texte;
@@ -285,7 +285,7 @@ export function enregistrerEffetsMesures(id, texte) {
 }
 // @effets:fin
 // @r3mesures:debut
-/** Palier R3 : la ligne de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets. */
+/** La ligne de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets. */
 export function enregistrerR3Mesures(id, texte) {
   etatDe(id).r3 = texte;
   if (typeof window !== 'undefined' && window.__humalisProfiler) (window.__humalisR3Mesures ??= {})[id] = texte;
@@ -434,7 +434,7 @@ final class MesuresHumalis: @unchecked Sendable {
     private var corpsActifs: Int = 0
     // @effets:debut
     private var effets: [String: String] = [:]
-    /// Rendu réaliste (palier R2) : le coût de chaque effet, mesuré par la carte graphique (une image sur 30).
+    /// Rendu réaliste : le coût de chaque effet, mesuré par la carte graphique (une image sur 30).
     func noterEffets(_ id: String, _ texte: String) {
         verrou.lock()
         effets[id] = texte
@@ -443,7 +443,7 @@ final class MesuresHumalis: @unchecked Sendable {
     // @effets:fin
     // @r3mesures:debut
     private var r3: [String: String] = [:]
-    /// Palier R3 : la ligne de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets.
+    /// La ligne de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets.
     func noterR3(_ id: String, _ texte: String) {
         verrou.lock()
         r3[id] = texte
@@ -640,12 +640,12 @@ object MesuresHumalis {
     // @effets:debut
 
     private val effets = HashMap<String, String>()
-    /** Rendu réaliste (palier R2) : le coût de chaque effet, mesuré par la carte graphique (une image sur 30). */
+    /** Rendu réaliste : le coût de chaque effet, mesuré par la carte graphique (une image sur 30). */
     fun noterEffets(id: String, texte: String) = synchronized(verrou) { effets[id] = texte }
     // @effets:fin
     // @r3mesures:debut
     private val r3 = HashMap<String, String>()
-    /** Palier R3 : la ligne de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets. */
+    /** La ligne de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets. */
     fun noterR3(id: String, texte: String) = synchronized(verrou) { r3[id] = texte }
     // @r3mesures:fin
 
@@ -800,7 +800,7 @@ public static class MesuresHumalis
     // @effets:debut
 
     private static readonly Dictionary<string, string> Effets = new();
-    /// <summary>Rendu réaliste (palier R2) : le coût de chaque effet, mesuré par la carte graphique (une image sur 30).</summary>
+    /// <summary>Rendu réaliste : le coût de chaque effet, mesuré par la carte graphique (une image sur 30).</summary>
     public static void NoterEffets(string id, string texte)
     {
         lock (Verrou) Effets[id] = texte;
@@ -812,7 +812,7 @@ public static class MesuresHumalis
     // @effets:fin
     // @r3mesures:debut
     private static readonly Dictionary<string, string> LignesR3 = new();
-    /// <summary>Palier R3 : la ligne de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets.</summary>
+    /// <summary>rendu réaliste : la ligne de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets.</summary>
     public static void NoterR3(string id, string texte)
     {
         lock (Verrou) LignesR3[id] = texte;

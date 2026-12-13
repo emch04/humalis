@@ -5,7 +5,7 @@ import { ErreurSyntaxique } from './erreurs.js';
 import type { CasTest, EtapeTest, Expression } from './ast.js';
 
 /**
- * Les tests écrits en Humalis (décision O3) : « test "…" de page "…" : »,
+ * Les tests écrits en Humalis : « test "…" de page "…" : »,
  * puis une étape par ligne. Les mots (« cliquer », « verifier »…) ne sont
  * reconnus qu'ici : ailleurs, ce sont des noms ordinaires.
  */
@@ -37,7 +37,7 @@ export function analyserTest(flux: FluxTokens, expression: (f: FluxTokens) => Ex
     if (etapes.length === 0) throw new ErreurSyntaxique(`le test « ${nom} » ne vérifie rien : écrivez en dessous, décalé, verifier que double(2) vaut 4.`, debut.ligne);
     return { type: 'Test', nom, etapes, ligne: debut.ligne };
   }
-  // « test "…" dans le monde "salle" avec base_mobile et cerveau : » : un essai en simulation (Zone 5, S4).
+  // « test "…" dans le monde "salle" avec base_mobile et cerveau : » : un essai en simulation.
   if (flux.verifier('MOT_CLE', 'dans') && est(flux.regarder(1), 'monde')) return analyserTestMonde(flux, nom, debut.ligne);
   flux.attendre('MOT_CLE', 'page', '« de page » suivi du nom de la page testée, ou deux-points pour un essai de fonctions (test "double" :)');
   const page = flux.attendre('CHAINE', undefined, 'le nom de la page testée entre guillemets').valeur;
@@ -83,7 +83,7 @@ const estIaSimulee = (flux: FluxTokens) => est(flux.actuel(), 'avec') && est(flu
 
 /**
  * « avec une ia simulee qui repond "…" » : l'IA répond ce texte pendant l'essai, sans service ni réseau.
- * « avec une ia simulee qui demande "rembourser" sur la commande 3 » : l'IA demande un outil (IA2, P17).
+ * « avec une ia simulee qui demande "rembourser" sur la commande 3 » : l'IA demande un outil.
  */
 function analyserIaSimulee(flux: FluxTokens): EtapeTest {
   const debut = flux.avancer();
@@ -97,9 +97,9 @@ function analyserIaSimulee(flux: FluxTokens): EtapeTest {
     flux.avancer();
     if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique(formeDemande, debut.ligne);
     const outil = flux.avancer().valeur;
-    // « qui demande "seances_de_la_semaine" » : la fonction-outil d'un agent de l'appareil, sans arguments (IA6).
+    // « qui demande "seances_de_la_semaine" » : la fonction-outil d'un agent de l'appareil, sans arguments.
     if (flux.verifier('FIN_LIGNE') || flux.estFini() || flux.verifier('DEDENT')) return { type: 'IaSimulee', geste: { genre: 'demande', outil }, ligne: debut.ligne };
-    // « qui demande "ajouter_seance" avec sport "vélo" et minutes 30 » : avec ses arguments (IA6).
+    // « qui demande "ajouter_seance" avec sport "vélo" et minutes 30 » : avec ses arguments.
     if (est(flux.actuel(), 'avec')) {
       flux.avancer();
       return { type: 'IaSimulee', geste: { genre: 'demande', outil, arguments: argumentsSimules(flux, outil, debut.ligne) }, ligne: debut.ligne };
@@ -208,7 +208,7 @@ function analyserEtape(flux: FluxTokens): EtapeTest {
   );
 }
 
-/* ─── Les essais en simulation (Zone 5, S4) ──────────────────────────── */
+/* ─── Les essais en simulation ──────────────────────────── */
 
 const EXEMPLE_MONDE = 'test "la base évite le mur" dans le monde "salle" avec base_mobile et cerveau :';
 const DUREES: Record<string, number> = { milliseconde: 1e3, millisecondes: 1e3, seconde: 1e6, secondes: 1e6, minute: 6e7, minutes: 6e7 };

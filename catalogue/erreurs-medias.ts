@@ -283,7 +283,7 @@ page "accueil" :
     textesAnimes(30),
     'trop de mouvement',
     { gravite: 'avertissement' }),
-  // --- Les images (décisions M4 à M6) ---
+  // --- Les images ---
   e('image-sans-description', 'sens', 'Une image sans description',
     'Une personne qui ne voit pas l’image (un lecteur d’écran la lit à voix haute) ne sait pas ce qu’elle montre. Le nom du fichier ne le dit pas.',
     'Décris ce que montre l’image avec « avec description "…" », ou écris « avec decoratif » si elle n’apporte aucune information.',

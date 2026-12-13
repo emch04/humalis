@@ -1,5 +1,5 @@
 /**
- * Le lanceur de simulation (Zone 5, S2 à S4) : `humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis`
+ * Le lanceur de simulation : `humalis lancer base-mobile.humalis cerveau.humalis --monde salle.humalis`
  * et les essais `test "…" dans le monde "…"`.
  *
  * 1. Réunir : le monde (son fichier), les robots qu'il pose (décrits dans le fichier d'un programme, ou dans celui du
@@ -214,7 +214,7 @@ export function construireProgramme(programme: FichierCompile, dossier: string, 
 }
 
 /**
- * La vision d'un nœud ROS 2 sur la carte simulée (Zone 5) : l'enveloppe C++ d'OpenCV 5.1, compilée à part dans
+ * La vision d'un nœud ROS 2 sur la carte simulée : l'enveloppe C++ d'OpenCV 5.1, compilée à part dans
  * `dossier`, et les options pour la lier (OpenCV natif du cache de Humalis, ou OPENCV_PREFIX). Rien sans vision.
  */
 export function lierLaVision(fichiers: ReadonlyMap<string, string>, dossier: string, nom: string): { options: string[] } | { erreur: string } {

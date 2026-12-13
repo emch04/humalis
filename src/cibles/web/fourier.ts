@@ -1,5 +1,5 @@
 /**
- * Transformée de Fourier (Z2.5) pour les cibles JavaScript (web, programme Node, serveur) :
+ * Transformée de Fourier pour les cibles JavaScript (web, programme Node, serveur) :
  * - transformee de fourier de signal : liste de { amplitude, imaginaire, phase, reelle }
  * - spectre de signal : liste des amplitudes |X_k|
  * - transformee inverse de fourier de spectre : liste de nombres réels reconstruits

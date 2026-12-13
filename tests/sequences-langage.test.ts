@@ -30,8 +30,8 @@ function avertissementsDe(source: string): string[] {
   return compiler(source).diagnostics.filter((d) => d.gravite === 'avertissement').map((d) => d.message);
 }
 
-describe('P4 à P12 — langage des séquences, analyse et SequenceRI', () => {
-  it('compile l’exemple complet du plan (§ 6.4) et construit SequenceRI', () => {
+describe('Langage des séquences, analyse et SequenceRI', () => {
+  it('compile l’exemple complet du plan et construit SequenceRI', () => {
     const src = pageBase([
       'sequence "presentation" de 1920 par 1080 a 24 images par seconde :',
       '    qualite cinema',

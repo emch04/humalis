@@ -1,5 +1,5 @@
 /**
- * Les lignes d'une sauvegarde, lues une à une, chacune plafonnée (revue de sécurité de la 3.0.0, remarque C) : un
+ * Les lignes d'une sauvegarde, lues une à une, chacune plafonnée : un
  * fichier piégé de quelques kilo-octets, une fois décompressé, ne fait plus garder au script une ligne sans fin en
  * mémoire. Le même code dans les trois scripts de restauration (PostgreSQL, MySQL ou MariaDB, base de documents).
  */
@@ -11,7 +11,7 @@ const PLAFOND_LIGNE = Number(process.env.HUMALIS_SAUVEGARDE_LIGNE_MAX) > 0 ? Mat
 /** Le fichier décompressé, prêt pour createInterface ; une ligne trop longue arrête la lecture avec une erreur. */
 function sauvegardeLue(fichier) {
   // La ligne en cours peut avoir commencé dans un morceau précédent : chaque segment jusqu'au saut de ligne s'ajoute
-  // à sa longueur, comparée au plafond avant de passer à la ligne suivante (revue Codex de la 3.1.0).
+  // à sa longueur, comparée au plafond avant de passer à la ligne suivante.
   let courante = 0;
   const trop = () => new Error('une ligne de la sauvegarde dépasse ' + PLAFOND_LIGNE + ' octets : le fichier est refusé (HUMALIS_SAUVEGARDE_LIGNE_MAX pour un plafond plus haut)');
   const plafond = new Transform({

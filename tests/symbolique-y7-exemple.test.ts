@@ -1,6 +1,6 @@
 /**
- * Essais de la Zone 7, étape Y7 : exemples complets de la zone (§ 9 du plan)
- * - `exemples/symbolique/mecanique.humalis` exécuté en Node (WASM) et en C natif (pont Z7 -> Z2) ;
+ * Essais de la Zone 7 : exemples complets de la zone
+ * - `exemples/symbolique/mecanique.humalis` exécuté en Node (WASM) et en C natif ;
  * - `exemples/symbolique/etude-fonction.humalis` compilé en projet web et exécuté dans Playwright Chromium.
  */
 import { createServer } from 'node:http';
@@ -23,8 +23,8 @@ function ecrireProjet(dossier: string, fichiers: Map<string, string>): void {
   }
 }
 
-describe('Zone 7 — Y7 : exemples complets de la zone', () => {
-  it('1. Compile et exécute exemples/symbolique/mecanique.humalis en Node et C natif (pont Z7 -> Z2)', () => {
+describe('Y7 : exemples complets de la zone', () => {
+  it('1. Compile et exécute exemples/symbolique/mecanique.humalis en Node et C natif', () => {
     const source = readFileSync(new URL('../exemples/symbolique/mecanique.humalis', import.meta.url), 'utf8');
     const { node, c } = executerNodeEtC(source);
     expect(node.statut, node.stderr).toBe(0);

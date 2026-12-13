@@ -363,14 +363,14 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
   if (archive) return archive;
   if (estEnregistrerImage(flux)) return analyserEnregistrerImage(flux, analyserExpression);
   if (estEtalonnerCamera(flux)) return analyserEtalonnerCamera(flux, analyserFacteurSeul);
-  // Les outils IA sur le serveur (IA1) et les agents à heure fixe (IA2, P13).
+  // Les outils IA sur le serveur et les agents à heure fixe.
   if (estLeMot(debut, 'demander') && estLeMot(flux.regarder(1), 'ia')) return analyserDemandeIa(flux);
   if (estLeMot(debut, 'demander') && estLeMot(flux.regarder(1), 'agent')) return analyserDemandeAgent(flux);
   if (estLeMot(debut, 'parler') && estLeMot(flux.regarder(1), 'agent')) {
     throw new ErreurSyntaxique('« parler a agent » s’écrit dans une page (quand l’utilisateur clique sur … :), pas sur le serveur : dans une tâche planifiée, écrivez « demander a agent "…" "…" dans … ».', debut.ligne);
   }
   if (estClassementIa(flux)) return analyserClassementIa(flux);
-  // La parole (IA7) : « transcrire » le fichier d'une fiche passe par le service réglé dans le .env
+  // La parole : « transcrire » le fichier d'une fiche passe par le service réglé dans le .env
   // (HUMALIS_TRANSCRIPTION_ADRESSE) ; « lire a voix haute » se fait sur l'appareil de la personne.
   if (estTranscription(flux)) return analyserTranscription(flux);
   if (estLectureVoix(flux)) {

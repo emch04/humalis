@@ -38,5 +38,11 @@ const MOTEURS = {
   textures: [EMPREINTE_BASIS],
 };
 
-export const empreinteDesSources = (moteur) =>
-  createHash('sha256').update(JSON.stringify([ENVELOPPES[moteur], MOTEURS[moteur]])).digest('hex');
+/** Le code sans ses commentaires (les chaînes restent telles quelles) : récrire un commentaire ne change pas la DLL. */
+export const sansCommentaires = (code) =>
+  code.replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (m) => (m[0] === '/' ? '' : m));
+
+export const empreinteDesSources = (moteur) => {
+  const enveloppe = Object.fromEntries(Object.entries(ENVELOPPES[moteur]).map(([nom, code]) => [nom, sansCommentaires(code)]));
+  return createHash('sha256').update(JSON.stringify([enveloppe, MOTEURS[moteur]])).digest('hex');
+};

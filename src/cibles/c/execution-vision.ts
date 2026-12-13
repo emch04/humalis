@@ -4,7 +4,7 @@
  */
 
 export const C_VISION_H = String.raw`/*
- * humalis-vision-c.h : les opérations de vision (Zone 5, S7) pour programme.c.
+ * humalis-vision-c.h : les opérations de vision pour programme.c.
  */
 #ifndef HUMALIS_VISION_C_H
 #define HUMALIS_VISION_C_H

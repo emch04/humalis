@@ -1,5 +1,5 @@
 /**
- * Essais de la Zone 7, étape Y3 :
+ * Essais de la Zone 7 :
  * - `simplifier f` et `factoriser f` (facteur commun, sans carré, identités remarquables,
  *   polynômes univariés sur Q jusqu'au degré 6 réductibles, multivariés homogènes et regroupements,
  *   fractions rationnelles, identités trigonométriques et exp/ln) ;
@@ -39,7 +39,7 @@ function esc(s: string): string {
 
 // Ces essais compilent et lancent du C et du WebAssembly : seuls, 1,6 à 4,9 s chacun ; dans la suite complète, en
 // parallèle, ils dépassaient le délai de 5 s par défaut (finitions du 11 déc.).
-describe('Zone 7 — Y3 : simplifier et factoriser (Node et C vs SymPy)', { timeout: 60_000 }, () => {
+describe('Y3 : simplifier et factoriser (Node et C vs SymPy)', { timeout: 60_000 }, () => {
   it('exécute les phrases du § 5.2 avec sorties identiques entre Node (WASM) et C (natif)', () => {
     const source = `
 programme :

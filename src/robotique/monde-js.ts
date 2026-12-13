@@ -1,5 +1,5 @@
 /**
- * Le cœur du monde simulé, en JavaScript (Zone 5, S2 à S6) : le même dans Node (`humalis lancer --monde`, les
+ * Le cœur du monde simulé, en JavaScript : le même dans Node (`humalis lancer --monde`, les
  * essais) et dans une page (l'élément `simulation "…"`). Il avance pas à pas (1 ms) avec MuJoCo en WebAssembly : à
  * chaque pas, les capteurs lus dans l'état du monde partent vers les programmes liés (« E … »), chaque programme
  * tourne jusqu'au temps suivant (« T … ») et rend ses broches, ses publications et son journal ; puis les

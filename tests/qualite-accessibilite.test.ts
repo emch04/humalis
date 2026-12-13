@@ -7,7 +7,7 @@ import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 const verifier = (corps: string) => compiler(`page "accueil" :\n${corps.split('\n').map((l) => `    ${l}`).join('\n')}`).diagnostics;
 
 it('signale les images sans description et les descriptions inutiles', () => {
-  // Sans description ni « decoratif », c'est une erreur (décision M4), plus un simple avertissement.
+  // Sans description ni « decoratif », c'est une erreur, plus un simple avertissement.
   expect(verifier('titre "Accueil"\nimage "salle.jpg"').some((d) => d.gravite === 'erreur' && d.ligne === 3 && d.message.includes('décrivez l’image'))).toBe(true);
   expect(verifier('titre "Accueil"\nimage "salle.jpg" avec description "Une salle lumineuse"').filter((d) => d.categorie === 'accessibilite')).toHaveLength(0);
   expect(verifier('titre "Accueil"\nimage "salle.jpg" avec description "image"').some((d) => d.categorie === 'accessibilite')).toBe(true);

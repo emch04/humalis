@@ -1,4 +1,4 @@
-// Vérifie l'application de bureau (étape 6) en vrai, autant que ce conteneur le
+// Vérifie l'application de bureau en vrai, autant que ce conteneur le
 // permet : compile avec --cible linux, installe chaque projet Electron,
 // le construit (types des pages, types du processus principal, Vite), puis
 // LANCE Electron et le pilote avec Playwright (_electron.launch) :

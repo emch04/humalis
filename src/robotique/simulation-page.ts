@@ -1,5 +1,5 @@
 /**
- * La simulation dans une page (Zone 5, S6) : ce que la commande vérifie avant de produire une cible. MuJoCo et les
+ * La simulation dans une page : ce que la commande vérifie avant de produire une cible. MuJoCo et les
  * programmes tournent en WebAssembly dans la page : la cible web seulement (l'application de bureau et les autres
  * cibles le refusent, avec la ligne).
  */

@@ -1,5 +1,5 @@
 /**
- * Analyse syntaxique de la vision (Zone 5, étape S7, plan 2026-12-10-z5-robots.md § 5.7) :
+ * Analyse syntaxique de la vision :
  * - niveaux de gris de img
  * - img redimensionnee a 320 par 240
  * - flou de img de 5 pixels
@@ -46,7 +46,7 @@ const commenceValeurOuPar = (flux: FluxTokens, decalage = 0): boolean => {
 };
 
 /**
- * Expressions préfixées de la vision (S7) :
+ * Expressions préfixées de la vision :
  * - niveaux de gris de img
  * - flou de img de 5 pixels
  * - bords de img
@@ -187,7 +187,7 @@ export function analyserExpressionVision(
     return op('plusGrandeDe', [facteur(flux)], ligne);
   }
 
-  // « marqueurs dans img » (Zone 5, S8 : ArUco et AprilTag)
+  // « marqueurs dans img » (ArUco et AprilTag)
   if (estLeMot(t, 'marqueurs') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'dans') {
     flux.avancer();
     flux.avancer();
@@ -197,7 +197,7 @@ export function analyserExpressionVision(
     return op('visionMarqueurs', [facteurSeul(flux)], ligne);
   }
 
-  // « objets dans img avec le modele "modeles/yolo.onnx" » (Zone 5, S8 : OpenCV DNN)
+  // « objets dans img avec le modele "modeles/yolo.onnx" » (OpenCV DNN)
   if (estLeMot(t, 'objets') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'dans') {
     flux.avancer();
     flux.avancer();
@@ -216,7 +216,7 @@ export function analyserExpressionVision(
     return op('visionObjets', [img, modele], ligne);
   }
 
-  // « mouvement entre img1 et img2 » (Zone 5, S8 : flux optique moyen, en pixels)
+  // « mouvement entre img1 et img2 » (flux optique moyen, en pixels)
   if (estLeMot(t, 'mouvement') && estLeMot(flux.regarder(1), 'entre')) {
     flux.avancer();
     flux.avancer();
@@ -288,7 +288,7 @@ export function analyserEnregistrerImage(flux: FluxTokens, expression: LireExpre
   return { type: 'EnregistrerImage', image, chemin, ligne: debut.ligne };
 }
 
-/** « etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage » (S8). */
+/** « etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage ». */
 export function estEtalonnerCamera(flux: FluxTokens): boolean {
   return estLeMot(flux.actuel(), 'etalonner') && flux.regarder(1).valeur !== '(' && flux.regarder(1).valeur !== '=';
 }

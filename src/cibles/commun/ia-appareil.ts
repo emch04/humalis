@@ -1,5 +1,5 @@
 /**
- * Réglages partagés des modèles sur l'appareil (IA5, P2 et P3) :
+ * Réglages partagés des modèles sur l'appareil :
  * `humalis.modeles.json` à côté du fichier `.humalis`, validation stricte d'URL et d'empreinte SHA-256,
  * et versions épinglées des moteurs permissifs (wllama MIT, ONNX Runtime MIT, ML Kit GenAI Apache 2.0).
  */
@@ -11,9 +11,9 @@ export interface ReglageModeleIa {
   sha256: string;
   /** Limite de taille en Mo (défaut : 4096 Mo). */
   tailleMaxMo?: number;
-  /** « transcrire » : le modèle whisper.cpp (ggml) de « transcrire note dans texte_dit » (IA7). */
+  /** « transcrire » : le modèle whisper.cpp (ggml) de « transcrire note dans texte_dit ». */
   pour?: 'transcrire';
-  /** Étiquettes des classes d'un modèle de détection d'objets ONNX (S8 ; par défaut : 80 classes COCO). */
+  /** Étiquettes des classes d'un modèle de détection d'objets ONNX (par défaut : 80 classes COCO). */
   etiquettes?: string[];
 }
 

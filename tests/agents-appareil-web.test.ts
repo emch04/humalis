@@ -12,7 +12,7 @@ import { dossierDEssai, installerSiBesoin } from './aide-installation.js';
 import { playwright, SANS_NAVIGATEUR } from './revue-400/aide-z7.js';
 
 /**
- * Étape IA6 — la vraie page web construite (Vite), dans Chromium :
+ * La vraie page web construite (Vite), dans Chromium :
  * - l'agent de l'appareil avec le modèle du système (API Prompt, faux modèle déterministe) : décision guidée par le
  *   schéma de l'agent, outil déplié dans la page (la liste partagée change à l'écran), réponse au fil de l'eau, journal ;
  * - un outil inconnu demandé par le modèle : refusé, rien ne change ;

@@ -18,7 +18,7 @@ export interface HoteActions {
   /** Dans une fonction qui rend un nombre entier : « rendre » donne un long (src/cibles/commun/entiers-natifs.ts). */
   retourEntier?: { ou: string; ouRien: boolean };
   refuser(quoi: string): void;
-  /** La ligne de l'action, quand elle la connaît (« transcrire », IA7) : le refus la nomme. */
+  /** La ligne de l'action, quand elle la connaît (« transcrire ») : le refus la nomme. */
   situer?(ligne: number): void;
   /** Les variables dont la page montre l'état de requête (« produits est en chargement »). */
   etatsRequetes: Set<string>;
@@ -37,7 +37,7 @@ interface Cadre {
   minuterie?: string;
   /** Dans une boucle : « arreter » en sort. */
   boucle: boolean;
-  /** Dans un outil déplié d'un agent de l'appareil (IA6) : « rendre » rend du JSON. */
+  /** Dans un outil déplié d'un agent de l'appareil : « rendre » rend du JSON. */
   outil?: boolean;
 }
 

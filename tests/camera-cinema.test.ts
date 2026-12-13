@@ -33,7 +33,7 @@ function erreursDe(lignesScene: string, avant = ''): string[] {
     .map((d) => d.message);
 }
 
-describe('P1 — caméra cinéma (focale et ouverture)', () => {
+describe('Caméra cinéma (focale et ouverture)', () => {
   it('convertit exactement la focale plein format (36 × 24 mm) en angle de champ vertical', () => {
     for (const f of [10, 24, 35, 50, 85, 135, 200, 300]) {
       const attendu = 2 * arcTangente(12 / f) * (180 / Math.PI);

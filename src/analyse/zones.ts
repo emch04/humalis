@@ -1,8 +1,8 @@
 /**
- * L'analyse sémantique du monde par morceaux (niveau 5E, phrase 48) :
+ * L'analyse sémantique du monde par morceaux :
  * - « zone "village" autour de 200, 0, -150 de rayon 180 metres : »
  * - « morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres »
- * et le décor du niveau 6C (phrase 53) : « decor "village.hscene" [a x, y, z] », la ligne « repere "…" a … »
+ * et le décor des jeux: « decor "village.hscene" [a x, y, z] », la ligne « repere "…" a … »
  * (acceptée seulement dans un fichier .hscene) et la valeur « repere "…" dans "….hscene" ».
  */
 import type { Instruction } from '../parser/ast.js';

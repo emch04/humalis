@@ -1,5 +1,5 @@
 /**
- * L'analyse sémantique des animations de squelettes 3D (niveau 5B des jeux, phrase 49) :
+ * L'analyse sémantique des animations de squelettes 3D :
  * - fonduAnimation : nombre >= 0 (durée en secondes) ;
  * - melangeAnimation : deux noms d'animation (textes) et un facteur numérique entre 0 et 1 ;
  * - vitesseAnimation : nombre > 0 ;
@@ -25,7 +25,7 @@ function constanteNombre(expr: Expression): number | undefined {
   return undefined;
 }
 
-/** Vérifie les réglages d'animation avancés d'un modèle 3D (phrase 49). */
+/** Vérifie les réglages d'animation avancés d'un modèle 3D. */
 export function formeSquelette(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
   if (forme.animationModele && forme.melangeAnimation) {
     hote.erreur('un modèle choisit soit « animation », soit « melange », pas les deux.', forme.ligne);

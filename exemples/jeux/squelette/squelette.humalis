@@ -1,4 +1,4 @@
-# Squelettes sur la carte graphique et animations mélangées (étape 5B des jeux, phrase 49) :
+# Squelettes sur la carte graphique et animations mélangées :
 # - déformation des sommets par les os sur la carte graphique (jusqu'à 128 os par peau) ;
 # - fondu doux au changement d'animation (« en fondu de 0,25 seconde ») ;
 # - mélange continu entre deux animations (« melange de "marcher" et "courir" par facteur ») ;

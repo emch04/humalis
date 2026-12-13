@@ -1,7 +1,7 @@
 /**
- * Essais de la Zone 6, étape O7 : sécurité et robustesse de l'optimisation mathématique.
+ * Essais de la Zone 6 : sécurité et robustesse de l'optimisation mathématique.
  *
- * Couvre les garanties du § 7 (O7) et du § 8 du plan :
+ * Couvre les garanties du § 7 et du § 8 du plan :
  * 1. Analyse statique : non-linéarités interdites, chemins `../`/absolus/non littéraux, cycles, délais <= 0 ;
  * 2. Plafonds stricts avant d'appeler le moteur (variables, contraintes, arrêts, tâches, taille de fichier) ;
  * 3. Annulation réelle au délai dépassé (HiGHS Node, OR-Tools Node, et C natif) ;

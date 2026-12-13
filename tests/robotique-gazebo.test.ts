@@ -6,7 +6,7 @@ import { genererGazebo, tailleImage, type FichierGazebo } from '../src/robotique
 import { preparerGazebo } from '../src/robotique/gazebo-commande.js';
 import { enfant, enfants, lireXml, type ElementXml } from '../src/robotique/xml.js';
 
-// Zone 5, S5 : la cible gazebo. Le monde et ses robots en SDF (et en URDF), le pont ros_gz, le lancement, compose.yaml
+// La cible gazebo. Le monde et ses robots en SDF (et en URDF), le pont ros_gz, le lancement, compose.yaml
 // avec les paquets ROS 2 des nœuds. L'essai dans Docker (le robot qui bouge sous les vrais nœuds) est à part.
 
 const lire = (chemin: string) => (existsSync(chemin) ? readFileSync(chemin, 'utf8') : undefined);

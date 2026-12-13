@@ -1,4 +1,4 @@
-// R400-Z9-3 — Service worker « hors ligne » (« public/hors-ligne.js ») : il met en cache des routes authentifiées ou
+// Service worker « hors ligne » (« public/hors-ligne.js ») : il met en cache des routes authentifiées ou
 // marquées « private » / « no-store » (/openapi.json, /documentation pour admin, /users, /settings, /paiements…) et ne
 // les purge pas à la déconnexion.
 //

@@ -1,5 +1,5 @@
 /**
- * IA sur l'appareil pour la cible Android (Kotlin / Jetpack Compose — IA5 & suites, P2 et P3) :
+ * IA sur l'appareil pour la cible Android (Kotlin / Jetpack Compose) :
  * - Modèle du système : Android ML Kit GenAI Prompt API (`com.google.mlkit:genai-prompt:1.0.0`, activé par défaut),
  *   vérification `FeatureStatus.AVAILABLE` et streaming `generateContentStream`, message clair + repli serveur ;
  * - Modèle GGUF : téléchargement vérifié SHA-256 (`MessageDigest`) + pont JNI vers `llama.cpp` b10400 précompilé
@@ -275,7 +275,7 @@ class MoteurOnnxAndroidHumalis : MoteurIaAppareilHumalis {
     : `        throw ErreurHumalis("Aucune IA du système Android n'est déclarée dans ce programme.")`;
 
   const agents = conversationsIaKotlin(application);
-  return `// Produit par Humalis : modèles d'IA sur l'appareil (P2 et P3).
+  return `// Produit par Humalis : modèles d'IA sur l'appareil.
 package PAQUET
 
 ${importsMlKit}${importsOnnx}import kotlinx.coroutines.Dispatchers

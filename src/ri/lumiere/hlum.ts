@@ -1,5 +1,5 @@
 /**
- * Le fichier de la lumière indirecte cuite (.hlum, palier R3, phrase 67), sur le modèle de .hmod, .hciel, .hterr :
+ * Le fichier de la lumière indirecte cuite (.hlum), sur le modèle de .hmod, .hciel, .hterr :
  *
  *   [0..3]   magique ASCII « HLUM »
  *   [4..7]   version uint32 petit-boutiste (1)
@@ -8,14 +8,14 @@
  *   puis, pour chaque heure, ses sondes : 12 demi-flottants par sonde (a, bx, by, bz en rouge, vert, bleu : la
  *   lumière reçue, divisée par π, vaut max(0, a + b·n)), soit 24 octets ;
  *   puis, une fois, 4 octets par sonde : part de ciel (0 à 255), vie (0 ou 255), 0, 0 ;
- *   puis, seulement pour « qui suit le soleil » (R3d, la clé `suit` du JSON) : l'arbre de boîtes (32 octets par nœud,
+ *   puis, seulement pour « qui suit le soleil » (la clé `suit` du JSON) : l'arbre de boîtes (32 octets par nœud,
  *   la disposition de bvh.ts, lue telle quelle par la carte graphique), les triangles rangés (9 flottants chacun) et
  *   leur matière (6 flottants chacun : couleur, lueur). Le JSON porte aussi l'échelle du ciel de chaque heure (24
  *   nombres : le ciel physique mis à l'échelle de l'ambiance de cette heure, comme à la cuisson) et les lumières
  *   ponctuelles fixes.
  *
  * Les demi-flottants se chargent tels quels dans une texture 3D RGBA16F (WebGL 2, OpenGL ES 3.0, Metal, Direct3D 11).
- * Une heure du ciel qui change est cuite toutes les deux heures (choix C1) ; l'affichage mêle les deux plus proches.
+ * Une heure du ciel qui change est cuite toutes les deux heures ; l'affichage mêle les deux plus proches.
  *
  * Module pur.
  */
@@ -25,7 +25,7 @@ export const MAGIC_HLUM = 'HLUM';
 /** Le nom de la lumière cuite d'une scène (« scene-patio.hlum »). */
 export const nomLumiereScene = (idScene: string): string => `${idScene}.hlum`;
 export const VERSION_HLUM = 1;
-/** Les heures cuites quand l'heure du ciel change pendant la partie (choix C1). */
+/** Les heures cuites quand l'heure du ciel change pendant la partie. */
 export const HEURES_CUITES: readonly number[] = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22];
 
 export interface HeureCuite {
@@ -47,7 +47,7 @@ export interface SuitHlum {
   ponctuelles: { x: number; y: number; z: number; portee: number; couleur: number[] }[];
 }
 
-/** Au-delà, la géométrie ne part pas sur la carte : la lumière suit le soleil par les heures cuites (choix C2). */
+/** Au-delà, la géométrie ne part pas sur la carte : la lumière suit le soleil par les heures cuites. */
 export const TRIANGLES_SUIT_MAX = 65536;
 
 export interface DonneesHlum {

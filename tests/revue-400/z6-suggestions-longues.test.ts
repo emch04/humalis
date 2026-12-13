@@ -1,4 +1,4 @@
-// Revue de sécurité 4.0.0, zone 6 (R400-Z6-3) : un mot inconnu très long, ou un fuseau horaire écrit très long, dans un
+// Revue de sécurité 4.0.0 : un mot inconnu très long, ou un fuseau horaire écrit très long, dans un
 // fichier .humalis piégé. Pour proposer « Peut-être … ? », le compilateur comparait lettre à lettre ce mot à chaque nom
 // connu (le vocabulaire, les 400 fuseaux IANA) : 60 à 70 µs par lettre, soit plus d'une minute pour un mot d'un million
 // de lettres, à chaque frappe dans l'éditeur (diagnostics, serveur de langage), à chaque « humalis compile ».
@@ -14,7 +14,7 @@ const compiler = (source: string) => {
   return { ms: performance.now() - debut, messages: resultat.diagnostics.map((d) => d.message) };
 };
 
-describe('R400-Z6-3 : les suggestions ne coûtent pas plus cher qu’un mot long', () => {
+describe('Les suggestions ne coûtent pas plus cher qu’un mot long', () => {
   it('un mot inconnu de 300 000 lettres se compile en moins de 2 s', () => {
     const { ms, messages } = compiler(`page "a" :\n    titre "A"\n    ${'a'.repeat(300_000)}\n`);
     // Avant la correction : environ 20 s.

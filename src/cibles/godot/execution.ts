@@ -1,5 +1,5 @@
 /**
- * Le moteur d'exécution de la logique Humalis en GDScript (`humalis.gd`), pour la cible Godot (étape G2).
+ * Le moteur d'exécution de la logique Humalis en GDScript (`humalis.gd`), pour la cible Godot.
  *
  * Chaque outil suit celui de la cible « programme » (JavaScript) et de la cible C : même résultat, même texte, même
  * message d'erreur. Les valeurs Humalis sont des valeurs de Godot : `null` (rien), `bool`, `float` (tous les nombres,

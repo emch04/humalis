@@ -1,5 +1,5 @@
 /**
- * Les messages des agents de l'appareil (Zone 4, étape IA6, P14) : « agent "coach" avec ia "locale" : » en haut du
+ * Les messages des agents de l'appareil : « agent "coach" avec ia "locale" : » en haut du
  * fichier, dont les outils sont des fonctions du programme.
  * Codes : HUM-3200 à HUM-3213 (src/analyse/agents-appareil.ts, et le refus dans un agent du serveur) ; des consignes
  * vides gardent le code des agents du serveur (HUM-2805), même message.

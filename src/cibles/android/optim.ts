@@ -1,5 +1,5 @@
 /**
- * L'optimisation mathématique (Zone 6, étape O6) sur Android :
+ * L'optimisation mathématique sur Android :
  * - HiGHS 1.16.1 (licence MIT, variante sans HiPO) compilé par le NDK Android dans
  *   `app/src/main/cpp/optim/` autour de notre enveloppe C mince (`humalis-optim.h` /
  *   `humalis-optim.c`) et du pont JNI (`pont_jni.cpp` -> `liboptim_humalis.so`).

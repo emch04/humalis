@@ -11,7 +11,7 @@ import { SCRIPT_CONSTRUIRE_PROJET_PY } from '../../src/cibles/unreal/scripts-pyt
 import { SCRIPT_CONSTRUIRE_JEU_PY } from '../../src/cibles/unreal/jeu-projet.js';
 import { poserSautsDeLigne, REPERE_SAUT } from '../aide-noms-pieges.js';
 
-// Zone 8, étape U9 : la revue d'attaque (plan § 10). Un programme dont chaque nom et chaque texte est piégé (guillemets
+// La revue d'attaque. Un programme dont chaque nom et chaque texte est piégé (guillemets
 // de Python, triples guillemets, retours à la ligne, sections d'ini, commandes du shell, antislashs) : chaque fichier du
 // projet Unreal produit doit rester sain — le Python d'éditeur se lit sans qu'aucun nom piégé n'y devienne du code, les
 // .ini n'y gagnent ni section ni clé, les scripts du shell n'exécutent rien, le C++ n'y voit le piège que dans ses
@@ -56,7 +56,7 @@ function codeSansChaines(texte: string): string {
     .replace(/\/\/[^\n]*/g, '');
 }
 
-describe('cible Unreal (U9) : la revue d\'attaque des fichiers produits', () => {
+describe('cible Unreal : la revue d\'attaque des fichiers produits', () => {
   const r = compiler(SOURCE);
   it('le programme piégé se compile (les textes sont des données)', () => {
     expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`)).toEqual([]);
@@ -135,7 +135,7 @@ describe('cible Unreal (U9) : la revue d\'attaque des fichiers produits', () => 
 });
 
 // Les fichiers piégés à côté du programme : chacun passe par la résolution confinée du projet avant d'entrer dans le
-// projet Unreal (§ 10). La commande refuse avec la ligne, et n'écrit rien.
+// projet Unreal. La commande refuse avec la ligne, et n'écrit rien.
 const CLI = new URL('../../src/cli.ts', import.meta.url).pathname;
 
 function compilerVersUnreal(fichiers: Record<string, string | Buffer>, scene: string, enTete = '') {
@@ -163,7 +163,7 @@ const gltfAvec = (uri: string) => JSON.stringify({
   accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] }],
 });
 
-describe('cible Unreal (U9) : la revue d\'attaque des fichiers lus', () => {
+describe('cible Unreal : la revue d\'attaque des fichiers lus', () => {
   const refuse = (r: ReturnType<typeof compilerVersUnreal>, motif: RegExp) => {
     expect(r.code, r.erreur).toBe(1);
     expect(r.erreur).toMatch(/ligne \d+/);
@@ -202,9 +202,9 @@ describe('cible Unreal (U9) : la revue d\'attaque des fichiers lus', () => {
   }, 240_000);
 });
 
-// L'exemple de la zone (plan § 11) : le même fichier donne l'aperçu web et le projet Unreal, sans erreur ni
+// L'exemple de la zone : le même fichier donne l'aperçu web et le projet Unreal, sans erreur ni
 // avertissement ; l'animation « phares » jouée par la séquence est bien dans coupe.glb.
-describe('cible Unreal (U9) : l\'exemple de la zone, la Villa et le Coupé', () => {
+describe('cible Unreal : l\'exemple de la zone, la Villa et le Coupé', () => {
   const villa = new URL('../../exemples/cinema/villa/villa.humalis', import.meta.url).pathname;
   it('se compile pour le web et pour Unreal, sans avertissement', () => {
     const racine = mkdtempSync(join(tmpdir(), 'humalis-villa-'));
@@ -221,7 +221,7 @@ describe('cible Unreal (U9) : l\'exemple de la zone, la Villa et le Coupé', () 
 // Le repère des modèles (trouvé par l'exemple de la zone, mesuré dans Unreal 5.9) : Interchange range le z de glTF
 // sur l'axe Y d'Unreal, quand Humalis le range sur -X (ses positions, ses rotations, la caméra). Un quart de tour en
 // lacet à l'import remet chaque modèle dans le repère de Humalis, sans toucher à la pose des acteurs.
-describe('cible Unreal (U9) : les modèles importés dans le repère de Humalis', () => {
+describe('cible Unreal : les modèles importés dans le repère de Humalis', () => {
   it('chaque import glTF (niveau, terrain, jeu) passe par le quart de tour, et rend le réglage d\'Unreal après', () => {
     for (const script of [SCRIPT_CONSTRUIRE_PROJET_PY, SCRIPT_CONSTRUIRE_JEU_PY]) {
       expect(script).toContain('"/Interchange/Pipelines/DefaultGLTFAssetsPipeline"');

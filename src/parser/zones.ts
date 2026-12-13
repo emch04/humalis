@@ -1,9 +1,9 @@
 /**
- * L'analyse syntaxique du monde par morceaux (niveau 5E des jeux, phrase 48) :
+ * L'analyse syntaxique du monde par morceaux :
  * - « zone "village" autour de 200, 0, -150 de rayon 180 metres : »
  * - « morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres »
  * - « si la zone "village" est chargee : » / « si la zone "village" n'est pas chargee : »
- * et le décor du niveau 6C (phrase 53) :
+ * et le décor des jeux:
  * - « decor "village.hscene" » et « decor "village.hscene" a 100, 0, -50 » : un morceau toujours chargé ;
  * - « repere "depart" a 12, 0, -30 avec rotation 90 degres » (une ligne d'un .hscene) ;
  * - « repere "depart" dans "village.hscene" » (une valeur : la fiche x, y, z, rotation).
@@ -93,7 +93,7 @@ function lirePlace(flux: FluxTokens, outils: Outils3d, exemple: string, ligne: n
 
 const finDeLigne = (token: Token): boolean => token.type === 'FIN_LIGNE' || token.type === 'FIN_FICHIER' || token.type === 'DEDENT' || token.type === 'INDENT';
 
-/** Phrase 53 : « decor "village.hscene" » ou « decor "village.hscene" a 100, 0, -50 » : un morceau toujours chargé, sans zone. */
+/** « decor "village.hscene" » ou « decor "village.hscene" a 100, 0, -50 » : un morceau toujours chargé, sans zone. */
 function analyserDecor(flux: FluxTokens, outils: Outils3d): FormeScene {
   const token = flux.avancer();
   const ligne = token.ligne;
@@ -118,7 +118,7 @@ function analyserDecor(flux: FluxTokens, outils: Outils3d): FormeScene {
   return forme;
 }
 
-/** Phrase 53, dans un .hscene : « repere "depart" a 12, 0, -30 avec rotation 90 degres ». */
+/** Dans un .hscene : « repere "depart" a 12, 0, -30 avec rotation 90 degres ». */
 function analyserRepere(flux: FluxTokens, outils: Outils3d): FormeScene {
   const token = flux.avancer();
   const ligne = token.ligne;
@@ -150,7 +150,7 @@ function analyserRepere(flux: FluxTokens, outils: Outils3d): FormeScene {
   return forme;
 }
 
-/** Phrase 53 : « repere "depart" dans "village.hscene" », une fiche x, y, z, rotation lue à la compilation. */
+/** « repere "depart" dans "village.hscene" », une fiche x, y, z, rotation lue à la compilation. */
 export function analyserValeurRepere(flux: FluxTokens): ValeurJeu | undefined {
   const token = flux.actuel();
   if (!estLeMot(token, 'repere') || flux.regarder(1).type !== 'CHAINE' || !estLeMot(flux.regarder(2), 'dans')) return undefined;
@@ -165,7 +165,7 @@ export function analyserValeurRepere(flux: FluxTokens): ValeurJeu | undefined {
   return { type: 'ValeurJeu', operation: 'repere', repere, fichier, ligne };
 }
 
-/** Phrase 48 : « zone "…" autour de x, y, z de rayon R metres : » ou « morceau "….hscene" autour de x, y, z de rayon R metres ». */
+/** « zone "…" autour de x, y, z de rayon R metres : » ou « morceau "….hscene" autour de x, y, z de rayon R metres ». */
 export function analyserFormeZone(flux: FluxTokens, outils: Outils3d): FormeScene | undefined {
   const token = flux.actuel();
   if (estLeMot(token, 'decor') && flux.regarder(1).type !== 'PONCTUATION') return analyserDecor(flux, outils);
@@ -232,7 +232,7 @@ export function analyserFormeZone(flux: FluxTokens, outils: Outils3d): FormeScen
   };
 }
 
-/** Phrase 48 : « la zone "village" est chargee » ou « la zone "village" n'est pas chargee ». */
+/** « la zone "village" est chargee » ou « la zone "village" n'est pas chargee ». */
 export function analyserComparaisonZone(flux: FluxTokens): Comparaison | undefined {
   const token = flux.actuel();
   if (!estLeMot(token, 'zone')) return undefined;

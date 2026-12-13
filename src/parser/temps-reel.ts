@@ -1,5 +1,5 @@
 /**
- * Le temps réel (phrases validées par le mainteneur le 10 novembre 2026) : discussions, appels et réunions.
+ * Le temps réel : discussions, appels et réunions.
  *
  * Presque tout se déplie ici en phrases Humalis ordinaires : une discussion est une page qui lit une
  * route « en direct », un formulaire et un choix de fichier ; la barre d'une réunion, des boutons.

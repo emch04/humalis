@@ -1,5 +1,5 @@
 /**
- * Optimisation mathématique (Zone 6) pour la cible programme Node (--cible programme et `humalis lancer`)
+ * Optimisation mathématique pour la cible programme Node (--cible programme et `humalis lancer`)
  * et générateurs d'expressions partagés avec les cibles web, bureau et serveur :
  * - traduit `optimiser :`, `resoudre fichier modele`, `planifier tournees :`, `planifier emploi du temps :` et `affecter … a … :` ;
  * - en programme Node, exécute HiGHS (`highs` 1.16.0 WebAssembly, MIT) dans un `worker_threads` avec `Atomics.wait`

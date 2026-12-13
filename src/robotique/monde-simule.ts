@@ -1,5 +1,5 @@
 /**
- * monde.c : le monde simulé (Zone 5, S2 et S3), un programme C lié à MuJoCo que `humalis lancer … --monde …` compile
+ * monde.c : le monde simulé, un programme C lié à MuJoCo que `humalis lancer … --monde …` compile
  * à chaque lancement avec le plan du modèle (les noms MuJoCo de chaque partie reliée au programme).
  *
  * - Il charge le MJCF écrit par Humalis, lance chaque programme (sa carte simulée, liée : « micrologiciel --monde »)

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { nomRefuse, preparerRenommage, renommer, usages } from '../src/langage/references.js';
 import { col, indexDe } from './aide-langage.js';
 
-/** Trouver les usages et renommer (revue du 12 novembre 2026, E2). */
+/** Trouver les usages et renommer. */
 const SOURCE = [
   'variable panier = [] avec partagee',          // 1
   '',

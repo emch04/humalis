@@ -1,5 +1,5 @@
 /**
- * Les messages MCP sur le serveur (Zone 4, étape IA3 : P15 et P16).
+ * Les messages MCP sur le serveur.
  * Comme partout : aucun message n'est écrit ici, le site affiche celui que produit le compilateur.
  */
 import type { EntreeErreur, GroupeErreur } from './erreurs';

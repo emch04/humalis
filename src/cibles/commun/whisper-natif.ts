@@ -1,5 +1,5 @@
 /**
- * whisper.cpp (licence MIT, https://github.com/ggml-org/whisper.cpp) pour « transcrire » (IA7) :
+ * whisper.cpp (licence MIT, https://github.com/ggml-org/whisper.cpp) pour « transcrire » :
  * - Apple : XCFramework officiel `whisper-b5907-xcframework.zip` (ios-arm64, simulateur, macOS…), empreinte fixée ;
  * - Android : sources officielles v1.9.6, empreinte fixée, compilées par le NDK dans le projet produit ;
  * - web et bureau : le WebAssembly construit depuis ces mêmes sources par `scripts/construire-whisper-web.mjs`

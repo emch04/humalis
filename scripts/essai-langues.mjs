@@ -1,5 +1,4 @@
-// Vérifie en vrai les deux langues (plan 2026-10-30-qualite-publication,
-// partie 1) : compile exemples/deux-langues.humalis en site statique et en
+// Vérifie en vrai les deux langues : compile exemples/deux-langues.humalis en site statique et en
 // projet web construit, le sert, puis le pilote dans Chromium :
 // - un navigateur réglé en français voit le français, un navigateur réglé en
 //   anglais voit l'anglais (montants et pluriels compris), sans rien garder ;

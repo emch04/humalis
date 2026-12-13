@@ -1,5 +1,5 @@
 /**
- * Les essais en simulation (Zone 5, S4) : « test "…" dans le monde "salle" avec base_mobile et cerveau : ».
+ * Les essais en simulation : « test "…" dans le monde "salle" avec base_mobile et cerveau : ».
  *
  * Le monde et les nœuds nommés sont cherchés dans le projet ; la simulation tourne sans fenêtre, aussi vite que
  * possible, en temps virtuel ; le monde écrit un rapport à la fin de chaque « simuler pendant … » (la pose, la vitesse

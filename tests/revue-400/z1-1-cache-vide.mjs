@@ -1,4 +1,4 @@
-// R400-Z1-1 : un visiteur anonyme vide, pour tout le monde, une liste publique gardée « en cache ».
+// Un visiteur anonyme vide, pour tout le monde, une liste publique gardée « en cache ».
 //   node z1-1-cache-vide.mjs <dossier du serveur produit> [adresse Redis]
 import * as A from './aide.mjs';
 

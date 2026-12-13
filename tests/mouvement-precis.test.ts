@@ -12,7 +12,7 @@ import { programme, erreurs } from './analyse/aide.js';
 /**
  * Le mouvement précis : « animation descente », « depuis 20 » (la distance, en points), « ressort »
  * (un léger dépassement à l'arrivée) et « delai 100 ms » (le délai exact). Demandé pour composer une
- * ouverture animée (plan 2026-11-20-ouverture-animee).
+ * ouverture animée.
  */
 const p = (...lignes: string[]) => programme('page "p" :', ...lignes);
 const corps = (source: string) => analyserSyntaxe(analyser(source)).pages[0].corps;

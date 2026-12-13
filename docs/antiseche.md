@@ -1817,7 +1817,7 @@ humalis compile jeu.humalis --cible unreal --sortie jeu-unreal --serveur https:/
 HUMALIS_WEBSOCKET_ORIGINES=http://jeux.exemple.fr
 ```
 
-### Filmer l'exemple de la Zone 8, la Villa et le Coupé | Film the Zone 8 example, the Villa and the Coupé
+### Filmer l'exemple « La Villa et le Coupé » | Film the example, the Villa and the Coupé
 ```terminal
 humalis lancer exemples/cinema/villa/villa.humalis
 humalis filmer exemples/cinema/villa/villa.humalis --cible unreal --qualite apercu --sortie villa.mp4

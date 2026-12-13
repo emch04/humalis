@@ -1,5 +1,5 @@
 /**
- * Les agents de l'appareil dans la représentation intermédiaire (IA6, P14) : la consigne système et le schéma de chaque
+ * Les agents de l'appareil dans la représentation intermédiaire : la consigne système et le schéma de chaque
  * décision, écrits une seule fois ici pour le JavaScript, le Swift et le Kotlin.
  */
 import type { AgentAppareil, DefinitionFonction, TypeAnnote } from '../parser/ast.js';

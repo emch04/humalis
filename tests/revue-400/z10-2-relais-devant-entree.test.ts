@@ -10,7 +10,7 @@ import { jouer, preparerServices, type Releve } from './aide-essais.js';
  * recommençait. Prouvé d'abord avec un vrai Caddy (TLS, HTTP/2) dans un conteneur ; ici, un relais de façade en
  * Node joue son rôle, et deux visiteurs arrivent de deux adresses (127.0.0.1 et ::1).
  */
-describe('R400-Z10-2 : derrière un relais et « entree », les limites comptent chaque visiteur', () => {
+describe('Derrière un relais et « entree », les limites comptent chaque visiteur', () => {
   let r: Releve;
 
   beforeAll(() => {

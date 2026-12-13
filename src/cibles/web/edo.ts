@@ -1,5 +1,5 @@
 /**
- * Équations différentielles ordinaires (Z2.6) pour les cibles JavaScript (web, programme Node, serveur) :
+ * Équations différentielles ordinaires pour les cibles JavaScript (web, programme Node, serveur) :
  * - resoudre equation differentielle f depuis y0 de t0 a t1 avec pas h [methode raide]
  *
  * Mode standard : Dormand-Prince RK45 adaptatif (ordre 5(4), rtol = 1e-9, atol = 1e-11).

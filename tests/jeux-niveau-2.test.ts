@@ -1,4 +1,4 @@
-// Le niveau 2 des jeux (plan 2026-12-01-jeux-niveaux-2-3, phrases 11 à 18) : la caméra, les tuiles de Tiled,
+// Le niveau 2 des jeux : la caméra, les tuiles de Tiled,
 // l'animation, les particules, « deplacer … sans traverser », « rebondir », les doigts et la vibration.
 import { describe, it, expect } from 'vitest';
 import { sinus, cosinus, puissance } from '../src/cibles/commun/maths-exactes.js';

@@ -1,5 +1,5 @@
 /**
- * L'analyse syntaxique des animations de squelettes 3D (niveau 5B des jeux, phrase 49) :
+ * L'analyse syntaxique des animations de squelettes 3D :
  * - « modele "voyageur.glb" a … avec animation allure en fondu de 0,25 seconde » ;
  * - « modele "voyageur.glb" a … avec melange de "marcher" et "courir" par facteur » ;
  * - « modele "voyageur.glb" a … avec animation "saluer" sans boucle et vitesse 1,2 ».
@@ -79,7 +79,7 @@ function lireModificateursAnimation(flux: FluxTokens, outils: Outils3d, forme: F
   }
 }
 
-/** Option « animation <expr> [en fondu de <duree>] [sans boucle] » (phrases 24 et 49). */
+/** Option « animation <expr> [en fondu de <duree>] [sans boucle] ». */
 export function lireOptionAnimation(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ligne: number): void {
   if (!valeurSuit(flux.actuel())) {
     throw new ErreurSyntaxique(`il manque le nom de l’animation : ${EXEMPLES_SQUELETTES.fondu}`, ligne);
@@ -88,7 +88,7 @@ export function lireOptionAnimation(flux: FluxTokens, outils: Outils3d, forme: F
   lireModificateursAnimation(flux, outils, forme);
 }
 
-/** Option « melange de <anim1> et <anim2> par <facteur> [en fondu de <duree>] [sans boucle] » (phrase 49). */
+/** Option « melange de <anim1> et <anim2> par <facteur> [en fondu de <duree>] [sans boucle] ». */
 export function lireOptionMelange(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ligne: number): void {
   if (!flux.accepterLiaison('de') || !valeurSuit(flux.actuel())) {
     throw new ErreurSyntaxique(`un mélange nomme deux animations après « de » : ${EXEMPLES_SQUELETTES.melange}`, ligne);
@@ -106,7 +106,7 @@ export function lireOptionMelange(flux: FluxTokens, outils: Outils3d, forme: For
   lireModificateursAnimation(flux, outils, forme);
 }
 
-/** Option « vitesse <expr> » sur un modèle animé (phrase 49). */
+/** Option « vitesse <expr> » sur un modèle animé. */
 export function lireOptionVitesseAnimation(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ligne: number): void {
   if (!valeurSuit(flux.actuel())) {
     throw new ErreurSyntaxique(`il manque la vitesse de l’animation, plus grande que 0 : ${EXEMPLES_SQUELETTES.vitesse}`, ligne);

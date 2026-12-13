@@ -112,7 +112,7 @@ function cleDeLAttestation(attestation: Buffer) {
 
 const clePq = (publique: Buffer) => createPublicKey({ key: { kty: 'AKP', alg: 'ML-DSA-65', pub: b64(publique) }, format: 'jwk' } as never);
 
-describe('C6 : la clé d’accès de bureau hybride (Mac, ES256 + ML-DSA-65)', () => {
+describe('La clé d’accès de bureau hybride (Mac, ES256 + ML-DSA-65)', () => {
   const { application } = compiler(SOURCE);
   const fichiers = genererProjetDesktop(application!, { nom: 'carnet', source: 'carnet.humalis' });
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-cles-hybrides-'));

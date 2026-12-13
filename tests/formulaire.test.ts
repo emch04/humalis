@@ -147,7 +147,7 @@ describe('formulaire — analyse', () => {
     expect(erreurs(source)).toContain('4 : un formulaire ne peut pas contenir un autre formulaire : placez « adresse » à côté de « message ».');
   });
 
-  it('accepte l’événement écrit dans le bloc du formulaire, sous ses champs (décision F2)', () => {
+  it('accepte l’événement écrit dans le bloc du formulaire, sous ses champs', () => {
     const source = programme(
       'page "contact" :',
       '>formulaire "message" :',

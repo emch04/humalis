@@ -11,7 +11,7 @@ import type { InfoMedia } from '../../src/ri/medias.js';
 import { chargerCartesTuiles } from '../../src/ri/tuiles.js';
 import { enNombres, formesAttendues, importerProjet, jouerDansGodot, jouerSurLeMoteur, noeudsAttendus, type Scenario } from '../aide-godot-jeux.js';
 
-// La cible Godot, étape G3 (plan 2026-12-06-cibles-moteurs) : les jeux 2D. Les formes deviennent des nœuds natifs
+// La cible Godot, étape G3 : les jeux 2D. Les formes deviennent des nœuds natifs
 // de Godot, « a chaque image » passe dans _physics_process, le clavier, la manette et le doigt passent par Input. Les
 // essais qui lancent Godot ne tournent que si HUMALIS_GODOT donne le chemin de son exécutable : ils jouent le même
 // scénario sur le moteur de Humalis et dans Godot, et comparent ce qui est dessiné après chaque image.
@@ -35,7 +35,7 @@ function mediasDe(dossier: string, chemins: string[]): Map<string, InfoMedia> {
 
 const projetCasseBriques = () => genererProjetGodot(compile(CASSE_BRIQUES), { nom: 'casse-briques', source: 'casse-briques.humalis', medias: mediasDe(EXEMPLES, ['rebond.wav']) });
 
-describe('cible Godot — les jeux 2D : le projet du casse-briques (G3)', () => {
+describe('cible Godot — les jeux 2D : le projet du casse-briques', () => {
   const { fichiers, diagnostics } = projetCasseBriques();
   const jeu = fichiers.get('jeu.gd')!;
 
@@ -155,7 +155,7 @@ describe('cible Godot — les formes 2D', () => {
     for (const natif of ['Camera2D.new()', 'Sprite2D.new()', 'GPUParticles2D.new()', 'TileMapLayer.new()', 'Polygon2D.new()', 'Line2D.new()', 'Label.new()', 'AudioStreamPlayer.new()']) expect(moteur).toContain(natif);
   });
 
-  it('refuse avec sa ligne ce qui vient aux étapes suivantes : la vue de dessus, la physique, un son que Godot ne lit pas', () => {
+  it('refuse avec sa ligne ce que la cible ne traduit pas : la vue de dessus, la physique, un son que Godot ne lit pas', () => {
     const { diagnostics } = genere(`page "jeu" :
     variable balle = fiche avec x 0 et y 0 et rayon 4
     scene "plateau" de 640 par 360 avec description "Un plateau" :
@@ -165,10 +165,10 @@ describe('cible Godot — les formes 2D', () => {
 `);
     expect(diagnostics).toEqual([expect.objectContaining({ gravite: 'erreur', ligne: 6 })]);
     expect(diagnostics[0]!.message).toContain('.m4a');
-    expect(diagnostics[0]!.message).toContain('étape G8');
+    expect(diagnostics[0]!.message).toContain('pas encore dans la cible godot');
   });
 
-  it('traduit les éléments de la page autour de la scène et leurs clics (G8) ; dit, sans les perdre, ceux qui ne le sont pas encore', () => {
+  it('traduit les éléments de la page autour de la scène et leurs clics ; dit, sans les perdre, ceux qui ne le sont pas encore', () => {
     const { fichiers: f, diagnostics } = genere(`page "jeu" :
     variable n = 0
     scene "plateau" de 640 par 360 avec description "Un plateau" :

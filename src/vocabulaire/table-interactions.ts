@@ -937,7 +937,7 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     couvre: ['dom:pointerevents', 'aria:aria-roledescription'],
     description:
       '« pour chaque t dans taches avec deplacement : » : chaque élément se prend et se déplace, et la variable de liste est réordonnée. Au clavier : Espace prend l’élément, les flèches le déplacent, Espace le dépose, Échap annule.',
-    exemple: PAGE('    variable taches = ["Acheter du pain", "Appeler Rey"]\n    pour chaque t dans taches avec deplacement :\n        texte t'),
+    exemple: PAGE('    variable taches = ["Acheter du pain", "Appeler Léa"]\n    pour chaque t dans taches avec deplacement :\n        texte t'),
   }),
   mot({
     mot: 'ordre change',
@@ -947,7 +947,7 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     cibles: { ...ecran('appelé une fois par déplacement terminé (useDeplacement)', null) },
     couvre: [],
     description: '« quand l’ordre de taches change : » : une fois par déplacement terminé dans une liste « avec deplacement » (pour enregistrer l’ordre, par exemple).',
-    exemple: PAGE('    variable taches = ["Acheter du pain", "Appeler Rey"]\n    pour chaque t dans taches avec deplacement :\n        texte t\n    quand l\'ordre de taches change :\n        afficher reussite "Ordre enregistré"'),
+    exemple: PAGE('    variable taches = ["Acheter du pain", "Appeler Léa"]\n    pour chaque t dans taches avec deplacement :\n        texte t\n    quand l\'ordre de taches change :\n        afficher reussite "Ordre enregistré"'),
   }),
 
   {
@@ -1012,7 +1012,7 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     statut: 'supporte',
     etape: 9,
   },
-  // Les formes d'application spéciales (validées par le mainteneur le 10 novembre 2026).
+  // Les formes d'application spéciales.
   mot({
     mot: 'cle',
     categorie: 'action',

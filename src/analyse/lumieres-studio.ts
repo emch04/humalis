@@ -1,5 +1,5 @@
 /**
- * L'analyse sémantique des lumières de studio (Zone 8, P2 `projecteur` et P3 `panneau lumineux`).
+ * L'analyse sémantique des lumières de studio (`projecteur` et `panneau lumineux`).
  */
 import type { Expression } from '../parser/ast.js';
 import type { FormeScene } from '../parser/ast-jeux.js';

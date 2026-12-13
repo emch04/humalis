@@ -11,7 +11,7 @@ import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
 import { attendrePret, portsLibres } from '../aide-ports.js';
 
 /**
- * R400-Z2-6 : envoi multipart interrompu en cours de transfert et sécurité du rangement objet compatible S3 :
+ * Envoi multipart interrompu en cours de transfert et sécurité du rangement objet compatible S3 :
  * 1) quand le client coupe la connexion TCP au milieu d'un envoi multipart/form-data (avant la frontière finale),
  *    ni un fichier `<cle>.partiel` sur le disque, ni un dossier temporaire `humalis-envoi-*` pour le stockage objet ne
  *    doit rester ouvert ou abandonné sur le disque ;
@@ -64,7 +64,7 @@ function envoyerPuisCouper(port: number, jeton: string): Promise<void> {
   });
 }
 
-describe('R400-Z2-6 — nettoyage des envois multipart interrompus et refus de S3 en clair hors localhost (production)', () => {
+describe('Nettoyage des envois multipart interrompus et refus de S3 en clair hors localhost (production)', () => {
   const dossier = dossierDEssai('humalis-r400-z2-6');
   const enfants: ChildProcess[] = [];
   let fauxStockageObjet: Server | undefined;

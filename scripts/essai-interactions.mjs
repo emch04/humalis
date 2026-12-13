@@ -281,14 +281,14 @@ async function scenarioDeplacement(nom, adresse, navigateur) {
   await page.goto(adresse);
   const ordre = () => page.locator('[role="listitem"]').allTextContents();
   await page.getByRole('heading', { name: 'Tâches' }).waitFor();
-  verifier(JSON.stringify(await ordre()) === JSON.stringify(['Acheter du pain', 'Appeler Rey', 'Écrire le plan']), `${nom} : la liste est dans l'ordre de départ`);
+  verifier(JSON.stringify(await ordre()) === JSON.stringify(['Acheter du pain', 'Appeler Léa', 'Écrire le plan']), `${nom} : la liste est dans l'ordre de départ`);
   // Clavier : Espace prend, flèche haut monte, Espace dépose.
   await page.locator('[role="listitem"]').nth(1).focus();
   await page.keyboard.press(' ');
-  verifier((await page.locator('.humalis-annonce-cachee').textContent()).startsWith('Pris : Appeler Rey, position 2 sur 3'), `${nom} : Espace prend l'élément et l'annonce`);
+  verifier((await page.locator('.humalis-annonce-cachee').textContent()).startsWith('Pris : Appeler Léa, position 2 sur 3'), `${nom} : Espace prend l'élément et l'annonce`);
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press(' ');
-  verifier(JSON.stringify(await ordre()) === JSON.stringify(['Appeler Rey', 'Acheter du pain', 'Écrire le plan']), `${nom} : au clavier seul, « Appeler Rey » est monté en premier`);
+  verifier(JSON.stringify(await ordre()) === JSON.stringify(['Appeler Léa', 'Acheter du pain', 'Écrire le plan']), `${nom} : au clavier seul, « Appeler Léa » est monté en premier`);
   await page.locator('.humalis-message-texte', { hasText: 'Ordre enregistré' }).waitFor({ timeout: 2000 }).catch(() => {});
   verifier((await messages(page)).filter((m) => m === 'Ordre enregistré').length === 1, `${nom} : « quand l'ordre de taches change » est joué une fois`);
   // Échap annule.
@@ -296,7 +296,7 @@ async function scenarioDeplacement(nom, adresse, navigateur) {
   await page.keyboard.press(' ');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Escape');
-  verifier(JSON.stringify(await ordre()) === JSON.stringify(['Appeler Rey', 'Acheter du pain', 'Écrire le plan']), `${nom} : Échap annule le déplacement`);
+  verifier(JSON.stringify(await ordre()) === JSON.stringify(['Appeler Léa', 'Acheter du pain', 'Écrire le plan']), `${nom} : Échap annule le déplacement`);
   // Souris : glisser le dernier en premier.
   const premier = await page.locator('[role="listitem"]').nth(0).boundingBox();
   const dernier = await page.locator('[role="listitem"]').nth(2).boundingBox();
@@ -309,7 +309,7 @@ async function scenarioDeplacement(nom, adresse, navigateur) {
 }
 
 const DEPLACEMENT = `page "taches" :
-    variable taches = ["Acheter du pain", "Appeler Rey", "Écrire le plan"]
+    variable taches = ["Acheter du pain", "Appeler Léa", "Écrire le plan"]
     titre "Tâches"
     pour chaque t dans taches avec deplacement :
         texte t

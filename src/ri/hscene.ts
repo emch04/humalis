@@ -1,5 +1,5 @@
 /**
- * Format et compilateur des morceaux de scène 3D (.hscene, niveau 5E, phrase 48).
+ * Format et compilateur des morceaux de scène 3D (.hscene).
  *
  * Un fichier source `.hscene` est un texte UTF-8 lisible et suivi par Git qui emploie exactement la
  * grammaire Humalis d'un bloc `scene 3d` (formes 3D et variables locales constantes pour `modeles … selon`).
@@ -91,13 +91,13 @@ export interface OptionsConversionHscene {
   materiaux?: ReadonlySet<string>;
   /** Vrai si la scène parente utilise la physique (marque les formes solides `ph: 'fixe'`). */
   physique?: boolean;
-  /** La place d'un décor (« decor "village.hscene" a 100, 0, -50 », phrase 53) : ajoutée à chaque forme et repère. */
+  /** La place d'un décor (« decor "village.hscene" a 100, 0, -50 ») : ajoutée à chaque forme et repère. */
   decalage?: readonly [number, number, number];
   /** Le nom du conteneur (un par place de décor) : la base des clés des corps physiques, propre à chaque place. */
   cle?: string;
 }
 
-/** « repere "depart" a 12, 0, -30 avec rotation 90 degres » (phrase 53) : un point nommé du fichier, dans le monde. */
+/** « repere "depart" a 12, 0, -30 avec rotation 90 degres » : un point nommé du fichier, dans le monde. */
 export interface RepereHscene {
   nom: string;
   x: number;
@@ -138,7 +138,7 @@ export interface HsceneConverti {
 }
 
 const GENRES_AUTORISES = new Set(['cube', 'sphere', 'plan', 'modele', 'modeles', 'terrain', 'lumiere', 'natif']);
-// Les repères (phrase 53) sont lus à part : ce ne sont pas des formes.
+// Les repères sont lus à part : ce ne sont pas des formes.
 const SOLIDES_HSCENE = new Set(['cube', 'sphere', 'plan', 'modele', 'terrain']);
 const EXTENSIONS_GLTF = /\.(glb|gltf)$/i;
 const EXTENSION_PNG = /\.png$/i;
@@ -586,7 +586,7 @@ export function lireHscene(octets: Uint8Array, adresse = '<morceau>'): ContenuHs
  * Lit et convertit tous les fichiers `.hscene` référencés par les `morceau` et les `decor` d'une application.
  * Retourne les erreurs, les médias `genre: 'morceau'` prêts à être copiés (un par place de décor), et la liste des
  * modèles/terrains découverts dans les `.hscene` afin que `chargerModeles3d` et `chargerTerrains3d` les embarquent aussi.
- * Remplace aussi chaque « repere "…" dans "….hscene" » (phrase 53) par la fiche x, y, z, rotation du repère : sa place
+ * Remplace aussi chaque « repere "…" dans "….hscene" » par la fiche x, y, z, rotation du repère : sa place
  * dans le monde, avec le décalage du décor qui pose ce fichier (sa place dans le fichier s'il n'est posé par aucun décor).
  */
 export function chargerMorceaux3d(

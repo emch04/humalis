@@ -12,7 +12,7 @@ import { genererProjetGodot } from '../src/cibles/godot/projet.js';
 import { verifierPourLeProgramme } from '../src/cibles/programme/projet.js';
 
 /**
- * Étape IA5 (P2 et P3) : modèles sur l'appareil.
+ * Modèles sur l'appareil.
  * - ia "locale" sur l'appareil
  * - ia "assistant" sur l'appareil sinon sur le serveur
  * - ia "maison" sur l'appareil avec le modele "modeles/petit.gguf"
@@ -44,7 +44,7 @@ const application = (source: string) => {
   return r.application!;
 };
 
-describe('IA5 — P2 et P3 : langage, analyse, codes (HUM-3100+) et RI', () => {
+describe('P2 et P3 : langage, analyse, codes (HUM-3100+) et RI', () => {
   it('compile P2 (sur l’appareil sans serveur) exactement tel que validé', () => {
     const source = `ia "locale" sur l'appareil\n\n${PAGE_NOTES('locale')}`;
     const app = application(source);
@@ -159,7 +159,7 @@ page "notes" :
   });
 });
 
-describe('IA5 — Code produit par cible et refus explicites avec la ligne', () => {
+describe('Code produit par cible et refus explicites avec la ligne', () => {
   const SOURCE_TOUT = `ia "locale" sur l'appareil
 ia "assistant" sur l'appareil sinon sur le serveur
 ia "maison" sur l'appareil avec le modele "modeles/petit.gguf"

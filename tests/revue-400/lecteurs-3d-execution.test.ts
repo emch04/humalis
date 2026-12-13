@@ -156,7 +156,7 @@ default:
 let dossier: string;
 let binSwift: string;
 
-describe('R400-Z3-5 — Lecteurs d’exécution 3D (.hmod, .hterr, .hciel, .hscene, .hlut)', () => {
+describe('Lecteurs d’exécution 3D (.hmod, .hterr, .hciel, .hscene, .hlut)', () => {
   beforeAll(() => {
     const baseTmp = tmpdir();
     mkdirSync(baseTmp, { recursive: true });

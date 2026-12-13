@@ -1,4 +1,4 @@
-// Vérifie en vrai la navigation (plan 2026-10-30-donnees-et-navigation, partie B) :
+// Vérifie en vrai la navigation :
 // exemples/navigation.humalis est compilé pour le web, construit (tsc, Vite, prérendu),
 // puis piloté dans Chromium face à une fausse API qui a la session de Boutique Démo (cookie
 // de session, /auth/login, /auth/me, enveloppe { success, message, data }) :

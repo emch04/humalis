@@ -1,7 +1,7 @@
 /**
- * Découverte des outils externes de la cible Unreal Engine 5 (Zone 8, étape U0) :
+ * Découverte des outils externes de la cible Unreal Engine 5 :
  * - Unreal Engine 5.9+ (`HUMALIS_UNREAL`, `UNREAL_ENGINE`, `UE_ROOT`, dossier standard ou `PATH`),
- * - réglage `BuildConfiguration.xml` plafonné pour 16 Go de mémoire unifiée,
+ * - nombre de fichiers C++ compilés en même temps, d'après la mémoire de l'ordinateur,
  * - Blender (5.2 LTS / 5.3+) et FFmpeg s'ils sont installés.
  *
  * Aucun outil externe n'est requis pour compiler un projet texte : ils n'interviennent qu'à l'importation,
@@ -9,7 +9,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { availableParallelism, homedir, totalmem } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { VERSION_UNREAL, VERSION_UNREAL_MAJEURE, VERSION_UNREAL_MINEURE } from './version.js';
 
@@ -198,10 +198,15 @@ export function trouverUnreal(options: OptionsDecouverteUnreal = {}): ResultatUn
 }
 
 /**
- * Réglage `BuildConfiguration.xml` d'UnrealBuildTool pour les machines à 16 Go de mémoire unifiée :
- * plafonne le parallélisme de compilation C++ afin d'éviter la saturation mémoire.
+ * Combien de fichiers C++ Unreal compile en même temps : chacun peut demander plusieurs gigaoctets, donc un pour 8 Go de
+ * mémoire, sans dépasser le nombre de cœurs. Les scripts produits (construire.sh, construire.ps1) font le même calcul.
  */
-export function configurationConstruction16Go(maxActions = 2): string {
+export function actionsParallelesUnreal(octets: number = totalmem(), coeurs: number = availableParallelism()): number {
+  return Math.max(1, Math.min(Math.max(1, coeurs), Math.round(octets / 1024 ** 3 / 8)));
+}
+
+/** `BuildConfiguration.xml` d'UnrealBuildTool, pour un ordinateur qui a peu de mémoire : facultatif, à copier à la main. */
+export function configurationPeuDeMemoire(maxActions = 2): string {
   const actions = Math.max(1, Math.min(8, Math.trunc(maxActions)));
   return [
     '<?xml version="1.0" encoding="utf-8" ?>',

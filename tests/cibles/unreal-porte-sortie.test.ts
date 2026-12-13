@@ -6,7 +6,7 @@ import { genererProjetUnreal } from '../../src/cibles/unreal/projet.js';
 // classe C++ héritant de AActor, son en-tête voisin recopié dans Source/<Module>/Natif/, les réglages de la scène vers
 // les UPROPERTY du même nom. La classe compilée et posée dans un vrai jeu Unreal : voir le compte rendu de U6-U7.
 
-// ─── P13 : la porte de sortie vers Unreal (« sur unreal "./Ocean.cpp" ») ─────────────────
+// ─── La porte de sortie vers Unreal (« sur unreal "./Ocean.cpp" ») ─────────────────
 
 const PLAGE = `utiliser composant "Ocean" sur web "./ocean.js" et sur unreal "./natif/Ocean.cpp"
 
@@ -41,7 +41,7 @@ function projetPlage(contenus: { unreal?: string; unrealEntete?: string }, sourc
   return genererProjetUnreal(r.application!, { nom: 'plage', source: 'plage.humalis' });
 }
 
-describe('cible Unreal (P13) : « sur unreal "./Ocean.cpp" »', () => {
+describe('cible Unreal : « sur unreal "./Ocean.cpp" »', () => {
   it('la phrase se lit dans « utiliser composant » et « utiliser dessin 3d » ; ses refus disent la langue attendue', () => {
     const r = compiler(PLAGE);
     expect(r.application!.dessins3d).toEqual([{ nom: 'Ocean', web: './ocean.js', unreal: './natif/Ocean.cpp', ligne: 1, composant: true }]);

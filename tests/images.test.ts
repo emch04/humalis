@@ -50,7 +50,7 @@ describe('images — le parser', () => {
   });
 });
 
-describe('images — l’analyse (décision M4)', () => {
+describe('images — l’analyse', () => {
   it('une image sans description est refusée, avec un exemple', () => {
     expect(erreurs(p('>image "salle.jpg"'))).toEqual([
       '2 : décrivez l’image pour les personnes qui ne la voient pas : « avec description "Le fleuve au coucher du soleil" », ou « avec decoratif » si elle ne porte aucune information.',

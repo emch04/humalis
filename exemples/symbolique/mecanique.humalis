@@ -1,7 +1,7 @@
-# Exemple Zone 7 + Zone 2 : Oscillateur mécanique dérivé symboliquement
+# Oscillateur mécanique dérivé symboliquement
 # Part de l'énergie potentielle V(x), calcule la force exacte F(x) = -dV/dx,
 # la convertit en fonction numérique (`en fonction de x de`), puis simule la
-# trajectoire par `resoudre equation differentielle` (Zone 2) sans dériver à la main.
+# trajectoire par `resoudre equation differentielle` sans dériver à la main.
 
 programme :
     symbole x
@@ -20,7 +20,7 @@ programme :
     afficher "equilibres = {joindre equilibres avec ", "}"
     afficher "travail_0_1 = {travail}"
 
-    # Pont Zone 7 -> Zone 2 : simulation numérique directe depuis la force symbolique
+    # Simulation numérique directe depuis la force symbolique
     variable fn_V = en fonction de x de potentiel
     variable fn_F = en fonction de x de force_formule
 

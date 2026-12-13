@@ -1,5 +1,5 @@
 /**
- * L'analyse sémantique du son 3D (niveau 5G, phrases 51 et 52) :
+ * L'analyse sémantique du son 3D :
  * - « son "riviere.wav" a x, y, z | sur fiche en boucle [avec portee N metres] [et volume V] » ;
  * - « acoustique "grotte" [avec reverberation R] [et murs qui etouffent le son] ».
  * La portée (plus grande que 0) est vérifiée avec les autres nombres d'une forme 3d (jeux3d.ts).

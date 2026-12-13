@@ -14,7 +14,7 @@ menu de l'application "Aide" :
         afficher "Humalis sur Android"
 
 page "accueil" :
-    variable taches = ["Acheter du pain", "Appeler Rey", "Écrire le guide", "Ranger le bureau"]
+    variable taches = ["Acheter du pain", "Appeler Léa", "Écrire le guide", "Ranger le bureau"]
     variable ordre = ""
     titre "Mes tâches" avec animation montee
     texte "Commandes : {compteur}"

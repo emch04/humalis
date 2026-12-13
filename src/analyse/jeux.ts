@@ -1,6 +1,6 @@
 import { estChargement, estEssaiPersistance } from '../parser/persistance.js';
 /**
- * L'analyse des jeux (plan 2026-12-01-jeux-et-gpu) : la scène et ses formes, « a chaque image »,
+ * L'analyse des jeux : la scène et ses formes, « a chaque image »,
  * « quand l'utilisateur touche "…" », les sons, et les valeurs lues pendant une partie.
  *
  * L'analyseur d'une page (analyse.ts) garde une instance de `JeuxDeLaPage` et lui passe chaque phrase
@@ -45,7 +45,7 @@ export const TYPE_DEPLACEMENT: TypeValeur = {
 /** « rebondir balle sur raquette » : la nouvelle place et la nouvelle vitesse. */
 export const TYPE_REBOND: TypeValeur = { genre: 'fiche', champs: [{ nom: 'x', type: NOMBRE }, { nom: 'y', type: NOMBRE }, { nom: 'vx', type: NOMBRE }, { nom: 'vy', type: NOMBRE }] };
 
-/** « mesures de la scene » (niveau 6, phrase 59) : la fiche des mesures moyennées sur 500 ms. */
+/** « mesures de la scene » (niveau 6) : la fiche des mesures moyennées sur 500 ms. */
 export const TYPE_MESURES: TypeValeur = {
   genre: 'fiche',
   champs: [
@@ -64,7 +64,7 @@ export const TYPE_MESURES: TypeValeur = {
 export const SCENES_MESUREES = new WeakSet<Scene>();
 
 /** Les cartes de Tiled acceptées (format JSON). */
-/** « repere "depart" dans "village.hscene" » (phrase 53) : la place d'un repère dans le monde, et sa direction. */
+/** « repere "depart" dans "village.hscene" » : la place d'un repère dans le monde, et sa direction. */
 export const TYPE_REPERE: TypeValeur = { genre: 'fiche', champs: [{ nom: 'x', type: NOMBRE }, { nom: 'y', type: NOMBRE }, { nom: 'z', type: NOMBRE }, { nom: 'rotation', type: NOMBRE }] };
 const EXEMPLE_REPERE = EXEMPLES_ZONES.valeurRepere;
 
@@ -167,16 +167,16 @@ export class JeuxDeLaPage {
   /** Les genres des formes des scènes qui ont de la physique (niveau 4) : « vehicule », « personnage »… */
   private readonly genresPhysiques = new Set<string>();
   private aDeLaPhysique = false;
-  /** Les fichiers de terrains déclarés dans les scènes 3d de la page (niveau 5C). */
+  /** Les fichiers de terrains déclarés dans les scènes 3d de la page. */
   readonly terrains = new Set<string>();
-  /** Les zones et morceaux déclarés dans les scènes 3d de la page (niveau 5E), par nom. */
+  /** Les zones et morceaux déclarés dans les scènes 3d de la page, par nom. */
   readonly zones = new Map<string, number>();
-  /** Les décors posés (niveau 6C), par fichier et place : la ligne. */
+  /** Les décors posés, par fichier et place : la ligne. */
   private readonly decors = new Map<string, number>();
-  /** La ligne de la navigation de la page (niveau 5F) : une seule par page ; le nom de sa carte (« scene-x.hnav »). */
+  /** La ligne de la navigation de la page : une seule par page ; le nom de sa carte (« scene-x.hnav »). */
   navigation?: number;
   carteNavigation?: string;
-  /** Zone 8 (P4 à P12) : les séquences de la page, leurs appels « jouer la sequence » et les tailles de listes littérales. */
+  /** Les séquences de la page, leurs appels « jouer la sequence » et les tailles de listes littérales. */
   private readonly sequencesPage: Sequence[] = [];
   private readonly nomsSequences = new Map<string, number>();
   private readonly appelsSequences: JouerSequence[] = [];
@@ -200,7 +200,7 @@ export class JeuxDeLaPage {
               this.carteNavigation = `${idScene(i.nom)}.hnav`;
             }
           }
-          // Un décor (phrase 53) n'est pas une zone : le même fichier peut être posé à deux places, pas deux fois à la même.
+          // Un décor n'est pas une zone : le même fichier peut être posé à deux places, pas deux fois à la même.
           if (f.type === 'FormeScene' && f.genre === 'morceau' && f.toujours) {
             const place = [f.x, f.y, f.z].map((e) => (e?.type === 'Nombre' ? e.valeur : '?')).join(',');
             const cle = `${f.fichier}@${place}`;
@@ -279,7 +279,7 @@ export class JeuxDeLaPage {
     return this.profondeur > 0;
   }
 
-  // ─── L'interface par-dessus une scène (I1, I2, I3 : par-dessus.ts) ───
+  // ─── L'interface par-dessus une scène (par-dessus.ts) ───
 
   /** Plus que 0 pendant l'analyse des lignes d'un « par-dessus la scene : ». */
   private parDessusEnCours = 0;
@@ -313,7 +313,7 @@ export class JeuxDeLaPage {
     if (this.parDessusEnCours === 0) placeHorsBloc(this.outilsParDessus, element, element.place);
   }
 
-  /** « rendu realiste » et « etalonnage » (palier R2) : seulement dans une scène (la scène vérifie le reste). */
+  /** « rendu realiste » et « etalonnage » : seulement dans une scène (la scène vérifie le reste). */
   ligneRealiste(i: RenduRealiste | Etalonnage): void {
     if (this.profondeur === 0) {
       const quoi = i.type === 'RenduRealiste' ? 'rendu realiste' : 'etalonnage';
@@ -321,17 +321,17 @@ export class JeuxDeLaPage {
     }
   }
 
-  /** « vent » (palier R4) : seulement dans une scène (la scène vérifie le reste). */
+  /** « vent » : seulement dans une scène (la scène vérifie le reste). */
   ligneVent(ligne: number): void {
     if (this.profondeur === 0) ventHorsScene(this.hote, ligne);
   }
 
-  /** « lumiere indirecte » (palier R3) : seulement dans une scène (la scène vérifie le reste). */
+  /** « lumiere indirecte » : seulement dans une scène (la scène vérifie le reste). */
   ligneIndirecte(ligne: number): void {
     if (this.profondeur === 0) ligneIndirecteHorsScene(this.hote, ligne);
   }
 
-  /** « montrer les mesures de la scene » (niveau 6, phrase 59) : seulement dans une scène (2d ou 3d). */
+  /** « montrer les mesures de la scene » (niveau 6) : seulement dans une scène (2d ou 3d). */
   mesuresScene(m: MesuresScene): void {
     if (this.profondeur === 0) {
       this.hote.erreur('« montrer les mesures de la scene » s’écrit dans une scène (2d ou 3d) : scene "terrain" de 800 par 600 avec description "…" : puis montrer les mesures de la scene', m.ligne);
@@ -361,7 +361,7 @@ export class JeuxDeLaPage {
     if (scene.corps.length === 0) this.hote.avertissement(`la scène « ${scene.nom} » ne dessine rien : écrivez ses formes en dessous, décalées (rectangle a 0, 0 de 10 par 10).`, scene.ligne);
     // « par-dessus la scene : » (par-dessus.ts) : sa forme ici, ses éléments analysés comme ceux de la page.
     verifierBlocsParDessus(this.outilsParDessus, scene);
-    // « montrer les mesures de la scene » (niveau 6, phrase 59) : une fois, directement dans la scène.
+    // « montrer les mesures de la scene » (niveau 6) : une fois, directement dans la scène.
     const mesuresDirectes = scene.corps.filter((i): i is MesuresScene => i.type === 'MesuresScene');
     if (mesuresDirectes.length > 0) SCENES_MESUREES.add(scene);
     for (const second of mesuresDirectes.slice(1)) {
@@ -379,11 +379,11 @@ export class JeuxDeLaPage {
       }
     };
     chercherMesuresImbriquees(scene.corps, false);
-    // Palier R2 du rendu réaliste (phrases 63 à 66) : « rendu realiste », « mise au point », « etalonnage ».
+    // « rendu realiste », « mise au point », « etalonnage ».
     verifierRenduRealiste(this.hote, scene, { nombre: (e, message) => this.attendre(e, 'nombre', message) });
-    // Palier R3 (phrases 67 à 70) : « lumiere indirecte », lieux de reflets, rayons du soleil.
+    // « lumiere indirecte », lieux de reflets, rayons du soleil.
     verifierR3(this.hote, scene);
-    // Palier R4 (phrase 72) : le vent.
+    // Le vent.
     verifierVent(this.hote, scene);
     parcourir(scene.corps, (i) => {
       // « vue de dessus » hors de son bloc : par-dessus.ts le dit plus précisément.
@@ -822,7 +822,7 @@ export class JeuxDeLaPage {
     }
   }
 
-  /** Zone 8 (P4 à P11) : un bloc « sequence "…" … : » dans la page. */
+  /** Un bloc « sequence "…" … : » dans la page. */
   sequence(seq: Sequence, place: { contexte: 'vue' | 'evenement'; dansFonction: boolean; dansUneBoucle: boolean }): void {
     const auPremierNiveau = place.contexte === 'vue' && !place.dansFonction && !place.dansUneBoucle && this.profondeur === 0;
     this.sequencesPage.push(seq);
@@ -838,7 +838,7 @@ export class JeuxDeLaPage {
     );
   }
 
-  /** Zone 8 (P12) : « jouer la sequence "…" » dans un événement. */
+  /** « jouer la sequence "…" » dans un événement. */
   jouerSequence(appel: JouerSequence, place: PlaceJeu): void {
     if (place.contexte !== 'evenement' || place.dansFonction) {
       this.hote.erreur(`« jouer la sequence "${appel.nom}" » ne s’utilise que dans un événement (quand …).`, appel.ligne);

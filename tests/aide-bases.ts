@@ -11,7 +11,7 @@ export const BASES: (readonly [string, Base])[] = [
   ['en mémoire', 'memoire'],
   ['dans SQLite', 'sqlite'],
   ...(process.env.HUMALIS_ESSAI_POSTGRES ? [['dans PostgreSQL', 'postgres'] as const] : []),
-  // Les bases ajoutées le 17 novembre 2026 (revue de sécurité de la 3.0.0) : les mêmes attaques, les mêmes réponses.
+  // Les bases ajoutées le 17 novembre 2026 : les mêmes attaques, les mêmes réponses.
   // HUMALIS_ESSAI_MYSQL=mysql://root:…@127.0.0.1:3306, HUMALIS_ESSAI_MARIADB=mariadb://root:…@127.0.0.1:3307,
   // HUMALIS_ESSAI_DOCUMENTS=mongodb://127.0.0.1:27017/?directConnection=true (un jeu de répliques).
   ...(process.env.HUMALIS_ESSAI_MYSQL ? [['dans MySQL', 'mysql'] as const] : []),

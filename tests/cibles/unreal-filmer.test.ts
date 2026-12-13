@@ -20,9 +20,9 @@ import { copieDeLaMusique, genererProjetUnreal } from '../../src/cibles/unreal/p
 import { compiler } from '../../src/compilateur.js';
 import { trouverFfmpeg } from '../../src/cibles/unreal/outils.js';
 
-// Zone 8, étape U5 : commande `humalis filmer`, bornes de sécurité (§ 10) et assemblage FFmpeg (MP4 / ProRes / images).
+// Commande `humalis filmer`, bornes de sécurité et assemblage FFmpeg (MP4 / ProRes / images).
 
-describe('U5 — analyse des options de « humalis filmer »', () => {
+describe('Analyse des options de « humalis filmer »', () => {
   it('accepte une commande complète avec format, qualité et bornes', () => {
     const res = analyserOptionsFilmer([
       'villa.humalis',
@@ -67,7 +67,7 @@ describe('U5 — analyse des options de « humalis filmer »', () => {
   });
 });
 
-describe('U5 — bornes de ressources et sécurité (§ 10)', () => {
+describe('Bornes de ressources et sécurité', () => {
   it('refuse une séquence dépassant la durée maximale par défaut (5 min) et accepte avec --duree-max', () => {
     const refus = verifierBornesFilmer({ nom: 'longue', duree: 400, largeur: 1920, hauteur: 1080, cadence: 24 }, { dureeMax: DUREE_MAX_DEFAUT_SECONDES });
     expect(refus.ok).toBe(false);
@@ -92,7 +92,7 @@ describe('U5 — bornes de ressources et sécurité (§ 10)', () => {
   });
 });
 
-describe('U9 — attaque de « humalis filmer » : rien d\'écrasé, le bon disque mesuré', () => {
+describe('Attaque de « humalis filmer » : rien d\'écrasé, le bon disque mesuré', () => {
   it('la sortie porte l\'extension de son format : une faute ne peut pas écraser le programme ni un autre fichier', () => {
     const refus = (args: string[], motif: string) => {
       const r = analyserOptionsFilmer(['villa.humalis', ...args]);
@@ -136,7 +136,7 @@ describe('U9 — attaque de « humalis filmer » : rien d\'écrasé, le bon disq
   });
 });
 
-describe('U5 — arguments FFmpeg et encodage réel (.mp4 H.264 et .mov ProRes)', () => {
+describe('Arguments FFmpeg et encodage réel (.mp4 H.264 et .mov ProRes)', () => {
   it('construit les arguments FFmpeg sans shell pour mp4 (H.264), prores (.mov) et mixage musique avec fondu', () => {
     const argsMp4 = argumentsFfmpeg({
       dossierImages: '/tmp/rendu/images',
@@ -247,7 +247,7 @@ describe('U5 — arguments FFmpeg et encodage réel (.mp4 H.264 et .mov ProRes)'
   });
 });
 
-describe('U5 — refus CLI de « humalis filmer »', () => {
+describe('Refus CLI de « humalis filmer »', () => {
   const cli = new URL('../../dist/cli.js', import.meta.url).pathname;
 
   it.skipIf(!existsSync(cli))('refuse proprement un fichier sans séquence, une séquence inconnue ou un format invalide', () => {

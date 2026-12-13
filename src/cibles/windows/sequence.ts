@@ -1,5 +1,5 @@
 /**
- * Lecteur déterministe de séquences pour Windows / C# (`Humalis/Sequence3D.cs`, Zone 8, U4).
+ * Lecteur déterministe de séquences pour Windows / C# (`Humalis/Sequence3D.cs`).
  *
  * Émis uniquement quand l'application emploie au moins une `sequence` : zéro octet changé sinon.
  */
@@ -7,7 +7,7 @@ import type { Valeur } from '../../ri/types.js';
 import type { CibleRegardRI, SequenceRI } from '../../ri/sequences.js';
 import { chaineCs } from './noms.js';
 
-export const SEQUENCE_CS = String.raw`// Produit par Humalis : lecteur déterministe de séquences cinématographiques (Zone 8, U4).
+export const SEQUENCE_CS = String.raw`// Produit par Humalis : lecteur déterministe de séquences cinématographiques.
 #nullable enable
 using System;
 using System.Collections.Generic;

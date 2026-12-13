@@ -59,7 +59,7 @@ describe('vue document : le web, le site statique et le bureau', () => {
     const relais = fichiers.get('public/humalis/apercu.html')!;
     expect(relais).toContain("evenement.source !== parent");
     // Le relais n'écrit jamais le document dans sa page : il le montre dans un cadre intérieur, qu'il garde, et
-    // seulement quand il n'a aucune origine (revue 4.0.0, R400-Z7-1 et R400-Z7-2).
+    // seulement quand il n'a aucune origine (revue 4.0.0).
     expect(relais).not.toContain('document.write');
     expect(relais).toContain("self.origin !== 'null'");
     expect(relais).toContain("cadre.setAttribute('sandbox', 'allow-scripts')");

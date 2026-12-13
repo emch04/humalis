@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 /**
- * Garde du script d’essai local de MCP (P15 et P16) (scripts/essai-ia-mcp-locale.mjs) :
+ * Garde du script d’essai local de MCP (scripts/essai-ia-mcp-locale.mjs) :
  * il échoue immédiatement s'il n'a pas de service ou de format, et ne dit jamais « Tout est passé » sans rien vérifier.
  */
 const SCRIPT = resolve(import.meta.dirname, '..', 'scripts', 'essai-ia-mcp-locale.mjs');

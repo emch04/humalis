@@ -82,7 +82,7 @@ function chercherMarqueurDansDossier(dossier: string, marqueur: string): string 
   return undefined;
 }
 
-describe('R400-Z3-10 — Chaîne des chemins et liens symboliques de ressources jusqu’au jeu publié', () => {
+describe('Chaîne des chemins et liens symboliques de ressources jusqu’au jeu publié', () => {
   let tmp: string;
   let hors: string;
 

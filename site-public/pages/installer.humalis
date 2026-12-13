@@ -67,7 +67,7 @@ page "installer" a l'adresse "/installer" :
     bloc avec style "install-section" :
         colonne avec style "section-heading" :
             soustitre "Puis choisis ta cible." en anglais "Then pick your target."
-            texte "Le même langage devient un site, une application native, un serveur, un programme, le micrologiciel d’une carte ou un robot. Chaque cible native se construit avec l’outil de sa plateforme : Xcode pour Apple, Android Studio pour Android, .NET pour Windows, le compilateur C de ta machine, ESP-IDF pour une carte ESP32, ROS 2 pour un robot, Godot 4.6 ou plus récent pour un jeu." en anglais "The same language becomes a website, a native app, a server, a program, microcontroller firmware or a robot. Each native target is built with its platform’s tool: Xcode for Apple, Android Studio for Android, .NET for Windows, your machine’s C compiler, ESP-IDF for an ESP32 board, ROS 2 for a robot, Godot 4.6 or newer for a game."
+            texte "Le même langage devient un site, une application native, un serveur, un programme, le micrologiciel d’une carte ou un robot. Chaque cible native se construit avec l’outil de sa plateforme : Xcode pour Apple, Android Studio pour Android, .NET pour Windows, le compilateur C de ta machine, ESP-IDF pour une carte ESP32, ROS 2 pour un robot, Godot ou Unreal Engine pour un jeu." en anglais "The same language becomes a website, a native app, a server, a program, microcontroller firmware or a robot. Each native target is built with its platform’s tool: Xcode for Apple, Android Studio for Android, .NET for Windows, your machine’s C compiler, ESP-IDF for an ESP32 board, ROS 2 for a robot, Godot or Unreal Engine for a game."
         grille avec colonnes 4 et style "install-cibles" et animation montee au defilement et en cascade :
             bloc avec style "install-cible" et effet leve :
                 soustitre "Web" sans traduction avec niveau 3
@@ -108,6 +108,9 @@ page "installer" a l'adresse "/installer" :
             bloc avec style "install-cible" et effet leve :
                 soustitre "Jeu Godot" en anglais "Godot game" avec niveau 3
                 texte "--cible godot" sans traduction avec style "cible-code"
+            bloc avec style "install-cible" et effet leve :
+                soustitre "Jeu Unreal" en anglais "Unreal game" avec niveau 3
+                texte "--cible unreal" sans traduction avec style "cible-code"
         ligne avec style "install-command install-command-large" :
             texte "humalis compile mon-projet.humalis --cible web --sortie mon-site" en anglais "humalis compile my-project.humalis --cible web --sortie my-site" avec style "install-code"
             bouton "Copier" en anglais "Copy" avec nom "copier-compile" et style "copy-button"

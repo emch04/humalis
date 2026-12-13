@@ -1,5 +1,5 @@
 /**
- * Le multijoueur sur le web et le bureau (étape 6D) : le module `humalis/salons.js` du moteur Humalis.
+ * Le multijoueur sur le web et le bureau : le module `humalis/salons.js` du moteur Humalis.
  *
  * Une seule connexion à la fois (un salon par application), gardée d'une page à l'autre ; les gestionnaires
  * « quand un evenement "…" arrive » de chaque page s'y inscrivent et s'en retirent quand la page se ferme.

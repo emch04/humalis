@@ -9,7 +9,7 @@ import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
 import { attendrePret, portLibre } from '../aide-ports.js';
 
 /**
- * R400-Z2-9 : derrière un relais HTTPS (`X-Forwarded-Proto: https`, ou connexion chiffrée), `origineAcceptee` ne
+ * Derrière un relais HTTPS (`X-Forwarded-Proto: https`, ou connexion chiffrée), `origineAcceptee` ne
  * comparait que `host` sans regarder le schéma `protocol` : une page servie ou interceptée en clair sur
  * `http://jeu.exemple` ouvrait les WebSocket et salons authentifiés (`wss://jeu.exemple`) avec les cookies de session.
  */
@@ -49,7 +49,7 @@ function statutWs(baseHttp: string, chemin: string, entetes: Record<string, stri
   });
 }
 
-describe('R400-Z2-9 — refus d’une origine http:// non chiffrée vers un WebSocket servi en https (production)', () => {
+describe('Refus d’une origine http:// non chiffrée vers un WebSocket servi en https (production)', () => {
   const dossier = dossierDEssai('humalis-r400-z2-9');
   let serveur: ChildProcess | undefined;
   let base = '';

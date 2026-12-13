@@ -12,7 +12,7 @@ import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { routesDesAgents } from '../src/outils/tests.js';
 
 /**
- * Étape IA4 — P11 : « parler a agent "conseiller" champ "question" dans reponse ».
+ * P11 : « parler a agent "conseiller" champ "question" dans reponse ».
  * Langage, analyse, codes d'erreur (HUM-2900+), RI, code produit (moteur, Apple, Android),
  * et refus clairs avec la ligne sur Windows, site statique, C et Godot.
  */
@@ -62,7 +62,7 @@ const PAGE_P11 = `page "aide" :
 
 const erreurs = (source: string) => compiler(source).diagnostics.filter((d) => d.gravite === 'erreur');
 
-describe('IA4 — P11 : langage, analyse, codes (HUM-2900+) et RI', () => {
+describe('P11 : langage, analyse, codes (HUM-2900+) et RI', () => {
   it('compile P11 exactement tel que validé (champ, texte fixe, variable, et dans essayer)', () => {
     const { application, diagnostics } = compiler(SERVEUR_AGENT + '\n' + PAGE_P11);
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
@@ -210,7 +210,7 @@ page "aide" :
   });
 });
 
-describe('IA4 — P11 : code produit (moteur, Apple, Android) et refus (Windows, statique, C, Godot)', () => {
+describe('P11 : code produit (moteur, Apple, Android) et refus (Windows, statique, C, Godot)', () => {
   it('produit le code moteur (web/bureau), Apple (Swift) et Android (Kotlin)', () => {
     const { application, diagnostics } = compiler(SERVEUR_AGENT + '\n' + PAGE_P11);
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
@@ -293,7 +293,7 @@ page "jeu" :
   });
 });
 
-describe('IA4 — P11 : « humalis tester » connaît les routes des agents', () => {
+describe('P11 : « humalis tester » connaît les routes des agents', () => {
   it('donne à l’IA simulée l’adresse exacte de chaque route d’agent (comme la page)', () => {
     const { application } = compiler(SERVEUR_AGENT + '\n' + PAGE_P11);
     const action = application!.ecrans[0]!.gestionnaires[0]!.actions[0] as { route: string };

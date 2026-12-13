@@ -1,5 +1,5 @@
 /**
- * Scripts Python d'éditeur Unreal Engine 5.9 (Zone 8, étape U1) :
+ * Scripts Python d'éditeur Unreal Engine 5.9 :
  * - `SCRIPT_CONSTRUIRE_PROJET_PY` : lit `Scripts/donnees_scene.json` (aucune chaîne utilisateur interpolée dans le
  *   code Python), importe les `.glb`/`.gltf` via Interchange, crée les matériaux de base, place la caméra, les formes,
  *   les modèles et les lumières, puis enregistre `/Game/Cartes/Principale.umap`.
@@ -88,7 +88,7 @@ def _creer_materiau(racine_projet, nom_actif, spec):
     mel = unreal.MaterialEditingLibrary
     coul = spec.get("couleur", {"r": 0.8, "g": 0.8, "b": 0.8, "a": 1.0})
 
-    # Répétition UV (niveau 5C)
+    # Répétition UV
     uv_node = None
     rep = float(spec.get("repetition", 1.0))
     if rep != 1.0 and rep > 0.0:
@@ -148,7 +148,7 @@ def _creer_materiau(racine_projet, nom_actif, spec):
         noeud_rug.set_editor_property("r", float(spec.get("rugosite", 0.5)))
         mel.connect_material_property(noeud_rug, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
-    # Lueur émissive (R1)
+    # Lueur émissive
     lueur = float(spec.get("lueur", 0.0))
     if lueur > 0.0:
         coul_lueur = spec.get("couleurLueur", coul)
@@ -164,7 +164,7 @@ def _creer_materiau(racine_projet, nom_actif, spec):
         )
         mel.connect_material_property(noeud_em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 
-    # Matières fines R4 : vernis (ClearCoat), velours (Cloth), translucidité (TwoSidedFoliage), réfraction
+    # Matières fines : vernis (ClearCoat), velours (Cloth), translucidité (TwoSidedFoliage), réfraction
     vernis = float(spec.get("vernis", 0.0))
     velours = float(spec.get("velours", 0.0))
     translucidite = float(spec.get("translucidite", 0.0))
@@ -792,7 +792,7 @@ def _assembler_carte(racine_projet, donnees, level_sub, actor_sub, modeles_impor
                     pass
             acteurs_poses += 1
 
-    # Vent directionnel (U3)
+    # Vent directionnel
     vent = scene_info.get("vent")
     vent_lu = None
     if vent and hasattr(unreal, "WindDirectionalSource"):
@@ -872,7 +872,7 @@ def _assembler_carte(racine_projet, donnees, level_sub, actor_sub, modeles_impor
         ppv.set_editor_property("settings", settings)
         acteurs_poses += 1
 
-    # Lieux de reflets (BoxReflectionCapture, U3)
+    # Lieux de reflets (BoxReflectionCapture)
     reflets_lus = []
     for i, ref in enumerate(donnees.get("reflets", [])):
         if hasattr(unreal, "BoxReflectionCapture"):
@@ -891,7 +891,7 @@ def _assembler_carte(racine_projet, donnees, level_sub, actor_sub, modeles_impor
                 })
                 acteurs_poses += 1
 
-    # Surfaces d'eau (U3)
+    # Surfaces d'eau
     eaux_lues = []
     mesh_plan = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Plane.Plane")
     for i, eau in enumerate(donnees.get("eaux", [])):
@@ -917,7 +917,7 @@ def _assembler_carte(racine_projet, donnees, level_sub, actor_sub, modeles_impor
             })
             acteurs_poses += 1
 
-    # Terrains (.glb généré depuis .hterr + matériau de pente 35°–45°, U3)
+    # Terrains (.glb généré depuis .hterr + matériau de pente 35°–45°)
     terrains_lus = []
     for i, ter in enumerate(donnees.get("terrains", [])):
         fichier = ter.get("fichier")
@@ -1005,7 +1005,7 @@ def _assembler_carte(racine_projet, donnees, level_sub, actor_sub, modeles_impor
                         act.skeletal_mesh_component.set_editor_property("cast_shadow", False)
                     acteurs_poses += 1
 
-    # Instances HISM (modeles ... selon, U3)
+    # Instances HISM (modeles ... selon)
     instances_lues = []
     for i, grp in enumerate(donnees.get("instances", [])):
         fichier = grp.get("fichier")
@@ -1178,7 +1178,7 @@ def _construire():
 
     if len(liste_scenes) > 1 and unreal.EditorAssetLibrary.does_asset_exist(CHEMIN_CARTE):
         level_sub.load_level(CHEMIN_CARTE)
-    # Si le projet contient des séquences cinématographiques (U5), assemble les ULevelSequence dans /Game/Sequences/,
+    # Si le projet contient des séquences cinématographiques, assemble les ULevelSequence dans /Game/Sequences/,
     # une seule fois, sur la carte principale (rechargée ci-dessus quand il y a plusieurs scènes).
     script_seq = os.path.join(racine_projet, "Scripts", "construire_sequences.py")
     if os.path.isfile(script_seq):

@@ -126,7 +126,7 @@ describe('les cartes de sources (JavaScript)', () => {
   });
 });
 
-describe('les cartes publiées avec les pages (revue de sécurité de la 3.0.0)', () => {
+describe('les cartes publiées avec les pages', () => {
   it('ne gardent que les blocs reliés au code : un bloc serveur devient des lignes vides, aux mêmes numéros', () => {
     const texte = ['# Le site', 'serveur "api" :', '    roles gerant', '    donnee note :', '        texte : texte', '', 'page "a" :', '    titre "A"', '', 'page "b" :', '    titre "B"'].join('\n');
     const garde = blocsRelies(texte, new Set([8]));

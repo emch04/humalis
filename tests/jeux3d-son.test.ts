@@ -66,7 +66,7 @@ function scenes(corps: NoeudVue[]): SceneRI[] {
   return corps.flatMap((n) => (n.type === 'scene' ? [n as unknown as SceneRI] : 'corps' in n && Array.isArray((n as { corps?: unknown }).corps) ? scenes((n as { corps: NoeudVue[] }).corps) : []));
 }
 
-describe('Étape 5G — le son 3D (phrases 51 et 52)', () => {
+describe('Le son 3D', () => {
   describe('1. Lecture, analyse et refus clairs', () => {
     it('accepte les tournures validées des phrases 51 et 52', () => {
       expect(

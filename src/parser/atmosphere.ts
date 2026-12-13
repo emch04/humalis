@@ -1,5 +1,5 @@
 /**
- * L'analyse syntaxique de l'atmosphère 3D (niveau 5A des jeux, phrases 42 à 44) :
+ * L'analyse syntaxique de l'atmosphère 3D :
  * - 42 : « lumiere du soleil ... et ombres [sur 80 metres] » et « ... sans ombre » sur une forme ou un modèle ;
  * - 43 : « ciel avec heure 17,5 et nuages 0,4 » ou « ciel avec image "coucher-soleil.hdr" » ;
  * - 44 : « brouillard entre 40 et 220 metres [avec couleur "#c9d9e8"] ».
@@ -41,7 +41,7 @@ function lireMetres(flux: FluxTokens, outils: Outils3d, exemple: string, ligne: 
   return lue;
 }
 
-/** Option « ombres [sur 80 metres] » sur un soleil (phrase 42). */
+/** Option « ombres [sur 80 metres] » sur un soleil. */
 export function lireOptionOmbres(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ligne: number): void {
   forme.ombres = true;
   if (flux.accepter('MOT_CLE', 'sur') || (estLeMot(flux.actuel(), 'sur') && (flux.avancer(), true))) {
@@ -49,7 +49,7 @@ export function lireOptionOmbres(flux: FluxTokens, outils: Outils3d, forme: Form
   }
 }
 
-/** Mention « sans ombre » sur une forme 3D ou un modèle (phrase 42). */
+/** Mention « sans ombre » sur une forme 3D ou un modèle. */
 export function lireSansOmbre(flux: FluxTokens, forme: FormeScene, exemple: string): void {
   if (!estLeMot(flux.actuel(), 'sans')) return;
   const ligne = flux.actuel().ligne;
@@ -61,7 +61,7 @@ export function lireSansOmbre(flux: FluxTokens, forme: FormeScene, exemple: stri
   forme.sansOmbre = true;
 }
 
-/** Phrases 43 (« ciel ... ») et 44 (« brouillard ... ») dans une scène 3d, ou undefined. */
+/** « ciel ... » et « brouillard ... » dans une scène 3d, ou undefined. */
 export function analyserFormeAtmosphere(flux: FluxTokens, outils: Outils3d): FormeScene | undefined {
   const token = flux.actuel();
   const zero: Expression = { type: 'Nombre', valeur: 0, ligne: token.ligne };
@@ -117,7 +117,7 @@ export function analyserFormeAtmosphere(flux: FluxTokens, outils: Outils3d): For
     const fin = lireMetres(flux, outils, EXEMPLES_ATMOSPHERE.brouillard, token.ligne);
     const forme: FormeScene = { ...base, genre: 'brouillard', debut, fin };
     if (flux.accepter('MOT_CLE', 'avec')) {
-      // « avec couleur "…" », « avec rayons du soleil » (palier R3, phrase 70), ou les deux séparés par « et ».
+      // « avec couleur "…" », « avec rayons du soleil », ou les deux séparés par « et ».
       do {
         const option = flux.actuel();
         if (estLeMot(option, 'couleur') && forme.couleur === undefined) {

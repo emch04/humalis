@@ -57,7 +57,7 @@ describe('jeux 3d lancés par la machine', () => {
     expect(machine.fichiersLus().ressources).toContain('vallee.png');
   });
 
-  it('sert l’étalonnage .cube converti en .hlut (palier R2)', async () => {
+  it('sert l’étalonnage .cube converti en .hlut', async () => {
     // Défaut vu le 3 déc. : sous « humalis lancer », la table de l'exemple cinema répondait 404 (seul le site construit
     // la convertissait) et la scène réaliste restait sans étalonnage.
     const { machine, source, lire } = preparer('cinema');

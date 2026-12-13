@@ -10,7 +10,7 @@ import { jouer, preparerServeur, type Releve } from './aide-essais.js';
  * ses e-mails, ses notifications et ses écritures. Une période plus ancienne ne reprend plus jamais la main.
  * HUMALIS_ESSAI_POSTGRES rejoue l'essai avec deux exemplaires lancés ensemble (deux minutes d'attente).
  */
-describe('R400-Z10-7 : une tâche planifiée ne tourne qu’une fois, même si les exemplaires ne sont pas d’accord sur l’heure', () => {
+describe('Une tâche planifiée ne tourne qu’une fois, même si les exemplaires ne sont pas d’accord sur l’heure', () => {
   let r: Releve;
   let postgres: Releve | undefined;
 

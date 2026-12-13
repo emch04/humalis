@@ -8,7 +8,7 @@ import type { ServeurRI } from '../../ri/types.js';
 import { variableIa } from '../../analyse/noms-ia.js';
 import { gardeAction } from './separation.js';
 
-/** Le module IA est écrit si une page peut interroger l'IA, si le serveur s'en sert lui-même (IA1), ou s'il a des agents (IA2). */
+/** Le module IA est écrit si une page peut interroger l'IA, si le serveur s'en sert lui-même, ou s'il a des agents. */
 export const avecIa = (serveur: ServeurRI) => serveur.droitIa !== undefined || Boolean(serveur.iaServeur) || Boolean(serveur.agents?.length);
 /** La route /auth/ia des pages : seulement avec « … peut demander a ia ». */
 export const avecRouteIa = (serveur: ServeurRI) => serveur.droitIa !== undefined;
@@ -562,7 +562,7 @@ function routeurPour(nom: string, services: ServiceIa[], delais: Delais, detaill
   return entree.routeur;
 }
 
-/** Routeur détaillé (avec appels d'outils natifs) pour un agent, soumis au même plafond horaire par compte qu'IA0. */
+/** Routeur détaillé (avec appels d'outils natifs) pour un agent, soumis au même plafond horaire par compte que les autres demandes. */
 export async function preparerRouteurAgent(
   compter: Compter,
   env: Record<string, string | undefined>,

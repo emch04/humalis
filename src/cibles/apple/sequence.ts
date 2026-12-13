@@ -1,5 +1,5 @@
 /**
- * Lecteur déterministe de séquences pour Apple / Swift (`Humalis/Sequence3D.swift`, Zone 8, U4).
+ * Lecteur déterministe de séquences pour Apple / Swift (`Humalis/Sequence3D.swift`).
  *
  * Émis uniquement quand l'application emploie au moins une `sequence` : zéro octet changé sinon.
  * Même calcul exact (courbe douce, Catmull-Rom, orbite `sinusExactHumalis`/`cosinusExactHumalis`,
@@ -9,7 +9,7 @@ import type { Valeur } from '../../ri/types.js';
 import type { CibleRegardRI, SequenceRI } from '../../ri/sequences.js';
 import { chaineSwift } from './noms.js';
 
-export const SEQUENCE_SWIFT = String.raw`// Produit par Humalis : lecteur déterministe de séquences cinématographiques (Zone 8, U4).
+export const SEQUENCE_SWIFT = String.raw`// Produit par Humalis : lecteur déterministe de séquences cinématographiques.
 import Foundation
 
 struct RegardSequenceHumalis {

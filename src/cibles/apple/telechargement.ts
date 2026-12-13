@@ -1,6 +1,6 @@
 /**
  * Le téléchargement borné des modèles sur Apple (`Humalis/TelechargementBorne.swift`), partagé par les modèles d'IA de
- * l'appareil (IA5, `IaAppareil.swift`) et le modèle de transcription (IA7, `Parole.swift`).
+ * l'appareil (`IaAppareil.swift`) et le modèle de transcription (`Parole.swift`).
  *
  * `URLSession.download` écrit tout le fichier avant de rendre la main : un serveur qui n'annonce pas sa taille (ou qui
  * ment) remplirait le disque avant le contrôle. Ici chaque morceau est écrit et haché à son arrivée, et le transfert est
@@ -9,7 +9,7 @@
 
 export const NOM_TELECHARGEMENT_SWIFT = 'Humalis/TelechargementBorne.swift';
 
-export const TELECHARGEMENT_BORNE_SWIFT = String.raw`// Produit par Humalis : le téléchargement borné des modèles (IA5, IA7).
+export const TELECHARGEMENT_BORNE_SWIFT = String.raw`// Produit par Humalis : le téléchargement borné des modèles.
 import Foundation
 import CryptoKit
 

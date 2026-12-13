@@ -1,5 +1,5 @@
 /**
- * Essais de la Zone 6, étape O5 : cibles web, bureau (Electron) et serveur Node.
+ * Essais de la Zone 6 : cibles web, bureau (Electron) et serveur Node.
  * - HiGHS WASM en Web Worker dans un vrai Chromium (Playwright) : interface cliquable pendant un calcul de 2 s ;
  * - OR-Tools sur le web : refus HUM-4092 par défaut, fonctionnement local optionnel si `or-tools-wasm` est fourni ;
  * - Serveur produit compilé (`tsc`) et lancé (mémoire, SQLite, PostgreSQL) : `worker_threads`, OR-Tools async,

@@ -1,5 +1,5 @@
 /**
- * Les agents de l'appareil pour Android (Zone 4, étape IA6, P14) : la boucle de src/cibles/moteur/agents-appareil.ts,
+ * Les agents de l'appareil pour Android : la boucle de src/cibles/moteur/agents-appareil.ts,
  * portée en Kotlin, avec les mêmes bornes, les mêmes refus et les mêmes messages.
  * - `AgentsAppareil.kt` : la boucle, les garde-fous, le journal et la mémoire sur l'appareil ;
  * - un bloc ajouté à l'objet `IaAppareil` : une conversation par moteur (ML Kit GenAI avec décision demandée et
@@ -39,7 +39,7 @@ function reglageKotlin(agent: AgentAppareilRI): string {
 export function agentsAppareilKotlin(application: Application): string {
   const B = BORNES_AGENT;
   const reglages = (application.agentsAppareil ?? []).map(reglageKotlin).join(',\n');
-  return `// Produit par Humalis : agents sur l'appareil (P14). La même boucle existe en JavaScript et en Swift.
+  return `// Produit par Humalis : agents sur l'appareil. La même boucle existe en JavaScript et en Swift.
 package PAQUET
 
 import org.json.JSONArray
@@ -599,7 +599,7 @@ export function conversationsIaKotlin(application: Application): { membres: stri
   const avecRepli = liste.some((ia) => ia.repliServeur);
   const avecSysteme = liste.some((ia) => ia.moteur === 'systeme');
   const classes = `
-// ─── Conversations des agents de l'appareil (P14) : une décision par tour ─
+// ─── Conversations des agents de l'appareil : une décision par tour ─
 ${avecSysteme ? `
 /** ML Kit GenAI : pas de schéma dynamique en 1.0.0 ; la décision est demandée en JSON, puis revérifiée par la boucle. */
 class ConversationMlKitAgent(private val systeme: String, historique: List<MessageAgent>) : ConversationAgentHumalis {

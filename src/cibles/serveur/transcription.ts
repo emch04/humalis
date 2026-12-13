@@ -1,5 +1,5 @@
 /**
- * « transcrire memo.audio dans dit » dans le serveur (IA7) : le fichier d'une fiche part vers un service de
+ * « transcrire memo.audio dans dit » dans le serveur : le fichier d'une fiche part vers un service de
  * transcription choisi par celui qui déploie, au format `/v1/audio/transcriptions` (compatible OpenAI ; whisper.cpp
  * le sert avec `whisper-server --inference-path /v1/audio/transcriptions`). Rien par défaut : sans
  * HUMALIS_TRANSCRIPTION_ADRESSE, le serveur le dit au démarrage et refuse chaque transcription avec un message clair.
@@ -23,7 +23,7 @@ HUMALIS_TRANSCRIPTION_CLE=
 `;
 
 /** Dans creerServeur : l'outil, avec le rangement des fichiers et la langue de l'application. */
-export const outilsTranscription = (serveur: ServeurRI): string => serveur.transcription ? `  // « transcrire » (IA7) : le fichier d'une fiche, par le service réglé dans le .env ; un échec est un refus.
+export const outilsTranscription = (serveur: ServeurRI): string => serveur.transcription ? `  // « transcrire » : le fichier d'une fiche, par le service réglé dans le .env ; un échec est un refus.
   const { transcrireHumalis } = creerTranscription(process.env, { rangement, langue: ${JSON.stringify(serveur.transcription.langue)}, refus: (message, statut) => new Refus(message, statut) });
   void transcrireHumalis;
 ` : '';
@@ -38,7 +38,7 @@ export const demarrageTranscription = (serveur: ServeurRI): string => serveur.tr
 ` : '';
 
 /** src/humalis/transcription.ts : écrit seulement si le serveur transcrit. */
-export const TRANSCRIPTION_TS = String.raw`// Produit par Humalis : « transcrire » dans le serveur, par le service réglé dans le .env (IA7).
+export const TRANSCRIPTION_TS = String.raw`// Produit par Humalis : « transcrire » dans le serveur, par le service réglé dans le .env.
 import type { Readable } from 'node:stream';
 
 /** Ce que le service reçoit au plus : la limite des services compatibles OpenAI. */

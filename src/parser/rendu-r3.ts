@@ -1,14 +1,14 @@
 /**
- * L'analyse syntaxique du palier R3 du rendu réaliste (phrases 67 à 69, validées le 2 déc. 2026 ; la phrase 70, les
+ * L'analyse syntaxique du rendu réaliste (les
  * rayons du soleil, est une option du brouillard, lue dans atmosphere.ts) :
- * - 67 : « lumiere indirecte », « lumiere indirecte qui suit le soleil » : une ligne de la scène, pas une forme (la
+ * - « lumiere indirecte », « lumiere indirecte qui suit le soleil » : une ligne de la scène, pas une forme (la
  *   lumière indirecte est calculée à la compilation pour toute la scène) ;
- * - 68 : « reflets a 0, 2, 0 dans 20 par 6 par 20 metres » : un lieu de reflets (largeur sur x, hauteur sur y,
+ * - « reflets a 0, 2, 0 dans 20 par 6 par 20 metres » : un lieu de reflets (largeur sur x, hauteur sur y,
  *   profondeur sur z, comme un cube) ;
- * - 69 : « eau a 0, 0, -200 de 400 par 400 avec vagues 0,3 », « eau a 0, 1,5, 0 de 30 par 12 avec couleur "#2f6f73"
+ * - « eau a 0, 0, -200 de 400 par 400 avec vagues 0,3 », « eau a 0, 1,5, 0 de 30 par 12 avec couleur "#2f6f73"
  *   et vagues 0,1 » : une surface d'eau, placée et taillée comme un plan.
  *
- * Isolé dans son propre fichier, comme l'atmosphère et le rendu réaliste de R2.
+ * Isolé dans son propre fichier, comme l'atmosphère et le rendu réaliste.
  */
 import type { Token } from '../lexer/types.js';
 import { normaliser } from '../lexer/motsCles.js';
@@ -41,7 +41,7 @@ export function estLumiereIndirecte(flux: FluxTokens): boolean {
   return estLeMot(t, 'lumiere') && estLeMot(suivant, 'indirecte') && suivant.ligne === t.ligne;
 }
 
-/** Phrase 67 : « lumiere indirecte [qui suit le soleil] ». */
+/** « lumiere indirecte [qui suit le soleil] ». */
 export function analyserLumiereIndirecte(flux: FluxTokens): LumiereIndirecte {
   const ligne = flux.actuel().ligne;
   flux.avancer();
@@ -84,7 +84,7 @@ function accepterPar(flux: FluxTokens): boolean {
   return true;
 }
 
-/** La place « a x, y, z » d'une forme de R3. */
+/** La place « a x, y, z » d'une forme du rendu réaliste. */
 function lirePlace(flux: FluxTokens, outils: Outils3d, exemple: string, ligne: number): [Expression, Expression, Expression] {
   const valeurs: Expression[] = [];
   for (let i = 0; i < 3; i++) {
@@ -95,7 +95,7 @@ function lirePlace(flux: FluxTokens, outils: Outils3d, exemple: string, ligne: n
   return valeurs as [Expression, Expression, Expression];
 }
 
-/** Phrases 68 (« reflets a … dans … ») et 69 (« eau a … de … ») dans une scène 3d, ou undefined. */
+/** « reflets a … dans … » et « eau a … de … » dans une scène 3d, ou undefined. */
 export function analyserFormeR3(flux: FluxTokens, outils: Outils3d): FormeScene | undefined {
   const token = flux.actuel();
   const genre = estLeMot(token, 'reflets') ? 'reflets' : estLeMot(token, 'eau') ? 'eau' : undefined;

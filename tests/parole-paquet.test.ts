@@ -16,7 +16,7 @@ const RACINE = fileURLToPath(new URL('..', import.meta.url));
 const sha = (donnees: Buffer) => createHash('sha256').update(donnees).digest('hex');
 const NOMS = ['whisper-humalis.js', 'whisper-humalis.wasm', 'LICENSE'];
 
-describe('IA7 — le WebAssembly de whisper.cpp livré avec Humalis', () => {
+describe('Le WebAssembly de whisper.cpp livré avec Humalis', () => {
   it('les trois fichiers sont dans ressources/whisper-web, aux empreintes épinglées', () => {
     expect(dossierWhisperWeb()).toBe(join(RACINE, 'ressources', 'whisper-web') + '/');
     expect(Object.keys(FICHIERS_WHISPER_WEB).sort()).toEqual([...NOMS].sort());

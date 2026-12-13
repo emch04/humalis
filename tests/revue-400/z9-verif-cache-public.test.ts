@@ -63,7 +63,7 @@ async function demarrerNpmStart(dossier: string, env: Record<string, string>, po
   return { base, enfant };
 }
 
-describe('Z9 — Vérifié sain : pas de Cache-Control: public sur une réponse dépendante de la personne', { timeout: 180_000 }, () => {
+describe('Vérifié sain : pas de Cache-Control: public sur une réponse dépendante de la personne', { timeout: 180_000 }, () => {
   let dossier: string;
   let smtp: Awaited<ReturnType<typeof fauxSmtp>>;
   let serveurBase: string;

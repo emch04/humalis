@@ -1,5 +1,5 @@
 /**
- * Les messages des outils IA (Zone 4, étape IA1) : la réponse rangée dans une fiche (« comme demande »), l'image jointe,
+ * Les messages des outils IA : la réponse rangée dans une fiche (« comme demande »), l'image jointe,
  * « classer … parmi […] » et la recherche par le sens (« cherchable par le sens », « les 5 plus proches … »). Comme
  * partout : aucun message n'est écrit ici, le site affiche celui que produit le compilateur.
  */
@@ -63,7 +63,7 @@ const tache = (ligne: string, article?: string[]) => serveur({ ia: [], article, 
 const TACHE_OK = tache('calcul proches = les 3 plus proches de "colis abîmé" parmi article');
 
 export const ENTREES_ERREURS_IA_OUTILS: EntreeErreur[] = [
-  // ─── P4 : une réponse rangée dans une fiche ───
+  // ─── Une réponse rangée dans une fiche ───
   e('ia-comme-inconnu', 'sens', 'Une forme de réponse inconnue',
     '« comme demande » range la réponse de l’IA dans une fiche de cette forme : une donnée du serveur, ou un type écrit en haut du fichier.',
     'Reprends le nom d’une donnée du serveur ou d’un type, ou déclare-le.',
@@ -118,14 +118,14 @@ export const ENTREES_ERREURS_IA_OUTILS: EntreeErreur[] = [
     serveur({ ia: ['ia'], action: ['demander a ia "Remplis : {message}" comme demande dans d', 'changer demande.produit par d.produit'] }) + '\n' + page('demander a ia "Bonjour" comme demande dans d'),
     serveur({ action: ['demander a ia "Remplis : {message}" comme demande dans d', 'changer demande.produit par d.produit'] }) + '\n' + page('demander a ia "Bonjour" comme demande dans d'),
     'depuis une page demande un droit dans le serveur', 2),
-  // ─── P5 : une image ───
+  // ─── Une image ───
   e('ia-image-forme', 'grammaire', 'Une image annoncée sans valeur',
     '« avec l’image » est suivi de la valeur qui tient l’image : une photo prise, un fichier choisi, une image du site.',
     'Écris : demander a ia "Que montre cette photo ?" avec l\'image photo dans reponse.',
     serveur() + '\n' + page('demander a ia "Que montre ?" avec l\'image dans reponse'),
     serveur() + '\n' + page('demander a ia "Que montre ?" avec l\'image photo dans reponse'),
     'avec l\'image photo dans reponse'),
-  // ─── P6 : classer ───
+  // ─── Classer ───
   e('classer-forme', 'grammaire', 'Un « classer » mal écrit',
     '« classer » range un texte dans l’une des étiquettes écrites après « parmi », entre crochets.',
     'Écris : classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur.',
@@ -198,7 +198,7 @@ export const ENTREES_ERREURS_IA_OUTILS: EntreeErreur[] = [
     serveur() + '\n' + 'page "aide" :\n    variable humeur = ""\n    titre "Aide"\n    classer humeur parmi ["content", "neutre"] dans humeur\n',
     CLASSER_OK,
     '« classer » ne s\'utilise que dans un événement'),
-  // ─── P7 : chercher par le sens ───
+  // ─── Chercher par le sens ───
   e('sens-forme', 'grammaire', 'Une recherche par le sens mal écrite',
     'L’option s’écrit en entier après le type du champ : « cherchable par le sens ».',
     'Écris : contenu : texte cherchable par le sens.',

@@ -1,5 +1,5 @@
 /**
- * Les limites écrites après le type d'un champ de donnée (phrases validées par le mainteneur le 12 novembre 2026) :
+ * Les limites écrites après le type d'un champ de donnée :
  *
  *   prix : nombre entre 0 et 10000        stock : nombre entier au moins 0     remise : nombre au plus 50
  *   nom : texte de 2 a 80 caracteres      resume : texte de 500 caracteres au plus

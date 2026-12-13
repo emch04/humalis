@@ -2,12 +2,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { jouer, preparerServeur, type Releve } from './aide-essais.js';
 
 /**
- * R400-Z1-1 (revue de sécurité de la 4.0.0, zone 1). Une route « en cache », lue par tout le monde : un filtre donné
+ * R400-Z1-1. Une route « en cache », lue par tout le monde : un filtre donné
  * deux fois dans l'adresse (« ?nom=a&nom=b ») rend une liste vide, et cette liste vide est gardée sous la clé de la
  * liste sans filtre. Tous les visiteurs reçoivent alors une liste vide, le temps du cache, et l'attaquant recommence.
  * HUMALIS_ESSAI_REDIS=redis://127.0.0.1:6379 rejoue l'essai avec le cache partagé (tous les exemplaires touchés).
  */
-describe('R400-Z1-1 : le cache d’une liste publique ne se vide pas par un filtre donné deux fois', () => {
+describe('Le cache d’une liste publique ne se vide pas par un filtre donné deux fois', () => {
   let r: Releve;
   let redis: Releve | undefined;
 

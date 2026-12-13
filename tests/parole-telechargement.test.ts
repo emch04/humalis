@@ -9,7 +9,7 @@ import { compiler } from '../src/compilateur.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 
 /**
- * Étape IA7 : le modèle whisper.cpp de « transcrire » (src/humalis/parole.js), chargé dans Node contre un faux serveur.
+ * Le modèle whisper.cpp de « transcrire » (src/humalis/parole.js), chargé dans Node contre un faux serveur.
  * - empreinte exacte : accepté, rangé sous un nom tiré de l'empreinte (.bin) ;
  * - empreinte fausse : refusé, fichier partiel et fichier final effacés ;
  * - fichier rangé puis altéré : refusé et effacé avant usage ;
@@ -70,7 +70,7 @@ afterAll(async () => {
   rmSync(dossier, { recursive: true, force: true });
 });
 
-describe('IA7 — le modèle de transcription, vérifié par son empreinte', () => {
+describe('Le modèle de transcription, vérifié par son empreinte', () => {
   it('accepte le modèle exact et le range sous son empreinte (.bin)', async () => {
     const stockage = stockageMemoire();
     const octets = await mod.telechargerModeleVerifie({ chemin: 'modeles/ggml-base-q5_1.bin', adresse: `${base}/ggml-base-q5_1.bin`, sha256: SHA, autoriserLocal: true }, { stockage });

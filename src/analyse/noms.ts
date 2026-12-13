@@ -3,7 +3,7 @@ import type { Diagnostic } from './erreurs.js';
 import { MOTS_CONTEXTUELS, formeCanonique } from '../lexer/motsCles.js';
 
 /**
- * Décision Q14 du plan du vocabulaire : une variable peut porter le nom
+ * Une variable peut porter le nom
  * d'un mot du langage (`variable titre = …`), mais l'analyse le signale
  * par un avertissement doux, jamais par une erreur.
  *

@@ -1,11 +1,11 @@
 /**
- * Le palier R3 du rendu réaliste, les reflets à l'écran (phrase 68 avec « rendu realiste », sur ordinateur : choix C4).
+ * Le rendu réaliste, les reflets à l'écran (avec « rendu realiste », sur ordinateur).
  *
  * Pendant la passe de la scène, les programmes de pixels écrivent deux sorties de plus (seulement dans ces scènes) :
  * - le terme de reflet qu'ils viennent d'ajouter (lieu de reflets ou ciel, multiplié par Fresnel et la brillance,
  *   et par ce que le brouillard en laisse passer), et la rugosité ;
  * - le poids du reflet (la même chose pour une lumière blanche de 1).
- * Puis une passe de la chaîne de R2, avant le lissage, marche le long du rayon réfléchi dans la profondeur (24 pas
+ * Puis une passe de la chaîne haute dynamique, avant le lissage, marche le long du rayon réfléchi dans la profondeur (24 pas
  * qui s'allongent, puis 6 de recherche) ; là où elle touche une surface visible, elle remplace le terme de reflet par
  * la couleur trouvée × poids, avec un fondu aux bords de l'image, selon la rugosité et pour les rayons qui reviennent
  * vers la caméra ; là où elle ne trouve rien, le lieu ou le ciel restent. Ainsi une scène qui n'a pas de reflet à
@@ -51,7 +51,7 @@ fn composerEcranHumalis(c: vec3f, terme: vec3f, poids: vec3f, trouve: vec3f, con
 `;
 
 /**
- * Un programme de pixels haute dynamique (base ou matière R1, avec ou sans lumière indirecte, avec ou sans lieux de
+ * Un programme de pixels haute dynamique (base ou matière détaillée, avec ou sans lumière indirecte, avec ou sans lieux de
  * reflets) devenu programme « écran » : il écrit aussi le terme et le poids du reflet.
  */
 export function versEcran(source: string, langue: Exclude<LangueNuanceur, 'wgsl'>): string {
@@ -171,7 +171,7 @@ void main() {
 }
 
 /**
- * La passe HLSL (Direct3D 11), ajoutée à la source de la chaîne de R2 (mêmes registres : rM0 = inverse de la
+ * La passe HLSL (Direct3D 11), ajoutée à la source de la chaîne haute dynamique (mêmes registres : rM0 = inverse de la
  * projection, rM1 = projection, rA.xy = texel ; rT0 couleur, rT1 profondeur, rT2 terme, rT3 poids). Les uv de
  * Direct3D descendent : y de l'écran = 0,5 − y/2.
  */
@@ -227,7 +227,7 @@ float4 ecranRealiste(SortieRealiste e) : SV_TARGET {
 }
 
 /**
- * La passe MSL (Metal, sur Mac), ajoutée à la source de la chaîne de R2 (mêmes conventions : m0 = inverse de la
+ * La passe MSL (Metal, sur Mac), ajoutée à la source de la chaîne haute dynamique (mêmes conventions : m0 = inverse de la
  * projection, m1 = projection, a.xy = texel ; textures 0 couleur, 1 profondeur, 2 terme, 3 poids ; uv qui descendent).
  */
 export function mslEcran(): string {

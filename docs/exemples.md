@@ -56,7 +56,7 @@ bouton "Annuler" avec fond gris et bordure arrondie
 ## Le CSS fait son travail
 
 Humalis s'occupe des composants ; l'apparence fine se règle en CSS
-(décision W8). `avec style "…"` donne des classes CSS à un élément. Le
+. `avec style "…"` donne des classes CSS à un élément. Le
 CSS s'écrit dans un bloc `style :` en haut du fichier, recopié tel quel
 comme la balise `<style>` en HTML, ou dans un fichier séparé avec
 `utiliser style "./theme.css"`. Il est chargé après les styles de
@@ -80,7 +80,7 @@ Le CSS vaut pour le web et l'application de bureau ; les applications natives le
 
 ## La mise en page : section, bloc, ligne, colonne, grille
 
-Humalis donne la structure, le CSS l'apparence (décision F3). Un bloc
+Humalis donne la structure, le CSS l'apparence. Un bloc
 regroupe des éléments : `section "Titre" :` (une partie de page et son
 titre), `bloc :` (une boîte), `ligne :` (côte à côte), `colonne :` (les uns
 sous les autres), `grille :` (des colonnes selon la largeur de l'écran).
@@ -268,7 +268,7 @@ quand l'utilisateur clique sur "lien_accueil" :
 `afficher "…"` montre toujours un message. Pour faire apparaître ou
 disparaître un élément, on écrit `montrer "…"` et `cacher "…"`.
 
-Un événement s'écrit là où est son élément (décision F2) : dans la page,
+Un événement s'écrit là où est son élément : dans la page,
 une boucle, un `si`, un `sinon`, un bloc ou un formulaire. Jamais dans un
 autre événement.
 
@@ -1206,7 +1206,7 @@ page "catalogue" :
     variable resultats = []
     variable produits = ["Robe wax"]
     variable il_reste = vrai
-    variable taches = ["Acheter du pain", "Appeler Rey"]
+    variable taches = ["Acheter du pain", "Appeler Léa"]
     titre "Catalogue"
     champ "recherche" avec indice "Chercher une robe" et raccourci "/"
     quand l'utilisateur arrete d'ecrire dans "recherche" :

@@ -1,9 +1,9 @@
 /**
- * Transformée de Fourier (Z2.5) pour la cible Android (Kotlin / Valeurs.kt).
+ * Transformée de Fourier pour la cible Android (Kotlin / Valeurs.kt).
  * Algorithme Cooley-Tukey radix-2 + Bluestein O(N log N) pour toutes tailles N >= 1.
  */
 export const FOURIER_KT = String.raw`
-// ─── Transformée de Fourier (Z2.5) ────────────────────────────────────────
+// ─── Transformée de Fourier ────────────────────────────────────────
 
 private fun fftRadix2Humalis(re: DoubleArray, im: DoubleArray, n: Int, inverse: Boolean) {
     var j = 0

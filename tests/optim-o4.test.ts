@@ -98,7 +98,7 @@ function executerSurC(source: string): string | null {
   }
 }
 
-describe('Zone 6 — O4 : cycles de précédences refusés à la compilation', () => {
+describe('O4 : cycles de précédences refusés à la compilation', () => {
   it('refuse auto-cycle, cycle à 2, cycle à 3 et cycle dans ordres', () => {
     const base = `type op :
     nom : texte
@@ -124,10 +124,10 @@ programme :
   });
 });
 
-describe('Zone 6 — O4 : planifier emploi du temps (Node, C natif et ortools Python)', { timeout: 30_000 }, () => {
+describe('O4 : planifier emploi du temps (Node, C natif et ortools Python)', { timeout: 30_000 }, () => {
   it('1. Job-shop classique 3 jobs × 3 machines (exemple officiel OR-Tools, makespan = 11)', () => {
-    // Job 0: (M0, 3) -> (M1, 2) -> (M2, 2)
-    // Job 1: (M0, 2) -> (M2, 1) -> (M1, 4)
+    // Job 0: (3) -> (M1, 2) -> (M2, 2)
+    // Job 1: (2) -> (M2, 1) -> (M1, 4)
     // Job 2: (M1, 4) -> (M2, 3)
     // Makespan optimal bien connu = 11.
     const source = `type operation :
@@ -258,7 +258,7 @@ programme :
   });
 });
 
-describe('Zone 6 — O4 : affecter … a … (HiGHS linéaire et OR-Tools CP-SAT logique)', { timeout: 30_000 }, () => {
+describe('O4 : affecter … a … (HiGHS linéaire et OR-Tools CP-SAT logique)', { timeout: 30_000 }, () => {
   it('3. Affectation linéaire (exemple du plan § 5.4) : routée vers HiGHS sans OR-Tools, comparée à highspy', () => {
     const source = `programme :
     variable equipe = ["Awa", "Léo", "Mina"]

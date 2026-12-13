@@ -11,26 +11,18 @@ fichier .humalis → lexer → parser → analyse → représentation intermédi
                             programme (Node ; --natif : C ; --wasm : WebAssembly) · carte (ESP-IDF) · ros2 · godot (Godot 4.6)
 ```
 
-| Étape | État |
+| Partie | Comment l'essayer |
 |---|---|
-| Lexer | fait, testé |
-| Parser | fait, testé |
-| Analyse, représentation intermédiaire | fait, testé |
-| Commande `humalis verifier` (et `--cible`, pour ce qu'une cible refuserait) | faite |
-| Extension VS Code (erreurs, coloration, survol, complétion, saut à la déclaration, serveur LSP) | faite ; serveur LSP essayé en vrai, l'extension reste à essayer dans VS Code |
-| Cible web (moteur de rendu Humalis, une page HTML par adresse) | faite, vérifiée dans un navigateur |
-| Commande `humalis compile` | faite (cibles web, apple, android, windows, linux, serveur, programme, carte, ros2, godot ; `web --statique`, `programme --natif`, `programme --wasm`) |
-| Modules JavaScript (`utiliser module`) dans les pages | faits, vérifiés dans un navigateur |
-| Cible serveur (Node + packs Astratra) | faite, démarrée et testée |
-| Lien écran ↔ serveur (vérifié à la compilation) | fait, vérifié dans un navigateur |
-| Connexion depuis une page (packs Astratra) | faite, vérifiée dans un navigateur |
-| Mises à jour des packs Astratra (`humalis packs`) | faite |
-| Cible linux (Electron) | faite, lancée et pilotée dans Electron sur Mac et sous Linux, application `.app` construite et ouverte |
-| Site statique, `--cible web --statique` (HTML, CSS, JavaScript) | faite, vérifiée dans un navigateur |
-| Cible Apple (SwiftUI, iPhone, iPad et Mac) | faite ; `npm run essai:apple` construit et lance chaque exemple sur le simulateur iPhone et sur Mac |
-| Cible Android (Kotlin et Jetpack Compose) | faite, essayée dans l'émulateur |
-| Cible Windows (C# et WPF, .NET 10) | faite, essayée dans une machine virtuelle Windows |
-| Serveur produit : PostgreSQL ou SQLite, sauvegarde, restauration, vérification des données | fait, essayé sur de vraies bases |
+| Lexer, parser, analyse, représentation intermédiaire | `npm test` |
+| Commandes `humalis verifier` et `humalis compile` | `npm test` |
+| Extension VS Code et serveur LSP | voir « L'extension VS Code », plus bas |
+| Cible web et site statique | `npm run essai:web`, `npm run essai:statique` (un vrai navigateur) |
+| Cible serveur (Node et packs Astratra), lien écran ↔ serveur, connexion | `npm run essai:packs` |
+| Bases de données du serveur produit | `npm run test:bases` |
+| Cible linux (Electron) | `npm run essai:desktop`, sur un Mac comme sous Linux |
+| Cible apple (SwiftUI, iPhone, iPad et Mac) | `npm run essai:apple` (simulateur iPhone et Mac) |
+| Cible android (Kotlin et Jetpack Compose) | l'émulateur Android |
+| Cible windows (C# et WPF, .NET 10) | `npm run essai:windows`, sous Windows |
 
 Humalis produit des sites web (une page HTML par adresse, rendue par son propre moteur), des applications natives pour Apple, Android et Windows, une application de bureau, et leur serveur.
 
@@ -116,14 +108,10 @@ Un outil absent arrête le script avec le code 2 : rien n'a été vérifié. Pou
 | `scripts/essai-web.mjs` | l'essai en vrai de la cible web, dans Chromium |
 | `src/compilateur.ts` | `compiler(source)` : tout enchaîner, renvoyer la RI ou les diagnostics |
 | `editeur/vscode/` | l'extension VS Code (voir son README) |
-| `tests/` | les tests, rangés par étape |
+| `tests/` | les tests |
 | `exemples/` | des programmes Humalis réels (`boutique`, `connexion`) |
 | `docs/guide.md`, `docs/guide.en.md` | le guide complet du langage, en français et en anglais |
 | `docs/exemples.md` | la syntaxe de référence, construction par construction |
-
-## Prochaines étapes
-
-Le cœur, la cible web et le partage de données entre pages sont faits ; les modules JavaScript et le serveur Node + Astratra (étape 3) et le lien écran ↔ serveur (étape 4) aussi, avec la connexion. La cible desktop Electron (étape 6) aussi tourne en application Mac : `npm run essai:desktop` la lance et la pilote, sur un Mac comme sous Linux.
 
 ### Tests Humalis
 

@@ -17,7 +17,7 @@ import { erreurs, programme } from './analyse/aide.js';
 import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 /**
- * Le serveur reprend les valeurs des pages (plan 2026-11-28-serveur-au-complet) : une tâche qui remplit un catalogue
+ * Le serveur reprend les valeurs des pages : une tâche qui remplit un catalogue
  * depuis une API s'écrit entièrement en Humalis — tables, valeur au choix ou de secours, texte nettoyé, horodatages,
  * listes reçues, première fiche d'une donnée, adresse avec des valeurs, JSON imbriqué.
  */

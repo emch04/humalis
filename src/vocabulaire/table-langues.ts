@@ -1,6 +1,5 @@
 /**
- * Les mots des langues (plan 2026-10-30-qualite-publication, partie 1,
- * décisions Q1 à Q6) : le bloc « langues : », la version « en anglais "…" »,
+ * Les mots des langues : le bloc « langues : », la version « en anglais "…" »,
  * le bloc « traductions », le sélecteur, la valeur intégrée « langue » et les
  * noms des langues. Aucun n'est réservé : chacun ne compte qu'à sa place.
  */

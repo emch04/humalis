@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { jouer, preparerServeur, type Releve } from './aide-essais.js';
 
 /**
- * R400-Z1-7 (revue de sécurité de la 4.0.0, zone 1). L'inscription libre gardait, pour une adresse pas encore
+ * R400-Z1-7. L'inscription libre gardait, pour une adresse pas encore
  * confirmée, le mot de passe d'une demande, et le lien de confirmation ouvrait le compte avec lui. Quelqu'un inscrivait
  * l'adresse d'une autre personne avec son propre mot de passe ; la personne, qui venait elle aussi de s'inscrire,
  * ouvrait le lien reçu, et l'autre entrait dans un compte à son adresse confirmée. Dans les dix minutes (sa demande
@@ -14,7 +14,7 @@ import { jouer, preparerServeur, type Releve } from './aide-essais.js';
  */
 type Suite = { confirmation: number; aChoisir: boolean; attaquantEntre: number; personneEntre: number; choix: number; personneEntreEnsuite: number; attaquantEntreEnsuite: number; liens?: number };
 
-describe('R400-Z1-7 : le lien de confirmation n’ouvre pas le compte avec le mot de passe d’un autre', () => {
+describe('Le lien de confirmation n’ouvre pas le compte avec le mot de passe d’un autre', () => {
   let r: Releve;
 
   beforeAll(() => {

@@ -1,8 +1,8 @@
 /**
- * Calcul symbolique exact (Zone 7, étape Y6) pour les cibles web (`--cible web`) et bureau (`--cible linux`) :
+ * Calcul symbolique exact pour les cibles web (`--cible web`) et bureau (`--cible linux`) :
  * - `SYMBOLIQUE_EVAL_AST_JS` : évaluateur d'AST mathématique pur JS (sans `eval` ni `new Function`, 100 % CSP-safe)
  *   utilisé par `en fonction de x de f` pour fournir une fonction synchrone `(x) => number` compatible avec
- *   `transformer ... avec`, `graphique` et `resoudre equation differentielle` (Z2).
+ *   `transformer ... avec`, `graphique` et `resoudre equation differentielle`.
  * - `SYMBOLIQUE_TRAVAILLEUR_CORPS_JS` : exécuteur de requêtes SymEngine WASM partagé entre le Web Worker navigateur
  *   et les `worker_threads` du serveur produit.
  * - `SYMBOLIQUE_WEB_JS` → `src/humalis/symbolique.js` : façade asynchrone (Web Worker dédié, délai borné 5 s par

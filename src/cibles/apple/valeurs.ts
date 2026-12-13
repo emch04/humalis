@@ -1441,7 +1441,7 @@ export class Valeurs {
         return { code: `Camera3dHumalis.zoneChargee(${chaineSwift(v.zone ?? '')})`, type: BOOLEEN, opt: false };
       case 'repere':
         throw repereNonLu(v);
-      // Le niveau 5F : les chemins (Humalis/Navigation3D.swift).
+      // La suite des jeux : les chemins (Humalis/Navigation3D.swift).
       case 'chemin': {
         const etape: TypeValeur = { genre: 'fiche', champs: ['x', 'y', 'z'].map((nom) => ({ nom, type: NOMBRE })) };
         const type: TypeValeur = { genre: 'liste', de: etape };

@@ -1,5 +1,5 @@
 /**
- * Le générateur C++ de la logique Humalis (cible Unreal, étape U6) : valeurs, calculs, conditions, boucles,
+ * Le générateur C++ de la logique Humalis (cible Unreal) : valeurs, calculs, conditions, boucles,
  * fonctions, fiches, listes, dictionnaires, textes, JSON, fichiers, parties et succès, erreurs avec leur ligne, depuis
  * la représentation intermédiaire, comme les générateurs JavaScript, GDScript (src/cibles/godot/gdscript.ts) et C.
  *
@@ -211,7 +211,7 @@ export class GenerateurCpp {
   /** Les variables de la page (membres de la classe) : aucune pour un programme. */
   protected nomsPris: ReadonlySet<string> = new Set();
   /** Ce que dit un refus : l'étape de la cible qui traduit (une sous-classe le précise). */
-  protected etape = 'étape U6 : la logique des jeux en C++';
+  protected etape = 'la logique des jeux en C++';
   private fonctionEnCours: FonctionRI | undefined;
 
   constructor(protected readonly application: Application, protected readonly source: string) {

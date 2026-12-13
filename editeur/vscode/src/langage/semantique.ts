@@ -1,5 +1,5 @@
 /**
- * La coloration sémantique (plan `2026-10-29-outils-editeur.md`, D7) :
+ * La coloration sémantique (plan `2026-10-29-outils-editeur.md`) :
  * les noms que l'analyse des portées reconnaît. Une variable nommée
  * comme un mot du vocabulaire (« nom ») est coloriée comme une variable ;
  * le reste garde la coloration de la grammaire TextMate.
@@ -64,8 +64,7 @@ const estVide = (ligne: string) => ligne.trim() === '' || ligne.trim().startsWit
  * La coloration de tout le document, recalculée à chaque frappe. Tout se fait en un passage du haut vers le bas : les
  * blocs qui contiennent chaque ligne sont tenus dans une pile, et les symboles rangés d'avance par ligne, par bloc et par
  * nom. Avant, chaque ligne remontait le fichier jusqu'à ses blocs et chaque nom parcourait tous les symboles : un temps
- * quadratique, 23 s par frappe pour une page de 20 000 lignes, dans l'hôte des extensions (revue de sécurité 4.0.0,
- * R400-Z6-4). Les jetons rendus sont exactement les mêmes.
+ * quadratique, 23 s par frappe pour une page de 20 000 lignes, dans l'hôte des extensions. Les jetons rendus sont exactement les mêmes.
  */
 export function jetonsSemantiques(index: Index): JetonSemantique[] {
   const { chemin, doc } = principal(index.projet);

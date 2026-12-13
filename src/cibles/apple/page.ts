@@ -707,7 +707,7 @@ export class GenerateurPage implements HotePage {
   /**
    * La valeur de départ d'une variable, sans lire une autre variable de la page : Swift interdit qu'une propriété
    * en initialise une autre (« variable taille = longueur de mot »). Chaque variable citée est remplacée par sa
-   * propre valeur de départ, jusqu'au bout (revue Codex).
+   * propre valeur de départ, jusqu'au bout.
    */
   private initialeAutonome(valeur: Valeur, vues: ReadonlySet<string> = new Set()): Valeur {
     const etats = new Map(this.ecran.etat.map((x) => [x.nom, x]));
@@ -848,7 +848,7 @@ export class GenerateurPage implements HotePage {
           if (gestionnaire.declencheur === 'saisie') e.ligne(`.onChange(of: ${champ.variable}) { ${this.appel(fonction)} }`);
           else e.ligne(`.task(id: ${champ.variable}) { try? await Task.sleep(for: .milliseconds(${gestionnaire.millisecondes ?? 300})); if !Task.isCancelled { ${fonction.asynchrone ? 'await ' : ''}${fonction.nom}() } }`);
         }
-        // « calcul proches = les 5 plus proches de … parmi article » (IA1, P7) : relue 300 ms après le dernier changement
+        // « calcul proches = les 5 plus proches de … parmi article » : relue 300 ms après le dernier changement
         // du texte ; SwiftUI annule la lecture précédente quand le texte change.
         for (const r of this.ecran.recherchesSens ?? []) {
           const etat = this.ecran.etat.find((x) => x.nom === r.variable);
@@ -1108,7 +1108,7 @@ export class GenerateurPage implements HotePage {
       case 'scene':
         return this.ecrireScene(e, noeud);
       case 'vueDessus':
-        // La case de la vue de dessus (I3) : la scène y dessine sa seconde passe.
+        // La case de la vue de dessus : la scène y dessine sa seconde passe.
         e.ligne(`CaseVueDessusHumalis(scene: ${chaineSwift(noeud.scene)}, rang: ${noeud.rang}, largeur: ${noeud.largeur}, hauteur: ${noeud.hauteur}, largeurScene: ${noeud.largeurScene})`);
         return;
       case 'forme':
@@ -2033,13 +2033,13 @@ export class GenerateurPage implements HotePage {
         ...(noeud.ciel ? ['ciel: true'] : []),
         ...(/"operation":"souris"/.test(JSON.stringify(this.ecran.gestionnaires)) ? ['capturer: true'] : []),
         ...(avecMesures ? ['mesurer: true'] : []),
-        // Palier R2 : la chaîne d'image et ses réglages (absents sans « rendu realiste »).
+        // La chaîne d'image et ses réglages (absents sans « rendu realiste »).
         ...(noeud.realiste ? [`realiste: ${this.realisteSwift(noeud.realiste)}`] : []),
-        // Palier R3 : la lumière indirecte cuite à la compilation (absente sans « lumiere indirecte »).
+        // La lumière indirecte cuite à la compilation (absente sans « lumiere indirecte »).
         ...(noeud.indirecte ? [`indirecte: ${chaineSwift(this.app.ressource(nomLumiereScene(noeud.id)))}`] : []),
         ...(noeud.indirecte?.suitLeSoleil ? ['suitSoleil: true'] : []),
         ...(noeud.corps.some((n) => (n as FormeRI).type === 'forme' && (n as FormeRI).genre === 'reflets') ? ['lieux: true'] : []),
-        // Palier R4d : le vent de la scène (direction x, z et force).
+        // Le vent de la scène (direction x, z et force).
         ...(noeud.vent ? [`vent: SIMD3<Float>(${noeud.vent.x}, ${noeud.vent.z}, ${noeud.vent.force})`] : []),
         `materiaux: { [${materiaux.length ? materiaux.join(', ') : ':'}] }`,
         // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
@@ -2105,7 +2105,7 @@ export class GenerateurPage implements HotePage {
   private dansScene3d = false;
 
   /**
-   * « par-dessus la scene » (I1, I2) : un .overlay posé sur la scène, hors de son élément d'accessibilité, avec une
+   * « par-dessus la scene » : un .overlay posé sur la scène, hors de son élément d'accessibilité, avec une
    * place (PlaceHumalis) par place écrite. En bas, le premier écrit est au bord : écrit en dernier dans la pile, et lu
    * en premier par VoiceOver (accessibilitySortPriority).
    */
@@ -2174,7 +2174,7 @@ export class GenerateurPage implements HotePage {
     this.restaurer(avant);
   }
 
-  /** Les réglages du rendu réaliste (palier R2) : ReglagesRealisteHumalis, dans l'ordre de Humalis/Realiste.swift. */
+  /** Les réglages du rendu réaliste : ReglagesRealisteHumalis, dans l'ordre de Humalis/Realiste.swift. */
   private realisteSwift(r: NonNullable<SceneRI['realiste']>): string {
     return `ReglagesRealisteHumalis(${[
       r.exposition !== undefined ? `exposition: ${reelSwiftRI(r.exposition)}` : '',
@@ -2252,7 +2252,7 @@ export class GenerateurPage implements HotePage {
       ['modeleLointain', (f.genre === 'modele' || f.genre === 'modeles') && f.modeleLointain !== undefined ? chaineSwift(this.app.ressource(`${nomDeLaCopie(f.modeleLointain)}.hmod`)) : undefined],
       ['distanceLointain', n(f.distanceLointain)],
       ['porteeInstances', f.genre === 'modeles' ? n(f.portee) : undefined],
-      // Niveau 5G : le son 3d (Humalis/Son3D.swift).
+      // Le son 3d (Humalis/Son3D.swift).
       ['son', f.genre === 'son' && f.fichier !== undefined ? chaineSwift(this.app.ressource(f.fichier)) : undefined],
       ['volume', f.genre === 'son' ? n(f.volume) : undefined],
       ['ambiance', f.genre === 'acoustique' && f.ambiance !== undefined ? chaineSwift(f.ambiance) : undefined],
@@ -2261,7 +2261,7 @@ export class GenerateurPage implements HotePage {
       ['nomZone', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaineSwift(f.nomZone) : undefined],
       ['morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineSwift(this.app.ressource(nomDeLaCopie(f.fichier))) : undefined],
       ['toujours', f.genre === 'morceau' && f.toujours ? 'true' : undefined],
-      // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
+      // La carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
       ['navigation', f.carteNavigation !== undefined ? chaineSwift(this.app.ressource(f.carteNavigation)) : undefined],
       ['ancre', f.ancre !== undefined ? chaineSwift(f.ancre) : undefined],
     ];
@@ -2296,7 +2296,7 @@ export class GenerateurPage implements HotePage {
 
   private formeSwift(f: FormeRI): string {
     if (GENRES_3D.has(f.genre) || (f.genre === 'dessus' && this.dansScene3d)) return this.forme3dSwift(f);
-    // La vue de dessus d'une scène 2d (I3) : son rang dans q.
+    // La vue de dessus d'une scène 2d : son rang dans q.
     if (f.genre === 'dessus') return `FormeJeu(genre: "d", q: ${f.cle ?? 0})`;
     const n = (v: Valeur) => this.valeurs.nombre(v);
     if (f.genre === 'camera') {

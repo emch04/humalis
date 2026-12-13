@@ -1,8 +1,8 @@
 /**
- * L'IA côté serveur sur Windows (IA0 et IA1) :
+ * L'IA côté serveur sur Windows :
  * - « demander a ia "…" dans reponse » (simple, nommée, valeurs interpolées `{ d }`, `comme <donnee>`, `avec l'image …`) ;
  * - « classer … parmi […] dans … » ;
- * - « les N plus proches de … parmi <donnee> » (P7).
+ * - « les N plus proches de … parmi <donnee> ».
  *
  * Aucun service n'est imposé : tout passe par `/auth/ia` et `/api/<route>/proches` du serveur Humalis,
  * avec la session Bearer (renouvelée sur 401) ou le jeton CSRF pour un visiteur, les droits, les plafonds

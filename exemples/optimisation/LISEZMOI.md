@@ -1,8 +1,8 @@
-# Exemple de la Zone 6 : Optimisation mathématique (« La Boulangerie-Livraison »)
+# Optimisation mathématique (« La Boulangerie-Livraison »)
 
 Ce dossier regroupe les exemples complets d'optimisation mathématique avec **HiGHS** (licence MIT) et **Google OR-Tools** (licence Apache 2.0) :
 
-## Exemples courts (O1, O3, O4)
+## Exemples courts
 
 - `production.humalis` : optimisation linéaire et en nombres entiers (HiGHS).
 - `tournees.humalis` : tournées de véhicules avec capacités et fenêtres horaires (OR-Tools Routing).

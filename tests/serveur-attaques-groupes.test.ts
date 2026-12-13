@@ -9,7 +9,7 @@ import { BASES, surBase } from './aide-bases.js';
 import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 /**
- * « par boutique » sur un VRAI serveur produit (revue du 12 novembre 2026, S6) : un vendeur ne lit ni n'écrit dans la
+ * « par boutique » sur un VRAI serveur produit (revue du 12 novembre 2026) : un vendeur ne lit ni n'écrit dans la
  * conversation d'un client d'une autre boutique, un compte sans boutique n'entre dans aucune, et chaque classe a sa
  * propre salle (pièce LiveKit et exclusions). LiveKit est « réglé » vers une adresse injoignable : le jeton se signe sans lui.
  */

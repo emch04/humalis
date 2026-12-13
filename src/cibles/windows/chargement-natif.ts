@@ -1,5 +1,5 @@
 /**
- * Où une application Windows produite va chercher ses bibliothèques natives (revue de sécurité 4.0.0, zone 11).
+ * Où une application Windows produite va chercher ses bibliothèques natives.
  *
  * Sans précaution, un `[DllImport("xinput1_4.dll")]` suit l'ordre de recherche par défaut : .NET essaie d'abord les
  * dossiers `NATIVE_DLL_SEARCH_DIRECTORIES` (pour un programme autonome qui n'est pas d'un seul fichier, le dossier

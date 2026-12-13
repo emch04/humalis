@@ -1,5 +1,5 @@
 /**
- * Algèbre linéaire avancée (Z2.4) pour les cibles JavaScript (web, Node, serveur, programme) :
+ * Algèbre linéaire avancée pour les cibles JavaScript (web, Node, serveur, programme) :
  * - resoudre systeme a et b
  * - valeurs propres de m
  * - vecteurs propres de m

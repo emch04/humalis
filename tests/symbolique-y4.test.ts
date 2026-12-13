@@ -1,5 +1,5 @@
 /**
- * Essais de la Zone 7, étape Y4 :
+ * Essais de la Zone 7 :
  * - `resoudre equation <g> est egal a <d> pour <x>` (solutions réelles par défaut,
  *   `dans les complexes` en option) ;
  * - `resoudre equations [<g1> est egal a <d1>, ...] pour [x, y, ...]` (dictionnaire
@@ -49,7 +49,7 @@ function esc(s: string): string {
 
 // Ces essais compilent et lancent du C et du WebAssembly : seuls, 1,6 à 4,9 s chacun ; dans la suite complète, en
 // parallèle, ils dépassaient le délai de 5 s par défaut (finitions du 11 déc.).
-describe('Zone 7 — Y4 : résolution d’équations et de systèmes (Node et C vs SymPy)', { timeout: 60_000 }, () => {
+describe('Y4 : résolution d’équations et de systèmes (Node et C vs SymPy)', { timeout: 60_000 }, () => {
   it('exécute les phrases du § 5.3 avec sorties identiques entre Node (WASM) et C (natif)', () => {
     const source = `
 programme :

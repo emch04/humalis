@@ -1,6 +1,5 @@
 /**
- * L'analyse syntaxique de la 3D (niveau 3 des jeux, plan 2026-12-01-jeux-niveaux-2-3, phrases 19 à 31
- * validées le 1er décembre) :
+ * L'analyse syntaxique de la 3D :
  *
  *     materiau "carrosserie" avec couleur "rouge" et metal 0,9 et rugosite 0,2 et texture "peinture.png"
  *     scene 3d "garage" de 800 par 600 avec description "Une voiture au garage" et fond "ciel" :
@@ -146,13 +145,13 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
   if (zone) return zone;
   const navigation = analyserFormeNavigation(flux, outils);
   if (navigation) return navigation;
-  // Palier R2 du rendu réaliste (phrase 65) : « mise au point sur voiture avec flou 0,4 », « mise au point a 12 metres ».
+  // « mise au point sur voiture avec flou 0,4 », « mise au point a 12 metres ».
   const miseAuPoint = analyserFormeMiseAuPoint(flux, outils.expression);
   if (miseAuPoint) return miseAuPoint;
-  // Palier R3 (phrases 68 et 69) : « reflets a … dans … », « eau a … de … ».
+  // « reflets a … dans … », « eau a … de … ».
   const r3 = analyserFormeR3(flux, outils);
   if (r3) return r3;
-  // Zone 8 (P2 et P3) : « projecteur a … regardant … », « panneau lumineux a … de … par … regardant … ».
+  // « projecteur a … regardant … », « panneau lumineux a … de … par … regardant … ».
   const studio = analyserFormeLumiereStudio(flux, outils);
   if (studio) return studio;
   const token = flux.actuel();
@@ -470,20 +469,20 @@ export function analyserMateriau(flux: FluxTokens, outils: Outils3d): Materiau {
     } else if (nomOption === 'repetition') {
       materiau.repetition = outils.expression(flux);
     } else if (nomOption === 'lueur') {
-      // Phrase 61 : « et lueur 6 », ou « et lueur 4 de couleur "#3cc8ff" » (« de » est écarté).
+      // « et lueur 6 », ou « et lueur 4 de couleur "#3cc8ff" » (« de » est écarté).
       materiau.lueur = outils.expression(flux);
       if ((flux.actuel().type === 'MOT_CLE' || flux.actuel().type === 'IDENTIFIANT') && mot(flux.actuel()) === 'couleur') {
         flux.avancer();
         materiau.couleurLueur = outils.couleur(flux);
       }
     } else if (nomOption === 'transparence') {
-      // Phrase 62 : « et transparence 0,85 » (0 opaque, 1 invisible).
+      // « et transparence 0,85 » (0 opaque, 1 invisible).
       materiau.transparence = outils.expression(flux);
     } else if (nomOption === 'decoupe') {
-      // Phrase 62 : « et decoupe » (les pixels transparents de l'image sont découpés, sans tri).
+      // « et decoupe » (les pixels transparents de l'image sont découpés, sans tri).
       materiau.decoupe = true;
     } else if (nomOption === 'vernis' || nomOption === 'refraction' || nomOption === 'velours' || nomOption === 'translucidite') {
-      // Phrase 71 (palier R4) : « et vernis 1 », « et refraction 1,5 », « et velours 0,8 », « et translucidite 0,5 ».
+      // « et vernis 1 », « et refraction 1,5 », « et velours 0,8 », « et translucidite 0,5 ».
       materiau[nomOption] = outils.expression(flux);
     } else throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas sur un matériau. Réglages possibles : couleur, metal, rugosite, texture, relief, repetition, lueur, transparence, decoupe, vernis, refraction, velours, translucidite. Par exemple : ${EXEMPLES_3D.materiau}`, option.ligne);
   } while (flux.accepter('MOT_CLE', 'et'));
@@ -500,7 +499,7 @@ export function analyserTourner(flux: FluxTokens, outils: Outils3d): TournerCame
 
 const LANGUES_DESSIN = { web: ['JavaScript', '.js'], apple: ['Swift', '.swift'], android: ['Kotlin', '.kt'], windows: ['C#', '.cs'], godot: ['GDScript', '.gd'], unreal: ['C++', '.cpp'] } as const;
 
-/** « utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" … » (phrase 31), « … et sur godot "./natif/ocean.gd" », « … et sur unreal "./natif/Ocean.cpp" » (P13). */
+/** « utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" … », « … et sur godot "./natif/ocean.gd" », « … et sur unreal "./natif/Ocean.cpp" ». */
 export function analyserDessin3d(flux: FluxTokens): Dessin3d {
   const debut = flux.avancer();
   flux.avancer();

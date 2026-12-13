@@ -31,7 +31,7 @@ const BOUTIQUE = programme(
   '>titre "Boutique"',
 );
 
-describe('R400-Z10-1 : « humalis lancer » garde aussi les limites dans une action', () => {
+describe('« humalis lancer » garde aussi les limites dans une action', () => {
   it('un montant négatif, une part à virgule, un texte trop long : refusés, rien d’écrit', async () => {
     const machine = new Machine({ adresse: () => 'http://localhost:5173' });
     const charge = await machine.charger(BOUTIQUE);

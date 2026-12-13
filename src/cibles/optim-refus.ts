@@ -1,5 +1,5 @@
 /**
- * Contrôle des cibles pour l'optimisation mathématique (Zone 6, étapes O1–O6) :
+ * Contrôle des cibles pour l'optimisation mathématique :
  * - HiGHS (linéaire/entier/affectation linéaire/`.lp`/`.mps`) : disponible sur programme Node, C natif,
  *   web (Web Worker), bureau Electron, serveur Node (worker_threads), et en O6 sur Apple, Android, Windows.
  * - OR-Tools (CP-SAT, tournées, emplois du temps, affectation combinatoire) :
@@ -112,6 +112,6 @@ export function verifierOptimPourLaCible(
   return occurrencesOptim(partieClient(application)).map((occ) => ({
     gravite: 'erreur' as const,
     ligne: occ.ligne,
-    message: `l'optimisation (« optimiser : » et « resoudre fichier modele ») sur la cible « ${montre} » arrive à l'étape O6.`,
+    message: `l'optimisation (« optimiser : » et « resoudre fichier modele ») n'est pas disponible sur la cible « ${montre} ».`,
   }));
 }

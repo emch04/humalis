@@ -52,7 +52,7 @@ export function verifierAccessibilite(page: Page, theme: ReadonlyMap<string, { c
         }
         if (element.element === 'image') {
           const description = option('description')?.valeur;
-          // Une image sans description ni « decoratif » est déjà une erreur (décision M4, src/analyse/medias.ts).
+          // Une image sans description ni « decoratif » est déjà une erreur (src/analyse/medias.ts).
           if (description !== undefined && (description.trim().length < 3 || motsVides.has(description.toLocaleLowerCase('fr')) || description === texte || /^IMG[_-]?\d+/i.test(description))) {
             signaler('avertissement', `la description « ${description} » de l'image ne dit rien. Décrivez ce qu'elle montre.`, element.ligne);
           }

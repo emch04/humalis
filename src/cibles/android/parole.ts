@@ -1,5 +1,5 @@
 /**
- * La parole sur Android (IA7, P8 et P9) : le fichier `Parole.kt`.
+ * La parole sur Android : le fichier `Parole.kt`.
  * - « transcrire note dans texte_dit » : Android 13+ et `SpeechRecognizer.isOnDeviceRecognitionAvailable` :
  *   `createOnDeviceSpeechRecognizer` reçoit le son décodé (PCM 16 bits mono 16 kHz, `EXTRA_AUDIO_SOURCE`) ; le modèle
  *   de la langue est installé par le système au besoin (`triggerModelDownload`). Jamais la reconnaissance par le
@@ -398,7 +398,7 @@ suspend fun transcrireAudio(valeur: Any?): String? = try {
 `;
 }
 
-/** whisper.cpp sur Android : le modèle vérifié (comme à IA5), puis le pont JNI. */
+/** whisper.cpp sur Android : le modèle vérifié (comme ceux de l'IA de l'appareil), puis le pont JNI. */
 function whisperKotlin(w: WhisperAndroid): string {
   const r = w.modele.reglage;
   return `

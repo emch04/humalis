@@ -1,5 +1,5 @@
 /**
- * Le moteur des jeux 3D dans Godot (`humalis_jeux3d.gd`, cible Godot, étape G4) : les formes d'une scène 3d accordées
+ * Le moteur des jeux 3D dans Godot (`humalis_jeux3d.gd`, cible Godot) : les formes d'une scène 3d accordées
  * avec des nœuds natifs de Godot.
  *
  * Il prolonge le moteur des jeux 2D (`humalis_jeux.gd`) : le clavier, les manettes, le doigt, la souris, les
@@ -10,7 +10,7 @@
  * 64 bits, comme en JavaScript ; seules les transformations des nœuds de Godot sont rangées en 32 bits.
  *
  * Une forme devient un nœud : cube, sphère et plan → MeshInstance3D (BoxMesh, SphereMesh, PlaneMesh de taille 1) et
- * leur matière sur le nuanceur de l'éclairage du moteur de Humalis (étape G7, eclairage.ts ; les matières des modèles
+ * leur matière sur le nuanceur de l'éclairage du moteur de Humalis (eclairage.ts ; les matières des modèles
  * importées par Godot y sont reprises) ; modèle et véhicule → la scène du .glb importé par Godot (son AnimationPlayer joue
  * l'animation demandée) ; modèles placés en nombre → MultiMeshInstance3D ; lumière → OmniLight3D ; la caméra →
  * Camera3D ; le soleil → DirectionalLight3D (avec ses ombres) ; la lumière ambiante et le ciel → le WorldEnvironment ;
@@ -59,7 +59,7 @@ var _matieres := {}
 var _scenes_modeles := {}
 var _gabarits := {}
 var _ciel_degrade: ShaderMaterial
-## Étape G7 : les nuanceurs de l'éclairage du moteur de Humalis (humalis_eclairage.gdshader), le ciel physique, le
+## Les nuanceurs de l'éclairage du moteur de Humalis (humalis_eclairage.gdshader), le ciel physique, le
 ## brouillard posé après la scène, et les matières des modèles converties (une par matière importée par Godot).
 var _nuanceur_opaque: Shader
 var _nuanceur_melange: Shader
@@ -79,7 +79,7 @@ var vent = null
 var etalonnage := ""
 var _etalonnage_pose := false
 
-# ─── Étape G6 : les zones, les décors, les terrains, les chemins, le son 3d ─
+# ─── Les zones, les décors, les terrains, les chemins, le son 3d ─
 
 ## La marge au déchargement d'une zone (+15 % de son rayon), et le rayon d'un décor (toujours chargé).
 const MARGE_DECHARGEMENT_ZONE := ${MARGE_DECHARGEMENT_ZONE}
@@ -107,7 +107,7 @@ var _materiaux_vus := ""
 var _camera_calculee := false
 ## Les nœuds de la scène dans l'ordre du dessin (formes du jeu et formes des décors), relevés par les essais.
 var ordre_du_dessin: Array = []
-## Zone 8 (U4) : lecteur déterministe de séquence cinématographique (humalis_sequence.gd).
+## Lecteur déterministe de séquence cinématographique (humalis_sequence.gd).
 var sequence = null
 
 
@@ -1243,7 +1243,7 @@ func _panneau(n: SpotLight3D, f: Dictionary) -> void:
 	n.shadow_enabled = bool(f.get("ombres", false))
 
 
-# ─── L'eau et les lieux de reflets (étape G7) ────────────────────────────
+# ─── L'eau et les lieux de reflets ────────────────────────────
 
 ## « eau a x, y, z de l par p avec vagues 0,3 » : sa place, sa taille, ses vagues (× (0,5 + force) au vent, tournées
 ## dans le sens du vent), sa couleur ; le soleil et la lumière ambiante de la scène, comme le moteur de Humalis.
@@ -1273,7 +1273,7 @@ func _reflets(n: ReflectionProbe, f: Dictionary) -> void:
 		n.size = taille
 
 
-# ─── Les terrains (étape G6) ─────────────────────────────────────────────
+# ─── Les terrains ─────────────────────────────────────────────
 
 ## Un terrain (humalis_terrain.gd) : son fichier converti, sa place et sa taille, la matière de ses matériaux.
 func _terrain(n, f: Dictionary) -> void:
@@ -1321,7 +1321,7 @@ func hauteur_terrain(fichier: String, chemin_terrain: String, x, z) -> float:
 	return T.hauteur_en(t, p, _nb(x), _nb(z))
 
 
-# ─── Les chemins (étape G6) ──────────────────────────────────────────────
+# ─── Les chemins ──────────────────────────────────────────────
 
 ## La carte navigable de la scène (clé "") ou d'un morceau : chargée une fois ; celle d'un morceau remplace les tuiles
 ## de la scène autour de lui.
@@ -1343,7 +1343,7 @@ func chemin_entre(depart, arrivee, carte := "") -> Array:
 	return chemins.chemin(depart, arrivee)
 
 
-# ─── Le son 3d (étape G6) ────────────────────────────────────────────────
+# ─── Le son 3d ────────────────────────────────────────────────
 
 ## Les sources de ce dessin (les formes actives : une zone déchargée se tait) et l'acoustique de la scène.
 func _lire_les_sons(liste: Array, actives: Array) -> void:
@@ -1378,7 +1378,7 @@ func jouer_son_3d(chemin_son: String, volume, depuis) -> void:
 		jouer_son(chemin_son, volume)
 
 
-# ─── Les zones, les morceaux et les décors (étape G6) ────────────────────
+# ─── Les zones, les morceaux et les décors ────────────────────
 
 ## « si la zone "village" est chargee ».
 func zone_chargee(nom: String) -> bool:

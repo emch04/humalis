@@ -1,5 +1,5 @@
 /**
- * Les chemins des scènes 3d dans Godot (`humalis_chemins.gd`, cible Godot, étape G6) : « chemin depuis sentinelle vers
+ * Les chemins des scènes 3d dans Godot (`humalis_chemins.gd`, cible Godot) : « chemin depuis sentinelle vers
  * voyageur », sur la carte navigable (`.hnav`) construite à la compilation (src/ri/navigation/).
  *
  * C'est l'algorithme du moteur de Humalis (src/cibles/commun/navigation3d.ts), porté ligne à ligne comme il l'est déjà

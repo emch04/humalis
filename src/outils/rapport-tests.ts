@@ -50,7 +50,7 @@ export function messageEchec(etape: EtapeTest, erreur: Error, obtenu?: string, d
   return detail ? `${message}\n${erreur.message}` : message;
 }
 
-/** Une étape d'un essai en simulation, telle qu'on l'écrit (Zone 5, S4). */
+/** Une étape d'un essai en simulation, telle qu'on l'écrit. */
 export function libelleEtapeMonde(etape: Extract<EtapeTest, { type: 'Simuler' | 'VerifierMonde' | 'AucunContact' }>): string {
   if (etape.type === 'Simuler') {
     const [n, unite] = etape.duree % 1e6 === 0 ? [etape.duree / 1e6, 'seconde'] : [etape.duree / 1e3, 'milliseconde'];

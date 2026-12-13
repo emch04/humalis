@@ -1,5 +1,5 @@
 /**
- * Calcul symbolique exact (Zone 7, étape Y6) sur Windows (C# / WPF / .NET) :
+ * Calcul symbolique exact sur Windows (C# / WPF / .NET) :
  * - SymEngine 0.15.0 (`boostmp`, zéro LGPL) + notre enveloppe C++ MIT compilés en `humalis-symbolique.dll` ;
  * - appelé par P/Invoke depuis `Humalis/Symbolique.cs` dans `Task.Run(...)` afin de ne jamais figer le fil WPF,
  *   sans aucun paquet NuGet tiers ni code `unsafe`.

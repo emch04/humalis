@@ -1,5 +1,5 @@
 /**
- * Le multijoueur pour Godot (cible Godot, étape G8) : `humalis_salons.gd`, le client des salons du serveur produit par
+ * Le multijoueur pour Godot (cible Godot) : `humalis_salons.gd`, le client des salons du serveur produit par
  * Humalis (`/humalis/salons/<nom>`), par le `WebSocketPeer` de Godot. Il suit règle par règle le module du moteur de
  * Humalis (src/cibles/commun/salons-js.ts) : même protocole, mêmes délais de reprise, même lissage des autres joueurs
  * (montrés 100 ms en arrière, entre deux états reçus), mêmes limites (état de 4 Kio, événement de 16 Kio).

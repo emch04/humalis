@@ -1,7 +1,7 @@
 import { FORMES_LUCIDE } from '../cibles/icones-donnees.js';
 import type { IconeDessinee } from '../icones-svg.js';
 /**
- * Les icônes de Humalis (plan 2026-10-30-mise-en-page-et-elements, 5.1) :
+ * Les icônes de Humalis :
  * des noms français, d'une liste fermée, qui désignent chacun une icône de
  * Lucide (https://lucide.dev, licence ISC). Le compilateur ne dépend pas
  * de Lucide : il ne connaît que cette table de noms. Le web, le bureau et

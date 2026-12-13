@@ -1,5 +1,5 @@
 /**
- * Le multijoueur sur iPhone, iPad et Mac (étape 6D) : Humalis/Salons.swift. Le même comportement que le module
+ * Le multijoueur sur iPhone, iPad et Mac : Humalis/Salons.swift. Le même comportement que le module
  * JavaScript du moteur (src/cibles/commun/salons-js.ts) : une connexion à la fois (URLSessionWebSocketTask), la
  * reprise après une coupure, la file des événements jusqu'à l'accusé du serveur, et le lissage des autres joueurs
  * (src/cibles/commun/salons-interpolation.ts, recopié ici).

@@ -1,5 +1,5 @@
 /**
- * OpenCV 5.1.0 (licence Apache 2.0, https://github.com/opencv/opencv) pour la vision (Zone 5, étape S7) :
+ * OpenCV 5.1.0 (licence Apache 2.0, https://github.com/opencv/opencv) pour la vision :
  * - C et ROS 2 : enveloppe C (`humalis-vision.h` / `humalis-vision.cpp`, `extern "C"`) autour d'OpenCV 5.1.0 réduit
  *   (modules core, imgproc, objdetect, imgcodecs) ;
  * - web, bureau et serveur Node : WebAssembly construit depuis les mêmes sources et la même enveloppe C++ par
@@ -8,7 +8,7 @@
  * - Android : SDK Android officiel 5.1.0 (`opencv-5.1.0-android-sdk.zip`), empreinte SHA-256 épinglée ;
  * - Windows : la même enveloppe C compilée en DLL (`humalis-vision.dll`) et appelée par P/Invoke depuis C#.
  *
- * Sécurité (§ 8) : dimensions largeur × hauteur bornées (8192 max, 67 108 864 pixels max) AVANT décodage par lecture
+ * Sécurité : dimensions largeur × hauteur bornées (8192 max, 67 108 864 pixels max) AVANT décodage par lecture
  * de l'en-tête binaire, formats permis listés (PNG, JPEG, BMP, WebP), chemins relatifs dans le projet uniquement.
  */
 import { createHash } from 'node:crypto';
@@ -218,7 +218,7 @@ export function lireVisionWeb(variante: VarianteVisionWeb = 'noyau', dossier = d
  * utilisée telle quelle par la cible C, la cible ROS 2, le pont Windows P/Invoke (DLL) et le pont WebAssembly.
  */
 export const HUMALIS_VISION_H = String.raw`/*
- * humalis-vision.h : enveloppe C (extern "C") autour d'OpenCV 5.1.0 pour Humalis (Zone 5, étapes S7 et S8).
+ * humalis-vision.h : enveloppe C (extern "C") autour d'OpenCV 5.1.0 pour Humalis.
  * Modules OpenCV requis : core, imgproc, objdetect, imgcodecs, calib, geometry, video, dnn.
  */
 #ifndef HUMALIS_VISION_H
@@ -241,7 +241,7 @@ export const HUMALIS_VISION_H = String.raw`/*
 extern "C" {
 #endif
 
-/* Bornes de sécurité (§ 8) vérifiées avant tout décodage et avant redimensionnement. */
+/* Bornes de sécurité vérifiées avant tout décodage et avant redimensionnement. */
 #define HUMALIS_VISION_DIM_MAX 8192
 #define HUMALIS_VISION_PIXELS_MAX 67108864ULL
 
@@ -405,7 +405,7 @@ HV_API int hv_mouvement(const HumalisImage *img1, const HumalisImage *img2,
  * Implémentation C++ (`humalis-vision.cpp`) de l'enveloppe C autour d'OpenCV 5.1.0.
  */
 export const HUMALIS_VISION_CPP = String.raw`/*
- * humalis-vision.cpp : implémentation OpenCV 5.1.0 de l'enveloppe C de Humalis (Zone 5, étape S7).
+ * humalis-vision.cpp : implémentation OpenCV 5.1.0 de l'enveloppe C de Humalis.
  */
 #define HUMALIS_VISION_EXPORTS
 #include "humalis-vision.h"
@@ -478,7 +478,7 @@ static uint16_t lire_le16(const uint8_t *p) {
   return static_cast<uint16_t>(p[0] | (static_cast<uint16_t>(p[1]) << 8));
 }
 
-/* Vérifie le format (PNG, JPEG, BMP, WebP uniquement) et lit largeur/hauteur AVANT imdecode (§ 8). */
+/* Vérifie le format (PNG, JPEG, BMP, WebP uniquement) et lit largeur/hauteur AVANT imdecode. */
 static bool verifier_entete_avant_decodage(const uint8_t *octets, size_t taille, char *erreur, size_t taille_erreur) {
   if (!octets || taille < 12) {
     definir_erreur(erreur, taille_erreur, "données d'image vides ou trop courtes");
@@ -1126,7 +1126,7 @@ HV_API int hv_enregistrer(const HumalisImage *img, const char *chemin, char *err
   return 0;
 }
 
-/* ─── Zone 5, étape S8 : étalonnage, marqueurs ArUco/AprilTag, objets ONNX (dnn), flux optique ─── */
+/* ─── Étalonnage, marqueurs ArUco/AprilTag, objets ONNX (dnn), flux optique ─── */
 
 struct EtalonnageActif {
   bool valide = false;

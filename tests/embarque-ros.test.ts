@@ -11,7 +11,7 @@ import { programme } from './analyse/aide.js';
 import { dossierDEssai } from './aide-installation.js';
 import { avecReperes, appliquerLignesHumalis } from '../src/cibles/lignes-humalis.js';
 
-// L'embarqué, niveau 5 (phrases validées le 1er décembre 2026) : les nœuds ROS 2 (« noeud "base_mobile" : »,
+// L'embarqué, niveau 5 : les nœuds ROS 2 (« noeud "base_mobile" : »,
 // « recevoir commande (Twist) sur "/cmd_vel" : », « publier odometrie sur "/odom" toutes les 20 millisecondes »,
 // « parametre », « service ») et la supervision (« superviser base_mobile : », « aucune commande depuis … »,
 // « arreter les moteurs », « passer en etat "…" »), joués par la carte simulée avec un scénario.

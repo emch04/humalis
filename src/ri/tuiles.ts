@@ -1,5 +1,5 @@
 /**
- * Les cartes de Tiled (plan 2026-12-01-jeux-niveaux-2-3, phrases 12 et 15) : « tuiles "niveau1.tmj" a 0, 0 »
+ * Les cartes de Tiled : « tuiles "niveau1.tmj" a 0, 0 »
  * et « deplacer heros sans traverser la couche "murs" de "niveau1.tmj" ».
  *
  * La commande lit chaque carte à la compilation (format JSON de Tiled, orthogonal, données non compressées,

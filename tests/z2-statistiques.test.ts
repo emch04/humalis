@@ -13,11 +13,11 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { genererProgrammeGodot } from '../src/cibles/godot/gdscript.js';
 import { programme } from './analyse/aide.js';
 
-// Zone 2 (Z2.7) — Statistiques avancées :
+// Statistiques avancées :
 // variance de, ecart type echantillon de, quantile q de, correlation de … et …,
 // covariance de … et …, regression lineaire de … et …, test de student de … et ….
 // Essais comparés à NumPy et SciPy, cohérence avec « ecart type de » et la zone 3,
-// unités de mesure (§ 6.7) et parité caractère pour caractère sur les 6 cibles.
+// unités de mesure et parité caractère pour caractère sur les 6 cibles.
 
 const pythonBin = process.env.HUMALIS_PYTHON || 'python3';
 const compilateurC = process.env.CC || 'cc';
@@ -151,8 +151,8 @@ function parserSortie(sortie: string): Record<string, string> {
   return map;
 }
 
-describe('Z2.7 — grammaire, typage, unités de mesure et cohérence zone 3', () => {
-  it('compile les 7 phrases (avec et sans accents) et suit les unités de mesure (§ 6.7)', () => {
+describe('Grammaire, typage, unités de mesure et cohérence zone 3', () => {
+  it('compile les 7 phrases (avec et sans accents) et suit les unités de mesure', () => {
     const source = programme(
       'programme :',
       '>variable distances = [10 metres, 20 metres, 30 metres]',
@@ -172,7 +172,7 @@ describe('Z2.7 — grammaire, typage, unités de mesure et cohérence zone 3', (
     expect(sortie).toContain('m/s');
   });
 
-  it('est cohérent avec « ecart type de » et « statistiques de » (zone 3)', () => {
+  it('est cohérent avec « ecart type de » et « statistiques de »', () => {
     const source = programme(
       'type mesure :',
       '>valeur : nombre',
@@ -285,7 +285,7 @@ print("STATS_OK")
   });
 });
 
-describe('Z2.7 — parité exacte caractère pour caractère sur toutes les cibles', () => {
+describe('Parité exacte caractère pour caractère sur toutes les cibles', () => {
   it.skipIf(!ccPresent)('cible C (-std=c11 -Wall -Wextra -pedantic, ASan/UBSan, H_COMPTER) : sortie identique à Node', () => {
     const ref = executerNode(SOURCE_PARITE);
     const res = compiler(SOURCE_PARITE);

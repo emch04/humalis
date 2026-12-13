@@ -1946,8 +1946,8 @@ page "patio" :
         eau a 3,5, 0,3, 4,5 de 5 par 2,8 avec couleur "#2f6f73" et vagues 0,08
 ```
 
-- With `montrer les mesures de la scene`, an “R3” line gives the cost of these effects, measured by the graphics
-  card: “R3 · eau 0,1 · rayons 0,2 · indirecte 0,4 ms · capture 0,6 ms”. Capturing a reflection place is listed
+- With `montrer les mesures de la scene`, an “Effets” line gives the cost of these effects, measured by the graphics
+  card: “Effets · eau 0,1 · rayons 0,2 · indirecte 0,4 ms · capture 0,6 ms”. Capturing a reflection place is listed
   apart, since it does not come back every frame. With `rendu realiste`, the “Réaliste” line also gives the
   screen-space reflections.
 
@@ -9263,7 +9263,7 @@ At compile time, Humalis downloads the prebuilt library (DLL), and only the one 
 - AI and agents: `demander a ia` (plain, named, `comme <donnee>`, `avec l'image …`), `classer`,
   `les N plus proches`, `parler a agent` (streaming, WPF approval cards, resume after decision,
   pending reload), `ia … sur l'appareil` (llama.cpp `.gguf` and ONNX Runtime `.onnx` via P/Invoke,
-  bounded SHA-256 download, server fallback), on-device agents (P14), `transcrire` (local decoding
+  bounded SHA-256 download, server fallback), on-device agents, `transcrire` (local decoding
   and whisper.cpp via P/Invoke) and `lire a voix haute`.
 - Not on Windows yet: signing in with Google or Apple, invitations,
   notifications sent by the server. Compilation stops and says which line needs them.
@@ -10963,9 +10963,9 @@ humalis filmer studio.humalis --sequence presentation --cible unreal --format pr
 - **Automatic coordinate conversion.** Humalis coordinates (metres, +Y up, right-handed) are converted exactly into
   Unreal Engine's space (centimetres, +Z up, +X forward, left-handed), along with rotations (`FRotator`) and linear
   colours (`FLinearColor`).
-- **Memory (16 GB) and macOS.** The generated project includes `Config/BuildConfiguration.xml` (capped at 2 parallel
-  actions for 16 GB unified-memory machines). On macOS with recent Xcode releases, Metal offscreen rendering
-  (`-RenderOffScreen`) requires Xcode's *Metal Toolchain* component (`xcodebuild -downloadComponent MetalToolchain`).
+- **Memory.** C++ builds adapt to the computer: one file at a time per 8 GB of memory, never more than the number of cores.
+- **On a Mac**, offscreen rendering (`-RenderOffScreen`) needs Xcode's *Metal Toolchain* component, installed once:
+  `xcodebuild -downloadComponent MetalToolchain`.
 
 **What the project contains.**
 
@@ -10973,7 +10973,7 @@ humalis filmer studio.humalis --sequence presentation --cible unreal --format pr
 |---|---|
 | `<Name>.uproject` | Unreal Engine 5.9 descriptor, no C++ module, `PythonScriptPlugin`, `EditorScriptingUtilities`, `Interchange`, `LevelSequenceEditor`, `SequencerScripting` and `MovieRenderPipeline` enabled |
 | `Config/DefaultEngine.ini` | Lumen (GI & reflections), Nanite, Virtual Shadow Maps, SM6 (Metal, DirectX 12, Vulkan), default map `/Game/Cartes/Principale` |
-| `Config/BuildConfiguration.xml` | recommended cap for 16 GB unified-memory machines |
+| `Config/BuildConfiguration.xml` | optional setting for a computer with little memory |
 | `Scripts/donnees_scene.json` | scene data serialized as strict JSON, with no manual string interpolation in Python |
 | `Scripts/construire_projet.py` | editor Python script that imports glTF models (Interchange + Nanite), builds materials, lights, realistic post-processing, terrains, `.hscene` sets and HISM instances, and saves `.umap` levels |
 | `Scripts/capturer_apercu.py` | offscreen capture (`-RenderOffScreen`) from the scene camera to `Rendus/apercu.png` |
@@ -10986,10 +10986,9 @@ humalis filmer studio.humalis --sequence presentation --cible unreal --format pr
 **Unreal Engine license (Epic Games).** Unlike Godot (MIT open source), Unreal Engine is distributed under Epic Games'
 proprietary license (`unrealengine.com/license`): free under $1M gross revenue; 5% royalty above $1M for games and
 interactive apps; $1,850/seat/year for non-game use (linear video, architecture, automotive) only when company annual
-gross revenue exceeds $1M (free below that, with no royalties on rendered videos). Unreal is never required.
+gross revenue exceeds $1M (free below that, with no royalties on rendered videos).
 
-**Current status (steps U0 to U9, Zone 8 is complete).** The target already produces a complete Unreal Engine 5.9 project and assembles
-static 3D levels: primitives (`cube`, `sphere`, `plan`), `.glb`/`.gltf` models via Interchange with automatic Nanite,
+**What the target translates.** The complete Unreal Engine 5.9 project and its 3D levels: primitives (`cube`, `sphere`, `plan`), `.glb`/`.gltf` models via Interchange with automatic Nanite,
 full PBR materials (albedo, metallic, roughness, normal, emissive, transparency, alpha clip, `ClearCoat` varnish,
 translucency/glass), camera and `mise au point` (`CineCameraActor`), sun, point lights, ambient light, `projecteur`
 (`ASpotLight`), `panneau lumineux` (`ARectLight`), physical or HDR sky, fog (including volumetric rays), `rendu realiste`
@@ -10999,9 +10998,8 @@ with refraction and waves), `vent` (`WindDirectionalSource` + `avec feuillage`),
 slope blend), `.hscene` sets (`decor` / `morceau` + `repere`), and instances (`HierarchicalInstancedStaticMeshComponent`).
 It also assembles `ULevelSequence` assets (`/Game/Sequences/`) and renders offscreen videos through Movie Render
 Queue + FFmpeg (`humalis filmer`, `humalis importer-blender`). An interactive
-game also gets a C++ module (U6 and U7, below): logic, input, interface, sounds, sequences, saved games and Chaos physics.
-Every project packages (U8) for macOS, Windows, Linux, iOS and Android. The attack review (U9) and the zone's example,
-"The Villa and the Coupé", are described at the end of this part.
+game also gets a C++ module: logic, input, interface, sounds, sequences, saved games and Chaos physics. Every project
+packages for macOS, Windows, Linux, iOS and Android. A complete example, "The Villa and the Coupé", comes further down.
 
 ### Interactive games in Unreal (C++ module)
 
@@ -11151,7 +11149,7 @@ An Unreal project reads files that come from elsewhere (models, sets, colour tab
 - **Packaging only receives checked settings**: `HUMALIS_VERSION` (numbers and dots) and `HUMALIS_EQUIPE` (ten letters
   and digits) are checked before RunUAT starts; no certificate, team or password is written into the project.
 
-### The zone's example: the Villa and the Coupé
+### A complete example: the Villa and the Coupé
 
 `exemples/cinema/villa/` brings architecture and cars together: an architect's house (concrete, large glass walls, a
 pool, a wooden deck, spotlights set into the canopy) and a coupé with varnished paint, parked in the driveway, with its

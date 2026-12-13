@@ -8,7 +8,7 @@ import { dossierDEssai, installerSiBesoin } from './aide-installation.js';
 import { enFlux, fauxService, type FauxService } from './aide-ia.js';
 
 /**
- * IA9 : la revue d'attaque de la Zone 4, sur le module des agents produit (src/humalis/agents.ts) chargé avec les
+ * La revue d'attaque de la Zone 4, sur le module des agents produit (src/humalis/agents.ts) chargé avec les
  * vrais packs. Chaque essai est une attaque qui doit échouer : une conversation d'un autre compte poursuivie avec
  * plus de droits, un accord de rôle qui donnerait les droits de celui qui accepte, des demandes d'accord en masse qui
  * cachent celles des autres, un plafond horaire contourné par de nouvelles conversations.
@@ -62,7 +62,7 @@ async function chargerModuleAgents(sourceIa: string, sourceAgents: string) {
 
 type Moi = { id: string; role: string };
 
-describe('IA9 — attaques sur les agents du serveur (module produit, vrais packs)', () => {
+describe('Attaques sur les agents du serveur (module produit, vrais packs)', () => {
   let ia: Record<string, any>;
   let agents: Record<string, any>;
   let service: FauxService;
@@ -133,7 +133,7 @@ describe('IA9 — attaques sur les agents du serveur (module produit, vrais pack
       { genre: 'repond', texte: 'Demande transmise au gérant.' },
     ]);
 
-  it('D1 : un admin ne poursuit pas la conversation d’un autre compte (il la lit seulement)', async () => {
+  it('Un admin ne poursuit pas la conversation d’un autre compte (il la lit seulement)', async () => {
     const { systeme, executions } = jeu();
     const alice = { id: 'alice', role: 'utilisateur' };
     const admin = { id: 'admin', role: 'admin' };
@@ -161,7 +161,7 @@ describe('IA9 — attaques sur les agents du serveur (module produit, vrais pack
     expect(suite.conversationId).toBe(r.conversationId);
   });
 
-  it('D2 : « avec accord de gerant » s’exécute au nom de la personne qui a demandé, jamais avec les droits de celui qui accepte', async () => {
+  it('« avec accord de gerant » s’exécute au nom de la personne qui a demandé, jamais avec les droits de celui qui accepte', async () => {
     for (const lireCompte of [true, false]) {
       const { systeme, commandes, executions } = jeu({ lireCompte });
       const alice = { id: 'alice', role: 'utilisateur' };
@@ -186,7 +186,7 @@ describe('IA9 — attaques sur les agents du serveur (module produit, vrais pack
     }
   });
 
-  it('D2 : la demande d’un compte supprimé ou retiré entre-temps n’est plus exécutée', async () => {
+  it('La demande d’un compte supprimé ou retiré entre-temps n’est plus exécutée', async () => {
     const { systeme, commandes, comptes, executions } = jeu({ lireCompte: true });
     const r = await systeme.executer('guichet', { message: 'Annule la commande 3', moi: { id: 'alice', role: 'utilisateur' }, iaSimulee: demandeAnnuler('3') });
     comptes.alice!.role = 'supprime';
@@ -199,7 +199,7 @@ describe('IA9 — attaques sur les agents du serveur (module produit, vrais pack
     expect(executions).toHaveLength(0);
   });
 
-  it('D4 : des demandes d’accord en masse ne cachent pas celles des autres, et un compte en a 50 en attente au plus', async () => {
+  it('Des demandes d’accord en masse ne cachent pas celles des autres, et un compte en a 50 en attente au plus', async () => {
     let horloge = 1_000_000;
     const { systeme } = jeu({ maintenant: () => (horloge += 10) });
     const alice = { id: 'alice', role: 'utilisateur' };
@@ -261,7 +261,7 @@ const SOURCE_MCP = `serveur "boutique" :
         agent externe connecte peut faire "annuler" sur commande avec accord de gerant
 `;
 
-describe('IA9 — attaques sur les accords des agents externes (module MCP produit, vrais packs)', () => {
+describe('Attaques sur les accords des agents externes (module MCP produit, vrais packs)', () => {
   let ia: Record<string, any>;
   let agents: Record<string, any>;
   let mcp: Record<string, any>;
@@ -428,7 +428,7 @@ describe('IA9 — attaques sur les accords des agents externes (module MCP produ
     }
   });
 
-  it('D4 : un agent externe ne dépose pas plus de 50 demandes en attente pour un compte', async () => {
+  it('Un agent externe ne dépose pas plus de 50 demandes en attente pour un compte', async () => {
     const { srv, alice, proposer } = await jeuMcp();
     for (let i = 0; i < 50; i++) await proposer(alice, 100 + i);
     await expect(proposer(alice, 999)).rejects.toMatchObject({ statut: 429 });
@@ -436,7 +436,7 @@ describe('IA9 — attaques sur les accords des agents externes (module MCP produ
   });
 });
 
-describe('IA9 — sons piégés envoyés à « transcrire » sur le serveur (module produit)', () => {
+describe('Sons piégés envoyés à « transcrire » sur le serveur (module produit)', () => {
   let t: Record<string, any>;
 
   beforeAll(async () => {
@@ -497,14 +497,14 @@ describe('IA9 — sons piégés envoyés à « transcrire » sur le serveur (mod
     expect(await transcrire(wav({ secondes: 660, frequence: 8000, bits: 8 }))).toMatchObject({ erreur: { statut: 413 }, appels: 0 });
   });
 
-  it('D6 : un débit déclaré faux (11 min annoncées comme 1 s) ne contourne pas la limite des 10 minutes', async () => {
+  it('Un débit déclaré faux (11 min annoncées comme 1 s) ne contourne pas la limite des 10 minutes', async () => {
     const menteur = wav({ secondes: 660, frequence: 8000, bits: 8, debit: 8000 * 660 });
     const r = await transcrire(menteur);
     expect(r.appels).toBe(0);
     expect(r.erreur?.statut).toBeGreaterThanOrEqual(400);
   });
 
-  it('D6 : un débit nul, un morceau fmt coupé ou un WAV sans données sont refusés sans planter ni rien envoyer', async () => {
+  it('Un débit nul, un morceau fmt coupé ou un WAV sans données sont refusés sans planter ni rien envoyer', async () => {
     for (const son of [wav({ secondes: 2, debit: 0 }), wav({ secondes: 2, fmtCoupe: true }), wav({ secondes: 2, sansData: true })]) {
       expect(() => t.dureeWav(son)).not.toThrow();
       const r = await transcrire(son);
@@ -515,7 +515,7 @@ describe('IA9 — sons piégés envoyés à « transcrire » sur le serveur (mod
   });
 });
 
-describe('IA9 — consigne cachée dans une transcription, lue ensuite par un agent', () => {
+describe('Consigne cachée dans une transcription, lue ensuite par un agent', () => {
   it('le texte transcrit arrive à l’agent comme une donnée ; l’action qu’il « commande » reste soumise aux droits et à l’accord', async () => {
     const { TRANSCRIPTION_TS } = await import('../src/cibles/serveur/transcription.js');
     const { application } = compiler(SOURCE);

@@ -1,12 +1,12 @@
 /**
- * Équations différentielles ordinaires (Z2.6) pour la cible C natif (-std=c11 -Wall -Wextra -pedantic).
+ * Équations différentielles ordinaires pour la cible C natif (-std=c11 -Wall -Wextra -pedantic).
  * Mode standard : Dormand-Prince RK45 adaptatif (ordre 5(4)).
  * Mode raide : SDIRK3(2) Alexander L-stable (ordre 3(2), Jacobienne + LU + Newton).
  * Chaque appel à la fonction dérivée Humalis libère sa zone temporaire (h_zone / h_zone_liberer) :
  * empreinte mémoire constante et zéro fuite sous H_COMPTER et ASan/UBSan.
  */
 export const C_EDO = String.raw`
-/* ─── Équations différentielles ordinaires (Z2.6) ─────────────────────── */
+/* ─── Équations différentielles ordinaires ─────────────────────── */
 
 static bool h_edo_lu_fact(double *mat, size_t *piv, size_t n) {
   for (size_t i = 0; i < n; i++) piv[i] = i;

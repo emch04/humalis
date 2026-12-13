@@ -1,5 +1,5 @@
 /**
- * La lecture des blocs « robot "…" : » et « monde "…" : » (Zone 5, S1 ; phrases du plan, validées le 10 décembre
+ * La lecture des blocs « robot "…" : » et « monde "…" : » (phrases du plan, validées le 10 décembre
  * 2026). Voir ast-robots.ts pour la forme de chaque ligne. Les unités sont exigées (une longueur nulle peut s'en passer) ;
  * chaque pièce d'un robot dit sa masse ; les petits mots (« a », « de », « le », « du ») sont écartés par le flux et
  * relus ici quand ils portent du sens (« de 0,1 a 8 metres »).

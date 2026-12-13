@@ -1,4 +1,4 @@
-// Vérifie en vrai la cible web (étape 1) : compile les exemples, installe et
+// Vérifie en vrai la cible web : compile les exemples, installe et
 // construit chaque projet produit (prérendu compris), le sert, puis le pilote
 // dans Chromium comme le ferait un visiteur.
 //

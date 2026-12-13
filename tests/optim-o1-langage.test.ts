@@ -16,7 +16,7 @@ const erreurs = (source: string) => {
   return r.diagnostics.filter((d) => d.gravite === 'erreur');
 };
 
-describe('Zone 6 — O1 : langage, analyse, linéarité, unités et codes HUM-4000+', () => {
+describe('O1 : langage, analyse, linéarité, unités et codes HUM-4000+', () => {
   it('compile le bloc optimiser : scalaire (menuiserie MILP)', () => {
     const source = `programme :
     variable plan = optimiser :

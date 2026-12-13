@@ -1,5 +1,5 @@
 /**
- * Les ciels panoramiques 3D (niveau 5A des jeux, phrase 43) : « ciel avec image "coucher-soleil.hdr" ».
+ * Les ciels panoramiques 3D : « ciel avec image "coucher-soleil.hdr" ».
  *
  * À la compilation, Humalis lit l'image panoramique équirectangulaire (.hdr, .png ou .jpg), la projette en
  * carte cube (6 faces : +X, -X, +Y, -Y, +Z, -Z), préfiltre 4 niveaux de reflets pour les matériaux métalliques

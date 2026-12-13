@@ -1,5 +1,5 @@
 /**
- * La 3D sur Android (niveau 3 des jeux, plan 2026-12-01-jeux-niveaux-2-3) : `Jeux3D.kt`, le même moteur de rendu que
+ * La 3D sur Android  : `Jeux3D.kt`, le même moteur de rendu que
  * le web (src/cibles/commun/jeux3d-web.ts), sur OpenGL ES 3.0, avec les mêmes programmes GLSL (WebGL 2 et OpenGL
  * ES 3.0 parlent la même langue). La scène vit dans une GLSurfaceView ; ce qu'elle dessine est relu à chaque image
  * sur le fil de l'interface, puis passé au fil du dessin.
@@ -87,7 +87,7 @@ private fun versDemi(v: Float): Int {
 }
 
 /**
- * La lumière indirecte cuite (.hlum, palier R3) : la grille de sondes dans quatre textures 3D (rouge, vert, bleu en
+ * La lumière indirecte cuite (.hlum) : la grille de sondes dans quatre textures 3D (rouge, vert, bleu en
  * demi-flottants, puis part de ciel et vie), et les heures cuites mêlées quand l'heure du ciel change.
  */
 class SondesHumalis private constructor(private val origine: FloatArray, private val pas: Float, private val taille: IntArray, private val heures: List<ShortArray>, private val textures: IntArray) {
@@ -137,7 +137,7 @@ class SondesHumalis private constructor(private val origine: FloatArray, private
             s.chargerCouleurs(heures[0])
             GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, 0)
             // @suitsoleil:debut
-            // « qui suit le soleil » (R3d) : avec OpenGL ES 3.1, la carte refait la grille ; sinon, les heures cuites.
+            // « qui suit le soleil » : avec OpenGL ES 3.1, la carte refait la grille ; sinon, les heures cuites.
             val lu = json.optJSONObject("suit")
             val version = Regex("OpenGL ES (\\d+)\\.(\\d+)").find(GLES30.glGetString(GLES30.GL_VERSION) ?: "")?.destructured
             val es31 = version != null && (version.component1().toInt() > 3 || (version.component1().toInt() == 3 && version.component2().toInt() >= 1))
@@ -227,10 +227,10 @@ class SondesHumalis private constructor(private val origine: FloatArray, private
 }
 // @suitsoleil:debut
 /**
- * « lumiere indirecte qui suit le soleil » (palier R3, R3d) : avec OpenGL ES 3.1, les noyaux de calcul (écrits une
+ * « lumiere indirecte qui suit le soleil » : avec OpenGL ES 3.1, les noyaux de calcul (écrits une
  * fois, traduits en GLSL ES 3.10) tournent dans le contexte de dessin et refont une tranche de sondes par image (un fil
  * par rayon, puis un fil par sonde qui en fait la somme), puis la recopient dans les textures 3D (images rgba16f). Le départ, et chaque saut de plus d'une heure, reprennent les heures cuites
- * (choix C2) ; quand l'heure ne change plus et que la grille a fait ses tours, le noyau se tait.
+ * ; quand l'heure ne change plus et que la grille a fait ses tours, le noyau se tait.
  */
 class SuiviSoleilHumalis private constructor(private val rayons: Int, private val calcul: Int, private val copie: Int, private val tampons: IntArray, private val textures: IntArray, private val triangles: Int, private val echelles: FloatArray, private val ponctuelles: FloatArray, private val origine: FloatArray, private val pasGrille: Float, private val taille: IntArray) {
     private val total = taille[0] * taille[1] * taille[2]
@@ -380,25 +380,25 @@ data class Forme3dJeu(
     val terrain: String? = null, val terrainFichier: String? = null, val materiauPente: String? = null,
     val modeleLointain: String? = null, val distanceLointain: Double = 0.0,
     val porteeInstances: Double = ${doubleKt(PORTEE_INSTANCES_DEFAUT)}, val sourceInstances: Any? = null,
-    // Niveau 5G : le son 3d (une source en boucle, l'acoustique de la scène), joué par Son3D.kt.
+    // Le son 3d (une source en boucle, l'acoustique de la scène), joué par Son3D.kt.
     val son: String? = null, val volume: Double = 1.0, val ambiance: String? = null, val reverberation: Double? = null, val murs: Boolean = false,
-    // Niveau 5E : monde par morceaux (zone et morceau .hscene, phrase 48).
+    // Monde par morceaux (zone et morceau .hscene).
     val nomZone: String? = null, val morceau: String? = null,
-    // Niveau 6C : un décor (« decor "village.hscene" ») est un morceau toujours chargé.
+    // Un décor (« decor "village.hscene" ») est un morceau toujours chargé.
     val toujours: Boolean = false,
     val corpsZone: (() -> List<Forme3dJeu>)? = null,
     val proprietaireZone: String = "__global__",
-    // L'interface par-dessus une scène (I3) : la vue de dessus (genre « dessus », son rang dans k) et sa hauteur.
+    // L'interface par-dessus une scène : la vue de dessus (genre « dessus », son rang dans k) et sa hauteur.
     val hauteurVue: Double? = null,
-    // Niveau 5F : la carte navigable (.hnav) de la scène, sur sa ligne « navigation », ou d'un morceau.
+    // La carte navigable (.hnav) de la scène, sur sa ligne « navigation », ou d'un morceau.
     val navigation: String? = null,
-    // Palier R2 : le flou de la mise au point (genre « map » ; la fiche nette dans suivi, la distance dans d). // @realiste
+    // Le flou de la mise au point (genre « map » ; la fiche nette dans suivi, la distance dans d). // @realiste
     val flou: Double? = null, // @realiste
-    /** Palier R3 : la force des vagues de l'eau (genre « eau »), de 0 à 1. */ // @eau
+    /** La force des vagues de l'eau (genre « eau »), de 0 à 1. */ // @eau
     val vagues: Double? = null, // @eau
-    /** Palier R3 : les rayons du soleil dans le brouillard (genre « brouillard »). */ // @eau
+    /** Les rayons du soleil dans le brouillard (genre « brouillard »). */ // @eau
     val rayons: Boolean = false, // @eau
-    /** Zone 8 (U4) : nom de la fiche qui ancre cette forme pour une séquence. */ // @sequence
+    /** Nom de la fiche qui ancre cette forme pour une séquence. */ // @sequence
     val ancre: String? = null, // @sequence
 )
 
@@ -408,7 +408,7 @@ interface MondePhysique3d {
     fun lire(liste: List<Forme3dJeu>, gravite: Double, modele: (String) -> Modele3dHumalis?, terrain: (String) -> Terrain3dHumalis? = { null }): List<Forme3dJeu>
     /** « sans traverser les murs » : l'œil ramené devant le premier mur entre la cible et lui. */
     fun camera(cible: DoubleArray, oeil: DoubleArray): DoubleArray
-    /** Sphères (x, y, z, rayon) des zones non encore chargées (niveau 5E) : suspend les corps mobiles qui y entrent. */
+    /** Sphères (x, y, z, rayon) des zones non encore chargées : suspend les corps mobiles qui y entrent. */
     fun zonesNonChargees(spheres: DoubleArray)
     fun fermer()
 }
@@ -672,7 +672,7 @@ object TranscodeurKtx2Humalis {
     @Volatile var transcoder: ((ByteArray, Int) -> TextureTranscodeeHumalis?)? = null
 }
 
-/** Un matériau d'une page : couleur, métal, rugosité, texture, relief, carte de rugosité, répétition ; lueur (et sa couleur), transparence et découpe (palier R1, phrases 61 et 62). */
+/** Un matériau d'une page : couleur, métal, rugosité, texture, relief, carte de rugosité, répétition ; lueur (et sa couleur), transparence et découpe. */
 data class Materiau3dJeu(
     val couleur: String? = null,
     val metal: Double = 0.0,
@@ -907,7 +907,7 @@ fun boite3d(f: Any?): Boite3d? {
 class Modele3dHumalis(octets: ByteArray) {
     class Primitive(val P: FloatArray, val N: FloatArray, val U: FloatArray, val I: IntArray, val J: FloatArray?, val W: FloatArray?, val materiau: Int, val U2: FloatArray? = null) // @!vent
     class Primitive(val P: FloatArray, val N: FloatArray, val U: FloatArray, val I: IntArray, val J: FloatArray?, val W: FloatArray?, val materiau: Int, val U2: FloatArray? = null, val PL: FloatArray? = null) // @vent
-    /** Ce que le palier R1 lit en plus dans un matériau (.hmod version 2) ; null pour un matériau qui n'en a aucun. */
+    /** Ce que la matière détaillée lit en plus dans un matériau (.hmod version 2) ; null pour un matériau qui n'en a aucun. */
     class MatiereModele(val lueur: FloatArray?, val forceLueur: Float, val textureLueur: Int?, val occlusion: Int?, val forceOcclusion: Float, val alpha: String?, val seuil: Float, val doubleFace: Boolean, val transformations: Map<String, FloatArray>, val uv2: List<String>)
     class Noeud(val enfants: IntArray, val m: FloatArray?, val t: FloatArray, val r: FloatArray, val s: FloatArray, val maillage: Int?, val peau: Int?)
     class Canal(val noeud: Int, val chemin: String, val T: FloatArray, val V: FloatArray, val marche: Boolean)
@@ -963,7 +963,7 @@ class Modele3dHumalis(octets: ByteArray) {
             if (!m.has("vernis") && !m.has("velours") && !m.has("translucidite") && !m.has("refraction")) null else {
                 val teinte = d(m.optJSONArray("couleurVelours"), floatArrayOf(0f, 0f, 0f))
                 if (teinte.size < 3) throw IllegalArgumentException("couleurVelours HMOD invalide")
-                // f2.z : la transmission du modèle (palier R4c), que le moteur lit pour en faire un transparent.
+                // f2.z : la transmission du modèle, que le moteur lit pour en faire un transparent.
                 finesDe(m.optDouble("vernis", 0.0).toFloat(), m.optDouble("rugositeVernis", ${RUGOSITE_VERNIS}).toFloat(), teinte, m.optDouble("rugositeVelours", m.optDouble("rugosite", 0.5)).toFloat(), m.optDouble("translucidite", 0.0).toFloat(), m.optDouble("epaisseur", 0.1).toFloat(), m.optDouble("refraction", 1.5).toFloat()).also { it[10] = m.optDouble("transparence", 0.0).toFloat() }
             }
         }
@@ -1215,7 +1215,7 @@ class Modele3dHumalis(octets: ByteArray) {
 
 // ─── Les géométries : cube, sphère et plan, de taille 1, centrés ───
 private class Geometrie(val P: FloatArray, val N: FloatArray, val U: FloatArray, val I: IntArray)
-// ─── La matière (palier R1 du rendu réaliste) : lueur, occlusion cuite, découpe, mélange, UV déplacées ───
+// ─── La matière : lueur, occlusion cuite, découpe, mélange, UV déplacées ───
 /** La matière d'un dessin : les ${TAILLE_MATIERE} vec4 du programme « matière » (même ordre que nuanceurs.ts), son mode d'alpha (0 opaque, 1 découpe, 2 mélange), ses faces et ses images. */
 class Matiere3dHumalis(val valeurs: FloatArray, val mode: Int, val doubleFace: Boolean, val texture: Int?, val lueur: Int?, val occlusion: Int?) {
     val decoupe: Boolean get() = valeurs[46] > 0f
@@ -1236,7 +1236,7 @@ private fun remplirMatiere(rep: Float, transformations: Map<String, FloatArray>,
     return v
 }
 // @fines:debut
-/** Les matières fines (palier R4) : les quatre vec4 de plus (12 à 15) — vernis (force, rugosité), velours (teinte, rugosité), translucidité (force, épaisseur), réfraction (indice, épaisseur). */
+/** Les matières fines : les quatre vec4 de plus (12 à 15) — vernis (force, rugosité), velours (teinte, rugosité), translucidité (force, épaisseur), réfraction (indice, épaisseur). */
 private fun finesDe(vernis: Float, rugositeVernis: Float, teinte: FloatArray, rugositeVelours: Float, translucidite: Float, epaisseur: Float, refraction: Float): FloatArray =
     floatArrayOf(vernis, rugositeVernis, 0f, 0f, teinte[0], teinte[1], teinte[2], rugositeVelours, translucidite, epaisseur, 0f, 0f, refraction, epaisseur, 0f, 0f)
 /** Les remplacements de la variante « fines » (les mêmes que ceux vérifiés à la compilation de Humalis). */
@@ -1339,10 +1339,10 @@ object Camera3dHumalis {
     @Volatile var angle = 0.0
     fun tourner(degres: Double) { if (degres.isFinite()) angle += degres }
     val moteurs = java.util.concurrent.CopyOnWriteArraySet<Moteur3dHumalis>()
-    /** Le son 3d (niveau 5G, Son3D.kt) : chaque image, les formes et la caméra (fil du dessin) ; à la fin, la scène qui part. */
+    /** Le son 3d (Son3D.kt) : chaque image, les formes et la caméra (fil du dessin) ; à la fin, la scène qui part. */
     @Volatile var sonPas: ((Any, List<Forme3dJeu>, DoubleArray, DoubleArray) -> Unit)? = null
     @Volatile var sonFin: ((Any) -> Unit)? = null
-    /** « si la zone "village" est chargee : » (niveau 5E, phrase 48). */
+    /** « si la zone "village" est chargee : ». */
     val zonesChargees = ConcurrentHashMap<String, Boolean>()
     fun zoneChargee(nom: String): Boolean = zonesChargees[nom] == true
     /** « si l'utilisateur touche voiture » : un doigt posé sur une scène 3d, dont le rayon rencontre la fiche. */
@@ -1384,7 +1384,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private val lieux = HashMap<String, Int>()
     private val lieuxPeau = HashMap<String, Int>()
     private val lieuxInst = HashMap<String, Int>()
-    // La matière (palier R1) : ses programmes ne sont compilés qu'au premier matériau qui en a besoin.
+    // La matière : ses programmes ne sont compilés qu'au premier matériau qui en a besoin.
     private var formesR1 = 0
     private var formesPeauR1 = 0
     private var formesInstR1 = 0
@@ -1394,8 +1394,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private val lieuxR1 = HashMap<String, Int>()
     private val sourcesProgrammes = HashMap<Int, Pair<String, String>>() // @sources
     // @vent:debut
-    // Le vent (palier R4d, phrase 72) : la scène en a (direction x, z, force) ; les modèles « avec feuillage » plient,
-    // leurs ombres aussi (C18). Les programmes « vent » sont tirés des programmes choisis pour la scène, au premier besoin.
+    // Le vent : la scène en a (direction x, z, force) ; les modèles « avec feuillage » plient,
+    // leurs ombres aussi. Les programmes « vent » sont tirés des programmes choisis pour la scène, au premier besoin.
     var vent: FloatArray? = null
     private var tempsVent = 0f
     private val progVent = HashMap<Int, Int>()
@@ -1430,7 +1430,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     }
     // @vent:fin
     // @fines:debut
-    // Les matières fines (palier R4) : les programmes « matière » choisis pour la scène, dans leur variante « fines ».
+    // Les matières fines : les programmes « matière » choisis pour la scène, dans leur variante « fines ».
     private var formesR1Fin = 0
     private var formesPeauR1Fin = 0
     private var formesInstR1Fin = 0
@@ -1449,7 +1449,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private val modeles = HashMap<String, Modele3dHumalis?>()
     private val anims = HashMap<String, Modele3dHumalis.EtatAnimModele>()
     private val lods = HashMap<String, Boolean>()
-    // Niveau 5E : chargement hors fil UI et GL (ExecutorService) et envois mis en file sur le fil GLSurfaceView.
+    // Chargement hors fil UI et GL (ExecutorService) et envois mis en file sur le fil GLSurfaceView.
     private val chargeurFond = Executors.newFixedThreadPool(2)
     private val morceauxPrets = ConcurrentHashMap<String, Hscene3dHumalis>()
     private val modelesPrets = ConcurrentHashMap<String, Modele3dHumalis>()
@@ -1504,12 +1504,12 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     var mesurer = false // @mesures
     var sequence: Sequence3dHumalis? = null // @sequence
     // @realiste:debut
-    /** Le rendu réaliste (palier R2) : ses réglages, posés avant le premier dessin ; la chaîne, faite avec le contexte. */
+    /** Le rendu réaliste : ses réglages, posés avant le premier dessin ; la chaîne, faite avec le contexte. */
     var realiste: ReglagesRealisteHumalis? = null
     private var chaine: ChaineRealisteHumalis? = null
     private var hd = false
     // @realiste:fin
-    /** La lumière indirecte (palier R3) : la ressource .hlum, posée avant le premier dessin ; les sondes, faites avec le contexte. */ // @indirecte
+    /** La lumière indirecte : la ressource .hlum, posée avant le premier dessin ; les sondes, faites avec le contexte. */ // @indirecte
     var indirecte: String? = null // @indirecte
     var suitSoleil = false // @suitsoleil
     // @eau:debut
@@ -1524,7 +1524,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private var grilleEauN = 0
     private var copieEcranEau = 0
     // @fines:debut
-    // La réfraction (palier R4c, choix C12) : la scène opaque, déjà dessinée hors écran (ou dans la chaîne du rendu
+    // La réfraction : la scène opaque, déjà dessinée hors écran (ou dans la chaîne du rendu
     // réaliste), recopiée pour les verres. Au premier tour, la scène est encore à l'écran : les verres gardent le mélange.
     private var refractionVue = false
     private var copieRefraction: CibleEau? = null
@@ -1554,7 +1554,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private var rayonsCompoHd = 0
     // @rayons:fin
     // @reflets:debut
-    /** Les lieux de reflets (palier R3) : la scène en a ; leurs cartes cube, capturées depuis leur centre. */
+    /** Les lieux de reflets : la scène en a ; leurs cartes cube, capturées depuis leur centre. */
     var lieuxReflets = false
     private class CarteLieu(val tex: Int, var pas: Int, var heure: Double)
     private val cartesLieux = HashMap<String, CarteLieu>()
@@ -1581,7 +1581,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private var surfH = 1
     private var pas = 0
     // @r3mesures:debut
-    /** Palier R3 : le coût de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets. */
+    /** Le coût de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets. */
     private val dureesR3 = HashMap<String, Double>()
     private var imagesR3 = 0
     private var debutCaptureR3 = 0L
@@ -1590,13 +1590,13 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         val ms = (attendreR3() - debut) / 1_000_000.0
         dureesR3[cle] = if (lisser) dureesR3[cle]?.let { it * 0.7 + ms * 0.3 } ?: ms else ms
     }
-    /** « R3 · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms » (dessinés pendant la scène, d'où leur ligne). */
+    /** « Effets · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms » (dessinés pendant la scène, d'où leur ligne). */
     private fun texteR3(): String {
         fun d1(v: Double) = String.format(java.util.Locale.FRANCE, "%.1f", v)
         val morceaux = listOf("eau", "rayons", "indirecte").mapNotNull { cle -> dureesR3[cle]?.let { "${'$'}cle ${'$'}{d1(it)}" } }
         val capture = dureesR3["capture"]?.let { "capture ${'$'}{d1(it)} ms" }
         if (morceaux.isEmpty() && capture == null) return ""
-        return (listOf("R3") + (if (morceaux.isEmpty()) emptyList() else listOf(morceaux.joinToString(" · ") + " ms")) + listOfNotNull(capture)).joinToString(" · ")
+        return (listOf("Effets") + (if (morceaux.isEmpty()) emptyList() else listOf(morceaux.joinToString(" · ") + " ms")) + listOfNotNull(capture)).joinToString(" · ")
     }
     // @r3mesures:fin
     private var dernier = -1L
@@ -1619,7 +1619,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             (-point(x, oeil)).toFloat(), (-point(y, oeil)).toFloat(), (-point(z, oeil)).toFloat(), 1f)
     }
 
-    /** Les lieux de reflets (palier R3, phrase 68) : capture ceux qui le demandent ; vrai si une carte a été refaite. */
+    /** Les lieux de reflets : capture ceux qui le demandent ; vrai si une carte a été refaite. */
     private var enCaptureLieux = false
     private fun capturerLieux(lieuxScene: List<Forme3dJeu>, heure: Double, hd: Boolean, ciel: (FloatArray, DoubleArray) -> Unit, passe: (FloatArray, DoubleArray) -> Unit): Boolean {
         val taille = 128
@@ -1715,7 +1715,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
 
     // @reflets:fin
     // @rayons:debut
-    /** Les rayons du soleil dans le brouillard (palier R3, phrase 70) : une marche au quart de la résolution, puis un ajout à la scène. */
+    /** Les rayons du soleil dans le brouillard : une marche au quart de la résolution, puis un ajout à la scène. */
     private fun dessinerRayons(invVp: FloatArray, o: DoubleArray, dir: DoubleArray, soleil: FloatArray, debut: Double, fin: Double, matrices: FloatArray, coupes: FloatArray, hd: Boolean) {
         val scene = IntArray(1); GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, scene, 0)
         val prof = IntArray(1); GLES30.glGetFramebufferAttachmentParameteriv(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, prof, 0)
@@ -1802,7 +1802,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         return CibleEau(f[0], t[0], t[1], l, h, hd)
     }
 
-    /** Les eaux (palier R3, phrase 69), après les opaques : la scène est recopiée, puis chaque eau la lit (fond, épaisseur). */
+    /** Les eaux, après les opaques : la scène est recopiée, puis chaque eau la lit (fond, épaisseur). */
     private fun dessinerEaux(eaux: List<Forme3dJeu>, vp: FloatArray, o: DoubleArray, temps: Float, hd: Boolean, dir: DoubleArray, soleil: FloatArray, ambiante: FloatArray, modeEnv: Int, soleilCiel: DoubleArray, nuages: Float, bDeb: Float, bFin: Float, brouillardCol: FloatArray) {
         val source = IntArray(1); GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, source, 0)
         val vue = IntArray(4); GLES30.glGetIntegerv(GLES30.GL_VIEWPORT, vue, 0)
@@ -1816,7 +1816,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         if (hd && eauProgHd == 0) eauProgHd = programme(${texteKt(GLSL_EAU_SOMMETS)}, ${texteKt(GLSL_EAU_PIXELS_HD)})
         if (!hd && eauProg == 0) eauProg = programme(${texteKt(GLSL_EAU_SOMMETS)}, ${texteKt(GLSL_EAU_PIXELS)})
         val prog = if (hd) eauProgHd else eauProg // @!vent
-        // Le vent (palier R4d, choix C16) : les vagues suivent sa direction, leur hauteur × (0,5 + force). // @vent
+        // Le vent : les vagues suivent sa direction, leur hauteur × (0,5 + force). // @vent
         if (vent != null && hd && eauProgHdVent == 0) eauProgHdVent = programme(${texteKt(GLSL_EAU_SOMMETS_VENT)}, ${texteKt(GLSL_EAU_PIXELS_HD_VENT)}) // @vent
         if (vent != null && !hd && eauProgVent == 0) eauProgVent = programme(${texteKt(GLSL_EAU_SOMMETS_VENT)}, ${texteKt(GLSL_EAU_PIXELS_VENT)}) // @vent
         val prog = if (vent != null) (if (hd) eauProgHdVent else eauProgVent) else (if (hd) eauProgHd else eauProg) // @vent
@@ -1901,7 +1901,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     }
 
     // @eau:fin
-    /** Les programmes « matière » (palier R1), compilés une fois, au premier matériau qui en a besoin. */
+    /** Les programmes « matière », compilés une fois, au premier matériau qui en a besoin. */
     private fun preparerMatiere() {
         if (formesR1 != 0) return
         formesR1 = programme(${texteKt(GLSL_SOMMETS_R1)}, ${texteKt(GLSL_PIXELS_R1)}) // @!realiste
@@ -2023,7 +2023,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         val vao = IntArray(1); GLES30.glGenVertexArrays(1, vao, 0); GLES30.glBindVertexArray(vao[0])
         val nb = if (J != null && W != null) 6 else 4
         val b = IntArray(nb); GLES30.glGenBuffers(nb, b, 0)
-        // Les programmes « matière » (R1) lisent les deux jeux d'UV dans la même attache : un vec4.
+        // Les programmes « matière » lisent les deux jeux d'UV dans la même attache : un vec4.
         val tailleUv = if (P.size >= 3 && U.size == P.size / 3 * 4) 4 else 2
         val listes = if (J != null && W != null) listOf(P to 3, N to 3, U to tailleUv, J to 4, W to 4) else listOf(P to 3, N to 3, U to tailleUv)
         listes.forEachIndexed { k, (donnees, taille) ->
@@ -2153,7 +2153,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
 
     /** Évalue les zones autour de l'ancre (fil UI), lance les chargements sur chargeurFond et met les libérations en file GL. */
     fun evaluerZones(listeBrute: List<Forme3dJeu>): List<Forme3dJeu> {
-        // La carte navigable de la scène (niveau 5F) : chargée une fois (Navigation3D.kt).
+        // La carte navigable de la scène : chargée une fois (Navigation3D.kt).
         for (f in listeBrute) if (f.genre == "nav" && f.navigation != null) NavigationHumalis.charger("", f.navigation)
         val aZones = listeBrute.any { it.genre == "zone" || it.genre == "morceau" }
         if (!aZones) {
@@ -2256,7 +2256,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 spheresAttente.add(f.x); spheresAttente.add(f.y); spheresAttente.add(f.z); spheresAttente.add(rayon)
                 continue
             }
-            // Les tuiles de la carte navigable du morceau remplacent celles de la scène (niveau 5F).
+            // Les tuiles de la carte navigable du morceau remplacent celles de la scène.
             if (zonesEtat[nom] != 2 && f.navigation != null) NavigationHumalis.charger(nom, f.navigation)
             zonesEtat[nom] = 2
             Camera3dHumalis.zonesChargees[nom] = true
@@ -2686,7 +2686,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         formesInst = programme(${texteKt(GLSL_SOMMETS_INSTANCES)}, ${texteKt(GLSL_PIXELS)}) // @!realiste
         cielProg = programme(${texteKt(GLSL_CIEL_SOMMETS)}, ${texteKt(GLSL_CIEL_PIXELS)}) // @!realiste
         // @realiste:debut
-        // Le rendu réaliste (palier R2) : la scène en haute dynamique, si la carte sait dessiner en RGBA16F.
+        // Le rendu réaliste : la scène en haute dynamique, si la carte sait dessiner en RGBA16F.
         hd = realiste != null && ChaineRealisteHumalis.possible()
         chaine = if (hd) ChaineRealisteHumalis(realiste!!) { nom -> try { Appli.contexte.assets.open(nom).use { it.readBytes() } } catch (e: Exception) { null } } else null
         val pixels = if (hd) ${texteKt(GLSL_PIXELS_HD)} else ${texteKt(GLSL_PIXELS)}
@@ -2696,7 +2696,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         cielProg = programme(${texteKt(GLSL_CIEL_SOMMETS)}, if (hd) ${texteKt(GLSL_CIEL_PIXELS_HD)} else ${texteKt(GLSL_CIEL_PIXELS)})
         // @realiste:fin
         // @indirecte:debut
-        // La lumière indirecte (palier R3) : les sondes dans quatre textures 3D, et les programmes qui les lisent.
+        // La lumière indirecte : les sondes dans quatre textures 3D, et les programmes qui les lisent.
         sondes = indirecte?.let { SondesHumalis.charger(it) } // @!suitsoleil
         sondes = indirecte?.let { SondesHumalis.charger(it, suitSoleil) } // @suitsoleil
         if (sondes != null) {
@@ -2959,7 +2959,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                     return lieuOmbre(prog, "uModele")
                 }
                 // @vent:debut
-                /** Le programme d'ombre « vent » d'un modèle avec feuillage (choix C18 : les ombres plient aussi). Rend le lieu de uModele. */
+                /** Le programme d'ombre « vent » d'un modèle avec feuillage (les ombres plient aussi). Rend le lieu de uModele. */
                 fun activerOmbreVent(mt: Matiere3dHumalis?, genre: Int, modele: Modele3dHumalis, p: Modele3dHumalis.Primitive, place: FloatArray?, echelle: Float): Int {
                     val decoupe = mt != null && mt.decoupe
                     val prog = programmeVent(if (decoupe) (if (genre == 2) ombreInstDecoupe else ombreDecoupe) else (if (genre == 2) ombreInstProg else ombreProg))
@@ -3122,7 +3122,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         val brouillardCol = if (brouillard != null && brouillard.couleur != null) lineaire(brouillard.couleur, horizonDefaut) else horizonDefaut
         val bDeb = if (brouillard != null) max(0.0, brouillard.debut).toFloat() else 0f
         val bFin = if (brouillard != null) max(0.0, brouillard.fin).toFloat() else 0f
-        // La passe de couleur : la vue principale (avec ombres et brouillard), puis chaque vue de dessus dans sa case (I3).
+        // La passe de couleur : la vue principale (avec ombres et brouillard), puis chaque vue de dessus dans sa case.
         fun passeCouleur(vp: FloatArray, o: DoubleArray, principale: Boolean) {
             val prets = HashSet<Int>()
             var progActif = 0
@@ -3176,7 +3176,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                     GLES30.glUniform1i(lieu(prog, cache, "uTexturePente"), 5)
                     GLES30.glUniform1i(lieu(prog, cache, "uReliefPente"), 6)
                     GLES30.glUniform1i(lieu(prog, cache, "uCarteRugositePente"), 7)
-                    // Les programmes « matière » (R1) : l'image de la lueur (unité 8) et l'occlusion cuite (unité 9).
+                    // Les programmes « matière » : l'image de la lueur (unité 8) et l'occlusion cuite (unité 9).
                     if (cache === lieuxR1 || cache === lieuxPeauR1 || cache === lieuxInstR1) { // @!fines
                     if (cache === lieuxR1 || cache === lieuxPeauR1 || cache === lieuxInstR1 || cache === lieuxR1Fin || cache === lieuxPeauR1Fin || cache === lieuxInstR1Fin) { // @fines
                         GLES30.glUniform1i(lieu(prog, cache, "uTextureLueur"), 8)
@@ -3186,7 +3186,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             }
             var fondRefraction: CibleEau? = null // @fines // @eau
             fun lierMatiere(prog: Int, cache: HashMap<String, Int>, mt: Matiere3dHumalis) {
-                // La réfraction (palier R4c) : la taille de la copie de la scène, son espace, et les axes de la caméra (tirés de la vue-projection). // @fines // @eau
+                // La réfraction : la taille de la copie de la scène, son espace, et les axes de la caméra (tirés de la vue-projection). // @fines // @eau
                 val fond = fondRefraction // @fines // @eau
                 if (fond != null && mt.refringent) { val dx = sqrt(vp[0] * vp[0] + vp[4] * vp[4] + vp[8] * vp[8]); val hy = sqrt(vp[1] * vp[1] + vp[5] * vp[5] + vp[9] * vp[9]); floatArrayOf(fond.l.toFloat(), fond.h.toFloat(), if (fond.hd) 1f else 0f, 1f, vp[0] / dx, vp[4] / dx, vp[8] / dx, 0f, vp[1] / hy, vp[5] / hy, vp[9] / hy, 0f).copyInto(mt.valeurs, ${TAILLE_MATIERE * 4 + 16}); GLES30.glActiveTexture(GLES30.GL_TEXTURE7); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fond.couleur); GLES30.glUniform1i(lieu(prog, cache, "uFondRefraction"), 7); GLES30.glActiveTexture(GLES30.GL_TEXTURE0) } // @fines // @eau
                 GLES30.glUniform4fv(lieu(prog, cache, "uMatiere"), ${TAILLE_MATIERE}, mt.valeurs, 0) // @!fines
@@ -3197,7 +3197,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, mt.occlusion ?: blanc)
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             }
-            // Les transparents de cette passe (palier R1) : dessinés après les opaques, triés ; vide sans transparence.
+            // Les transparents de cette passe : dessinés après les opaques, triés ; vide sans transparence.
             class Transparent(val distance: Double, val doubleFace: Boolean, val dessiner: () -> Unit) // @!fines
             class Transparent(val distance: Double, val doubleFace: Boolean, val dessiner: () -> Unit, val rf: Boolean = false) // @fines
             val transparents = ArrayList<Transparent>()
@@ -3414,11 +3414,11 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             if (principale && eaux.isNotEmpty()) { dessinerEaux(eaux, vp, o, temps, hd, dir, floatArrayOf(cs[0] * force, cs[1] * force, cs[2] * force), ca, if (pano != null) 2 else if (cielPhys != null) 1 else 0, soleilVers, nuagesVal, bDeb, bFin, brouillardCol); progActif = 0 } // @eau // @realiste
             if (principale && eaux.isNotEmpty()) { dessinerEaux(eaux, vp, o, temps, false, dir, floatArrayOf(cs[0] * force, cs[1] * force, cs[2] * force), ca, if (pano != null) 2 else if (cielPhys != null) 1 else 0, soleilVers, nuagesVal, bDeb, bFin, brouillardCol); progActif = 0 } // @eau // @!realiste
             if (tEau != 0L) noterR3("eau", tEau) // @r3mesures // @eau
-            // Les transparents (palier R1) : après les opaques et les dessins écrits à la main, du plus loin au plus
+            // Les transparents : après les opaques et les dessins écrits à la main, du plus loin au plus
             // proche, mélangés, sans écrire la profondeur ; une face double dessine son dos avant sa face.
             if (transparents.isNotEmpty()) {
                 transparents.sortByDescending { it.distance }
-                // La réfraction (palier R4c) : la scène opaque est recopiée une fois, avant les verres qui la lisent. // @fines // @eau
+                // La réfraction : la scène opaque est recopiée une fois, avant les verres qui la lisent. // @fines // @eau
                 if (transparents.any { it.rf }) refractionVue = true // @fines // @eau
                 if (principale && transparents.any { it.rf }) fondRefraction = copierFondRefraction() // @fines // @eau
                 progActif = 0
@@ -3442,7 +3442,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             }
         }
         // @reflets:debut
-        // Les lieux de reflets (palier R3) : capturés au début, après l'arrivée des modèles, et quand l'heure change.
+        // Les lieux de reflets : capturés au début, après l'arrivée des modèles, et quand l'heure change.
         if (lieuxReflets) {
             val heureCiel = cielForme?.heure ?: 12.0
             fun cielLieu(invVpFace: FloatArray, oeilFace: DoubleArray) {
@@ -3495,7 +3495,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             chaineImage.terminer(vp, invVp, proj, invProj, miseAuPoint, surfL, surfH, idScene)
         }
         // @realiste:fin
-        // Les vues de dessus (« par-dessus la scene », I3) : chacune dans sa texture basse résolution, redessinée à chaque
+        // Les vues de dessus (« par-dessus la scene ») : chacune dans sa texture basse résolution, redessinée à chaque
         // image, ou une image sur deux si la scène est lourde (RythmeVueDessusHumalis), puis recopiée dans sa case
         // (glViewport, glScissor), sans ombres ni ciel ni brouillard.
         val instant = System.nanoTime()

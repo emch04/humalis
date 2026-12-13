@@ -1,5 +1,5 @@
 /**
- * La recherche de chemins des scènes 3d (niveau 5F des jeux, phrase 50) : « chemin depuis sentinelle vers voyageur ».
+ * La recherche de chemins des scènes 3d : « chemin depuis sentinelle vers voyageur ».
  *
  * La carte navigable (`.hnav`, src/ri/navigation/hnav.ts) est construite à la compilation ; chaque plateforme la relit
  * et y cherche le chemin le plus court, avec le même algorithme écrit dans chaque langage (JavaScript ici, Swift,

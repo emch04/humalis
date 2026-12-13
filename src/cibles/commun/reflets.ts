@@ -1,5 +1,5 @@
 /**
- * Le palier R3 du rendu réaliste : les reflets d'un lieu (phrase 68), « reflets a 0, 2, 0 dans 20 par 6 par 20 metres ».
+ * Le rendu réaliste : les reflets d'un lieu, « reflets a 0, 2, 0 dans 20 par 6 par 20 metres ».
  *
  * Une carte cube est capturée pour le lieu (la scène dessinée six fois depuis son centre) ; le reflet d'un pixel dans
  * la boîte est corrigé selon la boîte : le rayon réfléchi est prolongé jusqu'à la paroi, puis la carte est lue dans la
@@ -103,7 +103,7 @@ float3 refletsLieuxHumalis(float3 env, float3 p, float3 r, float rugosite) {
 `,
 };
 
-/** Un programme de pixels (base, R1, R2, R3 indirecte) devenu programme « reflets ». */
+/** Un programme de pixels (base, matière détaillée, haute dynamique, lumière indirecte) devenu programme « reflets ». */
 export function versReflets(source: string, langue: Exclude<LangueNuanceur, 'wgsl'>): string {
   const fonctions = traduireNuanceur(REFLETS, langue);
   let s = source;

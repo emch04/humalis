@@ -179,7 +179,7 @@ export class ExpressionsCs {
         throw repereNonLu(v);
       case 'mesures':
         return `MesuresHumalis.FicheDe(${chaineCs(v.scene ?? '')})`;
-      // Le niveau 5F : les chemins (Humalis/Navigation3D.cs).
+      // La suite des jeux : les chemins (Humalis/Navigation3D.cs).
       case 'chemin':
         return `NavigationHumalis.Chemin(${chaineCs(v.fichier ?? '')}, ${this.expr(v.gauche!)}, ${this.expr(v.droite!)})`;
     }

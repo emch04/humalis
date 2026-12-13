@@ -1,5 +1,5 @@
 /**
- * Calcul symbolique exact (Zone 7, étape Y1) pour la cible programme Node (--cible programme et `humalis lancer`) :
+ * Calcul symbolique exact pour la cible programme Node (--cible programme et `humalis lancer`) :
  * - exécute notre module WebAssembly `humalis-symbolique.wasm` (SymEngine 0.15.0 boostmp + enveloppe MIT) ;
  * - initialisé une fois au démarrage de `programmeHumalis()` via `await initialiserSymboliqueHumalis()`,
  *   tous les calculs sur les formules sont ensuite synchrones, exacts et libérés automatiquement.

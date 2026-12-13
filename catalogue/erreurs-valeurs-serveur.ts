@@ -1,5 +1,5 @@
 /**
- * Les messages des valeurs du serveur (plan 2026-11-28-serveur-au-complet) : « calcul … = » de toute forme, les
+ * Les messages des valeurs du serveur : « calcul … = » de toute forme, les
  * tables, « coupe a … caracteres », « premier de … ou … », l'adresse avec des valeurs, la route d'une source et les
  * valeurs propres au serveur écrites dans une page. Rangés à part et ajoutés à la fin du catalogue (`erreurs.ts`).
  * Comme partout : le site affiche le message que produit le compilateur.

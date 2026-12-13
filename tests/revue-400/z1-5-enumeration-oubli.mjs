@@ -1,4 +1,4 @@
-// R400-Z1-5 : « mot de passe oublié » et l'inscription attendent le serveur d'envoi avant de répondre ; le temps de
+// « mot de passe oublié » et l'inscription attendent le serveur d'envoi avant de répondre ; le temps de
 // réponse dit donc si un e-mail est parti, c'est-à-dire si l'adresse a un compte.
 //   node z1-5-enumeration-oubli.mjs <dossier du serveur produit>
 import * as A from './aide.mjs';

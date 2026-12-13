@@ -1,4 +1,4 @@
-// L'étape 5D des jeux : milliers d'objets et niveaux de détail (phrase 46) :
+// L'étape 5D des jeux : milliers d'objets et niveaux de détail :
 // - modeles "sapin.glb" selon foret avec portee 250 metres
 // - modeles "sapin.glb" selon foret avec portee 250 metres et modele lointain "sapin-loin.glb" apres 80 metres
 // - modele "tour.glb" a 120, 0, -90 avec modele lointain "tour-loin.glb" apres 100 metres
@@ -199,7 +199,7 @@ function matriceCameraGl(oeil: [number, number, number], cible: [number, number,
   return r;
 }
 
-describe('Étape 5D — Milliers d’objets et niveaux de détail (phrase 46)', () => {
+describe('Milliers d’objets et niveaux de détail', () => {
   describe('1. Grammaire, analyse et refus clairs', () => {
     it('accepte les trois tournures validées de la phrase 46 et les variantes minimales', () => {
       const src = sceneForet(

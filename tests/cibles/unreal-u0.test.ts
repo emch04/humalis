@@ -18,12 +18,13 @@ import {
 } from '../../src/cibles/unreal/repere.js';
 import {
   trouverUnreal,
-  configurationConstruction16Go,
+  actionsParallelesUnreal,
+  configurationPeuDeMemoire,
   cheminBuildConfiguration,
 } from '../../src/cibles/unreal/outils.js';
 import { VERSION_UNREAL, VERSION_UNREAL_MAJEURE, VERSION_UNREAL_MINEURE } from '../../src/cibles/unreal/version.js';
 
-// Zone 8, étape U0 : fondations Unreal Engine 5.9 — conversions de repère (mètres Y-haut main droite → centimètres
+// Fondations Unreal Engine 5.9 — conversions de repère (mètres Y-haut main droite → centimètres
 // Z-haut main gauche), rotations par matrice/quaternion vérifiées sur 100 orientations, couleurs sRGB → FLinearColor,
 // détection d'Unreal Engine 5.9+ et réglage de construction 16 Go.
 
@@ -44,7 +45,7 @@ function alea(graine: number): () => number {
   };
 }
 
-describe('cible Unreal (U0) — version et détection des outils', () => {
+describe('cible Unreal — version et détection des outils', () => {
   it('exige Unreal Engine 5.9 au minimum', () => {
     expect(VERSION_UNREAL).toBe('5.9');
     expect(VERSION_UNREAL_MAJEURE).toBe(5);
@@ -157,16 +158,23 @@ describe('cible Unreal (U0) — version et détection des outils', () => {
     }
   });
 
-  it('produit un BuildConfiguration.xml plafonné pour 16 Go de mémoire unifiée', () => {
-    const xml = configurationConstruction16Go(2);
+  it('produit un BuildConfiguration.xml pour un ordinateur qui a peu de mémoire', () => {
+    const xml = configurationPeuDeMemoire(2);
     expect(xml).toContain('https://www.unrealengine.com/BuildConfiguration');
     expect(xml).toContain('<MaxParallelActions>2</MaxParallelActions>');
     expect(xml).toContain('<MaxProcessorCount>2</MaxProcessorCount>');
     expect(cheminBuildConfiguration('darwin', '/home-racine/compte')).toBe('/home-racine/compte/.config/Unreal Engine/UnrealBuildTool/BuildConfiguration.xml');
   });
+
+  it('compile plus de fichiers à la fois sur un ordinateur qui a plus de mémoire, sans dépasser ses cœurs', () => {
+    const go = 1024 ** 3;
+    expect([8, 16, 32, 64, 128].map((m) => actionsParallelesUnreal(m * go, 24))).toEqual([1, 2, 4, 8, 16]);
+    expect(actionsParallelesUnreal(128 * go, 8)).toBe(8);
+    expect(actionsParallelesUnreal(4 * go, 4)).toBe(1);
+  });
 });
 
-describe('cible Unreal (U0) — conversion de repère (mètres Y-haut → cm Z-haut)', () => {
+describe('cible Unreal — conversion de repère (mètres Y-haut → cm Z-haut)', () => {
   it('convertit les positions en centimètres (X_UE = -Z_H, Y_UE = X_H, Z_UE = Y_H) et s’inverse exactement', () => {
     expect(positionVersUnreal(0, 0, 0)).toEqual({ x: 0, y: 0, z: 0 });
     expect(positionVersUnreal(0, 2, 8)).toEqual({ x: -800, y: 0, z: 200 });

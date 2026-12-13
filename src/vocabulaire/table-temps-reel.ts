@@ -1,5 +1,5 @@
 /**
- * Les mots du temps réel (phrases validées par le mainteneur le 10 novembre 2026) : discussions, appels, réunions.
+ * Les mots du temps réel : discussions, appels, réunions.
  */
 import type { Cible, EntreeVocabulaire, Traduction } from './types.js';
 

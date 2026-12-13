@@ -7,7 +7,7 @@ import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LECTURE_SAUVEGARDE } from '../src/cibles/serveur/lecture-sauvegarde.js';
 
-// Le plafond d'une ligne de sauvegarde (revue Codex de la 3.1.0) : la décompression rend des morceaux de 16 Ko ; une
+// Le plafond d'une ligne de sauvegarde : la décompression rend des morceaux de 16 Ko ; une
 // ligne commencée dans un morceau et finie dans le suivant doit être comptée en entier, quel que soit l'endroit où
 // elle est coupée.
 const PLAFOND = 20_000;

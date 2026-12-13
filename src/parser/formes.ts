@@ -1,5 +1,5 @@
 /**
- * Les formes d'application spéciales, en haut du fichier (validées par le mainteneur le 10 novembre 2026) :
+ * Les formes d'application spéciales, en haut du fichier :
  * widget, activité en direct, raccourcis de l'icône, commande vocale, lancement au démarrage,
  * recherche du système, tuile, mini-application, voiture, menu clic droit, clavier, et les
  * événements de l'application (partage reçu, fichier ouvert, bouton d'une notification).

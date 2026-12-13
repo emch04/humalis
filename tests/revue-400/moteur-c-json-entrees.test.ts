@@ -163,7 +163,7 @@ int main(int argc, char **argv) {
 let dossier: string;
 let binaire: string;
 
-describe('R400-Z3-2 — Validation UTF-8, erreurs en français et fuzzing 100k du lecteur JSON C', () => {
+describe('Validation UTF-8, erreurs en français et fuzzing 100k du lecteur JSON C', () => {
   beforeAll(() => {
     const baseTmp = tmpdir();
     mkdirSync(baseTmp, { recursive: true });

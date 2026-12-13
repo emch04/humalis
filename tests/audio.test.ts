@@ -41,7 +41,7 @@ describe('audio — le parser', () => {
   });
 });
 
-describe('audio — l’analyse (décision M13)', () => {
+describe('audio — l’analyse', () => {
   it('un programme complet passe sans erreur', () => {
     expect(erreurs(COMPLET)).toEqual([]);
   });

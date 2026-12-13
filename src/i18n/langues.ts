@@ -1,6 +1,5 @@
 /**
- * La table des langues de Humalis (plan 2026-10-30-qualite-publication,
- * partie 1, décision Q6) : le français, l'anglais, l'espagnol, le portugais,
+ * La table des langues de Humalis : le français, l'anglais, l'espagnol, le portugais,
  * le swahili et le lingala sont disponibles. Une langue prévue (disponible
  * faux) répondrait « pas encore disponible » plutôt que « mot inconnu ».
  *

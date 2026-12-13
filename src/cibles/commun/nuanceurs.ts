@@ -105,7 +105,7 @@ fn finirHumalis(c: vec3f) -> vec3f {
 `;
 
 /**
- * L'atmosphère 3D (niveau 5A, phrases 42 à 44) : biais des ombres, brouillard linéaire (avant correction gamma),
+ * L'atmosphère 3D : biais des ombres, brouillard linéaire (avant correction gamma),
  * décodage RGBM des ciels .hciel, reflets environnementaux et ciel physique avec nuages procéduraux.
  */
 export const ATMOSPHERE = `
@@ -216,14 +216,14 @@ fn cielPhysiqueHumalis(dir: vec3f, soleilDir: vec3f, nuages: f32) -> vec3f {
 export const LUMIERES_MAX = 8;
 
 /**
- * Nombre maximal d'os par peau sur la carte graphique (niveau 5B, phrase 49) :
+ * Nombre maximal d'os par peau sur la carte graphique :
  * 128 × mat4 (64 octets en std140) = 8 192 octets = 8 Ko, soit la moitié du minimum garanti
  * de 16 Ko (`GL_MAX_UNIFORM_BLOCK_SIZE`) en OpenGL ES 3.0 et WebGL 2.
  */
 export const OS_MAX = 128;
 
 /**
- * Déformation des sommets par les os sur la carte graphique (niveau 5B, phrase 49) : écrit UNE fois ici,
+ * Déformation des sommets par les os sur la carte graphique : écrit UNE fois ici,
  * traduit en GLSL ES 3.00 (WebGL 2 / OpenGL ES 3.0), MSL (Metal), HLSL (Direct3D 11) et WGSL.
  */
 export const PEAU = `
@@ -258,7 +258,7 @@ fn deformerNormaleHumalis(mPeau: mat4x4f, normale: vec3f) -> vec3f {
 `;
 
 /**
- * Transformation des sommets et normales par matrice d'instance (niveau 5D, phrase 46) : écrit UNE fois ici,
+ * Transformation des sommets et normales par matrice d'instance : écrit UNE fois ici,
  * traduit en GLSL ES 3.00 (WebGL 2 / OpenGL ES 3.0), MSL (Metal), HLSL (Direct3D 11) et WGSL.
  * Les quatre colonnes de la matrice d'instance sont passées explicitement pour éviter toute divergence
  * ligne/colonne entre GLSL/MSL et HLSL.
@@ -284,7 +284,7 @@ fn normaleColonnesHumalis(c0: vec3f, c1: vec3f, c2: vec3f, normale: vec3f) -> ve
 `;
 
 /**
- * Matériaux riches et terrain (niveau 5C, phrases 45 et 47) :
+ * Matériaux riches et terrain :
  * - relief (normales en espace tangent par repère cotangent issu des dérivées d'écran, sans changer les sommets) ;
  * - mélange de pente au-delà de 35° (cos(35°) = 0.819152, transition douce jusqu'à 45° où cos(45°) = 0.707107).
  * Écrit UNE seule fois ici puis traduit en GLSL ES 3.00, MSL, HLSL et WGSL.
@@ -638,7 +638,7 @@ void main() { sortie = vec4(texture(uImage, vUv).rgb, 1.0); }
 /** Les couleurs du ciel (« fond "ciel" ») : le zénith, puis l'horizon, déjà prêtes pour l'écran. */
 export const CIEL = { haut: [0.29, 0.56, 0.85], bas: [0.81, 0.91, 1.0] } as const;
 
-// ─── Le palier R1 du rendu réaliste : la matière (lueur, occlusion cuite, découpe, mélange, UV déplacées) ───
+// ─── Le rendu réaliste : la matière (lueur, occlusion cuite, découpe, mélange, UV déplacées) ───
 
 /**
  * La matière d'un dessin, en 12 vec4 (le même ordre sur les quatre cibles) :

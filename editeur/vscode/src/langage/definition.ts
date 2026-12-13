@@ -1,5 +1,5 @@
 /**
- * Le saut à la déclaration (plan `2026-10-29-outils-editeur.md`, D5) :
+ * Le saut à la déclaration (plan `2026-10-29-outils-editeur.md`) :
  * du nom sous le curseur à la ligne qui le déclare, dans ce fichier ou
  * dans un fichier utilisé.
  */

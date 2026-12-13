@@ -38,7 +38,7 @@ export interface OptionsDesktop {
   extensionsDuckdb?: ReadonlyMap<string, Buffer>;
   /** Réglages des modèles IA sur l'appareil (humalis.modeles.json). */
   modelesIa?: TableModelesIa;
-  /** whisper.cpp en WebAssembly (« transcrire », IA7), lu et vérifié par la commande. */
+  /** whisper.cpp en WebAssembly (« transcrire »), lu et vérifié par la commande. */
   whisperWeb?: Map<string, Buffer>;
   /** OpenCV 5.1.0 en WebAssembly (vision S7), lu et vérifié par la commande. */
   visionWeb?: Map<string, Buffer>;
@@ -84,7 +84,7 @@ export const SERVEUR_PAR_DEFAUT = 'http://localhost:3000';
 
 /**
  * Les fichiers d'un projet Electron : les pages du web, telles quelles
- * (décision D1), et le processus principal qui les ouvre dans une fenêtre.
+ *, et le processus principal qui les ouvre dans une fenêtre.
  */
 export function genererProjetDesktop(application: Application, options: OptionsDesktop): Map<string, string> {
   // Les formes spéciales (barre du système, fichiers ouverts, démarrage, menu clic droit) : des pages de plus pour le moteur.
@@ -101,7 +101,7 @@ export function genererProjetDesktop(application: Application, options: OptionsD
 
   const etats: Etat[] = [...application.partages, ...application.ecrans.flatMap((e) => e.etat), ...application.composants.flatMap((c) => c.etat)];
   const secret = etats.some((e) => e.memorisee && e.secret);
-  // « memorisee en secret », refusé sur le web, est gardé dans le coffre de l'ordinateur (décision D6).
+  // « memorisee en secret », refusé sur le web, est gardé dans le coffre de l'ordinateur.
   // Les clés d'accès : Touch ID (Secure Enclave) sur Mac, Windows Hello sur Windows, par le processus principal (cles.ts).
   const cles = /"quoi":"(connexionCle|ajoutCle)"/.test(JSON.stringify([application.ecrans, application.composants]));
   if (cles) {
@@ -179,7 +179,7 @@ export function genererProjetDesktop(application: Application, options: OptionsD
 }
 
 /**
- * Ce que le relais transmet au serveur (décision D5) : /api et /auth, plus
+ * Ce que le relais transmet au serveur : /api et /auth, plus
  * les adresses relatives des « envoyer requete » d'un programme sans
  * serveur. Une adresse absolue (https://…) n'est pas relayée : son origine
  * est permise dans la politique de contenu.
@@ -257,7 +257,7 @@ function packageJson(slug: string, options: OptionsDesktop, misesAJour?: string,
         // Les mises à jour automatiques : electron-updater part avec l'application installée.
         ...(misesAJour ? { dependencies: { 'electron-updater': VERSIONS_DESKTOP.electronUpdater } } : {}),
         // Tout sert à construire : Vite emballe les pages, et le processus
-        // principal n'utilise qu'Electron et Node (décision D8).
+        // principal n'utilise qu'Electron et Node.
         devDependencies: { electron: VERSIONS_DESKTOP.electron, 'electron-builder': VERSIONS_DESKTOP.electronBuilder, typescript: VERSIONS.typescript, vite: VERSIONS.vite },
         // electron-builder tire encore tar 7 (extraction d'archives : liens qui sortent du dossier, en-têtes PAX forgés)
         // et minimatch 9 et 10 (motifs qui explosent) : des versions sans faille connue, l'empaquetage vérifié avec elles.
@@ -281,7 +281,7 @@ function packageJson(slug: string, options: OptionsDesktop, misesAJour?: string,
           ...(menus ? { nsis: { include: 'build/menus.nsh' } } : {}),
           // Les installateurs et leurs latest*.yml vont à cette adresse ; l'application les y cherche.
           ...(misesAJour ? { publish: [{ provider: 'generic', url: misesAJour }] } : {}),
-          // Les fusibles d'Electron (décision D4) : l'application installée ne
+          // Les fusibles d'Electron : l'application installée ne
           // se laisse ni détourner en Node, ni charger un autre code.
           electronFuses: {
             runAsNode: false,
@@ -355,7 +355,7 @@ interface OptionsPrincipal {
   isolation?: boolean;
 }
 
-/** Ce que la politique de contenu doit laisser passer en plus, d'après ce que les pages emploient (plan des médias). */
+/** Ce que la politique de contenu doit laisser passer en plus, d'après ce que les pages emploient. */
 function mediasDuProgramme(application: Application): { apercu: boolean; media: boolean; reunion: boolean; vueWeb: boolean; relaisDocument: boolean } {
   const code = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue));
   return { apercu: /"familles":\[[^]*?"apercu":true\}/.test(code), media: /"genre":"(audio|video)"/.test(code), reunion: utiliseReunion(application), vueWeb: /"genre":"vueWeb"/.test(code), relaisDocument: vuesDocument(application).scripts };
@@ -751,7 +751,7 @@ async function choisirCeQuiEstMontre(): Promise<Electron.DesktopCapturerSource |
 }
 `;
 
-/** Le coffre (décision D6), dans le processus principal. */
+/** Le coffre, dans le processus principal. */
 const COFFRE = `
 /**
  * Le coffre (« memorisee en secret ») : chaque valeur est chiffrée par

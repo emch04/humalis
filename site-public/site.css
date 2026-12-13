@@ -710,3 +710,4 @@ html[data-theme] .hero-aube .install-titre .humalis-accent{color:#d7ff3a}
 @media(max-width:900px){.raisons-section{grid-template-columns:1fr}.raison{grid-template-columns:1fr}.marche{grid-template-columns:1fr;gap:24px}}
 @media(max-width:700px){.page-grid.commencer{grid-template-columns:1fr}.raisons-section{padding-top:24px}.demo-section{padding-top:40px}}
 .marche-etape{align-content:start}.commencer .page-mini{height:186px!important;box-sizing:border-box}.commencer .mini-gallery .mini-tile{padding:9px 6px!important}
+.version-detail .humalis-accent{color:inherit;font-weight:700}

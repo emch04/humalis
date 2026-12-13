@@ -88,7 +88,7 @@ describe('blocs — l’analyse', () => {
   });
 });
 
-describe('événements — écrits là où est leur élément (décision F2)', () => {
+describe('événements — écrits là où est leur élément', () => {
   it('dans un « si »', () => {
     const source = programme(
       'page "accueil" :',

@@ -1,5 +1,5 @@
 /**
- * L'analyse de l'interface par-dessus une scène (I1, I2, I3, validées le 2 décembre 2026) : où s'écrivent
+ * L'analyse de l'interface par-dessus une scène : où s'écrivent
  * « par-dessus la scene : », la place d'un élément et la vue de dessus, et ce que le bloc accepte.
  *
  * Les éléments du bloc sont ensuite analysés comme tous les éléments de la page (types, événements, accessibilité) :

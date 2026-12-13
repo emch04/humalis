@@ -476,7 +476,7 @@ export class GenerateurMoteur extends GenerateurPage {
   }
 
   /**
-   * « parler a agent "coach" … » vers un agent de l'appareil (IA6, P14) : chaque outil, déplié dans la page, devient une
+   * « parler a agent "coach" … » vers un agent de l'appareil : chaque outil, déplié dans la page, devient une
    * fonction que la boucle appelle avec des arguments déjà vérifiés contre le schéma ; ses paramètres sont ses premières
    * variables locales. Une fonction qui « rend » une valeur la rend au modèle.
    */
@@ -707,7 +707,7 @@ export class GenerateurMoteur extends GenerateurPage {
           e.ligne(`if (!(await utilisateur.demanderIa(${lit(action.question)}, (texte) => { ${this.lu(action.variable)} = texte; }, ${this.dansEssai}${action.ia !== undefined ? `, ${JSON.stringify(action.ia)}` : ''}))) return;`);
           return true;
         }
-        // Les outils IA (IA1) : les valeurs insérées partent à part ({ d }), lues comme des données par le serveur.
+        // Les outils IA : les valeurs insérées partent à part ({ d }), lues comme des données par le serveur.
         e.bloc('{', () => {
           if (action.image) {
             e.ligne(`const imageIa = await utilisateur.imageEnvoyee(${x(action.image)}, ${this.dansEssai});`);
@@ -889,7 +889,7 @@ export class GenerateurMoteur extends GenerateurPage {
     }
   }
 
-  /** « calcul proches = les 5 plus proches de … parmi article » (IA1, P7) : relu par le serveur quand le texte change. */
+  /** « calcul proches = les 5 plus proches de … parmi article » : relu par le serveur quand le texte change. */
   private ecrireRecherchesSens(e: Ecrivain): void {
     for (const r of this.ecran.recherchesSens ?? []) {
       e.repere(r.ligne).ligne(`effet(() => serveur.prochesHumalis(${chaine(this.ecran.nom + ':' + r.variable)}, ${chaine('/api/' + r.adresse)}, ${expressionJs(r.texte, this.contexte)}, ${r.nombre}, (liste) => { ${this.lu(r.variable)} = liste; }));`);
@@ -1256,7 +1256,7 @@ ${this.avecPlanificateur(corps.texte())}}
         break;
       }
       case 'simulation': {
-        // La simulation dans la page (Zone 5, S6) : un canvas que le moteur 3d redessine, le monde et ses programmes en
+        // La simulation dans la page : un canvas que le moteur 3d redessine, le monde et ses programmes en
         // WebAssembly (humalis/simulation.js).
         const description = `Simulation du monde « ${noeud.monde} »`;
         sortie.push(el('canvas', [['class', 'humalis-scene humalis-simulation'], ['id', noeud.id], ['role', 'img'], ['aria-label', description], ['width', String(noeud.largeur)], ['height', String(noeud.hauteur)]], [{ texte: description }], [`simulationHumalis(@, { id: ${chaine(noeud.id)}, monde: ${chaine(noeud.monde)}, largeur: ${noeud.largeur}, hauteur: ${noeud.hauteur}, description: ${chaine(description)} });`]));
@@ -1281,13 +1281,13 @@ ${this.avecPlanificateur(corps.texte())}}
         });
         const description = env ? this.texteInitial(noeud.description, env) : '';
         const toile = el('canvas', [['class', ['humalis-scene', ...noeud.classes].join(' ')], ['id', noeud.id], ['role', 'img'], ['aria-label', description], ['width', String(noeud.largeur)], ['height', String(noeud.hauteur)]], [{ texte: description }], [`${noeud.troisD ? 'scene3dHumalis' : 'sceneHumalis'}(@, { ${reglages} });`]);
-        // « par-dessus la scene » (I1, I2) et bandeau des mesures : le canevas dans son cadre relatif.
+        // « par-dessus la scene » et bandeau des mesures : le canevas dans son cadre relatif.
         const enfantsCadre: M[] = [toile, ...(noeud.parDessus?.length ? [this.parDessusM(noeud.parDessus, env)] : [])];
         sortie.push(noeud.parDessus?.length || avecBandeau ? el('div', [['class', 'humalis-scene-cadre']], enfantsCadre) : toile);
         break;
       }
       case 'vueDessus':
-        // La case de la vue de dessus (I3) : la scène y dessine sa seconde passe ; sa taille est une part de la scène.
+        // La case de la vue de dessus : la scène y dessine sa seconde passe ; sa taille est une part de la scène.
         sortie.push(el('div', [
           ['class', 'humalis-vue-dessus'],
           ['data-humalis-dessus', String(noeud.rang)],

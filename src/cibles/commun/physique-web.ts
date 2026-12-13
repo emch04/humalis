@@ -1,5 +1,5 @@
 /**
- * La physique des scènes 3d sur le web et le bureau (niveau 4 des jeux, plan 2026-12-01-jeux-niveaux-2-3) : le
+ * La physique des scènes 3d sur le web et le bureau  : le
  * module `humalis/physique.js` du moteur, sur Jolt (JoltPhysics.js, en WebAssembly, paquet npm « jolt-physics »,
  * licence MIT), chargé seulement quand une page a une scène qui a de la physique.
  *
@@ -80,7 +80,7 @@ class Monde {
     this.pas = 0;
     this.paires = new Map();
     this.pairesPersonnages = new Set();
-    /** Zones non encore chargées (niveau 5E) : suspend les corps mobiles qui y entrent pour éviter toute chute à travers un sol manquant. */
+    /** Zones non encore chargées : suspend les corps mobiles qui y entrent pour éviter toute chute à travers un sol manquant. */
     this.zonesNonChargees = [];
     this.pret = false;
   }
@@ -616,7 +616,7 @@ Monde.prototype.lancer = function (o, d, l, ignore, mursSeuls) {
 };
 
 /**
- * « murs qui etouffent le son » (niveau 5G) : vrai si un corps immobile (un mur, le terrain) coupe le segment de a
+ * « murs qui etouffent le son » : vrai si un corps immobile (un mur, le terrain) coupe le segment de a
  * vers b. Le rayon ignore le corps de la source et s'arrête 30 cm avant b.
  */
 Monde.prototype.occulte = function (a, b) {

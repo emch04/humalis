@@ -1,5 +1,5 @@
 /**
- * « humalis profiler jeu.humalis --cible web --duree 15 » (niveau 6, phrase 59) :
+ * « humalis profiler jeu.humalis --cible web --duree 15 » (niveau 6) :
  * ouvre le jeu dans Chromium sans tête, enregistre chaque image pendant la durée demandée,
  * rattache le temps logique aux lignes Humalis quand le profil V8 le permet, puis écrit un
  * rapport en français :

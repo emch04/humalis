@@ -4,7 +4,7 @@
  * - en **expression JavaScript**, pour le script de la page (`dessiner()`
  *   et les événements) ;
  * - en **valeur calculée à la compilation**, pour le contenu de départ
- *   écrit dans le HTML (décision T2).
+ *   écrit dans le HTML.
  *
  * Les deux suivent les mêmes règles que JavaScript (`===`, `+`, gabarits),
  * pour que le HTML de départ et le premier dessin soient identiques.
@@ -131,7 +131,7 @@ function texteJs(parties: PartiesTexte, contexte: ContexteJs, langue?: string): 
       return habille ? `\${${habille(calcul)}}` : `\${${calcul} ?? ''}`;
     }
     const [premier, ...reste] = p.variable.split('.');
-    // Le format français (décision F1) : « 28 000 », « 7 novembre 2026 ».
+    // Le format français : « 28 000 », « 7 novembre 2026 ».
     const formater = 'variable' in p ? habillage(p, langue) : undefined;
     // Une variable « = rien » pas encore lue : rien ne s'affiche à la place du champ.
     if (reste.length > 0 && contexte.facultatives?.has(premier)) {

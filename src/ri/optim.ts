@@ -1,5 +1,5 @@
 /**
- * Représentation intermédiaire (RI) de l'optimisation mathématique (Zone 6, étape O1) :
+ * Représentation intermédiaire (RI) de l'optimisation mathématique :
  * - `optimiser` : décisions (scalaires, 1D, 2D), objectif linéaire facultatif, contraintes linéaires (et boucles), délai ;
  * - `fichierModele` : résolution d'un fichier .lp ou .mps par chemin relatif littéral.
  *

@@ -1,11 +1,11 @@
 /**
- * Équations différentielles ordinaires (Z2.6) pour la cible Apple (Swift 6).
+ * Équations différentielles ordinaires pour la cible Apple (Swift 6).
  * Mode standard : Dormand-Prince RK45 adaptatif (ordre 5(4)).
  * Mode raide : SDIRK3(2) Alexander L-stable (ordre 3(2)).
  * Fonctions en colonne 0 pour la génération automatique des variantes `...Essai`.
  */
 export const EDO_SWIFT = String.raw`
-// ─── Équations différentielles ordinaires (Z2.6) ───
+// ─── Équations différentielles ordinaires ───
 
 private func luFactoriserEdoHumalis(_ mat: inout [Double], _ piv: inout [Int], _ n: Int) -> Bool {
     for i in 0..<n { piv[i] = i }

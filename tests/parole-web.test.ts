@@ -12,7 +12,7 @@ import { dossierDEssai, installerSiBesoin } from './aide-installation.js';
 import { playwright, SANS_NAVIGATEUR } from './revue-400/aide-z7.js';
 
 /**
- * Étape IA7 — la parole dans un vrai Chromium (page construite par Vite) :
+ * La parole dans un vrai Chromium (page construite par Vite) :
  * - « enregistrer audio » avec un micro simulé qui joue une phrase française (voix du Mac), puis « transcrire » :
  *   le son est décodé et ramené à 16 kHz par le navigateur, le modèle est téléchargé et vérifié pour de vrai, et le
  *   moteur de l'essai (à la place de whisper.cpp) reçoit les échantillons ;

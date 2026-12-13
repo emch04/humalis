@@ -13,7 +13,7 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { genererProgrammeGodot } from '../src/cibles/godot/gdscript.js';
 import { programme } from './analyse/aide.js';
 
-// Zone 2 (Z2.5) — Transformée de Fourier (FFT) :
+// Transformée de Fourier (FFT) :
 // transformee de fourier de, spectre de, transformee inverse de fourier de.
 // Essais comparés à numpy.fft (fft, ifft, abs(fft)) sur puissances de 2 (8, 64, 4096)
 // et tailles composites/premières (100, 997), Parseval, aller-retour, erreurs en français,
@@ -114,7 +114,7 @@ function parserSortie(sortie: string): Record<string, string> {
   return map;
 }
 
-describe('Z2.5 — grammaire, typage et unités de mesure', () => {
+describe('Grammaire, typage et unités de mesure', () => {
   it('compile les 3 phrases (avec et sans accents), autorise une variable « spectre » et suit les unités', () => {
     const source = programme(
       'programme :',
@@ -231,7 +231,7 @@ print("FFT_NUMPY_OK")
   });
 });
 
-describe('Z2.5 — parité exacte sur toutes les cibles', () => {
+describe('Parité exacte sur toutes les cibles', () => {
   it.skipIf(!ccPresent)('cible C (-std=c11 -Wall -Wextra -pedantic, ASan/UBSan, H_COMPTER) : sortie identique à Node', () => {
     const ref = normaliserSortie(executerNode(SOURCE_PARITE));
     const res = compiler(SOURCE_PARITE);

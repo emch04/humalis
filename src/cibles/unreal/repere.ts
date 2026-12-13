@@ -1,5 +1,5 @@
 /**
- * Conversion de repère, de rotations et de couleurs entre Humalis et Unreal Engine 5 (Zone 8, étape U0, § 8.2).
+ * Conversion de repère, de rotations et de couleurs entre Humalis et Unreal Engine 5.
  *
  * - Humalis (comme glTF / WebGL / Godot) : mètres, repère main droite, +X droite, +Y haut, +Z vers soi (-Z avant) ;
  *   rotations Euler (rx, ry, rz) en degrés appliquées dans l'ordre Y, puis X, puis Z.

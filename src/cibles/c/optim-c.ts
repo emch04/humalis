@@ -1,5 +1,5 @@
 /**
- * Optimisation mathématique (Zone 6, étape O1) pour la cible C natif (--cible programme --natif) :
+ * Optimisation mathématique pour la cible C natif (--cible programme --natif) :
  * génère le code C11 appelant notre enveloppe mince `humalis-optim.h` (liée à `libhighs.a`, HiGHS 1.16.1 MIT).
  */
 import type { ConditionAffecterRI, ConditionOptimRI, ContrainteOptimRI, ExprLineaireRI, ValeurAffecterRI, ValeurEmploiDuTempsRI, ValeurFichierModeleRI, ValeurOptimRI, ValeurTourneesRI } from '../../ri/optim.js';

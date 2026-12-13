@@ -3,7 +3,7 @@ import { VOCABULAIRE } from '../vocabulaire/table.js';
 import { proposerNom } from './suggestions.js';
 
 /**
- * Le jeu de styles nommés commun à toutes les cibles (décision W2) :
+ * Le jeu de styles nommés commun à toutes les cibles :
  * chaque cible traduit ces valeurs à sa façon (classes CSS pour le web,
  * modificateurs SwiftUI, Compose ou styles WPF pour les applications). Les styles, leurs valeurs et leurs
  * accords viennent de la table de vocabulaire (`src/vocabulaire/table.ts`).

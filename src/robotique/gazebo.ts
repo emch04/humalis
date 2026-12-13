@@ -1,5 +1,5 @@
 /**
- * La cible Gazebo (Zone 5, S5) : le monde et ses robots pour Gazebo Harmonic, avec les vrais nœuds ROS 2 Jazzy.
+ * La cible Gazebo : le monde et ses robots pour Gazebo Harmonic, avec les vrais nœuds ROS 2 Jazzy.
  *
  * Le dossier produit :
  * - `monde.sdf` (le monde, ses formes, sa lumière, ses robots posés), `modeles/<robot>/model.sdf` et `model.config`

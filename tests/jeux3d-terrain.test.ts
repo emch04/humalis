@@ -1,4 +1,4 @@
-// L'étape 5C des jeux : terrain et matériaux riches (phrases 45 et 47) :
+// L'étape 5C des jeux : terrain et matériaux riches :
 // - 45 : terrain "vallee.png" a 0, 0, 0 de 500 par 500 metres et hauteur 80 metres avec materiau "herbe" [et materiau de pente "roche"]
 //        variable altitude_sol = hauteur du terrain "vallee.png" a voyageur.x, voyageur.z
 // - 47 : materiau "roche" avec texture "roche.ktx2" et relief "roche-relief.ktx2" et rugosite "roche-rugosite.ktx2" et repetition 12
@@ -267,7 +267,7 @@ function fabriquerGlbAvecBasisu(imageKtx2: Uint8Array, extensionSuppl?: string):
   return out;
 }
 
-describe('Étape 5C — Phrase 45 (terrain) et Phrase 47 (matériaux riches & KTX2)', () => {
+describe('Phrase 45 (terrain) et Phrase 47 (matériaux riches & KTX2)', () => {
   describe('1. Syntaxe, analyse sémantique et refus clairs', () => {
     it('accepte les tournures validées des phrases 45 et 47', () => {
       const src = sceneTerrain(

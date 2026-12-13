@@ -1,6 +1,6 @@
 /**
  * La complétion selon la place du curseur (plan
- * `2026-10-29-outils-editeur.md`, D4). Les mots viennent de la table de
+ * `2026-10-29-outils-editeur.md`). Les mots viennent de la table de
  * vocabulaire, avec leur fiche ; les noms (variables, pages, routes,
  * éléments…) viennent du projet.
  */

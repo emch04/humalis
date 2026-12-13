@@ -27,13 +27,13 @@ describe('analyse — éléments visés', () => {
     ).toEqual([]);
   });
 
-  it('signale une cible inconnue (A6)', () => {
+  it('signale une cible inconnue', () => {
     expect(
       erreurs(programme('page "a" :', '>bouton "OK"', '>quand utilisateur clique sur "Valider" :', '>>afficher "ok"')),
     ).toEqual(['3 : aucun élément « Valider » dans la page « a ».']);
   });
 
-  it('signale un élément inconnu pour montrer, cacher et changer texte (A6)', () => {
+  it('signale un élément inconnu pour montrer, cacher et changer texte', () => {
     expect(
       erreurs(
         programme(
@@ -52,7 +52,7 @@ describe('analyse — éléments visés', () => {
     ]);
   });
 
-  it('signale un libellé ambigu (A7)', () => {
+  it('signale un libellé ambigu', () => {
     expect(
       erreurs(
         programme('page "a" :', '>bouton "OK"', '>bouton "OK"', '>quand utilisateur clique sur "OK" :', '>>afficher "x"'),
@@ -75,13 +75,13 @@ describe('analyse — éléments visés', () => {
     ).toEqual([]);
   });
 
-  it('signale un nom donné deux fois (A8)', () => {
+  it('signale un nom donné deux fois', () => {
     expect(
       erreurs(programme('page "a" :', '>bouton "A" avec nom "x"', '>bouton "B" avec nom "x"')),
     ).toEqual(['3 : le nom « x » est déjà donné à un élément (ligne 2).']);
   });
 
-  it('signale un champ inconnu (A12)', () => {
+  it('signale un champ inconnu', () => {
     expect(
       erreurs(
         programme(
@@ -96,7 +96,7 @@ describe('analyse — éléments visés', () => {
     ).toEqual(['5 : aucun champ « mail » dans la page « a ». Peut-être « email » ?']);
   });
 
-  it('exige le nom de l’élément entre guillemets (A17)', () => {
+  it('exige le nom de l’élément entre guillemets', () => {
     expect(
       erreurs(
         programme('page "a" :', '>variable m = "menu"', '>bouton "Go"', '>quand utilisateur clique sur "Go" :', '>>montrer m'),
@@ -106,13 +106,13 @@ describe('analyse — éléments visés', () => {
 });
 
 describe('analyse — place des instructions', () => {
-  it('refuse une action hors d’un événement (A13)', () => {
+  it('refuse une action hors d’un événement', () => {
     expect(erreurs(programme('page "a" :', '>rediriger vers "b"', 'page "b" :', '>titre "B"'))).toEqual([
       "2 : « rediriger » ne s'utilise que dans un événement (quand …).",
     ]);
   });
 
-  it('propose « quand la page se charge » pour une requête hors événement (A13)', () => {
+  it('propose « quand la page se charge » pour une requête hors événement', () => {
     expect(erreurs(programme('page "a" :', '>envoyer requete vers "/p"'))).toEqual([
       "2 : « envoyer requete » ne s'utilise que dans un événement (quand …). Pour charger des données à l'ouverture de la page, placez-la dans : quand la page se charge :",
     ]);
@@ -122,7 +122,7 @@ describe('analyse — place des instructions', () => {
     expect(erreurs(programme('page "a" :', '>afficher "Bonjour"'))).toEqual([]);
   });
 
-  it('refuse un élément créé dans un événement (A14)', () => {
+  it('refuse un élément créé dans un événement', () => {
     expect(
       erreurs(programme('page "a" :', '>bouton "Go"', '>quand utilisateur clique sur "Go" :', '>>texte "x"')),
     ).toEqual([

@@ -1,5 +1,5 @@
 /**
- * Un graphique dans la représentation intermédiaire (plan des médias, 4.1) :
+ * Un graphique dans la représentation intermédiaire :
  * la forme en ligne devient un bloc à une seule série, les couleurs et les
  * devises prennent leur forme canonique.
  */

@@ -1,4 +1,4 @@
-// Le rendu réaliste, palier R3 : l'eau (phrase 69). Les vagues (somme de vagues de Gerstner) et la couleur de l'eau
+// Le rendu réaliste : l'eau. Les vagues (somme de vagues de Gerstner) et la couleur de l'eau
 // sont écrites une fois dans le sous-ensemble de WGSL ; on les vérifie en les exécutant.
 import { describe, it, expect } from 'vitest';
 import { nuanceurEnJs } from '../src/cibles/commun/nuanceur-js.js';
@@ -13,7 +13,7 @@ const f = nuanceurEnJs<{
   ecumeHumalis: (epaisseur: number, crete: number) => number;
 }>(EAU);
 
-describe('R3 — 15. Les vagues de l’eau', () => {
+describe('15. Les vagues de l’eau', () => {
   it('« vagues 0 » : une eau immobile, un miroir', () => {
     for (const t of [0, 1.7, 30]) {
       expect(f.deplacementVaguesHumalis([3, -2], t, 0)).toEqual([0, 0, 0]);

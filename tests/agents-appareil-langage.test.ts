@@ -16,7 +16,7 @@ import { analyserSyntaxe } from '../src/parser/parser.js';
 import { libelleEtape } from '../src/outils/rapport-tests.js';
 
 /**
- * Étape IA6 (P14) : un agent sur l'appareil, déclaré en haut du fichier, dont les outils sont les fonctions du programme.
+ * Un agent sur l'appareil, déclaré en haut du fichier, dont les outils sont les fonctions du programme.
  */
 
 
@@ -34,7 +34,7 @@ const avecAgent = (lignes: string[], debut = `ia "locale" sur l'appareil`) =>
     `${lignes.join('\n')}\n`,
   );
 
-describe('IA6 — P14 : langage, analyse et RI', () => {
+describe('P14 : langage, analyse et RI', () => {
   it('compile P14 exactement tel que validé, sans serveur', () => {
     const app = application(CARNET);
     expect(app.serveurs).toEqual([]);
@@ -186,7 +186,7 @@ serveur "boutique" :
   });
 });
 
-describe('IA6 — code produit par cible et refus avec la ligne', () => {
+describe('Code produit par cible et refus avec la ligne', () => {
   it('le web et le bureau produisent agents-appareil.js et les outils dans la page', () => {
     const app = application(CARNET);
     const web = genererProjetMoteur(app, { nom: 'carnet', source: 'carnet.humalis' });
@@ -248,7 +248,7 @@ describe('IA6 — code produit par cible et refus avec la ligne', () => {
   });
 });
 
-describe('IA6 — « avec une ia simulee qui demande "ajouter_seance" avec sport "vélo" et minutes 30 »', () => {
+describe('« avec une ia simulee qui demande "ajouter_seance" avec sport "vélo" et minutes 30 »', () => {
   const tests = (source: string) => analyserSyntaxe(analyser(source)).tests ?? [];
 
   it('analyse les arguments de l’outil demandé (texte, nombre, booléen)', () => {

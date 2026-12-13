@@ -1,5 +1,5 @@
 /**
- * Les tableaux de données dans le serveur (zone « données et analyse », D7) : dans une tâche ou une action,
+ * Les tableaux de données dans le serveur (zone « données et analyse ») : dans une tâche ou une action,
  * « pour chaque l dans lire tableau "imports/produits.csv" : … », « calcul chers = nombre de (… dont prix est
  * superieur a 100) ».
  *

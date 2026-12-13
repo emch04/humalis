@@ -10,7 +10,7 @@ import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { programme } from './analyse/aide.js';
 
-// Zone 2 (Z2.2) — Accélération des matrices existantes sur Web/Node (Float64Array plat),
+// Accélération des matrices existantes sur Web/Node (Float64Array plat),
 // Android (EJML conditionnel + DoubleArray plat) et Windows (Math.NET conditionnel + double[] plat).
 // Vérifie : dépendances conditionnelles, justesse sur grandes matrices (50×50, 100×100, 200×200)
 // sans débordement Bareiss, exactitude petits entiers (<= 12×12), erreurs en français, et comparaison NumPy.
@@ -22,7 +22,7 @@ const numpyPresent = spawnSync(pythonBin, ['-c', 'import numpy'], { encoding: 'u
 
 const kotlinCache = kotlinDuCacheGradle();
 
-describe('Z2.2 — dépendances conditionnelles Android (EJML) et Windows (Math.NET)', () => {
+describe('Dépendances conditionnelles Android (EJML) et Windows (Math.NET)', () => {
   const avecMatrices = programme(
     'page "accueil" :',
     '>titre "Calcul"',

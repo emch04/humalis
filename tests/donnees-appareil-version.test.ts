@@ -9,7 +9,7 @@ import { DONNEES_LOCALES_KT } from '../src/cibles/android/donnees-comptes.js';
 import { MEMOIRE_KT } from '../src/cibles/android/bibliotheque.js';
 
 /**
- * Agilité (PQ0) : les données chiffrées sur l'appareil portent un octet de version en tête du contenu, et cet octet
+ * Agilité : les données chiffrées sur l'appareil portent un octet de version en tête du contenu, et cet octet
  * entre dans les données associées d'AES-GCM (le changer fait échouer l'ouverture). L'ancien contenu, sans version,
  * reste lu. Le scelleur du web est exécuté ici pour de vrai (WebCrypto de Node) ; celui d'Apple aussi, par Swift et
  * CryptoKit, quand Swift est sur la machine.

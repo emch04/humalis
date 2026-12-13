@@ -1,5 +1,5 @@
 /**
- * Essais de la Zone 6, étape O8 : l'exemple complet « La Boulangerie-Livraison » (`exemples/optimisation/`)
+ * Essais de la Zone 6 : l'exemple complet « La Boulangerie-Livraison » (`exemples/optimisation/`)
  * vérifié sur Node, C natif, Web, Serveur (compilé et exécuté), Apple, Android et Windows.
  */
 import { execFileSync, spawnSync } from 'node:child_process';

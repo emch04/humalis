@@ -4,7 +4,7 @@ import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { jugerEssai, type RapportDuMonde } from '../src/robotique/essais.js';
 
-// Zone 5, S4 : le jugement d'un essai en simulation sur les rapports du monde (écrits à la fin de chaque
+// Le jugement d'un essai en simulation sur les rapports du monde (écrits à la fin de chaque
 // « simuler pendant »), sans MuJoCo.
 
 const rapport = (x: number, autre: Partial<RapportDuMonde> = {}): RapportDuMonde => ({

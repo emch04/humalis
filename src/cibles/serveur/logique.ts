@@ -394,7 +394,7 @@ export const enTexte = (valeur: unknown): string => (valeur === null || valeur =
 /**
  * Un compte garde au plus ce nombre d'appareils (HUMALIS_APPAREILS_MAX, vingt par défaut) : au-delà, le plus ancien cède
  * sa place. Sans plafond, un seul compte en inscrivait des milliers, et chaque notification ouvrait autant de connexions
- * sortantes, toutes en même temps (revue de sécurité de la 4.0.0, R400-Z10-5).
+ * sortantes, toutes en même temps.
  */
 const APPAREILS_MAX = ((n) => (Number.isSafeInteger(n) && n >= 1 ? n : 20))(Number(process.env.HUMALIS_APPAREILS_MAX));
 /** Les envois vers les services de notification partent par petits lots, quel que soit le nombre de destinataires. */
@@ -577,7 +577,7 @@ class Ecriture {
    * Ce que le serveur écrit lui-même (« changer », « creer » dans une action, une tâche, un message reçu) garde les
    * limites du champ, comme une écriture venue d'une page : « entre 0 et 500 », « entier », « de 1 a 10 caracteres »,
    * « parmi … », et les limites par défaut. Sans cela, un montant négatif envoyé à une action faisait monter un champ
-   * au-dessus de son plafond (revue de sécurité de la 4.0.0, R400-Z10-1). Un refus annule toute l'action.
+   * au-dessus de son plafond. Un refus annule toute l'action.
    */
   private limites(donnee: string, champ: string, valeur: string): string {
     const cible = this.serveur.donnees.find((d) => d.nom === donnee)?.champs.find((c) => c.nom === champ);
@@ -611,7 +611,7 @@ class Ecriture {
 
   private instructionSansLigne(i: InstructionServeurRI, r: string): string {
     switch (i.type) {
-      // Les outils IA (IA1) : la réponse entière, vérifiée par le module IA ; un échec est un refus (rien n'est rangé).
+      // Les outils IA : la réponse entière, vérifiée par le module IA ; un échec est un refus (rien n'est rangé).
       case 'demandeIa': {
         const demande = `{ ${i.ia !== undefined ? `ia: ${chaine(i.ia)}, ` : ''}question: ${this.morceauxQuestion(i.question)}${i.comme !== undefined ? `, comme: ${chaine(i.comme)}` : ''}${i.image ? `, image: enTexte(${valeur(i.image)})` : ''} }`;
         const appel = `await demanderIaHumalis(${demande}, ${this.requete()})`;
@@ -623,7 +623,7 @@ class Ecriture {
         return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = await demanderAgentHumalis(${chaine(i.agent)}, enTexte(${valeur(i.question)}));`;
       case 'classerIa':
         return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = await classerIaHumalis(enTexte(${valeur(i.valeur)}), ${JSON.stringify(i.etiquettes)}, ${this.requete()});`;
-      // « transcrire memo.audio dans dit » (IA7) : le service réglé dans le .env ; un échec est un refus, rien n'est rangé.
+      // « transcrire memo.audio dans dit » : le service réglé dans le .env ; un échec est un refus, rien n'est rangé.
       case 'transcription':
         return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = await transcrireHumalis(${valeur(i.audio)});`;
       case 'enregistrerImage':
@@ -1731,7 +1731,7 @@ export function periodeDe(frequence: Frequence, maintenant: Date): string | null
  * Une période ne se prend que si elle est plus récente que celle gardée (les périodes s'écrivent année, mois, jour,
  * heure : leur ordre de texte est celui du temps). « Différente » ne suffisait pas : deux exemplaires qui ne sont pas
  * d'accord sur l'heure (deux fuseaux, deux horloges) se reprenaient la tâche à tour de rôle, et elle tournait à chaque
- * minute (revue de sécurité de la 4.0.0, R400-Z10-7). Une période rendue après un échec vaut « » : toute autre la reprend.
+ * minute. Une période rendue après un échec vaut « » : toute autre la reprend.
  */
 export function reclamerMemoire(): Reclamer {
   const faites = new Map<string, string>();

@@ -17,7 +17,7 @@ import { executerDansChromium } from '../src/outils/tests-web.js';
 import { dossierDEssai, installerSiBesoin } from './aide-installation.js';
 
 /**
- * IA9 : l'exemple de la Zone 4 (exemples/zone-ia/). Une boutique avec un conseiller sur le serveur (lit le catalogue,
+ * L'exemple de la Zone 4 (exemples/zone-ia/). Une boutique avec un conseiller sur le serveur (lit le catalogue,
  * suit les commandes, rembourse pour un gérant après son accord), un veilleur qui résume chaque matin, les actions
  * offertes à un client MCP (OAuth), et un carnet hors ligne dont l'agent de l'appareil range les notes.
  * Les deux fichiers compilent pour chaque cible annoncée, leurs essais Humalis passent dans Chromium (IA simulée), et le

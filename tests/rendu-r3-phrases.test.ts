@@ -1,4 +1,4 @@
-// Le rendu réaliste, palier R3 : les phrases 67 à 70 (validées le 2 déc., choix C1 à C10 validés le 3 déc.).
+// Le rendu réaliste : les phrases 67 à 70 (validées le 2 déc., choix C1 à C10 validés le 3 déc.).
 // - 67 : « lumiere indirecte », « lumiere indirecte qui suit le soleil » : une ligne par scène 3d ;
 // - 68 : « reflets a 0, 2, 0 dans 20 par 6 par 20 metres » : un lieu de reflets, fixe ;
 // - 69 : « eau a 0, 0, -200 de 400 par 400 avec vagues 0,3 », « … avec couleur "#2f6f73" et vagues 0,1 » ;
@@ -36,7 +36,7 @@ const sceneRI = (src: string): SceneRI => {
 const formes = (s: SceneRI, genre: string) => s.corps.filter((n): n is FormeRI => n.type === 'forme' && n.genre === genre);
 const nombre = (v: unknown) => (v as { type: string; valeur: number }).valeur;
 
-describe('R3 — 1. Phrase 67 : la lumière indirecte', () => {
+describe('1. Phrase 67 : la lumière indirecte', () => {
   it('« lumiere indirecte » : la scène porte la lumière indirecte, calculée à la compilation', () => {
     const s = sceneRI(scene(['lumiere indirecte']));
     expect(s.indirecte).toEqual({});
@@ -69,13 +69,13 @@ describe('R3 — 1. Phrase 67 : la lumière indirecte', () => {
   it('refus : un soleil dont la direction change, sans ciel à heure (ni calculée, ni suivie)', () => {
     const src = scene(['lumiere indirecte'], ['variable vent = 0,5'], 'lumiere du soleil venant de vent, -1, 0 avec intensite 3');
     expect(erreursDe(src)).toEqual([expect.stringContaining('la direction du soleil change')]);
-    // Avec un ciel à heure, l'heure seule est suivie (choix C1) : le soleil écrit doit alors être fixe aussi.
+    // Avec un ciel à heure, l'heure seule est suivie : le soleil écrit doit alors être fixe aussi.
     const fixe = scene(['lumiere indirecte', 'ciel avec heure moment'], ['variable moment = 17']);
     expect(erreursDe(fixe)).toEqual([]);
   });
 });
 
-describe('R3 — 2. Phrase 68 : les reflets d’un lieu', () => {
+describe('2. Phrase 68 : les reflets d’un lieu', () => {
   it('« reflets a 0, 2, 0 dans 20 par 6 par 20 metres » : place et taille du lieu', () => {
     const [r] = formes(sceneRI(scene(['reflets a 0, 2, 0 dans 20 par 6 par 20 metres'])), 'reflets');
     expect(r).toBeDefined();
@@ -97,7 +97,7 @@ describe('R3 — 2. Phrase 68 : les reflets d’un lieu', () => {
   });
 });
 
-describe('R3 — 3. Phrase 69 : l’eau', () => {
+describe('3. Phrase 69 : l’eau', () => {
   it('« eau a 0, 0, -200 de 400 par 400 avec vagues 0,3 »', () => {
     const [e] = formes(sceneRI(scene(['eau a 0, 0, -200 de 400 par 400 avec vagues 0,3'])), 'eau');
     expect([nombre(e!.x), nombre(e!.y), nombre(e!.z)]).toEqual([0, 0, -200]);
@@ -123,7 +123,7 @@ describe('R3 — 3. Phrase 69 : l’eau', () => {
   });
 });
 
-describe('R3 — 4. Phrase 70 : les rayons du soleil dans le brouillard', () => {
+describe('4. Phrase 70 : les rayons du soleil dans le brouillard', () => {
   it('« brouillard entre 20 et 160 metres avec rayons du soleil »', () => {
     const [b] = formes(sceneRI(scene(['brouillard entre 20 et 160 metres avec rayons du soleil'])), 'brouillard');
     expect(b!.rayons).toBe(true);
@@ -140,7 +140,7 @@ describe('R3 — 4. Phrase 70 : les rayons du soleil dans le brouillard', () => 
     expect(formes(sceneRI(scene(['brouillard entre 20 et 160 metres'])), 'brouillard')[0]!.rayons).toBeUndefined();
   });
 
-  it('refus : « rayons » seul, sans soleil, soleil sans ombres (choix C3)', () => {
+  it('refus : « rayons » seul, sans soleil, soleil sans ombres', () => {
     expect(erreursDe(scene(['brouillard entre 20 et 160 metres avec rayons']))).toEqual([expect.stringContaining('rayons du soleil')]);
     expect(erreursDe(scene(['brouillard entre 20 et 160 metres avec rayons du soleil'], [], ''))).toEqual([expect.stringContaining('demandent un soleil')]);
     const sansOmbres = scene(['brouillard entre 20 et 160 metres avec rayons du soleil'], [], 'lumiere du soleil venant de -0,4, -1, -0,3 avec intensite 3');

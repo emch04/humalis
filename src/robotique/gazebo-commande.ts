@@ -1,6 +1,6 @@
 /**
  * « humalis compile base-mobile.humalis cerveau.humalis --monde salle.humalis --cible gazebo --sortie salle-gz »
- * (Zone 5, S5), comme « humalis lancer » : les fichiers donnés (leurs robots, et leurs nœuds ROS 2 qui ne sont pas
+ *, comme « humalis lancer » : les fichiers donnés (leurs robots, et leurs nœuds ROS 2 qui ne sont pas
  * ceux d'une carte) et le monde. Sans --monde, un fichier donné qui décrit un monde en tient lieu ; sinon, les robots
  * sont posés seuls sur un sol.
  */

@@ -1,5 +1,5 @@
 /**
- * Les agents de l'appareil (Zone 4, étape IA6, P14) : « agent "coach" avec ia "locale" : » en haut du fichier.
+ * Les agents de l'appareil : « agent "coach" avec ia "locale" : » en haut du fichier.
  * Son IA est une IA de l'appareil ; ses outils sont des fonctions du programme, dont les paramètres typés font le
  * schéma (texte, nombre, booleen). Ce qui ne va qu'à un agent du serveur (lectures, actions, MCP, budget en euros,
  * délégation) est refusé avec la ligne.

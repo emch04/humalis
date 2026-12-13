@@ -106,7 +106,7 @@ export function deplierFonctionsActions(programme: Programme): string[] {
       return [...locales, ...deplier(renommer(definition.corps, nouveaux), fonctions, [...pile, instruction.nom])];
     });
 
-  // Les outils des agents de l'appareil (IA6, P14) : dépliés dans chaque « parler a agent » qui leur parle.
+  // Les outils des agents de l'appareil : dépliés dans chaque « parler a agent » qui leur parle.
   if (outilsAgents.agents.size) {
     for (const parler of parlersAgents([programme.pages, programme.composants, programme.entete, programme.pied, programme.ouverture])) {
       const outils = outilsAgents.agents.get(parler.agent);
@@ -182,7 +182,7 @@ function nomsAppeles(noeud: unknown, noms = new Set<string>()): Set<string> {
 }
 
 /**
- * Les outils des agents de l'appareil (IA6, P14) : pour chaque agent, ses fonctions ; et la définition de chacune.
+ * Les outils des agents de l'appareil : pour chaque agent, ses fonctions ; et la définition de chacune.
  * Une fonction-outil qui rend une valeur n'est plus une fonction de calcul à part si rien d'autre ne l'appelle : elle
  * est dépliée dans la page, comme une fonction d'actions, et lit donc les variables partagées.
  */

@@ -8,8 +8,8 @@ import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur, ligneDePolitique, MARQUE_SERVEUR, politiqueDuDossier } from '../src/cibles/serveur/projet.js';
 
 /**
- * Le passage au post-quantique (PQ2) : la politique des signatures entre services choisie à la compilation.
- * C2 : un projet neuf est « hybride ». C3 : un dossier déjà produit avant (sa marque n'a pas la ligne de politique) passe
+ * Le passage au post-quantique : la politique des signatures entre services choisie à la compilation.
+ * Un projet neuf est « hybride ». C3 : un dossier déjà produit avant (sa marque n'a pas la ligne de politique) passe
  * en « transition » jusqu'à une date, qui reste la même aux compilations suivantes. Le serveur seul ne change pas.
  */
 const SERVICES = readFileSync(new URL('./serveur-services.humalis', import.meta.url), 'utf8');
@@ -31,7 +31,7 @@ describe('le code produit d’un projet en services', () => {
   const neuf = genererProjetServeur(catalogue, { nom: 'catalogue', source: 'boutique.humalis' });
   const transition = genererProjetServeur(catalogue, { nom: 'catalogue', source: 'boutique.humalis', politiqueParDefaut: { politique: 'transition', jusqua: '2027-03-03' } });
 
-  it('C2 : hybride par défaut, écrit dans la marque, le démarrage et le .env.exemple', () => {
+  it('Hybride par défaut, écrit dans la marque, le démarrage et le .env.exemple', () => {
     expect(neuf.get(MARQUE_SERVEUR)).toContain(ligneDePolitique({ politique: 'hybride' }));
     expect(neuf.get('src/demarrer.ts')).toContain("process.env.HUMALIS_SECURITE_POLITIQUE?.trim() || \"hybride\"");
     const env = neuf.get('.env.exemple')!;
@@ -40,7 +40,7 @@ describe('le code produit d’un projet en services', () => {
     expect(env).toContain('ES256 et ML-DSA-65');
   });
 
-  it('C3 : transition datée, la date écrite dans la marque et le démarrage', () => {
+  it('Transition datée, la date écrite dans la marque et le démarrage', () => {
     expect(transition.get(MARQUE_SERVEUR)).toContain("transition vers l'hybride jusqu'au 2027-03-03");
     expect(transition.get('src/demarrer.ts')).toContain('"2027-03-03"');
     expect(transition.get('.env.exemple')).toContain("transition jusqu'au 2027-03-03");
@@ -52,7 +52,7 @@ describe('le code produit d’un projet en services', () => {
     expect(services).toContain("const HYBRIDE = ['ES256', 'ML-DSA-65'];");
   });
 
-  it('PQ3 : la signature entre services passe par createEnvelope du pack de sécurité, sans signature ni empreinte maison', () => {
+  it('La signature entre services passe par createEnvelope du pack de sécurité, sans signature ni empreinte maison', () => {
     const services = neuf.get('src/humalis/services.ts')!;
     expect(services).toContain("import { createEnvelope, envelopeKeyIdOf, type Envelope } from '@astratra/security';");
     expect(services).toMatch(/createEnvelope\(\{\s*usage: USAGE,/);
@@ -94,7 +94,7 @@ describe('le serveur seul ne change pas (HS256, sans hybride)', () => {
   });
 });
 
-describe('PQ3 : le LISEZMOI produit rappelle le TLS hybride et le relais', () => {
+describe('Le LISEZMOI produit rappelle le TLS hybride et le relais', () => {
   const seul = compiler(readFileSync(new URL('./serveur-attaques.humalis', import.meta.url), 'utf8')).application!.serveurs[0]!;
   it.each([
     ['un serveur seul', genererProjetServeur(seul, { nom: 'boutique', source: 'boutique.humalis' })],

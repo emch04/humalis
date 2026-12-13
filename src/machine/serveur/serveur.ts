@@ -270,7 +270,7 @@ export class ServeurMemoire {
   }
   /**
    * Ce que le serveur écrit lui-même (« changer », « creer ») garde les limites du champ, comme une écriture venue
-   * d'une page : la même règle que le serveur produit (garderLimites, revue de sécurité de la 4.0.0, R400-Z10-1).
+   * d'une page : la même règle que le serveur produit (garderLimites, revue de sécurité de la 4.0.0).
    */
   private garderLimites(donnee: string, champ: string, valeur: unknown): void {
     const cible = this.donnee(donnee).champs.find((c) => c.nom === champ);
@@ -720,7 +720,7 @@ export class ServeurMemoire {
         throw new Refus(APPEL_SERVICE_INDISPONIBLE);
       case 'signaler':
         throw new Refus(MESSAGE_SERVICE_INDISPONIBLE);
-      // Les outils IA (IA1) et les agents (IA2) : pas de modèle d'IA ni de service de plongements dans la machine.
+      // Les outils IA et les agents : pas de modèle d'IA ni de service de plongements dans la machine.
       case 'demandeIa':
       case 'demandeAgent':
       case 'classerIa':
@@ -1021,7 +1021,7 @@ export class ServeurMemoire {
    */
   private async route(c: ContexteRequete, route: Route, reste: string[]): Promise<Reponse> {
     const donnee = this.donnee(route.donnee);
-    // « les N plus proches » (IA1, P7) : pas de service de plongements dans la machine.
+    // « les N plus proches » : pas de service de plongements dans la machine.
     if (c.requete.methode === 'GET' && reste.length === 1 && reste[0] === 'proches' && donnee.champs.some((x) => x.sens)) return rep(501, { erreur: SENS_INDISPONIBLE });
     const champ = champFichier(donnee);
     if (!champ) return this.routeDesFiches(c, route, reste);

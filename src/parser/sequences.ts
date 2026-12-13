@@ -1,5 +1,5 @@
 /**
- * L'analyse syntaxique du bloc « sequence » (Zone 8, P4 à P12, plan 2026-12-11-z8-unreal.md) :
+ * L'analyse syntaxique du bloc « sequence » :
  *
  *     sequence "presentation" de 1920 par 1080 a 24 images par seconde :
  *         qualite cinema
@@ -219,7 +219,7 @@ export function estJouerSequence(flux: FluxTokens): boolean {
   return estLeMot(t, 'jouer') && estLeMot(flux.regarder(1), 'sequence') && flux.regarder(1).ligne === t.ligne;
 }
 
-/** P12 : « jouer la sequence "presentation" ». */
+/** « jouer la sequence "presentation" ». */
 export function analyserJouerSequence(flux: FluxTokens): JouerSequence {
   const debut = flux.avancer();
   flux.avancer(); // « sequence »
@@ -231,7 +231,7 @@ export function analyserJouerSequence(flux: FluxTokens): JouerSequence {
   return { type: 'JouerSequence', nom, ligne: debut.ligne };
 }
 
-/** P4 : « sequence "nom" [de L par H] [a N images par seconde] [pendant D secondes] : ». */
+/** « sequence "nom" [de L par H] [a N images par seconde] [pendant D secondes] : ». */
 export function analyserSequence(flux: FluxTokens, lireExpr: (f: FluxTokens) => Expression): Sequence {
   const debut = flux.avancer(); // « sequence »
   const ligne = debut.ligne;
@@ -340,7 +340,7 @@ export function analyserSequence(flux: FluxTokens, lireExpr: (f: FluxTokens) => 
   };
 }
 
-/** P6 : « musique "theme.wav" [avec volume 0,7] [et fondu de 1 seconde] ». */
+/** « musique "theme.wav" [avec volume 0,7] [et fondu de 1 seconde] ». */
 function analyserMusiqueSequence(flux: FluxTokens, lireExpr: (f: FluxTokens) => Expression): MusiqueSequence {
   const debut = flux.avancer();
   const ligne = debut.ligne;
@@ -369,7 +369,7 @@ function analyserMusiqueSequence(flux: FluxTokens, lireExpr: (f: FluxTokens) => 
   return resultat;
 }
 
-/** P7 : « plan "nom" de T1 a T2 secondes : ». */
+/** « plan "nom" de T1 a T2 secondes : ». */
 function analyserPlan(flux: FluxTokens, lireExpr: (f: FluxTokens) => Expression): PlanSequence {
   const debut = flux.avancer();
   const ligne = debut.ligne;
@@ -403,18 +403,18 @@ function analyserPlan(flux: FluxTokens, lireExpr: (f: FluxTokens) => Expression)
   return { nom, debut: debutTemps, fin: finTemps, actions, ligne };
 }
 
-/** P8 à P11 : une ligne à l'intérieur d'un bloc « plan ». */
+/** Une ligne à l'intérieur d'un bloc « plan ». */
 function analyserActionPlan(flux: FluxTokens, lireExpr: (f: FluxTokens) => Expression): ActionPlanSequence {
   const t = flux.actuel();
   const ligne = t.ligne;
   const v = mot(t);
 
-  // P8 / P10 : deplacer camera … | deplacer cible …
+  // Deplacer camera … | deplacer cible …
   if (v === 'deplacer') {
     flux.avancer();
     if (estLeMot(flux.actuel(), 'camera')) {
       flux.avancer();
-      // P8 : deplacer camera sur chemin liste_points regardant …
+      // Deplacer camera sur chemin liste_points regardant …
       if (flux.accepter('MOT_CLE', 'sur') || (estLeMot(flux.actuel(), 'sur') && flux.avancer())) {
         if (!estLeMot(flux.actuel(), 'chemin')) {
           throw new ErreurSyntaxique(`on écrit : ${EXEMPLES_SEQUENCES.cameraChemin}`, ligne);
@@ -433,7 +433,7 @@ function analyserActionPlan(flux: FluxTokens, lireExpr: (f: FluxTokens) => Expre
         verifierFinDeLigne(flux, EXEMPLES_SEQUENCES.cameraChemin, ligne);
         return { genre: 'cameraChemin', chemin, regardant, courbe, ligne };
       }
-      // P8 : deplacer camera de X1, Y1, Z1 vers X2, Y2, Z2 regardant …
+      // Deplacer camera de X1, Y1, Z1 vers X2, Y2, Z2 regardant …
       if (flux.liaisonAvant()?.valeur !== 'de') {
         throw new ErreurSyntaxique(`on écrit : ${EXEMPLES_SEQUENCES.cameraDeplacement}, ou ${EXEMPLES_SEQUENCES.cameraChemin}`, ligne);
       }
@@ -451,7 +451,7 @@ function analyserActionPlan(flux: FluxTokens, lireExpr: (f: FluxTokens) => Expre
       verifierFinDeLigne(flux, EXEMPLES_SEQUENCES.cameraDeplacement, ligne);
       return { genre: 'cameraDeplacement', de, vers, regardant, courbe, ligne };
     }
-    // P10 : deplacer cible de X1, Y1, Z1 vers X2, Y2, Z2 [avec courbe douce | lineaire]
+    // Deplacer cible de X1, Y1, Z1 vers X2, Y2, Z2 [avec courbe douce | lineaire]
     const cible = lireFiche(flux, EXEMPLES_SEQUENCES.deplacerCible, ligne);
     if (flux.liaisonAvant()?.valeur !== 'de') {
       throw new ErreurSyntaxique(`il manque « de » et la position de départ : ${EXEMPLES_SEQUENCES.deplacerCible}`, ligne);
@@ -466,7 +466,7 @@ function analyserActionPlan(flux: FluxTokens, lireExpr: (f: FluxTokens) => Expre
     return { genre: 'deplacerCible', cible, de, vers, courbe, ligne };
   }
 
-  // P8 / P10 : tourner camera autour de … | tourner cible de … vers … degres
+  // Tourner camera autour de … | tourner cible de … vers … degres
   if (v === 'tourner') {
     flux.avancer();
     if (estLeMot(flux.actuel(), 'camera')) {
@@ -498,7 +498,7 @@ function analyserActionPlan(flux: FluxTokens, lireExpr: (f: FluxTokens) => Expre
       verifierFinDeLigne(flux, EXEMPLES_SEQUENCES.cameraOrbite, ligne);
       return { genre: 'cameraOrbite', autour, rayon, hauteur, angleDebut, angleFin, courbe, ligne };
     }
-    // P10 : tourner cible de RX1, RY1, RZ1 vers RX2, RY2, RZ2 degres [avec courbe douce | lineaire]
+    // Tourner cible de RX1, RY1, RZ1 vers RX2, RY2, RZ2 degres [avec courbe douce | lineaire]
     const cible = lireFiche(flux, EXEMPLES_SEQUENCES.tournerCible, ligne);
     if (flux.liaisonAvant()?.valeur !== 'de') {
       throw new ErreurSyntaxique(`il manque « de » et la rotation de départ : ${EXEMPLES_SEQUENCES.tournerCible}`, ligne);
@@ -523,7 +523,7 @@ function analyserActionPlan(flux: FluxTokens, lireExpr: (f: FluxTokens) => Expre
     };
   }
 
-  // P9 : regler focale a F millimetres [et ouverture a O]
+  // Regler focale a F millimetres [et ouverture a O]
   if (v === 'regler') {
     flux.avancer();
     if (!estLeMot(flux.actuel(), 'focale')) {
@@ -550,7 +550,7 @@ function analyserActionPlan(flux: FluxTokens, lireExpr: (f: FluxTokens) => Expre
     return { genre: 'reglerFocale', focale, ...(ouverture ? { ouverture } : {}), ligne };
   }
 
-  // P9 : animer focale | animer heure du ciel | animer exposition | animer mise au point
+  // Animer focale | animer heure du ciel | animer exposition | animer mise au point
   if (v === 'animer') {
     flux.avancer();
     const cible = mot(flux.actuel());
@@ -605,7 +605,7 @@ function analyserActionPlan(flux: FluxTokens, lireExpr: (f: FluxTokens) => Expre
     );
   }
 
-  // P9 : mise au point sur cible
+  // Mise au point sur cible
   if (v === 'mise' && estLeMot(flux.regarder(1), 'point')) {
     flux.avancer();
     flux.avancer();
@@ -617,7 +617,7 @@ function analyserActionPlan(flux: FluxTokens, lireExpr: (f: FluxTokens) => Expre
     return { genre: 'miseAuPointFiche', cible, ligne };
   }
 
-  // P10 : jouer animation "nom" sur cible [a T secondes] [sans boucle] [et vitesse V]
+  // Jouer animation "nom" sur cible [a T secondes] [sans boucle] [et vitesse V]
   if (v === 'jouer') {
     flux.avancer();
     if (!estLeMot(flux.actuel(), 'animation')) {
@@ -664,7 +664,7 @@ function analyserActionPlan(flux: FluxTokens, lireExpr: (f: FluxTokens) => Expre
     return { genre: 'jouerAnimation', nom, cible, ...(instant ? { instant } : {}), ...(sansBoucle ? { sansBoucle } : {}), ...(vitesse ? { vitesse } : {}), ligne };
   }
 
-  // P11 : fondu depuis noir pendant S seconde(s) | fondu vers noir pendant S seconde(s)
+  // Fondu depuis noir pendant S seconde(s) | fondu vers noir pendant S seconde(s)
   if (v === 'fondu') {
     flux.avancer();
     let genre: 'fonduDepuisNoir' | 'fonduVersNoir';

@@ -166,7 +166,7 @@ export function creerStockageSqlite(base: BaseSqlite, table: string, champs?: re
   // Le nom de la table est fixé par le compilateur ; on le vérifie quand même.
   if (!/^[a-z_][a-z0-9_]*$/.test(table)) throw new Error('nom de table invalide : ' + table);
   // La table se prépare dès la création du stockage, au démarrage, hors de toute transaction : préparée dans une
-  // transaction ensuite annulée, elle aurait disparu avec elle alors que la promesse la disait prête (revue Codex).
+  // transaction ensuite annulée, elle aurait disparu avec elle alors que la promesse la disait prête.
   const ouvrir = () => {
     const promesse = preparerTableSqlite(base, table, options);
     promesse.catch(() => {

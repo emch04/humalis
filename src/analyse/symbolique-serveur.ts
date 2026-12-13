@@ -1,5 +1,5 @@
 /**
- * Calcul symbolique exact dans le serveur produit (Zone 7, étape Y6) :
+ * Calcul symbolique exact dans le serveur produit :
  * dans une action de route (`connecte peut faire "analyser" sur etude :`) ou une tâche planifiée,
  * `symbole x`, `calcul f = lire formule etude.entree`, `calcul df = derivee de f par rapport a x`,
  * `calcul ltx = en latex de df`, etc.

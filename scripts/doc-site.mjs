@@ -53,6 +53,8 @@ function phrase(markdown) {
 /** Un morceau de texte sans mise en forme : guillemets échappés, accolades montrées comme du code. */
 const texteSimple = (texte) =>
   texte
+    // *italique* : le site n'en a pas, le mot reste, sans ses astérisques.
+    .replace(/(^|[^\w*])\*([^*\s](?:[^*]*[^*\s])?)\*(?![\w*])/g, '$1$2')
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')
     .replace(/[{}]/g, (accolade) => `\`${accolade}\``);

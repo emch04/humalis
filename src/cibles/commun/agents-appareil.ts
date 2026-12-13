@@ -1,5 +1,5 @@
 /**
- * Les agents de l'appareil (IA6, P14) sur les cibles qui ne les ont pas encore : un refus clair, à la ligne de l'agent.
+ * Les agents de l'appareil sur les cibles qui ne les ont pas encore : un refus clair, à la ligne de l'agent.
  * La boucle existe en JavaScript (web, bureau), en Swift (Apple) et en Kotlin (Android).
  */
 import type { Application } from '../../ri/types.js';

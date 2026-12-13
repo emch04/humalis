@@ -325,21 +325,21 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
       continue;
     }
 
-    // « agent "coach" avec ia "locale" : » en haut du fichier : un agent qui tourne sur l'appareil (IA6, P14).
+    // « agent "coach" avec ia "locale" : » en haut du fichier : un agent qui tourne sur l'appareil.
     if (estLeMot(flux.actuel(), 'agent') && flux.regarder(1).type === 'CHAINE') {
       agentsAppareil.push({ ...analyserAgentServeur(flux, true), type: 'AgentAppareil' });
       flux.sauterFinsDeLigne();
       continue;
     }
 
-    // « ia "locale" sur l'appareil [avec le modele "…"] [sinon sur le serveur] » (IA5, P2 et P3).
+    // « ia "locale" sur l'appareil [avec le modele "…"] [sinon sur le serveur] ».
     if (estLeMot(flux.actuel(), 'ia')) {
       iasAppareil.push(analyserIaAppareil(flux));
       flux.sauterFinsDeLigne();
       continue;
     }
 
-    // « robot "base" : » et « monde "salle" : » : la simulation (Zone 5, robots.ts).
+    // « robot "base" : » et « monde "salle" : » : la simulation (robots.ts).
     if (estUnRobot(flux)) {
       const robot = analyserRobot(flux);
       const deja = robots.find((r) => r.nom === robot.nom);
@@ -357,7 +357,7 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
       continue;
     }
 
-    // « test "…" de page "…" : » (fichiers *.test.humalis, décision O3).
+    // « test "…" de page "…" : » (fichiers *.test.humalis).
     if (estUnTest(flux)) {
       tests.push(analyserTest(flux, analyserValeurOuTest));
       flux.sauterFinsDeLigne();
@@ -1724,7 +1724,7 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
         enSecret = true;
         continue;
       }
-      // « cherchable par le sens » : « le » est une liaison (IA1, P7).
+      // « cherchable par le sens » : « le » est une liaison.
       if (estLeMot(flux.actuel(), 'cherchable')) {
         flux.avancer();
         if (!estLeMot(flux.actuel(), 'par') || !estLeMot(flux.regarder(1), 'sens')) throw new ErreurSyntaxique('on écrit : contenu : texte cherchable par le sens', flux.actuel().ligne);
@@ -1922,7 +1922,7 @@ function analyserRoute(flux: FluxTokens, avecRoles = false): Route {
   return { type: 'Route', adresse, regles, ...(actions.length ? { actions } : {}), ...(resumes.length ? { resumes } : {}), ...(apresCreation ? { apresCreation } : {}), ...(apresPaiement ? { apresPaiement } : {}), ...(droitsServices.length ? { droitsServices } : {}), ...(cache ? { cache } : {}), ...(droitAgent ? { droitAgent } : {}), ...(droitsMcp.length ? { droitsMcp } : {}), ligne: debut.ligne };
 }
 
-/** « agent externe connecte peut lire produit » ; « agent externe connecte peut faire "rembourser" sur commande avec accord » (IA3, P16). */
+/** « agent externe connecte peut lire produit » ; « agent externe connecte peut faire "rembourser" sur commande avec accord ». */
 function analyserDroitAgentExterne(flux: FluxTokens): DroitAgentExterne {
   const debut = flux.avancer();
   flux.avancer(); // externe
@@ -2177,8 +2177,8 @@ function estDroitAgent(flux: FluxTokens): boolean {
 }
 
 /**
- * « agent "conseiller" avec ia "rapide" : » (IA2, P10, P12, P13) : consignes, outils autorisés, budget et mémoire.
- * En haut du fichier (`appareil`), c'est un agent de l'appareil (IA6, P14) : ses outils sont des fonctions
+ * « agent "conseiller" avec ia "rapide" : » : consignes, outils autorisés, budget et mémoire.
+ * En haut du fichier (`appareil`), c'est un agent de l'appareil : ses outils sont des fonctions
  * (« peut utiliser ajouter_seance ») ; l'analyse refuse ce qui ne lui va pas, avec la ligne.
  */
 function analyserAgentServeur(flux: FluxTokens, appareil = false): AgentServeur {
@@ -2251,7 +2251,7 @@ function analyserAgentServeur(flux: FluxTokens, appareil = false): AgentServeur 
       }
       if (estLeMot(flux.actuel(), 'utiliser')) {
         flux.avancer();
-        // « peut utiliser ajouter_seance » : une fonction du programme (IA6, P14) ; l'analyse dit où elle est permise.
+        // « peut utiliser ajouter_seance » : une fonction du programme ; l'analyse dit où elle est permise.
         if (flux.actuel().type === 'IDENTIFIANT' && !(estLeMot(flux.actuel(), 'outils') && flux.regarder(1).type === 'CHAINE')) {
           const fonction = flux.avancer().valeur;
           outils.push({ genre: 'fonction', fonction, ligne });
@@ -2723,7 +2723,7 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   if (salon) return salon;
   const natif = analyserComposantNatif(flux);
   if (natif) return natif;
-  // La simulation dans une page (Zone 5, simulation.ts).
+  // La simulation dans une page (simulation.ts).
   const simulation = analyserInstructionSimulation(flux);
   if (simulation) return simulation;
   // Les jeux : « scene … : », « a chaque image : », les formes d'une scène, les sons (jeux.ts).
@@ -2850,7 +2850,7 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     return { type: 'Rechargement', variable: flux.attendreNom('le nom de la variable à recharger').nom, ligne: debut.ligne };
   }
 
-  // « essayer : » puis, au même niveau, « si erreur : » (décision L5).
+  // « essayer : » puis, au même niveau, « si erreur : ».
   if (estLeMot(flux.actuel(), 'essayer') && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === ':') {
     const debut = flux.avancer();
     flux.avancer();
@@ -3071,11 +3071,11 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   if (estLeMot(flux.actuel(), 'demander') && estLeMot(flux.regarder(1), 'agent')) {
     throw new ErreurSyntaxique('« demander a agent » s’écrit dans une tâche planifiée du serveur (tous les jours a 7 h :), pas dans une page.', flux.actuel().ligne);
   }
-  // « parler a agent "conseiller" champ "question" dans reponse » (IA4, P11 ; « a » est sauté par le lexer).
+  // « parler a agent "conseiller" champ "question" dans reponse » (« a » est sauté par le lexer).
   if (estLeMot(flux.actuel(), 'parler') && estLeMot(flux.regarder(1), 'agent')) return analyserParlerAgent(flux);
-  // « classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur » (IA1, P6).
+  // « classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur ».
   if (estClassementIa(flux)) return analyserClassementIa(flux);
-  // « transcrire note dans texte_dit » et « lire a voix haute texte_dit » (IA7, P8 et P9).
+  // « transcrire note dans texte_dit » et « lire a voix haute texte_dit ».
   if (estTranscription(flux)) return analyserTranscription(flux);
   if (estLectureVoix(flux)) return analyserLectureVoix(flux);
 
@@ -3238,7 +3238,7 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   if (estMarqueur(flux)) return analyserMarqueur(flux, analyserExpression);
 
   // Les éléments d'écran : « icone "panier" », « badge nombre de panier », « code qr "…" »…
-  // « graphique en courbe ventes avec … » (plan des médias, 4.1).
+  // « graphique en courbe ventes avec … ».
   if (estGraphique(flux)) return analyserGraphique(flux, { expression: analyserExpression });
   // « tableau bilan par 50 » : les lignes d'un tableau de données (src/parser/tableaux.ts).
   if (estTableauDonnees(flux)) return analyserTableauDonnees(flux);
@@ -3759,7 +3759,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
     }
   }
 
-  // « texte "Prêt ?" au centre avec taille tres_grande » : la place d'un élément de « par-dessus la scene » (I2).
+  // « texte "Prêt ?" au centre avec taille tres_grande » : la place d'un élément de « par-dessus la scene ».
   let place = lirePlace(flux);
 
   const styles: Style[] = [];
@@ -4709,7 +4709,7 @@ function estBlocDeCode(flux: FluxTokens): boolean {
 }
 
 /**
- * « ia "locale" sur l'appareil [avec le modele "modeles/petit.gguf"] [sinon sur le serveur] » (IA5, P2 et P3).
+ * « ia "locale" sur l'appareil [avec le modele "modeles/petit.gguf"] [sinon sur le serveur] ».
  * Déclarée en haut du fichier ; les liaisons (« l' », « le ») sont déjà sautées par le lexer/flux.
  */
 function analyserIaAppareil(flux: FluxTokens): DeclarationIaAppareil {
@@ -4772,7 +4772,7 @@ function analyserIaAppareil(flux: FluxTokens): DeclarationIaAppareil {
 /**
  * « demander a ia "…" dans reponse », dans une page ou sur le serveur (« a » est déjà sauté par le lexer).
  * « demander a ia "rapide" "…" dans reponse » : un texte suivi d'une autre valeur nomme l'IA. Après la question,
- * dans un ordre ou dans l'autre : « avec l'image photo » (IA1, P5) et « comme demande » (IA1, P4).
+ * dans un ordre ou dans l'autre : « avec l'image photo » et « comme demande ».
  */
 export function analyserDemandeIa(flux: FluxTokens): DemandeIa {
   const debut = flux.avancer();
@@ -4804,7 +4804,7 @@ export function analyserDemandeIa(flux: FluxTokens): DemandeIa {
   return { type: 'DemandeIa', ...(ia !== undefined ? { ia } : {}), question, ...(comme !== undefined ? { comme } : {}), ...(image !== undefined ? { image } : {}), variable, ligne: debut.ligne } satisfies DemandeIa;
 }
 
-/** « demander a agent "veilleur" "…" dans resume » dans une tâche planifiée du serveur (IA2, P13). */
+/** « demander a agent "veilleur" "…" dans resume » dans une tâche planifiée du serveur. */
 export function analyserDemandeAgent(flux: FluxTokens): DemandeAgent {
   const debut = flux.avancer();
   flux.avancer();
@@ -4818,7 +4818,7 @@ export function analyserDemandeAgent(flux: FluxTokens): DemandeAgent {
   return { type: 'DemandeAgent', agent, question, variable, ligne: debut.ligne };
 }
 
-/** « parler a agent "conseiller" champ "question" dans reponse » dans une page (IA4, P11). */
+/** « parler a agent "conseiller" champ "question" dans reponse » dans une page. */
 export function analyserParlerAgent(flux: FluxTokens): ParlerAgent {
   const debut = flux.avancer();
   flux.avancer();
@@ -4846,7 +4846,7 @@ export function estClassementIa(flux: FluxTokens): boolean {
   return false;
 }
 
-/** « classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur » (IA1, P6). */
+/** « classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur ». */
 export function analyserClassementIa(flux: FluxTokens): ClassementIa {
   const exemple = 'classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur';
   const debut = flux.avancer();
@@ -4881,7 +4881,7 @@ export function estLectureVoix(flux: FluxTokens): boolean {
 export const EXEMPLE_TRANSCRIPTION = 'transcrire note dans texte_dit';
 export const EXEMPLE_LECTURE_VOIX = 'lire a voix haute texte_dit';
 
-/** « transcrire note dans texte_dit » (IA7, P8) : le son, puis la variable qui reçoit le texte. */
+/** « transcrire note dans texte_dit » : le son, puis la variable qui reçoit le texte. */
 export function analyserTranscription(flux: FluxTokens): Transcription {
   const refus = `on écrit : ${EXEMPLE_TRANSCRIPTION} (le son enregistré, puis la variable qui reçoit le texte).`;
   const debut = flux.avancer();
@@ -4894,7 +4894,7 @@ export function analyserTranscription(flux: FluxTokens): Transcription {
   return { type: 'Transcription', audio, variable, ligne: debut.ligne };
 }
 
-/** « lire a voix haute texte_dit » (IA7, P9) : le texte lu par les voix du système. */
+/** « lire a voix haute texte_dit » : le texte lu par les voix du système. */
 export function analyserLectureVoix(flux: FluxTokens): LectureVoix {
   const refus = `on écrit : ${EXEMPLE_LECTURE_VOIX} (le texte à lire vient après « haute »).`;
   const debut = flux.avancer();
@@ -5425,7 +5425,7 @@ export function analyserFacteurSeul(flux: FluxTokens): Expression {
     flux.avancer();
     return { type: 'Premier', liste: analyserFacteur(flux), ligne: token.ligne };
   }
-  // « les 5 plus proches de "…" parmi article » (IA1, P7) : « les » et « de » sont des liaisons.
+  // « les 5 plus proches de "…" parmi article » : « les » et « de » sont des liaisons.
   if (token.type === 'NOMBRE' && estLeMot(flux.regarder(1), 'plus') && estLeMot(flux.regarder(2), 'proches')) {
     const exemple = 'les 5 plus proches de "retour d\'un colis" parmi article';
     flux.avancer();
@@ -5444,7 +5444,7 @@ export function analyserFacteurSeul(flux: FluxTokens): Expression {
     return { type: 'Premiers', nombre: { type: 'Nombre', valeur: Number(token.valeur), ligne: token.ligne }, liste: analyserFacteur(flux), ligne: token.ligne };
   }
 
-  // « produits dont prix est inferieur a 20000 » (décision L4).
+  // « produits dont prix est inferieur a 20000 ».
   let valeur = analyserValeur(flux);
   // « resume avant "(Source:" » : le texte avant le repère (serveur).
   if (estLeMot(flux.actuel(), 'avant') && flux.regarder(1).type === 'CHAINE') {

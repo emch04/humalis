@@ -74,7 +74,7 @@ export async function developper(fichier: string, port: number): Promise<number>
     // Chaque demande de la page porte son origine : l'inspecteur est chargé en mode CORS (« crossorigin »), le module des
     // diagnostics et les lectures de /diagnostics aussi. Sans origine, ou avec une autre, c'est refusé : une page d'un
     // autre port de localhost est du même site (« same-site ») et lisait sinon le chemin du projet dans l'inspecteur
-    // chargé par une balise script (revue de sécurité 4.0.0, R400-Z6-7).
+    // chargé par une balise script.
     const origine = String(requete.headers.origin ?? '');
     if (!sites.has(origine) || requete.headers['sec-fetch-site'] === 'cross-site') {
       reponse.statusCode = 403;

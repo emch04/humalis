@@ -1,5 +1,5 @@
 /**
- * Le lissage des autres joueurs d'un salon (étape 6D), écrit une fois ici et recopié tel quel dans les bibliothèques
+ * Le lissage des autres joueurs d'un salon, écrit une fois ici et recopié tel quel dans les bibliothèques
  * du moteur (JavaScript), d'Apple (Swift), d'Android (Kotlin) et de Windows (C#).
  *
  * - Chaque état reçu porte l'heure du serveur (`h`). L'horloge du serveur est estimée par le plus petit écart vu entre

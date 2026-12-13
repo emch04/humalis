@@ -13,7 +13,7 @@ import { dossierDEssai, installerSiBesoin } from './aide-installation.js';
 import { playwright, SANS_NAVIGATEUR } from './revue-400/aide-z7.js';
 
 /**
- * Étape IA5 — Essais réels dans Chromium (Playwright) :
+ * Essais réels dans Chromium (Playwright) :
  * - modèle du système (API Prompt `window.LanguageModel`) : flux au fil de l'eau et « comme demande » ;
  * - modèle GGUF (`avec le modele "modeles/petit.gguf"`) : téléchargement vérifié par SHA-256 + faux moteur GGUF,
  *   et refus d'une empreinte fausse ;

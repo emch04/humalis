@@ -1,4 +1,4 @@
-// Revue de sécurité 4.0.0, zone 6 (R400-Z6-7) : le panneau de « humalis developper » (port du site + 1) sert
+// Revue de sécurité 4.0.0 : le panneau de « humalis developper » (port du site + 1) sert
 // l'inspecteur, dont le script contient le chemin absolu du projet (donc le nom du compte de la machine). Il refuse une
 // page d'un autre site, mais une page servie par un autre port de localhost est du même site : chargé par une balise
 // <script>, l'inspecteur n'envoie pas d'« Origin » et s'exécute chez elle, qui lit le chemin dans ses liens.

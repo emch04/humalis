@@ -143,7 +143,7 @@ export function finitToujours(actions: Action[]): boolean {
   }
 }
 
-/** Les opérations de vision (Zone 5, S7) : OpenCV natif ou WebAssembly. */
+/** Les opérations de vision : OpenCV natif ou WebAssembly. */
 export function utiliseVision(objet: unknown): boolean {
   if (!objet || typeof objet !== 'object') return false;
   const noeud = objet as Record<string, unknown>;
@@ -212,7 +212,7 @@ const OPERATIONS_MATRICES = new Set([
   'decompositionLu', 'decompositionQr', 'decompositionCholesky', 'decompositionSvd',
 ]);
 
-/** Les opérations de transformée de Fourier (Z2.5, accélérées par vDSP sur Apple). */
+/** Les opérations de transformée de Fourier (accélérées par vDSP sur Apple). */
 export function utiliseFourier(objet: unknown): boolean {
   if (!objet || typeof objet !== 'object') return false;
   const noeud = objet as Record<string, unknown>;

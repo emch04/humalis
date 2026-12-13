@@ -1,5 +1,5 @@
 /**
- * Calcul symbolique exact (Zone 7, étape Y6) sur Android :
+ * Calcul symbolique exact sur Android :
  * - SymEngine 0.15.0 (`boostmp`, zéro LGPL) compilé par le NDK Android dans
  *   `app/src/main/cpp/symbolique/` autour de notre enveloppe C++ MIT (`humalis-symbolique.h` /
  *   `humalis-symbolique.cpp`) et du pont JNI (`pont_jni.cpp` -> `libsymbolique_humalis.so`).

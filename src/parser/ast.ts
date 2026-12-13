@@ -60,9 +60,9 @@ export interface Programme {
   composants: DefinitionComposant[];
   /** Les « serveur "…" : » : données, routes et règles d'accès. */
   serveurs: Serveur[];
-  /** Les « ia "locale" sur l'appareil … » déclarées en haut du fichier (IA5, P2 et P3). */
+  /** Les « ia "locale" sur l'appareil … » déclarées en haut du fichier. */
   iasAppareil?: DeclarationIaAppareil[];
-  /** Les « agent "coach" avec ia "locale" : » déclarés en haut du fichier : ils tournent sur l'appareil (IA6, P14). */
+  /** Les « agent "coach" avec ia "locale" : » déclarés en haut du fichier : ils tournent sur l'appareil. */
   agentsAppareil?: AgentAppareil[];
   /** Les fonctions du haut du fichier telles qu'écrites, avant le dépliage : l'analyse des outils des agents les lit. */
   definitionsOutils?: DefinitionFonction[];
@@ -70,7 +70,7 @@ export interface Programme {
   sources: Source[];
   /** Les « utiliser fichier "./panier.humalis" » : les autres fichiers du projet. */
   fichiersHumalis: { chemin: string; ligne: number }[];
-  /** Les « fonction prix_ttc avec montant : » écrites en haut du fichier (décision L2). */
+  /** Les « fonction prix_ttc avec montant : » écrites en haut du fichier. */
   fonctions: DefinitionFonction[];
   /** « programme : » : ce que fait le programme en ligne de commande (cible « programme »), une fois, du début à la fin. */
   programme?: { corps: Instruction[]; ligne: number };
@@ -78,9 +78,9 @@ export interface Programme {
   micrologiciel?: Micrologiciel;
   /** « pilote bme280 sur i2c a l'adresse 0x76 : » : les pilotes de composants (dans un paquet, ou dans le fichier). */
   pilotes?: Pilote[];
-  /** « robot "base" : » : les robots décrits pour la simulation (Zone 5, src/parser/robots.ts). */
+  /** « robot "base" : » : les robots décrits pour la simulation (src/parser/robots.ts). */
   robots?: Robot[];
-  /** « monde "salle" : » : les mondes simulés (Zone 5). */
+  /** « monde "salle" : » : les mondes simulés. */
   mondes?: Monde[];
   /** « type point : » : les types déclarés en haut du fichier. */
   typesDeclares?: DeclarationType[];
@@ -97,7 +97,7 @@ export interface Programme {
   fonctionsActions?: string[];
   /** Ces fonctions telles qu'elles sont écrites : leurs appels sont dépliés, l'éditeur lit encore leur corps. */
   definitionsActions?: DefinitionFonction[];
-  /** Les « test "…" de page "…" : » des fichiers *.test.humalis (décision O3). */
+  /** Les « test "…" de page "…" : » des fichiers *.test.humalis. */
   tests: CasTest[];
   /** Le bloc « theme : » : couleurs, polices, mode. */
   theme?: Theme;
@@ -123,7 +123,7 @@ export interface CasTest {
   nom: string;
   /** La page visitée ; absente pour un essai de fonctions (« test "double" : »), lancé par Node. */
   page?: string;
-  /** « test "…" dans le monde "salle" avec base_mobile et cerveau : » : un essai en simulation (Zone 5, S4), les nœuds lancés. */
+  /** « test "…" dans le monde "salle" avec base_mobile et cerveau : » : un essai en simulation, les nœuds lancés. */
   monde?: { nom: string; avec: string[] };
   etapes: EtapeTest[];
   ligne: number;
@@ -143,7 +143,7 @@ export type EtapeTest =
   | { type: 'VerifierChamp'; cible: string; valeur: string; ligne: number }
   /** « avec une ia simulee qui repond "…" » : l'IA répond ce texte pendant l'essai, sans service ni réseau. */
   | { type: 'IaSimulee'; geste: GesteIaSimulee; ligne: number }
-  /** Dans un essai en simulation (Zone 5, S4) : « simuler pendant 10 secondes » (en microsecondes). */
+  /** Dans un essai en simulation : « simuler pendant 10 secondes » (en microsecondes). */
   | { type: 'Simuler'; duree: number; ligne: number }
   /**
    * « verifier que la position de "base" en x est inferieure a 2,8 metres », « … la vitesse de "base" … »,
@@ -154,11 +154,11 @@ export type EtapeTest =
   /** « verifier qu'aucun contact n'a eu lieu entre "base" et "mur" ». */
   | { type: 'AucunContact'; a: string; b: string; ligne: number };
 
-/** Ce que fait l'IA simulée : elle répond (IA0), ou elle demande un outil sur une fiche (IA2, P17). */
+/** Ce que fait l'IA simulée : elle répond, ou elle demande un outil sur une fiche. */
 export type GesteIaSimulee =
   | { genre: 'repond'; texte: string }
   /**
-   * Sans « sur <donnee> » (« qui demande "seances_de_la_semaine" ») : une fonction-outil d'un agent de l'appareil (IA6),
+   * Sans « sur <donnee> » (« qui demande "seances_de_la_semaine" ») : une fonction-outil d'un agent de l'appareil,
    * avec ses arguments éventuels (« avec sport "vélo" et minutes 30 »).
    */
   | { genre: 'demande'; outil: string; donnee?: string; cible?: string; arguments?: Record<string, string | number | boolean> };
@@ -450,7 +450,7 @@ export interface Refus {
   ligne: number;
 }
 
-/** « essayer : … si erreur : … » (décision L5) : la première erreur arrête le bloc, et « si erreur » la reçoit dans « raison ». */
+/** « essayer : … si erreur : … » : la première erreur arrête le bloc, et « si erreur » la reçoit dans « raison ». */
 export interface Essayer {
   type: 'Essayer';
   corps: Instruction[];
@@ -554,7 +554,7 @@ export interface Serveur {
   /** « ia "rapide" » : une IA nommée, réglée par HUMALIS_IA_RAPIDE_… dans le .env. */
   iasNommees?: { nom: string; ligne: number }[];
   droitIa?: DroitIa;
-  /** « agent "conseiller" avec ia "rapide" : » : un agent sur le serveur (IA2, P10, P12, P13). */
+  /** « agent "conseiller" avec ia "rapide" : » : un agent sur le serveur. */
   agents?: AgentServeur[];
   /** « document "facture" de commande : ». */
   documents?: DocumentServeur[];
@@ -707,7 +707,7 @@ export interface Donnee {
   /** Le nom sous lequel l'analyse la connaît (« boutique_produit » si une autre donnée porte déjà « produit »). */
   cle?: string;
   /** `avant` : « telephone : texte (avant "tel") » : l'ancien nom du champ ; les fiches déjà écrites gardent leur valeur. */
-  /** `sens` : « contenu : texte cherchable par le sens » : ses plongements sont rangés par la base (IA1, P7). */
+  /** `sens` : « contenu : texte cherchable par le sens » : ses plongements sont rangés par la base. */
   champs: { nom: string; type: TypeChamp; regle?: RegleChamp; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; sens?: true; ligne: number }[];
   /** « index sur statut et cree_le » : index simple ou composé sur la donnée. */
   index?: { champs: string[]; ligne: number }[];
@@ -742,9 +742,9 @@ export interface Route {
   droitsServices?: DroitService[];
   /** « en cache pendant 5 minutes » : le serveur garde les lectures de la route, en secondes ; une écriture les efface. */
   cache?: { secondes: number; ligne: number };
-  /** « connecte peut parler a agent "conseiller" » : cette route ouvre un agent du serveur (IA2, P10). */
+  /** « connecte peut parler a agent "conseiller" » : cette route ouvre un agent du serveur. */
   droitAgent?: DroitAgent;
-  /** « agent externe connecte peut … » : cette route expose des outils MCP aux agents extérieurs (IA3, P16). */
+  /** « agent externe connecte peut … » : cette route expose des outils MCP aux agents extérieurs. */
   droitsMcp?: DroitAgentExterne[];
   ligne: number;
 }
@@ -844,7 +844,7 @@ export interface DroitIa {
   ligne: number;
 }
 
-/** « connecte peut parler a agent "conseiller" » : ouvre une route vers cet agent (IA2, P10). */
+/** « connecte peut parler a agent "conseiller" » : ouvre une route vers cet agent. */
 export interface DroitAgent {
   type: 'DroitAgent';
   qui: Qui;
@@ -852,22 +852,22 @@ export interface DroitAgent {
   ligne: number;
 }
 
-/** « agent externe connecte peut lire produit » ou « … peut faire "rembourser" sur commande avec accord » (IA3, P16). */
+/** « agent externe connecte peut lire produit » ou « … peut faire "rembourser" sur commande avec accord ». */
 export type DroitAgentExterne =
   | { type: 'DroitAgentExterne'; qui: Qui; genre: 'lire'; donnee: string; ligne: number }
   | { type: 'DroitAgentExterne'; qui: Qui; genre: 'faire'; action: string; donnee: string; accord?: 'personne' | string; ligne: number };
 
-/** Un outil autorisé dans le bloc d'un agent : lecture, action (avec accord éventuel), délégation ou serveur MCP (P10, P12, P13, P15). */
+/** Un outil autorisé dans le bloc d'un agent : lecture, action (avec accord éventuel), délégation ou serveur MCP. */
 export type OutilAgent =
   | { genre: 'lire'; donnee: string; ligne: number }
   | { genre: 'faire'; action: string; donnee: string; accord?: 'personne' | string; ligne: number }
   | { genre: 'confier'; agent: string; ligne: number }
   /** « peut utiliser les outils de "meteo" [avec accord [de <role>]] » : chaque appel attend l'accord d'une personne. */
   | { genre: 'mcp'; source: string; accord?: 'personne' | string; ligne: number }
-  /** « peut utiliser ajouter_seance » : une fonction du programme, outil d'un agent de l'appareil (IA6, P14). */
+  /** « peut utiliser ajouter_seance » : une fonction du programme, outil d'un agent de l'appareil. */
   | { genre: 'fonction'; fonction: string; ligne: number };
 
-/** « agent "conseiller" avec ia "rapide" : » dans un serveur (IA2, P10, P12, P13). */
+/** « agent "conseiller" avec ia "rapide" : » dans un serveur. */
 export interface AgentServeur {
   type: 'AgentServeur';
   nom: string;
@@ -881,13 +881,13 @@ export interface AgentServeur {
   ligne: number;
 }
 
-/** « agent "coach" avec ia "locale" : » en haut du fichier : un agent qui tourne sur l'appareil (IA6, P14). */
+/** « agent "coach" avec ia "locale" : » en haut du fichier : un agent qui tourne sur l'appareil. */
 export interface AgentAppareil extends Omit<AgentServeur, 'type'> {
   type: 'AgentAppareil';
 }
 
 /**
- * Un outil d'un agent de l'appareil, déplié dans la page qui lui parle (IA6, P14) : les paramètres deviennent des
+ * Un outil d'un agent de l'appareil, déplié dans la page qui lui parle : les paramètres deviennent des
  * variables locales (avec une valeur de départ du bon type, remplacée par l'argument vérifié), puis le corps de la
  * fonction, comme pour un appel de fonction d'actions.
  */
@@ -900,7 +900,7 @@ export interface OutilDeplie {
   ligne: number;
 }
 
-/** « demander a agent "veilleur" "…" dans resume » dans une tâche planifiée (IA2, P13). */
+/** « demander a agent "veilleur" "…" dans resume » dans une tâche planifiée. */
 export interface DemandeAgent {
   type: 'DemandeAgent';
   agent: string;
@@ -909,13 +909,13 @@ export interface DemandeAgent {
   ligne: number;
 }
 
-/** « parler a agent "conseiller" champ "question" dans reponse » dans une page (IA4, P11). */
+/** « parler a agent "conseiller" champ "question" dans reponse » dans une page. */
 export interface ParlerAgent {
   type: 'ParlerAgent';
   agent: string;
   message: Expression;
   variable: string;
-  /** Vers un agent de l'appareil : ses outils, dépliés ici (IA6, P14). */
+  /** Vers un agent de l'appareil : ses outils, dépliés ici. */
   outils?: OutilDeplie[];
   ligne: number;
 }
@@ -935,15 +935,15 @@ export interface DemandeIa {
   /** « demander a ia "rapide" "…" dans reponse » : une IA nommée du serveur ; absent, l'IA sans nom. */
   ia?: string;
   question: Expression;
-  /** « comme demande » : la réponse est une fiche de cette donnée (ou de ce type), vérifiée contre ses champs (IA1, P4). */
+  /** « comme demande » : la réponse est une fiche de cette donnée (ou de ce type), vérifiée contre ses champs. */
   comme?: string;
-  /** « avec l'image photo » : une image jointe à la question (IA1, P5). */
+  /** « avec l'image photo » : une image jointe à la question. */
   image?: Expression;
   variable: string;
   ligne: number;
 }
 
-/** « classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur » : toujours l'une des étiquettes (IA1, P6). */
+/** « classer avis.texte parmi ["content", "neutre", "mecontent"] dans humeur » : toujours l'une des étiquettes. */
 export interface ClassementIa {
   type: 'ClassementIa';
   valeur: Expression;
@@ -952,7 +952,7 @@ export interface ClassementIa {
   ligne: number;
 }
 
-/** « transcrire note dans texte_dit » : la parole d'un son en texte, sur l'appareil (IA7, P8). */
+/** « transcrire note dans texte_dit » : la parole d'un son en texte, sur l'appareil. */
 export interface Transcription {
   type: 'Transcription';
   audio: Expression;
@@ -960,14 +960,14 @@ export interface Transcription {
   ligne: number;
 }
 
-/** « lire a voix haute reponse » : le texte lu par les voix du système (IA7, P9). */
+/** « lire a voix haute reponse » : le texte lu par les voix du système. */
 export interface LectureVoix {
   type: 'LectureVoix';
   texte: Expression;
   ligne: number;
 }
 
-/** « les 5 plus proches de "…" parmi article » : les fiches dont le sens est le plus proche du texte (IA1, P7). */
+/** « les 5 plus proches de "…" parmi article » : les fiches dont le sens est le plus proche du texte. */
 export interface PlusProches {
   type: 'PlusProches';
   nombre: number;
@@ -1097,12 +1097,12 @@ export type InstructionServeur =
   /** « vider le cache de "livres" » : une route ou une source en cache, quand ses données ont changé ailleurs. */
   | { type: 'ViderCache'; cible: string; ligne: number }
   | { type: 'NotificationServeur'; envoi: EnvoiNotification; ligne: number }
-  /** « demander a ia "…" comme demande dans d », « classer avis.texte parmi […] dans humeur » : sur le serveur (IA1). */
+  /** « demander a ia "…" comme demande dans d », « classer avis.texte parmi […] dans humeur » : sur le serveur. */
   | DemandeIa
   | ClassementIa
-  /** « transcrire memo.audio dans dit » : le fichier d'une fiche, par le service réglé dans le .env (IA7). */
+  /** « transcrire memo.audio dans dit » : le fichier d'une fiche, par le service réglé dans le .env. */
   | Transcription
-  /** « demander a agent "veilleur" "…" dans resume » : un agent appelé dans une tâche planifiée (IA2, P13). */
+  /** « demander a agent "veilleur" "…" dans resume » : un agent appelé dans une tâche planifiée. */
   | DemandeAgent;
 
 export interface ComposantExterne {
@@ -1303,7 +1303,7 @@ export type Instruction =
   | DefinitionFonction
   | Apercu
   | Supposant
-  // Les interactions (plan 2026-10-30-interactions)
+  // Les interactions
   | Minuterie
   | Copier
   | Noter
@@ -1328,7 +1328,7 @@ export type Instruction =
   | Etalonnage
   | LumiereIndirecte
   | Vent
-  // Zone 8 (P4 à P12) : séquences et lecture en jeu
+  // Séquences et lecture en jeu
   | Sequence
   | JouerSequence;
 
@@ -1436,7 +1436,7 @@ export interface SuiteMessage {
   action?: { libelle: string; corps: Instruction[]; ligne: number };
 }
 
-/** Les genres de graphique (plan des médias, 4.1). */
+/** Les genres de graphique. */
 export type GenreGraphique = 'courbe' | 'barres' | 'camembert';
 
 /**
@@ -1553,7 +1553,7 @@ export interface Suppression {
 /**
  * « envoyer fichier photo vers "api/photo" de la source "boutique" en corps brut
  * suivi dans envoi et fichier dans adresse » : envoie le fichier choisi, avec
- * sa progression (plan des médias, 4.3).
+ * sa progression.
  */
 export interface EnvoiFichier {
   type: 'EnvoiFichier';
@@ -1640,7 +1640,7 @@ export interface EnregistrementMedia {
   ligne: number;
 }
 
-/** « enregistrer img dans "vue.png" » : écrit une image (Zone 5, S7). */
+/** « enregistrer img dans "vue.png" » : écrit une image. */
 export interface EnregistrerImage {
   type: 'EnregistrerImage';
   image: Expression;
@@ -1648,7 +1648,7 @@ export interface EnregistrerImage {
   ligne: number;
 }
 
-/** « etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage » (Zone 5, S8). */
+/** « etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage ». */
 export interface EtalonnerCamera {
   type: 'EtalonnerCamera';
   images: Expression;
@@ -1959,7 +1959,7 @@ export type NomElement =
   | 'bouton'
   | 'lien'
   | 'champ'
-  // Les éléments d'écran (plan 2026-10-30, chapitre 5)
+  // Les éléments d'écran
   | 'icone'
   | 'badge'
   | 'avatar'
@@ -1968,7 +1968,7 @@ export type NomElement =
   | 'etoiles'
   | 'compteur'
   | 'qr'
-  // Les médias (plan 2026-10-30-graphiques-medias)
+  // Les médias
   | 'fichier'
   | 'audio'
   | 'video'
@@ -2049,7 +2049,7 @@ export type GenreBloc =
   | 'entete'
   | 'pied'
   | 'contenu'
-  // Les blocs d'éléments d'écran (plan 2026-10-30, chapitre 5)
+  // Les blocs d'éléments d'écran
   | 'onglets'
   | 'onglet'
   | 'deroulant'
@@ -2057,7 +2057,7 @@ export type GenreBloc =
   | 'carrousel'
   | 'filAriane'
   | 'menu'
-  // La carte (plan des médias, 4.5)
+  // La carte
   | 'carte';
 
 /**
@@ -2316,7 +2316,7 @@ export type GenreEvenement =
   | 'survol'
   | 'chargement'
   | 'soumission'
-  // Les interactions (plan 2026-10-30-interactions)
+  // Les interactions
   | 'touche'
   | 'saisie'
   | 'pauseSaisie'
@@ -2529,7 +2529,7 @@ export interface Remplacement {
   ligne: number;
 }
 
-/** « produits dont prix est inferieur a 20000 » (décision L4) : les éléments qui vérifient la condition. */
+/** « produits dont prix est inferieur a 20000 » : les éléments qui vérifient la condition. */
 export interface Filtre {
   type: 'Filtre';
   liste: Expression;
@@ -2642,16 +2642,16 @@ export type OperationGeneralisteNom =
   // « a - b » et « 2 * a » sur des matrices deviennent additionMatrices, soustractionMatrices et echelleMatrice.
   | 'matrice' | 'produitMatrices' | 'additionMatrices' | 'soustractionMatrices' | 'echelleMatrice' | 'transposee' | 'determinant'
   | 'inverseMatrice' | 'identite' | 'produitScalaire' | 'elementMatrice'
-  // Algèbre linéaire avancée (Z2.4) : « resoudre systeme a et b », « valeurs propres de m », « vecteurs propres de m »,
+  // Algèbre linéaire avancée : « resoudre systeme a et b », « valeurs propres de m », « vecteurs propres de m »,
   // « decomposition lu|qr|cholesky|svd de m ».
   | 'resoudreSysteme' | 'valeursPropres' | 'vecteursPropres'
   | 'decompositionLu' | 'decompositionQr' | 'decompositionCholesky' | 'decompositionSvd'
-  // Statistiques avancées (Z2.7) : « variance de l », « ecart type echantillon de l », « quantile q de l »,
+  // Statistiques avancées : « variance de l », « ecart type echantillon de l », « quantile q de l »,
   // « correlation de u et v », « covariance de u et v », « regression lineaire de u et v », « test de student de u et v ».
   | 'variance' | 'ecartTypeEchantillon' | 'quantile' | 'correlation' | 'covariance' | 'regressionLineaire' | 'testStudent'
-  // Transformée de Fourier (Z2.5) : « transformee de fourier de signal », « spectre de signal », « transformee inverse de fourier de spectre ».
+  // Transformée de Fourier : « transformee de fourier de signal », « spectre de signal », « transformee inverse de fourier de spectre ».
   | 'transformeeFourier' | 'spectre' | 'transformeeInverseFourier'
-  // Équations différentielles ordinaires (Z2.6) : « resoudre equation differentielle f depuis y0 de t0 a t1 avec pas h [methode raide] ».
+  // Équations différentielles ordinaires : « resoudre equation differentielle f depuis y0 de t0 a t1 avec pas h [methode raide] ».
   | 'resoudreEdo'
   // Les motifs : « t correspond au motif "…" », « trouver le motif "…" dans t », « remplacer le motif "…" par "…" dans t ».
   | 'correspond' | 'trouverMotif' | 'remplacerMotif'
@@ -2659,7 +2659,7 @@ export type OperationGeneralisteNom =
   // « a ou exclusif b », « non binaire a », « a decale de n a gauche », « … a droite », « bit n de a » (un booléen),
   // « entier de l 1 a 2, poids fort d'abord[, signe] » (arguments : liste, début, fin, poids fort, signe).
   | 'etBinaire' | 'ouBinaire' | 'ouExclusif' | 'nonBinaire' | 'decalageGauche' | 'decalageDroite' | 'bit' | 'entierDeOctets'
-  // La vision (Zone 5, S7 et S8) : gris, redimensionnement, flou, bords, taches, lignes, codes QR, pixel, dimensions,
+  // La vision : gris, redimensionnement, flou, bords, taches, lignes, codes QR, pixel, dimensions,
   // plus grande, marqueurs (ArUco/AprilTag), objets (ONNX), mouvement (flux optique).
   | 'visionGris' | 'visionRedimensionner' | 'visionFlou' | 'visionBords' | 'visionTaches'
   | 'visionLignes' | 'visionCodesQr' | 'visionPixel' | 'visionLargeur' | 'visionHauteur' | 'plusGrandeDe'
@@ -2715,7 +2715,7 @@ export interface Hasard {
   ligne: number;
 }
 
-/** « fiche avec nom "Livre" et prix 12 » : une fiche (décision L3), lue par « livre.prix ». */
+/** « fiche avec nom "Livre" et prix 12 » : une fiche, lue par « livre.prix ». */
 export interface LitteralFiche {
   type: 'Fiche';
   tuple?: true;
@@ -2894,7 +2894,7 @@ export interface ReferenceChamp {
   ligne: number;
 }
 
-/** Le bloc « site : » en haut du fichier (plan 2026-10-30-qualite-publication, partie 3). */
+/** Le bloc « site : » en haut du fichier. */
 export interface Site {
   type: 'Site';
   nom?: string;
@@ -2930,7 +2930,7 @@ export interface Apercu {
   ligne: number;
 }
 
-// ─── Les formes d'application spéciales (validées par le mainteneur le 10 novembre 2026) ───
+// ─── Les formes d'application spéciales ───
 
 /** « commencer activite "livraison" ». */
 export interface CommencerActivite {

@@ -1,5 +1,5 @@
 /**
- * « contenu : texte cherchable par le sens » et « les 5 plus proches de "…" parmi article » (Zone 4, étape IA1, P7) :
+ * « contenu : texte cherchable par le sens » et « les 5 plus proches de "…" parmi article » :
  * le module produit `src/humalis/sens.ts`, la route `GET /api/<route>/proches`, et les réglages du .env.
  *
  * Les plongements se calculent à l'écriture de la fiche (après la transaction, jamais dedans) et se rangent par la

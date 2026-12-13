@@ -1,6 +1,5 @@
 /**
- * L'analyse syntaxique des langues (plan 2026-10-30-qualite-publication,
- * partie 1, décisions Q1 à Q4) :
+ * L'analyse syntaxique des langues :
  *
  * - le bloc « langues : » en haut du fichier, une langue par ligne, ou sur la
  *   même ligne séparées par des virgules : « langues : francais, anglais » ;

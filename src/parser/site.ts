@@ -1,6 +1,5 @@
 /**
- * L'analyse syntaxique de la publication (plan 2026-10-30-qualite-publication,
- * parties 3 et 4) : le bloc « site : » en haut du fichier, et le bloc
+ * L'analyse syntaxique de la publication : le bloc « site : » en haut du fichier, et le bloc
  * « apercu : » dans une page. Tous les mots sont contextuels : ailleurs,
  * « site », « apercu » ou « logo » restent des noms libres.
  */

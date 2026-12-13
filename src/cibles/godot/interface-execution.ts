@@ -1,5 +1,5 @@
 /**
- * L'interface d'un jeu pour Godot (cible Godot, étape G8) : `humalis_interface.gd`. Les éléments de la page autour de
+ * L'interface d'un jeu pour Godot (cible Godot) : `humalis_interface.gd`. Les éléments de la page autour de
  * la scène (textes, boutons, champs…) et ceux de « par-dessus la scene » sont des nœuds `Control` du `CanvasLayer`
  * « Interface » de `principale.tscn` : une case (`VBoxContainer`) par place de l'écran, plus la page, en haut à gauche.
  *

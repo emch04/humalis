@@ -1,6 +1,5 @@
 /**
- * Les vérifications de publication (plan 2026-10-30-qualite-publication,
- * parties 3 et 4). Elles ne s'appliquent que si le bloc « site : » est
+ * Les vérifications de publication. Elles ne s'appliquent que si le bloc « site : » est
  * déclaré : c'est la déclaration « je publie ». Sans lui, un programme
  * d'exemple compile en silence.
  */

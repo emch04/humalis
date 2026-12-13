@@ -1,7 +1,7 @@
 /**
- * Orchestration du rendu vidéo cinématographique Unreal Engine 5.9 (Zone 8, étape U5) :
+ * Orchestration du rendu vidéo cinématographique Unreal Engine 5.9 :
  * - Analyse et validation des options de `humalis filmer`,
- * - Sécurité et bornes de ressources (§ 10 : durée max 5 min par défaut, délai max, vérification d'espace disque libre
+ * - Sécurité et bornes de ressources (durée max 5 min par défaut, délai max, vérification d'espace disque libre
  *   avec marge de 20 Gio avant rendu en suite d'images, exécution sans shell),
  * - Assemblage FFmpeg en `.mp4` (H.264) ou `.mov` (Apple ProRes 422 HQ) avec mixage audio,
  * - Sonde `ffprobe` pour vérification automatique (résolution, cadence, nombre d'images, durée, piste audio).
@@ -204,7 +204,7 @@ export function estimerOctetsImages(largeur: number, hauteur: number, nbImages: 
   return (Math.ceil((largeur * octetsParPixel + 1) * hauteur * 1.01) + 4096) * nbImages;
 }
 
-/** Vérifie la durée maximale autorisée avant de lancer un rendu vidéo (§ 10). */
+/** Vérifie la durée maximale autorisée avant de lancer un rendu vidéo. */
 export function verifierBornesFilmer(
   seq: { nom: string; duree: number; largeur: number; hauteur: number; cadence: number },
   options: { dureeMax?: number },
@@ -241,7 +241,7 @@ function espaceLibreOctets(dossier: string): number {
   return Number(st.bavail) * Number(st.bsize);
 }
 
-/** Vérifie que le disque garde au moins 20 Gio de marge libre après l'écriture estimée de la suite d'images (§ 10). */
+/** Vérifie que le disque garde au moins 20 Gio de marge libre après l'écriture estimée de la suite d'images. */
 export function verifierEspaceDisque(
   dossier: string,
   octetsEstimes: number,
@@ -275,7 +275,7 @@ export interface LieuDuRendu {
 }
 
 /**
- * Les dossiers dont le disque doit garder sa marge (§ 10) : celui des images (le projet temporaire, le projet donné par
+ * Les dossiers dont le disque doit garder sa marge : celui des images (le projet temporaire, le projet donné par
  * --projet, ou la sortie d'une suite d'images), puis celui de la vidéo, souvent sur un autre disque.
  */
 export function lieuxDuRenduFilmer(options: {

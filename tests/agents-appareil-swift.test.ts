@@ -8,7 +8,7 @@ import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { CARNET, SCENARIOS_BOUCLE } from './agents-appareil-scenarios.js';
 
 /**
- * Étape IA6 : la boucle d'agent portée en Swift (AgentsAppareil.swift produit), compilée par swiftc sur le Mac et
+ * La boucle d'agent portée en Swift (AgentsAppareil.swift produit), compilée par swiftc sur le Mac et
  * rejouée sur les scénarios communs : elle doit faire exactement ce que fait la boucle JavaScript.
  */
 
@@ -130,7 +130,7 @@ let sortie = try! JSONSerialization.data(withJSONObject: ["resultats": resultats
 FileHandle.standardOutput.write(sortie)
 `;
 
-describe('IA6 — la boucle d’agent en Swift (swiftc sur le Mac)', () => {
+describe('La boucle d’agent en Swift (swiftc sur le Mac)', () => {
   it.skipIf(!swiftDisponible())('rejoue les scénarios communs exactement comme la boucle JavaScript', () => {
     const r = compiler(CARNET);
     expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);

@@ -1,6 +1,6 @@
-// Le rendu réaliste, palier R3 : les nuanceurs de la lumière indirecte (phrase 67).
+// Le rendu réaliste : les nuanceurs de la lumière indirecte.
 // - la lecture des sondes, écrite une fois, donne exactement la lumière cuite (même formule que lireSonde) ;
-// - les programmes « indirecte » sont tirés des programmes d'avant (base, matière R1, haute dynamique R2) dans les
+// - les programmes « indirecte » sont tirés des programmes d'avant (base, matière détaillée, haute dynamique) dans les
 //   trois langues ; les programmes d'avant ne changent pas.
 import { describe, it, expect } from 'vitest';
 import { nuanceurEnJs } from '../src/cibles/commun/nuanceur-js.js';
@@ -15,7 +15,7 @@ import { lireSonde, type Grille } from '../src/ri/lumiere/cuisson.js';
 
 type V = number[];
 
-describe('R3 — 10. La lecture des sondes dans le nuanceur', () => {
+describe('10. La lecture des sondes dans le nuanceur', () => {
   const f = nuanceurEnJs<{ coordSondesHumalis: (p: V, n: V, o: V, pas: number, t: V) => V; irradianceHumalis: (r: V, g: V, b: V, n: V) => V }>(SONDES);
   const grille: Grille = { origine: [-2, 0, 1], pas: 0.5, n: [4, 3, 2] };
   const total = 4 * 3 * 2;
@@ -58,7 +58,7 @@ describe('R3 — 10. La lecture des sondes dans le nuanceur', () => {
   });
 });
 
-describe('R3 — 11. Les programmes « indirecte »', () => {
+describe('11. Les programmes « indirecte »', () => {
   const programmes: [string, string, 'glsl' | 'msl' | 'hlsl'][] = [
     ['GLSL', GLSL_PIXELS, 'glsl'], ['GLSL R1', GLSL_PIXELS_R1, 'glsl'], ['GLSL HD', GLSL_PIXELS_HD, 'glsl'], ['GLSL R1 HD', GLSL_PIXELS_R1_HD, 'glsl'],
     ['MSL', MSL, 'msl'], ['MSL R1', MSL_MATIERE, 'msl'], ['MSL HD', MSL_HD, 'msl'], ['MSL R1 HD', MSL_MATIERE_HD, 'msl'],
@@ -86,7 +86,7 @@ describe('R3 — 11. Les programmes « indirecte »', () => {
   });
 });
 
-describe('R3 — 12. Les points d’accroche', () => {
+describe('12. Les points d’accroche', () => {
   it('filtrerAccroche garde, retire ou remplace les lignes marquées', () => {
     const s = ['a', '// @indirecte:debut', 'b', '// @indirecte:fin', 'c // @indirecte', 'd // @!indirecte', 'e'].join('\n');
     expect(filtrerAccroche(s, 'indirecte', false)).toBe('a\nd\ne');
@@ -99,7 +99,7 @@ import { compiler } from '../src/compilateur.js';
 import { programme } from './analyse/aide.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 
-describe('R3 — 13. Le web reçoit la lumière indirecte', () => {
+describe('13. Le web reçoit la lumière indirecte', () => {
   const scene = (lignes: string[]) =>
     programme('page "patio" :', '>titre "Patio"', '>scene 3d "patio" de 960 par 540 avec description "Un patio" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>plan a 0, 0, 0 de 12 par 12', ...lignes.map((l) => `>>${l}`));
   const web = (src: string) => genererProjetMoteur(compiler(src).application!, { nom: 'patio', source: 'patio.humalis' });
@@ -131,7 +131,7 @@ describe('R3 — 13. Le web reçoit la lumière indirecte', () => {
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { MSL_IND, MSL_HD_IND } from '../src/cibles/apple/jeux3d.js';
 
-describe('R3 — 14. Apple reçoit la lumière indirecte', () => {
+describe('14. Apple reçoit la lumière indirecte', () => {
   const scene = (lignes: string[]) =>
     programme('page "patio" :', '>titre "Patio"', '>scene 3d "patio" de 960 par 540 avec description "Un patio" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>plan a 0, 0, 0 de 12 par 12', ...lignes.map((l) => `>>${l}`));
   const apple = (src: string) => genererProjetApple(compiler(src).application!, { nom: 'patio', source: 'patio.humalis' }).fichiers;

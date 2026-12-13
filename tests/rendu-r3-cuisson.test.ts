@@ -1,4 +1,4 @@
-// Le rendu réaliste, palier R3 : la lumière indirecte calculée à la compilation (phrase 67).
+// Le rendu réaliste : la lumière indirecte calculée à la compilation.
 // - le sous-ensemble de WGSL des nuanceurs, exécuté en JavaScript (le ciel cuit est celui que dessine la carte) ;
 // - l'arbre de boîtes et le lancer de rayons, écrits à la main ;
 // - la cuisson des sondes sur des cas dont on connaît la réponse ;
@@ -10,7 +10,7 @@ import { REALISTE } from '../src/cibles/commun/rendu-realiste.js';
 
 type F = (...a: unknown[]) => number & number[];
 
-describe('R3 — 5. Le sous-ensemble de WGSL exécuté en JavaScript', () => {
+describe('5. Le sous-ensemble de WGSL exécuté en JavaScript', () => {
   const f = nuanceurEnJs<Record<string, F>>(ECLAIRAGE + ATMOSPHERE);
 
   it('les fonctions de la lumière donnent les valeurs calculées à la main', () => {
@@ -97,7 +97,7 @@ function suite(graine: number) {
   };
 }
 
-describe('R3 — 6. L’arbre de boîtes et les rayons', () => {
+describe('6. L’arbre de boîtes et les rayons', () => {
   const alea = suite(12345);
   const n = 2000;
   const tri = new Float32Array(n * 9);
@@ -194,7 +194,7 @@ function boiteInterieure(c: number[], d: number, couleur: (face: string) => numb
 const cielUniforme = (l: number): LumieresCuisson => ({ ciel: () => [l, l, l], ponctuelles: [] });
 const grilleUne = (x: number, y: number, z: number) => ({ origine: [x, y, z] as [number, number, number], pas: 1, n: [1, 1, 1] as [number, number, number] });
 
-describe('R3 — 7. La cuisson des sondes', () => {
+describe('7. La cuisson des sondes', () => {
   it('sol infini sous un ciel uniforme : π·L reçu vers le haut (L en lumière/π), ρ·L vers le bas', () => {
     const sol = sceneDe([{ p: [[-1000, 0, -1000], [-1000, 0, 1000], [1000, 0, 1000], [1000, 0, -1000]], albedo: [0.5, 0.5, 0.5] }]);
     const r = cuire(sol, cielUniforme(2), grilleUne(0, 1, 0), { rayons: 256, passages: 2 });
@@ -268,7 +268,7 @@ import { chargerLumiere3d, nomLumiereScene } from '../src/ri/lumiere/index.js';
 import { compiler } from '../src/compilateur.js';
 import { programme } from './analyse/aide.js';
 
-describe('R3 — 8. Le fichier .hlum', () => {
+describe('8. Le fichier .hlum', () => {
   const grille = { origine: [-1, 0, 2] as [number, number, number], pas: 0.75, n: [2, 1, 2] as [number, number, number] };
   const sh = Float32Array.from({ length: 4 * 12 }, (_, i) => (i % 5) * 0.37 - 0.4);
   const ciel = Float32Array.from([0, 0.25, 0.5, 1]);
@@ -299,7 +299,7 @@ describe('R3 — 8. Le fichier .hlum', () => {
   });
 });
 
-describe('R3 — 9. La lumière indirecte d’un programme', () => {
+describe('9. La lumière indirecte d’un programme', () => {
   const src = (lignes: string[], avant: string[] = []) =>
     programme(
       'page "patio" :',
@@ -337,7 +337,7 @@ describe('R3 — 9. La lumière indirecte d’un programme', () => {
     expect(r.erreurs).toEqual([]);
   });
 
-  it('une heure qui change : douze heures cuites (choix C1) ; une forme qui bouge est dite dans un avertissement', () => {
+  it('une heure qui change : douze heures cuites ; une forme qui bouge est dite dans un avertissement', () => {
     const s = src(['lumiere indirecte', 'ciel avec heure moment'], ['variable moment = 17']);
     const avecChangement = s.replace('>titre "Patio"', '>titre "Patio"').replace(/\n$/, '') + '\n    a chaque image :\n        changer moment par moment + ecart\n        changer caisse.x par caisse.x + ecart\n';
     const r = chargerLumiere3d(app(avecChangement), new Map(), { rayons: 16, passages: 1 });

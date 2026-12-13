@@ -1,5 +1,5 @@
 /**
- * Les formes d'application spéciales sur Apple, chacune dans sa technologie (validées par le mainteneur le 10 novembre 2026) :
+ * Les formes d'application spéciales sur Apple, chacune dans sa technologie :
  * WidgetKit (widgets, tuiles du Centre de contrôle), ActivityKit (activité en direct et îlot dynamique),
  * App Intents (commandes vocales), Core Spotlight, CarPlay, UIApplicationShortcutItem, les types de documents,
  * les services du Mac (clic droit dans le Finder), SMAppService, MenuBarExtra, les catégories de notification,

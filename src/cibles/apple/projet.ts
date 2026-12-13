@@ -107,9 +107,9 @@ export interface OptionsApple {
   essaisUi?: string;
   /** Les sources de Jolt (la physique, niveau 4 des jeux), recopiées dans le paquet JoltHumalis ; lues par la commande. */
   jolt?: ReadonlyMap<string, string>;
-  /** Les sources du transcodeur Basis Universal (niveau 5C, textures .ktx2), recopiées dans TexturesHumalis. */
+  /** Les sources du transcodeur Basis Universal (textures .ktx2), recopiées dans TexturesHumalis. */
   basis?: ReadonlyMap<string, string>;
-  /** Les sources de miniaudio (niveau 5G, le son 3d), recopiées dans SonHumalis ; lues par la commande. */
+  /** Les sources de miniaudio (le son 3d), recopiées dans SonHumalis ; lues par la commande. */
   miniaudio?: ReadonlyMap<string, string>;
   /**
    * Pour l'essai au point près (scripts/essai-apple-dessin.mjs) : chaque élément d'une page dessinée
@@ -122,13 +122,13 @@ export interface OptionsApple {
   modelesVision?: ReadonlyMap<string, Buffer>;
   /** Vrai si le XCFramework llama.cpp b10400 est copié localement dans LlamaHumalis/llama.xcframework par la CLI. */
   llamaApple?: boolean;
-  /** Vrai si le XCFramework de whisper.cpp est recopié dans WhisperHumalis/whisper.xcframework par la commande (IA7). */
+  /** Vrai si le XCFramework de whisper.cpp est recopié dans WhisperHumalis/whisper.xcframework par la commande. */
   whisperApple?: boolean;
-  /** Vrai si OpenCV 5.1.0 est recopié dans VisionHumalis/opencv2.xcframework par la commande (S7). */
+  /** Vrai si OpenCV 5.1.0 est recopié dans VisionHumalis/opencv2.xcframework par la commande. */
   visionApple?: boolean;
   /** Vrai si le XCFramework ONNX Runtime 1.32.0 est copié localement dans OnnxHumalis/onnxruntime.xcframework par la CLI. */
   onnxApple?: boolean;
-  /** Vrai si Highs.xcframework (HiGHS 1.16.1 MIT) est copié localement dans OptimHumalis/Highs.xcframework par la CLI (O6). */
+  /** Vrai si Highs.xcframework (HiGHS 1.16.1 MIT) est copié localement dans OptimHumalis/Highs.xcframework par la CLI. */
   optimApple?: boolean;
   /** Vrai si HumalisSymbolique.xcframework (SymEngine 0.15.0 boostmp) est copié localement par la CLI (Y6). */
   symboliqueApple?: boolean;
@@ -1429,7 +1429,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
   const avecOnnxApple = emploieModeleOnnx(application);
   const localIa = /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(options.serveur ?? '')
     || Object.values(options.modelesIa ?? {}).some((m) => /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(m.adresse));
-  // La parole (IA7, P8 et P9) : la reconnaissance et les voix du système, sur l'appareil.
+  // La parole : la reconnaissance et les voix du système, sur l'appareil.
   // whisper.cpp (XCFramework officiel recopié par la commande) : seulement si la page transcrit avec un modèle déclaré.
   const modeleParole = emploiDeLaParole(application).transcrire !== undefined ? modeleDeTranscription(options.modelesIa) : undefined;
   const whisperApple = modeleParole && options.whisperApple ? { modele: modeleParole, autoriserLocal: /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(modeleParole.reglage.adresse) } : undefined;
@@ -1466,11 +1466,11 @@ export function genererProjetApple(application: Application, options: OptionsApp
     const existant = fichiers.get('LICENCES-TIERCES.md');
     fichiers.set('LICENCES-TIERCES.md', existant ? `${existant}\n\n${licencesTiercesSymboliquePur('mobile')}` : licencesTiercesSymboliquePur('mobile'));
   }
-  // Le téléchargement borné des modèles (en flux, coupé au-delà de la taille maximale), partagé par IA5 et IA7.
+  // Le téléchargement borné des modèles (en flux, coupé au-delà de la taille maximale), partagé par les modèles de texte et de parole.
   if (avecIaAppareil || whisperApple) ecrire(NOM_TELECHARGEMENT_SWIFT, TELECHARGEMENT_BORNE_SWIFT);
   if (avecIaAppareil) {
     ecrire('Humalis/IaAppareil.swift', iaAppareilSwift(application, options.modelesIa, localIa) + conversationsIaSwift(application));
-    // Les agents de l'appareil (IA6, P14) : la boucle portée en Swift.
+    // Les agents de l'appareil : la boucle portée en Swift.
     if (utiliseAgentsAppareilApple(application)) {
       const avecCompte = reseau || application.sources.length > 0;
       ecrire('Humalis/AgentsAppareil.swift', agentsAppareilSwift(application, avecCompte));
@@ -1581,7 +1581,7 @@ import TexturesHumalis
       }
     }
   }
-  // Le son 3d (niveau 5G) : Humalis/Son3D.swift, et miniaudio compilé dans le paquet local SonHumalis.
+  // Le son 3d : Humalis/Son3D.swift, et miniaudio compilé dans le paquet local SonHumalis.
   const avecSon3d = /\bScene3dHumalis\b/.test(tout) && emploieLeSon3d(application);
   if (avecSon3d) {
     ecrire('Humalis/Son3D.swift', son3dSwift(physique));

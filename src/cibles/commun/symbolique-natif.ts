@@ -1,5 +1,5 @@
 /**
- * Calcul symbolique exact (Zone 7, étape Y0) :
+ * Calcul symbolique exact :
  * - SymEngine 0.15.0 (licence MIT, quelques fichiers Trilinos/Teuchos en BSD-3-Clause,
  *   https://github.com/symengine/symengine) compilé strictement avec `-DINTEGER_CLASS=boostmp`
  *   (Boost.Multiprecision en-têtes seuls, Boost Software License 1.0), sans GMP, sans MPFR,

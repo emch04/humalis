@@ -1,5 +1,5 @@
 /**
- * Le générateur GDScript de la logique Humalis (cible Godot, étape G2) : valeurs, calculs, conditions, boucles,
+ * Le générateur GDScript de la logique Humalis (cible Godot) : valeurs, calculs, conditions, boucles,
  * fonctions, fiches, listes, dictionnaires, textes, dates, fichiers et erreurs avec leur ligne, depuis la
  * représentation intermédiaire, comme les générateurs JavaScript, Swift, Kotlin, C# et C.
  *
@@ -233,7 +233,7 @@ export class GenerateurGd {
   /** Les variables du script (voir Portee.pris) : aucune pour un programme. */
   protected nomsPris: ReadonlySet<string> = new Set();
   /** Ce que dit un refus : l'étape de la cible qui traduit (une sous-classe le précise). */
-  protected etape = 'étape G2 : la logique, sans le calcul sur la carte graphique';
+  protected etape = 'la logique, sans le calcul sur la carte graphique';
   /**
    * Les attentes (tâches, canaux, durées, suites) : permises dans un programme, où chaque fonction qui attend est une
    * coroutine. Le script d'un jeu les refuse tant que ses événements ne sont pas des tâches (une sous-classe le dit).
@@ -519,7 +519,7 @@ export class GenerateurGd {
       case 'decompositionQr': return `H.decomposition_qr(${a[0]})`;
       case 'decompositionCholesky': return `H.decomposition_cholesky(${a[0]})`;
       case 'decompositionSvd': return `H.decomposition_svd(${a[0]})`;
-      // Les parties et les succès (étape G8) : dans user://sauvegardes pour un jeu, à côté du projet pour un programme.
+      // Les parties et les succès : dans user://sauvegardes pour un jeu, à côté du projet pour un programme.
       case 'enregistrerPartie': return `H.enregistrer_partie(${a[0]}, ${a[1]}, ${a[2] ?? '1.0'})`;
       case 'lirePartie': return `H.lire_partie(${a[0]})`;
       case 'supprimerPartie': return `H.supprimer_partie(${a[0]})`;

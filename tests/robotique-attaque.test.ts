@@ -12,7 +12,7 @@ import { VERSION_OPENCV } from '../src/cibles/commun/vision-natif.js';
 import { VERSION_MUJOCO } from '../src/robotique/mujoco.js';
 import { dossierDEssai } from './aide-installation.js';
 
-// Zone 5, S9 : la revue d'attaque. Ce qu'un fichier, une image ou un programme venus d'ailleurs peuvent faire au
+// La revue d'attaque. Ce qu'un fichier, une image ou un programme venus d'ailleurs peuvent faire au
 // simulateur, à la vision et au dossier produit pour Gazebo, et ce que Humalis en fait : un refus clair, jamais un
 // plantage, une attente sans fin ni un fichier lu hors du projet. Les imports XML (DOCTYPE, ENTITY, package://, « .. »,
 // profondeur, <include>) ont déjà leurs essais dans robotique-import.

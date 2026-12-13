@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RETARD_AFFICHAGE, horlogeSalon, interpolerSalon, type EchantillonSalon } from '../src/cibles/commun/salons-interpolation.js';
 
-// Le lissage des autres joueurs (étape 6D) : x, y, z et rotation entre deux états reçus ; le reste prend le dernier.
+// Le lissage des autres joueurs : x, y, z et rotation entre deux états reçus ; le reste prend le dernier.
 // La même formule est recopiée dans les bibliothèques du moteur, d'Apple, d'Android et de Windows.
 
 const e = (h: number, d: Record<string, unknown>): EchantillonSalon => ({ h, d });

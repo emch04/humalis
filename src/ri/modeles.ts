@@ -1,5 +1,5 @@
 /**
- * Les modèles 3d (niveau 3 des jeux, plan 2026-12-01-jeux-niveaux-2-3, phrases 23 et 24) : « modele "voiture.glb" ».
+ * Les modèles 3d  : « modele "voiture.glb" ».
  *
  * La commande lit chaque modèle glTF 2.0 à la compilation (un .glb, ou un .gltf avec ses fichiers) et le convertit
  * dans un format simple, propre à Humalis, le même pour chaque cible (« .hmod ») : des listes de nombres à plat
@@ -8,8 +8,8 @@
  * simple, au lieu d'un lecteur glTF complet ; les accesseurs entrelacés, normalisés ou clairsemés, les normales
  * absentes et les courbes cubiques sont réglés ici, une fois.
  *
- * Le format : « HMOD », la version (1, ou 2 quand un matériau porte un réglage du palier R1 : lueur, occlusion, alpha,
- * double face, textures déplacées ou second jeu d'UV ; 3 quand il porte un réglage du palier R4 : vernis, transmission,
+ * Le format : « HMOD », la version (1, ou 2 quand un matériau porte un réglage du rendu réaliste : lueur, occlusion, alpha,
+ * double face, textures déplacées ou second jeu d'UV ; 3 quand il porte un réglage du rendu réaliste : vernis, transmission,
  * velours, translucidité, ou ce qui plie au vent ; les lecteurs lisent les trois), la longueur du JSON, le JSON (complété d'espaces jusqu'à un multiple de
  * 4 octets), puis les données. Chaque liste est donnée par [début en octets dans les données, nombre d'éléments] ;
  * les nombres sont des flottants de 32 bits, les indices des entiers de 32 bits, tous en petit-boutiste.
@@ -59,18 +59,18 @@ function depuisTRS(t: Vec, q: Vec, s: Vec): Vec {
 }
 const appliquer = (m: Vec, p: Vec): Vec => [0, 1, 2].map((l) => m[l]! * p[0]! + m[4 + l]! * p[1]! + m[8 + l]! * p[2]! + m[12 + l]!);
 
-/** Les champs d'un matériau qui demandent le .hmod version 2 (palier R1 du rendu réaliste). */
+/** Les champs d'un matériau qui demandent le .hmod version 2. */
 const CHAMPS_R1 = new Set(['lueur', 'forceLueur', 'textureLueur', 'occlusion', 'forceOcclusion', 'alpha', 'seuil', 'doubleFace', 'transformations', 'uv2']);
-/** Les champs d'un matériau qui demandent le .hmod version 3 (palier R4 : les matières fines). */
+/** Les champs d'un matériau qui demandent le .hmod version 3 (les matières fines). */
 const CHAMPS_R4 = new Set(['vernis', 'rugositeVernis', 'transparence', 'refraction', 'velours', 'couleurVelours', 'rugositeVelours', 'translucidite', 'epaisseur', 'teinteVolume']);
 
-/** Ce que l'appelant sait du modèle : « avec feuillage » quelque part (palier R4, phrase 72). */
+/** Ce que l'appelant sait du modèle : « avec feuillage » quelque part. */
 export interface OptionsConversion {
   feuillage?: boolean;
 }
 
 /**
- * Les matières fines d'un matériau glTF (palier R4) : chaque champ n'est écrit que s'il change quelque chose.
+ * Les matières fines d'un matériau glTF : chaque champ n'est écrit que s'il change quelque chose.
  * Le velours garde sa couleur (sheenColorFactor) et sa force (sa plus grande composante) ; la transmission prend
  * l'indice du glTF (1,5) quand KHR_materials_ior manque ; l'épaisseur et la teinte du volume ne servent qu'à une
  * matière qui laisse passer la lumière.
@@ -419,7 +419,7 @@ function convertirModeleSansFilet(fichier: string, lire: (chemin: string) => Uin
     if (basisu && basisu.source !== undefined) return Number(basisu.source);
     return tex.source !== undefined ? Number(tex.source) : undefined;
   };
-  // Le palier R1 du rendu réaliste : ce que Blender exporte en plus (lueur, occlusion cuite, alpha, double face,
+  // Le rendu réaliste : ce que Blender exporte en plus (lueur, occlusion cuite, alpha, double face,
   // textures déplacées). Chaque champ n'est écrit que s'il change quelque chose : un modèle qui n'en a aucun garde
   // exactement le .hmod d'avant (version 1).
   const materiaux = ((json.materials as Json[] | undefined) ?? []).map((m) => {
@@ -525,7 +525,7 @@ function convertirModeleSansFilet(fichier: string, lire: (chemin: string) => Uin
         primitive.articulations = flottants(articulations);
         primitive.poids = flottants(parSommet('les poids des articulations', acc(attributs.WEIGHTS_0).valeurs, 4));
       }
-      // Palier R4 : ce qui plie au vent, le rouge des couleurs de sommet peintes dans Blender, seulement pour un
+      // Ce qui plie au vent, le rouge des couleurs de sommet peintes dans Blender, seulement pour un
       // modèle « avec feuillage ».
       if (options.feuillage && attributs.COLOR_0 !== undefined) {
         const couleurs = acc(attributs.COLOR_0).valeurs;
@@ -749,7 +749,7 @@ export function chargerModeles3d(
     for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);
   };
   for (const e of [...application.ecrans, ...application.composants]) voir(e.vue, 0);
-  // Zone 8 (P10) : vérifie que chaque « jouer animation "nom" sur cible » vise une animation présente dans le .glb ancré sur cible.
+  // Vérifie que chaque « jouer animation "nom" sur cible » vise une animation présente dans le .glb ancré sur cible.
   for (const e of application.ecrans) {
     if (!e.sequences?.length) continue;
     const modelesParAncre = new Map<string, string[]>();
@@ -802,7 +802,7 @@ export function chargerModeles3d(
 
 /**
  * Les textures placées de chaque matériau d'un modèle glTF (KHR_texture_transform en matrice 3 × 2, et celles qui lisent
- * le second jeu d'UV), par nom de matériau : les mêmes que celles du .hmod (cible Godot, étape G7 : l'importation de
+ * le second jeu d'UV), par nom de matériau : les mêmes que celles du .hmod (cible Godot : l'importation de
  * Godot ne garde ni la rotation des textures ni le jeu d'UV de chacune). Un matériau sans rien de placé n'y est pas.
  */
 export function placementsDesTextures(fichier: string, octets: Uint8Array, lire: (chemin: string) => Uint8Array | undefined = () => undefined): Record<string, { transformations?: Record<string, number[]>; uv2?: string[] }> {

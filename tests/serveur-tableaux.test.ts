@@ -1,5 +1,5 @@
 /**
- * Les tableaux de données dans le serveur (zone « données et analyse », D7 : les tâches et les actions), sur un vrai
+ * Les tableaux de données dans le serveur (zone « données et analyse » : les tâches et les actions), sur un vrai
  * serveur produit :
  * - une action importe le CSV du projet dans les données (une fiche par ligne choisie), et calcule un bilan
  *   (« nombre de », « somme de t.prix », un tableau nommé, une valeur reçue par l'action), avec les mêmes valeurs que le

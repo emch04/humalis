@@ -1,5 +1,5 @@
 /**
- * Les messages des robots et des mondes simulés (Zone 5, S1 à S4) : la lecture des blocs « robot » et « monde »
+ * Les messages des robots et des mondes simulés : la lecture des blocs « robot » et « monde »
  * (src/parser/robots.ts, une famille par sorte de faute), leur analyse (src/analyse/robots.ts) et le lanceur de
  * simulation (src/robotique/lanceur.ts, des messages de la commande). Codes réservés : HUM-3600 à HUM-3699.
  */

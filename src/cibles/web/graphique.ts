@@ -1,5 +1,5 @@
 /**
- * Les graphiques sur le web (plan des médias, 4.1) : la lecture d'un graphique (doigt, souris, clavier), recopiée
+ * Les graphiques sur le web : la lecture d'un graphique (doigt, souris, clavier), recopiée
  * telle quelle par le site statique, et le CSS commun au moteur Humalis et au site statique. Aucune bibliothèque de
  * graphiques : la géométrie (`graphique-geometrie.js`) est la même pour toutes les cibles.
  */

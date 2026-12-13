@@ -11,7 +11,7 @@ import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
 import { attendrePret, portLibre } from '../aide-ports.js';
 
 /**
- * R400-Z2-7 : déni de service sur la boucle d'événements du serveur produit (« npm start » en production) pendant la
+ * Déni de service sur la boucle d'événements du serveur produit (« npm start » en production) pendant la
  * réception simultanée d'archives .cbz et .epub piégées :
  * 1) dans `archives.ts`, le tri naturel rappelle `nom.toLowerCase().match(/\d+|\D+/g)` à chacune des ~N log2(N)
  *    comparaisons : 4 000 entrées partageant un long préfixe alterné chiffres/lettres gèlent la boucle d'événements ;
@@ -80,7 +80,7 @@ function cbzPiegeTri(nombre: number, profondeur: number, temoin = false): Buffer
   return Buffer.concat([blocLocal, repertoire, fin]);
 }
 
-describe('R400-Z2-7 — l’indexation simultanée de CBZ et d’EPUB lourds ne bloque pas la boucle du serveur (production)', () => {
+describe('L’indexation simultanée de CBZ et d’EPUB lourds ne bloque pas la boucle du serveur (production)', () => {
   const dossier = dossierDEssai('humalis-r400-z2-7');
   let serveur: ChildProcess | undefined;
   let stockage = '';

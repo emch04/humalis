@@ -8,7 +8,7 @@ import { genererProjetUnreal } from '../../src/cibles/unreal/projet.js';
 import { origineWebSocketUnreal } from '../../src/cibles/unreal/jeu-projet.js';
 import { ARENE_3D } from '../aide-unreal.js';
 
-// Zone 8, étapes U6 et U7 : le module C++ d'un jeu interactif. Le projet produit (module, cibles, mode de jeu, Enhanced
+// Le module C++ d'un jeu interactif. Le projet produit (module, cibles, mode de jeu, Enhanced
 // Input, pas fixe, script d'import des modèles et des sons), le profil sans C++ d'une scène sans interaction, puis la
 // logique produite compilée et jouée sans Unreal, contre un moteur factice qui implémente hm::Jeu (le compilateur C++ de
 // la machine, avec les avertissements en erreurs) : c'est le même code que celui qu'Unreal compile dans le module.
@@ -147,7 +147,7 @@ function jouerSansUnreal(source: string, nom: string, images = 120) {
   return { code: j.status, sortie: j.stdout, erreur: j.stderr, fichiers };
 }
 
-describe('cible Unreal (U6) : le projet d\'un jeu interactif', () => {
+describe('cible Unreal : le projet d\'un jeu interactif', () => {
   it('l\'escalier : un module C++, ses cibles, le mode de jeu Humalis, Enhanced Input et le pas fixe de 60 images par seconde', () => {
     const { fichiers, diagnostics } = projet(lire('escalier/escalier.humalis'), 'escalier');
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
@@ -302,7 +302,7 @@ describe('cible Unreal (U6) : le projet d\'un jeu interactif', () => {
     expect(projet(lire('escalier/escalier.humalis'), 'escalier').fichiers.get('Source/Escalier/Escalier.Build.cs')!).not.toContain('WebSockets');
   });
 
-  it('U9 : l\'origine WebSocket à autoriser sur le serveur est rappelée (la règle du serveur ne change pas), --serveur est vérifié', () => {
+  it('l\'origine WebSocket à autoriser sur le serveur est rappelée (la règle du serveur ne change pas), --serveur est vérifié', () => {
     // Le client WebSocket d'Unreal (libwebsockets) envoie « Origin: http://<hôte> », sans le port, même vers wss://.
     expect(origineWebSocketUnreal('https://jeux.exemple.fr')).toBe('http://jeux.exemple.fr');
     expect(origineWebSocketUnreal('http://127.0.0.1:3000/')).toBe('http://127.0.0.1');
@@ -327,7 +327,7 @@ describe('cible Unreal (U6) : le projet d\'un jeu interactif', () => {
   }, 240_000);
 });
 
-describe('cible Unreal (U6) : la logique d\'un jeu, compilée et jouée sans Unreal', () => {
+describe('cible Unreal : la logique d\'un jeu, compilée et jouée sans Unreal', () => {
   for (const [exemple, nom] of [['escalier/escalier.humalis', 'escalier'], ['garage/garage.humalis', 'garage'], ['interface/interface.humalis', 'interface']] as const) {
     it.skipIf(!avecCpp)(`${exemple} : le C++ produit compile sans avertissement et joue 120 images`, () => {
       const r = jouerSansUnreal(lire(exemple), nom);

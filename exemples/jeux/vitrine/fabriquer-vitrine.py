@@ -1,4 +1,4 @@
-# La vitrine dans Blender (palier R4 du rendu réaliste), pour comparer avec Humalis.
+# La vitrine dans Blender, pour comparer avec Humalis.
 #
 #   blender --background --python fabriquer-vitrine.py -- --rendre eevee vitrine-eevee.png
 #   blender --background --python fabriquer-vitrine.py -- --rendre cycles vitrine-cycles.png
@@ -151,7 +151,7 @@ for k, (x, z) in enumerate(((-7, -5), (-4, -7), (6, -6), (8, -3))):
     arbre.location = blender(x, 0, z)
 
 # Le bassin : « eau a 0, 0,05, 5,5 de 10 par 3 avec couleur "#2f6f73" et vagues 0,15 », ses vagues dans le sens du vent,
-# leur hauteur × (0,5 + force) (choix C16).
+# leur hauteur × (0,5 + force).
 bpy.ops.mesh.primitive_plane_add(size=1, location=blender(0, 0.05, 5.5))
 eau = bpy.context.object
 eau.name = 'eau'

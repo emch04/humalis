@@ -95,7 +95,7 @@ import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js
 import { installerDllWindows, preparerDllWindows, provenanceDllWindows, type DllPreparees } from './cibles/windows/dll-pretes.js';
 import { genererProjetGodot, verifierPourGodot, fichiers3dDuJeu, fichiers3dDesMorceaux, MARQUE_GODOT, VERSION_GODOT as VERSION_GODOT_CLI } from './cibles/godot/projet.js';
 import { copieDeLaMusique, genererProjetUnreal, verifierPourUnreal, fichiers3dPourUnreal, nomProjetUnreal, MARQUE_UNREAL, VERSION_UNREAL as VERSION_UNREAL_CLI } from './cibles/unreal/projet.js';
-import { cheminMalLuParUnreal, OPTIONS_UNREAL_FERMEES, trouverFfmpeg, trouverUnreal, verifierMetalToolchainMac } from './cibles/unreal/outils.js';
+import { actionsParallelesUnreal, cheminMalLuParUnreal, OPTIONS_UNREAL_FERMEES, trouverFfmpeg, trouverUnreal, verifierMetalToolchainMac } from './cibles/unreal/outils.js';
 import {
   analyserOptionsFilmer,
   assemblerVideoFfmpeg,
@@ -256,9 +256,9 @@ function direCommande(texte: string, gravite: Diagnostic['gravite'], message: st
 }
 let exigeantCommande = false;
 let refusExigeant = false;
-/** « --compresser-textures » (niveau 5C) : compresse les textures PNG/JPEG des matériaux 3D en .ktx2. */
+/** « --compresser-textures » : compresse les textures PNG/JPEG des matériaux 3D en .ktx2. */
 let compresserTexturesCommande = false;
-/** « --mesurer » (niveau 6, phrase 59) : active le bandeau et les compteurs sur toutes les scènes sans toucher au fichier. */
+/** « --mesurer » (niveau 6) : active le bandeau et les compteurs sur toutes les scènes sans toucher au fichier. */
 let mesurerCommande = false;
 
 function afficherDiagnostics(diagnostics: Diagnostic[]): void {
@@ -728,7 +728,7 @@ function pasUnAncienProjet(sortie: string): boolean {
  * normale (seulement avec --diagnostics-port).
  */
 function avecInspecteur(html: string, port: string): string {
-  // « crossorigin » : le navigateur envoie l'origine de la page, que le panneau exige (revue de sécurité 4.0.0, R400-Z6-7).
+  // « crossorigin » : le navigateur envoie l'origine de la page, que le panneau exige.
   const balise = `<script crossorigin src="http://localhost:${port}/inspecteur.js"></script>`;
   return /<meta charset="utf-8">/i.test(html) ? html.replace(/(<meta charset="utf-8">)/i, `$1\n    ${balise}`) : html.replace('<head>', `<head>\n    ${balise}`);
 }
@@ -801,7 +801,7 @@ function lireFichiersStyle(application: Application, chemin: string): Map<string
 }
 
 /**
- * Les images locales des pages (décision M5), cherchées à côté du fichier Humalis : leur taille,
+ * Les images locales des pages, cherchées à côté du fichier Humalis : leur taille,
  * leurs dimensions (lues à la main) et leurs octets, recopiés dans le projet produit.
  */
 function lireMedias(application: Application, chemin: string): Map<string, InfoMedia> | undefined {
@@ -829,7 +829,7 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     for (const e of tuiles.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
     return undefined;
   }
-  // Les morceaux 3d (.hscene, niveau 5E) : lus et convertis avant les modèles/terrains pour embarquer leurs médias.
+  // Les morceaux 3d (.hscene) : lus et convertis avant les modèles/terrains pour embarquer leurs médias.
   const morceaux = chargerMorceaux3d(application, lireTexteSur);
   if (erreurChemin) return signalerChemin();
   if (morceaux.erreurs.length > 0) {
@@ -845,7 +845,7 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     return undefined;
   }
   for (const [c, info] of modeles.medias) medias.set(c, info);
-  // Les ciels panoramiques 3d (niveau 5A) : convertis en .hciel à la compilation (src/ri/ciels.ts).
+  // Les ciels panoramiques 3d : convertis en .hciel à la compilation (src/ri/ciels.ts).
   const ciels = chargerCiels3d(application, (c) => lireOctetsSur(c));
   if (erreurChemin) return signalerChemin();
   if (ciels.erreurs.length > 0) {
@@ -853,7 +853,7 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     return undefined;
   }
   for (const [c, info] of ciels.medias) medias.set(c, info);
-  // Les étalonnages (palier R2 du rendu réaliste) : tables .cube converties en .hlut (src/ri/etalonnages.ts).
+  // Les étalonnages : tables .cube converties en .hlut (src/ri/etalonnages.ts).
   const etalonnages = chargerEtalonnages3d(application, (c) => lireOctetsSur(c));
   if (erreurChemin) return signalerChemin();
   if (etalonnages.erreurs.length > 0) {
@@ -861,7 +861,7 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     return undefined;
   }
   for (const [c, info] of etalonnages.medias) medias.set(c, info);
-  // Les terrains 3d (niveau 5C) : images d'altitudes PNG converties en .hterr (src/ri/terrain.ts).
+  // Les terrains 3d : images d'altitudes PNG converties en .hterr (src/ri/terrain.ts).
   const terrains = chargerTerrains3d(application, (c) => lireOctetsSur(c), morceaux.terrainsSupplementaires);
   if (erreurChemin) return signalerChemin();
   if (terrains.erreurs.length > 0) {
@@ -869,7 +869,7 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     return undefined;
   }
   for (const [c, info] of terrains.medias) medias.set(c, info);
-  // Les cartes navigables (niveau 5F) : construites depuis les formes immobiles, les modèles, les terrains et les morceaux.
+  // Les cartes navigables : construites depuis les formes immobiles, les modèles, les terrains et les morceaux.
   const navigation = chargerNavigation3d(application, medias);
   for (const a of navigation.avertissements) direCommande(`Avertissement, ${position(a.ligne)} : ${a.message}`, 'avertissement', a.message, a.ligne);
   if (navigation.erreurs.length > 0) {
@@ -877,7 +877,7 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     return undefined;
   }
   for (const [c, info] of navigation.medias) medias.set(c, info);
-  // La lumière indirecte (palier R3) : cuite depuis les formes immobiles, les modèles, les terrains et les morceaux.
+  // La lumière indirecte : cuite depuis les formes immobiles, les modèles, les terrains et les morceaux.
   const lumiere = chargerLumiere3d(application, medias, { cache: cacheLumiere() });
   for (const a of lumiere.avertissements) direCommande(`Avertissement, ${position(a.ligne)} : ${a.message}`, 'avertissement', a.message, a.ligne);
   if (lumiere.erreurs.length > 0) {
@@ -900,7 +900,7 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
         return undefined;
       }
       d.contenus[plateforme] = readFileSync(res.chemin, 'utf8');
-      // P13 : la classe C++ pour Unreal a son en-tête voisin (Ocean.cpp, Ocean.h), confiné de même dans le projet.
+      // La classe C++ pour Unreal a son en-tête voisin (Ocean.cpp, Ocean.h), confiné de même dans le projet.
       if (plateforme === 'unreal') {
         const entete = resoudreFichierProjet(ici, fichier.replace(/\.cpp$/i, '.h'));
         if (entete.ok) d.contenus.unrealEntete = readFileSync(entete.chemin, 'utf8');
@@ -943,7 +943,7 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     const dimensions = media.genre === 'image' ? dimensionsImage(octets) : undefined;
     medias.set(media.chemin, { octets: octets.length, genre: media.genre, ...(dimensions ? { largeur: dimensions.largeur, hauteur: dimensions.hauteur } : {}), contenu: octets.toString('base64') });
   }
-  // Option --compresser-textures (niveau 5C, phrase 47) : convertit les textures PNG/JPEG des matériaux 3D en .ktx2.
+  // Option --compresser-textures : convertit les textures PNG/JPEG des matériaux 3D en .ktx2.
   if (compresserTexturesCommande) {
     try {
       compresserTexturesApplication(application, medias, (m) => console.error(m));
@@ -1204,7 +1204,7 @@ function compileDesktop(application: Application, chemin: string, sortie: string
   if (!tableaux) return 1;
   const modelesIa = lireModelesIa(application, chemin, /^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(serveur ?? ''));
   if (modelesIa === null) return 1;
-  // « transcrire » sur le bureau : whisper.cpp, donc un modèle déclaré (IA7).
+  // « transcrire » sur le bureau : whisper.cpp, donc un modèle déclaré.
   const refusParoleBureau = verifierParolePourCible(application, 'desktop', modelesIa);
   if (refusParoleBureau.length > 0) {
     afficherDiagnostics(refusParoleBureau);
@@ -1224,7 +1224,7 @@ function compileDesktop(application: Application, chemin: string, sortie: string
   const fichiers = genererProjetDesktop(application, options);
   ecrire(sortie, fichiers);
   console.error(`Projet desktop (Electron) écrit dans « ${sortie} » avec le moteur Humalis (${fichiers.size} fichiers).`);
-  // Les requêtes passent par le relais du processus principal (décision D5).
+  // Les requêtes passent par le relais du processus principal.
   if ([...application.ecrans, ...application.composants].some((e) => adressesDeRequetes(e).some((a) => a.startsWith('/')))) {
     console.error(`Les requêtes vers le serveur partent de l'application vers ${serveur ?? SERVEUR_PAR_DEFAUT} ; HUMALIS_SERVEUR la remplace au lancement.`);
   }
@@ -1251,7 +1251,7 @@ function reglageDeLecture(chemin: string, adresse: string | undefined): ReglageL
 
 /** Lit `humalis.modeles.json` à côté du fichier Humalis (adresse https et empreinte sha256 des modèles sur l'appareil). */
 function lireModelesIa(application: Application, chemin: string, autoriserLocal = false): TableModelesIa | undefined | null {
-  // Les modèles des IA sur l'appareil (IA5), celui de « transcrire » (IA7), ou ceux de la vision ONNX (Z5 S8).
+  // Les modèles des IA sur l'appareil, celui de « transcrire », ou ceux de la vision ONNX.
   if (!application.iasAppareil?.some((ia) => ia.modele !== undefined) && emploiDeLaParole(application).transcrire === undefined && modelesVisionDans(application).length === 0) return undefined;
   const fichier = join(dirname(chemin), 'humalis.modeles.json');
   if (!existsSync(fichier)) return undefined;
@@ -1341,7 +1341,7 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
   if (!tableaux) return 1;
   const modelesIa = lireModelesIa(application, chemin, true);
   if (modelesIa === null) return 1;
-  // « transcrire » sur le web : whisper.cpp, donc un modèle déclaré (IA7).
+  // « transcrire » sur le web : whisper.cpp, donc un modèle déclaré.
   const refusParoleWeb = verifierParolePourCible(application, 'web', modelesIa);
   if (refusParoleWeb.length > 0) {
     afficherDiagnostics(refusParoleWeb);
@@ -1355,7 +1355,7 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
   if (optimWeb === null) return 1;
   const symboliqueWeb = symboliquePourLesPages(application);
   if (symboliqueWeb === null) return 1;
-  // La simulation dans une page (Zone 5, S6) : MuJoCo, et les programmes du monde compilés par Emscripten.
+  // La simulation dans une page : MuJoCo, et les programmes du monde compilés par Emscripten.
   let simulations: Map<string, Buffer | string> | undefined;
   if (simulationsDeLApplication(application).simulations.length > 0) {
     const travail = mkdtempSync(join(tmpdir(), 'humalis-simulation-'));
@@ -1428,7 +1428,7 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   if (modelesIa === null) return 1;
   const llamaApple = !controleMagasin && emploieModeleGguf(application);
   const onnxApple = !controleMagasin && emploieModeleOnnx(application);
-  // « transcrire » avec un modèle déclaré : le XCFramework officiel de whisper.cpp, vérifié puis recopié (IA7).
+  // « transcrire » avec un modèle déclaré : le XCFramework officiel de whisper.cpp, vérifié puis recopié.
   const whisperApple = !controleMagasin && emploiDeLaParole(application).transcrire !== undefined && modeleDeTranscription(modelesIa) !== undefined;
   const modelesVision = modelesVisionSiBesoin(application, chemin, modelesIa);
   if (modelesVision === null) return 1;
@@ -1505,7 +1505,7 @@ function sourcesJoltSiBesoin(application: Application): Map<string, string> | un
   }
 }
 
-/** whisper.cpp en WebAssembly (« transcrire », IA7), livré dans le paquet et vérifié ; null s'il manque (le message est dit). */
+/** whisper.cpp en WebAssembly (« transcrire »), livré dans le paquet et vérifié ; null s'il manque (le message est dit). */
 function whisperWebSiBesoin(application: Application, modelesIa: TableModelesIa | undefined): Map<string, Buffer> | undefined | null {
   if (!transcritAvecWhisper(application, modelesIa)) return undefined;
   try {
@@ -1627,7 +1627,7 @@ function optimPourLeServeur(
   return resultat;
 }
 
-/** Les sources de miniaudio (niveau 5G, le son 3d), quand le programme en a ; null si elles manquent (le message est dit). */
+/** Les sources de miniaudio (le son 3d), quand le programme en a ; null si elles manquent (le message est dit). */
 function sourcesMiniaudioSiBesoin(application: Application): Map<string, string> | undefined | null {
   if (controleMagasin || !emploieLeSon3d(application)) return undefined;
   try {
@@ -1638,7 +1638,7 @@ function sourcesMiniaudioSiBesoin(application: Application): Map<string, string>
   }
 }
 
-/** Les sources du transcodeur Basis Universal (niveau 5C), quand le programme utilise des textures .ktx2. */
+/** Les sources du transcodeur Basis Universal, quand le programme utilise des textures .ktx2. */
 function sourcesBasisSiBesoin(application: Application, medias: Map<string, InfoMedia>): Map<string, string> | undefined {
   if (controleMagasin || !emploieDesTexturesKtx2(application, medias)) return undefined;
   try {
@@ -1917,12 +1917,12 @@ function compileGodot(application: Application, chemin: string, sortie: string, 
 
 /** « --cible unreal » : un projet Unreal Engine 5.9 (sans C++ en U1), réservé aux scènes 3d. */
 function compileUnreal(application: Application, chemin: string, sortie: string, reglages: { sansImporter: boolean; filmeEnsuite?: boolean; serveur?: string; identifiant?: string }): number {
-  // L'identifiant du jeu empaqueté (U8) : un nom inversé, comme pour Godot.
+  // L'identifiant du jeu empaqueté : un nom inversé, comme pour Godot.
   if (reglages.identifiant !== undefined && !/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(reglages.identifiant)) {
     console.error(`L'identifiant « ${reglages.identifiant} » doit être un nom inversé d'au moins deux parties, chacune commençant par une lettre (par exemple --identifiant org.exemple.jeu).`);
     return 2;
   }
-  // Le serveur des salons (U6) : une adresse http(s) complète, sans identifiants ni paramètres.
+  // Le serveur des salons : une adresse http(s) complète, sans identifiants ni paramètres.
   if (reglages.serveur !== undefined && !adresseServeurValide(reglages.serveur)) {
     console.error(`L'adresse du serveur « ${reglages.serveur} » doit être une adresse http:// ou https:// valide, sans identifiants ni paramètres (par exemple --serveur https://mon-serveur.fr).`);
     return 2;
@@ -1943,7 +1943,7 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
   const nom = basename(chemin).replace(/\.humalis$/, '');
   const medias = lireMedias(application, chemin);
   if (!medias) return 1;
-  // Le logo du bloc « site » : les icônes du jeu empaqueté (U8).
+  // Le logo du bloc « site » : les icônes du jeu empaqueté.
   const images = lireImagesDuSite(application, chemin);
   if (!images) return 1;
 
@@ -2009,7 +2009,7 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
   if (ue) {
     if (ue.ok) {
       const uprojectAbs = resolve(sortie, `${nomProjet}.uproject`);
-      // Un jeu interactif (U6) a un module C++ : Unreal ne l'ouvre qu'une fois compilé (UnrealBuildTool, deux tâches à la
+      // Un jeu interactif a un module C++ : Unreal ne l'ouvre qu'une fois compilé (UnrealBuildTool, deux tâches à la
       // fois pour une machine de 16 Go), avant les scripts d'éditeur.
       const jeu = fichiers.has(`Source/${nomProjet}/${nomProjet}.Build.cs`);
       if (jeu) {
@@ -2017,7 +2017,7 @@ function compileUnreal(application: Application, chemin: string, sortie: string,
         const windows = process.platform === 'win32';
         const plateforme = windows ? 'Win64' : process.platform === 'darwin' ? 'Mac' : 'Linux';
         const outil = windows ? join(ue.racine, 'Engine', 'Build', 'BatchFiles', 'Build.bat') : join(ue.racine, 'Engine', 'Build', 'BatchFiles', plateforme, 'Build.sh');
-        const construit = spawnSync(outil, [`${nomProjet}Editor`, plateforme, 'Development', `-Project=${uprojectAbs}`, '-WaitMutex', '-MaxParallelActions=2'], { encoding: 'utf8', timeout: 3_600_000, maxBuffer: 256 * 1024 * 1024 });
+        const construit = spawnSync(outil, [`${nomProjet}Editor`, plateforme, 'Development', `-Project=${uprojectAbs}`, '-WaitMutex', `-MaxParallelActions=${actionsParallelesUnreal()}`], { encoding: 'utf8', timeout: 3_600_000, maxBuffer: 256 * 1024 * 1024 });
         if (construit.error || construit.status !== 0) {
           const detail = `${construit.stdout ?? ''}\n${construit.stderr ?? ''}`.split('\n').filter((l) => /error|erreur/i.test(l)).slice(0, 20).join('\n');
           console.error(`${detail}\nUnreal Engine n'a pas pu compiler le module C++ du jeu (le projet est écrit) : ouvrez ${nomProjet}.uproject ou relancez avec --sans-importer.`);
@@ -2376,7 +2376,7 @@ function compileAndroid(application: Application, chemin: string, sortie: string
   if (!donneesTableaux) return 1;
   const modelesIa = lireModelesIa(application, chemin, true);
   if (modelesIa === null) return 1;
-  // « transcrire » avec un modèle déclaré : les sources de whisper.cpp, vérifiées puis recopiées (IA7).
+  // « transcrire » avec un modèle déclaré : les sources de whisper.cpp, vérifiées puis recopiées.
   const whisperAndroid = !controleMagasin && emploiDeLaParole(application).transcrire !== undefined && modeleDeTranscription(modelesIa) !== undefined;
   const modelesVision = modelesVisionSiBesoin(application, chemin, modelesIa);
   if (modelesVision === null) return 1;
@@ -2599,7 +2599,7 @@ function compileRos2(application: Application, chemin: string, sortie: string, s
 
 /**
  * « humalis signer cles dossier » crée les deux paires de clés (ECDSA P-256 et ML-DSA-65), ou complète un dossier d'avant
- * PQ1 ; « humalis signer station.bin --cle dossier --version 3 » écrit station.signe.bin au format hybride (HMUP), le
+ * les signatures hybrides ; « humalis signer station.bin --cle dossier --version 3 » écrit station.signe.bin au format hybride (HMUP), le
  * fichier que la carte télécharge et vérifie avant de l'installer. « --classique » : l'ancien format (ECDSA seul), pour la
  * dernière mise à jour des cartes déjà livrées, vers un micrologiciel qui connaît le format hybride.
  */
@@ -3097,7 +3097,7 @@ function compileStatique(application: Application, chemin: string, sortie: strin
     console.error(`Le fichier ${basename(chemin)} ne contient aucune page : rien n'a été écrit.`);
     return 1;
   }
-  // Ce qu'un site statique ne sait pas faire (module, secret…) : décision T9.
+  // Ce qu'un site statique ne sait pas faire (module, secret…).
   const pourLeStatique = [...verifierAdresseParLangue(application, 'statique'), ...verifierPourLeStatique(application), ...verifierSourcesPourLaCible(application, 'statique'), ...verifierNavigationPourLaCible(application, 'statique'), ...verifierFichiersPourLaCible(application, 'statique')];
   afficherDiagnostics(pourLeStatique);
   if (pourLeStatique.some((d) => d.gravite === 'erreur')) {
@@ -3187,7 +3187,7 @@ function compileServices(application: Application, chemin: string, sortie: strin
   for (const s of choisis) if (!dossierLibre(dossierDe(s.nom), MARQUE_SERVEUR)) return 1;
   if (service === undefined && !dossierLibre(join(sortie, 'entree'), MARQUE_SERVEUR)) return 1;
   for (const s of choisis) {
-    // C2, C3 : un dossier neuf signe en hybride ; un dossier produit avant le post-quantique passe en transition datée.
+    // Un dossier neuf signe en hybride ; un dossier produit avant le post-quantique passe en transition datée.
     const marque = join(dossierDe(s.nom), MARQUE_SERVEUR);
     const politiqueParDefaut = politiqueDuDossier(existsSync(marque) ? readFileSync(marque, 'utf8') : undefined);
     if (politiqueParDefaut.politique === 'transition') console.error(`Service « ${s.nom} » : produit avant les signatures hybrides, il passe en transition jusqu'au ${politiqueParDefaut.jusqua} (voir LISEZMOI.md : donner à chaque service ses deux clés).`);
@@ -3489,7 +3489,7 @@ if (reponse !== undefined) {
     process.exitCode = 2;
   }
 } else if (argumentsCli[0] === 'lancer' && argumentsCli.includes('--monde')) {
-  // « --monde salle.humalis » : les programmes dans un monde simulé par MuJoCo (Zone 5).
+  // « --monde salle.humalis » : les programmes dans un monde simulé par MuJoCo.
   process.exitCode = await lancerDansLeMonde(argumentsCli.slice(1));
 } else if (argumentsCli[0] === 'lancer' && estUnMicrologiciel(argumentsCli[1])) {
   // « micrologiciel pour … » : sur la carte simulée, avec son scénario.

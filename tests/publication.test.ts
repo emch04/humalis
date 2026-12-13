@@ -8,7 +8,7 @@ import { BINAIRE } from '../src/cibles/binaire.js';
 import { dimensionsImage } from '../src/image/entete.js';
 import { programme, erreurs, avertissements } from './analyse/aide.js';
 
-// Plan 2026-10-30-qualite-publication, parties 3 à 5 (Q10 à Q14, acceptées par le mainteneur) :
+// Plan 2026-10-30-qualite-publication, parties 3 à 5 (acceptées par le mainteneur) :
 // le bloc « site : », le bloc « apercu : », le logo, le plan du site et robots.txt.
 const lire = (...lignes: string[]) => analyserSyntaxe(analyser(programme(...lignes)));
 

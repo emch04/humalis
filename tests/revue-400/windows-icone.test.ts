@@ -15,7 +15,7 @@ function pngCrcValide(blocs: Buffer[]): Buffer {
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), ...blocs]);
 }
 
-describe('R400-Z3-6 — Décodeur PNG Windows icone.ts (CRC valides, IHDR court, dimensions géantes, bombe zlib)', () => {
+describe('Décodeur PNG Windows icone.ts (CRC valides, IHDR court, dimensions géantes, bombe zlib)', () => {
   it('refuse proprement (undefined, jamais RangeError) un PNG à IHDR tronqué (< 13 octets)', () => {
     const pngIhdrCourt = pngCrcValide([
       blocPng('IHDR', Buffer.from([0, 0, 1, 0])), // seulement 4 octets

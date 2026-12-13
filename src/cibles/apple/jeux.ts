@@ -1,5 +1,5 @@
 /**
- * Les jeux sur iPhone, iPad et Mac (plan 2026-12-01-jeux-et-gpu) : `Humalis/Jeux.swift` (la scène dans
+ * Les jeux sur iPhone, iPad et Mac : `Humalis/Jeux.swift` (la scène dans
  * un Canvas SwiftUI, la boucle de 60 pas par seconde, le clavier par onKeyPress, les manettes par
  * GameController, le doigt, les sons par AVFoundation) et l'écriture des formes, des valeurs et des sons.
  *
@@ -428,7 +428,7 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
     }
     static var telecharges: [URL: Data] = [:]
     /// Un son court : plusieurs peuvent se superposer. Une adresse https est téléchargée une fois, puis gardée.
-    /// Le son 3d (niveau 5G) : un son « depuis » une fiche, placé dans l'espace ; faux s'il n'a pas pu l'être.
+    /// Le son 3d : un son « depuis » une fiche, placé dans l'espace ; faux s'il n'a pas pu l'être.
     static var sonSpatial: ((SourceMedia, Double, BoiteJeu) -> Bool)?
     static func jouerSon(_ source: SourceMedia, volume: Double = 1, depuis: BoiteJeu? = nil) {
         if let depuis, let sonSpatial, sonSpatial(source, volume, depuis) { return }
@@ -787,7 +787,7 @@ struct SceneHumalis: View {
         // @mesures:fin
     }
 
-    /// Les vues de dessus (I3) : toute la scène (ou le monde de la caméra) réduite dans sa case, et un cadre blanc
+    /// Les vues de dessus : toute la scène (ou le monde de la caméra) réduite dans sa case, et un cadre blanc
     /// autour de ce que voit la caméra. La case est posée par « par-dessus la scene » (CaseVueDessusHumalis).
     private func vuesDessus(_ base: GraphicsContext, _ taille: CGSize, _ liste: [FormeJeu], _ etat: EtatScene, _ cadres: [String: CGRect]) {
         let monde = liste.last(where: { $0.genre == "k" })
@@ -878,7 +878,7 @@ struct SceneHumalis: View {
     }
 }
 
-// ─── L'interface par-dessus une scène (I1 à I3) ───
+// ─── L'interface par-dessus une scène ───
 
 ${vueDessusSwift()}
 /// Les cases des vues de dessus posées à l'écran : « <id de la scène>#<rang> » → leur cadre, en parts de la scène.

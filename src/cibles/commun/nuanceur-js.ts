@@ -1,6 +1,6 @@
 /**
  * Le sous-ensemble de WGSL des nuanceurs (`nuanceurs.ts`), traduit en JavaScript : le même calcul que celui de la
- * carte graphique, exécuté sur le processeur. Il sert à la compilation (la lumière indirecte du palier R3 est cuite
+ * carte graphique, exécuté sur le processeur. Il sert à la compilation (la lumière indirecte du rendu réaliste est cuite
  * avec le ciel tel que le nuanceur le dessine) et aux essais (une fonction écrite une fois est vérifiée en
  * l'exécutant).
  *

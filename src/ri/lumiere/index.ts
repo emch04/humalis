@@ -1,10 +1,10 @@
 /**
- * La lumière indirecte d'un programme (palier R3, phrase 67), cuite à la compilation : une grille de sondes par scène
+ * La lumière indirecte d'un programme, cuite à la compilation : une grille de sondes par scène
  * 3d qui a « lumiere indirecte » (`<scène>.hlum`, média de genre `lumiere`).
  *
  * La géométrie est celle que la carte navigable (5F) sait lire à la compilation (place et taille connues : nombres,
  * calculs, champs jamais changés, « pour chaque » sur une liste constante), plus les formes sans physique : toutes
- * les formes immobiles comptent (choix C7). Les autres reçoivent la lumière à l'affichage sans la changer ; un
+ * les formes immobiles comptent. Les autres reçoivent la lumière à l'affichage sans la changer ; un
  * avertissement les nomme. Les décors et les morceaux de la scène sont cuits dans la même grille.
  *
  * La lumière est celle de l'affichage : le soleil (écrit, ou celui de l'heure du ciel), les lumières ponctuelles
@@ -464,7 +464,7 @@ export function chargerLumiere3d(application: Application, medias: Map<string, I
         options.cache.ecrire(cle, garde2);
       }
     }
-    // « qui suit le soleil » (R3d) : la géométrie part sur la carte graphique, qui refait la grille quand l'heure change.
+    // « qui suit le soleil » : la géométrie part sur la carte graphique, qui refait la grille quand l'heure change.
     let suit: SuitHlum | undefined;
     if (scene.indirecte?.suitLeSoleil && aHeure) {
       const nt = arbre.ordre.length;

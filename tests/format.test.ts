@@ -5,7 +5,7 @@ import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { formaterNombre, formaterDate } from '../src/cibles/format.js';
 import { programme } from './analyse/aide.js';
 
-// Décision F1 : les nombres et les dates s'affichent au format français, sans rien écrire.
+// Les nombres et les dates s'affichent au format français, sans rien écrire.
 const RESTO = programme(
   'serveur "resto" :',
   '>donnee reservation :',

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Les outils IA (étape IA1) sur Android, sur un émulateur déjà lancé : l'application de
+ * Les outils IA sur Android, sur un émulateur déjà lancé : l'application de
  * scripts/essais-apple/outils-ia.humalis, construite par Gradle, interroge le faux service de
  * scripts/essais-apple/serveur-ia-outils.mjs. « Remplir » range la fiche « comme demande » (« Produit : vélo »,
  * « Quantité : 3 ») ; « Classer » range l'étiquette (« Humeur : mecontent ») ; un texte tapé dans « Question »

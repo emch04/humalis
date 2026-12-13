@@ -1,5 +1,5 @@
 /**
- * Le calcul sur la carte graphique (plan 2026-12-01-jeux-et-gpu, phrases validées le 1er décembre) :
+ * Le calcul sur la carte graphique :
  *
  *     variable produit = m fois n sur la carte graphique
  *     variable carres = transformer mesures avec carre sur la carte graphique

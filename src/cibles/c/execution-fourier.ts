@@ -1,10 +1,10 @@
 /**
- * Transformée de Fourier (Z2.5) pour la cible C natif (-std=c11 -Wall -Wextra -pedantic).
+ * Transformée de Fourier pour la cible C natif (-std=c11 -Wall -Wextra -pedantic).
  * Cooley-Tukey radix-2 + Bluestein O(N log N) pour toutes tailles N >= 1.
  * Mémoire temporaire allouée via h_bloc (zéro fuite avec H_COMPTER et ASan/UBSan).
  */
 export const C_FOURIER = String.raw`
-/* ─── Transformée de Fourier (Z2.5) ───────────────────────────────────── */
+/* ─── Transformée de Fourier ───────────────────────────────────── */
 
 static void h_fft_radix2(double *re, double *im, size_t n, bool inverse) {
   size_t j = 0;

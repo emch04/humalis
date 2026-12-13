@@ -10,7 +10,7 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { NOM_TELECHARGEMENT_CS, TELECHARGEMENT_BORNE_CS } from '../src/cibles/windows/telechargement.js';
 
 /**
- * Z4-W (défauts IA9 D5 & D7) : sur Windows, le modèle d'une IA de l'appareil (IA5) et celui de la transcription (IA7)
+ * Z4-W (défauts IA9 D5 & D7) : sur Windows, le modèle d'une IA de l'appareil et celui de la transcription
  * se téléchargent en flux, bornés, et le fichier vérifié est renommé (sans copie). Le C# produit est compilé par .NET 10
  * et lancé contre un faux serveur local : modèle juste, flux infini de 200 Mo coupé avant 64 Mo, taille annoncée trop
  * grande, transfert coupé, redirection non sûre refusée, redirection sûre suivie, 404.
@@ -173,7 +173,7 @@ describe.skipIf(!dotnetDisponible())('Z4-W / D5 — téléchargement borné des 
 });
 
 describe('Z4-W / D5 — les deux téléchargements Windows passent par TelechargementBorne.cs', () => {
-  it('IaAppareil.cs (IA5) et Parole.cs (IA7) l’appellent, et le fichier est produit avec eux', () => {
+  it('IaAppareil.cs et Parole.cs l’appellent, et le fichier est produit avec eux', () => {
     const source = `ia "locale" sur l'appareil avec le modele "modeles/petit.gguf"
 
 page "notes" :

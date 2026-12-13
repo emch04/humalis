@@ -9,7 +9,7 @@ import type { InfoMedia } from '../../src/ri/medias.js';
 import { importerProjet } from '../aide-godot-jeux.js';
 import { jouerDansGodot3d, jouerSurLeMoteur3d, type Entree3d, type Scenario3d } from '../aide-godot-jeux3d.js';
 
-// La cible Godot, étape G5 (plan 2026-12-06-cibles-moteurs) : la physique sur Jolt — les corps, les véhicules, les
+// La cible Godot, étape G5 : la physique sur Jolt — les corps, les véhicules, les
 // personnages, les forces, « pousser », « conduire », « sans traverser les murs », « rayon depuis ». Les essais qui
 // lancent Godot jouent le même scénario sur le moteur de Humalis (dans Node, avec Jolt en WebAssembly, du cache de
 // Humalis) et dans Godot (Jolt natif), et comparent les trajectoires. L'écart est borné ; chaque borne est écrite là
@@ -41,7 +41,7 @@ const projetEscalier = () => genererProjetGodot(compile(ESCALIER), { nom: 'escal
 
 // ─── Le projet produit ────────────────────────────────────────────────────
 
-describe('cible Godot — la physique (G5) : le projet produit', () => {
+describe('cible Godot — la physique : le projet produit', () => {
   it('le garage : plus aucun avertissement de physique ; le moteur de la physique, Jolt réglé comme le moteur de Humalis', () => {
     const { fichiers, diagnostics } = projetGarage();
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
@@ -143,7 +143,7 @@ const ecrireMesures = (etiquette: string) => {
 
 const touche = (image: number, nom: 'gauche' | 'droite' | 'haut' | 'bas' | 'espace', fin?: number): Entree3d[] => [{ image, genre: 'appuyer', touche: nom }, ...(fin !== undefined ? [{ image: fin, genre: 'relacher' as const, touche: nom }] : [])];
 
-describe('cible Godot — la physique (G5) : le garage, contre le moteur de Humalis', () => {
+describe('cible Godot — la physique : le garage, contre le moteur de Humalis', () => {
   it.skipIf(!avecGodot)('la voiture recule et heurte le mur : même trajectoire, même choc, même place d’arrêt ; les caisses tombent et s’arrêtent au même endroit', () => {
     const { reference, joue } = jouerLesDeux('garage', GARAGE, projetGarage().fichiers, 'src/couches/garage.js', {
       images: 300, largeur: 800, hauteur: 500, variables: ['heurts', 'contre_le_mur'], entrees: touche(30, 'bas'),
@@ -225,7 +225,7 @@ describe('cible Godot — la physique (G5) : le garage, contre le moteur de Huma
   }, 600_000);
 });
 
-describe('cible Godot — la physique (G5) : « pousser », contre le moteur de Humalis', () => {
+describe('cible Godot — la physique : « pousser », contre le moteur de Humalis', () => {
   it.skipIf(!avecGodot)('le doigt sur la boule du garage : chaque caisse est poussée de 6 m/s vers le haut, monte et retombe', () => {
     // La boule (3, 1, -4) est à gauche de l'écran, la caméra derrière la voiture : un clic à (30, 298).
     const entrees: Entree3d[] = [{ image: 90, genre: 'poser', x: 30, y: 298 }, { image: 92, genre: 'lever', x: 30, y: 298 }];
@@ -251,7 +251,7 @@ describe('cible Godot — la physique (G5) : « pousser », contre le moteur de 
   }, 600_000);
 });
 
-describe('cible Godot — la physique (G5) : l’escalier, contre le moteur de Humalis', () => {
+describe('cible Godot — la physique : l’escalier, contre le moteur de Humalis', () => {
   it.skipIf(!avecGodot)('le personnage marche, monte les marches, saute, longe le palier et en tombe ; la balle roule au vent jusqu’au mur ; le rayon sous ses pieds', () => {
     const entrees: Entree3d[] = [...touche(20, 'haut', 200), ...touche(120, 'espace', 126), ...touche(210, 'gauche', 260)];
     const { reference, joue } = jouerLesDeux('escalier', ESCALIER, projetEscalier().fichiers, 'src/couches/escalier.js', { images: 300, largeur: 800, hauteur: 500, entrees, variables: ['altitude', 'hauteur'] }, 'escalier');
@@ -291,7 +291,7 @@ describe('cible Godot — la physique (G5) : l’escalier, contre le moteur de H
 // les captures vont dans HUMALIS_CAPTURES (sinon un dossier temporaire), et, avec HUMALIS_TRAJECTOIRES, les
 // trajectoires relevées des deux côtés.
 
-describe('cible Godot — la physique (G5) : le garage dans une vraie fenêtre de Godot', () => {
+describe('cible Godot — la physique : le garage dans une vraie fenêtre de Godot', () => {
   it.skipIf(!avecGodot || process.env.HUMALIS_GODOT_FENETRE !== '1')('la voiture recule, heurte le mur et s’y arrête, comme sur le moteur de Humalis ; captures', () => {
     const captures = join(process.env.HUMALIS_CAPTURES ?? mkdtempSync(join(tmpdir(), 'humalis-godot-g5-captures-')), 'garage-mur');
     mkdirSync(captures, { recursive: true });

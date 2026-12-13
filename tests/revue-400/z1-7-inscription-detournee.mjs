@@ -1,4 +1,4 @@
-// R400-Z1-7 : une adresse inscrite par deux personnes, avec deux mots de passe, avant d'être confirmée. Le lien de
+// Une adresse inscrite par deux personnes, avec deux mots de passe, avant d'être confirmée. Le lien de
 // confirmation prouve la boîte aux lettres : il ne doit jamais ouvrir le compte avec le mot de passe d'un autre.
 //   node z1-7-inscription-detournee.mjs <serveur avec « mot de passe oublie »> <serveur sans>
 import * as A from './aide.mjs';

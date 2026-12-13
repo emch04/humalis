@@ -1,5 +1,5 @@
 /**
- * Le rendu réaliste (palier R2) sur le web et le bureau : le module `humalis/realiste.js`, la chaîne d'image sur
+ * Le rendu réaliste sur le web et le bureau : le module `humalis/realiste.js`, la chaîne d'image sur
  * WebGL 2, écrit seulement quand une scène de l'application a « rendu realiste ». Les programmes viennent de
  * `rendu-realiste.ts` (écrits une fois) ; ce module crée les textures, enchaîne les passes et adapte la résolution.
  */
@@ -198,7 +198,7 @@ export function chaineRealiste(gl, reglages, programme, redessiner) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, scene.profondeur, 0);
     // @ecran:debut
-    // Les reflets à l'écran (palier R3) : le terme et le poids du reflet, deux sorties de plus de la scène.
+    // Les reflets à l'écran : le terme et le poids du reflet, deux sorties de plus de la scène.
     if (ecranActif) {
       scene.terme = texture2d(gl, rl, rh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
       scene.poids = texture2d(gl, rl, rh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
@@ -397,7 +397,7 @@ export function chaineRealiste(gl, reglages, programme, redessiner) {
       return { largeur: rl, hauteur: rh };
     },
     // @ecran:debut
-    /** Les reflets à l'écran : la scène écrit aussi le terme et le poids du reflet (sur ordinateur seulement, choix C4). */
+    /** Les reflets à l'écran : la scène écrit aussi le terme et le poids du reflet (sur ordinateur seulement). */
     activerEcran() {
       if (ecranActif || telephone) return;
       ecranActif = true;

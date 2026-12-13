@@ -1,5 +1,5 @@
 /**
- * L'analyse sémantique des séquences (Zone 8, P4 à P12, plan 2026-12-11-z8-unreal.md) :
+ * L'analyse sémantique des séquences :
  * - bornes de résolution (16 à 7680 × 4320, avertissement au-delà de 4K), cadence (12 à 120 i/s), durée (> 0) ;
  * - plans ordonnés et disjoints (chevauchement et désordre refusés avec la ligne du plan en conflit) ;
  * - fondus ≤ durée du plan ;
@@ -15,10 +15,10 @@ import { nombreEcrit } from './rendu-realiste.js';
 import { decrireType, estConnu, type TypeValeur } from './types.js';
 import { EXEMPLES_SEQUENCES } from '../parser/sequences.js';
 
-/** Extensions audio acceptées par « musique "…" » dans une séquence (plan § 6.4 P6). */
+/** Extensions audio acceptées par « musique "…" » dans une séquence. */
 export const EXTENSIONS_MUSIQUE_SEQUENCE = /\.(wav|mp3|m4a)$/i;
 
-/** Bornes des résolutions et cadences d'une séquence (plan § 7.1). */
+/** Bornes des résolutions et cadences d'une séquence. */
 export const LARGEUR_MAX_SEQUENCE = 7680;
 export const HAUTEUR_MAX_SEQUENCE = 4320;
 export const LARGEUR_4K = 3840;
@@ -111,7 +111,7 @@ function verifierChemin(hote: Hote, chemin: Expression, ligne: number): void {
   }
 }
 
-/** Vérifie un bloc « sequence "nom" … : » (P4 à P11). */
+/** Vérifie un bloc « sequence "nom" … : ». */
 export function analyserSequencePage(
   hote: Hote,
   seq: Sequence,
@@ -249,7 +249,7 @@ export function analyserSequencePage(
     });
   }
 
-  // Musique (P6) : extension, volume [0, 1], fondu ≥ 0 et ≤ durée de la séquence.
+  // Musique : extension, volume [0, 1], fondu ≥ 0 et ≤ durée de la séquence.
   const dureeTotale = dureeExplicite ?? maxFin;
   if (seq.musique) {
     const m = seq.musique;
@@ -275,7 +275,7 @@ export function analyserSequencePage(
   }
 }
 
-/** Vérifie toutes les lignes (P8 à P11) d'un plan. */
+/** Vérifie toutes les lignes d'un plan. */
 function analyserActionsPlan(
   hote: Hote,
   o: OutilsSequence,
@@ -495,7 +495,7 @@ function analyserActionsPlan(
   }
 }
 
-/** Vérifications en fin de page : scène 3D obligatoire pour les séquences, et existence des séquences jouées (P12). */
+/** Vérifications en fin de page : scène 3D obligatoire pour les séquences, et existence des séquences jouées. */
 export function verifierFinSequencesPage(
   hote: Hote,
   sequences: Sequence[],

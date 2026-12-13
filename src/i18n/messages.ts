@@ -1,7 +1,7 @@
 /**
  * Les messages intégrés de Humalis, en français et en anglais, puis en
  * espagnol, portugais, swahili et lingala (src/i18n/messages-langues.ts) (plan
- * 2026-10-30-qualite-publication, T10) : ceux que le projet produit montre
+ * 2026-10-30-qualite-publication) : ceux que le projet produit montre
  * de lui-même (« Réessayer », la page introuvable, les erreurs de champ, les
  * boutons du carrousel, les noms lus par les lecteurs d'écran).
  *

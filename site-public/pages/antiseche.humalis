@@ -1672,7 +1672,7 @@ page "antiseche" a l'adresse "/antiseche" :
                         humalis compile jeu.humalis --cible unreal --sortie jeu-unreal --serveur https://jeux.exemple.fr
                         HUMALIS_WEBSOCKET_ORIGINES=http://jeux.exemple.fr
                 bloc avec style "aide-entree" :
-                    texte "Filmer l'exemple de la Zone 8, la Villa et le Coupé" en anglais "Film the Zone 8 example, the Villa and the Coupé" avec style "aide-besoin"
+                    texte "Filmer l'exemple « La Villa et le Coupé »" en anglais "Film the example, the Villa and the Coupé" avec style "aide-besoin"
                     code terminal :
                         humalis lancer exemples/cinema/villa/villa.humalis
                         humalis filmer exemples/cinema/villa/villa.humalis --cible unreal --qualite apercu --sortie villa.mp4

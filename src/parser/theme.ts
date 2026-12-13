@@ -1,6 +1,5 @@
 /**
- * L'analyse syntaxique du thème (plan 2026-10-30-mise-en-page-et-elements,
- * chapitre 4.3) : le bloc « theme : » en haut du fichier, et l'action
+ * L'analyse syntaxique du thème : le bloc « theme : » en haut du fichier, et l'action
  * « changer theme par sombre ».
  */
 import { normaliser } from '../lexer/motsCles.js';

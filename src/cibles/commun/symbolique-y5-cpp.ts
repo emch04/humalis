@@ -1,6 +1,6 @@
 /**
  * Couche C++17 sous licence MIT au-dessus de SymEngine 0.15.0 (boostmp, zéro LGPL) :
- * - Étape Y5 : primitives exactes (`hs_primitive`), intégrales définies (`hs_integrale`),
+ * - Primitives exactes (`hs_primitive`), intégrales définies (`hs_integrale`),
  *   développements en série de Taylor (`hs_serie`), et limites (`hs_limite` : bilatérale,
  *   droite, gauche, +infini, -infini).
  * - Honnêteté mathématique absolue :

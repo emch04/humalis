@@ -1,5 +1,5 @@
 /**
- * L'analyse du multijoueur (étape 6D) : les salons d'un serveur, leurs blocs, et ce que les pages en disent.
+ * L'analyse du multijoueur : les salons d'un serveur, leurs blocs, et ce que les pages en disent.
  *
  * - Un salon : un nom qui forme l'adresse /humalis/salons/<nom>, de 2 à 16 joueurs, de 10 à 30 envois par seconde,
  *   « pour » vérifié comme pour un websocket ; chaque bloc nomme un salon du serveur, une fois.

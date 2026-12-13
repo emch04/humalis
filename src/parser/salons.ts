@@ -1,5 +1,5 @@
 /**
- * Le multijoueur des jeux (étape 6D, phrases 56 à 58 validées par le responsable ; le mot est « salon », car
+ * Le multijoueur des jeux (le mot est « salon », car
  * « partie » reste aux sauvegardes).
  *
  * Dans un serveur :

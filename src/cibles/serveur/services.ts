@@ -10,11 +10,11 @@
  *   partagé).
  * - Agilité (3 décembre 2026) : la charge voyage dans une enveloppe qui dit son format, son algorithme et sa clé
  *   (en-tête signé : version, usage « service », « alg », « kid »), celle du pack de sécurité (createEnvelope de
- *   @astratra/security, depuis PQ3) : aucune signature n'est écrite ici, hormis l'ancien format lu en transition. Ce
+ *   @astratra/security) : aucune signature n'est écrite ici, hormis l'ancien format lu en transition. Ce
  *   qui est accepté vient du .env (HUMALIS_SECURITE_POLITIQUE, les clés réglées, les clés révoquées), jamais de
  *   l'en-tête reçu. Plusieurs clés par service : une rotation se fait sans coupure. L'ancien format (avant
  *   l'enveloppe) n'est lu qu'en transition, jusqu'à HUMALIS_SECURITE_TRANSITION_JUSQUA.
- * - Hybride (PQ2, 3 décembre 2026) : chaque service a deux clés, ES256 et ML-DSA-65 (FIPS 204) ; l'enveloppe porte les
+ * - Hybride (3 décembre 2026) : chaque service a deux clés, ES256 et ML-DSA-65 (FIPS 204) ; l'enveloppe porte les
  *   deux signatures, toutes deux exigées (createEnvelope en politique « hybride »). Une enveloppe à qui l'on a retiré
  *   la signature ML-DSA est refusée. En transition, une enveloppe classique (ES256 seul) n'est lue que
  *   d'un service dont on n'a pas encore la clé ML-DSA (une clé « ancienne »), jamais d'un service déjà hybride ; dès que
@@ -560,7 +560,7 @@ interface LigneDeSession {
 }
 
 /**
- * Les sessions côté serveur du service des comptes (jetons composites, C4) : dans sa base, sous l'empreinte de
+ * Les sessions côté serveur du service des comptes (jetons composites) : dans sa base, sous l'empreinte de
  * l'identifiant (jamais l'identifiant), le jeton chiffré avec une clé tirée de l'identifiant (fait par le pack).
  */
 export function magasinDeSessions(stockage: Stockage) {

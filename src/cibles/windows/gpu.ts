@@ -1,5 +1,5 @@
 /**
- * La carte graphique sur Windows (plan 2026-12-01-jeux-et-gpu) : le même calcul que sur la carte, écrit en
+ * La carte graphique sur Windows : le même calcul que sur la carte, écrit en
  * C# pour le processeur (src/cibles/commun/gpu.ts), en précision simple ; les noyaux Direct3D viendront
  * avec un paquet que le mainteneur doit d'abord accepter.
  */

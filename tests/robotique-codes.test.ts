@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CODES, CODES_RETIRES, PLAGES_RESERVEES } from '../catalogue/codes';
 import { numeroter } from '../scripts/generer-codes.mjs';
 
-// Zone 5, S0 : une plage de codes réservée (HUM-3600 à HUM-3699 pour les robots en simulation, HUM-3800 à HUM-3899
+// Une plage de codes réservée (HUM-3600 à HUM-3699 pour les robots en simulation, HUM-3800 à HUM-3899
 // pour la vision) ; « --numeroter » ne la donne qu'aux entrées de la zone et la saute pour les autres.
 
 describe('les plages de codes réservées', () => {

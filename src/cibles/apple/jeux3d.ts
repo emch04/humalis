@@ -1,5 +1,5 @@
 /**
- * La 3D sur iPhone, iPad et Mac (niveau 3 des jeux, plan 2026-12-01-jeux-niveaux-2-3) : `Humalis/Jeux3D.swift`,
+ * La 3D sur iPhone, iPad et Mac  : `Humalis/Jeux3D.swift`,
  * le même moteur de rendu que le web (src/cibles/commun/jeux3d-web.ts), sur Metal. Le calcul de la lumière est
  * celui de src/cibles/commun/nuanceurs.ts, traduit en MSL ; les modèles sont les .hmod convertis à la compilation.
  * Metal range la profondeur de 0 à 1 (OpenGL de -1 à 1) : seule la projection change.
@@ -236,7 +236,7 @@ fragment float4 cielPixels(CielHumalis e [[stage_in]], constant CielParamHumalis
 `;
 
 /**
- * La bibliothèque Metal « matière » (palier R1 du rendu réaliste), tirée de celle d'avant : le second jeu d'UV dans
+ * La bibliothèque Metal « matière », tirée de celle d'avant : le second jeu d'UV dans
  * la même attache (float4), la lueur, l'occlusion cuite, la découpe et l'alpha de sortie, et la passe d'ombre d'un
  * matériau découpé. Elle n'est compilée qu'au premier matériau qui en a besoin.
  */
@@ -301,17 +301,17 @@ static float calculerOmbreMsl(`);
   return s;
 })();
 
-/** Palier R2 : la bibliothèque de la scène en haute dynamique, et la recopie d'une vue de dessus qui la finit comme avant. */
+/** La bibliothèque de la scène en haute dynamique, et la recopie d'une vue de dessus qui la finit comme avant. */
 export const MSL_HD = `${versHauteDynamique(MSL, 'tout')}
 ${traduireNuanceur(FINIR_COPIE, 'msl').replace('float3 finirHumalis(', 'static float3 finirCopieHumalis(')}
 fragment float4 copiePixelsHd(CopieHumalis e [[stage_in]], texture2d<float> image [[texture(0)]], sampler s [[sampler(0)]]) {
   return float4(finirCopieHumalis(image.sample(s, e.uv).rgb), 1.0f);
 }
 `;
-/** Palier R2 : la bibliothèque « matière » en haute dynamique. */
+/** La bibliothèque « matière » en haute dynamique. */
 export const MSL_MATIERE_HD = versHauteDynamique(MSL_MATIERE, 'pixels');
 
-/** Palier R3 : les bibliothèques « indirecte » (les sondes de la lumière indirecte lues par les pixels). */
+/** Les bibliothèques « indirecte » (les sondes de la lumière indirecte lues par les pixels). */
 export const MSL_IND = versIndirecte(MSL, 'msl');
 export const MSL_MATIERE_IND = versIndirecte(MSL_MATIERE, 'msl');
 export const MSL_HD_IND = versIndirecte(MSL_HD, 'msl');
@@ -365,58 +365,58 @@ struct Forme3dJeu {
     var roues = 0
     var rayonRoues = 0.35
     var st = false
-    /// Niveau 5A : ombres du soleil, sans ombre, ciel physique/panoramique et brouillard.
+    /// Ombres du soleil, sans ombre, ciel physique/panoramique et brouillard.
     var ombres = false
     var porteeOmbres: Double? = nil
     var sansOmbre = false
-    /// Palier R4d : le modèle plie au vent (« avec feuillage »). // @vent
+    /// Le modèle plie au vent (« avec feuillage »). // @vent
     var feuillage = false // @vent
     var heure: Double? = nil
     var nuages = 0.0
     var cielImage: String? = nil
     var debut = 0.0
     var fin = 0.0
-    /// Niveau 5B : fondu, mélange d'animations, lecture sans boucle et vitesse.
+    /// Fondu, mélange d'animations, lecture sans boucle et vitesse.
     var fondu: Double? = nil
     var melange1: String? = nil
     var melange2: String? = nil
     var melangeFacteur = 0.0
     var sansBoucle = false
     var vitesseAnim: Double? = nil
-    /// Niveau 5C : terrain (.hterr) et matériau de pente > 35°.
+    /// Terrain (.hterr) et matériau de pente > 35°.
     var terrain: String? = nil
     var terrainFichier: String? = nil
     var materiauPente: String? = nil
-    /// Niveau 5D : milliers d'objets instanciés et niveaux de détail (phrase 46).
+    /// Milliers d'objets instanciés et niveaux de détail.
     var modeleLointain: String? = nil
     var distanceLointain = 0.0
     var porteeInstances = ${reelSwift(PORTEE_INSTANCES_DEFAUT)}
     var nbInstances = 0
     var lireInstance: ((Int) -> Instance3dDonnee)? = nil
-    /// Niveau 5G : le son 3d (une source en boucle, l'acoustique de la scène), joué par Humalis/Son3D.swift.
+    /// Le son 3d (une source en boucle, l'acoustique de la scène), joué par Humalis/Son3D.swift.
     var son: String? = nil
     var volume = 1.0
     var ambiance: String? = nil
     var reverberation: Double? = nil
     var murs = false
-    /// Niveau 5E : monde par morceaux (zone et morceau .hscene, phrase 48).
+    /// Monde par morceaux (zone et morceau .hscene).
     var nomZone: String? = nil
     var morceau: String? = nil
-    /// Niveau 6C : un décor (« decor "village.hscene" ») est un morceau toujours chargé.
+    /// Un décor (« decor "village.hscene" ») est un morceau toujours chargé.
     var toujours = false
     var corpsZone: (() -> [Forme3dJeu])? = nil
     var proprietaireZone: String = "__global__"
-    /// La vue de dessus (« par-dessus la scene », I3) : genre « dessus », son rang dans k, ce qu'elle suit, sa hauteur.
+    /// La vue de dessus (« par-dessus la scene ») : genre « dessus », son rang dans k, ce qu'elle suit, sa hauteur.
     var hauteurVue: Double? = nil
-    /// Niveau 5F : la carte navigable (.hnav) de la scène, sur sa ligne « navigation », ou d'un morceau.
+    /// La carte navigable (.hnav) de la scène, sur sa ligne « navigation », ou d'un morceau.
     var navigation: String? = nil
-    /// Palier R2 : le flou de la mise au point (genre « map » ; la fiche nette dans suivi, la distance dans d). // @realiste
+    /// Le flou de la mise au point (genre « map » ; la fiche nette dans suivi, la distance dans d). // @realiste
     var flou: Double? = nil // @realiste
-    /// Palier R3 : la force des vagues de l'eau (genre « eau »), de 0 à 1. // @eau
+    /// La force des vagues de l'eau (genre « eau »), de 0 à 1. // @eau
     var vagues: Double? = nil // @eau
-    /// Palier R3 : les rayons du soleil dans le brouillard (genre « brouillard »). // @eau
+    /// Les rayons du soleil dans le brouillard (genre « brouillard »). // @eau
     var rayons = false // @eau
-    /// Zone 8 (U4) : nom de la fiche qui ancre cette forme, pour « deplacer »/« tourner »/« jouer animation » dans une séquence. // @sequence
+    /// Nom de la fiche qui ancre cette forme, pour « deplacer »/« tourner »/« jouer animation » dans une séquence. // @sequence
     var ancre: String? = nil // @sequence
 }
 
@@ -452,7 +452,7 @@ func instance3dDepuisValeur(_ v: ValeurHumalis) -> Instance3dDonnee {
     func orientation(_ i: Int) -> [Float]?
     /// « sans traverser les murs » : l'œil ramené devant le premier mur entre la cible et lui.
     func camera(_ cible: SIMD3<Double>, _ oeil: SIMD3<Double>) -> SIMD3<Double>
-    /// Sphères (x, y, z, rayon) des zones non encore chargées (niveau 5E) : suspend les corps mobiles qui y entrent.
+    /// Sphères (x, y, z, rayon) des zones non encore chargées : suspend les corps mobiles qui y entrent.
     func zonesNonChargees(_ spheres: [Double])
     func fermer()
 }
@@ -476,7 +476,7 @@ struct Contexte3dHumalis {
 }
 
 /// Un matériau d'une page : couleur, métal, rugosité, textures (couleur, relief, carte de rugosité) et répétition ;
-/// lueur (et sa couleur), transparence et découpe (palier R1 du rendu réaliste, phrases 61 et 62).
+/// lueur (et sa couleur), transparence et découpe.
 struct Materiau3dJeu {
     var couleur: String? = nil
     var metal = 0.0
@@ -547,7 +547,7 @@ private func enFloat(_ m: simd_double4x4) -> [Float] { (0..<4).flatMap { c in (0
 final class Modele3dHumalis {
     struct Primitive { var P: [Float]; var N: [Float]; var U: [Float]; var I: [UInt32]; var J: [Float]?; var W: [Float]?; var materiau: Int; var U2: [Float]? = nil } // @!vent
     struct Primitive { var P: [Float]; var N: [Float]; var U: [Float]; var I: [UInt32]; var J: [Float]?; var W: [Float]?; var materiau: Int; var U2: [Float]? = nil; var PL: [Float]? = nil } // @vent
-    /// Ce que le palier R1 lit en plus dans un matériau (.hmod version 2) : lueur, occlusion cuite, alpha, double face,
+    /// Ce que la matière détaillée lit en plus dans un matériau (.hmod version 2) : lueur, occlusion cuite, alpha, double face,
     /// textures déplacées et second jeu d'UV ; nil pour un matériau qui n'en a aucun (il garde le programme d'avant).
     struct MatiereModele { var lueur: [Float]?; var forceLueur: Float; var textureLueur: Int?; var occlusion: Int?; var forceOcclusion: Float; var alpha: String?; var seuil: Float; var doubleFace: Bool; var transformations: [String: [Float]]; var uv2: [String] }
     struct Noeud { var enfants: [Int]; var m: [Float]?; var t: [Float]; var r: [Float]; var s: [Float]; var maillage: Int?; var peau: Int? }
@@ -608,7 +608,7 @@ final class Modele3dHumalis {
             let n = { (cle: String, defaut: Double) -> Float in Float(m[cle] as? Double ?? defaut) }
             let teinte = (m["couleurVelours"] as? [Double] ?? [0, 0, 0]).map { Float($0) }
             guard teinte.count >= 3 else { invalide = true; return nil }
-            // f2.z : la transmission du modèle (palier R4c), que le moteur lit pour en faire un transparent.
+            // f2.z : la transmission du modèle, que le moteur lit pour en faire un transparent.
             var f = finesDe(vernis: n("vernis", 0), rugositeVernis: n("rugositeVernis", ${RUGOSITE_VERNIS}), teinte: SIMD3(teinte[0], teinte[1], teinte[2]), rugositeVelours: Float(m["rugositeVelours"] as? Double ?? m["rugosite"] as? Double ?? 0.5), translucidite: n("translucidite", 0), epaisseur: n("epaisseur", 0.1), refraction: n("refraction", 1.5))
             f[2].z = n("transparence", 0)
             return f
@@ -885,7 +885,7 @@ private func geometrieSphere() -> (P: [Float], N: [Float], U: [Float], I: [UInt3
 }
 private let geometriePlan: (P: [Float], N: [Float], U: [Float], I: [UInt32]) = ([-0.5, 0, 0.5, 0.5, 0, 0.5, 0.5, 0, -0.5, -0.5, 0, -0.5], [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 1, 1, 1, 1, 0, 0, 0], [0, 1, 2, 0, 2, 3])
 
-// ─── La matière (palier R1 du rendu réaliste) : lueur, occlusion cuite, découpe, mélange, UV déplacées ───
+// ─── La matière : lueur, occlusion cuite, découpe, mélange, UV déplacées ───
 /// La matière d'un dessin : les 12 vec4 du programme « matière » (même ordre que nuanceurs.ts), son mode d'alpha
 /// (0 opaque, 1 découpe, 2 mélange), ses faces et ses images.
 struct Matiere3dHumalis {
@@ -900,7 +900,7 @@ struct Matiere3dHumalis {
     var refringent: Bool { mode == 2 && valeurs.count > ${TAILLE_MATIERE} && valeurs[15].x > 1 } // @fines
 }
 // @fines:debut
-/// Les matières fines (palier R4) : les quatre vec4 de plus (12 à 15) — vernis (force, rugosité), velours (teinte,
+/// Les matières fines : les quatre vec4 de plus (12 à 15) — vernis (force, rugosité), velours (teinte,
 /// rugosité), translucidité (force, épaisseur), réfraction (indice, épaisseur).
 private func finesDe(vernis: Float, rugositeVernis: Float, teinte: SIMD3<Float>, rugositeVelours: Float, translucidite: Float, epaisseur: Float, refraction: Float) -> [SIMD4<Float>] {
     [SIMD4(vernis, rugositeVernis, 0, 0), SIMD4(teinte.x, teinte.y, teinte.z, rugositeVelours), SIMD4(translucidite, epaisseur, 0, 0), SIMD4(refraction, epaisseur, 0, 0)]
@@ -1430,7 +1430,7 @@ struct TextureKtx2Humalis {
     }
     /// « si l'utilisateur touche voiture » : un doigt posé sur une scène 3d, dont le rayon rencontre la fiche.
     static func objetTouche(_ b: BoiteJeu) -> Bool { moteurs.values.contains { $0.touche(b) } }
-    /// « si la zone "village" est chargee : » (niveau 5E, phrase 48).
+    /// « si la zone "village" est chargee : ».
     static var zonesChargees: [String: Bool] = [:]
     static func zoneChargee(_ nom: String) -> Bool { zonesChargees[nom] == true }
 }
@@ -1511,7 +1511,7 @@ struct Hscene3dHumalis {
 
 /// Le moteur d'une scène : Metal, ses programmes, ses tampons, ses textures, et l'état d'une image à l'autre.
 // @r3mesures:debut
-/// Palier R3 : le coût de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets,
+/// Le coût de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets,
 /// lu par la carte graphique (un tampon de commandes par effet, une image sur 30, et chaque capture).
 final class DureesR3Humalis: @unchecked Sendable {
     private let verrou = NSLock()
@@ -1521,7 +1521,7 @@ final class DureesR3Humalis: @unchecked Sendable {
         durees[cle] = lisser ? (durees[cle].map { $0 * 0.7 + ms * 0.3 } ?? ms) : ms
         verrou.unlock()
     }
-    /// « R3 · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms » (dessinés pendant la scène, d'où leur ligne).
+    /// « Effets · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms » (dessinés pendant la scène, d'où leur ligne).
     func texte() -> String {
         verrou.lock()
         defer { verrou.unlock() }
@@ -1529,12 +1529,12 @@ final class DureesR3Humalis: @unchecked Sendable {
         let morceaux = ["eau", "rayons", "indirecte"].compactMap { cle in durees[cle].map { "\(cle) \(d1($0))" } }
         let capture = durees["capture"].map { "capture \(d1($0)) ms" }
         if morceaux.isEmpty && capture == nil { return "" }
-        return (["R3"] + (morceaux.isEmpty ? [] : [morceaux.joined(separator: " · ") + " ms"]) + (capture.map { [$0] } ?? [])).joined(separator: " · ")
+        return (["Effets"] + (morceaux.isEmpty ? [] : [morceaux.joined(separator: " · ") + " ms"]) + (capture.map { [$0] } ?? [])).joined(separator: " · ")
     }
 }
 // @r3mesures:fin
 @MainActor final class Moteur3dHumalis: NSObject, MTKViewDelegate {
-    /// Le son 3d (niveau 5G, Humalis/Son3D.swift) : chaque image, les formes et la caméra ; à la fin, la scène qui part.
+    /// Le son 3d (Humalis/Son3D.swift) : chaque image, les formes et la caméra ; à la fin, la scène qui part.
     static var sonPas: ((ObjectIdentifier, [Forme3dJeu], SIMD3<Double>, SIMD3<Double>) -> Void)?
     static var sonFin: ((ObjectIdentifier) -> Void)?
     let appareil: MTLDevice
@@ -1557,7 +1557,7 @@ final class DureesR3Humalis: @unchecked Sendable {
     private var grilleEau: (sommets: MTLBuffer, indices: MTLBuffer, nombre: Int)?
     private var copieCouleurEau: MTLTexture?
     // @fines:debut
-    // La réfraction (palier R4c) : la copie de la scène opaque que lisent les verres, refaite à chaque image qui en a.
+    // La réfraction : la copie de la scène opaque que lisent les verres, refaite à chaque image qui en a.
     private var refractionVue = false
     private var fondRefraction: MTLTexture?
     // @fines:fin
@@ -1570,11 +1570,11 @@ final class DureesR3Humalis: @unchecked Sendable {
     private var profondeurRayons: MTLTexture?
     // @rayons:fin
     // @reflets:debut
-    /// Les lieux de reflets (palier R3) : leurs cartes cube, capturées depuis leur centre.
+    /// Les lieux de reflets : leurs cartes cube, capturées depuis leur centre.
     var lieuxReflets = false
     /// Vrai pendant la capture d'un lieu : sa carte, cible du dessin, ne doit pas être lue en même temps.
     private var enCaptureLieux = false
-    /// Les reflets à l'écran (palier R3, rendu réaliste sur Mac) : pipelines des formes opaques à trois sorties. // @realiste
+    /// Les reflets à l'écran (rendu réaliste sur Mac) : pipelines des formes opaques à trois sorties. // @realiste
     private var dessinsEcran: [Int: MTLRenderPipelineState] = [:] // @realiste
     private var ecranEnCours = false // @realiste
     private var cartesLieux: [String: (tex: MTLTexture, pas: Int, heure: Double)] = [:]
@@ -1597,7 +1597,7 @@ final class DureesR3Humalis: @unchecked Sendable {
     private var dessinOmbre: MTLRenderPipelineState?
     private var dessinOmbrePeau: MTLRenderPipelineState?
     private var dessinOmbreInstances: MTLRenderPipelineState?
-    // La matière (palier R1) : sa bibliothèque et ses pipelines ne sont créés qu'au premier matériau qui en a besoin.
+    // La matière : sa bibliothèque et ses pipelines ne sont créés qu'au premier matériau qui en a besoin.
     private var matiereEssayee = false
     private var dessinMatiere: MTLRenderPipelineState?
     private var dessinMatierePeau: MTLRenderPipelineState?
@@ -1607,15 +1607,15 @@ final class DureesR3Humalis: @unchecked Sendable {
     private var dessinMelangeInstances: MTLRenderPipelineState?
     private var dessinOmbreDecoupe: MTLRenderPipelineState?
     // @fines:debut
-    // Les matières fines (palier R4) : la bibliothèque « matière » choisie pour la scène, dans sa variante « fines ».
+    // Les matières fines : la bibliothèque « matière » choisie pour la scène, dans sa variante « fines ».
     private var sourceMatiereChoisie: String?
     private var sourceEcranChoisie: String?
     private var finesEssayees = false
     private var dessinsFins: [Int: MTLRenderPipelineState] = [:]
     // @fines:fin
     // @vent:debut
-    // Le vent (palier R4d, phrase 72) : la scène en a (direction x, z, force) ; les modèles « avec feuillage » plient,
-    // leurs ombres aussi (C18), et les vagues le suivent (C16). Chaque pipeline de la scène est retenu à sa création avec
+    // Le vent : la scène en a (direction x, z, force) ; les modèles « avec feuillage » plient,
+    // leurs ombres aussi, et les vagues le suivent. Chaque pipeline de la scène est retenu à sa création avec
     // sa bibliothèque et son descripteur : sa variante « vent » en est tirée au premier modèle qui en a besoin.
     var vent: SIMD3<Float>?
     private var tempsVent: Float = 0
@@ -1652,7 +1652,7 @@ final class DureesR3Humalis: @unchecked Sendable {
     private var dernierPasAnim: Int? = nil
     private var modeles: [String: Modele3dHumalis?] = [:]
     private var textures: [String: MTLTexture?] = [:]
-    // Niveau 5E : chargement asynchrone (Task.detached), file d'envois GPU étalés et suivi par zone sans fuite.
+    // Chargement asynchrone (Task.detached), file d'envois GPU étalés et suivi par zone sans fuite.
     private var morceaux: [String: Hscene3dHumalis] = [:]
     private var chargementsEnCours = Set<String>()
     private var zonesEtat: [String: Int] = [:] // 0 = déchargée, 1 = chargement, 2 = chargée
@@ -1799,7 +1799,7 @@ final class DureesR3Humalis: @unchecked Sendable {
     }
 
     // @rayons:debut
-    /// Les rayons du soleil dans le brouillard (palier R3, phrase 70) : une marche au quart de la résolution, qui lit la
+    /// Les rayons du soleil dans le brouillard : une marche au quart de la résolution, qui lit la
     /// profondeur de la scène et les ombres du soleil, puis un ajout à la couleur de la scène (mélange additif).
     private func dessinerRayons(_ commandes: MTLCommandBuffer, _ passe: MTLRenderPassDescriptor, _ invVp: simd_float4x4, _ matrices: [simd_float4x4], _ coupes: SIMD4<Float>, _ oeil: SIMD3<Double>, _ l: LumieresMetal) {
         guard let couleur = passe.colorAttachments[0].texture, let prof = passe.depthAttachment.texture, let ombres = ombreTex, matrices.count >= 3 else { return }
@@ -1876,8 +1876,8 @@ final class DureesR3Humalis: @unchecked Sendable {
 
     // @rayons:fin
     // @reflets:debut
-    /// Les lieux de reflets (palier R3, phrase 68) : les programmes de la scène passent en « reflets » (avec la lumière
-    /// indirecte s'il y en a) ; ceux de la matière R1 sont refaits au prochain besoin.
+    /// Les lieux de reflets : les programmes de la scène passent en « reflets » (avec la lumière
+    /// indirecte s'il y en a) ; ceux de la matière détaillée sont refaits au prochain besoin.
     func activerLieux() {
         guard !lieuxReflets else { return }
         do {
@@ -1913,7 +1913,7 @@ final class DureesR3Humalis: @unchecked Sendable {
             dessinPeau = try pipeline("sommetsPeauHumalis", sommetsPeau)
             dessinInstances = try pipeline("sommetsInstancesHumalis", sommets)
             // @realiste:debut
-            // Sur Mac, avec le rendu réaliste : les reflets à l'écran (choix C4) ; les formes opaques écrivent aussi le
+            // Sur Mac, avec le rendu réaliste : les reflets à l'écran ; les formes opaques écrivent aussi le
             // terme et le poids de leur reflet (trois sorties).
             if hd, chaine?.activerEcran() == true {
                 let bEcran = try appareil.makeLibrary(source: ind ? ${JSON.stringify(versEcran(versReflets(MSL_HD_IND, 'msl'), 'msl'))} : ${JSON.stringify(versEcran(versReflets(MSL_HD, 'msl'), 'msl'))}, options: nil) // @!vent
@@ -1960,11 +1960,11 @@ final class DureesR3Humalis: @unchecked Sendable {
 
     // @reflets:fin
     // @eau:debut
-    /// L'eau (palier R3, phrase 69), après les opaques : l'encodeur se ferme, la couleur et la profondeur de la scène
+    /// L'eau, après les opaques : l'encodeur se ferme, la couleur et la profondeur de la scène
     /// sont recopiées, puis un nouvel encodeur reprend la passe (en chargeant ce qui est dessiné) et dessine chaque eau
     /// en lisant ces copies (le fond, l'épaisseur). Rend le nouvel encodeur, ou nil (rien n'a changé).
     // @fines:debut
-    /// La réfraction (palier R4c, choix C12) : la scène opaque recopiée pour les verres ; un nouvel encodeur reprend la
+    /// La réfraction : la scène opaque recopiée pour les verres ; un nouvel encodeur reprend la
     /// passe. La vue doit garder ses textures lisibles (framebufferOnly faux, comme pour l'eau).
     private func copierFondRefraction(_ enc: MTLRenderCommandEncoder, _ commandes: MTLCommandBuffer, _ passe: MTLRenderPassDescriptor) -> MTLRenderCommandEncoder? {
         guard let couleur = passe.colorAttachments[0].texture, !couleur.isFramebufferOnly, passe.depthAttachment.storeAction == .store else { return nil }
@@ -2028,7 +2028,7 @@ final class DureesR3Humalis: @unchecked Sendable {
                 grilleEau = (sb, ib, indices.count)
             }
         }
-        // Le vent (palier R4d, choix C16) : les vagues suivent sa direction (case 15 des réglages), leur hauteur × (0,5 + force). // @vent
+        // Le vent : les vagues suivent sa direction (case 15 des réglages), leur hauteur × (0,5 + force). // @vent
         if vent != nil, dessinsEauVent[hd] == nil { // @vent
             do { // @vent
                 let bib = try appareil.makeLibrary(source: hd ? ${JSON.stringify(versVentEau(versVentEau(mslEau(true), 'msl', 'sommets'), 'msl', 'pixels'))} : ${JSON.stringify(versVentEau(versVentEau(mslEau(false), 'msl', 'sommets'), 'msl', 'pixels'))}, options: nil) // @vent
@@ -2086,8 +2086,8 @@ final class DureesR3Humalis: @unchecked Sendable {
 
     // @eau:fin
     // @indirecte:debut
-    /// La lumière indirecte (palier R3) : les sondes cuites (.hlum) dans quatre textures 3D, et les programmes de la
-    /// scène qui les lisent (ceux de la matière R1 sont refaits au prochain besoin). Un fichier illisible ne change rien.
+    /// La lumière indirecte : les sondes cuites (.hlum) dans quatre textures 3D, et les programmes de la
+    /// scène qui les lisent (ceux de la matière détaillée sont refaits au prochain besoin). Un fichier illisible ne change rien.
     func activerIndirecte(_ ressource: String) {
         guard sondes == nil else { return }
         guard let donnees = Bundle.main.url(forResource: ressource, withExtension: nil).flatMap({ try? Data(contentsOf: $0) }),
@@ -2139,7 +2139,7 @@ final class DureesR3Humalis: @unchecked Sendable {
 
     // @indirecte:fin
     // @realiste:debut
-    /// Le rendu réaliste (palier R2) : les programmes de la scène passent en haute dynamique (RGBA16F), la recopie des
+    /// Le rendu réaliste : les programmes de la scène passent en haute dynamique (RGBA16F), la recopie des
     /// vues de dessus les finit comme avant, et la chaîne d'image est préparée. Sans Metal pour elle, rien ne change.
     func activerRealiste(_ r: ReglagesRealisteHumalis) {
         guard chaine == nil, let c = ChaineRealisteHumalis(appareil, file, r) else { return }
@@ -2178,7 +2178,7 @@ final class DureesR3Humalis: @unchecked Sendable {
             print("Humalis : le programme de dessin 3d en haute dynamique ne se compile pas : \(error)")
             return
         }
-        // Les programmes « matière » (R1) déjà prêts sont refaits en haute dynamique au prochain besoin.
+        // Les programmes « matière » déjà prêts sont refaits en haute dynamique au prochain besoin.
         matiereEssayee = false
         dessinMatiere = nil
         finesEssayees = false; dessinsFins = [:] // @fines
@@ -2187,7 +2187,7 @@ final class DureesR3Humalis: @unchecked Sendable {
     }
 
     // @realiste:fin
-    /// La bibliothèque « matière » et ses pipelines (palier R1), créés une fois, au premier matériau qui en a besoin.
+    /// La bibliothèque « matière » et ses pipelines, créés une fois, au premier matériau qui en a besoin.
     private func preparerMatiere() -> Bool {
         if matiereEssayee { return dessinMatiere != nil }
         matiereEssayee = true
@@ -2284,7 +2284,7 @@ final class DureesR3Humalis: @unchecked Sendable {
     }
 
     // @fines:debut
-    /// Les pipelines des matières fines (palier R4) : ceux de la matière, tirés de la bibliothèque choisie pour la scène
+    /// Les pipelines des matières fines : ceux de la matière, tirés de la bibliothèque choisie pour la scène
     /// (haute dynamique, lumière indirecte, lieux de reflets, reflets à l'écran) dans sa variante « fines ».
     private func preparerFines() -> Bool {
         guard preparerMatiere(), let sourceMatiereChoisie else { return false }
@@ -2674,7 +2674,7 @@ final class DureesR3Humalis: @unchecked Sendable {
     }
 
     private func evaluerZones(_ listeBrute: [Forme3dJeu]) -> [Forme3dJeu] {
-        // La carte navigable de la scène (niveau 5F) : chargée une fois (Humalis/Navigation3D.swift).
+        // La carte navigable de la scène : chargée une fois (Humalis/Navigation3D.swift).
         for f in listeBrute where f.genre == "nav" { if let r = f.navigation { NavigationHumalis.charger("", r) } }
         let aZones = listeBrute.contains { $0.genre == "zone" || $0.genre == "morceau" }
         if !aZones {
@@ -2752,7 +2752,7 @@ final class DureesR3Humalis: @unchecked Sendable {
                 spheresAttente.append(contentsOf: [f.x, f.y, f.z, rayon])
                 continue
             }
-            // Les tuiles de la carte navigable du morceau remplacent celles de la scène (niveau 5F).
+            // Les tuiles de la carte navigable du morceau remplacent celles de la scène.
             if zonesEtat[nom] != 2, let r = f.navigation { NavigationHumalis.charger(nom, r) }
             zonesEtat[nom] = 2
             Camera3dHumalis.zonesChargees[nom] = true
@@ -2864,7 +2864,7 @@ final class DureesR3Humalis: @unchecked Sendable {
         let vp = versSimd(enFloat(vueProjection))
         let invVp = versSimd(enFloat(vueProjection.inverse))
 
-        // Atmosphère (niveau 5A) : ciel physique ou panoramique, lumières, ombres en cascades, brouillard.
+        // Atmosphère : ciel physique ou panoramique, lumières, ombres en cascades, brouillard.
         let cielForme = liste.first { $0.genre == "ciel" }
         let brouillard = liste.first { $0.genre == "brouillard" }
         let soleil = liste.first { $0.genre == "soleil" }
@@ -3038,7 +3038,7 @@ final class DureesR3Humalis: @unchecked Sendable {
                 encO.setFrontFacing(.counterClockwise)
                 encO.setCullMode(.none)
                 let matL = calc.matrices[k]
-                /// Un matériau de la matière (R1) dans la passe d'ombre : découpé, il lit son image et son seuil ; sinon le pipeline d'avant.
+                /// Un matériau de la matière dans la passe d'ombre : découpé, il lit son image et son seuil ; sinon le pipeline d'avant.
                 func lierOmbreDecoupe(_ mt: Matiere3dHumalis, _ code: Int) {
                     guard mt.decoupe else {
                         let base = code == 11 ? dessinOmbrePeau : (code == 12 ? dessinOmbreInstances : dessinOmbre)
@@ -3053,7 +3053,7 @@ final class DureesR3Humalis: @unchecked Sendable {
                     encO.setFragmentSamplerState(echantillon, index: 0)
                 }
                 // @vent:debut
-                /// L'ombre d'un modèle avec feuillage (choix C18 : les ombres plient aussi) : le pipeline d'ombre choisi, dans sa variante « vent ».
+                /// L'ombre d'un modèle avec feuillage (les ombres plient aussi) : le pipeline d'ombre choisi, dans sa variante « vent ».
                 func ombreVent(_ mt: Matiere3dHumalis?, _ instances: Bool, _ v: VentDessinHumalis) {
                     let base = mt?.decoupe == true ? (instances ? dessinOmbreDecoupeInstances : dessinOmbreDecoupe) : (instances ? dessinOmbreInstances : dessinOmbre)
                     if let base, let etat = pipelineVent(base) { encO.setRenderPipelineState(etat); ombrePipe = -1 }
@@ -3227,7 +3227,7 @@ final class DureesR3Humalis: @unchecked Sendable {
         withUnsafeMutableBytes(of: &l.couleurs) { p in
             for (k, lum) in lumieres.enumerated() { let c = lineaire(lum.couleur, SIMD3(1, 1, 1)) * Float(max(0, lum.i ?? 10)); p.storeBytes(of: SIMD4<Float>(c.x, c.y, c.z, 0), toByteOffset: k * 16, as: SIMD4<Float>.self) }
         }
-        // La passe des formes : la vue principale, puis chaque vue de dessus (I3) avec son encodeur et sa caméra.
+        // La passe des formes : la vue principale, puis chaque vue de dessus avec son encodeur et sa caméra.
         var encCourant: MTLRenderCommandEncoder = enc
         var vpCourant = vp
         if let chaine { vpCourant = chaine.decaler(vp) } // @realiste
@@ -3238,7 +3238,7 @@ final class DureesR3Humalis: @unchecked Sendable {
         struct MatResolu {
             var couleur: SIMD3<Float>; var metal: Double; var rugosite: Double; var rep: Double
             var tex: MTLTexture?; var relief: MTLTexture?; var carteRug: MTLTexture?
-            /// La matière (palier R1), ou nil pour le programme d'avant.
+            /// La matière, ou nil pour le programme d'avant.
             var mt: Matiere3dHumalis? = nil
         }
         func resoudre(_ mat: Materiau3dJeu?, _ couleurDefaut: String?, _ zone: String = "__global__") -> MatResolu {
@@ -3270,7 +3270,7 @@ final class DureesR3Humalis: @unchecked Sendable {
             if lieuxReflets { lierLieux(encCourant, oeilCourant) } // @reflets
             if let mt = rm.mt {
                 var valeurs = mt.valeurs
-                // La réfraction (palier R4c) : la taille de la copie de la scène, son espace, et les axes de la caméra (tirés de la vue-projection). // @fines // @eau
+                // La réfraction : la taille de la copie de la scène, son espace, et les axes de la caméra (tirés de la vue-projection). // @fines // @eau
                 if mt.refringent, let fond = fondRefraction { let d = simd_normalize(SIMD3(vpCourant.columns.0.x, vpCourant.columns.1.x, vpCourant.columns.2.x)); let h = simd_normalize(SIMD3(vpCourant.columns.0.y, vpCourant.columns.1.y, vpCourant.columns.2.y)); valeurs[16] = SIMD4(Float(fond.width), Float(fond.height), fond.pixelFormat == .rgba16Float ? 1 : 0, 1); valeurs[17] = SIMD4(d, 0); valeurs[18] = SIMD4(h, 0); encCourant.setFragmentTexture(fond, index: 16) } // @fines // @eau
                 encCourant.setFragmentBytes(&valeurs, length: valeurs.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
                 encCourant.setFragmentTexture(mt.lueur ?? blanc, index: 8)
@@ -3367,7 +3367,7 @@ final class DureesR3Humalis: @unchecked Sendable {
             encCourant.setRenderPipelineState(dessin) // @reflets // @!realiste
             if let e = ecranEnCours ? dessinsEcran[0] : dessin { encCourant.setRenderPipelineState(e) } // @reflets // @realiste
             pipeActif = 0
-            // Les transparents de cette passe (palier R1) : dessinés après les opaques, triés ; vide sans transparence.
+            // Les transparents de cette passe : dessinés après les opaques, triés ; vide sans transparence.
             var transparents: [(distance: Double, doubleFace: Bool, dessiner: () -> Void)] = []
             var refractionIci = false // @fines // @eau
             encCourant.setDepthStencilState(profondeur)
@@ -3522,7 +3522,7 @@ final class DureesR3Humalis: @unchecked Sendable {
                 d.dessiner(encCourant, contexte) // @reflets
             }
             // @eau:debut
-            // L'eau (palier R3) : après les opaques, avec un nouvel encodeur qui reprend la passe (la scène recopiée).
+            // L'eau : après les opaques, avec un nouvel encodeur qui reprend la passe (la scène recopiée).
             // @r3mesures:debut
             // Une image mesurée : l'eau (copie de la scène comprise) dans son propre tampon de commandes.
             if mesurerR3 && principale && !eaux.isEmpty, let nouveau = file.makeCommandBuffer() {
@@ -3562,11 +3562,11 @@ final class DureesR3Humalis: @unchecked Sendable {
                 encCourant.setFragmentTexture(pano?.reflets ?? cubeVide, index: 2)
             }
             // @eau:fin
-            // Les transparents (palier R1) : après les opaques et les dessins écrits à la main, du plus loin au plus
+            // Les transparents : après les opaques et les dessins écrits à la main, du plus loin au plus
             // proche, mélangés, sans écrire la profondeur ; une face double dessine son dos avant sa face.
             if !transparents.isEmpty {
                 transparents.sort { $0.distance > $1.distance }
-                // La réfraction (palier R4c) : la scène opaque est recopiée une fois, avant les verres qui la lisent. // @fines // @eau
+                // La réfraction : la scène opaque est recopiée une fois, avant les verres qui la lisent. // @fines // @eau
                 if refractionIci { refractionVue = true } // @fines // @eau
                 if principale && refractionIci, let suite = copierFondRefraction(encCourant, commandes, passeEau) { encCourant = suite; encCourant.setFrontFacing(.counterClockwise); encCourant.setCullMode(.none); encCourant.setFragmentSamplerState(echantillon, index: 0); encCourant.setFragmentSamplerState(echantillonOmbre, index: 1); encCourant.setFragmentTexture(cascades != nil ? ombreTex : ombreVide, index: 1); encCourant.setFragmentTexture(pano?.reflets ?? cubeVide, index: 2) } // @fines // @eau
                 pipeActif = -1
@@ -3591,7 +3591,7 @@ final class DureesR3Humalis: @unchecked Sendable {
         if rayonsBrouillard, let calc = cascades { dessinerRayons(commandes, passeEau, invVp, calc.matrices, l.coupesOmbres, cam.oeil, l) } // @rayons
         if mesurerR3 && rayonsBrouillard && cascades != nil, let nouveau = file.makeCommandBuffer() { let d = dureesR3; commandes.addCompletedHandler { b in d.noter("rayons", (b.gpuEndTime - b.gpuStartTime) * 1000) }; commandes.commit(); commandes = nouveau } // @r3mesures // @rayons
         // @reflets:debut
-        // Les lieux de reflets (palier R3) : capturés après la passe (servis à l'image suivante), au début, après
+        // Les lieux de reflets : capturés après la passe (servis à l'image suivante), au début, après
         // l'arrivée des modèles et quand l'heure du ciel change d'un quart d'heure.
         if lieuxReflets {
             let heureCiel = cielForme?.heure ?? 12
@@ -3696,7 +3696,7 @@ final class DureesR3Humalis: @unchecked Sendable {
             commandes = chaine.terminer(commandes, ecran: ecran, vueProjection: vp, projection: proj, miseAuPoint: miseAuPoint, mesurer: mesurerChaine, id: idScene)
         }
         // @realiste:fin
-        // Les vues de dessus (« par-dessus la scene », I3) : chacune dans sa texture basse résolution, redessinée à chaque
+        // Les vues de dessus (« par-dessus la scene ») : chacune dans sa texture basse résolution, redessinée à chaque
         // image, ou une image sur deux si la scène est lourde (RythmeVueDessusHumalis), puis recopiée dans sa case par une
         // seconde passe qui garde l'image (setViewport, setScissorRect).
         let vuesListe = liste.filter { $0.genre == "dessus" }
@@ -3958,7 +3958,7 @@ private func versDemi(_ v: Float) -> UInt16 {
     return (m & 0x1000) != 0 ? d &+ 1 : d
 }
 
-/// La lumière indirecte cuite (.hlum, palier R3) : la grille de sondes dans quatre textures 3D (rouge, vert, bleu en
+/// La lumière indirecte cuite (.hlum) : la grille de sondes dans quatre textures 3D (rouge, vert, bleu en
 /// demi-flottants, puis part de ciel et vie), et les heures cuites mêlées quand l'heure du ciel change.
 final class SondesHumalis {
     let origine: SIMD3<Float>
@@ -4016,7 +4016,7 @@ final class SondesHumalis {
             textures[3].replace(region: MTLRegionMake3D(0, 0, 0, n[0], n[1], n[2]), mipmapLevel: 0, slice: 0, withBytes: b.baseAddress!, bytesPerRow: n[0] * 4, bytesPerImage: n[0] * n[1] * 4)
         }
         // @suitsoleil:debut
-        // « qui suit le soleil » (R3d) : la géométrie suit les sondes dans le fichier ; la carte refait la grille.
+        // « qui suit le soleil » : la géométrie suit les sondes dans le fichier ; la carte refait la grille.
         if suit, let lu = json["suit"] as? [String: Any], let nn = lu["noeuds"] as? Int, let nt = lu["triangles"] as? Int,
            let echelles = lu["echelles"] as? [Double], echelles.count == 24 {
             var q = p + sondes * 4
@@ -4088,10 +4088,10 @@ final class SondesHumalis {
     }
 }
 // @suitsoleil:debut
-/// « lumiere indirecte qui suit le soleil » (palier R3, R3d) : les noyaux de calcul (écrits une fois, traduits en MSL)
+/// « lumiere indirecte qui suit le soleil » : les noyaux de calcul (écrits une fois, traduits en MSL)
 /// refont une tranche de sondes par image dans le tampon de la grille (un fil par rayon, puis un fil par sonde qui en
 /// fait la somme), puis la recopient dans les textures 3D, dans le même tampon de commandes que l'image. Le départ, et chaque saut de plus d'une heure, reprennent les heures cuites
-/// (choix C2) ; quand l'heure ne change plus et que la grille a fait ses tours, le noyau se tait.
+/// ; quand l'heure ne change plus et que la grille a fait ses tours, le noyau se tait.
 final class SuiviSoleilHumalis {
     private let rayons: MTLComputePipelineState
     private let calcul: MTLComputePipelineState

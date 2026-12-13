@@ -1,10 +1,10 @@
 /**
- * Équations différentielles ordinaires (Z2.6) pour la cible Android (Kotlin / Valeurs.kt).
+ * Équations différentielles ordinaires pour la cible Android (Kotlin / Valeurs.kt).
  * Mode standard : Dormand-Prince RK45 adaptatif ; Mode raide : SDIRK3(2) Alexander L-stable.
  * Attention : utiliser `#{...}` pour les interpolations Kotlin.
  */
 export const EDO_KT = String.raw`
-// ─── Équations différentielles ordinaires (Z2.6) ──────────────────────────
+// ─── Équations différentielles ordinaires ──────────────────────────
 
 private fun luFactoriserEdoHumalis(mat: DoubleArray, piv: IntArray, n: Int): Boolean {
     for (i in 0 until n) piv[i] = i

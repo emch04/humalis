@@ -1,5 +1,5 @@
 /**
- * L'éclairage du moteur de Humalis dans Godot (cible Godot, étape G7) : les nuanceurs qui donnent dans Godot la lumière
+ * L'éclairage du moteur de Humalis dans Godot (cible Godot) : les nuanceurs qui donnent dans Godot la lumière
  * du web, des appareils et du bureau (décision du responsable : la même lumière partout, la lumière ambiante sur les
  * métaux comprise — la boule chromée du garage n'est plus noire).
  *
@@ -22,7 +22,7 @@
  *   bien que le quadrilatère écrit la valeur qui, comprimée, donne le mélange du moteur.
  *
  * Ce qui tourne sur la carte graphique a les écarts normaux d'une carte à l'autre (arrondis, ombres filtrées par Godot) :
- * ils sont mesurés sur les captures (voir les essais de G7).
+ * ils sont mesurés sur les captures.
  */
 import { ATMOSPHERE, ECLAIRAGE, MATERIAU_RICHE, MATIERE, traduireNuanceur } from '../commun/nuanceurs.js';
 import { AMPLITUDE_VAGUES, EAU } from '../commun/eau.js';
@@ -355,7 +355,7 @@ void sky() {
 `;
 
 /**
- * L'eau du moteur (`humalis_eau.gdshader`, palier R3) : les six vagues de Gerstner (les sommets d'une grille se
+ * L'eau du moteur (`humalis_eau.gdshader`) : les six vagues de Gerstner (les sommets d'une grille se
  * déplacent), la normale exacte par pixel, Fresnel de l'eau, la couleur selon l'épaisseur traversée (le fond près du
  * bord), le reflet du ciel, l'écume. Les mêmes fonctions que le moteur ; l'image et la profondeur de la scène sont celles
  * de Godot (lues avant l'eau). Le brouillard est mêlé comme dans le moteur.

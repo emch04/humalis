@@ -1,4 +1,4 @@
-// Le rendu réaliste, palier R3 : les reflets à l'écran (phrase 68 avec « rendu realiste », ordinateur : choix C4).
+// Le rendu réaliste : les reflets à l'écran (phrase 68 avec « rendu realiste », ordinateur : choix C4).
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 
 type V = number[];
 
-describe('R3 — reflets à l’écran : les fonctions communes', () => {
+describe('Reflets à l’écran : les fonctions communes', () => {
   const f = nuanceurEnJs<{ composerEcranHumalis: (c: V, t: V, p: V, tr: V, k: number) => V; fonduBordsEcranHumalis: (uv: V) => number; fonduRugositeEcranHumalis: (r: number) => number; fonduDirectionEcranHumalis: (r: V) => number }>(ECRAN);
   it('sans confiance, l’image ne change pas ; avec, le terme du lieu est remplacé par ce que l’écran trouve', () => {
     expect(f.composerEcranHumalis([0.5, 0.4, 0.3], [0.1, 0.1, 0.1], [0.8, 0.8, 0.8], [1, 0, 0], 0)).toEqual([0.5, 0.4, 0.3]);
@@ -32,7 +32,7 @@ describe('R3 — reflets à l’écran : les fonctions communes', () => {
   });
 });
 
-describe('R3 — reflets à l’écran : les programmes « écran »', () => {
+describe('Reflets à l’écran : les programmes « écran »', () => {
   const variantes: [string, string][] = [
     ['HD + lieux', versReflets(GLSL_PIXELS_HD, 'glsl')],
     ['R1 HD + lieux', versReflets(GLSL_PIXELS_R1_HD, 'glsl')],
@@ -62,7 +62,7 @@ describe('R3 — reflets à l’écran : les programmes « écran »', () => {
   });
 });
 
-describe('R3 — reflets à l’écran : le web', () => {
+describe('Reflets à l’écran : le web', () => {
   const src = (lignes: string[]) => programme('page "galerie" :', '>materiau "sol" avec couleur "#c8ccd2" et metal 1 et rugosite 0,05', '>titre "Galerie"', '>scene 3d "galerie" de 960 par 540 avec description "Une galerie" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>plan a 0, 0, 0 de 12 par 12 avec materiau "sol"', ...lignes.map((l) => `>>${l}`));
   const web = (lignes: string[]) => genererProjetMoteur(compiler(src(lignes)).application!, { nom: 'galerie', source: 'galerie.humalis' });
 
@@ -95,7 +95,7 @@ import { HLSL_HD, HLSL_MATIERE_HD } from '../src/cibles/windows/rendu-realiste.j
 import { MSL_HD, MSL_MATIERE_HD } from '../src/cibles/apple/rendu-realiste.js';
 import { hlslEcran } from '../src/cibles/commun/reflets-ecran.js';
 
-describe('R3 — reflets à l’écran : Windows', () => {
+describe('Reflets à l’écran : Windows', () => {
   const src = (lignes: string[]) => programme('page "galerie" :', '>materiau "sol" avec couleur "#c8ccd2" et metal 1 et rugosite 0,05', '>titre "Galerie"', '>scene 3d "galerie" de 960 par 540 avec description "Une galerie" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>plan a 0, 0, 0 de 12 par 12 avec materiau "sol"', ...lignes.map((l) => `>>${l}`));
   const windows = (lignes: string[]) => genererProjetWindows(compiler(src(lignes)).application!, { nom: 'galerie', source: 'galerie.humalis' }).fichiers;
 
@@ -135,7 +135,7 @@ describe('R3 — reflets à l’écran : Windows', () => {
 
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 
-describe('R3 — reflets à l’écran : Apple (Mac seulement)', () => {
+describe('Reflets à l’écran : Apple (Mac seulement)', () => {
   const src = (lignes: string[]) => programme('page "galerie" :', '>materiau "sol" avec couleur "#c8ccd2" et metal 1 et rugosite 0,05', '>titre "Galerie"', '>scene 3d "galerie" de 960 par 540 avec description "Une galerie" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>plan a 0, 0, 0 de 12 par 12 avec materiau "sol"', ...lignes.map((l) => `>>${l}`));
   const apple = (lignes: string[]) => genererProjetApple(compiler(src(lignes)).application!, { nom: 'galerie', source: 'galerie.humalis' }).fichiers;
   const trouver = (f: Map<string, string | Uint8Array>, fin: string) => [...f.entries()].find(([c]) => c.endsWith(fin))![1] as string;

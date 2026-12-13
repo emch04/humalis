@@ -7,7 +7,7 @@ import { verifierNavigationPourLaCible } from '../src/cibles/sources.js';
 import { programme, erreurs } from './analyse/aide.js';
 
 // Sous-pages, filtres d'adresse, ancres, retour, liens externes, lien actif et menu
-// (plan 2026-10-30-donnees-et-navigation, partie B, tâche 7).
+//.
 
 const lire = (...lignes: string[]) => analyserSyntaxe(analyser(programme(...lignes)));
 const web = (source: string) => genererProjetMoteur(compiler(source).application!, { nom: 'site', adresse: 'http://localhost', source: 's.humalis' });

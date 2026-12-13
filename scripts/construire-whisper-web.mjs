@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Reconstruit whisper.cpp en WebAssembly pour « transcrire » sur le web et le bureau (IA7) : les sources officielles
+ * Reconstruit whisper.cpp en WebAssembly pour « transcrire » sur le web et le bureau : les sources officielles
  * v1.9.6 (empreinte vérifiée), le pont src/cibles/commun/whisper-natif.ts (WHISPER_HUMALIS_WEB_CPP), emsdk à la
  * version épinglée. Les fichiers obtenus sont comparés à ceux livrés dans le paquet (ressources/whisper-web) et aux
  * empreintes épinglées : la construction est reproductible, on retombe sur les mêmes octets.

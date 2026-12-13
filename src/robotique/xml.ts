@@ -1,6 +1,6 @@
 /**
  * Un lecteur XML strict pour les fichiers de robots et de mondes (URDF, MJCF, SDF), qui viennent parfois d'ailleurs
- * (plan Z5 § 8) : aucune déclaration DOCTYPE (donc aucune entité définie par le fichier, ni externe), seulement les
+ * : aucune déclaration DOCTYPE (donc aucune entité définie par le fichier, ni externe), seulement les
  * cinq entités du XML et les références numériques, aucune instruction de traitement hors de l'en-tête, une taille et
  * une profondeur bornées. Les erreurs disent la ligne du fichier.
  */

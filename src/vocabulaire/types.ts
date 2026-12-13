@@ -108,7 +108,7 @@ export interface EntreeVocabulaire {
   exemple: string;
   /** « supporte » : le compilateur l'accepte. « prevu » : il répond « pas encore ». */
   statut: 'supporte' | 'prevu';
-  /** Étape de la feuille de route où le mot devient « supporte » (0 : déjà là). */
+  /** Le rang où le mot devient « supporte » (0 : déjà là). */
   etape: number;
   /** Une précision honnête, par exemple « reconnu mais sans effet pour l'instant ». */
   note?: string;

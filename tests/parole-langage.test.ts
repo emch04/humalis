@@ -12,7 +12,7 @@ import { validerTableModelesIa } from '../src/cibles/commun/ia-appareil.js';
 import { emploiDeLaParole, verifierParolePourCible, modeleDeTranscription } from '../src/cibles/commun/parole.js';
 
 /**
- * Étape IA7 (P8 et P9) : la parole.
+ * La parole.
  * - transcrire note dans texte_dit
  * - lire a voix haute texte_dit
  */
@@ -51,7 +51,7 @@ const application = (source: string) => {
 };
 const options = { nom: 'dictee', source: 'dictee.humalis' };
 
-describe('IA7 — P8 et P9 : langage, analyse, codes (HUM-3300+) et RI', () => {
+describe('P8 et P9 : langage, analyse, codes (HUM-3300+) et RI', () => {
   it('compile P8 et P9 tels que validés, et les range dans la RI', () => {
     const app = application(DICTEE);
     const [dicter, ecouter] = app.ecrans[0]!.gestionnaires;
@@ -131,7 +131,7 @@ describe('IA7 — P8 et P9 : langage, analyse, codes (HUM-3300+) et RI', () => {
   });
 });
 
-describe('IA7 — humalis.modeles.json : le modèle de transcription (« pour » : « transcrire »)', () => {
+describe('Humalis.modeles.json : le modèle de transcription (« pour » : « transcrire »)', () => {
   it('accepte une entrée .bin avec « pour » : « transcrire » et la retrouve', () => {
     const { table, erreurs: e } = validerTableModelesIa(MODELE);
     expect(e).toEqual([]);
@@ -154,7 +154,7 @@ describe('IA7 — humalis.modeles.json : le modèle de transcription (« pour »
   });
 });
 
-describe('IA7 — Code produit par cible et refus avec la ligne', () => {
+describe('Code produit par cible et refus avec la ligne', () => {
   it('Web : parole.js avec whisper.cpp en WebAssembly (modèle vérifié), voix locales seulement', () => {
     const app = application(DICTEE);
     const web = genererProjetMoteur(app, { ...options, modelesIa: MODELE, whisperWeb: WHISPER_WEB });

@@ -1,4 +1,4 @@
-# L'essai des outils IA (étape IA1) sur iPhone et Android : une fiche rangée « comme demande », un « classer » et une
+# L'essai des outils IA sur iPhone et Android : une fiche rangée « comme demande », un « classer » et une
 # recherche par le sens, contre le faux service de scripts/essais-apple/serveur-ia-outils.mjs (il ne répond que si la
 # page envoie la bonne demande : la forme, le message à part, le numéro de la liste d'étiquettes, le texte cherché).
 serveur "atelier" :

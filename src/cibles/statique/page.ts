@@ -6,8 +6,8 @@ import { appelNoyauNatifJs } from '../commun/calcul-natif.js';
 import { verificationsDuChamp, messageEnCode, messageFixeEnCode, libellesEnLangues, messageEnLangues, type MessageEnLangues } from '../../i18n/messages.js';
 /**
  * Un écran de la représentation intermédiaire → une page du site statique :
- * son contenu de départ, écrit dans le HTML (décision T2), et son script,
- * qui le redessine d'après l'état (décision T4).
+ * son contenu de départ, écrit dans le HTML, et son script,
+ * qui le redessine d'après l'état.
  *
  * Les deux sont écrits ici, côte à côte, élément par élément, avec les
  * attributs dans le même ordre : le HTML de départ et le premier dessin du
@@ -127,7 +127,7 @@ export function genererPageStatique(ecran: Ecran, site: ContexteSite, source: st
 }
 
 /** La fonction JavaScript d'un composant écrit en Humalis, et rien d'autre. */
-/** fonctions.js : les fonctions écrites en haut du fichier (décision L2), chargées avant chaque page. */
+/** fonctions.js : les fonctions écrites en haut du fichier, chargées avant chaque page. */
 export function genererFonctionsStatique(fonctions: FonctionRI[], site: ContexteSite, source: string): string {
   const vide: ComposantHumalis = { nom: 'fonctions', etat: [], calculs: [], vue: [], gestionnaires: [], parametres: [], ligne: 0 };
   const generateur = new GenerateurPage(vide, site, '', []);
@@ -616,7 +616,7 @@ ${prise}${code}}
   }
 
   /**
-   * `relire()` et `garder()` : ce qui est gardé hors de la page (décision T5).
+   * `relire()` et `garder()` : ce qui est gardé hors de la page.
    * Renvoie les options de `humalis.demarrer`.
    */
   protected ecrireMemoire(e: Ecrivain, partages: Etat[]): string[] {
@@ -1551,7 +1551,7 @@ ${prise}${code}}
   }
 
   /**
-   * Les attributs d'une image (décision M4 à M6), dans le même ordre pour le HTML de départ et le script :
+   * Les attributs d'une image, dans le même ordre pour le HTML de départ et le script :
    * la copie locale, la description (vide si décorative), les dimensions lues, la priorité, les proportions.
    * `valeur` traduit une valeur, `texte` écrit un texte fixe (entre guillemets pour le script).
    */
@@ -1827,7 +1827,7 @@ ${prise}${code}}
     return aide;
   }
 
-  // ─── La carte (plan des médias, 4.5) ────────────────────────────────────
+  // ─── La carte ────────────────────────────────────
 
   /** Les classes de la carte, comme sur le web : celle de Humalis, puis celles de l'utilisateur. */
   protected classesCarte(noeud: Extract<NoeudVue, { type: 'carte' }>): string {

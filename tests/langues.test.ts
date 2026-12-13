@@ -334,7 +334,7 @@ describe('langues — les montants et les pluriels', () => {
 /** Un programme qui choisit un fichier : refusé sur le site statique (seulement web et bureau). */
 const webSeulement = (a: { ecrans: unknown[] }) => JSON.stringify(a.ecrans).includes('"genre":"fichier"');
 
-describe('langues — les messages intégrés (T10)', () => {
+describe('langues — les messages intégrés', () => {
   /** Les exemples du dépôt, avec un bloc « langues » ajouté en haut : chaque cible. */
   const projets = () =>
     readdirSync('exemples')

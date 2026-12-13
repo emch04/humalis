@@ -1,8 +1,8 @@
 /**
- * L'optimisation mathématique dans le serveur produit (Zone 6, étape O5) : `src/humalis/optim.mjs`.
+ * L'optimisation mathématique dans le serveur produit : `src/humalis/optim.mjs`.
  * Écrit uniquement si une action ou une tâche planifiée du serveur emploie une phrase d'optimisation.
  *
- * Garanties d'exploitation et de sécurité (§ 6 et § 8) :
+ * Garanties d'exploitation et de sécurité :
  * - jamais sur le fil principal HTTP : HiGHS tourne en `worker_threads` asynchrone, OR-Tools par processus enfant
  *   asynchrone (`spawn`), tous deux sous une file de concurrence bornée (`HUMALIS_OPTIM_FILS`, 2 par défaut ;
  *   `HUMALIS_OPTIM_FILE_MAX`, 32 par défaut) ;

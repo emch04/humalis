@@ -1,4 +1,4 @@
-"""Peint les couleurs de sommet du sapin de la vitrine (palier R4, phrase 72) : ce que Blender ferait en mode
+"""Peint les couleurs de sommet du sapin de la vitrine : ce que Blender ferait en mode
 « Vertex Paint ». Le rouge dit ce qui plie au vent : 0 au pied, 1 à la cime (la hauteur relative au carré) ; le vert et
 le bleu restent à 1. Lit ../foret/sapin.glb et écrit sapin.glb à côté de ce script.
 

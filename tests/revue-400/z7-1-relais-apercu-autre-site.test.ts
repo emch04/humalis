@@ -1,4 +1,4 @@
-// R400-Z7-1 — La page relais d'une « vue document … avec scripts » (humalis/apercu.html) écrivait dans sa propre page
+// La page relais d'une « vue document … avec scripts » (humalis/apercu.html) écrivait dans sa propre page
 // le document reçu de « la page qui la contient », quelle qu'elle soit. Seul l'en-tête « frame-ancestors » de
 // « _headers » empêchait un autre site de l'encadrer : chez un hébergeur qui ne lit pas ce fichier (nginx, Apache, un
 // hébergeur de fichiers), n'importe quel site ouvert par un visiteur encadrait le relais, lui envoyait un script, et ce

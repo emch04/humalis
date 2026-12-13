@@ -150,7 +150,7 @@ export const ENTREES_ECRAN: readonly EntreeVocabulaire[] = [
   { ...style('fixe', 'L’en-tête ne bouge jamais : seule la zone en dessous défile, avec sa barre (« entete avec fixe : »).', 'entete avec fixe :\n    lien "Accueil" vers "accueil"\n\npage "accueil" :\n    titre "Accueil"', 'position: fixed', ['entete'], 'Seulement sur l’en-tête. Sur le téléphone, l’en-tête reste en haut comme avec « colle ».'), valeurLibre: true },
   style('sur', 'Dans un bloc « sur telephone : », les appareils où le contenu s’affiche.', PAGE('    sur telephone :\n        texte "Petit écran"'), 'display', ['appareil']),
 
-  // ─── La publication (plan 2026-10-30-qualite-publication, parties 3 à 5) ──
+  // ─── La publication ──
   {
     mot: 'site',
     variantes: [],

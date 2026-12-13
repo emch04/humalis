@@ -1,5 +1,5 @@
 /**
- * Les adresses qu'une application Windows ouvre hors d'elle (revue de sécurité 4.0.0, zone 11) : navigateur,
+ * Les adresses qu'une application Windows ouvre hors d'elle : navigateur,
  * logiciel de courriel, téléphone. `UI.OuvrirExterne` les passe à `Process.Start(… UseShellExecute = true)`, qui
  * remet la chaîne au programme inscrit pour le schéma. Une adresse venue d'une donnée ne doit ni changer de schéma
  * (`file:`, `ms-settings:`, `search-ms:`…), ni porter de quoi couper la ligne de commande du programme qui la reçoit

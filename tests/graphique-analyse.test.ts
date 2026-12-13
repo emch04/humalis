@@ -23,7 +23,7 @@ describe('graphiques — l’analyse : ce qui passe', () => {
 });
 
 describe('graphiques — l’analyse : les erreurs', () => {
-  it('la description est obligatoire, et non vide (décision M3)', () => {
+  it('la description est obligatoire, et non vide', () => {
     expect(erreurs(p(VENTES, '>graphique en courbe ventes avec etiquette mois et valeur montant'))).toEqual([
       '4 : décrivez ce que montre le graphique, pour les personnes qui ne le voient pas : ajoutez par exemple « et description "Les ventes montent de janvier à mars." ».',
     ]);

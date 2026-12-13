@@ -47,7 +47,7 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
       if (champ.unique && (champ.type.genre === 'fichier' || champ.type.genre === 'liste' || champ.type.genre === 'fiche')) {
         erreur(`le champ « ${champ.nom} » ne peut pas être « unique » (type ${champ.type.genre}).`, champ.ligne);
       }
-      // « cherchable par le sens » (IA1, P7) : un texte seulement ; jamais un champ chiffré (son plongement, rangé en
+      // « cherchable par le sens » : un texte seulement ; jamais un champ chiffré (son plongement, rangé en
       // clair, en dirait le sens).
       const refusSens = refusChampSens(champ);
       if (refusSens) erreur(refusSens, champ.ligne);
@@ -204,7 +204,7 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
     if (document.lignes.length === 0) erreur(`le document « ${document.nom} » est vide : écrivez au moins un titre "…" ou un texte "…".`, document.ligne);
   }
 
-  // « agent "conseiller" avec ia "rapide" : » (IA2, P10, P12, P13) : noms, IA, consignes, outils, cycles et bornes.
+  // « agent "conseiller" avec ia "rapide" : » : noms, IA, consignes, outils, cycles et bornes.
   const agentsDeclares = new Map<string, { nom: string; ligne: number }>();
   const agentsParNom = new Map<string, NonNullable<Serveur['agents']>[number]>();
   const nomsIas = [...(serveur.ia ? [''] : []), ...(serveur.iasNommees ?? []).map((n) => n.nom)];
@@ -256,7 +256,7 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
   for (const agent of agentsParNom.values()) {
     const outilsVus = new Set<string>();
     for (const outil of agent.outils) {
-      // « peut utiliser ajouter_seance » : une fonction du programme n'est un outil que pour un agent de l'appareil (IA6, P14).
+      // « peut utiliser ajouter_seance » : une fonction du programme n'est un outil que pour un agent de l'appareil.
       if (outil.genre === 'fonction') {
         erreur(`l’agent « ${agent.nom} » du serveur ne peut pas utiliser la fonction « ${outil.fonction} » : ses outils sont les lectures et les actions du serveur (peut lire …, peut faire "…" sur …). Une fonction du programme sert d’outil à un agent de l’appareil, écrit en haut du fichier.`, outil.ligne);
         continue;
@@ -495,7 +495,7 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
     }
 
     if (servie !== undefined && !serveur.donnees.find((d) => d.nom === servie)?.comptes) {
-      // « modifier » couvre aussi créer et supprimer (décision S2).
+      // « modifier » couvre aussi créer et supprimer.
       const couvertes = new Set(permises);
       if (permises.has('modifier')) {
         couvertes.add('creer');
@@ -784,7 +784,7 @@ export type Droits = Record<ActionDonnee, Qui | null> & { lireUn?: Qui };
 
 /**
  * Qui peut faire chaque action d'une route. « modifier » couvre créer et
- * supprimer quand ils n'ont pas leur propre règle (décision S2) ; une
+ * supprimer quand ils n'ont pas leur propre règle ; une
  * action sans règle reste fermée (null).
  */
 export function droitsDeRoute(route: Route): Droits {

@@ -1,5 +1,5 @@
 /**
- * Le moteur d'IA sur l'appareil pour le web et le bureau Electron (IA5, P2 et P3) :
+ * Le moteur d'IA sur l'appareil pour le web et le bureau Electron :
  * - Modèle du système : Chrome Prompt API (`window.LanguageModel`) avec streaming et `responseConstraint` ;
  * - Modèle GGUF : téléchargement vérifié par SHA-256 + wllama (MIT, llama.cpp en WebAssembly) ;
  * - Modèle ONNX : téléchargement vérifié par SHA-256 + ONNX Runtime Web (MIT, WebGPU puis WASM) ;
@@ -29,7 +29,7 @@ export function moteursIaAppareil(application: Application): { gguf: boolean; on
 
 /**
  * Le téléchargement vérifié des modèles (SHA-256 en flux, taille maximale, redirections, effacement des fichiers faux),
- * partagé par les modèles d’IA (IA5) et le modèle de transcription (IA7, parole.js). Il emploie `TAILLE_MAX_OCTETS_DEFAUT`
+ * partagé par les modèles d’IA et le modèle de transcription (parole.js). Il emploie `TAILLE_MAX_OCTETS_DEFAUT`
  * et `REDIRECTIONS_MAX`, déclarés par le module qui l’inclut.
  */
 export const TELECHARGEMENT_MODELE_JS = `// ─── SHA-256 incrémental (FIPS 180-4, sans dépendance) ───────────────────
@@ -336,7 +336,7 @@ export async function telechargerModeleVerifie(reglage, options = {}) {
     let pos = 0;
     for (const m of morceaux) { complet.set(m, pos); pos += m.byteLength; }
     if (stockage) {
-      // Une seule copie : le fichier rangé est revérifié par son empreinte à chaque lecture (étape 1). Si le
+      // Une seule copie : le fichier rangé est revérifié par son empreinte à chaque lecture. Si le
       // navigateur refuse de le garder (place), le modèle vérifié sert quand même pour cette visite.
       try {
         await stockage.ecrire(nomFichier, complet);
@@ -369,7 +369,7 @@ export function iaAppareilJs(application: Application, modeles: TableModelesIa =
   const avecGguf = (application.iasAppareil ?? []).some((ia) => ia.moteur === 'gguf');
   const avecOnnx = (application.iasAppareil ?? []).some((ia) => ia.moteur === 'onnx');
 
-  return `// Produit par Humalis : modèles d'IA sur l'appareil (P2 et P3).
+  return `// Produit par Humalis : modèles d'IA sur l'appareil.
 import { afficherMessage } from './outils.js';
 ${avecRepli ? "import { utilisateur } from './serveur.js';\n" : ''}
 const IAS_APPAREIL = ${JSON.stringify(ias, null, 2)};

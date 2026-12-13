@@ -1,4 +1,4 @@
-# Exemple O4 (Zone 6) : ordonnancement d'atelier avec OR-Tools CP-SAT.
+# Exemple O4 : ordonnancement d'atelier avec OR-Tools CP-SAT.
 # Compilez en Node (--cible programme) ou en C natif (--cible programme --natif).
 
 type operation :

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { ARCHIVES_MUJOCO, PAQUET_MUJOCO_WASM, VERSION_MUJOCO, archiveMujoco, preparerMujoco, preparerMujocoWasm, type ArchiveMujoco } from '../src/robotique/mujoco.js';
 import { dossierDEssai } from './aide-installation.js';
 
-// Zone 5, S0 : MuJoCo 4.1.0 (Apache 2), la bibliothèque C du lanceur de simulation, téléchargée une fois dans le
+// MuJoCo 4.1.0 (Apache 2), la bibliothèque C du lanceur de simulation, téléchargée une fois dans le
 // cache de Humalis depuis la publication officielle, vérifiée par son empreinte SHA-256 épinglée.
 
 const racine = dossierDEssai('robotique-mujoco');

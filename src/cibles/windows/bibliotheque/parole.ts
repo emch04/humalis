@@ -1,5 +1,5 @@
 /**
- * La parole sur Windows (IA7, P8 et P9) :
+ * La parole sur Windows :
  * - « lire a voix haute texte » : les voix de Windows (`Windows.Media.SpeechSynthesis`, sur l'ordinateur) ;
  * - « transcrire note dans texte_dit » : validation stricte du son (parade D6 sur les WAV à en-tête incohérent,
  *   durée <= 10 min, non vide, non silencieux), décodage WAV PCM pur C# + transcodage WinRT (`Windows.Media.Transcoding`)

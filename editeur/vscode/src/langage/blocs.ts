@@ -34,7 +34,7 @@ export function entetes(lignes: readonly string[], ligne: number, marge = indent
 /**
  * Pour chaque ligne (à partir de 1), le bloc le plus proche qui la contient : `entetes(lignes, ligne)[0]`, mais pour
  * toutes les lignes en un seul passage, une pile tenant les blocs ouverts. Appeler entetes() pour chaque déclaration
- * remontait le fichier à chaque fois : un temps quadratique sur une longue page (revue de sécurité 4.0.0, R400-Z6-4).
+ * remontait le fichier à chaque fois : un temps quadratique sur une longue page.
  */
 export function blocsProches(lignes: readonly string[]): (number | undefined)[] {
   const blocs: (number | undefined)[] = [undefined];

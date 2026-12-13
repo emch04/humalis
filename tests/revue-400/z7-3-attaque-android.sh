@@ -1,5 +1,5 @@
 #!/bin/sh
-# R400-Z7-3 — rejoue l'attaque dans un émulateur Android déjà lancé (ANDROID_SERIAL s'il y en a plusieurs).
+# Rejoue l'attaque dans un émulateur Android déjà lancé (ANDROID_SERIAL s'il y en a plusieurs).
 # Usage : z7-3-attaque-android.sh <app-debug.apk>   (le programme écrit en tête de tests/revue-400/z7-3-android-fichier-recu.test.ts,
 # compilée avec --cible android --identifiant local.humalis.z7notes, puis construite par Gradle : assembleDebug)
 # « am start » depuis le shell tient ici le rôle d'une autre application : n'importe laquelle peut envoyer ces intentions

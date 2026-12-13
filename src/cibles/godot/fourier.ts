@@ -1,10 +1,10 @@
 /**
- * Transformée de Fourier (Z2.5) pour la cible Godot (GDScript 4.6).
+ * Transformée de Fourier pour la cible Godot (GDScript 4.6).
  * Algorithme Cooley-Tukey radix-2 + Bluestein O(N log N) pour toutes tailles N >= 1.
  * Ne jamais nommer de variable locale `e` dans `class H`.
  */
 export const FOURIER_GD = String.raw`
-# ─── Transformée de Fourier (Z2.5) ────────────────────────────────────────
+# ─── Transformée de Fourier ────────────────────────────────────────
 
 static func _fft_hypot(a: float, b: float) -> float:
 	var aa: float = absf(a)

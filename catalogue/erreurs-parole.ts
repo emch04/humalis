@@ -1,5 +1,5 @@
 /**
- * Les messages de la parole (Zone 4, étape IA7, P8 et P9) :
+ * Les messages de la parole :
  * - « transcrire note dans texte_dit »
  * - « lire a voix haute texte_dit »
  * Codes : HUM-3300 à HUM-3309 ; hors d’un événement, le code commun HUM-0077. Les quatre derniers viennent de la commande (humalis.modeles.json, cible web).

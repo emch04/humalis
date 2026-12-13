@@ -1,5 +1,5 @@
 /**
- * La carte graphique sur iPhone, iPad et Mac (plan 2026-12-01-jeux-et-gpu) : `Humalis/CarteGraphique.swift`
+ * La carte graphique sur iPhone, iPad et Mac : `Humalis/CarteGraphique.swift`
  * compile les noyaux Metal (écrits par src/cibles/commun/gpu.ts) à l'exécution, une fois chacun, et les
  * lance en précision simple. Metal est présent sur chaque appareil que vise l'application (iOS 17, macOS 14).
  */

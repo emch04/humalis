@@ -8,13 +8,13 @@ describe('analyse — variables', () => {
     ).toEqual([]);
   });
 
-  it('signale une variable non déclarée (A1)', () => {
+  it('signale une variable non déclarée', () => {
     expect(erreurs(programme('page "a" :', '>texte totl'))).toEqual([
       "2 : la variable « totl » n'est pas déclarée. Déclarez-la avec : variable totl = … Si c\'est un texte, mettez-le entre guillemets : texte \"totl\"",
     ]);
   });
 
-  it('signale une variable utilisée avant sa déclaration (A2)', () => {
+  it('signale une variable utilisée avant sa déclaration', () => {
     expect(erreurs(programme('page "a" :', '>texte stock', '>variable stock = 3'))).toEqual([
       "2 : la variable « stock » est utilisée avant d'être déclarée (ligne 3).",
     ]);
@@ -42,7 +42,7 @@ describe('analyse — variables', () => {
     ]);
   });
 
-  it('limite la variable de boucle à sa boucle (A5)', () => {
+  it('limite la variable de boucle à sa boucle', () => {
     expect(
       erreurs(
         programme(

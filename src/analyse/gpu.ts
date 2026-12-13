@@ -1,5 +1,5 @@
 /**
- * L'analyse du calcul sur la carte graphique (plan 2026-12-01-jeux-et-gpu) :
+ * L'analyse du calcul sur la carte graphique :
  *
  * - `normaliserCarteGraphique` remonte « sur la carte graphique », que le parser a posé sur la dernière
  *   valeur lue, sur l'opération entière (m fois n, transformer … avec f, somme de …), et marque la boucle ;

@@ -107,9 +107,9 @@ export interface OptionsMoteur {
   mesurer?: boolean;
   /** Réglages des modèles IA sur l'appareil (lus depuis humalis.modeles.json : adresse https et empreinte sha256). */
   modelesIa?: TableModelesIa;
-  /** whisper.cpp en WebAssembly (« transcrire », IA7) : les fichiers lus et vérifiés par la commande. */
+  /** whisper.cpp en WebAssembly (« transcrire ») : les fichiers lus et vérifiés par la commande. */
   whisperWeb?: Map<string, Buffer>;
-  /** La simulation dans une page (Zone 5, S6) : les fichiers du monde et de MuJoCo, sous public/humalis/, préparés par la commande. */
+  /** La simulation dans une page : les fichiers du monde et de MuJoCo, sous public/humalis/, préparés par la commande. */
   simulations?: Map<string, Buffer | string>;
   /** OpenCV 5.1.0 en WebAssembly (vision S7) : les fichiers lus et vérifiés par la commande. */
   visionWeb?: Map<string, Buffer>;
@@ -414,18 +414,18 @@ document.title = ${traduit('Page introuvable')};
   fichiers.set(MARQUE_MOTEUR, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
   fichiers.set('.gitignore', 'node_modules\ndist\n');
 
-  // IA sur l'appareil (IA5, P2 et P3) : module autonome, plus gabarit modeles.json si des modèles externes sont déclarés.
+  // IA sur l'appareil : module autonome, plus gabarit modeles.json si des modèles externes sont déclarés.
   const avecIaAppareil = utiliseIaAppareil(application);
   const moteursIa = moteursIaAppareil(application);
   if (avecIaAppareil) {
     fichiers.set('src/humalis/ia-appareil.js', iaAppareilJs(application, options.modelesIa));
-    // Les agents de l'appareil (IA6, P14) : la boucle, ses garde-fous, son journal et sa mémoire sur l'appareil.
+    // Les agents de l'appareil : la boucle, ses garde-fous, son journal et sa mémoire sur l'appareil.
     if (utiliseAgentsAppareil(application)) fichiers.set('src/humalis/agents-appareil.js', agentsAppareilJs(application));
     if (moteursIa.gguf || moteursIa.onnx) {
       fichiers.set('public/humalis/modeles.json', JSON.stringify(options.modelesIa ?? {}, null, 2) + '\n');
     }
   }
-  // La parole (IA7, P8 et P9) : module autonome ; whisper.cpp et son modèle seulement si la page transcrit.
+  // La parole : module autonome ; whisper.cpp et son modèle seulement si la page transcrit.
   const avecWhisper = transcritAvecWhisper(application, options.modelesIa);
   if (utiliseParole(application)) {
     fichiers.set('src/humalis/parole.js', paroleJs(application, options.modelesIa));
@@ -439,7 +439,7 @@ document.title = ${traduit('Page introuvable')};
       for (const [nom, contenu] of options.whisperWeb ?? []) fichiers.set(`public/humalis/whisper/${nom}`, nom.endsWith('.wasm') ? contenuBinaire(contenu.toString('base64')) : contenu.toString('utf8'));
     }
   }
-  // La vision (S7, S8) : OpenCV 5.1.0 WebAssembly (noyau ou noyau+dnn selon l'emploi de « objets dans »).
+  // La vision : OpenCV 5.1.0 WebAssembly (noyau ou noyau+dnn selon l'emploi de « objets dans »).
   const partieWebVision = partiesWebDe(application);
   if (utiliseVision(partieWebVision)) {
     const avecVisionDnn = utiliseVisionDnn(partieWebVision);
@@ -475,7 +475,7 @@ document.title = ${traduit('Page introuvable')};
     // DuckDB-WASM embarqué : ses licences et celles de ce qu'il embarque (le bureau reprend ce fichier).
     if (avecDuckdbWasm) fichiers.set('LICENCES-TIERCES.md', licencesTiercesDuckdb('wasm'));
   }
-  // L'optimisation mathématique (Zone 6, O5) : HiGHS WASM en Web Worker (local, zéro CDN) et or-tools-wasm optionnel local.
+  // L'optimisation mathématique : HiGHS WASM en Web Worker (local, zéro CDN) et or-tools-wasm optionnel local.
   const avecOptim = [...fichiers.values()].some((c) => typeof c === 'string' && /from '[^']*optim\.js'/.test(c));
   if (avecOptim) {
     fichiers.set('src/humalis/optim.js', OPTIM_WEB_JS);
@@ -496,7 +496,7 @@ document.title = ${traduit('Page introuvable')};
     ];
     if (notices.length > 0) fichiers.set('LICENCES-TIERCES.md', notices.join('\n\n'));
   }
-  // Le calcul symbolique exact (Zone 7, Y6) : SymEngine 0.15.0 (boostmp, MIT) WASM en Web Worker (local, zéro CDN).
+  // Le calcul symbolique exact : SymEngine 0.15.0 (boostmp, MIT) WASM en Web Worker (local, zéro CDN).
   const avecSymbolique = [...fichiers.values()].some((c) => typeof c === 'string' && /from '[^']*symbolique\.js'/.test(c));
   if (avecSymbolique) {
     fichiers.set('src/humalis/symbolique.js', SYMBOLIQUE_WEB_JS);
@@ -512,7 +512,7 @@ document.title = ${traduit('Page introuvable')};
   }
 
   // Les outils, écrits quand on sait ce que les pages emploient.
-  // La simulation dans une page (Zone 5, S6) : son module et le cœur du monde, avant la recherche des modules qu'ils
+  // La simulation dans une page : son module et le cœur du monde, avant la recherche des modules qu'ils
   // importent (jeux3d.js) ; les fichiers du monde (MJCF, programmes en WebAssembly, MuJoCo) viennent de la commande.
   if ([...fichiers.values()].some((c) => typeof c === 'string' && /from '\.\.\/humalis\/simulation\.js'/.test(c))) {
     fichiers.set('src/humalis/simulation.js', SIMULATION_JS);
@@ -569,7 +569,7 @@ document.title = ${traduit('Page introuvable')};
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (commun/jeux-web.ts).
   const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
   const aDesJeux = textes.some((c) => /from '\.\.\/humalis\/(jeux|jeux3d|physique|mesures)\.js'|from '\.\/(jeux|jeux3d|physique|mesures)\.js'/.test(c));
-  // Le rendu réaliste (palier R2) : humalis/realiste.js, seulement si une scène a « rendu realiste ».
+  // Le rendu réaliste : humalis/realiste.js, seulement si une scène a « rendu realiste ».
   const avecRealiste = emploieLeRenduRealiste(application);
   if (avecMesures && aDesJeux) fichiers.set('src/humalis/mesures.js', filtrerEffetsMesures(MESURES_JS, avecRealiste, emploieLeR3(application)));
   if (textes.some((c) => /from '\.\.\/humalis\/jeux\.js'|from '\.\/jeux\.js'/.test(c))) {
@@ -579,7 +579,7 @@ document.title = ${traduit('Page introuvable')};
   // Le multijoueur : les salons du serveur Humalis (commun/salons-js.ts).
   if (textes.some((c) => /from '\.\.\/humalis\/salons\.js'|from '\.\/salons\.js'/.test(c))) fichiers.set('src/humalis/salons.js', SALONS_JS);
   // La 3D : notre moteur de rendu sur WebGL 2 (commun/jeux3d-web.ts) ; il importe jeux.js.
-  // Les chemins (niveau 5F) : la recherche sur les cartes navigables, que la scène 3d charge (commun/navigation3d.ts).
+  // Les chemins : la recherche sur les cartes navigables, que la scène 3d charge (commun/navigation3d.ts).
   const avecChemins = textes.some((c) => /from '\.\.\/humalis\/chemins\.js'|from '\.\/chemins\.js'/.test(c));
   if (avecChemins) fichiers.set('src/humalis/chemins.js', CHEMINS_JS);
   if (textes.some((c) => /from '\.\.\/humalis\/jeux3d\.js'|from '\.\/jeux3d\.js'/.test(c)) || avecChemins) {

@@ -9,7 +9,7 @@ import { genererProgrammeGodot, verifierLogiqueGodot, nombreGd, chaineGd, nomGd 
 import { avecReperes, appliquerLignesHumalis } from '../src/cibles/lignes-humalis.js';
 import { AVERTISSEMENTS_PAR_DEFAUT } from './aide-godot-jeux.js';
 
-// La logique Humalis en GDScript (cible Godot, étape G2) : chaque programme du corpus de la cible C (tests/cible-c/)
+// La logique Humalis en GDScript (cible Godot) : chaque programme du corpus de la cible C (tests/cible-c/)
 // est compilé deux fois, par la cible « programme » (Node) et pour Godot, puis lancé des deux côtés ; la sortie, la
 // sortie d'erreur, le code de sortie et les fichiers écrits doivent être identiques. Godot ne tourne que si
 // HUMALIS_GODOT donne le chemin de son exécutable ; la ligne d'accueil que Godot écrit au lancement
@@ -158,7 +158,7 @@ const SOURCE_EGALITES = [
   '',
 ].join('\n');
 
-describe('cible Godot (G2) : la logique en GDScript', () => {
+describe('cible Godot : la logique en GDScript', () => {
   it('le corpus de la cible C est là, et chaque écart connu en fait partie', () => {
     expect(fichiersDuCorpus.length).toBeGreaterThan(15);
     for (const f of Object.keys(ECARTS)) expect(fichiersDuCorpus).toContain(f);
@@ -244,7 +244,7 @@ describe('cible Godot (G2) : la logique en GDScript', () => {
   it('une suite qui attend (un canal, une tâche, une durée) est refusée avec sa ligne', () => {
     const r = compiler(['fonction lente avec n rend suite de nombres :', '    attendre 1 milliseconde', '    produire n', '', 'programme :', '    pour chaque v dans lente(1) :', '        afficher v', ''].join('\n'));
     const refus = verifierLogiqueGodot(r.application!, 'lente.humalis');
-    expect(refus.map((d) => [d.ligne, d.message])).toEqual([[1, 'la suite « lente » qui attend (un canal, une tâche, une durée) : pas encore dans la cible godot (étape G2 : la logique, sans le calcul sur la carte graphique).']]);
+    expect(refus.map((d) => [d.ligne, d.message])).toEqual([[1, 'la suite « lente » qui attend (un canal, une tâche, une durée) : pas encore dans la cible godot (la logique, sans le calcul sur la carte graphique).']]);
   });
 
   it('le programme produit se lit : une méthode par fonction, le moteur chargé sous le nom H, la ligne Humalis devant chaque instruction', () => {
@@ -351,7 +351,7 @@ const LIMITES_TACHES: Record<string, string> = {
   ].join('\n'),
 };
 
-describe.skipIf(!avecGodot)('cible Godot (G2) : la même sortie que la cible programme, lancé par Godot', () => {
+describe.skipIf(!avecGodot)('cible Godot : la même sortie que la cible programme, lancé par Godot', () => {
   it('le moteur des tâches et des suites se charge sans aucun avertissement de l’éditeur (traités comme des erreurs), et le programme tourne', () => {
     const projet = mkdtempSync(join(dossierEssais, 'avertissements-'));
     try {

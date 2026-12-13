@@ -1,4 +1,4 @@
-# Exemple O3 (Zone 6) : tournées de véhicules avec capacités et fenêtres horaires (OR-Tools Routing).
+# Exemple O3 : tournées de véhicules avec capacités et fenêtres horaires (OR-Tools Routing).
 # Compilez en Node (--cible programme) ou en C natif (--cible programme --natif).
 
 type client :

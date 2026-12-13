@@ -1,4 +1,4 @@
-// Le rendu réaliste, palier R2 : l'image de cinéma (phrases 63 à 66, validées le 2 déc.).
+// Le rendu réaliste : l'image de cinéma (validées le 2 déc.).
 // - 63 : « rendu realiste », une ligne par scène 3d : haute dynamique, rendu filmique (AgX), exposition automatique,
 //   halo, ombre de contact, lissage temporel, adaptés à l'appareil (téléphone : effets à demi-résolution ; résolution
 //   du rendu qui baisse un peu avant que l'image ne saccade).
@@ -68,7 +68,7 @@ const projets = (src: string, medias = new Map()) => {
   };
 };
 
-describe('R2 — 1. Les phrases 63 à 66', () => {
+describe('1. Les phrases 63 à 66', () => {
   it('63 : « rendu realiste » seul allume tout, sans réglage', () => {
     const s = sceneRI(scene(['rendu realiste']));
     expect(s.realiste).toEqual({});
@@ -159,7 +159,7 @@ function cube(n: number, f: (r: number, g: number, b: number) => [number, number
   return lignes.join('\n') + '\n';
 }
 
-describe('R2 — 2. Les tables .cube converties en .hlut', () => {
+describe('2. Les tables .cube converties en .hlut', () => {
   it('lit la taille, le domaine et les valeurs (rouge le plus rapide)', () => {
     const t = lireCube(cube(3, (r, g, b) => [r, g * 0.5, 1 - b]));
     expect(t.taille).toBe(3);
@@ -209,7 +209,7 @@ describe('R2 — 2. Les tables .cube converties en .hlut', () => {
   });
 });
 
-describe('R2 — 3. Les nuanceurs en haute dynamique', () => {
+describe('3. Les nuanceurs en haute dynamique', () => {
   it('les variantes GLSL ne compressent plus la lumière : le brouillard reste, sans finirAtmosphereHumalis ni gamma', () => {
     for (const [nom, s] of Object.entries({ GLSL_PIXELS_HD: realiste.GLSL_PIXELS_HD, GLSL_PIXELS_R1_HD: realiste.GLSL_PIXELS_R1_HD })) {
       expect(s, nom).not.toMatch(/finirAtmosphereHumalis\(c,/);
@@ -305,7 +305,7 @@ describe('R2 — 3. Les nuanceurs en haute dynamique', () => {
   });
 });
 
-describe('R2 — 4. Sans « rendu realiste », le code produit ne change pas', () => {
+describe('4. Sans « rendu realiste », le code produit ne change pas', () => {
   it('filtrerRealiste retire les points d’accroche, ou ne retire que les marques', () => {
     const source = ['a', '// @realiste:debut', 'b', '// @realiste:fin', 'c // @realiste', 'd'].join('\n');
     expect(realiste.filtrerRealiste(source, false)).toBe('a\nd');
@@ -327,7 +327,7 @@ describe('R2 — 4. Sans « rendu realiste », le code produit ne change pas', (
   });
 });
 
-describe('R2 — 5. Les quatre cibles reçoivent la chaîne d’image', () => {
+describe('5. Les quatre cibles reçoivent la chaîne d’image', () => {
   let memo: ReturnType<typeof projets> | undefined;
   const p = () => (memo ??= projets(scene(['rendu realiste avec halo 0,6', 'mise au point sur voiture avec flou 0,4', 'etalonnage "soir-dore.cube" a 60 %', 'montrer les mesures de la scene'])));
 
@@ -411,7 +411,7 @@ describe('R2 — 5. Les quatre cibles reçoivent la chaîne d’image', () => {
   });
 });
 
-describe('R2 — 6. La résolution du rendu, adaptée à l’appareil', () => {
+describe('6. La résolution du rendu, adaptée à l’appareil', () => {
   /** La fonction du web, exécutée telle qu'elle est écrite dans realiste.js. */
   const fabrique = () => {
     const corps = /class ResolutionAdaptative \{[\s\S]*?\n\}/.exec(REALISTE_JS_SOURCE);
@@ -492,7 +492,7 @@ describe('R2 — 6. La résolution du rendu, adaptée à l’appareil', () => {
   });
 });
 
-describe('R2 — 7. Le coût de chaque effet dans les mesures', () => {
+describe('7. Le coût de chaque effet dans les mesures', () => {
   it('la ligne du bandeau nomme chaque effet et la résolution', () => {
     expect(realiste.texteEffets({ echelle: 0.9, sceneMs: 4.12, contactMs: 0.6, lissageMs: 0.4, expositionMs: 0.08, haloMs: 0.7, miseAuPointMs: 0.5, finitionMs: 0.3 })).toBe(
       'Réaliste 90 % · scène 4,1 · contact 0,6 · lissage 0,4 · exposition 0,1 · halo 0,7 · mise au point 0,5 · finition 0,3 ms',

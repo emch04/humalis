@@ -1,5 +1,5 @@
 /**
- * Traduction de `SequenceRI` vers Unreal Engine 5.9 (Zone 8, étape U5) :
+ * Traduction de `SequenceRI` vers Unreal Engine 5.9 :
  * - Conversion déterministe des pistes (`evaluerSequence` + `repere.ts`) vers `Scripts/donnees_sequences.json` :
  *   caméra (position, regard/rotation avec dépliage d'angles, focale, ouverture, mise au point),
  *   soleil et heure du ciel, exposition, objets déplacés/tournés, animations `.glb`, fondus au noir et musique.
@@ -10,7 +10,7 @@
  *     `on_executor_finished_delegate` → `quit_editor()`.
  * - Scripts autonomes `filmer.sh` (macOS/Linux) et `filmer.ps1` (Windows) joints au projet produit.
  *
- * Sécurité (§ 10) : aucune chaîne utilisateur n'est jamais interpolée dans les scripts Python ni shell ;
+ * Sécurité : aucune chaîne utilisateur n'est jamais interpolée dans les scripts Python ni shell ;
  * toutes les données transitent par JSON strict et variables d'environnement.
  */
 import type { QualiteSequence } from '../../parser/ast-sequences.js';
@@ -453,10 +453,10 @@ export function extraireSequencesUnreal(
   };
 }
 
-// ─── Scripts Python d'éditeur Unreal Engine 5.9 (U5) ──────────────────────
+// ─── Scripts Python d'éditeur Unreal Engine 5.9 ──────────────────────
 
 export const SCRIPT_CONSTRUIRE_SEQUENCES_PY = `# -*- coding: utf-8 -*-
-"""Produit par Humalis (cible unreal, U5) : construit les ULevelSequence depuis Scripts/donnees_sequences.json."""
+"""Produit par Humalis (cible unreal) : construit les ULevelSequence depuis Scripts/donnees_sequences.json."""
 import json
 import os
 import re
@@ -870,7 +870,7 @@ if __name__ == "__main__":
 `;
 
 export const SCRIPT_RENDRE_SEQUENCE_PY = `# -*- coding: utf-8 -*-
-"""Produit par Humalis (cible unreal, U5) : rend une ULevelSequence hors écran par Movie Render Queue."""
+"""Produit par Humalis (cible unreal) : rend une ULevelSequence hors écran par Movie Render Queue."""
 import re
 import json
 import os
@@ -1120,7 +1120,7 @@ export function scriptFilmerSh(nomProjet: string, sequenceDefaut: string, qualit
   // Les valeurs passées sont toutes des identifiants ASCII ou des nombres sûrs ; on reste en guillemets simples.
   const seqSure = sequenceDefaut.replace(/'/g, '');
   return `#!/bin/sh
-# Produit par Humalis (cible unreal, U5) : rend une séquence en vidéo (.mp4, .mov ProRes ou suite PNG)
+# Produit par Humalis (cible unreal) : rend une séquence en vidéo (.mp4, .mov ProRes ou suite PNG)
 # hors écran avec Unreal Engine ${VERSION_UNREAL} et FFmpeg.
 # Usage : sh filmer.sh [nom_actif_sequence] [apercu|haute|cinema|photo] [mp4|prores|images] [sortie]
 set -eu
@@ -1220,7 +1220,7 @@ echo "Vidéo écrite dans : $FICHIER_SORTIE"
 
 export function scriptFilmerPs1(nomProjet: string, sequenceDefaut: string, qualiteDefaut: QualiteSequence, cadenceDefaut: number): string {
   const seqSure = sequenceDefaut.replace(/'/g, '');
-  return `# Produit par Humalis (cible unreal, U5) : rend une séquence en vidéo (.mp4, .mov ProRes ou suite PNG)
+  return `# Produit par Humalis (cible unreal) : rend une séquence en vidéo (.mp4, .mov ProRes ou suite PNG)
 # hors écran avec Unreal Engine ${VERSION_UNREAL} et FFmpeg.
 param(
   [string]$Sequence = '${seqSure}',

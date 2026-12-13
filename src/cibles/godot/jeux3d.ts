@@ -1,5 +1,5 @@
 /**
- * Les jeux 3D pour Godot (cible Godot, étape G4) : le script racine `jeu.gd` d'une scène 3d, et ce que la scène écrit
+ * Les jeux 3D pour Godot (cible Godot) : le script racine `jeu.gd` d'une scène 3d, et ce que la scène écrit
  * dans `principale.tscn`.
  *
  * Le modèle d'exécution est celui des jeux 2D (jeux2d.ts) : le script racine garde l'état, joue « a chaque image » 60
@@ -191,7 +191,7 @@ export interface Jeu3dGodot extends Jeu2dGodot {
 }
 
 /**
- * Les ombres du soleil comme celles du moteur de Humalis (étape G7) : ses tranches autour de la caméra coupent la portée à
+ * Les ombres du soleil comme celles du moteur de Humalis : ses tranches autour de la caméra coupent la portée à
  * 15 % et 45 % (Godot en a une quatrième, de 75 % à la fin), et elles s'effacent sur les derniers 12 % de la portée.
  * Chaque tranche a 1 024 points de côté, comme dans le moteur (l'atlas de 2 048 du projet).
  */
@@ -259,7 +259,7 @@ export function cielPhysique(heure: number): { versSoleil: number[]; horizonEcra
 }
 
 export class GenerateurJeu3d extends GenerateurJeu2d {
-  protected override etape = 'étape G8 : la 3d, sa physique, le son 3d, les terrains, la navigation, les décors, les zones, le rendu, l’interface, les parties et le multijoueur';
+  protected override etape = 'la 3d, sa physique, le son 3d, les terrains, la navigation, les décors, les zones, le rendu, l’interface, les parties et le multijoueur';
   private readonly ressources = new Map<string, string>();
   private readonly externes = new Map<string, string>();
   readonly copies = new Map<string, string>();
@@ -360,7 +360,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
       return;
     }
     if (s.depuis && s.operation === 'son') {
-      // Un son court placé à la fiche, entendu depuis la caméra (niveau 5G).
+      // Un son court placé à la fiche, entendu depuis la caméra.
       const chemin = this.son(s.fichier);
       if (chemin) l.push(`${r}${this.poserLigne(a)}; _jeu.jouer_son_3d(${chemin}, ${s.volume ? this.valeur(s.volume, p) : 'null'}, ${this.valeur(s.depuis, p)})`);
       return;
@@ -1078,7 +1078,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
    * (le sol, un mur) aussi : son corps est fait de sa taille et de sa place.
    */
   protected override descripteurFixe(f: FormeRI, cle: string, p: Portee): string {
-    // La lumière d'une lampe ou du soleil écrits dans principale.tscn : le nuanceur de l'éclairage la lit (étape G7).
+    // La lumière d'une lampe ou du soleil écrits dans principale.tscn : le nuanceur de l'éclairage la lit.
     if (f.genre === 'vue' || f.physique || f.genre === 'terrain' || f.genre === 'lumiere' || f.genre === 'projecteur' || f.genre === 'panneau' || f.genre === 'soleil') return this.descripteur(f, chaineGd(cle), p)!.replace(/}$/, ', "fixe": true}');
     // Une scène jointe écrite dans principale.tscn : le moteur lui donne ses réglages.
     if (f.genre === 'natif') return `{"cle": ${chaineGd(cle)}, "forme": "natif", "reglages": ${this.reglagesNatif(f, p)}, "fixe": true}`;
@@ -1089,7 +1089,7 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
 
   protected override reglagesDuMoteur(): string[] {
     const r: string[] = [];
-    // Étape G7 : le rendu réaliste, la lumière indirecte (ou des lieux de reflets), le vent, l'étalonnage.
+    // Le rendu réaliste, la lumière indirecte (ou des lieux de reflets), le vent, l'étalonnage.
     if (this.scene.realiste) r.push('\t_jeu.realiste = true');
     if (this.gi) r.push('\t_jeu.indirecte = true');
     if (this.scene.indirecte) r.push('\t_jeu.sdfgi = true');

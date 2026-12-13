@@ -34,14 +34,14 @@ export function preparationJeux3d(dire: (message: string) => void): NonNullable<
       const terrains = chargerTerrains3d(application, lire, morceaux.terrainsSupplementaires);
       // Les ciels panoramiques (5A) : convertis en .hciel, comme à la compilation.
       const ciels = chargerCiels3d(application, lire);
-      // Les étalonnages du rendu réaliste (R2) : tables .cube converties en .hlut, comme à la compilation.
+      // Les étalonnages du rendu réaliste : tables .cube converties en .hlut, comme à la compilation.
       const etalonnages = chargerEtalonnages3d(application, lire);
       const medias = new Map([...morceaux.medias, ...modeles.medias, ...terrains.medias, ...ciels.medias, ...etalonnages.medias]);
       // Les cartes navigables (5F) : servies sous /navigation/, comme les morceaux sous /morceaux/.
       if (memoireNavigation.size > 20000) memoireNavigation.clear();
       const navigation = chargerNavigation3d(application, medias, memoireNavigation);
       for (const [c, info] of navigation.medias) medias.set(c, info);
-      // La lumière indirecte (R3) : servie sous /lumiere/ ; le cache évite de la recuire à chaque changement.
+      // La lumière indirecte : servie sous /lumiere/ ; le cache évite de la recuire à chaque changement.
       const lumiere = chargerLumiere3d(application, medias, { cache: cacheLumiere() });
       for (const [c, info] of lumiere.medias) medias.set(c, info);
       return { medias, erreurs: [...modeles.erreurs, ...terrains.erreurs, ...ciels.erreurs, ...etalonnages.erreurs, ...navigation.erreurs, ...lumiere.erreurs] };

@@ -1,5 +1,5 @@
 /**
- * Notice de licences tierces pour le calcul symbolique (Zone 7) — module pur sans import `node:*`,
+ * Notice de licences tierces pour le calcul symbolique — module pur sans import `node:*`,
  * importable aussi bien côté compilateur navigateur (`dist/navigateur.js`) que côté Node/CLI.
  */
 import { VERSION_BOOST, VERSION_SYMENGINE } from './symbolique-meta.js';

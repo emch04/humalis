@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Une page parle à un agent (étape IA4, P11) : le programme scripts/essais-agents/conseiller.humalis est compilé en
+ * Une page parle à un agent : le programme scripts/essais-agents/conseiller.humalis est compilé en
  * serveur (construit et lancé pour de vrai sur une base SQLite) et en page web (construite par Vite, servie à la même
  * adresse que le serveur). Une commande « Vélo rouge » est créée.
  *

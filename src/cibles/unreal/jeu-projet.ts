@@ -1,9 +1,9 @@
 /**
- * Le projet Unreal d'un jeu interactif (cible Unreal, étapes U6 et U7) : ce qui s'ajoute au projet de mise en scène
+ * Le projet Unreal d'un jeu interactif (cible Unreal) : ce qui s'ajoute au projet de mise en scène
  * (projet.ts) quand le programme est interactif — le module C++ (`Source/<Module>/`), ses cibles, le mode de jeu par
  * défaut, Enhanced Input, le pas fixe de 60 images par seconde, le script d'éditeur qui importe les modèles et les sons
- * que le jeu place lui-même (`Scripts/construire_jeu.py`), les dessins écrits à la main pour Unreal (P13) et la
- * documentation. Une scène sans interaction reste sans C++ (§ 8.1 du plan).
+ * que le jeu place lui-même (`Scripts/construire_jeu.py`), les dessins écrits à la main pour Unreal et la
+ * documentation. Une scène sans interaction reste sans C++.
  */
 import { posix } from 'node:path';
 import type { Diagnostic } from '../../analyse/erreurs.js';
@@ -61,7 +61,7 @@ export function genererProjetJeuUnreal(application: Application, ecran: Ecran, s
   const fichiers = new Map<string, string>();
   const dossier = `Source/${module}`;
 
-  // P13 : les classes C++ jointes (« sur unreal "./Ocean.cpp" »), recopiées avec leur en-tête voisin.
+  // Les classes C++ jointes (« sur unreal "./Ocean.cpp" »), recopiées avec leur en-tête voisin.
   const natifs: { nom: string; classe: string; fichier: string }[] = [];
   for (const { nom, fichier } of jeu.natifs) {
     const dessin = (application.dessins3d ?? []).find((d) => d.nom === nom) as DessinLu | undefined;
@@ -157,21 +157,28 @@ export const DOSSIERS_DU_JEU_INI = [
 
 /** Les lignes de `construire.sh` qui compilent le module du jeu (UnrealBuildTool), avant d'assembler le niveau. */
 export function compilerModuleSh(module: string): string {
-  return `# Le module C++ du jeu : compilé par UnrealBuildTool (deux tâches à la fois, pour une machine de 16 Go).
+  return `# Le module C++ du jeu : compilé par UnrealBuildTool (un fichier à la fois pour 8 Go de mémoire).
 RACINE=$(dirname -- "$(dirname -- "$(dirname -- "$(dirname -- "$EDITEUR")")")")
 case "$(uname -s)" in
   Darwin) PLATEFORME=Mac ;;
   *) PLATEFORME=Linux ;;
 esac
-"$RACINE/Engine/Build/BatchFiles/$PLATEFORME/Build.sh" ${module}Editor "$PLATEFORME" Development -Project="$PROJET" -WaitMutex -MaxParallelActions=2
+case "$PLATEFORME" in
+  Mac) OCTETS=$(sysctl -n hw.memsize 2>/dev/null || echo 0); COEURS=$(sysctl -n hw.ncpu 2>/dev/null || echo 2) ;;
+  *) OCTETS=$(awk '/^MemTotal/ { printf "%.0f", $2 * 1024 }' /proc/meminfo 2>/dev/null || echo 0); COEURS=$(nproc 2>/dev/null || echo 2) ;;
+esac
+TACHES=$(awk -v o="\${OCTETS:-0}" -v c="\${COEURS:-2}" 'BEGIN { n = int(o / 1073741824 / 8 + 0.5); if (n > c) n = c; if (n < 1) n = 1; print n }')
+"$RACINE/Engine/Build/BatchFiles/$PLATEFORME/Build.sh" ${module}Editor "$PLATEFORME" Development -Project="$PROJET" -WaitMutex "-MaxParallelActions=$TACHES"
 `;
 }
 
 /** Les lignes de `construire.ps1` qui compilent le module du jeu. */
 export function compilerModulePs1(module: string): string {
-  return `# Le module C++ du jeu : compilé par UnrealBuildTool.
+  return `# Le module C++ du jeu : compilé par UnrealBuildTool (un fichier à la fois pour 8 Go de mémoire).
+$Memoire = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+$Taches = [Math]::Max(1, [Math]::Min([Environment]::ProcessorCount, [Math]::Round($Memoire / 8GB)))
 $Racine = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $Editeur)))
-& (Join-Path $Racine 'Engine\\Build\\BatchFiles\\Build.bat') '${module}Editor' 'Win64' 'Development' "-Project=$Projet" '-WaitMutex' '-MaxParallelActions=2'
+& (Join-Path $Racine 'Engine\\Build\\BatchFiles\\Build.bat') '${module}Editor' 'Win64' 'Development' "-Project=$Projet" '-WaitMutex' "-MaxParallelActions=$Taches"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 `;
 }

@@ -2,7 +2,7 @@
  * La mise à jour hybride sur la carte (format HMUP, voir signature.ts) : le C commun à la carte ESP32 et à la carte
  * simulée, et la vérification ML-DSA-65 par mldsa-native.
  *
- * - mldsa-native 2.1.0 (C90, vérifié formellement ; licence Apache-2.0, ISC ou MIT, au choix) : l'archive de l'étiquette
+ * - mldsa-native 2.1.0 (vérifié formellement ; licence Apache-2.0, ISC ou MIT, au choix) : l'archive de l'étiquette
  *   sur GitHub, vérifiée par son empreinte SHA-256, gardée dans le cache de Humalis puis recopiée dans le projet produit
  *   avec sa licence, comme miniaudio et Jolt. Seul le C portable est copié (ni assembleur ni moteur natif). La PSA
  *   d'ESP-IDF 6.1 n'expose pas encore ML-DSA (son pilote « pqcp » est expérimental et ne fait que ML-DSA-87).

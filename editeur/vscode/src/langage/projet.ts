@@ -51,7 +51,7 @@ function suivre(fichiers: FichierProjet[], vus: Set<string>, lire: Lecteur): voi
  * Qui utilise quoi, le temps d'une recherche du fichier principal : chaque fichier n'y est lu et analysé qu'une fois,
  * et ce qu'il utilise de proche en proche n'est calculé qu'une fois. Sans elle, chaque niveau de la recherche relisait
  * toute la chaîne : un dépôt de quelques centaines de fichiers qui s'utilisent en chaîne bloquait l'éditeur à chaque
- * frappe (revue de sécurité 4.0.0, R400-Z6-1).
+ * frappe.
  */
 class Utilisations {
   private readonly directs = new Map<string, string[] | undefined>();

@@ -1,5 +1,5 @@
 /**
- * L'arbre syntaxique des séquences (Zone 8, P4 à P12, plan 2026-12-11-z8-unreal.md) :
+ * L'arbre syntaxique des séquences :
  *
  *     sequence "presentation" de 1920 par 1080 a 24 images par seconde :
  *         qualite cinema
@@ -15,11 +15,11 @@
  */
 import type { Expression } from './ast.js';
 
-/** Les quatre niveaux de rendu d'une séquence (P5). */
+/** Les quatre niveaux de rendu d'une séquence. */
 export const QUALITES_SEQUENCE = ['apercu', 'haute', 'cinema', 'photo'] as const;
 export type QualiteSequence = (typeof QUALITES_SEQUENCE)[number];
 
-/** Les deux interpolations d'un mouvement (P8, P10). */
+/** Les deux interpolations d'un mouvement. */
 export type CourbeSequence = 'douce' | 'lineaire';
 
 /** Ce que la caméra regarde (ou autour de quoi elle tourne) : un point 3D ou une fiche `{ x, y, z }`. */
@@ -27,7 +27,7 @@ export type CibleRegard =
   | { genre: 'point'; point: [Expression, Expression, Expression] }
   | { genre: 'fiche'; fiche: Expression };
 
-/** Une ligne à l'intérieur d'un « plan "…" de T1 a T2 secondes : » (P8 à P11). */
+/** Une ligne à l'intérieur d'un « plan "…" de T1 a T2 secondes : ». */
 export type ActionPlanSequence =
   | {
       genre: 'cameraDeplacement';
@@ -125,7 +125,7 @@ export type ActionPlanSequence =
       ligne: number;
     };
 
-/** Un plan d'une séquence (P7) : « plan "arrivee" de 0 a 5 secondes : ». */
+/** Un plan d'une séquence : « plan "arrivee" de 0 a 5 secondes : ». */
 export interface PlanSequence {
   nom: string;
   debut: Expression;
@@ -134,7 +134,7 @@ export interface PlanSequence {
   ligne: number;
 }
 
-/** La musique d'une séquence (P6) : « musique "theme.wav" [avec volume 0,7] [et fondu de 1 seconde] ». */
+/** La musique d'une séquence : « musique "theme.wav" [avec volume 0,7] [et fondu de 1 seconde] ». */
 export interface MusiqueSequence {
   fichier: string;
   volume?: Expression;
@@ -142,7 +142,7 @@ export interface MusiqueSequence {
   ligne: number;
 }
 
-/** Le bloc « sequence "nom" [de L par H] [a N images par seconde] [pendant D secondes] : » (P4). */
+/** Le bloc « sequence "nom" [de L par H] [a N images par seconde] [pendant D secondes] : ». */
 export interface Sequence {
   type: 'Sequence';
   nom: string;
@@ -156,7 +156,7 @@ export interface Sequence {
   ligne: number;
 }
 
-/** L'action « jouer la sequence "nom" » dans un événement (P12). */
+/** L'action « jouer la sequence "nom" » dans un événement. */
 export interface JouerSequence {
   type: 'JouerSequence';
   nom: string;

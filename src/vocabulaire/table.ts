@@ -134,7 +134,7 @@ function valeurStyle(
   };
 }
 
-/** Un mot de liaison : marqué par le lexer, sauté par le parser (décision Q3). */
+/** Un mot de liaison : marqué par le lexer, sauté par le parser. */
 function liaison(mot: string, description: string, accentue?: string, elision = false): EntreeVocabulaire {
   return {
     mot,
@@ -3591,7 +3591,7 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
   liaison('m', 'Élision : « m’affiche ».', "m'", true),
   liaison('t', 'Élision : « t’affiche ».', "t'", true),
 
-  // ─── Composants et partage (étape 2) : mots contextuels, jamais mots-clés du lexer ─
+  // ─── Composants et partage : mots contextuels, jamais mots-clés du lexer ─
   {
     mot: 'depuis',
     variantes: [],
@@ -3685,7 +3685,7 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
     note: 'Le langage accepte la forme, mais la cible web la refuse : Humalis n’invente aucune sécurité. La connexion passe par les packs Astratra, avec le serveur.',
   },
 
-  // ─── Serveur (étape 3) : mots contextuels, jamais mots-clés du lexer ──
+  // ─── Serveur : mots contextuels, jamais mots-clés du lexer ──
   {
     mot: 'donnee',
     accentue: 'donnée',
@@ -5464,24 +5464,24 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
     etape: 9,
   },
 
-  // ─── Mise en page et éléments d'écran (plan 2026-10-30-mise-en-page-et-elements) ───
+  // ─── Mise en page et éléments d'écran ───
   ...ENTREES_ECRAN,
 
-  // ─── Graphiques, médias et mouvement (plan 2026-10-30-graphiques-medias) ───
+  // ─── Graphiques, médias et mouvement ───
   ...ENTREES_MEDIAS,
-  // ─── Les interactions (plan 2026-10-30-interactions) ─────────────────
+  // ─── Les interactions ─────────────────
   ...ENTREES_INTERACTIONS,
   ...ENTREES_TEMPS_REEL,
-  // ─── Les jeux (plan 2026-12-01-jeux-et-gpu) ───
+  // ─── Les jeux ───
   ...ENTREES_JEUX,
   ...ENTREES_EMBARQUE,
   ...ENTREES_VISION,
   ...ENTREES_PERSISTANCE,
   ...ENTREES_SALONS,
   ...ENTREES_XML_ARCHIVES,
-  // ─── Les tableaux de données (plan 2026-12-06-z3-donnees) ───
+  // ─── Les tableaux de données ───
   ...ENTREES_TABLEAUX,
 
-  // ─── Les langues (plan 2026-10-30-qualite-publication, partie 1) ───
+  // ─── Les langues ───
   ...ENTREES_LANGUES,
 ];

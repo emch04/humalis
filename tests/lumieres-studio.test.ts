@@ -13,7 +13,7 @@ function compilerScene(corpsScene: string) {
   return compiler(source);
 }
 
-describe('P2 et P3 : projecteur et panneau lumineux (langage, analyse et RI)', () => {
+describe('Projecteur et panneau lumineux (langage, analyse et RI)', () => {
   it('analyse un projecteur complet avec angle, intensité, couleur, portée et ombres', () => {
     const r = compilerScene(
       'projecteur a 4, 3,2, 2 regardant 4, 0, 2 avec angle 45 degres et intensite 8 et couleur "#fff1d6" et portee 15 metres et ombres',

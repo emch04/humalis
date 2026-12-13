@@ -9,7 +9,7 @@ import { compiler } from '../src/compilateur.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 
 /**
- * Étape IA5 : essais du téléchargement vérifié par SHA-256 (fichier produit `src/humalis/ia-appareil.js`).
+ * Essais du téléchargement vérifié par SHA-256 (fichier produit `src/humalis/ia-appareil.js`).
  * Vérifie :
  * - empreinte exacte acceptée et conservée dans le dossier de stockage ;
  * - fichier déjà rangé revérifié avant usage (altéré → refusé et effacé) ;
@@ -133,7 +133,7 @@ afterAll(async () => {
   if (dossierTmp) rmSync(dossierTmp, { recursive: true, force: true });
 });
 
-describe('IA5 — Téléchargement vérifié par empreinte SHA-256', () => {
+describe('Téléchargement vérifié par empreinte SHA-256', () => {
   it('télécharge un modèle valide, vérifie son SHA-256, le range et le réutilise', async () => {
     const stockage = creerStockageMemoire();
     const octets = await mod.telechargerModeleVerifie(
@@ -287,7 +287,7 @@ function stockageFlux(quota: number, avecRenommer: boolean) {
   return s;
 }
 
-describe('IA9 (D7) — le modèle vérifié est renommé, pas copié : il ne prend jamais deux fois sa taille', () => {
+describe('Le modèle vérifié est renommé, pas copié : il ne prend jamais deux fois sa taille', () => {
   it('avec un quota d’une fois et demie la taille du modèle, le téléchargement réussit et le fichier final est seul', async () => {
     const stockage = stockageFlux(Math.floor(CONTENU_VALIDE.length * 1.5), true);
     const r = await (mod.telechargerModeleVerifie as any)({ chemin: 'modeles/petit.gguf', adresse: `${baseUrl}/ok.gguf`, sha256: SHA_VALIDE, autoriserLocal: true }, { stockage, retournerBlob: true });

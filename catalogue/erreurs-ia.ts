@@ -1,5 +1,5 @@
 /**
- * Les messages de l'IA (Zone 4, étape IA0) : les IA nommées d'un serveur (« ia "rapide" »), la question à une IA
+ * Les messages de l'IA : les IA nommées d'un serveur (« ia "rapide" »), la question à une IA
  * nommée depuis une page, et l'IA simulée des essais de page. Comme partout : aucun message n'est écrit ici, le site
  * affiche celui que produit le compilateur.
  */

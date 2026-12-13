@@ -1,5 +1,5 @@
 /**
- * L'optimisation mathématique (Zone 6, étape O6) sur Windows (C# / WPF / .NET) :
+ * L'optimisation mathématique sur Windows (C# / WPF / .NET) :
  * - HiGHS 1.16.1 (licence MIT, variante sans HiPO) via notre enveloppe C `humalis-optim.dll` ;
  * - Google OR-Tools 9.15 (licence Apache 2.0) via notre enveloppe C `humalis-ortools.dll` ;
  * - appelés tous deux par P/Invoke depuis `Humalis/Optim.cs` dans `Task.Run(...)` afin de ne

@@ -1,4 +1,4 @@
-# Un village préparé dans l'éditeur de scène (étape 6C des jeux, phrase 53). Ses deux fichiers .hscene se modifient à
+# Un village préparé dans l'éditeur de scène. Ses deux fichiers .hscene se modifient à
 # la souris avec « humalis editer exemples/jeux/village/village.humalis » ; le programme les pose par « decor » et lit
 # leurs repères par « repere … dans … » : le voyageur part de l'entrée du village et va de repère en repère.
 #   humalis lancer exemples/jeux/village/village.humalis

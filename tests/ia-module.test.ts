@@ -4,7 +4,7 @@ import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { chargerModuleIa, enFlux, enFluxAnthropic, enFluxGemini, enFluxResponses, fausseReponse, fauxService, messages, texteRecu, type FauxService } from './aide-ia.js';
 
 /**
- * Étape IA0 : le module IA du serveur produit passe sur @astratra/ai (routeur, secours, disjoncteurs, garde-fous),
+ * Le module IA du serveur produit passe sur @astratra/ai (routeur, secours, disjoncteurs, garde-fous),
  * contre un faux service local au format compatible OpenAI. Les réglages d'avant marchent comme avant ; les IA
  * nommées (« ia "rapide" ») se règlent par HUMALIS_IA_RAPIDE_… ; chaque attaque est refusée sans appeler le service.
  */
@@ -316,7 +316,7 @@ describe('le module IA produit, sur @astratra/ai, contre un faux service', () =>
     });
   });
 
-  describe('les IA nommées (P1)', () => {
+  describe('les IA nommées', () => {
     const RAPIDE = { HUMALIS_IA_RAPIDE_ADRESSE: '', HUMALIS_IA_RAPIDE_MODELE: 'petit' };
 
     it('« ia "rapide" » se règle par HUMALIS_IA_RAPIDE_… et répond à { ia: "rapide" } ; l’IA sans nom garde ses réglages', async () => {

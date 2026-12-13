@@ -1,5 +1,5 @@
 /**
- * Calcul symbolique exact (Zone 7, étape Y6) sur Apple (iOS / iPadOS / macOS) :
+ * Calcul symbolique exact sur Apple (iOS / iPadOS / macOS) :
  * - SymEngine 0.15.0 (`boostmp`, zéro LGPL) + notre enveloppe C++ MIT empaquetés dans
  *   `HumalisSymbolique.xcframework` (dans le paquet Swift local `SymboliqueHumalis`).
  * - `Humalis/Symbolique.swift` exécute chaque calcul symbolique dans

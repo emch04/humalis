@@ -8,7 +8,7 @@ export const REVISION_DLL_WINDOWS = '1';
 
 export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
   optim: {
-    sources: '92302dc6e3b9afe2103993d4e16bab6f5ca4c9674293f2560cf622d49df4b6de',
+    sources: '765215340b64484f3b7ae4cb1e89490775770d8e44a44dacec2ffb0d3f7dc96f',
     x64: {
       'humalis-optim.dll': {
         fichier: 'humalis-optim-win-x64.dll.gz',
@@ -34,7 +34,7 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
     }
   },
   ortools: {
-    sources: '3ccb79d6cdff92febce18da080b2019fe1a23f49c8f6d7b8f7fb45fd92f24448',
+    sources: 'c7900d8a3c36e638385037b221329124c49416bc1e315bd67c3a84079a59b4e0',
     x64: {
       'humalis-ortools.dll': {
         fichier: 'humalis-ortools-win-x64.dll.gz',
@@ -60,7 +60,7 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
     }
   },
   symbolique: {
-    sources: '6a40bd4cb0a3df64abb81b0494a757e18c2616b452aed45b8983e088f7b70741',
+    sources: '77ba40a01f96964983322ad144b5826081b105d2fa9e18d11bca1ec328e6fa80',
     x64: {
       'humalis-symbolique.dll': {
         fichier: 'humalis-symbolique-win-x64.dll.gz',
@@ -86,7 +86,7 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
     }
   },
   vision: {
-    sources: '6216fd48d2d0bf93426e12c956c3497c0596f18df32aa2c196b732d032a2c83f',
+    sources: '0602e66b0dcbf8a1322f847942bc777177234c8aa895620ed60325ab05aaf25b',
     x64: {
       'humalis-vision.dll': {
         fichier: 'humalis-vision-win-x64.dll.gz',
@@ -112,7 +112,7 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
     }
   },
   llama: {
-    sources: '6e8445e4a5a90306a0d0b0dfeb7516ae1f3dba9cafce3fd74507792ac4ab6bb6',
+    sources: 'b3197aff8fe5d6d153ebf93fafab393e1a439b222322b5f041a8d28b10b4d739',
     x64: {
       'llama_humalis.dll': {
         fichier: 'llama_humalis-win-x64.dll.gz',
@@ -166,7 +166,7 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
     }
   },
   whisper: {
-    sources: '91784594fc177a9dc133bdef663dddd4c4fb2759b1a6110a5761b96d7e449cef',
+    sources: '231d02eba63b5722d0775729e52da75d12e2e60005be03eada411457c211b8b5',
     x64: {
       'whisper_humalis.dll': {
         fichier: 'whisper_humalis-win-x64.dll.gz',
@@ -220,7 +220,7 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
     }
   },
   onnx: {
-    sources: 'c54d813189eef37bb53e98811f5ba79bf132e485a2c3cd84a0ce8f8c8f724825',
+    sources: '803bd0b98aea659511e77322d076c5fe967b13c959d1dcebf07ef85300f167d6',
     x64: {
       'onnx_humalis.dll': {
         fichier: 'onnx_humalis-win-x64.dll.gz',
@@ -246,7 +246,7 @@ export const EMPREINTES_DLL_WINDOWS: EmpreintesDllWindows = {
     }
   },
   textures: {
-    sources: '2ea45d0b7ba6c06fe8d9a887ba07c57ff5c9b7e9a3578045304116b1d0a66952',
+    sources: '2e2d9de545f874a9f036713104d3dbfa4cbdb2d99b050f1b82f3850130091868',
     x64: {
       'textures_humalis.dll': {
         fichier: 'textures_humalis-win-x64.dll.gz',

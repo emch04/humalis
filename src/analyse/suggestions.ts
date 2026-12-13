@@ -7,7 +7,7 @@ const normaliserNom = (nom: string): string => nom.normalize('NFD').replace(/[\u
  * `plafond` : au-delà, la distance exacte n'intéresse pas, et `plafond + 1` est rendu sans calcul quand les longueurs
  * diffèrent déjà de plus (la distance ne peut pas être plus petite que cet écart). Sans lui, un mot inconnu de quelques
  * centaines de milliers de lettres était comparé lettre à lettre à chaque nom connu : des dizaines de secondes de
- * compilation et un éditeur bloqué à chaque frappe (revue de sécurité 4.0.0, R400-Z6-3).
+ * compilation et un éditeur bloqué à chaque frappe.
  */
 export function distanceEdition(a: string, b: string, plafond = Infinity): number {
   const gauche = normaliserNom(a);
@@ -31,7 +31,7 @@ export function distanceEdition(a: string, b: string, plafond = Infinity): numbe
 export function nomProche(nom: string, connus: Iterable<string>): string | undefined {
   let meilleur: string | undefined;
   let distance = nom.length > 5 ? 2 : 1;
-  // Le nom cherché n'est mis en forme qu'une fois, et un nom connu trop court ou trop long n'est pas comparé (R400-Z6-3).
+  // Le nom cherché n'est mis en forme qu'une fois, et un nom connu trop court ou trop long n'est pas comparé.
   const normal = normaliserNom(nom);
   for (const connu of connus) {
     const autre = normaliserNom(connu);

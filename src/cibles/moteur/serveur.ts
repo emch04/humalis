@@ -769,7 +769,7 @@ export const reseauLocal = {
 `;
 }
 
-/** « parler a agent » (IA4, P11) : flux SSE de l'agent, continuité de conversation et demandes d'accord. */
+/** « parler a agent » : flux SSE de l'agent, continuité de conversation et demandes d'accord. */
 const AGENTS_SESSION = String.raw`
 const AGENT_REPONSE_MAX = 250_000;
 const AGENT_FLUX_MAX = 8_388_608;

@@ -88,7 +88,7 @@ function executerSurC(source: string): string | null {
   }
 }
 
-describe('Zone 6 — O2 : fondations OR-Tools 9.15 et vérifications de compilation', { timeout: 30_000 }, () => {
+describe('O2 : fondations OR-Tools 9.15 et vérifications de compilation', { timeout: 30_000 }, () => {
   it('refuse proprement hors ligne et rejette une archive corrompue', () => {
     const spec = archiveOrToolsPlateforme();
     if (!spec) return;
@@ -175,7 +175,7 @@ describe('Zone 6 — O2 : fondations OR-Tools 9.15 et vérifications de compilat
   });
 });
 
-describe('Zone 6 — O2 : exécution réelle Node et C natif comparée à ortools Python', { timeout: 30_000 }, () => {
+describe('O2 : exécution réelle Node et C natif comparée à ortools Python', { timeout: 30_000 }, () => {
   it('1. Coloration de graphe (5 sommets, minimiser le nombre de couleurs = 3)', () => {
     // Graphe : triangle (1-2-3) + 3-4, 4-5, 2-5 -> nombre chromatique = 3.
     const source = `type arete :
@@ -363,7 +363,7 @@ programme :
   });
 });
 
-describe('Zone 6 + Zone 5 — Makefile C : optimisation et vision', { timeout: 60_000 }, () => {
+describe('Makefile C : optimisation et vision', { timeout: 60_000 }, () => {
   const opencvNatif = join(dossierCacheHumalis(), 'opencv', `natif-${VERSION_OPENCV}`);
   const avecOpenCvNatif =
     existsSync(join(opencvNatif, 'lib', 'libopencv_core.a')) ||

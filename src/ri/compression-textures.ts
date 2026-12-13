@@ -1,5 +1,5 @@
 /**
- * Option de compilation `--compresser-textures` (niveau 5C, phrase 47) :
+ * Option de compilation `--compresser-textures` :
  * compresse automatiquement les textures PNG/JPEG des matériaux 3D en `.ktx2` à la compilation,
  * sans modifier le fichier `.humalis`.
  *

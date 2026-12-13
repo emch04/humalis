@@ -3378,7 +3378,7 @@ page "contact" :
     'n\'existe pas dans ce fichier',
     { gravite: 'avertissement' }),
 
-  // --- La connexion depuis une page (décision L5) ---
+  // --- La connexion depuis une page ---
   e('connexion-sans-serveur', 'sens', 'Se connecter sans serveur',
     'La connexion passe par le serveur du même fichier et ses packs Astratra : ce sont eux qui vérifient le mot de passe et ouvrent la session. Sans serveur, il n’y a personne à qui demander.',
     'Ajoute un bloc serveur "…" : dans le même fichier.',
@@ -3534,7 +3534,7 @@ page "accueil" :
 `),
     'le nom « utilisateur » est pris par la session'),
 
-  // --- Modifier et supprimer depuis une page (trou G2) ---
+  // --- Modifier et supprimer depuis une page ---
   e('operation-sans-serveur', 'sens', 'Supprimer sans serveur',
     '« supprimer » et « modifier » changent une donnée sur le serveur du même fichier. Sans serveur, il n’y a rien à changer.',
     'Ajoute un bloc serveur "…" : avec la route visée, ou utilise « retirer … de … » pour ne changer que la liste de la page.',
@@ -3640,7 +3640,7 @@ page "gestion" :
             supprimer p de "produits"
 `),
     '« supprimer » ne s\'utilise que dans un événement'),
-  // --- Les pages à paramètre (trou G3) ---
+  // --- Les pages à paramètre ---
   e('parametre-page-manquant', 'sens', 'Un lien qui oublie le paramètre de la page',
     'La page cible lit une valeur dans son adresse (« page "produit" avec parametre nom »). Un lien vers elle doit donc donner cette valeur, sinon la page ne saurait pas quoi afficher.',
     'Ajoute la valeur après « avec » : lien … vers "produit" avec article …',

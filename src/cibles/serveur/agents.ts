@@ -1,5 +1,5 @@
 /**
- * Les agents sur le serveur (Zone 4, étape IA2 : P10, P12, P13, P17-2).
+ * Les agents sur le serveur.
  * Produit `src/humalis/agents.ts`, construit sur @astratra/ai (runToolLoop, createToolCaller, validateNativeTools),
  * @astratra/ai/guards (createGuards, createStreamingLeakFilter, findPersonalData) et @astratra/agent
  * (createApprovalQueue, createMemoryApprovalStore, createPostgresApprovalStore, createSqliteApprovalStore, normalizeBudget, usageOf, budgetReason).
@@ -8,7 +8,7 @@
  * - Un agent n'a jamais plus de droits que la personne pour qui il agit (droits et séparation vérifiés à chaque outil).
  * - « avec accord » / « avec accord de <role> » : rien n'est exécuté sans accord enregistré, à usage unique, borné dans le temps.
  * - Tout ce que l'agent lit (fiches, résultats d'outils, réponses d'un autre agent) passe par @astratra/ai/guards.
- * - Budget d'étapes et d'euros par conversation (prix par jeton vérifié au démarrage dans .env) + plafond horaire IA0.
+ * - Budget d'étapes et d'euros par conversation (prix par jeton vérifié au démarrage dans .env) + plafond horaire.
  * - Mémoire et journal des étapes rangés par compte (mémoire, SQLite, PostgreSQL), taille bornée, sans secret.
  */
 import type { AgentServeurRI, ServeurRI, TypeChamp } from '../../ri/types.js';
@@ -63,7 +63,7 @@ function droitLectureDe(qui: string | null, aConditions: boolean): string {
 }
 
 /**
- * IA4 : ce que la carte d'accord d'une page montre de la fiche visée, son premier champ de texte (nom, titre…), lu par
+ * Ce que la carte d'accord d'une page montre de la fiche visée, son premier champ de texte (nom, titre…), lu par
  * le serveur avec les droits de lecture et la séparation de la personne, jamais un champ « en secret » ni un champ
  * qu'aucune lecture ne rend. Sans route qui lit la donnée, ou sans champ de texte : rien (la page montre l'identifiant).
  */
@@ -179,7 +179,7 @@ export function codeAgents(serveur: ServeurRI): string {
       app.use('/auth/agents/accords', routeAccordsAgents);`
     : '';
 
-  return `      // Les agents du serveur (IA2) : outils liés aux routes et droits du programme, accords, budget, mémoire et journal.
+  return `      // Les agents du serveur : outils liés aux routes et droits du programme, accords, budget, mémoire et journal.
       const agentsHumalis = creerAgents({
         agents: {
 ${defs.join(',\n')}
@@ -235,7 +235,7 @@ import { ApprovalError, budgetReason, createApprovalQueue, createMemoryApprovalS
 import { ErreurIa, issueDe, MESSAGES_ISSUES, preparerRouteurAgent, sansSecrets, STATUTS_ISSUES, variableIa, type Compter } from './ia.js';
 
 /**
- * Produit par Humalis : les agents IA sur le serveur (Zone 4, IA2).
+ * Produit par Humalis : les agents IA sur le serveur.
  *
  * Chaque agent repose sur les packs Astratra :
  * - boucle d'outils et validation des outils : @astratra/ai (runToolLoop, createToolCaller, validateNativeTools) ;
@@ -246,7 +246,7 @@ import { ErreurIa, issueDe, MESSAGES_ISSUES, preparerRouteurAgent, sansSecrets, 
  * 1. Aucun agent n'a plus de droits que la personne pour qui il agit (vérification à chaque outil + séparation).
  * 2. « avec accord » / « avec accord de <role> » : rien n'est exécuté sans accord enregistré, non forgeable, à usage unique, avec durée de vie.
  * 3. Tout résultat d'outil (fiches, actions, autre agent) passe par guards.toolResult(..., { external: true }) : donnée, jamais consigne.
- * 4. Budget d'étapes et d'euros par conversation + plafond horaire par compte d'IA0.
+ * 4. Budget d'étapes et d'euros par conversation + plafond horaire par compte.
  * 5. Mémoire et journal bornés, strictement séparés par compte, sans jamais de secret ni de clé.
  */
 
@@ -307,7 +307,7 @@ export interface AccordPropose {
   libelle?: string;
 }
 
-/** Ce que la personne a décidé sur une demande d'accord : l'agent reprend la conversation avec (IA4). */
+/** Ce que la personne a décidé sur une demande d'accord : l'agent reprend la conversation avec. */
 export interface RepriseAccord {
   decision: 'approuver' | 'refuser';
   /** Pour un outil d'un serveur MCP extérieur : son nom ; « action » est alors le nom de l'outil. */
@@ -346,7 +346,7 @@ export interface MagasinConversations {
   enregistrer(conv: ConversationAgent): Promise<void>;
 }
 
-/** P17 : gestes d'une IA simulée (« qui repond "…" » et « qui demande "rembourser" sur la commande 3 »). */
+/** Gestes d'une IA simulée (« qui repond "…" » et « qui demande "rembourser" sur la commande 3 »). */
 export type GesteIaSimulee =
   | { genre: 'repond'; texte: string }
   | { genre: 'demande'; outil: string; donnee: string; cible?: string; parametres?: Record<string, unknown> };
@@ -367,7 +367,7 @@ export const nomOutilLire = (donnee: string) => ('lire_' + snake(donnee)).slice(
 export const nomOutilFaire = (action: string, donnee: string) => ('faire_' + snake(action) + '_' + snake(donnee)).slice(0, 64);
 export const nomOutilConfier = (agent: string) => ('confier_' + snake(agent)).slice(0, 64);
 
-/** Convertit une suite de gestes P17 en modèle simulé déterministe (sans aucun service réseau). */
+/** Convertit une suite de gestes en modèle simulé déterministe (sans aucun service réseau). */
 export function creerIaSimulee(gestes: GesteIaSimulee[]): TourSimule {
   let rang = 0;
   let seq = 0;
@@ -705,7 +705,7 @@ export interface OptionsAgents {
   reponseMax?: number;
   premiereReponseMs?: number;
   iaSimulee?: TourSimule;
-  /** P15 : connecteur des outils MCP extérieurs (src/humalis/mcp.ts). */
+  /** Connecteur des outils MCP extérieurs (src/humalis/mcp.ts). */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   chargerOutilsMcp?: (sources: Array<{ source: string; accord?: string }>, ctx: any) => Promise<{ outils: NativeTool[]; fermer: () => Promise<void> }>;
   /** « peut utiliser les outils de "…" avec accord » : l'appel unique fait après l'accord (src/humalis/mcp.ts). */
@@ -819,7 +819,7 @@ export function creerAgents(options: OptionsAgents) {
         if (!autorise(moi, meta.qui)) {
           throw new ApprovalError('forbidden', "Vous n'avez plus le droit d'exécuter cette action.");
         }
-        // Pour un agent planifié (P13, meta.compteId === null), l'action s'exécute au nom du serveur après accord du rôle.
+        // Pour un agent planifié (meta.compteId === null), l'action s'exécute au nom du serveur après accord du rôle.
         if (meta.compteId === null) return outil.executer(String(input.id), (input.parametres ?? {}) as Record<string, unknown>, undefined);
         // L'accord ne donne aucun droit : l'action se fait au nom de la personne qui l'a demandée, avec ses droits et sa
         // séparation, jamais avec ceux de qui accepte (« avec accord de gerant » : un admin qui accepte ne prête pas
@@ -911,7 +911,7 @@ export function creerAgents(options: OptionsAgents) {
   // conversation, pas encore enregistrée, ou l'écraserait). Partagé entre exemplaires par verrouToursPartage.
   const verrou = options.verrouTours ?? verrouToursMemoire();
 
-  /** Exécute un tour complet d'agent (route HTTP, tâche planifiée P13, ou délégation P12), un tour à la fois par conversation. */
+  /** Exécute un tour complet d'agent (route HTTP, tâche planifiée, ou délégation), un tour à la fois par conversation. */
   async function executerInterne(nomAgent: string, entree: Parameters<typeof executerTour>[1]): Promise<ResultatExecutionAgent> {
     if ((entree.profondeur ?? 0) > 0) return executerTour(nomAgent, entree);
     let rendre: (() => Promise<void>) | undefined;
@@ -947,7 +947,7 @@ export function creerAgents(options: OptionsAgents) {
       budgetPartage?: { coutEuros: number };
       etapesCollectees?: EtapeJournal[];
       accordsCollectes?: AccordPropose[];
-      /** Après la décision de la personne sur un accord : l'agent conclut dans la même conversation (IA4). */
+      /** Après la décision de la personne sur un accord : l'agent conclut dans la même conversation. */
       reprise?: RepriseAccord;
       /** Donné par executerInterne : l'identifiant de la conversation dès qu'il est connu (prend son tour). */
       surConversation?: (id: string) => Promise<void>;
@@ -1010,7 +1010,7 @@ export function creerAgents(options: OptionsAgents) {
       }
     }
 
-    // Préparation du modèle (ou de l'IA simulée P17) + plafond horaire par compte d'IA0.
+    // Préparation du modèle (ou de l'IA simulée) + plafond horaire par compte.
     const simulee = entree.iaSimulee ?? options.iaSimulee;
     let routeur: Awaited<ReturnType<typeof preparerRouteurAgent>> | undefined;
     if (!simulee) {
@@ -1210,7 +1210,7 @@ export function creerAgents(options: OptionsAgents) {
             const a = (args && typeof args === 'object' ? args : {}) as { demande?: unknown };
             const demande = typeof a.demande === 'string' && a.demande.trim() ? a.demande.trim() : '';
             if (!demande) throw new Error('Précisez la demande à confier.');
-            // P12 : l'agent délégué garde ses propres outils et agit avec LES MÊMES droits que la personne (jamais plus).
+            // L'agent délégué garde ses propres outils et agit avec LES MÊMES droits que la personne (jamais plus).
             const sous = await executerInterne(outil.agent, {
               message: demande,
               moi: entree.moi,
@@ -1235,7 +1235,7 @@ export function creerAgents(options: OptionsAgents) {
       }
     }
 
-    // P15 : outils des serveurs MCP extérieurs (descriptions et résultats filtrés par @astratra/ai/guards, jamais de collision locale).
+    // Outils des serveurs MCP extérieurs (descriptions et résultats filtrés par @astratra/ai/guards, jamais de collision locale).
     const sourcesMcp = agent.outils
       .filter((o): o is Extract<OutilAgentDef, { genre: 'mcp' }> => o.genre === 'mcp')
       .map((o) => ({ source: o.source, ...(o.accord !== undefined ? { accord: o.accord } : {}) }));
@@ -1740,7 +1740,7 @@ export function creerAgents(options: OptionsAgents) {
           return;
         }
         const resultat = await trancherAccord(id, { decision, raison: typeof corps.raison === 'string' ? corps.raison : undefined, moi });
-        // IA4 : la page demande la suite en flux (Accept: text/event-stream). Pour un accord de SA conversation, la
+        // La page demande la suite en flux (Accept: text/event-stream). Pour un accord de SA conversation, la
         // décision part d'abord, puis l'agent conclut au fil de l'eau (budget et étapes comptés comme d'habitude).
         // Un accord d'un rôle ou d'une tâche planifiée n'a pas de conversation à reprendre : la réponse reste en JSON.
         const meta = (existant?.meta ?? null) as MetaAccord | null;
@@ -1783,7 +1783,7 @@ export function creerAgents(options: OptionsAgents) {
   return {
     executer: (nomAgent: string, entree: { message: string; conversationId?: string; moi?: MoiAgent; req?: unknown; signal?: AbortSignal; iaSimulee?: TourSimule; surTexte?: (m: string) => void; surEtape?: (e: EtapeJournal) => void; surAccord?: (a: AccordPropose) => void }) =>
       executerInterne(nomAgent, entree),
-    /** P13 : agent appelé par une tâche planifiée, sans personne derrière lui. */
+    /** Agent appelé par une tâche planifiée, sans personne derrière lui. */
     executerTache: (nomAgent: string, question: string, opts?: { signal?: AbortSignal; iaSimulee?: TourSimule }) =>
       executerInterne(nomAgent, { message: question, signal: opts?.signal, iaSimulee: opts?.iaSimulee }),
     /** Appelé par le code produit des tâches planifiées : retourne le texte de l'agent. */

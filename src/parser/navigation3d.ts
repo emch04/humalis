@@ -1,5 +1,5 @@
 /**
- * L'analyse syntaxique des chemins et de la navigation 3D (niveau 5F des jeux, phrase 50, validée le 1er décembre) :
+ * L'analyse syntaxique des chemins et de la navigation 3D (validée le 1er décembre) :
  * - « navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre », dans une scène 3d, avec les options
  *   « pente maximale 45 degres » et « hauteur de marche 0,4 metre » (après « avec » ou « et ») ;
  * - « chemin depuis sentinelle vers voyageur » : la liste des étapes { x, y, z } du plus court chemin.
@@ -49,7 +49,7 @@ function lireMesure(flux: FluxTokens, outils: Outils3d, unites: string[], exempl
   return lue;
 }
 
-/** Phrase 50 : « navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre [avec pente maximale 45 degres et hauteur de marche 0,4 metre] ». */
+/** « navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre [avec pente maximale 45 degres et hauteur de marche 0,4 metre] ». */
 export function analyserFormeNavigation(flux: FluxTokens, outils: Outils3d): FormeScene | undefined {
   const token = flux.actuel();
   if (!estLeMot(token, 'navigation')) return undefined;
@@ -104,7 +104,7 @@ function lireFiche(flux: FluxTokens, quoi: string, ligne: number): Expression {
   return valeur;
 }
 
-/** Phrase 50 : « chemin depuis sentinelle vers voyageur » : la liste des étapes. */
+/** « chemin depuis sentinelle vers voyageur » : la liste des étapes. */
 export function analyserValeurChemin(flux: FluxTokens): ValeurJeu | undefined {
   const token = flux.actuel();
   if (!estLeMot(token, 'chemin') || !estLeMot(flux.regarder(1), 'depuis')) return undefined;

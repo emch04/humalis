@@ -11,7 +11,7 @@ import { mediasLocaux } from '../src/ri/medias.js';
 
 /**
  * « ouverture pendant 1,8 secondes : » : une animation de marque jouée une fois au lancement, par-dessus
- * la première page, puis retirée (plan 2026-11-20-ouverture-animee, syntaxe validée par le mainteneur).
+ * la première page, puis retirée.
  */
 const SOURCE = [
   'theme :',

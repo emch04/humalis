@@ -43,7 +43,7 @@ function jpegAvecHuffman(largeur: number, hauteur: number, octetsFlux: number): 
   return out;
 }
 
-describe('R400-Z3-8 — Décodeurs ciels (PNG/JPEG) et lecteur .hterr', () => {
+describe('Décodeurs ciels (PNG/JPEG) et lecteur .hterr', () => {
   it('decoderPng refuse un filtre PNG inconnu (ex: 99) et un IHDR < 13 octets', () => {
     const ihdr = Buffer.alloc(13);
     ihdr.writeUInt32BE(2, 0); ihdr.writeUInt32BE(2, 4);

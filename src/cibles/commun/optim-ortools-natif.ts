@@ -1,10 +1,10 @@
 /**
- * Optimisation combinatoire, tournées et ordonnancement (Zone 6, étapes O2–O4) :
+ * Optimisation combinatoire, tournées et ordonnancement :
  * - Google OR-Tools 9.15 (licence Apache 2.0, https://github.com/google/or-tools) :
  *   archive C++ officielle précompilée téléchargée une fois dans le cache Humalis (HUMALIS_CACHE),
  *   vérifiée par son empreinte SHA-256 épinglée.
  * - Enveloppe C mince `humalis-ortools.h` (API `extern "C"`) + implémentation `humalis-ortools.cpp`
- *   couvrant CP-SAT (O2), Routing (O3) et Ordonnancement par intervalles (O4).
+ *   couvrant CP-SAT (O2), Routing (O3) et Ordonnancement par intervalles.
  * - Exécutable auxiliaire natif `humalis-ortools-cli` compilé une fois dans le cache pour la cible
  *   programme Node (`--cible programme` et `humalis lancer`), garantissant une exécution 100 % identique
  *   entre Node et C natif sans dépendance WebAssembly communautaire.
@@ -378,7 +378,7 @@ typedef struct {
 HUMALIS_ORTOOLS_API HOTourneesResultat ho_tournees_resoudre(const HOTourneesSpec *spec);
 HUMALIS_ORTOOLS_API void ho_tournees_liberer(HOTourneesResultat *res);
 
-/* ─── 3. Emploi du temps — CP-SAT Intervalles & NoOverlap (O4) ───────── */
+/* ─── 3. Emploi du temps — CP-SAT Intervalles & NoOverlap ───────── */
 
 typedef enum {
   HO_EDT_AUCUN = 0,

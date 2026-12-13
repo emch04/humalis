@@ -90,7 +90,7 @@ const canalRetard = (): string => PREFIXE + 'retard';
 /**
  * Le canal d'une annonce dans Redis : propre à ce serveur et à sa base, comme les clés. Un canal commun à tous faisait
  * entendre à une application les écritures d'une autre qui partage le même Redis : ses pages « en direct » étaient
- * prévenues, son cache vidé (revue de sécurité de la 4.0.0, R400-Z10-4).
+ * prévenues, son cache vidé.
  */
 const canalDe = (canal: string): string => PREFIXE + 'canal:' + canal;
 const nomDansRedis = (canal: string): string => (canal === RETARD ? canalRetard() : canalDe(canal));
@@ -237,7 +237,7 @@ export const cacheHumalis = {
     // Une base sans adresse (un fichier SQLite, ou la mémoire) ne dit pas à qui elle est : deux applications ont
     // souvent le même chemin (« donnees/base.sqlite »), sur deux machines ou dans deux conteneurs. Le chemin entier et
     // l'empreinte de la clé des sessions les séparent : sinon elles partageaient leurs copies, et l'une servait les
-    // réponses de l'autre (revue de sécurité de la 4.0.0, R400-Z10-4).
+    // réponses de l'autre.
     const lieu = base ? lieuDeLaBase(base) : 'local:' + (fichier ? resolve(fichier) : 'memoire') + ':' + createHash('sha256').update('humalis-cache\u0000' + secret).digest('hex').slice(0, 16);
     PREFIXE = 'humalis:' + serveur + ':' + lieu + ':';
     const { createClient } = await import('redis');
@@ -343,7 +343,7 @@ export const cacheHumalis = {
       if (req.method !== 'GET' || typeof res.type !== 'function' || typeof res.json !== 'function') return next();
       // Un paramètre que la route comprend, donné deux fois (« ?nom=a&nom=b » : un tableau) : la réponse en dépend, mais
       // il n'entrerait pas dans la clé. Cette lecture ne se lit ni ne se garde : sinon sa réponse (une liste vide)
-      // devenait la copie de la liste sans filtre, servie à tout le monde (revue de sécurité de la 4.0.0).
+      // devenait la copie de la liste sans filtre, servie à tout le monde.
       const lus = Object.entries(req.query as Record<string, unknown>).filter(([nom]) => parametres.includes(nom));
       if (lus.some(([, valeur]) => typeof valeur !== 'string')) return next();
       const requete = lus

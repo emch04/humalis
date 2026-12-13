@@ -1,5 +1,5 @@
 /**
- * L'analyse syntaxique de l'instanciation 3D et des niveaux de détail (niveau 5D des jeux, phrase 46) :
+ * L'analyse syntaxique de l'instanciation 3D et des niveaux de détail :
  * - « modeles "sapin.glb" selon foret avec portee 250 metres » ;
  * - « modeles "sapin.glb" selon foret avec portee 250 metres et modele lointain "sapin-loin.glb" apres 80 metres » ;
  * - « modele "tour.glb" a 120, 0, -90 avec modele lointain "tour-loin.glb" apres 100 metres ».
@@ -60,7 +60,7 @@ export function lireOptionModeleLointain(flux: FluxTokens, outils: Outils3d, for
   forme.distanceLointain = lireMetres(flux, outils, exemple, ligne);
 }
 
-/** Phrase 46 : « modeles "sapin.glb" selon foret [avec portee 250 metres [et modele lointain "sapin-loin.glb" apres 80 metres]] [sans ombre] ». */
+/** « modeles "sapin.glb" selon foret [avec portee 250 metres [et modele lointain "sapin-loin.glb" apres 80 metres]] [sans ombre] ». */
 export function analyserFormeInstances(flux: FluxTokens, outils: Outils3d): FormeScene | undefined {
   const token = flux.actuel();
   if (!estLeMot(token, 'modeles')) return undefined;
@@ -105,7 +105,7 @@ export function analyserFormeInstances(flux: FluxTokens, outils: Outils3d): Form
         flux.avancer();
         lireOptionModeleLointain(flux, outils, forme, option.ligne);
       } else if (nom === 'feuillage') {
-        // Palier R4 (phrase 72) : les modèles plient au vent de la scène.
+        // Les modèles plient au vent de la scène.
         flux.avancer();
         forme.feuillage = true;
       } else {

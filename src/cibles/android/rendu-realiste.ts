@@ -1,5 +1,5 @@
 /**
- * Le rendu réaliste (palier R2) sur Android : `Realiste.kt`, la chaîne d'image sur OpenGL ES 3.0, écrit seulement quand
+ * Le rendu réaliste sur Android : `Realiste.kt`, la chaîne d'image sur OpenGL ES 3.0, écrit seulement quand
  * une scène a « rendu realiste ». Les programmes sont les mêmes qu'en WebGL 2 (GLSL ES 3.00, `commun/rendu-realiste.ts`).
  * La scène en RGBA16F demande `EXT_color_buffer_half_float` (ou `EXT_color_buffer_float`) : sans elle, la scène garde
  * son rendu d'avant et le journal le dit une fois.

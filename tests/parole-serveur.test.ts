@@ -219,7 +219,7 @@ console.log(JSON.stringify(r));
 const BASES = ['memoire', 'sqlite', ...(process.env.HUMALIS_ESSAI_POSTGRES ? ['postgres'] : [])];
 const REEL = Boolean(process.env.HUMALIS_ESSAI_WHISPER_SERVEUR && process.env.HUMALIS_ESSAI_MODELE_WHISPER && existsSync(process.env.HUMALIS_ESSAI_WHISPER_SERVEUR) && existsSync(process.env.HUMALIS_ESSAI_MODELE_WHISPER));
 
-describe('IA7 — « transcrire » dans un vrai serveur produit', () => {
+describe('« transcrire » dans un vrai serveur produit', () => {
   const resultats: Record<string, Record<string, any>> = {};
 
   beforeAll(() => {
@@ -303,7 +303,7 @@ describe('IA7 — « transcrire » dans un vrai serveur produit', () => {
   });
 });
 
-describe('IA7 — « transcrire » dans le serveur : le projet produit', () => {
+describe('« transcrire » dans le serveur : le projet produit', () => {
   it('le module, le .env.exemple et la vérification au démarrage ne sont écrits que si le serveur transcrit', () => {
     const avec = genererProjetServeur(compiler(SOURCE).application!.serveurs[0]!, { nom: 'carnet', source: 'carnet.humalis' });
     expect(avec.has('src/humalis/transcription.ts')).toBe(true);

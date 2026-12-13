@@ -1,5 +1,5 @@
 /**
- * L'empaquetage d'un projet Unreal (cible Unreal, étape U8) : `publier.sh` (macOS, Linux) et `publier.ps1` (Windows)
+ * L'empaquetage d'un projet Unreal (cible Unreal) : `publier.sh` (macOS, Linux) et `publier.ps1` (Windows)
  * appellent `RunUAT BuildCookRun` pour macOS, Windows, Linux, iOS et Android, et refusent clairement une plateforme
  * qu'on ne peut pas empaqueter ici (l'hôte ne la permet pas, ou Unreal n'a pas son module de plateforme installé) ;
  * les icônes sont tirées du logo du bloc « site » (comme la cible Godot) ; l'application Mac est signée par

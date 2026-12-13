@@ -1,5 +1,5 @@
 /**
- * L'écriture MJCF (le format de modèle de MuJoCo) d'un monde et de ses robots (Zone 5, S1).
+ * L'écriture MJCF (le format de modèle de MuJoCo) d'un monde et de ses robots.
  *
  * - Les longueurs en mètres, les masses en kilogrammes, les angles en radians ; z vers le haut ; un robot regarde
  *   vers +x, sa gauche est +y.
@@ -15,7 +15,7 @@
 import type { CapteurRobot, FaceContact, FormeMonde, Monde, PieceRobot, Robot, Vecteur3 } from '../parser/ast-robots.js';
 import { ecrireCorps, tousLesCorps, type CorpsMjcf, type Importe, type MondeImporte } from './import.js';
 
-/** Le pas de la simulation, en secondes (1 ms par défaut, plan § 5.3). */
+/** Le pas de la simulation, en secondes (1 ms par défaut). */
 export const PAS_SIMULATION = 0.001;
 /** La vitesse à vide des moteurs, en radians par seconde (environ 300 tours par minute). */
 export const VITESSE_A_VIDE = 10 * Math.PI;

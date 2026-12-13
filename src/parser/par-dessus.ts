@@ -1,5 +1,5 @@
 /**
- * L'interface par-dessus une scène (phrases I1, I2 et I3, validées le 2 décembre 2026) :
+ * L'interface par-dessus une scène :
  *
  *     scene 3d "course" de 960 par 540 avec description "Une voiture sur un circuit" :
  *         camera qui suit voiture a 7 metres derriere

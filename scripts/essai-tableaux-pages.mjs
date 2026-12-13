@@ -1,4 +1,4 @@
-// Vérifie en vrai les tableaux de données dans les pages (zone « données et analyse », D8) : compile trois pages
+// Vérifie en vrai les tableaux de données dans les pages (zone « données et analyse ») : compile trois pages
 // (un CSV du site ; un Parquet du site, une requête SQL et « hors ligne » ; un fichier choisi), les construit avec
 // Vite, les sert avec leurs en-têtes de sécurité (public/_headers, comme Cloudflare Pages), puis les pilote dans
 // Chromium : les résultats, « en chargement », « Voir plus », un fichier choisi (CSV et Parquet), le relevé du

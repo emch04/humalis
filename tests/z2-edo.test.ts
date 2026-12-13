@@ -13,10 +13,10 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { genererProgrammeGodot } from '../src/cibles/godot/gdscript.js';
 import { programme } from './analyse/aide.js';
 
-// Zone 2 (Z2.6) — Équations différentielles ordinaires (EDO) :
+// Équations différentielles ordinaires (EDO) :
 // resoudre equation differentielle f depuis y0 de t0 a t1 avec pas h [methode raide]
 // Essais comparés à scipy.integrate.solve_ivp (RK45 et BDF/Radau) :
-// oscillateur harmonique, ressort amorti (§ 6.5), Lotka-Volterra, système raide de Robertson,
+// oscillateur harmonique, ressort amorti, Lotka-Volterra, système raide de Robertson,
 // équation raide linéaire, erreurs en français, et parité sur les 6 cibles.
 
 const pythonBin = process.env.HUMALIS_PYTHON || 'python3';
@@ -137,7 +137,7 @@ function parserSortie(sortie: string): Record<string, string> {
   return map;
 }
 
-describe('Z2.6 — grammaire et typage', () => {
+describe('Grammaire et typage', () => {
   it('compile avec et sans accents, fonction nommée et fonction anonyme, avec et sans « methode raide »', () => {
     const source = programme(
       'fonction exp_simple avec t (nombre) et y (liste de nombres) rend liste de nombres :',
@@ -173,7 +173,7 @@ describe('Z2.6 — grammaire et typage', () => {
 });
 
 describe.skipIf(!scipyPresent)('Z2.6 — justesse comparée à scipy.integrate.solve_ivp (RK45 et BDF/Radau)', () => {
-  it('résout l’oscillateur harmonique, le ressort amorti (§ 6.5), Lotka-Volterra et le système raide de Robertson', () => {
+  it('résout l’oscillateur harmonique, le ressort amorti, Lotka-Volterra et le système raide de Robertson', () => {
     const source = programme(
       'fonction harmonique avec t (nombre) et y (liste de nombres) rend liste de nombres :',
       '>rendre [element 2 de y, -(element 1 de y)]',
@@ -216,7 +216,7 @@ for pt in harm:
     assert abs(pt["y"][0] - math.cos(t)) < 1e-7, (t, pt["y"])
     assert abs(pt["y"][1] - (-math.sin(t))) < 1e-7, (t, pt["y"])
 
-# 2. Ressort amorti (§ 6.5) vs solve_ivp RK45 haute précision
+# 2. Ressort amorti vs solve_ivp RK45 haute précision
 res_r = solve_ivp(lambda t, y: [y[1], -4*y[0] - 0.2*y[1]], [0, 10], [1.0, 0.0], t_eval=[0, 2, 4, 6, 8, 10], method="RK45", rtol=1e-11, atol=1e-13)
 ress = j("RESS")
 assert len(ress) == 6
@@ -260,7 +260,7 @@ print("EDO_SCIPY_OK")
   });
 });
 
-describe('Z2.6 — parité sur toutes les cibles', () => {
+describe('Parité sur toutes les cibles', () => {
   it.skipIf(!ccPresent)('cible C (-std=c11 -Wall -Wextra -pedantic, ASan/UBSan, H_COMPTER) : sortie identique à Node', () => {
     const ref = normaliserSortie(executerNode(SOURCE_PARITE));
     const res = compiler(SOURCE_PARITE);

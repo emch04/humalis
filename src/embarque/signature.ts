@@ -19,7 +19,7 @@
  * Ce que la carte accepte (format, algorithmes, ordre, clés) vient de la clé écrite dans le programme, jamais du fichier :
  * un fichier qui annonce autre chose est refusé.
  *
- * Le format classique (avant PQ1) : le micrologiciel suivi de sa signature ECDSA (64 octets). Il ne sert plus qu'à la
+ * Le format classique : le micrologiciel suivi de sa signature ECDSA (64 octets). Il ne sert plus qu'à la
  * dernière mise à jour des cartes déjà livrées, vers un micrologiciel qui connaît le format hybride (« --classique »).
  *
  * La clé privée reste sur la machine qui construit ; aucune primitive n'est écrite ici : node:crypto (OpenSSL) signe.
@@ -94,7 +94,7 @@ export function lireClesPubliques(texte: string): { ecdsa: KeyObject; mlDsa?: Ke
 /**
  * Crée les clés dans `dossier` : cle-privee.pem (ECDSA P-256) et cle-privee-ml-dsa.pem (ML-DSA-65), lisibles par leur
  * seul propriétaire, et cle-publique.pem (les deux clés publiques, à écrire dans le fichier Humalis). Ne remplace jamais
- * une clé existante : un dossier d'avant PQ1 (la paire ECDSA seule) est complété, et sa clé ECDSA reste, car les cartes
+ * une clé existante : un dossier d'avant les signatures hybrides (la paire ECDSA seule) est complété, et sa clé ECDSA reste, car les cartes
  * déjà livrées vérifient avec elle la dernière mise à jour classique.
  */
 export function creerClesDeSignature(dossier: string): { privee: string; priveeMlDsa: string; publique: string; completee: boolean } {
@@ -104,7 +104,7 @@ export function creerClesDeSignature(dossier: string): { privee: string; priveeM
   if (existsSync(priveeMlDsa)) throw new Error(`« ${priveeMlDsa} » existe déjà : une clé n'est jamais remplacée (les cartes livrées vérifient avec l'ancienne).`);
   const ancienne = existsSync(privee) && existsSync(publique);
   if (ancienne) {
-    // Un dossier d'avant PQ1 : la paire ECDSA est là, et sa clé publique seule.
+    // Un dossier d'avant les signatures hybrides : la paire ECDSA est là, et sa clé publique seule.
     const texte = readFileSync(publique, 'utf8');
     const cles = lireClesPubliques(texte);
     if (cles.mlDsa) throw new Error(`« ${publique} » contient déjà une clé ML-DSA-65 sans sa clé privée : rien n'est changé.`);

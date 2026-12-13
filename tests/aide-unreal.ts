@@ -1,4 +1,4 @@
-// Les programmes partagés par les essais de la cible Unreal (U6 et U7).
+// Les programmes partagés par les essais de la cible Unreal.
 
 /** Une arène 3d : un cube par joueur du salon ; à l'ouverture, le jeu rejoint le salon ouvert et dit bonjour. */
 export const ARENE_3D = `serveur "arene" :

@@ -1,5 +1,5 @@
 /**
- * Calcul symbolique exact (Zone 7, étapes Y1 et Y2) : analyse syntaxique.
+ * Calcul symbolique exact : analyse syntaxique.
  *
  * Phrases du plan validé (§ 5.1 et § 5.2 uniquement) :
  * - Y1 :
@@ -352,7 +352,7 @@ export function analyserValeurSymbolique(flux: FluxTokens, outils: OutilsSymboli
   }
 
   // « resoudre equation <gauche> est egal a <droite> pour <symbole> [dans les complexes] » (Y4).
-  // Laisse passer « resoudre equation differentielle ... » (Z2).
+  // Laisse passer « resoudre equation differentielle ... ».
   if (estLeMot(token, 'resoudre') && estLeMot(flux.regarder(1), 'equation') && !estLeMot(flux.regarder(2), 'differentielle')) {
     flux.avancer(); // « resoudre »
     flux.avancer(); // « equation »

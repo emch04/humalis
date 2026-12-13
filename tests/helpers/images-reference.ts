@@ -126,7 +126,7 @@ export const ATTENDUS_REFERENCE = {
   marqueurs: { arucoId: 0, apriltagId: 3 },
 };
 
-/* ─── Zone 5, étape S8 : marqueurs ArUco/AprilTag, damiers en perspective, flux optique, modèle ONNX ─── */
+/* ─── Marqueurs ArUco/AprilTag, damiers en perspective, flux optique, modèle ONNX ─── */
 
 function peindreMarqueurBits(
   rgba: Uint8Array,

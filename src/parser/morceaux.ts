@@ -1,5 +1,5 @@
 /**
- * La lecture d'une liste par morceaux (phrases validées par le mainteneur le 12 novembre 2026) :
+ * La lecture d'une liste par morceaux :
  *
  *     envoyer requete vers "produits" par 20 dans produits
  *     charger la suite de produits

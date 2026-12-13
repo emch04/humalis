@@ -1,4 +1,4 @@
-# La Boulangerie-Livraison (Zone 6, § 9) — 4. Application complète :
+# La Boulangerie-Livraison — 4. Application complète :
 # - page web « planification » : ajuste les stocks et calcule la production en direct dans le navigateur (HiGHS en Web Worker) ;
 # - serveur « boulangerie » : calcule les tournées (OR-Tools) hors transaction et les expose aux livreurs.
 

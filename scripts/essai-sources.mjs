@@ -1,4 +1,4 @@
-// Vérifie en vrai un bloc source (plan 2026-10-30-donnees-et-navigation) :
+// Vérifie en vrai un bloc source :
 // exemples/sources.humalis est compilé pour le web et construit (tsc, Vite,
 // prérendu), puis piloté dans Chromium face à une fausse API qui a la forme de
 // celle de Boutique Démo : enveloppe { success, message, data }, adresse sur une

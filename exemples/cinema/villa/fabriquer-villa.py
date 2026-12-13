@@ -1,4 +1,4 @@
-# La Villa et le Coupé, construits dans Blender : les modèles de l'exemple de la Zone 8 (villa.humalis).
+# La Villa et le Coupé, construits dans Blender : les modèles de l'exemple (villa.humalis).
 #
 #   blender -b --factory-startup -P fabriquer-villa.py     écrit villa.glb, coupe.glb, olivier.glb et logo.png
 #

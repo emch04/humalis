@@ -1,5 +1,5 @@
 /**
- * La règle « réduire les animations » (décision M18), vérifiée sur tout le
+ * La règle « réduire les animations », vérifiée sur tout le
  * code produit : pour chaque exemple du dépôt et chaque cible qui a du CSS
  * (web, desktop, statique), aucun mouvement hors de
  * `@media (prefers-reduced-motion: no-preference)`. Exception justifiée :

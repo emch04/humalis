@@ -1,7 +1,7 @@
 /**
- * L'analyse du palier R4 du rendu réaliste (phrases 71 et 72) : les matières fines (vernis, réfraction, velours,
- * translucidité) et le vent. Choix validés par le responsable (plan R4, C11 à C20) : la réfraction demande la
- * transparence (C13) ; le vent plie les modèles « avec feuillage » et oriente les vagues de l'eau, rien d'autre (C16) ;
+ * L'analyse du rendu réaliste : les matières fines (vernis, réfraction, velours,
+ * translucidité) et le vent. Choix validés par le responsable : la réfraction demande la
+ * transparence ; le vent plie les modèles « avec feuillage » et oriente les vagues de l'eau, rien d'autre ;
  * sa force est constante pendant la scène (C17).
  */
 import type { Expression, Instruction } from '../parser/ast.js';
@@ -16,7 +16,7 @@ const fr = (v: number): string => String(v).replace('.', ',');
 /** La force du vent : de 0 (calme) à 2 (tempête). */
 export const FORCE_VENT_MAX = 2;
 
-/** Phrase 71 : les quatre réglages fins d'un matériau, chacun un nombre dans ses bornes. */
+/** Les quatre réglages fins d'un matériau, chacun un nombre dans ses bornes. */
 export function materiauR4(hote: Hote, m: Materiau): void {
   const pasNombre = (e: Expression | undefined): boolean => {
     if (!e) return false;
@@ -44,10 +44,10 @@ export function materiauR4(hote: Hote, m: Materiau): void {
   }
 }
 
-/** Vrai si le matériau porte un réglage du palier R4 (phrase 71). */
+/** Vrai si le matériau porte un réglage du rendu réaliste. */
 export const estMateriauR4 = (m: Materiau | undefined): boolean => !!m && (m.vernis !== undefined || m.refraction !== undefined || m.velours !== undefined || m.translucidite !== undefined);
 
-/** Un terrain est un grand sol : ni vernis, ni velours (phrase 71). */
+/** Un terrain est un grand sol : ni vernis, ni velours. */
 export function terrainR4(hote: Hote, forme: FormeScene, materiaux: ReadonlyMap<string, Materiau>): void {
   if (forme.genre !== 'terrain') return;
   for (const nom of [forme.materiau, forme.materiauPente]) {
@@ -58,7 +58,7 @@ export function terrainR4(hote: Hote, forme: FormeScene, materiaux: ReadonlyMap<
   }
 }
 
-/** Phrase 72 : le vent d'une scène (une ligne, au premier niveau, fixe) ; un vent qui ne plie rien est signalé. */
+/** Le vent d'une scène (une ligne, au premier niveau, fixe) ; un vent qui ne plie rien est signalé. */
 export function verifierVent(hote: Hote, scene: Scene): void {
   const vents: Vent[] = [];
   let pliable = false;

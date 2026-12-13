@@ -1,5 +1,5 @@
 # Le catalogue : une liste de produits, et une page par produit, à
-# l'adresse /produit/<son identifiant> (trou G3).
+# l'adresse /produit/<son identifiant>.
 serveur "boutique" :
     donnee produit :
         nom : texte

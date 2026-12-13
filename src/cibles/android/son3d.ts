@@ -1,5 +1,5 @@
 /**
- * Le son 3d sur Android (niveau 5G des jeux, phrases 51 et 52) : `Son3D.kt` appelle notre couche C sur miniaudio
+ * Le son 3d sur Android : `Son3D.kt` appelle notre couche C sur miniaudio
  * (src/cibles/commun/son-natif.ts) par JNI ; miniaudio et elle sont compilés par CMake avec le NDK, dans la
  * bibliothèque « sonhumalis ». L'auditeur est la caméra ; gain, Doppler et murs viennent des formules communes.
  */

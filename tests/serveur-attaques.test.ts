@@ -67,7 +67,7 @@ const r = {
   champConstructeur: await envoyer('PATCH', '/api/secrets/' + secretAwa.corps.id, a, { hasOwnProperty: 1 }),
   jsonCasse: await (async () => { const reponse = await fetch(base + '/api/secrets', { method: 'POST', headers: a, body: '{"texte":' }); return { statut: reponse.status, corps: await reponse.json().catch(() => null) }; })(),
 };
-// Le pare-feu (S12) : un refus dit quoi et où ; « adresses » laisse passer les textes, jamais les injections SQL.
+// Le pare-feu : un refus dit quoi et où ; « adresses » laisse passer les textes, jamais les injections SQL.
 r.scriptRefuse = await envoyer('POST', '/api/secrets', a, { texte: 'Voici <script>alert(1)</script>' });
 r.gabaritRefuse = await envoyer('POST', '/api/secrets', a, { texte: 'prix : \${7*7}' });
 r.adresseRefusee = await envoyer('GET', '/api/secrets?x=../../../../etc/passwd', a);
@@ -90,7 +90,7 @@ r.sante = { statut: sante.status, corps: { ...(await sante.json()), cache: sante
 // Les en-têtes communs (analyse ZAP de la 3.1.0) : sur /sante, montée en tête, comme sur une route de l'API.
 const enTetes = (reponse) => [reponse.headers.get('x-content-type-options'), reponse.headers.get('cross-origin-resource-policy')];
 r.entetesCommuns = { statut: 0, corps: { sante: enTetes(sante), api: enTetes(await fetch(base + '/api/articles')), inconnue: enTetes(await fetch(base + '/rien-ici')) } };
-// Les limites sur les valeurs (S7) : à la création, à la modification, et celles par défaut.
+// Les limites sur les valeurs : à la création, à la modification, et celles par défaut.
 const bon = { nom: 'Stylo', prix: 3, stock: 10, contact: 'a@essai.test', statut: 'brouillon', photos: ['/a.png'], note: 'ok' };
 const article = await envoyer('POST', '/api/articles', a, bon);
 const refuse = async (changement) => (await envoyer('POST', '/api/articles', a, { ...bon, ...changement }));
@@ -156,7 +156,7 @@ describe.each(BASES)('des attaques sur un vrai serveur produit, %s', (_nom, base
     }
   }, 300_000);
 
-  it('le pare-feu dit en français ce qu’il refuse, et dans quel champ (S12)', () => {
+  it('le pare-feu dit en français ce qu’il refuse, et dans quel champ', () => {
     expect(r.scriptRefuse!.statut).toBe(403);
     expect(String(r.scriptRefuse!.corps.erreur)).toBe('le champ « texte » contient « <script> », que le serveur refuse par sécurité');
     expect(r.gabaritRefuse!.statut).toBe(403);
@@ -228,7 +228,7 @@ describe.each(BASES)('des attaques sur un vrai serveur produit, %s', (_nom, base
     const attendu = ['nosniff', 'same-origin'];
     expect(r.entetesCommuns!.corps).toEqual({ sante: attendu, api: attendu, inconnue: attendu });
   });
-  it('une valeur hors de ses limites est refusée à la création, avec une phrase qui dit pourquoi (S7)', () => {
+  it('une valeur hors de ses limites est refusée à la création, avec une phrase qui dit pourquoi', () => {
     const essais = r.limitesALaCreation!.corps as Record<string, Reponse>;
     expect(r.article!.statut).toBe(201);
     expect(Object.values(essais).map((e) => e.statut)).toEqual(Array(10).fill(400));

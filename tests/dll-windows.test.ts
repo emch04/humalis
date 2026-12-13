@@ -103,6 +103,14 @@ describe('DLL Windows toutes prêtes : la table', () => {
     expect(perimes, 'reconstruire avec scripts/construire-dll-windows.mjs, puis --epingler').toEqual([]);
   });
 
+  it('récrire un commentaire de l’enveloppe ne demande pas de refaire la DLL, changer son code oui', async () => {
+    const { sansCommentaires } = await import(new URL('../scripts/dll-windows/sources.mjs', import.meta.url).href) as { sansCommentaires: (c: string) => string };
+    const code = (c: string, n: number) => `/* ${c} */\nint f(void) { return ${n}; } // ${c}\nconst char *u = "https://exemple.test/*";`;
+    expect(sansCommentaires(code('avant', 1))).toBe(sansCommentaires(code('après', 1)));
+    expect(sansCommentaires(code('avant', 1))).not.toBe(sansCommentaires(code('avant', 2)));
+    expect(sansCommentaires(code('avant', 1))).toContain('"https://exemple.test/*"');
+  });
+
   it('les DLL appelées par le C# sont toutes chargées par leur chemin complet (zone 11)', () => {
     for (const moteur of MOTEURS_WINDOWS) expect(DLL_DE_L_APPLICATION_WINDOWS).toContain(DLL_PAR_MOTEUR[moteur][0]!.slice(0, -4));
   });

@@ -8,7 +8,7 @@ import { dossierDEssai, installerSiBesoin } from './aide-installation.js';
 import { fauxService, type Comportement, type FauxService } from './aide-ia.js';
 
 /**
- * Étape IA2 : le module `src/humalis/agents.ts` produit, chargé avec les vrais packs (@astratra/ai, @astratra/agent,
+ * Le module `src/humalis/agents.ts` produit, chargé avec les vrais packs (@astratra/ai, @astratra/agent,
  * @astratra/resilience), contre de faux services des 4 formats (openai, anthropic, responses, gemini), l'IA simulée
  * (P17), et tous les essais d'attaque et négatifs.
  */
@@ -285,7 +285,7 @@ describe('le module agents produit (4 formats, IA simulée, attaques et garde-fo
     }
   });
 
-  it('P17 : l’IA simulée « qui demande "rembourser" sur la commande 3 » essaie droits et accords sans service', async () => {
+  it('L’IA simulée « qui demande "rembourser" sur la commande 3 » essaie droits et accords sans service', async () => {
     const { systeme, commandes, executions } = jeuBase();
     const simClient = agents.creerIaSimulee([
       { genre: 'demande', outil: 'rembourser', donnee: 'commande', cible: '3' },
@@ -413,7 +413,7 @@ describe('le module agents produit (4 formats, IA simulée, attaques et garde-fo
     await expect(systemeHorloge.trancherAccord(rExp.accords[0].id, { decision: 'approuver', moi: gerantA })).rejects.toMatchObject({ statut: 410 });
   });
 
-  it('ATTAQUE : agent qui confie à un autre agent (P12) ne contourne jamais les droits de la personne', async () => {
+  it('ATTAQUE : agent qui confie à un autre agent ne contourne jamais les droits de la personne', async () => {
     let tourConseiller = 0;
     let tourComptable = 0;
     service.comportement.deleg_parent = (res) => {
@@ -527,7 +527,7 @@ describe('le module agents produit (4 formats, IA simulée, attaques et garde-fo
     expect(rGeant.raisonArret).toBe('trop-long');
   });
 
-  it('P13 : agent à heure fixe sans personne derrière lui -> lit les commandes, attend l’accord du rôle gerant', async () => {
+  it('Agent à heure fixe sans personne derrière lui -> lit les commandes, attend l’accord du rôle gerant', async () => {
     const { systeme, commandes, executions } = jeuBase();
     const r = await systeme.executerTache('veilleur', 'Relance la commande 3', {
       iaSimulee: agents.creerIaSimulee([

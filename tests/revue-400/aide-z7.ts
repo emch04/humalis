@@ -1,4 +1,4 @@
-// Revue 4.0.0, zone 7 : ce que les cibles produisent pour l'utilisateur final. Outils des essais d'attaque.
+// Revue 4.0.0 : ce que les cibles produisent pour l'utilisateur final. Outils des essais d'attaque.
 //
 // Un essai compile un programme Humalis, écrit le site produit, le sert comme le ferait un hébergeur (avec ou sans
 // le fichier « _headers »), puis l'attaque dans Chromium (Playwright). Sans Playwright, les essais de navigateur

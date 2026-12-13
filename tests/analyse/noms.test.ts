@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { programme, avertissements, erreurs } from './aide.js';
 
-describe('analyse — une variable qui porte le nom d’un mot du langage (décision Q14)', () => {
+describe('analyse — une variable qui porte le nom d’un mot du langage', () => {
   it('avertit, sans jamais refuser', () => {
     const source = programme('page "a" :', '>variable titre = "Bonjour"', '>titre titre');
     expect(erreurs(source)).toEqual([]);

@@ -125,7 +125,7 @@ export interface OptionsWindows {
   natifs?: Map<string, { nom: string; contenu: string }>;
   /** Les sources du transcodeur Basis Universal (textures .ktx2), recopiées dans Natif/textures ; lues par la commande. */
   basis?: ReadonlyMap<string, string>;
-  /** Réglages `humalis.modeles.json` des modèles IA et de transcription sur l'appareil (IA5, IA7). */
+  /** Réglages `humalis.modeles.json` des modèles IA et de transcription sur l'appareil. */
   modelesIa?: TableModelesIa;
   /** Les modèles ONNX de « objets dans … », vérifiés, par leur nom dans l'application (voir commun/modeles-vision.ts). */
   modelesVision?: ReadonlyMap<string, Buffer>;
@@ -463,7 +463,7 @@ ${PAQUETS_3D_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Versio
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="${VERSION_SQLITE}" />
   </ItemGroup>
-` : ''}${matrices ? `  <!-- Le calcul matriciel (Z2.2) : Math.NET Numerics (licence MIT), ajouté uniquement si le programme utilise des matrices. -->
+` : ''}${matrices ? `  <!-- Le calcul matriciel : Math.NET Numerics (licence MIT), ajouté uniquement si le programme utilise des matrices. -->
   <ItemGroup>
     <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
   </ItemGroup>
@@ -792,7 +792,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const codePages = [...fichiers.values()].join('\n');
   const avecEnregistrement = /\bEnregistrement\.Media\(/.test(codePages);
   if (avecEnregistrement) fichiers.set('Humalis/Enregistrement.cs', ENREGISTREMENT_CS);
-  // « lire a voix haute … » / « transcrire … » (IA7, P8 et P9) : API WinRT de Windows (même TargetFramework).
+  // « lire a voix haute … » / « transcrire … » : API WinRT de Windows (même TargetFramework).
   const emploiParole = emploiDeLaParole(application);
   const avecParole = /\bParole\.(LireAVoixHaute|Transcrire)\(/.test(codePages);
   const modeleWhisper = modeleDeTranscription(options.modelesIa);
@@ -803,7 +803,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   if (avecParole) {
     fichiers.set('Humalis/Parole.cs', paroleCs(application, avecWhisper ? { modele: modeleWhisper!, autoriserLocal: Boolean(options.serveurLocal) } : undefined));
   }
-  // Zone 4 (IA serveur, agents serveur, IA appareil, agents appareil) : émis uniquement si le programme les emploie.
+  // L'intelligence artificielle (IA serveur, agents serveur, IA appareil, agents appareil) : émis uniquement si le programme les emploie.
   const avecIaAppareil = utiliseIaAppareilWindows(application);
   const avecAgentsAppareil = utiliseAgentsAppareilWindows(application);
   const avecParlerAgent = /\bAgentsServeur\.Parler(?:OuEchouer)?\(/.test(codePages);
@@ -842,7 +842,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   if (avecReunion) fichiers.set('Humalis/Reunion.cs', REUNION_CS);
   if (application.formes?.erreurArrive) fichiers.set('Humalis/CaptureErreurs.cs', captureErreursCs(captureClient(application.formes)));
   fichiers.set('Humalis/HumalisLignes.cs', HUMALIS_LIGNES_CS);
-  // Les bibliothèques natives : System32 ou le dossier de l'application, jamais une DLL posée ailleurs (revue, zone 11).
+  // Les bibliothèques natives : System32 ou le dossier de l'application, jamais une DLL posée ailleurs.
   fichiers.set('Humalis/ChargementNatif.cs', CHARGEMENT_NATIF_CS);
   if ([...fichiers.values()].some((code) => code.includes('HumalisJournal.Ecrire('))) fichiers.set('Humalis/HumalisJournal.cs', JOURNAL_CS);
   // Les dictionnaires de styles XAML : compilés avec le projet (une erreur XAML arrête dotnet build).
@@ -886,7 +886,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   // (couleurs, vue de dessus), même sans logique de jeu.
   const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
   const aDesJeux = [...fichiers.values()].some((c) => /\b(JeuHumalis\.|Scene3dHumalis\(|MesuresHumalis\.)/.test(c));
-  // Le rendu réaliste (palier R2) : seulement si une scène a « rendu realiste ».
+  // Le rendu réaliste : seulement si une scène a « rendu realiste ».
   const avecRealiste = emploieLeRenduRealiste(application);
   if (avecMesures && aDesJeux) fichiers.set('Humalis/Mesures.cs', filtrerEffetsMesures(MESURES_CS, avecRealiste, emploieLeR3(application)));
   if ([...fichiers.values()].some((c) => /\bJeuHumalis\.|\bScene3dHumalis\(/.test(c))) {
@@ -896,7 +896,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   }
   // La physique (niveau 4 des jeux) : Jolt par JoltPhysicsSharp (physique.ts).
   if (emploieLaPhysique(application)) fichiers.set('Humalis/Physique.cs', filtrerMesures(PHYSIQUE_CS, avecMesures));
-  // Le son 3d (niveau 5G) : miniaudio par Hexa.NET.MiniAudio, branché au démarrage (son3d.ts).
+  // Le son 3d : miniaudio par Hexa.NET.MiniAudio, branché au démarrage (son3d.ts).
   if ([...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c)) && emploieLeSon3d(application)) {
     fichiers.set('Humalis/Son3D.cs', son3dCs(emploieLaPhysique(application)));
     const demarrage = fichiers.get('App.cs');
@@ -906,7 +906,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const avec3d = [...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c));
   const avecKtx2 = avec3d && emploieDesTexturesKtx2(application, options.medias);
   if (avec3d) {
-    // La lumière indirecte (palier R3) : seulement si une scène a « lumiere indirecte ».
+    // La lumière indirecte : seulement si une scène a « lumiere indirecte ».
     const avecSequences = emploieLesSequences(application);
     const avecStudio = emploieLesLumieresStudio(application);
     let cs3d = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_CS, avecMesures), avecRealiste), 'indirecte', emploieLaLumiereIndirecte(application)), 'suitsoleil', emploieLeSuiviDuSoleil(application)), 'eau', emploieLEau(application) || emploieLesRayons(application) || emploieLaRefraction(application, options.medias)), 'rayons', emploieLesRayons(application)), 'reflets', emploieLesReflets(application)), 'r3mesures', avecMesures && emploieLeR3(application)), 'fines', emploieLesMatieresFines(application, options.medias)), 'vent', emploieLeVent(application)), 'cinema', avecSequences || emploieCameraCinema(application)), 'sequence', avecSequences), 'studio', avecStudio);
@@ -914,7 +914,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
     fichiers.set('Humalis/Jeux3D.cs', cs3d);
     if (avecSequences) fichiers.set('Humalis/Sequence3D.cs', SEQUENCE_CS);
     if (avecRealiste) fichiers.set('Humalis/Realiste.cs', realisteCs(avecMesures, emploieLesReflets(application)));
-    // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
+    // Les chemins : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     fichiers.set('Humalis/Navigation3D.cs', NAVIGATION_CS);
     fichiers.set('Humalis/DessinsHumalis.cs', dessins3dCs(application.dessins3d));
     for (const d of application.dessins3d ?? []) if (d.windows !== undefined && d.contenus?.windows !== undefined) fichiers.set(`Natif/${d.windows.split(/[\\/]/).pop()!}`, d.contenus.windows);

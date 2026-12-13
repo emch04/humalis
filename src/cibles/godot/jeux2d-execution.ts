@@ -1,5 +1,5 @@
 /**
- * Le moteur des jeux 2D dans Godot (`humalis_jeux.gd`, cible Godot, étape G3) : les formes d'une scène accordées
+ * Le moteur des jeux 2D dans Godot (`humalis_jeux.gd`, cible Godot) : les formes d'une scène accordées
  * avec des nœuds natifs de Godot, le clavier, les manettes, le doigt, les collisions et les sons.
  *
  * Chaque règle est celle du moteur de Humalis (src/cibles/commun/jeux-web.ts) : même collision, même « rebondir »,

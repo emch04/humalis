@@ -1,4 +1,4 @@
-# La Boulangerie-Livraison (Zone 6, § 9) — 1. Production du matin (HiGHS).
+# La Boulangerie-Livraison — 1. Production du matin (HiGHS).
 # Lit catalogue.csv et maximise la marge sans dépasser les stocks de farine, de beurre et les minutes de four.
 # Lancer : humalis lancer exemples/optimisation/boulangerie-production.humalis (depuis le dossier exemples/optimisation)
 

@@ -159,7 +159,7 @@ export function codeCercles(serveur: ServeurRI, donnee: Donnee, groupeExpr?: str
     const route = serveur.routes.find((r) => r.donnee === nom && r.interne === undefined);
     if (!source) return [];
     if (!route) {
-      // Sans route, la donnée reste séparée : « tarif par boutique » ne se lit que dans sa boutique (revue Codex).
+      // Sans route, la donnée reste séparée : « tarif par boutique » ne se lit que dans sa boutique.
       if (source.par === undefined) return [];
       if (source.par === 'compte') return [`${chaine(nom)}: (f: Record<string, unknown>) => { const u = ${moi}; return u?.role === 'admin' || (u?.id !== undefined && f["compte"] === u.id); }`];
       const champ = chaine(camel(source.par));
@@ -213,7 +213,7 @@ export function codeCerclesDuGroupe(serveur: ServeurRI, donnee: Donnee, groupeEx
  * tout se fait dans une transaction qui relit la fiche verrouillée : la vérification « déjà payée », le recalcul
  * et l'écriture. Sinon une modification lancée juste avant le paiement écrivait un panier plus cher dans une fiche
  * déjà payée, et deux modifications parties ensemble laissaient un panier de 100 € avec le total de 1 € calculé
- * sur l'ancienne liste (revue Codex). Une modification qui change la liste lue recalcule (« nombre de », « somme »),
+ * sur l'ancienne liste. Une modification qui change la liste lue recalcule (« nombre de », « somme »),
  * sinon un panier créé avec un article à 1 € gardait ce total après qu'on y a mis des articles à 1 000 €.
  */
 export function codeEcritureModification(donnee: Donnee, route: Route, avecTransaction: boolean, serveur?: ServeurRI): string {

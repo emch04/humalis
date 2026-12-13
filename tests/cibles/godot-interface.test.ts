@@ -7,7 +7,7 @@ import { compiler } from '../../src/compilateur.js';
 import { genererProjetGodot } from '../../src/cibles/godot/projet.js';
 import { importerProjet } from '../aide-godot-jeux.js';
 
-// La cible Godot, étape G8 : l'interface par-dessus la scène (et la page autour d'elle), en nœuds Control d'un
+// La cible Godot : l'interface par-dessus la scène (et la page autour d'elle), en nœuds Control d'un
 // CanvasLayer ; les clics, les champs, la vue de dessus ; les parties et les succès dans user://sauvegardes. Godot ne
 // tourne que si HUMALIS_GODOT donne son exécutable ; HUMALIS_GODOT_FENETRE=1 ouvre une vraie fenêtre, et
 // HUMALIS_CAPTURES=<dossier> garde ses captures.
@@ -93,7 +93,7 @@ const SAISIE = `page "atelier" :
         changer message par "fini : {champ "Nom"}"
 `;
 
-describe('cible Godot (G8) — l’interface et les parties dans le projet produit', () => {
+describe('cible Godot — l’interface et les parties dans le projet produit', () => {
   it('la page autour de la scène, sur un fond clair translucide ; le survol, la frappe et la pause de frappe', () => {
     const { fichiers, diagnostics } = genererProjetGodot(compile(SAISIE), { nom: 'atelier', source: 'atelier.humalis' });
     expect(diagnostics).toEqual([]);
@@ -286,7 +286,7 @@ function jouer(fichiers: Map<string, string>, scenario: { images: number; action
 /** Les éléments affichés, « place genre texte » (l'espace insécable que l'analyse met devant « : » devient une espace). */
 const textes = (r: { elements: { place: string; texte: string; genre: string }[] }) => r.elements.map((e) => `${e.place} ${e.genre} ${e.texte.replace(/[\u00a0\u202f]/g, ' ')}`);
 
-describe.skipIf(!avecGodot)('cible Godot (G8) — l’interface dans Godot, pour de vrai', () => {
+describe.skipIf(!avecGodot)('cible Godot — l’interface dans Godot, pour de vrai', () => {
   it('la course : le tour et la vie en haut, « Pause » met le jeu en pause et montre « En pause » au centre ; la vue de dessus suit la voiture', () => {
     const source = readFileSync(exempleCourse, 'utf8');
     const application = compile(source);

@@ -1,10 +1,10 @@
 /**
- * Transformée de Fourier (Z2.5) pour la cible Windows (C# / Humalis/Valeurs.cs) :
+ * Transformée de Fourier pour la cible Windows (C# / Humalis/Valeurs.cs) :
  * - TransformeeFourier, Spectre, TransformeeInverseFourier
  * Algorithme Cooley-Tukey radix-2 + Bluestein O(N log N) pour toutes tailles N >= 1.
  */
 export const FOURIER_CS = String.raw`
-    // ─── Transformée de Fourier (Z2.5) ─────────────────────────────────
+    // ─── Transformée de Fourier ─────────────────────────────────
 
     static void FftRadix2(double[] re, double[] im, int n, bool inverse)
     {

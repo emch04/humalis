@@ -7,7 +7,7 @@
  * Un petit programme Node, sans aucune dépendance (node:http). Celui qui préfère son propre relais le peut : la table
  * des chemins est écrite dans le LISEZMOI.
  *
- * La documentation de l'API (décidée par le responsable le 3 décembre 2026) : chaque service garde la sienne
+ * La documentation de l'API : chaque service garde la sienne
  * (/openapi.json, /documentation) ; le relais l'expose à /documentation/<service> et /openapi/<service>.json, et sert
  * à /documentation une page d'accueil, écrite à la compilation, qui liste les services documentés. Les adresses sont
  * vérifiées ici : une adresse mal formée ou inconnue répond 404 sans rien demander à un service, une autre méthode
@@ -136,7 +136,7 @@ const entetes = (req, cible) => {
   for (const [nom, valeur] of Object.entries(req.headers)) if (!PROPRES_A_LA_CONNEXION.has(nom)) sortie[nom] = valeur;
   // Une seule adresse, celle du visiteur : chaque service (HUMALIS_RELAIS=1) la lit telle quelle. La chaîne entière
   // lui faisait prendre le relais placé devant celui-ci pour le visiteur : tous partageaient alors les mêmes limites,
-  // et dix mots de passe faux d'un seul fermaient la connexion à tout le monde (revue de sécurité de la 4.0.0, R400-Z10-2).
+  // et dix mots de passe faux d'un seul fermaient la connexion à tout le monde.
   sortie['x-forwarded-for'] = visiteur(req);
   // Le protocole et l'hôte d'origine : écrits par ce relais ; repris de la requête seulement derrière un relais
   // déclaré (HUMALIS_RELAIS), le seul à pouvoir les dire.

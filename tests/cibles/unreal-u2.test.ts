@@ -29,7 +29,7 @@ const SOURCE_STUDIO_U2 = [
   '        cube a 0, 1, -4 de 4 par 2 par 0,15 avec materiau "feuille"',
 ].join('\n');
 
-describe('Zone 8 (U2) : projecteur, panneau lumineux, PBR R1/R4, Nanite et atmosphère dans Unreal', () => {
+describe('Projecteur, panneau lumineux, PBR R1/R4, Nanite et atmosphère dans Unreal', () => {
   it('sérialise ASpotLight, ARectLight et les matières R4 (vernis, réfraction, velours, translucidité) dans donnees_scene.json', () => {
     const r = compiler(SOURCE_STUDIO_U2);
     expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);

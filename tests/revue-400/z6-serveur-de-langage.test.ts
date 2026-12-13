@@ -1,4 +1,4 @@
-// Revue de sécurité 4.0.0, zone 6 (R400-Z6-1) : un dépôt piégé ouvert dans l'éditeur ne doit pas bloquer le serveur de
+// Revue de sécurité 4.0.0 : un dépôt piégé ouvert dans l'éditeur ne doit pas bloquer le serveur de
 // langage ni l'hôte des extensions de VS Code. Le dépôt : une chaîne de fichiers dont chacun utilise le précédent
 // (« utiliser fichier »). À chaque frappe, chaque survol, la recherche du fichier principal relisait et réanalysait toute
 // la chaîne à chaque niveau : un temps qui croît comme le carré du nombre de fichiers (17 s par frappe pour 320 fichiers).
@@ -90,7 +90,7 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(dossier, { recursive: true, force: true }));
 
-describe('R400-Z6-1 : une chaîne de fichiers « utiliser fichier » ne bloque pas le serveur de langage', () => {
+describe('Une chaîne de fichiers « utiliser fichier » ne bloque pas le serveur de langage', () => {
   it('le vrai serveur (humalis editeur --stdio) répond vite sur le premier fichier d’une chaîne de 600', async () => {
     const ici = join(dossier, 'serveur');
     mkdirSync(ici);

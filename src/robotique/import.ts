@@ -1,12 +1,12 @@
 /**
- * Les portes de sortie de la Zone 5 (S1) : un robot décrit en URDF ou en MJCF, un monde en SDF ou en MJCF, se
+ * Les portes de sortie des robots simulés : un robot décrit en URDF ou en MJCF, un monde en SDF ou en MJCF, se
  * chargent tels quels (« robot "bras" depuis "bras.urdf" », « monde "entrepot" depuis "entrepot.sdf" »).
  *
  * Chaque fichier est lu par le lecteur XML strict (sans DOCTYPE ni entité), puis traduit en un arbre de corps MuJoCo.
  * Seule une partie sûre de chaque format est permise : formes simples et modèles OBJ ou STL par chemin relatif,
  * articulations à charnière, glissière ou fixes, masses et inerties. Le reste (inclusions, greffons, adresses
  * package:// ou http://, articulations flottantes) est refusé avec la ligne du fichier. Chaque pièce qui bouge a sa
- * masse (décision 5 : pas de densité par défaut).
+ * masse (pas de densité par défaut).
  */
 import { lireXml, enfant, enfants, ErreurXml, type ElementXml } from './xml.js';
 

@@ -12,7 +12,7 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 /**
  * Z4-W : essais complets de la Zone 4 sur Windows (C# + WPF, .NET 10) :
  * - génération + compilation réelle WPF (`dotnet build`) de `exemples/zone-ia/boutique.humalis`,
- *   `exemples/zone-ia/carnet.humalis`, IA serveur (P1, P5, P6, P7, image), IA appareil (GGUF, ONNX, repli),
+ *   `exemples/zone-ia/carnet.humalis`, IA serveur (image), IA appareil (GGUF, ONNX, repli),
  *   agents appareil et `transcrire` + `lire a voix haute` ;
  * - exécution réelle en C# (`dotnet run` sur .NET 10) contre un faux serveur HTTP :
  *   attaques et négatifs dans l'esprit d'IA9 (texte piégé encadré `{ d }`, accord manquant / expiré / rejoué / refusé,
@@ -280,7 +280,7 @@ function creerWav(options: {
   return out;
 }
 
-describe.skipIf(!dotnetDisponible())('Z4-W — exécution C# réelle : attaques et négatifs (IA9) contre faux serveur HTTP', () => {
+describe.skipIf(!dotnetDisponible())('Z4-W — exécution C# réelle : attaques et négatifs contre faux serveur HTTP', () => {
   let dossier = '';
   let dll = '';
   let serveur: Server;
@@ -408,7 +408,7 @@ describe.skipIf(!dotnetDisponible())('Z4-W — exécution C# réelle : attaques 
     writeFileSync(join(dossier, 'texte.wav'), Buffer.from('ceci n est pas un son WAV'));
     writeFileSync(join(dossier, 'fmt-coupe.wav'), creerWav({ tronquerFmt: true }));
     writeFileSync(join(dossier, 'sans-data.wav'), creerWav({ sansData: true }));
-    // D6 : 11 minutes de PCM 16 kHz mono = 16000 * 2 * 660 = 21 120 000 octets, mais byteRate menti à 21 120 000/s pour faire croire à 1 s
+    // 11 minutes de PCM 16 kHz mono = 16000 * 2 * 660 = 21 120 000 octets, mais byteRate menti à 21 120 000/s pour faire croire à 1 s
     writeFileSync(join(dossier, 'menteur-d6.wav'), creerWav({ sampleRate: 16000, dureeSecondes: 0.5, byteRateForce: 999_999 }));
     writeFileSync(join(dossier, 'silence.wav'), creerWav({ sampleRate: 16000, dureeSecondes: 0.25, silence: true }));
     // En-tête WAV qui déclare 601 s (dataSize = 601 * 32000 = 19 232 000 octets dans le header)

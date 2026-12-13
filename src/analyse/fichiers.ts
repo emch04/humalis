@@ -20,7 +20,7 @@ export interface FamilleFichier {
   refus: string;
 }
 
-/** La liste fermée de « accepte » (décision M8) : pas de types MIME à connaître. Le SVG n'est pas une « image » : il peut contenir du script. */
+/** La liste fermée de « accepte » : pas de types MIME à connaître. Le SVG n'est pas une « image » : il peut contenir du script. */
 export const FAMILLES_FICHIER: Record<string, FamilleFichier> = {
   images: { mime: ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'], apercu: true, refus: "n'est pas une image" },
   audio: { mime: ['audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/mp4', 'audio/aac', 'audio/flac', 'audio/webm'], apercu: true, refus: "n'est pas un son" },

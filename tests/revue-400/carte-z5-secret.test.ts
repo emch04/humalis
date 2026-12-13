@@ -3,7 +3,7 @@ import { compiler } from '../../src/compilateur.js';
 import { programme } from '../analyse/aide.js';
 import { ccPresent, simuler } from './aide-carte-z5.js';
 
-// Revue 4.0.0, zone E, R400-Z5-3 : une variable « en secret » montrée par Bluetooth en lecture ou en notification.
+// Revue 4.0.0, zone E : une variable « en secret » montrée par Bluetooth en lecture ou en notification.
 // Le Bluetooth de la carte ne demande aucun appairage : tout téléphone à portée lit une caractéristique « en lecture »
 // et s'abonne à ses notifications. Le compilateur doit refuser de montrer un secret ; l'écrire reste permis (c'est ainsi
 // qu'un téléphone règle le réseau Wi-Fi).
@@ -28,7 +28,7 @@ const STATION = (mode: string, notifier = false) => programme(
   '>se connecter au wifi reseau avec cle_reseau',
 );
 
-describe('R400-Z5-3 : une variable « en secret » ne se montre pas par Bluetooth', { timeout: 120_000 }, () => {
+describe('Une variable « en secret » ne se montre pas par Bluetooth', { timeout: 120_000 }, () => {
   it('« en lecture » ou « en notification » sur un secret : refusé à la compilation, avec la ligne', () => {
     // Avant la correction : aucune erreur, et la carte simulée envoie la clé du Wi-Fi au téléphone :
     // « bluetooth → cle_reseau : 6d 6f 74 2d 64 65 2d 70 61 73 73 65 … ».
@@ -58,7 +58,7 @@ describe('R400-Z5-3 : une variable « en secret » ne se montre pas par Bluetoot
   });
 });
 
-// R400-Z5-5 : l'adresse de la mise à jour (ou de la messagerie), gardée « en secret » parce qu'elle porte un nom et un
+// L'adresse de la mise à jour (ou de la messagerie), gardée « en secret » parce qu'elle porte un nom et un
 // mot de passe ou un jeton, était recopiée telle quelle dans la raison d'un échec (« la mise à jour depuis
 // « https://depot:jeton@… » n'a pas eu lieu »), que le programme affiche, note ou publie.
 describe.skipIf(!ccPresent)('R400-Z5-5 : une adresse « en secret » ne passe pas dans la raison d’un échec ni dans le journal', { timeout: 120_000 }, () => {

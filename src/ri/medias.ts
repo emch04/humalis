@@ -1,5 +1,5 @@
 /**
- * Les médias dans la représentation intermédiaire (plan des médias) : ce
+ * Les médias dans la représentation intermédiaire : ce
  * qu'une image sait d'elle-même, et la liste des fichiers locaux qu'un
  * programme emploie (pour que la commande les lise et les recopie).
  */
@@ -90,7 +90,7 @@ export function nomDeLaCopie(chemin: string): string {
 }
 
 /**
- * Le nom du conteneur d'un décor (phrase 53) : le fichier lui-même sans décalage, sinon un nom à lui par place
+ * Le nom du conteneur d'un décor : le fichier lui-même sans décalage, sinon un nom à lui par place
  * (« village.hscene » posé à 100, 0, -50 → « village.decale_100_0_-50.hscene »), fait de lettres, chiffres, « . », « _ »
  * et « - » seulement (le nom d'une ressource sur Apple, Android et Windows).
  */

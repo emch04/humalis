@@ -1,5 +1,5 @@
 /**
- * Essais de la Zone 7, étape Y6 : cibles natives Apple (HumalisSymbolique.xcframework),
+ * Essais de la Zone 7 : cibles natives Apple (HumalisSymbolique.xcframework),
  * Android (NDK/JNI -> libsymbolique_humalis.so) et Windows (enveloppe C humalis-symbolique.dll
  * par P/Invoke sans NuGet tiers). Vérifie que les résultats exacts concordent avec Node et C.
  */
@@ -60,7 +60,7 @@ function ecrireCarte(dossier: string, fichiers: Map<string, string>) {
   }
 }
 
-describe('Zone 7 — Y6 : cibles natives (Apple, Android, Windows)', () => {
+describe('Y6 : cibles natives (Apple, Android, Windows)', () => {
   it('1. Autorise le calcul symbolique sur Apple, Android et Windows', () => {
     const res = compiler(SOURCE_PAGE_SYMBOLIQUE);
     expect(res.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);

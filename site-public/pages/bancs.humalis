@@ -57,7 +57,7 @@ page "bancs" a l'adresse "/bancs" :
         colonne avec style "tete-texte" :
             titre "Bancs d'essai" en anglais "Benchmarks"
             texte "Les mêmes programmes, écrits en Humalis, C++, Rust, Go, JavaScript et Python, mesurés sur la même machine, le même jour. Tous les résultats sont là, y compris ceux où les autres langages restent devant." en anglais "The same programs, written in Humalis, C++, Rust, Go, JavaScript and Python, measured on the same machine, on the same day. Every result is here, including those where the other languages stay ahead."
-            texte "Chaque traînée est un langage, à la vitesse mesurée sur spectral-norm. La verte, c’est Humalis compilé en C ; Python part, lui aussi." en anglais "Each trail is a language, at the speed measured on spectral-norm. The green one is Humalis compiled to C; Python is on its way too." avec style "tete-legende"
+            texte "Chaque traînée de lumière est un langage. Elle avance à sa vitesse dans le banc spectral-norm : la verte, c’est Humalis compilé en C." en anglais "Each light trail is a language. It moves at its speed on the spectral-norm benchmark: the green one is Humalis compiled to C." avec style "tete-legende"
         # Le vrai code du décor : des lignes de la scène de cette page, recopiées mot pour mot (un essai le vérifie).
         bloc avec style "decor-code" et animation agrandissement :
             ligne avec style "pane-top" :
@@ -213,7 +213,7 @@ page "bancs" a l'adresse "/bancs" :
                 rangee "Python", "554,4" en anglais "554.4", "12,6" en anglais "12.6", "11"
         bloc avec style "bancs-tableau" :
             soustitre "Tri du langage, 10 millions d’entiers" en anglais "Built-in sort, 10 million integers" avec niveau 2
-            texte "Le tri tout fait de chaque langage. Rust, C++ et le tableau typé de JavaScript restent devant ; la cible C d’Humalis n’a pas encore de listes typées." en anglais "Each language’s built-in sort. Rust, C++ and JavaScript’s typed array stay ahead; Humalis’s C target has no typed lists yet."
+            texte "Le tri tout fait de chaque langage. Rust, C++ et le tableau typé de JavaScript restent devant ; la cible C de Humalis n’a pas encore de listes typées." en anglais "Each language’s built-in sort. Rust, C++ and JavaScript’s typed array stay ahead; Humalis’s C target has no typed lists yet."
             tableau "Tri du langage" en anglais "Built-in sort" :
                 colonnes "Langage" en anglais "Language", "Tri (ms)" en anglais "Sort (ms)", "Mémoire (Mo)" en anglais "Memory (MB)"
                 rangee "Rust", "111,7" en anglais "111.7", "78,0" en anglais "78.0"
@@ -239,7 +239,7 @@ page "bancs" a l'adresse "/bancs" :
     bloc avec style "page-section" :
         bloc avec style "bancs-tableau" :
             soustitre "Serveur web" en anglais "Web server" avec niveau 2
-            texte "Une route qui rend une liste en JSON, sous la charge de 50 connexions (100 pour quatre exemplaires). Humalis et « Express 5 + même sécurité » ont la même pile de protections ; node:http, Express seul et Go n’en ont aucune. Pour la mesure, la limite de débit d’Humalis est levée." en anglais "A route that returns a JSON list, under a load of 50 connections (100 for four instances). Humalis and “Express 5 + same security” have the same protection stack; node:http, Express alone and Go have none. For the measurement, Humalis’s rate limit is lifted."
+            texte "Une route qui rend une liste en JSON, sous la charge de 50 connexions (100 pour quatre exemplaires). Humalis et « Express 5 + même sécurité » ont la même pile de protections ; node:http, Express seul et Go n’en ont aucune. Pour la mesure, la limite de débit de Humalis est levée." en anglais "A route that returns a JSON list, under a load of 50 connections (100 for four instances). Humalis and “Express 5 + same security” have the same protection stack; node:http, Express alone and Go have none. For the measurement, Humalis’s rate limit is lifted."
             tableau "Serveur web" en anglais "Web server" :
                 colonnes "Serveur" en anglais "Server", "Requêtes par seconde" en anglais "Requests per second", "p99 (ms)", "Mémoire après la charge (Mo)" en anglais "Memory after load (MB)"
                 rangee "JavaScript (node:http) × 4", "190 325" en anglais "190,325", "1,52" en anglais "1.52", "420,0" en anglais "420.0"

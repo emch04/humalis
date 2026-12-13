@@ -7,7 +7,7 @@
  *   priorité (puis la première écrite) ; la tâche des événements (interruptions, minuteries) passe avant toutes.
  * - Un scénario donne les entrées : « 120 ms : bouton descend », « 0 ms : sonde a 1,65 volts », « fin a 3 secondes ».
  * - Le journal porte le temps : « [120 ms] led : haut ».
- * - Liée à un monde (« ./micrologiciel --monde », Zone 5) : le lanceur de simulation donne le temps pas à pas et les
+ * - Liée à un monde (« ./micrologiciel --monde ») : le lanceur de simulation donne le temps pas à pas et les
  *   entrées par l'entrée standard (« E codeur_gauche monte », « E /scan recoit … », « T 1000 ») ; la carte rend son
  *   journal, ses broches de sortie, ses publications et son état sur la sortie standard (« J », « B », « P », « X »),
  *   puis « F » à la fin de chaque pas.
@@ -38,7 +38,7 @@ export const CARTE_SIMULEE_C = String.raw`/*
 #include <sys/stat.h>
 #include <sys/wait.h>
 #ifdef __EMSCRIPTEN__
-/* Dans une page (Zone 5, S6) : la carte simulée compilée par Emscripten. Les tâches y sont des fibres (une seule
+/* Dans une page : la carte simulée compilée par Emscripten. Les tâches y sont des fibres (une seule
  * tourne à la fois, comme les fils sous le verrou) ; le lanceur du monde donne chaque pas par une fonction
  * JavaScript asynchrone (ASYNCIFY), sans fil ni mémoire partagée. */
 #include <emscripten.h>
@@ -90,7 +90,7 @@ static int64_t hs_maintenant = 0;
 static int64_t hs_fin = 10 * 1000000LL;
 static int64_t hs_chien = 0;
 static const HMicrologiciel *hs_m = NULL;
-/* Liée à un monde (Zone 5) : le temps avance jusqu'à la cible que donne le lanceur de simulation. */
+/* Liée à un monde : le temps avance jusqu'à la cible que donne le lanceur de simulation. */
 static bool hs_lie = false;
 static int64_t hs_cible = 0;
 

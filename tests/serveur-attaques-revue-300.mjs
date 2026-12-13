@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { connect } from 'node:net';
 import { attendrePret, portsLibres } from './aide-ports.ts';
-// L'enveloppe du compilateur : le même format que la signature entre services du code produit (agilité, PQ0).
+// L'enveloppe du compilateur : le même format que la signature entre services du code produit (agilité).
 import { creerEnveloppe, entreeSignee } from '../src/crypto/enveloppe.ts';
 
 const racine = process.argv[2];

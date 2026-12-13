@@ -7,10 +7,10 @@ import { genererMicrologiciel } from '../../src/cibles/carte/projet.js';
 import { programme } from '../analyse/aide.js';
 import { racine } from './aide-carte-z5.js';
 
-// Revue 4.0.0, zone E, R400-Z5-4 : un flot de messages sur un sujet écouté fait perdre l'appel du service d'arrêt
+// Revue 4.0.0, zone E : un flot de messages sur un sujet écouté fait perdre l'appel du service d'arrêt
 // d'urgence. Chaque message reçu ajoutait un événement à la file de la carte (16 places) ; pleine, l'appel du service
 // n'y entrait plus, sans un mot, et le service répondait « échec » au bout de 5 s : le robot ne passait pas en
-// « urgence ». Joué pour de vrai dans ROS 2 Jazzy (Docker), le nœud du guide (§ 41).
+// « urgence ». Joué pour de vrai dans ROS 2 Jazzy (Docker), le nœud du guide.
 //
 //   HUMALIS_ESSAI_DOCKER=1 npx vitest run tests/revue-400/carte-z5-ros-flot.test.ts
 

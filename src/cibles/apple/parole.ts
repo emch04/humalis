@@ -1,5 +1,5 @@
 /**
- * La parole sur Apple (IA7, P8 et P9) : le fichier `Humalis/Parole.swift`.
+ * La parole sur Apple : le fichier `Humalis/Parole.swift`.
  * - « transcrire note dans texte_dit » : iOS et macOS 26+, SpeechAnalyzer et SpeechTranscriber (modèle du système,
  *   installé par AssetInventory) ; avant, ou sans ce modèle, SFSpeechRecognizer avec `requiresOnDeviceRecognition`
  *   (seulement s'il sait reconnaître sans réseau). Jamais d'envoi aux

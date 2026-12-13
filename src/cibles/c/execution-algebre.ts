@@ -1,12 +1,12 @@
 /**
- * humalis.c : algèbre linéaire avancée (Z2.4) — systèmes linéaires, valeurs et vecteurs propres,
+ * humalis.c : algèbre linéaire avancée — systèmes linéaires, valeurs et vecteurs propres,
  * décompositions LU, QR, Cholesky et SVD.
  * S'appuie sur LAPACK (Accelerate sur macOS, OpenBLAS ailleurs) quand H_AVEC_BLAS est défini,
  * avec une solution de repli complète en C11 pur (-DH_SANS_BLAS, --wasm, H_CARTE).
  * Toutes les allocations passent par la zone mémoire Humalis (h_bloc) : zéro fuite même sur erreur.
  */
 export const C_ALGEBRE = String.raw`
-/* ─── Algèbre linéaire avancée (Z2.4) ─────────────────────────────────── */
+/* ─── Algèbre linéaire avancée ─────────────────────────────────── */
 
 static double h_norme_inf_mat(HMatrice m) {
   double max_l = 0.0;

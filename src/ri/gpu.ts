@@ -1,5 +1,5 @@
 /**
- * Le calcul sur la carte graphique dans la représentation intermédiaire (plan 2026-12-01-jeux-et-gpu).
+ * Le calcul sur la carte graphique dans la représentation intermédiaire.
  *
  * Un noyau est le corps d'une boucle « pour chaque i de a a b sur la carte graphique », ou la fonction de
  * « transformer … sur la carte graphique » : chaque cible le traduit dans la langue de sa carte (WGSL,

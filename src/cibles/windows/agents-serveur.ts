@@ -1,12 +1,12 @@
 /**
- * Les agents côté serveur sur Windows (IA4, P11 + suites IA4 + parades IA9 D1 à D4) :
+ * Les agents côté serveur sur Windows :
  * - `Humalis/Agents.cs` : émis uniquement si une page appelle `parler a agent` (serveur) ;
  * - Flux SSE borné à 250 000 caractères, continuité de conversation liée au compte (`route|agent|compte`) ;
  * - Cartes d'accord WPF en surimpression (`TextBlock.Text`, aucune injection possible, boutons désactivés
  *   pendant l'envoi, décision envoyée uniquement au clic, libellé lisible renvoyé par le serveur) ;
  * - Reprise en flux après Accepter/Refuser, réaffichage au rechargement (`?pour=moi`) ;
  * - Annulation de tous les flux en cours et oubli complet des conversations, rappels et cartes à la
- *   déconnexion ou au changement de compte (course à la déconnexion, D1, D3).
+ *   déconnexion ou au changement de compte (course à la déconnexion).
  */
 import { chaineCs } from './noms.js';
 
@@ -426,7 +426,7 @@ public static class AgentsServeur
         };
     }
 
-    /// <summary>« parler a agent » (IA4, P11) : flux SSE de l'agent, continuité de conversation et demandes d'accord.</summary>
+    /// <summary>« parler a agent » : flux SSE de l'agent, continuité de conversation et demandes d'accord.</summary>
     public static async Task ParlerOuEchouer(string route, string agent, string message, Action<string> recevoir)
     {
         var compte = Session.IdCompte ?? "";

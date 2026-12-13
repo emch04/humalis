@@ -382,7 +382,7 @@ export const ENTREES_ERREURS_OPTIMISATION: readonly EntreeErreur[] = [
     'pas une comparaison stricte',
   ),
 
-  // ─── Étape O2 : contraintes combinatoires (CP-SAT) ───
+  // ─── Contraintes combinatoires (CP-SAT) ───
   entree(
     'tous-differents-intervalle-a', 'grammaire', '« tous differents pour chaque » sans « a » dans l’intervalle',
     'Une contrainte « tous differents » sur un intervalle précise le début, « a », puis la fin.',
@@ -492,7 +492,7 @@ export const ENTREES_ERREURS_OPTIMISATION: readonly EntreeErreur[] = [
     'doit indiquer une borne basse et une borne haute',
   ),
 
-  // ─── Étape O3 : « planifier tournees : » (OR-Tools Routing) ───
+  // ─── « planifier tournees : » (OR-Tools Routing) ───
   entree(
     'tournees-vehicules-avec-capacites', 'grammaire', '« vehicules avec » sans « capacites »',
     'Pour une flotte hétérogène, on écrit « vehicules avec capacites [20, 35] ».',
@@ -647,7 +647,7 @@ export const ENTREES_ERREURS_OPTIMISATION: readonly EntreeErreur[] = [
     '« cout fixe … par vehicule » attend un nombre',
   ),
 
-  // ─── Étape O4 : « planifier emploi du temps : » et « affecter … a … : » ───
+  // ─── « planifier emploi du temps : » et « affecter … a … : » ───
   entree(
     'edt-taches-avec', 'grammaire', '« taches » sans « avec duree »',
     'Dans « planifier emploi du temps : », la ligne « taches » précise au moins le champ de durée avec « avec duree <champ> ».',

@@ -1,7 +1,7 @@
 /**
- * L'analyse syntaxique des lumières de studio et d'architecture (Zone 8, plan 2026-12-11-z8-unreal.md, § 6.3) :
- * - P2 : `projecteur a X, Y, Z regardant X2, Y2, Z2 [avec angle A degres] [et intensite I] [et couleur C] [et portee P metres] [et ombres]`
- * - P3 : `panneau lumineux a X, Y, Z de L par H regardant X2, Y2, Z2 [avec intensite I] [et couleur C] [et portee P metres] [et ombres]`
+ * L'analyse syntaxique des lumières de studio et d'architecture :
+ * - `projecteur a X, Y, Z regardant X2, Y2, Z2 [avec angle A degres] [et intensite I] [et couleur C] [et portee P metres] [et ombres]`
+ * - `panneau lumineux a X, Y, Z de L par H regardant X2, Y2, Z2 [avec intensite I] [et couleur C] [et portee P metres] [et ombres]`
  *
  * Isolé dans son propre fichier pour rester ciblé et sans mot réservé global.
  */
@@ -61,7 +61,7 @@ function lireNombreUnite(flux: FluxTokens, outils: Outils3d, unites: string[], e
   return lue;
 }
 
-/** Analyse P2 (`projecteur …`) ou P3 (`panneau lumineux …`) dans une scène 3d, ou renvoie `undefined`. */
+/** Analyse `projecteur …` ou `panneau lumineux …` dans une scène 3d, ou renvoie `undefined`. */
 export function analyserFormeLumiereStudio(flux: FluxTokens, outils: Outils3d): FormeScene | undefined {
   const token = flux.actuel();
   const estProjecteur = estLeMot(token, 'projecteur');

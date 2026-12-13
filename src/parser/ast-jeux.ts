@@ -1,5 +1,5 @@
 /**
- * L'arbre des jeux (plan 2026-12-01-jeux-et-gpu) : la scène et ses formes, les sons, et les valeurs
+ * L'arbre des jeux : la scène et ses formes, les sons, et les valeurs
  * lues pendant une partie (touches tenues, manette, doigt, collisions).
  *
  *     scene "terrain" de 800 par 600 avec description "Le terrain" et fond "#101820" :
@@ -29,7 +29,7 @@ export interface Scene {
   fond?: Expression;
   /** « avec style "x" » : les classes CSS du web. */
   classes: string[];
-  /** « scene 3d "garage" … » : une scène en trois dimensions (niveau 3, plan 2026-12-01-jeux-niveaux-2-3). */
+  /** « scene 3d "garage" … » : une scène en trois dimensions. */
   troisD?: true;
   /** « avec gravite 9,8 » (niveau 4) : la pesanteur de la scène 3d, en m/s² (9,81 sans elle ; 0 pour l'espace). */
   gravite?: Expression;
@@ -39,7 +39,7 @@ export interface Scene {
 }
 
 /**
- * Les formes du niveau 1, puis celles du niveau 2 (plan 2026-12-01-jeux-niveaux-2-3) : `camera` (qui suit une
+ * Les formes du niveau 1, puis celles du niveau 2 : `camera` (qui suit une
  * fiche dans un monde plus grand que la scène), `tuiles` (une carte faite avec Tiled), `animation` (une bande
  * d'images qui défile) et `particules` (des gerbes).
  */
@@ -108,9 +108,9 @@ export interface FormeScene {
   cible?: [Expression, Expression, Expression];
   /** « avec champ de vision 60 degres ». */
   champ?: Expression;
-  /** « avec focale 35 millimetres » (Zone 8, P1 — exclusif avec champ de vision, capteur plein format 36 × 24 mm). */
+  /** « avec focale 35 millimetres » (exclusif avec champ de vision, capteur plein format 36 × 24 mm). */
   focale?: Expression;
-  /** « et ouverture 2,8 » (Zone 8, P1 — diaphragme f-stop de 1 à 22, règle la profondeur de champ). */
+  /** « et ouverture 2,8 » (diaphragme f-stop de 1 à 22, règle la profondeur de champ). */
   ouverture?: Expression;
   /** « camera qui suit voiture a 6 metres derriere ». */
   distance?: Expression;
@@ -121,7 +121,7 @@ export interface FormeScene {
   portee?: Expression;
   /** Un dessin écrit à la main : son nom et ses réglages (« hauteur des vagues 0,5 » devient hauteurVagues). */
   natif?: { nom: string; reglages: { nom: string; valeur: Expression }[] };
-  // ─── Niveau 4 : la physique (plan 2026-12-01-jeux-niveaux-2-3, phrases 32 à 41) ───
+  // ─── Niveau 4 : la physique ───
   /** « avec masse 10 » : en kilogrammes ; la forme devient un corps qui tombe, heurte et tourne. Sans elle, immobile et solide. */
   masse?: Expression;
   /** « et rebond 0,3 » (0 à 1, 0 sans lui) et « et frottement 0,8 » (0,5 sans lui). */
@@ -131,7 +131,7 @@ export interface FormeScene {
   roues?: { nombre: number; rayon: Expression };
   /** « camera qui suit voiture a 7 metres derriere sans traverser les murs ». */
   sansTraverser?: true;
-  // ─── Niveau 5A : l'atmosphère (phrases 42 à 44) ───
+  // ─── L'atmosphère ───
   /** « lumiere du soleil ... et ombres » ou « ... et ombres sur 80 metres ». */
   ombres?: true;
   /** Portée maximale des ombres en cascades, en mètres (défaut : 60). */
@@ -144,7 +144,7 @@ export interface FormeScene {
   /** « brouillard entre 40 et 220 metres avec couleur "#c9d9e8" » : distances en mètres. */
   debut?: Expression;
   fin?: Expression;
-  // ─── Niveau 5B : squelettes sur la carte graphique et animations mélangées (phrase 49) ───
+  // ─── Squelettes sur la carte graphique et animations mélangées ───
   /** « en fondu de 0,25 seconde » : durée de transition en secondes quand l'animation change. */
   fonduAnimation?: Expression;
   /** « melange de "marcher" et "courir" par facteur » : deux animations et leur facteur de mélange (0 à 1). */
@@ -153,19 +153,19 @@ export interface FormeScene {
   sansBoucle?: true;
   /** « et vitesse 1,2 » : allure de lecture de l'animation (> 0, défaut : 1). */
   vitesseAnimation?: Expression;
-  // ─── Niveau 5C : terrain et matériaux riches (phrases 45 et 47) ───
+  // ─── Terrain et matériaux riches ───
   /** « et materiau de pente "roche" » : second matériau mélangé au-delà de 35° sur un terrain. */
   materiauPente?: string;
-  // ─── Niveau 5D : milliers d'objets et niveaux de détail (phrase 46) ───
+  // ─── Milliers d'objets et niveaux de détail ───
   /** « modeles "sapin.glb" selon foret » : la liste de fiches (x, y, z, et facultativement rotation/rx/ry/rz, echelle). */
   sourceInstances?: Expression;
   /** « modele lointain "sapin-loin.glb" apres 80 metres » : fichier glTF léger au-delà de la distance. */
   modeleLointain?: string;
-  /** « … avec feuillage » (palier R4, phrase 72) : le modèle plie au vent de la scène. */
+  /** « … avec feuillage » : le modèle plie au vent de la scène. */
   feuillage?: true;
   /** Distance de bascule en mètres vers le modèle lointain. */
   distanceLointain?: Expression;
-  // ─── Niveau 5G : le son 3D (phrases 51 et 52) ───
+  // ─── Le son 3D ───
   /** « son "riviere.wav" a … en boucle avec portee 40 metres et volume 0,7 » : le volume (0 à 1). La place est x, y, z,
    *  ou la fiche suivie (« sur vehicule », dans `suivi`) ; le fichier est dans `fichier`, la portée dans `portee`. */
   volume?: Expression;
@@ -175,27 +175,27 @@ export interface FormeScene {
   reverberation?: Expression;
   /** « et murs qui etouffent le son » : un mur entre la caméra et une source en coupe les aigus. */
   mursEtouffent?: true;
-  // ─── Niveau 5E : monde par morceaux (phrase 48) ───
+  // ─── Monde par morceaux ───
   /** « zone "village" autour de 200, 0, -150 de rayon 180 metres : » ou nom dérivé d'un « morceau "foret-nord.hscene" ». */
   nomZone?: string;
   /** Les formes et boucles à l'intérieur d'un bloc « zone "…" … : ». */
   corps?: Instruction[];
-  // ─── Niveau 6C : décor et repères (phrase 53) ───
+  // ─── Décor et repères ───
   /** « decor "village.hscene" [a x, y, z] » : un morceau toujours chargé, sans zone ; sa place, s'il en a une, est x, y, z. */
   toujours?: true;
   /** « repere "depart" a x, y, z avec rotation 90 degres » (dans un .hscene) : le nom du repère. */
   nomRepere?: string;
   /** La direction d'un repère, un angle en degrés autour de la verticale. */
   angle?: Expression;
-  // ─── Niveau 5F : chemins et navigation (phrase 50) ───
+  // ─── Chemins et navigation ───
   /** « navigation pour marcheur … avec pente maximale 45 degres » (45 sans elle) ; la hauteur et le rayon du marcheur sont `hauteur` et `rayon`. */
   penteMaximale?: Expression;
   /** « … et hauteur de marche 0,4 metre » (0,4 sans elle). */
   hauteurMarche?: Expression;
-  // ─── Palier R2 du rendu réaliste : la mise au point (phrase 65) ───
+  // ─── La mise au point ───
   /** « mise au point sur voiture avec flou 0,4 » (la fiche dans `suivi`) ou « mise au point a 12 metres » (dans `distance`) : le flou, de 0 à 1. */
   flou?: Expression;
-  // ─── Palier R3 du rendu réaliste : l'eau et les rayons du soleil (phrases 69 et 70) ───
+  // ─── L'eau et les rayons du soleil ───
   /** « eau … avec vagues 0,3 » : de 0 (miroir) à 1 (mer agitée). */
   vagues?: Expression;
   /** « brouillard entre 20 et 160 metres avec rayons du soleil » : les rayons du soleil dans le brouillard. */
@@ -203,7 +203,7 @@ export interface FormeScene {
   ligne: number;
 }
 
-// ─── L'interface par-dessus une scène (I1, I2, I3, validées le 2 déc. 2026) ───
+// ─── L'interface par-dessus une scène ───
 
 /**
  * Les neuf places d'un élément de « par-dessus la scene » : « en haut a gauche » (haut-gauche), « en haut » (haut),
@@ -226,8 +226,8 @@ export const PLACES_ECRITES: Record<PlaceEcran, string> = {
 };
 
 /**
- * « par-dessus la scene : » (I1) : dans une scène, une fois, des éléments de page ordinaires qui ne bougent pas avec
- * la caméra, chacun à sa place (I2) :
+ * « par-dessus la scene : » : dans une scène, une fois, des éléments de page ordinaires qui ne bougent pas avec
+ * la caméra, chacun à sa place :
  *
  *     par-dessus la scene :
  *         texte "Tour {tour} sur 3" en haut a gauche
@@ -241,7 +241,7 @@ export interface ParDessusScene {
 }
 
 /**
- * « rendu realiste » (palier R2, phrases 63 et 64) : une ligne par scène 3d, qui allume la chaîne d'image (haute
+ * « rendu realiste » : une ligne par scène 3d, qui allume la chaîne d'image (haute
  * dynamique, rendu filmique, exposition automatique, halo, ombre de contact, lissage) ; ses réglages sont des nombres
  * écrits : « avec exposition 1,2 et halo 0,6 », « sans halo et sans ombre de contact ».
  */
@@ -255,7 +255,7 @@ export interface RenduRealiste {
 }
 
 /**
- * « lumiere indirecte » (palier R3, phrase 67) : une ligne par scène 3d. La lumière qui rebondit est calculée à la
+ * « lumiere indirecte » : une ligne par scène 3d. La lumière qui rebondit est calculée à la
  * compilation dans une grille de sondes ; « qui suit le soleil » la recalcule sur la carte graphique quand l'heure du
  * ciel change.
  */
@@ -266,7 +266,7 @@ export interface LumiereIndirecte {
 }
 
 /**
- * « vent venant de 1, 0, 0,3 avec force 0,4 » (palier R4, phrase 72) : une ligne par scène 3d. Il plie les modèles
+ * « vent venant de 1, 0, 0,3 avec force 0,4 » : une ligne par scène 3d. Il plie les modèles
  * « avec feuillage » et oriente les vagues de l'eau ; sa direction est ramenée sur le sol, sa force va de 0 à 2.
  */
 export interface Vent {
@@ -276,7 +276,7 @@ export interface Vent {
   ligne: number;
 }
 
-/** « etalonnage "soir-dore.cube" a 60 % » (palier R2, phrase 66) : la table de couleurs et sa force, en pour cent. */
+/** « etalonnage "soir-dore.cube" a 60 % » : la table de couleurs et sa force, en pour cent. */
 export interface Etalonnage {
   type: 'Etalonnage';
   fichier: string;
@@ -284,13 +284,13 @@ export interface Etalonnage {
   ligne: number;
 }
 
-/** « montrer les mesures de la scene » (niveau 6, phrase 59) : bandeau discret dans la scène (2d ou 3d). */
+/** « montrer les mesures de la scene » (niveau 6) : bandeau discret dans la scène (2d ou 3d). */
 export interface MesuresScene {
   type: 'MesuresScene';
   ligne: number;
 }
 
-/** « vue de dessus de 160 par 160 en bas a gauche qui suit voiture avec hauteur 120 metres » (I3) : la mini-carte. */
+/** « vue de dessus de 160 par 160 en bas a gauche qui suit voiture avec hauteur 120 metres » : la mini-carte. */
 export interface VueDessus {
   type: 'VueDessus';
   /** La taille de la case, en unités de la scène (elle grandit avec la scène). */
@@ -313,26 +313,26 @@ export interface Materiau {
   rugosite?: Expression;
   /** L'image de la couleur, écrite en toutes lettres (.png, .jpg, .webp ou .ktx2). */
   texture?: string;
-  /** La carte de normales en espace tangent (phrase 47), écrite en toutes lettres. */
+  /** La carte de normales en espace tangent, écrite en toutes lettres. */
   relief?: string;
-  /** La carte de rugosité/métal (phrase 47, en complément d'un nombre), écrite en toutes lettres. */
+  /** La carte de rugosité/métal (en complément d'un nombre), écrite en toutes lettres. */
   carteRugosite?: string;
-  /** Nombre de répétitions de la texture (phrase 47, > 0, défaut : 1). */
+  /** Nombre de répétitions de la texture (> 0, défaut : 1). */
   repetition?: Expression;
-  /** La lueur (phrase 61) : le matériau émet sa couleur, ou `couleurLueur`, avec cette force (0 par défaut). */
+  /** La lueur : le matériau émet sa couleur, ou `couleurLueur`, avec cette force (0 par défaut). */
   lueur?: Expression;
   couleurLueur?: Expression;
-  /** La transparence (phrase 62) : 0 opaque, 1 invisible ; le matériau est dessiné après les opaques, trié. */
+  /** La transparence : 0 opaque, 1 invisible ; le matériau est dessiné après les opaques, trié. */
   transparence?: Expression;
-  /** La découpe (phrase 62) : les pixels transparents de l'image sont découpés (feuillage, grillages). */
+  /** La découpe : les pixels transparents de l'image sont découpés (feuillage, grillages). */
   decoupe?: true;
-  /** Le vernis (phrase 71) : une seconde couche brillante, de 0 à 1. */
+  /** Le vernis : une seconde couche brillante, de 0 à 1. */
   vernis?: Expression;
-  /** La réfraction (phrase 71) : l'indice d'un matériau transparent, de 1 à 3 (verre : 1,5). */
+  /** La réfraction : l'indice d'un matériau transparent, de 1 à 3 (verre : 1,5). */
   refraction?: Expression;
-  /** Le velours (phrase 71) : la lueur de bord des tissus, de 0 à 1. */
+  /** Le velours : la lueur de bord des tissus, de 0 à 1. */
   velours?: Expression;
-  /** La translucidité (phrase 71) : la lumière qui traverse (feuilles, peau, cire), de 0 à 1. */
+  /** La translucidité : la lumière qui traverse (feuilles, peau, cire), de 0 à 1. */
   translucidite?: Expression;
   ligne: number;
 }
@@ -436,7 +436,7 @@ export interface ValeurJeu {
   scene?: string;
   /** Le nom de la zone vérifiée (« si la zone "village" est chargee »). */
   zone?: string;
-  /** « repere "depart" dans "village.hscene" » (phrase 53) : le nom du repère ; le fichier est dans `fichier`. */
+  /** « repere "depart" dans "village.hscene" » : le nom du repère ; le fichier est dans `fichier`. */
   repere?: string;
   gauche?: Expression;
   droite?: Expression;
@@ -454,7 +454,7 @@ export interface ValeurJeu {
 
 /**
  * « utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" et sur android "…kt" et sur
- * windows "…cs" » (phrase 31, niveau 3) : un dessin écrit à la main dans la langue de chaque plateforme, placé dans
+ * windows "…cs" » (niveau 3) : un dessin écrit à la main dans la langue de chaque plateforme, placé dans
  * une scène 3d par « Ocean a x, y, z avec hauteur des vagues 0,5 ». « utiliser composant "Ocean" sur web "./ocean.js" et sur
  * godot "./ocean.gd" » (porte de sortie vers Godot) en déclare un aussi, avec son script ou sa scène Godot.
  */
@@ -467,7 +467,7 @@ export interface Dessin3d {
   windows?: string;
   /** « sur godot "./ocean.gd" » ou « "./ocean.tscn" » : le script ou la scène Godot joints au projet (cible godot). */
   godot?: string;
-  /** « sur unreal "./Ocean.cpp" » (P13) : la classe C++ héritant de AActor, avec son en-tête voisin (cible unreal). */
+  /** « sur unreal "./Ocean.cpp" » : la classe C++ héritant de AActor, avec son en-tête voisin (cible unreal). */
   unreal?: string;
   /** Déclaré par « utiliser composant "Ocean" sur web "…" et sur godot "…" » : le composant posé dans une scène. */
   composant?: true;

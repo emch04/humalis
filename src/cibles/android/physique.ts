@@ -1,5 +1,5 @@
 /**
- * La physique sur Android (niveau 4 des jeux, plan 2026-12-01-jeux-niveaux-2-3) : `Physique.kt` appelle notre couche C
+ * La physique sur Android  : `Physique.kt` appelle notre couche C
  * sur Jolt (src/cibles/commun/physique-natif.ts) par JNI ; Jolt et elle sont compilés par CMake avec le NDK, dans
  * la bibliothèque « physiquehumalis » (app/src/main/cpp).
  */

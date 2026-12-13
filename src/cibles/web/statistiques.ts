@@ -1,8 +1,8 @@
 /**
- * Statistiques avancées (Z2.7) pour les cibles JavaScript (web, programme Node, serveur) :
+ * Statistiques avancées pour les cibles JavaScript (web, programme Node, serveur) :
  * - variance de (population, diviseur n)
  * - ecart type echantillon de (diviseur n - 1)
- * - quantile q de (interpolation linéaire continue, identique à NumPy et à la zone 3)
+ * - quantile q de (interpolation linéaire continue, identique à NumPy)
  * - covariance de … et … (échantillon, diviseur n - 1)
  * - correlation de … et … (Pearson)
  * - regression lineaire de … et … ({ ordonnee, pente, r2 })

@@ -1,6 +1,6 @@
 /**
  * Jouer un jeu 2D image par image, avec des entrées simulées, sur le moteur de Humalis et dans Godot, et relever ce
- * que chacun dessine après chaque image (cible Godot, étape G3).
+ * que chacun dessine après chaque image (cible Godot).
  *
  * - Le moteur de Humalis : le projet web produit (src/couches, src/humalis/jeux.js…) tourne dans Node, avec un faux
  *   navigateur juste assez grand (fenêtre, canevas qui note ce qu'on y peint, images d'animation données une à une).

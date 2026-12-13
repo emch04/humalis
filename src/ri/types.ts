@@ -42,7 +42,7 @@ export interface SalonRI {
   ligne: number;
 }
 
-/** Une IA déclarée sur l'appareil (IA5, P2 et P3) : « ia "locale" sur l'appareil … ». */
+/** Une IA déclarée sur l'appareil : « ia "locale" sur l'appareil … ». */
 export interface IaAppareilRI {
   nom: string;
   moteur: 'systeme' | 'gguf' | 'onnx';
@@ -52,7 +52,7 @@ export interface IaAppareilRI {
 }
 
 /**
- * Un agent de l'appareil (IA6, P14) : la boucle produite (JavaScript, Swift, Kotlin) lit ces réglages tels quels.
+ * Un agent de l'appareil : la boucle produite (JavaScript, Swift, Kotlin) lit ces réglages tels quels.
  * `systeme` et `decision` sont écrits une fois ici, pour que les trois langages disent exactement la même chose ;
  * `§NONCE§` y est remplacé, à chaque conversation, par un nonce tiré au hasard.
  */
@@ -91,7 +91,7 @@ export interface Application {
   /** « utiliser dossier "./images" » : les dossiers de médias recopiés tout entiers (lus par la commande). */
   dossiersMedias?: { chemin: string; ligne: number }[];
   /** « utiliser dessin 3d "Ocean" sur web "…" et sur apple "…" » : les dessins 3d écrits à la main (lus par la commande). */
-  dessins3d?: { nom: string; web?: string; apple?: string; android?: string; windows?: string; godot?: string; /** P13 : la classe C++ pour Unreal. */ unreal?: string; composant?: true; ligne: number; contenus?: { web?: string; apple?: string; android?: string; windows?: string; godot?: string; unreal?: string; /** L'en-tête voisin (.h) de la classe C++ pour Unreal. */ unrealEntete?: string } }[];
+  dessins3d?: { nom: string; web?: string; apple?: string; android?: string; windows?: string; godot?: string; /** La classe C++ pour Unreal. */ unreal?: string; composant?: true; ligne: number; contenus?: { web?: string; apple?: string; android?: string; windows?: string; godot?: string; unreal?: string; /** L'en-tête voisin (.h) de la classe C++ pour Unreal. */ unrealEntete?: string } }[];
   /** Les cartes de Tiled des jeux (« tuiles "niveau1.tmj" », « deplacer … de "niveau1.tmj" »), lues par la commande (src/ri/tuiles.ts). */
   cartesTuiles?: Record<string, import('./tuiles.js').CarteTuilesRI>;
   /** Les variables partagées entre les pages (« avec partagee »). */
@@ -123,21 +123,21 @@ export interface Application {
   composants: ComposantHumalis[];
   /** Les serveurs : données, routes et droits. */
   serveurs: ServeurRI[];
-  /** Les IA déclarées sur l'appareil (IA5, P2 et P3). */
+  /** Les IA déclarées sur l'appareil. */
   iasAppareil?: IaAppareilRI[];
-  /** Les agents déclarés en haut du fichier, qui tournent sur l'appareil (IA6, P14). */
+  /** Les agents déclarés en haut du fichier, qui tournent sur l'appareil. */
   agentsAppareil?: AgentAppareilRI[];
   /** Les schémas JSON des « comme <type|donnee> » utilisés avec une IA sur l'appareil. */
   schemasIaAppareil?: Record<string, SchemaIa>;
   /** Les API existantes que les pages appellent (« source "…" : »). */
   sources: SourceRI[];
-  /** Les fonctions écrites en haut du fichier (décision L2) : des calculs réutilisables. */
+  /** Les fonctions écrites en haut du fichier : des calculs réutilisables. */
   fonctions: FonctionRI[];
   /** « programme : » : ce que fait le programme en ligne de commande (cible « programme »). « arguments » y est une variable. */
   programme?: { corps: Action[]; ligne: number };
   /** « micrologiciel pour "esp32-s3" : » : le micrologiciel d'une carte (cible « carte »). */
   micrologiciel?: MicrologicielRI;
-  /** « robot "base" : » et « monde "salle" : » : pour la simulation (Zone 5), tels que lus (en unités du système international). */
+  /** « robot "base" : » et « monde "salle" : » : pour la simulation, tels que lus (en unités du système international). */
   robots?: import('../parser/ast-robots.js').Robot[];
   mondes?: import('../parser/ast-robots.js').Monde[];
   /** « pilote bme280 sur i2c … » : les pilotes de composants, avec leurs champs et leurs fonctions. */
@@ -402,20 +402,20 @@ export interface RequeteCaptureRI {
 export type InstructionServeurRI = InstructionServeurSeule & { ligne?: number };
 
 type InstructionServeurSeule =
-  /** « demander a ia "…" comme demande dans d » sur le serveur (IA1) : la réponse, en texte ou en fiche vérifiée. */
+  /** « demander a ia "…" comme demande dans d » sur le serveur : la réponse, en texte ou en fiche vérifiée. */
   /** `sortie` : « fiche » (comme une donnée : lue comme une fiche), « libre » (comme un type : `identifiant`), « texte ». */
   | { type: 'demandeIa'; ia?: string; question: ValeurServeurRI; comme?: string; image?: ValeurServeurRI; variable: string; sortie: 'fiche' | 'libre' | 'texte'; identifiant?: number }
-  /** « demander a agent "veilleur" "…" dans resume » dans une tâche planifiée (IA2, P13). */
+  /** « demander a agent "veilleur" "…" dans resume » dans une tâche planifiée. */
   | { type: 'demandeAgent'; agent: string; question: ValeurServeurRI; variable: string }
-  /** « classer avis.texte parmi […] dans humeur » sur le serveur (IA1, P6). */
+  /** « classer avis.texte parmi […] dans humeur » sur le serveur. */
   | { type: 'classerIa'; valeur: ValeurServeurRI; etiquettes: string[]; variable: string }
-  /** « transcrire memo.audio dans dit » (IA7) : le fichier d'une fiche, transcrit par le service réglé dans le .env. */
+  /** « transcrire memo.audio dans dit » : le fichier d'une fiche, transcrit par le service réglé dans le .env. */
   | { type: 'transcription'; audio: ValeurServeurRI; variable: string }
-  /** « enregistrer img dans "vue.png" » sur le serveur (Zone 5, S7). */
+  /** « enregistrer img dans "vue.png" » sur le serveur. */
   | { type: 'enregistrerImage'; image: ValeurServeurRI; chemin: ValeurServeurRI }
-  /** « etalonner la camera avec les images … dans etalonnage » sur le serveur (Zone 5, S8). */
+  /** « etalonner la camera avec les images … dans etalonnage » sur le serveur. */
   | { type: 'etalonnerCamera'; images: ValeurServeurRI; colonnes: ValeurServeurRI; lignes: ValeurServeurRI; tailleCase: ValeurServeurRI; variable: string }
-  /** « calcul proches = les 5 plus proches de "…" parmi article » sur le serveur (IA1, P7). */
+  /** « calcul proches = les 5 plus proches de "…" parmi article » sur le serveur. */
   | { type: 'proches'; nom: string; donnee: string; nombre: number; texte: ValeurServeurRI; identifiant: number }
   | { type: 'requete'; adresse: string; /** L'adresse lue dans le .env au démarrage (`adresse` est alors vide). */ adresseEnvironnement?: string; champs: { nom: string; valeur: ValeurServeurRI }[] }
   | { type: 'si'; test: TestServeurRI; alors: InstructionServeurRI[]; sinon: InstructionServeurRI[] }
@@ -534,17 +534,17 @@ export interface ServeurRI {
    * règle par défaut) ; absent si la donnée ne retient pas qui l'a écrite. `champsDeLaPersonne` : les champs qui la
    * désignent, ceux qui retrouvent ses fiches et ceux qu'« anonymiser » vide.
    */
-  donnees: { nom: string; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; /** « cherchable par le sens » (IA1, P7). */ sens?: true }[]; index?: string[][] }[];
-  /** « comme demande » (IA1, P4) : les formes que l'IA peut remplir, avec leur schéma, vérifié par le serveur. */
+  donnees: { nom: string; /** La ligne de « donnee … : » (sa description vient des commentaires au-dessus). */ ligne?: number; par?: string; reponseSeule?: boolean; suppressionCompte?: 'effacer' | 'anonymiser' | 'garder'; champsDeLaPersonne?: string[]; champs: { nom: string; type: TypeChamp; regle?: RegleChampRI; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; /** « cherchable par le sens ». */ sens?: true }[]; index?: string[][] }[];
+  /** « comme demande » : les formes que l'IA peut remplir, avec leur schéma, vérifié par le serveur. */
   iaSchemas?: { nom: string; schema: SchemaIa }[];
-  /** « classer … parmi […] » (IA1, P6) : les listes d'étiquettes ; une page envoie le numéro de la sienne. */
+  /** « classer … parmi […] » : les listes d'étiquettes ; une page envoie le numéro de la sienne. */
   iaEtiquettes?: string[][];
   /** Le serveur se sert lui-même de l'IA (actions, tâches) : le module IA est écrit, même sans route ouverte. */
   iaServeur?: true;
   /** Une page envoie une image à l'IA (« avec l'image photo ») : la route lit un corps plus grand. */
   iaImages?: true;
   /**
-   * « transcrire memo.audio dans dit » dans le serveur (IA7) : le module de transcription est écrit, avec la langue de
+   * « transcrire memo.audio dans dit » dans le serveur : le module de transcription est écrit, avec la langue de
    * l'application (la première du bloc « langues », sinon le français).
    */
   transcription?: { langue: string };
@@ -626,11 +626,11 @@ export interface ServeurRI {
   droitIa?: QuiPeut;
   /** « ia », « ia "rapide" » : les IA du serveur, « » pour l'IA sans nom (absent : la seule IA sans nom, si droitIa). */
   ias?: string[];
-  /** « agent "conseiller" avec ia "rapide" : » (IA2, P10, P12, P13). */
+  /** « agent "conseiller" avec ia "rapide" : ». */
   agents?: AgentServeurRI[];
-  /** « route "aide" : connecte peut parler a agent "conseiller" » (IA2, P10). */
+  /** « route "aide" : connecte peut parler a agent "conseiller" ». */
   routesAgents?: RouteAgentRI[];
-  /** « route "outils" : agent externe connecte peut … » (IA3, P16). */
+  /** « route "outils" : agent externe connecte peut … ». */
   routesMcp?: RouteMcpRI[];
   /** « document "facture" de commande : ». */
   documents?: { nom: string; donnee: string; lignes: LigneDocumentRI[] }[];
@@ -648,14 +648,14 @@ export interface ServeurRI {
   fidelite?: { champ: string; donnee: string; tampons: number; statut: string; objectif: number; recompense: string };
 }
 
-/** Un outil autorisé dans le bloc d'un agent sur le serveur (IA2, IA3). */
+/** Un outil autorisé dans le bloc d'un agent sur le serveur. */
 export type OutilAgentRI =
   | { genre: 'lire'; donnee: string }
   | { genre: 'faire'; action: string; donnee: string; accord?: 'personne' | string }
   | { genre: 'confier'; agent: string }
   | { genre: 'mcp'; source: string; accord?: 'personne' | string };
 
-/** Un outil offert aux agents extérieurs sur une route MCP (IA3, P16). */
+/** Un outil offert aux agents extérieurs sur une route MCP. */
 export type OutilMcpRI =
   | { genre: 'lire'; donnee: string; qui: QuiPeut }
   | { genre: 'faire'; action: string; donnee: string; qui: QuiPeut; accord?: 'personne' | string };
@@ -666,7 +666,7 @@ export interface RouteMcpRI {
   outils: OutilMcpRI[];
 }
 
-/** Un agent déclaré sur le serveur (IA2, P10, P12, P13). */
+/** Un agent déclaré sur le serveur. */
 export interface AgentServeurRI {
   nom: string;
   /** « » pour l'IA sans nom, sinon le nom de l'IA (« rapide »). */
@@ -706,7 +706,7 @@ export interface Ecran {
   /** Les « calcul x = … » de la page : recalculés à chaque changement de l'état. */
   calculs: Calcul[];
   /**
-   * « calcul proches = les 5 plus proches de … parmi article » (IA1, P7) : la variable (une liste, vide au départ) se
+   * « calcul proches = les 5 plus proches de … parmi article » : la variable (une liste, vide au départ) se
    * remplit par la route `adresse/proches`, et se relit quand le texte change.
    */
   recherchesSens?: { variable: string; adresse: string; donnee: string; nombre: number; texte: Valeur; ligne: number }[];
@@ -731,7 +731,7 @@ export interface Ecran {
   sansPied?: boolean;
   /** « apercu : » : le titre, la description et l'image de partage de la page. */
   apercu?: ApercuRI;
-  /** Zone 8 (P4 à P11) : les séquences cinématographiques déclarées dans cette page. Absent sans séquence. */
+  /** Les séquences cinématographiques déclarées dans cette page. Absent sans séquence. */
   sequences?: SequenceRI[];
   ligne: number;
 }
@@ -810,7 +810,7 @@ export interface Calcul {
 
 export type GenreElement = 'titre' | 'soustitre' | 'texte' | 'image' | 'bouton' | 'lien' | 'champ';
 
-/** Les éléments d'écran d'une ligne (plan 2026-10-30, chapitre 5). */
+/** Les éléments d'écran d'une ligne. */
 export type GenreWidget = 'reunion' | 'icone' | 'badge' | 'avatar' | 'progression' | 'chargement' | 'etoiles' | 'compteur' | 'qr' | 'fichier' | 'audio' | 'video' | 'selecteurLangue' | 'signature' | 'vueWeb' | 'vueDocument' | 'verificationHumaine';
 
 /**
@@ -849,7 +849,7 @@ export interface Reglages {
   scripts?: boolean;
 }
 
-/** Le choix d'un fichier (plan des médias, 4.3) : la variable, les types acceptés et la taille maximale. */
+/** Le choix d'un fichier : la variable, les types acceptés et la taille maximale. */
 export interface ChoixFichierRI {
   variable: string;
   /**
@@ -864,7 +864,7 @@ export interface ChoixFichierRI {
   apercu: boolean;
 }
 
-/** Ce qu'une image sait d'elle-même (plan des médias, 4.2). */
+/** Ce qu'une image sait d'elle-même. */
 export interface ImageRI {
   /** Le texte de remplacement ; absent : l'image est décorative (alt=""). */
   description?: Valeur;
@@ -921,7 +921,7 @@ export interface GraphiqueRI {
 }
 
 export type NoeudVue =
-  /** « simulation "salle" avec base_mobile et cerveau de 800 par 450 » (Zone 5, S6). */
+  /** « simulation "salle" avec base_mobile et cerveau de 800 par 450 ». */
   | { type: 'simulation'; id: string; monde: string; avec: string[]; largeur: number; hauteur: number; ligne: number }
   | { type: 'codeDocumentation'; langage?: string; frappe?: 'chargement' | 'defilement'; code: string; ligne: number }
   | { type: 'tableauDocumentation'; legende: Valeur; colonnes: Valeur[]; rangees: Valeur[][]; ligne: number }
@@ -955,7 +955,7 @@ export type NoeudVue =
       saisie?: Saisie;
       /** Une icône avant le texte (`avec icone "panier"`). */
       reglages?: Reglages;
-      /** Une image : sa description, son fichier local et ses réglages (plan des médias, 4.2). */
+      /** Une image : sa description, son fichier local et ses réglages. */
       image?: ImageRI;
       /** « avec raccourci "controle+k" » : les touches, sous leur forme canonique. */
       raccourci?: string;
@@ -1032,7 +1032,7 @@ export type NoeudVue =
       ligne: number;
     }
   /**
-   * Une carte (plan des médias, 4.5) : son nom (lu par les lecteurs d'écran), son centre
+   * Une carte : son nom (lu par les lecteurs d'écran), son centre
    * et son zoom quand ils sont écrits (sinon elle s'ajuste à ses marqueurs), ses tuiles, et
    * ses marqueurs (des `marqueur`, dans des `repetition` et des `condition`).
    */
@@ -1051,7 +1051,7 @@ export type NoeudVue =
     }
   /** Un marqueur d'une carte : son nom (la bulle), son adresse facultative, sa position. */
   | { type: 'marqueur'; nom: Valeur; adresse?: Valeur; latitude: Valeur; longitude: Valeur; ligne: number }
-  /** Un graphique (plan des médias, 4.1) : la géométrie est calculée par chaque cible. */
+  /** Un graphique : la géométrie est calculée par chaque cible. */
   | GraphiqueRI
   | TableauDonneesRI
   /** Une scène et ses formes (jeux.ts). */
@@ -1186,7 +1186,7 @@ export interface Gestionnaire {
 export type Action = ActionSeule & { ligne?: number };
 
 type ActionSeule =
-  /** « recommencer la simulation "salle" » (Zone 5, S6). */
+  /** « recommencer la simulation "salle" ». */
   | { type: 'recommencerSimulation'; monde: string }
   | { type: 'persistance'; valeur: Extract<Valeur, { type: 'generaliste' }> }
   /** Le multijoueur (salons.ts) : entrer dans un salon (creer, rejoindre), le quitter, partager une fiche, envoyer un événement. */
@@ -1258,9 +1258,9 @@ type ActionSeule =
   | { type: 'xml'; nom: string; valeur: Valeur }
   | { type: 'archive'; operation: 'lister' | 'lire' | 'lireOctets' | 'extraire' | 'creerDossier' | 'creerFichiers'; archive: Valeur; autre?: Valeur; variable?: string }
   | { type: 'fichier'; operation: 'lire' | 'lireOctets' | 'ecrire' | 'ajouter'; chemin: Valeur; valeur?: Valeur; variable?: string }
-  /** « enregistrer img dans "vue.png" » : écrit une image (Zone 5, S7). */
+  /** « enregistrer img dans "vue.png" » : écrit une image. */
   | { type: 'enregistrerImage'; image: Valeur; chemin: Valeur; ligne: number }
-  /** « etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage » (Zone 5, S8). */
+  /** « etalonner la camera avec les images photos et un damier de 9 par 6 cases de 25 millimetres dans etalonnage ». */
   | { type: 'etalonnerCamera'; images: Valeur; colonnes: Valeur; lignes: Valeur; tailleCase: Valeur; variable: string; ligne: number }
   /** Dans un programme : « quitter avec le code 1 ». */
   | { type: 'quitter'; code: Valeur }
@@ -1339,7 +1339,7 @@ type ActionSeule =
   | { type: 'suppression'; adresse: string; objet: Valeur; source?: string; enAttente?: boolean }
   /** « modifier p dans "produits" avec prix = … » : seuls les champs nommés changent. */
   | { type: 'modification'; adresse: string; objet: Valeur; changements: { champ: string; valeur: Valeur }[]; source?: string; remplacement?: boolean; enAttente?: boolean }
-  /** « envoyer fichier photo vers "…" de la source "…" » : le fichier choisi, avec sa progression (plan des médias, 4.3). */
+  /** « envoyer fichier photo vers "…" de la source "…" » : le fichier choisi, avec sa progression. */
   | {
       type: 'envoiFichier';
       variable: string;
@@ -1396,15 +1396,15 @@ type ActionSeule =
   /** « payer total pour commande ». */
   | { type: 'paiement'; adresse: string; objet: Valeur }
   /** « demander a ia "…" dans reponse ». */
-  /** `comme` : la forme de la réponse (IA1, P4) ; `image` : une image jointe (IA1, P5) ; `appareil` : IA sur l'appareil (IA5). */
+  /** `comme` : la forme de la réponse ; `image` : une image jointe ; `appareil` : IA sur l'appareil. */
   | { type: 'demandeIa'; question: Valeur; variable: string; ia?: string; comme?: string; image?: Valeur; appareil?: true; ligne?: number }
-  /** « parler a agent "conseiller" champ "question" dans reponse » (IA4, P11). */
-  | { type: 'parlerAgent'; agent: string; route: string; message: Valeur; variable: string; ligne: number; /** Un agent de l'appareil (IA6, P14). */ appareil?: true; outils?: OutilAgentAppareilRI[] }
-  /** « classer … parmi […] dans humeur » (IA1, P6) : `parmi` est le numéro de la liste dans le serveur. */
+  /** « parler a agent "conseiller" champ "question" dans reponse ». */
+  | { type: 'parlerAgent'; agent: string; route: string; message: Valeur; variable: string; ligne: number; /** Un agent de l'appareil. */ appareil?: true; outils?: OutilAgentAppareilRI[] }
+  /** « classer … parmi […] dans humeur » : `parmi` est le numéro de la liste dans le serveur. */
   | { type: 'classerIa'; valeur: Valeur; parmi: number; etiquettes: string[]; variable: string }
-  /** « transcrire note dans texte_dit » (IA7, P8) : le son d'un fichier en texte, sur l'appareil. */
+  /** « transcrire note dans texte_dit » : le son d'un fichier en texte, sur l'appareil. */
   | { type: 'transcription'; audio: Valeur; variable: string; ligne: number }
-  /** « lire a voix haute texte_dit » (IA7, P9) : le texte lu par les voix du système. */
+  /** « lire a voix haute texte_dit » : le texte lu par les voix du système. */
   | { type: 'lectureVoix'; texte: Valeur; ligne: number }
   /** « activer notifications » : cet appareil reçoit celles du compte. */
   | { type: 'activationNotifications' }
@@ -1466,8 +1466,8 @@ export type Valeur =
   /** « meteo.temperature() » : la valeur que rend une fonction du pilote d'un appareil. */
   | { type: 'appelPilote'; appareil: string; fonction: string; arguments: Valeur[] }
   /**
-   * Un texte ; un « {…} » au format français porte `format` (nombre et date :
-   * décision F1 ; devise : L6), et un mot à accorder porte `pluriel` (L6).
+   * Un texte ; un « {…} » au format français porte `format` (nombre, date et
+   * devise), et un mot à accorder porte `pluriel`.
    */
   | {
       type: 'texte';
@@ -1490,9 +1490,9 @@ export type Valeur =
   | { type: 'calcul'; operateur: '+' | '-' | '*' | '/'; gauche: Valeur; droite: Valeur }
   /** Le nombre d'éléments d'une liste. */
   | { type: 'compte'; liste: Valeur }
-  /** « fiche avec nom "Livre" et prix 12 » (décision L3). */
+  /** « fiche avec nom "Livre" et prix 12 ». */
   | { type: 'fiche'; champs: { nom: string; valeur: Valeur }[] }
-  /** « remise(prix, 10) » : l'appel d'une fonction (décision L2). `valeur` : « f(x) », f étant une valeur (un paramètre, une variable). */
+  /** « remise(prix, 10) » : l'appel d'une fonction. `valeur` : « f(x) », f étant une valeur (un paramètre, une variable). */
   /** `attend` : la fonction attend (un canal, une tâche, une durée) ; son appel est attendu (niveau 5). */
   | { type: 'appel'; nom: string; arguments: Valeur[]; valeur?: true; attend?: true }
   /** Dans un programme : « fichiers du dossier "x" », « le fichier "x" existe », « environnement "PORT" ». */

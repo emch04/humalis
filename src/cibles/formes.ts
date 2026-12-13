@@ -1,5 +1,5 @@
 /**
- * Les formes d'application spéciales, cible par cible (validées par le mainteneur le 10 novembre 2026).
+ * Les formes d'application spéciales, cible par cible.
  * Une forme prévue sur une cible mais pas encore écrite y est refusée clairement ; une forme qui
  * n'a pas de sens sur une cible (un widget sur le web) y est ignorée, dite une fois.
  * Quand une cible écrit une forme, elle s'ajoute à `ECRITES` : c'est le seul endroit à changer.

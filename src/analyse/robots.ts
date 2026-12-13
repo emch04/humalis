@@ -1,5 +1,5 @@
 /**
- * L'analyse des robots et des mondes (Zone 5, S1) : chaque pièce a sa masse (décision 5 : pas de densité par
+ * L'analyse des robots et des mondes : chaque pièce a sa masse (pas de densité par
  * défaut), les moteurs, les codeurs et les capteurs nomment des pièces du robot, les liens vers le programme
  * nomment des broches des branchements dans le bon mode, et un capteur publie sur un sujet le type de message que
  * les nœuds y reçoivent. Les mêmes vérifications servent au lanceur (`humalis lancer … --monde …`) quand le robot,

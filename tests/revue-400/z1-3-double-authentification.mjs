@@ -1,4 +1,4 @@
-// R400-Z1-3 : la double authentification est sautée quand l'adresse e-mail arrive dans un tableau JSON.
+// La double authentification est sautée quand l'adresse e-mail arrive dans un tableau JSON.
 //   node z1-3-double-authentification.mjs <dossier du serveur produit>
 // Rejoué en mémoire, sur SQLite, et sur chaque vraie base de l'environnement (HUMALIS_ESSAI_POSTGRES, _MYSQL, _MARIADB, _DOCUMENTS).
 import * as A from './aide.mjs';

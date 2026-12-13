@@ -1,4 +1,4 @@
-// R400-Z7-3 — Sur Android, « quand on ouvre un fichier » et « quand on partage vers l'application » lisaient l'adresse
+// Sur Android, « quand on ouvre un fichier » et « quand on partage vers l'application » lisaient l'adresse
 // reçue d'une autre application sans regarder ce qu'elle désigne. Une adresse « file:// » vers un fichier privé de
 // l'application elle-même (ses variables gardées, sa base, ses fichiers partagés), ou « content:// » vers son propre
 // fournisseur de fichiers, lui faisait lire son propre fichier et le remettre au programme : affiché à l'écran, ou
@@ -38,7 +38,7 @@ const fichier = (fichiers: Map<string, string>, fin: string): string => {
   return fichiers.get(nom)!;
 };
 
-describe('R400-Z7-3 : un fichier reçu d’une autre application ne désigne jamais un fichier de l’application', () => {
+describe('Un fichier reçu d’une autre application ne désigne jamais un fichier de l’application', () => {
   it('aucun chemin « file:// » n’est lu : l’application n’y lirait que ses propres fichiers', () => {
     const formes = fichier(produit(), 'Formes.kt');
     expect(formes).not.toContain('File(adresse.path');

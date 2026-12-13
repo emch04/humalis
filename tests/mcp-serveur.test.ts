@@ -11,8 +11,8 @@ import { dossierDEssai, installerSiBesoin } from './aide-installation.js';
  * mémoire, SQLite (node:sqlite), et PostgreSQL quand HUMALIS_ESSAI_POSTGRES est défini.
  *
  * Vérifie de bout en bout :
- * - P15 : agent Humalis appelant un vrai serveur MCP local @astratra/mcp (« meteo »), garde-fous et journal ;
- * - P16 : vrai client MCP @astratra/mcp (2026-07-28 sans état + repli 2025-11-25) sur /api/outils ;
+ * - Agent Humalis appelant un vrai serveur MCP local @astratra/mcp (« meteo »), garde-fous et journal ;
+ * - Vrai client MCP @astratra/mcp (2026-07-28 sans état + repli 2025-11-25) sur /api/outils ;
  * - RFC 9728 (/.well-known/oauth-protected-resource), jeton obtenu par le parcours OAuth 2.1 (consentement de la
  *   personne connectée, PKCE), révoqué par /oauth/revoke ; l'ancien jeton fait à la main n'existe plus ;
  * - séparation par compte, filtrage des champs « en secret », droits par rôle ;
@@ -450,7 +450,7 @@ r.mcpSurAutorisations = (await avecMcp('/oauth/grants')).status;
 r.sessionAliceToujours = (await fetch(url + '/auth/me', { headers: { authorization: 'Bearer ' + sAlice.jeton } })).status;
 
 // ─── G. Jetons forgés, d'un compte supprimé, d'un rôle retiré ───
-// La clé de l'ancien jeton fait à la main (IA3), refaite ici : un jeton signé avec elle ne vaut plus rien.
+// La clé de l'ancien jeton fait à la main, refaite ici : un jeton signé avec elle ne vaut plus rien.
 const cleAncienne = Buffer.from(hkdfSync('sha256', SECRET_SESSIONS, 'humalis', 'humalis:mcp:jetons-agents-externes:1', 32)).toString('hex');
 const ressource = adressePublique + '/api/outils';
 const forger = (charge, options) => signJwt({ scope: 'mcp', mcp: true, route: 'outils', ...charge }, cleAncienne, { algorithm: 'HS256', audience: ressource, issuer: adressePublique, jwtid: 'jti-' + Math.random(), ...options });

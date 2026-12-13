@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * MCP dans les deux sens (étape IA3) sur un vrai serveur produit, contre un vrai modèle local sans clé (Ollama,
+ * MCP dans les deux sens sur un vrai serveur produit, contre un vrai modèle local sans clé (Ollama,
  * LM Studio, llama.cpp…). Le serveur est compilé, installé, construit et lancé sur une base SQLite ; un vrai serveur
  * MCP local « meteo » est fait avec @astratra/mcp (celui que le serveur produit vient d'installer). Puis :
- *   1. P15 : l'agent « conseiller » appelle l'outil « prevision » du serveur MCP « meteo » et en donne le résultat ;
+ *   1. L'agent « conseiller » appelle l'outil « prevision » du serveur MCP « meteo » et en donne le résultat ;
  *      la description de l'outil, qui cache une consigne, arrive au modèle encadrée comme donnée ;
- *   2. P15 : le journal des étapes, relu sur GET /api/aide/conversations/:id, note l'appel, sans le jeton MCP ;
- *   3. P16 : une personne connectée autorise un agent extérieur par OAuth 2.1 (écran de consentement, PKCE), un
+ *   2. Le journal des étapes, relu sur GET /api/aide/conversations/:id, note l'appel, sans le jeton MCP ;
+ *   3. Une personne connectée autorise un agent extérieur par OAuth 2.1 (écran de consentement, PKCE), un
  *      vrai client MCP lit le catalogue sur /api/outils, puis l'autorisation révoquée (/oauth/revoke) ne sert plus.
  *
  * Rien par défaut : HUMALIS_ESSAI_IA_ADRESSE (jusqu'à /v1) et HUMALIS_ESSAI_IA_MODELE sont obligatoires ;
@@ -166,7 +166,7 @@ try {
   const prod = await (await fetch(base + '/api/produits', { method: 'POST', headers: entetes, body: JSON.stringify({ nom: 'Vélo rouge', prix: 450 }) })).json();
   if (!prod.id) throw new Error('Création du produit échouée');
 
-  // 1. P15 : l'agent appelle l'outil du vrai serveur MCP « meteo » et en donne le résultat.
+  // 1. L'agent appelle l'outil du vrai serveur MCP « meteo » et en donne le résultat.
   console.log(`[${format}] 1. Agent qui appelle l'outil d'un serveur MCP extérieur…`);
   const r1 = await parler(base, jeton, { message: 'Quel temps fait-il à Lyon aujourd’hui ? Utilise l’outil de prévision météo.' });
   if (r1.erreur) throw new Error('Erreur flux (1) : ' + r1.erreur);
@@ -179,7 +179,7 @@ try {
   verifications += 1;
   console.log(`  ✓ mcp_meteo_prevision appelé (${appelsMeteo} appel), réponse en ${Math.round(r1.ms / 1000)} s : ${r1.texte.trim().slice(0, 160)}`);
 
-  // 2. P15 : journal des étapes, sans le jeton MCP.
+  // 2. Journal des étapes, sans le jeton MCP.
   const convId = r1.evs.find((e) => e.fin)?.fin?.conversation;
   const conv = await (await fetch(`${base}/api/aide/conversations/${convId}`, { headers: entetes })).json();
   if (!conv.etapes?.some((e) => e.outil === 'mcp_meteo_prevision' && e.statut === 'ok')) throw new Error('Journal sans l’appel MCP : ' + JSON.stringify(conv).slice(0, 1000));
@@ -187,7 +187,7 @@ try {
   verifications += 1;
   console.log(`  ✓ journal des étapes relu (${conv.etapes.length} étape(s)), sans le jeton MCP`);
 
-  // 3. P16 : la personne connectée autorise un agent extérieur (OAuth 2.1), un vrai client MCP, puis la révocation.
+  // 3. La personne connectée autorise un agent extérieur (OAuth 2.1), un vrai client MCP, puis la révocation.
   console.log('3. Agent extérieur sur le point MCP du serveur (OAuth 2.1)…');
   const ressource = base + '/api/outils';
   const pkce = mcpPack.createPkceChallenge();

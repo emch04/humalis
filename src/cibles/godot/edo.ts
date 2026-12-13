@@ -1,10 +1,10 @@
 /**
- * Équations différentielles ordinaires (Z2.6) pour la cible Godot (GDScript 4.6).
+ * Équations différentielles ordinaires pour la cible Godot (GDScript 4.6).
  * Mode standard : Dormand-Prince RK45 adaptatif ; Mode raide : SDIRK3(2) Alexander L-stable.
  * Ne jamais nommer de variable locale `e` dans `class H`.
  */
 export const EDO_GD = String.raw`
-# ─── Équations différentielles ordinaires (Z2.6) ──────────────────────────
+# ─── Équations différentielles ordinaires ──────────────────────────
 
 static func _edo_lu_fact(mat: Array, piv: Array, n: int) -> bool:
 	for i in range(n):

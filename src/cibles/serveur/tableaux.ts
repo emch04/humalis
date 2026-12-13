@@ -1,5 +1,5 @@
 /**
- * Les tableaux de données dans le serveur produit (zone « données et analyse », D7) : src/humalis/tableaux.mjs, écrit
+ * Les tableaux de données dans le serveur produit (zone « données et analyse ») : src/humalis/tableaux.mjs, écrit
  * seulement si une tâche ou une action lit un tableau.
  *
  * Le même code que le programme Node pour le calcul (repli, SQL, décimaux : tableaux-js.ts), et, propre au serveur :

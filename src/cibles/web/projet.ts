@@ -41,7 +41,7 @@ export const VERSIONS = {
 export const MARQUE = '.humalis-projet';
 
 /**
- * Chaque page a son adresse (décision W1) : `/panier` pour la page
+ * Chaque page a son adresse : `/panier` pour la page
  * « panier » ; la page « accueil », ou à défaut la première, est à `/`.
  */
 export function cheminsDesPages(application: Application): Map<string, string> {

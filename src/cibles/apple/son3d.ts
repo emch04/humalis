@@ -1,5 +1,5 @@
 /**
- * Le son 3d sur iPhone, iPad et Mac (niveau 5G des jeux, phrases 51 et 52) : `Humalis/Son3D.swift` appelle notre
+ * Le son 3d sur iPhone, iPad et Mac : `Humalis/Son3D.swift` appelle notre
  * couche C sur miniaudio (src/cibles/commun/son-natif.ts), compilée en Objective-C dans le paquet Swift local
  * `SonHumalis`. L'auditeur est la caméra de la scène ; gain, Doppler et murs viennent des formules communes.
  */

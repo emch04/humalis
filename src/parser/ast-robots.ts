@@ -1,5 +1,5 @@
 /**
- * Les robots et les mondes simulés (Zone 5, phrases validées par le responsable le 10 décembre 2026) :
+ * Les robots et les mondes simulés :
  *
  *     robot "base" :
  *         chassis : boite de 30 par 20 par 8 centimetres, 2 kilogrammes
@@ -127,7 +127,7 @@ export interface Monde {
   ligne: number;
 }
 
-/** « simulation "salle" avec base_mobile et cerveau de 800 par 450 » : le monde joué dans la page (Zone 5, S6). */
+/** « simulation "salle" avec base_mobile et cerveau de 800 par 450 » : le monde joué dans la page. */
 export interface SimulationPage {
   type: 'SimulationPage';
   monde: string;

@@ -2,13 +2,13 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { jouer, preparerServices, type Releve } from './aide-essais.js';
 
 /**
- * R400-Z1-2 (revue de sécurité de la 4.0.0, zone 1). Le relais « entree » passe une demande WebSocket au service par un
+ * R400-Z1-2. Le relais « entree » passe une demande WebSocket au service par un
  * tuyau brut, sans attendre que le service réponde « 101 ». Un service sans websocket répond comme à une requête
  * ordinaire et garde la connexion : tout ce que le client écrit ensuite arrive au service tel quel, avec son propre
  * « X-Forwarded-For ». La limite des connexions par adresse ne compte plus (le défaut 1 de la revue 3.0.0, par un
  * autre chemin), et les adresses que le relais ne sert pas deviennent joignables.
  */
-describe('R400-Z1-2 : une demande WebSocket ne fait pas du relais « entree » un tuyau brut vers le service', () => {
+describe('Une demande WebSocket ne fait pas du relais « entree » un tuyau brut vers le service', () => {
   let r: Releve;
 
   beforeAll(() => {

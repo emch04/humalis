@@ -1,5 +1,5 @@
 /**
- * Calcul symbolique exact (Zone 7, étape Y1) pour la cible C natif (--cible programme --natif) :
+ * Calcul symbolique exact pour la cible C natif (--cible programme --natif) :
  * génère le code C11 appelant notre enveloppe mince `humalis-symbolique.h` (liée à `libsymengine.a` boostmp).
  */
 import type { NoeudSymboliqueRI, ValeurSymboliqueRI } from '../../ri/symbolique.js';

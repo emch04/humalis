@@ -1,5 +1,5 @@
 /**
- * La physique des scènes 3d sur Apple et Android (niveau 4 des jeux, plan 2026-12-01-jeux-niveaux-2-3) : Jolt 5.7.0
+ * La physique des scènes 3d sur Apple et Android  : Jolt 5.7.0
  * (licence MIT), ses sources recopiées dans le projet produit et compilées avec lui, et notre couche C
  * (`physique_humalis.h` et `.cpp`) que Swift appelle directement et que Kotlin appelle par JNI.
  *
@@ -100,7 +100,7 @@ void hp_monde_fermer(HPMonde *monde);
 void hp_modele(const char *cle, const float *points, int nombrePoints, const unsigned int *indices, int nombreIndices);
 /** La grille d'altitudes [0..1] d'un terrain (.hterr), donnée une fois pour son HeightFieldShape. */
 void hp_terrain(const char *cle, const float *hauteurs, int nombreHauteurs, int colonnes, int lignes);
-/** Sphères (x, y, z, rayon) des zones non encore chargées (niveau 5E) : suspend les corps mobiles qui y entrent. */
+/** Sphères (x, y, z, rayon) des zones non encore chargées : suspend les corps mobiles qui y entrent. */
 void hp_zones_non_chargees(HPMonde *monde, const double *spheres, int nombre);
 
 /**
@@ -129,7 +129,7 @@ void hp_deplacer(double x, double y, double z, double dx, double dy, double dz);
 double hp_vitesse(double x, double y, double z);
 /** Le rayon : touche (0 ou 1), distance, x, y, z. */
 void hp_rayon(double x, double y, double z, double dx, double dy, double dz, double longueur, double *sortie);
-/** Le son 3d (niveau 5G) : 1 si un mur ou le terrain (un corps immobile) coupe le segment de l'auditeur a vers la source b. */
+/** Le son 3d : 1 si un mur ou le terrain (un corps immobile) coupe le segment de l'auditeur a vers la source b. */
 int hp_occlusion(double ax, double ay, double az, double bx, double by, double bz);
 /** -1 : l'une des deux n'est pas un corps ; 0 : pas de contact ; 1 : contact. */
 int hp_contact(double ax, double ay, double az, double bx, double by, double bz);

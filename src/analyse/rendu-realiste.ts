@@ -1,5 +1,5 @@
 /**
- * L'analyse du palier R2 du rendu réaliste (phrases 63 à 66) : « rendu realiste » et ses réglages, la mise au point,
+ * L'analyse du rendu réaliste : « rendu realiste » et ses réglages, la mise au point,
  * l'étalonnage. Les réglages de la ligne « rendu realiste » et la force de l'étalonnage sont des nombres écrits : la
  * chaîne d'image se prépare au début de la scène. La mise au point est une forme, réévaluée à chaque image.
  */
@@ -85,7 +85,7 @@ export function verifierRenduRealiste(hote: Hote, scene: Scene, o: OutilsRealist
   }
 }
 
-/** Une mise au point (phrase 65) : sa fiche a x, y et z, sa distance est positive, son flou va de 0 à 1. */
+/** Une mise au point : sa fiche a x, y et z, sa distance est positive, son flou va de 0 à 1. */
 export function formeMiseAuPoint(hote: Hote, forme: FormeScene, o: { nombre(e: Expression, message: string): void; point3d(e: Expression, exemple: string, quoi: string): void }): void {
   if (forme.suivi) o.point3d(forme.suivi, EXEMPLES_REALISTE.miseAuPointFiche, 'suit');
   if (forme.distance) {

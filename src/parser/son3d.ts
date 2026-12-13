@@ -1,5 +1,5 @@
 /**
- * L'analyse syntaxique du son 3D (niveau 5G des jeux, phrases 51 et 52 validées) :
+ * L'analyse syntaxique du son 3D :
  * - 51 : « son "riviere.wav" a 12, 0, -20 en boucle avec portee 40 metres et volume 0,7 »
  *        « son "moteur.wav" sur vehicule en boucle avec portee 60 metres »
  * - 52 : « acoustique "exterieur" »
@@ -68,7 +68,7 @@ function accepterLien(flux: FluxTokens): boolean {
   return flux.accepter('MOT_CLE', 'avec') || flux.accepter('MOT_CLE', 'et');
 }
 
-/** Phrases 51 (« son "…" … en boucle ») et 52 (« acoustique "…" ») dans une scène, ou undefined. */
+/** « son "…" … en boucle » et « acoustique "…" » dans une scène, ou undefined. */
 export function analyserFormeSon(flux: FluxTokens, outils: Outils3d): FormeScene | undefined {
   const token = flux.actuel();
   const zero: Expression = { type: 'Nombre', valeur: 0, ligne: token.ligne };

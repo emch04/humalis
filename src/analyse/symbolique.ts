@@ -1,7 +1,7 @@
 /**
- * Analyse sémantique du calcul symbolique exact (Zone 7, étape Y1) :
+ * Analyse sémantique du calcul symbolique exact :
  * - valide la syntaxe des formules littérales dans « lire formule "…" » dès la compilation
- *   (zéro dépendance externe, mêmes règles et bornes § 8 que le moteur C++ SymEngine) ;
+ *   (zéro dépendance externe, mêmes règles et bornes que le moteur C++ SymEngine) ;
  * - enregistre les déclarations « symbole x, y, t » dans la portée courante avec le type `formule` ;
  * - vérifie « en latex de … » et marque les expressions à traduire en arithmétique symbolique exacte.
  */

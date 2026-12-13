@@ -1,5 +1,5 @@
 /**
- * Le monde simulé dans Node (Zone 5, S2 à S4), avec MuJoCo 4.1.0 en WebAssembly (le paquet officiel
+ * Le monde simulé dans Node, avec MuJoCo 4.1.0 en WebAssembly (le paquet officiel
  * `@mujoco/mujoco`, téléchargé une fois et vérifié par son empreinte) : le moteur de `humalis lancer … --monde` et des
  * essais, le même sur macOS, Linux et Windows. Le cœur est celui des pages (monde-js.ts) ; ici, chaque programme est
  * un processus (sa carte simulée, liée : « micrologiciel --monde »), relié par son entrée et sa sortie standard.

@@ -1,9 +1,9 @@
 /**
- * Équations différentielles ordinaires (Z2.6) pour la cible Windows (C# / Humalis/Valeurs.cs) :
+ * Équations différentielles ordinaires pour la cible Windows (C# / Humalis/Valeurs.cs) :
  * - ResoudreEdo : RK45 Dormand-Prince adaptatif (standard) et SDIRK3(2) Alexander L-stable (raide).
  */
 export const EDO_CS = String.raw`
-    // ─── Équations différentielles ordinaires (Z2.6) ───────────────────
+    // ─── Équations différentielles ordinaires ───────────────────
 
     static bool LuFactoriserEdo(double[] mat, int[] piv, int n)
     {

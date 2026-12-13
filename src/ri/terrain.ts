@@ -1,5 +1,5 @@
 /**
- * Les terrains 3D (niveau 5C des jeux, phrase 45) :
+ * Les terrains 3D :
  * - « terrain "vallee.png" a 0, 0, 0 de 500 par 500 metres et hauteur 80 metres avec materiau "herbe" [et materiau de pente "roche"] »
  * - « hauteur du terrain "vallee.png" a voyageur.x, voyageur.z »
  *

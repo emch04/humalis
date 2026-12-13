@@ -128,7 +128,7 @@ describe('les fautes de frappe et les messages', () => {
   });
 });
 
-describe('petits pièges du langage (revue L8, L9, L10, L12)', () => {
+describe('petits pièges du langage (revue L8)', () => {
   const diagnostics = (source: string) => compiler(source).diagnostics;
   const messages = (source: string, gravite: 'erreur' | 'avertissement') => diagnostics(source).filter((d) => d.gravite === gravite).map((d) => d.message);
   const clic = (...lignes: string[]) => ['page "a" :', '    variable n = 0', '    titre "A"', '    bouton "Go"', '    quand l\'utilisateur clique sur "Go" :', ...lignes.map((l) => `        ${l}`), ''].join('\n');

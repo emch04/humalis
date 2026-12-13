@@ -1,5 +1,5 @@
 /**
- * L'analyse syntaxique du terrain 3D et de l'altitude du sol (niveau 5C des jeux, phrase 45) :
+ * L'analyse syntaxique du terrain 3D et de l'altitude du sol :
  * - « terrain "vallee.png" a 0, 0, 0 de 500 par 500 metres et hauteur 80 metres avec materiau "herbe" » ;
  * - « terrain "vallee.png" a 0, 0, 0 de 500 par 500 metres et hauteur 80 metres avec materiau "herbe" et materiau de pente "roche" » ;
  * - « hauteur du terrain "vallee.png" a voyageur.x, voyageur.z ».
@@ -62,7 +62,7 @@ function lireTrois(flux: FluxTokens, outils: Outils3d, exemple: string, ligne: n
   return valeurs as [Expression, Expression, Expression];
 }
 
-/** Phrase 45 : « terrain "vallee.png" a 0, 0, 0 de 500 par 500 metres et hauteur 80 metres avec materiau "herbe" [et materiau de pente "roche"] ». */
+/** « terrain "vallee.png" a 0, 0, 0 de 500 par 500 metres et hauteur 80 metres avec materiau "herbe" [et materiau de pente "roche"] ». */
 export function analyserFormeTerrain(flux: FluxTokens, outils: Outils3d): FormeScene | undefined {
   const token = flux.actuel();
   if (!estLeMot(token, 'terrain')) return undefined;
@@ -145,7 +145,7 @@ export function analyserFormeTerrain(flux: FluxTokens, outils: Outils3d): FormeS
   return forme;
 }
 
-/** Phrase 45 : « hauteur du terrain "vallee.png" a voyageur.x, voyageur.z » : une valeur numérique. */
+/** « hauteur du terrain "vallee.png" a voyageur.x, voyageur.z » : une valeur numérique. */
 export function analyserValeurTerrain(flux: FluxTokens, outils: Outils3d): ValeurJeu | undefined {
   const token = flux.actuel();
   if (!estLeMot(token, 'hauteur') || !estLeMot(flux.regarder(1), 'terrain')) return undefined;

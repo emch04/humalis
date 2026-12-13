@@ -3,8 +3,8 @@ import { analyser } from '../src/lexer/lexer.js';
 import { analyserSyntaxe } from '../src/parser/parser.js';
 import { compiler } from '../src/compilateur.js';
 
-// Zone 5, S1 : les blocs « robot "…" : » et « monde "…" : » (phrases du plan, validées le 10 décembre 2026). Unités
-// exigées, masse obligatoire (décisions 4 et 5), formes du monde nommables (décision 6).
+// Les blocs « robot "…" : » et « monde "…" : ». Unités
+// exigées, masse obligatoire (décisions 4 et 5), formes du monde nommables.
 
 export const ROBOT_BASE = [
   'robot "base" :',

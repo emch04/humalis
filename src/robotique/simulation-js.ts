@@ -1,5 +1,5 @@
 /**
- * simulation.js : la simulation dans une page (Zone 5, S6 ; « simulation "salle" avec base_mobile et cerveau de
+ * simulation.js : la simulation dans une page (« simulation "salle" avec base_mobile et cerveau de
  * 800 par 450 »). MuJoCo 4.1.0 (le paquet officiel en WebAssembly) et les programmes (leurs cartes simulées compilées
  * par Emscripten) tournent dans la page, en temps réel, avec le cœur du monde de `humalis lancer` (monde.js) ; le
  * moteur 3d de Humalis (jeux3d.js) dessine les géométries du monde à chaque image.

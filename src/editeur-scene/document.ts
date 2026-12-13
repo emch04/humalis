@@ -1,5 +1,5 @@
 /**
- * L'éditeur de scène (niveau 6C des jeux) : un fichier .hscene lu comme une liste d'objets qu'on déplace, tourne,
+ * L'éditeur de scène : un fichier .hscene lu comme une liste d'objets qu'on déplace, tourne,
  * met à l'échelle, ajoute, duplique ou supprime.
  *
  * Le fichier reste le texte écrit par une personne : chaque opération ne remplace que les caractères concernés (les

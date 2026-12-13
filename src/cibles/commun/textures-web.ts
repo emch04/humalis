@@ -1,6 +1,5 @@
 /**
- * Transcodage des textures compressées .ktx2 (Basis Universal, Apache-2.0) sur le web et le bureau (niveau 5C,
- * phrase 47) : `src/humalis/textures-ktx2.js`, ajouté au projet produit uniquement quand une scène utilise au moins
+ * Transcodage des textures compressées .ktx2 (Basis Universal, Apache-2.0) sur le web et le bureau : `src/humalis/textures-ktx2.js`, ajouté au projet produit uniquement quand une scène utilise au moins
  * une texture .ktx2 (ou un modèle .glb avec KHR_texture_basisu).
  *
  * Au chargement, choisit le meilleur format compressé accepté par la carte graphique WebGL 2 :

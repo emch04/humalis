@@ -2,7 +2,7 @@
  * Le mouvement du code produit : les animations d'entrée, la transition douce et les effets au
  * survol, pour le web, le desktop et le site statique.
  *
- * La règle (décision M18) : tout mouvement vit dans la requête
+ * La règle : tout mouvement vit dans la requête
  * `@media (prefers-reduced-motion: no-preference)`. Hors de ce bloc, le CSS
  * est celui d'un site immobile : on n'ajoute du mouvement que si l'appareil
  * l'accepte, et un navigateur qui ne connaît pas la requête n'anime rien.

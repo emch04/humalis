@@ -1,5 +1,5 @@
 /**
- * La géométrie de la carte navigable (niveau 5F des jeux, phrase 50) : les triangles de ce que la physique voit comme
+ * La géométrie de la carte navigable : les triangles de ce que la physique voit comme
  * immobile et solide, avec les mêmes formes que Jolt (src/cibles/commun/physique-web.ts) :
  * - cube : une boîte tournée, centrée sur sa place ;
  * - sphère : centrée sur sa place ;

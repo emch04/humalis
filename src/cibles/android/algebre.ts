@@ -1,5 +1,5 @@
 /**
- * Algèbre linéaire avancée (Z2.4) pour la cible Android (Kotlin) :
+ * Algèbre linéaire avancée pour la cible Android (Kotlin) :
  * - resoudreSystemeHumalis
  * - valeursPropresHumalis
  * - vecteursPropresHumalis
@@ -8,7 +8,7 @@
  * Les gabarits Kotlin s'écrivent `#{...}` (remis en `${...}` par `kotlin()`).
  */
 export const ALGEBRE_KT = String.raw`
-// ─── Algèbre linéaire avancée (Z2.4) ────────────────────────────────────
+// ─── Algèbre linéaire avancée ────────────────────────────────────
 
 private fun normeInfMatriceHumalis(m: List<List<Double>>): Double {
     var maxLigne = 0.0

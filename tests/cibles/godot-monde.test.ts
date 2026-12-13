@@ -21,7 +21,7 @@ import { importerProjet } from '../aide-godot-jeux.js';
 import { octetsAEcrire } from '../../src/cibles/binaire.js';
 import { imageAttendue, jouerDansGodot3d, jouerSurLeMoteur3d, relu, type Scenario3d } from '../aide-godot-jeux3d.js';
 
-// La cible Godot, étape G6 (plan 2026-12-06-cibles-moteurs) : le son 3d et l'acoustique, la navigation et les chemins,
+// La cible Godot, étape G6 : le son 3d et l'acoustique, la navigation et les chemins,
 // les décors .hscene traduits en scènes .tscn chargées à la demande, les zones et les morceaux, les terrains. Les essais
 // qui lancent Godot jouent le même scénario sur le moteur de Humalis (dans Node) et dans Godot, et comparent image par
 // image ce qui est déterministe (places, chemins, zones, sons voulus) ; ce qui ne l'est pas a ses écarts bornés et
@@ -97,11 +97,11 @@ const son = exemple('son');
 
 // ─── Le projet produit ────────────────────────────────────────────────────
 
-describe('cible Godot — le son, la navigation et les décors (G6) : le projet produit', () => {
+describe('cible Godot — le son, la navigation et les décors : le projet produit', () => {
   it('le village : ses deux décors en scènes .tscn (un par place posée), leurs modèles recopiés, les repères lus à la compilation', () => {
     const { fichiers, diagnostics } = village.godot();
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    // Seuls les nuages du ciel (G7) restent dits.
+    // Seuls les nuages du ciel restent dits.
     expect(diagnostics.map((d) => d.message).filter((m) => !/nuages/.test(m))).toEqual([]);
     expect(fichiers.has('decors/village.tscn')).toBe(true);
     expect(fichiers.has('decors/bois.decale_60_0_-30.tscn')).toBe(true);

@@ -1,7 +1,7 @@
 /**
- * Optimisation mathématique (Zone 6, étape O1) : le bloc « optimiser : » et « resoudre fichier modele "…" ».
+ * Optimisation mathématique : le bloc « optimiser : » et « resoudre fichier modele "…" ».
  *
- * Phrases du plan validé (§ 5.1 et § 5.6) :
+ * Phrases du plan validé :
  * - « optimiser : » avec :
  *   - « choisir x (nombre [entier] [entre a et b | au moins a | au plus b]) » / « choisir b (booleen) »
  *   - « choisir q pour chaque p dans liste (…) » (1D, lu « q de p », rendu en liste)

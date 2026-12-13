@@ -1,11 +1,11 @@
 /**
  * Jouer un jeu 3D image par image, avec des entrées simulées, sur le moteur de Humalis et dans Godot, et relever après
- * chaque pas la caméra, les transformations des formes et leurs lumières (cible Godot, étape G4).
+ * chaque pas la caméra, les transformations des formes et leurs lumières (cible Godot).
  *
  * - Le moteur de Humalis : le projet web produit tourne dans Node avec le faux navigateur de G3. La scène 3d ne dessine
  *   pas (pas de WebGL dans Node) : `scene3dHumalis` est remplacée, dans le module même du moteur, par une scène qui
  *   relève à chaque pas ce que le moteur dessinerait, avec ses propres fonctions (cameraDe et son lissage, quaternionDe,
- *   depuisTRS, ecrireMatriceInstance, le rayon du doigt). La physique (étape G5) est éteinte des deux côtés : les corps
+ *   depuisTRS, ecrireMatriceInstance, le rayon du doigt). La physique est éteinte des deux côtés : les corps
  *   restent où leur fiche les met.
  * - Godot : un script de lancement (`-s res://essai3d.gd`) charge principale.tscn, envoie les mêmes entrées, et relève
  *   après chaque pas la Camera3D, les nœuds du nœud Formes, le soleil et l'environnement (nombres de 32 bits).
@@ -30,7 +30,7 @@ export interface Scenario3d {
   physique?: boolean;
   /** Les variables du jeu relevées dans Godot à chaque pas (par exemple le nombre de heurts). */
   variables?: string[];
-  /** Le son 3d relevé des deux côtés (étape G6) : ce que Humalis veut pour chaque source, à chaque pas. */
+  /** Le son 3d relevé des deux côtés : ce que Humalis veut pour chaque source, à chaque pas. */
   son?: boolean;
   /** Dans une vraie fenêtre : les images à capturer, et leur dossier. */
   fenetre?: boolean;
@@ -67,11 +67,11 @@ const SCENE_RELEVEE = String.raw`export function scene3dHumalis(toile, options) 
     pas() {
       avancer(etat);
       if (options.sequence) options.sequence.avancer();
-      // Le son 3d (G6), comme l'horloge de la scène : après le pas, l'auditeur suit la caméra.
+      // Le son 3d, comme l'horloge de la scène : après le pas, l'auditeur suit la caméra.
       if (etat.camera && (aDuSon || etat.acoustique)) sonsScene3d('releve', { oeil: etat.camera.oeil, cible: etat.camera.cible, sources: sonsLus, acoustique: etat.acoustique, occulte: etat.monde ? (a, b) => etat.monde.occulte(a, b) : undefined });
     },
     releve() {
-      // Les zones, les morceaux et les décors (G6) : les formes actives, comme au dessin du moteur.
+      // Les zones, les morceaux et les décors : les formes actives, comme au dessin du moteur.
       const brute = options.dessiner();
       const actives = evaluerZonesWeb(null, etat, options, brute);
       const seqRes = options.sequence ? options.sequence.appliquer(actives) : null;
@@ -126,7 +126,7 @@ const SCENE_RELEVEE = String.raw`export function scene3dHumalis(toile, options) 
 }
 function __sceneDOrigine(toile, options) {`;
 
-/** La physique éteinte (étape G5) : chaque fonction du module physique ne fait rien, et un corps reste sa fiche. */
+/** La physique éteinte : chaque fonction du module physique ne fait rien, et un corps reste sa fiche. */
 function physiqueEteinte(source: string): string {
   const noms = [...source.matchAll(/^export (?:async )?function (\w+)/gm)].map((m) => m[1]!);
   const corps: Record<string, string> = { jeuCorps: 'return a[0];', jeuCorpsListe: 'return a[0];', jeuVitesse: 'return 0;' };
@@ -161,7 +161,7 @@ globalThis.fetch = async (adresse) => {
     return { ok: false, status: 404 };
   }
 };
-// Un contexte audio qui note ce que le moteur demande (le son 3d, G6) : la dernière valeur visée de chaque réglage.
+// Un contexte audio qui note ce que le moteur demande (le son 3d) : la dernière valeur visée de chaque réglage.
 class Reglage { constructor(v) { this.value = v; this.cible = v; this.vise = false; } setTargetAtTime(v) { this.cible = v; this.value = v; this.vise = true; } cancelScheduledValues() {} }
 class NoeudSon { connect(n) { return n; } }
 globalThis.window.AudioContext = class {
@@ -255,7 +255,7 @@ export function jouerSurLeMoteur3d(fichiers: Map<string, string>, dossier: strin
     mkdirSync(dirname(join(dossier, chemin)), { recursive: true });
     writeFileSync(join(dossier, chemin), octetsAEcrire(contenu));
   }
-  // Le son 3d (G6) : ce que le moteur veut pour chaque source, relevé dans son module des jeux.
+  // Le son 3d : ce que le moteur veut pour chaque source, relevé dans son module des jeux.
   const moduleJeux = join(dossier, 'src/humalis/jeux.js');
   if (scenario.son) writeFileSync(moduleJeux, readFileSync(moduleJeux, 'utf8') + `
 globalThis.__sons3d = () => Object.fromEntries([...sources3d].filter(([, v]) => v.voix && v.voix.gain.gain.vise).map(([cle, v]) => [cle.replace(/^[^:]*:/, ''), { gain: v.voix.gain.gain.cible, coupure: v.voix.passeBas.frequency.cible, hauteur: v.voix.source.playbackRate.cible, humide: humideScene }]));
@@ -404,7 +404,7 @@ func _process(_delta: float) -> bool:
 		root.get_texture().get_image().save_png(dossier_captures.path_join("image-%04d.png" % (k - 1)))
 	var camera: Camera3D = jeu.get_node("Camera")
 	var formes := []
-	# Les nœuds dans l'ordre du dessin : les formes du jeu, et celles des décors et des morceaux chargés (G6).
+	# Les nœuds dans l'ordre du dessin : les formes du jeu, et celles des décors et des morceaux chargés.
 	for n in jeu._jeu.ordre_du_dessin:
 		if n is Node3D and not n.visible:
 			continue

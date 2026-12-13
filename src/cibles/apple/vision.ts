@@ -1,5 +1,5 @@
 /**
- * La vision (S7) sur Apple (iOS / iPadOS / macOS) : `Humalis/Vision.swift` appelle notre
+ * La vision sur Apple (iOS / iPadOS / macOS) : `Humalis/Vision.swift` appelle notre
  * enveloppe C (`humalis-vision.h` / `humalis-vision.cpp`, identique aux cibles C, ROS 2 et Web)
  * compilée dans le paquet Swift local `VisionHumalis`, liée au framework officiel OpenCV 5.1.0.
  */

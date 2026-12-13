@@ -1,5 +1,5 @@
 /**
- * Les messages des jeux (plan 2026-12-01-jeux-et-gpu) : la scène, « a chaque image », les touches, les
+ * Les messages des jeux : la scène, « a chaque image », les touches, les
  * collisions et les sons. Comme partout : aucun message n'est écrit ici, le site affiche celui que
  * produit le compilateur.
  */
@@ -168,7 +168,7 @@ export const ENTREES_ERREURS_JEUX: readonly EntreeErreur[] = [
     's’écrit au premier niveau de la page', { sites: 2 }),
 ];
 
-/** Une page du niveau 2 (plan 2026-12-01-jeux-niveaux-2-3) : `scene` et `suite` sont déjà indentés. */
+/** Une page du niveau 2 : `scene` et `suite` sont déjà indentés. */
 const plateforme = (scene: string, suite = '') => `page "jeu" :
     variable heros = fiche avec x 64 et y 200 et largeur 24 et hauteur 32 et vx 0 et vy 0
     variable mur = fiche avec x 0 et y 0 et largeur 800 et hauteur 10
@@ -615,7 +615,7 @@ export const ENTREES_ERREURS_CARTE: readonly EntreeErreur[] = [
     'n\'écrit dans aucune liste', { gravite: 'avertissement', sites: 2 }),
 ];
 
-// ─── Le niveau 4 : la physique (plan 2026-12-01-jeux-niveaux-2-3, phrases 32 à 41) ───
+// ─── Le niveau 4 : la physique ───
 
 /** Une page de physique : `scene` (déjà indentée) va dans la scène 3d, `suite` après elle. */
 const phys = (scene: string, suite = '', avant = '') => `page "jeu" :
@@ -1016,7 +1016,7 @@ export const ENTREES_ERREURS_INSTANCES: readonly EntreeErreur[] = [
     'doit être inférieure à la portée', { sites: 2 }),
 ];
 
-/** Une scène 3d avec du son (niveau 5G des jeux) : `ligne` est déjà indentée. */
+/** Une scène 3d avec du son : `ligne` est déjà indentée. */
 const son3d = (ligne: string, scene = 'scene 3d "clairiere" de 800 par 600 avec description "Une clairière au bord d’une rivière"', decl = '    variable vehicule = fiche avec x 0 et y 0 et z 0\n') => `page "clairiere" :
 ${decl}    titre "Clairière"
     ${scene} :
@@ -1180,7 +1180,7 @@ export const ENTREES_ERREURS_ZONES: readonly EntreeErreur[] = [
     'aucune zone ne s’appelle'),
 ];
 
-// ─── Le décor préparé dans l'éditeur de scène (niveau 6C, phrase 53) ───
+// ─── Le décor préparé dans l'éditeur de scène ───
 
 export const ENTREES_ERREURS_DECOR: readonly EntreeErreur[] = [
   e('decor-ecriture', 'grammaire', '« decor » mal écrit',
@@ -1245,7 +1245,7 @@ export const ENTREES_ERREURS_DECOR: readonly EntreeErreur[] = [
     'lit un fichier du jeu à la compilation'),
 ];
 
-// ─── L'interface par-dessus une scène (I1 à I3, validées le 2 décembre 2026) ───
+// ─── L'interface par-dessus une scène ───
 
 /** Une course en 3d : `lignes` sont déjà indentées sous la scène. */
 const course3d = (lignes: string) => `page "course" :
@@ -1374,7 +1374,7 @@ export const ENTREES_ERREURS_PAR_DESSUS: readonly EntreeErreur[] = [
     'est plus que 0 mètre'),
 ];
 
-/** Une page avec une scène 3d où un marcheur cherche son chemin (niveau 5F, phrase 50) : `scene` et `suite` sont déjà indentés. */
+/** Une page avec une scène 3d où un marcheur cherche son chemin : `scene` et `suite` sont déjà indentés. */
 const chemins3d = (scene: string, suite = '') => `page "chemins" :
     variable sentinelle = fiche avec x -8 et y 0 et z -8
     variable voyageur = fiche avec x 8 et y 0 et z 8
@@ -1488,7 +1488,7 @@ export const ENTREES_ERREURS_MESURES: readonly EntreeErreur[] = [
     'la page a plusieurs scènes'),
 ];
 
-/** Une scène 3d (palier R2) : `lignes` sont déjà indentées sous la scène. */
+/** Une scène 3d : `lignes` sont déjà indentées sous la scène. */
 const realiste3d = (lignes: string, avant = '') => `page "vallee" :
 ${avant}    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1 et profondeur 4
     titre "Vallée"
@@ -1713,7 +1713,7 @@ export const ENTREES_ERREURS_REALISTE: readonly EntreeErreur[] = [
     'le flou va de 0 à 1'),
 ];
 
-/** Une scène 3d (palier R3) : un soleil avec ombres, un sol ; `lignes` sont déjà indentées sous la scène. */
+/** Une scène 3d : un soleil avec ombres, un sol ; `lignes` sont déjà indentées sous la scène. */
 const patio3d = (lignes: string, avant = '', soleil = '        lumiere du soleil venant de -0,4, -1, -0,3 avec intensite 3 et ombres\n') => `page "patio" :
 ${avant}    variable caisse = fiche avec x 0 et y 0 et z 0 et largeur 1 et hauteur 1 et profondeur 1
     titre "Patio"
@@ -1886,7 +1886,7 @@ export const ENTREES_ERREURS_R3: readonly EntreeErreur[] = [
     '« lumiere indirecte » s’écrit dans une scène 3d'),
 ];
 
-// ─── Palier R4 du rendu réaliste (phrases 71 et 72) : matières fines et vent ───
+// ─── Matières fines et vent ───
 
 const vitrine3d = (lignes: string, avant = '') => `page "vitrine" :
 ${avant}    variable arbres = [fiche avec x 0 et y 0 et z 0, fiche avec x 4 et y 0 et z 0]

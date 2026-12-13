@@ -20,7 +20,7 @@ import type { Application } from '../../src/ri/types.js';
 import { importerProjet } from '../aide-godot-jeux.js';
 import { capturerGodot, capturerWeb, couleurMoyenne, ecartImages, playwright } from '../aide-godot-rendu.js';
 
-// La cible Godot, étape G7 (plan 2026-12-06-cibles-moteurs) : le rendu. L'éclairage du moteur de Humalis est reproduit
+// La cible Godot, étape G7 : le rendu. L'éclairage du moteur de Humalis est reproduit
 // par un nuanceur de Godot (la même source, traduite : la lumière ambiante sur les métaux comprise), le ciel physique et
 // ses nuages, le brouillard mêlé après la compression comme dans le moteur, les modèles lointains et la portée des
 // instances ; puis le rendu réaliste vers l'environnement de Godot (AgX, exposition, halo, ombre de contact,
@@ -120,7 +120,7 @@ function projetRealiste() {
 
 // ─── Le projet produit ────────────────────────────────────────────────────
 
-describe('cible Godot — le rendu (G7) : le projet produit', () => {
+describe('cible Godot — le rendu : le projet produit', () => {
   it('le nuanceur de l’éclairage est le calcul du moteur de Humalis, traduit (lumière, atmosphère, matière) ; le ciel et l’eau aussi', () => {
     const { fichiers } = projet('foret');
     const inclus = fichiers.get('humalis_eclairage.gdshaderinc')!;
@@ -240,7 +240,7 @@ func _physics_process(_d: float) -> bool:
 	return true
 `;
 
-describe('cible Godot — le rendu (G7), dans Godot', () => {
+describe('cible Godot — le rendu, dans Godot', () => {
   it.skipIf(!avecGodot)('la scène réaliste s’importe et tourne sans erreur ni avertissement (nuanceurs compilés) ; le jeu règle son environnement', () => {
     const racine = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'humalis-godot-g7-'));
     try {
@@ -272,11 +272,11 @@ describe('cible Godot — le rendu (G7), dans Godot', () => {
  * - l'atmosphère : 0,44 mesuré (les bords lissés, le bord flou de l'ombre de la boule) ;
  * - la forêt : 1,26 mesuré (les ombres des étages des sapins les uns sur les autres : les tranches et le filtrage des
  *   ombres de Godot ne sont pas ceux du moteur ; les bords des branches) ;
- * - le garage : 0,47 mesuré (la caisse du haut de la pile, qui tombe un peu ailleurs : deux constructions de Jolt, G5).
+ * - le garage : 0,47 mesuré (la caisse du haut de la pile, qui tombe un peu ailleurs : deux constructions de Jolt).
  */
 const BORNES: Record<string, number> = { atmosphere: 1, foret: 2.5, garage: 1.2 };
 
-describe('cible Godot — le rendu (G7) en images, contre le moteur de Humalis', () => {
+describe('cible Godot — le rendu en images, contre le moteur de Humalis', () => {
   for (const [nom, image, largeur] of [['atmosphere', 30, 800], ['foret', 60, 960], ['garage', 60, 800]] as const) {
     it.skipIf(!fenetre)(`${nom} : mêmes objets, mêmes places, même caméra, des tons proches (image ${image})`, async () => {
       const racine = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), `humalis-godot-g7-${nom}-`));

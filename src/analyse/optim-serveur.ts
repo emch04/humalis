@@ -1,5 +1,5 @@
 /**
- * L'optimisation mathématique dans le serveur (Zone 6, étape O5) : dans une action de route
+ * L'optimisation mathématique dans le serveur : dans une action de route
  * (`seul gerant peut faire "planifier" sur … :`) ou une tâche planifiée (`tous les jours a 5 h :`),
  * `calcul plan = optimiser : …`, `calcul plan = planifier tournees : …`, `calcul horaire = planifier emploi du temps : …`,
  * `calcul rep = affecter … a … : …`, `calcul res = resoudre fichier modele "…"`.

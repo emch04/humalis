@@ -1,5 +1,5 @@
 /**
- * Les messages des agents sur le serveur (Zone 4, étape IA2 : P10, P12, P13, seconde forme de P17).
+ * Les messages des agents sur le serveur.
  * Comme partout : aucun message n'est écrit ici, le site affiche celui que produit le compilateur.
  */
 import type { EntreeErreur, GroupeErreur } from './erreurs';

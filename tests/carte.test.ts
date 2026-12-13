@@ -52,7 +52,7 @@ describe('carte — le parser', () => {
   });
 });
 
-describe('carte — l’analyse (décision M14)', () => {
+describe('carte — l’analyse', () => {
   it('les deux formes passent sans erreur', () => {
     expect(erreurs(POSITION)).toEqual([]);
     expect(erreurs(MARQUEURS)).toEqual([]);
@@ -108,7 +108,7 @@ describe('carte — l’analyse (décision M14)', () => {
   });
 });
 
-describe('carte — la confidentialité des tuiles (décision M14)', () => {
+describe('carte — la confidentialité des tuiles', () => {
   const prevenir = (source: string) => prevenirDesTuiles(compiler(source).application!).map((d) => `${d.ligne} : ${d.message}`);
   it('dit une fois, pour tout le programme, que les tuiles viennent d’OpenStreetMap et reçoivent l’adresse IP', () => {
     const deux = programme('page "a" :', '    carte "Un" avec latitude 1 et longitude 2', 'page "b" :', '    carte "Deux" avec latitude 3 et longitude 4');

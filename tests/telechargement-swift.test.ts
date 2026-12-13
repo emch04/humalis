@@ -10,7 +10,7 @@ import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { NOM_TELECHARGEMENT_SWIFT, TELECHARGEMENT_BORNE_SWIFT } from '../src/cibles/apple/telechargement.js';
 
 /**
- * IA9 (défaut D5) : sur Apple, le modèle d'une IA de l'appareil (IA5) et celui de la transcription (IA7) se téléchargent
+ * IA9 (défaut D5) : sur Apple, le modèle d'une IA de l'appareil et celui de la transcription se téléchargent
  * en flux, bornés. Le Swift produit est compilé par swiftc et lancé contre un faux serveur local : un modèle juste, un
  * serveur qui n'annonce pas sa taille et envoie sans fin, une taille annoncée trop grande, un transfert coupé, une
  * redirection vers une adresse qui n'est pas sûre, un refus du serveur.
@@ -136,8 +136,8 @@ describe.skipIf(!swiftDisponible())('D5 — téléchargement borné des modèles
   }, 60_000);
 });
 
-describe('D5 — les deux téléchargements Apple passent par le téléchargement borné', () => {
-  it('IaAppareil.swift (IA5) et Parole.swift (IA7) l’appellent, et le fichier est produit avec eux', () => {
+describe('Les deux téléchargements Apple passent par le téléchargement borné', () => {
+  it('IaAppareil.swift et Parole.swift l’appellent, et le fichier est produit avec eux', () => {
     const source = `ia "locale" sur l'appareil avec le modele "modeles/petit.gguf"
 
 page "notes" :
@@ -174,7 +174,7 @@ page "notes" :
 });
 
 // Garde-fou : l'aide ne doit pas exister sans raison dans un projet sans modèle.
-describe('D5 — pas de fichier de téléchargement sans modèle', () => {
+describe('Pas de fichier de téléchargement sans modèle', () => {
   it('une application sans IA de l’appareil ni transcription ne reçoit pas TelechargementBorne.swift', () => {
     const { application } = compiler('page "a" :\n    titre "A"\n');
     const { fichiers } = genererProjetApple(application!, { nom: 'a', source: 'a.humalis' } as never);

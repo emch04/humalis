@@ -1,4 +1,4 @@
-# L'exemple de la Zone 4 : une boutique et ses agents.
+# L'exemple de l'intelligence artificielle : une boutique et ses agents.
 # - le conseiller répond aux clients (catalogue, commandes) et rembourse, seulement pour un gérant et après son accord ;
 # - le veilleur résume chaque matin les commandes encore ouvertes et l'envoie aux admins ;
 # - un agent extérieur (client MCP, connecté par OAuth) lit le catalogue et demande un remboursement, toujours avec accord.

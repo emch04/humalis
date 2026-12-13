@@ -1,10 +1,10 @@
 /**
- * Les outils IA (Zone 4, étape IA1) : ce que les pages et le serveur partagent.
- * - P4 « comme demande » : le schéma JSON tiré d'une donnée du serveur ou d'un type du programme. Il part au service
+ * Les outils IA : ce que les pages et le serveur partagent.
+ * - « comme demande » : le schéma JSON tiré d'une donnée du serveur ou d'un type du programme. Il part au service
  *   pour contraindre la réponse, puis le serveur produit vérifie la réponse contre lui (le pack ne valide pas).
- * - P6 « classer … parmi […] » : les listes d'étiquettes, rangées dans le serveur ; une page envoie le numéro de la
+ * - « classer … parmi […] » : les listes d'étiquettes, rangées dans le serveur ; une page envoie le numéro de la
  *   sienne, jamais les étiquettes.
- * - P7 « cherchable par le sens » : les champs dont le serveur range les plongements.
+ * - « cherchable par le sens » : les champs dont le serveur range les plongements.
  */
 import type { DeclarationType, Donnee, Programme, TypeAnnote, TypeChamp } from '../parser/ast.js';
 import { simplifier } from './elements.js';

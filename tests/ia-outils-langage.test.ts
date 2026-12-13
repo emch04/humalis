@@ -111,7 +111,7 @@ describe('le serveur de référence compile, avec les quatre outils', () => {
   });
 });
 
-describe('P4 : une réponse rangée dans une fiche', () => {
+describe('Une réponse rangée dans une fiche', () => {
   it('depuis une page, « comme demande » : la page envoie le nom du schéma', () => {
     const a = application(SERVEUR + '\n' + page('demander a ia "Remplis la demande : {reponse}" comme demande dans d'));
     const code = [...genererProjetMoteur(a, { nom: 'e', source: 'e.humalis' }).values()].join('\n');
@@ -153,7 +153,7 @@ describe('P4 : une réponse rangée dans une fiche', () => {
   });
 });
 
-describe('P5 : une image', () => {
+describe('Une image', () => {
   it('« avec l’image photo » compile, seule ou avec « comme »', () => {
     expect(erreurs(SERVEUR + '\n' + page('demander a ia "Que montre cette photo ?" avec l\'image photo dans reponse'))).toEqual([]);
     expect(erreurs(SERVEUR + '\n' + page('demander a ia "Remplis" avec l\'image photo comme demande dans d'))).toEqual([]);
@@ -168,7 +168,7 @@ describe('P5 : une image', () => {
   });
 });
 
-describe('P6 : classer', () => {
+describe('Classer', () => {
   it('depuis une page : la page envoie le numéro de la liste, pas les étiquettes', () => {
     const a = application(SERVEUR + '\n' + page('classer reponse parmi ["content", "neutre", "mecontent"] dans humeur'));
     const code = [...genererProjetMoteur(a, { nom: 'e', source: 'e.humalis' }).values()].join('\n');
@@ -203,7 +203,7 @@ describe('P6 : classer', () => {
   });
 });
 
-describe('P7 : chercher par le sens', () => {
+describe('Chercher par le sens', () => {
   it('« cherchable par le sens » ne se met que sur un texte', () => {
     expect(erreurs(SERVEUR.replace('        titre : texte\n', '        titre : texte\n        prix : nombre cherchable par le sens\n')).join('\n')).toContain(
       'ligne 15 : « cherchable par le sens » se met sur un champ texte : « prix » est un nombre.',

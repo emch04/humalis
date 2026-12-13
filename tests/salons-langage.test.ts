@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { verifierSalonsPourLaCible } from '../src/cibles/salons.js';
 
-// Le multijoueur des jeux (étape 6D, phrases 56 à 58 validées par le responsable, mot « salon ») : ce que le langage lit
+// Le multijoueur des jeux (phrases 56 à 58 validées par le responsable, mot « salon ») : ce que le langage lit
 // et ce qu'il refuse, avant toute cible.
 
 const lignes = (...l: string[]) => l.join('\n');

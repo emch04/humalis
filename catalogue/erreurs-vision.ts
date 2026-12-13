@@ -1,5 +1,5 @@
 /**
- * Les messages de la vision (Zone 5, étape S7) :
+ * Les messages de la vision :
  * Plage de codes réservée : HUM-3800 à HUM-3899 (hors d'un événement : code commun HUM-0077).
  */
 import type { EntreeErreur, GroupeErreur } from './erreurs';

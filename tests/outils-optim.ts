@@ -1,5 +1,5 @@
 /**
- * Outils communs aux essais d'optimisation (Zone 6, O0–O4) :
+ * Outils communs aux essais d'optimisation (O0–O4) :
  * - découverte du Python muni de `highspy` et/ou `ortools` (via HUMALIS_PYTHON_OPTIM, le dossier voisin de
  *   HUMALIS_CACHE, ou python3) ; saute proprement si absent ;
  * - exécution des bancs de référence `highspy` et `ortools` (CP-SAT, Routing, Emploi du temps).

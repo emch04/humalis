@@ -1,5 +1,5 @@
 /**
- * Ressources binaires générées à la compilation pour Unreal Engine 5.9 (Zone 8, étape U3) — zéro dépendance externe :
+ * Ressources binaires générées à la compilation pour Unreal Engine 5.9 — zéro dépendance externe :
  * - `hlutVersLutPng256x16` : convertit une table d'étalonnage `.hlut` (issue de `.cube`) en bande LUT PNG 256×16
  *   (16 tranches bleues de 16×16 rouge/vert), le format exact attendu par `PostProcessSettings.color_grading_lut`.
  * - `hterrVersGlb` : convertit un terrain `.hterr` (issu de la carte d'altitudes PNG) en maillage binaire glTF 2.0

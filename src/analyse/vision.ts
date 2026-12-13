@@ -1,5 +1,5 @@
 /**
- * Analyse et sécurité de la vision (Zone 5, étape S7, plan 2026-12-10-z5-robots.md § 5.7 et § 8) :
+ * Analyse et sécurité de la vision :
  * - niveaux de gris de img
  * - img redimensionnee a 320 par 240
  * - flou de img de 5 pixels
@@ -19,7 +19,7 @@ import { typeFichierChoisi } from './fichiers.js';
 import { compatibles, decrireType, INCONNU, listeDe, NOMBRE, NOMBRE_ENTIER, TEXTE, type TypeValeur } from './types.js';
 import { memesDimensions, mesureEcrite } from './unites.js';
 
-/** Le plus grand côté et le nombre maximal de pixels permis (sécurité § 8 : bombes de décompression). */
+/** Le plus grand côté et le nombre maximal de pixels permis (bombes de décompression). */
 export const DIMENSION_MAX_IMAGE = 8192;
 export const PIXELS_MAX_IMAGE = 67_108_864;
 export const RAYON_FLOU_MAX = 255;
@@ -29,7 +29,7 @@ export const DAMIER_CASES_MAX = 50;
 export const TAILLE_CASE_MIN_M = 0.0005;
 export const TAILLE_CASE_MAX_M = 10;
 
-/** Formats d'image autorisés à la lecture et à l'écriture (sécurité § 8). */
+/** Formats d'image autorisés à la lecture et à l'écriture. */
 export const EXTENSIONS_IMAGES_PERMISES = ['.png', '.jpg', '.jpeg', '.webp', '.bmp'] as const;
 
 /** Couleurs nommées reconnues par « taches de couleur … dans img ». */

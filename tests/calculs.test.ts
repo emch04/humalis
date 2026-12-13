@@ -180,7 +180,7 @@ describe('événements dans une boucle', () => {
     ]);
   });
 
-  it('accepte un événement dans un « si », sous son élément (décision F2, remplace A15)', () => {
+  it('accepte un événement dans un « si », sous son élément (remplace A15)', () => {
     expect(
       erreurs(
         programme('page "a" :', '>variable v = vrai', '>si v est vrai :', '>>bouton "Go"', '>>quand utilisateur clique sur "Go" :', '>>>afficher "x"'),

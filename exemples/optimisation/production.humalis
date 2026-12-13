@@ -1,4 +1,4 @@
-# Exemple O1 (Zone 6) : optimisation linéaire et en nombres entiers avec HiGHS.
+# Exemple O1 : optimisation linéaire et en nombres entiers avec HiGHS.
 # Compilez en Node (--cible programme) ou en C natif (--cible programme --natif).
 
 type article :

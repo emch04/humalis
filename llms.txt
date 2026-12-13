@@ -1529,8 +1529,8 @@ serveur "boutique" :
 - HUM-4507 Un Unreal Engine trop ancien pour importer le projet : indiquez une installation plus récente dans HUMALIS_UNREAL
 - HUM-4508 Unreal Engine introuvable lors de l’import automatique : Unreal Engine 5.9 ou plus récent est introuvable sur cette machine
 - HUM-4509 Une deuxième scène ignorée par la cible Unreal : n'est pas encore traduite pour Unreal
-- HUM-4510 La boucle « a chaque image » pas encore traduite en U1 (cible unreal) : arrivent à l'étape U6 de la cible unreal
-- HUM-4511 Une forme 3d pas encore traduite en U1 (cible unreal) : n'est pas encore traduit dans le squelette U1 de la cible unreal
+- HUM-4510 La boucle « a chaque image » non traduite pour Unreal : ne sont pas traduites ici : seul le niveau statique
+- HUM-4511 Une forme 3d non traduite pour Unreal : n'est pas encore traduit pour Unreal : la scène
 - HUM-4530 Une action ou une valeur pas encore traduite dans un jeu Unreal : pas encore dans la cible unreal
 - HUM-4531 Le multijoueur par les salons dans un jeu Unreal : le multijoueur par les salons n'est pas traduit pour Unreal
 - HUM-4532 Une classe C++ pour Unreal sans son en-tête : pour unreal n'a pas son en-tête

@@ -228,7 +228,7 @@ export interface CarteDeSources {
  * Le texte d'un fichier Humalis tel qu'il part dans une carte publiée avec les pages : seuls les blocs (une ligne sans
  * retrait et ses lignes en retrait) dont une ligne est reliée au code de la carte restent ; les autres deviennent des
  * lignes vides, aux mêmes numéros. Un bloc « serveur » (rôles, règles, actions, services, variables du .env) n'est
- * jamais relié au code d'une page : il ne part pas dans le navigateur (revue de sécurité de la 3.0.0).
+ * jamais relié au code d'une page : il ne part pas dans le navigateur.
  */
 export function blocsRelies(texte: string, reliees: ReadonlySet<number>): string {
   const lignes = texte.split('\n');

@@ -1,4 +1,4 @@
-// Revue de sécurité 4.0.0, zone 6 (R400-Z6-5) : pour lire un document pendant la frappe, l'éditeur vide une ligne
+// Revue de sécurité 4.0.0 : pour lire un document pendant la frappe, l'éditeur vide une ligne
 // fautive et relit tout le fichier, jusqu'à 50 fois. Un fichier .humalis piégé de 470 Ko avec une centaine de lignes
 // fautives coûtait donc 50 analyses complètes, 11 s, à chaque survol, chaque complétion, chaque coloration (et dans
 // VS Code, dans l'hôte des extensions). Le travail total est maintenant borné, quelle que soit la taille du fichier.
@@ -16,7 +16,7 @@ import { analyserSyntaxe } from '../../src/parser/parser.js';
 
 const piege = (n: number) => 'page "a" :\n    titre "A"\n' + Array.from({ length: n }, (_, i) => (i % 200 === 0 ? '    ))) faute' : `    texte "ligne ${i}"`)).join('\n') + '\n';
 
-describe('R400-Z6-5 : la lecture tolérante d’un document fautif est bornée', () => {
+describe('La lecture tolérante d’un document fautif est bornée', () => {
   it('un fichier de 470 Ko avec 100 lignes fautives coûte au plus une dizaine d’analyses, pas cinquante', () => {
     const source = piege(20_000);
     // Le temps d'une analyse complète du même texte, mesuré ici : l'essai ne dépend pas de la charge de la machine.
@@ -42,7 +42,7 @@ describe('R400-Z6-5 : la lecture tolérante d’un document fautif est bornée',
   }, 60_000);
 });
 
-describe('R400-Z6-5 : le vrai serveur de langage (humalis editeur --stdio)', () => {
+describe('Le vrai serveur de langage (humalis editeur --stdio)', () => {
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-r400-z6-lecture-'));
   afterAll(() => rmSync(dossier, { recursive: true, force: true }));
 

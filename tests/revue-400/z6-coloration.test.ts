@@ -1,4 +1,4 @@
-// Revue de sécurité 4.0.0, zone 6 (R400-Z6-4) : la coloration sémantique, que VS Code et le serveur de langage
+// Revue de sécurité 4.0.0 : la coloration sémantique, que VS Code et le serveur de langage
 // recalculent à chaque frappe, prenait un temps quadratique sur un fichier .humalis piégé : chaque ligne remontait le
 // fichier pour trouver ses blocs, chaque nom parcourait tous les symboles, et « {…} » dans un texte revenait en arrière
 // à chaque accolade. 100 000 « { » dans un texte : 8 s ; 20 000 variables : 4 s ; 2 000 blocs imbriqués : 18 s.
@@ -88,7 +88,7 @@ function humalisDe(dossier: string): string[] {
   });
 }
 
-describe('R400-Z6-4 : la coloration sémantique en temps linéaire', () => {
+describe('La coloration sémantique en temps linéaire', () => {
   for (const [nom, source] of Object.entries(PIEGES)) {
     it(`« ${nom} » (${source.length} caractères) se colorie en moins de 500 ms`, () => {
       const i = index(source);
@@ -131,7 +131,7 @@ describe('R400-Z6-4 : la coloration sémantique en temps linéaire', () => {
   });
 });
 
-describe('R400-Z6-4 : le vrai serveur de langage (humalis editeur --stdio)', () => {
+describe('Le vrai serveur de langage (humalis editeur --stdio)', () => {
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-r400-z6-coloration-'));
   afterAll(() => rmSync(dossier, { recursive: true, force: true }));
 

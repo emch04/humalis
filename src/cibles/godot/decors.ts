@@ -1,5 +1,5 @@
 /**
- * Les décors et les morceaux des scènes 3d dans Godot (cible Godot, étape G6) : « decor "village.hscene" a 60, 0, -30 »
+ * Les décors et les morceaux des scènes 3d dans Godot (cible Godot) : « decor "village.hscene" a 60, 0, -30 »
  * et « morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres ».
  *
  * Chaque fichier `.hscene` posé devient une scène Godot `decors/<nom>.tscn`, faite du morceau converti à la compilation
@@ -22,7 +22,7 @@ export function nombreExact(n: number): string {
   if (!Number.isFinite(n)) return '0.0';
   if (Number.isInteger(n) && Math.abs(n) < 1e15) return `${n}.0`;
   const court = String(n);
-  // Godot relit exactement les écritures de 12 chiffres significatifs au plus (vu à l'étape G3) ; au-delà, les bits.
+  // Godot relit exactement les écritures de 12 chiffres significatifs au plus (vérifié dans Godot) ; au-delà, les bits.
   const chiffres = court.replace(/^-/, '').replace(/e.*$/, '').replace('.', '').replace(/^0+/, '').length;
   if (chiffres <= 12 && !/e/.test(court)) return court;
   const vue = new DataView(new ArrayBuffer(8));
@@ -216,7 +216,7 @@ export function texteSceneDuMorceau(conteneur: string, contenu: ContenuHscene, o
         const lignes = [`[node name="${{ cube: 'Cube', sphere: 'Sphere', plan: 'Plan' }[f.g]}_${rang}" type="MeshInstance3D" parent="."]`, `transform = ${outils.transformation(ici, q, taille.map((t) => t * e))}`];
         const m = outils.matiere(f.mat, f.c, Boolean(f.so));
         if (m) {
-          // La matière, sur le nuanceur de l'éclairage du moteur de Humalis (étape G7).
+          // La matière, sur le nuanceur de l'éclairage du moteur de Humalis.
           const corps = `shader = ExtResource("${externe('Shader', m.transparente ? 'res://humalis_eclairage_melange.gdshader' : 'res://humalis_eclairage.gdshader')}")\n${m.texte}`;
           let id = matieres.get(corps);
           if (!id) {

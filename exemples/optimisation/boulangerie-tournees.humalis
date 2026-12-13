@@ -1,4 +1,4 @@
-# La Boulangerie-Livraison (Zone 6, § 9) — 2. Tournées de livraison (OR-Tools Routing).
+# La Boulangerie-Livraison — 2. Tournées de livraison (OR-Tools Routing).
 # Répartit 12 clients (colis et fenêtres horaires en minutes) sur 3 camionnettes de capacités différentes.
 
 type client_livraison :

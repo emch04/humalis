@@ -37,8 +37,7 @@ const lireVersion = (version: string): number[] | undefined => {
 };
 
 /**
- * Le genre de changement entre la version épinglée et une autre (décision
- * P1). Une version d'essai (« -beta ») est illisible : elle n'est jamais prise.
+ * Le genre de changement entre la version épinglée et une autre. Une version d'essai (« -beta ») est illisible : elle n'est jamais prise.
  */
 export function genreDeChangement(actuelle: string, autre: string): GenreDeChangement {
   const a = lireVersion(actuelle);
@@ -88,7 +87,7 @@ export interface Retard {
 
 /**
  * Les packs d'un projet déjà produit (son package.json) plus anciens que
- * ceux du compilateur (décision P3).
+ * ceux du compilateur.
  */
 export function verifierProjet(packageJson: string): Retard[] {
   let paquet: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };

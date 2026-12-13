@@ -1,5 +1,5 @@
 /**
- * Le champ compact et les régions de la carte navigable (niveau 5F des jeux) : les tranches praticables et leurs
+ * Le champ compact et les régions de la carte navigable : les tranches praticables et leurs
  * voisines, le rognage du rayon du marcheur, le champ de distances et les régions par ligne de partage des eaux.
  * Les algorithmes suivent ceux de Recast (recastnavigation, licence zlib, voir NOTICE), réécrits à la main.
  *

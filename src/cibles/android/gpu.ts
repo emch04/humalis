@@ -1,5 +1,5 @@
 /**
- * La carte graphique sur Android (plan 2026-12-01-jeux-et-gpu) : `CarteGraphique.kt` lance les noyaux
+ * La carte graphique sur Android : `CarteGraphique.kt` lance les noyaux
  * GLSL ES 3.1 (écrits par src/cibles/commun/gpu.ts) sur un contexte EGL à part, dans son propre fil ; un
  * appareil sans OpenGL ES 3.1 (ou qui refuse un noyau) fait le même calcul sur le processeur, en Kotlin,
  * en précision simple.

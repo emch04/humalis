@@ -1,5 +1,5 @@
 /**
- * Le format français des nombres et des dates (décision F1) : « {p.prix} »
+ * Le format français des nombres et des dates : « {p.prix} »
  * s'affiche « 28 000 », « {r.jour} » « 7 novembre 2026 ». Les mêmes
  * fonctions servent au compilateur (le HTML de départ du site statique) et
  * aux projets produits, où elles sont recopiées : le texte écrit d'avance

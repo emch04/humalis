@@ -1,8 +1,8 @@
-// Le rendu réaliste, palier R3 : le coût des nouveaux effets dans le bandeau des mesures (plan R3, § 3.7).
+// Le rendu réaliste : le coût des nouveaux effets dans le bandeau des mesures.
 // - « reflets écran » entre dans la ligne « Réaliste » (c'est une passe de la chaîne d'image) ;
 // - l'eau, les rayons du soleil, la lumière qui suit le soleil (noyau sur la carte) et la capture d'un lieu de reflets
-//   ont leur ligne « R3 · … », car ils sont dessinés pendant la scène (déjà comptés dans « scène ») ;
-// - une application sans phrase de R3 garde son code (empreintes de tests/rendu-r3-identite.test.ts).
+//   ont leur ligne « Effets · … », car ils sont dessinés pendant la scène (déjà comptés dans « scène ») ;
+// - une application sans phrase du rendu réaliste garde son code (empreintes de tests/rendu-r3-identite.test.ts).
 import { describe, it, expect } from 'vitest';
 import { texteEffets } from '../src/cibles/commun/rendu-realiste.js';
 import { texteR3 } from '../src/cibles/commun/mesures-scene.js';
@@ -13,11 +13,11 @@ import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 
-describe('R3 — mesures : les textes', () => {
+describe('Mesures : les textes', () => {
   it('la ligne R3 : les effets mesurés, puis la capture à part', () => {
-    expect(texteR3({ eauMs: 0.62, rayonsMs: 0.8, indirecteMs: 0.41, captureMs: 3.2 })).toBe('R3 · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms');
-    expect(texteR3({ eauMs: 0.62 })).toBe('R3 · eau 0,6 ms');
-    expect(texteR3({ captureMs: 3.24 })).toBe('R3 · capture 3,2 ms');
+    expect(texteR3({ eauMs: 0.62, rayonsMs: 0.8, indirecteMs: 0.41, captureMs: 3.2 })).toBe('Effets · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms');
+    expect(texteR3({ eauMs: 0.62 })).toBe('Effets · eau 0,6 ms');
+    expect(texteR3({ captureMs: 3.24 })).toBe('Effets · capture 3,2 ms');
     expect(texteR3({})).toBe('');
   });
   it('la ligne Réaliste : les reflets à l’écran après l’ombre de contact', () => {
@@ -46,8 +46,8 @@ const fichier = (f: Map<string, string | Uint8Array>, fin: string) => {
   return f.get(cle) as string;
 };
 
-describe('R3 — mesures : le web', () => {
-  it('sans phrase de R3 : ni ligne R3, ni accroche oubliée', () => {
+describe('Mesures : le web', () => {
+  it('sans phrase du rendu réaliste : ni ligne R3, ni accroche oubliée', () => {
     const f = genererProjetMoteur(app([]), o);
     expect(fichier(f, 'humalis/mesures.js')).not.toMatch(/R3|r3mesures|@effets/);
     expect(fichier(f, 'humalis/jeux3d.js')).not.toMatch(/noterR3|enregistrerR3Mesures|r3mesures/);
@@ -74,7 +74,7 @@ describe('R3 — mesures : le web', () => {
   });
 });
 
-describe('R3 — mesures : Apple, Android, Windows', () => {
+describe('Mesures : Apple, Android, Windows', () => {
   it('Apple : noterR3 dans les mesures, et les quatre effets notés par la carte graphique', () => {
     const sans = genererProjetApple(app([]), o).fichiers;
     expect(fichier(sans, 'Humalis/Mesures.swift')).not.toMatch(/noterR3|@effets|r3mesures/);

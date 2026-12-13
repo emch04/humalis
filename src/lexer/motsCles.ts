@@ -20,7 +20,7 @@ export function estMotCle(mot: string): boolean {
 }
 
 /**
- * Mots réservés partout (décision Q2 du plan du vocabulaire) : la
+ * Mots réservés partout : la
  * structure et la logique du langage. Ils ne peuvent jamais servir de nom
  * de variable.
  *
@@ -61,7 +61,7 @@ const liaisons = VOCABULAIRE.filter((e) => e.categorie === 'liaison');
 /**
  * Articles et petits mots sans valeur pour le compilateur. Le lexer ne les
  * jette pas : il les marque (token LIAISON), et le parser les saute, sauf
- * là où il en a besoin (décision Q3).
+ * là où il en a besoin.
  *
  * Les élisions (l', d', s'...) sont à part, car l'apostrophe colle le
  * déterminant au mot suivant.

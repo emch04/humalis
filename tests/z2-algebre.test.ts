@@ -13,7 +13,7 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { genererProgrammeGodot } from '../src/cibles/godot/gdscript.js';
 import { programme } from './analyse/aide.js';
 
-// Zone 2 (Z2.4) — Systèmes linéaires, valeurs et vecteurs propres, décompositions LU, QR, Cholesky et SVD.
+// Systèmes linéaires, valeurs et vecteurs propres, décompositions LU, QR, Cholesky et SVD.
 // Essais comparés à NumPy et SciPy, et parité de texte et d'erreurs sur toutes les cibles :
 // Node (--cible programme), C (Accelerate + repli -DH_SANS_BLAS), Apple (Swift 6 + Accelerate),
 // Android (Kotlin), Windows (C#) et Godot (GDScript).
@@ -168,7 +168,7 @@ function parserSortie(sortie: string): Record<string, string> {
   return map;
 }
 
-describe('Z2.4 — grammaire, typage et liaison conditionnelle', () => {
+describe('Grammaire, typage et liaison conditionnelle', () => {
   it('compile les 7 nouvelles phrases (avec et sans accents) et type correctement chaque fiche', () => {
     const source = programme(
       'programme :',
@@ -363,7 +363,7 @@ print("SCIPY_OK")
   });
 });
 
-describe('Z2.4 — parité exacte caractère pour caractère sur toutes les cibles', () => {
+describe('Parité exacte caractère pour caractère sur toutes les cibles', () => {
   it.skipIf(!ccPresent)('cible C (Accelerate + repli -DH_SANS_BLAS avec ASan/UBSan et H_COMPTER) : sortie identique à Node', () => {
     const ref = executerNode(SOURCE_PARITE);
     const res = compiler(SOURCE_PARITE);

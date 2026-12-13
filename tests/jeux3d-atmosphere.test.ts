@@ -1,4 +1,4 @@
-// L'étape 5A des jeux, l'atmosphère (phrases 42, 43 et 44 de la proposition validée) :
+// L'étape 5A des jeux, l'atmosphère (43 et 44 de la proposition validée) :
 // - 42 : ombres du soleil en cascades (`et ombres`, `et ombres sur 80 metres`) et `sans ombre` sur une forme ou un modèle ;
 // - 43 : ciel physique (`ciel avec heure 17,5 et nuages 0,4`) ou panoramique (`ciel avec image "coucher-soleil.hdr"`, converti en .hciel) ;
 // - 44 : brouillard (`brouillard entre 40 et 220 metres`, `avec couleur "#c9d9e8"`).

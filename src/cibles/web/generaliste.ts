@@ -952,7 +952,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   function matriceHumalis(valeur) {
     return matriceLueHumalis('matrice', valeur);
   }
-  /** Noyau WebAssembly optionnel pour les grandes matrices (chargé à la demande, § 11.1). */
+  /** Noyau WebAssembly optionnel pour les grandes matrices (chargé à la demande). */
   const matricesWasmHumalis = Object.create(null);
   function installerMatricesWasmHumalis(instance) {
     matricesWasmHumalis.instance = instance;

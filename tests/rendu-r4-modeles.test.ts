@@ -1,4 +1,4 @@
-// Le rendu réaliste, palier R4a : ce que Blender exporte pour les matières fines et le feuillage, lu à la compilation.
+// Le rendu réaliste : ce que Blender exporte pour les matières fines et le feuillage, lu à la compilation.
 // - KHR_materials_clearcoat → vernis (et sa rugosité) ; KHR_materials_transmission + KHR_materials_ior →
 //   transparence et réfraction ; KHR_materials_sheen → velours (sa couleur, sa rugosité) ;
 //   KHR_materials_diffuse_transmission → translucidité ; KHR_materials_volume → épaisseur et teinte ;
@@ -107,7 +107,7 @@ function glbDe(materials: Json[], couleurs?: number[]): Uint8Array {
   }));
 }
 
-describe('R4a — 1. Les matières fines du .glb (.hmod version 3)', () => {
+describe('1. Les matières fines du .glb (.hmod version 3)', () => {
   const glb = glbDe([
     { name: 'carrosserie', extensions: { KHR_materials_clearcoat: { clearcoatFactor: 1, clearcoatRoughnessFactor: 0.1 } } },
     { name: 'verre', extensions: { KHR_materials_transmission: { transmissionFactor: 0.9 }, KHR_materials_ior: { ior: 1.45 }, KHR_materials_volume: { thicknessFactor: 0.02, attenuationColor: [0.9, 0.5, 0.4] } } },
@@ -142,7 +142,7 @@ describe('R4a — 1. Les matières fines du .glb (.hmod version 3)', () => {
   });
 });
 
-describe('R4a — 2. Les couleurs de sommet : ce qui plie au vent', () => {
+describe('2. Les couleurs de sommet : ce qui plie au vent', () => {
   const couleurs = [0, 0, 0, 1, 0.5, 0, 0, 1, 1, 0.2, 0.2, 1];
   it('avec feuillage : le rouge de COLOR_0, sommet par sommet, et la version 3', () => {
     const lu = lireHmod(convertirModele('sapin.glb', () => glbDe([{}], couleurs), { feuillage: true }).octets);

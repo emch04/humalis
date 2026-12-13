@@ -1,5 +1,5 @@
 /**
- * Le moteur du jeu dans Unreal Engine 5.9 (cible Unreal, étapes U6 et U7) : le module C++ d'un jeu interactif, produit
+ * Le moteur du jeu dans Unreal Engine 5.9 (cible Unreal) : le module C++ d'un jeu interactif, produit
  * seulement quand le programme est interactif (cpp-jeu.ts, `estJeuInteractif`). Une scène et sa vidéo restent sans C++.
  *
  * Le module contient :
@@ -13,7 +13,7 @@
  * - `UHumalisSauvegarde` : les parties, les succès et les variables mémorisées, dans une sauvegarde d'Unreal (USaveGame).
  *
  * Repère : la logique parle en mètres, y vers le haut (comme le moteur de Humalis et Godot) ; le moteur convertit à la
- * frontière, (x, y, z) ↦ (-z, x, y) × 100 cm (repere.ts, § 8.2 du plan), et les rotations par la même base.
+ * frontière, (x, y, z) ↦ (-z, x, y) × 100 cm (repere.ts), et les rotations par la même base.
  *
  * Tout texte venant du programme passe par des valeurs (hm::Valeur), jamais par du code produit : aucun nom ni texte
  * Humalis n'est interpolé dans le C++ (seuls le nom du module, des nombres et des identifiants vérifiés le sont).
@@ -29,14 +29,14 @@ export interface ReglagesMoteurUnreal {
   vehicules: boolean;
   /** Le rayon des roues de Chaos, en mètres (réglé à la compilation, comme une classe de roue). */
   rayonRoues: number;
-  /** Les dessins écrits à la main pour Unreal (P13) : le nom du dessin et la classe C++ de son fichier. */
+  /** Les dessins écrits à la main pour Unreal : le nom du dessin et la classe C++ de son fichier. */
   natifs: { nom: string; classe: string; fichier: string }[];
   /** Les salons du multijoueur, et l'adresse du serveur Humalis qui les sert (--serveur). */
   salons?: boolean;
   serveur?: string;
 }
 
-/** Le nom d'une classe C++ jointe (P13) : le nom du fichier, s'il est un identifiant sûr. */
+/** Le nom d'une classe C++ jointe : le nom du fichier, s'il est un identifiant sûr. */
 export function classeNative(fichier: string): string | undefined {
   const base = (fichier.split('/').pop() ?? fichier).replace(/\.cpp$/i, '');
   return /^[A-Z][A-Za-z0-9]*$/.test(base) ? base : undefined;
@@ -103,7 +103,7 @@ IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, ${module}, "${module}");
 `;
 }
 
-/** Les réglages du jeu vus par le C++ : ce qu'il emploie (véhicules), le rayon des roues, les classes jointes (P13). */
+/** Les réglages du jeu vus par le C++ : ce qu'il emploie (véhicules), le rayon des roues, les classes jointes. */
 export function fichierReglagesH(r: ReglagesMoteurUnreal): string {
   const natifs = r.natifs.filter((n) => classeNative(`${n.fichier}.cpp`) && /^[A-Z][A-Za-z0-9]*$/.test(n.classe));
   return [
@@ -124,7 +124,7 @@ export function fichierReglagesH(r: ReglagesMoteurUnreal): string {
     'class AActor;',
     'class UWorld;',
     '',
-    '/** Le dessin écrit à la main pour Unreal (P13) dont le nom est donné : sa classe C++, ou nullptr. */',
+    '/** Le dessin écrit à la main pour Unreal dont le nom est donné : sa classe C++, ou nullptr. */',
     'inline UClass* HumalisClasseNative(const FString& Nom)',
     '{',
     ...natifs.map((n) => `\tif (Nom == TEXT(${chaineCpp(n.nom)})) return ${n.classe}::StaticClass();`),
@@ -203,7 +203,7 @@ void AHumalisModeDeJeu::StartPlay()
 }
 `;
 
-// ─── Les véhicules (U7) ──────────────────────────────────────────────────────────────
+// ─── Les véhicules ──────────────────────────────────────────────────────────────
 
 export const VEHICULE_H = String.raw`// Produit par Humalis : un véhicule à roues sur Chaos (greffon ChaosVehiclesPlugin), sans squelette : la caisse est
 // une boîte simulée, ses roues des rayons de suspension placés autour d'elle.
@@ -2436,7 +2436,7 @@ public:
 	}
 	TSet<FString> NiveauSuivi;
 
-	/** Le soleil à l'heure dite, comme le script d'éditeur (U2) : il se lève à 6 h à l'est, se couche à 18 h. */
+	/** Le soleil à l'heure dite, comme le script d'éditeur : il se lève à 6 h à l'est, se couche à 18 h. */
 	void Ciel(const hm::Valeur& F)
 	{
 		if (!Monde) return;
@@ -2463,7 +2463,7 @@ public:
 		}
 	}
 
-	/** Le brouillard du niveau (U3) : son début, sa densité (qui fait la fin), sa couleur. */
+	/** Le brouillard du niveau : son début, sa densité (qui fait la fin), sa couleur. */
 	void Brouillard(const hm::Valeur& F)
 	{
 		if (!Monde) return;
@@ -2650,7 +2650,7 @@ public:
 	}
 
 #if HUMALIS_NATIFS
-	/** P13 : les réglages de la scène (« avec hauteur des vagues 0,5 ») renseignent les UPROPERTY du même nom. */
+	/** Les réglages de la scène (« avec hauteur des vagues 0,5 ») renseignent les UPROPERTY du même nom. */
 	static FString NomDePropriete(const std::string& Reglage)
 	{
 		FString R;

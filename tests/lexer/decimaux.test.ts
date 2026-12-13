@@ -6,7 +6,7 @@ import { programme } from '../analyse/aide.js';
 // Décision L1 du mainteneur : « 2,5 » (virgule collée aux chiffres), « 2.5 » accepté aussi.
 const nombres = (source: string) => analyser(source).filter((t) => t.type === 'NOMBRE').map((t) => t.valeur);
 
-describe('lexer — les nombres décimaux (décision L1)', () => {
+describe('lexer — les nombres décimaux', () => {
   it('lit « 2,5 » et « 2.5 » comme le même nombre, écrit avec un point', () => {
     expect(nombres('variable remise = 2,5')).toEqual(['2.5']);
     expect(nombres('variable remise = 2.5')).toEqual(['2.5']);

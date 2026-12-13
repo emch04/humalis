@@ -1,4 +1,4 @@
-// R400-Z7-2 — « vue document » promet : ni réseau, ni accès à la page. Le cadre isolé pouvait pourtant se mener
+// « vue document » promet : ni réseau, ni accès à la page. Le cadre isolé pouvait pourtant se mener
 // lui-même vers un autre site : un lien cliqué (sans scripts), ou « location.href = … » et « <meta refresh> » (avec
 // scripts). La requête partait chez l'attaquant, avec ce que le script avait lu dans le document (le reste d'un
 // courriel, par exemple), et la page de l'attaquant s'affichait à la place du document, dans l'application.

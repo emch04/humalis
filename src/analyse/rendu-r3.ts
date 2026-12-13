@@ -1,15 +1,15 @@
 /**
- * L'analyse du palier R3 du rendu réaliste (phrases 67 à 70) : la lumière indirecte, les lieux de reflets, l'eau et
- * les rayons du soleil. Choix validés par le responsable (plan R3, C1 à C10) : une heure du ciel qui change est
- * cuite à plusieurs heures (C1) ; « qui suit le soleil » suit l'heure du ciel ; les rayons demandent les ombres du
- * soleil (C3) ; un lieu de reflets est fixe (C8).
+ * L'analyse du rendu réaliste : la lumière indirecte, les lieux de reflets, l'eau et
+ * les rayons du soleil. Choix validés par le responsable : une heure du ciel qui change est
+ * cuite à plusieurs heures ; « qui suit le soleil » suit l'heure du ciel ; les rayons demandent les ombres du
+ * soleil ; un lieu de reflets est fixe.
  */
 import type { Expression, Instruction } from '../parser/ast.js';
 import type { FormeScene, LumiereIndirecte, Scene } from '../parser/ast-jeux.js';
 import type { Hote } from './interactions.js';
 import { EXEMPLES_R3 } from '../parser/rendu-r3.js';
 
-/** Le nombre de lieux de reflets d'une scène (choix C8). */
+/** Le nombre de lieux de reflets d'une scène. */
 export const LIEUX_REFLETS_MAX = 8;
 
 /** Une valeur connue à la compilation : un nombre écrit, ou un calcul de nombres écrits. */
@@ -93,7 +93,7 @@ export function verifierR3(hote: Hote, scene: Scene): void {
   }
 }
 
-/** Un lieu de reflets (phrase 68) ou une eau (phrase 69) : leurs réglages écrits. */
+/** Un lieu de reflets ou une eau : leurs réglages écrits. */
 export function formeR3(hote: Hote, forme: FormeScene, o: { nombre(e: Expression, message: string): void }): void {
   if (forme.genre === 'reflets') {
     const valeurs = [forme.x, forme.y, forme.z, forme.largeur, forme.hauteur, forme.profondeur];

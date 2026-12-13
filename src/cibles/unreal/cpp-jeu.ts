@@ -1,5 +1,5 @@
 /**
- * La logique d'un jeu en C++ (cible Unreal, étapes U6 et U7) : `HumalisLogique.h` et `HumalisLogique.cpp`, la classe
+ * La logique d'un jeu en C++ (cible Unreal) : `HumalisLogique.h` et `HumalisLogique.cpp`, la classe
  * `HumalisLogique` qui garde l'état de la page (ses variables sont des membres), joue ses événements (« a chaque
  * image » 60 fois par seconde, le chargement, les touchers, les clics) et rend, à chaque image, les formes de la scène
  * et les éléments de l'interface (des fiches, comme `_formes` et `_interface` de la cible Godot).
@@ -62,7 +62,7 @@ const SONS_UNREAL = /\.wav$/i;
 const FORMES_POSABLES = new Set(['cube', 'sphere', 'plan', 'eau', 'modele', 'modeles', 'soleil', 'lumiere', 'ambiante', 'ciel', 'brouillard', 'vue']);
 
 /**
- * Les formes que le script d'éditeur pose toujours dans le niveau (étapes U2 et U3), même quand une valeur change : le jeu
+ * Les formes que le script d'éditeur pose toujours dans le niveau, même quand une valeur change : le jeu
  * ne les suit pas encore, elles gardent leur valeur de départ (un avertissement le dit).
  */
 /** Parmi elles, celles que le jeu suit quand une valeur change : il met à jour les acteurs que le script a posés. */
@@ -116,7 +116,7 @@ export interface JeuCpp {
   modeles: string[];
   /** Les sons du jeu (.wav), importés par le script Python sous /Game/Sons. */
   sons: string[];
-  /** Les dessins écrits à la main pour Unreal (P13) : leur nom et leur fichier .cpp. */
+  /** Les dessins écrits à la main pour Unreal : leur nom et leur fichier .cpp. */
   natifs: { nom: string; fichier: string }[];
   /** Le jeu a de la physique, des véhicules (et le rayon de leurs roues), une interface, des séquences. */
   physique: boolean;
@@ -129,7 +129,7 @@ export interface JeuCpp {
 }
 
 export class GenerateurJeuCpp extends GenerateurCpp {
-  protected override etape = 'étapes U6 et U7 : les jeux interactifs en C++ et la physique Chaos';
+  protected override etape = 'les jeux interactifs en C++ et la physique Chaos';
   private readonly modeles = new Set<string>();
   private readonly sons = new Set<string>();
   private readonly natifs = new Map<string, string>();
@@ -222,7 +222,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
       case 'deplacer':
       case 'rebondir': return this.refuser(`« ${v.operation} » (un jeu 2d : la cible unreal ne traduit que les scènes 3d)`);
       case 'hauteurTerrain': {
-        // L'altitude du maillage du terrain posé par le script d'éditeur (U3), lue par un rayon vers le bas.
+        // L'altitude du maillage du terrain posé par le script d'éditeur, lue par un rayon vers le bas.
         const terrain = nomActif(nomDeLaCopie(v.fichier ?? '').replace(/\.[^.]+$/, ''), 'Modele');
         return `hm::Valeur(jeu_.hauteur_terrain(${chaineCpp(`/Game/Modeles/${terrain}_`)}, ${x(v.gauche)}, ${x(v.droite)}))`;
       }
@@ -241,7 +241,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
     const instruction = (code: string) => l.push(`${r}${this.poserLigne()} ${code};`);
     if (a.type === 'jouerSequence') {
       this.sequences = true;
-      // L'actif ULevelSequence que construit le script d'éditeur des séquences (U5), même règle de nom.
+      // L'actif ULevelSequence que construit le script d'éditeur des séquences, même règle de nom.
       const actif = this.actifsSequences().get(a.nom) ?? nomActifSequence(a.nom);
       instruction(`jeu_.jouer_sequence(${chaineCpp(`/Game/Sequences/${actif}.${actif}`)})`);
       return;
@@ -463,7 +463,7 @@ export class GenerateurJeuCpp extends GenerateurCpp {
         break;
       }
       case 'ciel':
-        // Le ciel du niveau (U2) : l'heure tourne le soleil, les nuages se montrent ou non.
+        // Le ciel du niveau : l'heure tourne le soleil, les nuages se montrent ou non.
         ajouter('heure', f.heure);
         ajouter('nuages', f.nuages);
         break;

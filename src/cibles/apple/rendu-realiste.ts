@@ -1,5 +1,5 @@
 /**
- * Le rendu réaliste (palier R2) sur Apple : `Humalis/Realiste.swift`, la chaîne d'image sur Metal, écrit seulement
+ * Le rendu réaliste sur Apple : `Humalis/Realiste.swift`, la chaîne d'image sur Metal, écrit seulement
  * quand une scène a « rendu realiste ». Les fonctions des passes viennent de `commun/rendu-realiste.ts` (écrites une
  * fois, traduites en MSL) ; seules les portes Metal (textures, échantillonneurs, entrées) sont écrites ici.
  *
@@ -259,7 +259,7 @@ final class DureesRealisteHumalis: @unchecked Sendable {
     private var couleur: MTLTexture?
     private var profondeur: MTLTexture?
     // @ecran:debut
-    /// Les reflets à l'écran (palier R3, sur Mac) : le terme et le poids du reflet écrits par la scène, et la sortie de la passe.
+    /// Les reflets à l'écran (sur Mac) : le terme et le poids du reflet écrits par la scène, et la sortie de la passe.
     private var ecranActif = false
     private var terme: MTLTexture?
     private var poids: MTLTexture?
@@ -406,7 +406,7 @@ final class DureesRealisteHumalis: @unchecked Sendable {
     }
 
     // @ecran:debut
-    /// Les reflets à l'écran (choix C4 : sur Mac seulement) : la passe, et la scène qui écrira le terme et le poids du reflet.
+    /// Les reflets à l'écran (sur Mac seulement) : la passe, et la scène qui écrira le terme et le poids du reflet.
     func activerEcran() -> Bool {
         if ecranActif { return true }
         if telephone { return false }

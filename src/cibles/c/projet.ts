@@ -1292,7 +1292,7 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'decompositionQr': return `h_decomposition_qr(${a[0]})`;
       case 'decompositionCholesky': return `h_decomposition_cholesky(${a[0]})`;
       case 'decompositionSvd': return `h_decomposition_svd(${a[0]})`;
-      // La vision (Zone 5, S7) : enveloppe C autour d'OpenCV 5.1.0.
+      // La vision : enveloppe C autour d'OpenCV 5.1.0.
       case 'visionGris': return `h_vision_gris(${a[0]})`;
       case 'visionRedimensionner': return `h_vision_redimensionner(${a[0]}, ${a[1]}, ${a[2]})`;
       case 'visionFlou': return `h_vision_flou(${a[0]}, ${a[1]})`;
@@ -2783,7 +2783,7 @@ export function genererProgrammeC(application: Application, options: { nom: stri
     natifs.set('humalis-ortools.h', HUMALIS_ORTOOLS_H);
     natifs.set('humalis-ortools.cpp', HUMALIS_ORTOOLS_CPP);
   }
-  // La vision (Zone 5, S7) : enveloppe C autour d'OpenCV 5.1.0 (humalis-vision.h/.cpp + humalis-vision-c.h/.c).
+  // La vision : enveloppe C autour d'OpenCV 5.1.0 (humalis-vision.h/.cpp + humalis-vision-c.h/.c).
   const avecVision = utiliseVision([application.programme, application.fonctions]);
   if (avecVision) {
     natifs.set('humalis-vision.h', HUMALIS_VISION_H);

@@ -1,5 +1,5 @@
 /**
- * La physique sur Windows (niveau 4 des jeux, plan 2026-12-01-jeux-niveaux-2-3) : `Humalis/Physique.cs`, sur Jolt par le
+ * La physique sur Windows  : `Humalis/Physique.cs`, sur Jolt par le
  * paquet NuGet JoltPhysicsSharp (licence MIT), ajouté au .csproj seulement quand une page a une scène qui a de la
  * physique. La marche est celle du web et de la couche C (src/cibles/commun/physique-natif.ts).
  */
@@ -592,7 +592,7 @@ public static class PhysiqueHumalis
         return V.FicheDe(("touche", fraction >= 0), ("distance", k), ("x", o[0] + d[0] * k), ("y", o[1] + d[1] * k), ("z", o[2] + d[2] * k));
     }
 
-    /// <summary>Le son 3d (niveau 5G) : vrai si un mur ou le terrain (un corps immobile) coupe le segment de l'auditeur a vers la source b.</summary>
+    /// <summary>Le son 3d : vrai si un mur ou le terrain (un corps immobile) coupe le segment de l'auditeur a vers la source b.</summary>
     public static bool Occulte(double[] a, double[] b)
     {
         double dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];

@@ -1,4 +1,4 @@
-// Revue de sécurité 4.0.0, zone 6 : une page web hostile, ouverte dans un vrai Chromium pendant que « humalis editer »
+// Revue de sécurité 4.0.0 : une page web hostile, ouverte dans un vrai Chromium pendant que « humalis editer »
 // et « humalis lancer » tournent, attaque les deux serveurs locaux depuis un autre port et un autre nom
 // (http://127.0.0.1:<autre port>, un autre site ; http://localhost:<autre port>, le même site mais une autre origine).
 //

@@ -1,6 +1,5 @@
 /**
- * Les vérifications des langues (plan 2026-10-30-qualite-publication,
- * partie 1, tableau « Ce que vérifie le compilateur »). Les variables d'un
+ * Les vérifications des langues. Les variables d'un
  * texte et la valeur intégrée `langue` sont vérifiées par l'analyse des
  * pages ; ici, ce qui ne dépend pas des portées : les blocs, les versions,
  * les textes sans version et les traductions inutilisées.

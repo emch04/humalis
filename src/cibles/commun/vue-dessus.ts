@@ -1,5 +1,5 @@
 /**
- * L'interface par-dessus une scène (I1 à I3) : ce que les quatre plateformes partagent, écrit une fois ici et recopié
+ * L'interface par-dessus une scène : ce que les quatre plateformes partagent, écrit une fois ici et recopié
  * à l'identique dans chaque langage par les générateurs du bas (JavaScript, Swift, Kotlin, C#). Sans `node:*`.
  *
  * La vue de dessus d'une scène 3d : l'œil à `hauteur` mètres au-dessus du centre, le regard vers le bas, le nord

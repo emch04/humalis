@@ -8,7 +8,7 @@ import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
 import { attendrePret, portLibre } from '../aide-ports.js';
 
 /**
- * R400-Z2-3 : isolation et intégrité des salons multijoueurs sur un serveur produit lancé par « npm start » :
+ * Isolation et intégrité des salons multijoueurs sur un serveur produit lancé par « npm start » :
  * 1) un joueur qui rejoint un salon puis rejoue aussitôt son jeton avec `reprise: { jeton, recu: 0 }` ne doit jamais
  *    recevoir les événements de l'anneau antérieurs à son arrivée ;
  * 2) un événement intercepté par le serveur dans un salon (« match ») ne doit pas pouvoir être diffusé brut sans
@@ -84,7 +84,7 @@ function connecterSalon(wsBase: string, nom: string): Promise<ClientSalon> {
   });
 }
 
-describe('R400-Z2-3 — isolation de l’historique, des événements serveur et de l’état dans les salons (production)', () => {
+describe('Isolation de l’historique, des événements serveur et de l’état dans les salons (production)', () => {
   const dossier = dossierDEssai('humalis-r400-z2-3');
   let serveur: ChildProcess | undefined;
   let wsBase = '';

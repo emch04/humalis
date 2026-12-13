@@ -2,13 +2,13 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { jouer, preparerServeur, type Releve } from './aide-essais.js';
 
 /**
- * R400-Z1-10 (revue de sécurité de la 4.0.0, zone 1). La limite des essais de connexion (dix par adresse et par quart
+ * R400-Z1-10. La limite des essais de connexion (dix par adresse et par quart
  * d'heure, HUMALIS_LIMITE_CONNEXION) ne s'applique qu'aux chemins écrits exactement « /login », « /forgot-password » et
  * « /reset-password ». Express, lui, sert aussi « /auth/LOGIN » et « /auth/login/ » : par ces écritures, chaque essai de
  * mot de passe est regardé, sans limite propre (il ne reste que la limite générale des requêtes). Le défaut est dans le
  * pack des comptes (le choix des chemins limités compare le chemin tel qu'il est écrit) ; le serveur produit ne le ferme pas.
  */
-describe('R400-Z1-10 : la limite des essais de connexion vaut pour toutes les écritures de la route', () => {
+describe('La limite des essais de connexion vaut pour toutes les écritures de la route', () => {
   let r: Releve;
 
   beforeAll(() => {

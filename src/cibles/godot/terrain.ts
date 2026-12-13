@@ -1,5 +1,5 @@
 /**
- * Les terrains des scènes 3d dans Godot (`humalis_terrain.gd`, cible Godot, étape G6) : « terrain "vallee.png" a 0, 0, 0
+ * Les terrains des scènes 3d dans Godot (`humalis_terrain.gd`, cible Godot) : « terrain "vallee.png" a 0, 0, 0
  * de 500 par 500 metres et hauteur 80 metres avec materiau "herbe" et materiau de pente "roche" ».
  *
  * Le terrain est le `.hterr` que la compilation a fait de l'image d'altitudes (src/ri/terrain.ts) : les mêmes altitudes
@@ -8,7 +8,7 @@
  *
  * - Le maillage : la grille entière (un sommet par point de l'image), placée comme dans le moteur de Humalis, avec les
  *   normales du `.hterr` remises à l'échelle du terrain posé (construireTuilesTerrain) ; les UV vont de 0 à 1.
- * - La matière : le nuanceur de l'éclairage du moteur de Humalis (humalis_eclairage.gdshader, étape G7) : couleur ×
+ * - La matière : le nuanceur de l'éclairage du moteur de Humalis (humalis_eclairage.gdshader) : couleur ×
  *   image^2,2, métal et rugosité de la carte, relief, et le matériau de pente au-delà de 35° d'inclinaison, en plein à
  *   45° (facteurPenteHumalis) ; la lumière est celle du moteur.
  * - La hauteur en un point (« hauteur du terrain … a x, z ») : la lecture bilinéaire du moteur, en nombres de 64 bits.

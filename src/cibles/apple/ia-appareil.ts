@@ -1,5 +1,5 @@
 /**
- * IA sur l'appareil pour la cible Apple (SwiftUI, iOS / iPadOS / macOS — IA5 & suites, P2 et P3) :
+ * IA sur l'appareil pour la cible Apple (SwiftUI, iOS / iPadOS / macOS) :
  * - Modèle du système : Apple FoundationModels (`SystemLanguageModel`, `LanguageModelSession`, `streamResponse`,
  *   `DynamicGenerationSchema` pour `comme <donnee>`), protégé par `#if canImport(FoundationModels)` et
  *   `@available(iOS 26.0, macOS 26.0, *)` ;
@@ -310,7 +310,7 @@ final class MoteurOnnxAppleHumalis: MoteurIaAppareilHumalis, @unchecked Sendable
 `
     : '';
 
-  return `// Produit par Humalis : modèles d'IA sur l'appareil (P2 et P3).
+  return `// Produit par Humalis : modèles d'IA sur l'appareil.
 import Foundation
 import CryptoKit
 #if canImport(FoundationModels)

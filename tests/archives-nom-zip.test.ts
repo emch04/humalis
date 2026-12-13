@@ -1,4 +1,4 @@
-// nomZip garde, pour un chemin ordinaire, une voie directe qui ne découpe pas ses milliers de dossiers (R400-Z2-7 : une
+// nomZip garde, pour un chemin ordinaire, une voie directe qui ne découpe pas ses milliers de dossiers (une
 // archive aux chemins de 600 dossiers gelait encore le serveur). Le résultat, refus compris, reste celui de l'ancienne règle.
 import { describe, expect, it } from 'vitest';
 import { nomZip } from '../src/cibles/commun/archives-lecture.js';

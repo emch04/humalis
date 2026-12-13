@@ -1,6 +1,6 @@
 /**
  * Couche C++17 sous licence MIT au-dessus de SymEngine 0.15.0 (boostmp, zéro LGPL) :
- * - Étape Y3 : arithmétique polynomiale exacte sur Z[x]/Q[x], PGCD polynomial,
+ * - Arithmétique polynomiale exacte sur Z[x]/Q[x], PGCD polynomial,
  *   décomposition sans carré de Yun, factorisation exacte univariée (racines rationnelles,
  *   Ferrari degré 4, substitution x^k, Kronecker degrés 5–6), multivariée homogène,
  *   mise en facteur commun, identités remarquables, regroupement, et simplification

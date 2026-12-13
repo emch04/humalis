@@ -105,7 +105,7 @@ page "accueil" :
                         plan a b.x + sinus de (temps * 0,05 + b.z) * 12, b.y + leve - b.h * 1,3 * (1 - borne((camz - b.z - 60) / 90) * (1 - borne((camy - 14) / 22))), b.z de b.l par b.h avec materiau "nappe" et rotation 90, 0, 0 degres
         ligne avec style "hero-grid" :
             colonne avec style "hero-copy" :
-                texte "Le code prend la parole" en anglais "Code finds its voice" avec style "eyebrow"
+                texte "Langage de programmation" en anglais "Programming language" avec style "eyebrow"
                 titre "Un langage, en français, pour tout {accent "programmer."}" en anglais "One language, in French, to program {accent "anything."}" avec style "hero-title"
                 texte "Sites, applications, serveurs, jeux, programmes et objets connectés : tu écris en phrases, Humalis en fait du code natif et rapide, sur chaque plateforme." en anglais "Websites, apps, servers, games, programs and connected devices: you write in sentences, Humalis turns them into fast native code, on every platform." avec style "hero-intro"
                 ligne avec style "hero-actions" :
@@ -376,7 +376,7 @@ page "accueil" :
     bloc avec style "section target-section" :
         colonne avec style "section-heading" :
             soustitre "Un fichier, toutes tes plateformes." en anglais "One file, every platform."
-            texte "Ton idée commence dans un fichier .humalis. Humalis en fait du Swift, du Kotlin, du C#, du JavaScript ou du C, selon la plateforme. Et si une plateforme demande plus, une porte de sortie vers son code natif reste toujours ouverte." en anglais "Your idea starts in a .humalis file. Humalis turns it into Swift, Kotlin, C#, JavaScript or C, depending on the platform. And when a platform asks for more, a way out to its native code always stays open."
+            texte "Ton idée commence dans un fichier .humalis. Humalis en fait du Swift, du Kotlin, du C#, du JavaScript ou du C, selon la plateforme. Et pour aller plus loin sur une plateforme, tu écris directement dans son langage, à côté." en anglais "Your idea starts in a .humalis file. Humalis turns it into Swift, Kotlin, C#, JavaScript or C, depending on the platform. And to go further on one platform, you write directly in its language, side by side."
         texte "projet.humalis" en anglais "project.humalis" avec style "source-file"
         grille avec colonnes 5 et style "target-diagram" et animation montee au defilement et en cascade :
             bloc avec style "target-card" :
@@ -431,7 +431,7 @@ page "accueil" :
             bloc avec style "feature-card" :
                 icone "bouclier" avec decoratif
                 soustitre "Serveurs" en anglais "Servers" avec niveau 3
-                texte "Données, comptes et droits, temps réel, plusieurs exemplaires : la sécurité est active d’office." en anglais "Data, accounts and permissions, real time, multiple instances: security is on by default."
+                texte "Données, comptes, droits et temps réel : la sécurité est active d’office." en anglais "Data, accounts, permissions and real time: security is on by default."
             bloc avec style "feature-card" :
                 bloc avec style "logo-manette"
                 soustitre "Jeux" en anglais "Games" avec niveau 3
@@ -443,11 +443,11 @@ page "accueil" :
             bloc avec style "feature-card" :
                 bloc avec style "logo-robot"
                 soustitre "Objets et robots" en anglais "Devices and robots" avec niveau 3
-                texte "Capteurs, moteurs et bus, micrologiciel pour ESP32, robots ROS 2 régulés en unités physiques." en anglais "Sensors, motors and buses, ESP32 firmware, ROS 2 robots controlled in physical units."
+                texte "Capteurs et moteurs, cartes ESP32 et robots ROS 2, en mètres, en degrés et en secondes." en anglais "Sensors and motors, ESP32 boards and ROS 2 robots, in metres, degrees and seconds."
             bloc avec style "feature-card" :
                 icone "courbe" avec decoratif
                 soustitre "Calcul" en anglais "Computing" avec niveau 3
-                texte "Matrices, unités de mesure suivies par le compilateur, dates, fuseaux et argent sans erreur d’arrondi." en anglais "Matrices, units of measure tracked by the compiler, dates, time zones and money without rounding errors."
+                texte "Matrices, unités de mesure, dates, fuseaux horaires, et argent sans erreur d’arrondi." en anglais "Matrices, units of measure, dates, time zones, and money without rounding errors."
     bloc avec style "section bench-section" :
         colonne avec style "section-heading" :
             soustitre "Rapide, et mesuré." en anglais "Fast, and measured."

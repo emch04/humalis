@@ -1,5 +1,5 @@
 /**
- * Les contours des régions de la carte navigable (niveau 5F des jeux) : la marche le long de chaque région, la
+ * Les contours des régions de la carte navigable : la marche le long de chaque région, la
  * simplification, et les trous rattachés au contour extérieur. Les algorithmes suivent ceux de Recast
  * (recastnavigation, licence zlib, voir NOTICE), réécrits à la main.
  *

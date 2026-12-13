@@ -1,5 +1,5 @@
 /**
- * La parole sur le web et le bureau (IA7, P8 et P9) : le module `src/humalis/parole.js`.
+ * La parole sur le web et le bureau : le module `src/humalis/parole.js`.
  * - « transcrire note dans texte_dit » : whisper.cpp en WebAssembly (construit depuis ses sources officielles, épinglé
  *   par empreinte, dans un Web Worker : public/humalis/whisper/), avec le modèle déclaré dans
  *   `humalis.modeles.json` (« pour » : « transcrire »), téléchargé au premier usage et vérifié par son empreinte.

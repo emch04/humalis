@@ -1,5 +1,5 @@
 /**
- * Représentation intermédiaire (RI) du calcul symbolique exact (Zone 7, étapes Y1 et Y2) :
+ * Représentation intermédiaire (RI) du calcul symbolique exact :
  * traduit les déclarations de symboles, `lire formule`, `en latex de`, les constantes
  * exactes, les opérations Y2 (`derivee`, `gradient`, `developper`, `substituer`, `evaluer`,
  * `valeur numerique`, `est equivalente a`) et la propagation exacte de haut en bas.

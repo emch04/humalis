@@ -1,6 +1,5 @@
 /**
- * La physique des scènes 3d (niveau 4 des jeux, plan 2026-12-01-jeux-niveaux-2-3, phrases 32 à 41 validées le
- * 1er décembre ; moteur Jolt sur chaque cible).
+ * La physique des scènes 3d.
  *
  * Une scène 3d « a de la physique » quand une de ses formes a une masse, quand elle a un véhicule, un personnage,
  * une gravité écrite ou une caméra qui ne traverse pas les murs, ou quand la page pousse, conduit ou lance un rayon.

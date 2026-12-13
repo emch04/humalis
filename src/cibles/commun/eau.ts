@@ -1,5 +1,5 @@
 /**
- * Le palier R3 du rendu réaliste : l'eau (phrase 69), « eau a 0, 0, -200 de 400 par 400 avec vagues 0,3 ».
+ * Le rendu réaliste : l'eau, « eau a 0, 0, -200 de 400 par 400 avec vagues 0,3 ».
  *
  * Écrite une fois ici, dans le sous-ensemble de WGSL des nuanceurs, puis traduite pour chaque carte :
  * - les vagues : une somme de six vagues de Gerstner (directions, longueurs et vitesses fixes), d'amplitude totale
@@ -102,7 +102,7 @@ void main() {
 }
 `;
 
-/** Le pixel de l'eau ; `hd` : la scène est en haute dynamique (R2), l'eau sort en lumière linéaire. */
+/** Le pixel de l'eau ; `hd` : la scène est en haute dynamique, l'eau sort en lumière linéaire. */
 function pixelsEau(hd: boolean): string {
   return `#version 300 es
 precision highp float;
@@ -204,7 +204,7 @@ ${hd ? '  return c;' : `  float3 l = pow(clamp(c, 0.0${f}, 0.999${f}), float3(2.
 static float3 lerpEau(float3 a, float3 b, float t) { return a + (b - a) * t; }`;
 };
 
-/** La bibliothèque Metal de l'eau (sommets « eauSommets », pixels « eauPixels ») ; `hd` : sortie linéaire (R2). */
+/** La bibliothèque Metal de l'eau (sommets « eauSommets », pixels « eauPixels ») ; `hd` : sortie linéaire. */
 export function mslEau(hd: boolean): string {
   return `#include <metal_stdlib>
 using namespace metal;
@@ -234,7 +234,7 @@ ${CORPS_PIXEL_EAU((t, uv) => (t === 'profondeurScene' ? `float4(${t}.sample(s, $
 `;
 }
 
-/** Le HLSL de l'eau (sommets « eauSommets », pixels « eauPixels ») ; `hd` : sortie linéaire (R2). */
+/** Le HLSL de l'eau (sommets « eauSommets », pixels « eauPixels ») ; `hd` : sortie linéaire. */
 export function hlslEau(hd: boolean): string {
   return `cbuffer ReglagesEau : register(b6) { float4x4 vueProjectionEau; float4 cameraEau; float4 soleilDirectionEau; float4 soleilEau; float4 ambianteEau; float4 soleilCielEau; float4 brouillardEau; float4 brouillardCouleurEau; float4 ecranEau; float4 placeEau; float4 tailleEau; float4 couleurEauEau; };
 Texture2D couleurSceneEau : register(t20);
@@ -266,7 +266,7 @@ ${CORPS_PIXEL_EAU((t, uv) => (t === 'profondeurScene' ? `float4(profondeurSceneE
 `;
 }
 
-// ─── Les vagues au vent (palier R4d, choix C16) ───
+// ─── Les vagues au vent ───
 
 /**
  * La variante « vent » d'un programme de l'eau (GLSL, MSL ou HLSL) : les vagues tournent pour que la principale suive

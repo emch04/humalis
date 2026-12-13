@@ -1,5 +1,5 @@
 /**
- * L'analyse syntaxique du palier R4 du rendu réaliste (phrases 71 et 72, validées le 2 déc. 2026) :
+ * L'analyse syntaxique du rendu réaliste :
  * - 71 : « et vernis N », « et refraction N », « et velours N », « et translucidite N » : des réglages de
  *   « materiau », lus dans jeux3d.ts comme « lueur » ;
  * - 72 : « vent venant de 1, 0, 0,3 avec force 0,4 » : une ligne de la scène 3d (une par scène), lue ici ;
@@ -36,7 +36,7 @@ export function estVent(flux: FluxTokens): boolean {
   return estLeMot(suivant, 'venant') || (flux.liaisonA(1)?.valeur === 'de' && valeurSuit(suivant));
 }
 
-/** Phrase 72 : « vent venant de X, Y, Z avec force N ». */
+/** « vent venant de X, Y, Z avec force N ». */
 export function analyserVent(flux: FluxTokens, expression: (flux: FluxTokens) => Expression): Vent {
   const ligne = flux.actuel().ligne;
   const exemple = EXEMPLES_R4.vent;

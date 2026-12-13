@@ -15,7 +15,7 @@ function triangleBase() {
   };
 }
 
-describe('R400-Z3-7 — Durcissement glTF / .hmod (src/ri/modeles.ts)', () => {
+describe('Durcissement glTF / .hmod (src/ri/modeles.ts)', () => {
   it('bloque en < 200 ms un DAG en diamant exponentiel (2^25 traversées sans cycle)', () => {
     const nodes = Array.from({ length: 26 }, (_, i) =>
       i < 25 ? { children: [i + 1, i + 1] } : { mesh: 0 },

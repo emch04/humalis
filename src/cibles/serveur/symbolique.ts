@@ -1,8 +1,8 @@
 /**
- * Calcul symbolique exact dans le serveur produit (Zone 7, étape Y6) : `src/humalis/symbolique.mjs`.
+ * Calcul symbolique exact dans le serveur produit : `src/humalis/symbolique.mjs`.
  * Écrit uniquement si une action ou une tâche planifiée du serveur emploie une phrase symbolique.
  *
- * Garanties d'exploitation et de sécurité (§ 6 et § 8) :
+ * Garanties d'exploitation et de sécurité :
  * - jamais sur le fil principal HTTP : chaque calcul s'exécute en `worker_threads` sous une file de
  *   concurrence bornée (`HUMALIS_SYMBOLIQUE_FILS`, 2 par défaut ; `HUMALIS_SYMBOLIQUE_FILE_MAX`, 32 par défaut) ;
  * - temps toujours borné : 5 secondes par défaut, configurable par `HUMALIS_SYMBOLIQUE_DELAI_MAX` (en secondes),

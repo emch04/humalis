@@ -53,7 +53,7 @@ describe('analyser — mots de liaison', () => {
   });
 });
 
-describe('analyser — mots de liaison marqués plutôt que jetés (décision Q3)', () => {
+describe('analyser — mots de liaison marqués plutôt que jetés', () => {
   it('marque chaque mot de liaison au lieu de le jeter', () => {
     expect(complet('si le champ est vide')).toEqual([
       'MOT_CLE(si)',

@@ -1,5 +1,5 @@
 /**
- * Paquets natifs précompilés épinglés pour l'IA sur l'appareil (IA5 suites, P3) :
+ * Paquets natifs précompilés épinglés pour l'IA sur l'appareil  :
  * - llama.cpp b10400 (licence MIT, https://github.com/ggml-org/llama.cpp) :
  *   - Apple : XCFramework officiel (ios-arm64, ios-arm64_x86_64-simulator, macos-arm64_x86_64), version et SHA-256 fixés ;
  *   - Android : bibliothèques précompilées arm64-v8a officielles + en-têtes b10400, version et SHA-256 fixés ;

@@ -1,6 +1,6 @@
 /**
  * Le transport du protocole des serveurs de langage (LSP), écrit à la
- * main (plan `2026-10-29-outils-editeur.md`, D1) : chaque message JSON-RPC
+ * main (plan `2026-10-29-outils-editeur.md`) : chaque message JSON-RPC
  * est précédé d'un en-tête « Content-Length: n », n étant sa longueur en
  * octets UTF-8, puis d'une ligne vide.
  */

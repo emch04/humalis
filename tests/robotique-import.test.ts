@@ -7,7 +7,7 @@ import { compilerProjet } from '../src/fichiers.js';
 import { assemblerMonde } from '../src/robotique/lanceur.js';
 import { dossierDEssai } from './aide-installation.js';
 
-// Zone 5, S1 : les portes de sortie (robot URDF ou MJCF, monde SDF ou MJCF) et la sécurité du plan (§ 8) : XML sans
+// Les portes de sortie (robot URDF ou MJCF, monde SDF ou MJCF) et la sécurité du plan : XML sans
 // DOCTYPE ni entité, chemins relatifs, tailles bornées.
 
 const racine = dossierDEssai('robotique-import');

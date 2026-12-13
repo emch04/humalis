@@ -1,4 +1,4 @@
-// Le niveau 3 des jeux, la 3d (plan 2026-12-01-jeux-niveaux-2-3, phrases 19 à 30) : la lecture, l'analyse, la
+// Le niveau 3 des jeux, la 3d : la lecture, l'analyse, la
 // représentation, les modèles glTF convertis, le moteur web (WebGL 2), Metal pour Apple, OpenGL ES pour Android et
 // Direct3D 11 (par Vortice) pour Windows.
 import { describe, it, expect } from 'vitest';
@@ -182,7 +182,7 @@ describe('jeux, niveau 3 — le moteur web', () => {
   });
 });
 
-describe('jeux, niveau 3 — les dessins écrits à la main (phrase 31)', () => {
+describe('jeux, niveau 3 — les dessins écrits à la main', () => {
   it('« utiliser dessin 3d » se lit, et un dessin placé doit être déclaré, avec des réglages en nombres', () => {
     const p = (...l: string[]) => programme(...l, 'page "p" :', '>titre "P"', '>scene 3d "s" de 10 par 10 avec description "s" :', '>>Ocean a 0, 0, 0 avec hauteur des vagues "haute"');
     expect(erreurs(p('utiliser dessin 3d "Ocean" sur web "./o.js"'))[0]).toContain('« hauteurVagues »');

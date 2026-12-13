@@ -1,9 +1,9 @@
-# Pourquoi Humalis : un langage généraliste, à qui il s'adresse, ce qu'il fait mieux, et ses limites, dites franchement.
+# Pourquoi Humalis : un langage généraliste, à qui il s'adresse, ce qu'il fait mieux, et ses limites.
 
 page "pourquoi" a l'adresse "/pourquoi" :
     apercu :
         titre "Pourquoi Humalis" en anglais "Why Humalis"
-        description "Pourquoi Humalis : un langage généraliste en français, du code natif et rapide sur chaque plateforme, et ses limites dites franchement." en anglais "Why Humalis: a general-purpose language in French, fast native code on every platform, and its limits stated plainly."
+        description "Pourquoi Humalis : un langage généraliste en français, du code natif et rapide sur chaque plateforme, et ses limites." en anglais "Why Humalis: a general-purpose language in French, fast native code on every platform, and its limits."
     variable animee = faux
     bloc avec style "hero hero-aube tete-page tete-globe" :
         # Le fond : une image tout de suite, puis la Terre. Ses deux cartes (le sol ; les nuages et les villes) sont dans la page,
@@ -63,12 +63,12 @@ page "pourquoi" a l'adresse "/pourquoi" :
             liste :
                 texte "Des erreurs en français, avec la ligne et une piste pour corriger, avant même de lancer quoi que ce soit." en anglais "Errors in plain words, with the line and a hint to fix them, before anything runs."
                 texte "La sécurité par défaut : le serveur vérifie chaque droit, et les clés secrètes ne quittent jamais le serveur." en anglais "Security by default: the server checks every permission, and secret keys never leave the server."
-                texte "Du vrai code natif, pas un site dans une coquille : chaque plateforme reçoit le code qu’elle attend. Compilé en C, Humalis devance Rust, C++ et Go sur plusieurs bancs." en anglais "Real native code, not a website in a shell: each platform gets the code it expects. Compiled to C, Humalis beats Rust, C++ and Go on several benchmarks."
+                texte "Du vrai code natif : chaque plateforme reçoit le code qu’elle attend. Compilé en C, Humalis devance Rust, C++ et Go sur plusieurs bancs." en anglais "Real native code: each platform gets the code it expects. Compiled to C, Humalis beats Rust, C++ and Go on several benchmarks."
                 texte "Jamais bloqué : ce que le langage ne sait pas encore faire s’écrit en Swift, en Kotlin, en C# ou en C, à côté." en anglais "Never stuck: what the language cannot do yet is written in Swift, Kotlin, C# or C, alongside."
         bloc avec style "legal-bloc" :
-            soustitre "Ses limites, dites franchement" en anglais "Its limits, stated plainly"
+            soustitre "Ses limites" en anglais "Its limits"
             liste :
-                texte "Le code s’écrit en français : `page`, `titre`, `bouton`. Les textes de ton application, eux, s’écrivent dans la langue de ton choix. La traduction intégrée, avec ses dates, ses nombres et ses messages déjà traduits, couvre plusieurs langues, dont l’anglais et l’espagnol." en anglais "The code is written in French: `page`, `titre`, `bouton`. Your app’s texts are written in whatever language you choose. Built-in translation, with its dates, numbers and messages already translated, covers several languages, including English and Spanish."
+                texte "Le code s’écrit en français : `page`, `titre`, `bouton`. Les textes de ton application s’écrivent dans la langue de ton choix. Les dates, les nombres et les messages sont déjà traduits dans plusieurs langues, dont l’anglais et l’espagnol." en anglais "The code is written in French: `page`, `titre`, `bouton`. Your app’s texts are written in whatever language you choose. Dates, numbers and messages are already translated into several languages, including English and Spanish."
                 texte "Les consoles de jeu ne sont pas encore des cibles. Et sur certains bancs, comme le tri ou la récursion, C++, Rust et Go restent devant." en anglais "Game consoles are not targets yet. And on some benchmarks, such as sorting or recursion, C++, Rust and Go are still ahead."
     ligne avec style "page-section pourquoi-actions" :
         lien "Essayer maintenant →" en anglais "Try it now →" vers "bac_a_sable" avec style "button button-primary"

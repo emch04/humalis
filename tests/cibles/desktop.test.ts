@@ -26,7 +26,7 @@ const exemple = (nom: string, serveur?: string) => desktop(readFileSync(`exemple
 describe('cible desktop — le projet Electron', () => {
   const fichiers = exemple('boutique');
 
-  it('ne prérend pas (décision D3)', () => {
+  it('ne prérend pas', () => {
     expect(fichiers.has('astratra.prerender.config.cjs')).toBe(false);
     const paquet = JSON.parse(fichiers.get('package.json')!);
     expect(JSON.stringify(paquet)).not.toContain('@astratra/prerender');
@@ -77,7 +77,7 @@ describe('cible desktop — le projet Electron', () => {
     expect(build.linux.target).toContain('AppImage');
   });
 
-  it('configure le paquet installable avec les fusibles de sécurité (décisions D4, D8)', () => {
+  it('configure le paquet installable avec les fusibles de sécurité', () => {
     const { build } = JSON.parse(fichiers.get('package.json')!);
     expect(build.productName).toBe('boutique');
     expect(build.appId).toBe('com.humalis.boutique');
@@ -105,7 +105,7 @@ describe('cible desktop — le projet Electron', () => {
   });
 });
 
-describe('cible desktop — les pages sont celles du web, à l’octet près (décision D1)', () => {
+describe('cible desktop — les pages sont celles du web, à l’octet près', () => {
   for (const nom of ['boutique', 'connexion', 'vitrine', 'boutique-complete', 'avis']) {
     it(nom, () => {
       const source = readFileSync(`exemples/${nom}.humalis`, 'utf8');
@@ -121,7 +121,7 @@ describe('cible desktop — les pages sont celles du web, à l’octet près (d�
   }
 });
 
-describe('cible desktop — la fenêtre et sa sécurité (décisions D2, D4, D7)', () => {
+describe('cible desktop — la fenêtre et sa sécurité', () => {
   const principal = exemple('boutique').get('electron/principal.ts')!;
 
   it('coupe Node dans la page et garde le bac à sable', () => {
@@ -190,7 +190,7 @@ describe('cible desktop — la fenêtre et sa sécurité (décisions D2, D4, D7)
   });
 });
 
-describe('cible desktop — le relais vers le serveur (décision D5)', () => {
+describe('cible desktop — le relais vers le serveur', () => {
   const avis = exemple('avis').get('electron/principal.ts')!;
 
   it('relaie /api et /auth vers HUMALIS_SERVEUR, par défaut le port 3000', () => {
@@ -244,7 +244,7 @@ describe('cible desktop — le relais vers le serveur (décision D5)', () => {
   });
 });
 
-describe('cible desktop — ce qui est mémorisé (décision D6)', () => {
+describe('cible desktop — ce qui est mémorisé', () => {
   it('garde « memorisee » dans le stockage de la page, comme le web', () => {
     const fichiers = desktop(programme('page "accueil" :', '>variable nombre = 0 avec memorisee', '>texte "{nombre}"'));
     expect(fichiers.get('src/couches/accueil.js')).toContain('lireMemoire(');

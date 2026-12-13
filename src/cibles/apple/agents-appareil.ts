@@ -1,5 +1,5 @@
 /**
- * Les agents de l'appareil pour Apple (Zone 4, étape IA6, P14) : la boucle de src/cibles/moteur/agents-appareil.ts,
+ * Les agents de l'appareil pour Apple : la boucle de src/cibles/moteur/agents-appareil.ts,
  * portée en Swift, avec les mêmes bornes, les mêmes refus et les mêmes messages.
  * - `AgentsAppareil.swift` : la boucle, les garde-fous, le journal et la mémoire sur l'appareil ;
  * - un bloc ajouté à `IaAppareil.swift` : une conversation par moteur (Foundation Models en génération guidée,
@@ -39,7 +39,7 @@ function reglageSwift(agent: AgentAppareilRI): string {
 export function agentsAppareilSwift(application: Application, session = true): string {
   const B = BORNES_AGENT;
   const reglages = (application.agentsAppareil ?? []).map(reglageSwift).join(',\n');
-  return `// Produit par Humalis : agents sur l'appareil (P14). La même boucle existe en JavaScript et en Kotlin.
+  return `// Produit par Humalis : agents sur l'appareil. La même boucle existe en JavaScript et en Kotlin.
 import Foundation
 import CryptoKit
 ${session ? 'import Observation\n' : ''}
@@ -496,7 +496,7 @@ export function conversationsIaSwift(application: Application): string {
   const avecRepli = liste.some((ia) => ia.repliServeur);
   const avecSysteme = liste.some((ia) => ia.moteur === 'systeme');
   return `
-// ─── Conversations des agents de l'appareil (P14) : une décision guidée par tour ─
+// ─── Conversations des agents de l'appareil : une décision guidée par tour ─
 ${avecSysteme ? `#if canImport(FoundationModels)
 @available(iOS 26.0, macOS 26.0, *)
 @MainActor func schemaDecisionAgent(_ agent: String) -> DynamicGenerationSchema {

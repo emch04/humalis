@@ -1,5 +1,5 @@
 /**
- * Catalogue des messages de commande pour le rendu vidéo Unreal Engine 5 et l'import Blender (Zone 8, étape U5).
+ * Catalogue des messages de commande pour le rendu vidéo Unreal Engine 5 et l'import Blender.
  * Plage HUM réservée : 4550..4599 (sous-plage de 4500..4599 Unreal, sans collision avec U2/U3).
  */
 import type { EntreeErreur, GroupeErreur } from './erreurs';

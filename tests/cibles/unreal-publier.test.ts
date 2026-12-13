@@ -10,7 +10,7 @@ import { ARENE_3D } from '../aide-unreal.js';
 import { BINAIRE } from '../../src/cibles/binaire.js';
 import { decoderPngRgba } from '../../src/image/png.js';
 
-// Zone 8, étape U8 : l'empaquetage. Chaque projet Unreal reçoit publier.sh et publier.ps1 (RunUAT BuildCookRun pour
+// L'empaquetage. Chaque projet Unreal reçoit publier.sh et publier.ps1 (RunUAT BuildCookRun pour
 // macOS, Windows, Linux, iOS et Android), qui refusent clairement une plateforme qu'on ne peut pas empaqueter ici ; les
 // icônes viennent du logo du bloc « site » ; l'application Mac est signée par HUMALIS_SIGNATURE. Les scripts sont joués
 // ici contre un faux Unreal (un RunUAT qui relève ses arguments) et un faux codesign : l'empaquetage réel dans Unreal 5.9
@@ -80,7 +80,7 @@ function fauxUnreal(fichiers: Map<string, string>, modules: string[]) {
   return { jouer, projetDossier };
 }
 
-describe('cible Unreal (U8) : publier.sh et publier.ps1', () => {
+describe('cible Unreal : publier.sh et publier.ps1', () => {
   it('chaque projet a ses scripts d\'empaquetage ; un jeu (C++) se construit, une scène seule non ; les cartes sont cuites', () => {
     const jeu = projet(lire('escalier/escalier.humalis'), 'escalier').fichiers;
     const scene = projet(lire('vitrine/vitrine.humalis'), 'vitrine').fichiers;
@@ -233,7 +233,7 @@ describe('cible Unreal (U8) : publier.sh et publier.ps1', () => {
   });
 });
 
-describe('cible Unreal (U8) : les icônes tirées du logo du bloc « site »', () => {
+describe('cible Unreal : les icônes tirées du logo du bloc « site »', () => {
   it('un PNG carré : macOS (catalogue d\'icônes, 16 à 1024), Windows (.ico), iOS (1024 sans transparence), Android, Linux', () => {
     const { fichiers, diagnostics } = projet(SITE('logo.png') + lire('escalier/escalier.humalis'), 'escalier', new Map([['logo.png', ROND()]]));
     expect(diagnostics.filter((d) => /logo/.test(d.message))).toEqual([]);

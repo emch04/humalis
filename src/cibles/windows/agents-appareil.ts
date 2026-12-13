@@ -1,5 +1,5 @@
 /**
- * Les agents de l'appareil pour Windows (Zone 4, étape IA6, P14) : la boucle de `src/cibles/moteur/agents-appareil.ts`,
+ * Les agents de l'appareil pour Windows : la boucle de `src/cibles/moteur/agents-appareil.ts`,
  * portée en C# (.NET 10), avec les mêmes bornes, les mêmes refus et les mêmes messages qu'en JavaScript, Swift et Kotlin.
  * - `Humalis/AgentsAppareil.cs` : la boucle, les garde-fous, le journal local et la mémoire par compte sur le PC ;
  * - `conversationsIaCs()` ajouté à `IaAppareil` : une conversation par moteur (llama.cpp avec la grammaire GBNF
@@ -41,7 +41,7 @@ export function agentsAppareilCs(application: Application, session = true): stri
   const B = BORNES_AGENT;
   const reglages = (application.agentsAppareil ?? []).map(reglageCs).join('\n');
 
-  return `// Produit par Humalis : agents sur l'appareil (P14). La même boucle existe en JavaScript, Swift et Kotlin.
+  return `// Produit par Humalis : agents sur l'appareil. La même boucle existe en JavaScript, Swift et Kotlin.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

@@ -1,5 +1,5 @@
 /**
- * Les cartes navigables d'un programme (niveau 5F des jeux, phrase 50), construites à la compilation :
+ * Les cartes navigables d'un programme, construites à la compilation :
  * - une par scène 3d qui a une ligne « navigation pour marcheur … » (`<scène>.hnav`) ;
  * - une par morceau `.hscene` de cette scène (`<morceau>.hnav`) : les tuiles que touchent ses formes, construites avec
  *   la géométrie de la scène et des morceaux qui touchent la même tuile ; elles remplacent celles de la scène quand le

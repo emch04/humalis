@@ -10,7 +10,7 @@ import { jouer, preparerServeur, type Releve } from './aide-essais.js';
  * Le défaut est dans le pack : @astratra/security, src/auditLogger.js, « clientIp » (elle devrait lire req.ip, que
  * « trust proxy » règle). Il se corrige dans le dépôt du pack ; rien n'est contourné ici.
  */
-describe('R400-Z10-3 : le journal de sécurité écrit l’adresse du visiteur, pas celle qu’il invente', () => {
+describe('Le journal de sécurité écrit l’adresse du visiteur, pas celle qu’il invente', () => {
   let r: Releve;
 
   beforeAll(() => {

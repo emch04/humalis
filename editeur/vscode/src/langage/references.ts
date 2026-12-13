@@ -1,5 +1,5 @@
 /**
- * Trouver les usages d'un nom et le renommer (revue du 12 novembre 2026, E2) : du nom sous le curseur
+ * Trouver les usages d'un nom et le renommer : du nom sous le curseur
  * à chaque endroit du projet qui le désigne, dans le fichier ouvert et dans ceux qu'il utilise.
  *
  * Rien n'est deviné : chaque mot du projet qui s'écrit comme le nom est relu avec la même règle que

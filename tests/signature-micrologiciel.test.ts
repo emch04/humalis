@@ -17,9 +17,9 @@ import {
 import { dossierDEssai } from './aide-installation.js';
 
 // La mise à jour à distance (« mettre a jour depuis … signee par … »).
-// - Format hybride (HMUP, PQ1) : un en-tête (version du format, numéro de version du micrologiciel, algorithmes,
+// - Format hybride (HMUP) : un en-tête (version du format, numéro de version du micrologiciel, algorithmes,
 //   identifiants des clés), le micrologiciel, puis deux signatures, ECDSA P-256 et ML-DSA-65, toutes deux exigées.
-// - Format classique (avant PQ1) : le micrologiciel suivi de sa signature ECDSA (64 octets) ; il ne sert plus qu'à la
+// - Format classique : le micrologiciel suivi de sa signature ECDSA (64 octets) ; il ne sert plus qu'à la
 //   dernière mise à jour des cartes déjà livrées, vers un micrologiciel qui connaît le format hybride.
 // verifierHmup juge un fichier comme la carte (carte-esp32.c) : les mêmes règles, dans le même ordre.
 

@@ -1,5 +1,5 @@
 /**
- * Algorithmes communs du monde par morceaux (niveau 5E, phrase 48) :
+ * Algorithmes communs du monde par morceaux :
  * - décision de chargement / déchargement avec marge d'hystérésis exacte de +15 % ;
  * - protection physique anti-chute pour tout corps entrant dans une zone non encore chargée ;
  * - étalement des envois GPU (budget par image et découpe en tranches des grosses textures) pour tenir 60 i/s ;

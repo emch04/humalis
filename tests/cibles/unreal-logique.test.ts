@@ -8,7 +8,7 @@ import { genererProgramme } from '../../src/cibles/programme/projet.js';
 import { chaineCpp, genererProgrammeCpp, nombreCpp } from '../../src/cibles/unreal/cpp-logique.js';
 import { avecReperes, appliquerLignesHumalis } from '../../src/cibles/lignes-humalis.js';
 
-// La logique Humalis en C++ (cible Unreal, étape U6) : chaque programme du corpus de la cible C (tests/cible-c/) est
+// La logique Humalis en C++ (cible Unreal) : chaque programme du corpus de la cible C (tests/cible-c/) est
 // compilé deux fois, par la cible « programme » (Node) et en C++ (celui que produit la cible unreal pour un jeu), puis
 // lancé des deux côtés ; la sortie, la sortie d'erreur et le code de sortie doivent être identiques. Le C++ est compilé
 // par le compilateur de la machine (c++, sans Unreal) : c'est le même code que celui qu'Unreal compile dans le module du
@@ -121,7 +121,7 @@ function comparer(source: string, nom: string, args: string[] = []) {
   }
 }
 
-describe('cible Unreal (U6) : la logique en C++', () => {
+describe('cible Unreal : la logique en C++', () => {
   it('les nombres et les textes s\'écrivent en C++ sans perte ni injection', () => {
     expect(nombreCpp(0.1)).toBe('0.1');
     expect(nombreCpp(3)).toBe('3.0');
@@ -210,7 +210,7 @@ function lancerCppSeul(source: string, nom: string, poses: Record<string, string
   }
 }
 
-describe('cible Unreal (U9) : la logique en C++ face aux entrées piégées', () => {
+describe('cible Unreal : la logique en C++ face aux entrées piégées', () => {
   // Une partie gardée, un message de salon relayé par le serveur ou un fichier lu peuvent venir d'ailleurs : le C++ du
   // jeu répond par une erreur Humalis (que le jeu affiche, et qui ne l'arrête pas), jamais par un plantage.
   it.skipIf(!avecCpp)('un JSON imbriqué à l\'excès (lu ou écrit) : refusé au-delà de 512 niveaux, comme la cible C', () => {

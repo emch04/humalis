@@ -1,8 +1,8 @@
 /**
- * Commande `humalis importer-blender <fichier.blend> [--sortie <fichier.glb>] [--avec-fichiers-exterieurs]` (Zone 8, § 6.6 & § 10).
+ * Commande `humalis importer-blender <fichier.blend> [--sortie <fichier.glb>] [--avec-fichiers-exterieurs]`.
  *
  * Exporte un fichier Blender (`.blend`) en modèle glTF 2.0 (`.glb` ou `.gltf`) prêt pour Humalis et Unreal Engine 5.
- * Sécurité (§ 10) :
+ * Sécurité :
  * - Blender est toujours lancé sans shell avec `--background --factory-startup --disable-autoexec` afin d'interdire
  *   l'exécution automatique de tout script Python embarqué dans un `.blend` tiers.
  * - Aucun chemin utilisateur n'est interpolé dans le script Python d'export (tout passe par variables d'environnement).

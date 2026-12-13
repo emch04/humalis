@@ -41,7 +41,7 @@ if mode == "fichier" {
 let dossier: string;
 let binSwift: string;
 
-describe('R400-Z3-4 — ReDoS O(n²) et contournement DOCTYPE dans XML natifs (Apple / Android / Windows)', () => {
+describe('ReDoS O(n²) et contournement DOCTYPE dans XML natifs (Apple / Android / Windows)', () => {
   beforeAll(() => {
     const baseTmp = tmpdir();
     mkdirSync(baseTmp, { recursive: true });

@@ -1,5 +1,5 @@
 /**
- * L'arbre de boîtes englobantes et le lancer de rayons de la lumière indirecte (palier R3, phrase 67), écrits à la
+ * L'arbre de boîtes englobantes et le lancer de rayons de la lumière indirecte, écrits à la
  * main, sans dépendance. L'arbre est construit par découpe selon la surface (12 casiers par axe), puis aplati dans un
  * seul tableau : la même disposition sert au processeur (cuisson à la compilation) et à la carte graphique
  * (« qui suit le soleil »).

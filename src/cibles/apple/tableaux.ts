@@ -1054,7 +1054,7 @@ private func remplacerPremierPointHumalis(_ t: String) -> String {
 `;
 
 /**
- * Les tableaux de données dans une page (D10) : l'état d'un calcul de tableau, le calcul hors du fil principal, les
+ * Les tableaux de données dans une page : l'état d'un calcul de tableau, le calcul hors du fil principal, les
  * fichiers lus (ressources de l'application ou fichier choisi), les lectures sûres du corps de la page, et l'élément
  * « tableau t par 50 ».
  */

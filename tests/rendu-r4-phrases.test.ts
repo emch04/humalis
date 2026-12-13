@@ -1,4 +1,4 @@
-// Le rendu réaliste, palier R4 : les phrases 71 et 72 (validées le 2 déc., choix C11 à C20 validés le 3 déc.).
+// Le rendu réaliste : les phrases 71 et 72 (validées le 2 déc., choix C11 à C20 validés le 3 déc.).
 // - 71 : « et vernis N », « et refraction N », « et velours N », « et translucidite N » : réglages de « materiau » ;
 // - 72 : « vent venant de X, Y, Z avec force N » (une ligne par scène 3d) et « … avec feuillage » (modèles).
 import { describe, it, expect } from 'vitest';
@@ -34,7 +34,7 @@ const sceneRI = (src: string): SceneRI => {
 const formes = (s: SceneRI, genre: string) => s.corps.filter((n): n is FormeRI => n.type === 'forme' && n.genre === genre);
 const nombre = (v: unknown) => (v as { type: string; valeur: number }).valeur;
 
-describe('R4 — 1. Phrase 71 : vernis, réfraction, velours, translucidité', () => {
+describe('1. Phrase 71 : vernis, réfraction, velours, translucidité', () => {
   it('les quatre réglages voyagent avec le matériau', () => {
     const s = sceneRI(
       scene(['cube a 0, 1, 0 de 1 par 1 par 1 avec materiau "carrosserie"'], [
@@ -63,7 +63,7 @@ describe('R4 — 1. Phrase 71 : vernis, réfraction, velours, translucidité', (
     expect(erreursDe(avec('vernis "oui"'))).toEqual([expect.stringContaining('le vernis d’un matériau est un nombre')]);
   });
 
-  it('refus : la réfraction sans transparence (choix C13)', () => {
+  it('refus : la réfraction sans transparence', () => {
     const src = scene(['cube a 0, 1, 0 de 1 par 1 par 1 avec materiau "verre"'], ['materiau "verre" avec couleur "#ffffff" et refraction 1,5']);
     expect(erreursDe(src)).toEqual([expect.stringContaining('ajoutez « et transparence N »')]);
   });
@@ -86,7 +86,7 @@ describe('R4 — 1. Phrase 71 : vernis, réfraction, velours, translucidité', (
   });
 });
 
-describe('R4 — 2. Phrase 72 : le vent et le feuillage', () => {
+describe('2. Phrase 72 : le vent et le feuillage', () => {
   it('« vent venant de 1, 0, 0,3 avec force 0,4 » : direction ramenée sur le sol, normée ; force', () => {
     const s = sceneRI(scene(['vent venant de 1, 0, 0,3 avec force 0,4', 'modeles "sapin.glb" selon arbres avec feuillage']));
     expect(s.vent!.force).toBe(0.4);
@@ -132,7 +132,7 @@ describe('R4 — 2. Phrase 72 : le vent et le feuillage', () => {
     expect(erreursDe(scene(['vent venant de 1, 0, 0 avec force 0,4', 'cube a 0, 1, 0 de 1 par 1 par 1 avec feuillage']))).toEqual([expect.stringContaining('seuls les modèles plient au vent')]);
   });
 
-  it('avertissement : un vent sans feuillage ni eau ne fait rien (choix C16)', () => {
+  it('avertissement : un vent sans feuillage ni eau ne fait rien', () => {
     expect(diagnostics(scene(['vent venant de 1, 0, 0 avec force 0,4']), 'avertissement')).toEqual(expect.arrayContaining([expect.stringContaining('le vent ne plie rien')]));
     expect(diagnostics(scene(['vent venant de 1, 0, 0 avec force 0,4', 'eau a 0, 0,1, 0 de 10 par 10']), 'avertissement').filter((m) => m.includes('le vent ne plie rien'))).toEqual([]);
   });

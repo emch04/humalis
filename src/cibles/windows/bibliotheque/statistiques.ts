@@ -1,9 +1,9 @@
 /**
- * Statistiques avancées (Z2.7) pour la cible Windows (C# / Humalis/Valeurs.cs) :
+ * Statistiques avancées pour la cible Windows (C# / Humalis/Valeurs.cs) :
  * - Variance, EcartTypeEchantillon, Quantile, Covariance, Correlation, RegressionLineaire, TestStudent
  */
 export const STATISTIQUES_CS = String.raw`
-    // ─── Statistiques avancées (Z2.7) ──────────────────────────────────
+    // ─── Statistiques avancées ──────────────────────────────────
 
     static double ArrondirStat(double x)
     {

@@ -1,4 +1,4 @@
-// L'étape 5B des jeux, les squelettes sur la carte graphique et les animations mélangées (phrase 49) :
+// L'étape 5B des jeux, les squelettes sur la carte graphique et les animations mélangées :
 // - `modele "voyageur.glb" a … avec animation allure en fondu de 0,25 seconde`
 // - `modele "voyageur.glb" a … avec melange de "marcher" et "courir" par facteur`
 // - `modele "voyageur.glb" a … avec animation "saluer" sans boucle et vitesse 1,2`

@@ -85,7 +85,7 @@ function executerSurC(source: string): string | null {
   }
 }
 
-describe('Zone 6 — O3 : planifier tournees (Node, C natif et référence ortools Python)', { timeout: 30_000 }, () => {
+describe('O3 : planifier tournees (Node, C natif et référence ortools Python)', { timeout: 30_000 }, () => {
   it('1. VRP à capacités homogènes et hétérogènes : concorde avec ortools Python', () => {
     const source = `type client :
     nom : texte

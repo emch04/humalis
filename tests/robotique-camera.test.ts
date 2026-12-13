@@ -11,7 +11,7 @@ import { VERSION_OPENCV } from '../src/cibles/commun/vision-natif.js';
 import { VERSION_MUJOCO } from '../src/robotique/mujoco.js';
 import { dossierDEssai } from './aide-installation.js';
 
-// Zone 5 : la caméra simulée. Le monde rend l'image de la caméra d'un robot (un rayon MuJoCo par point, la couleur
+// La caméra simulée. Le monde rend l'image de la caméra d'un robot (un rayon MuJoCo par point, la couleur
 // de la forme touchée éclairée par le soleil) et la publie sur son sujet (message Image, rgb8). Puis, en vrai : le
 // chercheur (vision OpenCV dans un nœud) voit la caisse rouge et tourne la base vers elle. Les essais sont sautés
 // sans MuJoCo en WebAssembly (et sans OpenCV natif pour le chercheur) dans le cache : ils ne téléchargent rien.

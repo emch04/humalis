@@ -13,7 +13,7 @@ import { dossierDEssai, installerSiBesoin } from './aide-installation.js';
 import { playwright, SANS_NAVIGATEUR } from './revue-400/aide-z7.js';
 
 /**
- * Étape IA4 — P11 dans un VRAI navigateur Chromium (Playwright) contre un VRAI serveur Humalis produit (SQLite) :
+ * P11 dans un VRAI navigateur Chromium (Playwright) contre un VRAI serveur Humalis produit (SQLite) :
  * - question -> réponse au fil de l'eau + continuité de conversation (même conversationId) ;
  * - demande d'accord affichée d'elle-même -> Accepter (action exécutée) / Refuser (rien fait) ;
  * - essais d'attaque et négatifs : page sans session (401), accord d'un autre compte (403), accord rejoué (409),
@@ -230,7 +230,7 @@ describe.skipIf(SANS_NAVIGATEUR)('IA4 — P11 : vraie page web dans Chromium con
         historiquesIa.push(corps);
         // Le dernier message est un résultat d'outil : l'agent répond ; sinon il (re)demande l'outil (la mémoire garde les tours d'avant).
         const derniers = corps.messages ?? [];
-        // IA4 : après la décision de la personne, le serveur ajoute sa note ; l'agent conclut au fil de l'eau.
+        // Après la décision de la personne, le serveur ajoute sa note ; l'agent conclut au fil de l'eau.
         const dernierMessage = derniers[derniers.length - 1] ?? {};
         const dernierTexte = typeof dernierMessage.content === 'string' ? dernierMessage.content : JSON.stringify(dernierMessage.content ?? '');
         if (dernierMessage.role === 'user' && dernierTexte.startsWith('Note du serveur')) {

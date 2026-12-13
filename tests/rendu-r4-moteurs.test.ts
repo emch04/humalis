@@ -1,5 +1,5 @@
-// Le rendu réaliste, palier R4 : les moteurs des quatre cibles (web, Apple, Android, Windows). Une application sans
-// phrase de R4 garde son code (les empreintes de tests/rendu-r3-identite.test.ts le vérifient octet pour octet).
+// Le rendu réaliste : les moteurs des quatre cibles (web, Apple, Android, Windows). Une application sans
+// phrase du rendu réaliste garde son code (les empreintes de tests/rendu-r3-identite.test.ts le vérifient octet pour octet).
 import { describe, it, expect } from 'vitest';
 import { programme } from './analyse/aide.js';
 import { compiler } from '../src/compilateur.js';
@@ -31,7 +31,7 @@ const appli = (lignes: string[], materiaux: string[] = []) => {
 const FINS = ['materiau "carrosserie" avec couleur "#b0141c" et metal 0,6 et rugosite 0,4 et vernis 1', 'materiau "tissu" avec couleur "#3b1f5c" et velours 0,8', 'materiau "feuille" avec couleur "#4a8a2c" et translucidite 0,5'];
 const FORMES = ['cube a 0, 1, 0 de 1 par 1 par 1 avec materiau "carrosserie"', 'sphere a 2, 1, 0 de rayon 0,5 avec materiau "tissu"', 'plan a -2, 1, 0 de 1 par 1 avec materiau "feuille"'];
 
-describe('R4b — web : les matières fines', () => {
+describe('Web : les matières fines', () => {
   const projet = (lignes: string[], materiaux: string[] = []) => genererProjetMoteur(appli(lignes, materiaux), { nom: 'vitrine', source: 'vitrine.humalis' });
   const web = (lignes: string[], materiaux: string[] = []) => projet(lignes, materiaux).get('src/humalis/jeux3d.js') as string;
   const a = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(true);
@@ -57,7 +57,7 @@ describe('R4b — web : les matières fines', () => {
   });
 });
 
-describe('R4b — Apple, Android, Windows : les matières fines', () => {
+describe('Apple, Android, Windows : les matières fines', () => {
   const a = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(true);
   const pas = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(false);
   const fichier = (f: Map<string, string | Uint8Array>, fin: string) => String([...f.entries()].find(([c]) => c.endsWith(fin))![1]);
@@ -104,7 +104,7 @@ describe('R4b — Apple, Android, Windows : les matières fines', () => {
   });
 });
 
-describe('R4c — la réfraction dans les quatre moteurs', () => {
+describe('La réfraction dans les quatre moteurs', () => {
   const a = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(true);
   const pas = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(false);
   const fichier = (f: Map<string, string | Uint8Array>, fin: string) => String([...f.entries()].find(([c]) => c.endsWith(fin))![1]);
@@ -137,7 +137,7 @@ describe('R4c — la réfraction dans les quatre moteurs', () => {
   });
 });
 
-describe('R4d — le vent dans les moteurs', () => {
+describe('Le vent dans les moteurs', () => {
   const a = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(true);
   const pas = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(false);
   const AU_VENT: [string[], string[]] = [['vent venant de 1, 0, 0,3 avec force 0,5', 'modeles "sapin.glb" selon arbres avec feuillage'], ['variable arbres = [fiche avec x 0 et y 0 et z 0, fiche avec x 4 et y 0 et z 0]']];
@@ -159,7 +159,7 @@ describe('R4d — le vent dans les moteurs', () => {
   });
 });
 
-describe('R4d — le vent sur Android', () => {
+describe('Le vent sur Android', () => {
   const a = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(true);
   const pas = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(false);
   const fichier = (f: Map<string, string | Uint8Array>, fin: string) => String([...f.entries()].find(([c]) => c.endsWith(fin))![1]);
@@ -180,7 +180,7 @@ describe('R4d — le vent sur Android', () => {
   });
 });
 
-describe('R4d — le vent sur Apple et Windows', () => {
+describe('Le vent sur Apple et Windows', () => {
   const a = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(true);
   const pas = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(false);
   const fichier = (f: Map<string, string | Uint8Array>, fin: string) => String([...f.entries()].find(([c]) => c.endsWith(fin))![1]);
@@ -232,7 +232,7 @@ describe('R4d — le vent sur Apple et Windows', () => {
   });
 });
 
-describe('R4c — Windows : un transparent qui ne réfracte pas reste un transparent', () => {
+describe('Windows : un transparent qui ne réfracte pas reste un transparent', () => {
   it('la ligne de la réfraction ne s’intercale pas entre « transparent » et son « sinon » (sinon il est aussi dessiné opaque)', () => {
     const f = genererProjetWindows(appli(['cube a 0, 1, 0 de 1 par 1 par 1 avec materiau "verre"', 'sphere a 2, 1, 0 de rayon 0,5 avec materiau "carrosserie"'], ['materiau "verre" avec couleur "#ffffff" et transparence 0,5', 'materiau "carrosserie" avec couleur "#b0141c" et vernis 1']), { nom: 'v', source: 'v.humalis' }).fichiers;
     const j = String([...f.entries()].find(([c]) => c.endsWith('Jeux3D.cs'))![1]);

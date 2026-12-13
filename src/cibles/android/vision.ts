@@ -1,5 +1,5 @@
 /**
- * La vision (S7) sur Android : `Vision.kt` appelle par JNI notre enveloppe C
+ * La vision sur Android : `Vision.kt` appelle par JNI notre enveloppe C
  * (`humalis-vision.h` / `humalis-vision.cpp`) compilée par le NDK contre le SDK Android
  * officiel OpenCV 5.1.0 (`OpenCV-android-sdk/sdk/native/jni`).
  */

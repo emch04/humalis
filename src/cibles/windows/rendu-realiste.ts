@@ -1,5 +1,5 @@
 /**
- * Le rendu réaliste (palier R2) sur Windows : `Humalis/Realiste.cs`, la chaîne d'image sur Direct3D 11, écrit seulement
+ * Le rendu réaliste sur Windows : `Humalis/Realiste.cs`, la chaîne d'image sur Direct3D 11, écrit seulement
  * quand une scène a « rendu realiste ». Les fonctions des passes viennent de `commun/rendu-realiste.ts` (traduites en
  * HLSL) ; seules les portes sont écrites ici, pour le profil 4_0 (SampleLevel, pas de Gather ni de calcul).
  *
@@ -253,7 +253,7 @@ public sealed class ChaineRealisteHumalis : IDisposable
     private bool reinit = true;
     private Cible? scene, contact, flou;
     // @ecran:debut
-    /// <summary>Les reflets à l'écran (palier R3) : le terme et le poids du reflet écrits par la scène, et la sortie de la passe.</summary>
+    /// <summary>Les reflets à l'écran : le terme et le poids du reflet écrits par la scène, et la sortie de la passe.</summary>
     private bool ecranActif;
     private Cible? terme, poids, ecran;
     // @ecran:fin
@@ -436,7 +436,7 @@ public sealed class ChaineRealisteHumalis : IDisposable
     }
 
     // @ecran:debut
-    /// <summary>Les reflets à l'écran (choix C4 : sur ordinateur) : la scène écrira aussi le terme et le poids du reflet.</summary>
+    /// <summary>Les reflets à l'écran (sur ordinateur) : la scène écrira aussi le terme et le poids du reflet.</summary>
     public void ActiverEcran()
     {
         if (ecranActif) return;

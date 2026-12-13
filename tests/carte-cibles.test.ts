@@ -120,7 +120,7 @@ describe('carte — un programme sans carte produit les mêmes octets', () => {
   });
 });
 
-describe('carte : les langues (plan qualité, T10)', () => {
+describe('carte : les langues (plan qualité)', () => {
   const AVEC = programme('langues :', '>francais', '>anglais', '') + '\n' + MARQUEURS;
   it('avec un bloc « langues », les textes de la carte passent par t()', () => {
     const outils = fichier(web(AVEC), 'src/humalis/outils.js');

@@ -12,7 +12,7 @@ export type TypeValeur =
   | { genre: 'octets' }
   | { genre: 'elementXml' }
   | { genre: 'image' }
-  /** « symbole x », « lire formule "x^2 + 1" » : une formule mathématique exacte (Zone 7). */
+  /** « symbole x », « lire formule "x^2 + 1" » : une formule mathématique exacte. */
   | { genre: 'formule' }
   /** `entier` : « nombre entier » (un nombre sans virgule, connu à la compilation ou vérifié à l'exécution). */
   | { genre: 'nombre'; entier?: true; bornes?: { min: number; max: number }; unite?: Dimension }

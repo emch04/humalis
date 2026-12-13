@@ -1,6 +1,6 @@
 import type { EntreeErreur } from './erreurs';
 
-// Le multijoueur des jeux (étape 6D) : les salons du serveur et ce que les pages en disent.
+// Le multijoueur des jeux : les salons du serveur et ce que les pages en disent.
 
 const lignes = (...l: string[]) => l.join('\n');
 const SALON = '    salon "arene" jusqu\'a 4 joueurs';

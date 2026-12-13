@@ -1,5 +1,5 @@
 /**
- * Lecteur déterministe de séquences pour Godot (`humalis_sequence.gd`, Zone 8, U4).
+ * Lecteur déterministe de séquences pour Godot (`humalis_sequence.gd`).
  *
  * Même algorithme et mêmes fonctions exactes (`H.sinus_js`, `H.cosinus_js`, `H.arc_tangente_js`)
  * que le moteur de Humalis (`sequence-calcul.ts` et `sequence-web.ts`) : temps virtuel `pas / 60.0`,
@@ -10,7 +10,7 @@ import type { Valeur } from '../../ri/types.js';
 import type { CibleRegardRI, SequenceRI } from '../../ri/sequences.js';
 import { chaineGd, nombreGd } from './gdscript.js';
 
-export const SEQUENCE_GD = String.raw`## Produit par Humalis : lecteur déterministe de séquences cinématographiques (Zone 8, U4).
+export const SEQUENCE_GD = String.raw`## Produit par Humalis : lecteur déterministe de séquences cinématographiques.
 extends RefCounted
 
 const H := preload("res://humalis.gd")

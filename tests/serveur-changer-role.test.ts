@@ -1,7 +1,7 @@
 import { it } from 'vitest';
 
 /**
- * « changer role de … en … » (revue de sécurité de la 3.0.0, remarque J) : les jetons déjà émis portent l'ancien rôle ;
+ * « changer role de … en … » : les jetons déjà émis portent l'ancien rôle ;
  * ils sont fermés, et l'annonce les ferme aussi dans les autres services d'un projet. Les essais produits du serveur
  * (tests/comptes.test.ts) le vérifient, lancés ici.
  */

@@ -1,4 +1,4 @@
-# L'exemple de la Zone 4, côté appareil : un carnet qui marche hors ligne.
+# L'exemple de l'intelligence artificielle, côté appareil : un carnet qui marche hors ligne.
 # L'agent « rangeur » tourne dans l'application, avec le modèle de l'appareil (Apple, Android, Chrome) ;
 # ses outils sont deux fonctions du programme : il range une note dans un dossier, et relit le carnet.
 # Rien ne part sur le réseau : les notes, la conversation et le journal des étapes restent sur l'appareil.

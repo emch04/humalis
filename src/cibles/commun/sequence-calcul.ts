@@ -1,5 +1,5 @@
 /**
- * Calcul déterministe d'une séquence (Zone 8, U4) : partagé par les essais et modèle de référence
+ * Calcul déterministe d'une séquence : partagé par les essais et modèle de référence
  * pour les lecteurs JavaScript (`sequence-web.ts`), GDScript (`humalis_sequence.gd`), Swift, Kotlin et C#.
  *
  * Toutes les fonctions trigonométriques passent par les fonctions exactes (CORE-MATH) afin de

@@ -1,5 +1,5 @@
 /**
- * Les graphiques du site statique (plan des médias, 4.1) : le script
+ * Les graphiques du site statique : le script
  * `humalis/graphique.js` (la géométrie partagée et l'écriture du HTML), et
  * le HTML de départ, écrit par le compilateur avec ces mêmes fonctions quand
  * les données sont connues à la compilation. Le HTML de la page et celui que

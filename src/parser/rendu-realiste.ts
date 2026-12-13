@@ -1,5 +1,5 @@
 /**
- * L'analyse syntaxique du palier R2 du rendu réaliste (phrases 63 à 66, validées le 2 déc. 2026) :
+ * L'analyse syntaxique du rendu réaliste :
  * - 63 et 64 : « rendu realiste », « rendu realiste avec exposition 1,2 et halo 0,6 », « … sans halo et sans ombre de
  *   contact » : une ligne de la scène, pas une forme (la chaîne d'image se prépare au début de la scène) ;
  * - 65 : « mise au point sur voiture avec flou 0,4 », « mise au point a 12 metres » : une forme, réévaluée à chaque
@@ -53,7 +53,7 @@ function lireNombre(flux: FluxTokens, lireExpression: (f: FluxTokens) => Express
   return lireExpression(flux);
 }
 
-/** Phrases 63 et 64 : « rendu realiste [avec … | sans …] ». */
+/** « rendu realiste [avec … | sans …] ». */
 export function analyserRenduRealiste(flux: FluxTokens, lireExpression: (f: FluxTokens) => Expression): RenduRealiste {
   const debut = flux.actuel();
   const ligne = debut.ligne;
@@ -110,7 +110,7 @@ export function analyserRenduRealiste(flux: FluxTokens, lireExpression: (f: Flux
   return rendu;
 }
 
-/** Phrase 66 : « etalonnage "soir-dore.cube" [a 60 %] ». */
+/** « etalonnage "soir-dore.cube" [a 60 %] ». */
 export function analyserEtalonnage(flux: FluxTokens, lireExpression: (f: FluxTokens) => Expression): Etalonnage {
   const ligne = flux.actuel().ligne;
   flux.avancer();
@@ -137,7 +137,7 @@ export function analyserEtalonnage(flux: FluxTokens, lireExpression: (f: FluxTok
   return etalonnage;
 }
 
-/** Phrase 65 : « mise au point sur fiche [avec flou N] » ou « mise au point a N metres [avec flou N] » ; undefined sinon. */
+/** « mise au point sur fiche [avec flou N] » ou « mise au point a N metres [avec flou N] » ; undefined sinon. */
 export function analyserFormeMiseAuPoint(flux: FluxTokens, lireExpression: (f: FluxTokens) => Expression): FormeScene | undefined {
   const token = flux.actuel();
   if (!estLeMot(token, 'mise') || !estLeMot(flux.regarder(1), 'point') || flux.liaisonA(1)?.valeur !== 'au') return undefined;

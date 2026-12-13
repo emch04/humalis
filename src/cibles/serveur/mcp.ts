@@ -1,16 +1,16 @@
 /**
- * MCP dans les deux sens sur le serveur (Zone 4, étape IA3 : P15 et P16).
+ * MCP dans les deux sens sur le serveur.
  *
- * - P15 (client MCP dans un agent) : « peut utiliser les outils de "meteo" » → réglé dans le .env
+ * - Le client MCP dans un agent : « peut utiliser les outils de "meteo" » → réglé dans le .env
  *   (HUMALIS_MCP_METEO_ADRESSE, HUMALIS_MCP_METEO_JETON), jamais dans le programme ; @astratra/mcp 1.1.1
  *   (norme 2026-07-28, repli 2025-11-25) ; descriptions et résultats passés par @astratra/ai/guards ;
  *   préfixe mcp_<source>_ empêchant toute collision avec les actions du programme ; bornes strictes ;
  *   empreinte SHA-256 vérifiée avant chaque appel (anti rug pull) ; journal des étapes.
- * - P16 (serveur MCP HTTP streamable) : « route "outils" : agent externe connecte peut … » → point
+ * - Le serveur MCP (HTTP streamable) : « route "outils" : agent externe connecte peut … » → point
  *   /api/outils sur @astratra/mcp 1.1.1 (createStreamableHttpHandler) + métadonnées RFC 9728 ;
  *   l'agent se connecte par OAuth 2.1 (serveur d'autorisation de @astratra/security : consentement de la personne
  *   connectée, PKCE, jeton limité au point MCP, court, rafraîchi par rotation, révocable ; jamais une session) ;
- *   droits, séparation et file d'accords IA2 (@astratra/agent) vérifiés à chaque appel.
+ *   droits, séparation et file d'accords (@astratra/agent) vérifiés à chaque appel.
  */
 import type { RouteMcpRI, ServeurRI, TypeChamp } from '../../ri/types.js';
 import { simplifier } from '../../analyse/elements.js';
@@ -19,7 +19,7 @@ import { camel, pascal } from '../web/noms.js';
 import { champsRendus } from './evolution.js';
 import { conditionsDe, estSeparee } from './separation.js';
 
-/** Les noms uniques des serveurs MCP extérieurs déclarés dans les agents (P15). */
+/** Les noms uniques des serveurs MCP extérieurs déclarés dans les agents. */
 export function sourcesMcpDuServeur(serveur: ServeurRI): string[] {
   const vus = new Set<string>();
   const liste: string[] = [];
@@ -34,10 +34,10 @@ export function sourcesMcpDuServeur(serveur: ServeurRI): string[] {
   return liste;
 }
 
-/** Au moins un agent utilise un serveur MCP extérieur (P15). */
+/** Au moins un agent utilise un serveur MCP extérieur. */
 export const avecMcpClient = (serveur: ServeurRI): boolean => sourcesMcpDuServeur(serveur).length > 0;
 
-/** Au moins une route expose des outils MCP aux agents extérieurs (P16). */
+/** Au moins une route expose des outils MCP aux agents extérieurs. */
 export const avecMcpServeur = (serveur: ServeurRI): boolean => Boolean(serveur.routesMcp?.length);
 
 /** Au moins un agent attend un accord humain avant chaque appel d'un outil MCP extérieur (« … avec accord »). */
@@ -85,7 +85,7 @@ function droitLectureDe(qui: string | null, aConditions: boolean): string {
   return aConditions ? '(_m: { role: string }) => true' : '(m: { role: string }) => m.role === "admin"';
 }
 
-/** Les variables .env.exemple pour MCP (P15 et P16). */
+/** Les variables .env.exemple pour MCP. */
 export function envMcp(serveur: ServeurRI): string {
   const lignes: string[] = [];
   for (const source of sourcesMcpDuServeur(serveur)) {
@@ -120,7 +120,7 @@ export function envMcp(serveur: ServeurRI): string {
   return lignes.length ? lignes.join('\n') + '\n' : '';
 }
 
-/** Ce que le LISEZMOI du serveur produit dit de MCP (P15 et P16). */
+/** Ce que le LISEZMOI du serveur produit dit de MCP. */
 export function lisezmoiMcp(serveur: ServeurRI): string {
   const lignes: string[] = [];
   const sources = sourcesMcpDuServeur(serveur);
@@ -217,7 +217,7 @@ export function codeMcp(serveur: ServeurRI, avecAgentsServeur: boolean): string 
       app.use('/auth/agents/accords', routeAccordsMcp);`
     : '';
 
-  return `      // Les routes MCP pour agents extérieurs (IA3, P16) : HTTP streamable 2026-07-28 + RFC 9728 + jetons bornés.
+  return `      // Les routes MCP pour agents extérieurs : HTTP streamable 2026-07-28 + RFC 9728 + jetons bornés.
       const mcpHumalis = creerServeurMcp({
         nomServeur: ${JSON.stringify(serveur.nom)},
         routes: {
@@ -254,7 +254,7 @@ ${accordsAutonomes}
 `;
 }
 
-/** Dans `src/demarrer.ts` : les accords MCP (P16 avec accord sans bloc agent) et les autorisations OAuth dans la base. */
+/** Dans `src/demarrer.ts` : les accords MCP (route avec accord, sans bloc agent) et les autorisations OAuth dans la base. */
 export function demarrerMcp(serveur: ServeurRI, avecAgentsServeur: boolean): string {
   const accords = avecAgentsServeur || !avecAccordsMcp(serveur) ? '' : `, ...(pool ? { magasinAccords: magasinAccordsMcpPostgres(pool) } : sqlite ? { magasinAccords: magasinAccordsMcpSqlite(sqlite) } : {})`;
   const oauth = avecMcpServeur(serveur) ? `, ...(pool ? { magasinOAuth: magasinOAuthBase(pool) } : sqlite ? { magasinOAuth: magasinOAuthBase(sqlite) } : {})` : '';
@@ -272,8 +272,8 @@ export function verifDemarrageMcp(serveur: ServeurRI): string {
 
 /**
  * Produit `src/humalis/mcp.ts` adapté aux capacités réellement utilisées par le serveur :
- * - P15 (client MCP) n'importe `@astratra/ai` / `@astratra/ai/guards` que si un agent utilise P15 ;
- * - P16 (serveur MCP) n'importe `@astratra/security` que si une route MCP existe ;
+ * - Le client MCP n'importe `@astratra/ai` / `@astratra/ai/guards` que si un agent s'en sert ;
+ * - Le serveur MCP n'importe `@astratra/security` que si une route MCP existe ;
  * - `@astratra/agent` n'est importé que si une route MCP utilise `avec accord`.
  */
 export function mcpTs(options: { client: boolean; serveur: boolean; accords: boolean; accordsAutonomes: boolean }): string {
@@ -307,7 +307,7 @@ export function mcpTs(options: { client: boolean; serveur: boolean; accords: boo
   parties.push(imports.join('\n') + '\n');
 
   parties.push(String.raw`/**
- * Produit par Humalis : MCP dans les deux sens (Zone 4, IA3 : P15 et P16), sur @astratra/mcp 1.1.1.
+ * Produit par Humalis : MCP dans les deux sens, sur @astratra/mcp 1.1.1.
  * Norme 2026-07-28 sans état par défaut, repli automatique sur 2025-11-25.
  */
 
@@ -331,7 +331,7 @@ export function surLaMachineMcp(adresse: string): boolean {
 
   if (options.client) {
     parties.push(String.raw`
-/* ─── P15 : Client MCP extérieur pour les agents ────────────────────────────────────────────── */
+/* ─── Client MCP extérieur pour les agents ────────────────────────────────────────────── */
 
 const OUTILS_MCP_MAX = 32;
 const PAGES_MCP_MAX = 10;
@@ -553,7 +553,7 @@ export interface DemandeAccordMcp {
 }
 
 /**
- * Connecte un agent aux serveurs MCP extérieurs qu'il déclare (P15).
+ * Connecte un agent aux serveurs MCP extérieurs qu'il déclare.
  * Chaque description et chaque résultat passe par @astratra/ai/guards ; chaque outil est revérifié avant appel.
  */
 export async function chargerOutilsMcp(
@@ -852,7 +852,7 @@ export async function appelerOutilMcpAccorde(
 
   if (options.accordsAutonomes) {
     parties.push(String.raw`
-/* ─── Magasins d'accords autonomes (P16 avec accord, sans bloc agent interne) ───────────────── */
+/* ─── Magasins d'accords autonomes (route avec accord, sans bloc agent interne) ───────────────── */
 
 interface BaseSqlMcp { query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> }
 
@@ -891,7 +891,7 @@ export function magasinAccordsMcpSqlite(sqlite: BaseSqlMcp): ApprovalStore {
 
   if (options.serveur) {
     parties.push(String.raw`
-/* ─── P16 : Serveur MCP HTTP streamable pour agents extérieurs ──────────────────────────────── */
+/* ─── Serveur MCP HTTP streamable pour agents extérieurs ──────────────────────────────── */
 
 const DUREE_JETON_MIN_S = 60;
 const DUREE_JETON_MAX_S = 3600;
@@ -1054,7 +1054,7 @@ function basePublique(req: { headers?: Record<string, unknown>; socket?: unknown
   return /^(127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[::1\])(:\d{1,5})?$/.test(host) ? canonicalResourceUri('http://' + host) : '';
 }
 
-/* ─── P16 sur OAuth 2.1 : le serveur d'autorisation de @astratra/security ────────────────────── */
+/* ─── Le serveur MCP sur OAuth 2.1 : le serveur d'autorisation de @astratra/security ────────────────────── */
 
 /** La table des autorisations OAuth (le même SQL du pack sur PostgreSQL et sur SQLite). */
 const TABLE_OAUTH = 'humalis_oauth_autorisations';

@@ -1,4 +1,4 @@
-// R400-Z9-4 — Session en production (directe et via le relais « entree ») :
+// Session en production (directe et via le relais « entree ») :
 //   1) POST /auth/logout échoue en 401 si le cookie court « astratra_session » (15 min) a expiré alors que
 //      « humalis_renouvellement » (3 j) vit encore : ni la famille de renouvellement n'est révoquée côté serveur, ni le
 //      cookie « humalis_renouvellement » n'est effacé dans le navigateur (critique sur --cible statique).
@@ -140,7 +140,7 @@ async function servirFrontal(distDir: string, apiPort: number) {
   };
 }
 
-describe('R400-Z9-4 : déconnexion après expiration d’accès et CSRF sur /auth/refresh', { timeout: 180_000 }, () => {
+describe('Déconnexion après expiration d’accès et CSRF sur /auth/refresh', { timeout: 180_000 }, () => {
   let smtp: Awaited<ReturnType<typeof fauxSmtp>>;
   let enfant: ReturnType<typeof spawn>;
   let apiBase: string;

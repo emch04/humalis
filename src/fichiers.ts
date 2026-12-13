@@ -50,7 +50,7 @@ function empreinteDe(texte: string): string | undefined {
 export type Lecteur = (chemin: string) => string | undefined;
 
 /**
- * Plusieurs fichiers (trou G4) : les lignes du k-ième fichier utilisé sont
+ * Plusieurs fichiers : les lignes du k-ième fichier utilisé sont
  * comptées à partir de k × DECALAGE pendant l'analyse, puis rendues à leur
  * fichier dans les diagnostics.
  */
@@ -537,7 +537,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     tout.roles!.push(...(p.roles ?? []));
     for (const [type, methodes] of p.methodes ?? []) tout.methodes!.set(type, methodes);
     tout.tests.push(...p.tests);
-    // Les robots et les mondes (Zone 5) : un nom ne sert qu'une fois dans le projet.
+    // Les robots et les mondes : un nom ne sert qu'une fois dans le projet.
     for (const robot of p.robots ?? []) {
       const deja = tout.robots!.find((r) => r.nom === robot.nom);
       if (deja) diagnostics.push({ gravite: 'erreur', message: `le robot « ${robot.nom} » est déjà décrit (ligne ${deja.ligne}).`, ligne: robot.ligne });

@@ -136,7 +136,7 @@ export const egalHumalis = (a: unknown, b: unknown): boolean => {
  * « vers "https://api.x.org/manga?title={titre}" » : chaque valeur encodée, l'hôte reste celui écrit.
  * Dans le chemin (avant « ? »), un morceau fait d'une valeur ne peut être ni « . », ni « .. », ni vide, et une valeur
  * n'y porte pas de barre : l'encodage ne change pas « .. », et « /objets/../detail » serait appelé comme « /detail »,
- * une autre adresse que celle du programme (revue de sécurité de la 4.0.0). « Refuser » : l'erreur à lever (le refus d'une action, sur le serveur).
+ * une autre adresse que celle du programme. « Refuser » : l'erreur à lever (le refus d'une action, sur le serveur).
  */
 export const adresseHumalis = (morceaux: ({ texte: string } | { valeur: unknown })[], Refuser: new (message: string) => Error = Error): string => {
   let adresse = '';

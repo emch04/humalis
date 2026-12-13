@@ -8,7 +8,7 @@ import { creerClesDeSignature, signerMicrologiciel, signerMicrologicielHybride, 
 import { programme } from '../analyse/aide.js';
 import { ccPresent, racine, simuler } from './aide-carte-z5.js';
 
-// Revue 4.0.0, zone E, R400-Z5-2 : l'anti-retour d'une carte qui n'a encore validé aucune mise à jour.
+// Revue 4.0.0, zone E : l'anti-retour d'une carte qui n'a encore validé aucune mise à jour.
 //
 //   npx vitest run tests/revue-400/carte-z5-anti-retour.test.ts
 
@@ -62,7 +62,7 @@ describe.skipIf(!ccPresent)('R400-Z5-2 : une carte qui n’a jamais validé de m
   });
 });
 
-describe('R400-Z5-2 : essais négatifs autour du numéro de version', { timeout: 120_000 }, () => {
+describe('Essais négatifs autour du numéro de version', { timeout: 120_000 }, () => {
   const dossier = mkdtempSync(join(racine, 'maj-n-'));
   const { privee, publique } = creerClesDeSignature(join(dossier, 'cles'));
   const cleEc = readFileSync(publique, 'utf8').split(/(?=-----BEGIN PUBLIC KEY-----)/)[0]!.trim().split('\n').join(' ');

@@ -8,7 +8,7 @@ import { genererProjetServeur, VERSIONS_SERVEUR } from '../src/cibles/serveur/pr
 import { dossierDEssai, installerSiBesoin } from './aide-installation.js';
 
 /**
- * Étape IA3 : le module `src/humalis/mcp.ts` (et son branchement dans `agents.ts`), chargé avec les vrais
+ * Le module `src/humalis/mcp.ts` (et son branchement dans `agents.ts`), chargé avec les vrais
  * packs publiés (@astratra/mcp 1.1.1, @astratra/ai, @astratra/agent, @astratra/security, @astratra/saas-kit).
  *
  * Couvre :
@@ -127,7 +127,7 @@ describe('module mcp.ts produit (P15 client, P16 serveur, attaques et négatifs)
     }
   });
 
-  it('P15 : appelle un vrai serveur MCP 2026-07-28 (« meteo »), encadre description/résultat, journalise sans le jeton', async () => {
+  it('Appelle un vrai serveur MCP 2026-07-28 (« meteo »), encadre description/résultat, journalise sans le jeton', async () => {
     const jetonRecu: string[] = [];
     const handler = astratraMcp.createStreamableHttpHandler({
       createServer: () => {
@@ -212,7 +212,7 @@ describe('module mcp.ts produit (P15 client, P16 serveur, attaques et négatifs)
     expect(JSON.stringify(r.etapes)).not.toContain('SECRET_METEO_999');
   });
 
-  it('P15 : repli automatique sur un serveur MCP 2025-11-25 uniquement', async () => {
+  it('Repli automatique sur un serveur MCP 2025-11-25 uniquement', async () => {
     const handler = astratraMcp.createStreamableHttpHandler({
       supportedVersions: ['2025-11-25'],
       createServer: () => {
@@ -478,7 +478,7 @@ describe('module mcp.ts produit (P15 client, P16 serveur, attaques et négatifs)
     expect(r.etapes.some((e: any) => e.statut === 'erreur' && e.outil === 'mcp_meteo')).toBe(true);
   });
 
-  it('P16 : vrai client MCP @astratra/mcp + RFC 9728 + attaques (jeton, audience, révocation, Origin, version, droits)', async () => {
+  it('Vrai client MCP @astratra/mcp + RFC 9728 + attaques (jeton, audience, révocation, Origin, version, droits)', async () => {
     const comptes = astratraSaas.createMemoryUsersStore();
     const supprimes = new Set<string>();
     const usersStore = { ...comptes, findById: async (id: string) => (supprimes.has(String(id)) ? null : comptes.findById(id)) };
@@ -639,7 +639,7 @@ describe('module mcp.ts produit (P15 client, P16 serveur, attaques et négatifs)
     expect(await lister(jetonClefSessions)).toBe(401);
     expect(() => astratraSecurity.verifyJwt(jetonGerant.jeton, jwtSecret, { algorithms: ['HS256'] })).toThrow();
 
-    // 6 ter. L'ancien jeton fait à la main (IA3), signé avec sa clé d'alors : il ne vaut plus rien.
+    // 6 ter. L'ancien jeton fait à la main, signé avec sa clé d'alors : il ne vaut plus rien.
     const cleAncienne = Buffer.from(hkdfSync('sha256', jwtSecret, 'humalis', 'humalis:mcp:jetons-agents-externes:1', 32)).toString('hex');
     const ancien = astratraSecurity.signJwt(
       { sub: String(gerant.id), id: String(gerant.id), role: 'gerant', mcp: true, scope: 'mcp', route: 'outils' },

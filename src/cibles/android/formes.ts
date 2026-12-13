@@ -1,5 +1,5 @@
 /**
- * Les formes d'application spéciales sur Android (validées par le mainteneur le 10 novembre 2026) : widget (Glance),
+ * Les formes d'application spéciales sur Android : widget (Glance),
  * partage reçu, clavier, activité en direct (notification qui se met à jour), raccourcis de l'icône, commandes
  * vocales (App Actions), fichiers ouverts, boutons des notifications, recherche du téléphone (AppSearch), tuile
  * des réglages rapides et écran de voiture (Android Auto). La montre et la télévision sont des modules à part,

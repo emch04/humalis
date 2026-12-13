@@ -1,5 +1,5 @@
 /**
- * Le palier R3 du rendu réaliste, « lumiere indirecte qui suit le soleil » (phrase 67, sous-étape R3d) : la grille de
+ * Le rendu réaliste, « lumiere indirecte qui suit le soleil » : la grille de
  * sondes se refait petit à petit sur la carte graphique quand l'heure du ciel change, une tranche de sondes par image.
  *
  * Le noyau est écrit une fois, dans le sous-ensemble de WGSL des nuanceurs, et traduit en WGSL (WebGPU), MSL (Metal),
@@ -49,7 +49,7 @@ export const GROUPE_SUIT = 64;
 
 /**
  * Le budget par image et la part gardée de l'ancienne valeur : ordinateur 128 sondes × 64 rayons, téléphone 64 sondes
- * × 32 rayons (autant de fils dans le noyau des rayons). Le plan R3 (section 3.2) mettait 256 sondes sur ordinateur ;
+ * × 32 rayons (autant de fils dans le noyau des rayons). Une première mesure prévoyait 256 sondes sur ordinateur ;
  * l'allègement en garde 128, pour rester sous 1 à 2 ms par image : 1,2 à 1,3 ms mesurées dans le navigateur (puce M4,
  * horodatages WebGPU), contre 2 ms pour 256. Le nombre de rayons par sonde, lui, ne change pas : l'image une fois
  * stable est la même, le tour de la grille prend deux fois plus d'images. Après 12 tours complets de la grille sans

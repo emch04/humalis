@@ -1,4 +1,4 @@
-// R400-Z1-6 : n'importe quel compte lit le nombre de comptes du serveur, par rôle (une route du pack, jamais fermée).
+// N'importe quel compte lit le nombre de comptes du serveur, par rôle (une route du pack, jamais fermée).
 //   node z1-6-tableau-de-bord.mjs <dossier du serveur produit>
 import * as A from './aide.mjs';
 

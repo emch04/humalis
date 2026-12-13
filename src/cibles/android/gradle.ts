@@ -26,7 +26,7 @@ export const VERSIONS = {
   navigateur: '1.10.0',
   travail: '2.12.0',
   firebase: '24.1.2',
-  /** Le calcul matriciel (Z2.2) : EJML (licence Apache 2.0), ajouté uniquement si le programme utilise des matrices. */
+  /** Le calcul matriciel : EJML (licence Apache 2.0), ajouté uniquement si le programme utilise des matrices. */
   ejml: '0.43.1',
   /** Modèle du système Android (Gemini Nano via ML Kit GenAI Prompt API, licence Apache 2.0). */
   mlkitGenaiPrompt: '1.0.0',
@@ -389,7 +389,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Le débogage dans les fichiers .humalis. Kotlin n'a pas de directive de
  * ligne : une étape de la construction (l'instrumentation des classes du
- * plugin Android, avant D8) inscrit dans l'attribut SourceDebugExtension de
+ * plugin Android) inscrit dans l'attribut SourceDebugExtension de
  * chaque classe une strate « Humalis » (JSR-45) qui relie ses lignes aux
  * lignes des fichiers .humalis, d'après la table humalis-lignes.txt. Le SMAP
  * de Kotlin (fonctions inline) est gardé tel quel : la strate Humalis vient

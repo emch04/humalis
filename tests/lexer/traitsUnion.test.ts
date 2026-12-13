@@ -6,7 +6,7 @@ const lisible = (source: string) =>
     .filter((t) => !['FIN_LIGNE', 'FIN_FICHIER', 'INDENT', 'DEDENT', 'LIAISON'].includes(t.type))
     .map((t) => `${t.type}(${t.valeur})`);
 
-describe('analyser — traits d’union collés (décision Q12)', () => {
+describe('analyser — traits d’union collés', () => {
   it('colle un mot du vocabulaire écrit avec un trait d’union', () => {
     expect(lisible('sous-titre')).toEqual(['MOT_CLE(soustitre)']);
     expect(lisible('Sous-Titre')).toEqual(['MOT_CLE(soustitre)']);

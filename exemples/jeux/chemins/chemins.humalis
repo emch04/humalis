@@ -1,4 +1,4 @@
-# Chemins et navigation (étape 5F des jeux, phrase 50) : un marcheur rejoint le drapeau en contournant les murs et la
+# Chemins et navigation : un marcheur rejoint le drapeau en contournant les murs et la
 # colline aux flancs trop raides ; le drapeau change de place quand il l'atteint. La carte navigable est construite à
 # la compilation depuis le terrain et les murs ; « chemin depuis … vers … » rend les étapes, marquées au sol.
 #   humalis compile exemples/jeux/chemins/chemins.humalis --cible web --sortie chemins

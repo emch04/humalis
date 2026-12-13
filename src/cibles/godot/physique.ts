@@ -1,5 +1,5 @@
 /**
- * La physique des scènes 3d dans Godot (`humalis_physique.gd`, cible Godot, étape G5), sur Jolt : le moteur physique
+ * La physique des scènes 3d dans Godot (`humalis_physique.gd`, cible Godot), sur Jolt : le moteur physique
  * de Godot 4.6, le même que celui du moteur de Humalis (src/cibles/commun/physique-web.ts).
  *
  * Chaque règle suit le moteur de Humalis :
@@ -65,7 +65,7 @@ var _g := NAN
 ## Le moteur des jeux 3d (tenu faiblement : il tient lui-même ce monde) ; il donne les scènes des modèles importés.
 var _jeu: WeakRef
 var _geometries := {}
-## Les zones et les morceaux pas encore chargés (étape G6) : {x, y, z, r}. Un corps qui bouge et qui y entre attend,
+## Les zones et les morceaux pas encore chargés : {x, y, z, r}. Un corps qui bouge et qui y entre attend,
 ## immobile, que le sol arrive (il ne tombe pas à travers un sol manquant), comme dans le moteur de Humalis.
 var zones_non_chargees: Array = []
 

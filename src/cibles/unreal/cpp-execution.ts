@@ -1,5 +1,5 @@
 /**
- * Le moteur d'exécution de la logique Humalis en C++ (cible Unreal, étape U6) : `HumalisValeur.h` et
+ * Le moteur d'exécution de la logique Humalis en C++ (cible Unreal) : `HumalisValeur.h` et
  * `HumalisExecution.cpp`, en C++20 standard, sans aucun type d'Unreal Engine.
  *
  * Chaque outil suit celui de la cible « programme » (JavaScript), de la cible C et de la cible Godot (execution.ts de

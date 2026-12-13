@@ -1,5 +1,5 @@
 /**
- * Les tableaux de données dans les pages (zone « données et analyse », étape D8) : les phrases (`tableau t par 50`,
+ * Les tableaux de données dans les pages (zone « données et analyse ») : les phrases (`tableau t par 50`,
  * `calcul … (tableau de …)`, `lire tableau choisi`), ce que la compilation refuse, le code produit pour le web et le
  * bureau, et le moteur du navigateur (src/humalis/tableaux.js), lancé ici dans Node avec un `fetch` et un document
  * simulés : mêmes résultats que le programme Node, « en chargement », « erreur de », rien à montrer sans fichier choisi.
@@ -224,7 +224,7 @@ describe('le code produit pour le web et le bureau', () => {
   });
 });
 
-describe('le code produit pour Apple et Android (D10)', () => {
+describe('le code produit pour Apple et Android', () => {
   const PAGE_NATIVE = PAGE + `    graphique en barres bilan avec etiquette region et valeur chiffre et description "Le chiffre par région."
     variable choisi = rien
     fichier "Choisir" dans choisi accepte ".csv"
@@ -272,7 +272,7 @@ describe('le code produit pour Apple et Android (D10)', () => {
   });
 });
 
-describe('le code produit pour Windows (D9)', () => {
+describe('le code produit pour Windows', () => {
   it('l’exécuteur C#, les données à côté de l’application, un calcul de fond par tableau, son état, l’élément', () => {
     const r = compilerAvecLeJeu(PAGE + '    variable choisi = rien\n    fichier "Choisir" dans choisi accepte ".csv"\n    calcul miennes (tableau de vente) = lire tableau choisi\n    tableau miennes par 10\n');
     expect(r.erreurs).toEqual([]);

@@ -1,5 +1,5 @@
 /**
- * Le traducteur des noyaux de la carte graphique (plan 2026-12-01-jeux-et-gpu) : le corps d'une boucle
+ * Le traducteur des noyaux de la carte graphique : le corps d'une boucle
  * « pour chaque i de a a b sur la carte graphique », ou la fonction de « transformer … sur la carte
  * graphique », écrit dans la langue de chaque carte (WGSL pour WebGPU, Metal, GLSL ES 3.1 pour Android) et
  * dans celle de chaque cible pour le processeur (JavaScript, Kotlin, C#, C), toujours en précision simple.

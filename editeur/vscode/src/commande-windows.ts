@@ -35,8 +35,7 @@ export function pourCmd(morceau: string): string {
 /**
  * Le compilateur du projet, lancé sans interpréteur de commandes : `node.exe` (chemin complet) et le `cli.js` du
  * paquet `humalis` du projet. Le « humalis.cmd » que npm écrit dans `node_modules/.bin` commence par
- * `SET dp0=%~dp0`, sans guillemets : un dossier de projet nommé « a & calc » y lançait `calc` (essai de la séance
- * Windows, zone 11). Rend null s'il manque l'un des deux.
+ * `SET dp0=%~dp0`, sans guillemets : un dossier de projet nommé « a & calc » y lançait `calc`. Rend null s'il manque l'un des deux.
  */
 export function compilateurDuProjet(dossierProjet: string, chemins: string | undefined = process.env.PATH ?? process.env.Path): [string, string[]] | null {
   const paquet = join(dossierProjet, 'node_modules', 'humalis', 'package.json');

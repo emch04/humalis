@@ -223,7 +223,7 @@ public static class Integration
     public static void TachePlanifiee(bool oui)
     {
         var nom = @"Humalis\" + Configuration.Identifiant;
-        // Par son chemin complet : un schtasks.exe posé à côté du programme serait lancé à sa place (revue, zone 11).
+        // Par son chemin complet : un schtasks.exe posé à côté du programme serait lancé à sa place.
         var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe")) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         if (oui) foreach (var a in new[] { "/Create", "/F", "/SC", "MINUTE", "/MO", "15", "/TN", nom, "/TR", Q(Exe) + " --arriere-plan" }) info.ArgumentList.Add(a);
         else foreach (var a in new[] { "/Delete", "/F", "/TN", nom }) info.ArgumentList.Add(a);

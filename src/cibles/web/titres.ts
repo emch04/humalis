@@ -1,5 +1,5 @@
 /**
- * Le titre et la description d'une page (décision W7), lus dans ses éléments : le moteur Humalis, le site statique et
+ * Le titre et la description d'une page, lus dans ses éléments : le moteur Humalis, le site statique et
  * les applications Apple les écrivent dans l'en-tête de la page.
  */
 import { estCombine } from '../../ri/types.js';
@@ -80,7 +80,7 @@ export function premiereValeur(genre: string, noeuds: NoeudVue[], langues?: Lang
 }
 
 /**
- * Le titre et la description de la page (décision W7) : le premier titre
+ * Le titre et la description de la page : le premier titre
  * et le premier texte écrits en clair, à défaut le nom de la page.
  */
 export function titreEtDescription(ecran: Ecran, langues?: LangueRI[], langue?: string): { titre: string; description: string } {

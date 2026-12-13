@@ -5,7 +5,7 @@ import { analyserSyntaxe } from '../src/parser/parser.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 
 /**
- * Étape IA2 (Zone 4) : les phrases des agents sur le serveur (P10, P12, P13, et seconde forme de P17).
+ * Les phrases des agents sur le serveur (et seconde forme de P17).
  * Vérifie l'analyse, la représentation intermédiaire, chaque refus avec sa ligne, et le code produit.
  */
 
@@ -65,7 +65,7 @@ const application = (source: string) => {
 };
 const tests = (source: string) => analyserSyntaxe(analyser(source)).tests ?? [];
 
-describe('P10, P12, P13 : les agents sur le serveur (grammaire, analyse, RI)', () => {
+describe('Les agents sur le serveur (grammaire, analyse, RI)', () => {
   it('compile P10, P12 et P13 ensemble et produit la RI attendue', () => {
     const app = application(BOUTIQUE_AGENT);
     const s = app.serveurs[0]!;

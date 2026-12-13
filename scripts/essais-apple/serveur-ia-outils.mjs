@@ -1,4 +1,4 @@
-// Un petit serveur d'essai pour les outils IA (étape IA1) : il ne répond que si la page envoie la bonne demande.
+// Un petit serveur d'essai pour les outils IA : il ne répond que si la page envoie la bonne demande.
 // « comme demande » avec le message à part ({ d }) : la fiche ({ v }) ; « classer » avec le numéro de la liste : l'étiquette.
 import http from 'node:http';
 

@@ -40,7 +40,7 @@ interface Cadre {
   formulaire?: boolean;
   /** Dans une fonction anonyme (la suite d'une lecture) : on en sort par son étiquette. */
   etiquette?: string;
-  /** Dans un outil d'agent de l'appareil, déplié dans la page : son étiquette ; « rendre » y donne le JSON au modèle (IA6). */
+  /** Dans un outil d'agent de l'appareil, déplié dans la page : son étiquette ; « rendre » y donne le JSON au modèle. */
   outil?: string;
 }
 
@@ -427,7 +427,7 @@ export class EcrivainActions {
       case 'demandeIa': {
         const reponse = this.variable(a.variable);
         if (!reponse) return this.hote.refuser(`« dans ${a.variable} » : cette variable est inconnue ici`);
-        // Les outils IA (IA1) : la forme d'une fiche, une image ; les valeurs insérées partent à part ({ d }).
+        // Les outils IA : la forme d'une fiche, une image ; les valeurs insérées partent à part ({ d }).
         // Une question avec une valeur insérée part aussi en morceaux : la valeur est lue comme une donnée (encadrer partout).
         const avecValeurs = a.question.type === 'texte' && !a.question.versions && a.question.parties.some((p) => 'variable' in p);
         if (a.appareil) {
@@ -628,7 +628,7 @@ export class EcrivainActions {
   }
 
   /**
-   * « parler a agent "coach" … » vers un agent de l'appareil (IA6, P14) : chaque outil, déplié dans la page, devient une
+   * « parler a agent "coach" … » vers un agent de l'appareil : chaque outil, déplié dans la page, devient une
    * fonction que la boucle appelle avec des arguments déjà vérifiés ; ses paramètres sont ses premières variables.
    */
   private parlerAgentAppareil(e: EcrivainKotlin, a: Extract<Action, { type: 'parlerAgent' }>, c: Cadre, reponse: string): void {

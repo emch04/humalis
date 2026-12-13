@@ -1,6 +1,6 @@
 /**
  * Algorithmes communs d'instanciation 3D, d'élagage hors caméra, de choix de niveau de détail (LOD)
- * avec hystérésis et de synchronisation incrémentale des tampons statiques/dynamiques (niveau 5D, phrase 46).
+ * avec hystérésis et de synchronisation incrémentale des tampons statiques/dynamiques.
  *
  * Module pur (sans import `node:*`) : réutilisable tel quel côté tests, navigateur et compilateur, et
  * miroité à l'identique dans les quatre moteurs cibles (WebGL 2, Metal, OpenGL ES 3.0, Direct3D 11).

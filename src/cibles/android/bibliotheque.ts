@@ -2635,9 +2635,9 @@ fun Modifier.zoomHumalis(source: String): Modifier = composed {
 }
 `;
 
-/** « parler a agent » (IA4, P11) : méthodes ajoutées dans Serveur.kt seulement si l'application parle à un agent. */
+/** « parler a agent » : méthodes ajoutées dans Serveur.kt seulement si l'application parle à un agent. */
 export const AGENTS_SERVEUR_KT = String.raw`
-    /** « parler a agent » (IA4, P11) : flux SSE de l'agent, continuité de conversation et demandes d'accord. */
+    /** « parler a agent » : flux SSE de l'agent, continuité de conversation et demandes d'accord. */
     suspend fun parlerAgentOuEchouer(route: String, agent: String, message: String, recevoir: (String) -> Unit) {
         // La conversation est celle de ce compte : après une déconnexion ou un autre compte, elle repart de zéro.
         val compte = texte(Session.personne?.get("id"))
@@ -2743,7 +2743,7 @@ export const AGENTS_SERVEUR_KT = String.raw`
     }
 `;
 
-/** Agents.kt : affichage automatique des demandes d'accord d'agent (IA4, P11). */
+/** Agents.kt : affichage automatique des demandes d'accord d'agent. */
 export const AGENTS_KT = String.raw`// Produit par Humalis : les demandes d'accord des agents IA (« parler a agent »).
 package PAQUET
 

@@ -8,7 +8,7 @@ import { dossierDEssai, installerSiBesoin } from '../aide-installation.js';
 import { attendrePret, portLibre } from '../aide-ports.js';
 
 /**
- * R400-Z2-10 : GET /documentation et GET /openapi.json ne doivent décrire que les données réellement exposées par les
+ * GET /documentation et GET /openapi.json ne doivent décrire que les données réellement exposées par les
  * routes documentées (y compris leurs références), jamais les données internes du serveur sans route exposée (tâches,
  * calculs internes, routes réservées aux autres microservices) ni les tables cachées du temps réel (`ExclusionSalle`,
  * `Piece*`, `PresenceVue`, `AppelHumalis`, `Conversation*`, `Message*`).
@@ -53,7 +53,7 @@ page "accueil" :
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-describe('R400-Z2-10 — /documentation et /openapi.json ne trahissent ni les données sans route ni les tables internes du temps réel', () => {
+describe('/documentation et /openapi.json ne trahissent ni les données sans route ni les tables internes du temps réel', () => {
   const dossier = dossierDEssai('humalis-r400-z2-10');
   let serveur: ChildProcess | undefined;
   let base = '';

@@ -1,5 +1,5 @@
 /**
- * Essais de la Zone 7, étape Y6 :
+ * Essais de la Zone 7 :
  * - `en fonction de x de f` (et plusieurs variables `en fonction de x et y de f`) en Node et C natif,
  *   avec pont vers la Zone 2 (`transformer … avec`, `resoudre equation differentielle`) ;
  * - cibles web et bureau (Electron) : SymEngine WASM dans un Web Worker dédié (zéro CDN, CSP `wasm-unsafe-eval`),
@@ -123,7 +123,7 @@ const SOURCE_SERVEUR_SYM = `serveur "labo" :
 
 // Ces essais compilent et lancent du C et du WebAssembly : seuls, 1,6 à 4,9 s chacun ; dans la suite complète, en
 // parallèle, ils dépassaient le délai de 5 s par défaut (finitions du 11 déc.).
-describe('Zone 7 — Y6 : en fonction de, web/bureau (Web Worker WASM) et serveur (worker_threads)', { timeout: 60_000 }, () => {
+describe('Y6 : en fonction de, web/bureau (Web Worker WASM) et serveur (worker_threads)', { timeout: 60_000 }, () => {
   it('1. « en fonction de » (1 et 2 variables) + pont Zone 2 (transformer, EDO) : résultats identiques en Node et C', () => {
     const source = `
 programme :

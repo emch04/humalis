@@ -1,5 +1,5 @@
 /**
- * Lecture et validation d'en-tête KTX2 (Khronos KTX 2.0, Basis Universal — niveau 5C, phrase 47).
+ * Lecture et validation d'en-tête KTX2 (Khronos KTX 2.0, Basis Universal).
  *
  * Aucune dépendance externe : lecture binaire directe des 80 octets d'en-tête, de l'index des niveaux
  * et du descripteur de format de données (DFD) pour distinguer ETC1S, UASTC et RGBA8.

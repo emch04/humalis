@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Les tableaux de données dans les pages natives (zone « données et analyse », D10), en vrai : la page d'analyse lit
+ * Les tableaux de données dans les pages natives (zone « données et analyse »), en vrai : la page d'analyse lit
  * le CSV du jeu de référence, joint à l'application, calcule son bilan hors du fil de l'écran et le montre ; on vérifie
  * le total et le bilan (les mêmes que le programme Node), puis « Voir plus ».
  *

@@ -1,8 +1,8 @@
 /**
- * Représentation intermédiaire des séquences (Zone 8, P4 à P12, plan 2026-12-11-z8-unreal.md).
+ * Représentation intermédiaire des séquences.
  *
  * Consommée par le lecteur déterministe (web, bureau, Apple, Android, Windows, Godot) et par
- * la future génération Sequencer / Movie Render Queue d'Unreal Engine 5 (U5).
+ * la future génération Sequencer / Movie Render Queue d'Unreal Engine 5.
  */
 import type { Expression } from '../parser/ast.js';
 import type { FormeScene } from '../parser/ast-jeux.js';
@@ -16,7 +16,7 @@ export type CibleRegardRI =
   | { genre: 'point'; point: [Valeur, Valeur, Valeur] }
   | { genre: 'fiche'; fiche: Valeur; cibleNom?: string };
 
-/** Mouvement de caméra d'un plan dans la RI (P8). */
+/** Mouvement de caméra d'un plan dans la RI. */
 export type CameraPlanRI =
   | {
       genre: 'deplacement';
@@ -41,17 +41,17 @@ export type CameraPlanRI =
       courbe: CourbeSequence;
     };
 
-/** Réglage ou animation de focale pendant un plan (P9). */
+/** Réglage ou animation de focale pendant un plan. */
 export type FocalePlanRI =
   | { mode: 'fixe'; valeur: number }
   | { mode: 'animee'; debut: number; fin: number };
 
-/** Réglage ou animation de mise au point pendant un plan (P9). */
+/** Réglage ou animation de mise au point pendant un plan. */
 export type MiseAuPointPlanRI =
   | { mode: 'fiche'; cible: Valeur; cibleNom?: string }
   | { mode: 'distance'; debut: number; fin: number };
 
-/** Déplacement d'un objet pendant un plan (P10). */
+/** Déplacement d'un objet pendant un plan. */
 export interface DeplacementCibleRI {
   cibleNom: string;
   cible: Valeur;
@@ -61,7 +61,7 @@ export interface DeplacementCibleRI {
   ligne: number;
 }
 
-/** Rotation d'un objet pendant un plan (P10, degrés Y-X-Z). */
+/** Rotation d'un objet pendant un plan (degrés Y-X-Z). */
 export interface RotationCibleRI {
   cibleNom: string;
   cible: Valeur;
@@ -71,7 +71,7 @@ export interface RotationCibleRI {
   ligne: number;
 }
 
-/** Déclenchement d'une animation glTF sur un objet pendant un plan (P10). */
+/** Déclenchement d'une animation glTF sur un objet pendant un plan. */
 export interface AnimationCibleRI {
   nom: string;
   cibleNom: string;
@@ -82,7 +82,7 @@ export interface AnimationCibleRI {
   ligne: number;
 }
 
-/** Un plan de la séquence (P7 à P11). */
+/** Un plan de la séquence. */
 export interface PlanSequenceRI {
   nom: string;
   debut: number;
@@ -101,7 +101,7 @@ export interface PlanSequenceRI {
   ligne: number;
 }
 
-/** La musique d'une séquence (P6). */
+/** La musique d'une séquence. */
 export interface MusiqueSequenceRI {
   fichier: string;
   volume: number;
@@ -109,7 +109,7 @@ export interface MusiqueSequenceRI {
   ligne: number;
 }
 
-/** Une séquence complète dans la RI (P4 à P11). */
+/** Une séquence complète dans la RI. */
 export interface SequenceRI {
   nom: string;
   largeur: number;
@@ -122,7 +122,7 @@ export interface SequenceRI {
   ligne: number;
 }
 
-/** Action « jouer la sequence "nom" » dans la RI (P12). */
+/** Action « jouer la sequence "nom" » dans la RI. */
 export interface ActionJouerSequenceRI {
   type: 'jouerSequence';
   nom: string;

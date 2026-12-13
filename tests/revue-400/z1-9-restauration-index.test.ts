@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { jouer, preparerServeur, type Releve } from './aide-essais.js';
 
 /**
- * R400-Z1-9 (revue de sécurité de la 4.0.0, zone 1). Le défaut 11 de la revue 3.0.0 (un index glissé dans une
+ * R400-Z1-9. Le défaut 11 de la revue 3.0.0 (un index glissé dans une
  * sauvegarde), sur PostgreSQL cette fois : dans une base neuve, la restauration recrée les tables d'après la forme
  * écrite dans la sauvegarde, index compris. Un index unique sur une expression de son choix passait le filtre
  * (« CREATE UNIQUE INDEX … USING btree ((1)) ») : la table ne pouvait plus avoir deux fiches, et chaque création

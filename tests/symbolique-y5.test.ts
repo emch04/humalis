@@ -1,5 +1,5 @@
 /**
- * Essais de la Zone 7, étape Y5 :
+ * Essais de la Zone 7 :
  * - `primitive de f par rapport a x` (avec vérification systématique `derivee de (primitive de f) == f`) ;
  * - `integrale de f par rapport a x de debut a fin` (bornes finies, négatives, impropres convergentes) ;
  * - `serie de f par rapport a x [autour de centre] a l'ordre n` ;
@@ -32,7 +32,7 @@ function esc(s: string): string {
 
 // Ces essais compilent et lancent du C et du WebAssembly : seuls, 1,6 à 4,9 s chacun ; dans la suite complète, en
 // parallèle, ils dépassaient le délai de 5 s par défaut (finitions du 11 déc.).
-describe('Zone 7 — Y5 : primitives, intégrales, séries et limites (Node et C vs SymPy)', { timeout: 60_000 }, () => {
+describe('Y5 : primitives, intégrales, séries et limites (Node et C vs SymPy)', { timeout: 60_000 }, () => {
   it('exécute les phrases du § 5.4 avec sorties identiques entre Node (WASM) et C (natif)', () => {
     const source = `
 programme :

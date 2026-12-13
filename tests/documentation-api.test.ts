@@ -1,5 +1,5 @@
 /**
- * La documentation de l'API (groupe B, B4) : `openapi.json` toujours écrit à côté du serveur, servi seulement avec
+ * La documentation de l'API (groupe B) : `openapi.json` toujours écrit à côté du serveur, servi seulement avec
  * « documentation de l'api » (et « pour admin »), avec la page /documentation ; les commentaires au-dessus d'une
  * route, d'une donnée ou d'une action deviennent leur description.
  */

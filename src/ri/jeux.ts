@@ -1,5 +1,5 @@
 /**
- * Les jeux dans la représentation intermédiaire (plan 2026-12-01-jeux-et-gpu) : la scène et ses formes,
+ * Les jeux dans la représentation intermédiaire : la scène et ses formes,
  * les sons, les valeurs lues pendant une partie, et ce que chaque cible partage (taille des textes,
  * couleurs, collisions, médias à recopier).
  *
@@ -39,22 +39,22 @@ export interface SceneRI {
   classes: string[];
   corps: NoeudVue[];
   /**
-   * « par-dessus la scene : » (I1, I2) : chaque ligne placée, traduite comme dans la page ; un « si » est descendu
+   * « par-dessus la scene : » : chaque ligne placée, traduite comme dans la page ; un « si » est descendu
    * jusqu'à chaque élément (une condition à un seul élément), pour que chacun garde sa place. Absent sans le bloc.
    */
   parDessus?: EntreeParDessus[];
-  /** Niveau 6 (phrase 59) : « montrer les mesures de la scene » affiche le bandeau discret. */
+  /** Niveau 6 : « montrer les mesures de la scene » affiche le bandeau discret. */
   bandeauMesures?: true;
-  /** Niveau 6 (phrase 59) : vrai si le bandeau est demandé ou si « mesures de la scene » lit cette scène. */
+  /** Niveau 6 : vrai si le bandeau est demandé ou si « mesures de la scene » lit cette scène. */
   mesurer?: true;
-  /** Palier R2 du rendu réaliste (phrases 63, 64 et 66) : la chaîne d'image et ses réglages. Absent sans « rendu realiste ». */
+  /** La chaîne d'image et ses réglages. Absent sans « rendu realiste ». */
   realiste?: ReglagesRealisteRI;
   /**
-   * Palier R3 (phrase 67) : « lumiere indirecte », calculée à la compilation dans une grille de sondes (`.hlum`) ;
+   * « lumiere indirecte », calculée à la compilation dans une grille de sondes (`.hlum`) ;
    * `suitLeSoleil` la recalcule sur la carte graphique quand l'heure du ciel change. Absent sans la ligne.
    */
   indirecte?: { suitLeSoleil?: true };
-  /** Le vent (palier R4, phrase 72) : direction sur le sol, normée (x, z), et force de 0 à 2. */
+  /** Le vent : direction sur le sol, normée (x, z), et force de 0 à 2. */
   vent?: { x: number; z: number; force: number };
   ligne: number;
 }
@@ -79,7 +79,7 @@ export interface EntreeParDessus {
 }
 
 /**
- * « vue de dessus de 160 par 160 en bas a gauche qui suit voiture » (I3) : la case de la mini-carte dans l'interface.
+ * « vue de dessus de 160 par 160 en bas a gauche qui suit voiture » : la case de la mini-carte dans l'interface.
  * La forme `dessus` de même `rang` (en fin de formes de la scène) donne, à chaque image, ce qu'elle suit et sa hauteur.
  */
 export interface VueDessusRI {
@@ -106,20 +106,20 @@ export interface MateriauRI {
   rugosite?: Valeur;
   /** L'image, écrite à côté du fichier Humalis (recopiée avec les autres). */
   texture?: string;
-  /** Carte de normales en espace tangent (niveau 5C, phrase 47). */
+  /** Carte de normales en espace tangent. */
   relief?: string;
-  /** Carte de rugosité/métal (niveau 5C, phrase 47). */
+  /** Carte de rugosité/métal. */
   carteRugosite?: string;
-  /** Nombre de répétitions des UV (niveau 5C, phrase 47). */
+  /** Nombre de répétitions des UV. */
   repetition?: Valeur;
-  /** La force de la lueur (phrase 61), et sa couleur quand ce n'est pas celle de la surface. */
+  /** La force de la lueur, et sa couleur quand ce n'est pas celle de la surface. */
   lueur?: Valeur;
   couleurLueur?: Valeur;
-  /** La transparence (phrase 62), de 0 (opaque) à 1 (invisible). */
+  /** La transparence, de 0 (opaque) à 1 (invisible). */
   transparence?: Valeur;
-  /** La découpe selon l'alpha de l'image (phrase 62). */
+  /** La découpe selon l'alpha de l'image. */
   decoupe?: true;
-  /** Palier R4 (phrase 71) : vernis (0 à 1), réfraction (indice, 1 à 3), velours (0 à 1), translucidité (0 à 1). */
+  /** Vernis (0 à 1), réfraction (indice, 1 à 3), velours (0 à 1), translucidité (0 à 1). */
   vernis?: Valeur;
   refraction?: Valeur;
   velours?: Valeur;
@@ -167,14 +167,14 @@ export interface FormeRI {
   animationModele?: Valeur;
   cible?: [Valeur, Valeur, Valeur];
   champ?: Valeur;
-  /** Zone 8 (P1) : focale plein format en mm (10 à 300) et ouverture f-stop (1 à 22). */
+  /** Focale plein format en mm (10 à 300) et ouverture f-stop (1 à 22). */
   focale?: Valeur;
   ouverture?: Valeur;
   distance?: Valeur;
   direction?: [Valeur, Valeur, Valeur];
   intensite?: Valeur;
   portee?: Valeur;
-  /** Zone 8 (P2) : angle d'ouverture d'un projecteur, en degrés (5 à 170). */
+  /** Angle d'ouverture d'un projecteur, en degrés (5 à 170). */
   angle?: Valeur;
   /** Un dessin écrit à la main : son nom et ses réglages (des nombres). */
   natif?: { nom: string; reglages: { nom: string; valeur: Valeur }[] };
@@ -190,7 +190,7 @@ export interface FormeRI {
   frottement?: Valeur;
   roues?: { nombre: number; rayon: Valeur };
   sansTraverser?: true;
-  /** Niveau 5A : l'atmosphère (ombres du soleil, sans ombre, ciel physique/panoramique, brouillard). */
+  /** L'atmosphère (ombres du soleil, sans ombre, ciel physique/panoramique, brouillard). */
   ombres?: true;
   porteeOmbres?: Valeur;
   sansOmbre?: true;
@@ -198,43 +198,43 @@ export interface FormeRI {
   nuages?: Valeur;
   debut?: Valeur;
   fin?: Valeur;
-  /** Niveau 5B : squelettes GPU et animations mélangées (phrase 49). */
+  /** Squelettes GPU et animations mélangées. */
   fonduAnimation?: Valeur;
   melangeAnimation?: { premiere: Valeur; seconde: Valeur; facteur: Valeur };
   sansBoucle?: true;
   vitesseAnimation?: Valeur;
-  /** Niveau 5C : terrain et matériau de pente > 35° (phrase 45). */
+  /** Terrain et matériau de pente > 35°. */
   materiauPente?: string;
-  /** Niveau 5D : milliers d'objets instanciés et niveaux de détail (phrase 46). */
+  /** Milliers d'objets instanciés et niveaux de détail. */
   sourceInstances?: Valeur;
   modeleLointain?: string;
   distanceLointain?: Valeur;
-  /** Niveau 5G : le son 3D (phrases 51 et 52) ; le fichier est dans `fichier`, la fiche suivie dans `suivi`. */
+  /** Le son 3D ; le fichier est dans `fichier`, la fiche suivie dans `suivi`. */
   volume?: Valeur;
   ambiance?: string;
   reverberation?: Valeur;
   mursEtouffent?: true;
-  /** Niveau 5E : monde par morceaux — zones et morceaux .hscene (phrase 48). */
+  /** Monde par morceaux — zones et morceaux .hscene. */
   nomZone?: string;
   corps?: NoeudVue[];
-  /** Niveau 6C : un décor (« decor "village.hscene" [a x, y, z] ») est un morceau toujours chargé ; `fichier` est le nom
+  /** Un décor (« decor "village.hscene" [a x, y, z] ») est un morceau toujours chargé ; `fichier` est le nom
    *  de son conteneur (un par place, fichierDuDecor), `fichierSource` le .hscene lu, `decalage` sa place. */
   toujours?: true;
   fichierSource?: string;
   decalage?: [number, number, number];
-  /** Niveau 5F : la navigation (phrase 50) ; la hauteur et le rayon du marcheur sont `hauteur` et `rayon`. */
+  /** La navigation ; la hauteur et le rayon du marcheur sont `hauteur` et `rayon`. */
   penteMaximale?: Valeur;
   hauteurMarche?: Valeur;
   /** La carte navigable (« vallee.hnav ») de la scène, sur sa ligne « navigation », ou d'un morceau (« foret-nord.hscene.hnav »). */
   carteNavigation?: string;
-  /** Palier R2 : la mise au point (phrase 65) ; la fiche nette dans `suivi`, ou sa distance dans `distance`. */
+  /** La mise au point ; la fiche nette dans `suivi`, ou sa distance dans `distance`. */
   flou?: Valeur;
-  /** Palier R3 : les vagues de l'eau (0 à 1, phrase 69) ; les rayons du soleil dans le brouillard (phrase 70). */
+  /** Les vagues de l'eau (0 à 1) ; les rayons du soleil dans le brouillard. */
   vagues?: Valeur;
   rayons?: true;
-  /** Palier R4 : le modèle plie au vent (phrase 72). */
+  /** Le modèle plie au vent. */
   feuillage?: true;
-  /** Zone 8 (P10) : fiche d'ancrage (« voiture ») quand la page a des séquences et que la forme est placée à `fiche.x, fiche.y, fiche.z`. */
+  /** Fiche d'ancrage (« voiture ») quand la page a des séquences et que la forme est placée à `fiche.x, fiche.y, fiche.z`. */
   ancre?: string;
   ligne: number;
 }
@@ -357,9 +357,9 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
   const materiaux = scene.troisD ? (MATERIAUX_DES_SCENES.get(scene) ?? []) : [];
   const bandeauMesures = scene.corps.some((i) => i.type === 'MesuresScene');
   const mesurer = bandeauMesures || SCENES_MESUREES.has(scene);
-  // L'interface par-dessus la scène (I1 à I3) est retirée des formes ; puis, niveau 5F : la carte navigable.
+  // L'interface par-dessus la scène est retirée des formes ; puis : la carte navigable.
   const { corps, parDessus } = corpsEtParDessus(scene, t);
-  // Niveau 5F : la carte navigable de la scène (« <scène>.hnav ») et celle de chacun de ses morceaux.
+  // La carte navigable de la scène (« <scène>.hnav ») et celle de chacun de ses morceaux.
   if (scene.troisD && corps.some((n) => n.type === 'forme' && n.genre === 'navigation')) {
     for (const n of corps) {
       if (n.type !== 'forme') continue;
@@ -413,19 +413,19 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
   };
 }
 
-/** Le vent (palier R4, phrase 72) : la première ligne « vent » du premier niveau. */
+/** Le vent : la première ligne « vent » du premier niveau. */
 function ventDeScene(scene: Scene): { vent?: { x: number; z: number; force: number } } {
   const vent = ventDe(scene.corps.find((i): i is Vent => i.type === 'Vent'));
   return vent ? { vent } : {};
 }
 
-/** La lumière indirecte (palier R3, phrase 67). */
+/** La lumière indirecte. */
 function indirecteDe(scene: Scene): { indirecte?: { suitLeSoleil?: true } } {
   const ligne = scene.corps.find((i): i is LumiereIndirecte => i.type === 'LumiereIndirecte');
   return ligne ? { indirecte: ligne.suitLeSoleil ? { suitLeSoleil: true } : {} } : {};
 }
 
-/** Les réglages du rendu réaliste (palier R2) : des nombres écrits, vérifiés par l'analyse. */
+/** Les réglages du rendu réaliste : des nombres écrits, vérifiés par l'analyse. */
 function realisteDe(scene: Scene): { realiste?: ReglagesRealisteRI } {
   const rendu = scene.corps.find((i): i is RenduRealiste => i.type === 'RenduRealiste');
   if (!rendu) return {};
@@ -445,7 +445,7 @@ function realisteDe(scene: Scene): { realiste?: ReglagesRealisteRI } {
 }
 
 /**
- * Les formes de la scène et son interface (« par-dessus la scene », I1 à I3). Sans le bloc, les formes sont
+ * Les formes de la scène et son interface (« par-dessus la scene »). Sans le bloc, les formes sont
  * traduites exactement comme avant. Avec lui : chaque élément garde sa place, un « si » est descendu jusqu'à chaque
  * élément, et chaque vue de dessus ajoute une forme `dessus` en fin de formes (sous le même « si »).
  */
@@ -505,7 +505,7 @@ function vueDessusDe(vue: VueDessus, scene: Scene, rang: number, t: Traduire): {
 const texteEcrit = (e: Expression | undefined): string | undefined =>
   e?.type === 'Chaine' && e.parties.every((p) => p.type === 'texte') ? e.parties.map((p) => (p.type === 'texte' ? p.valeur : '')).join('') : undefined;
 
-/** Un décor (phrase 53) : son conteneur à lui (un par place), le .hscene lu, sa place, et un nom interne qui n'est pas une zone. */
+/** Un décor : son conteneur à lui (un par place), le .hscene lu, sa place, et un nom interne qui n'est pas une zone. */
 function decorDe(forme: FormeScene): Partial<FormeRI> {
   const nombre = (e: Expression | undefined) => (e?.type === 'Nombre' ? e.valeur : 0);
   const decalage: [number, number, number] = [nombre(forme.x), nombre(forme.y), nombre(forme.z)];
@@ -694,7 +694,7 @@ export function mediasDesJeux(ecrans: { vue: NoeudVue[]; gestionnaires: Gestionn
       }
     }
     if (o.type === 'son' && typeof o.fichier === 'string' && estFichierLocal(o.fichier)) trouves.push({ chemin: o.fichier, genre: 'audio', ligne: ici });
-    // Les sources sonores des scènes 3d (niveau 5G) : « son "riviere.wav" a … en boucle ».
+    // Les sources sonores des scènes 3d : « son "riviere.wav" a … en boucle ».
     if (o.type === 'forme' && o.genre === 'son' && typeof o.fichier === 'string' && estFichierLocal(o.fichier)) trouves.push({ chemin: o.fichier, genre: 'audio', ligne: ici });
     for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);
   };

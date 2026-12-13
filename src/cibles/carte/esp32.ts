@@ -783,7 +783,7 @@ static bool hcs_lire_tout(esp_http_client_handle_t client, uint8_t *o, size_t n)
   return true;
 }
 
-/* Le format classique (avant PQ1, une clé ECDSA seule) : le micrologiciel, puis sa signature (64 octets, r‖s). */
+/* Le format classique (une clé ECDSA seule) : le micrologiciel, puis sa signature (64 octets, r‖s). */
 static int hcs_maj_classique(esp_http_client_handle_t client, int64_t longueur, mbedtls_svc_key_id_t id, char *raison, size_t place) {
   if (longueur <= 64) { snprintf(raison, place, "le fichier est trop court (%lld octets).", (long long)longueur); return 1; }
   const esp_partition_t *partition = esp_ota_get_next_update_partition(NULL);

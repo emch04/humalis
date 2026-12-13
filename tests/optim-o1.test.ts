@@ -1,5 +1,5 @@
 /**
- * Essais d'exécution de la Zone 6, étape O1 :
+ * Essais d'exécution de la Zone 6 :
  * compile de vrais programmes Humalis vers Programme Node (`genererProgramme`) et Programme C natif
  * (`genererProgrammeC` + `cc` + `libhighs.a`), les exécute pour de vrai et compare statut, objectif,
  * respect des contraintes et solution au banc de référence Python `highspy` (sauté proprement s'il manque).
@@ -103,7 +103,7 @@ function executerSurC(source: string, fichiersExtra: Record<string, string> = {}
   }
 }
 
-describe('Zone 6 — O1 : exécution réelle Programme Node et C natif comparée à highspy', { timeout: 30_000 }, () => {
+describe('O1 : exécution réelle Programme Node et C natif comparée à highspy', { timeout: 30_000 }, () => {
   it('1. LP continu : concorde sur Node, C natif et highspy', () => {
     const source = `programme :
     variable plan = optimiser :

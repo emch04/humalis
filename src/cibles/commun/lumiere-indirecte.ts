@@ -1,14 +1,14 @@
 /**
- * Le palier R3 du rendu réaliste, côté affichage : la lumière indirecte cuite (phrase 67) lue par les nuanceurs.
+ * Le rendu réaliste, côté affichage : la lumière indirecte cuite lue par les nuanceurs.
  *
  * Les sondes arrivent dans quatre textures 3D : trois RGBA16F (rouge, vert, bleu : a, bx, by, bz, la lumière reçue
  * divisée par π valant max(0, a + b·n)) et une RGBA8 (part de ciel, vie). Le nuanceur lit la sonde au point décalé le
  * long de la normale (un tiers de pas, contre les fuites), avec le filtrage linéaire de la carte : quatre lectures
  * par pixel, rien d'autre. La lumière ainsi lue remplace l'ambiance automatique ; une « lumiere ambiante » écrite
- * reste ajoutée par-dessus (choix C6). La part de ciel atténue le reflet du ciel dans un lieu fermé.
+ * reste ajoutée par-dessus. La part de ciel atténue le reflet du ciel dans un lieu fermé.
  *
  * Les fonctions sont écrites une fois (sous-ensemble de WGSL) ; les programmes « indirecte » sont tirés des
- * programmes de pixels d'avant (base, matière R1, haute dynamique R2) par des remplacements vérifiés : un passage
+ * programmes de pixels d'avant (base, matière détaillée, haute dynamique) par des remplacements vérifiés : un passage
  * absent ou répété lève une erreur à la compilation de Humalis.
  */
 import type { NoeudVue } from '../../ri/types.js';
@@ -39,7 +39,7 @@ const LANGUES: Record<'glsl' | 'msl' | 'hlsl', { ambiance: string; place: string
   hlsl: { ambiance: 'uAmbiante.rgb', place: 'e.monde', lire: (t) => `${t}.Sample(uEchantillon, coordSondes)`, vec3: 'float3', vec4: 'float4', type: 'float' },
 };
 
-/** Un programme de pixels d'avant (base, R1, R2) devenu programme « indirecte ». */
+/** Un programme de pixels d'avant (base) devenu programme « indirecte ». */
 export function versIndirecte(source: string, langue: Exclude<LangueNuanceur, 'wgsl'>): string {
   const L = LANGUES[langue];
   const fonctions = traduireNuanceur(SONDES, langue);
@@ -62,7 +62,7 @@ export function versIndirecte(source: string, langue: Exclude<LangueNuanceur, 'w
     `  ${L.vec3} irradianceSondes = irradianceHumalis(${L.lire(noms[0]!)}, ${L.lire(noms[1]!)}, ${L.lire(noms[2]!)}, n);`,
     `  ${L.type} cielSondes = ${L.lire(noms[3]!)}.r;`,
   ].join('\n');
-  // La ligne de l'ambiance existe sous deux formes : « … * base; » ou, avec la matière R1, « … * base * ao; ».
+  // La ligne de l'ambiance existe sous deux formes : « … * base; » ou, avec la matière détaillée, « … * base * ao; ».
   const avant = `  ${L.vec3} c = ${L.ambiance} * base`;
   if (!s.includes(avant)) throw new Error(`lumière indirecte : la ligne de l’ambiance est introuvable (${langue})`);
   s = remplacerUnique(s, avant, `${lecture}\n  ${L.vec3} c = (${L.ambiance} + irradianceSondes) * base`);
@@ -73,7 +73,7 @@ export function versIndirecte(source: string, langue: Exclude<LangueNuanceur, 'w
 // ─── Les points d'accroche ───
 
 /**
- * Les points d'accroche d'un effet du palier R3 dans les moteurs, comme ceux du rendu réaliste (R2) :
+ * Les points d'accroche d'un effet du rendu réaliste dans les moteurs, comme ceux du rendu réaliste :
  * - `// @<nom>:debut` … `// @<nom>:fin` et les lignes finies par `// @<nom>` : gardés seulement avec l'effet ;
  * - les lignes finies par `// @!<nom>` : gardées seulement sans lui (la ligne d'avant, à l'identique).
  */
@@ -105,7 +105,7 @@ export function emploieLaLumiereIndirecte(application: { ecrans: { vue: NoeudVue
   return false;
 }
 
-/** Vrai si au moins une scène de l'application a « lumiere indirecte qui suit le soleil » (R3d). */
+/** Vrai si au moins une scène de l'application a « lumiere indirecte qui suit le soleil ». */
 export function emploieLeSuiviDuSoleil(application: { ecrans: { vue: NoeudVue[] }[]; composants?: { vue: NoeudVue[] }[] }): boolean {
   for (const e of [...application.ecrans, ...(application.composants ?? [])]) {
     for (const s of scenesDe(e.vue)) if (s.indirecte?.suitLeSoleil) return true;
@@ -113,22 +113,22 @@ export function emploieLeSuiviDuSoleil(application: { ecrans: { vue: NoeudVue[] 
   return false;
 }
 
-/** Vrai si au moins une scène de l'application dessine de l'eau (palier R3, phrase 69). */
+/** Vrai si au moins une scène de l'application dessine de l'eau. */
 export function emploieLEau(application: { ecrans: { vue: NoeudVue[] }[]; composants?: { vue: NoeudVue[] }[] }): boolean {
   return /"type":"forme","genre":"eau"/.test(JSON.stringify([application.ecrans.map((e) => e.vue), (application.composants ?? []).map((c) => c.vue)]));
 }
 
-/** Vrai si au moins une scène de l'application a des rayons du soleil dans son brouillard (palier R3, phrase 70). */
+/** Vrai si au moins une scène de l'application a des rayons du soleil dans son brouillard. */
 export function emploieLesRayons(application: { ecrans: { vue: NoeudVue[] }[]; composants?: { vue: NoeudVue[] }[] }): boolean {
   return /"rayons":true/.test(JSON.stringify([application.ecrans.map((e) => e.vue), (application.composants ?? []).map((c) => c.vue)]));
 }
 
-/** Vrai si l'application emploie au moins une phrase du palier R3 (lumière indirecte, lieu de reflets, eau, rayons). */
+/** Vrai si l'application emploie au moins une phrase du rendu réaliste (lumière indirecte, lieu de reflets, eau, rayons). */
 export function emploieLeR3(application: { ecrans: { vue: NoeudVue[] }[]; composants?: { vue: NoeudVue[] }[] }): boolean {
   return emploieLaLumiereIndirecte(application) || emploieLEau(application) || emploieLesRayons(application) || emploieLesReflets(application);
 }
 
-/** Vrai si au moins une scène de l'application a un lieu de reflets (palier R3, phrase 68). */
+/** Vrai si au moins une scène de l'application a un lieu de reflets. */
 export function emploieLesReflets(application: { ecrans: { vue: NoeudVue[] }[]; composants?: { vue: NoeudVue[] }[] }): boolean {
   return /"type":"forme","genre":"reflets"/.test(JSON.stringify([application.ecrans.map((e) => e.vue), (application.composants ?? []).map((c) => c.vue)]));
 }

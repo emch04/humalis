@@ -415,7 +415,7 @@ export class GenerateurPage implements HoteActions {
       for (const id of this.saisiesSuivies.keys()) {
         if (this.saisiesSuivies.get(id)!.some((s) => s.pause !== undefined)) e.ligne(`var frappes${majuscule(this.champVariable(id) ?? 'x')} by remember { mutableIntStateOf(0) }`);
       }
-      // « calcul proches = les 5 plus proches de … parmi article » (IA1, P7) : relue 300 ms après le dernier changement
+      // « calcul proches = les 5 plus proches de … parmi article » : relue 300 ms après le dernier changement
       // du texte ; Compose annule la lecture précédente quand le texte change.
       for (const r of this.ecran.recherchesSens ?? []) {
         const texte = this.valeurs.t(r.texte);
@@ -706,7 +706,7 @@ export class GenerateurPage implements HoteActions {
       case 'scene':
         return this.ecrireScene(e, noeud);
       case 'vueDessus':
-        // La case de la vue de dessus (I3) : la scène y dessine sa seconde passe.
+        // La case de la vue de dessus : la scène y dessine sa seconde passe.
         e.ligne(`CaseVueDessusHumalis(scene = ${chaineKotlin(noeud.scene)}, rang = ${noeud.rang}, largeur = ${noeud.largeur}.0, hauteur = ${noeud.hauteur}.0, largeurScene = ${noeud.largeurScene}.0)`);
         return;
       case 'forme':
@@ -787,9 +787,9 @@ export class GenerateurPage implements HoteActions {
         ...(noeud.ciel ? ['ciel = true'] : []),
         ...(noeud.vent ? [`vent = floatArrayOf(${noeud.vent.x}f, ${noeud.vent.z}f, ${noeud.vent.force}f)`] : []),
         ...(avecMesures ? ['mesurer = true'] : []),
-        // Palier R2 : la chaîne d'image et ses réglages (absents sans « rendu realiste »).
+        // La chaîne d'image et ses réglages (absents sans « rendu realiste »).
         ...(noeud.realiste ? [`realiste = ${realisteKotlinRI(noeud.realiste, (c) => this.app.ressource(c))}`] : []),
-        // Palier R3 : la lumière indirecte cuite à la compilation (absente sans « lumiere indirecte »).
+        // La lumière indirecte cuite à la compilation (absente sans « lumiere indirecte »).
         ...(noeud.indirecte ? [`indirecte = ${chaineKotlin(this.app.ressource(nomLumiereScene(noeud.id)))}`] : []),
         ...(noeud.indirecte?.suitLeSoleil ? ['suitSoleil = true'] : []),
         ...(noeud.corps.some((n) => (n as FormeRI).type === 'forme' && (n as FormeRI).genre === 'reflets') ? ['lieux = true'] : []),
@@ -841,7 +841,7 @@ export class GenerateurPage implements HoteActions {
   private dansScene3d = false;
 
   /**
-   * « par-dessus la scene » (I1, I2) : la scène et, dans la même Box, ParDessusHumalis avec une place par place
+   * « par-dessus la scene » : la scène et, dans la même Box, ParDessusHumalis avec une place par place
    * écrite. En bas, le premier écrit est au bord : écrit en dernier dans la colonne, lu en premier par TalkBack
    * (traversalIndex). Sans le bloc, la scène seule, comme avant.
    */
@@ -963,7 +963,7 @@ export class GenerateurPage implements HoteActions {
       ['distanceLointain', n(f.distanceLointain)],
       ['porteeInstances', f.genre === 'modeles' ? n(f.portee) : undefined],
       ['sourceInstances', f.genre === 'modeles' && f.sourceInstances ? this.valeurs.x(f.sourceInstances) : undefined],
-      // Niveau 5G : le son 3d (Son3D.kt).
+      // Le son 3d (Son3D.kt).
       ['son', f.genre === 'son' && f.fichier !== undefined ? chaineKotlin(this.app.ressource(f.fichier)) : undefined],
       ['volume', f.genre === 'son' ? n(f.volume) : undefined],
       ['ambiance', f.genre === 'acoustique' && f.ambiance !== undefined ? chaineKotlin(f.ambiance) : undefined],
@@ -973,11 +973,11 @@ export class GenerateurPage implements HoteActions {
       ['morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineKotlin(this.app.ressource(nomDeLaCopie(f.fichier))) : undefined],
       ['toujours', f.genre === 'morceau' && f.toujours ? 'true' : undefined],
       ['hauteurVue', f.genre === 'dessus' ? n(f.distance) : undefined],
-      // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
+      // La carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
       ['navigation', f.carteNavigation !== undefined ? chaineKotlin(this.app.ressource(f.carteNavigation)) : undefined],
-      // Palier R2 : le flou de la mise au point.
+      // Le flou de la mise au point.
       ['flou', f.genre === 'miseAuPoint' ? n(f.flou) : undefined],
-      // Palier R3 : la force des vagues de l'eau.
+      // La force des vagues de l'eau.
       ['vagues', f.genre === 'eau' ? n(f.vagues) : undefined],
       ['rayons', f.genre === 'brouillard' && f.rayons ? 'true' : undefined],
       ['ancre', f.ancre !== undefined ? chaineKotlin(f.ancre) : undefined],
@@ -993,7 +993,7 @@ export class GenerateurPage implements HoteActions {
 
   private formeKotlin(f: FormeRI): string {
     if (GENRES_3D.has(f.genre) || (f.genre === 'dessus' && this.dansScene3d)) return this.forme3dKotlin(f);
-    // La vue de dessus d'une scène 2d (I3) : son rang dans q.
+    // La vue de dessus d'une scène 2d : son rang dans q.
     if (f.genre === 'dessus') return `FormeJeu(genre = 'd', q = ${f.cle ?? 0})`;
     const n = (v: Valeur) => `nombre(${this.valeurs.x(v)})`;
     if (f.genre === 'camera') return `FormeJeu(genre = 'k', l = ${n(f.mondeLargeur!)}, h = ${n(f.mondeHauteur!)}, suivi = ${this.valeurs.x(f.suivi!)}${f.zoom ? `, z = ${n(f.zoom)}` : ''})`;
@@ -1743,7 +1743,7 @@ export const IMPORTS = [
 
 export type { Option, Valeur };
 
-/** Les réglages du rendu réaliste (palier R2) : ReglagesRealisteHumalis (Realiste.kt). */
+/** Les réglages du rendu réaliste : ReglagesRealisteHumalis (Realiste.kt). */
 function realisteKotlinRI(r: NonNullable<SceneRI['realiste']>, ressource: (chemin: string) => string): string {
   const reel = (n: number) => (Number.isInteger(n) ? `${n}.0` : String(n));
   return `ReglagesRealisteHumalis(${[

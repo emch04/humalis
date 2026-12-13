@@ -1,5 +1,5 @@
 /**
- * Le son 3d sous Windows (niveau 5G des jeux, phrases 51 et 52) : `Humalis/Son3D.cs` appelle miniaudio par le paquet
+ * Le son 3d sous Windows : `Humalis/Son3D.cs` appelle miniaudio par le paquet
  * NuGet Hexa.NET.MiniAudio (miniaudio déjà compilé pour Windows, licence MIT), comme Jolt passe par JoltPhysicsSharp.
  * La chaîne de chaque voix est celle d'Apple et d'Android (son → passe-bas → séparateur → haut-parleurs et
  * réverbération) ; la réverbération partagée est l'algorithme de verblib (Freeverb), écrit ici en C# comme un nœud
@@ -153,7 +153,7 @@ internal static unsafe class MoteurSonHumalis
 
     /// <summary>Un .exe d'un seul fichier dépose miniaudio.dll dans un dossier que le chargeur de HexaGen ne regarde pas :
     /// on lui passe le chargement de .NET, qui connaît ce dossier. La recherche s'arrête aux dossiers natifs de .NET et à
-    /// celui de l'assembly : ni le dossier courant, ni le PATH, ni une DLL homonyme ailleurs (revue de sécurité, zone 11).</summary>
+    /// celui de l'assembly : ni le dossier courant, ni le PATH, ni une DLL homonyme ailleurs.</summary>
     private static void BrancherChargeur()
     {
         if (chargeurBranche) return;

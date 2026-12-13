@@ -1,4 +1,4 @@
-// R400-Z1-8 : une valeur « .. » ou « . » placée dans le chemin d'une API externe change l'adresse appelée.
+// Une valeur « .. » ou « . » placée dans le chemin d'une API externe change l'adresse appelée.
 //   node z1-8-api-externe-chemin.mjs <dossier du serveur produit> <port de la fausse API> <certificat> <clé>
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:https';

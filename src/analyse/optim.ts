@@ -1,5 +1,5 @@
 /**
- * Analyse sémantique de l'optimisation mathématique (Zone 6, étape O1) :
+ * Analyse sémantique de l'optimisation mathématique :
  * - vérifie le bloc « optimiser : » (au moins une décision, noms uniques, au plus un objectif et un délai) ;
  * - vérifie la linéarité stricte des objectifs et des contraintes (refus clair des produits/divisions/fonctions non linéaires) ;
  * - vérifie l'homogénéité des unités de mesure dans les bornes, les objectifs et les contraintes, et les propage vers la fiche résultat ;

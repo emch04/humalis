@@ -1,5 +1,5 @@
 /**
- * Le journal par niveau (groupe B, B1) : « journal "…" avec a et b », « journal avertissement|erreur|detail "…" »,
+ * Le journal par niveau (groupe B) : « journal "…" avec a et b », « journal avertissement|erreur|detail "…" »,
  * écrit aussi en production, sur chaque cible ; « journal a partir de … » et « journal en json » règlent le seuil
  * et le format. Différent de « noter », qui se tait en production.
  */

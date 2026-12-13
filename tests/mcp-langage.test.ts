@@ -6,7 +6,7 @@ import { limitesDuServeur } from '../src/machine/serveur/limites.js';
 import { PACKS } from '../src/packs.js';
 
 /**
- * Étape IA3 (Zone 4) : MCP dans les deux sens (P15 : client MCP dans un agent ; P16 : serveur MCP HTTP streamable).
+ * MCP dans les deux sens (client MCP dans un agent : serveur MCP HTTP streamable).
  * Vérifie la grammaire validée, l'analyse, la RI, chaque refus avec sa ligne, et le code produit.
  */
 
@@ -50,7 +50,7 @@ const application = (source: string) => {
   return a!;
 };
 
-describe('P15 et P16 : MCP dans les deux sens (grammaire, analyse, RI)', () => {
+describe('MCP dans les deux sens (grammaire, analyse, RI)', () => {
   it('compile P15 et P16 ensemble et produit la RI attendue', () => {
     const app = application(BOUTIQUE_MCP);
     const s = app.serveurs[0]!;
@@ -129,7 +129,7 @@ describe('P15 et P16 : MCP dans les deux sens (grammaire, analyse, RI)', () => {
   });
 });
 
-describe('P15 et P16 : refus à la compilation, avec la ligne', () => {
+describe('Refus à la compilation, avec la ligne', () => {
   it('refuse P15 mal formé (« peut utiliser ... » sans « les outils de "..." »)', () => {
     const src = BOUTIQUE_MCP.replace('peut utiliser les outils de "meteo"', 'peut utiliser "meteo"');
     const errs = erreurs(src);
@@ -254,7 +254,7 @@ describe('P15 et P16 : refus à la compilation, avec la ligne', () => {
   });
 });
 
-describe('P15 et P16 : code produit, packs, .env.exemple, relais et machine', () => {
+describe('Code produit, packs, .env.exemple, relais et machine', () => {
   it('épingle @astratra/mcp 1.1.1 dans PACKS et ne l’ajoute au package.json que si MCP est utilisé', () => {
     const packMcp = PACKS.find((p) => p.nom === '@astratra/mcp');
     expect(packMcp).toEqual({ nom: '@astratra/mcp', version: '1.1.1', cible: 'serveur' });

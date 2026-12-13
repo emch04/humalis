@@ -10,8 +10,8 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { verifierPourLeStatique } from '../src/cibles/statique/projet.js';
 
 /**
- * Étape IA0 du langage : plusieurs IA nommées dans un serveur (P1), « demander a ia "rapide" "…" dans reponse » sur
- * les cibles à écran, et l'IA simulée des essais de page (P17).
+ * Étape IA0 du langage : plusieurs IA nommées dans un serveur, « demander a ia "rapide" "…" dans reponse » sur
+ * les cibles à écran, et l'IA simulée des essais de page.
  */
 const serveur = (lignes: string[]) => ['serveur "boutique" :', '    roles gerant', ...lignes.map((l) => `    ${l}`), '    donnee resa :', '        total : nombre', '    route "resas" :', '        seul gerant peut lire resa', '        seul gerant peut modifier resa', ''].join('\n');
 const page = (action: string) => ['page "aide" :', '    variable reponse = ""', '    titre "Aide"', '    texte reponse', '    bouton "Demander"', '    quand l\'utilisateur clique sur "Demander" :', `        ${action}`, ''].join('\n');
@@ -24,7 +24,7 @@ const application = (source: string) => {
   return a!;
 };
 
-describe('P1 : plusieurs IA nommées dans un serveur', () => {
+describe('Plusieurs IA nommées dans un serveur', () => {
   it('« ia » et « ia "rapide" » compilent, et la RI garde leurs noms (« » pour l’IA sans nom)', () => {
     const a = application(serveur([...DEUX, 'ia "vision"']) + '\n' + page('demander a ia "rapide" "Bonjour" dans reponse'));
     expect(a.serveurs[0]!.ias).toEqual(['', 'rapide', 'vision']);
@@ -112,7 +112,7 @@ describe('« demander a ia "nom" "…" dans reponse » depuis une page', () => {
     const a = application(serveur(DEUX) + '\n' + page('demander a ia "rapide" "Bonjour" dans reponse'));
     const code = [...genererProjetMoteur(a, { nom: 'e', source: 'e.humalis' }).values()].join('\n');
     expect(code).toMatch(/utilisateur\.demanderIa\(String\('Bonjour'\), \(texte\) => \{[^}]*\}, false, "rapide"\)/);
-    // IA1 : la question passe par demanderIaAvec, qui envoie aussi la forme, l'image ou le « classer » des outils.
+    // La question passe par demanderIaAvec, qui envoie aussi la forme, l'image ou le « classer » des outils.
     expect(code).toMatch(/demanderIaAvec\(\{ question, \.\.\.\(ia \? \{ ia \} : \{\}\) \}, surTexte, dansUnEssai\)/);
     const sans = [...genererProjetMoteur(application(serveur(DEUX) + '\n' + page('demander a ia "Bonjour" dans reponse')), { nom: 'e', source: 'e.humalis' }).values()].join('\n');
     expect(sans).toMatch(/utilisateur\.demanderIa\(String\('Bonjour'\), \(texte\) => \{[^}]*\}, false\)\)/);
@@ -141,7 +141,7 @@ describe('« demander a ia "nom" "…" dans reponse » depuis une page', () => {
   });
 });
 
-describe('P17 : l’IA simulée des essais de page', () => {
+describe('L’IA simulée des essais de page', () => {
   const tests = (source: string) => analyserSyntaxe(analyser(source)).tests;
 
   it('« avec une ia simulee qui repond "…" » est une étape d’essai de page', () => {
@@ -154,7 +154,7 @@ describe('P17 : l’IA simulée des essais de page', () => {
     expect(erreurs(serveur(DEUX) + '\n' + page('demander a ia "rapide" "Bonjour" dans reponse') + '\ntest "aide" de page "aide" :\n    avec une ia simulee qui repond "Salut"\n    cliquer sur "Demander"\n    verifier que texte "Salut" est visible\n')).toEqual([]);
   });
 
-  it('« qui demande … » est accepté pour les agents (P17, seconde forme)', () => {
+  it('« qui demande … » est accepté pour les agents (seconde forme)', () => {
     const [cas] = tests('test "t" de page "aide" :\n    avec une ia simulee qui demande "rembourser" sur commande\n');
     expect(cas!.etapes[0]).toEqual({ type: 'IaSimulee', geste: { genre: 'demande', outil: 'rembourser', donnee: 'commande' }, ligne: 2 });
   });

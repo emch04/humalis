@@ -1,5 +1,5 @@
 /**
- * Les agents de l'appareil pour le web et le bureau (Zone 4, étape IA6, P14) : la boucle d'agent de référence, écrite
+ * Les agents de l'appareil pour le web et le bureau : la boucle d'agent de référence, écrite
  * une fois ici en JavaScript, puis portée telle quelle en Swift (src/cibles/apple/agents-appareil.ts) et en Kotlin
  * (src/cibles/android/agents-appareil.ts). Mêmes bornes, mêmes refus, mêmes messages.
  *
@@ -44,7 +44,7 @@ export function reglagesAgents(application: Application): Record<string, unknown
 
 export function agentsAppareilJs(application: Application): string {
   const B = BORNES_AGENT;
-  return `// Produit par Humalis : agents sur l'appareil (P14). La même boucle existe en Swift et en Kotlin.
+  return `// Produit par Humalis : agents sur l'appareil. La même boucle existe en Swift et en Kotlin.
 import { afficherMessage } from './outils.js';
 import { ouvrirConversationIa, ecartAuSchema } from './ia-appareil.js';
 
@@ -314,7 +314,7 @@ export function conversationsIaJs(application: Application): string {
   const avecGguf = liste.some((ia) => ia.moteur === 'gguf');
   const avecRepli = liste.some((ia) => ia.repliServeur);
   return `
-// ─── Conversations des agents de l'appareil (P14) : une décision par tour ─
+// ─── Conversations des agents de l'appareil : une décision par tour ─
 const DECISION_BRUTE_MAX = 400000;
 
 async function ouvrirSystemeAgent({ systeme, historique, schema }) {

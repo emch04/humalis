@@ -1,4 +1,4 @@
-// L'étape 5F des jeux : chemins et navigation (phrase 50, validée le 1er décembre) :
+// L'étape 5F des jeux : chemins et navigation (validée le 1er décembre) :
 // - navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre [avec pente maximale 45 degres et hauteur de marche 0,4 metre]
 // - chemin depuis sentinelle vers voyageur
 //
@@ -74,7 +74,7 @@ const chercher = (c: CarteNav, a: number[], b: number[]) => {
 const longueur = (etapes: number[][]) => etapes.slice(1).reduce((s, p, i) => s + Math.hypot(p[0]! - etapes[i]![0]!, p[2]! - etapes[i]![2]!), 0);
 const sol = (l = 30): FormeNav => ({ g: 'plan', x: 0, y: 0, z: 0, l, p: l });
 
-describe('Jeux 3D — 5F : grammaire, analyse et RI (phrase 50)', () => {
+describe('Jeux 3D — 5F : grammaire, analyse et RI', () => {
   it('accepte la navigation, ses options et « chemin depuis … vers … »', () => {
     const res = compiler(page(['plan a 0, 0, 0 de 30 par 30', 'navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre avec pente maximale 40 degres et hauteur de marche 0,3 metre'], [], CHEMIN));
     expect(res.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);

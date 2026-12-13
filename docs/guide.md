@@ -1925,8 +1925,8 @@ page "patio" :
         eau a 3,5, 0,3, 4,5 de 5 par 2,8 avec couleur "#2f6f73" et vagues 0,08
 ```
 
-- Avec `montrer les mesures de la scene`, une ligne « R3 » dit le coût de ces effets, mesuré par la carte graphique :
-  « R3 · eau 0,1 · rayons 0,2 · indirecte 0,4 ms · capture 0,6 ms ». La capture d'un lieu de reflets est à part, car
+- Avec `montrer les mesures de la scene`, une ligne « Effets » dit le coût de ces effets, mesuré par la carte graphique :
+  « Effets · eau 0,1 · rayons 0,2 · indirecte 0,4 ms · capture 0,6 ms ». La capture d'un lieu de reflets est à part, car
   elle ne revient pas à chaque image. Avec `rendu realiste`, la ligne « Réaliste » donne aussi les reflets à l'écran.
 
 ### Les jeux : les matières fines et le vent
@@ -9293,7 +9293,7 @@ ton programme a besoin :
 - IA et agents : `demander a ia` (simple, nommée, `comme <donnee>`, `avec l'image …`), `classer`,
   `les N plus proches`, `parler a agent` (flux, cartes d'accord WPF, reprise après décision,
   rechargement), `ia … sur l'appareil` (llama.cpp `.gguf` et ONNX Runtime `.onnx` par P/Invoke,
-  téléchargement borné vérifié SHA-256, repli serveur), agents de l'appareil (P14), `transcrire`
+  téléchargement borné vérifié SHA-256, repli serveur), agents de l'appareil, `transcrire`
   (décodage local et whisper.cpp par P/Invoke) et `lire a voix haute`.
 - Pas encore sur Windows : connexion avec Google ou Apple, invitations,
   notifications envoyées par le serveur. La compilation s'arrête et dit quelle ligne en a besoin.
@@ -11027,9 +11027,10 @@ humalis filmer studio.humalis --sequence presentation --cible unreal --format pr
 - **Conversion de repère automatique.** Les coordonnées Humalis (mètres, +Y vers le haut, main droite) sont converties
   exactement dans le repère d'Unreal Engine (centimètres, +Z vers le haut, +X vers l'avant, main gauche), ainsi que les
   rotations (`FRotator`) et les couleurs linéaires (`FLinearColor`).
-- **Mémoire (16 Go) et macOS.** Le projet fournit `Config/BuildConfiguration.xml` (plafonné à 2 actions parallèles pour
-  les machines à 16 Go de mémoire unifiée). Sur macOS avec Xcode récent, le rendu hors écran Metal (`-RenderOffScreen`)
-  demande le composant Xcode *Metal Toolchain* (`xcodebuild -downloadComponent MetalToolchain`).
+- **Mémoire.** La construction du C++ s'adapte à l'ordinateur : un fichier à la fois pour 8 Go de mémoire, sans dépasser
+  le nombre de cœurs.
+- **Sur un Mac**, le rendu hors écran (`-RenderOffScreen`) demande le composant *Metal Toolchain* de Xcode, à installer une
+  fois : `xcodebuild -downloadComponent MetalToolchain`.
 
 **Ce que contient le projet.**
 
@@ -11037,7 +11038,7 @@ humalis filmer studio.humalis --sequence presentation --cible unreal --format pr
 |---|---|
 | `<Nom>.uproject` | descripteur Unreal Engine 5.9, sans module C++, plugins `PythonScriptPlugin`, `EditorScriptingUtilities`, `Interchange`, `LevelSequenceEditor`, `SequencerScripting` et `MovieRenderPipeline` |
 | `Config/DefaultEngine.ini` | Lumen (GI et reflets), Nanite, Virtual Shadow Maps, SM6 (Metal, DirectX 12, Vulkan), carte par défaut `/Game/Cartes/Principale` |
-| `Config/BuildConfiguration.xml` | réglage recommandé pour les machines à 16 Go de mémoire unifiée |
+| `Config/BuildConfiguration.xml` | réglage facultatif, pour un ordinateur qui a peu de mémoire |
 | `Scripts/donnees_scene.json` | données des scènes sérialisées en JSON strict, sans interpolation manuelle dans le Python |
 | `Scripts/construire_projet.py` | script Python d'éditeur qui importe les modèles glTF (Interchange + Nanite), convertit matériaux, lumières, rendu réaliste, terrains, décors et instances HISM, et assemble les cartes `.umap` |
 | `Scripts/capturer_apercu.py` | capture hors écran (`-RenderOffScreen`) de la caméra de la scène vers `Rendus/apercu.png` |
@@ -11045,16 +11046,15 @@ humalis filmer studio.humalis --sequence presentation --cible unreal --format pr
 | `Scripts/rendre_sequence.py` | pilotage hors écran Movie Render Queue (`apercu`, `haute`, `cinema`, `photo` Path Tracer) avec échauffement et fermeture propre |
 | `construire.sh`, `construire.ps1` | assemblage en ligne de commande (et `--apercu` / `-Apercu` pour le rendu hors écran) |
 | `filmer.sh`, `filmer.ps1` | rendu vidéo hors écran d'une séquence puis assemblage FFmpeg (`.mp4`, `.mov` ProRes ou `images`) |
-| `LISEZMOI.md` | mode d'emploi et rappel transparent de la licence Epic Games |
+| `LISEZMOI.md` | mode d'emploi et rappel de la licence Epic Games |
 
 **Licence d'Unreal Engine (Epic Games).** Contrairement à Godot (licence libre MIT), Unreal Engine est soumis à la
 licence propriétaire d'Epic Games (`unrealengine.com/license`) : gratuit sous 1 M$ de recettes brutes ; 5 % de
 redevance au-delà d'1 M$ pour les jeux et applications interactives ; 1 850 $/poste/an hors jeu (vidéo linéaire,
 architecture, automobile) uniquement au-delà d'1 M$ de chiffre d'affaires annuel brut (gratuit en dessous, sans
-redevance sur les vidéos). Unreal n'est jamais imposé.
+redevance sur les vidéos).
 
-**État actuel (étapes U0 à U9, la Zone 8 est complète).** La cible produit déjà le projet Unreal Engine 5.9 complet et assemble les niveaux 3D
-statiques : primitives (`cube`, `sphere`, `plan`), modèles `.glb`/`.gltf` via Interchange avec Nanite automatique,
+**Ce que la cible traduit.** Le projet Unreal Engine 5.9 complet et ses niveaux 3D : primitives (`cube`, `sphere`, `plan`), modèles `.glb`/`.gltf` via Interchange avec Nanite automatique,
 matériaux PBR complets (albedo, métal, rugosité, relief, lueur, transparence, découpe, vernis `ClearCoat`,
 translucidité/verre), caméra et `mise au point` (`CineCameraActor`), soleil, lumières ponctuelles, lumière ambiante,
 `projecteur` (`ASpotLight`), `panneau lumineux` (`ARectLight`), ciel physique ou HDR, brouillard (y compris rayons
@@ -11064,9 +11064,8 @@ convertie en LUT PNG 256×16), `lumiere indirecte` (et `qui suit le soleil`), `r
 `.glb` et mélange de pente 35°–45°), décors `.hscene` (`decor` / `morceau` + `repere`) et instances
 (`HierarchicalInstancedStaticMeshComponent`). Elle assemble aussi les séquences `ULevelSequence` (`/Game/Sequences/`) et rend les vidéos hors
 écran par Movie Render Queue + FFmpeg (`humalis filmer`, `humalis importer-blender`). Un jeu
-interactif y reçoit un module C++ (U6 et U7, ci-dessous) : logique, entrées, interface, sons, séquences, sauvegardes et
-physique Chaos. Chaque projet s'empaquette (U8) pour macOS, Windows, Linux, iOS et Android. La revue d'attaque (U9) et
-l'exemple de la zone, « La Villa et le Coupé », sont décrits à la fin de cette partie.
+interactif y reçoit un module C++ : logique, entrées, interface, sons, séquences, sauvegardes et physique Chaos. Chaque
+projet s'empaquette pour macOS, Windows, Linux, iOS et Android. Un exemple complet, « La Villa et le Coupé », est plus bas.
 
 ### Les jeux interactifs dans Unreal (module C++)
 
@@ -11222,7 +11221,7 @@ outils (Unreal, Blender, FFmpeg, RunUAT) : chaque entrée est vérifiée avant d
   `HUMALIS_EQUIPE` (dix lettres et chiffres) sont contrôlés avant de lancer RunUAT ; aucun certificat, aucune équipe ni
   aucun mot de passe n'est écrit dans le projet.
 
-### L'exemple de la zone : la Villa et le Coupé
+### Un exemple complet : la Villa et le Coupé
 
 `exemples/cinema/villa/` réunit l'architecture et l'automobile : une maison d'architecte (béton, grandes baies vitrées,
 piscine, terrasse en bois, spots encastrés sous l'auvent) et un coupé à la peinture vernie, garé dans l'allée, avec ses

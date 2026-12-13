@@ -3,7 +3,7 @@ import { createHash, createPublicKey, generateKeyPairSync, sign } from 'node:cry
 import { ALGORITHMES, creerEnveloppe, entreeSignee, idDeCle, type ReglagesEnveloppe } from '../src/crypto/enveloppe.js';
 
 /**
- * L'enveloppe signée du compilateur (PQ0, agilité) : le même format que le jumeau du pack de sécurité et que la
+ * L'enveloppe signée du compilateur (agilité) : le même format que le jumeau du pack de sécurité et que la
  * signature entre services du code produit. Les essais d'attaque d'abord : ancien format, rotation, « alg » changé,
  * « kid » inconnu ou révoqué, en-tête tronqué, version abaissée, usage échangé, signature retirée, fuzzing.
  */
@@ -172,7 +172,7 @@ describe("l'enveloppe : rotation et transition", () => {
 });
 
 /**
- * PQ1 : ML-DSA-65 (FIPS 204) entre dans le registre, avec la politique « hybride » : une signature classique (ES256) et
+ * ML-DSA-65 (FIPS 204) entre dans le registre, avec la politique « hybride » : une signature classique (ES256) et
  * une post-quantique (ML-DSA-65), toutes deux exigées. ML-DSA suit la RFC 9964 (ML-DSA pur, contexte vide) : la
  * séparation des domaines est déjà dans ce qui est signé (étiquette et usage).
  */

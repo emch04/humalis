@@ -1,4 +1,4 @@
-// L'étape 5E des jeux : monde par morceaux (phrase 48) :
+// L'étape 5E des jeux : monde par morceaux :
 // - zone "village" autour de 200, 0, -150 de rayon 180 metres :
 //       modele "moulin.glb" a 200, 0, -150
 //       modeles "maison.glb" selon maisons_du_village
@@ -139,7 +139,7 @@ function delimiteursEquilibres(code: string): boolean {
   return pile.length === 0;
 }
 
-describe('Jeux 3D — 5E : grammaire, analyse et RI (phrase 48)', () => {
+describe('Jeux 3D — 5E : grammaire, analyse et RI', () => {
   it('accepte zone, morceau et si la zone "…" est chargee / n’est pas chargee', () => {
     const src = sceneMonde(
       [

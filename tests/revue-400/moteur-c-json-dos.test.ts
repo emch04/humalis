@@ -166,7 +166,7 @@ let dossier: string;
 let binO1: string;
 let binO0: string;
 
-describe('R400-Z3-1 — DoS quadratique et débordement de pile JSON dans le moteur C', () => {
+describe('DoS quadratique et débordement de pile JSON dans le moteur C', () => {
   beforeAll(() => {
     const baseTmp = tmpdir();
     mkdirSync(baseTmp, { recursive: true });

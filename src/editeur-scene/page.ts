@@ -1,5 +1,5 @@
 /**
- * La page de l'éditeur de scène (niveau 6C des jeux), servie par `humalis editer` depuis la mémoire.
+ * La page de l'éditeur de scène, servie par `humalis editer` depuis la mémoire.
  *
  * Elle importe les modules du moteur que la machine sert déjà (`/src/humalis/moteur.js`, `/src/humalis/jeux3d.js`)
  * et appelle `scene3dHumalis` avec ses propres formes : c'est le vrai moteur WebGL 2 de Humalis, avec le soleil, le

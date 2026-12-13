@@ -88,7 +88,7 @@ export const MARQUE_STATIQUE = '.humalis-projet';
 /** « ./themes/clair.css » → « clair.css ». */
 
 /**
- * Chaque page a son fichier (décision T1) : la page « accueil », ou à
+ * Chaque page a son fichier : la page « accueil », ou à
  * défaut la première, est index.html ; les autres prennent leur nom.
  */
 export function fichiersDesPages(application: Application): Map<string, string> {
@@ -114,7 +114,7 @@ export function genererProjetStatique(application: Application, options: Options
   };
   const langue = application.langues?.[0].code;
 
-  // Le CSS de l'utilisateur, recopié tel quel (décision W8), chargé après
+  // Le CSS de l'utilisateur, recopié tel quel, chargé après
   // celui de Humalis pour pouvoir le redéfinir.
   const feuilles = ['humalis/styles.css'];
   if (application.css.length > 0) {
@@ -211,7 +211,7 @@ ${fonctions.join('\n')}`,
   }
   // Les réglages de mise en page utilisés (colonnes, ombre, sur telephone…), d'après le code produit.
   fichiers.set('humalis/styles.css', fichiers.get('humalis/styles.css')! + cssEcran([...fichiers.values()]) + cssElements([...fichiers.values()]) + cssSautsDeLigne(application) + cssMouvement([...fichiers.values()]) + cssInteractions([...fichiers.values()]) + cssGraphique([...fichiers.values()], application.theme?.couleurs.map((c) => c.nom)) + cssTheme(application.theme, bascule, options.polices));
-  // Les images locales, à côté des pages (images/…) : décision M5.
+  // Les images locales, à côté des pages (images/…).
   for (const [chemin, contenu] of copiesDesMedias(options.medias, 'images/')) fichiers.set(chemin, contenu);
   for (const [chemin, contenu] of copiesDesMedias(options.medias, 'audio/', 'audio')) fichiers.set(chemin, contenu);
   for (const [chemin, contenu] of copiesDesMedias(options.medias, 'video/', 'video')) fichiers.set(chemin, contenu);
@@ -339,7 +339,7 @@ ${contenu.map((l) => `      ${l}\n`).join('')}    </main>
 }
 
 /**
- * Ce que la cible statique ne sait pas faire (décision T9) : un secret
+ * Ce que la cible statique ne sait pas faire : un secret
  * (comme sur le web), un module JavaScript (un site statique n'est pas
  * construit), un composant qui garde son propre état.
  */
@@ -390,9 +390,9 @@ export function verifierPourLeStatique(application: Application): Diagnostic[] {
     });
   }
   diagnostics.push(...refusAgentsAppareil(application, 'sur le site statique'));
-  // « les N plus proches » (IA1, P7) : une lecture du serveur qui se refait, pas encore en JavaScript clair.
+  // « les N plus proches » : une lecture du serveur qui se refait, pas encore en JavaScript clair.
   for (const ecran of application.ecrans) for (const r of ecran.recherchesSens ?? []) diagnostics.push({ gravite: 'erreur', message: `la page « ${ecran.nom} » utilise « les ${r.nombre} plus proches … parmi ${r.donnee} », qui n'est pas encore produit pour le site statique. Compile-la pour le web.`, ligne: r.ligne });
-  // La parole (IA7) : whisper.cpp et les voix locales vivent dans le module du moteur (cible web).
+  // La parole : whisper.cpp et les voix locales vivent dans le module du moteur (cible web).
   const parole = emploiDeLaParole(application);
   if (parole.transcrire !== undefined) diagnostics.push({ gravite: 'erreur', ligne: parole.transcrire, message: "« transcrire » n'est pas disponible sur le site statique. Compile-le pour le web (--cible web)." });
   if (parole.lire !== undefined) diagnostics.push({ gravite: 'erreur', ligne: parole.lire, message: "« lire a voix haute » n'est pas disponible sur le site statique. Compile-le pour le web (--cible web)." });
@@ -1067,7 +1067,7 @@ ${interactions.fenetres ? '    // Une fenêtre fermée rend le focus à ce qui l
 ${ADRESSE_DU_LIEN_STATIQUE}
   /** Le chemin d'une image lu dans une variable ou les données : une adresse reste telle quelle, un chemin local part de la racine du site. */
 ${IMAGE_DU_SITE_STATIQUE}
-${MESSAGES_JS}${LISTES_JS}${GENERALISTE_JS}  // ─── Le format français (décision F1) ───────────────────────────────────
+${MESSAGES_JS}${LISTES_JS}${GENERALISTE_JS}  // ─── Le format français ───────────────────────────────────
 
 ${langues ? FORMAT_JS_LANGUES : FORMAT_JS}
 ${TAILLE_JS}
@@ -1577,7 +1577,7 @@ humalis.demarrer({
 `;
 
 /**
- * Les langues du site (plan 2026-10-30-qualite-publication, partie 1) : le
+ * Les langues du site : le
  * HTML de départ est dans la première ; le script redessine la page dans la
  * langue choisie, gardée seulement après un choix de la personne.
  */

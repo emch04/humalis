@@ -1,5 +1,5 @@
 /**
- * Le banc du multijoueur pour Godot (étape G8) : deux Godot (ou plus) dans le même salon, reliés au vrai serveur
+ * Le banc du multijoueur pour Godot : deux Godot (ou plus) dans le même salon, reliés au vrai serveur
  * produit par Humalis (`--cible serveur`). Chaque Godot joue l'arène (`exemples/jeux/salon/salon.humalis`) avec un
  * script de lancement (`-s res://essai_salon.gd -- <rôle> <dossier partagé>`) qui appuie sur les boutons de
  * l'interface (le signal `pressed` du bouton, celui qu'un clic émet), écrit le code du salon dans le champ, et tient

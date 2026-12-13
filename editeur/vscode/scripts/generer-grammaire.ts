@@ -183,7 +183,7 @@ const grammaire = {
       contentName: 'string.unquoted.humalis',
     },
     // « style : » en haut du fichier : les lignes indentées sont du CSS,
-    // recopié tel quel par le compilateur (décision W8).
+    // recopié tel quel par le compilateur.
     blocStyle: {
       begin: '^(style)\\s*(:)\\s*$',
       beginCaptures: {

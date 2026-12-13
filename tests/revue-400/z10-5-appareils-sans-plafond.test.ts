@@ -9,7 +9,7 @@ import { jouer, preparerServeur, type Releve } from './aide-essais.js';
  * de notifications. Un compte garde maintenant vingt appareils (HUMALIS_APPAREILS_MAX), les derniers inscrits, et
  * les envois partent huit par huit.
  */
-describe('R400-Z10-5 : les appareils d’un compte ont un plafond, les envois aussi', () => {
+describe('Les appareils d’un compte ont un plafond, les envois aussi', () => {
   let r: Releve;
 
   beforeAll(() => {

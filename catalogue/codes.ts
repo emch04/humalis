@@ -2387,10 +2387,10 @@ export const CODES_RETIRES: Record<string, string> = {
  * numéro libre de la plage ; les autres entrées n'y prennent jamais de numéro (« --numeroter » les saute).
  */
 export const PLAGES_RESERVEES: readonly { zone: string; debut: number; fin: number; prefixes: readonly string[] }[] = [
-  { zone: 'Zone 5 : robots en simulation (robot, monde, lanceur, essais, Gazebo)', debut: 3600, fin: 3699, prefixes: ['robot-', 'monde-', 'simulation-', 'gazebo-'] },
-  { zone: 'Zone 5 : vision', debut: 3800, fin: 3899, prefixes: ['vision-'] },
-  { zone: 'Zone 7 : calcul symbolique', debut: 4300, fin: 4399, prefixes: ['symbolique-'] },
-  { zone: 'Zone 6 : optimisation', debut: 4000, fin: 4199, prefixes: ['optim-'] },
-  { zone: 'Zone 8 : Unreal Engine 5', debut: 4500, fin: 4599, prefixes: ['unreal-'] },
-  { zone: 'Zone 8 : séquences et caméra cinéma', debut: 4600, fin: 4699, prefixes: ['sequence-', 'camera-cinema-'] },
+  { zone: 'Robots en simulation (robot, monde, lanceur, essais, Gazebo)', debut: 3600, fin: 3699, prefixes: ['robot-', 'monde-', 'simulation-', 'gazebo-'] },
+  { zone: 'Vision', debut: 3800, fin: 3899, prefixes: ['vision-'] },
+  { zone: 'Calcul symbolique', debut: 4300, fin: 4399, prefixes: ['symbolique-'] },
+  { zone: 'Optimisation', debut: 4000, fin: 4199, prefixes: ['optim-'] },
+  { zone: 'Unreal Engine 5', debut: 4500, fin: 4599, prefixes: ['unreal-'] },
+  { zone: 'Séquences et caméra cinéma', debut: 4600, fin: 4699, prefixes: ['sequence-', 'camera-cinema-'] },
 ];

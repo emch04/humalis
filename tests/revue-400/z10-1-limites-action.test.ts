@@ -8,7 +8,7 @@ import { jouer, preparerServeur, type Releve } from './aide-essais.js';
  * regarder : une personne connectée faisait monter un bon au-dessus de son plafond avec un montant négatif, laissait
  * un stock à virgule, ou faisait grossir un texte sans fin.
  */
-describe('R400-Z10-1 : une action du serveur garde les limites écrites dans la donnée', () => {
+describe('Une action du serveur garde les limites écrites dans la donnée', () => {
   let r: Releve;
 
   beforeAll(() => {

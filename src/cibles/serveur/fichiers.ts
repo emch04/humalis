@@ -13,7 +13,7 @@ import { camel } from '../web/noms.js';
 /** busboy (le lecteur de formulaires d'Express et de multer) et ses types : publiés bien avant le 1er novembre 2026. */
 export const VERSION_BUSBOY = '1.6.0';
 export const VERSION_TYPES_BUSBOY = '1.5.5';
-/** aws4fetch : la signature des requêtes d'un stockage compatible S3 (R2, S3), sans dépendance ; publié en août 2024. */
+/** aws4fetch : la signature des requêtes d'un stockage compatible S3 (S3), sans dépendance ; publié en août 2024. */
 export const VERSION_AWS4FETCH = '1.0.20';
 
 /** Les extensions de chaque famille de « accepte » (la liste fermée du choix de fichier, sans le SVG). */

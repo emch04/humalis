@@ -296,7 +296,7 @@ export function construireRepresentation(
       ligne: programme.programme.ligne,
     };
   }
-  // « robot "…" : » et « monde "…" : » (Zone 5) : déjà en unités du système international, gardés tels quels pour le lanceur.
+  // « robot "…" : » et « monde "…" : » : déjà en unités du système international, gardés tels quels pour le lanceur.
   if (programme.robots?.length) application.robots = programme.robots;
   if (programme.mondes?.length) application.mondes = programme.mondes;
   // « micrologiciel pour "…" : » : construit comme le programme (ses textes vont au port série, sans espace insécable).
@@ -422,14 +422,14 @@ function themeRI(theme: NonNullable<Programme['theme']>): ThemeRI {
   };
 }
 
-/** « transcrire » dans le serveur (IA7) : le module de transcription, avec la langue de l'application. */
+/** « transcrire » dans le serveur : le module de transcription, avec la langue de l'application. */
 function transcriptionDuServeur(ri: ServeurRI, serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
   if (!/"type":"Transcription"/.test(JSON.stringify([serveur.routes, serveur.taches ?? [], serveur.receveurs ?? []]))) return ri;
   return { ...ri, transcription: { langue: analyse.langues.langues[0]?.code ?? 'fr' } };
 }
 
 /**
- * Les outils IA (IA1) rangés dans le serveur qui a l'IA : les schémas des formes (« comme demande ») et les listes
+ * Les outils IA rangés dans le serveur qui a l'IA : les schémas des formes (« comme demande ») et les listes
  * d'étiquettes (« classer … parmi […] »), écrits par les pages et par le serveur lui-même.
  */
 function outilsIaDuServeur(ri: ServeurRI, serveur: Serveur, programme: Programme, analyse: ResultatAnalyse): ServeurRI {
@@ -674,7 +674,7 @@ class Construction {
         sequences.push(sequenceDe(instruction, (e) => this.valeur(e)));
         continue;
       }
-      // « calcul proches = les 5 plus proches de … parmi article » (IA1, P7) : une liste, remplie par le serveur.
+      // « calcul proches = les 5 plus proches de … parmi article » : une liste, remplie par le serveur.
       if (instruction.type === 'Variable' && instruction.calcul && instruction.valeur.type === 'PlusProches') {
         const p = instruction.valeur;
         etat.push({ nom: instruction.nom, type: this.analyse.types.get(instruction) ?? INCONNU, initiale: { type: 'liste', elements: [] }, ligne: instruction.ligne });
@@ -758,7 +758,7 @@ class Construction {
 
   /**
    * Les nœuds de la vue. Un événement écrit dans un « si » ou un bloc
-   * (décision F2) rejoint `gestionnaires` : ceux de la page, ou ceux de la
+   * rejoint `gestionnaires` : ceux de la page, ou ceux de la
    * boucle qui l'entoure, dont il voit la variable.
    */
   private vue(instructions: Instruction[], gestionnaires: Gestionnaire[]): NoeudVue[] {
@@ -788,7 +788,7 @@ class Construction {
           break;
         }
 
-        // La simulation dans une page (Zone 5, S6).
+        // La simulation dans une page.
         case 'SimulationPage':
           noeuds.push({ type: 'simulation', id: `simulation-${instruction.monde}`, monde: instruction.monde, avec: instruction.avec, largeur: instruction.largeur, hauteur: instruction.hauteur, ligne: instruction.ligne });
           break;
@@ -1333,7 +1333,7 @@ class Construction {
           break;
         }
         case 'ParlerAgent': {
-          // Vers un agent de l'appareil (IA6, P14) : ses outils, dépliés ; leurs premières locales sont les paramètres.
+          // Vers un agent de l'appareil : ses outils, dépliés ; leurs premières locales sont les paramètres.
           if (this.analyse.agentsAppareil?.has(instruction.agent)) {
             const outils = (instruction.outils ?? []).map((outil) => {
               const corps = this.actionsDe(outil.corps);
