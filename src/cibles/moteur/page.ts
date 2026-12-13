@@ -1797,9 +1797,13 @@ export function nomsEmployes(code: string): Set<string> {
   return noms;
 }
 
+/** Les outils que `usageElements` cherche par leur appel (src/cibles/statique/elements-js.ts). */
+const ELEMENTS_APPELES = new Set(['icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux']);
+
 function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partages: string[]): string {
   const employes = nomsEmployes(code);
-  const prendre = (noms: string[]) => noms.filter((n) => employes.has(n));
+  // Les éléments dessinés (« etoiles(… ») ne sont exportés que s'ils sont appelés : « etoiles.glb », dans un texte, n'en est pas un.
+  const prendre = (noms: string[]) => noms.filter((n) => employes.has(n) && (!ELEMENTS_APPELES.has(n) || new RegExp(`(?<![.\\p{L}\\p{N}_$])${n}\\(`, 'u').test(code)));
   const ligne = (noms: string[], fichier: string) => (noms.length ? `import { ${noms.join(', ')} } from '${fichier}';\n` : '');
   const composants = [...moteur.composants.keys()].flatMap((n) => {
     const nom = pascal(n);

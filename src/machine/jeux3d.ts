@@ -1,6 +1,7 @@
 import { contenuBinaire } from '../cibles/binaire.js';
 import { transcodeurBasisWebSiPresent } from '../cibles/commun/textures-web.js';
 import { lireEnteteKtx2 } from '../medias/ktx2.js';
+import { chargerCiels3d } from '../ri/ciels.js';
 import { chargerEtalonnages3d } from '../ri/etalonnages.js';
 import { chargerModeles3d } from '../ri/modeles.js';
 import { chargerMorceaux3d } from '../ri/hscene.js';
@@ -31,9 +32,11 @@ export function preparationJeux3d(dire: (message: string) => void): NonNullable<
       if (morceaux.erreurs.length > 0) return { medias: morceaux.medias, erreurs: morceaux.erreurs };
       const modeles = chargerModeles3d(application, lire, morceaux.modelesSupplementaires);
       const terrains = chargerTerrains3d(application, lire, morceaux.terrainsSupplementaires);
+      // Les ciels panoramiques (5A) : convertis en .hciel, comme à la compilation.
+      const ciels = chargerCiels3d(application, lire);
       // Les étalonnages du rendu réaliste (R2) : tables .cube converties en .hlut, comme à la compilation.
       const etalonnages = chargerEtalonnages3d(application, lire);
-      const medias = new Map([...morceaux.medias, ...modeles.medias, ...terrains.medias, ...etalonnages.medias]);
+      const medias = new Map([...morceaux.medias, ...modeles.medias, ...terrains.medias, ...ciels.medias, ...etalonnages.medias]);
       // Les cartes navigables (5F) : servies sous /navigation/, comme les morceaux sous /morceaux/.
       if (memoireNavigation.size > 20000) memoireNavigation.clear();
       const navigation = chargerNavigation3d(application, medias, memoireNavigation);
@@ -41,7 +44,7 @@ export function preparationJeux3d(dire: (message: string) => void): NonNullable<
       // La lumière indirecte (R3) : servie sous /lumiere/ ; le cache évite de la recuire à chaque changement.
       const lumiere = chargerLumiere3d(application, medias, { cache: cacheLumiere() });
       for (const [c, info] of lumiere.medias) medias.set(c, info);
-      return { medias, erreurs: [...modeles.erreurs, ...terrains.erreurs, ...etalonnages.erreurs, ...navigation.erreurs, ...lumiere.erreurs] };
+      return { medias, erreurs: [...modeles.erreurs, ...terrains.erreurs, ...ciels.erreurs, ...etalonnages.erreurs, ...navigation.erreurs, ...lumiere.erreurs] };
     },
     verifierTexture: lireEnteteKtx2,
     completer(fichiers) {

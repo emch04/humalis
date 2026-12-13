@@ -140,12 +140,12 @@ page "accueil" :
                     bouton "Copier" en anglais "Copy" avec nom "copier" et style "copy-button"
                 quand l'utilisateur clique sur "copier" :
                     copier "npm install -g humalis" avec message "Commande copiée" en anglais "Command copied"
-            # Les quatre lignes qui font naître le paysage, tapées pendant qu'il apparaît.
+            # Un paysage en cinq lignes, tapées pendant que la vallée apparaît : elles se compilent telles quelles (tests/site-accueil.test.ts).
             bloc avec style "aube-code editor-pane" :
                 code humalis avec animation frappe :
-                    scene 3d "vallee" :
-                        terrain "vallee.png" a 0, 0, 0
-                        eau a 0, 2, 0 avec vagues 0,1
+                    scene 3d "aube" de 1600 par 900 avec description "L'aube" :
+                        ciel avec heure 7 et nuages 0,4
+                        eau a 0, 2, 0 de 400 par 400 avec vagues 0,1
                         modeles "sapin.glb" selon foret
                         lumiere du soleil venant de 0, -0,2, 1
     quand la page se charge :
@@ -153,7 +153,8 @@ page "accueil" :
             changer animee par peut_animer()
         si erreur :
             changer animee par faux
-    a chaque image :
+    # Sans la vallée (téléphone, animations réduites), rien ne tourne et son relief n'est pas téléchargé.
+    a chaque image tant que animee est vrai :
         changer temps par temps + ecart
         si prete est vrai et temps est superieur a 1 et depart est inferieur a 30 :
             changer depart par depart + ecart

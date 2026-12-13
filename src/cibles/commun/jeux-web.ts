@@ -934,6 +934,22 @@ function peindreVuesDessus(toile, ctx, options, formes, fond, etat) {
   }
 }
 /**
+ * Une scène sortie de l'écran (la page défile) ne se dessine plus : la partie continue, la carte graphique se repose. Elle
+ * reprend un peu avant de revenir. Sans IntersectionObserver, une scène est toujours vue.
+ */
+export function vueDeLaScene(toile, redessiner) {
+  const vue = { visible: true, fermer() {} };
+  if (typeof IntersectionObserver === 'undefined') return vue;
+  const observateur = new IntersectionObserver((entrees) => {
+    const avant = vue.visible;
+    vue.visible = entrees[entrees.length - 1].isIntersecting;
+    if (vue.visible && !avant) redessiner();
+  }, { rootMargin: '200px' });
+  observateur.observe(toile);
+  vue.fermer = () => observateur.disconnect();
+  return vue;
+}
+/**
  * Une scène : le canvas garde les proportions écrites et suit la largeur de son bloc ; ses formes sont
  * relues quand ce qu'elles lisent change, et à chaque image d'une partie.
  */
@@ -949,6 +965,7 @@ export function sceneHumalis(toile, options) {
     if (dessin) return;
     dessin = requestAnimationFrame(() => {
       dessin = 0;
+      if (!vue.visible) return;
       try {
         peindre(toile, options, formes, fond, etat);
       } catch (erreur) {
@@ -957,6 +974,7 @@ export function sceneHumalis(toile, options) {
     });
   };
   options.redessiner = redessiner;
+  const vue = vueDeLaScene(toile, redessiner);
   const taille = () => {
     const largeur = Math.max(1, Math.round(toile.clientWidth * (window.devicePixelRatio || 1)));
     const hauteur = Math.max(1, Math.round((largeur * options.hauteur) / options.largeur));
@@ -1064,6 +1082,7 @@ export function sceneHumalis(toile, options) {
   toile.addEventListener('pointercancel', leve);
   nettoyer(() => {
     retirerBandeau?.(); // @mesures
+    vue.fermer();
     suivi?.disconnect();
     cases?.disconnect();
     if (dessin) cancelAnimationFrame(dessin);

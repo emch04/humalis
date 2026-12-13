@@ -38,7 +38,7 @@ const JEUX3D_JS_SOURCE = String.raw`// Produit par Humalis : la 3D (modèles glT
 import { effet, nettoyer, signal, signalerErreur } from './moteur.js';
 import { sinusExactHumalis, cosinusExactHumalis, tangenteExactHumalis, arcCosinusExactHumalis, atan2ExactHumalis, puissanceExacteHumalis } from './outils.js'; // @!cinema
 import { sinusExactHumalis, cosinusExactHumalis, tangenteExactHumalis, arcCosinusExactHumalis, arcTangenteExactHumalis, atan2ExactHumalis, puissanceExacteHumalis } from './outils.js'; // @cinema
-import { tic, definirEcouteur, sonsScene3d, caseVueDessus } from './jeux.js';
+import { tic, definirEcouteur, sonsScene3d, caseVueDessus, vueDeLaScene } from './jeux.js';
 import { DESSINS } from './dessins3d.js';
 import { enregistrerImageMesures, enregistrerActifsMesures, attacherBandeauMesures } from './mesures.js'; // @mesures
 import { enregistrerR3Mesures } from './mesures.js'; // @r3mesures
@@ -2151,8 +2151,9 @@ function dessiner(m, etat, options, listeBrute, toile) {
                 const cle = adr + '#' + noeud.maillage + '#' + kk + '#inst' + (mt ? '#r1' : '');
                 let t = m.tampons.get(cle);
                 if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I, u4: mt ? uv4De(p.U, p.U2) : undefined }); m.tampons.set(cle, t); }
-                lierVboInstances(gl, t, gpu.vbo);
+                // La peinture du feuillage d'abord : en l'attachant, « lierPlie » détache le tampon des instances.
                 if (f.fe && options.vent) { lierVent(gl, uo, options.vent, temps, mod, p, [0, 0, 0], 1); lierPlie(gl, t, p); } // @vent
+                lierVboInstances(gl, t, gpu.vbo);
                 gl.drawElementsInstanced(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0, gpu.nb);
                 appels++; triangles += (t.n / 3) * gpu.nb; // @mesures
               });
@@ -3521,6 +3522,8 @@ export function scene3dHumalis(toile, options) {
     dessin = requestAnimationFrame(() => {
       dessin = 0;
       try {
+        // Hors de l'écran : rien n'est dessiné, mais la caméra avance (le son placé et les zones la suivent).
+        if (!vue.visible) { etat.camera = cameraDe(etat, liste); return; }
         m ??= moteur3d(toile, redessiner); // @!realiste
         m ??= moteur3d(toile, redessiner, options.realiste); // @realiste
         if (options.indirecte && m && !m.sondes) m.sondes = sondesIndirectes(m, options.indirecte, redessiner); // @indirecte
@@ -3532,6 +3535,7 @@ export function scene3dHumalis(toile, options) {
     });
   };
   options.redessiner = redessiner;
+  const vue = vueDeLaScene(toile, redessiner);
   if (options.sequence) options.sequence.attacher(redessiner); // @sequence
   effet(() => {
     if (options.boucle) void tic.v;
@@ -3608,6 +3612,7 @@ export function scene3dHumalis(toile, options) {
     sonsScene3d(idSon, undefined);
     if (options.sequence) options.sequence.detacher(); // @sequence
     m?.detruireTout();
+    vue.fermer();
     etat.monde?.fermer();
     suivi?.disconnect();
     if (dessin) cancelAnimationFrame(dessin);
