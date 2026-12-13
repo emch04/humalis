@@ -312,7 +312,26 @@ page "accueil" :
                 changer roches_b par pb
                 changer roches_c par pc
                 changer prete par vrai
+    # Pourquoi s'y intéresser : trois raisons, et la page qui les développe.
+    bloc avec style "section raisons-section" :
+        colonne avec style "section-heading" :
+            soustitre "Pourquoi Humalis ?" en anglais "Why Humalis?"
+            texte "Aujourd’hui, chaque plateforme demande son langage. Ici, un seul suffit." en anglais "Today, every platform asks for its own language. Here, one is enough."
+            lien "Toutes les raisons →" en anglais "All the reasons →" vers "pourquoi" avec style "exemple-lien"
+        colonne avec style "raisons" et animation montee au defilement et en cascade :
+            bloc avec style "raison" :
+                soustitre "Un seul langage" en anglais "One language" avec niveau 3
+                texte "Le site, l’application, le serveur et le robot s’écrivent avec les mêmes phrases. Tu apprends une fois." en anglais "The site, the app, the server and the robot are written with the same sentences. You learn once."
+            bloc avec style "raison" :
+                soustitre "Du vrai code natif" en anglais "Real native code" avec niveau 3
+                texte "Swift sur iPhone, Kotlin sur Android, C# sur Windows, C pour la vitesse. Un code lisible, que tu peux reprendre à la main." en anglais "Swift on iPhone, Kotlin on Android, C# on Windows, C for speed. Readable code you can take over by hand."
+            bloc avec style "raison" :
+                soustitre "La sécurité d’office" en anglais "Security built in" avec niveau 3
+                texte "Le serveur vérifie chaque droit, et les clés secrètes n’en sortent jamais." en anglais "The server checks every permission, and secret keys never leave it."
     bloc avec style "section demo-section" :
+        colonne avec style "section-heading" :
+            soustitre "Comment ça marche." en anglais "How it works."
+            texte "Tu écris une phrase par ligne, et ton idée prend vie." en anglais "You write one sentence per line, and your idea comes to life."
         # La démonstration : le code se tape à gauche, l'aperçu se construit à droite, en cascade.
         bloc avec style "demo-shell" :
             ligne avec style "demo-grid" :
@@ -320,7 +339,7 @@ page "accueil" :
                     ligne avec style "pane-top" :
                         texte "boutique.humalis" sans traduction
                         texte "● en direct" en anglais "● live"
-                    code humalis avec animation frappe :
+                    code humalis avec animation frappe au defilement :
                         page "boutique" :
                             titre "Nos produits"
                             variable produits = ["Livre", "Stylo", "Cahier"]
@@ -341,6 +360,19 @@ page "accueil" :
                         bouton "Commander" en anglais "Order" avec style "preview-order show"
                     quand l'utilisateur clique sur "Commander" :
                         afficher reussite "Merci pour ta commande !" en anglais "Thank you for your order!"
+        grille avec colonnes 3 et style "marche" et animation montee au defilement et en cascade :
+            bloc avec style "marche-etape" :
+                texte "1" sans traduction avec style "marche-numero"
+                soustitre "Tu écris" en anglais "You write" avec niveau 3
+                texte "Des phrases en français, dans un fichier .humalis." en anglais "Sentences in French, in a .humalis file."
+            bloc avec style "marche-etape" :
+                texte "2" sans traduction avec style "marche-numero"
+                soustitre "Humalis compile" en anglais "Humalis compiles" avec niveau 3
+                texte "Il vérifie chaque ligne, puis produit le code de ta plateforme." en anglais "It checks every line, then produces the code for your platform."
+            bloc avec style "marche-etape" :
+                texte "3" sans traduction avec style "marche-numero"
+                soustitre "Ton application tourne" en anglais "Your app runs" avec niveau 3
+                texte "Dans un navigateur, sur un téléphone, un ordinateur, un serveur ou une carte." en anglais "In a browser, on a phone, a computer, a server or a board."
     bloc avec style "section target-section" :
         colonne avec style "section-heading" :
             soustitre "Un fichier, toutes tes plateformes." en anglais "One file, every platform."
@@ -448,8 +480,17 @@ page "accueil" :
     bloc avec style "section" :
         colonne avec style "section-heading" :
             soustitre "Tout pour commencer." en anglais "Everything to get started."
-            texte "La documentation, des exemples à ouvrir et un éditeur qui marche dans ton navigateur." en anglais "The docs, examples to open, and an editor that runs in your browser."
-        grille avec colonnes 3 et style "page-grid" :
+            texte "Une commande à copier, la documentation, des exemples à ouvrir et un éditeur qui marche dans ton navigateur." en anglais "One command to copy, the docs, examples to open, and an editor that runs in your browser."
+        grille avec colonnes 4 et style "page-grid commencer" :
+            bloc avec style "page-card" :
+                bloc avec style "page-mini mini-sandbox" :
+                    texte "$ npm install -g humalis" sans traduction avec style "mini-code"
+                    texte "$ humalis nouveau mon-projet" sans traduction avec style "mini-code"
+                    texte "$ cd mon-projet" sans traduction avec style "mini-code"
+                    texte "$ humalis developper" sans traduction avec style "mini-code"
+                soustitre "Installer" en anglais "Install" avec niveau 3
+                texte "Une commande pour le langage, une pour ton projet, une pour le voir vivre." en anglais "One command for the language, one for your project, one to see it live."
+                lien "Installer Humalis →" en anglais "Install Humalis →" vers "installer"
             bloc avec ancre "documentation" et style "page-card" :
                 bloc avec style "page-mini mini-learn" :
                     texte "Tes premiers pas" en anglais "Your first steps" avec style "mini-title"

@@ -568,7 +568,7 @@ html[data-theme=clair] .bench-value{color:var(--text)}
 .hero-aube .button-secondary{backdrop-filter:blur(14px)}
 .hero-aube .hero-title{font-size:clamp(46px,min(5.4vw,9.4vh),84px);margin:22px 0 18px}.hero-aube .hero-actions{margin:24px 0 20px}
 
-.demo-section{display:flex;justify-content:center}.demo-section .demo-shell{width:min(860px,100%);transform:none}
+.demo-section .demo-shell{width:min(860px,100%);transform:none}
 @media(max-width:1050px){.hero-aube>.hero-grid{grid-template-columns:1fr;gap:34px}}
 @media(max-width:700px){.hero-aube{min-height:calc(100svh - 66px);padding-top:44px}.hero-aube canvas{object-position:64% 60%}.hero-aube:after{background:linear-gradient(to bottom,rgba(5,16,20,.62),rgba(5,16,20,.3) 62%,rgba(5,16,18,.6))}}
 
@@ -604,7 +604,6 @@ html[data-theme=clair] .bench-value{color:var(--text)}
 .hero-aube>canvas,.hero-aube>:has(>canvas){-webkit-mask-image:var(--voile);mask-image:var(--voile)}
 .hero.hero-aube:before{display:block;content:"";position:absolute;inset:0;width:auto;height:auto;z-index:-4;border-radius:0;animation:none;transform:none;background:linear-gradient(to bottom,#24384f,#6d6676 38%,#b98a6b 52%,#34485f 60%,#26384d);-webkit-mask-image:var(--voile);mask-image:var(--voile)}
 .hero.hero-aube:after{background:radial-gradient(ellipse 62% 78% at 12% 36%,rgba(8,17,28,.74),rgba(8,17,28,.4) 52%,transparent 78%),linear-gradient(to bottom,rgba(8,16,26,.3),transparent 24%);-webkit-mask-image:var(--voile);mask-image:var(--voile)}
-.demo-section{padding-top:24px}
 @media(max-width:1050px){.hero.hero-aube:after{background:linear-gradient(to bottom,rgba(8,17,28,.62),rgba(8,17,28,.5) 55%,rgba(8,17,28,.3) 80%,transparent)}}
 .hero-aube .hero-title,.hero-aube .hero-intro{text-shadow:0 1px 22px rgba(6,14,24,.42)}
 .hero-aube .hero-intro{color:#e8ecea}
@@ -696,3 +695,18 @@ html[data-theme] .hero-aube .install-titre .humalis-accent{color:#d7ff3a}
 .photo-aube,.photo-soir,.photo-nuit{min-width:0}
 /* Entre la tablette et l'ordinateur : la même barre, sur une seule ligne */
 @media(min-width:901px) and (max-width:1050px){.site-header>.nav-row{flex-wrap:nowrap;gap:12px}.site-header .nav-links{flex:1;justify-content:center;flex-wrap:nowrap;gap:clamp(9px,1.2vw,14px);margin:0}.site-header .nav-links a{font-size:12.5px;white-space:nowrap}.site-header .nav-links>a:first-of-type{display:none}.site-header .utility{flex:none;flex-wrap:nowrap;gap:9px}}
+/* Pourquoi Humalis ? Le titre reste à gauche, les trois raisons se lisent à droite, séparées d'un trait */
+.raisons-section{display:grid!important;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:clamp(32px,6vw,96px);align-items:start;padding-top:40px}
+.raisons-section .section-heading{margin:0}.raisons-section .section-heading p{font-size:18px;max-width:22em}.raisons-section .exemple-lien{display:inline-block;margin-top:22px}
+.raisons{gap:0!important}.raison{display:grid!important;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:8px 32px;align-items:baseline;padding:28px 0;border-top:1px solid var(--line)}.raison:last-child{border-bottom:1px solid var(--line)}
+.raison h3{margin:0;font-size:clamp(22px,1.9vw,28px);letter-spacing:-.035em;line-height:1.15}.raison p{margin:0;color:var(--muted);font-size:16px;line-height:1.6}
+/* Comment ça marche : la démonstration, puis ses trois temps */
+.demo-section{padding-top:72px}.demo-section .demo-shell{width:100%}
+.marche{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px;margin:44px 0 0}
+.marche-etape{display:grid!important;grid-template-columns:auto 1fr;column-gap:16px;align-items:baseline}.marche-etape p{margin:0;color:var(--muted);font-size:15.5px;line-height:1.6;grid-column:2}.marche-etape h3{margin:0 0 6px;font-size:21px;letter-spacing:-.03em}
+.marche-etape .marche-numero{grid-column:1;font:700 21px 'Space Grotesk',system-ui,sans-serif;color:var(--lime)}html[data-theme=clair] .marche-numero{color:#4d6a00!important}
+.page-grid.commencer{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1199px){.page-grid.commencer{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.raisons-section{grid-template-columns:1fr}.raison{grid-template-columns:1fr}.marche{grid-template-columns:1fr;gap:24px}}
+@media(max-width:700px){.page-grid.commencer{grid-template-columns:1fr}.raisons-section{padding-top:24px}.demo-section{padding-top:40px}}
+.marche-etape{align-content:start}.commencer .page-mini{height:186px!important;box-sizing:border-box}.commencer .mini-gallery .mini-tile{padding:9px 6px!important}
