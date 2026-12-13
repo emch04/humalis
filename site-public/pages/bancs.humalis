@@ -36,7 +36,7 @@ page "bancs" a l'adresse "/bancs" :
                     lumiere ambiante 0,075
                     brouillard entre 40 et 900 metres avec couleur "#0b1624"
                     vent venant de 1, 0, 0,3 avec force 0,18
-                    camera a 31 + sinus de (temps * 4) * 3, 12 + sinus de (temps * 2,7) * 0,8, 336 - cosinus de (temps * 4) * 5 + 5 regardant 66 + sinus de (temps * 4) * 2, 21, 190 avec champ de vision 50 degres
+                    camera a 31 + sinus de (temps * 0,14) * 4, 12 + sinus de (temps * 0,1) * 0,8, 336 - cosinus de (temps * 0,14) * 5 + 5 regardant 66 + sinus de (temps * 0,14) * 2, 21, 190 avec champ de vision 50 degres
                     CielDeNuit a 0, 0, 0
                     Trainees a 0, 0, 0 avec avance 8
                     terrain "./scene/vallee-route.png" a 0, 0, 0 de 900 par 900 metres et hauteur 240 metres avec materiau "sol" et materiau de pente "falaise"
@@ -50,7 +50,7 @@ page "bancs" a l'adresse "/bancs" :
                     modeles "./scene/pierre-1.glb" selon pierres_a avec portee 160 metres
                     modeles "./scene/pierre-2.glb" selon pierres_b avec portee 160 metres
                     pour chaque b dans brumes :
-                        plan a b.x + sinus de (temps * 1,2 + b.z) * 10, b.y, b.z de b.l par b.h avec materiau "nappe" et rotation 90, 0, 0 degres
+                        plan a b.x + sinus de (temps * 0,05 + b.z) * 10, b.y, b.z de b.l par b.h avec materiau "nappe" et rotation 90, 0, 0 degres
         colonne avec style "tete-texte" :
             titre "Bancs d'essai" en anglais "Benchmarks"
             texte "Les mêmes programmes, écrits en Humalis, C++, Rust, Go, JavaScript et Python, mesurés sur la même machine, le même jour. Tous les résultats sont là, y compris ceux où les autres langages restent devant." en anglais "The same programs, written in Humalis, C++, Rust, Go, JavaScript and Python, measured on the same machine, on the same day. Every result is here, including those where the other languages stay ahead."

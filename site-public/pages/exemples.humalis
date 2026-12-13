@@ -42,7 +42,7 @@ page "exemples" a l'adresse "/exemples" :
                     lumiere ambiante 0,11
                     brouillard entre 40 et 900 metres avec couleur "#26344f"
                     vent venant de 1, 0, 0,3 avec force 0,18
-                    camera a 22 + sinus de (temps * 5) * 7, 8,6 + sinus de (temps * 3,1) * 0,9, 214 - cosinus de (temps * 5) * 9 + 9 regardant 74 + sinus de (temps * 5) * 3, 4,5, 124 avec champ de vision 42 degres
+                    camera a 22 + sinus de (temps * 0,13) * 7, 8,6 + sinus de (temps * 0,1) * 0,9, 214 - cosinus de (temps * 0,13) * 9 + 9 regardant 74 + sinus de (temps * 0,13) * 3, 4,5, 124 avec champ de vision 42 degres
                     CielDuSoir a 0, 0, 0
                     Flocons a 0, 0, 0 avec force 0,8 et jour 0,05
                     terrain "./scene/vallee.png" a 0, 0, 0 de 900 par 900 metres et hauteur 240 metres avec materiau "sol" et materiau de pente "falaise"
@@ -70,9 +70,9 @@ page "exemples" a l'adresse "/exemples" :
                     pour chaque r dans lueurs :
                         plan a r.x, 5,06, r.z de r.l par r.p avec materiau "reflet" et rotation 0, -29, 0 degres
                     pour chaque b dans brumes :
-                        plan a b.x + sinus de (temps * 1,2 + b.z) * 10, b.y, b.z de b.l par b.h avec materiau "nappe" et rotation 90, 0, 0 degres
+                        plan a b.x + sinus de (temps * 0,05 + b.z) * 10, b.y, b.z de b.l par b.h avec materiau "nappe" et rotation 90, 0, 0 degres
                     pour chaque f dans fumees :
-                        plan a f.x, f.y + f.h / 2 - 1, f.z de f.l * (1 + 0,08 * sinus de (temps * 40 + f.x)) par f.h * (1 + 0,05 * sinus de (temps * 27 + f.z)) avec materiau "fumee" et rotation 90, -29, 0 degres
+                        plan a f.x, f.y + f.h / 2 - 1, f.z de f.l * (1 + 0,08 * sinus de (temps * 0,7 + f.x)) par f.h * (1 + 0,05 * sinus de (temps * 0,45 + f.z)) avec materiau "fumee" et rotation 90, -29, 0 degres
         ligne avec style "hero-grid" :
             colonne avec style "install-hero-texte" et animation montee :
                 texte "Six exemples à ouvrir" en anglais "Six examples to open" avec style "eyebrow"
