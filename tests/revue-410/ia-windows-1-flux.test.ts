@@ -209,8 +209,9 @@ public static class Programme
     // Le corps d'un refus : son début suffit pour le message ; le reste n'est pas gardé.
     expect(res.ia_REFUS).toBe("REFUS:Le serveur n'a pas répondu. Réessayez dans un instant.");
     expect(res.agent_REFUS).toBe("REFUS:Le serveur n'a pas répondu. Réessayez dans un instant.");
-    expect(ecrits['ia-refus']).toBeLessThan(4 * MIO);
-    expect(ecrits['agent-refus']).toBeLessThan(4 * MIO);
+    // Le serveur compte ce qu'il a donné au système : s'y ajoutent les tampons du réseau, plusieurs Mio sur une machine chargée.
+    expect(ecrits['ia-refus']).toBeLessThan(16 * MIO);
+    expect(ecrits['agent-refus']).toBeLessThan(16 * MIO);
 
     // La liste des accords en attente : démesurée, elle est ignorée.
     expect(res.accords_LISTE).toBe('OK:0');
