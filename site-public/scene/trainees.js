@@ -25,7 +25,10 @@ void main(){ vec3 p=aP.xyz+aN*uTravers+vec3(0.,uHaut,0.); float d=length(p-uOeil
   gl_Position=uVP*vec4(p,1.); }`));
   gl.attachShader(p, etape(gl.FRAGMENT_SHADER, `#version 300 es
 precision highp float; in float vS,vC,vD; out vec4 sortie; uniform vec3 uC; uniform float uT,uV,uTour,uSol,uForce,uLong;
-float trace(float t){ float x=t*uV-vS; if(x<0.) return 0.; float age=x/uV; return exp(-x/46.)*1.6+exp(-age/3.2)*.42+exp(-age/11.)*.17+exp(-x*x/18.)*5.; }
+float trace(float t){ float x=t*uV-vS;
+  // au sol, la lueur précède un peu la lumière et monte en douceur : sans cela, elle avancerait avec un bord net
+  if(uSol>.5){ float y=max(x,0.), g=y/uV; return smoothstep(-30.,18.,x)*(exp(-y/46.)*1.6+exp(-g/3.2)*.42+exp(-g/11.)*.17)+exp(-x*x/420.)*.8; }
+  if(x<0.) return 0.; float age=x/uV; return exp(-x/46.)*1.6+exp(-age/3.2)*.42+exp(-age/11.)*.17+exp(-x*x/18.)*5.; }
 void main(){ float b=trace(uT)+step(uV*uTour,uLong*50.)*trace(uT+uTour)*step(.0,uT); b*=smoothstep(0.,40.,vS)*(1.-smoothstep(uLong-6.,uLong,vS)); float a=uSol>.5?pow(max(1.-abs(vC),0.),2.2):exp(-vC*vC*4.5);
   float brume=exp(-vD/620.); vec3 c=uC*b*a*uForce*brume; if(uSol<.5) c+=vec3(1.)*b*a*a*uForce*.07*brume; sortie=vec4(c,0.); }`));
   gl.linkProgram(p);

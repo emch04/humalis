@@ -46,7 +46,7 @@ void main(){
   if(ta.y>0.&&ta.y>ta.x){ float t0=max(ta.x,0.), pas=(ta.y-t0)/12.; vec3 R=vec3(0.), M=vec3(0.); float od=0.; for(int k=0;k<12;k++){ vec3 p=o+d*(t0+pas*(float(k)+.5)); float dr=densite(p,1.)*pas, dm=densite(p,.35)*pas; od+=dr*190.; vec3 tr=transmis(air(p,s)+od*.35); float omb=smoothstep(-.012,.012,length(p-dot(p,s)*s)-1.+max(dot(p,s),0.)*9.); R+=dr*tr*omb; M+=dm*tr*omb; }
     float pr=.75*(1.+mu*mu), g=.80, pm=.12*(1.-g*g)/pow(1.+g*g-2.*g*mu,1.5); vec3 air3=R*vec3(5.8,13.5,33.1)*pr*2.3+M*vec3(21.)*pm*2.2; c=c*exp(-od*vec3(.010,.022,.05))+air3; }
   // le Soleil et sa lumière, cachés par la Terre
-  float cache=1.; { vec2 x=sphere(o,s,1.); float b=length(o-dot(o,s)*s); cache=smoothstep(.9985,1.0045,b); } if(!sol){ float ang=degrees(acos(clamp(mu,-1.,1.))); c+=vec3(1.,.88,.68)*smoothstep(.62,.40,ang)*60.*transmis(air(o+d*max(-dot(o,d),0.),s)*.25); }
+  float cache=1.; { vec2 x=sphere(o,s,1.); float b=length(o-dot(o,s)*s); cache=smoothstep(.970,1.014,b); } if(!sol){ float ang=degrees(acos(clamp(mu,-1.,1.))); c+=vec3(1.,.88,.68)*smoothstep(.62,.40,ang)*60.*transmis(air(o+d*max(-dot(o,d),0.),s)*.25); }
   { float ang=degrees(acos(clamp(mu,-1.,1.))); vec3 halo=vec3(1.,.66,.36)*(exp(-ang*.62)*1.5+exp(-ang*.17)*.17)+vec3(1.,.85,.62)*exp(-ang*2.2)*3.; float ec=atan(dot(d-s*mu,normalize(cross(s,vec3(0.,1.,0.)))),dot(d-s*mu,vec3(0.,1.,0.))); halo*=1.+.22*sin(ec*9.+1.3)*sin(ec*5.)*exp(-ang*.25); c+=halo*(cache*.9+.10*uLever); }
   c*=uPret; c+=(h2(gl_FragCoord.xy+fract(uT))-.5)*.0035;
   sortie=vec4(uLin>.5?max(c,0.):pow(1.-exp(-max(c,0.)),vec3(1./2.2)),1.);
