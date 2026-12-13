@@ -611,7 +611,8 @@ html[data-theme=clair] .bench-value{color:var(--text)}
    s'agrandit : un paysage doux n'y perd rien, et l'animation reste fluide. */
 .hero-aube>.hero-affiche{position:absolute!important;inset:0;z-index:-4;margin:0;padding:0!important;background:#2a3a4d;-webkit-mask-image:var(--voile);mask-image:var(--voile)}
 .hero.hero-aube:before{display:none}
-.hero-aube>.hero-scene{position:absolute!important;inset:0;z-index:-3;margin:0;padding:0!important;overflow:hidden;-webkit-mask-image:var(--voile);mask-image:var(--voile);animation:vallee-parait 1.4s ease-out both}
+.hero-aube>.hero-scene{position:absolute!important;inset:0;z-index:-3;margin:0;padding:0!important;overflow:hidden;-webkit-mask-image:var(--voile);mask-image:var(--voile);opacity:0}
+html.scene-prete .hero-aube>.hero-scene{opacity:1;animation:vallee-parait 1.4s ease-out both}
 .hero-aube .hero-scene :has(>canvas){position:absolute!important;inset:0;width:100%!important;height:100%!important;max-width:none!important;margin:0!important}
 @keyframes vallee-parait{from{opacity:0}}
 @media(min-resolution:1.5dppx){.hero-aube canvas{width:58.824%!important;height:58.824%!important;transform:scale(1.7);transform-origin:0 0}}
@@ -631,7 +632,7 @@ html[data-theme=clair] .bench-value{color:var(--text)}
 .tete-page>.hero-grid{align-items:center}
 .cartes-scene{display:none!important}
 /* La scène est là : l'image d'attente s'efface, pour ne pas transparaître dans le fondu du bas */
-.hero-aube:has(canvas)>.hero-affiche{animation:affiche-part .9s 2.2s ease-in both}
+html.scene-prete .hero-aube:has(canvas)>.hero-affiche{animation:affiche-part .9s 1.4s ease-in both}
 @keyframes affiche-part{to{opacity:0;visibility:hidden}}
 .hero-affiche .affiche-mer:only-child{display:block!important}
 .tete-globe{--voile:linear-gradient(to bottom,#000 calc(100% - var(--fondu)*.8),rgba(0,0,0,.6) calc(100% - var(--fondu)*.45),rgba(0,0,0,.2) calc(100% - var(--fondu)*.18),transparent)!important}
