@@ -16,7 +16,7 @@ export function peutAnimer() {
 }
 
 // Les fichiers d'une scène (modèles, textures, ciel) arrivent un par un : sans attendre, on verrait des chalets blancs et des
-// sapins gris. L'image fixe reste donc devant jusqu'à ce que plus rien ne soit en route, puis « scene-prete » montre la scène.
+// sapins gris. L'image fixe reste donc devant jusqu'à ce que plus rien ne soit en route (20 secondes au plus), puis « scene-prete » montre la scène.
 let enRoute = 0, dernier = 0, suivi = false;
 const suivre = (objet, nom) => {
   const vraie = objet[nom];
@@ -32,8 +32,10 @@ function attendreLaScene() {
   const voir = () => {
     if (!document.querySelector('.hero-scene') && performance.now() - debut > 3000) return; // on a changé de page
     const images = [...document.querySelectorAll('.cartes-scene img')].every((i) => i.complete);
-    if (document.querySelector('.hero-scene canvas') && images && enRoute === 0 && performance.now() - dernier > 1200) page.classList.add('scene-prete');
-    else setTimeout(voir, 80);
+    const calme = images && enRoute === 0 && performance.now() - dernier > 1200;
+    // Un fichier qui n'arrive jamais ne cache pas la scène pour toujours : au bout de 20 secondes, elle se montre telle qu'elle est.
+    if (document.querySelector('.hero-scene canvas') && (calme || performance.now() - debut > 20000)) page.classList.add('scene-prete');
+    else if (performance.now() - debut < 60000) setTimeout(voir, 80);
   };
   voir();
 }
