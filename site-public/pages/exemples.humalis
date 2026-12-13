@@ -79,20 +79,22 @@ page "exemples" a l'adresse "/exemples" :
                 titre "Des {accent "exemples"} qui tiennent en quelques lignes." en anglais "{accent "Examples"} that fit in a few lines." avec style "install-titre"
                 texte "Chaque exemple est un vrai programme, écrit en Humalis. Ouvre-le dans le bac à sable, change une phrase, et regarde le résultat changer avec toi. Plus bas : des applications complètes, un jeu, une carte électronique et un robot." en anglais "Each example is a real program, written in Humalis. Open it in the playground, change one sentence, and watch the result change with you. Further down: complete apps, a game, a microcontroller and a robot." avec style "hero-intro"
                 ligne avec style "install-pastilles" :
-                    texte "100 % Humalis" sans traduction avec style "pastille"
                     texte "Modifiables en direct" en anglais "Editable live" avec style "pastille"
                     texte "Moins de 40 lignes" en anglais "Under 40 lines" avec style "pastille"
-            bloc avec style "install-terminal" et animation agrandissement :
+            # Le vrai code du décor : des lignes de la scène de cette page, recopiées mot pour mot (un essai le vérifie).
+            bloc avec style "decor-code" et animation agrandissement :
                 ligne avec style "pane-top" :
-                    texte "compteur.humalis" sans traduction
+                    texte "Le décor de cette page" en anglais "This page’s scenery"
+                    lien "Tout le code ↗" en anglais "Full code ↗" vers "https://github.com/emch04/humalis/blob/main/site-public/pages/exemples.humalis" avec nouvel onglet
                 code humalis avec animation frappe :
-                    page "compteur" :
-                        variable clics = 0
-                        titre "Compteur"
-                        texte "Tu as cliqué {clics} fois"
-                        bouton "Cliquer"
-                        quand l'utilisateur clique sur "Cliquer" :
-                            changer clics par clics + 1
+                    scene 3d "village" de 1600 par 900 avec description "Un village de chalets enneigés au bord d'une rivière, le soir, les fenêtres allumées" :
+                        ciel avec image "./scene/ciel-soir.hdr"
+                        Flocons a 0, 0, 0 avec force 0,8 et jour 0,05
+                        eau a 0, 5, 0 de 900 par 900 avec couleur "#0a1726" et vagues 0,05
+                        lumiere a 71, 11, 172 avec couleur "#ffa860" et intensite 150 et portee 30
+                        modeles "./scene/chalet-a.glb" selon grands avec portee 600 metres
+                        modeles "./scene/lanterne.glb" selon lanternes avec portee 300 metres
+                        modele "./scene/pont.glb" a 37, 6,1, 168 avec rotation 0, 8, 0 degres
     quand la page se charge :
         essayer :
             changer animee par peut_animer()
@@ -169,69 +171,75 @@ page "exemples" a l'adresse "/exemples" :
         grille avec colonnes 3 et style "exemples-grille" et animation montee au defilement et en cascade :
             bloc avec style "exemple-carte ex-compteur" et effet leve :
                 bloc avec style "exemple-vignette" :
+                    image "./scene/carte-compteur.webp" avec decoratif et style "vignette-photo"
                     texte "compteur.humalis" sans traduction avec style "vignette-fichier"
                     texte "changer clics par clics + 1" sans traduction avec style "vignette-code"
                 colonne avec style "exemple-corps" :
                     soustitre "Compteur" en anglais "Counter" avec niveau 3
                     texte "Une variable qui change à chaque clic." en anglais "A variable that changes on every click."
                     ligne avec style "exemple-tags" :
-                    texte "Variables" en anglais "Variables" avec style "tag"
-                    texte "Clic" en anglais "Click" avec style "tag"
+                        texte "Variables" en anglais "Variables" avec style "tag"
+                        texte "Clic" en anglais "Click" avec style "tag"
                     lien "Ouvrir dans le bac à sable →" en anglais "Open in the playground →" vers "bac_a_sable" avec exemple "compteur" et style "exemple-lien"
             bloc avec style "exemple-carte ex-formulaire" et effet leve :
                 bloc avec style "exemple-vignette" :
+                    image "./scene/carte-formulaire.webp" avec decoratif et style "vignette-photo"
                     texte "formulaire.humalis" sans traduction avec style "vignette-fichier"
                     texte "champ email \"Email\" avec obligatoire" sans traduction avec style "vignette-code"
                 colonne avec style "exemple-corps" :
                     soustitre "Formulaire" en anglais "Form" avec niveau 3
                     texte "Des champs obligatoires, vérifiés avant l’envoi." en anglais "Required fields, checked before sending."
                     ligne avec style "exemple-tags" :
-                    texte "Formulaire" en anglais "Form" avec style "tag"
-                    texte "Validation" en anglais "Validation" avec style "tag"
+                        texte "Formulaire" en anglais "Form" avec style "tag"
+                        texte "Validation" en anglais "Validation" avec style "tag"
                     lien "Ouvrir dans le bac à sable →" en anglais "Open in the playground →" vers "bac_a_sable" avec exemple "formulaire" et style "exemple-lien"
             bloc avec style "exemple-carte ex-quiz" et effet leve :
                 bloc avec style "exemple-vignette" :
+                    image "./scene/carte-quiz.webp" avec decoratif et style "vignette-photo"
                     texte "quiz.humalis" sans traduction avec style "vignette-fichier"
                     texte "si c est egal a actuelle.bonne :" sans traduction avec style "vignette-code"
                 colonne avec style "exemple-corps" :
                     soustitre "Petit quiz" en anglais "Little quiz" avec niveau 3
                     texte "Trois questions, des réponses à choisir, un score et un message à chaque réponse." en anglais "Three questions, answers to pick, a score and a message for each answer."
                     ligne avec style "exemple-tags" :
-                    texte "Conditions" en anglais "Conditions" avec style "tag"
-                    texte "Listes" en anglais "Lists" avec style "tag"
-                    texte "Messages" en anglais "Messages" avec style "tag"
+                        texte "Conditions" en anglais "Conditions" avec style "tag"
+                        texte "Listes" en anglais "Lists" avec style "tag"
+                        texte "Messages" en anglais "Messages" avec style "tag"
                     lien "Ouvrir dans le bac à sable →" en anglais "Open in the playground →" vers "bac_a_sable" avec exemple "quiz" et style "exemple-lien"
             bloc avec style "exemple-carte ex-graphiques" et effet leve :
                 bloc avec style "exemple-vignette" :
+                    image "./scene/carte-graphiques.webp" avec decoratif et style "vignette-photo"
                     texte "graphiques.humalis" sans traduction avec style "vignette-fichier"
                     texte "graphique en barres mois" sans traduction avec style "vignette-code"
                 colonne avec style "exemple-corps" :
                     soustitre "Graphiques" en anglais "Charts" avec niveau 3
                     texte "Des barres et une courbe, un total calculé, une donnée ajoutée d’un clic." en anglais "Bars and a line, a computed total, data added with one click."
                     ligne avec style "exemple-tags" :
-                    texte "Graphiques" en anglais "Charts" avec style "tag"
-                    texte "Calcul" en anglais "Totals" avec style "tag"
+                        texte "Graphiques" en anglais "Charts" avec style "tag"
+                        texte "Calcul" en anglais "Totals" avec style "tag"
                     lien "Ouvrir dans le bac à sable →" en anglais "Open in the playground →" vers "bac_a_sable" avec exemple "graphiques" et style "exemple-lien"
             bloc avec style "exemple-carte ex-unites" et effet leve :
                 bloc avec style "exemple-vignette" :
+                    image "./scene/carte-unites.webp" avec decoratif et style "vignette-photo"
                     texte "unites.humalis" sans traduction avec style "vignette-fichier"
                     texte "calcul vitesse = distance / duree" sans traduction avec style "vignette-code"
                 colonne avec style "exemple-corps" :
                     soustitre "Unités de mesure" en anglais "Units of measure" avec niveau 3
                     texte "Une distance et une durée donnent une vitesse, convertie en km/h par le compilateur." en anglais "A distance and a duration give a speed, converted to km/h by the compiler."
                     ligne avec style "exemple-tags" :
-                    texte "Unités" en anglais "Units" avec style "tag"
-                    texte "Champs" en anglais "Fields" avec style "tag"
+                        texte "Unités" en anglais "Units" avec style "tag"
+                        texte "Champs" en anglais "Fields" avec style "tag"
                     lien "Ouvrir dans le bac à sable →" en anglais "Open in the playground →" vers "bac_a_sable" avec exemple "unites" et style "exemple-lien"
             bloc avec style "exemple-carte ex-langues" et effet leve :
                 bloc avec style "exemple-vignette" :
+                    image "./scene/carte-langues.webp" avec decoratif et style "vignette-photo"
                     texte "langues.humalis" sans traduction avec style "vignette-fichier"
                     texte "langues : francais, anglais, espagnol, portugais" sans traduction avec style "vignette-code"
                 colonne avec style "exemple-corps" :
                     soustitre "Plusieurs langues" en anglais "Several languages" avec niveau 3
                     texte "Un site en français, anglais, espagnol et portugais, avec le sélecteur de langue et des dates dans chaque langue." en anglais "A site in French, English, Spanish and Portuguese, with the language switcher and dates in each language."
                     ligne avec style "exemple-tags" :
-                    texte "Langues" en anglais "Languages" avec style "tag"
+                        texte "Langues" en anglais "Languages" avec style "tag"
                     lien "Ouvrir dans le bac à sable →" en anglais "Open in the playground →" vers "bac_a_sable" avec exemple "langues" et style "exemple-lien"
     # --- Les applications complètes : écrit par scripts/exemples-site.mjs, ne pas modifier à la main. ---
     bloc avec style "install-section" :

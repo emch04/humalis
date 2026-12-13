@@ -33,3 +33,8 @@ dans `trainees.js`.
 
 `terre-jour.webp` et `terre-nuit.webp` sont tirés de trois images de la NASA, dans le domaine public : Blue Marble (terres,
 océans et glaces), Blue Marble avec nuages, et les lumières des villes du programme DMSP (1994-1995).
+
+## Les images fixes
+
+`chalet.webp` (« Installer ») et les six `carte-*.webp` (« Exemples ») sont des photos de la scène du village, prises sous
+d'autres angles. `perdu.webp` (page introuvable) est une image créée par une IA pour ce site.

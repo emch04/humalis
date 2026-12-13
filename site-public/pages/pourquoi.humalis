@@ -22,6 +22,16 @@ page "pourquoi" a l'adresse "/pourquoi" :
         colonne avec style "tete-texte" :
             titre "Pourquoi Humalis ?" en anglais "Why Humalis?"
             texte "Aujourd’hui, chaque projet demande son langage : JavaScript pour le site, Swift pour l’iPhone, Kotlin pour Android, C# pour Windows, C pour une carte électronique, C++ pour un jeu. Humalis part d’une autre idée : un seul langage, en phrases claires, pour tout programmer, et un compilateur qui produit pour chaque plateforme le code natif qu’elle attend." en anglais "Today, every project needs its own language: JavaScript for the website, Swift for the iPhone, Kotlin for Android, C# for Windows, C for a microcontroller, C++ for a game. Humalis starts from another idea: one language, in clear sentences, to program anything, and a compiler that gives each platform the native code it expects."
+        # Le vrai code du décor : des lignes de la scène de cette page, recopiées mot pour mot (un essai le vérifie).
+        bloc avec style "decor-code" et animation agrandissement :
+            ligne avec style "pane-top" :
+                texte "Le décor de cette page" en anglais "This page’s scenery"
+                lien "Tout le code ↗" en anglais "Full code ↗" vers "https://github.com/emch04/humalis/blob/main/site-public/pages/pourquoi.humalis" avec nouvel onglet
+            code humalis avec animation frappe :
+                scene 3d "globe" de 1600 par 900 avec description "La Terre vue de l'espace au lever du Soleil, les villes allumées" :
+                    rendu realiste avec exposition 1 et halo 0,6
+                    camera a 0, 0, 5 regardant 0, 0, 0
+                    Terre a 0, 0, 0 avec x 1,38 et y -1,5 et rayon 2,1
     quand la page se charge :
         essayer :
             changer animee par peut_animer()

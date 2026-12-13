@@ -5,27 +5,30 @@ page "installer" a l'adresse "/installer" :
         titre "Installer Humalis" en anglais "Install Humalis"
         description "Installe Humalis en une commande, crée ton premier projet et lance-le dans ton navigateur en quelques minutes." en anglais "Install Humalis with one command, create your first project and run it in your browser within minutes."
     # En haut : le texte à gauche, la session complète qui se tape à droite.
-    ligne avec style "install-hero" :
-        colonne avec style "install-hero-texte" et animation montee :
-            texte "Prêt en une minute" en anglais "Ready in a minute" avec style "eyebrow"
-            titre "Installer {accent "Humalis."}" en anglais "Install {accent "Humalis."}" avec style "install-titre"
-            texte "Une commande pour le langage, une pour ton projet, une pour le voir vivre dans ton navigateur. Rien d’autre à configurer." en anglais "One command for the language, one for your project, one to see it come alive in your browser. Nothing else to configure." avec style "hero-intro"
-            ligne avec style "install-pastilles" :
-                texte "Node.js 24 ou plus" en anglais "Node.js 24 or later" avec style "pastille"
-                texte "macOS, Windows, Linux" sans traduction avec style "pastille"
-                texte "Gratuit" en anglais "Free" avec style "pastille"
-            ligne avec style "hero-actions" :
-                lien "Commencer →" en anglais "Get started →" vers "#etapes" avec style "button button-primary"
-                lien "Lire la documentation" en anglais "Read the docs" vers "documentation" avec style "button button-secondary"
-        bloc avec style "install-terminal" et animation agrandissement :
-            ligne avec style "pane-top" :
-                texte "terminal" sans traduction
-            code terminal avec animation frappe :
-                $ npm install -g humalis
-                $ humalis nouveau mon-projet
-                $ cd mon-projet
-                $ humalis developper
-                  Le site est prêt : il se met à jour à chaque enregistrement.
+    bloc avec style "hero hero-aube tete-page tete-chalet" :
+        bloc avec style "hero-affiche" :
+            image "./scene/chalet.webp" avec decoratif et style "affiche-mer"
+        ligne avec style "hero-grid" :
+            colonne avec style "install-hero-texte" et animation montee :
+                texte "Prêt en une minute" en anglais "Ready in a minute" avec style "eyebrow"
+                titre "Installer {accent "Humalis."}" en anglais "Install {accent "Humalis."}" avec style "install-titre"
+                texte "Une commande pour le langage, une pour ton projet, une pour le voir vivre dans ton navigateur. Rien d’autre à configurer." en anglais "One command for the language, one for your project, one to see it come alive in your browser. Nothing else to configure." avec style "hero-intro"
+                ligne avec style "install-pastilles" :
+                    texte "Node.js 24 ou plus" en anglais "Node.js 24 or later" avec style "pastille"
+                    texte "macOS, Windows, Linux" sans traduction avec style "pastille"
+                    texte "Gratuit" en anglais "Free" avec style "pastille"
+                ligne avec style "hero-actions" :
+                    lien "Commencer →" en anglais "Get started →" vers "#etapes" avec style "button button-primary"
+                    lien "Lire la documentation" en anglais "Read the docs" vers "documentation" avec style "button button-secondary"
+            bloc avec style "install-terminal" et animation agrandissement :
+                ligne avec style "pane-top" :
+                    texte "terminal" sans traduction
+                code terminal avec animation frappe :
+                    $ npm install -g humalis
+                    $ humalis nouveau mon-projet
+                    $ cd mon-projet
+                    $ humalis developper
+                      Le site est prêt : il se met à jour à chaque enregistrement.
 
     # Les trois étapes, côte à côte.
     bloc avec ancre "etapes" et style "install-section" :

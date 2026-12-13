@@ -113,14 +113,19 @@ page "accueil" :
                     bouton "Copier" en anglais "Copy" avec nom "copier" et style "copy-button"
                 quand l'utilisateur clique sur "copier" :
                     copier "npm install -g humalis" avec message "Commande copiée" en anglais "Command copied"
-            # Un paysage en cinq lignes, tapées pendant que la vallée apparaît : elles se compilent telles quelles (tests/site-accueil.test.ts).
-            bloc avec style "aube-code editor-pane" :
+            # Le vrai code du décor : des lignes de la scène de cette page, recopiées mot pour mot (un essai le vérifie).
+            bloc avec style "decor-code" et animation agrandissement :
+                ligne avec style "pane-top" :
+                    texte "Le décor de cette page" en anglais "This page’s scenery"
+                    lien "Tout le code ↗" en anglais "Full code ↗" vers "https://github.com/emch04/humalis/blob/main/site-public/pages/accueil.humalis" avec nouvel onglet
                 code humalis avec animation frappe :
-                    scene 3d "aube" de 1600 par 900 avec description "L'aube" :
-                        ciel avec heure 7 et nuages 0,4
-                        eau a 0, 2, 0 de 400 par 400 avec vagues 0,1
-                        modeles "sapin.glb" selon foret
-                        lumiere du soleil venant de 0, -0,2, 1
+                    scene 3d "vallee" de 1600 par 900 avec description "Une vallée enneigée au lever du jour : une rivière, des sapins givrés et quelques flocons" :
+                        ciel avec image "./scene/ciel.hdr"
+                        terrain "./scene/vallee.png" a 0, 0, 0 de 900 par 900 metres et hauteur 240 metres avec materiau "sol" et materiau de pente "falaise"
+                        eau a 0, leve + onde * 9 - 4, 0 de 900 par 900 avec couleur "#0e2230" et vagues 0,08
+                        Flocons a 0, 0, 0 avec force 0,25 + pousse * 0,6 et jour aube
+                        modeles "./scene/pres-a.glb" selon arbres_a avec feuillage et portee vue metres et modele lointain "./scene/loin-a.glb" apres 48 metres
+                        modeles "./scene/herbe.glb" selon herbes avec feuillage et portee vue_herbe metres sans ombre
     quand la page se charge :
         essayer :
             changer animee par peut_animer()

@@ -55,6 +55,18 @@ page "bancs" a l'adresse "/bancs" :
             titre "Bancs d'essai" en anglais "Benchmarks"
             texte "Les mêmes programmes, écrits en Humalis, C++, Rust, Go, JavaScript et Python, mesurés sur la même machine, le même jour. Tous les résultats sont là, y compris ceux où les autres langages restent devant." en anglais "The same programs, written in Humalis, C++, Rust, Go, JavaScript and Python, measured on the same machine, on the same day. Every result is here, including those where the other languages stay ahead."
             texte "Chaque traînée est un langage, à la vitesse mesurée sur spectral-norm. La verte, c’est Humalis ; Python part, lui aussi." en anglais "Each trail is a language, at the speed measured on spectral-norm. The green one is Humalis; Python is on its way too." avec style "tete-legende"
+        # Le vrai code du décor : des lignes de la scène de cette page, recopiées mot pour mot (un essai le vérifie).
+        bloc avec style "decor-code" et animation agrandissement :
+            ligne avec style "pane-top" :
+                texte "Le décor de cette page" en anglais "This page’s scenery"
+                lien "Tout le code ↗" en anglais "Full code ↗" vers "https://github.com/emch04/humalis/blob/main/site-public/pages/bancs.humalis" avec nouvel onglet
+            code humalis avec animation frappe :
+                scene 3d "route" de 1600 par 900 avec description "Une route de montagne enneigée la nuit, des traînées de lumière et une aurore" :
+                    ciel avec image "./scene/ciel-nuit.hdr"
+                    CielDeNuit a 0, 0, 0
+                    Trainees a 0, 0, 0 avec avance 8
+                    modele "./scene/route.glb" a 0, 0, 0
+                    modeles "./scene/loin-c.glb" selon arbres_c avec feuillage et portee 900 metres
     quand la page se charge :
         essayer :
             changer animee par peut_animer()
