@@ -39,6 +39,7 @@ page "nouveautes" a l'adresse "/nouveautes" :
                         liste :
                             texte "Un programme qui marche avec la 4.0.0 marche avec la 4.1.0." en anglais "A program that works with 4.0.0 works with 4.1.0."
                             texte "Chaque plateforme a un nom simple : `--cible web`, `apple`, `android`, `windows`, `linux`, `serveur`, `programme`, `carte`, `ros2`, `gazebo`, `godot` et `unreal`. Les anciens noms `statique`, `desktop` et `c` marchent toujours." en anglais "Every platform has a simple name: `--cible web`, `apple`, `android`, `windows`, `linux`, `serveur`, `programme`, `carte`, `ros2`, `gazebo`, `godot` and `unreal`. The old names `statique`, `desktop` and `c` still work."
+                            texte "Le nom d’une page, d’une scène ou d’un serveur tient sur une seule ligne : un saut de ligne y est maintenant une erreur." en anglais "The name of a page, a scene or a server stays on a single line: a line break in it is now an error."
                             texte "Sous Windows, une application qui calcule, voit, transcrit ou fait tourner une IA se construit sans Visual Studio : Humalis télécharge la bibliothèque qu’il lui faut et la vérifie." en anglais "On Windows, an app that computes, sees, transcribes or runs an AI builds without Visual Studio: Humalis downloads the library it needs and checks it."
                             texte "Dans les éditeurs, toutes les phrases du langage ont leur couleur." en anglais "In editors, every phrase of the language has its colour."
                             texte "Sur le web, une scène sortie de l’écran ne se dessine plus : la batterie est ménagée, et la partie continue." en anglais "On the web, a scene that leaves the screen is no longer drawn: it saves battery, and the game goes on."
@@ -47,6 +48,7 @@ page "nouveautes" a l'adresse "/nouveautes" :
                         liste :
                             texte "Sinus, logarithme, puissance… : le résultat est le même sur toutes les plateformes, jusqu’au dernier chiffre. Il peut différer de la 4.0.0 d’un dernier chiffre." en anglais "Sine, logarithm, power…: the result is the same on every platform, down to the last digit. It may differ from 4.0.0 by one last digit."
                             texte "`arrondi de 1,005 a 2 chiffres` donne bien 1,01." en anglais "`arrondi de 1,005 a 2 chiffres` now gives 1.01."
+                            texte "Les résultats à virgule des matrices sont arrondis à 12 chiffres significatifs." en anglais "Decimal results of matrices are rounded to 12 significant digits."
                             texte "Sur Android et Windows, un nombre s’écrit comme sur le web." en anglais "On Android and Windows, a number is written as it is on the web."
                             texte "Compilé en C, trier dix millions d’entiers prend 0,06 seconde au lieu de 1,68." en anglais "Compiled to C, sorting ten million integers takes 0.06 seconds instead of 1.68."
                         soustitre "La sécurité" en anglais "Security"
