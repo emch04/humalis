@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,6 +10,9 @@ import { genererProjetUnreal } from '../../src/cibles/unreal/projet.js';
 import { cheminMalLuParUnreal, trouverBlender, trouverFfmpeg } from '../../src/cibles/unreal/outils.js';
 import { codeRecuDansLeProjet } from '../../src/cibles/unreal/code-recu.js';
 import { COPIES_DES_MOTEURS } from '../../src/outils/ecriture.js';
+
+// Un essai lance la commande complète cinq ou six fois : sur une machine chargée, les 5 secondes de départ ne suffisent pas.
+vi.setConfig({ testTimeout: 120_000 });
 
 // Revue 4.1.0, recherche d'attaques sur la cible Unreal (projet, rendu, vidéo, import Blender). Chaque essai joue la vraie
 // commande (dist/cli.js) : « npm run build » d'abord.
