@@ -37,4 +37,9 @@ océans et glaces), Blue Marble avec nuages, et les lumières des villes du prog
 ## Les images fixes
 
 `chalet.webp` (« Installer ») et les six `carte-*.webp` (« Exemples ») sont des photos de la scène du village, prises sous
-d'autres angles. `perdu.webp` (page introuvable) est une image créée par une IA pour ce site.
+d'autres angles. `perdu.webp` est une photo de la scène de la page introuvable.
+
+## La plaine (page introuvable)
+
+La neige, les pas, le ciel et la brume sont calculés par `neige.js`, sans aucune image. Le panneau est modelé pour ce site avec
+la matière Weathered Planks. Poly Haven, CC0.

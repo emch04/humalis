@@ -1,12 +1,32 @@
-# La page introuvable (adresse inconnue).
+# La page introuvable (adresse inconnue) : une plaine de neige, et des pas qui s'éloignent un par un.
 
 page "introuvable" :
+    variable animee = faux
+    variable temps = 0
     bloc avec style "hero hero-aube tete-page tete-perdue" :
         bloc avec style "hero-affiche" :
             image "./scene/perdu.webp" avec decoratif et style "affiche-mer"
+        si animee est vrai et mouvement n'est pas reduit :
+            bloc avec style "hero-scene" :
+                scene 3d "perdue" de 1600 par 900 avec description "Une plaine de neige dans la brume, au lever du jour : des pas s'y enfoncent un par un, près d'un panneau de bois" :
+                    rendu realiste avec exposition 1 et halo 0,55
+                    lumiere du soleil venant de -0,46, -0,27, 0,8 avec intensite 1,1 et couleur "#ffb27a"
+                    lumiere ambiante 0,62
+                    camera a sinus de (temps * 0,11) * 0,22, 1,12 + sinus de (temps * 0,08) * 0,04, sinus de (temps * 0,07) * 0,15 regardant 0,1 + sinus de (temps * 0,11) * 0,1, 0,74, -8 avec champ de vision 42 degres
+                    NeigeEtPas a 0, 0, 0 avec pas 34 et rythme 0,8 et x 1,95 et z -5,8
+                    modele "./scene/panneau.glb" a 1,95, 0, -5,8 avec rotation 0, 8, sinus de (temps * 1,3) * 0,35 degres
+                    Flocons a 0, 0, 0 avec force 0,55 et jour 0,6
         colonne avec style "tete-texte" :
             titre "Cette page n’existe pas" en anglais "This page does not exist"
             texte "Le lien est peut-être ancien, ou l’adresse a une faute de frappe." en anglais "The link may be old, or the address may have a typo."
             ligne avec style "hero-actions" :
                 lien "Retour à l’accueil" en anglais "Back to home" vers "accueil" avec style "button button-primary"
                 lien "Lire la documentation" en anglais "Read the docs" vers "documentation" avec style "button button-secondary"
+    quand la page se charge :
+        essayer :
+            changer animee par peut_animer()
+        si erreur :
+            changer animee par faux
+    # Sans la scène (téléphone, animations réduites), rien ne tourne.
+    a chaque image tant que animee est vrai :
+        changer temps par temps + ecart
