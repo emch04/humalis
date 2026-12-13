@@ -166,7 +166,7 @@ export function executerAndroid(cas: Cas[], fichiers: [string, string][] = []): 
       ecrire(dossier, [[`c/pont-${nom}.cpp`, pont[1] as string]]);
       reussir('c++', ['-std=c++17', '-O1', '-dynamiclib', ...inclusions, `c/pont-${nom}.cpp`, ...liens, '-o', `lib${nom}_humalis.dylib`], dossier);
     }
-    const sources = [...projet].filter(([c, t]) => /\/java\/.*\.kt$/.test(c) && !/PageEssai\.kt$/.test(c) && !/^import androidx?\./m.test(t as string));
+    const sources = [...projet].filter(([c, t]) => /\/java\/.*\.kt$/.test(c) && !/(PageEssai|Lectures)\.kt$/.test(c) && !/^import androidx?\./m.test(t as string));
     ecrire(dossier, [...fichiers, ...sources.map(([c, t]): [string, string] => [c.split('/').pop()!, t as string]), ['Essai.kt', `package ${paquet}
 class Essai {
     var lignes: Any? = listOf<Any?>()
@@ -275,6 +275,7 @@ export function compilerAndroid(source: string): string[] {
     ecrire(dossier, [...sources.map(([c, t]): [string, string] => [c.split('/').pop()!, String(t)]), ['Uri.kt', 'package android.net\nclass Uri { companion object { fun parse(t: String) = Uri() } }\n'],
       ['Contexte.kt', `package ${paquet}
 class Contexte {
+    val cacheDir = java.io.File(".")
     val filesDir = java.io.File(".")
     val assets = Biens()
     val contentResolver = Fournisseur()

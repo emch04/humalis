@@ -72,6 +72,8 @@ export const COPIES_DES_MOTEURS: readonly string[] = [
   'OptimHumalis/Highs.xcframework',
   'SymboliqueHumalis/HumalisSymbolique.xcframework',
   'WhisperHumalis/whisper.xcframework',
+  'VisionHumalis/opencv2.xcframework',
+  'VisionHumalis/LICENCES-TIERCES.txt',
   'app/src/main/jniLibs/arm64-v8a',
   'app/src/main/cpp/llama_include',
   'app/src/main/cpp/llama/llama_include',

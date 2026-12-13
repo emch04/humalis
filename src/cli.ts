@@ -1452,8 +1452,7 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   if (!controleMagasin && utiliseVision(application)) {
     try {
       const framework = preparerOpenCvApple((m) => console.error(m));
-      const nomCadre = basename(framework);
-      const destination = join(sortie, 'VisionHumalis', nomCadre);
+      const destination = join(sortie, 'VisionHumalis', 'opencv2.xcframework');
       copierFramework(framework, destination);
       writeFileSync(join(sortie, 'VisionHumalis', 'LICENCES-TIERCES.txt'), licencesOpenCvApple());
     } catch (erreur) {
