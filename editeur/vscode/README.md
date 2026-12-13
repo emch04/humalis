@@ -28,13 +28,17 @@ page "accueil" :
 
 ## Tout le langage
 
-L'extension connaît le langage de Humalis 4.0.0, y compris les constructions les plus récentes :
+L'extension connaît le langage de Humalis 4.1.0, y compris les constructions les plus récentes :
 
 - **Les programmes :** `programme :`, `arguments`, `lire le fichier … dans …`, `ecrire … dans le fichier …`, `quitter avec le code …`, les options de la ligne de commande, et `--cible programme` (Node, code machine avec `--natif`, ou WebAssembly avec `--wasm`).
 - **Les types :** `type compte :` et ses champs, ses méthodes (`mien.deposer(5)`), les rôles (`role affichable :`), les tuples, `(client ou rien)`, `(nombre entier)`, les décimaux exacts et les unités (`100 metres`, `{v en kilometres par heure}`).
 - **Les jeux :** `scene "terrain" de 800 par 600 :`, `a chaque image :`, `scene 3d`, `rendu realiste`, la physique, le son 3D, `salon "circuit" jusqu'a 4 joueurs`, et `sur la carte graphique`.
 - **Les cartes électroniques :** `branchements :`, `micrologiciel pour "esp32-s3" :`, les tâches en temps réel, `quand bouton descend :`, les bus et leurs pilotes, et `--cible carte`.
 - **Les robots :** `noeud "base_mobile" :`, `recevoir … sur "/cmd_vel" :`, `publier … toutes les 100 millisecondes`, `superviser base_mobile :`, et `--cible ros2`.
+- **L'intelligence artificielle :** `ia "rapide"`, `ia "locale" sur l'appareil sinon sur le serveur`, `demander a ia … comme demande`, `classer … parmi …`, `agent "coach" avec ia "locale" :`, `parler a agent "coach"`, et `transcrire note dans texte_dit`.
+- **Les données et les calculs :** `lire tableau "ventes.csv"`, `resume de … :`, `requete sql :`, `optimiser :`, `planifier tournees :`, `symbole x` et `derivee de f par rapport a x`, `resoudre equation differentielle …`.
+- **La vision et les robots simulés :** `taches de couleur rouge dans img`, `codes qr dans img`, `objets dans img avec le modele "…"`, `robot "base" :`, `monde "salle" :` et `simulation "salle"`.
+- **Le cinéma et les moteurs de jeu :** `sequence "visite" de 1920 par 1080 a 24 images par seconde :`, `--cible godot` et `--cible unreal`.
 - **Les tâches et le réseau :** `lancer tache f(x) dans t`, les canaux, le calcul `en parallele`, TCP, UDP et WebSocket.
 
 - **Les cibles natives :** `--cible apple`, `--cible android`, `--cible windows`, et les portes de sortie `utiliser composant "Carte" sur apple "….swift" et sur android "….kt" et sur windows "….cs"`, `paquet android`, `paquet windows`, `utiliser style "….swift" sur apple`.
