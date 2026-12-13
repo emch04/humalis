@@ -19,6 +19,7 @@ package android.os
 class Looper { companion object { @JvmStatic fun getMainLooper() = Looper() } }
 class Handler(val l: Looper) { fun post(r: Runnable): Boolean { r.run(); return true } }
 `;
+const STUBS_LOG_KT = 'package android.util\nobject Log { @JvmStatic fun w(marque: String, texte: String): Int { System.err.println(marque + " : " + texte); return 0 } }\n';
 
 /** Ce que l'application fournit autour de l'IA de l'appareil, réduit à ce que `IaAppareil.kt` appelle. */
 const bouchons = (filesDir: string) => `
@@ -62,6 +63,7 @@ export function bancIaAndroid(nom: string, source: string, modelesIa: Record<str
   const filesDir = join(dossier, 'files');
   mkdirSync(filesDir, { recursive: true });
   writeFileSync(join(dossier, 'StubsOs.kt'), STUBS_OS_KT);
+  writeFileSync(join(dossier, 'StubsLog.kt'), STUBS_LOG_KT);
   writeFileSync(join(dossier, 'Valeurs.kt'), lire('Valeurs.kt'));
   writeFileSync(join(dossier, 'Formats.kt'), lire('Formats.kt'));
   writeFileSync(join(dossier, 'IaAppareil.kt'), iaAppareil);
@@ -69,7 +71,7 @@ export function bancIaAndroid(nom: string, source: string, modelesIa: Record<str
   writeFileSync(join(dossier, 'Essai.kt'), `package ${paquet}\n${principal}`);
   const comp = spawnSync(outils.commande, [
     ...outils.options, '-cp', outils.dependances.join(delimiter), '-d', 'essai.jar',
-    'StubsOs.kt', 'Valeurs.kt', 'Formats.kt', 'IaAppareil.kt', 'Bouchons.kt', 'Essai.kt',
+    'StubsOs.kt', 'StubsLog.kt', 'Valeurs.kt', 'Formats.kt', 'IaAppareil.kt', 'Bouchons.kt', 'Essai.kt',
   ], { cwd: dossier, encoding: 'utf8', timeout: 240_000 });
   if (comp.status !== 0) throw new Error(`Compilation Kotlin JVM (${comp.status ?? comp.signal}) :\n${comp.stderr}`);
 

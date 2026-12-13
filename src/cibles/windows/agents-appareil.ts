@@ -9,7 +9,8 @@ import type { AgentAppareilRI, Application } from '../../ri/types.js';
 import { schemaEnGbnf } from '../commun/ia-appareil.js';
 import { emploieModeleGguf } from '../commun/ia-natif.js';
 import { BORNES_AGENT } from '../moteur/agents-appareil.js';
-import { chaineCs } from './noms.js';
+import { REPLI_AGENT } from '../commun/messages.js';
+import { chaineCs, messageCs } from './noms.js';
 
 export function utiliseAgentsAppareilWindows(application: Application): boolean {
   return Boolean(application.agentsAppareil?.length);
@@ -771,7 +772,7 @@ export function conversationsIaCs(application: Application): string {
             if (!dit)
             {
                 dit = true;
-                Messages.Afficher("L'IA de l'appareil n'est pas disponible : l'agent réfléchit avec le serveur ; ses outils restent sur l'appareil.", "info");
+                Messages.Afficher(${messageCs(REPLI_AGENT, application)}, "info");
             }
         }
 

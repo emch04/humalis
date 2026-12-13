@@ -3,6 +3,8 @@
  * lisible (« nombre_articles » → nombreArticles) ; un mot que Swift réserve,
  * ou un nom déjà pris par SwiftUI ou par la bibliothèque d'aide, est changé.
  */
+import type { Application } from '../../ri/types.js';
+import { messageNatif } from '../commun/messages.js';
 import { camel as camelJs, pascal as pascalJs } from '../web/noms.js';
 
 /** Les mots que Swift réserve, et les noms qu'une vue SwiftUI utilise déjà. */
@@ -77,3 +79,7 @@ export const nomApplication = (nom: string): string => {
   const base = pascalJs(nom);
   return /^[A-Za-z]/.test(base) ? base : `Application${base}`;
 };
+
+/** Un message de Humalis en Swift, dans chaque langue de l'application. */
+export const messageSwift = (fr: string, application: Application): string =>
+  messageNatif(fr, application, { chaine: chaineSwift, langues: (v) => `t([${v.map((m) => `${chaineSwift(m.code)}: ${chaineSwift(m.texte)}`).join(', ')}])` });

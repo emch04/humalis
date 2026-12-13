@@ -21,7 +21,8 @@ import {
   VERSION_LLAMA_CPP,
   VERSION_ONNX_RUNTIME,
 } from '../commun/ia-natif.js';
-import { chaineKotlin } from './noms.js';
+import { REPLI_QUESTION } from '../commun/messages.js';
+import { chaineKotlin, messageKotlin } from './noms.js';
 import { conversationsIaKotlin } from './agents-appareil.js';
 
 export function utiliseIaAppareilAndroid(application: Application): boolean {
@@ -748,8 +749,12 @@ ${corpsMlKit}
             }
         } catch (e: LinkageError) {
             throw ErreurHumalis("Impossible de charger le moteur natif sur cet appareil : \${e.message ?: "bibliothèque absente"}")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // La page est partie : sa question ne va pas au serveur.
+            throw e
         } catch (e: Exception) {
             if (def.repliServeur && !emis) {
+                direRepli(e)
                 val envoi = mutableMapOf<String, Any?>("question" to question, "ia" to nom)
                 if (comme != null) envoi["comme"] = comme
                 Serveur.demanderIaAvecOuEchouer(envoi, recevoir)
@@ -758,6 +763,15 @@ ${corpsMlKit}
             if (e is ErreurHumalis) throw e
             throw ErreurHumalis(e.message ?: "L'IA sur l'appareil n'a pas répondu.")
         }
+    }
+
+    private var repliDit = false
+    /** La question part au serveur : la personne le lit une fois ; la raison est dans le journal, pour le développeur. */
+    private fun direRepli(erreur: Exception) {
+        android.util.Log.w("Humalis", "« sinon sur le serveur ». " + (erreur.message ?: erreur.javaClass.simpleName))
+        if (repliDit) return
+        repliDit = true
+        Messages.afficher(${messageKotlin(REPLI_QUESTION, application)}, "info")
     }
 
     suspend fun demander(nom: String, question: Any?, comme: String? = null, recevoir: (Any?) -> Unit) {

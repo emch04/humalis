@@ -6156,7 +6156,7 @@ test "résume en local" de page "notes" :
 ```
 
 - **`ia "locale" sur l'appareil`** uses the **system model** when available: Apple Foundation Models (iOS/iPadOS/macOS 26+ with Apple Intelligence), Android ML Kit GenAI (Gemini Nano on supported devices), and Chrome's Prompt API (`LanguageModel`, desktop; Origin Trial or flag for web pages). An app using only on-device AI works **without a server**.
-- **`sinon sur le serveur`**: when the device cannot run the model (unavailable, unsupported hardware, context limit, memory), the request automatically falls back to the server AI with the same name (`/auth/ia`), enforcing the exact same session and rights.
+- **`sinon sur le serveur`**: when the device cannot run the model (unavailable, unsupported hardware, context limit, memory), the request automatically falls back to the server AI with the same name (`/auth/ia`), enforcing the exact same session and rights. The person reads it once, in the application's language: “The on-device AI is not available: your question is sent to the server.” The reason is in the console or the log, for you.
 - **`avec le modele "modeles/petit.gguf"`** (or `.onnx`): a developer-chosen model (GGUF via llama.cpp / wllama MIT, or ONNX via ONNX Runtime MIT), **downloaded on first launch with a verified SHA-256 hash** and stored in the app's private directory. Pinned prebuilt packages (Apple XCFrameworks, Android arm64 / Maven AAR, wllama / ONNX Runtime Web) are linked into the generated project only when a `.gguf` or `.onnx` model is declared. Its `https://` URL and SHA-256 hash live in a `humalis.modeles.json` file next to the program (never hardcoded in the language):
 
 ```json

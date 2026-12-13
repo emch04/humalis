@@ -10,7 +10,8 @@ import type { AgentAppareilRI, Application } from '../../ri/types.js';
 import { schemaEnGbnf } from '../commun/ia-appareil.js';
 import { emploieModeleGguf } from '../commun/ia-natif.js';
 import { BORNES_AGENT } from '../moteur/agents-appareil.js';
-import { chaineKotlin } from './noms.js';
+import { REPLI_AGENT } from '../commun/messages.js';
+import { chaineKotlin, messageKotlin } from './noms.js';
 
 export function utiliseAgentsAppareilAndroid(application: Application): boolean {
   return Boolean(application.agentsAppareil?.length);
@@ -660,7 +661,7 @@ class ConversationRepliAgent(private val nomIa: String, private val systeme: Str
     init {
         if (!dit) {
             dit = true
-            Messages.afficher("L'IA de l'appareil n'est pas disponible : l'agent réfléchit avec le serveur ; ses outils restent sur l'appareil.", "info")
+            Messages.afficher(${messageKotlin(REPLI_AGENT, application)}, "info")
         }
     }
     override suspend fun tour(entree: String, surBrut: (String) -> Unit): String {

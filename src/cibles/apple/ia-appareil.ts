@@ -27,7 +27,8 @@ import {
   VERSION_LLAMA_CPP,
   VERSION_ONNX_RUNTIME,
 } from '../commun/ia-natif.js';
-import { chaineSwift } from './noms.js';
+import { REPLI_QUESTION } from '../commun/messages.js';
+import { chaineSwift, messageSwift } from './noms.js';
 import { VERSION_IOS, VERSION_MACOS } from './xcode.js';
 
 export const PAQUET_LLAMA_APPLE = 'LlamaHumalis';
@@ -701,8 +702,11 @@ final class IaAppareil: @unchecked Sendable {
                 throw ErreurHumalis.refus("Moteur sur l'appareil inconnu.")
             }
         } catch {
+            // La page est partie : sa question ne va pas au serveur.
+            if error is CancellationError { throw error }
             if def.repliServeur && !drapeau.emis {
-${avecRepli ? `                var envoi: [String: ValeurHumalis] = ["question": question, "ia": .texte(nom)]
+${avecRepli ? `                await direRepli(error)
+                var envoi: [String: ValeurHumalis] = ["question": question, "ia": .texte(nom)]
                 if let comme { envoi["comme"] = .texte(comme) }
                 try await Serveur.commun.demanderIaAvecOuEchouer(envoi, recevoir: recevoir)
                 return` : '                // Aucun repli serveur déclaré'}
@@ -711,7 +715,16 @@ ${avecRepli ? `                var envoi: [String: ValeurHumalis] = ["question":
         }
     }
 
-    func demander(_ nom: String, question: ValeurHumalis, comme: String? = nil, recevoir: @escaping @MainActor (ValeurHumalis) -> Void) async {
+${avecRepli ? `    @MainActor private static var repliDit = false
+    /// La question part au serveur : la personne le lit une fois ; la raison est dans la console, pour le développeur.
+    @MainActor private func direRepli(_ erreur: any Error) {
+        print("Humalis : « sinon sur le serveur ». \\(raisonDe(erreur))")
+        if Self.repliDit { return }
+        Self.repliDit = true
+        Messages.commun.afficher(${messageSwift(REPLI_QUESTION, application)}, .info)
+    }
+
+` : ''}    func demander(_ nom: String, question: ValeurHumalis, comme: String? = nil, recevoir: @escaping @MainActor (ValeurHumalis) -> Void) async {
         do {
             try await demanderOuEchouer(nom, question: question, comme: comme, recevoir: recevoir)
         } catch {

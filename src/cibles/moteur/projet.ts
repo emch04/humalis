@@ -666,7 +666,7 @@ document.title = ${traduit('Page introuvable')};
   // Plusieurs langues : les messages de Humalis passent par t().
   if (application.langues) {
     const noms: [string, string][] = [['src/humalis/outils.js', 'humalis/humalis.js'], ['src/humalis/graphique.js', 'humalis/graphique.js']];
-    const seuls = ['src/humalis/fichier.js', 'src/humalis/deplacement.js', 'src/humalis/serveur.js'];
+    const seuls = ['src/humalis/fichier.js', 'src/humalis/deplacement.js', 'src/humalis/serveur.js', 'src/humalis/ia-appareil.js'];
     for (const n of seuls) {
       const c = fichiers.get(n);
       if (c === undefined) continue;

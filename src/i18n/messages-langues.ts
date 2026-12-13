@@ -22,6 +22,18 @@ export const AUTRES_LANGUES: Record<string, AutresLangues> = {
   'Le contrôle anti-robots n’a pas pu se charger. Rechargez la page.': { es: 'No se ha podido cargar la verificación antirrobots. Recargue la página.', pt: 'Não foi possível carregar a verificação anti-robôs. Recarregue a página.', sw: 'Ukaguzi wa kuzuia roboti haukuweza kupakia. Pakia ukurasa upya.', ln: 'Botala ete ozali moto ekoki kofungwama te. Fungola lokasa lisusu.' },
   'Faites la vérification anti-robots avant d’envoyer le formulaire.': { es: 'Haga la verificación antirrobots antes de enviar el formulario.', pt: 'Faça a verificação anti-robôs antes de enviar o formulário.', sw: 'Kamilisha ukaguzi wa kuzuia roboti kabla ya kutuma fomu.', ln: 'Sala botala ete ozali moto liboso ya kotinda formulaire.' },
   'enfoncé': { es: 'pulsado', pt: 'premido', sw: 'imebonyezwa', ln: 'ebetami' },
+  "L'IA de l'appareil n'est pas disponible : votre question est envoyée au serveur.": {
+    es: 'La IA del dispositivo no está disponible: su pregunta se envía al servidor.',
+    pt: 'A IA do dispositivo não está disponível: a sua pergunta é enviada ao servidor.',
+    sw: 'AI ya kifaa haipatikani: swali lako linatumwa kwenye seva.',
+    ln: 'IA ya appareil ezali te: motuna na yo ezali kotindama na serveur.',
+  },
+  "L'IA de l'appareil n'est pas disponible : l'agent réfléchit avec le serveur ; ses outils restent sur l'appareil.": {
+    es: 'La IA del dispositivo no está disponible: el agente razona con el servidor; sus herramientas permanecen en el dispositivo.',
+    pt: 'A IA do dispositivo não está disponível: o agente raciocina com o servidor; as suas ferramentas ficam no dispositivo.',
+    sw: 'AI ya kifaa haipatikani: wakala anafikiri kwa kutumia seva; zana zake zinabaki kwenye kifaa.',
+    ln: 'IA ya appareil ezali te: agent azali kokanisa na serveur; bisaleli na ye etikali na appareil.',
+  },
   'Réessayer': { es: 'Reintentar', pt: 'Tentar novamente', sw: 'Jaribu tena', ln: 'Meka lisusu' },
   "Le serveur n'a pas répondu. Réessayez dans un instant.": {
     es: 'El servidor no ha respondido. Inténtelo de nuevo en un momento.',

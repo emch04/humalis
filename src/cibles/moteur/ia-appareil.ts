@@ -9,6 +9,7 @@
 import type { Application } from '../../ri/types.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
 import { OCTETS_REPONSE_ONNX, REFUS_REPONSE_ONNX_LONGUE, REFUS_REPONSE_ONNX_NULLE, REFUS_TEXTE_NUL, TAILLE_MAX_MO_DEFAUT } from '../commun/ia-appareil.js';
+import { REPLI_QUESTION } from '../commun/messages.js';
 import { conversationsIaJs } from './agents-appareil.js';
 
 export const NOMS_IA_APPAREIL = ['demanderIaAppareil'];
@@ -666,7 +667,16 @@ ${avecOnnx ? `  const ort = await import('onnxruntime-web');
   }` : `  throw new Error("Aucun modèle ONNX n'est déclaré dans ce programme.");`}
 }
 
-export async function demanderIaAppareil(nom, question, surTexte, dansUnEssai = false, options = {}) {
+${avecRepli ? `let repliDit = false;
+/** La question part au serveur : la personne le lit une fois ; la raison est dans la console, pour le développeur. */
+function direRepli(erreur) {
+  console.warn('Humalis : « sinon sur le serveur ». ' + (erreur instanceof Error ? erreur.message : String(erreur)));
+  if (repliDit) return;
+  repliDit = true;
+  afficherMessage(${JSON.stringify(REPLI_QUESTION)}, 'info');
+}
+
+` : ''}export async function demanderIaAppareil(nom, question, surTexte, dansUnEssai = false, options = {}) {
   const def = IAS_APPAREIL[nom];
   if (!def) return refuser(\`L'IA sur l'appareil « \${nom} » n'est pas déclarée.\`, dansUnEssai);
   const nomSchema = options?.comme;
@@ -701,7 +711,8 @@ export async function demanderIaAppareil(nom, question, surTexte, dansUnEssai = 
   } catch (erreur) {
     // Repli « sinon sur le serveur » : uniquement si rien n'a encore été affiché.
     if (def.repliServeur && !texteEmis) {
-${avecRepli ? `      const corps = { question, ia: nom, ...(nomSchema ? { comme: nomSchema } : {}) };
+${avecRepli ? `      direRepli(erreur);
+      const corps = { question, ia: nom, ...(nomSchema ? { comme: nomSchema } : {}) };
       return utilisateur.demanderIaAvec(corps, surTexte, dansUnEssai);` : '      // Aucune IA avec repli serveur'}
     }
     const msg = erreur instanceof Error ? erreur.message : "L'IA sur l'appareil n'a pas répondu.";

@@ -9,7 +9,8 @@ import type { AgentAppareilRI, Application } from '../../ri/types.js';
 import { schemaEnGbnf } from '../commun/ia-appareil.js';
 import { emploieModeleGguf } from '../commun/ia-natif.js';
 import { BORNES_AGENT } from '../moteur/agents-appareil.js';
-import { chaineSwift } from './noms.js';
+import { REPLI_AGENT } from '../commun/messages.js';
+import { chaineSwift, messageSwift } from './noms.js';
 
 export function utiliseAgentsAppareilApple(application: Application): boolean {
   return Boolean(application.agentsAppareil?.length);
@@ -603,7 +604,7 @@ ${(application.agentsAppareil ?? []).map(schemaDynamiqueSwift).join('\n')}
         fil = historique
         if !Self.dit {
             Self.dit = true
-            Messages.commun.afficher("L'IA de l'appareil n'est pas disponible : l'agent réfléchit avec le serveur ; ses outils restent sur l'appareil.", .info)
+            Messages.commun.afficher(${messageSwift(REPLI_AGENT, application)}, .info)
         }
     }
     func tour(_ entree: String, surBrut: @escaping @MainActor (String) -> Void) async throws -> String {

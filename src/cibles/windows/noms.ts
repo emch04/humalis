@@ -2,6 +2,8 @@
  * Les noms du code C# produit. Un nom Humalis devient un identifiant lisible
  * (« nombre_articles » → nombreArticles) ; un mot que C# réserve reçoit « _ ».
  */
+import type { Application } from '../../ri/types.js';
+import { messageNatif } from '../commun/messages.js';
 import { camel as camelJs, pascal as pascalJs } from '../web/noms.js';
 
 /** Les mots que C# réserve, et les noms des membres d'une page que le code produit emploie déjà. */
@@ -73,3 +75,7 @@ export function nombreCs(n: number): string {
   const texte = String(n);
   return /e/i.test(texte) ? `${n.toFixed(20).replace(/0+$/, '').replace(/\.$/, '')}d` : `${texte}d`;
 }
+
+/** Un message de Humalis en C#, dans chaque langue de l'application. */
+export const messageCs = (fr: string, application: Application): string =>
+  messageNatif(fr, application, { chaine: chaineCs, langues: (v) => `Langues.T(${v.map((m) => `(${chaineCs(m.code)}, ${chaineCs(m.texte)})`).join(', ')})` });

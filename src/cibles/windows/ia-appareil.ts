@@ -25,7 +25,8 @@ import {
   VERSION_LLAMA_CPP,
   VERSION_ONNX_RUNTIME,
 } from '../commun/ia-natif.js';
-import { chaineCs } from './noms.js';
+import { REPLI_QUESTION } from '../commun/messages.js';
+import { chaineCs, messageCs } from './noms.js';
 
 export function utiliseIaAppareilWindows(application: Application): boolean {
   return Boolean(application.iasAppareil?.length);
@@ -743,16 +744,27 @@ ${gbnfCs}
                     throw new ErreurHumalis("Moteur sur l'appareil inconnu.");
             }
         }
-        catch (ErreurHumalis) when (def.RepliServeur && !emis)
+        catch (ErreurHumalis${avecRepli ? ' e' : ''}) when (def.RepliServeur && !emis)
         {
-${avecRepli ? `            var envoi = V.FicheDe(("question", question), ("ia", nom));
+${avecRepli ? `            DireRepli(e);
+            var envoi = V.FicheDe(("question", question), ("ia", nom));
             if (comme is not null) envoi["comme"] = comme;
             await IaServeur.DemanderAvecOuEchouer(envoi, recevoir);
             return;` : '            throw;'}
         }
     }
 
-    public static async Task Demander(string nom, object? question, string? comme, Action<object?> recevoir)
+${avecRepli ? `    private static bool repliDit;
+    /// <summary>La question part au serveur : la personne le lit une fois ; la raison est dans la trace, pour le développeur.</summary>
+    private static void DireRepli(ErreurHumalis erreur)
+    {
+        System.Diagnostics.Trace.WriteLine("Humalis : « sinon sur le serveur ». " + erreur.Message);
+        if (repliDit) return;
+        repliDit = true;
+        Messages.Afficher(${messageCs(REPLI_QUESTION, application)}, "info");
+    }
+
+` : ''}    public static async Task Demander(string nom, object? question, string? comme, Action<object?> recevoir)
     {
         try { await DemanderOuEchouer(nom, question, comme, recevoir); }
         catch (ErreurHumalis e) { Messages.Afficher(e.Message, "erreur"); }

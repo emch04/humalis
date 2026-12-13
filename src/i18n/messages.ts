@@ -35,6 +35,9 @@ export const MESSAGES: Versions[] = [
   { fr: 'Trop de demandes en peu de temps. Patientez un moment, puis réessayez.', en: 'Too many requests in a short time. Wait a moment, then try again.' },
   { fr: "Ce que vous cherchez n'existe pas.", en: 'What you are looking for does not exist.' },
   { fr: 'Connectez-vous pour continuer.', en: 'Sign in to continue.' },
+  // « sinon sur le serveur » : la personne sait que sa question quitte l'appareil.
+  { fr: "L'IA de l'appareil n'est pas disponible : votre question est envoyée au serveur.", en: 'The on-device AI is not available: your question is sent to the server.' },
+  { fr: "L'IA de l'appareil n'est pas disponible : l'agent réfléchit avec le serveur ; ses outils restent sur l'appareil.", en: 'The on-device AI is not available: the agent thinks with the server; its tools stay on the device.' },
   { fr: 'Page introuvable', en: 'Page not found' },
   { fr: "Cette page n'existe pas.", en: 'This page does not exist.' },
   { fr: "Revenir à l'accueil", en: 'Back to the home page' },
