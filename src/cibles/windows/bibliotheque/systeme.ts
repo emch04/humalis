@@ -116,6 +116,8 @@ public static class Apparence
     public static Brush Accent => Ressource("AccentFillColorDefaultBrush", "#0067C0");
     public static Brush FondDiscret => Ressource("CardBackgroundFillColorDefaultBrush", Sombre ? "#2B2B2B" : "#F3F3F3");
     public static Brush FondCarte => Ressource("CardBackgroundFillColorDefaultBrush", Sombre ? "#2B2B2B" : "#FFFFFF");
+    /// <summary>Ce qui se pose sur la page (carte d'accord, message, fenêtre) : toujours opaque, jamais la page lue au travers.</summary>
+    public static Brush FondFlottant => Ressource("SolidBackgroundFillColorQuarternaryBrush", "#00FFFFFF") is SolidColorBrush { Color.A: 255 } b ? b : Pinceau(Sombre ? "#2C2C2C" : "#FFFFFF");
     public static Brush BordureCarte => Ressource("CardStrokeColorDefaultBrush", Sombre ? "#3A3A3A" : "#E5E5E5");
 }
 
@@ -192,7 +194,7 @@ public static class Messages
         var carte = new Border
         {
             Child = ligne, Padding = new Thickness(12, 8, 8, 8), Margin = new Thickness(0, 8, 0, 0), CornerRadius = new CornerRadius(8),
-            Background = Apparence.FondCarte, BorderBrush = Apparence.Pinceau(couleur), BorderThickness = new Thickness(4, 1, 1, 1), MaxWidth = 420,
+            Background = Apparence.FondFlottant, BorderBrush = Apparence.Pinceau(couleur), BorderThickness = new Thickness(4, 1, 1, 1), MaxWidth = 420,
         };
         AutomationProperties.SetLiveSetting(carte, genre == "erreur" ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
         Zone.Children.Add(carte);
@@ -387,7 +389,7 @@ public abstract class BlocHumalis
             {
                 var carte = new Border
                 {
-                    Background = Apparence.FondCarte, CornerRadius = new CornerRadius(8), Padding = new Thickness(24), MaxWidth = 560, MinWidth = 320,
+                    Background = Apparence.FondFlottant, CornerRadius = new CornerRadius(8), Padding = new Thickness(24), MaxWidth = 560, MinWidth = 320,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, BorderBrush = Apparence.BordureCarte, BorderThickness = new Thickness(1),
                 };
                 var pile = new PileHumalis { Ecart = 16 };

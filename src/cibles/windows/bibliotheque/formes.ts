@@ -389,7 +389,7 @@ public sealed class ZoneNotification : IDisposable
             petite = new Window
             {
                 Title = page.Titre, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true,
-                Width = 360, SizeToContent = SizeToContent.Height, MaxHeight = 560, Background = Apparence.FondCarte,
+                Width = 360, SizeToContent = SizeToContent.Height, MaxHeight = 560, Background = Apparence.FondFlottant,
                 BorderBrush = Apparence.BordureCarte, BorderThickness = new Thickness(1),
             };
             petite.Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = new Border { Padding = new Thickness(16), Child = page.Construire() } };

@@ -340,7 +340,7 @@ public static class AccordsAgent
                     Padding = new Thickness(14),
                     Margin = new Thickness(0, 8, 0, 0),
                     CornerRadius = new CornerRadius(10),
-                    Background = Apparence.FondCarte,
+                    Background = Apparence.FondFlottant,
                     BorderBrush = Apparence.BordureCarte,
                     BorderThickness = new Thickness(1),
                     MaxWidth = 460,
