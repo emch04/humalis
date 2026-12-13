@@ -10938,33 +10938,25 @@ humalis filmer studio.humalis --sequence presentation --cible unreal --sortie fi
 humalis filmer studio.humalis --sequence presentation --cible unreal --format prores --sortie film.mov
 ```
 
-- **Unreal Engine 5.9 or newer.** When Unreal Engine is installed on the machine, the command automatically runs
-  `UnrealEditor-Cmd` headless to import `.glb`/`.gltf` models via Interchange (with automatic **Nanite** activation on
-  imported opaque static meshes) and assemble `/Game/Cartes/Principale.umap` (plus one `/Game/Cartes/<SceneName>.umap`
-  map per additional 3D scene in the file), along with `ULevelSequence` assets in
-  `/Game/Sequences/`. It looks in `HUMALIS_UNREAL`, `UNREAL_ENGINE`, `UE_ROOT`, then standard
-  locations; `--sans-importer` skips this step.
-- **Cinematic video rendering (`humalis filmer`).** Render a `sequence` offscreen through Movie Render Queue:
-  `humalis filmer file.humalis --sequence name --cible unreal --sortie film.mp4 [--format mp4|prores|images] [--qualite apercu|haute|cinema|photo]`.
-  The four quality presets configure render pass, sampling and warm-up frames: `apercu` (fast, 1×1, 16 warm-up frames),
-  `haute` (Lumen, 1×8, 32 warm-up frames), `cinema` (default: Lumen + motion blur, 2×8, 60 warm-up frames) and `photo`
-  (physical Path Tracer + denoiser, 64 samples, 32 warm-up frames). After PNG rendering, **FFmpeg** encodes `.mp4`
-  (H.264) or `.mov` (ProRes 422 HQ) with the `musique` audio track and fade; without FFmpeg, `--format images` keeps the
-  PNG sequence. Safety limits enforce a 5-minute default duration cap (`--duree-max`), an execution timeout
-  (`--delai-max`), and a 20 GiB free disk-space margin before rendering.
-- **Safe Blender export (`humalis importer-blender`).** Convert a `.blend` file to a `.glb` model ready for Humalis and
-  Unreal: `humalis importer-blender model.blend --sortie model.glb`. Blender (5.2 LTS or newer, discovered via
-  `HUMALIS_BLENDER` or `PATH`) is always invoked with `--background --factory-startup --disable-autoexec` so no embedded
-  script inside a `.blend` file can auto-run. A `.blend` that reads an image or a library stored **outside its folder**
-  (`../textures`) is refused, with the list of those files: they would end up in the exported model. For a file of your
-  own, `--avec-fichiers-exterieurs` allows them.
-- **3D scenes only.** A file without a scene is refused (pointing to `web`, `apple`, `android`, `windows` or
-  `programme`); a 2D scene (`scene "…"`) is refused with a pointer to `--cible godot` or `--cible web`.
-- **Automatic coordinate conversion.** Humalis coordinates (metres, +Y up, right-handed) are converted exactly into
-  Unreal Engine's space (centimetres, +Z up, +X forward, left-handed), along with rotations (`FRotator`) and linear
-  colours (`FLinearColor`).
+- **Unreal Engine 5.9 or newer.** If it is installed, the command builds the project by itself, without opening a window: all
+  you have to do is open it. The first scene is in `/Game/Cartes/Principale`, each other 3d scene has its own map, and
+  sequences are in `/Game/Sequences/`.
+- **Is Unreal somewhere else?** Put its folder in the `HUMALIS_UNREAL` environment variable. To write the project without
+  starting Unreal, add `--sans-importer`.
+- **Filming a sequence.** `humalis filmer` renders a `sequence` as a video, without opening a window. `--format` picks `mp4`,
+  `prores` or `images` (one PNG image per frame). FFmpeg puts the video and its music together; without it, pick `images`.
+- **Pick the quality with `--qualite`**: `apercu` is fast, `haute` is sharper, `cinema` adds motion blur (this is the default),
+  and `photo` follows every ray of light, more slowly.
+- **A film has limits.** Five minutes at most, unless you change `--duree-max`. Rendering stops after `--delai-max`, and it
+  needs 20 GiB free on the disk.
+- **Converting a Blender model.** `humalis importer-blender model.blend --sortie model.glb` needs Blender 5.2 LTS or newer; if
+  it is not found, put its path in `HUMALIS_BLENDER`.
+- **A `.blend` file can contain programs**: Humalis never runs them. If the file reads images stored outside its folder, it is
+  refused, with their list, because they would go into the model. For a file of your own, add `--avec-fichiers-exterieurs`.
+- **It needs a 3d scene.** For a 2d scene, use `--cible godot` or `--cible web`.
+- **Positions, rotations and colours are converted** for Unreal: you keep your metres and degrees.
 - **Memory.** C++ builds adapt to the computer: one file at a time per 8 GB of memory, never more than the number of cores.
-- **On a Mac**, offscreen rendering (`-RenderOffScreen`) needs Xcode's *Metal Toolchain* component, installed once:
+- **On a Mac**, rendering without a window needs an Xcode component, installed once:
   `xcodebuild -downloadComponent MetalToolchain`.
 
 **What the project contains.**

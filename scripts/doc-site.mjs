@@ -36,14 +36,15 @@ const guillemets = (texte) => `"${texte.replace(/\\/g, '\\\\').replace(/"/g, '\\
 function phrase(markdown) {
   const morceaux = [];
   let reste = markdown.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
-  const motif = /`([^`]+)`|\*\*([^*]+)\*\*/;
+  const motif = /`([^`]+)`|\*\*((?:`[^`]*`|[^*`])+)\*\*/;
   for (;;) {
     const trouve = motif.exec(reste);
     if (!trouve) break;
     morceaux.push(texteSimple(reste.slice(0, trouve.index)));
     // Le code entre accents graves est recopié tel quel ; le contenu d'un {accent "…"}, jusqu'au premier "}.
     if (trouve[1] !== undefined) morceaux.push(`\`${trouve[1]}\``);
-    else morceaux.push(`{accent "${trouve[2]}"}`);
+    // Du code dans un passage en gras : le gras s'ouvre et se ferme autour, sinon ses accents graves s'afficheraient.
+    else morceaux.push(trouve[2].split(/(`[^`]+`)/).filter(Boolean).map((m) => (m[0] === '`' ? m : `{accent "${m}"}`)).join(''));
     reste = reste.slice(trouve.index + trouve[0].length);
   }
   morceaux.push(texteSimple(reste));

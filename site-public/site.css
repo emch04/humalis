@@ -104,7 +104,7 @@ html[data-theme=clair] .bac-erreur{color:#b3261e}
 .doc-contenu p,.doc-contenu li{font-size:16px;line-height:1.75;color:var(--text)}
 .doc-contenu p{margin:0 0 16px}
 .doc-contenu ul,.doc-contenu ol{margin:0 0 18px;padding-left:22px}
-.doc-contenu .humalis-code-ligne{font:0.88em 'JetBrains Mono',ui-monospace,monospace;background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;white-space:nowrap}
+.doc-contenu .humalis-code-ligne{font:0.88em 'JetBrains Mono',ui-monospace,monospace;background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;display:inline-block;max-width:100%;box-sizing:border-box;line-height:1.45;vertical-align:baseline;overflow-wrap:anywhere}
 .doc-contenu .humalis-accent{color:inherit;font-weight:700}
 .doc-contenu pre,.doc-contenu .humalis-bloc-code{margin:0 0 20px;padding:16px 18px;background:#0e0f10;color:#e9ecef;border:1px solid var(--line);border-radius:14px;overflow:auto;font:13.5px/1.7 'JetBrains Mono',ui-monospace,monospace}
 .doc-contenu table{width:100%;border-collapse:collapse;margin:0 0 20px;font-size:14px}
@@ -711,3 +711,5 @@ html[data-theme] .hero-aube .install-titre .humalis-accent{color:#d7ff3a}
 @media(max-width:700px){.page-grid.commencer{grid-template-columns:1fr}.raisons-section{padding-top:24px}.demo-section{padding-top:40px}}
 .marche-etape{align-content:start}.commencer .page-mini{height:186px!important;box-sizing:border-box}.commencer .mini-gallery .mini-tile{padding:9px 6px!important}
 .version-detail .humalis-accent{color:inherit;font-weight:700}
+/* Sur un téléphone, la colonne est étroite : le code suit la ligne, et la virgule reste avec lui */
+@media(max-width:700px){.doc-contenu .humalis-code-ligne{display:inline;-webkit-box-decoration-break:clone;box-decoration-break:clone}}

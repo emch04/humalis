@@ -37,3 +37,10 @@ describe('le code des décors du site', () => {
     expect([...new Set(citees)].filter((f) => !existsSync(site(f)))).toEqual([]);
   });
 });
+
+describe('la documentation du site', () => {
+  it('ne montre jamais un accent grave ni un astérisque du Markdown', () => {
+    const page = readFileSync(site('pages/documentation.humalis'), 'utf8').split('\n');
+    expect(page.filter((l) => /\{accent "[^"`]*`/.test(l) || /^\s*texte "[^`]*\*\*/.test(l)).slice(0, 5)).toEqual([]);
+  });
+});
