@@ -184,6 +184,11 @@ html[data-theme=clair] a.exemple-lien{color:#4d6a00}
 .editor-pane .humalis-code-mot{color:#d7ff3a}
 .editor-pane .humalis-code-texte{color:#f5c99e}
 .editor-pane .humalis-code-nombre{color:#a9c5ff}
+/* Les autres blocs toujours noirs (documentation, antisèche, terminal), et les cartes des exemples en thème sombre : les mêmes couleurs */
+:is(.doc-contenu,.aide,.install-terminal) .humalis-code-mot,html:not([data-theme=clair]) .appli-carte .humalis-code-mot{color:#d7ff3a}
+:is(.doc-contenu,.aide,.install-terminal) .humalis-code-texte,html:not([data-theme=clair]) .appli-carte .humalis-code-texte{color:#f5c99e}
+:is(.doc-contenu,.aide,.install-terminal) .humalis-code-nombre,html:not([data-theme=clair]) .appli-carte .humalis-code-nombre{color:#a9c5ff}
+:is(.doc-contenu,.aide,.install-terminal) .humalis-code-commentaire,html:not([data-theme=clair]) .appli-carte .humalis-code-commentaire{color:#9aa39c}
 .editor-pane .humalis-frappe-copie:after{background:var(--lime)}
 .preview-body>p{margin:0}
 .preview-title{font-family:'Space Grotesk',system-ui,sans-serif;font-size:24px;font-weight:700;line-height:1.1;margin:14px 0 18px!important}
