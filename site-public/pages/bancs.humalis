@@ -27,6 +27,9 @@ page "bancs" a l'adresse "/bancs" :
         bloc avec style "hero-affiche" :
             image "./scene/route.webp" avec decoratif et style "affiche-mer"
         si animee est vrai et mouvement n'est pas reduit :
+            # La photo du ciel, lue par le dessin de la scène.
+            bloc avec style "cartes-scene" :
+                image "./scene/photo-nuit.jpg" avec decoratif et style "photo-nuit"
             bloc avec style "hero-scene" :
                 scene 3d "route" de 1600 par 900 avec description "Une route de montagne enneigée la nuit, des traînées de lumière et une aurore" :
                     rendu realiste avec exposition 1,3 et halo 0,75
@@ -54,7 +57,7 @@ page "bancs" a l'adresse "/bancs" :
         colonne avec style "tete-texte" :
             titre "Bancs d'essai" en anglais "Benchmarks"
             texte "Les mêmes programmes, écrits en Humalis, C++, Rust, Go, JavaScript et Python, mesurés sur la même machine, le même jour. Tous les résultats sont là, y compris ceux où les autres langages restent devant." en anglais "The same programs, written in Humalis, C++, Rust, Go, JavaScript and Python, measured on the same machine, on the same day. Every result is here, including those where the other languages stay ahead."
-            texte "Chaque traînée est un langage, à la vitesse mesurée sur spectral-norm. La verte, c’est Humalis ; Python part, lui aussi." en anglais "Each trail is a language, at the speed measured on spectral-norm. The green one is Humalis; Python is on its way too." avec style "tete-legende"
+            texte "Chaque traînée est un langage, à la vitesse mesurée sur spectral-norm. La verte, c’est Humalis compilé en C ; Python part, lui aussi." en anglais "Each trail is a language, at the speed measured on spectral-norm. The green one is Humalis compiled to C; Python is on its way too." avec style "tete-legende"
         # Le vrai code du décor : des lignes de la scène de cette page, recopiées mot pour mot (un essai le vérifie).
         bloc avec style "decor-code" et animation agrandissement :
             ligne avec style "pane-top" :

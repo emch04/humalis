@@ -11,7 +11,7 @@ page "pourquoi" a l'adresse "/pourquoi" :
         bloc avec style "hero-affiche" :
             image "./scene/globe.webp" avec decoratif et style "affiche-mer"
         si animee est vrai et mouvement n'est pas reduit :
-            bloc avec style "terre-cartes" :
+            bloc avec style "cartes-scene" :
                 image "./scene/terre-jour.webp" avec decoratif et style "terre-jour"
                 image "./scene/terre-nuit.webp" avec decoratif et style "terre-nuit"
             bloc avec style "hero-scene" :

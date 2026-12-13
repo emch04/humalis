@@ -33,6 +33,9 @@ page "exemples" a l'adresse "/exemples" :
         bloc avec style "hero-affiche" :
             image "./scene/village.webp" avec decoratif et style "affiche-mer"
         si animee est vrai et mouvement n'est pas reduit :
+            # La photo du ciel, lue par le dessin de la scène.
+            bloc avec style "cartes-scene" :
+                image "./scene/photo-soir.jpg" avec decoratif et style "photo-soir"
             bloc avec style "hero-scene" :
                 scene 3d "village" de 1600 par 900 avec description "Un village de chalets enneigés au bord d'une rivière, le soir, les fenêtres allumées" :
                     rendu realiste avec exposition 1,25 et halo 0,75

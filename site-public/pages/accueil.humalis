@@ -73,6 +73,9 @@ page "accueil" :
             image "./scene/vallee-mer.webp" avec decoratif et style "affiche-mer"
             image "./scene/vallee-jour.webp" avec decoratif et style "affiche-jour"
         si animee est vrai et mouvement n'est pas reduit :
+            # La photo du ciel, lue par le dessin de la scène.
+            bloc avec style "cartes-scene" :
+                image "./scene/photo-aube.jpg" avec decoratif et style "photo-aube"
             bloc avec style "hero-scene" :
                 scene 3d "vallee" de 1600 par 900 avec description "Une vallée enneigée au lever du jour : une rivière, des sapins givrés et quelques flocons" :
                     rendu realiste avec exposition 1,2 et halo 0,55

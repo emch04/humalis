@@ -630,7 +630,7 @@ html[data-theme=clair] .bench-value{color:var(--text)}
 .tete-page .tete-texte p,.tete-page .install-hero-texte>p:not(.eyebrow){font-size:17px;line-height:1.65;color:#e8ecea;margin:0 0 14px;max-width:36em;text-shadow:0 1px 18px rgba(6,14,24,.5)}
 .tete-page .tete-texte .tete-legende{font-size:14px;color:#c9d3cf;margin-top:10px;padding-left:14px;border-left:3px solid #d7ff3a}
 .tete-page>.hero-grid{align-items:center}
-.terre-cartes{display:none!important}
+.cartes-scene{display:none!important}
 /* La scène est là : l'image d'attente s'efface, pour ne pas transparaître dans le fondu du bas */
 .hero-aube:has(canvas)>.hero-affiche{animation:affiche-part .9s 2.2s ease-in both}
 @keyframes affiche-part{to{opacity:0;visibility:hidden}}
@@ -693,3 +693,6 @@ html[data-theme] .hero-aube .install-titre .humalis-accent{color:#d7ff3a}
 @media(min-width:1051px){.hero.tete-perdue:after{background:linear-gradient(to right,rgba(10,16,28,.52),rgba(10,16,28,.30) 30%,rgba(10,16,28,.08) 50%,transparent 62%),linear-gradient(to bottom,rgba(6,12,20,.55),rgba(6,12,20,.2) 11%,transparent 24%)}}
 /* Sur un écran étroit, le panneau et les pas se tiennent sous le texte */
 @media(max-width:899px){.tete-perdue>.tete-texte{justify-content:flex-start;padding-top:20px;padding-bottom:44vh}.tete-perdue .hero-affiche{background:linear-gradient(#333b4d,#4b4a55 45%)!important}.tete-perdue .hero-affiche img{inset:auto 0 0 0;height:62%!important;object-position:71% 100%;-webkit-mask-image:linear-gradient(transparent,#000 34%);mask-image:linear-gradient(transparent,#000 34%)}.hero.tete-perdue:after{background:linear-gradient(to bottom,rgba(8,14,24,.5),rgba(8,14,24,.25) 45%,transparent 60%)}}
+.photo-aube,.photo-soir,.photo-nuit{min-width:0}
+/* Entre la tablette et l'ordinateur : la même barre, sur une seule ligne */
+@media(min-width:901px) and (max-width:1050px){.site-header>.nav-row{flex-wrap:nowrap;gap:12px}.site-header .nav-links{flex:1;justify-content:center;flex-wrap:nowrap;gap:clamp(9px,1.2vw,14px);margin:0}.site-header .nav-links a{font-size:12.5px;white-space:nowrap}.site-header .nav-links>a:first-of-type{display:none}.site-header .utility{flex:none;flex-wrap:nowrap;gap:9px}}
