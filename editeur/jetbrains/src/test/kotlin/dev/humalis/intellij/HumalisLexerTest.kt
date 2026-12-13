@@ -57,4 +57,27 @@ class HumalisLexerTest : TestCase() {
     fun testLesConstantes() {
         assertEquals(listOf(HumalisJetons.CONSTANTE to "vrai", HumalisJetons.CONSTANTE to "FAUX"), jetons("vrai FAUX"))
     }
+
+    fun testLesMotsDuLangageEnTeteDeLigne() {
+        fun genre(ligne: String, mot: String) = jetons(ligne).first { it.second == mot }.first
+        for ((ligne, mot) in listOf("optimiser :" to "optimiser", "    route \"/ventes\" :" to "route", "Donnée produit :" to "Donnée", "agent \"a\" avec ia \"b\" :" to "agent", "section : # note" to "section", "x = 1\n    transcrire note dans t" to "transcrire"))
+            assertEquals(ligne, HumalisJetons.MOT_CONTEXTUEL, genre(ligne, mot))
+        for ((ligne, mot) in listOf("couleur = 3" to "couleur", "plan.ouvrir(2)" to "plan", "sequence : nombre" to "sequence", "texte route" to "route", "variable route = 2" to "route", "optimiseur 3" to "optimiseur"))
+            assertEquals(ligne, HumalisJetons.NOM, genre(ligne, mot))
+    }
+
+    fun testLaLectureReprendAuDebutDUneLigne() {
+        val texte = "couleur = 3\n    route \"a\" :"
+        val lexer = HumalisLexer()
+        lexer.start(texte, 0, texte.length, 0)
+        val debuts = mutableListOf<String>()
+        while (lexer.tokenType != null) {
+            if (lexer.state == 0) debuts += texte.substring(lexer.tokenStart, lexer.tokenEnd).trim()
+            lexer.advance()
+        }
+        assertEquals(listOf("couleur", "route"), debuts)
+        // Repris au milieu du texte, avec le texte entier devant lui, il donne les mêmes jetons.
+        lexer.start(texte, texte.indexOf("route"), texte.length, 0)
+        assertEquals(HumalisJetons.MOT_CONTEXTUEL, lexer.tokenType)
+    }
 }

@@ -12,7 +12,10 @@ Il donne les erreurs du compilateur pendant qu'on écrit, le survol des mots,
 la complétion, le saut à la déclaration, le plan du fichier, la mise en forme
 et la coloration des noms (jetons sémantiques). La coloration des mots du
 langage vient d'une grammaire propre à chaque famille d'éditeurs, toujours
-tirée du vocabulaire du compilateur (`src/lexer/motsCles.ts`).
+tirée du vocabulaire du compilateur : les mots du lexer (`src/lexer/motsCles.ts`),
+et ceux que le compilateur lit à leur place, en tête de ligne, en tournure ou après
+« avec » (`src/vocabulaire/coloration.ts`). Un nom choisi par l'auteur reste un nom
+(« couleur = 3 », « prix : nombre »).
 
 | Dossier | Éditeurs | Coloration des mots |
 |---|---|---|

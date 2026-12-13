@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MOTS_EN_TETE, OPTIONS, TOURNURES } from '../src/vocabulaire/coloration.js';
 import { MOTS_CONTEXTUELS, MOTS_RESERVES, VARIANTES } from '../src/lexer/motsCles.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -16,14 +17,28 @@ function motsAttendus() {
     for (const [variante, canonique] of VARIANTES) if (formes.has(canonique)) formes.add(variante);
     return [...formes].sort();
   };
-  return {
+  const mots = {
     reserves: avecVariantes([...MOTS_RESERVES].filter((m) => !constantes.has(m))),
     contextuels: avecVariantes([...MOTS_CONTEXTUELS]),
     constantes: [...constantes].sort(),
   };
+  const deja = new Set([...mots.reserves, ...mots.contextuels, ...mots.constantes]);
+  return { ...mots, entetes: MOTS_EN_TETE.filter((m) => !deja.has(m)) };
 }
 
 describe('les extensions des autres éditeurs suivent le vocabulaire', () => {
+  it('les mots lus à leur place viennent de la table, sans mot de liaison seul ni doublon', () => {
+    for (const mot of ['route', 'donnee', 'fonction', 'optimiser', 'agent', 'transcrire', 'sequence']) expect(MOTS_EN_TETE).toContain(mot);
+    for (const mot of ['le', 'de', 'a', 'rouge']) expect(MOTS_EN_TETE).not.toContain(mot);
+    expect(TOURNURES).toContain('planifier emploi temps');
+    expect(TOURNURES.every((t) => t.includes(' '))).toBe(true);
+    expect(OPTIONS).toContain('couleur');
+    for (const liste of [MOTS_EN_TETE, TOURNURES, OPTIONS]) {
+      expect(new Set(liste).size).toBe(liste.length);
+      expect(liste.every((m) => /^[a-z][a-z0-9_ ]*$/.test(m))).toBe(true);
+    }
+  });
+
   it('mots.json (Zed, Helix, Neovim, JetBrains) a les mots du compilateur', () => {
     expect(JSON.parse(lire('editeur/tree-sitter-humalis/mots.json'))).toEqual(motsAttendus());
   });
@@ -35,6 +50,7 @@ describe('les extensions des autres éditeurs suivent le vocabulaire', () => {
     expect(liste('humalis--mots-reserves')).toEqual(mots.reserves);
     expect(liste('humalis--mots-contextuels')).toEqual(mots.contextuels);
     expect(liste('humalis--constantes')).toEqual(mots.constantes);
+    expect(liste('humalis--mots-en-tete')).toEqual(mots.entetes);
   });
 
   it('la grammaire de Sublime Text est à jour avec celle de VS Code', () => {
@@ -47,7 +63,7 @@ describe('les extensions des autres éditeurs suivent le vocabulaire', () => {
     expect(syntaxe).toContain("\nfile_extensions:\n  - 'humalis'\n");
     expect(syntaxe).toMatch(/\ncontexts:\n {2}main:\n/);
     // Chaque règle de la grammaire de VS Code a son contexte, et chaque « include » vise un contexte qui existe.
-    for (const nom of ['blocCode', 'blocStyle', 'tournures', 'commentaire', 'chaine', 'constante', 'reserve', 'contextuel', 'nombre', 'ponctuation']) {
+    for (const nom of ['blocCode', 'blocStyle', 'tournures', 'tetes', 'options', 'milieu', 'commentaire', 'chaine', 'constante', 'reserve', 'contextuel', 'nombre', 'ponctuation']) {
       expect(syntaxe).toContain(`\n  ${nom}:\n`);
     }
     for (const [, cible] of syntaxe.matchAll(/- include: '([^']+)'/g)) {

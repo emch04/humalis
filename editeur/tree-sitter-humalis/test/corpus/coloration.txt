@@ -89,3 +89,39 @@ quand l'utilisateur clique sur "Payer" :
   (chaine
     (contenu))
   (ponctuation))
+
+================================================================================
+Les mots du langage en tête de ligne, et les noms qui leur ressemblent
+================================================================================
+
+route "/ventes" :
+    optimiser : # un commentaire
+    Couleur = 3
+    plan.ouvrir(2)
+    sequence : nombre
+    texte route
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (mot_contextuel)
+  (chaine
+    (contenu))
+  (ponctuation)
+  (mot_contextuel)
+  (ponctuation)
+  (commentaire)
+  (nom)
+  (operateur)
+  (nombre)
+  (nom)
+  (ponctuation)
+  (nom)
+  (ponctuation)
+  (nombre)
+  (ponctuation)
+  (nom)
+  (ponctuation)
+  (mot_contextuel)
+  (mot_contextuel)
+  (nom))

@@ -211,7 +211,7 @@ const grammaire = {
     // « avec couleur rouge et taille grande » : l'option, et sa valeur quand elle est du langage.
     options: {
       match: `(?<![\\p{L}0-9_])((?i:avec|et))[ ]+((?i:${arbre(OPTIONS)}))${FIN_DE_MOT}(?![ ]*(?:[.(+\\-*/]|(?i:est|sont)\\b))(?:[ ]+((?i:${arbre(VALEURS_DE_STYLE)}))${FIN_DE_MOT})?`,
-      captures: { '1': { name: 'keyword.control.humalis' }, '2': { name: 'support.function.humalis' }, '3': { name: 'support.constant.humalis' } },
+      captures: { '1': { name: 'keyword.control.humalis' }, '2': { name: 'support.function.humalis' }, '3': { name: 'support.constant.property-value.humalis' } },
     },
     milieu: {
       patterns: [
@@ -219,7 +219,7 @@ const grammaire = {
         { match: `(?<=[ ])((?i:${arbre(['peut', 'peuvent'])}))[ ]+((?i:${arbre(ACTIONS_PERMISES)}))(?:[ ]+(et|ou)[ ]+((?i:${arbre(ACTIONS_PERMISES)})))?${FIN_DE_MOT}`, captures: { '1': { name: 'support.function.humalis' }, '2': { name: 'support.function.humalis' }, '3': { name: 'keyword.control.humalis' }, '4': { name: 'support.function.humalis' } } },
         // Un mot entre deux autres : « variable depuis = 3 » est un nom, « lire a depuis b » non.
         { match: `(?<=[\\p{L}0-9_)"\\]][ ])(?i:${arbre(MOTS_AU_MILIEU)})(?=[ ]+["\\[\\p{L}0-9{(])`, name: 'support.function.humalis' },
-        { match: `(?<![\\p{L}0-9_])([0-9]+(?:,[0-9]+)?)[ ]+((?i:${arbre(UNITES)}))${FIN_DE_MOT}`, captures: { '1': { name: 'constant.numeric.humalis' }, '2': { name: 'support.constant.humalis' } } },
+        { match: `(?<![\\p{L}0-9_])([0-9]+(?:,[0-9]+)?)[ ]+((?i:${arbre(UNITES)}))${FIN_DE_MOT}`, captures: { '1': { name: 'constant.numeric.humalis' }, '2': { name: 'keyword.other.unit.humalis' } } },
       ],
     },
     commentaire: {

@@ -45,6 +45,52 @@ page "boutique" :
     sinon :
 #   ^^^^^ keyword.control.humalis
 
+# Les mots que le compilateur lit à leur place : en tête de ligne, en tournure, après « avec », après un nombre.
+    optimiser :
+#   ^^^^^^^^^ support.function.humalis
+
+    agent "coach" avec ia "locale" :
+#   ^^^^^ support.function.humalis
+#                 ^^^^ keyword.control.humalis
+
+    planifier emploi du temps :
+#   ^^^^^^^^^^^^^^^^^^^^^^^^^ support.function.humalis
+
+    demander à ia "x" dans reponse
+#   ^^^^^^^^^^^^^ support.function.humalis
+#                     ^^^^ keyword.control.humalis
+#                          ^^^^^^^ - support - keyword
+
+    si x est vide et tout le monde peut lire
+#                    ^^^^^^^^^^^^^ support.function.humalis
+
+    texte "a" avec couleur rouge et taille grande
+#                  ^^^^^^^ support.function.humalis
+#                          ^^^^^ support.constant.property-value.humalis
+#                                   ^^^^^^ support.function.humalis
+#                                          ^^^^^^ support.constant.property-value.humalis
+
+    a chaque image :
+#   ^^^^^^^^^^^^^^ support.function.humalis
+
+    toutes les 10 secondes :
+#   ^^^^^^ support.function.humalis
+#              ^^ constant.numeric.humalis
+#                 ^^^^^^^^ keyword.other.unit.humalis
+
+# Un nom qu'on règle, qu'on appelle ou qu'on déclare reste un nom.
+    couleur = 3
+#   ^^^^^^^ - support - keyword
+
+    route.ouvrir(2)
+#   ^^^^^ - support - keyword
+
+    sequence : nombre
+#   ^^^^^^^^ - support - keyword
+
+    Fiche avec nom "Livre"
+#   ^^^^^ - support - keyword
+
 # Une ligne qui commence en colonne 0 ferme un bloc « code » ou « style » : les vérifications d'une ligne
 # d'en-tête de bloc sont donc écrites sous un bloc vide, et celles du contenu, en retrait, dans le bloc.
 code python :

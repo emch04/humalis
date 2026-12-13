@@ -1,6 +1,7 @@
 /**
  * Écrit mots.json, les mots du langage que grammar.js colore, depuis le
- * compilateur construit (dist/lexer/motsCles.js, après « npm run build » à
+ * compilateur construit (dist/lexer/motsCles.js et
+ * dist/vocabulaire/coloration.js, après « npm run build » à
  * la racine du dépôt), et les mêmes listes dans le mode Emacs
  * (editeur/emacs/humalis-mode.el, entre « <mots> » et « </mots> »). Les
  * mots ne sont jamais écrits à la main : un mot ajouté au vocabulaire est
@@ -21,6 +22,8 @@ if (!existsSync(motsCles)) {
 }
 const { MOTS_RESERVES, MOTS_CONTEXTUELS, VARIANTES } = await import(pathToFileURL(motsCles).href);
 
+const { MOTS_EN_TETE } = await import(pathToFileURL(join(ici, '..', '..', 'dist', 'vocabulaire', 'coloration.js')).href);
+
 const CONSTANTES = new Set(['vrai', 'faux']);
 const avecVariantes = (mots) => {
   const formes = new Set(mots);
@@ -33,6 +36,9 @@ const mots = {
   contextuels: avecVariantes([...MOTS_CONTEXTUELS]),
   constantes: [...CONSTANTES].sort(),
 };
+// Les mots qui ne sont du langage qu'en tête de ligne (« route », « optimiser ») ; ailleurs, des noms libres.
+const dejaColores = new Set([...mots.reserves, ...mots.contextuels, ...mots.constantes]);
+mots.entetes = MOTS_EN_TETE.filter((m) => !dejaColores.has(m));
 const chemin = join(ici, 'mots.json');
 const texte = `${JSON.stringify(mots, null, 2)}\n`;
 
@@ -45,6 +51,8 @@ const blocEmacs = [
   '(defconst humalis--mots-contextuels',
   `  '(${listeEmacs(mots.contextuels)}))`,
   `(defconst humalis--constantes '(${listeEmacs(mots.constantes)}))`,
+  '(defconst humalis--mots-en-tete',
+  `  '(${listeEmacs(mots.entetes)}))`,
   ';; </mots>',
 ].join('\n');
 const emacs = readFileSync(cheminEmacs, 'utf8');
@@ -60,5 +68,5 @@ if (process.argv.includes('--verifier')) {
   console.error('Les mots de la grammaire et du mode Emacs sont à jour.');
 } else {
   for (const [c, t] of fichiers) writeFileSync(c, t);
-  console.error(`mots.json et humalis-mode.el : ${mots.reserves.length} mots réservés, ${mots.contextuels.length} contextuels.`);
+  console.error(`mots.json et humalis-mode.el : ${mots.reserves.length} mots réservés, ${mots.contextuels.length} contextuels, ${mots.entetes.length} en tête de ligne.`);
 }

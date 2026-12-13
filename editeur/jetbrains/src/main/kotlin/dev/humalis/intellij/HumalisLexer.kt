@@ -41,12 +41,14 @@ object HumalisMots {
     fun normaliser(mot: CharSequence): String =
         Normalizer.normalize(mot, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
 
-    fun genre(mot: CharSequence): IElementType {
+    /** « enTete » : le mot ouvre la ligne, et rien ne dit que c'est un nom. « route » ou « optimiser » ne sont du langage que là. */
+    fun genre(mot: CharSequence, enTete: Boolean = false): IElementType {
         val forme = normaliser(mot)
         return when {
             forme in listes.getValue("constantes") -> HumalisJetons.CONSTANTE
             forme in listes.getValue("reserves") -> HumalisJetons.MOT_RESERVE
             forme in listes.getValue("contextuels") -> HumalisJetons.MOT_CONTEXTUEL
+            enTete && forme in listes.getValue("entetes") -> HumalisJetons.MOT_CONTEXTUEL
             else -> HumalisJetons.NOM
         }
     }
@@ -71,7 +73,11 @@ class HumalisLexer : LexerBase() {
         avancer()
     }
 
-    override fun getState(): Int = 0
+    /**
+     * 0 au début d'une ligne, 1 ailleurs : l'éditeur reprend donc toujours la lecture à un début de ligne. Écrire « = »
+     * après « couleur » doit relire « couleur », qui devient un nom.
+     */
+    override fun getState(): Int = if (ouvreLaLigne(debutJeton)) 0 else 1
     override fun getTokenType(): IElementType? = jeton
     override fun getTokenStart(): Int = debutJeton
     override fun getTokenEnd(): Int = finJeton
@@ -116,11 +122,30 @@ class HumalisLexer : LexerBase() {
             }
             c.isLetter() || c == '_' -> {
                 while (i < fin && (texte[i].isLetterOrDigit() || texte[i] == '_')) i++
-                HumalisMots.genre(texte.subSequence(debutJeton, i))
+                HumalisMots.genre(texte.subSequence(debutJeton, i), ouvreLaLigne(debutJeton) && !suiviCommeUnNom(i))
             }
             c in ":,.()[]{}'’" -> { i++; HumalisJetons.PONCTUATION }
             else -> { i++; HumalisJetons.OPERATEUR }
         }
         finJeton = i
+    }
+
+    private fun ouvreLaLigne(place: Int): Boolean {
+        var i = minOf(place, texte.length) - 1
+        while (i >= 0 && (texte[i] == ' ' || texte[i] == '\t')) i--
+        return i < 0 || texte[i] == '\n' || texte[i] == '\r'
+    }
+
+    /** « couleur = 3 », « plan.ouvrir », « total(a) », « prix : nombre » : un nom qu'on règle, appelle ou déclare. */
+    private fun suiviCommeUnNom(place: Int): Boolean {
+        var i = place
+        fun blancs() { while (i < fin && (texte[i] == ' ' || texte[i] == '\t')) i++ }
+        blancs()
+        if (i >= fin) return false
+        if (texte[i] in "=(.,[+-*/") return true
+        if (texte[i] != ':') return false
+        i++
+        blancs()
+        return i < fin && texte[i] != '\n' && texte[i] != '\r' && texte[i] != '#'
     }
 }

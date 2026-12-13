@@ -53,16 +53,14 @@ intellijPlatform {
         name = "Humalis"
         version = project.version.toString()
         changeNotes = """
-            <p>The debugger no longer uses any internal or deprecated platform API.
-            One experimental API remains (XStackFrame.customizePresentation), the only way to show Humalis lines in the call stack.</p>
-            <p>The description and these notes are in English first, then in French.</p>
-            <p>JetBrains IDEs 2025.3 and later.</p>
+            <p>Syntax highlighting now knows every word of the language, at its place: route, function, data, agent, optimize, transcribe…
+            Until now only about sixty words were coloured. A name you choose stays a name ("couleur = 3").</p>
+            <p>For Humalis 4.1.0 and earlier versions.</p>
             <hr/>
             <p><b>Français</b></p>
-            <p>Le débogueur n'utilise plus aucune interface interne ni dépréciée de la plateforme.
-            Il reste une interface en essai (XStackFrame.customizePresentation), seul moyen de montrer les lignes Humalis dans la pile d'appels.</p>
-            <p>La description et ces notes sont en anglais d'abord, puis en français.</p>
-            <p>IDE JetBrains 2025.3 et plus récents.</p>
+            <p>La coloration connaît maintenant tous les mots du langage, à leur place : route, fonction, donnée, agent, optimiser, transcrire…
+            Jusqu'ici, une soixantaine de mots seulement avaient une couleur. Un nom que vous choisissez reste un nom (« couleur = 3 »).</p>
+            <p>Pour Humalis 4.1.0 et les versions précédentes.</p>
         """.trimIndent()
         ideaVersion {
             sinceBuild = providers.gradleProperty("plateformeMinimale")

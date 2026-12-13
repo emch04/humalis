@@ -45,7 +45,24 @@ module.exports = grammar({
   extras: () => [/[ \t\r\f\uFEFF]/],
 
   rules: {
-    source_file: ($) => repeat($._element),
+    source_file: ($) => seq(repeat(seq(optional($._ligne), $._fin_de_ligne)), optional($._ligne)),
+
+    /**
+     * Une ligne peut commencer par un mot qui n'est du langage qu'à cette place (« route », « optimiser »). Suivi de « = »,
+     * « ( », « . », ou de « : » et d'une valeur, c'est un nom que l'auteur a choisi : « couleur = 3 », « plan : texte ».
+     */
+    _ligne: ($) =>
+      choice(
+        repeat1($._element),
+        seq(alias($._mot_en_tete, $.mot_contextuel), optional(seq($._debut_de_phrase, repeat($._element)))),
+        seq(alias($._mot_en_tete, $.mot_contextuel), alias(':', $.ponctuation), optional($.commentaire)),
+        seq(alias($._mot_en_tete, $.nom), alias(':', $.ponctuation), $._valeur, repeat($._element)),
+        seq(alias($._mot_en_tete, $.nom), choice($.operateur, alias(choice(',', '.', '(', '['), $.ponctuation)), repeat($._element)),
+      ),
+
+    _valeur: ($) => choice($.chaine, $.nombre, $.constante, $.mot_reserve, $.mot_contextuel, $.nom, $.ponctuation, $.operateur),
+    _debut_de_phrase: ($) =>
+      choice($.commentaire, $.chaine, $.nombre, $.constante, $.mot_reserve, $.mot_contextuel, $.nom, alias(choice(')', ']', '{', '}', "'", '’'), $.ponctuation)),
 
     _element: ($) =>
       choice(
@@ -58,7 +75,6 @@ module.exports = grammar({
         $.nom,
         $.ponctuation,
         $.operateur,
-        $._fin_de_ligne,
       ),
 
     _fin_de_ligne: () => /\n/,
@@ -83,6 +99,7 @@ module.exports = grammar({
     constante: () => motsDe(mots.constantes),
     mot_reserve: () => motsDe(mots.reserves),
     mot_contextuel: () => motsDe(mots.contextuels),
+    _mot_en_tete: () => motsDe(mots.entetes),
     nom: () => /[\p{L}_][\p{L}\p{N}_]*/u,
     ponctuation: () => choice(':', ',', '.', '(', ')', '[', ']', '{', '}', "'", '’'),
     operateur: () => choice('=', '+', '-', '*', '/', '<', '>', '%', '!', '?', '&', '|', ';', '@', '$', '^', '~', '\\', '`'),

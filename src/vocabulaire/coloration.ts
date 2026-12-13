@@ -40,12 +40,12 @@ export const OPTIONS: readonly string[] = uniques(formes.filter(({ mot, entree }
 export const VALEURS_DE_STYLE: readonly string[] = uniques(formes.filter(({ mot, entree }) => entree.contextes.includes('valeurStyle') && !mot.includes(' ')).map(({ mot }) => mot));
 
 /** Au milieu d'une phrase, entre deux mots : « gerant peut modifier », « fonction prix(a) rend nombre », « du 3 au 5 depuis "x" ». */
-export const MOTS_AU_MILIEU: readonly string[] = ['depuis', 'parmi', 'pendant', 'peut', 'peuvent', 'rend', 'toutes', 'tous'];
+export const MOTS_AU_MILIEU: readonly string[] = ['depuis', 'entre', 'parmi', 'pendant', 'peut', 'peuvent', 'rend', 'toutes', 'tous'];
 /** Les actions permises : « gerant peut lire et modifier ». */
 export const ACTIONS_PERMISES: readonly string[] = ['creer', 'lire', 'modifier', 'supprimer', 'utiliser'];
 /** Les unités, seulement après un nombre : « toutes les 10 secondes ». */
 export const UNITES: readonly string[] = [
   'metres', 'metre', 'centimetres', 'centimetre', 'millimetres', 'millimetre', 'kilometres', 'kilometre', 'grammes', 'gramme', 'kilogrammes', 'kilogramme',
   'millisecondes', 'milliseconde', 'secondes', 'seconde', 'minutes', 'minute', 'heures', 'heure', 'jours', 'jour', 'semaines', 'semaine', 'mois', 'ans', 'an',
-  'degres', 'degre', 'radians', 'radian', 'kilohertz', 'hertz', 'volts', 'volt', 'newtons', 'newton', 'fois', 'octets', 'ko', 'mo', 'go', 'pixels', 'euros', 'euro', 'centimes',
+  'degres', 'degre', 'radians', 'radian', 'kilohertz', 'hertz', 'volts', 'volt', 'newtons', 'newton', 'fois', 'octets', 'ko', 'mo', 'go', 'pixels', 'euros', 'euro', 'centimes', 'etapes', 'etape',
 ].sort();

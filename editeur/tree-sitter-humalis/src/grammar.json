@@ -3,11 +3,324 @@
   "name": "humalis",
   "rules": {
     "source_file": {
-      "type": "REPEAT",
-      "content": {
-        "type": "SYMBOL",
-        "name": "_element"
-      }
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "SYMBOL",
+                    "name": "_ligne"
+                  },
+                  {
+                    "type": "BLANK"
+                  }
+                ]
+              },
+              {
+                "type": "SYMBOL",
+                "name": "_fin_de_ligne"
+              }
+            ]
+          }
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_ligne"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        }
+      ]
+    },
+    "_ligne": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "REPEAT1",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_element"
+          }
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_mot_en_tete"
+              },
+              "named": true,
+              "value": "mot_contextuel"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SEQ",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_debut_de_phrase"
+                    },
+                    {
+                      "type": "REPEAT",
+                      "content": {
+                        "type": "SYMBOL",
+                        "name": "_element"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_mot_en_tete"
+              },
+              "named": true,
+              "value": "mot_contextuel"
+            },
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": ":"
+              },
+              "named": true,
+              "value": "ponctuation"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "commentaire"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_mot_en_tete"
+              },
+              "named": true,
+              "value": "nom"
+            },
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": ":"
+              },
+              "named": true,
+              "value": "ponctuation"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_valeur"
+            },
+            {
+              "type": "REPEAT",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_element"
+              }
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_mot_en_tete"
+              },
+              "named": true,
+              "value": "nom"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "operateur"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "STRING",
+                        "value": ","
+                      },
+                      {
+                        "type": "STRING",
+                        "value": "."
+                      },
+                      {
+                        "type": "STRING",
+                        "value": "("
+                      },
+                      {
+                        "type": "STRING",
+                        "value": "["
+                      }
+                    ]
+                  },
+                  "named": true,
+                  "value": "ponctuation"
+                }
+              ]
+            },
+            {
+              "type": "REPEAT",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_element"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "_valeur": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "chaine"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "nombre"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "constante"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "mot_reserve"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "mot_contextuel"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "nom"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "ponctuation"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "operateur"
+        }
+      ]
+    },
+    "_debut_de_phrase": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "commentaire"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "chaine"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "nombre"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "constante"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "mot_reserve"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "mot_contextuel"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "nom"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "STRING",
+                "value": ")"
+              },
+              {
+                "type": "STRING",
+                "value": "]"
+              },
+              {
+                "type": "STRING",
+                "value": "{"
+              },
+              {
+                "type": "STRING",
+                "value": "}"
+              },
+              {
+                "type": "STRING",
+                "value": "'"
+              },
+              {
+                "type": "STRING",
+                "value": "’"
+              }
+            ]
+          },
+          "named": true,
+          "value": "ponctuation"
+        }
+      ]
     },
     "_element": {
       "type": "CHOICE",
@@ -47,10 +360,6 @@
         {
           "type": "SYMBOL",
           "name": "operateur"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_fin_de_ligne"
         }
       ]
     },
@@ -175,6 +484,13 @@
       "content": {
         "type": "PATTERN",
         "value": "[iîïIÎÏ][nN][fF][eéèêëEÉÈÊË][rR][iîïIÎÏ][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË][sS]|[sS][uùûüUÙÛÜ][pP][eéèêëEÉÈÊË][rR][iîïIÎÏ][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË][sS]|[uùûüUÙÛÜ][tT][iîïIÎÏ][lL][iîïIÎÏ][sS][aàâäAÀÂÄ][tT][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[fF][oôöOÔÖ][rR][mM][uùûüUÙÛÜ][lL][aàâäAÀÂÄ][iîïIÎÏ][rR][eéèêëEÉÈÊË]|[iîïIÎÏ][nN][fF][eéèêëEÉÈÊË][rR][iîïIÎÏ][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË]|[iîïIÎÏ][nN][fF][eéèêëEÉÈÊË][rR][iîïIÎÏ][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][sS]|[sS][oôöOÔÖ][uùûüUÙÛÜ][sS][tT][iîïIÎÏ][tT][rR][eéèêëEÉÈÊË][sS]|[sS][uùûüUÙÛÜ][pP][eéèêëEÉÈÊË][rR][iîïIÎÏ][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË]|[sS][uùûüUÙÛÜ][pP][eéèêëEÉÈÊË][rR][iîïIÎÏ][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][sS]|[iîïIÎÏ][nN][fF][eéèêëEÉÈÊË][rR][iîïIÎÏ][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[rR][eéèêëEÉÈÊË][dD][iîïIÎÏ][rR][iîïIÎÏ][gG][eéèêëEÉÈÊË][rR]|[sS][oôöOÔÖ][uùûüUÙÛÜ][sS][tT][iîïIÎÏ][tT][rR][eéèêëEÉÈÊË]|[sS][uùûüUÙÛÜ][pP][eéèêëEÉÈÊË][rR][iîïIÎÏ][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[sS][uùûüUÙÛÜ][rR][vV][oôöOÔÖ][lL][eéèêëEÉÈÊË][nN][tT]|[aàâäAÀÂÄ][fF][fF][iîïIÎÏ][cçCÇ][hH][eéèêëEÉÈÊË][rR]|[tT][aàâäAÀÂÄ][bB][lL][eéèêëEÉÈÊË][aàâäAÀÂÄ][uùûüUÙÛÜ][xX]|[uùûüUÙÛÜ][tT][iîïIÎÏ][lL][iîïIÎÏ][sS][eéèêëEÉÈÊË][rR]|[aàâäAÀÂÄ][jJ][oôöOÔÖ][uùûüUÙÛÜ][tT][eéèêëEÉÈÊË][rR]|[cçCÇ][hH][aàâäAÀÂÄ][nN][gG][eéèêëEÉÈÊË][rR]|[cçCÇ][lL][iîïIÎÏ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË][sS]|[eéèêëEÉÈÊË][nN][vV][oôöOÔÖ][yY][eéèêëEÉÈÊË][rR]|[mM][oôöOÔÖ][nN][tT][rR][eéèêëEÉÈÊË][rR]|[rR][eéèêëEÉÈÊË][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË][tT][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][tT][iîïIÎÏ][rR][eéèêëEÉÈÊË][rR]|[sS][uùûüUÙÛÜ][rR][vV][oôöOÔÖ][lL][eéèêëEÉÈÊË]|[tT][aàâäAÀÂÄ][bB][lL][eéèêëEÉÈÊË][aàâäAÀÂÄ][uùûüUÙÛÜ]|[bB][oôöOÔÖ][uùûüUÙÛÜ][tT][oôöOÔÖ][nN]|[cçCÇ][aàâäAÀÂÄ][cçCÇ][hH][eéèêëEÉÈÊË][rR]|[cçCÇ][aàâäAÀÂÄ][lL][cçCÇ][uùûüUÙÛÜ][lL]|[cçCÇ][hH][aàâäAÀÂÄ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[cçCÇ][hH][aàâäAÀÂÄ][rR][gG][eéèêëEÉÈÊË]|[cçCÇ][lL][iîïIÎÏ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][gG][aàâäAÀÂÄ][lL][eéèêëEÉÈÊË][sS]|[eéèêëEÉÈÊË][rR][rR][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[lL][iîïIÎÏ][sS][tT][eéèêëEÉÈÊË][sS]|[nN][oôöOÔÖ][mM][bB][rR][eéèêëEÉÈÊË]|[sS][oôöOÔÖ][uùûüUÙÛÜ][mM][iîïIÎÏ][sS]|[cçCÇ][hH][aàâäAÀÂÄ][mM][pP]|[eéèêëEÉÈÊË][gG][aàâäAÀÂÄ][lL][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][gG][aàâäAÀÂÄ][uùûüUÙÛÜ][xX]|[iîïIÎÏ][mM][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË]|[lL][iîïIÎÏ][sS][tT][eéèêëEÉÈÊË]|[sS][tT][yY][lL][eéèêëEÉÈÊË]|[tT][eéèêëEÉÈÊË][xX][tT][eéèêëEÉÈÊË]|[tT][iîïIÎÏ][tT][rR][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][gG][aàâäAÀÂÄ][lL]|[lL][iîïIÎÏ][eéèêëEÉÈÊË][nN]|[vV][iîïIÎÏ][dD][eéèêëEÉÈÊË]|[sS][uùûüUÙÛÜ][rR]"
+      }
+    },
+    "_mot_en_tete": {
+      "type": "TOKEN",
+      "content": {
+        "type": "PATTERN",
+        "value": "[aàâäAÀÂÄ][uùûüUÙÛÜ][tT][hH][eéèêëEÉÈÊË][nN][tT][iîïIÎÏ][fF][iîïIÎÏ][cçCÇ][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[lL][iîïIÎÏ][sS][tT][eéèêëEÉÈÊË]_[dD][eéèêëEÉÈÊË][rR][oôöOÔÖ][uùûüUÙÛÜ][lL][aàâäAÀÂÄ][nN][tT][eéèêëEÉÈÊË]|[cçCÇ][aàâäAÀÂÄ][rR][aàâäAÀÂÄ][cçCÇ][tT][eéèêëEÉÈÊË][rR][iîïIÎÏ][sS][tT][iîïIÎÏ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[lL][iîïIÎÏ][sS][tT][eéèêëEÉÈÊË][dD][eéèêëEÉÈÊË][rR][oôöOÔÖ][uùûüUÙÛÜ][lL][aàâäAÀÂÄ][nN][tT][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][dD][iîïIÎÏ][mM][eéèêëEÉÈÊË][nN][sS][iîïIÎÏ][oôöOÔÖ][nN][nN][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][vV][eéèêëEÉÈÊË][rR][tT][iîïIÎÏ][sS][sS][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT]|[cçCÇ][aàâäAÀÂÄ][sS][eéèêëEÉÈÊË]_[aàâäAÀÂÄ]_[cçCÇ][oôöOÔÖ][cçCÇ][hH][eéèêëEÉÈÊË][rR]|[cçCÇ][oôöOÔÖ][nN][vV][eéèêëEÉÈÊË][rR][sS][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN][sS]|[dD][eéèêëEÉÈÊË][cçCÇ][oôöOÔÖ][mM][pP][oôöOÔÖ][sS][iîïIÎÏ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[dD][oôöOÔÖ][cçCÇ][uùûüUÙÛÜ][mM][eéèêëEÉÈÊË][nN][tT][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[eéèêëEÉÈÊË][nN][vV][iîïIÎÏ][rR][oôöOÔÖ][nN][nN][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT]|[eéèêëEÉÈÊË][xX][pP][oôöOÔÖ][nN][eéèêëEÉÈÊË][nN][tT][iîïIÎÏ][eéèêëEÉÈÊË][lL][lL][eéèêëEÉÈÊË]|[mM][iîïIÎÏ][cçCÇ][rR][oôöOÔÖ][lL][oôöOÔÖ][gG][iîïIÎÏ][cçCÇ][iîïIÎÏ][eéèêëEÉÈÊË][lL]|[mM][iîïIÎÏ][lL][lL][iîïIÎÏ][sS][eéèêëEÉÈÊË][cçCÇ][oôöOÔÖ][nN][dD][eéèêëEÉÈÊË][sS]|[nN][oôöOÔÖ][tT][iîïIÎÏ][fF][iîïIÎÏ][cçCÇ][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN][sS]|[rR][eéèêëEÉÈÊË][dD][iîïIÎÏ][mM][eéèêëEÉÈÊË][nN][sS][iîïIÎÏ][oôöOÔÖ][nN][nN][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][vV][eéèêëEÉÈÊË][rR][bB][eéèêëEÉÈÊË][rR][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[tT][rR][aàâäAÀÂÄ][nN][sS][cçCÇ][rR][iîïIÎÏ][pP][tT][iîïIÎÏ][oôöOÔÖ][nN]|[tT][rR][aàâäAÀÂÄ][nN][sS][lL][uùûüUÙÛÜ][cçCÇ][iîïIÎÏ][dD][iîïIÎÏ][tT][eéèêëEÉÈÊË]|[bB][aàâäAÀÂÄ][tT][tT][eéèêëEÉÈÊË][rR][yY][sS][tT][aàâäAÀÂÄ][tT][eéèêëEÉÈÊË]|[bB][iîïIÎÏ][bB][lL][iîïIÎÏ][oôöOÔÖ][tT][hH][eéèêëEÉÈÊË][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[bB][rR][aàâäAÀÂÄ][nN][cçCÇ][hH][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT][sS]|[cçCÇ][oôöOÔÖ][nN][vV][eéèêëEÉÈÊË][rR][sS][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[dD][eéèêëEÉÈÊË][cçCÇ][oôöOÔÖ][mM][pP][rR][eéèêëEÉÈÊË][sS][sS][eéèêëEÉÈÊË][rR]|[dD][iîïIÎÏ][cçCÇ][tT][iîïIÎÏ][oôöOÔÖ][nN][nN][aàâäAÀÂÄ][iîïIÎÏ][rR][eéèêëEÉÈÊË]|[iîïIÎÏ][nN][dD][iîïIÎÏ][sS][pP][oôöOÔÖ][nN][iîïIÎÏ][bB][lL][eéèêëEÉÈÊË]|[iîïIÎÏ][nN][tT][eéèêëEÉÈÊË][rR][sS][eéèêëEÉÈÊË][cçCÇ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[mM][iîïIÎÏ][lL][lL][iîïIÎÏ][sS][eéèêëEÉÈÊË][cçCÇ][oôöOÔÖ][nN][dD][eéèêëEÉÈÊË]|[mM][oôöOÔÖ][tT]_[dD][eéèêëEÉÈÊË]_[pP][aàâäAÀÂÄ][sS][sS][eéèêëEÉÈÊË]|[nN][oôöOÔÖ][tT][iîïIÎÏ][fF][iîïIÎÏ][cçCÇ][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[oôöOÔÖ][bB][lL][iîïIÎÏ][gG][aàâäAÀÂÄ][tT][oôöOÔÖ][iîïIÎÏ][rR][eéèêëEÉÈÊË][sS]|[pP][aàâäAÀÂÄ][rR][tT][iîïIÎÏ][cçCÇ][iîïIÎÏ][pP][aàâäAÀÂÄ][nN][tT][sS]|[rR][eéèêëEÉÈÊË][mM][pP][lL][aàâäAÀÂÄ][cçCÇ][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT]|[sS][tT][aàâäAÀÂÄ][tT][iîïIÎÏ][sS][tT][iîïIÎÏ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË][sS]|[sS][yY][nN][cçCÇ][hH][rR][oôöOÔÖ][nN][iîïIÎÏ][sS][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[vV][eéèêëEÉÈÊË][rR][iîïIÎÏ][fF][iîïIÎÏ][cçCÇ][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[aàâäAÀÂÄ][dD][rR][eéèêëEÉÈÊË][sS][sS][eéèêëEÉÈÊË]_[wW][eéèêëEÉÈÊË][bB]|[aàâäAÀÂÄ][pP][pP][lL][iîïIÎÏ][cçCÇ][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[aàâäAÀÂÄ][tT][tT][rR][iîïIÎÏ][bB][uùûüUÙÛÜ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[aàâäAÀÂÄ][uùûüUÙÛÜ][tT][oôöOÔÖ][mM][aàâäAÀÂÄ][tT][iîïIÎÏ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[cçCÇ][aàâäAÀÂÄ][sS][eéèêëEÉÈÊË][aàâäAÀÂÄ][cçCÇ][oôöOÔÖ][cçCÇ][hH][eéèêëEÉÈÊË][rR]|[cçCÇ][eéèêëEÉÈÊË][nN][tT][iîïIÎÏ][mM][eéèêëEÉÈÊË][tT][rR][eéèêëEÉÈÊË][sS]|[cçCÇ][oôöOÔÖ][rR][rR][eéèêëEÉÈÊË][lL][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[dD][eéèêëEÉÈÊË][cçCÇ][oôöOÔÖ][nN][nN][eéèêëEÉÈÊË][cçCÇ][tT][eéèêëEÉÈÊË][rR]|[dD][eéèêëEÉÈÊË][cçCÇ][rR][oôöOÔÖ][iîïIÎÏ][sS][sS][aàâäAÀÂÄ][nN][tT]|[dD][eéèêëEÉÈÊË][pP][lL][aàâäAÀÂÄ][cçCÇ][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT]|[dD][eéèêëEÉÈÊË][sS][aàâäAÀÂÄ][cçCÇ][tT][iîïIÎÏ][vV][eéèêëEÉÈÊË][eéèêëEÉÈÊË][sS]|[dD][eéèêëEÉÈÊË][sS][cçCÇ][rR][iîïIÎÏ][pP][tT][iîïIÎÏ][oôöOÔÖ][nN]|[dD][eéèêëEÉÈÊË][tT][eéèêëEÉÈÊË][rR][mM][iîïIÎÏ][nN][aàâäAÀÂÄ][nN][tT]|[dD][iîïIÎÏ][fF][fF][eéèêëEÉÈÊË][rR][eéèêëEÉÈÊË][nN][tT][eéèêëEÉÈÊË][sS]|[dD][iîïIÎÏ][sS][pP][aàâäAÀÂÄ][rR][aàâäAÀÂÄ][iîïIÎÏ][tT][rR][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][nN][rR][eéèêëEÉÈÊË][gG][iîïIÎÏ][sS][tT][rR][eéèêëEÉÈÊË][rR]|[iîïIÎÏ][dD][eéèêëEÉÈÊË][nN][tT][iîïIÎÏ][fF][iîïIÎÏ][aàâäAÀÂÄ][nN][tT]|[iîïIÎÏ][nN][sS][cçCÇ][rR][iîïIÎÏ][pP][tT][iîïIÎÏ][oôöOÔÖ][nN]|[iîïIÎÏ][nN][tT][rR][oôöOÔÖ][uùûüUÙÛÜ][vV][aàâäAÀÂÄ][bB][lL][eéèêëEÉÈÊË]|[iîïIÎÏ][nN][vV][iîïIÎÏ][tT][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN][sS]|[kK][iîïIÎÏ][lL][oôöOÔÖ][gG][rR][aàâäAÀÂÄ][mM][mM][eéèêëEÉÈÊË][sS]|[mM][iîïIÎÏ][lL][lL][iîïIÎÏ][mM][eéèêëEÉÈÊË][tT][rR][eéèêëEÉÈÊË][sS]|[oôöOÔÖ][bB][lL][iîïIÎÏ][gG][aàâäAÀÂÄ][tT][oôöOÔÖ][iîïIÎÏ][rR][eéèêëEÉÈÊË]|[pP][oôöOÔÖ][uùûüUÙÛÜ][rR][cçCÇ][eéèêëEÉÈÊË][nN][tT][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË]|[pP][rR][iîïIÎÏ][oôöOÔÖ][rR][iîïIÎÏ][tT][aàâäAÀÂÄ][iîïIÎÏ][rR][eéèêëEÉÈÊË]|[pP][rR][oôöOÔÖ][gG][rR][eéèêëEÉÈÊË][sS][sS][iîïIÎÏ][oôöOÔÖ][nN]|[pP][rR][oôöOÔÖ][pP][oôöOÔÖ][rR][tT][iîïIÎÏ][oôöOÔÖ][nN][sS]|[rR][eéèêëEÉÈÊË][cçCÇ][oôöOÔÖ][mM][mM][eéèêëEÉÈÊË][nN][cçCÇ][eéèêëEÉÈÊË][rR]|[rR][eéèêëEÉÈÊË][mM][pP][lL][iîïIÎÏ][sS][sS][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][pP][aàâäAÀÂÄ][rR][tT][iîïIÎÏ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[sS][aàâäAÀÂÄ][uùûüUÙÛÜ][vV][eéèêëEÉÈÊË][gG][aàâäAÀÂÄ][rR][dD][eéèêëEÉÈÊË][rR]|[sS][uùûüUÙÛÜ][pP][pP][rR][eéèêëEÉÈÊË][sS][sS][iîïIÎÏ][oôöOÔÖ][nN]|[tT][eéèêëEÉÈÊË][lL][eéèêëEÉÈÊË][cçCÇ][hH][aàâäAÀÂÄ][rR][gG][eéèêëEÉÈÊË][rR]|[tT][rR][aàâäAÀÂÄ][dD][uùûüUÙÛÜ][cçCÇ][tT][iîïIÎÏ][oôöOÔÖ][nN][sS]|[tT][rR][aàâäAÀÂÄ][nN][sS][fF][oôöOÔÖ][rR][mM][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[tT][rR][aàâäAÀÂÄ][nN][sS][fF][oôöOÔÖ][rR][mM][eéèêëEÉÈÊË][rR]|[vV][uùûüUÙÛÜ][eéèêëEÉÈÊË][dD][oôöOÔÖ][cçCÇ][uùûüUÙÛÜ][mM][eéèêëEÉÈÊË][nN][tT]|[aàâäAÀÂÄ][cçCÇ][oôöOÔÖ][uùûüUÙÛÜ][sS][tT][iîïIÎÏ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][cçCÇ][tT][uùûüUÙÛÜ][aàâäAÀÂÄ][lL][iîïIÎÏ][sS][eéèêëEÉÈÊË][rR]|[aàâäAÀÂÄ][dD][rR][eéèêëEÉÈÊË][sS][sS][eéèêëEÉÈÊË][wW][eéèêëEÉÈÊË][bB]|[aàâäAÀÂÄ][jJ][uùûüUÙÛÜ][sS][tT][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT]|[aàâäAÀÂÄ][lL][iîïIÎÏ][gG][nN][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT]|[aàâäAÀÂÄ][nN][aàâäAÀÂÄ][lL][oôöOÔÖ][gG][iîïIÎÏ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][uùûüUÙÛÜ][jJ][oôöOÔÖ][uùûüUÙÛÜ][rR][dD][hH][uùûüUÙÛÜ][iîïIÎÏ]|[bB][rR][oôöOÔÖ][uùûüUÙÛÜ][iîïIÎÏ][lL][lL][aàâäAÀÂÄ][rR][dD]|[cçCÇ][aàâäAÀÂÄ][rR][aàâäAÀÂÄ][cçCÇ][tT][eéèêëEÉÈÊË][rR][eéèêëEÉÈÊË][sS]|[cçCÇ][hH][aàâäAÀÂÄ][rR][gG][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT]|[cçCÇ][hH][eéèêëEÉÈÊË][rR][cçCÇ][hH][aàâäAÀÂÄ][bB][lL][eéèêëEÉÈÊË]|[cçCÇ][oôöOÔÖ][mM][pP][rR][eéèêëEÉÈÊË][sS][sS][eéèêëEÉÈÊË][rR]|[cçCÇ][oôöOÔÖ][nN][tT][rR][aàâäAÀÂÄ][iîïIÎÏ][nN][tT][eéèêëEÉÈÊË]|[cçCÇ][oôöOÔÖ][rR][rR][eéèêëEÉÈÊË][sS][pP][oôöOÔÖ][nN][dD]|[cçCÇ][oôöOÔÖ][vV][aàâäAÀÂÄ][rR][iîïIÎÏ][aàâäAÀÂÄ][nN][cçCÇ][eéèêëEÉÈÊË]|[dD][eéèêëEÉÈÊË][fF][iîïIÎÏ][lL][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT]|[dD][eéèêëEÉÈÊË][rR][oôöOÔÖ][uùûüUÙÛÜ][lL][aàâäAÀÂÄ][nN][tT][sS]|[dD][eéèêëEÉÈÊË][sS][aàâäAÀÂÄ][cçCÇ][tT][iîïIÎÏ][vV][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[dD][eéèêëEÉÈÊË][sS][aàâäAÀÂÄ][cçCÇ][tT][iîïIÎÏ][vV][eéèêëEÉÈÊË][sS]|[dD][eéèêëEÉÈÊË][vV][eéèêëEÉÈÊË][lL][oôöOÔÖ][pP][pP][eéèêëEÉÈÊË][rR]|[dD][iîïIÎÏ][fF][fF][eéèêëEÉÈÊË][rR][eéèêëEÉÈÊË][nN][cçCÇ][eéèêëEÉÈÊË]|[dD][iîïIÎÏ][fF][fF][eéèêëEÉÈÊË][rR][eéèêëEÉÈÊË][nN][tT][eéèêëEÉÈÊË]|[dD][iîïIÎÏ][fF][fF][eéèêëEÉÈÊË][rR][eéèêëEÉÈÊË][nN][tT][sS]|[dD][iîïIÎÏ][sS][cçCÇ][uùûüUÙÛÜ][sS][sS][iîïIÎÏ][oôöOÔÖ][nN]|[eéèêëEÉÈÊË][sS][pP][aàâäAÀÂÄ][cçCÇ][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT]|[eéèêëEÉÈÊË][tT][aàâäAÀÂÄ][lL][oôöOÔÖ][nN][nN][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][tT][iîïIÎÏ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË][tT][tT][eéèêëEÉÈÊË][sS]|[eéèêëEÉÈÊË][xX][aàâäAÀÂÄ][cçCÇ][tT][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT]|[eéèêëEÉÈÊË][xX][pP][eéèêëEÉÈÊË][dD][iîïIÎÏ][tT][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[fF][aàâäAÀÂÄ][cçCÇ][tT][oôöOÔÖ][rR][iîïIÎÏ][sS][eéèêëEÉÈÊË][rR]|[fF][rR][oôöOÔÖ][tT][tT][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT]|[gG][rR][aàâäAÀÂÄ][pP][hH][iîïIÎÏ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË][sS]|[hH][oôöOÔÖ][rR][iîïIÎÏ][zZ][oôöOÔÖ][nN][tT][aàâäAÀÂÄ][lL]|[hH][oôöOÔÖ][rR][oôöOÔÖ][dD][aàâäAÀÂÄ][tT][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË]|[iîïIÎÏ][nN][dD][eéèêëEÉÈÊË][xX][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[kK][iîïIÎÏ][lL][oôöOÔÖ][mM][eéèêëEÉÈÊË][tT][rR][eéèêëEÉÈÊË][sS]|[lL][oôöOÔÖ][gG][aàâäAÀÂÄ][rR][iîïIÎÏ][tT][hH][mM][eéèêëEÉÈÊË]|[mM][aàâäAÀÂÄ][iîïIÎÏ][nN][tT][eéèêëEÉÈÊË][nN][aàâäAÀÂÄ][nN][tT]|[mM][aàâäAÀÂÄ][jJ][uùûüUÙÛÜ][sS][cçCÇ][uùûüUÙÛÜ][lL][eéèêëEÉÈÊË][sS]|[mM][eéèêëEÉÈÊË][sS][sS][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË][rR][iîïIÎÏ][eéèêëEÉÈÊË]|[mM][iîïIÎÏ][nN][uùûüUÙÛÜ][sS][cçCÇ][uùûüUÙÛÜ][lL][eéèêëEÉÈÊË][sS]|[mM][oôöOÔÖ][dD][iîïIÎÏ][fF][iîïIÎÏ][aàâäAÀÂÄ][bB][lL][eéèêëEÉÈÊË]|[mM][oôöOÔÖ][dD][uùûüUÙÛÜ][lL][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[mM][oôöOÔÖ][tT][dD][eéèêëEÉÈÊË][pP][aàâäAÀÂÄ][sS][sS][eéèêëEÉÈÊË]|[nN][aàâäAÀÂÄ][vV][iîïIÎÏ][gG][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[pP][aàâäAÀÂÄ][rR][tT][iîïIÎÏ][cçCÇ][uùûüUÙÛÜ][lL][eéèêëEÉÈÊË][sS]|[pP][eéèêëEÉÈÊË][rR][sS][oôöOÔÖ][nN][nN][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË]|[pP][rR][oôöOÔÖ][jJ][eéèêëEÉÈÊË][cçCÇ][tT][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[rR][aàâäAÀÂÄ][cçCÇ][cçCÇ][oôöOÔÖ][uùûüUÙÛÜ][rR][cçCÇ][iîïIÎÏ][sS]|[rR][aàâäAÀÂÄ][cçCÇ][cçCÇ][rR][oôöOÔÖ][cçCÇ][hH][eéèêëEÉÈÊË][rR]|[rR][eéèêëEÉÈÊË][fF][rR][aàâäAÀÂÄ][cçCÇ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[rR][eéèêëEÉÈÊË][gG][rR][eéèêëEÉÈÊË][sS][sS][iîïIÎÏ][oôöOÔÖ][nN]|[rR][eéèêëEÉÈÊË][pP][eéèêëEÉÈÊË][tT][iîïIÎÏ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[sS][eéèêëEÉÈÊË][pP][aàâäAÀÂÄ][rR][aàâäAÀÂÄ][tT][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[sS][iîïIÎÏ][mM][pP][lL][iîïIÎÏ][fF][iîïIÎÏ][eéèêëEÉÈÊË][rR]|[sS][iîïIÎÏ][mM][uùûüUÙÛÜ][lL][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[sS][uùûüUÙÛÜ][bB][sS][tT][iîïIÎÏ][tT][uùûüUÙÛÜ][eéèêëEÉÈÊË][rR]|[sS][uùûüUÙÛÜ][pP][eéèêëEÉÈÊË][rR][vV][iîïIÎÏ][sS][eéèêëEÉÈÊË][rR]|[tT][eéèêëEÉÈÊË][xX][tT][eéèêëEÉÈÊË]_[lL][oôöOÔÖ][nN][gG]|[tT][rR][aàâäAÀÂÄ][nN][sS][cçCÇ][rR][iîïIÎÏ][rR][eéèêëEÉÈÊË]|[tT][rR][aàâäAÀÂÄ][nN][sS][iîïIÎÏ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[tT][rR][aàâäAÀÂÄ][nN][sS][pP][oôöOÔÖ][sS][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][cçCÇ][cçCÇ][oôöOÔÖ][rR][dD][eéèêëEÉÈÊË][oôöOÔÖ][nN]|[aàâäAÀÂÄ][nN][iîïIÎÏ][mM][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[aàâäAÀÂÄ][pP][pP][lL][iîïIÎÏ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË][rR]|[aàâäAÀÂÄ][rR][gG][uùûüUÙÛÜ][mM][eéèêëEÉÈÊË][nN][tT][sS]|[bB][lL][uùûüUÙÛÜ][eéèêëEÉÈÊË][tT][oôöOÔÖ][oôöOÔÖ][tT][hH]|[cçCÇ][aàâäAÀÂÄ][pP][aàâäAÀÂÄ][cçCÇ][iîïIÎÏ][tT][eéèêëEÉÈÊË][sS]|[cçCÇ][aàâäAÀÂÄ][rR][aàâäAÀÂÄ][cçCÇ][tT][eéèêëEÉÈÊË][rR][eéèêëEÉÈÊË]|[cçCÇ][aàâäAÀÂÄ][rR][rR][oôöOÔÖ][uùûüUÙÛÜ][sS][eéèêëEÉÈÊË][lL]|[cçCÇ][oôöOÔÖ][mM][mM][aàâäAÀÂÄ][nN][dD][eéèêëEÉÈÊË][sS]|[cçCÇ][oôöOÔÖ][mM][mM][eéèêëEÉÈÊË][nN][cçCÇ][eéèêëEÉÈÊË][rR]|[cçCÇ][oôöOÔÖ][mM][pP][lL][eéèêëEÉÈÊË][xX][eéèêëEÉÈÊË][sS]|[cçCÇ][oôöOÔÖ][nN][fF][iîïIÎÏ][rR][mM][eéèêëEÉÈÊË][rR]|[cçCÇ][oôöOÔÖ][nN][nN][eéèêëEÉÈÊË][cçCÇ][tT][eéèêëEÉÈÊË][rR]|[cçCÇ][oôöOÔÖ][nN][nN][eéèêëEÉÈÊË][xX][iîïIÎÏ][oôöOÔÖ][nN]|[cçCÇ][oôöOÔÖ][nN][sS][iîïIÎÏ][gG][nN][eéèêëEÉÈÊË][sS]|[cçCÇ][oôöOÔÖ][nN][sS][tT][aàâäAÀÂÄ][nN][tT][eéèêëEÉÈÊË]|[cçCÇ][oôöOÔÖ][nN][tT][iîïIÎÏ][nN][uùûüUÙÛÜ][eéèêëEÉÈÊË][rR]|[dD][eéèêëEÉÈÊË][bB][lL][oôöOÔÖ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË][rR]|[dD][eéèêëEÉÈÊË][cçCÇ][oôöOÔÖ][rR][aàâäAÀÂÄ][tT][iîïIÎÏ][fF]|[dD][eéèêëEÉÈÊË][cçCÇ][rR][oôöOÔÖ][cçCÇ][hH][eéèêëEÉÈÊË][rR]|[dD][eéèêëEÉÈÊË][mM][aàâäAÀÂÄ][rR][rR][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË]|[dD][eéèêëEÉÈÊË][rR][oôöOÔÖ][uùûüUÙÛÜ][lL][aàâäAÀÂÄ][nN][tT]|[dD][eéèêëEÉÈÊË][sS][aàâäAÀÂÄ][cçCÇ][tT][iîïIÎÏ][vV][eéèêëEÉÈÊË]|[dD][iîïIÎÏ][fF][fF][eéèêëEÉÈÊË][rR][eéèêëEÉÈÊË][nN][tT]|[dD][iîïIÎÏ][sS][tT][aàâäAÀÂÄ][nN][cçCÇ][eéèêëEÉÈÊË][sS]|[eéèêëEÉÈÊË][mM][pP][rR][eéèêëEÉÈÊË][iîïIÎÏ][nN][tT][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][nN][fF][oôöOÔÖ][nN][cçCÇ][eéèêëEÉÈÊË][eéèêëEÉÈÊË][sS]|[eéèêëEÉÈÊË][nN][sS][eéèêëEÉÈÊË][mM][bB][lL][eéèêëEÉÈÊË][sS]|[eéèêëEÉÈÊË][nN][vV][eéèêëEÉÈÊË][lL][oôöOÔÖ][pP][pP][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][qQ][uùûüUÙÛÜ][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN][sS]|[eéèêëEÉÈÊË][tT][aàâäAÀÂÄ][lL][oôöOÔÖ][nN][nN][eéèêëEÉÈÊË][rR]|[eéèêëEÉÈÊË][tT][iîïIÎÏ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË][tT][tT][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][tT][oôöOÔÖ][uùûüUÙÛÜ][fF][fF][eéèêëEÉÈÊË][nN][tT]|[eéèêëEÉÈÊË][vV][eéèêëEÉÈÊË][nN][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT]|[fF][eéèêëEÉÈÊË][uùûüUÙÛÜ][iîïIÎÏ][lL][lL][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË]|[fF][iîïIÎÏ][lL][aàâäAÀÂÄ][rR][iîïIÎÏ][aàâäAÀÂÄ][nN][eéèêëEÉÈÊË]|[gG][rR][aàâäAÀÂÄ][pP][hH][iîïIÎÏ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[iîïIÎÏ][nN][iîïIÎÏ][tT][iîïIÎÏ][aàâäAÀÂÄ][lL][eéèêëEÉÈÊË][sS]|[iîïIÎÏ][nN][tT][eéèêëEÉÈÊË][gG][rR][aàâäAÀÂÄ][lL][eéèêëEÉÈÊË]|[lL][aàâäAÀÂÄ][sS][eéèêëEÉÈÊË][rR][sS][cçCÇ][aàâäAÀÂÄ][nN]|[lL][oôöOÔÖ][nN][gG][iîïIÎÏ][tT][uùûüUÙÛÜ][dD][eéèêëEÉÈÊË]|[mM][aàâäAÀÂÄ][nN][qQ][uùûüUÙÛÜ][aàâäAÀÂÄ][nN][tT][sS]|[mM][aàâäAÀÂÄ][rR][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][sS]|[mM][aàâäAÀÂÄ][xX][iîïIÎÏ][mM][iîïIÎÏ][sS][eéèêëEÉÈÊË][rR]|[mM][eéèêëEÉÈÊË][mM][oôöOÔÖ][rR][iîïIÎÏ][sS][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[mM][iîïIÎÏ][nN][iîïIÎÏ][mM][iîïIÎÏ][sS][eéèêëEÉÈÊË][rR]|[mM][oôöOÔÖ][uùûüUÙÛÜ][vV][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT]|[oôöOÔÖ][pP][tT][iîïIÎÏ][mM][iîïIÎÏ][sS][eéèêëEÉÈÊË][rR]|[oôöOÔÖ][uùûüUÙÛÜ][vV][eéèêëEÉÈÊË][rR][tT][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË]|[pP][aàâäAÀÂÄ][iîïIÎÏ][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT][sS]|[pP][aàâäAÀÂÄ][rR][aàâäAÀÂÄ][lL][lL][eéèêëEÉÈÊË][lL][eéèêëEÉÈÊË]|[pP][aàâäAÀÂÄ][rR][aàâäAÀÂÄ][mM][eéèêëEÉÈÊË][tT][rR][eéèêëEÉÈÊË]|[pP][lL][aàâäAÀÂÄ][nN][iîïIÎÏ][fF][iîïIÎÏ][eéèêëEÉÈÊË][rR]|[pP][lL][uùûüUÙÛÜ][sS][iîïIÎÏ][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][sS]|[pP][oôöOÔÖ][rR][tT][uùûüUÙÛÜ][gG][aàâäAÀÂÄ][iîïIÎÏ][sS]|[pP][oôöOÔÖ][uùûüUÙÛÜ][rR][cçCÇ][eéèêëEÉÈÊË][nN][tT][sS]|[pP][rR][eéèêëEÉÈÊË][cçCÇ][eéèêëEÉÈÊË][dD][eéèêëEÉÈÊË][nN][tT]|[pP][rR][iîïIÎÏ][mM][iîïIÎÏ][tT][iîïIÎÏ][vV][eéèêëEÉÈÊË]|[pP][rR][oôöOÔÖ][gG][rR][aàâäAÀÂÄ][mM][mM][eéèêëEÉÈÊË]|[pP][uùûüUÙÛÜ][iîïIÎÏ][sS][sS][aàâäAÀÂÄ][nN][cçCÇ][eéèêëEÉÈÊË]|[rR][aàâäAÀÂÄ][cçCÇ][cçCÇ][oôöOÔÖ][uùûüUÙÛÜ][rR][cçCÇ][iîïIÎÏ]|[rR][eéèêëEÉÈÊË][cçCÇ][hH][aàâäAÀÂÄ][rR][gG][eéèêëEÉÈÊË][rR]|[rR][eéèêëEÉÈÊË][cçCÇ][hH][eéèêëEÉÈÊË][rR][cçCÇ][hH][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][cçCÇ][tT][aàâäAÀÂÄ][nN][gG][lL][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][gG][aàâäAÀÂÄ][rR][dD][aàâäAÀÂÄ][nN][tT]|[rR][eéèêëEÉÈÊË][jJ][oôöOÔÖ][iîïIÎÏ][nN][dD][rR][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][mM][pP][lL][aàâäAÀÂÄ][cçCÇ][eéèêëEÉÈÊË][rR]|[rR][eéèêëEÉÈÊË][pP][lL][iîïIÎÏ][aàâäAÀÂÄ][bB][lL][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][sS][sS][oôöOÔÖ][uùûüUÙÛÜ][rR][cçCÇ][eéèêëEÉÈÊË]|[sS][eéèêëEÉÈÊË][lL][eéèêëEÉÈÊË][cçCÇ][tT][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[sS][eéèêëEÉÈÊË][uùûüUÙÛÜ][lL][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT]|[sS][iîïIÎÏ][gG][nN][aàâäAÀÂÄ][tT][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË]|[sS][iîïIÎÏ][mM][pP][lL][iîïIÎÏ][fF][iîïIÎÏ][eéèêëEÉÈÊË]|[sS][oôöOÔÖ][uùûüUÙÛÜ][sS]_[pP][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË]|[sS][uùûüUÙÛÜ][pP][pP][oôöOÔÖ][sS][aàâäAÀÂÄ][nN][tT]|[sS][uùûüUÙÛÜ][pP][pP][rR][iîïIÎÏ][mM][eéèêëEÉÈÊË][rR]|[tT][eéèêëEÉÈÊË][lL][eéèêëEÉÈÊË][pP][hH][oôöOÔÖ][nN][eéèêëEÉÈÊË]|[tT][eéèêëEÉÈÊË][xX][tT][eéèêëEÉÈÊË][lL][oôöOÔÖ][nN][gG]|[tT][rR][aàâäAÀÂÄ][vV][eéèêëEÉÈÊË][rR][sS][eéèêëEÉÈÊË][rR]|[vV][eéèêëEÉÈÊË][hH][iîïIÎÏ][cçCÇ][uùûüUÙÛÜ][lL][eéèêëEÉÈÊË][sS]|[wW][eéèêëEÉÈÊË][bB][sS][oôöOÔÖ][cçCÇ][kK][eéèêëEÉÈÊË][tT]|[aàâäAÀÂÄ][cçCÇ][tT][iîïIÎÏ][vV][iîïIÎÏ][tT][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][fF][fF][eéèêëEÉÈÊË][cçCÇ][tT][eéèêëEÉÈÊË][rR]|[aàâäAÀÂÄ][mM][bB][iîïIÎÏ][aàâäAÀÂÄ][nN][tT][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][nN][nN][oôöOÔÖ][nN][cçCÇ][eéèêëEÉÈÊË][sS]|[aàâäAÀÂÄ][pP][pP][aàâäAÀÂÄ][rR][eéèêëEÉÈÊË][iîïIÎÏ][lL]|[aàâäAÀÂÄ][pP][pP][uùûüUÙÛÜ][iîïIÎÏ][eéèêëEÉÈÊË][nN][tT]|[aàâäAÀÂÄ][rR][rR][eéèêëEÉÈÊË][tT][eéèêëEÉÈÊË][nN][tT]|[aàâäAÀÂÄ][rR][rR][iîïIÎÏ][vV][eéèêëEÉÈÊË][nN][tT]|[aàâäAÀÂÄ][sS][tT][rR][aàâäAÀÂÄ][tT][rR][aàâäAÀÂÄ]|[aàâäAÀÂÄ][tT][tT][eéèêëEÉÈÊË][nN][dD][rR][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][tT][tT][rR][iîïIÎÏ][bB][uùûüUÙÛÜ][tT]|[aàâäAÀÂÄ][uùûüUÙÛÜ][tT][oôöOÔÖ][rR][iîïIÎÏ][sS][eéèêëEÉÈÊË]|[bB][aàâäAÀÂÄ][sS][cçCÇ][uùûüUÙÛÜ][lL][eéèêëEÉÈÊË][rR]|[bB][oôöOÔÖ][oôöOÔÖ][lL][eéèêëEÉÈÊË][eéèêëEÉÈÊË][nN][sS]|[cçCÇ][aàâäAÀÂÄ][pP][aàâäAÀÂÄ][cçCÇ][iîïIÎÏ][tT][eéèêëEÉÈÊË]|[cçCÇ][hH][aàâäAÀÂÄ][rR][gG][eéèêëEÉÈÊË][eéèêëEÉÈÊË][sS]|[cçCÇ][hH][iîïIÎÏ][fF][fF][rR][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[cçCÇ][hH][iîïIÎÏ][fF][fF][rR][eéèêëEÉÈÊË][sS]|[cçCÇ][oôöOÔÖ][lL][oôöOÔÖ][nN][nN][eéèêëEÉÈÊË][sS]|[cçCÇ][oôöOÔÖ][mM][mM][aàâäAÀÂÄ][nN][dD][eéèêëEÉÈÊË]|[cçCÇ][oôöOÔÖ][mM][mM][eéèêëEÉÈÊË][nN][cçCÇ][eéèêëEÉÈÊË]|[cçCÇ][oôöOÔÖ][mM][pP][tT][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[cçCÇ][oôöOÔÖ][nN][dD][uùûüUÙÛÜ][iîïIÎÏ][rR][eéèêëEÉÈÊË]|[cçCÇ][oôöOÔÖ][nN][nN][eéèêëEÉÈÊË][cçCÇ][tT][eéèêëEÉÈÊË]|[cçCÇ][oôöOÔÖ][nN][tT][iîïIÎÏ][eéèêëEÉÈÊË][nN][tT]|[dD][eéèêëEÉÈÊË][bB][lL][oôöOÔÖ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[dD][eéèêëEÉÈÊË][cçCÇ][iîïIÎÏ][mM][aàâäAÀÂÄ][uùûüUÙÛÜ][xX]|[dD][eéèêëEÉÈÊË][cçCÇ][oôöOÔÖ][uùûüUÙÛÜ][pP][eéèêëEÉÈÊË][rR]|[dD][eéèêëEÉÈÊË][mM][aàâäAÀÂÄ][nN][dD][eéèêëEÉÈÊË][rR]|[dD][eéèêëEÉÈÊË][pP][lL][aàâäAÀÂÄ][cçCÇ][eéèêëEÉÈÊË][rR]|[dD][eéèêëEÉÈÊË][rR][rR][iîïIÎÏ][eéèêëEÉÈÊË][rR][eéèêëEÉÈÊË]|[dD][eéèêëEÉÈÊË][sS][cçCÇ][eéèêëEÉÈÊË][nN][dD][eéèêëEÉÈÊË]|[dD][eéèêëEÉÈÊË][sS][sS][iîïIÎÏ][nN][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[dD][iîïIÎÏ][sS][tT][aàâäAÀÂÄ][nN][cçCÇ][eéèêëEÉÈÊË]|[dD][oôöOÔÖ][cçCÇ][uùûüUÙÛÜ][mM][eéèêëEÉÈÊË][nN][tT]|[eéèêëEÉÈÊË][cçCÇ][hH][aàâäAÀÂÄ][nN][gG][eéèêëEÉÈÊË][rR]|[eéèêëEÉÈÊË][cçCÇ][rR][iîïIÎÏ][tT][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][cçCÇ][rR][iîïIÎÏ][vV][eéèêëEÉÈÊË][nN][tT]|[eéèêëEÉÈÊË][lL][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT][sS]|[eéèêëEÉÈÊË][nN][fF][oôöOÔÖ][nN][cçCÇ][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][nN][fF][oôöOÔÖ][nN][cçCÇ][eéèêëEÉÈÊË][sS]|[eéèêëEÉÈÊË][nN][sS][eéèêëEÉÈÊË][mM][bB][lL][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][sS][pP][aàâäAÀÂÄ][gG][nN][oôöOÔÖ][lL]|[eéèêëEÉÈÊË][tT][eéèêëEÉÈÊË][iîïIÎÏ][nN][dD][rR][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][xX][cçCÇ][lL][uùûüUÙÛÜ][sS][iîïIÎÏ][fF]|[eéèêëEÉÈÊË][xX][tT][rR][aàâäAÀÂÄ][iîïIÎÏ][rR][eéèêëEÉÈÊË]|[fF][eéèêëEÉÈÊË][nN][eéèêëEÉÈÊË][tT][rR][eéèêëEÉÈÊË][sS]|[fF][iîïIÎÏ][cçCÇ][hH][iîïIÎÏ][eéèêëEÉÈÊË][rR][sS]|[fF][iîïIÎÏ][dD][eéèêëEÉÈÊË][lL][iîïIÎÏ][tT][eéèêëEÉÈÊË]|[fF][iîïIÎÏ][lL][tT][rR][aàâäAÀÂÄ][nN][tT]|[fF][oôöOÔÖ][nN][cçCÇ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[fF][rR][aàâäAÀÂÄ][nN][cçCÇ][aàâäAÀÂÄ][iîïIÎÏ][sS]|[gG][lL][iîïIÎÏ][sS][sS][aàâäAÀÂÄ][nN][tT]|[gG][rR][aàâäAÀÂÄ][dD][iîïIÎÏ][eéèêëEÉÈÊË][nN][tT]|[iîïIÎÏ][dD][eéèêëEÉÈÊË][nN][tT][iîïIÎÏ][tT][eéèêëEÉÈÊË]|[iîïIÎÏ][nN][tT][eéèêëEÉÈÊË][rR][dD][iîïIÎÏ][tT]|[lL][aàâäAÀÂÄ][tT][eéèêëEÉÈÊË][rR][aàâäAÀÂÄ][lL][eéèêëEÉÈÊË]|[lL][aàâäAÀÂÄ][tT][iîïIÎÏ][tT][uùûüUÙÛÜ][dD][eéèêëEÉÈÊË]|[lL][oôöOÔÖ][iîïIÎÏ][nN][tT][aàâäAÀÂÄ][iîïIÎÏ][nN]|[lL][oôöOÔÖ][nN][gG][uùûüUÙÛÜ][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[mM][aàâäAÀÂÄ][rR][cçCÇ][hH][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[mM][aàâäAÀÂÄ][rR][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[mM][aàâäAÀÂÄ][tT][eéèêëEÉÈÊË][rR][iîïIÎÏ][aàâäAÀÂÄ][uùûüUÙÛÜ]|[mM][aàâäAÀÂÄ][tT][rR][iîïIÎÏ][cçCÇ][eéèêëEÉÈÊË][sS]|[mM][oôöOÔÖ][dD][iîïIÎÏ][fF][iîïIÎÏ][eéèêëEÉÈÊË][rR]|[nN][oôöOÔÖ][tT][iîïIÎÏ][fF][iîïIÎÏ][eéèêëEÉÈÊË][rR]|[oôöOÔÖ][dD][oôöOÔÖ][mM][eéèêëEÉÈÊË][tT][rR][yY]|[pP][aàâäAÀÂÄ][rR][tT][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[pP][aàâäAÀÂÄ][rR][tT][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË][rR]|[pP][oôöOÔÖ][sS][iîïIÎÏ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[pP][oôöOÔÖ][uùûüUÙÛÜ][rR][cçCÇ][eéèêëEÉÈÊË][nN][tT]|[pP][rR][eéèêëEÉÈÊË][mM][iîïIÎÏ][eéèêëEÉÈÊË][rR][sS]|[pP][rR][iîïIÎÏ][oôöOÔÖ][rR][iîïIÎÏ][tT][eéèêëEÉÈÊË]|[pP][rR][oôöOÔÖ][dD][uùûüUÙÛÜ][iîïIÎÏ][rR][eéèêëEÉÈÊË]|[pP][rR][oôöOÔÖ][fF][oôöOÔÖ][nN][dD][sS]|[qQ][uùûüUÙÛÜ][aàâäAÀÂÄ][nN][tT][iîïIÎÏ][lL][eéèêëEÉÈÊË]|[qQ][uùûüUÙÛÜ][oôöOÔÖ][tT][iîïIÎÏ][eéèêëEÉÈÊË][nN][tT]|[rR][eéèêëEÉÈÊË][bB][oôöOÔÖ][nN][dD][iîïIÎÏ][rR]|[rR][eéèêëEÉÈÊË][cçCÇ][aàâäAÀÂÄ][dD][rR][eéèêëEÉÈÊË][rR]|[rR][eéèêëEÉÈÊË][cçCÇ][eéèêëEÉÈÊË][vV][oôöOÔÖ][iîïIÎÏ][rR]|[rR][eéèêëEÉÈÊË][gG][iîïIÎÏ][sS][tT][rR][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][gG][lL][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË][sS]|[rR][eéèêëEÉÈÊË][gG][rR][oôöOÔÖ][uùûüUÙÛÜ][pP][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][pP][oôöOÔÖ][nN][dD][rR][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][sS][eéèêëEÉÈÊË][rR][vV][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][sS][oôöOÔÖ][uùûüUÙÛÜ][dD][rR][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][uùûüUÙÛÜ][sS][sS][iîïIÎÏ][tT][eéèêëEÉÈÊË]|[rR][oôöOÔÖ][tT][aàâäAÀÂÄ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[rR][uùûüUÙÛÜ][gG][oôöOÔÖ][sS][iîïIÎÏ][tT][eéèêëEÉÈÊË]|[sS][eéèêëEÉÈÊË][cçCÇ][oôöOÔÖ][nN][dD][eéèêëEÉÈÊË][sS]|[sS][eéèêëEÉÈÊË][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË][nN][cçCÇ][eéèêëEÉÈÊË]|[sS][iîïIÎÏ][gG][nN][aàâäAÀÂÄ][lL][eéèêëEÉÈÊË][rR]|[sS][oôöOÔÖ][uùûüUÙÛÜ][vV][iîïIÎÏ][eéèêëEÉÈÊË][nN][tT]|[tT][aàâäAÀÂÄ][nN][gG][eéèêëEÉÈÊË][nN][tT][eéèêëEÉÈÊË]|[tT][eéèêëEÉÈÊË][rR][mM][iîïIÎÏ][nN][eéèêëEÉÈÊË][rR]|[tT][oôöOÔÖ][uùûüUÙÛÜ][cçCÇ][hH][eéèêëEÉÈÊË][nN][tT]|[vV][aàâäAÀÂÄ][rR][iîïIÎÏ][aàâäAÀÂÄ][nN][cçCÇ][eéèêëEÉÈÊË]|[vV][eéèêëEÉÈÊË][cçCÇ][tT][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][sS]|[vV][eéèêëEÉÈÊË][hH][iîïIÎÏ][cçCÇ][uùûüUÙÛÜ][lL][eéèêëEÉÈÊË]|[vV][eéèêëEÉÈÊË][rR][iîïIÎÏ][fF][iîïIÎÏ][eéèêëEÉÈÊË][rR]|[vV][eéèêëEÉÈÊË][rR][tT][iîïIÎÏ][cçCÇ][aàâäAÀÂÄ][lL]|[vV][iîïIÎÏ][sS][iîïIÎÏ][bB][lL][eéèêëEÉÈÊË][sS]|[aàâäAÀÂÄ][cçCÇ][cçCÇ][eéèêëEÉÈÊË][pP][tT][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][cçCÇ][tT][iîïIÎÏ][vV][eéèêëEÉÈÊË][rR]|[aàâäAÀÂÄ][dD][rR][eéèêëEÉÈÊË][sS][sS][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][lL][lL][uùûüUÙÛÜ][mM][eéèêëEÉÈÊË][rR]|[aàâäAÀÂÄ][mM][pP][eéèêëEÉÈÊË][rR][eéèêëEÉÈÊË][sS]|[aàâäAÀÂÄ][nN][dD][rR][oôöOÔÖ][iîïIÎÏ][dD]|[aàâäAÀÂÄ][nN][gG][lL][aàâäAÀÂÄ][iîïIÎÏ][sS]|[aàâäAÀÂÄ][nN][nN][oôöOÔÖ][nN][cçCÇ][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][pP][pP][eéèêëEÉÈÊË][lL][eéèêëEÉÈÊË][rR]|[aàâäAÀÂÄ][pP][pP][uùûüUÙÛÜ][iîïIÎÏ][eéèêëEÉÈÊË][sS]|[aàâäAÀÂÄ][rR][rR][eéèêëEÉÈÊË][tT][eéèêëEÉÈÊË][rR]|[aàâäAÀÂÄ][rR][rR][iîïIÎÏ][eéèêëEÉÈÊË][rR][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][rR][rR][oôöOÔÖ][nN][dD][iîïIÎÏ]|[aàâäAÀÂÄ][tT][tT][eéèêëEÉÈÊË][nN][tT][eéèêëEÉÈÊË]|[bB][aàâäAÀÂÄ][lL][iîïIÎÏ][sS][eéèêëEÉÈÊË][sS]|[bB][iîïIÎÏ][nN][aàâäAÀÂÄ][iîïIÎÏ][rR][eéèêëEÉÈÊË]|[bB][oôöOÔÖ][oôöOÔÖ][lL][eéèêëEÉÈÊË][eéèêëEÉÈÊË][nN]|[bB][oôöOÔÖ][rR][dD][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË]|[bB][oôöOÔÖ][uùûüUÙÛÜ][tT][oôöOÔÖ][nN][sS]|[cçCÇ][aàâäAÀÂÄ][lL][cçCÇ][uùûüUÙÛÜ][lL][eéèêëEÉÈÊË]|[cçCÇ][hH][aàâäAÀÂÄ][rR][gG][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[cçCÇ][hH][aàâäAÀÂÄ][rR][gG][eéèêëEÉÈÊË][rR]|[cçCÇ][hH][aàâäAÀÂÄ][rR][gG][eéèêëEÉÈÊË][sS]|[cçCÇ][hH][oôöOÔÖ][iîïIÎÏ][sS][iîïIÎÏ][rR]|[cçCÇ][lL][aàâäAÀÂÄ][sS][sS][eéèêëEÉÈÊË][rR]|[cçCÇ][lL][aàâäAÀÂÄ][vV][iîïIÎÏ][eéèêëEÉÈÊË][rR]|[cçCÇ][lL][iîïIÎÏ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË][rR]|[cçCÇ][oôöOÔÖ][lL][oôöOÔÖ][nN][nN][eéèêëEÉÈÊË]|[cçCÇ][oôöOÔÖ][mM][pP][tT][eéèêëEÉÈÊË][rR]|[cçCÇ][oôöOÔÖ][mM][pP][tT][eéèêëEÉÈÊË][sS]|[cçCÇ][oôöOÔÖ][nN][fF][iîïIÎÏ][eéèêëEÉÈÊË][rR]|[cçCÇ][oôöOÔÖ][nN][tT][aàâäAÀÂÄ][cçCÇ][tT]|[cçCÇ][oôöOÔÖ][sS][iîïIÎÏ][nN][uùûüUÙÛÜ][sS]|[cçCÇ][oôöOÔÖ][uùûüUÙÛÜ][lL][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[cçCÇ][uùûüUÙÛÜ][mM][uùûüUÙÛÜ][lL][eéèêëEÉÈÊË][rR]|[dD][eéèêëEÉÈÊË][cçCÇ][iîïIÎÏ][mM][aàâäAÀÂÄ][lL]|[dD][eéèêëEÉÈÊË][gG][rR][aàâäAÀÂÄ][dD][eéèêëEÉÈÊË]|[dD][eéèêëEÉÈÊË][mM][aàâäAÀÂÄ][nN][dD][eéèêëEÉÈÊË]|[dD][eéèêëEÉÈÊË][pP][aàâäAÀÂÄ][sS][sS][eéèêëEÉÈÊË]|[dD][eéèêëEÉÈÊË][rR][iîïIÎÏ][vV][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[dD][iîïIÎÏ][sS][cçCÇ][rR][eéèêëEÉÈÊË][tT]|[dD][oôöOÔÖ][mM][aàâäAÀÂÄ][iîïIÎÏ][nN][eéèêëEÉÈÊË]|[dD][oôöOÔÖ][nN][nN][eéèêëEÉÈÊË][eéèêëEÉÈÊË][sS]|[dD][oôöOÔÖ][sS][sS][iîïIÎÏ][eéèêëEÉÈÊË][rR]|[eéèêëEÉÈÊË][cçCÇ][oôöOÔÖ][uùûüUÙÛÜ][tT][eéèêëEÉÈÊË][rR]|[eéèêëEÉÈÊË][lL][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË][nN][tT]|[eéèêëEÉÈÊË][nN][fF][aàâäAÀÂÄ][nN][tT][sS]|[eéèêëEÉÈÊË][nN][fF][oôöOÔÖ][nN][cçCÇ][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][rR][rR][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][sS]|[eéèêëEÉÈÊË][sS][sS][aàâäAÀÂÄ][yY][eéèêëEÉÈÊË][rR]|[eéèêëEÉÈÊË][tT][oôöOÔÖ][iîïIÎÏ][lL][eéèêëEÉÈÊË][sS]|[eéèêëEÉÈÊË][vV][aàâäAÀÂÄ][lL][uùûüUÙÛÜ][eéèêëEÉÈÊË][rR]|[eéèêëEÉÈÊË][xX][cçCÇ][lL][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][xX][tT][eéèêëEÉÈÊË][rR][nN][eéèêëEÉÈÊË]|[fF][eéèêëEÉÈÊË][nN][eéèêëEÉÈÊË][tT][rR][eéèêëEÉÈÊË]|[fF][iîïIÎÏ][cçCÇ][hH][iîïIÎÏ][eéèêëEÉÈÊË][rR]|[fF][iîïIÎÏ][lL][tT][rR][eéèêëEÉÈÊË][rR]|[fF][iîïIÎÏ][lL][tT][rR][eéèêëEÉÈÊË][sS]|[fF][oôöOÔÖ][rR][mM][uùûüUÙÛÜ][lL][eéèêëEÉÈÊË]|[gG][lL][iîïIÎÏ][sS][sS][eéèêëEÉÈÊË][sS]|[gG][rR][aàâäAÀÂÄ][mM][mM][eéèêëEÉÈÊË][sS]|[gG][rR][aàâäAÀÂÄ][vV][iîïIÎÏ][tT][eéèêëEÉÈÊË]|[gG][rR][oôöOÔÖ][uùûüUÙÛÜ][pP][eéèêëEÉÈÊË][rR]|[hH][aàâäAÀÂÄ][uùûüUÙÛÜ][tT][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[hH][oôöOÔÖ][rR][aàâäAÀÂÄ][iîïIÎÏ][rR][eéèêëEÉÈÊË]|[hH][oôöOÔÖ][rR][iîïIÎÏ][zZ][oôöOÔÖ][nN]|[iîïIÎÏ][nN][dD][iîïIÎÏ][cçCÇ][eéèêëEÉÈÊË][sS]|[iîïIÎÏ][nN][tT][eéèêëEÉÈÊË][rR][nN][eéèêëEÉÈÊË]|[iîïIÎÏ][nN][vV][eéèêëEÉÈÊË][rR][sS][eéèêëEÉÈÊË]|[iîïIÎÏ][nN][vV][iîïIÎÏ][tT][eéèêëEÉÈÊË][rR]|[jJ][oôöOÔÖ][iîïIÎÏ][nN][dD][rR][eéèêëEÉÈÊË]|[jJ][oôöOÔÖ][iîïIÎÏ][nN][tT][eéèêëEÉÈÊË][sS]|[jJ][oôöOÔÖ][uùûüUÙÛÜ][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][sS]|[jJ][oôöOÔÖ][uùûüUÙÛÜ][rR][nN][aàâäAÀÂÄ][lL]|[lL][aàâäAÀÂÄ][nN][gG][uùûüUÙÛÜ][eéèêëEÉÈÊË][sS]|[lL][aàâäAÀÂÄ][rR][gG][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[lL][eéèêëEÉÈÊË][cçCÇ][tT][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË]|[lL][iîïIÎÏ][aàâäAÀÂÄ][iîïIÎÏ][sS][oôöOÔÖ][nN]|[lL][iîïIÎÏ][nN][gG][aàâäAÀÂÄ][lL][aàâäAÀÂÄ]|[lL][uùûüUÙÛÜ][mM][iîïIÎÏ][eéèêëEÉÈÊË][rR][eéèêëEÉÈÊË]|[mM][aàâäAÀÂÄ][nN][eéèêëEÉÈÊË][tT][tT][eéèêëEÉÈÊË]|[mM][aàâäAÀÂÄ][tT][rR][iîïIÎÏ][cçCÇ][eéèêëEÉÈÊË]|[mM][aàâäAÀÂÄ][xX][iîïIÎÏ][mM][uùûüUÙÛÜ][mM]|[mM][eéèêëEÉÈÊË][dD][iîïIÎÏ][aàâäAÀÂÄ][nN][eéèêëEÉÈÊË]|[mM][eéèêëEÉÈÊË][lL][aàâäAÀÂÄ][nN][gG][eéèêëEÉÈÊË]|[mM][eéèêëEÉÈÊË][mM][oôöOÔÖ][iîïIÎÏ][rR][eéèêëEÉÈÊË]|[mM][eéèêëEÉÈÊË][sS][sS][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË]|[mM][eéèêëEÉÈÊË][sS][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË][sS]|[mM][eéèêëEÉÈÊË][tT][hH][oôöOÔÖ][dD][eéèêëEÉÈÊË]|[mM][iîïIÎÏ][nN][iîïIÎÏ][mM][uùûüUÙÛÜ][mM]|[mM][iîïIÎÏ][nN][uùûüUÙÛÜ][tT][eéèêëEÉÈÊË][sS]|[mM][oôöOÔÖ][dD][eéèêëEÉÈÊË][lL][eéèêëEÉÈÊË][sS]|[mM][oôöOÔÖ][dD][iîïIÎÏ][fF][iîïIÎÏ][eéèêëEÉÈÊË]|[mM][oôöOÔÖ][rR][cçCÇ][eéèêëEÉÈÊË][aàâäAÀÂÄ][uùûüUÙÛÜ]|[mM][oôöOÔÖ][tT][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][sS]|[mM][oôöOÔÖ][yY][eéèêëEÉÈÊË][nN][nN][eéèêëEÉÈÊË]|[mM][uùûüUÙÛÜ][sS][iîïIÎÏ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[nN][eéèêëEÉÈÊË][wW][tT][oôöOÔÖ][nN][sS]|[nN][iîïIÎÏ][vV][eéèêëEÉÈÊË][aàâäAÀÂÄ][uùûüUÙÛÜ][xX]|[nN][oôöOÔÖ][mM][bB][rR][eéèêëEÉÈÊË][sS]|[oôöOÔÖ][nN][gG][lL][eéèêëEÉÈÊË][tT][sS]|[oôöOÔÖ][pP][aàâäAÀÂÄ][cçCÇ][iîïIÎÏ][tT][eéèêëEÉÈÊË]|[oôöOÔÖ][pP][tT][iîïIÎÏ][oôöOÔÖ][nN][sS]|[pP][aàâäAÀÂÄ][nN][nN][eéèêëEÉÈÊË][aàâäAÀÂÄ][uùûüUÙÛÜ]|[pP][aàâäAÀÂÄ][rR][tT][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË]|[pP][aàâäAÀÂÄ][rR][tT][iîïIÎÏ][eéèêëEÉÈÊË][sS]|[pP][eéèêëEÉÈÊË][nN][dD][aàâäAÀÂÄ][nN][tT]|[pP][eéèêëEÉÈÊË][uùûüUÙÛÜ][vV][eéèêëEÉÈÊË][nN][tT]|[pP][oôöOÔÖ][lL][iîïIÎÏ][cçCÇ][eéèêëEÉÈÊË][sS]|[pP][oôöOÔÖ][uùûüUÙÛÜ][sS][sS][eéèêëEÉÈÊË][rR]|[pP][rR][eéèêëEÉÈÊË][mM][iîïIÎÏ][eéèêëEÉÈÊË][rR]|[pP][rR][oôöOÔÖ][cçCÇ][hH][eéèêëEÉÈÊË][sS]|[pP][rR][oôöOÔÖ][dD][uùûüUÙÛÜ][iîïIÎÏ][tT]|[pP][uùûüUÙÛÜ][bB][lL][iîïIÎÏ][eéèêëEÉÈÊË][rR]|[qQ][uùûüUÙÛÜ][aàâäAÀÂÄ][lL][iîïIÎÏ][tT][eéèêëEÉÈÊË]|[qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË][lL][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[qQ][uùûüUÙÛÜ][iîïIÎÏ][tT][tT][eéèêëEÉÈÊË][rR]|[rR][aàâäAÀÂÄ][dD][iîïIÎÏ][aàâäAÀÂÄ][nN][sS]|[rR][eéèêëEÉÈÊË][fF][lL][eéèêëEÉÈÊË][tT][sS]|[rR][eéèêëEÉÈÊË][fF][uùûüUÙÛÜ][sS][eéèêëEÉÈÊË][rR]|[rR][eéèêëEÉÈÊË][mM][pP][lL][iîïIÎÏ][rR]|[rR][eéèêëEÉÈÊË][pP][eéèêëEÉÈÊË][tT][eéèêëEÉÈÊË][rR]|[rR][eéèêëEÉÈÊË][sS][sS][oôöOÔÖ][rR][tT]|[rR][eéèêëEÉÈÊË][uùûüUÙÛÜ][nN][iîïIÎÏ][oôöOÔÖ][nN]|[rR][eéèêëEÉÈÊË][vV][eéèêëEÉÈÊË][nN][iîïIÎÏ][rR]|[rR][eéèêëEÉÈÊË][vV][iîïIÎÏ][eéèêëEÉÈÊË][nN][tT]|[sS][cçCÇ][aàâäAÀÂÄ][nN][nN][eéèêëEÉÈÊË][rR]|[sS][cçCÇ][rR][iîïIÎÏ][pP][tT][sS]|[sS][eéèêëEÉÈÊË][cçCÇ][oôöOÔÖ][nN][dD][eéèêëEÉÈÊË]|[sS][eéèêëEÉÈÊË][cçCÇ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[sS][eéèêëEÉÈÊË][rR][vV][iîïIÎÏ][cçCÇ][eéèêëEÉÈÊË]|[sS][eéèêëEÉÈÊË][sS][sS][iîïIÎÏ][oôöOÔÖ][nN]|[sS][iîïIÎÏ][gG][nN][aàâäAÀÂÄ][lL][eéèêëEÉÈÊË]|[sS][iîïIÎÏ][mM][uùûüUÙÛÜ][lL][eéèêëEÉÈÊË][rR]|[sS][oôöOÔÖ][mM][mM][eéèêëEÉÈÊË][iîïIÎÏ][lL]|[sS][pP][eéèêëEÉÈÊË][cçCÇ][tT][rR][eéèêëEÉÈÊË]|[sS][uùûüUÙÛÜ][iîïIÎÏ][vV][aàâäAÀÂÄ][nN][tT]|[sS][wW][aàâäAÀÂÄ][hH][iîïIÎÏ][lL][iîïIÎÏ]|[sS][yY][mM][bB][oôöOÔÖ][lL][eéèêëEÉÈÊË]|[sS][yY][sS][tT][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË]|[tT][aàâäAÀÂÄ][mM][pP][oôöOÔÖ][nN][sS]|[tT][eéèêëEÉÈÊË][nN][sS][iîïIÎÏ][oôöOÔÖ][nN]|[tT][eéèêëEÉÈÊË][rR][rR][aàâäAÀÂÄ][iîïIÎÏ][nN]|[tT][oôöOÔÖ][uùûüUÙÛÜ][cçCÇ][hH][eéèêëEÉÈÊË][sS]|[tT][oôöOÔÖ][uùûüUÙÛÜ][rR][nN][eéèêëEÉÈÊË][rR]|[tT][rR][oôöOÔÖ][uùûüUÙÛÜ][vV][eéèêëEÉÈÊË][rR]|[vV][aàâäAÀÂÄ][lL][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][sS]|[vV][aàâäAÀÂÄ][lL][iîïIÎÏ][dD][eéèêëEÉÈÊË][rR]|[vV][eéèêëEÉÈÊË][lL][oôöOÔÖ][uùûüUÙÛÜ][rR][sS]|[vV][eéèêëEÉÈÊË][rR][sS][iîïIÎÏ][oôöOÔÖ][nN]|[vV][iîïIÎÏ][rR][gG][uùûüUÙÛÜ][lL][eéèêëEÉÈÊË]|[vV][iîïIÎÏ][tT][eéèêëEÉÈÊË][sS][sS][eéèêëEÉÈÊË]|[vV][oôöOÔÖ][iîïIÎÏ][tT][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË]|[wW][iîïIÎÏ][nN][dD][oôöOÔÖ][wW][sS]|[aàâäAÀÂÄ][cçCÇ][cçCÇ][oôöOÔÖ][rR][dD]|[aàâäAÀÂÄ][cçCÇ][tT][iîïIÎÏ][oôöOÔÖ][nN]|[aàâäAÀÂÄ][nN][cçCÇ][rR][eéèêëEÉÈÊË][sS]|[aàâäAÀÂÄ][nN][iîïIÎÏ][mM][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][nN][iîïIÎÏ][mM][eéèêëEÉÈÊË][rR]|[aàâäAÀÂÄ][pP][eéèêëEÉÈÊË][rR][cçCÇ][uùûüUÙÛÜ]|[aàâäAÀÂÄ][pP][pP][uùûüUÙÛÜ][iîïIÎÏ][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][pP][pP][uùûüUÙÛÜ][yY][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][rR][rR][eéèêëEÉÈÊË][tT][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][rR][rR][eéèêëEÉÈÊË][tT][sS]|[aàâäAÀÂÄ][rR][rR][iîïIÎÏ][vV][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][uùûüUÙÛÜ][tT][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[aàâäAÀÂÄ][uùûüUÙÛÜ][tT][oôöOÔÖ][uùûüUÙÛÜ][rR]|[aàâäAÀÂÄ][vV][aàâäAÀÂÄ][tT][aàâäAÀÂÄ][rR]|[bB][oôöOÔÖ][uùûüUÙÛÜ][cçCÇ][lL][eéèêëEÉÈÊË]|[bB][rR][oôöOÔÖ][cçCÇ][hH][eéèêëEÉÈÊË]|[cçCÇ][aàâäAÀÂÄ][mM][eéèêëEÉÈÊË][rR][aàâäAÀÂÄ]|[cçCÇ][aàâäAÀÂÄ][nN][aàâäAÀÂÄ][uùûüUÙÛÜ][xX]|[cçCÇ][eéèêëEÉÈÊË][nN][tT][rR][eéèêëEÉÈÊË]|[cçCÇ][eéèêëEÉÈÊË][rR][cçCÇ][lL][eéèêëEÉÈÊË]|[cçCÇ][hH][aàâäAÀÂÄ][nN][gG][eéèêëEÉÈÊË]|[cçCÇ][hH][eéèêëEÉÈÊË][mM][iîïIÎÏ][nN]|[cçCÇ][lL][iîïIÎÏ][eéèêëEÉÈÊË][nN][tT]|[cçCÇ][oôöOÔÖ][dD][eéèêëEÉÈÊË][qQ][rR]|[cçCÇ][oôöOÔÖ][dD][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[cçCÇ][oôöOÔÖ][mM][pP][tT][eéèêëEÉÈÊË]|[cçCÇ][oôöOÔÖ][pP][iîïIÎÏ][eéèêëEÉÈÊË][rR]|[cçCÇ][oôöOÔÖ][uùûüUÙÛÜ][cçCÇ][hH][eéèêëEÉÈÊË]|[cçCÇ][oôöOÔÖ][uùûüUÙÛÜ][pP][eéèêëEÉÈÊË][rR]|[cçCÇ][oôöOÔÖ][uùûüUÙÛÜ][rR][bB][eéèêëEÉÈÊË]|[dD][aàâäAÀÂÄ][mM][iîïIÎÏ][eéèêëEÉÈÊË][rR]|[dD][eéèêëEÉÈÊË][cçCÇ][aàâäAÀÂÄ][lL][eéèêëEÉÈÊË]|[dD][eéèêëEÉÈÊË][gG][rR][eéèêëEÉÈÊË][sS]|[dD][eéèêëEÉÈÊË][pP][uùûüUÙÛÜ][iîïIÎÏ][sS]|[dD][eéèêëEÉÈÊË][sS][sS][iîïIÎÏ][nN]|[dD][eéèêëEÉÈÊË][sS][sS][uùûüUÙÛÜ][sS]|[dD][iîïIÎÏ][rR][eéèêëEÉÈÊË][cçCÇ][tT]|[dD][oôöOÔÖ][iîïIÎÏ][gG][tT][sS]|[dD][oôöOÔÖ][nN][nN][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[dD][oôöOÔÖ][rR][mM][iîïIÎÏ][rR]|[dD][oôöOÔÖ][uùûüUÙÛÜ][bB][lL][eéèêëEÉÈÊË]|[dD][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË][eéèêëEÉÈÊË][sS]|[eéèêëEÉÈÊË][cçCÇ][hH][oôöOÔÖ][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][cçCÇ][rR][iîïIÎÏ][rR][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][mM][aàâäAÀÂÄ][iîïIÎÏ][lL][sS]|[eéèêëEÉÈÊË][nN][tT][eéèêëEÉÈÊË][tT][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][nN][tT][rR][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][nN][vV][oôöOÔÖ][iîïIÎÏ][sS]|[eéèêëEÉÈÊË][sS][pP][aàâäAÀÂÄ][cçCÇ][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][sS][sS][aàâäAÀÂÄ][iîïIÎÏ][sS]|[eéèêëEÉÈÊË][tT][aàâäAÀÂÄ][pP][eéèêëEÉÈÊË][sS]|[eéèêëEÉÈÊË][xX][iîïIÎÏ][sS][tT][eéèêëEÉÈÊË]|[fF][aàâäAÀÂÄ][iîïIÎÏ][bB][lL][eéèêëEÉÈÊË]|[fF][eéèêëEÉÈÊË][rR][mM][eéèêëEÉÈÊË][rR]|[fF][iîïIÎÏ][lL][tT][rR][eéèêëEÉÈÊË]|[fF][oôöOÔÖ][cçCÇ][aàâäAÀÂÄ][lL][eéèêëEÉÈÊË]|[fF][uùûüUÙÛÜ][sS][eéèêëEÉÈÊË][aàâäAÀÂÄ][uùûüUÙÛÜ]|[gG][aàâäAÀÂÄ][rR][dD][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[gG][lL][iîïIÎÏ][sS][sS][eéèêëEÉÈÊË]|[gG][rR][iîïIÎÏ][lL][lL][eéèêëEÉÈÊË]|[gG][rR][oôöOÔÖ][uùûüUÙÛÜ][pP][eéèêëEÉÈÊË]|[hH][aàâäAÀÂÄ][sS][aàâäAÀÂÄ][rR][dD]|[hH][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË][sS]|[iîïIÎÏ][cçCÇ][oôöOÔÖ][nN][eéèêëEÉÈÊË][sS]|[iîïIÎÏ][mM][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË][sS]|[iîïIÎÏ][nN][dD][iîïIÎÏ][cçCÇ][eéèêëEÉÈÊË]|[iîïIÎÏ][nN][fF][iîïIÎÏ][nN][iîïIÎÏ]|[jJ][oôöOÔÖ][uùûüUÙÛÜ][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[lL][aàâäAÀÂÄ][nN][cçCÇ][eéèêëEÉÈÊË][rR]|[lL][aàâäAÀÂÄ][nN][gG][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[lL][iîïIÎÏ][gG][nN][eéèêëEÉÈÊË][sS]|[lL][iîïIÎÏ][mM][iîïIÎÏ][tT][eéèêëEÉÈÊË]|[lL][oôöOÔÖ][cçCÇ][aàâäAÀÂÄ][lL][eéèêëEÉÈÊË]|[mM][eéèêëEÉÈÊË][tT][rR][eéèêëEÉÈÊË][sS]|[mM][eéèêëEÉÈÊË][tT][tT][rR][eéèêëEÉÈÊË]|[mM][iîïIÎÏ][nN][uùûüUÙÛÜ][tT][eéèêëEÉÈÊË]|[mM][oôöOÔÖ][dD][eéèêëEÉÈÊË][lL][eéèêëEÉÈÊË]|[mM][oôöOÔÖ][dD][uùûüUÙÛÜ][lL][eéèêëEÉÈÊË]|[mM][oôöOÔÖ][nN][tT][rR][eéèêëEÉÈÊË]|[mM][oôöOÔÖ][tT][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[nN][iîïIÎÏ][vV][eéèêëEÉÈÊË][aàâäAÀÂÄ][uùûüUÙÛÜ]|[nN][oôöOÔÖ][eéèêëEÉÈÊË][uùûüUÙÛÜ][dD][sS]|[nN][oôöOÔÖ][uùûüUÙÛÜ][vV][eéèêëEÉÈÊË][lL]|[nN][uùûüUÙÛÜ][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË][sS]|[nN][uùûüUÙÛÜ][mM][eéèêëEÉÈÊË][rR][oôöOÔÖ]|[oôöOÔÖ][bB][jJ][eéèêëEÉÈÊË][tT][sS]|[oôöOÔÖ][bB][lL][iîïIÎÏ][gG][eéèêëEÉÈÊË]|[oôöOÔÖ][cçCÇ][tT][eéèêëEÉÈÊË][tT][sS]|[oôöOÔÖ][mM][bB][rR][eéèêëEÉÈÊË][sS]|[oôöOÔÖ][nN][gG][lL][eéèêëEÉÈÊË][tT]|[oôöOÔÖ][pP][tT][iîïIÎÏ][oôöOÔÖ][nN]|[oôöOÔÖ][rR][dD][rR][eéèêëEÉÈÊË][sS]|[oôöOÔÖ][uùûüUÙÛÜ][tT][iîïIÎÏ][lL][sS]|[oôöOÔÖ][uùûüUÙÛÜ][vV][eéèêëEÉÈÊË][rR][tT]|[oôöOÔÖ][uùûüUÙÛÜ][vV][rR][iîïIÎÏ][rR]|[pP][aàâäAÀÂÄ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË][tT]|[pP][aàâäAÀÂÄ][rR][lL][eéèêëEÉÈÊË][rR]|[pP][aàâäAÀÂÄ][rR][tT][iîïIÎÏ][eéèêëEÉÈÊË]|[pP][aàâäAÀÂÄ][rR][tT][iîïIÎÏ][rR]|[pP][aàâäAÀÂÄ][sS][sS][eéèêëEÉÈÊË][rR]|[pP][iîïIÎÏ][eéèêëEÉÈÊË][cçCÇ][eéèêëEÉÈÊË][sS]|[pP][iîïIÎÏ][lL][oôöOÔÖ][tT][eéèêëEÉÈÊË]|[pP][iîïIÎÏ][xX][eéèêëEÉÈÊË][lL][sS]|[pP][lL][eéèêëEÉÈÊË][iîïIÎÏ][nN][eéèêëEÉÈÊË]|[pP][oôöOÔÖ][lL][iîïIÎÏ][cçCÇ][eéèêëEÉÈÊË]|[pP][uùûüUÙÛÜ][bB][lL][iîïIÎÏ][cçCÇ]|[rR][aàâäAÀÂÄ][cçCÇ][iîïIÎÏ][nN][eéèêëEÉÈÊË]|[rR][aàâäAÀÂÄ][nN][gG][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[rR][aàâäAÀÂÄ][yY][oôöOÔÖ][nN][sS]|[rR][eéèêëEÉÈÊË][bB][oôöOÔÖ][nN][dD]|[rR][eéèêëEÉÈÊË][cçCÇ][oôöOÔÖ][iîïIÎÏ][tT]|[rR][eéèêëEÉÈÊË][gG][lL][eéèêëEÉÈÊË][rR]|[rR][eéèêëEÉÈÊË][lL][iîïIÎÏ][eéèêëEÉÈÊË][fF]|[rR][eéèêëEÉÈÊË][nN][dD][rR][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][pP][eéèêëEÉÈÊË][rR][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][sS][uùûüUÙÛÜ][mM][eéèêëEÉÈÊË]|[rR][eéèêëEÉÈÊË][tT][aàâäAÀÂÄ][rR][dD]|[rR][eéèêëEÉÈÊË][uùûüUÙÛÜ][sS][sS][iîïIÎÏ]|[sS][eéèêëEÉÈÊË][cçCÇ][rR][eéèêëEÉÈÊË][tT]|[sS][eéèêëEÉÈÊË][rR][iîïIÎÏ][eéèêëEÉÈÊË][sS]|[sS][oôöOÔÖ][lL][eéèêëEÉÈÊË][iîïIÎÏ][lL]|[sS][oôöOÔÖ][rR][tT][iîïIÎÏ][eéèêëEÉÈÊË]|[sS][oôöOÔÖ][uùûüUÙÛÜ][rR][cçCÇ][eéèêëEÉÈÊË]|[sS][oôöOÔÖ][uùûüUÙÛÜ][rR][iîïIÎÏ][sS]|[sS][pP][hH][eéèêëEÉÈÊË][rR][eéèêëEÉÈÊË]|[sS][uùûüUÙÛÜ][cçCÇ][cçCÇ][eéèêëEÉÈÊË][sS]|[sS][uùûüUÙÛÜ][iîïIÎÏ][tT][eéèêëEÉÈÊË][sS]|[tT][aàâäAÀÂÄ][cçCÇ][hH][eéèêëEÉÈÊË][sS]|[tT][aàâäAÀÂÄ][iîïIÎÏ][lL][lL][eéèêëEÉÈÊË]|[tT][aàâäAÀÂÄ][mM][pP][oôöOÔÖ][nN]|[tT][iîïIÎÏ][rR][aàâäAÀÂÄ][nN][tT]|[tT][oôöOÔÖ][uùûüUÙÛÜ][cçCÇ][hH][eéèêëEÉÈÊË]|[tT][oôöOÔÖ][uùûüUÙÛÜ][tT][eéèêëEÉÈÊË][sS]|[tT][uùûüUÙÛÜ][iîïIÎÏ][lL][eéèêëEÉÈÊË][sS]|[uùûüUÙÛÜ][nN][iîïIÎÏ][qQ][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[vV][aàâäAÀÂÄ][lL][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR]|[vV][eéèêëEÉÈÊË][nN][aàâäAÀÂÄ][nN][tT]|[vV][eéèêëEÉÈÊË][rR][nN][iîïIÎÏ][sS]|[vV][iîïIÎÏ][bB][rR][eéèêëEÉÈÊË][rR]|[vV][iîïIÎÏ][dD][eéèêëEÉÈÊË][oôöOÔÖ][sS]|[vV][iîïIÎÏ][sS][iîïIÎÏ][oôöOÔÖ][nN]|[vV][oôöOÔÖ][cçCÇ][aàâäAÀÂÄ][lL][eéèêëEÉÈÊË]|[vV][oôöOÔÖ][lL][uùûüUÙÛÜ][mM][eéèêëEÉÈÊË]|[vV][uùûüUÙÛÜ][eéèêëEÉÈÊË][wW][eéèêëEÉÈÊË][bB]|[wW][iîïIÎÏ][dD][gG][eéèêëEÉÈÊË][tT]|[aàâäAÀÂÄ][bB][oôöOÔÖ][rR][dD]|[aàâäAÀÂÄ][cçCÇ][cçCÇ][eéèêëEÉÈÊË][sS]|[aàâäAÀÂÄ][dD][mM][iîïIÎÏ][nN]|[aàâäAÀÂÄ][gG][eéèêëEÉÈÊË][nN][tT]|[aàâäAÀÂÄ][lL][oôöOÔÖ][rR][sS]|[aàâäAÀÂÄ][nN][cçCÇ][rR][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][nN][nN][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][pP][pP][eéèêëEÉÈÊË][lL]|[aàâäAÀÂÄ][pP][pP][lL][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][pP][rR][eéèêëEÉÈÊË][sS]|[aàâäAÀÂÄ][rR][rR][eéèêëEÉÈÊË][tT]|[aàâäAÀÂÄ][uùûüUÙÛÜ][dD][iîïIÎÏ][oôöOÔÖ]|[aàâäAÀÂÄ][uùûüUÙÛÜ][tT][rR][eéèêëEÉÈÊË]|[aàâäAÀÂÄ][vV][aàâäAÀÂÄ][nN][tT]|[bB][aàâäAÀÂÄ][dD][gG][eéèêëEÉÈÊË]|[bB][aàâäAÀÂÄ][rR][rR][eéèêëEÉÈÊË]|[bB][oôöOÔÖ][rR][dD][sS]|[cçCÇ][aàâäAÀÂÄ][cçCÇ][hH][eéèêëEÉÈÊË]|[cçCÇ][aàâäAÀÂÄ][nN][aàâäAÀÂÄ][lL]|[cçCÇ][aàâäAÀÂÄ][rR][tT][eéèêëEÉÈÊË]|[cçCÇ][aàâäAÀÂÄ][sS][eéèêëEÉÈÊË][sS]|[cçCÇ][eéèêëEÉÈÊË][tT][tT][eéèêëEÉÈÊË]|[cçCÇ][hH][iîïIÎÏ][eéèêëEÉÈÊË][nN]|[cçCÇ][hH][oôöOÔÖ][iîïIÎÏ][xX]|[cçCÇ][oôöOÔÖ][dD][eéèêëEÉÈÊË][sS]|[cçCÇ][oôöOÔÖ][lL][lL][eéèêëEÉÈÊË]|[cçCÇ][oôöOÔÖ][rR][pP][sS]|[cçCÇ][oôöOÔÖ][uùûüUÙÛÜ][pP][eéèêëEÉÈÊË]|[cçCÇ][oôöOÔÖ][uùûüUÙÛÜ][tT][sS]|[cçCÇ][rR][eéèêëEÉÈÊË][eéèêëEÉÈÊË][rR]|[cçCÇ][uùûüUÙÛÜ][mM][uùûüUÙÛÜ][lL]|[dD][eéèêëEÉÈÊË][bB][uùûüUÙÛÜ][tT]|[dD][eéèêëEÉÈÊË][cçCÇ][oôöOÔÖ][rR]|[dD][eéèêëEÉÈÊË][lL][aàâäAÀÂÄ][iîïIÎÏ]|[dD][eéèêëEÉÈÊË][pP][oôöOÔÖ][tT]|[dD][oôöOÔÖ][iîïIÎÏ][gG][tT]|[dD][oôöOÔÖ][nN][nN][eéèêëEÉÈÊË]|[dD][rR][oôöOÔÖ][iîïIÎÏ][tT]|[dD][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][cçCÇ][aàâäAÀÂÄ][rR][tT]|[eéèêëEÉÈÊË][cçCÇ][rR][iîïIÎÏ][sS]|[eéèêëEÉÈÊË][cçCÇ][rR][iîïIÎÏ][tT]|[eéèêëEÉÈÊË][fF][fF][eéèêëEÉÈÊË][tT]|[eéèêëEÉÈÊË][mM][aàâäAÀÂÄ][iîïIÎÏ][lL]|[eéèêëEÉÈÊË][nN][tT][rR][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][nN][vV][oôöOÔÖ][iîïIÎÏ]|[eéèêëEÉÈÊË][sS][sS][aàâäAÀÂÄ][iîïIÎÏ]|[eéèêëEÉÈÊË][tT][aàâäAÀÂÄ][pP][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][oôöOÔÖ][sS]|[eéèêëEÉÈÊË][xX][iîïIÎÏ][gG][eéèêëEÉÈÊË]|[fF][aàâäAÀÂÄ][iîïIÎÏ][rR][eéèêëEÉÈÊË]|[fF][iîïIÎÏ][cçCÇ][hH][eéèêëEÉÈÊË]|[fF][iîïIÎÏ][nN][iîïIÎÏ][tT]|[fF][oôöOÔÖ][nN][dD][uùûüUÙÛÜ]|[fF][oôöOÔÖ][rR][cçCÇ][eéèêëEÉÈÊË]|[gG][aàâäAÀÂÄ][rR][dD][eéèêëEÉÈÊË]|[hH][aàâäAÀÂÄ][uùûüUÙÛÜ][tT][eéèêëEÉÈÊË]|[hH][eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][eéèêëEÉÈÊË]|[iîïIÎÏ][cçCÇ][oôöOÔÖ][nN][eéèêëEÉÈÊË]|[iîïIÎÏ][nN][dD][eéèêëEÉÈÊË][xX]|[jJ][eéèêëEÉÈÊË][tT][oôöOÔÖ][nN]|[jJ][oôöOÔÖ][uùûüUÙÛÜ][eéèêëEÉÈÊË][rR]|[jJ][oôöOÔÖ][uùûüUÙÛÜ][rR][sS]|[jJ][uùûüUÙÛÜ][sS][qQ][uùûüUÙÛÜ]|[lL][eéèêëEÉÈÊË][vV][eéèêëEÉÈÊË][rR]|[lL][iîïIÎÏ][eéèêëEÉÈÊË][nN][sS]|[lL][iîïIÎÏ][gG][nN][eéèêëEÉÈÊË]|[mM][aàâäAÀÂÄ][cçCÇ][oôöOÔÖ][sS]|[mM][aàâäAÀÂÄ][sS][sS][eéèêëEÉÈÊË]|[mM][eéèêëEÉÈÊË][nN][uùûüUÙÛÜ][sS]|[mM][eéèêëEÉÈÊË][tT][aàâäAÀÂÄ][lL]|[mM][eéèêëEÉÈÊË][tT][rR][eéèêëEÉÈÊË]|[mM][iîïIÎÏ][sS][eéèêëEÉÈÊË][sS]|[mM][oôöOÔÖ][iîïIÎÏ][nN][sS]|[mM][oôöOÔÖ][nN][dD][eéèêëEÉÈÊË]|[mM][oôöOÔÖ][nN][tT][eéèêëEÉÈÊË]|[nN][oôöOÔÖ][eéèêëEÉÈÊË][uùûüUÙÛÜ][dD]|[nN][oôöOÔÖ][tT][eéèêëEÉÈÊË][rR]|[nN][uùûüUÙÛÜ][aàâäAÀÂÄ][gG][eéèêëEÉÈÊË]|[oôöOÔÖ][cçCÇ][tT][eéèêëEÉÈÊË][tT]|[oôöOÔÖ][mM][bB][rR][eéèêëEÉÈÊË]|[oôöOÔÖ][rR][dD][rR][eéèêëEÉÈÊË]|[oôöOÔÖ][uùûüUÙÛÜ][vV][rR][eéèêëEÉÈÊË]|[pP][aàâäAÀÂÄ][rR][mM][iîïIÎÏ]|[pP][aàâäAÀÂÄ][yY][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[pP][aàâäAÀÂÄ][yY][eéèêëEÉÈÊË][rR]|[pP][eéèêëEÉÈÊË][nN][tT][eéèêëEÉÈÊË]|[pP][hH][oôöOÔÖ][tT][oôöOÔÖ]|[pP][iîïIÎÏ][xX][eéèêëEÉÈÊË][lL]|[pP][lL][aàâäAÀÂÄ][cçCÇ][eéèêëEÉÈÊË]|[pP][oôöOÔÖ][iîïIÎÏ][dD][sS]|[pP][oôöOÔÖ][iîïIÎÏ][nN][tT]|[rR][aàâäAÀÂÄ][yY][oôöOÔÖ][nN]|[rR][eéèêëEÉÈÊË][nN][dD][uùûüUÙÛÜ]|[rR][eéèêëEÉÈÊË][sS][tT][eéèêëEÉÈÊË]|[rR][oôöOÔÖ][bB][oôöOÔÖ][tT]|[rR][oôöOÔÖ][lL][eéèêëEÉÈÊË][sS]|[rR][oôöOÔÖ][uùûüUÙÛÜ][eéèêëEÉÈÊË][sS]|[rR][oôöOÔÖ][uùûüUÙÛÜ][tT][eéèêëEÉÈÊË]|[sS][aàâäAÀÂÄ][lL][lL][eéèêëEÉÈÊË]|[sS][aàâäAÀÂÄ][lL][oôöOÔÖ][nN]|[sS][cçCÇ][eéèêëEÉÈÊË][nN][eéèêëEÉÈÊË]|[sS][eéèêëEÉÈÊË][lL][oôöOÔÖ][nN]|[sS][eéèêëEÉÈÊË][rR][iîïIÎÏ][eéèêëEÉÈÊË]|[sS][eéèêëEÉÈÊË][uùûüUÙÛÜ][lL][sS]|[sS][iîïIÎÏ][gG][nN][eéèêëEÉÈÊË]|[sS][iîïIÎÏ][nN][uùûüUÙÛÜ][sS]|[sS][oôöOÔÖ][mM][mM][eéèêëEÉÈÊË]|[sS][uùûüUÙÛÜ][iîïIÎÏ][tT][eéèêëEÉÈÊË]|[sS][uùûüUÙÛÜ][iîïIÎÏ][vV][iîïIÎÏ]|[sS][wW][iîïIÎÏ][fF][tT]|[tT][aàâäAÀÂÄ][bB][lL][eéèêëEÉÈÊË]|[tT][aàâäAÀÂÄ][cçCÇ][hH][eéèêëEÉÈÊË]|[tT][hH][eéèêëEÉÈÊË][mM][eéèêëEÉÈÊË]|[tT][iîïIÎÏ][rR][eéèêëEÉÈÊË][eéèêëEÉÈÊË]|[tT][rR][iîïIÎÏ][eéèêëEÉÈÊË][rR]|[tT][uùûüUÙÛÜ][iîïIÎÏ][lL][eéèêëEÉÈÊË]|[tT][wW][iîïIÎÏ][sS][tT]|[uùûüUÙÛÜ][nN][iîïIÎÏ][oôöOÔÖ][nN]|[vV][iîïIÎÏ][dD][eéèêëEÉÈÊË][oôöOÔÖ]|[vV][iîïIÎÏ][dD][eéèêëEÉÈÊË][rR]|[vV][oôöOÔÖ][lL][tT][sS]|[wW][aàâäAÀÂÄ][tT][tT][sS]|[bB][lL][oôöOÔÖ][cçCÇ]|[bB][oôöOÔÖ][rR][dD]|[bB][rR][uùûüUÙÛÜ][tT]|[cçCÇ][aàâäAÀÂÄ][sS][eéèêëEÉÈÊË]|[cçCÇ][iîïIÎÏ][eéèêëEÉÈÊË][lL]|[cçCÇ][lL][eéèêëEÉÈÊË][sS]|[cçCÇ][lL][iîïIÎÏ][cçCÇ]|[cçCÇ][oôöOÔÖ][dD][eéèêëEÉÈÊË]|[cçCÇ][oôöOÔÖ][uùûüUÙÛÜ][tT]|[cçCÇ][uùûüUÙÛÜ][bB][eéèêëEÉÈÊË]|[dD][aàâäAÀÂÄ][tT][eéèêëEÉÈÊË]|[dD][iîïIÎÏ][rR][eéèêëEÉÈÊË]|[dD][oôöOÔÖ][nN][tT]|[eéèêëEÉÈÊË][lL][lL][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][tT][aàâäAÀÂÄ][tT]|[eéèêëEÉÈÊË][uùûüUÙÛÜ][rR][oôöOÔÖ]|[fF][iîïIÎÏ][lL][eéèêëEÉÈÊË]|[fF][iîïIÎÏ][xX][eéèêëEÉÈÊË]|[fF][lL][oôöOÔÖ][uùûüUÙÛÜ]|[fF][oôöOÔÖ][iîïIÎÏ][sS]|[fF][oôöOÔÖ][nN][dD]|[gG][rR][aàâäAÀÂÄ][sS]|[hH][aàâäAÀÂÄ][lL][oôöOÔÖ]|[hH][aàâäAÀÂÄ][uùûüUÙÛÜ][tT]|[hH][oôöOÔÖ][rR][sS]|[jJ][oôöOÔÖ][uùûüUÙÛÜ][rR]|[lL][iîïIÎÏ][rR][eéèêëEÉÈÊË]|[lL][oôöOÔÖ][gG][oôöOÔÖ]|[mM][eéèêëEÉÈÊË][nN][uùûüUÙÛÜ]|[mM][iîïIÎÏ][nN][iîïIÎÏ]|[mM][iîïIÎÏ][sS][eéèêëEÉÈÊË]|[mM][oôöOÔÖ][dD][eéèêëEÉÈÊË]|[mM][oôöOÔÖ][iîïIÎÏ][sS]|[mM][uùûüUÙÛÜ][rR][sS]|[pP][eéèêëEÉÈÊË][uùûüUÙÛÜ][tT]|[pP][iîïIÎÏ][eéèêëEÉÈÊË][dD]|[pP][lL][aàâäAÀÂÄ][nN]|[pP][lL][uùûüUÙÛÜ][sS]|[pP][rR][eéèêëEÉÈÊË][sS]|[pP][uùûüUÙÛÜ][iîïIÎÏ][sS]|[rR][aàâäAÀÂÄ][nN][gG]|[rR][eéèêëEÉÈÊË][nN][dD]|[rR][oôöOÔÖ][lL][eéèêëEÉÈÊË]|[rR][oôöOÔÖ][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[sS][aàâäAÀÂÄ][nN][sS]|[sS][aàâäAÀÂÄ][uùûüUÙÛÜ][tT]|[sS][eéèêëEÉÈÊË][nN][sS]|[sS][eéèêëEÉÈÊË][uùûüUÙÛÜ][lL]|[sS][iîïIÎÏ][tT][eéèêëEÉÈÊË]|[sS][oôöOÔÖ][uùûüUÙÛÜ][sS]|[sS][uùûüUÙÛÜ][iîïIÎÏ][tT]|[tT][aàâäAÀÂÄ][nN][tT]|[tT][eéèêëEÉÈÊË][lL][eéèêëEÉÈÊË]|[tT][eéèêëEÉÈÊË][nN][dD]|[tT][eéèêëEÉÈÊË][sS][tT]|[tT][oôöOÔÖ][uùûüUÙÛÜ][sS]|[tT][oôöOÔÖ][uùûüUÙÛÜ][tT]|[tT][yY][pP][eéèêëEÉÈÊË]|[vV][aàâäAÀÂÄ][uùûüUÙÛÜ][tT]|[vV][eéèêëEÉÈÊË][nN][tT]|[vV][oôöOÔÖ][iîïIÎÏ][rR]|[vV][oôöOÔÖ][iîïIÎÏ][xX]|[wW][iîïIÎÏ][fF][iîïIÎÏ]|[zZ][oôöOÔÖ][nN][eéèêëEÉÈÊË]|[zZ][oôöOÔÖ][oôöOÔÖ][mM]|[aàâäAÀÂÄ][pP][iîïIÎÏ]|[aàâäAÀÂÄ][xX][eéèêëEÉÈÊË]|[bB][aàâäAÀÂÄ][sS]|[bB][iîïIÎÏ][tT]|[bB][uùûüUÙÛÜ][sS]|[cçCÇ][aàâäAÀÂÄ][sS]|[cçCÇ][eéèêëEÉÈÊË][tT]|[cçCÇ][lL][eéèêëEÉÈÊË]|[cçCÇ][sS][vV]|[eéèêëEÉÈÊË][aàâäAÀÂÄ][uùûüUÙÛÜ]|[fF][iîïIÎÏ][lL]|[iîïIÎÏ]2[cçCÇ]|[iîïIÎÏ][mM][uùûüUÙÛÜ]|[iîïIÎÏ][oôöOÔÖ][sS]|[lL][uùûüUÙÛÜ][sS]|[mM][oôöOÔÖ][tT]|[nN][oôöOÔÖ][mM]|[oôöOÔÖ][uùûüUÙÛÜ][iîïIÎÏ]|[pP][aàâäAÀÂÄ][sS]|[qQ][uùûüUÙÛÜ][iîïIÎÏ]|[rR][oôöOÔÖ][sS]|[sS][oôöOÔÖ][lL]|[sS][oôöOÔÖ][nN]|[sS][pP][iîïIÎÏ]|[vV][uùûüUÙÛÜ][eéèêëEÉÈÊË]|[xX][mM][lL]|[cçCÇ][eéèêëEÉÈÊË]|[eéèêëEÉÈÊË][nN]|[iîïIÎÏ][aàâäAÀÂÄ]|[nN][eéèêëEÉÈÊË]|[oôöOÔÖ][nN]|[pP][iîïIÎÏ]|[hH]"
       }
     },
     "nom": {
