@@ -403,7 +403,8 @@ print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .
       expect(execT.timeout, `flux SSE (> 250 000 car. de champ t) ne s’arrête pas : stderr=${execT.stderr}`).toBe(false);
       expect(execT.status, execT.stderr).toBe(0);
 
-      const execPing = await lancerProcessus(join(dossier, 'essai'), [dossierAgents, '--flux-infini-ping'], { timeoutMs: 15_000 });
+      // Coupé en 5 secondes sur une machine calme ; un flux jamais coupé dépasserait n'importe quel délai.
+      const execPing = await lancerProcessus(join(dossier, 'essai'), [dossierAgents, '--flux-infini-ping'], { timeoutMs: 60_000 });
       expect(execPing.timeout, 'flux SSE sans champ t ne s’arrête pas').toBe(false);
       expect(execPing.status, execPing.stderr).toBe(0);
 
