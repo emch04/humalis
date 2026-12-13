@@ -2151,7 +2151,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
                 const cle = adr + '#' + noeud.maillage + '#' + kk + '#inst' + (mt ? '#r1' : '');
                 let t = m.tampons.get(cle);
                 if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I, u4: mt ? uv4De(p.U, p.U2) : undefined }); m.tampons.set(cle, t); }
-                // La peinture du feuillage d'abord : en l'attachant, « lierPlie » détache le tampon des instances.
+                // La peinture du feuillage d'abord : en l'attachant, « lierPlie » détache le tampon des instances. // @vent
                 if (f.fe && options.vent) { lierVent(gl, uo, options.vent, temps, mod, p, [0, 0, 0], 1); lierPlie(gl, t, p); } // @vent
                 lierVboInstances(gl, t, gpu.vbo);
                 gl.drawElementsInstanced(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0, gpu.nb);
