@@ -1,9 +1,132 @@
 # La page d'accueil : la démonstration, les plateformes, les domaines, la vitesse, les erreurs et l'appel final.
 
+# La vallée en 3d ne se charge que si l'appareil peut la faire vivre : un grand écran, une souris, pas d'économie de
+# données. Sinon, et pour qui préfère moins d'animations, une image fixe la remplace.
+utiliser bibliotheque "appareil" depuis web "./scene/appareil.js" :
+    fonction peut_animer rend booleen depuis "peutAnimer"
+
+type plante :
+    x : nombre
+    y : nombre
+    z : nombre
+    rotation : nombre
+    echelle : nombre
+
+fonction borne avec v (nombre) rend nombre :
+    si v est inferieur a 0 :
+        rendre 0
+    si v est superieur a 1 :
+        rendre 1
+    rendre v
+
+fonction hasard_fixe avec n (nombre) rend nombre :
+    variable v = sinus de (n * 12,9898) * 43758,5453
+    rendre v - arrondi inferieur de v
+
+# Une courbe douce qui passe par chaque point (Catmull-Rom).
+fonction courbe avec a0 (nombre) et a1 (nombre) et a2 (nombre) et a3 (nombre) et u (nombre) rend nombre :
+    rendre 0,5 * (2 * a1 + (a2 - a0) * u + (2 * a0 - 5 * a1 + 4 * a2 - a3) * u * u + (3 * a1 - a0 - 3 * a2 + a3) * u * u * u)
+
+fonction soulevees avec liste (liste de plante) et h (nombre) rend liste de plante :
+    variable sortie = []
+    pour chaque p0 dans liste :
+        ajouter plante avec x p0.x et y p0.y + h et z p0.z et rotation p0.rotation et echelle p0.echelle a sortie
+    rendre sortie
+
+fonction grandies avec liste (liste de plante) et p (nombre) rend liste de plante :
+    variable sortie = []
+    pour chaque p0 dans liste :
+        variable k = borne((p - (345 - p0.z) / 800 * 0,6) / 0,4)
+        variable e = 1 - (1 - k) * (1 - k) * (1 - k)
+        ajouter plante avec x p0.x et y p0.y et z p0.z et rotation p0.rotation et echelle p0.echelle * e + 0,001 a sortie
+    rendre sortie
+
 page "accueil" :
+    materiau "sol" avec texture "./scene/sol.jpg" et relief "./scene/sol-relief.jpg" et repetition 110 et rugosite 0,95
+    materiau "falaise" avec texture "./scene/falaise.jpg" et relief "./scene/falaise-relief.jpg" et repetition 34 et rugosite 0,9
+    materiau "nappe" avec texture "./scene/brume.png" et rugosite 1 et lueur 0,26 de couleur "#a3b4c6" et transparence 0,42
+    variable animee = faux
+    variable temps = 0
+    variable depart = 0
+    variable aube = 0
+    # Le vol de la caméra : une place (x, y, z) et un point regardé (cx, cy, cz) toutes les 2,3 secondes ; la boucle recommence sans à-coup.
+    variable vol = [fiche avec x 38,0 et y 11,9 et z 345,0 et cx -62,0 et cy 18,3 et cz 0,0, fiche avec x 30,4 et y 10,6 et z 328,5 et cx -39,5 et cy 17,0 et cz 57,1, fiche avec x 18,1 et y 11,0 et z 314,4 et cx -12,7 et cy 15,4 et cz 116,5, fiche avec x 8,0 et y 11,6 et z 298,6 et cx 11,5 et cy 14,0 et cz 161,5, fiche avec x 4,9 et y 11,0 et z 280,2 et cx 27,3 et cy 13,0 et cz 171,9, fiche avec x 6,1 et y 10,2 et z 261,5 et cx 37,8 et cy 12,3 et cz 156,5, fiche avec x 9,3 et y 9,7 et z 243,0 et cx 44,4 et cy 12,0 et cz 131,5, fiche avec x 13,4 et y 9,5 et z 224,7 et cx 48,0 et cy 12,0 et cz 106,3, fiche avec x 18,1 et y 9,5 et z 206,5 et cx 48,8 et cy 12,1 et cz 86,1, fiche avec x 24,5 et y 9,6 et z 188,9 et cx 46,9 et cy 12,2 et cz 67,2, fiche avec x 31,7 et y 9,7 et z 171,6 et cx 43,1 et cy 12,5 et cz 48,2, fiche avec x 38,5 et y 9,9 et z 154,1 et cx 38,0 et cy 12,9 et cz 28,8, fiche avec x 44,2 et y 10,2 et z 136,2 et cx 31,7 et cy 13,4 et cz 8,5, fiche avec x 47,4 et y 10,6 et z 117,7 et cx 24,4 et cy 14,1 et cz -12,7, fiche avec x 48,1 et y 11,0 et z 99,0 et cx 14,5 et cy 15,0 et cz -34,7, fiche avec x 47,0 et y 11,4 et z 80,2 et cx 2,4 et cy 16,0 et cz -57,2, fiche avec x 44,5 et y 12,0 et z 61,6 et cx -10,0 et cy 17,1 et cz -79,8, fiche avec x 41,1 et y 12,7 et z 43,1 et cx -20,8 et cy 18,3 et cz -102,2, fiche avec x 37,0 et y 13,7 et z 24,6 et cx -28,6 et cy 19,7 et cz -124,6, fiche avec x 32,0 et y 14,8 et z 6,1 et cx -32,6 et cy 21,1 et cz -146,1, fiche avec x 25,1 et y 15,6 et z -12,1 et cx -34,0 et cy 22,6 et cz -166,3, fiche avec x 17,5 et y 16,5 et z -30,1 et cx -33,8 et cy 24,3 et cz -186,1, fiche avec x 9,9 et y 17,8 et z -48,3 et cx -32,5 et cy 26,0 et cz -206,6, fiche avec x 3,1 et y 19,9 et z -67,1 et cx -30,5 et cy 27,8 et cz -229,2, fiche avec x -1,6 et y 23,3 et z -86,9 et cx -28,3 et cy 29,7 et cz -255,6, fiche avec x -3,7 et y 28,2 et z -107,8 et cx -25,2 et cy 31,3 et cz -287,0, fiche avec x -5,0 et y 33,9 et z -129,5 et cx -20,3 et cy 32,5 et cz -322,4, fiche avec x -4,2 et y 41,0 et z -152,2 et cx -14,6 et cy 33,8 et cz -361,6, fiche avec x 2,0 et y 51,3 et z -174,5 et cx -9,7 et cy 36,2 et cz -404,2, fiche avec x 21,4 et y 66,2 et z -185,9 et cx -11,8 et cy 41,8 et cz -435,4, fiche avec x 48,9 et y 79,5 et z -182,1 et cx -21,7 et cy 47,6 et cz -442,8, fiche avec x 78,4 et y 92,2 et z -172,5 et cx -33,5 et cy 53,6 et cz -441,4, fiche avec x 108,8 et y 105,6 et z -158,5 et cx -45,8 et cy 60,6 et cz -435,1, fiche avec x 139,0 et y 120,9 et z -139,5 et cx -56,8 et cy 69,8 et cz -425,0, fiche avec x 165,7 et y 140,0 et z -112,8 et cx -63,0 et cy 83,3 et cz -410,5, fiche avec x 189,2 et y 161,1 et z -79,0 et cx -64,6 et cy 100,6 et cz -389,8, fiche avec x 208,2 et y 183,8 et z -37,8 et cx -63,3 et cy 120,3 et cz -362,9, fiche avec x 214,7 et y 205,7 et z 12,0 et cx -59,9 et cy 140,3 et cz -328,6, fiche avec x 192,6 et y 218,8 et z 63,9 et cx -55,1 et cy 154,3 et cz -289,9, fiche avec x 155,1 et y 224,0 et z 108,6 et cx -48,2 et cy 162,1 et cz -254,8, fiche avec x 110,8 et y 224,8 et z 146,9 et cx -37,4 et cy 164,8 et cz -224,6, fiche avec x 60,2 et y 220,4 et z 176,0 et cx -21,6 et cy 161,5 et cz -203,1, fiche avec x 6,6 et y 212,6 et z 198,6 et cx -4,2 et cy 154,4 et cz -185,7, fiche avec x -47,5 et y 203,8 et z 217,2 et cx 12,1 et cy 145,8 et cz -167,3, fiche avec x -103,0 et y 197,1 et z 223,7 et cx 26,3 et cy 137,5 et cz -153,2, fiche avec x -155,9 et y 185,3 et z 228,6 et cx 38,3 et cy 123,9 et cz -132,7, fiche avec x -161,6 et y 154,0 et z 261,5 et cx 37,8 et cy 94,1 et cz -75,5, fiche avec x -141,9 et y 127,7 et z 291,3 et cx 31,2 et cy 70,3 et cz -27,7, fiche avec x -120,0 et y 105,4 et z 315,6 et cx 23,7 et cy 51,6 et cz 8,0, fiche avec x -97,6 et y 85,7 et z 334,6 et cx 15,3 et cy 38,2 et cz 29,7, fiche avec x -73,9 et y 69,8 et z 348,8 et cx 6,7 et cy 30,3 et cz 38,8, fiche avec x -50,7 et y 56,3 et z 359,6 et cx -2,0 et cy 25,0 et cz 42,0, fiche avec x -28,7 et y 44,2 et z 367,6 et cx -11,0 et cy 21,1 et cz 41,8, fiche avec x -8,0 et y 32,9 et z 372,2 et cx -21,2 et cy 17,7 et cz 39,6, fiche avec x 11,5 et y 23,3 et z 369,9 et cx -37,1 et cy 16,2 et cz 24,9, fiche avec x 28,0 et y 16,7 et z 360,4 et cx -55,0 et cy 17,2 et cz 2,4]
+    variable temps_vol = 0
+    variable camx = 38
+    variable camy = 11,5
+    variable camz = 345
+    variable visx = -62
+    variable visy = 18
+    variable visz = 0
+    variable relief = 0
+    variable leve = 150
+    variable leve_vu = 151
+    variable onde = 0
+    variable pousse = 0
+    variable pousse_vue = -1
+    variable arbres_a = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable arbres_b = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable arbres_c = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable arbres_d = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable herbes = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable fougeres = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable pierres_a = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable pierres_b = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable pierres_c = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable semes_a = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable semes_b = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable semes_c = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable semes_d = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable semes_h = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable semes_f = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable brumes = [fiche avec x -30 et y 13 et z 170 et l 330 et h 24, fiche avec x 40 et y 13 et z 90 et l 360 et h 24, fiche avec x -30 et y 17 et z 0 et l 420 et h 34, fiche avec x 40 et y 22 et z -110 et l 480 et h 46, fiche avec x 0 et y 30 et z -230 et l 560 et h 62, fiche avec x 10 et y 36 et z -360 et l 640 et h 78]
+    variable roches_a = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable roches_b = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable roches_c = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable roches_posees = faux
+    variable bois_poses = faux
+    variable vue = 900
+    variable vue_herbe = 42
+    variable devant_a = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable devant_b = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable semes_da = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable semes_db = [fiche avec x 38 et y 138 et z 345 - 24 et rotation 20 et echelle 0,02, fiche avec x 38 et y 138 et z 345 - 75 et rotation 20 et echelle 0,02]
+    variable prete = faux
     apercu :
         description "Humalis, un langage en français pour tout programmer : sites, applications, serveurs, jeux, programmes, cartes électroniques et robots."
-    bloc avec ancre "accueil" et style "hero" :
+    bloc avec ancre "accueil" et style "hero hero-aube" :
+        # Le fond : une image tout de suite, puis la vallée, dessinée par Humalis.
+        bloc avec style "hero-affiche" :
+            image "./scene/vallee-mer.webp" avec decoratif et style "affiche-mer"
+            image "./scene/vallee-jour.webp" avec decoratif et style "affiche-jour"
+        si animee est vrai et mouvement n'est pas reduit :
+            bloc avec style "hero-scene" :
+            scene 3d "vallee" de 1600 par 900 avec description "Une vallée enneigée au lever du jour : une rivière, des sapins givrés et quelques flocons" :
+                rendu realiste avec exposition 1,2 et halo 0,55
+                etalonnage "./scene/film.cube" a 90 %
+                ciel avec image "./scene/ciel.hdr"
+                lumiere du soleil venant de 0,05, -0,13, 1 avec intensite 0,12 + aube * 0,8 et couleur "#ffb469" et ombres sur 110 metres
+                brouillard entre (40 + aube * 40) et (1050 + aube * 700) metres avec couleur "#7f90a6" et rayons du soleil
+                lumiere ambiante 0,15 + aube * 0,07
+                vent venant de 1, 0, 0,3 avec force 0,22
+                camera a camx, camy + leve, camz regardant visx, visy + leve, visz avec champ de vision 44 degres
+                Firmament a 0, 0, 0 avec aube aube
+                Flocons a 0, 0, 0 avec force 0,25 + pousse * 0,6 et jour aube
+                terrain "./scene/vallee.png" a 0, 0, 0 de 900 par 900 metres et hauteur 240 metres avec materiau "sol" et materiau de pente "falaise"
+                eau a 0, leve + onde * 9 - 4, 0 de 900 par 900 avec couleur "#0e2230" et vagues 0,08
+                modeles "./scene/pres-a.glb" selon arbres_a avec feuillage et portee vue metres et modele lointain "./scene/loin-a.glb" apres 48 metres
+                modeles "./scene/pres-a.glb" selon arbres_b avec feuillage et portee vue metres et modele lointain "./scene/loin-b.glb" apres 48 metres
+                modeles "./scene/pres-a.glb" selon devant_a avec feuillage
+                modeles "./scene/pres-a.glb" selon devant_b avec feuillage
+                modeles "./scene/loin-c.glb" selon arbres_c avec feuillage et portee vue metres
+                modeles "./scene/loin-c.glb" selon arbres_d avec feuillage et portee vue metres
+                modeles "./scene/herbe.glb" selon herbes avec feuillage et portee vue_herbe metres sans ombre
+                modeles "./scene/herbe.glb" selon fougeres avec feuillage et portee vue_herbe metres sans ombre
+                modeles "./scene/pierre-1.glb" selon pierres_a avec portee 160 metres
+                modeles "./scene/pierre-2.glb" selon pierres_b avec portee 160 metres
+                modeles "./scene/pierre-1.glb" selon pierres_c avec portee 160 metres
+                pour chaque b dans brumes :
+                    plan a b.x + sinus de (temps * 1,2 + b.z) * 12, b.y + leve - b.h * 1,3 * (1 - borne((camz - b.z - 60) / 90) * (1 - borne((camy - 14) / 22))), b.z de b.l par b.h avec materiau "nappe" et rotation 90, 0, 0 degres
         ligne avec style "hero-grid" :
             colonne avec style "hero-copy" :
                 texte "Le code prend la parole" en anglais "Code finds its voice" avec style "eyebrow"
@@ -17,34 +140,225 @@ page "accueil" :
                     bouton "Copier" en anglais "Copy" avec nom "copier" et style "copy-button"
                 quand l'utilisateur clique sur "copier" :
                     copier "npm install -g humalis" avec message "Commande copiée" en anglais "Command copied"
-            # La démonstration : le code se tape à gauche, l'aperçu se construit à droite, en cascade.
-            bloc avec style "demo-shell" :
-                ligne avec style "demo-grid" :
-                    colonne avec style "editor-pane" :
-                        ligne avec style "pane-top" :
-                            texte "boutique.humalis" sans traduction
-                            texte "● en direct" en anglais "● live"
-                        code humalis avec animation frappe :
-                            page "boutique" :
-                                titre "Nos produits"
-                                variable produits = ["Livre", "Stylo", "Cahier"]
-                                pour chaque nom dans produits :
-                                    texte nom
-                                bouton "Commander"
-                                quand l'utilisateur clique sur "Commander" :
-                                    afficher "Merci pour ta commande !"
-                    colonne avec style "preview-pane" :
-                        ligne avec style "pane-top" :
-                            texte "Aperçu web" en anglais "Web preview"
-                        colonne avec style "preview-body" et animation montee au defilement et en cascade :
-                            texte "boutique" sans traduction avec style "preview-caption"
-                            texte "Nos produits" en anglais "Our products" avec style "preview-title"
-                            texte "Livre" en anglais "Book" avec style "preview-item show"
-                            texte "Stylo" en anglais "Pen" avec style "preview-item show"
-                            texte "Cahier" en anglais "Notebook" avec style "preview-item show"
-                            bouton "Commander" en anglais "Order" avec style "preview-order show"
-                        quand l'utilisateur clique sur "Commander" :
-                            afficher reussite "Merci pour ta commande !" en anglais "Thank you for your order!"
+            # Les quatre lignes qui font naître le paysage, tapées pendant qu'il apparaît.
+            bloc avec style "aube-code editor-pane" :
+                code humalis avec animation frappe :
+                    scene 3d "vallee" :
+                        terrain "vallee.png" a 0, 0, 0
+                        eau a 0, 2, 0 avec vagues 0,1
+                        modeles "sapin.glb" selon foret
+                        lumiere du soleil venant de 0, -0,2, 1
+    quand la page se charge :
+        essayer :
+            changer animee par peut_animer()
+        si erreur :
+            changer animee par faux
+    a chaque image :
+        changer temps par temps + ecart
+        si prete est vrai et temps est superieur a 1 et depart est inferieur a 30 :
+            changer depart par depart + ecart
+        si bois_poses est vrai :
+            changer vue par 4 + pousse * pousse * 900
+            changer vue_herbe par 1 + borne(pousse * 2) * 41
+        si prete est vrai et depart est superieur a 4 et bois_poses est faux :
+            changer bois_poses par vrai
+            changer vue par 4
+            changer vue_herbe par 1
+            changer arbres_a par semes_a
+            changer arbres_b par semes_b
+            changer arbres_c par semes_c
+            changer arbres_d par semes_d
+            changer herbes par semes_h
+            changer fougeres par semes_f
+        si prete est vrai et depart est superieur a 0,4 et roches_posees est faux :
+            changer roches_posees par vrai
+        variable t1 = borne((depart - 1,4) / 2,8)
+        variable t2 = borne((depart - 2,9) / 2,2)
+        variable t3 = borne((depart - 4,2) / 2,8)
+        variable t4 = borne((depart - 5,8) / 5,5)
+        changer relief par 1 - (1 - t1) * (1 - t1) * (1 - t1)
+        changer leve par (1 - relief) * 150
+        si roches_posees est vrai et leve est different de leve_vu :
+            changer leve_vu par leve
+            changer pierres_a par soulevees(roches_a, leve)
+            changer pierres_b par soulevees(roches_b, leve)
+            changer pierres_c par soulevees(roches_c, leve)
+        changer onde par 1 - (1 - t2) * (1 - t2) * (1 - t2)
+        changer pousse par t3
+        variable elan = borne((depart - 8) / 7)
+        changer temps_vol par temps_vol + ecart * elan * elan / 2,347
+        variable rang = arrondi inferieur de temps_vol
+        variable u = temps_vol - rang
+        variable pas_a = rang + 55
+        variable reste_a = reste de pas_a par 56
+        variable rang_a = reste_a + 1
+        variable cle_a = element rang_a de vol
+        variable pas_b = rang + 0
+        variable reste_b = reste de pas_b par 56
+        variable rang_b = reste_b + 1
+        variable cle_b = element rang_b de vol
+        variable pas_c = rang + 1
+        variable reste_c = reste de pas_c par 56
+        variable rang_c = reste_c + 1
+        variable cle_c = element rang_c de vol
+        variable pas_d = rang + 2
+        variable reste_d = reste de pas_d par 56
+        variable rang_d = reste_d + 1
+        variable cle_d = element rang_d de vol
+        changer camx par courbe(cle_a.x, cle_b.x, cle_c.x, cle_d.x, u)
+        changer camy par courbe(cle_a.y, cle_b.y, cle_c.y, cle_d.y, u)
+        changer camz par courbe(cle_a.z, cle_b.z, cle_c.z, cle_d.z, u)
+        changer visx par courbe(cle_a.cx, cle_b.cx, cle_c.cx, cle_d.cx, u)
+        changer visy par courbe(cle_a.cy, cle_b.cy, cle_c.cy, cle_d.cy, u)
+        changer visz par courbe(cle_a.cz, cle_b.cz, cle_c.cz, cle_d.cz, u)
+        changer aube par t4 * t4 * (3 - 2 * t4)
+        si prete est vrai et pousse est different de pousse_vue :
+            changer pousse_vue par pousse
+            changer devant_a par grandies(semes_da, pousse)
+            changer devant_b par grandies(semes_db, pousse)
+        si prete est faux :
+            variable sonde = hauteur du terrain "./scene/vallee.png" a 100, 0
+            si sonde est different de 0 :
+                variable sa = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable sb = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable sc = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable sd = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable sh = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable sf = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable pa = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable pb = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable pc = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable da = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                variable db = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                changer da par []
+                changer db par []
+                changer sa par []
+                changer sb par []
+                changer sc par []
+                changer sd par []
+                changer sh par []
+                changer sf par []
+                changer pa par []
+                changer pb par []
+                changer pc par []
+                pour chaque iz de 0 a 91 :
+                    pour chaque ix de 0 a 95 :
+                        variable n = ix * 127,1 + iz * 311,7
+                        variable h1 = hasard_fixe(n)
+                        variable h2 = hasard_fixe(n + 17,3)
+                        variable h3 = hasard_fixe(n + 51,9)
+                        variable ax = -440 + (ix + h1) * 9,2
+                        variable az = -440 + (iz + h2) * 8,8
+                        variable ay = hauteur du terrain "./scene/vallee.png" a ax, az
+                        variable dens = sinus de (ax * 0,8 + az * 0,5) * 0,3 + cosinus de (az * 0,9 - ax * 0,4) * 0,3 + h3
+                        variable vx = ax - 38
+                        variable vz = az - 345
+                        variable loin = vx * vx + vz * vz
+                        si ay est superieur a 6,9 et ay est inferieur a 178 et dens est superieur a 0,12 et (loin est superieur a 2300 ou vx est superieur a 16 et loin est superieur a 420) et vz est inferieur a 30 :
+                            variable ech = 0,7 + h2 * 0,55
+                            variable arb = fiche avec x ax et y ay - 0,35 et z az et rotation h1 * 360 et echelle ech
+                            si h3 est superieur a 0,9 et loin est superieur a 6000 :
+                                ajouter arb a sc
+                            sinon :
+                                si h3 est superieur a 0,8 et loin est superieur a 6000 :
+                                    ajouter arb a sd
+                                sinon :
+                                    si h1 est superieur a 0,45 :
+                                        ajouter arb a sa
+                                    sinon :
+                                        ajouter arb a sb
+                ajouter fiche avec x 38 + 8,5 et y hauteur du terrain "./scene/vallee.png" a 38 + 8,5, 345 - 30 et z 345 - 30 et rotation 40 et echelle 0,92 a da
+                ajouter fiche avec x 38 + 14 et y hauteur du terrain "./scene/vallee.png" a 38 + 14, 345 - 41 et z 345 - 41 et rotation 200 et echelle 1 a db
+                ajouter fiche avec x 38 + 8 et y hauteur du terrain "./scene/vallee.png" a 38 + 8, 345 - 56 et z 345 - 56 et rotation 120 et echelle 0,8 a da
+                ajouter fiche avec x 38 + 19 et y hauteur du terrain "./scene/vallee.png" a 38 + 19, 345 - 60 et z 345 - 60 et rotation 310 et echelle 1,05 a da
+                ajouter fiche avec x 38 - 25 et y hauteur du terrain "./scene/vallee.png" a 38 - 25, 345 - 21 et z 345 - 21 et rotation 80 et echelle 0,95 a db
+                pour chaque g de 0 a 520 :
+                    variable g1 = hasard_fixe(g * 3,7 + 5)
+                    variable g2 = hasard_fixe(g * 9,1 + 2)
+                    variable g3 = hasard_fixe(g * 5,3 + 8)
+                    variable r = 4 + g1 * g1 * 30
+                    variable ang = -82 + g2 * 136
+                    variable gx = 38 + sinus de ang * r
+                    variable gz = 345 - cosinus de ang * r
+                    variable gy = hauteur du terrain "./scene/vallee.png" a gx, gz
+                    si gy est superieur a 5,25 :
+                        variable brin = fiche avec x gx et y gy - 0,04 et z gz et rotation g3 * 360 et echelle 0,7 + g3 * 0,7
+                        si g3 est superieur a 0,9 et gy est superieur a 6 :
+                            ajouter brin a sf
+                        sinon :
+                            ajouter brin a sh
+                pour chaque g de 0 a 2600 :
+                    variable g1 = hasard_fixe(g * 2,9 + 31)
+                    variable g2 = hasard_fixe(g * 6,1 + 12)
+                    variable g3 = hasard_fixe(g * 8,7 + 3)
+                    variable gx = -120 + g1 * 210
+                    variable gz = -250 + g2 * 560
+                    variable gy = hauteur du terrain "./scene/vallee.png" a gx, gz
+                    si gy est superieur a 5,2 et gy est inferieur a 7,6 :
+                        ajouter fiche avec x gx et y gy - 0,04 et z gz et rotation g3 * 360 et echelle 0,8 + g3 * 0,8 a sh
+                    si gy est superieur a 3,9 et gy est inferieur a 5,9 et g3 est superieur a 0,35 :
+                        variable bloc_r = fiche avec x gx et y gy - 0,35 et z gz et rotation g1 * 360 et echelle 0,2 + g3 * g3 * g3 * 1,6
+                        si g3 est superieur a 0,7 :
+                            ajouter bloc_r a pa
+                        sinon :
+                            ajouter bloc_r a pb
+                pour chaque g de 0 a 420 :
+                    variable g1 = hasard_fixe(g * 13,7 + 1)
+                    variable g2 = hasard_fixe(g * 7,9 + 4)
+                    variable g3 = hasard_fixe(g * 4,3 + 6)
+                    variable gx = 38 - 90 + g1 * 130
+                    variable gz = 345 - 150 + g2 * 148
+                    variable gy = hauteur du terrain "./scene/vallee.png" a gx, gz
+                    si gy est superieur a 3,9 et gy est inferieur a 6,2 :
+                        variable caillou = fiche avec x gx et y gy - 0,35 et z gz et rotation g3 * 360 et echelle 0,18 + g3 * g3 * g3 * 1,5
+                        si g3 est superieur a 0,66 :
+                            ajouter caillou a pa
+                        sinon :
+                            si g3 est superieur a 0,33 :
+                                ajouter caillou a pb
+                            sinon :
+                                ajouter caillou a pc
+                changer semes_da par da
+                changer semes_db par db
+                changer semes_a par sa
+                changer semes_b par sb
+                changer semes_c par sc
+                changer semes_d par sd
+                changer semes_h par sh
+                changer semes_f par sf
+                changer roches_a par pa
+                changer roches_b par pb
+                changer roches_c par pc
+                changer prete par vrai
+    bloc avec style "section demo-section" :
+        # La démonstration : le code se tape à gauche, l'aperçu se construit à droite, en cascade.
+        bloc avec style "demo-shell" :
+            ligne avec style "demo-grid" :
+                colonne avec style "editor-pane" :
+                    ligne avec style "pane-top" :
+                        texte "boutique.humalis" sans traduction
+                        texte "● en direct" en anglais "● live"
+                    code humalis avec animation frappe :
+                        page "boutique" :
+                            titre "Nos produits"
+                            variable produits = ["Livre", "Stylo", "Cahier"]
+                            pour chaque nom dans produits :
+                                texte nom
+                            bouton "Commander"
+                            quand l'utilisateur clique sur "Commander" :
+                                afficher "Merci pour ta commande !"
+                colonne avec style "preview-pane" :
+                    ligne avec style "pane-top" :
+                        texte "Aperçu web" en anglais "Web preview"
+                    colonne avec style "preview-body" et animation montee au defilement et en cascade :
+                        texte "boutique" sans traduction avec style "preview-caption"
+                        texte "Nos produits" en anglais "Our products" avec style "preview-title"
+                        texte "Livre" en anglais "Book" avec style "preview-item show"
+                        texte "Stylo" en anglais "Pen" avec style "preview-item show"
+                        texte "Cahier" en anglais "Notebook" avec style "preview-item show"
+                        bouton "Commander" en anglais "Order" avec style "preview-order show"
+                    quand l'utilisateur clique sur "Commander" :
+                        afficher reussite "Merci pour ta commande !" en anglais "Thank you for your order!"
     bloc avec style "section target-section" :
         colonne avec style "section-heading" :
             soustitre "Un fichier, toutes tes plateformes." en anglais "One file, every platform."

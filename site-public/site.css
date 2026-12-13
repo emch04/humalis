@@ -25,7 +25,7 @@ html{overflow-x:clip}
 html[data-theme=clair]{color-scheme:light;--bg:#f7f8f3;--surface:#fff;--surface2:#eceee8;--text:#151714;--muted:#454a42;--faint:#646a60;--line:#c9cdc4;--lime:#c1e928;--lime-text:#172000;--glass:rgba(247,248,243,.85);--shadow:rgba(45,52,34,.12);--preview:#fff;--preview-text:#171a15}
 body{background:var(--bg)!important;color:var(--text)!important;font-family:Inter,system-ui,sans-serif!important}
 #racine .humalis-page{max-width:none;margin:0;padding:0}
-.site-header>.nav-row,.site-footer>.footer-grid,.humalis-page>.humalis-bloc{padding-left:max(24px,calc((100vw - 1200px)/2));padding-right:max(24px,calc((100vw - 1200px)/2))}
+.site-header>.nav-row,.site-footer>.footer-grid,.humalis-page>.humalis-bloc{padding-left:var(--bord);padding-right:var(--bord)}
 .site-header{background:var(--glass)!important}.nav-row{display:flex!important;justify-content:space-between;gap:20px}.nav-links{display:flex!important;flex-wrap:wrap}.utility{display:flex!important;margin-left:auto;align-items:center}.utility select{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px}.site-header .brand,.site-footer .brand{color:var(--text);font-size:25px}.site-header .brand:before,.site-footer .brand:before{content:"";width:32px;height:32px;background:var(--lime);mask:url('/logo.png') center/contain no-repeat}
 .hero-grid,.target-diagram,.feature-grid,.errors-layout,.page-grid{display:grid!important}.hero-copy{display:flex!important;align-items:flex-start}.hero-title{font-size:clamp(52px,5.55vw,84px);line-height:1.02;margin:27px 0 24px;max-width:680px}.hero-intro{font-size:18px;line-height:1.65;color:var(--muted);max-width:535px}.hero-actions{display:flex!important}.install-command{display:flex!important}.install-code{margin:0;font:12px 'JetBrains Mono',monospace;color:var(--muted)}.copy-button,.icon-button{margin:0}.eyebrow:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--lime);box-shadow:0 0 12px var(--lime)}
 .section-heading{display:block!important}.target-section>.source-file{position:relative;left:auto;top:auto;transform:none;width:max-content;margin:0 auto -8px;z-index:1}.target-diagram{padding-top:40px}.target-card:before{top:-20px}.target-card :is(h2,h3){font-size:19px;margin:36px 0 5px}.target-card :is(h2,h3):before{content:none}.feature-card :is(h2,h3){font-size:22px;margin:48px 0 8px}.feature-card :is(h2,h3):before{content:none}.feature-card p,.target-card p{color:var(--muted)}
@@ -65,10 +65,10 @@ button.icon-button svg{width:17px;height:17px}
 /* L’icône du thème bien au centre de son carré : le nom caché ne doit pas faire une deuxième ligne */
 button.icon-button{display:inline-flex;align-items:center;justify-content:center}
 /* La page « Bac à sable » */
-.page-intro{padding:72px max(24px,calc((100vw - 1200px)/2)) 28px}
+.page-intro{padding:72px var(--bord) 28px}
 .page-intro h1{font-family:'Space Grotesk',system-ui,sans-serif;font-size:clamp(38px,6vw,64px);letter-spacing:-.05em;line-height:1;margin:0 0 16px}
 .page-intro p{color:var(--muted);max-width:640px;margin:0;font-size:17px;line-height:1.6}
-.bac{padding:0 max(24px,calc((100vw - 1200px)/2)) 96px;display:grid;gap:16px}
+.bac{padding:0 var(--bord) 96px;display:grid;gap:16px}
 .bac-exemples{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .bac-exemples-titre{font-size:12px;font-weight:700;color:var(--faint);text-transform:uppercase;letter-spacing:.08em;margin-right:4px}
 .bac-exemple{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:7px 14px;font-weight:600;font-size:13px;cursor:pointer}
@@ -93,7 +93,7 @@ html[data-theme=clair] .bac-erreur{color:#b3261e}
 .hero-title .humalis-accent{position:relative;white-space:nowrap;color:inherit}
 .hero-title .humalis-accent:after{content:"";position:absolute;left:0;right:0;height:9px;bottom:-6px;border-radius:8px;background:var(--lime);transform:rotate(-1.6deg);z-index:-1}
 /* Les pages « Documentation » : le sommaire collant à gauche, le chapitre à droite */
-.doc{display:grid!important;grid-template-columns:260px minmax(0,1fr);gap:48px;align-items:start;padding:48px max(24px,calc((100vw - 1200px)/2)) 96px}
+.doc{display:grid!important;grid-template-columns:260px minmax(0,1fr);gap:48px;align-items:start;padding:48px var(--bord) 96px}
 .doc-sommaire{position:sticky;top:96px;display:flex!important;flex-direction:column;align-items:stretch;gap:2px;max-height:calc(100vh - 120px);overflow:auto;padding-right:8px}
 .doc-sommaire a{display:block;padding:7px 10px;border-radius:8px;font-size:13px;font-weight:500;color:var(--muted);line-height:1.35}
 .doc-sommaire a:hover{color:var(--text);background:var(--surface)}
@@ -118,7 +118,7 @@ html[data-theme=clair] .bac-erreur{color:#b3261e}
 @media(max-width:1000px){.doc{grid-template-columns:200px minmax(0,1fr);gap:28px;padding-left:20px;padding-right:20px}.doc-sommaire a{font-size:12.5px;padding:6px 8px}}
 @media(max-width:600px){.doc{grid-template-columns:150px minmax(0,1fr);gap:16px;padding:24px 12px 72px}.doc-sommaire{top:84px;max-height:calc(100vh - 100px);padding-right:4px}.doc-sommaire a{font-size:11.5px;padding:5px 6px}.doc-contenu p,.doc-contenu li{font-size:15px}}
 /* Les pages Exemples et Installer */
-.page-section{padding:0 max(24px,calc((100vw - 1200px)/2)) 96px}
+.page-section{padding:0 var(--bord) 96px}
 .exemple-card{display:flex;flex-direction:column}
 .exemple-card p{flex:1}
 a.exemple-lien{margin-top:14px;font-weight:700;color:var(--lime)}
@@ -153,7 +153,7 @@ html[data-theme=clair] a.exemple-lien{color:#4d6a00}
 .footer-titre{margin:0 0 4px;font:700 12px/1.4 'Inter',system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
 .footer-col a{font-size:14px;color:var(--muted);transition:color .2s}
 .footer-col a:hover{color:var(--text)}
-.site-footer>.footer-bas{display:flex!important;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:48px;padding-top:20px;padding-bottom:28px;padding-left:max(24px,calc((100vw - 1200px)/2));padding-right:max(24px,calc((100vw - 1200px)/2))}
+.site-footer>.footer-bas{display:flex!important;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:48px;padding-top:20px;padding-bottom:28px;padding-left:var(--bord);padding-right:var(--bord)}
 .footer-bas p{margin:0;font-size:13px;color:var(--faint)}
 @media(max-width:860px){.site-footer>.footer-grid{grid-template-columns:repeat(3,1fr)}.footer-marque{grid-column:1/-1}}
 @media(max-width:520px){.site-footer>.footer-grid{grid-template-columns:1fr 1fr;gap:28px}.site-footer>.footer-bas{padding-left:16px;padding-right:16px}}
@@ -162,7 +162,7 @@ html[data-theme=clair] a.exemple-lien{color:#4d6a00}
 .doc{align-items:start;padding-right:0!important}
 .doc-sommaire{position:sticky;top:0;height:calc(100dvh - var(--entete))}
 .doc-contenu{max-width:none;min-width:0;padding:0!important}
-#racine .doc-contenu>.humalis-sous-page{box-sizing:border-box;padding:56px max(24px,calc((100vw - 1200px)/2)) 96px 4px}
+#racine .doc-contenu>.humalis-sous-page{box-sizing:border-box;padding:56px var(--bord) 96px 4px}
 .doc-contenu>.humalis-sous-page>*{max-width:760px}
 @media(max-width:700px){#racine .doc-contenu>.humalis-sous-page{padding:40px 16px 72px 2px}}
 @media(max-width:600px){#racine .doc-contenu>.humalis-sous-page{padding:32px 12px 72px 0}}
@@ -196,7 +196,7 @@ html[data-theme=clair] a.exemple-lien{color:#4d6a00}
 .preview-body.humalis-animation-cascade>:nth-child(6){--humalis-delai:3700ms}
 
 /* ─── Page Installer : toute la largeur, sur plusieurs colonnes, et un peu de mouvement soigné ─── */
-.install-hero{position:relative;display:grid!important;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:56px;align-items:center;padding:88px max(24px,calc((100vw - 1200px)/2)) 72px;isolation:isolate;overflow:hidden}
+.install-hero{position:relative;display:grid!important;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:56px;align-items:center;padding:88px var(--bord) 72px;isolation:isolate;overflow:hidden}
 .install-hero:before{content:"";position:absolute;inset:-20% -10% auto auto;width:620px;height:620px;border-radius:50%;background:radial-gradient(circle,rgba(215,255,58,.16),transparent 62%);filter:blur(10px);z-index:-1;pointer-events:none}
 .install-hero:after{content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:44px 44px;opacity:.35;mask-image:radial-gradient(ellipse 70% 60% at 70% 40%,#000 20%,transparent 75%);-webkit-mask-image:radial-gradient(ellipse 70% 60% at 70% 40%,#000 20%,transparent 75%)}
 .install-hero-texte{display:flex!important;flex-direction:column;align-items:flex-start;gap:0}
@@ -214,7 +214,7 @@ html[data-theme=clair] .install-titre .humalis-accent{color:#5c7a00;text-shadow:
 .install-terminal .humalis-bloc-code-conteneur>button:hover{border-color:var(--lime)}
 .install-terminal .humalis-bloc-code{margin:0;min-height:230px;padding:22px 20px 26px;background:none;border:0;border-radius:0;color:#dfe3d9;font:13px/2 'JetBrains Mono',ui-monospace,monospace;white-space:pre-wrap}
 .install-terminal .humalis-frappe-copie:after{background:var(--lime)}
-.install-section{padding:24px max(24px,calc((100vw - 1200px)/2)) 88px}
+.install-section{padding:24px var(--bord) 88px}
 .install-section .section-heading{margin-bottom:36px}
 .install-section .section-heading h2{font-size:clamp(32px,3.6vw,52px);letter-spacing:-.04em}
 .install-etapes{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
@@ -280,7 +280,7 @@ html[data-theme=clair] .cible-code{color:#5c7a00}
 @media(max-width:760px){.legal-resume{grid-template-columns:1fr}}
 
 /* ─── Bac à sable : un en-tête avec des astuces, l'éditeur plus grand, puis la suite ─── */
-.bac-entete{display:grid!important;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);gap:48px;align-items:end;padding:72px max(24px,calc((100vw - 1200px)/2)) 32px}
+.bac-entete{display:grid!important;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);gap:48px;align-items:end;padding:72px var(--bord) 32px}
 .bac-entete-texte{display:flex!important;flex-direction:column;align-items:flex-start}
 .bac-entete .install-titre{margin:20px 0 16px}
 .bac-astuces{display:grid!important;gap:10px}
@@ -320,8 +320,8 @@ html[data-theme=clair] .cible-code{color:#5c7a00}
 
 /* ─── Nouveautés : une frise verticale, la dernière version mise en avant ─── */
 .nouveautes-entete{grid-template-columns:minmax(0,1fr)!important;padding-bottom:24px!important}
-.frise{position:relative;display:grid!important;gap:18px;max-width:880px;padding-left:max(48px,calc((100vw - 1200px)/2 + 28px))!important}
-.frise:before{content:"";position:absolute;top:8px;bottom:96px;left:max(30px,calc((100vw - 1200px)/2 + 10px));width:2px;border-radius:2px;background:linear-gradient(180deg,var(--lime),var(--line) 40%)}
+.frise{position:relative;display:grid!important;gap:18px;max-width:880px;padding-left:calc(var(--bord) + 28px)!important}
+.frise:before{content:"";position:absolute;top:8px;bottom:96px;left:calc(var(--bord) + 10px);width:2px;border-radius:2px;background:linear-gradient(180deg,var(--lime),var(--line) 40%)}
 .version{position:relative;display:flex!important;flex-direction:column;gap:12px;padding:26px 28px;border:1px solid var(--line);border-radius:20px;background:var(--surface)}
 .version:before{content:"";position:absolute;top:30px;left:-26px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--line)}
 .version-recente{border-color:color-mix(in srgb,var(--lime) 55%,var(--line));box-shadow:0 0 0 1px rgba(215,255,58,.12),0 24px 70px var(--shadow)}
@@ -426,7 +426,7 @@ html[data-theme=clair] .cible-code{color:#5c7a00}
 
 /* Nouveautés, version finale : la page tient dans l'écran ; la frise défile seule à gauche,
    la colonne de droite (version, en bref, suivre) ne bouge jamais. */
-.nouveautes-corps{display:grid!important;grid-template-columns:minmax(0,1fr) 320px;gap:40px;align-items:start;padding:0 max(24px,calc((100vw - 1200px)/2))!important;box-sizing:border-box}
+.nouveautes-corps{display:grid!important;grid-template-columns:minmax(0,1fr) 320px;gap:40px;align-items:start;padding:0 var(--bord)!important;box-sizing:border-box}
 .nouveautes-fil{display:flex!important;flex-direction:column;align-items:stretch;gap:36px;padding:56px 14px 80px 0;box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .nouveautes-fil::-webkit-scrollbar{width:8px}
 .nouveautes-fil::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
@@ -550,3 +550,66 @@ html[data-theme=clair] .bench-value{color:var(--text)}
 .ex-quiz{--teinte:#14b8a6}.ex-graphiques{--teinte:#fb923c}.ex-unites{--teinte:#a78bfa}
 /* « En bref » : trois cartes de même hauteur, le chiffre et son libellé alignés d'une carte à l'autre. */
 .aside-chiffres{align-items:stretch!important}.aside-chiffre{justify-content:flex-start!important}
+
+/* Le haut de l'accueil : une vallée à l'aube, dessinée par Humalis, en pleine largeur derrière le titre. */
+.hero.hero-aube{--text:#f7f8f3;--muted:#d3dad6;--surface:rgba(12,23,36,.58);--surface2:rgba(255,255,255,.12);--line:rgba(255,255,255,.2);--lime:#d7ff3a;color:#f7f8f3;position:relative;min-height:min(calc(100svh - 74px),980px);padding-top:clamp(28px,5vh,80px);padding-bottom:clamp(28px,5vh,64px);background:#2a3a4d;overflow:hidden;max-width:none;width:100%}
+.hero-aube:before{display:none}
+.hero-aube>canvas,.hero-aube>:has(>canvas){position:absolute!important;inset:0;width:100%!important;height:100%!important;max-width:none!important;margin:0!important;z-index:-3;border-radius:0}
+.hero-aube canvas{width:100%!important;height:100%!important;max-width:none!important;object-fit:cover;object-position:50% 60%;display:block;border-radius:0}
+.hero-aube:after{content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;background:radial-gradient(ellipse 62% 80% at 12% 38%,rgba(8,17,28,.78),rgba(8,17,28,.42) 52%,transparent 78%),linear-gradient(to bottom,rgba(8,16,26,.3),transparent 24%),linear-gradient(to top,rgba(8,17,28,.5),transparent 22%)}
+.hero.hero-aube{display:flex!important;flex-direction:column}.hero-aube>.hero-grid{flex:1;width:100%;min-height:0;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);align-items:end}
+.hero-aube .hero-copy{align-self:center}
+.hero-aube .eyebrow,.hero-aube .install-command{backdrop-filter:blur(14px)}
+.hero-aube .button-secondary{backdrop-filter:blur(14px)}
+.aube-code{justify-self:end;align-self:end;min-width:0;max-width:430px;padding:16px 18px;border-radius:14px;background:rgba(10,21,34,.6);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.16)}
+.hero-aube .hero-title{font-size:clamp(46px,min(5.4vw,9.4vh),84px);margin:22px 0 18px}.hero-aube .hero-actions{margin:24px 0 20px}
+.aube-code .humalis-bloc-code{min-height:0;padding:0;font-size:12px;line-height:1.85}.aube-code{min-height:150px;width:min(390px,100%)}
+.demo-section{display:flex;justify-content:center}.demo-section .demo-shell{width:min(860px,100%);transform:none}
+@media(max-width:1050px){.hero-aube>.hero-grid{grid-template-columns:1fr;gap:34px}.aube-code{justify-self:start}}
+@media(max-width:700px){.hero-aube{min-height:calc(100svh - 66px);padding-top:44px}.hero-aube canvas{object-position:64% 60%}.hero-aube:after{background:linear-gradient(to bottom,rgba(5,16,20,.62),rgba(5,16,20,.3) 62%,rgba(5,16,18,.6))}.aube-code{max-width:100%}.aube-code .humalis-bloc-code{font-size:10.5px}}
+
+/* ─── La structure ─── Deux largeurs, et deux seulement :
+   --coin, la marge de la barre du haut, qui va d'un bord à l'autre de l'écran ;
+   --bord, la marge du contenu, centré sur 1 400 points (il en faisait 1 200). */
+:root{--coin:clamp(16px,2.4vw,44px);--page:1400px;--bord:max(clamp(16px,3.2vw,48px),calc((100vw - var(--page))/2))}
+.humalis-page>.humalis-bloc,.site-footer>.footer-grid{padding-left:var(--bord);padding-right:var(--bord)}
+.site-header>.nav-row{padding-left:var(--coin)!important;padding-right:var(--coin)!important}
+/* L'en-tête : la marque dans le coin, le menu au milieu, les réglages à l'autre bout */
+.site-header .nav-links a,.utility a{font-size:14px}
+@media(min-width:1051px){.site-header>.nav-row{display:grid!important;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);gap:20px}.site-header .brand{justify-self:start}.site-header .nav-links{margin:0;gap:clamp(15px,1.8vw,34px)}.site-header .nav-links a{white-space:nowrap}.site-header .utility{justify-self:end;margin:0;flex-wrap:nowrap}}
+@media(min-width:1051px) and (max-width:1240px){.site-header .nav-links a,.utility a{font-size:13px}.site-header .utility{gap:9px}}
+/* L'accueil : le texte s'aligne sur le contenu des sections */
+.hero.hero-aube{padding-left:var(--bord);padding-right:var(--bord)}
+.hero-aube .hero-title{font-size:clamp(44px,min(4.6vw,9vh),76px);max-width:9.2em}
+.demo-section .demo-shell{width:min(1120px,100%)}
+/* Les grands titres des pages ne se coupent plus trop tôt */
+#racine .page-intro h1,#racine .install-titre{max-width:none;text-wrap:balance}
+/* Trois cartes : une seule rangée */
+@media(min-width:1200px){.page-section.legal:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* La documentation : le texte garde une largeur qui se lit, le code et les tableaux ont plus de place */
+@media(min-width:1001px){.doc-contenu>.humalis-sous-page>*{max-width:1000px}.doc-contenu>.humalis-sous-page>:is(p,ul,ol,h1,h2,h3){max-width:780px}.doc-contenu>.humalis-sous-page>:is(ul,ol):has(>li:nth-child(30)){max-width:none;columns:2;column-gap:56px}}
+/* L'antisèche occupait moins de la moitié de l'écran */
+.aide{width:100%;box-sizing:border-box;padding-left:var(--bord);padding-right:var(--bord)}
+@media(min-width:1300px){.aide-entrees{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Les étiquettes des exemples côte à côte */
+#racine .exemple-tags{flex-flow:row wrap!important;justify-content:flex-start}#racine .exemple-tags>*{width:auto;flex:none}
+/* La fin du paysage : il se dissout dans la page, au lieu de s'arrêter sur une ligne */
+.hero.hero-aube{--fondu:clamp(150px,26vh,270px);--voile:linear-gradient(to bottom,#000 calc(100% - var(--fondu)),rgba(0,0,0,.94) calc(100% - var(--fondu)*.86),rgba(0,0,0,.78) calc(100% - var(--fondu)*.68),rgba(0,0,0,.5) calc(100% - var(--fondu)*.46),rgba(0,0,0,.22) calc(100% - var(--fondu)*.25),rgba(0,0,0,.06) calc(100% - var(--fondu)*.1),transparent);background:none;min-height:calc(min(100svh - 74px,980px) + var(--fondu)*.62);padding-bottom:calc(var(--fondu)*.62 + clamp(24px,4vh,48px))}
+.hero-aube>canvas,.hero-aube>:has(>canvas){-webkit-mask-image:var(--voile);mask-image:var(--voile)}
+.hero.hero-aube:before{display:block;content:"";position:absolute;inset:0;width:auto;height:auto;z-index:-4;border-radius:0;animation:none;transform:none;background:linear-gradient(to bottom,#24384f,#6d6676 38%,#b98a6b 52%,#34485f 60%,#26384d);-webkit-mask-image:var(--voile);mask-image:var(--voile)}
+.hero.hero-aube:after{background:radial-gradient(ellipse 62% 78% at 12% 36%,rgba(8,17,28,.74),rgba(8,17,28,.4) 52%,transparent 78%),linear-gradient(to bottom,rgba(8,16,26,.3),transparent 24%);-webkit-mask-image:var(--voile);mask-image:var(--voile)}
+.demo-section{padding-top:24px}
+@media(max-width:1050px){.hero.hero-aube:after{background:linear-gradient(to bottom,rgba(8,17,28,.62),rgba(8,17,28,.5) 55%,rgba(8,17,28,.3) 80%,transparent)}}
+.hero-aube .hero-title,.hero-aube .hero-intro{text-shadow:0 1px 22px rgba(6,14,24,.42)}
+.hero-aube .hero-intro{color:#e8ecea}
+/* L'image d'abord, la vallée ensuite, en fondu. Sur un écran à haute définition, la scène se dessine aux deux tiers et
+   s'agrandit : un paysage doux n'y perd rien, et l'animation reste fluide. */
+.hero-aube>.hero-affiche{position:absolute!important;inset:0;z-index:-4;margin:0;padding:0!important;background:#2a3a4d;-webkit-mask-image:var(--voile);mask-image:var(--voile)}
+.hero.hero-aube:before{display:none}
+.hero-aube>.hero-scene{position:absolute!important;inset:0;z-index:-3;margin:0;padding:0!important;overflow:hidden;-webkit-mask-image:var(--voile);mask-image:var(--voile);animation:vallee-parait 1.4s ease-out both}
+.hero-aube .hero-scene :has(>canvas){position:absolute!important;inset:0;width:100%!important;height:100%!important;max-width:none!important;margin:0!important}
+@keyframes vallee-parait{from{opacity:0}}
+@media(min-resolution:1.5dppx){.hero-aube canvas{width:58.824%!important;height:58.824%!important;transform:scale(1.7);transform-origin:0 0}}
+.hero-affiche img{position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0;border-radius:0;object-fit:cover;object-position:50% 60%}
+.hero-affiche .affiche-jour{display:none;object-position:64% 60%}
+@media(max-width:899px),(pointer:coarse),(prefers-reduced-motion:reduce){.hero-affiche .affiche-jour{display:block}.hero-affiche .affiche-mer{display:none}}

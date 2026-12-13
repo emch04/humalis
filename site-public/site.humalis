@@ -2,6 +2,8 @@
 # langues, puis rassemble les autres fichiers : l'en-tête et le pied (commun/), une page par fichier
 # (pages/). Les classes CSS donnent la mise en page.
 utiliser style "./site.css"
+utiliser dessin 3d "Firmament" sur web "./scene/ciel.js"
+utiliser dessin 3d "Flocons" sur web "./scene/flocons.js"
 utiliser fichier "./commun/entete.humalis"
 utiliser fichier "./commun/pied.humalis"
 utiliser fichier "./pages/accueil.humalis"
