@@ -11001,36 +11001,28 @@ humalis filmer studio.humalis --sequence presentation --cible unreal --sortie fi
 humalis filmer studio.humalis --sequence presentation --cible unreal --format prores --sortie film.mov
 ```
 
-- **Unreal Engine 5.9 ou plus récent.** Quand Unreal Engine est installé sur la machine, la commande lance
-  automatiquement `UnrealEditor-Cmd` sans fenêtre pour importer les modèles `.glb`/`.gltf` via Interchange (avec
-  activation automatique de **Nanite** sur les maillages statiques opaques importés) et assembler `/Game/Cartes/Principale.umap`
-  (plus une carte `/Game/Cartes/<NomScene>.umap` par scène 3D supplémentaire du fichier), ainsi que les actifs
-  `ULevelSequence` dans `/Game/Sequences/`. Elle le cherche dans
-  `HUMALIS_UNREAL`, `UNREAL_ENGINE`, `UE_ROOT`, puis les emplacements standard ; `--sans-importer` saute cette étape.
-- **Rendu vidéo cinématographique (`humalis filmer`).** Pour rendre une `sequence` hors écran par Movie Render Queue :
-  `humalis filmer fichier.humalis --sequence nom --cible unreal --sortie film.mp4 [--format mp4|prores|images] [--qualite apercu|haute|cinema|photo]`.
-  Les quatre niveaux de qualité règlent automatiquement le moteur de rendu, l'échantillonnage et les images
-  d'échauffement (*warm-up*) : `apercu` (rapide, 1×1, 16 images d'échauffement), `haute` (Lumen, 1×8, 32 images),
-  `cinema` (défaut vidéo : Lumen + flou de mouvement, 2×8, 60 images) et `photo` (Path Tracer physique + débruiteur,
-  64 échantillons, 32 images). Après le rendu PNG, **FFmpeg** assemble en `.mp4` (H.264) ou `.mov` (ProRes 422 HQ) avec
-  la piste `musique` et son fondu ; sans FFmpeg, `--format images` conserve la suite PNG. Par sécurité, la durée est
-  plafonnée par défaut à 5 minutes (`--duree-max`), le délai d'exécution est borné (`--delai-max`) et une marge libre
-  de 20 Gio sur le disque est vérifiée avant le rendu.
-- **Export Blender sécurisé (`humalis importer-blender`).** Pour convertir un `.blend` en `.glb` prêt pour Humalis et
-  Unreal : `humalis importer-blender modele.blend --sortie modele.glb`. Blender (5.2 LTS ou plus récent, détecté via
-  `HUMALIS_BLENDER` ou le `PATH`) est toujours lancé avec `--background --factory-startup --disable-autoexec` afin
-  d'interdire l'exécution automatique de tout script embarqué dans un `.blend`. Un `.blend` qui lit une image ou une
-  bibliothèque rangée **hors de son dossier** (`../textures`) est refusé, avec la liste de ces fichiers : ils entreraient
-  dans le modèle exporté. Pour un fichier à vous, `--avec-fichiers-exterieurs` les permet.
-- **Réservée aux scènes 3D.** Un fichier sans scène est refusé (renvoyé vers `web`, `apple`, `android`, `windows` ou
-  `programme`) ; une scène 2D (`scene "…"`) est refusée avec renvoi vers `--cible godot` ou `--cible web`.
-- **Conversion de repère automatique.** Les coordonnées Humalis (mètres, +Y vers le haut, main droite) sont converties
-  exactement dans le repère d'Unreal Engine (centimètres, +Z vers le haut, +X vers l'avant, main gauche), ainsi que les
-  rotations (`FRotator`) et les couleurs linéaires (`FLinearColor`).
+- **Unreal Engine 5.9 ou plus récent.** S'il est installé, la commande construit le projet toute seule, sans ouvrir de
+  fenêtre : tu n'as plus qu'à l'ouvrir. La première scène est dans `/Game/Cartes/Principale`, chaque autre scène 3d a sa
+  propre carte, et les séquences sont dans `/Game/Sequences/`.
+- **Unreal est ailleurs ?** Donne son dossier dans la variable d'environnement `HUMALIS_UNREAL`. Pour écrire le projet sans
+  lancer Unreal, ajoute `--sans-importer`.
+- **Filmer une séquence.** `humalis filmer` rend une `sequence` en vidéo, sans ouvrir de fenêtre. `--format` choisit `mp4`,
+  `prores` ou `images` (une image PNG par vue). FFmpeg assemble la vidéo et sa musique ; sans lui, choisis `images`.
+- **La qualité se choisit avec `--qualite`** : `apercu` va vite, `haute` est plus nette, `cinema` ajoute le flou de mouvement
+  (c'est le réglage de départ), et `photo` suit chaque rayon de lumière, plus lentement.
+- **Un film a des limites.** Cinq minutes au plus, sauf si tu changes `--duree-max`. Le rendu s'arrête après `--delai-max`, et
+  il faut 20 Gio libres sur le disque.
+- **Convertir un modèle Blender.** `humalis importer-blender modele.blend --sortie modele.glb` demande Blender 5.2 LTS ou plus
+  récent ; s'il n'est pas trouvé, donne son chemin dans `HUMALIS_BLENDER`.
+- **Un fichier `.blend` peut contenir des programmes** : Humalis ne les lance jamais. Si le fichier lit des images rangées
+  hors de son dossier, il est refusé, avec leur liste, car elles partiraient dans le modèle. Pour un fichier à toi, ajoute
+  `--avec-fichiers-exterieurs`.
+- **Il faut une scène 3d.** Pour une scène 2d, prends `--cible godot` ou `--cible web`.
+- **Les positions, les rotations et les couleurs sont converties** pour Unreal : tu gardes tes mètres et tes degrés.
 - **Mémoire.** La construction du C++ s'adapte à l'ordinateur : un fichier à la fois pour 8 Go de mémoire, sans dépasser
   le nombre de cœurs.
-- **Sur un Mac**, le rendu hors écran (`-RenderOffScreen`) demande le composant *Metal Toolchain* de Xcode, à installer une
-  fois : `xcodebuild -downloadComponent MetalToolchain`.
+- **Sur un Mac**, le rendu sans fenêtre demande un composant de Xcode, à installer une fois :
+  `xcodebuild -downloadComponent MetalToolchain`.
 
 **Ce que contient le projet.**
 
