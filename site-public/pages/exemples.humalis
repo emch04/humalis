@@ -100,7 +100,8 @@ page "exemples" a l'adresse "/exemples" :
             changer animee par peut_animer()
         si erreur :
             changer animee par faux
-    a chaque image :
+    # Sans la scène (téléphone, animations réduites), rien ne tourne et le relief n'est pas téléchargé.
+    a chaque image tant que animee est vrai :
         changer temps par temps + ecart
         si prete est faux :
             variable sonde = hauteur du terrain "./scene/vallee.png" a 100, 0
