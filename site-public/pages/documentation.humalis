@@ -6,7 +6,7 @@ page "documentation" a l'adresse "/documentation" :
     apercu :
         description "Le guide complet de Humalis : des pages au serveur, des jeux aux cartes électroniques et aux robots, chaque construction du langage avec un exemple." en anglais "The complete Humalis guide: from pages to the server, from games to microcontrollers and robots, every construct of the language with an example."
     ligne avec style "doc" :
-        menu vertical avec style "doc-sommaire" et defilement interne :
+        menu vertical repliable avec style "doc-sommaire" et defilement interne :
             lien "1. Installer et créer un projet" en anglais "1. Install and create a project" vers "documentation_1"
             lien "2. Les règles d'écriture" en anglais "2. Writing rules" vers "documentation_2"
             lien "3. Les pages" en anglais "3. Pages" vers "documentation_3"

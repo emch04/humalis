@@ -199,7 +199,7 @@ const sortie = [
   '    apercu :',
   '        description "Le guide complet de Humalis : des pages au serveur, des jeux aux cartes électroniques et aux robots, chaque construction du langage avec un exemple." en anglais "The complete Humalis guide: from pages to the server, from games to microcontrollers and robots, every construct of the language with an example."',
   '    ligne avec style "doc" :',
-  '        menu vertical avec style "doc-sommaire" et defilement interne :',
+  '        menu vertical repliable avec style "doc-sommaire" et defilement interne :',
   ...pages.map((p) => `            lien ${guillemets(p.titreFr)} en anglais ${guillemets(p.titreEn)} vers ${guillemets(p.nom)}`),
   '        bloc avec style "doc-contenu" :',
   '            sous page',
