@@ -801,6 +801,11 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   analyserTempsReel(programme, resultat.diagnostics);
   resultat.pagesFormes = analyserFormes(programme, (page) => new AnalysePage(page, nomsPages, resultat, classes, partages, composants, [], liens, fonctions).analyser(), resultat.diagnostics);
 
+  for (const morceau of [programme.entete, programme.pied, programme.barreDessinee, programme.ouverture, ...programme.composants]) {
+    if (!morceau) continue;
+    const { corps, ligne } = morceau;
+    resultat.diagnostics.push(...verifierAccessibilite({ type: 'Page', nom: '', parametres: [], corps, ligne }, resultat.valeursTheme, resultat.modesVus, resultat.fondPage, true));
+  }
   for (const page of programme.pages) {
     new AnalysePage(page, nomsPages, resultat, classes, partages, composants, [], liens, fonctions).analyser();
     resultat.diagnostics.push(...verifierAccessibilite(page, resultat.valeursTheme, resultat.modesVus, resultat.fondPage));

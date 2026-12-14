@@ -27,12 +27,17 @@ export function verifierContrasteDuTheme(theme: Theme, modes: readonly ('clair' 
   return diagnostics;
 }
 
-export function verifierAccessibilite(page: Page, theme: ReadonlyMap<string, { clair: string; sombre: string }>, modes: readonly ('clair' | 'sombre')[] = ['clair', 'sombre'], fondPage: { clair: string; sombre: string } = FOND_PAGE): Diagnostic[] {
+/**
+ * `morceau` : un composant, l'en-tête ou le pied. Ses titres se lisent dans la page qui le montre, et le fond sur
+ * lequel il est posé n'est pas connu : ni l'ordre des titres ni le contraste ne s'y jugent.
+ */
+export function verifierAccessibilite(page: Page, theme: ReadonlyMap<string, { clair: string; sombre: string }>, modes: readonly ('clair' | 'sombre')[] = ['clair', 'sombre'], fondPage: { clair: string; sombre: string } = FOND_PAGE, morceau = false): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   const signaler = (gravite: Diagnostic['gravite'], message: string, ligne: number) =>
     diagnostics.push({ gravite, categorie: 'accessibilite', message, ligne });
   let titres = 0;
   let niveauPrecedent = 1;
+  let dansUneFenetre = false;
   const liens = new Map<string, Set<string>>();
   const survols: { cible?: string; ligne: number }[] = [];
   const clics = new Set<string | undefined>();
@@ -70,7 +75,7 @@ export function verifierAccessibilite(page: Page, theme: ReadonlyMap<string, { c
           liens.set(texte.toLocaleLowerCase('fr'), adresses);
         }
         // Le titre d'une section (« section "Nos plats" : ») est un titre de section (h2), pas un second titre de page.
-        if (element.element === 'titre' && !element.deSection) {
+        if (element.element === 'titre' && !element.deSection && !morceau) {
           titres++;
           if (titres > 1) signaler('avertissement', `la page « ${page.nom} » a plusieurs titres principaux. Gardez un seul « titre ».`, element.ligne);
         }
@@ -80,11 +85,12 @@ export function verifierAccessibilite(page: Page, theme: ReadonlyMap<string, { c
             signaler('erreur', 'le niveau d’un sous-titre doit être entre 2 et 6.', element.ligne);
             continue;
           }
-          if (titres === 0) signaler('avertissement', 'ce sous-titre apparaît avant le titre principal de la page.', element.ligne);
+          if (morceau) continue;
+          if (titres === 0 && !dansUneFenetre) signaler('avertissement', 'ce sous-titre apparaît avant le titre principal de la page.', element.ligne);
           if (niveau > niveauPrecedent + 1) signaler('avertissement', `ce sous-titre fait un saut de niveau : après ${niveauPrecedent}, écrivez un niveau ${niveauPrecedent + 1}.`, element.ligne);
           niveauPrecedent = niveau;
         }
-        if (['texte', 'titre', 'bouton', 'lien', 'champ'].includes(element.element)) verifierContraste(element, theme, modes, signaler, fondPage);
+        if (!morceau && ['texte', 'titre', 'bouton', 'lien', 'champ'].includes(element.element)) verifierContraste(element, theme, modes, signaler, fondPage);
       } else if (instruction.type === 'Formulaire') parcours(instruction.corps, new Map());
       else if (instruction.type === 'Evenement') {
         if (instruction.genre === 'survol') survols.push({ cible: instruction.cible, ligne: instruction.ligne });
@@ -92,19 +98,28 @@ export function verifierAccessibilite(page: Page, theme: ReadonlyMap<string, { c
         parcours(instruction.corps, champs);
       }
       else if (instruction.type === 'Bloc' || instruction.type === 'Boucle') parcours(instruction.corps, champs);
-      else if (instruction.type === 'Condition') {
-        // Les deux branches s'excluent (« si langue est anglais » / « sinon ») : un titre dans
-        // chacune ne fait qu'un titre affiché. On garde le plus grand des deux comptes.
+      else if (instruction.type === 'Condition' || instruction.type === 'Selon') {
+        // Une seule branche s'affiche (« si langue est anglais » / « sinon », les cas d'un « selon ») : un titre dans
+        // chacune ne fait qu'un titre affiché. On garde le plus grand des comptes.
         // De même, un champ de chaque côté ne fait qu'un champ affiché : chaque branche part des champs déjà vus.
+        const branches = instruction.type === 'Condition' ? [instruction.alors, instruction.sinon] : [...instruction.cas.map((c) => c.corps), instruction.sinon];
         const avant = titres;
-        const champsAlors = new Map(champs);
-        parcours(instruction.alors, champsAlors);
-        const apresAlors = titres;
-        titres = avant;
-        const champsSinon = new Map(champs);
-        parcours(instruction.sinon, champsSinon);
-        titres = Math.max(titres, apresAlors);
-        for (const vus of [champsAlors, champsSinon]) for (const [texte, ligne] of vus) if (!champs.has(texte)) champs.set(texte, ligne);
+        let plusGrand = avant;
+        const champsVus = branches.map((branche) => {
+          titres = avant;
+          const vus = new Map(champs);
+          parcours(branche, vus);
+          plusGrand = Math.max(plusGrand, titres);
+          return vus;
+        });
+        titres = plusGrand;
+        for (const vus of champsVus) for (const [texte, ligne] of vus) if (!champs.has(texte)) champs.set(texte, ligne);
+      } else if (instruction.type === 'Fenetre') {
+        // Une fenêtre ouverte se lit seule : ses champs, et ses titres sous le sien, ne sont pas ceux de la page.
+        const dehors = [titres, niveauPrecedent, dansUneFenetre] as const;
+        [titres, niveauPrecedent, dansUneFenetre] = [0, 2, true];
+        parcours(instruction.corps);
+        [titres, niveauPrecedent, dansUneFenetre] = dehors;
       }
     }
   };
@@ -112,6 +127,7 @@ export function verifierAccessibilite(page: Page, theme: ReadonlyMap<string, { c
   for (const survol of survols) {
     if (!clics.has(survol.cible)) signaler('avertissement', 'ce survol n’a pas d’action au clic : le clavier et les écrans tactiles ne peuvent pas le déclencher.', survol.ligne);
   }
+  if (morceau) return diagnostics;
   // Une page qui montre ses sous-pages (« sous page ») laisse le titre principal à chacune d'elles.
   const montreSesSousPages = JSON.stringify(page.corps).includes('"type":"SousPage"');
   if (titres === 0 && !montreSesSousPages) signaler('avertissement', `la page « ${page.nom} » n'a pas de titre principal. Ajoutez « titre "…" ».`, page.ligne);
