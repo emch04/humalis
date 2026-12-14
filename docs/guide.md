@@ -5186,6 +5186,34 @@ Après `ou`, plusieurs conditions se suivent avec `et` : `statut est "ouverte" e
 superieur a 100`. On écrit `est`, `est superieur a`, `est inferieur a` ou `est different de`.
 Un calcul est une `somme`, une `moyenne`, un `minimum`, un `maximum` ou un `nombre`.
 
+#### Vérifier une fiche à sa création
+
+`refuser` marche aussi dans `quand … est cree :`. La fiche n'est pas gardée, et la personne
+reçoit le message.
+
+```humalis
+serveur "conges" :
+    roles employe
+    donnee conge :
+        date_debut : date
+        date_fin : date
+    route "conges" :
+        connecte peut lire conge
+        connecte peut creer conge
+        quand conge est cree :
+            si conge.date_fin est inferieur a conge.date_debut :
+                refuser "La date de fin vient avant la date de début"
+            pour chaque autre dans conge ou date_debut est inferieur a conge.date_fin :
+                si autre.id est different de conge.id et autre.date_fin est superieur a conge.date_debut :
+                    refuser "Ces dates sont déjà prises"
+
+page "accueil" :
+    titre "Congés"
+```
+
+Deux dates se comparent avec `est superieur a`, `est inferieur a` et leurs formes `ou egal a`,
+entre elles ou avec `aujourd'hui`. Les calculs (`+`, `-`) restent pour les nombres.
+
 #### Un résumé pour une page
 
 ```humalis

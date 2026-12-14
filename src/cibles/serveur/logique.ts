@@ -142,6 +142,16 @@ function valeur(v: ValeurServeurRI): string {
 
 const COMPARAISONS = { superieur: '>', inferieur: '<' } as const;
 
+/** Vrai si la valeur est un nombre, quoi qu'il arrive : la comparaison s'écrit alors avec les opérateurs de JavaScript. */
+const toujoursNombre = (v: ValeurServeurRI): boolean =>
+  (v.genre === 'valeur' && typeof v.valeur === 'number') || v.genre === 'calcul' || v.genre === 'compte' || v.genre === 'operationNombre';
+
+/** « a est superieur a b » : des nombres, des dates ou des textes (ordreHumalis). */
+function ordonner(a: string, signe: string, b: string, dates: boolean, nombres: boolean): string {
+  if (nombres && !dates) return `Number(${a}) ${signe} Number(${b})`;
+  return `ordreHumalis(${a}, ${b}${dates ? ', true' : ''}) ${signe} 0`;
+}
+
 /** Les instructions changent ou suppriment la fiche nommée, à n'importe quelle profondeur. */
 function ecritSur(liste: InstructionServeurRI[], variable: string): boolean {
   return liste.some((i) =>
@@ -171,7 +181,7 @@ function lecture(source: string, donnee: string, filtres: FiltreServeurRI[], ega
       case 'contient': return `contient(${a}, ${b})`;
       case 'commencePar': return `enTexte(${a}).startsWith(enTexte(${b}))`;
       case 'finitPar': return `enTexte(${a}).endsWith(enTexte(${b}))`;
-      default: return `Number(${a}) ${COMPARAISONS[f.operateur]} Number(${b})`;
+      default: return ordonner(a, COMPARAISONS[f.operateur], b, f.dates === true, toujoursNombre(f.valeur));
     }
   });
   return `${base}.filter((ligne) => ${conditions.join(' && ')})`;
@@ -182,13 +192,14 @@ function test(t: TestServeurRI): string {
   if (t.genre === 'combinaison') return `(${test(t.gauche)} ${t.operateur === 'et' ? '&&' : '||'} ${test(t.droite)})`;
   const a = valeur(t.gauche);
   const b = t.droite ? valeur(t.droite) : 'undefined';
+  const ordre = (signe: string) => ordonner(a, signe, b, t.dates === true, toujoursNombre(t.gauche) || (t.droite !== undefined && toujoursNombre(t.droite)));
   const brut: Record<string, string> = {
     egal: `egalHumalis(${a}, ${b})`,
     different: `!egalHumalis(${a}, ${b})`,
-    inferieur: `Number(${a}) < Number(${b})`,
-    superieur: `Number(${a}) > Number(${b})`,
-    inferieurOuEgal: `Number(${a}) <= Number(${b})`,
-    superieurOuEgal: `Number(${a}) >= Number(${b})`,
+    inferieur: ordre('<'),
+    superieur: ordre('>'),
+    inferieurOuEgal: ordre('<='),
+    superieurOuEgal: ordre('>='),
     vide: `estVide(${a})`,
     vrai: `${a} === true`,
     faux: `${a} === false`,

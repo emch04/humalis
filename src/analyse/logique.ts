@@ -125,6 +125,8 @@ const champDe = (d: Donnee, c: string) => d.champs.find((x) => simplifier(x.nom)
 /** Seuls les tuples et leurs tuples imbriqués ont une forme à suivre dans les calculs souples du serveur. */
 type FormeTuple = (FormeTuple | undefined)[];
 
+/** Les comparaisons qui demandent un ordre : deux dates s'y comparent comme des instants. */
+const ORDRES = new Set(['inferieur', 'superieur', 'inferieurOuEgal', 'superieurOuEgal']);
 type SorteSimple = 'elementXml' | 'listeXml' | 'image' | 'decimal' | 'listeDecimale' | 'octets' | 'nombre' | 'texte' | 'booleen';
 
 const generaliste = (operation: Extract<ValeurServeurRI, { genre: 'generaliste' }>['operation'], ...arguments_: ValeurServeurRI[]): ValeurServeurRI =>
@@ -304,6 +306,8 @@ class Traduction {
   private libres = new Map<string, number>();
   private tuples = new Map<string, FormeTuple>();
   private sortes = new Map<string, SorteSimple>();
+  /** Les calculs qui tiennent une date (« calcul fin = conge.date_fin »). */
+  private locauxDates = new Set<string>();
   private prochainIdentifiant = 0;
   /** L'élément lu par un « dont » en cours : ses champs se nomment seuls (« prix est inferieur a 10 »). */
   private elementDont: number | undefined;
@@ -340,7 +344,8 @@ class Traduction {
         const comparee = operateur === 'egal' ? this.valeurDeChamp(trouve.type, valeur, portee) : this.versDecimal(valeur, portee);
         return { champ: trouve.nom, operateur, valeur: comparee, decimal: true };
       }
-      return { champ: trouve?.nom ?? champ, operateur, valeur: this.valeur(valeur, portee) };
+      const dates = (trouve && 'type' in trouve && trouve.type.genre === 'date') || this.estDate(valeur, portee);
+      return { champ: trouve?.nom ?? champ, operateur, valeur: this.valeur(valeur, portee), ...(dates && ORDRES.has(operateur) ? { dates: true as const } : {}) };
     });
   }
 
@@ -489,6 +494,9 @@ class Traduction {
       case 'Calcul':
         if (this.sorte(e, portee) === 'decimal') {
           return generaliste(OPERATIONS_DECIMALES[e.operateur], this.versDecimal(e.gauche, portee), this.versDecimal(e.droite, portee));
+        }
+        for (const cote of [e.gauche, e.droite]) {
+          if (this.estDate(cote, portee)) this.erreur(`« ${e.operateur} » calcule avec des nombres, et une date n'en est pas un. Sur le serveur, deux dates se comparent : « si conge.date_fin est inferieur a conge.date_debut : ».`, e.ligne);
         }
         return { genre: 'calcul', operateur: e.operateur, gauche: this.valeur(e.gauche, portee), droite: this.valeur(e.droite, portee) };
       case 'Reference': {
@@ -685,7 +693,15 @@ class Traduction {
       gauche: this.valeur(t.gauche, portee),
       ...(t.droite ? { droite: this.valeur(t.droite, portee) } : {}),
       ...(t.negation ? { negation: true } : {}),
+      ...(t.droite && ORDRES.has(t.operateur) && (this.estDate(t.gauche, portee) || this.estDate(t.droite, portee)) ? { dates: true as const } : {}),
     };
+  }
+
+  /** Une date : un champ « date », « aujourd'hui », « maintenant », ou un calcul qui en a reçu une. */
+  private estDate(expression: Expression, portee: Portee): boolean {
+    if (expression.type === 'DateDuJour') return true;
+    if (expression.type === 'Reference' && (this.locauxDates.has(expression.nom) || simplifier(expression.nom) === 'aujourdhui')) return true;
+    return this.typeChampServeur(expression, portee)?.genre === 'date';
   }
 
   private versDecimal(expression: Expression, portee: Portee): ValeurServeurRI {
@@ -995,6 +1011,7 @@ class Traduction {
     this.locaux.add(nom);
     this.tuples.delete(nom);
     this.sortes.delete(nom);
+    this.locauxDates.delete(nom);
   }
 
   /** La donnée nommée, sinon un message. */
@@ -1180,7 +1197,9 @@ class Traduction {
         const valeur = this.valeur(i.valeur, portee);
         const forme = this.formeTuple(i.valeur, portee);
         const sorte = this.sorte(i.valeur, portee);
+        const date = this.estDate(i.valeur, portee);
         this.declarerLocal(i.nom, portee, i.ligne);
+        if (date) this.locauxDates.add(i.nom);
         this.expressionsLocales.set(i.nom, i.valeur);
         if (valeur.genre === 'symbolique' && valeur.valeur.type === 'symbolique') {
           const g = valeur.valeur.noeud.genre;
@@ -1202,7 +1221,9 @@ class Traduction {
         if (!estDonnee && i.valeur && (this.libres.has(i.donnee) || this.locaux.has(i.donnee) || portee.has(i.donnee))) {
           const valeur = this.valeur(i.valeur, portee);
           const sorte = this.sorte(i.valeur, portee);
+          const date = this.estDate(i.valeur, portee);
           this.declarerLocal(i.nom, portee, i.ligne);
+          if (date) this.locauxDates.add(i.nom);
           if (sorte) this.sortes.set(i.nom, sorte);
           return { type: 'valeurLocale', nom: i.nom, valeur };
         }

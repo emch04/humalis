@@ -5198,6 +5198,34 @@ After `ou`, several conditions follow with `et`: `statut est "ouverte" et total 
 100`. Write `est`, `est superieur a`, `est inferieur a` or `est different de`. A calculation is a
 `somme`, `moyenne`, `minimum`, `maximum` or `nombre`.
 
+#### Checking a record when it is created
+
+`refuser` also works in `quand … est cree :`. The record is not kept, and the person gets the
+message.
+
+```humalis
+serveur "conges" :
+    roles employe
+    donnee conge :
+        date_debut : date
+        date_fin : date
+    route "conges" :
+        connecte peut lire conge
+        connecte peut creer conge
+        quand conge est cree :
+            si conge.date_fin est inferieur a conge.date_debut :
+                refuser "The end date comes before the start date"
+            pour chaque autre dans conge ou date_debut est inferieur a conge.date_fin :
+                si autre.id est different de conge.id et autre.date_fin est superieur a conge.date_debut :
+                    refuser "These dates are already taken"
+
+page "accueil" :
+    titre "Leave"
+```
+
+Two dates compare with `est superieur a`, `est inferieur a` and their `ou egal a` forms, with
+each other or with `aujourd'hui`. Calculations (`+`, `-`) are for numbers only.
+
 #### A summary for a page
 
 ```humalis

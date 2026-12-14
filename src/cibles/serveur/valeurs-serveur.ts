@@ -133,6 +133,18 @@ export const egalHumalis = (a: unknown, b: unknown): boolean => {
 };
 
 /**
+ * « est superieur a », « est inferieur a »… : -1, 0 ou 1, ou « pas un nombre » quand rien ne se compare (la condition
+ * est alors fausse). `dates` : l'un des deux est une date, les deux se lisent comme des instants, quelle que soit leur
+ * écriture. Sinon des nombres, ou deux textes dans l'ordre, comme dans une page.
+ */
+export const ordreHumalis = (a: unknown, b: unknown, dates = false): number => {
+  const x = !dates ? Number(a) : typeof a === 'string' ? Date.parse(a) : typeof a === 'number' ? a : NaN;
+  const y = !dates ? Number(b) : typeof b === 'string' ? Date.parse(b) : typeof b === 'number' ? b : NaN;
+  if (!dates && (Number.isNaN(x) || Number.isNaN(y)) && typeof a === 'string' && typeof b === 'string') return a < b ? -1 : a > b ? 1 : 0;
+  return x < y ? -1 : x > y ? 1 : x === y ? 0 : NaN;
+};
+
+/**
  * « vers "https://api.x.org/manga?title={titre}" » : chaque valeur encodée, l'hôte reste celui écrit.
  * Dans le chemin (avant « ? »), un morceau fait d'une valeur ne peut être ni « . », ni « .. », ni vide, et une valeur
  * n'y porte pas de barre : l'encodage ne change pas « .. », et « /objets/../detail » serait appelé comme « /detail »,
@@ -193,6 +205,7 @@ export const premierHumalis: (liste: unknown) => unknown = ${premierHumalis.toSt
 export const premiersHumalis: (nombre: number, liste: unknown) => unknown[] = ${premiersHumalis.toString()};
 export const compteHumalis: (liste: unknown) => number = ${compteHumalis.toString()};
 export const egalHumalis: (a: unknown, b: unknown) => boolean = ${egalHumalis.toString()};
+export const ordreHumalis: (a: unknown, b: unknown, dates?: boolean) => number = ${ordreHumalis.toString()};
 export const adresseHumalis: (morceaux: ({ texte: string } | { valeur: unknown })[], Refuser?: new (message: string) => Error) => string = ${adresseHumalis.toString()};
 export const intervalleHumalis: (debut: unknown, fin: unknown) => number[] = ${intervalleHumalis.toString()};
 export const avantHumalis: (valeur: unknown, repere: unknown) => string = ${avantHumalis.toString()};

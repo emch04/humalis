@@ -20,7 +20,7 @@ import { champFichier, regleFichier } from '../../cibles/serveur/fichiers.js';
 import { ecrireTaille } from '../../analyse/fichiers.js';
 import { extensionDe, indexer, LIMITE_FICHIERS_MACHINE, lireChamp, lireFormulaire, nomPropre, nouvelleCle, presenter, servir, servirPage, typeDeLExtension, type FichierRange } from './fichiers.js';
 import { champApiExterne, listeApiExterne, type lireApiExterne } from '../../cibles/serveur/api-externe.js';
-import { adresseHumalis, avantHumalis, elementHumalis, nombreHumalis, intervalleHumalis, compteHumalis, coupeHumalis, egalHumalis, horodatageHumalis, operationTexteHumalis, premierHumalis, premiersHumalis, remplacerHumalis, secoursHumalis, tableHumalis, texteHumalis } from '../../cibles/serveur/valeurs-serveur.js';
+import { adresseHumalis, avantHumalis, elementHumalis, nombreHumalis, intervalleHumalis, compteHumalis, coupeHumalis, egalHumalis, ordreHumalis, horodatageHumalis, operationTexteHumalis, premierHumalis, premiersHumalis, remplacerHumalis, secoursHumalis, tableHumalis, texteHumalis } from '../../cibles/serveur/valeurs-serveur.js';
 import { SecuriteMachine, Refus as RefusSecurite } from './securite.js';
 import { creerSalons, type ChargeJeton, type ContexteBlocSalon, type GestionSalons, type QuandSalon } from '../../reseau/salons.js';
 import { API_EXTERNE_INDISPONIBLE, APPEL_SERVICE_INDISPONIBLE, IA_INDISPONIBLE, limitesDuServeur, MESSAGE_SERVICE_INDISPONIBLE, SENS_INDISPONIBLE, type Limite } from './limites.js';
@@ -565,10 +565,10 @@ export class ServeurMemoire {
     const brut: Record<string, () => boolean> = {
       egal: () => egalHumalis(a, b),
       different: () => !egalHumalis(a, b),
-      inferieur: () => Number(a) < Number(b),
-      superieur: () => Number(a) > Number(b),
-      inferieurOuEgal: () => Number(a) <= Number(b),
-      superieurOuEgal: () => Number(a) >= Number(b),
+      inferieur: () => ordreHumalis(a, b, t.dates) < 0,
+      superieur: () => ordreHumalis(a, b, t.dates) > 0,
+      inferieurOuEgal: () => ordreHumalis(a, b, t.dates) <= 0,
+      superieurOuEgal: () => ordreHumalis(a, b, t.dates) >= 0,
       vide: () => estVide(a),
       vrai: () => a === true,
       faux: () => a === false,
@@ -602,8 +602,8 @@ export class ServeurMemoire {
         case 'contient': return contient(a, b);
         case 'commencePar': return enTexte(a).startsWith(enTexte(b));
         case 'finitPar': return enTexte(a).endsWith(enTexte(b));
-        case 'superieur': return Number(a) > Number(b);
-        default: return Number(a) < Number(b);
+        case 'superieur': return ordreHumalis(a, b, f.dates) > 0;
+        default: return ordreHumalis(a, b, f.dates) < 0;
       }
     }));
   }

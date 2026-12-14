@@ -18,6 +18,10 @@ page "nouveautes" a l'adresse "/nouveautes" :
                         texte "Dernière version" en anglais "Latest" avec style "pastille pastille-vive"
                         texte "14 décembre 2026" en anglais "December 14, 2026" avec style "version-date"
                     deroulant "Détails de la version 4.1.1" en anglais "Version 4.1.1 details" avec ouvert et style "version-detail" :
+                        soustitre "Avant tout : des serveurs à remettre en ligne" en anglais "First: servers to put online again"
+                        liste :
+                            texte "Ton serveur compare des dates, par exemple pour refuser une fin avant le début, ou deux réservations le même jour ? Recompile-le avec la 4.1.1 et remets-le en ligne : avant, cette comparaison était toujours fausse, et la demande passait." en anglais "Does your server compare dates, for example to refuse an end before the start, or two bookings on the same day? Compile it again with 4.1.1 and put it online again: before, that comparison was always false, and the request went through."
+                            texte "Sur le serveur, un calcul avec une date (`+`, `-`) est maintenant une erreur : il ne donnait rien." en anglais "On the server, a calculation with a date (`+`, `-`) is now an error: it gave nothing."
                         soustitre "Des jeux et des scènes plus justes dans Unreal Engine" en anglais "More accurate games and scenes in Unreal Engine"
                         liste :
                             texte "Plusieurs exemplaires d’un même modèle gardent leurs matières quand le jeu tourne : ils ne deviennent plus gris." en anglais "Several copies of the same model keep their materials when the game runs: they no longer turn grey."
@@ -27,7 +31,7 @@ page "nouveautes" a l'adresse "/nouveautes" :
                             texte "L’image d’aperçu montre la vraie lumière de la scène : les ombres n’y sont plus noires." en anglais "The preview image shows the scene’s real light: its shadows are no longer black."
                         soustitre "Ce qui change pour toi" en anglais "What changes for you"
                         liste :
-                            texte "Tu as un projet Unreal fait avec la 4.1.0 ? Recompile-le avec la 4.1.1. Le langage et les autres plateformes ne changent pas." en anglais "Do you have an Unreal project made with 4.1.0? Compile it again with 4.1.1. The language and the other platforms do not change."
+                            texte "Tu as un projet Unreal fait avec la 4.1.0 ? Recompile-le avec la 4.1.1." en anglais "Do you have an Unreal project made with 4.1.0? Compile it again with 4.1.1."
                 bloc avec style "version" :
                     ligne avec style "version-tete" :
                         texte "4.1.0" sans traduction avec style "version-numero"

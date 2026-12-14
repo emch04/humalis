@@ -6533,6 +6533,27 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
                 titre "Accueil"
         texte "The server checks the type of a received value, not its sign: a `nombre` can be negative or fractional. Refuse it in the action (`si montant est inferieur a 0 :`), or give limits to the field it changes (`total : nombre au moins 0`): an action never takes a field outside its limits."
         texte "After `ou`, several conditions follow with `et`: `statut est "ouverte" et total est superieur a 100`. Write `est`, `est superieur a`, `est inferieur a` or `est different de`. A calculation is a `somme`, `moyenne`, `minimum`, `maximum` or `nombre`."
+        texte "#### Checking a record when it is created"
+        texte "`refuser` also works in `quand … est cree :`. The record is not kept, and the person gets the message."
+        code humalis :
+            serveur "conges" :
+                roles employe
+                donnee conge :
+                    date_debut : date
+                    date_fin : date
+                route "conges" :
+                    connecte peut lire conge
+                    connecte peut creer conge
+                    quand conge est cree :
+                        si conge.date_fin est inferieur a conge.date_debut :
+                            refuser "The end date comes before the start date"
+                        pour chaque autre dans conge ou date_debut est inferieur a conge.date_fin :
+                            si autre.id est different de conge.id et autre.date_fin est superieur a conge.date_debut :
+                                refuser "These dates are already taken"
+
+            page "accueil" :
+                titre "Leave"
+        texte "Two dates compare with `est superieur a`, `est inferieur a` and their `ou egal a` forms, with each other or with `aujourd'hui`. Calculations (`+`, `-`) are for numbers only."
         texte "#### A summary for a page"
         code humalis :
             serveur "commerce" :
@@ -7750,6 +7771,27 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
                 titre "Accueil"
         texte "Le serveur vérifie le type d'une valeur reçue, pas son signe : un `nombre` peut être négatif ou à virgule. Refuse-le dans l'action (`si montant est inferieur a 0 :`), ou donne ses limites au champ qu'elle change (`total : nombre au moins 0`) : une action ne fait jamais sortir un champ de ses limites."
         texte "Après `ou`, plusieurs conditions se suivent avec `et` : `statut est "ouverte" et total est superieur a 100`. On écrit `est`, `est superieur a`, `est inferieur a` ou `est different de`. Un calcul est une `somme`, une `moyenne`, un `minimum`, un `maximum` ou un `nombre`."
+        texte "#### Vérifier une fiche à sa création"
+        texte "`refuser` marche aussi dans `quand … est cree :`. La fiche n'est pas gardée, et la personne reçoit le message."
+        code humalis :
+            serveur "conges" :
+                roles employe
+                donnee conge :
+                    date_debut : date
+                    date_fin : date
+                route "conges" :
+                    connecte peut lire conge
+                    connecte peut creer conge
+                    quand conge est cree :
+                        si conge.date_fin est inferieur a conge.date_debut :
+                            refuser "La date de fin vient avant la date de début"
+                        pour chaque autre dans conge ou date_debut est inferieur a conge.date_fin :
+                            si autre.id est different de conge.id et autre.date_fin est superieur a conge.date_debut :
+                                refuser "Ces dates sont déjà prises"
+
+            page "accueil" :
+                titre "Congés"
+        texte "Deux dates se comparent avec `est superieur a`, `est inferieur a` et leurs formes `ou egal a`, entre elles ou avec `aujourd'hui`. Les calculs (`+`, `-`) restent pour les nombres."
         texte "#### Un résumé pour une page"
         code humalis :
             serveur "commerce" :

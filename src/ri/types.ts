@@ -362,6 +362,8 @@ export interface FiltreServeurRI {
   champ: string;
   operateur: 'egal' | 'superieur' | 'inferieur' | 'different' | 'contient' | 'commencePar' | 'finitPar';
   decimal?: true;
+  /** Un champ « date » : comparé comme un instant, pas comme un nombre. */
+  dates?: true;
   valeur: ValeurServeurRI;
 }
 export interface ResumeRI {
@@ -376,7 +378,8 @@ export type LigneDocumentRI =
   | { genre: 'tableau'; donnee: string; filtres: FiltreServeurRI[]; colonnes: string[]; groupeDe?: string };
 
 export type TestServeurRI =
-  | { genre: 'comparaison'; operateur: string; gauche: ValeurServeurRI; droite?: ValeurServeurRI; negation?: boolean }
+  /** `dates` : l'un des deux côtés est une date, « est superieur a » compare alors des instants. */
+  | { genre: 'comparaison'; operateur: string; gauche: ValeurServeurRI; droite?: ValeurServeurRI; negation?: boolean; dates?: true }
   | { genre: 'combinaison'; operateur: 'et' | 'ou'; gauche: TestServeurRI; droite: TestServeurRI };
 
 /** « jeton public "…" » ou « jeton secret depuis l'environnement "NOM" » (alors `valeur` est le nom de la variable). */
