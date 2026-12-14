@@ -24,14 +24,8 @@ import { constante } from '../godot/jeux2d.js';
 import { placeBandeauMesures } from '../commun/mesures-scene.js';
 import { CHAMPS_CORPS_NOMBRES } from '../../analyse/physique.js';
 import { GenerateurCpp, PorteeCpp, SANS_CONTRACTION, chaineCpp, commentaireCpp, nombreCpp, nomVariableCpp } from './cpp-logique.js';
+import { nomActif, nomModele } from './modeles-python.js';
 import { nomActifSequence } from './sequences.js';
-
-/** Le nom d'actif Unreal d'un fichier ou d'un matériau : la règle de `_nom_actif` du script Python d'éditeur. */
-export function nomActif(texte: string, prefixe = 'Actif'): string {
-  let propre = texte.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
-  if (!propre || !/^[A-Za-z]/.test(propre)) propre = propre ? `${prefixe}_${propre}` : prefixe;
-  return propre.slice(0, 48);
-}
 
 /** Le nom de base d'un fichier, sans dossier ni extension. */
 function base(fichier: string): string {
@@ -40,7 +34,7 @@ function base(fichier: string): string {
 
 /** Le dossier d'un modèle glTF importé par Interchange : `/Game/Modeles/<nom>`. */
 export function dossierModele(fichier: string): string {
-  return `/Game/Modeles/${nomActif(base(fichier), 'Modele')}`;
+  return `/Game/Modeles/${nomModele(fichier)}`;
 }
 
 /** L'actif d'un son importé : `/Game/Sons/<nom>.<nom>`. */

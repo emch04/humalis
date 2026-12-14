@@ -231,6 +231,7 @@ describe('cible Unreal : les modèles importés dans le repère de Humalis', () 
     // Les imports de modèles passent tous par l'aide.
     expect(SCRIPT_CONSTRUIRE_PROJET_PY.match(/import_asset_tasks\(/g)!.length).toBe(2);
     expect(SCRIPT_CONSTRUIRE_PROJET_PY).toContain('_importer_gltf_humalis([tache])');
-    expect(SCRIPT_CONSTRUIRE_JEU_PY).toContain('_importer_gltf_humalis([tache]) if prefixe == "Modele"');
+    expect(SCRIPT_CONSTRUIRE_JEU_PY.match(/import_asset_tasks\(/g)!.length).toBe(2);
+    expect(SCRIPT_CONSTRUIRE_JEU_PY).toContain('if prefixe == "Modele":\n        for chemin in _importer_dans(');
   });
 });

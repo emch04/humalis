@@ -6,13 +6,16 @@
  * - `SCRIPT_CAPTURER_APERCU_PY` : ouvre `/Game/Cartes/Principale` en `-RenderOffScreen`, laisse le moteur chauffer
  *   quelques images, capture une vue hors écran depuis la caméra de la scène en PNG, puis ferme proprement l'éditeur.
  */
+import { AIDES_MODELES_PY } from './modeles-python.js';
 
 export const SCRIPT_CONSTRUIRE_PROJET_PY = `# -*- coding: utf-8 -*-
 """Produit par Humalis (cible unreal) : assemble le niveau /Game/Cartes/Principale depuis Scripts/donnees_scene.json."""
+import hashlib
 import json
 import math
 import os
 import re
+import urllib.parse
 import unreal
 
 CHEMIN_CARTE = "/Game/Cartes/Principale"
@@ -72,6 +75,12 @@ def _importer_texture(racine_projet, chemin_relatif, dest="/Game/Textures", est_
         except Exception:
             pass
     return tex
+
+
+def _permettre_nanite(mat):
+    """Une matière opaque de la page peut habiller un modèle ou un terrain, posés avec Nanite."""
+    if mat.get_blend_mode() in (unreal.BlendMode.BLEND_OPAQUE, unreal.BlendMode.BLEND_MASKED):
+        unreal.MaterialEditingLibrary.set_base_material_usage(mat, unreal.MaterialUsage.MATUSAGE_NANITE, True)
 
 
 def _creer_materiau(racine_projet, nom_actif, spec):
@@ -232,6 +241,7 @@ def _creer_materiau(racine_projet, nom_actif, spec):
             except Exception:
                 pass
 
+    _permettre_nanite(mat)
     try:
         mel.recompile_material(mat)
     except RuntimeError:
@@ -244,75 +254,19 @@ def _creer_materiau(racine_projet, nom_actif, spec):
     return mat, meta
 
 
-def _activer_nanite_si_opaque(mesh):
-    try:
-        # Ne pas activer Nanite sur un maillage portant un matériau translucide.
-        est_translucide = False
-        try:
-            for slot in mesh.get_editor_property("static_materials"):
-                m = slot.material_interface
-                if m is not None:
-                    bm = str(m.get_blend_mode())
-                    if "TRANSLUCENT" in bm:
-                        est_translucide = True
-                        break
-        except Exception:
-            pass
-        if est_translucide:
-            return False
-        ns = mesh.get_editor_property("nanite_settings")
-        if ns is not None:
-            ns.enabled = True
-            mesh.set_editor_property("nanite_settings", ns)
-            unreal.EditorAssetLibrary.save_loaded_asset(mesh)
-            return True
-    except Exception:
-        pass
-    return False
-
-
-def _importer_gltf_humalis(taches):
-    """Importe des modèles glTF dans le repère de Humalis.
-
-    Interchange range le z de glTF sur l'axe Y d'Unreal, quand Humalis (ses positions, ses rotations, la caméra) le
-    range sur -X : un quart de tour en lacet, appliqué à toute la scène importée, remet chaque modèle dans le repère
-    de Humalis. Le réglage d'Unreal n'est changé que le temps de l'import, et jamais enregistré.
-    """
-    pipeline = unreal.load_asset("/Interchange/Pipelines/DefaultGLTFAssetsPipeline")
-    avant = pipeline.get_editor_property("import_offset_rotation") if pipeline is not None else None
-    if pipeline is not None:
-        pipeline.set_editor_property("import_offset_rotation", unreal.Rotator(pitch=0.0, yaw=90.0, roll=0.0))
-    try:
-        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(taches)
-    finally:
-        if pipeline is not None:
-            pipeline.set_editor_property("import_offset_rotation", avant)
-
-
-def _importer_modele(racine_projet, chemin_relatif):
+${AIDES_MODELES_PY}def _importer_modele(racine_projet, chemin_relatif):
     chemin_disque = _chemin_media(racine_projet, chemin_relatif, (".glb", ".gltf"))
     if not os.path.isfile(chemin_disque):
         unreal.log_warning(f"Humalis : modèle introuvable sur le disque : {chemin_relatif}")
         return {"static": [], "skeletal": [], "nanite_actifs": 0}
-    sous_nom = _nom_actif(os.path.splitext(os.path.basename(chemin_relatif))[0], "Modele")
-    dest = f"/Game/Modeles/{sous_nom}"
-
-    tache = unreal.AssetImportTask()
-    tache.filename = chemin_disque
-    tache.destination_path = dest
-    tache.automated = True
-    tache.replace_existing = True
-    tache.save = True
-    _importer_gltf_humalis([tache])
-
-    actifs = unreal.EditorAssetLibrary.list_assets(dest, recursive=True, include_folder=False)
+    actifs = _importer_dans(chemin_disque, f"/Game/Modeles/{_nom_modele(chemin_relatif)}")
     statiques = []
     squelettiques = []
     nanite_actifs = 0
     for chemin_actif in actifs:
         obj = unreal.EditorAssetLibrary.load_asset(chemin_actif)
         if isinstance(obj, unreal.StaticMesh):
-            if _activer_nanite_si_opaque(obj):
+            if _preparer_maillage(obj):
                 nanite_actifs += 1
             statiques.append(obj)
         elif isinstance(obj, unreal.SkeletalMesh):
@@ -511,6 +465,7 @@ def _creer_materiau_terrain(racine_projet, nom_actif, spec_plat, spec_pente):
     n_rug.set_editor_property("r", float((spec_plat or {}).get("rugosite", 0.85)))
     mel.connect_material_property(n_rug, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
+    _permettre_nanite(mat)
     try:
         mel.recompile_material(mat)
     except RuntimeError:
@@ -1038,6 +993,7 @@ def _assembler_carte(racine_projet, donnees, level_sub, actor_sub, modeles_impor
                     new_handle, _fail = sub.add_new_subobject(params)
                     comp = lib.get_object(lib.get_data(new_handle))
             if comp:
+                _autoriser_instances(mesh)
                 comp.set_static_mesh(mesh)
                 try:
                     comp.set_cull_distances(0, portee_cm)
@@ -1217,6 +1173,36 @@ import os
 import unreal
 
 CHEMIN_CARTE = "/Game/Cartes/Principale"
+# La lumière du ciel, celle qui rebondit et l'exposition se calculent d'une image à l'autre.
+IMAGES_D_ATTENTE = 60
+
+
+def _attendre_puis(capturer, ecrire, ranger):
+    """Attend les matières, laisse passer de vraies images du moteur, puis écrit. L'éditeur se ferme ensuite."""
+    etat = {"images": 0, "rappel": None}
+
+    def _finir():
+        unreal.unregister_slate_post_tick_callback(etat["rappel"])
+        try:
+            ranger()
+        finally:
+            unreal.EditorPythonScripting.set_keep_python_script_alive(False)
+
+    def _a_chaque_image(_duree):
+        try:
+            if etat["images"] == 0:
+                unreal.AutomationLibrary.finish_loading_before_screenshot()
+            capturer()
+            etat["images"] += 1
+            if etat["images"] < IMAGES_D_ATTENTE:
+                return
+            ecrire()
+        except Exception as exc:
+            unreal.log_error(f"Humalis : l'aperçu a échoué : {exc}")
+        _finir()
+
+    unreal.EditorPythonScripting.set_keep_python_script_alive(True)
+    etat["rappel"] = unreal.register_slate_post_tick_callback(_a_chaque_image)
 
 
 def _capturer():
@@ -1253,34 +1239,26 @@ def _capturer():
     if not cap:
         raise RuntimeError("impossible de créer SceneCapture2D")
 
-    try:
-        comp = cap.capture_component2d
-        comp.texture_target = rt
-        comp.fov_angle = fov_h
-        comp.capture_source = unreal.SceneCaptureSource.SCS_FINAL_TONE_CURVE_HDR
-        comp.capture_every_frame = False
-        comp.capture_on_movement = False
-        comp.always_persist_rendering_state = True
+    comp = cap.capture_component2d
+    comp.texture_target = rt
+    comp.fov_angle = fov_h
+    comp.capture_source = unreal.SceneCaptureSource.SCS_FINAL_TONE_CURVE_HDR
+    comp.capture_every_frame = False
+    comp.capture_on_movement = False
+    comp.always_persist_rendering_state = True
 
-        # Plusieurs captures successives pour amorcer l'état persistant (Lumen, exposition, textures).
-        for _ in range(4):
-            comp.capture_scene()
-
+    def _ecrire():
         options = unreal.ImageWriteOptions()
         options.format = unreal.DesiredImageFormat.PNG
         options.overwrite_file = True
         options.async_ = False
         options.compression_quality = 90
         unreal.ImageWriteBlueprintLibrary.export_to_disk(rt, sortie, options)
-
         if not (os.path.isfile(sortie) and os.path.getsize(sortie) > 0):
             raise RuntimeError("le fichier PNG n'a pas été écrit sur le disque")
         unreal.log(f"Humalis : aperçu capturé dans {sortie}")
-    finally:
-        try:
-            actor_sub.destroy_actor(cap)
-        except Exception:
-            pass
+
+    _attendre_puis(comp.capture_scene, _ecrire, lambda: actor_sub.destroy_actor(cap))
 
 
 _capturer()

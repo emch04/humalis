@@ -104,7 +104,7 @@ class Paths:
 class Rotator:
     def __init__(self, **kw): pass
 class AssetImportTask:
-    pass
+    def get_editor_property(self, n): return []
 class _Tools:
     def import_asset_tasks(self, taches):
         for t in taches:
@@ -115,6 +115,8 @@ class AssetToolsHelpers:
 class EditorAssetLibrary:
     @staticmethod
     def save_directory(*a, **kw): pass
+    @staticmethod
+    def list_assets(*a, **kw): return []
 def load_asset(p): return None
 def log(m): print("LOG:" + m)
 def log_warning(m): print("WARN:" + m)

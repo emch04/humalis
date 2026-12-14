@@ -1313,7 +1313,13 @@ EDITEUR=$(trouver_editeur) || {
 ${jeu ? compilerModuleSh(nomProjet) : ''}"$EDITEUR" "$PROJET" -run=pythonscript -script="$ICI/Scripts/construire_projet.py" -Unattended -NoSplash ${OPTIONS_UNREAL_FERMEES_SH}
 ${jeu ? `"$EDITEUR" "$PROJET" -run=pythonscript -script="$ICI/Scripts/construire_jeu.py" -Unattended -NoSplash ${OPTIONS_UNREAL_FERMEES_SH}\n` : ''}
 if [ "\${1:-}" = "--apercu" ]; then
+  APERCU="\${HUMALIS_CAPTURE_SORTIE:-$ICI/Rendus/apercu.png}"
+  rm -f -- "$APERCU"
   "$EDITEUR" "$PROJET" -Unattended -NoSplash ${OPTIONS_UNREAL_FERMEES_SH} -RenderOffScreen -ExecutePythonScript="$ICI/Scripts/capturer_apercu.py"
+  if [ ! -s "$APERCU" ]; then
+    echo "L'aperçu n'a pas pu être enregistré : le journal ci-dessus dit pourquoi." >&2
+    exit 1
+  fi
 fi
 `;
 }
@@ -1349,8 +1355,11 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ${jeu ? "$ScriptJeu = Join-Path $Ici 'Scripts\\\\construire_jeu.py'\n& $Editeur $Projet '-run=pythonscript' \"-script=$ScriptJeu\" '-Unattended' '-NoSplash' " + OPTIONS_UNREAL_FERMEES_PS1 + "\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n" : ''}
 if ($Apercu) {
   $ScriptCapture = Join-Path $Ici 'Scripts\\capturer_apercu.py'
+  $Image = if ($env:HUMALIS_CAPTURE_SORTIE) { $env:HUMALIS_CAPTURE_SORTIE } else { Join-Path $Ici 'Rendus\\apercu.png' }
+  if (Test-Path -LiteralPath $Image -PathType Leaf) { Remove-Item -LiteralPath $Image -Force }
   & $Editeur $Projet '-Unattended' '-NoSplash' ${OPTIONS_UNREAL_FERMEES_PS1} '-RenderOffScreen' "-ExecutePythonScript=$ScriptCapture"
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  if (-not (Test-Path -LiteralPath $Image -PathType Leaf)) { throw "L'aperçu n'a pas pu être enregistré : le journal ci-dessus dit pourquoi." }
 }
 `;
 }

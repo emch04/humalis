@@ -14,6 +14,7 @@ import { EXECUTION_CPP, VALEUR_H } from './cpp-execution.js';
 import { JEU_INTERFACE_H } from './cpp-jeu-interface.js';
 import { genererLogiqueJeu, type JeuCpp } from './cpp-jeu.js';
 import { fichiersMathsCpp } from './cpp-logique.js';
+import { AIDES_MODELES_PY } from './modeles-python.js';
 import {
   INTERFACE_CPP,
   INTERFACE_H,
@@ -249,9 +250,11 @@ export function origineWebSocketUnreal(serveur = 'http://localhost:3000'): strin
 /** Le script d'éditeur qui importe les modèles et les sons que le jeu place lui-même (lu dans Scripts/donnees_jeu.json). */
 export const SCRIPT_CONSTRUIRE_JEU_PY = `# -*- coding: utf-8 -*-
 """Produit par Humalis (cible unreal) : importe les modèles et les sons que le jeu place lui-même (Scripts/donnees_jeu.json)."""
+import hashlib
 import json
 import os
 import re
+import urllib.parse
 import unreal
 
 
@@ -262,25 +265,7 @@ def _nom_actif(texte, prefixe="Actif"):
     return propre[:48]
 
 
-def _importer_gltf_humalis(taches):
-    """Importe des modèles glTF dans le repère de Humalis.
-
-    Interchange range le z de glTF sur l'axe Y d'Unreal, quand Humalis (ses positions, ses rotations, la caméra) le
-    range sur -X : un quart de tour en lacet, appliqué à toute la scène importée, remet chaque modèle dans le repère
-    de Humalis. Le réglage d'Unreal n'est changé que le temps de l'import, et jamais enregistré.
-    """
-    pipeline = unreal.load_asset("/Interchange/Pipelines/DefaultGLTFAssetsPipeline")
-    avant = pipeline.get_editor_property("import_offset_rotation") if pipeline is not None else None
-    if pipeline is not None:
-        pipeline.set_editor_property("import_offset_rotation", unreal.Rotator(pitch=0.0, yaw=90.0, roll=0.0))
-    try:
-        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(taches)
-    finally:
-        if pipeline is not None:
-            pipeline.set_editor_property("import_offset_rotation", avant)
-
-
-def _importer(racine, chemin_relatif, dossier, prefixe):
+${AIDES_MODELES_PY}def _importer(racine, chemin_relatif, dossier, prefixe):
     if not chemin_relatif or os.path.isabs(chemin_relatif):
         unreal.log_warning(f"Humalis : chemin interdit : {chemin_relatif}")
         return False
@@ -289,16 +274,20 @@ def _importer(racine, chemin_relatif, dossier, prefixe):
     if (chemin_disque != medias_dir and not chemin_disque.startswith(medias_dir + os.sep)) or not os.path.isfile(chemin_disque):
         unreal.log_warning(f"Humalis : fichier introuvable : {chemin_relatif}")
         return False
-    nom = _nom_actif(os.path.splitext(os.path.basename(chemin_relatif))[0], prefixe)
+    if prefixe == "Modele":
+        for chemin in _importer_dans(chemin_disque, f"{dossier}/{_nom_modele(chemin_relatif)}"):
+            actif = unreal.EditorAssetLibrary.load_asset(chemin)
+            if isinstance(actif, unreal.StaticMesh):
+                _preparer_maillage(actif)
+        return True
     tache = unreal.AssetImportTask()
     tache.filename = chemin_disque
-    tache.destination_path = f"{dossier}/{nom}" if prefixe == "Modele" else dossier
-    if prefixe != "Modele":
-        tache.destination_name = nom
+    tache.destination_path = dossier
+    tache.destination_name = _nom_actif(os.path.splitext(os.path.basename(chemin_relatif))[0], prefixe)
     tache.automated = True
     tache.replace_existing = True
     tache.save = True
-    _importer_gltf_humalis([tache]) if prefixe == "Modele" else unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([tache])
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([tache])
     return True
 
 
