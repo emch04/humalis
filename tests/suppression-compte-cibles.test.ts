@@ -75,7 +75,7 @@ describe('« supprimer mon compte » sur les six cibles', () => {
     const code = CIBLES.statique(true);
     expect(code).toContain('await utilisateur.supprimerMonCompte(String(champMotDePasse), true)');
     const f = fonction(code, 'async function supprimerMonCompte(');
-    expect(f).toContain("fetch(ADRESSE_SERVEUR + '/auth/suppression-compte'");
+    expect(f).toContain("envoyerAvecJeton(ADRESSE_SERVEUR + '/auth/suppression-compte'");
     expect(f).toContain('JSON.stringify(motDePasse === undefined ? {} : { motDePasse })');
     expect(f).toContain("corps?.erreur ?? \"le compte n'a pas été supprimé\"");
     expect(f).toContain('await relireSession();');

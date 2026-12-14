@@ -449,17 +449,21 @@ async function relayer(requete: Request, url: URL): Promise<Response> {
     if (valeur) entetes.set(nom, valeur);
   }
   const envoi = requete.method !== 'GET' && requete.method !== 'HEAD';
-  if (envoi) {
-    const [csrf] = await session.defaultSession.cookies.get({ url: SERVEUR, name: 'astratra_csrf' });
-    if (csrf) entetes.set('x-csrf-token', decodeURIComponent(csrf.value));
-  }
+  const jetonCsrf = async () => (await session.defaultSession.cookies.get({ url: SERVEUR, name: 'astratra_csrf' }))[0]?.value;
+  const jeton = envoi ? await jetonCsrf() : undefined;
+  if (jeton) entetes.set('x-csrf-token', decodeURIComponent(jeton));
   try {
-    const reponse = await net.fetch(SERVEUR + url.pathname + url.search, {
-      method: requete.method,
-      headers: entetes,
-      body: envoi ? await requete.arrayBuffer() : undefined,
-      credentials: 'include',
-    });
+    const corps = envoi ? await requete.arrayBuffer() : undefined;
+    const lancer = () => net.fetch(SERVEUR + url.pathname + url.search, { method: requete.method, headers: entetes, body: corps, credentials: 'include' });
+    let reponse = await lancer();
+    // Le premier envoi part sans jeton CSRF : le serveur le refuse en donnant ce jeton, et l'envoi repart une seule fois avec lui.
+    if (envoi && !jeton && reponse.status === 403) {
+      const donne = await jetonCsrf();
+      if (donne) {
+        entetes.set('x-csrf-token', decodeURIComponent(donne));
+        reponse = await lancer();
+      }
+    }
     const retour = new Headers(reponse.headers);
     // Les cookies du serveur restent dans ce processus.
     retour.delete('set-cookie');

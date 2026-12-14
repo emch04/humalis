@@ -353,13 +353,21 @@ const ecrireFile = (file) => {
 
 function entetes(id) {
   const liste = new Headers({ 'Content-Type': 'application/json', 'X-Humalis-Envoi': id });
-  const jeton = document.cookie.match(/(?:^|; )astratra_csrf=([^;]*)/)?.[1];
+  const jeton = jetonCsrf();
   if (jeton) liste.set('x-csrf-token', decodeURIComponent(jeton));
   return liste;
 }
+const jetonCsrf = () => document.cookie.match(/(?:^|; )astratra_csrf=([^;]*)/)?.[1];
 
-const parti = (envoi) =>
+const partir = (envoi) =>
   fetch(BASE + envoi.adresse, { method: envoi.methode, headers: entetes(envoi.id), credentials: BASE ? 'include' : 'same-origin', ...(envoi.corps === undefined ? {} : { body: JSON.stringify(envoi.corps) }) });
+
+/** Le premier envoi d'une visite part sans jeton CSRF : le serveur le refuse en donnant ce jeton, et l'envoi repart une seule fois avec lui. */
+async function parti(envoi) {
+  const premier = !jetonCsrf();
+  const reponse = await partir(envoi);
+  return reponse.status === 403 && premier && jetonCsrf() ? partir(envoi) : reponse;
+}
 
 const raison = async (reponse) => {
   const corps = await reponse.json().catch(() => null);

@@ -1,3 +1,4 @@
+import { stripTypeScriptTypes } from 'node:module';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { compiler } from '../../src/compilateur.js';
@@ -198,13 +199,39 @@ describe('cible desktop — le relais vers le serveur', () => {
     expect(avis).toContain("const SERVEUR = ((app.isPackaged ? undefined : process.env.HUMALIS_SERVEUR) ?? 'http://localhost:3000').replace(/\\/$/, '');");
     expect(avis).toContain("const RELAIS = ['/api', '/auth'];");
     expect(avis).toContain('net.fetch(SERVEUR + url.pathname + url.search');
-    expect(avis).toContain("credentials: 'include',");
+    expect(avis).toContain("credentials: 'include' }");
   });
 
   it('garde la session du pack hors de la page et recopie son jeton CSRF', () => {
     expect(avis).toContain("name: 'astratra_csrf'");
-    expect(avis).toContain("entetes.set('x-csrf-token', decodeURIComponent(csrf.value));");
+    expect(avis).toContain("entetes.set('x-csrf-token', decodeURIComponent(jeton));");
     expect(avis).toContain("retour.delete('set-cookie');");
+  });
+
+  it('le premier envoi d’une visite repart une fois avec le jeton que le serveur vient de donner', async () => {
+    const debut = avis.indexOf('async function relayer(');
+    const code = stripTypeScriptTypes(avis.slice(debut, avis.indexOf('\n}\n', debut) + 2));
+    const jouer = async (methode: string, dejaLa: boolean, refuse: boolean) => {
+      const jetons: (string | null)[] = [];
+      let pose = dejaLa;
+      const relayer = new Function('session', 'net', 'SERVEUR', 'app', 'console', 'ORIGINE', `${code}\nreturn relayer;`)(
+        { defaultSession: { cookies: { get: async () => (pose ? [{ value: 'abc%2B1' }] : []) } } },
+        { fetch: async (_url: string, o: { headers: Headers; body?: ArrayBuffer }) => {
+          jetons.push(o.headers.get('x-csrf-token'));
+          if (methode !== 'GET') expect(new TextDecoder().decode(o.body)).toBe('{"note":5}');
+          pose = true;
+          return new Response('{}', { status: o.headers.get('x-csrf-token') && !refuse ? 201 : 403 });
+        } },
+        'http://localhost:3000', { isPackaged: false }, console, 'humalis://application',
+      ) as (r: Request, u: URL) => Promise<Response>;
+      const adresse = 'humalis://application/api/avis';
+      const requete = { method: methode, headers: new Headers({ origin: 'humalis://application', 'sec-fetch-site': 'same-origin' }), arrayBuffer: async () => new TextEncoder().encode('{"note":5}').buffer, url: adresse } as unknown as Request;
+      return { statut: (await relayer(requete, new URL(adresse))).status, jetons };
+    };
+    expect(await jouer('POST', false, false)).toEqual({ statut: 201, jetons: [null, 'abc+1'] });
+    expect(await jouer('POST', false, true)).toEqual({ statut: 403, jetons: [null, 'abc+1'] });
+    expect(await jouer('POST', true, true)).toEqual({ statut: 403, jetons: ['abc+1'] });
+    expect((await jouer('GET', false, true)).jetons).toEqual([null]);
   });
 
   it('écrit l’adresse donnée par --serveur', () => {

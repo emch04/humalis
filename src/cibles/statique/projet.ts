@@ -463,7 +463,7 @@ function gestionnairesDe(noeuds: NoeudVue[]): Gestionnaire[] {
       ? [...gestionnairesDe(n.alors), ...gestionnairesDe(n.sinon)]
       : n.type === 'repetition'
         ? [...n.gestionnaires, ...gestionnairesDe(n.corps)]
-        : n.type === 'formulaire' || n.type === 'bloc'
+        : n.type === 'formulaire' || n.type === 'bloc' || n.type === 'fenetre'
           ? gestionnairesDe(n.corps)
           : [],
   );
@@ -1318,11 +1318,28 @@ export const SERVEUR_JS = `
   // ─── Le serveur (« envoyer requete ») ───────────────────────────────────
 
   /** Les en-têtes d'un envoi : le jeton CSRF que pose @astratra/security (cookie astratra_csrf). */
-  function entetes() {
-    const entetes = new Headers({ 'Content-Type': 'application/json' });
-    const jeton = document.cookie.match(/(?:^|; )astratra_csrf=([^;]*)/)?.[1];
-    if (jeton) entetes.set('x-csrf-token', decodeURIComponent(jeton));
+  function entetes(enPlus = {}) {
+    const entetes = new Headers({ 'Content-Type': 'application/json', ...enPlus });
+    const jeton = jetonCsrf();
+    if (jeton) entetes.set('x-csrf-token', jeton);
     return entetes;
+  }
+  function jetonCsrf() {
+    const jeton = document.cookie.match(/(?:^|; )astratra_csrf=([^;]*)/)?.[1];
+    return jeton && decodeURIComponent(jeton);
+  }
+
+  /**
+   * Un envoi vers ce serveur. Le premier d'une visite part sans jeton CSRF : le serveur le refuse en donnant ce jeton,
+   * et l'envoi repart une seule fois avec lui.
+   */
+  async function envoyerAvecJeton(url, options) {
+    const premier = !jetonCsrf();
+    const reponse = await fetch(url, options);
+    if (reponse.status !== 403 || !premier || !jetonCsrf()) return reponse;
+    const avecJeton = new Headers(options.headers);
+    avecJeton.set('x-csrf-token', jetonCsrf());
+    return fetch(url, { ...options, headers: avecJeton });
   }
 
   /** Une requête ; en cas d'échec, un message en français, et la valeur actuelle est gardée. */
@@ -1340,7 +1357,7 @@ export const SERVEUR_JS = `
       // Une valeur hors de ses limites n'est pas envoyée : la raison s'affiche comme un refus du serveur.
       const fauteLocale = typeof fauteAvantEnvoi === 'function' ? fauteAvantEnvoi(adresse, options) : undefined;
       if (fauteLocale) throw new Error(fauteLocale);
-      const reponse = await fetch(ADRESSE_SERVEUR + adresse, { ...options, credentials: 'same-origin' });
+      const reponse = await (options.method === 'GET' ? fetch : envoyerAvecJeton)(ADRESSE_SERVEUR + adresse, { ...options, credentials: 'same-origin' });
       if (!reponse.ok) {
         // Un refus du serveur (« le champ « prix » doit être un nombre ») : sa raison, pour « si erreur ».
         const corps = await reponse.json().catch(() => null);
@@ -1383,7 +1400,7 @@ export const SERVEUR_JS = `
     lireUn: (adresse, id, actuelle) => appeler(\`\${adresse}/\${encodeURIComponent(id)}\`, { method: 'GET' }, actuelle),
     // « options.entetes » : le jeton du contrôle anti-robots, vers une route « avec verification humaine ».
     envoyer: (adresse, donnees, actuelle, options) =>
-      appeler(adresse, { method: 'POST', headers: { ...entetes(), ...(options?.entetes ?? {}) }, body: JSON.stringify(donnees) }, actuelle),
+      appeler(adresse, { method: 'POST', headers: entetes(options?.entetes), body: JSON.stringify(donnees) }, actuelle),
     // « supprimer p de … » et « modifier p dans … » : la donnée est désignée par son identifiant.
     supprimer: (adresse, id) => appeler(\`\${adresse}/\${encodeURIComponent(id)}\`, { method: 'DELETE', headers: entetes() }, undefined),
     modifier: (adresse, id, donnees) =>
@@ -1433,7 +1450,7 @@ export const SESSION_JS = `
     };
     let reponse;
     try {
-      reponse = await fetch(ADRESSE_SERVEUR + '/auth/login', {
+      reponse = await envoyerAvecJeton(ADRESSE_SERVEUR + '/auth/login', {
         method: 'POST',
         headers: entetes(),
         credentials: 'same-origin',
@@ -1459,7 +1476,7 @@ export const SESSION_JS = `
     };
     let reponse;
     try {
-      reponse = await fetch(ADRESSE_SERVEUR + '/auth/suppression-compte', {
+      reponse = await envoyerAvecJeton(ADRESSE_SERVEUR + '/auth/suppression-compte', {
         method: 'POST',
         headers: entetes(),
         credentials: 'same-origin',
@@ -1489,7 +1506,7 @@ export const SESSION_JS = `
     };
     let reponse;
     try {
-      reponse = await fetch(ADRESSE_SERVEUR + chemin, { method: 'POST', headers: entetes(), credentials: 'same-origin', body: JSON.stringify(donnees) });
+      reponse = await envoyerAvecJeton(ADRESSE_SERVEUR + chemin, { method: 'POST', headers: entetes(), credentials: 'same-origin', body: JSON.stringify(donnees) });
     } catch {
       return refuser("Le serveur n'a pas répondu. Réessayez dans un instant.");
     }
@@ -1517,7 +1534,7 @@ export const SESSION_JS = `
   async function seDeconnecter() {
     globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion'));
     try {
-      let reponse = await fetch(ADRESSE_SERVEUR + '/auth/logout', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
+      let reponse = await envoyerAvecJeton(ADRESSE_SERVEUR + '/auth/logout', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
       if (reponse.status === 401) {
         const rafraichi = await fetch(ADRESSE_SERVEUR + '/auth/refresh', { method: 'POST', headers: entetes(), credentials: 'same-origin' });
         if (rafraichi.ok) await fetch(ADRESSE_SERVEUR + '/auth/logout', { method: 'POST', headers: entetes(), credentials: 'same-origin' });

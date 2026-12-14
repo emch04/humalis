@@ -85,7 +85,7 @@ describe('« creer mon compte » et « confirmer mon adresse » sur les six cibl
     expect(code).toContain('await utilisateur.confirmerMonAdresse(true)');
     const creer = fonction(code, 'async function creerMonCompte(');
     expect(creer).toContain("envoyerAuCompte('/auth/inscription', { email, motDePasse, champs }");
-    expect(fonction(code, 'async function envoyerAuCompte(')).toContain('fetch(ADRESSE_SERVEUR + chemin');
+    expect(fonction(code, 'async function envoyerAuCompte(')).toContain('envoyerAvecJeton(ADRESSE_SERVEUR + chemin');
     const confirmer = fonction(code, 'async function confirmerMonAdresse(');
     expect(confirmer).toContain("new URLSearchParams(window.location.hash.slice(1)).get('jeton')");
     expect(confirmer).toContain("envoyerAuCompte('/auth/confirmation', { jeton }");
