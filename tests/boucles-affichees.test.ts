@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
@@ -63,6 +67,33 @@ describe('plusieurs listes dans une même page', () => {
     expect(places).toEqual(['\\(cleG)cN/', 'cN/', 'cN/']);
     const groupe = [...fichiers].map(([, v]) => String(v)).find((v) => v.includes('dans: cheminHumalis'))!;
     expect(groupe).toContain('@Environment(\\.cheminHumalis) private var cheminHumalis');
+  });
+
+  it('sur Apple, une donnée du serveur garde son identifiant pour identité', () => {
+    const { application: app } = compiler('serveur "s" :\n    donnee produit :\n        nom : texte\n    route "produits" :\n        tout le monde peut lire produit\n\npage "a" :\n    variable produits = []\n    titre "t"\n    quand la page se charge :\n        envoyer requete vers "produits" dans produits\n    pour chaque p dans produits :\n        texte p.nom\n');
+    expect(fichier(genererProjetApple(app!, options).fichiers, 'PageA.swift')).toContain('ForEach(enumererHumalis(produits, boucle: 1) { String(describing: $0.id) }, id: \\.cle)');
+  });
+
+  it.skipIf(process.platform !== 'darwin')('en Swift, deux lignes au même identifiant, ou sans identifiant, s’affichent toutes', { timeout: 120_000 }, () => {
+    const formats = fichier(genererProjetApple(application(), options).fichiers, 'Formats.swift');
+    const fonction = /func enumererHumalis<[\s\S]*?\n\}\n/.exec(formats)![0];
+    const dossier = mkdtempSync(join(tmpdir(), 'boucles-'));
+    try {
+      writeFileSync(join(dossier, 'main.swift'), `${fonction}
+struct Fiche { let id: String? }
+func cles(_ ids: [String?]) -> String { enumererHumalis(ids.map(Fiche.init), boucle: 3, dans: "p/") { String(describing: $0.id) }.map(\\.cle).joined(separator: " ") }
+print(cles([nil, "7", "7"]).replacing("Optional", with: ""))
+print(Set(cles(["7", "7/2", "7", "7", nil, nil, "7/2"]).split(separator: " ")).count)
+print(enumererHumalis(["a", "a"], boucle: 1).map(\\.cle))
+let beaucoup = [String?](repeating: "0", count: 50_000)
+print(Set(cles(beaucoup).split(separator: " ")).count)
+`);
+      const c = spawnSync('swiftc', ['-swift-version', '6', 'main.swift', '-o', 'essai'], { cwd: dossier, encoding: 'utf8', timeout: 110_000 });
+      expect(c.stderr).toBe('');
+      expect(spawnSync(join(dossier, 'essai'), { encoding: 'utf8', timeout: 20_000 }).stdout).toBe('p/3.nil/ p/3.("7")/ p/3.("7")/2/\n7\n["1.0/", "1.1/"]\n50000\n');
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
   });
 
   it('sur Apple, les numéros d’une liste se suivent d’une boucle à l’autre', () => {

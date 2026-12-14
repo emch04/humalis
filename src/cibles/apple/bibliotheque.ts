@@ -1598,11 +1598,24 @@ func formaterDateLongue(_ valeur: String?, langue: String = "fr") -> String {
 /**
  * Les lignes d'une boucle, avec leur rang et le total : la liste n'est lue qu'une fois, pas à chaque ligne. « cle » est
  * l'identité de la ligne dans toute la page : sa boucle, sa place ou son identifiant, et ce qui l'entoure (« dans »).
- * SwiftUI ne dessine qu'une des lignes qui auraient la même.
+ * SwiftUI ne dessine qu'une des lignes qui auraient la même : un identifiant déjà vu dans la boucle reçoit un numéro
+ * (« 7 », puis « 7/2 »), et la première ligne garde le sien.
  */
 func enumererHumalis<C: Collection>(_ c: C, boucle: Int, dans: String = "", _ identifiant: ((C.Element) -> String)? = nil) -> [(offset: Int, element: C.Element, total: Int, cle: String)] {
     let n = c.count
-    return c.enumerated().map { ($0.offset, $0.element, n, "\(dans)\(boucle).\(identifiant?($0.element) ?? String($0.offset))/") }
+    var fois: [String: Int] = [:]
+    return c.enumerated().map { rang, element in
+        var ligne = String(rang)
+        if let propre = identifiant?(element) {
+            ligne = propre
+            while let deja = fois[ligne] {
+                fois[ligne] = deja + 1
+                ligne = "\(propre)/\(deja + 1)"
+            }
+            fois[ligne] = 1
+        }
+        return (rang, element, n, "\(dans)\(boucle).\(ligne)/")
+    }
 }
 
 /** Un nombre entier en lettres, dans la langue (comme src/cibles/format.ts) ; un nombre à virgule, trop grand ou en lingala reste en chiffres. */
