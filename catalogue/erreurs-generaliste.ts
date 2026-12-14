@@ -79,6 +79,11 @@ export const ENTREES_ERREURS_GENERALISTE: EntreeErreur[] = [
     'Employez une opération de Humalis (racine de, valeur absolue de, sinus de…), ou écrivez une fonction.',
     programme(['afficher cotangente de 1']), programme(['afficher tangente de 1']),
     'n\'est pas une opération de Humalis'),
+  e('unite-apres-valeur', 'grammaire', 'Une unité écrite après une variable',
+    'Une unité s\'écrit après un nombre (« 3 metres »). Après une variable ou une parenthèse, elle ne se lit pas.',
+    'Multipliez par une unité : longueur * 1 metre, pente * 1 degre, vitesse * 1 kilometre par heure.',
+    programme(['variable pente = 30', 'afficher sinus de (pente degres)']), programme(['variable pente = 30', 'afficher sinus de (pente * 1 degre)']),
+    "ne se lit pas : une unité s'écrit après un nombre"),
   // ─── Les ensembles, les dates et la bibliothèque ──────────────────────────────────────────────────────────
   e('rien-non-verifie', 'sens', 'Une valeur peut-être rien lue sans vérifier',
     'Une valeur « ou rien », une variable « = rien » ou le résultat d\'une fonction qui « rend … ou rien » peut manquer : lire un de ses champs arrêterait le programme.',

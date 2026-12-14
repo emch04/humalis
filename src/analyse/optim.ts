@@ -15,6 +15,7 @@ import {
   decrireDimension,
   diviserDimensions,
   memesDimensions,
+  enUniteDeBase,
   mesureEcrite,
   multiplierDimensions,
   sansDimension,
@@ -73,7 +74,7 @@ interface ResultatAffinite {
 
 function constanteNumerique(expr: Expression): number | undefined {
   if (expr.type === 'Nombre') return expr.valeur;
-  if (expr.type === 'Mesure') return expr.valeur * mesureEcrite(expr.unite).facteur;
+  if (expr.type === 'Mesure') return enUniteDeBase(expr.valeur, expr.unite);
   if (expr.type === 'Calcul' && expr.operateur === '-' && expr.gauche.type === 'Nombre' && expr.gauche.valeur === 0) {
     const v = constanteNumerique(expr.droite);
     return v !== undefined ? -v : undefined;

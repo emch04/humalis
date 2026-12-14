@@ -10,7 +10,7 @@ import { sceneDe, formeDe, sonDe, tournerDe, physiqueDe, valeurJeuDe, localePoin
 import { jouerSequenceDe, sequenceDe, type SequenceRI } from './sequences.js';
 import { MOUVEMENTS } from '../analyse/jeux.js';
 import { valeurGpuDe, paralleleDe, attacherFonctionsGpu } from './gpu.js';
-import { uniteDeMesure, mesureEcrite } from '../analyse/unites.js';
+import { enUniteDeBase, uniteDeMesure, mesureEcrite } from '../analyse/unites.js';
 import { construireMicrologiciel, construirePilotes } from './embarque.js';
 import { simplifier } from '../analyse/elements.js';
 import { camel } from '../cibles/web/noms.js';
@@ -1919,10 +1919,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'liste', elements: [] };
     case 'AppelPilote':
       return { type: 'appelPilote', appareil: expression.appareil, fonction: expression.fonction, arguments: expression.arguments.map(valeur) };
-    case 'Mesure': {
-      const valeurEnBase = expression.valeur * mesureEcrite(expression.unite).facteur;
-      return { type: 'nombre', valeur: Number(valeurEnBase.toPrecision(15)) };
-    }
+    case 'Mesure':
+      return { type: 'nombre', valeur: enUniteDeBase(expression.valeur, expression.unite) };
     case 'Booleen':
       return { type: 'booleen', valeur: expression.valeur };
     case 'Rien':

@@ -1022,6 +1022,7 @@ export const CODES: Record<string, string> = {
   "caractere-position": "HUM-0892",
   "retirer-dans-dictionnaire": "HUM-0942",
   "operation-inconnue": "HUM-0943",
+  "unite-apres-valeur": "HUM-3513",
   "rien-non-verifie": "HUM-0946",
   "rend-entier-virgule": "HUM-0947",
   "rend-peut-etre-rien": "HUM-0948",

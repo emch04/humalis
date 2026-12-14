@@ -1784,7 +1784,8 @@ page "garage" :
   `hauteur du terrain "vallee.png" a voyageur.x, voyageur.z` (returning 0 outside the terrain). The
   [terrain example](../exemples/jeux/terrain/terrain.humalis) combines slope blending, physics and height queries.
 - Lights: `lumiere du soleil venant de 1, -1, 0,5 avec intensite 3` (the direction the light travels),
-  `lumiere a x, y, z avec couleur … et portee 10` (8 at most), `lumiere ambiante 0,2`, `projecteur a x, y, z regardant
+  `lumiere a x, y, z avec couleur … et portee 10` (8 at most), `lumiere ambiante 0,2` (its strength, from 0 to 1:
+  shadows stay black at 0 and fade near 1), `projecteur a x, y, z regardant
   x2, y2, z2 avec angle 40 degres et intensite 4 et couleur "#ffe6c4" et portee 18 metres et ombres` (aimed spotlight:
   `ASpotLight` in Unreal, `SpotLight3D` in Godot, PBR cone on web/desktop/Apple/Android/Windows), and `panneau lumineux
   a x, y, z de 3 par 1,5 regardant x2, y2, z2 avec intensite 3 et couleur "#ffffff" et portee 15 metres et ombres`
@@ -4165,6 +4166,15 @@ kilohertz, megahertz, lux, octets, kilooctets (bytes, 1024 bytes) and pourcents 
 compound unit is written with `par` (per): `3000 tours par minute`, `2 metres par seconde`, `12 microgrammes par metre cube` (fine particles).
 Temperature is based on the degree Celsius, and a percentage is its own kind: `{humidite}` shows
 "65 %". At run time a measure is a plain number, stored in the base unit.
+
+A unit is written after a number. For a variable, multiply: `length * 1 metre`, `slope * 1 degre`.
+`sinus de`, `cosinus de` and `tangente de` take an angle (`sinus de 30 degres`); a number without a unit counts in radians.
+
+```humalis
+programme :
+    variable slope = 30
+    afficher "{sinus de 30 degres}, and likewise {sinus de (slope * 1 degre)}"
+```
 
 ```humalis
 programme :

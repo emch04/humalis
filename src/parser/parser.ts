@@ -3434,6 +3434,8 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   if (avant && avant.ligne === token.ligne && !['FIN_LIGNE', 'INDENT', 'DEDENT'].includes(avant.type)) {
     const lu = (t: Token) => (t.type === 'CHAINE' ? `"${t.valeur}"` : t.original ?? t.valeur);
     const liaison = flux.liaisonAvant();
+    const mesure = uniteSansNombre(flux);
+    if (mesure) throw new ErreurSyntaxique(`« ${mesure.ecrite} » ne se lit pas : une unité s'écrit après un nombre, comme « 3 ${mesure.pluriel} ». Après une autre valeur, on multiplie : ${mesure.juste}.`, token.ligne);
     throw new ErreurSyntaxique(
       avant.type === 'IDENTIFIANT'
         ? `« ${lu(avant)}${liaison ? ` ${liaison.original ?? liaison.valeur}` : ''} … » ne se lit pas : « ${avant.valeur} » n'est pas une opération de Humalis (une opération s'écrit comme « racine de 9 »).${avant.valeur.length > 2 ? proposerNom(avant.valeur, formesConnues()) : ''}`
@@ -3445,6 +3447,33 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     `instruction inconnue : « ${token.valeur || token.type} »${token.type === 'IDENTIFIANT' && token.valeur.length > 2 ? proposerNom(token.valeur, formesConnues()) : ''}`,
     token.ligne,
   );
+}
+
+/** « sinus de (x radians) », « changer d par x metres » : une unité écrite après une valeur, près de l'endroit où la lecture s'est arrêtée. */
+function uniteSansNombre(flux: FluxTokens): { ecrite: string; pluriel: string; juste: string } | undefined {
+  const depart = flux.marque().position;
+  const { ligne } = flux.actuel();
+  const lire = (decalage: number) => (depart + decalage >= 0 ? flux.regarder(decalage) : undefined);
+  const uniteA = (decalage: number) => {
+    const t = lire(decalage);
+    return t && t.ligne === ligne && (t.type === 'IDENTIFIANT' || t.type === 'MOT_CLE') ? uniteDeMesure(t.original ?? t.valeur) : undefined;
+  };
+  for (let i = -1; lire(i)?.ligne === ligne && !['FIN_LIGNE', 'INDENT', 'DEDENT', 'FIN'].includes(lire(i)!.type); i++) {
+    const valeur = lire(i)!;
+    const unite = uniteA(i + 1);
+    const fermante = valeur.type === 'PONCTUATION' && valeur.valeur === ')';
+    if (!unite || uniteA(i) || !(fermante || valeur.type === 'IDENTIFIANT')) continue;
+    const mot = (decalage: number) => lire(decalage)!.original ?? lire(decalage)!.valeur;
+    let ecrite = mot(i + 1);
+    let juste = `1 ${unite.mot}`;
+    for (let j = i + 2; lire(j)?.valeur === 'par' && uniteA(j + 1); j += 2) {
+      ecrite += ` par ${mot(j + 1)}`;
+      juste += ` par ${uniteA(j + 1)!.mot}`;
+    }
+    const nom = fermante ? '(…)' : mot(i);
+    return { ecrite: `${nom} ${ecrite}`, pluriel: unite.pluriel, juste: `${nom} * ${juste}` };
+  }
+  return undefined;
 }
 
 function analyserUsageComposant(flux: FluxTokens): UsageComposant {

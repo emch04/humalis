@@ -7,11 +7,11 @@ import type { ResultatAnalyse } from '../analyse/analyse.js';
 import type { Action, ChampRosRI, MicrologicielRI, PiloteRI, RosRI, Valeur, VariableCarteRI } from './types.js';
 import { feuillesDe, nomAPlat } from '../parser/ros.js';
 import type { TypeValeur } from '../analyse/types.js';
-import { mesureEcrite } from '../analyse/unites.js';
+import { enUniteDeBase } from '../analyse/unites.js';
 import { MEMOIRE } from '../embarque/cartes.js';
 
 /** Une mesure écrite, dans l'unité de base (secondes, hertz, octets) ; 0 si elle n'en est pas une (l'analyse l'a dit). */
-const base = (e: Expression | undefined): number => (e?.type === 'Mesure' ? e.valeur * mesureEcrite(e.unite).facteur : 0);
+const base = (e: Expression | undefined): number => (e?.type === 'Mesure' ? enUniteDeBase(e.valeur, e.unite) : 0);
 const microsecondes = (e: Expression | undefined): number => Math.round(base(e) * 1_000_000);
 
 /** Les pilotes : leurs champs et leurs fonctions, construites comme celles du fichier. */
@@ -45,7 +45,7 @@ export function construireMicrologiciel(programme: Programme, analyse: ResultatA
     if (e.type === 'Chaine') return [{ nom: v.nom, sorte: 'texte', depart: e.parties.map((p) => ('valeur' in p ? p.valeur : '')).join(''), typeValeur, ...options, ligne: v.ligne }];
     if (e.type === 'CanalVide') return [{ nom: v.nom, sorte: 'canal', typeValeur, ligne: v.ligne }];
     if (e.type === 'ListeBornee') return [{ nom: v.nom, sorte: 'liste', de: e.de, borne: e.borne, typeValeur, ligne: v.ligne }];
-    if (nombre !== undefined) return [{ nom: v.nom, sorte: 'nombre', depart: Number(nombre.toPrecision(15)), typeValeur, ...options, ligne: v.ligne }];
+    if (nombre !== undefined) return [{ nom: v.nom, sorte: 'nombre', depart: nombre, typeValeur, ...options, ligne: v.ligne }];
     return [];
   });
   const ros = construireRos(m);

@@ -388,6 +388,18 @@ page "course" :
             changer qualite par qualite - 1
 ```
 
+### 100 metres, 30 degres, sinus de …
+
+Une mesure : l’unité suit un nombre écrit, et le compilateur suit les unités (« distance / duree » est une vitesse). Après une variable, on multiplie par une unité : « pente * 1 degre ». « sinus de », « cosinus de » et « tangente de » prennent un angle ; un nombre sans unité y compte en radians. « {v en kilometres par heure} » convertit.
+
+```humalis
+programme :
+    variable pente = 30
+    variable vitesse = 100 metres / 20 secondes
+    afficher "{sinus de 30 degres} {cosinus de (pente * 1 degre)}"
+    afficher "{vitesse en kilometres par heure}"
+```
+
 ### resoudre systeme m et b, valeurs propres, decompositions
 
 Algèbre linéaire avancée, identique sur toutes les cibles (arrondi à 12 chiffres significatifs) : « resoudre systeme m et b », « valeurs propres de m » (liste de fiches { reelle, imaginaire }), « vecteurs propres de m » ({ valeurs, vecteurs }), « decomposition lu de m » ({ l, u, p }), « decomposition qr de m » ({ q, r }), « decomposition cholesky de m » (matrice L) et « decomposition svd de m » ({ u, valeurs, vt }).
@@ -1630,6 +1642,7 @@ serveur "boutique" :
 - HUM-0892 Un caractère avant le début du texte : la position est un nombre entier, à partir de 1 (caractere 1 de nom est le premier)
 - HUM-0942 « retirer » dans un dictionnaire : est un dictionnaire ; on ne peut ajouter ou retirer que dans une liste
 - HUM-0943 Une opération que Humalis ne connaît pas : n'est pas une opération de Humalis
+- HUM-3513 Une unité écrite après une variable : ne se lit pas : une unité s'écrit après un nombre
 - HUM-0946 Une valeur peut-être rien lue sans vérifier : peut être rien ici
 - HUM-0947 Un nombre à virgule rendu comme entier : rend un nombre entier ;
 - HUM-0948 Une fonction qui peut rendre rien sans le dire : et ici elle peut rendre rien

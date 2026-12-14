@@ -1761,7 +1761,8 @@ page "garage" :
   `hauteur du terrain "vallee.png" a voyageur.x, voyageur.z` (0 en dehors du terrain). L'[exemple du
   terrain](../exemples/jeux/terrain/terrain.humalis) réunit relief, pente, physique et lecture d'altitude.
 - Les lumières : `lumiere du soleil venant de 1, -1, 0,5 avec intensite 3` (la direction où va la lumière),
-  `lumiere a x, y, z avec couleur … et portee 10` (8 au plus), `lumiere ambiante 0,2`, `projecteur a x, y, z regardant
+  `lumiere a x, y, z avec couleur … et portee 10` (8 au plus), `lumiere ambiante 0,2` (sa force, de 0 à 1 : les
+  ombres restent noires à 0, et s'effacent près de 1), `projecteur a x, y, z regardant
   x2, y2, z2 avec angle 40 degres et intensite 4 et couleur "#ffe6c4" et portee 18 metres et ombres` (cône orienté :
   `ASpotLight` dans Unreal, `SpotLight3D` dans Godot, cône PBR sur web/bureau/Apple/Android/Windows), et
   `panneau lumineux a x, y, z de 3 par 1,5 regardant x2, y2, z2 avec intensite 3 et couleur "#ffffff" et portee 15
@@ -4162,6 +4163,15 @@ wattheures, newtons, pascals, hectopascals, hertz, kilohertz, megahertz, lux, oc
 `3000 tours par minute`, `2 metres par seconde`, `12 microgrammes par metre cube` (des particules fines). La température a pour base le degré Celsius, et le
 pourcentage est sa propre sorte : `{humidite}` affiche « 65 % ». À l'exécution, une mesure est un
 simple nombre, rangé dans l'unité de base.
+
+L'unité s'écrit après un nombre. Pour une variable, on multiplie : `longueur * 1 metre`, `pente * 1 degre`.
+`sinus de`, `cosinus de` et `tangente de` prennent un angle (`sinus de 30 degres`) ; un nombre sans unité y compte en radians.
+
+```humalis
+programme :
+    variable pente = 30
+    afficher "{sinus de 30 degres}, et de même {sinus de (pente * 1 degre)}"
+```
 
 ```humalis
 programme :

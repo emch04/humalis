@@ -116,6 +116,17 @@ export function mesureEcrite(unite: string): { facteur: number; dimension: Dimen
 }
 
 /**
+ * Une mesure écrite, dans l'unité de base : « 3 kilometres » vaut 3000. L'arrondi à quinze chiffres enlève le bruit
+ * d'un facteur décimal (3,3 millimètres : 0,0033). Un angle en degrés ou en tours n'en a pas : son facteur vient de pi,
+ * et l'arrondir fausserait l'angle (« sinus de 30 degres » différait de « sinus de (x * 1 degre) »).
+ */
+export function enUniteDeBase(valeur: number, unite: string): number {
+  const { facteur, dimension } = mesureEcrite(unite);
+  const depuisPi = dimension[BASES.indexOf('rad')] !== 0 && facteur !== 1;
+  return depuisPi ? valeur * facteur : Number((valeur * facteur).toPrecision(15));
+}
+
+/**
  * Une unité composée, écrite après « en » : « kilometres », « kilometres par heure », « metres par seconde par
  * seconde ». `undefined` quand un mot n'est pas une unité.
  */
