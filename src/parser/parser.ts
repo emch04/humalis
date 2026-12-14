@@ -133,8 +133,14 @@ function regrouper(fautes: ErreurSyntaxique[]): ErreurSyntaxique {
 /** Les essais de la lecture voient les méthodes telles qu'écrites, avant leur dépliage en fonctions. */
 let garderLesMethodes = false;
 
-export function analyserSyntaxe(tokens: Token[], options: { garderMethodes?: boolean; typesRos?: Record<string, MessageRos> } = {}): Programme {
-  if (lecturesOuvertes === 0) garderLesMethodes = options.garderMethodes === true;
+/** Vrai pendant la lecture d'un fichier de projet (compilerProjet) : les rôles d'un serveur peuvent être déclarés ailleurs. */
+let dansUnProjet = false;
+
+export function analyserSyntaxe(tokens: Token[], options: { garderMethodes?: boolean; typesRos?: Record<string, MessageRos>; /** Un fichier d'un projet : son serveur peut continuer dans un autre fichier, rôles compris. */ dansUnProjet?: boolean } = {}): Programme {
+  if (lecturesOuvertes === 0) {
+    garderLesMethodes = options.garderMethodes === true;
+    dansUnProjet = options.dansUnProjet === true;
+  }
   // Des phrases dépliées (temps réel, lecture par morceaux) : leurs fautes remontent telles quelles.
   if (lecturesOuvertes > 0) {
     lecturesOuvertes++;
@@ -1315,6 +1321,9 @@ function analyserServeur(flux: FluxTokens): Serveur {
   let comptesDu: Serveur['comptesDu'];
   const receveurs: NonNullable<Serveur['receveurs']> = [];
   const avantRequetes: NonNullable<Serveur['avantRequetes']> = [];
+  // « directeur peut lire eleve » : les rôles sont peut-être déclarés dans un autre fichier (voir reunirServeurs).
+  const rolesAttendus: { ligne: number }[] = [];
+  const avecRoles = (): boolean | { ligne: number }[] => roles !== undefined || comptesDu !== undefined || (dansUnProjet && rolesAttendus);
 
   chaqueLigne(flux, () => {
     const token = flux.actuel();
@@ -1413,7 +1422,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
         champsCompte.push({ nom: champ.nom, type: analyserTypeChamp(flux), ligne: champ.ligne });
       });
     } else if (estDroitIa(flux)) {
-      const droit = analyserRegle(flux, roles !== undefined);
+      const droit = analyserRegle(flux, avecRoles());
       if (droit.type === 'DroitIa') droitIa = droit;
     } else if (estDroitAgent(flux)) {
       throw new ErreurSyntaxique('« … peut parler a agent » s’écrit dans une route, par exemple : route "aide" : puis, en dessous, connecte peut parler a agent "conseiller".', token.ligne);
@@ -1467,7 +1476,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
     } else if (estLeMot(token, 'donnee')) {
       donnees.push(analyserDonnee(flux));
     } else if (estLeMot(token, 'route')) {
-      routes.push(analyserRoute(flux, roles !== undefined || comptesDu !== undefined));
+      routes.push(analyserRoute(flux, avecRoles()));
     } else if (estLeMot(token, 'double') && estLeMot(flux.regarder(1), 'authentification')) {
       // « double authentification » : un code à six chiffres après le mot de passe.
       flux.avancer();
@@ -1519,26 +1528,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
     }
   });
 
-  // Une donnée payée reçoit un champ « paye », que seul le serveur écrit.
-  for (const route of routes) {
-    if (!route.apresPaiement) continue;
-    const payee = donnees.find((d) => d.nom === route.apresPaiement!.donnee);
-    if (payee) payee.champs.push({ nom: 'paye', type: { genre: 'booleen' }, regle: { genre: 'depart', valeur: { genre: 'valeur', valeur: false }, paiement: true }, ligne: route.apresPaiement.ligne });
-  }
-
-  // « seul son auteur peut … » : la donnée garde le compte qui a créé chaque fiche.
-  for (const regle of routes.flatMap((r) => r.regles)) {
-    if (!regle.auteur) continue;
-    const lue = donnees.find((d) => d.nom === regle.donnee);
-    if (lue && !lue.champs.some((c) => c.nom === 'auteur')) lue.champs.push({ nom: 'auteur', type: { genre: 'texte' }, regle: { genre: 'auteur' }, ligne: regle.ligne });
-  }
-
-  // « comptes » dans une règle : les comptes de la connexion, s'il n'existe pas de donnée de ce nom.
-  const regleComptes = routes.flatMap((r) => r.regles).find((r) => r.donnee === 'comptes');
-  if (regleComptes && !donnees.some((d) => d.nom === 'comptes')) {
-    const champ = (nom: string) => ({ nom, type: { genre: 'texte' as const }, ligne: regleComptes.ligne });
-    donnees.push({ type: 'Donnee', nom: 'comptes', champs: [...['email', 'role', 'statut'].map(champ), ...champsCompte], comptes: true, ligne: regleComptes.ligne });
-  }
+  completerServeur({ donnees, routes, champsCompte });
 
   return {
     type: 'Serveur',
@@ -1576,8 +1566,38 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(motDePasseOublie ? { motDePasseOublie } : {}),
     ...(inscriptionLibre ? { inscriptionLibre } : {}),
     ...(fidelite ? { fidelite } : {}),
+    ...(rolesAttendus.length && !roles && !comptesDu ? { rolesAttendus } : {}),
     ligne: debut.ligne,
   };
+}
+
+/**
+ * Ce que les routes d'un serveur ajoutent à ses données : le champ « paye », le champ « auteur », les comptes. Rejoué
+ * quand un serveur écrit dans plusieurs fichiers est réuni : une route lit souvent une donnée d'un autre fichier.
+ */
+export function completerServeur({ donnees, routes, champsCompte = [] }: Pick<Serveur, 'donnees' | 'routes' | 'champsCompte'>): void {
+  // Une donnée payée reçoit un champ « paye », que seul le serveur écrit.
+  for (const route of routes) {
+    if (!route.apresPaiement) continue;
+    const payee = donnees.find((d) => d.nom === route.apresPaiement!.donnee);
+    if (payee && !payee.champs.some((c) => c.regle?.genre === 'depart' && c.regle.paiement)) {
+      payee.champs.push({ nom: 'paye', type: { genre: 'booleen' }, regle: { genre: 'depart', valeur: { genre: 'valeur', valeur: false }, paiement: true }, ligne: route.apresPaiement.ligne });
+    }
+  }
+
+  // « seul son auteur peut … » : la donnée garde le compte qui a créé chaque fiche.
+  for (const regle of routes.flatMap((r) => r.regles)) {
+    if (!regle.auteur) continue;
+    const lue = donnees.find((d) => d.nom === regle.donnee);
+    if (lue && !lue.champs.some((c) => c.nom === 'auteur')) lue.champs.push({ nom: 'auteur', type: { genre: 'texte' }, regle: { genre: 'auteur' }, ligne: regle.ligne });
+  }
+
+  // « comptes » dans une règle : les comptes de la connexion, s'il n'existe pas de donnée de ce nom.
+  const regleComptes = routes.flatMap((r) => r.regles).find((r) => r.donnee === 'comptes');
+  if (regleComptes && !donnees.some((d) => d.nom === 'comptes')) {
+    const champ = (nom: string) => ({ nom, type: { genre: 'texte' as const }, ligne: regleComptes.ligne });
+    donnees.push({ type: 'Donnee', nom: 'comptes', champs: [...['email', 'role', 'statut'].map(champ), ...champsCompte], comptes: true, ligne: regleComptes.ligne });
+  }
 }
 
 /** « inscription libre comme client vers "confirmation" » : le rôle du nouveau compte, puis la page du lien de confirmation. */
@@ -1874,7 +1894,7 @@ export function analyserTypeChamp(flux: FluxTokens, ouverte = false): TypeChamp 
 
 const ACTIONS_DONNEE: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'];
 
-function analyserRoute(flux: FluxTokens, avecRoles = false): Route {
+function analyserRoute(flux: FluxTokens, avecRoles: boolean | { ligne: number }[] = false): Route {
   const debut = flux.avancer();
   const adresse = flux.attendre('CHAINE', undefined, "l'adresse de la route entre guillemets").valeur;
   flux.attendre('PONCTUATION', ':', "deux-points après l'adresse de la route");
@@ -2335,7 +2355,10 @@ function analyserAgentServeur(flux: FluxTokens, appareil = false): AgentServeur 
   };
 }
 
-function analyserRegle(flux: FluxTokens, avecRoles = false): Regle | ActionServeur | ResumeServeur | DroitIa | DroitAgent {
+/** La faute d'une règle qui ne dit pas qui agit. */
+export const QUI_PEUT_AGIR = 'qui peut agir ? Écrivez « tout le monde », « connecte » ou « seul admin », puis « peut … »';
+
+function analyserRegle(flux: FluxTokens, avecRoles: boolean | { ligne: number }[] = false): Regle | ActionServeur | ResumeServeur | DroitIa | DroitAgent {
   const debut = flux.actuel();
   const mots: string[] = [];
   while (!estLeMot(flux.actuel(), 'peut') && !estLeMot(flux.actuel(), 'peuvent') && !flux.verifier('FIN_LIGNE') && !flux.estFini()) {
@@ -2350,12 +2373,12 @@ function analyserRegle(flux: FluxTokens, avecRoles = false): Regle | ActionServe
   const qui: Qui | undefined = (
     { 'tout monde': 'tout_le_monde', connecte: 'connecte', 'utilisateur connecte': 'connecte', 'seul admin': 'admin', admin: 'admin' } as Record<string, Qui>
   )[mots.join(' ')] ?? (nommes.length > 0 && (seul || avecRoles) ? (`role:${nommes.join(',')}` as Qui) : undefined);
-  if (!qui) {
-    throw new ErreurSyntaxique(
-      `qui peut agir ? Écrivez « tout le monde », « connecte » ou « seul admin », puis « peut … »`,
-      debut.ligne,
-    );
+  if (qui?.startsWith('role:') && !seul && Array.isArray(avecRoles)) {
+    // Sans « peut » ensuite, ce n'est pas un rôle : la faute se dit tout de suite.
+    if (flux.verifier('FIN_LIGNE') || flux.estFini()) throw new ErreurSyntaxique(QUI_PEUT_AGIR, debut.ligne);
+    avecRoles.push({ ligne: debut.ligne });
   }
+  if (!qui) throw new ErreurSyntaxique(QUI_PEUT_AGIR, debut.ligne);
   if (estLeMot(flux.actuel(), 'peuvent')) flux.avancer();
   else flux.attendre(flux.actuel().type === 'MOT_CLE' ? 'MOT_CLE' : 'IDENTIFIANT', 'peut', '« peut » suivi d\'une action');
 

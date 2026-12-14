@@ -2847,7 +2847,7 @@ serveur "boutique" :
         seul admin peut modifier produit
 `),
     'qui peut agir',
-    { gravite: 'erreur' }),
+    { gravite: 'erreur', sites: 3 }),
   e('action-inconnue', 'grammaire', 'Une action inconnue dans une règle',
     'Une règle autorise une action sur une donnée : lire, creer, modifier ou supprimer.',
     'Utilise une de ces quatre actions.',

@@ -10934,6 +10934,29 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
             page "home" :
                 titre "Home"
         texte "Everything those files contain (pages, components, shared variables, functions) joins the project. `humalis nouveau` already organises files this way."
+        texte "The server also splits into several files. Each one repeats its name, then writes its part:"
+        code humalis :
+            # File serveur/socle.humalis
+            serveur "ecole" :
+                roles directeur et enseignant
+                donnee classe :
+                    nom : texte
+                route "classes" :
+                    connecte peut lire classe
+                    seul directeur peut creer classe
+
+            # File serveur/eleves.humalis
+            serveur "ecole" :
+                donnee eleve :
+                    nom : texte
+                    classe : texte
+                route "eleves" :
+                    directeur et enseignant peuvent lire eleve
+                    seul directeur peut creer eleve
+
+            page "accueil" :
+                titre "The school"
+        texte "The same name means the same server: Humalis brings its pieces together. A role declared in one file works in the others, and a route can read a data type written elsewhere. What is written only once (`documentation de l'api`, `invitations`, `inscription libre`…) stays unique: Humalis says where it is already written. Two different names make two servers (see “Several services” in the server chapter)."
     sinon :
         soustitre "Un composant Humalis"
         texte "Un composant est un morceau de page réutilisable. Son nom commence par une majuscule."
@@ -11178,6 +11201,29 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
             page "accueil" :
                 titre "Accueil"
         texte "Tout ce que contiennent ces fichiers (pages, composants, variables partagées, fonctions) rejoint le projet. `humalis nouveau` range déjà les fichiers ainsi."
+        texte "Le serveur se range aussi en plusieurs fichiers. Chacun redit son nom, puis écrit sa partie :"
+        code humalis :
+            # Fichier serveur/socle.humalis
+            serveur "ecole" :
+                roles directeur et enseignant
+                donnee classe :
+                    nom : texte
+                route "classes" :
+                    connecte peut lire classe
+                    seul directeur peut creer classe
+
+            # Fichier serveur/eleves.humalis
+            serveur "ecole" :
+                donnee eleve :
+                    nom : texte
+                    classe : texte
+                route "eleves" :
+                    directeur et enseignant peuvent lire eleve
+                    seul directeur peut creer eleve
+
+            page "accueil" :
+                titre "L'école"
+        texte "Le même nom désigne le même serveur : Humalis réunit ses morceaux. Un rôle déclaré dans un fichier sert dans les autres, et une route peut lire une donnée écrite ailleurs. Ce qui ne s'écrit qu'une fois (`documentation de l'api`, `invitations`, `inscription libre`…) reste unique : Humalis dit où c'est déjà écrit. Deux noms différents donnent deux serveurs (voir « Plusieurs services » dans le chapitre du serveur)."
     ligne avec style "doc-suite" :
         lien "← 29. Publier un site" en anglais "← 29. Publishing a site" vers "documentation_29"
         lien "31. Tester en Humalis →" en anglais "31. Testing in Humalis →" vers "documentation_31"

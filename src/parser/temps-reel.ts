@@ -243,6 +243,7 @@ function ajouterAuServeur(serveur: Pick<Serveur, 'donnees' | 'routes'>, source: 
       if (c.nom === 'messages') c.type = { genre: 'liste', de: { genre: 'donnee', nom: d.nom.replace(/^vue_/, 'message_') } };
       if (c.nom === 'participants') c.type = { genre: 'liste', de: { genre: 'donnee', nom: 'participant_salle' } };
     }
+    d.interne = famille;
     serveur.donnees.push(d);
   }
   for (const r of lu.routes) if (!serveur.routes.some((x) => x.adresse === r.adresse)) serveur.routes.push({ ...r, interne: famille });

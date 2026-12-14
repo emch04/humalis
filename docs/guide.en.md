@@ -8634,6 +8634,37 @@ Everything those files contain (pages, components, shared variables,
 functions) joins the project. `humalis nouveau` already organises files this
 way.
 
+The server also splits into several files. Each one repeats its name, then writes its part:
+
+```humalis
+# File serveur/socle.humalis
+serveur "ecole" :
+    roles directeur et enseignant
+    donnee classe :
+        nom : texte
+    route "classes" :
+        connecte peut lire classe
+        seul directeur peut creer classe
+
+# File serveur/eleves.humalis
+serveur "ecole" :
+    donnee eleve :
+        nom : texte
+        classe : texte
+    route "eleves" :
+        directeur et enseignant peuvent lire eleve
+        seul directeur peut creer eleve
+
+page "accueil" :
+    titre "The school"
+```
+
+The same name means the same server: Humalis brings its pieces together. A role declared in one
+file works in the others, and a route can read a data type written elsewhere. What is written
+only once (`documentation de l'api`, `invitations`, `inscription libre`…) stays unique: Humalis
+says where it is already written. Two different names make two servers (see “Several services” in
+the server chapter).
+
 ---
 
 ## 31. Testing in Humalis

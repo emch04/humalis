@@ -892,7 +892,8 @@ Quand une application grandit, chaque partie peut avoir son fichier.
 variables partagées et le serveur d'un autre fichier. Le chemin part du
 fichier qui l'écrit. Chaque fichier n'est lu qu'une fois ; deux fichiers qui
 s'utilisent en boucle sont refusés, et une erreur dans un fichier utilisé
-donne son nom et sa ligne. Il y a un seul serveur par application.
+donne son nom et sa ligne. Un serveur s'écrit en plusieurs morceaux : chaque fichier
+redit `serveur "…" :` avec le même nom, et Humalis les réunit.
 
 <!-- fichier "boutique.humalis" -->
 ```humalis

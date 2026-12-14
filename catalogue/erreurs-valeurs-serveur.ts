@@ -37,6 +37,23 @@ const avecSource = (ligne: string, source = ['source "deepl" :', '    adresse "h
   tache([ligne, 'creer serie avec titre = "a" et statut = "b"']).replace(ACCUEIL, [...source, '    donnee traduction :', '        text : texte', '    route "translate" :', regle, '', ACCUEIL].join('\n'));
 const CREER = 'creer serie avec titre = "a" et statut = statut';
 
+/** Une donnée « conge » avec deux dates, et une action dont `ligne` est le corps. */
+const conge = (ligne: string) => `serveur "conges" :
+    donnee conge :
+        nom : texte
+        debut : date
+        fin : date
+        jours : nombre au depart 0
+    route "conges" :
+        connecte peut lire conge
+        connecte peut creer conge
+        connecte peut modifier conge
+        connecte peut supprimer conge
+        connecte peut faire "compter" sur conge :
+            ${ligne}
+
+${ACCUEIL}`;
+
 export const ENTREES_ERREURS_VALEURS_SERVEUR: EntreeErreur[] = [
   e('table-inconnue', 'sens', 'Une table qui n’existe pas',
     '« statuts de m.status » lit une table déclarée dans le même serveur.',
@@ -282,4 +299,19 @@ export const ENTREES_ERREURS_VALEURS_SERVEUR: EntreeErreur[] = [
     'serveur "api" :\n    donnee client :\n        numero : texte en secret\n    route "clients" :\n        tout le monde peut lire client\n        seul admin peut creer client\n        seul admin peut modifier client\n        seul admin peut supprimer client\n    tous les jours a 7 h :\n        calcul n = nombre de client ou numero est "42"\n        noter n\npage "accueil" :\n    titre "Accueil"',
     'serveur "api" :\n    donnee client :\n        nom : texte\n        numero : texte en secret\n    route "clients" :\n        tout le monde peut lire client\n        seul admin peut creer client\n        seul admin peut modifier client\n        seul admin peut supprimer client\n    tous les jours a 7 h :\n        calcul n = nombre de client ou nom est "Alice"\n        noter n\npage "accueil" :\n    titre "Accueil"',
     'impossible de chercher ou filtrer sur un champ chiffré', 4),
+  e('date-calcul-serveur', 'sens', 'Un calcul avec une date, sur le serveur',
+    '« + », « - », « * » et « / » calculent avec des nombres. Entre deux dates, on compte les jours ; une date se décale de jours, de semaines ou de mois.',
+    'Écris « jours entre debut et fin », ou « debut plus 3 jours ».',
+    conge('changer conge.jours par conge.fin - conge.debut'), conge('changer conge.jours par jours entre conge.debut et conge.fin'),
+    'une date n\'en est pas un'),
+  e('date-attendue-serveur', 'sens', 'Une date attendue, sur le serveur',
+    '« jours entre … et … » et « … plus 3 jours » partent d’une date.',
+    'Mets un champ « date », « aujourd’hui » ou une date écrite « 2026-11-07 ».',
+    conge('changer conge.jours par jours entre conge.jours et conge.fin'), conge('changer conge.jours par jours entre aujourd\'hui et conge.fin'),
+    'ou un champ « date » d\'une fiche'),
+  e('date-decalage-nombre-serveur', 'sens', 'Un décalage de date qui n’est pas un nombre, sur le serveur',
+    'Après « plus » ou « moins », le nombre de jours, de semaines ou de mois est un nombre.',
+    'Mets un nombre, ou un calcul qui en donne un.',
+    conge('calcul lu = conge.nom\n            changer conge.fin par conge.debut plus lu jours'), conge('calcul lu = conge.jours\n            changer conge.fin par conge.debut plus lu jours'),
+    'plus … jours » attend un nombre'),
 ];

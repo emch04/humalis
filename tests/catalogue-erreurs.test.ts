@@ -46,6 +46,7 @@ describe('catalogue des erreurs', () => {
     const sites =
       compter(lire('src/lexer/lexer.ts'), /new ErreurLexicale\(/g) +
       compter(lire('src/parser/parser.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/reunir-serveurs.ts'), /gravite: 'erreur'/g) +
       compter(lire('src/parser/fluxTokens.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/parser/persistance.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/parser/salons.ts'), /new ErreurSyntaxique\(/g) +

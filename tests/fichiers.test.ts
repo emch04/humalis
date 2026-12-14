@@ -143,11 +143,13 @@ describe('plusieurs fichiers — « utiliser fichier "…" »', () => {
     );
     expect(messages(services)).toEqual([]);
     expect(services.application?.serveurs.map((s) => [s.nom, s.projet?.comptes])).toEqual([['un', 'un'], ['deux', 'un']]);
+    // Le même nom dans deux fichiers : un seul serveur, rangé en deux morceaux (14 décembre 2026).
     const memeNom = compilerProjet(
       'a.humalis',
       disque({ 'a.humalis': 'utiliser fichier "./b.humalis"\n\n' + serveur('un', 'note'), 'b.humalis': serveur('un', 'tache') }),
     );
-    expect(messages(memeNom)).toEqual(['b.humalis:1 erreur : le serveur « un » est déjà déclaré (ligne 3 de a.humalis) : chaque service a son nom. Mets ses données et ses routes dans ce même bloc.']);
+    expect(messages(memeNom)).toEqual([]);
+    expect(memeNom.application?.serveurs.map((s) => [s.nom, s.routes.map((r) => r.adresse)])).toEqual([['un', ['notes', 'taches']]]);
   });
 
   it('sans disque (compiler seul), un « utiliser fichier » est introuvable', () => {

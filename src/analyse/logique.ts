@@ -495,8 +495,8 @@ class Traduction {
         if (this.sorte(e, portee) === 'decimal') {
           return generaliste(OPERATIONS_DECIMALES[e.operateur], this.versDecimal(e.gauche, portee), this.versDecimal(e.droite, portee));
         }
-        for (const cote of [e.gauche, e.droite]) {
-          if (this.estDate(cote, portee)) this.erreur(`« ${e.operateur} » calcule avec des nombres, et une date n'en est pas un. Sur le serveur, écrivez « jours entre debut et fin », ou « debut plus 3 jours ».`, e.ligne);
+        if ([e.gauche, e.droite].some((cote) => this.estDate(cote, portee))) {
+          this.erreur(`« ${e.operateur} » calcule avec des nombres, et une date n'en est pas un. Sur le serveur, écrivez « jours entre debut et fin », ou « debut plus 3 jours ».`, e.ligne);
         }
         return { genre: 'calcul', operateur: e.operateur, gauche: this.valeur(e.gauche, portee), droite: this.valeur(e.droite, portee) };
       case 'Reference': {

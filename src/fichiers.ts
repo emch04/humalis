@@ -11,6 +11,7 @@ import { ErreurLexicale } from './lexer/types.js';
 import { analyserSyntaxe, avecTypesDuProjet } from './parser/parser.js';
 import { lireIconesSvg } from './icones-svg.js';
 import { ErreurSyntaxique } from './parser/erreurs.js';
+import { ajouterAuServeur, finirServeurs } from './reunir-serveurs.js';
 import type { Programme, SourceC } from './parser/ast.js';
 import type { Expression, FichierTexte } from './parser/ast.js';
 import { lireCsv } from './donnees/csv.js';
@@ -153,7 +154,7 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
     if (paquet) textesDesPaquets.get(paquet)?.textes.push(source);
     let programme: Programme;
     try {
-      programme = analyserSyntaxe(analyser(source), { typesRos });
+      programme = analyserSyntaxe(analyser(source), { typesRos, dansUnProjet: true });
     } catch (erreur) {
       if (erreur instanceof ErreurLexicale) {
         diagnostics.push({ gravite: 'erreur', message: sansPrefixe(erreur.message), ligne: decalage + erreur.ligne, colonne: erreur.colonne });
@@ -332,7 +333,7 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
   });
   if (diagnostics.some((d) => d.gravite === 'erreur')) return fin();
 
-  const programme = reunir(programmes, fichiers, diagnostics);
+  const programme = reunir(programmes, fichiers, diagnostics, paquetDuFichier);
   const ros = programme.micrologiciel?.ros;
   if (ros && options.interfaceRosInstallee) {
     for (const [nom, message] of Object.entries(ros.types)) {
@@ -449,7 +450,8 @@ function valeurDonnee(valeur: unknown, ligne: number): Expression {
 }
 
 /** Le programme de tout le projet : les pages, composants, variables et serveurs de chaque fichier. */
-function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagnostic[]): Programme {
+function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagnostic[], paquetDuFichier: string[]): Programme {
+  const duPaquet = (ligne: number) => paquetDuFichier[Math.floor(ligne / DECALAGE)] !== '';
   // Une constante ou un calcul du haut d'un fichier vaut pour tout le projet ; il arrive dans le même ordre, sauf là où la page a le sien.
   for (const source of programmes) {
     for (const calcul of [...(source.calculsPartages ?? [])].reverse()) {
@@ -481,7 +483,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     ...(premier.barreLaterale ? { barreLaterale: premier.barreLaterale } : {}),
     ...(premier.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}),
     composants: [...premier.composants],
-    serveurs: [...premier.serveurs],
+    serveurs: [],
     ...(premier.iasAppareil?.length ? { iasAppareil: [...premier.iasAppareil] } : {}),
     sources: [...premier.sources],
     fonctions: [...premier.fonctions],
@@ -493,23 +495,25 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     robots: [...(premier.robots ?? [])],
     mondes: [...(premier.mondes ?? [])],
   };
+  // Plusieurs serveurs : autant de services (« comptes du serveur … » dans tous sauf un). Le même nom, plus bas ou dans
+  // un autre fichier : la suite du même serveur. Jamais depuis un paquet, qui ajouterait ses routes et ses droits.
+  for (const serveur of programmes.flatMap((p) => p.serveurs)) {
+    const deja = tout.serveurs.find((x) => x.nom === serveur.nom);
+    if (!deja) tout.serveurs.push(serveur);
+    else if (duPaquet(serveur.ligne) || duPaquet(deja.ligne)) {
+      diagnostics.push({
+        gravite: 'erreur',
+        message: `le serveur « ${deja.nom} » est déjà déclaré (ligne ${deja.ligne}) : chaque service a son nom. Un paquet ne peut rien ajouter au serveur du projet.`,
+        ligne: serveur.ligne,
+      });
+    } else ajouterAuServeur(deja, serveur, diagnostics);
+  }
   for (const p of autres) {
     for (const page of p.pages) {
       const deja = tout.pages.find((x) => x.nom === page.nom);
       if (deja) {
         diagnostics.push({ gravite: 'erreur', message: `la page « ${page.nom} » est déjà déclarée (ligne ${deja.ligne}).`, ligne: page.ligne });
       } else tout.pages.push(page);
-    }
-    // Plusieurs serveurs : autant de services (« comptes du serveur … » dans tous sauf un). Un nom ne sert qu'une fois.
-    for (const serveur of p.serveurs) {
-      const deja = tout.serveurs.find((x) => x.nom === serveur.nom);
-      if (deja) {
-        diagnostics.push({
-          gravite: 'erreur',
-          message: `le serveur « ${deja.nom} » est déjà déclaré (ligne ${deja.ligne}) : chaque service a son nom. Mets ses données et ses routes dans ce même bloc.`,
-          ligne: serveur.ligne,
-        });
-      } else tout.serveurs.push(serveur);
     }
     for (const ia of p.iasAppareil ?? []) {
       const deja = (tout.iasAppareil ?? []).find((x) => x.nom === ia.nom);
@@ -605,6 +609,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
       else tout.composants.push(composant);
     }
   }
+  finirServeurs(tout.serveurs, diagnostics);
   return tout;
 }
 

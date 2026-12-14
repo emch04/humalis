@@ -572,6 +572,8 @@ export interface Serveur {
   inscriptionLibre?: { role: string; page: string; ligne: number };
   /** « fidelite par telephone de commande : » : une carte à tampons calculée sur les fiches. */
   fidelite?: Fidelite;
+  /** Les lignes « directeur peut … » lues avant que des rôles soient connus : une erreur si aucun fichier n'en déclare. */
+  rolesAttendus?: { ligne: number }[];
   ligne: number;
 }
 
@@ -701,6 +703,8 @@ export interface Donnee {
   type: 'Donnee';
   /** Une réponse du temps réel : elle donne son type aux pages, sans table sur le serveur. */
   reponseSeule?: boolean;
+  /** Écrite par Humalis pour une discussion ou une salle : la même dans chaque fichier d'un serveur. */
+  interne?: string;
   nom: string;
   /** « par boutique » : chaque groupe ne voit que ses fiches ; « par compte » : chaque compte ne voit que les siennes. */
   par?: string;

@@ -8656,6 +8656,37 @@ page "accueil" :
 Tout ce que contiennent ces fichiers (pages, composants, variables partagées,
 fonctions) rejoint le projet. `humalis nouveau` range déjà les fichiers ainsi.
 
+Le serveur se range aussi en plusieurs fichiers. Chacun redit son nom, puis écrit sa partie :
+
+```humalis
+# Fichier serveur/socle.humalis
+serveur "ecole" :
+    roles directeur et enseignant
+    donnee classe :
+        nom : texte
+    route "classes" :
+        connecte peut lire classe
+        seul directeur peut creer classe
+
+# Fichier serveur/eleves.humalis
+serveur "ecole" :
+    donnee eleve :
+        nom : texte
+        classe : texte
+    route "eleves" :
+        directeur et enseignant peuvent lire eleve
+        seul directeur peut creer eleve
+
+page "accueil" :
+    titre "L'école"
+```
+
+Le même nom désigne le même serveur : Humalis réunit ses morceaux. Un rôle déclaré dans un
+fichier sert dans les autres, et une route peut lire une donnée écrite ailleurs. Ce qui ne
+s'écrit qu'une fois (`documentation de l'api`, `invitations`, `inscription libre`…) reste
+unique : Humalis dit où c'est déjà écrit. Deux noms différents donnent deux serveurs
+(voir « Plusieurs services » dans le chapitre du serveur).
+
 ---
 
 ## 31. Tester en Humalis
