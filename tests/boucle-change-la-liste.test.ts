@@ -9,7 +9,7 @@ import { genererProgrammeC } from '../src/cibles/c/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { MOTEUR_JS } from '../src/cibles/moteur/execution.js';
 import { egauxHumalis } from '../src/cibles/web/generaliste.js';
-import { LISTES_JS } from '../src/cibles/statique/projet.js';
+import { genererProjetStatique, LISTES_JS } from '../src/cibles/statique/projet.js';
 import { genererProgrammeGodot } from '../src/cibles/godot/gdscript.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
@@ -460,5 +460,13 @@ describe('« pour chaque » dans la page : le bouton d’une ligne change sa fic
     expect(kotlin).toMatch(/suspend fun quandCliqueFait\(t: Any\?, ligneDeT1: Any\?\) \{\n\s+var t = t\n/);
     const cs = [...genererProjetWindows(application(TACHES), { nom: 'T', source: 't.humalis' }).fichiers].find(([c]) => c.endsWith('PageTaches.cs'))![1];
     expect(cs).toMatch(/\(t, (hRang\d+)\) => UI\.Pile\(\s*UI\.Bouton\(\(\) => "Fait", \(\) => QuandCliqueFait\(t, \(double\)\(\1 \+ 1\)\)/);
+  });
+
+  it('une liste à puces donne aussi la position de ses lignes', () => {
+    const source = 'page "puces" :\n    titre "P"\n    variable taches = ["a", "b"]\n    liste :\n        pour chaque t dans taches :\n            bouton "B{t}" avec nom "b"\n            quand l\'utilisateur clique sur "b" :\n                changer t par "{t}!"\n';
+    const swift = [...genererProjetApple(application(source), { nom: 'T', source: 't.humalis' }).fichiers].find(([c]) => c.endsWith('PagePuces.swift'))![1];
+    expect(swift).toMatch(/position, t(_?) in\n\s+let ligneDeT1 = Double\(position \+ 1\)/);
+    const statique = [...genererProjetStatique(application(source), { nom: 'T', source: 't.humalis' })].find(([c]) => c.endsWith('pages/accueil.js') || c.endsWith('pages/puces.js'))![1];
+    expect(statique).toContain('ligneDeT1 = depuisZero + 1) => ');
   });
 });

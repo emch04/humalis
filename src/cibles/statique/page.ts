@@ -815,6 +815,12 @@ ${prise}${code}}
     return this.contexte.enPlace?.has(nom) ? `changerElementHumalis(${lu}, ${x(position)}, ${x(valeur)});` : `${lu} = avecElementHumalis(${lu}, ${x(position)}, ${x(valeur)});`;
   }
 
+  /** Les lignes d'une boucle de la vue, avec la position de chacune (1 pour la première) si un événement la lit. */
+  private enteteDeLignes(noeud: Extract<NoeudVue, { type: 'repetition' }>): string {
+    const rang = noeud.rang ? `, depuisZero, _, ${nomJs(noeud.rang)} = depuisZero + 1` : '';
+    return `...${expressionJs(noeud.liste, this.contexte)}.flatMap((${nomJs(noeud.variable)}${rang}) => `;
+  }
+
   /** « pour chaque n de 1 a fin » dans une fonction : une vraie boucle, sans tableau ni plafond ; ailleurs, la liste de 10 000 nombres au plus. */
   protected enteteDeBoucle(variable: string, liste: Valeur): string {
     const x = (v: Valeur) => expressionJs(v, this.contexte);
@@ -1293,9 +1299,7 @@ ${prise}${code}}
           break;
         }
         case 'repetition': {
-          // La position de la ligne, pour les événements qui la lisent : 1 pour la première.
-          const rang = noeud.rang ? `, depuisZero, _, ${nomJs(noeud.rang)} = depuisZero + 1` : '';
-          const debut = `...${expressionJs(noeud.liste, this.contexte)}.flatMap((${nomJs(noeud.variable)}${rang}) => `;
+          const debut = this.enteteDeLignes(noeud);
           if (noeud.corps.some((n) => n.type === 'locale')) {
             e.bloc(`${debut}{`, () => this.ecrireRetour(e, noeud.corps), '}),');
           } else {
@@ -1345,7 +1349,7 @@ ${prise}${code}}
             e.ligne(`creer('${balise}', { ${this.repereObjetJs(noeud.ligne)}class: 'humalis-liste' },`);
             e.indenter(() => noeud.corps.forEach((enfant) => {
               if (enfant.type === 'repetition') {
-                const debut = `...${expressionJs(enfant.liste, this.contexte)}.flatMap((${nomJs(enfant.variable)}) => `;
+                const debut = this.enteteDeLignes(enfant);
                 e.bloc(`${debut}[`, () => this.ecrireGroupe(e, enfant.corps, "creer('li', {}, ...", '),'), ']),');
               } else this.ecrireGroupe(e, [enfant], "creer('li', {}, ...", '),');
             }));

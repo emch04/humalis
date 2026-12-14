@@ -74,6 +74,9 @@ public sealed class StyleHumalis
     }
 }
 
+/// <summary>Les lignes d'une boucle posée dans une liste à puces.</summary>
+public sealed record Lignes(Func<object?> Liste, Func<object?, int, UIElement?> Ligne);
+
 /// <summary>Une pile d'éléments, verticale (un bloc) ou horizontale qui passe à la ligne (une ligne), avec un écart.</summary>
 public sealed class PileHumalis : Panel
 {
@@ -243,22 +246,40 @@ public static class UI
         return panneau;
     }
 
-    /// <summary>Une liste à puces ou numérotée.</summary>
-    public static FrameworkElement Puces(bool numerotee, params UIElement?[] enfants)
+    /// <summary>Une liste à puces ou numérotée : une entrée par élément écrit, et une par ligne d'une boucle.</summary>
+    public static FrameworkElement Puces(bool numerotee, params object?[] enfants)
     {
         var pile = new PileHumalis { Ecart = 6 };
-        var rang = 0;
-        foreach (var e in enfants)
+        var entrees = new List<List<TextBlock>>();
+        void Numeroter()
         {
-            if (e is null) continue;
-            rang++;
-            var ligne = new DockPanel();
-            var puce = new TextBlock { Text = numerotee ? rang + "." : "•", Width = 24, VerticalAlignment = VerticalAlignment.Top };
-            DockPanel.SetDock(puce, Dock.Left);
-            ligne.Children.Add(puce);
-            ligne.Children.Add(e);
-            pile.Children.Add(ligne);
+            if (!numerotee) return;
+            var rang = 0;
+            foreach (var puce in entrees.SelectMany(e => e)) puce.Text = ++rang + ".";
         }
+        foreach (var enfant in enfants)
+        {
+            if (enfant is null) continue;
+            var puces = new List<TextBlock>();
+            entrees.Add(puces);
+            UIElement Entree(UIElement contenu)
+            {
+                var ligne = new DockPanel();
+                var puce = new TextBlock { Text = "•", Width = 24, VerticalAlignment = VerticalAlignment.Top };
+                puces.Add(puce);
+                DockPanel.SetDock(puce, Dock.Left);
+                ligne.Children.Add(puce);
+                ligne.Children.Add(contenu);
+                return ligne;
+            }
+            if (enfant is Lignes lignes)
+            {
+                pile.Children.Add(Pour(lignes.Liste, (element, rang) => lignes.Ligne(element, rang) is { } contenu ? Entree(contenu) : null,
+                    new PileHumalis { Ecart = 6 }, () => puces.Clear(), Numeroter));
+            }
+            else if (enfant is UIElement seul) pile.Children.Add(Entree(seul));
+        }
+        Numeroter();
         return pile;
     }
 
@@ -281,18 +302,20 @@ public static class UI
     }
 
     /// <summary>« pour chaque … dans … : » : une ligne par élément, reconstruites quand la liste change.</summary>
-    public static FrameworkElement Pour(Func<object?> liste, Func<object?, int, UIElement?> ligne, Panel? panneau = null)
+    public static FrameworkElement Pour(Func<object?> liste, Func<object?, int, UIElement?> ligne, Panel? panneau = null, Action? avant = null, Action? apres = null)
     {
         var pile = panneau ?? new PileHumalis();
         new Effet(() =>
         {
             var elements = V.L(liste());
             pile.Children.Clear();
+            avant?.Invoke();
             for (var i = 0; i < elements.Count; i++)
             {
                 var e = ligne(elements[i], i);
                 if (e is not null) pile.Children.Add(e);
             }
+            apres?.Invoke();
         });
         return pile;
     }

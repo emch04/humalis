@@ -1624,9 +1624,16 @@ export class GenerateurPage implements HotePage {
   }
 
   private ecrireListe(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'bloc' }>): void {
-    const puce = (i: string) => (noeud.genre === 'liste' ? '"•"' : `"\\(${i} + 1)."`);
+    // Le numéro d'une entrée : celles d'avant, écrites une à une ou données par une boucle, puis sa place.
+    let ecrites = 0;
+    const comptees: string[] = [];
+    const puce = (place?: string) => {
+      if (noeud.genre === 'liste') return '"•"';
+      if (place === undefined && comptees.length === 0) return `"${ecrites + 1}."`;
+      return `"\\(${[...comptees, ...(place === undefined ? [] : [place]), ecrites + 1].join(' + ')})."`;
+    };
     e.bloc('VStack(alignment: .leading, spacing: 6) {', () => {
-      noeud.corps.forEach((enfant, i) => {
+      noeud.corps.forEach((enfant) => {
         if (enfant.type === 'repetition') {
           const liste = this.valeurs.listePresente(enfant.liste);
           const nom = nomSwift(enfant.variable);
@@ -1634,18 +1641,21 @@ export class GenerateurPage implements HotePage {
           const avant = new Map(this.portee.variables);
           this.portee.variables.set(enfant.variable, { code: nom, type, opt: false });
           e.bloc(`ForEach(Array(${liste.code}.enumerated()), id: \\.offset) { position, ${nom} in`, () => {
+            if (enfant.rang) e.ligne(`let ${nomSwift(enfant.rang)} = Double(position + 1)`);
             e.bloc('HStack(alignment: .firstTextBaseline, spacing: 8) {', () => {
               e.ligne(`Text(verbatim: ${puce('position')})`);
               e.bloc('VStack(alignment: .leading, spacing: 4) {', () => this.ecrireCorps(e, enfant.corps));
             });
           });
+          comptees.push(`${liste.code}.count`);
           this.restaurer(avant);
           return;
         }
         e.bloc('HStack(alignment: .firstTextBaseline, spacing: 8) {', () => {
-          e.ligne(`Text(verbatim: ${noeud.genre === 'liste' ? '"•"' : `"${i + 1}."`})`);
+          e.ligne(`Text(verbatim: ${puce()})`);
           this.ecrireVue(e, [enfant]);
         });
+        ecrites++;
       });
     });
     this.modifieurs(e, noeud.options, 'bloc', [], noeud.classesSi);

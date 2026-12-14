@@ -120,6 +120,8 @@ export class GenerateurPage implements HoteActions {
   private readonly raccourcis: { touches: string; action: () => string }[] = [];
   /** Vrai pendant l'écriture d'une ligne qui glisse : ses « action en glissant » n'y sont pas des boutons. */
   private dansGlisser = false;
+  /** La prochaine boucle écrite est dans une liste : la puce de chaque ligne, selon sa place (zéro pour la première). */
+  private puceDesLignes?: (depuisZero: string) => string;
   /** « quand l'ordre de taches change : », par variable de liste. */
   private readonly ordres = new Map<string, Fonction>();
   /** « avec ancre "desserts" » : les endroits de la page où un lien peut mener. */
@@ -634,6 +636,8 @@ export class GenerateurPage implements HoteActions {
         return;
       case 'repetition': {
         const nom = nomKotlin(noeud.variable);
+        const puce = this.puceDesLignes;
+        this.puceDesLignes = undefined;
         const avant = this.portee.variables.get(noeud.variable);
         const lue = noeud.liste.type === 'variable' ? this.portee.variables.get(noeud.liste.nom) : undefined;
         if (noeud.deplacement && noeud.liste.type === 'variable' && lue !== undefined) {
@@ -641,8 +645,10 @@ export class GenerateurPage implements HoteActions {
           const ordre = this.ordres.get(noeud.liste.nom);
           e.bloc(`ListeDeplacableHumalis(liste(${lue}), { ${lue} = it }, { ${ordre ? `portee.launch { ${this.appelFonction(ordre)} }` : ''} }) { ${nom} ->`, () => {
             this.portee.variables.set(noeud.variable, nom);
-            if (noeud.rang) e.ligne(`val ${nomKotlin(noeud.rang)}: Any? = (liste(${lue}).indexOfFirst { it === ${nom} } + 1).toDouble()`);
-            this.ecrireCorps(e, noeud.corps);
+            const place = `liste(${lue}).indexOfFirst { it === ${nom} }`;
+            if (noeud.rang) e.ligne(`val ${nomKotlin(noeud.rang)}: Any? = (${place} + 1).toDouble()`);
+            if (puce) this.ecrirePuce(e, puce(`(${place})`), () => this.ecrireCorps(e, noeud.corps));
+            else this.ecrireCorps(e, noeud.corps);
           });
           if (avant !== undefined) this.portee.variables.set(noeud.variable, avant);
           else this.portee.variables.delete(noeud.variable);
@@ -650,7 +656,7 @@ export class GenerateurPage implements HoteActions {
         }
         if (noeud.deplacement) this.app.avertir(noeud.ligne, "« avec deplacement » ne s'applique qu'à une variable de liste : ici, les éléments ne se déplacent pas.");
         const glisser = noeud.corps.filter((c): c is Extract<NoeudVue, { type: 'bloc' }> => c.type === 'bloc' && c.natif?.genre === 'glisser');
-        const ligne = () => {
+        const contenu = () => {
           // « action en glissant » : la ligne glisse vers la gauche et montre ses actions.
           if (glisser.length) {
             const avant = this.dansGlisser;
@@ -661,12 +667,14 @@ export class GenerateurPage implements HoteActions {
             });
           } else this.ecrireCorps(e, noeud.corps);
         };
+        const ligne = () => (puce ? this.ecrirePuce(e, puce('depuisZero'), contenu) : contenu());
         const boucle = () =>
-          e.bloc(noeud.rang ? `for ((depuisZero, ${nom}) in liste(${this.valeurs.x(noeud.liste)}).withIndex()) {` : `for (${nom} in liste(${this.valeurs.x(noeud.liste)})) {`, () => {
+          e.bloc(noeud.rang || puce ? `for ((depuisZero, ${nom}) in liste(${this.valeurs.x(noeud.liste)}).withIndex()) {` : `for (${nom} in liste(${this.valeurs.x(noeud.liste)})) {`, () => {
             this.portee.variables.set(noeud.variable, nom);
             // La position de la ligne, pour les événements qui la lisent : 1 pour la première.
             if (noeud.rang) e.ligne(`val ${nomKotlin(noeud.rang)}: Any? = (depuisZero + 1).toDouble()`);
-            e.bloc(`key(identifiant(${nom}).ifEmpty { ${nom}.hashCode().toString() }) {`, () => {
+            // Une ligne que ses événements changent garde son identité : sa place, jamais son contenu.
+            e.bloc(`key(identifiant(${nom}).ifEmpty { ${noeud.rang ? 'depuisZero' : `${nom}.hashCode()`}.toString() }) {`, () => {
               // « avec animation » : une ligne qui arrive apparaît en fondu.
               if (noeud.animation) e.bloc('Column(Modifier.animeHumalis("apparition", 300, 0)) {', ligne);
               else ligne();
@@ -888,6 +896,14 @@ export class GenerateurPage implements HoteActions {
         const place = placeBandeauMesures((noeud.parDessus ?? []).map((x) => x.place));
         e.ligne(`BandeauMesuresHumalis(scene = ${chaineKotlin(noeud.id)}, place = ${chaineKotlin(place)}, modifier = Modifier.matchParentSize())`);
       }
+    });
+  }
+
+  /** Une entrée d'une liste : sa puce ou son numéro, puis son contenu. */
+  private ecrirePuce(e: EcrivainKotlin, puce: string, contenu: () => void): void {
+    e.bloc('Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {', () => {
+      e.ligne(puce);
+      e.bloc('Column(Modifier.weight(1f)) {', contenu);
     });
   }
 
@@ -1446,12 +1462,17 @@ export class GenerateurPage implements HoteActions {
       case 'listeNumerotee': {
         const numero = this.nomUnique('rang');
         e.bloc(`ColonneHumalis(Modifier${m}, espacement = 6.dp) {`, () => {
-          if (noeud.genre === 'listeNumerotee') e.ligne(`var ${numero} = 0`);
+          const numerotee = noeud.genre === 'listeNumerotee';
+          if (numerotee) e.ligne(`var ${numero} = 0`);
           for (const enfant of noeud.corps) {
-            e.bloc('Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {', () => {
-              e.ligne(noeud.genre === 'liste' ? 'Text("•")' : `Text("#{++${numero}}.")`.replace('#{', '${'));
-              e.bloc('Column(Modifier.weight(1f)) {', () => this.ecrireNoeud(e, enfant));
-            });
+            // Une boucle donne une entrée par ligne, chacune avec sa puce ou son numéro.
+            if (enfant.type === 'repetition') {
+              this.puceDesLignes = (depuisZero) => (numerotee ? `Text("\${${numero} + ${depuisZero} + 1}.")` : 'Text("•")');
+              this.ecrireNoeud(e, enfant);
+              if (numerotee) e.ligne(`${numero} += liste(${this.valeurs.x(enfant.liste)}).size`);
+              continue;
+            }
+            this.ecrirePuce(e, numerotee ? `Text("\${++${numero}}.")` : 'Text("•")', () => this.ecrireNoeud(e, enfant));
           }
         });
         break;

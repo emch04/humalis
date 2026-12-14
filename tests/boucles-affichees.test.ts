@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 
 const PAGE = `composant "Groupe" :
     parametre noms
@@ -61,5 +63,25 @@ describe('plusieurs listes dans une même page', () => {
     expect(places).toEqual(['\\(cleG)cN/', 'cN/', 'cN/']);
     const groupe = [...fichiers].map(([, v]) => String(v)).find((v) => v.includes('dans: cheminHumalis'))!;
     expect(groupe).toContain('@Environment(\\.cheminHumalis) private var cheminHumalis');
+  });
+
+  it('sur Apple, les numéros d’une liste se suivent d’une boucle à l’autre', () => {
+    const swift = fichier(genererProjetApple(application(), options).fichiers, 'PageListes.swift');
+    expect([...swift.matchAll(/Text\(verbatim: ("\d\."|"\\\(.*?\)\.")\)/g)].map((m) => m[1])).toEqual(['"1."', '"\\(position + 2)."', '"\\(fruits.count + 2)."', '"\\(fruits.count + position + 3)."', '"\\(fruits.count + fruits.count + 3)."']);
+  });
+
+  it('sur Android, une boucle donne une puce ou un numéro par ligne', () => {
+    const kotlin = fichier(genererProjetAndroid(application(), options).fichiers, '/PageListes.kt');
+    expect(kotlin).toMatch(/for \(\(depuisZero, f\) in liste\(fruits\)\.withIndex\(\)\) \{\n\s+key\(.*\) \{\n\s+Row\(.*\) \{\n\s+Text\("\$\{rang\d* \+ depuisZero \+ 1\}\."\)/);
+    expect(kotlin).toMatch(/rang\d* \+= liste\(fruits\)\.size\n\s+Row/);
+    expect(kotlin).toMatch(/key\(.*\) \{\n\s+Row\(.*\) \{\n\s+Text\("•"\)/);
+  });
+
+  it('sur Windows aussi', () => {
+    const { fichiers } = genererProjetWindows(application(), options);
+    const cs = fichier(fichiers, 'PageListes.cs');
+    expect(cs.match(/new Lignes\(\(\) => /g)).toHaveLength(3);
+    expect(cs).toMatch(/UI\.Puces\(\s*true,/);
+    expect(cs).toMatch(/UI\.Puces\(\s*false,\s*new Lignes/);
   });
 });

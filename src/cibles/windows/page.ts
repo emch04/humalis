@@ -510,14 +510,8 @@ export class GenerateurBloc implements HoteActions {
         const sinon = n.sinon.length ? `, () => ${decaler(this.vue(n.sinon, boucles, formulaire))}` : '';
         return `UI.Si(() => ${this.x.condition(n.test)}, () => ${decaler(alors)}${sinon})`;
       }
-      case 'repetition': {
-        const nom = nomCs(n.variable);
-        const rang = this.x.nouveauNom('Rang');
-        // La position de la ligne, pour les événements qui la lisent : 1 pour la première.
-        if (n.rang) this.rangs.set(n.rang, `(double)(${rang} + 1)`);
-        const corps = this.x.avec([[n.variable, { lire: nom, locale: nom }]], () => this.vue(n.corps, [...boucles, n.variable, ...(n.rang ? [n.rang] : [])], formulaire));
-        return `UI.Pour(() => ${this.x.expr(n.liste)}, (${nom}, ${rang}) => ${decaler(corps)})`;
-      }
+      case 'repetition':
+        return `UI.Pour(${this.lignes(n, boucles, formulaire)})`;
       case 'composant':
         return this.composant(n);
       case 'fenetre': {
@@ -752,6 +746,16 @@ export class GenerateurBloc implements HoteActions {
   /** Un fichier du projet (« extrait.wav ») : le nom de sa copie dans l'application ; une adresse reste telle quelle. */
   private copieLocale(chemin: string): string {
     return estFichierLocal(chemin) ? nomDeLaCopie(chemin) : chemin;
+  }
+
+  /** Les lignes d'une boucle : la liste, puis ce que chaque élément affiche. */
+  private lignes(n: Extract<NoeudVue, { type: 'repetition' }>, boucles: string[], formulaire?: string): string {
+    const nom = nomCs(n.variable);
+    const rang = this.x.nouveauNom('Rang');
+    // La position de la ligne, pour les événements qui la lisent : 1 pour la première.
+    if (n.rang) this.rangs.set(n.rang, `(double)(${rang} + 1)`);
+    const corps = this.x.avec([[n.variable, { lire: nom, locale: nom }]], () => this.vue(n.corps, [...boucles, n.variable, ...(n.rang ? [n.rang] : [])], formulaire));
+    return `() => ${this.x.expr(n.liste)}, (${nom}, ${rang}) => ${decaler(corps)}`;
   }
 
   /** Une carte : son centre et son zoom écrits, sinon ses marqueurs (dans des boucles et des conditions). */
@@ -1030,7 +1034,10 @@ export class GenerateurBloc implements HoteActions {
       }
       case 'liste':
       case 'listeNumerotee': {
-        const enfants = n.corps.map((c) => this.noeud(c, boucles, formulaire)).filter((c): c is string => c !== undefined);
+        // Une boucle donne une entrée par ligne, chacune avec sa puce ou son numéro.
+        const enfants = n.corps
+          .map((c) => (c.type === 'repetition' ? `new Lignes(${this.lignes(c, boucles, formulaire)})` : this.noeud(c, boucles, formulaire)))
+          .filter((c): c is string => c !== undefined);
         code = appel('UI.Puces', [n.genre === 'listeNumerotee' ? 'true' : 'false', ...enfants]);
         break;
       }
