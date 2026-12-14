@@ -2890,6 +2890,9 @@ page "panier" :
         texte "Le panier est vide"
 ```
 
+`retirer` enlève le **premier** élément égal, et laisse la liste telle quelle s'il n'y en a pas. Une fiche ou une
+liste se compare par son contenu, comme avec `est egal a` ; `contient` et `est dans` font de même.
+
 ### Lire et changer par position
 
 La première place d'une liste est l'élément 1, comme `premier de` et `pour chaque n de 1 a …`.

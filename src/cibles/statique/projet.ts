@@ -561,10 +561,10 @@ export const MESSAGES_JS = `  // ─── Les messages (« afficher ») ──�
 
 export const LISTES_JS = `  // ─── Les listes ─────────────────────────────────────────────────────────
 
-  /** Retire la première valeur égale (« retirer … de … ») ; la liste reste telle quelle sinon. */
+  /** Retire la première valeur égale (« retirer … de … »), comme « est égal à » la compare ; la liste reste telle quelle sinon. */
   function retirerPremier(liste, valeur) {
     if (!Array.isArray(liste)) throw new TypeError('« retirer … de … » enlève une valeur d’une liste ; ce n’en est pas une.');
-    const position = liste.indexOf(valeur);
+    const position = typeof valeur === 'object' && valeur !== null ? liste.findIndex((v) => egauxHumalis(v, valeur)) : liste.indexOf(valeur);
     return position === -1 ? liste : [...liste.slice(0, position), ...liste.slice(position + 1)];
   }
 

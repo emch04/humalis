@@ -18,7 +18,7 @@ import { valeurJeuJs, valeurJeuInitiale } from '../commun/jeux-web.js';
 import { valeurSalonJs, valeurSalonInitiale } from '../commun/salons-js.js';
 import { valeurGpuJs } from '../commun/gpu-web.js';
 import { typeDe, dateEnCode, combiner, aParentheser, calculDeListe, operationDeListe, operationDeNombres, operationDeTexte, habillage, trierNombres } from '../web/valeurs.js';
-import { arrondirNombre, egauxHumalis, evaluerGeneraliste, operationGeneraliste, NOMS_GENERALISTE, appelDeValeurJs, fonctionAnonymeJs, listeAvecFonctionJs, evaluerListeAvecFonction } from '../web/generaliste.js';
+import { arrondirNombre, contientEgal, egauxHumalis, evaluerGeneraliste, operationGeneraliste, NOMS_GENERALISTE, appelDeValeurJs, fonctionAnonymeJs, listeAvecFonctionJs, evaluerListeAvecFonction } from '../web/generaliste.js';
 import { formaterDate, formaterNombre, formaterArgent, formaterTaille, accorder, formaterDateLongue, formaterEnLettres, avecMajuscule, initialesDe } from '../format.js';
 
 /**
@@ -414,6 +414,7 @@ export function conditionJs(test: Test, contexte: ContexteJs, renommesDroite?: M
   const booleen = typeDe(test.gauche, contexteTypes(contexte)).genre === 'booleen';
   switch (test.operateur) {
     case 'dans':
+      if (!estPrimitifEgalJs(test.gauche, contexte)) return `contientHumalis(${x(test.droite!)}, ${gauche})`;
       return methodeSure(x(test.droite!), `includes(${gauche})`);
     case 'vide':
       // Un champ absent d'une fiche reçue (« reglage.email ») compte comme vide, sans planter.
@@ -426,6 +427,7 @@ export function conditionJs(test: Test, contexte: ContexteJs, renommesDroite?: M
       // « rien » : null, ou un champ absent (undefined).
       return `${gauche} == null`;
     case 'contient':
+      if (!estPrimitifEgalJs(test.droite!, contexte) && !estPrimitifEgalJs(test.gauche, contexte)) return `contientHumalis(${gauche}, ${x(test.droite!)})`;
       return methodeSure(gauche, `includes(${x(test.droite!)})`);
     case 'commencePar':
       return methodeSure(gauche, `startsWith(${x(test.droite!)})`);
@@ -758,7 +760,7 @@ export function verifier(test: Test, env: Environnement, champs: Map<string, str
   switch (test.operateur) {
     // Une valeur absente au premier affichage (une fiche pas encore chargée) : vide, et rien dedans.
     case 'dans':
-      return ((evaluer(test.droite!, env) as unknown[] | undefined) ?? []).includes(gauche);
+      return contientEgal(evaluer(test.droite!, env), gauche);
     case 'vide':
       return ((gauche as unknown[] | undefined)?.length ?? 0) === 0;
     case 'vrai':
@@ -767,10 +769,8 @@ export function verifier(test: Test, env: Environnement, champs: Map<string, str
       return booleen ? !gauche : gauche === false;
     case 'rien':
       return gauche === null;
-    case 'contient': {
-      const droite = evaluer(test.droite!, env);
-      return Array.isArray(gauche) || typeof gauche === 'string' ? (gauche as unknown[]).includes(droite) : false;
-    }
+    case 'contient':
+      return contientEgal(gauche, evaluer(test.droite!, env));
     case 'commencePar':
       return gauche != null && String(gauche).startsWith(String(evaluer(test.droite!, env)));
     case 'finitPar':

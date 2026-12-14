@@ -151,7 +151,11 @@ const OUTILS = {
 } as const satisfies Record<OperationOutilCommun, string>;
 
 /** Les outils des dictionnaires changés : une copie (dans une page) ou sur place (dans une fonction, une liste à elle). */
-export const NOMS_GENERALISTE = [...NOMS_TACHES, ...Object.values(OUTILS), 'arrondirNombreHumalis', 'egauxHumalis', 'ajouterUniqueHumalis', 'sansCleHumalis', 'avecValeurHumalis', 'changerValeurHumalis', 'attendreHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis'];
+export const NOMS_GENERALISTE = [...NOMS_TACHES, ...Object.values(OUTILS), 'arrondirNombreHumalis', 'egauxHumalis', 'contientHumalis', 'ajouterUniqueHumalis', 'sansCleHumalis', 'avecValeurHumalis', 'changerValeurHumalis', 'attendreHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis'];
+
+/** « l contient x » : le même calcul que contientHumalis, fait à la compilation. */
+export const contientEgal = (liste: unknown, valeur: unknown): boolean =>
+  Array.isArray(liste) ? liste.includes(valeur) || liste.some((v) => egauxHumalis(v, valeur)) : typeof liste === 'string' && liste.includes(String(valeur));
 
 /** Égalité par contenu : listes, listes imbriquées, dictionnaires, fiches, et dedans les décimaux exacts et les octets. */
 export function egauxHumalis(a: unknown, b: unknown): boolean {
@@ -682,6 +686,12 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   }
   function intersectionHumalis(a, b) { return filtrerParEnsembleHumalis('intersection de', a, b, true); }
   function differenceHumalis(a, b) { return filtrerParEnsembleHumalis('difference de', a, b, false); }
+  /** « l contient x », « x est dans l » : un élément égal à x, une fiche ou une liste se comparant par son contenu ; dans un texte, ce morceau. */
+  function contientHumalis(liste, valeur) {
+    if (!Array.isArray(liste) || typeof valeur !== 'object' || valeur === null) return liste?.includes?.(valeur) ?? false;
+    return liste.some((v) => egauxHumalis(v, valeur));
+  }
+
   /** « ajouter x a e » pour un ensemble : x seulement s'il n'y est pas. */
   function ajouterUniqueHumalis(ensemble, valeur) {
     const cle = cleEnsembleHumalis(valeur);

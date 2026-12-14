@@ -1682,7 +1682,10 @@ export function resumer(lignes: Record<string, unknown>[], calculs: { nom: strin
   return [...groupes].map(([valeur, groupe]) => ({ [regroupePar]: valeur, ...calculer(groupe) }));
 }
 
-export const contient = (liste: unknown, valeur: unknown) => (Array.isArray(liste) ? liste.includes(valeur) : typeof liste === 'string' && liste.includes(enTexte(valeur)));
+/** Une fiche ou une liste se compare par son contenu ; un nombre ou un texte, tel quel. */
+export const contient = (liste: unknown, valeur: unknown) => (Array.isArray(liste)
+  ? (typeof valeur === 'object' && valeur !== null ? liste.some((v) => egalHumalis(v, valeur)) : liste.includes(valeur))
+  : typeof liste === 'string' && liste.includes(enTexte(valeur)));
 
 export type Transaction<S> = <T>(corps: (s: S) => Promise<T>) => Promise<T>;
 

@@ -3518,6 +3518,7 @@ page "documentation_12" dans "documentation" adresse "/documentation/listes-et-l
                 si cart est vide :
                     texte "The cart is empty"
         texte "`ajouter … à` (add to), `retirer … de` (remove from), `nombre de` (count of)."
+        texte "`retirer` removes the {accent "first"} equal element, and leaves the list unchanged if there is none. A record or a list is compared by its content, as with `est egal a`; `contient` and `est dans` do the same."
         soustitre "Reading and changing by position"
         texte "The first place of a list is item 1, like `premier de` and `pour chaque n de 1 a …`."
         code humalis :
@@ -3668,6 +3669,7 @@ page "documentation_12" dans "documentation" adresse "/documentation/listes-et-l
                     retirer "Pomme" de panier
                 si panier est vide :
                     texte "Le panier est vide"
+        texte "`retirer` enlève le {accent "premier"} élément égal, et laisse la liste telle quelle s'il n'y en a pas. Une fiche ou une liste se compare par son contenu, comme avec `est egal a` ; `contient` et `est dans` font de même."
         soustitre "Lire et changer par position"
         texte "La première place d'une liste est l'élément 1, comme `premier de` et `pour chaque n de 1 a …`."
         code humalis :

@@ -2927,6 +2927,9 @@ page "cart" :
 
 `ajouter … à` (add to), `retirer … de` (remove from), `nombre de` (count of).
 
+`retirer` removes the **first** equal element, and leaves the list unchanged if there is none. A record or a list
+is compared by its content, as with `est egal a`; `contient` and `est dans` do the same.
+
 ### Reading and changing by position
 
 The first place of a list is item 1, like `premier de` and `pour chaque n de 1 a …`.

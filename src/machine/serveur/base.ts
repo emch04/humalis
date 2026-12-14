@@ -6,6 +6,7 @@
  */
 import { estDecimalJson, estOctetsJson } from '../../analyse/formats-decimaux-octets.js';
 import { horsBornes, type Bornes } from '../../cibles/serveur/bornes.js';
+import { egalHumalis } from '../../cibles/serveur/valeurs-serveur.js';
 import { camel } from '../../cibles/web/noms.js';
 import type { TypeChamp } from '../../ri/types.js';
 
@@ -223,7 +224,10 @@ export class Refus extends Error {}
 
 export const enTexte = (valeur: unknown): string => (valeur === null || valeur === undefined ? '' : String(valeur));
 export const estVide = (valeur: unknown): boolean => valeur === null || valeur === undefined || valeur === '' || (Array.isArray(valeur) && valeur.length === 0);
-export const contient = (liste: unknown, valeur: unknown): boolean => (Array.isArray(liste) ? liste.includes(valeur) : typeof liste === 'string' && liste.includes(enTexte(valeur)));
+/** Une fiche ou une liste se compare par son contenu ; un nombre ou un texte, tel quel. */
+export const contient = (liste: unknown, valeur: unknown): boolean => (Array.isArray(liste)
+  ? (typeof valeur === 'object' && valeur !== null ? liste.some((v) => egalHumalis(v, valeur)) : liste.includes(valeur))
+  : typeof liste === 'string' && liste.includes(enTexte(valeur)));
 
 /** « somme de … », « nombre de … » : une liste vide donne 0. */
 export function agreger(operation: string, lignes: Record<string, unknown>[], champ?: string): number {
