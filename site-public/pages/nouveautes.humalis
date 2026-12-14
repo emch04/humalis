@@ -50,6 +50,7 @@ page "nouveautes" a l'adresse "/nouveautes" :
                         soustitre "Ce qui change pour toi" en anglais "What changes for you"
                         liste :
                             texte "Tu as un projet Unreal fait avec la 4.1.0 ? Recompile-le avec la 4.1.1." en anglais "Do you have an Unreal project made with 4.1.0? Compile it again with 4.1.1."
+                            texte "Dans un jeu en 3D, la caméra qui suit un `personnage` vise le haut de son corps, selon sa taille, et non plus ses pieds : l’image est un peu plus haute." en anglais "In a 3D game, a camera following a `personnage` now aims at the upper body, according to its size, instead of the feet: the view is slightly higher."
                 bloc avec style "version" :
                     ligne avec style "version-tete" :
                         texte "4.1.0" sans traduction avec style "version-numero"
