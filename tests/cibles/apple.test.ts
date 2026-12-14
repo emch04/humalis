@@ -146,7 +146,7 @@ describe('cible Apple — les écrans courants', () => {
   it('une condition et une boucle deviennent if et ForEach', () => {
     const code = page(`page "a" :\n    variable noms = ["x"]\n    si noms est vide :\n        texte "rien"\n    sinon :\n        pour chaque n dans noms :\n            texte n\n`, 'PageA');
     expect(code).toContain('if noms.isEmpty {');
-    expect(code).toContain('ForEach(enumererHumalis(noms), id: \\.offset) { indexN, n, totalN in');
+    expect(code).toContain('ForEach(enumererHumalis(noms, boucle: 1), id: \\.cle) { indexN, n, totalN, cleN in');
   });
 
   it('une longue liste ne construit que les lignes visibles', () => {

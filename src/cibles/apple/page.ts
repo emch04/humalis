@@ -59,6 +59,10 @@ export interface ContexteApple {
   composants: Map<string, { nom: string; type: TypeValeur }[]>;
   /** Les vues Swift écrites à la main (« sur apple "Carte.swift" »). */
   natifs: Set<string>;
+  /** Le numéro de chaque boucle et de chaque composant affiché (enumererHumalis) : le même pour le Mac et pour l'iPhone. */
+  numeros: Map<NoeudVue, number>;
+  /** Les composants qui affichent une liste, eux-mêmes ou par un autre composant. */
+  composantsAvecListe: Set<string>;
   /**
    * Les styles écrits en SwiftUI (« utiliser style "./apple.swift" sur apple »), par nom (Carte pour le style
    * « carte ») : le ViewModifier, et l'appareil s'il ne vaut que pour iOS ou macOS.
@@ -148,6 +152,8 @@ export class GenerateurPage implements HotePage {
   private osExact: 'ios' | 'macos' = 'macos';
   /** Dans une boucle : l'index de la ligne, et leur nombre. */
   private readonly rangsExacts: string[] = [];
+  /** Les lignes ouvertes autour d'ici, de la page vers le dedans : la variable Swift de leur identité. */
+  private readonly clesDeLignes: string[] = [];
 
   constructor(
     ecran: Ecran,
@@ -569,6 +575,7 @@ export class GenerateurPage implements HotePage {
     }
     if (/\bplanificateur\./.test(tout)) e.ligne('@State private var planificateur = Planificateur()');
     if (/\bdirects\./.test(tout)) e.ligne('@State private var directs = ConnexionsDirect()');
+    if (this.portee.besoins.has('cheminHumalis')) e.ligne('@Environment(\\.cheminHumalis) private var cheminHumalis');
     if (this.portee.besoins.has('mouvementReduit')) e.ligne('@Environment(\\.accessibilityReduceMotion) private var mouvementReduit');
     if (this.portee.besoins.has('themeSombre')) e.ligne('@Environment(\\.colorScheme) private var apparence');
     if (/\bmenuLateral\b/.test(tout)) e.ligne('@Environment(\\.menuLateral) private var menuLateral');
@@ -1338,6 +1345,20 @@ export class GenerateurPage implements HotePage {
     e.ligne('}');
   }
 
+  private numeroDe(noeud: NoeudVue): number {
+    const { numeros } = this.app;
+    if (!numeros.has(noeud)) numeros.set(noeud, numeros.size + 1);
+    return numeros.get(noeud)!;
+  }
+
+  /** L'identité de ce qui entoure cet endroit : la ligne d'une boucle, sinon la place du composant. */
+  private placeIci(): string | undefined {
+    const ligne = this.clesDeLignes.at(-1);
+    if (ligne || !this.parametres) return ligne;
+    this.portee.besoins.add('cheminHumalis');
+    return 'cheminHumalis';
+  }
+
   private ecrireRepetition(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'repetition' }>): void {
     const liste = this.valeurs.listePresente(noeud.liste);
     const nom = nomSwift(noeud.variable);
@@ -1367,12 +1388,16 @@ export class GenerateurPage implements HotePage {
       });
     } else {
       // Une donnée du serveur a son identifiant : une ligne garde son état quand la liste change.
-      const identite = type.genre === 'donnee' && this.app.types.champ(type, 'id') ? '\\.element.id' : '\\.offset';
-      e.bloc(`ForEach(enumererHumalis(${liste.code}), id: ${identite}) { ${index}, ${nom}, ${total} in`, () => {
-        e.ligne(`let _ = (${index}, ${total})`);
+      const identifiant = type.genre === 'donnee' && this.app.types.champ(type, 'id') ? ' { String(describing: $0.id) }' : '';
+      const dans = this.placeIci();
+      const cle = `cle${majuscule(nom)}`;
+      this.clesDeLignes.push(cle);
+      e.bloc(`ForEach(enumererHumalis(${liste.code}, boucle: ${this.numeroDe(noeud)}${dans ? `, dans: ${dans}` : ''})${identifiant}, id: \\.cle) { ${index}, ${nom}, ${total}, ${cle} in`, () => {
+        e.ligne(`let _ = (${index}, ${total}, ${cle})`);
         ecrireRang();
         this.ecrireLigneDeBoucle(e, noeud);
       });
+      this.clesDeLignes.pop();
     }
     if (noeud.animation) {
       this.portee.besoins.add('mouvementReduit');
@@ -1424,6 +1449,10 @@ export class GenerateurPage implements HotePage {
       return [`${nomSwift(p.nom)}: ${donne ? this.valeurs.vers(this.valeurs.expr(donne.valeur, p.type), p.type) : this.app.types.defaut(p.type)}`];
     });
     e.ligne(`${nomComposant(noeud.nom)}(${args.join(', ')})`);
+    if (this.app.composantsAvecListe.has(noeud.nom)) {
+      const dans = this.placeIci();
+      e.ligne(`  .environment(\\.cheminHumalis, "${dans ? `\\(${dans})` : ''}c${this.numeroDe(noeud)}/")`);
+    }
   }
 
   private ecrireFenetre(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'fenetre' }>): void {

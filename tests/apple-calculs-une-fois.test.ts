@@ -52,14 +52,16 @@ describe('un calcul lu une seule fois', () => {
   });
 
   it('une boucle lit sa liste une fois : le rang de chaque ligne vient du total calculé avant', () => {
-    expect(page).toContain('ForEach(enumererHumalis(autres)');
-    expect(page).toMatch(/\{ indexS, s, totalS in/);
+    expect(page).toContain('ForEach(enumererHumalis(autres, boucle: 1), id: \\.cle)');
+    expect(page).toMatch(/\{ indexS, s, totalS, cleS in/);
     expect(page).toContain('rangHumalis(indexS, totalS,');
+    // Le numéro de la boucle est le même pour le Mac et l'iPhone : leur code reste comparable.
+    expect(new Set([...page.matchAll(/boucle: (\d+)/g)].map((m) => m[1])).size).toBe(1);
     expect(page).not.toContain('autres.count, StylesDessines');
   });
 
   it('la bibliothèque a enumererHumalis', () => {
     const tout = [...fichiers.values()].join('\n');
-    expect(tout).toMatch(/func enumererHumalis<C: Collection>\(_ c: C\) -> \[\(offset: Int, element: C\.Element, total: Int\)\]/);
+    expect(tout).toMatch(/func enumererHumalis<C: Collection>\(_ c: C, boucle: Int, .*\) -> \[\(offset: Int, element: C\.Element, total: Int, cle: String\)\]/);
   });
 });

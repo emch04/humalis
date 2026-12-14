@@ -1595,10 +1595,14 @@ func formaterDateLongue(_ valeur: String?, langue: String = "fr") -> String {
     return f.string(from: date)
 }
 
-/** Les lignes d'une boucle, avec leur rang et le total : la liste n'est lue qu'une fois, pas à chaque ligne. */
-func enumererHumalis<C: Collection>(_ c: C) -> [(offset: Int, element: C.Element, total: Int)] {
+/**
+ * Les lignes d'une boucle, avec leur rang et le total : la liste n'est lue qu'une fois, pas à chaque ligne. « cle » est
+ * l'identité de la ligne dans toute la page : sa boucle, sa place ou son identifiant, et ce qui l'entoure (« dans »).
+ * SwiftUI ne dessine qu'une des lignes qui auraient la même.
+ */
+func enumererHumalis<C: Collection>(_ c: C, boucle: Int, dans: String = "", _ identifiant: ((C.Element) -> String)? = nil) -> [(offset: Int, element: C.Element, total: Int, cle: String)] {
     let n = c.count
-    return c.enumerated().map { ($0.offset, $0.element, n) }
+    return c.enumerated().map { ($0.offset, $0.element, n, "\(dans)\(boucle).\(identifiant?($0.element) ?? String($0.offset))/") }
 }
 
 /** Un nombre entier en lettres, dans la langue (comme src/cibles/format.ts) ; un nombre à virgule, trop grand ou en lingala reste en chiffres. */
@@ -1806,6 +1810,8 @@ extension EnvironmentValues {
     @Entry var piedHumalis: AnyView? = nil
     /** Sur iPhone, un en-tête de site trop haut défile avec la page au lieu de cacher l'écran. */
     @Entry var enteteHumalis: AnyView? = nil
+    /** La place d'un composant dans la page : ses listes ont ainsi des lignes à elles, même s'il y est deux fois. */
+    @Entry var cheminHumalis = ""
 }
 
 struct PageHumalis<Contenu: View>: View {

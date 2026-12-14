@@ -1159,6 +1159,23 @@ function lisezmoiFormes(nom: string, application: Application, formes: FormesPro
   return `\n## Formes de l'application\n\n${lignes.join('\n')}\n`;
 }
 
+/** Les composants qui affichent une liste, eux-mêmes ou par un composant qu'ils contiennent. */
+function composantsAvecListe(application: Application): Set<string> {
+  const avec = new Set<string>();
+  const contient = (o: unknown): boolean => {
+    if (Array.isArray(o)) return o.some(contient);
+    if (!o || typeof o !== 'object') return false;
+    const n = o as { type?: unknown; nom?: unknown };
+    if (n.type === 'repetition' || (n.type === 'composant' && avec.has(String(n.nom)))) return true;
+    return Object.values(o).some(contient);
+  };
+  for (let avant = -1; avant !== avec.size;) {
+    avant = avec.size;
+    for (const c of application.composants) if (contient(c.vue)) avec.add(c.nom);
+  }
+  return avec;
+}
+
 /** Les fichiers du projet, ou les refus : rien n'est écrit tant qu'une construction manque. */
 export function genererProjetApple(application: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   const diagnostics = verifier(application);
@@ -1212,6 +1229,8 @@ export function genererProjetApple(application: Application, options: OptionsApp
     cle,
     composants: new Map(application.composants.map((c) => [c.nom, c.parametres])),
     natifs: new Set(application.composantsExternes.filter((c) => c.apple !== undefined).map((c) => c.nom)),
+    numeros: new Map(),
+    composantsAvecListe: composantsAvecListe(application),
     typesNatifs: typesDesNatifs(options.natifs),
     ressource(chemin) {
       const fichier = chemin.replace(/[^A-Za-z0-9._-]/g, '_');
