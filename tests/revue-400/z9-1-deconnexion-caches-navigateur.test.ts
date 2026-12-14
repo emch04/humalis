@@ -186,7 +186,7 @@ describe.skipIf(SANS_NAVIGATEUR)('R400-Z9-1 : caches du navigateur vidés à la 
     await requete(lance.base, 'POST', '/api/notes', { cookie: `${alice.cookie}; astratra_csrf=${csrf}`, 'x-csrf-token': csrf }, { titre: 'Note confidentielle Alice' });
     await requete(lance.base, 'POST', '/api/notes', { cookie: `${bob.cookie}; astratra_csrf=${csrf}`, 'x-csrf-token': csrf }, { titre: 'Note publique Bob' });
 
-    webRoutes = construireWeb('z9-1-web-routes', projetWeb(FRONTEND_ROUTES));
+    webRoutes = await construireWeb('z9-1-web-routes', projetWeb(FRONTEND_ROUTES));
     frontalRoutes = await servirFrontal(webRoutes, apiPort, true);
 
     // Pour le test source avec cache, le frontal sert lui-même les requêtes vers son adresse.
@@ -210,7 +210,7 @@ describe.skipIf(SANS_NAVIGATEUR)('R400-Z9-1 : caches du navigateur vidés à la 
       res.writeHead(200, { 'content-type': TYPES_MIME[extname(fichier)] ?? 'application/octet-stream' });
       createReadStream(fichier).pipe(res);
     });
-    webSource = construireWeb('z9-1-web-source', projetWeb(frontendAvecSource(`http://127.0.0.1:${portPrevu}`)));
+    webSource = await construireWeb('z9-1-web-source', projetWeb(frontendAvecSource(`http://127.0.0.1:${portPrevu}`)));
     await new Promise<void>((ok) => s.listen(portPrevu, '127.0.0.1', ok));
     frontalSource = { base: `http://127.0.0.1:${portPrevu}`, fermer: () => new Promise<void>((ok) => s.close(() => ok())) };
 

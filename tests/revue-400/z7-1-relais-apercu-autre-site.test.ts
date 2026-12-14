@@ -36,7 +36,7 @@ describe.skipIf(SANS_NAVIGATEUR)('R400-Z7-1 : un autre site ne fait rien écrire
   const dossiers: Record<string, string> = {};
   beforeAll(async () => {
     dossiers.statique = ecrireStatique('z7-1-statique', siteStatique(SOURCE));
-    dossiers.web = construireWeb('z7-1-web', projetWeb(SOURCE));
+    dossiers.web = await construireWeb('z7-1-web', projetWeb(SOURCE));
     navigateur = await chromium();
   }, 600_000);
   afterAll(async () => { await navigateur?.close(); });

@@ -148,7 +148,7 @@ describe.skipIf(SANS_NAVIGATEUR)('Z9 — Vérifié sain : IndexedDB (donnee loca
     aliceId = alice.id;
     await inviter(lance.base, smtp, admin.entetes, 'bob@essai.test', 'user');
 
-    const distWeb = construireWeb('z9-sain-stockages-web', projetWeb(PROGRAMME));
+    const distWeb = await construireWeb('z9-sain-stockages-web', projetWeb(PROGRAMME));
     frontal = await servirFrontal(distWeb, apiPort);
     navigateur = await chromium();
   }, 180_000);

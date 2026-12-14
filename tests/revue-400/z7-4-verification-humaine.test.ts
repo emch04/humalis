@@ -56,7 +56,7 @@ describe.skipIf(SANS_NAVIGATEUR)('R400-Z7-4 : « verification humaine » côté 
   const dossiers: Record<string, string> = {};
   beforeAll(async () => {
     dossiers.statique = ecrireStatique('z7-verif-statique', siteStatique(SOURCE, { verification: REGLAGE }));
-    dossiers.web = construireWeb('z7-verif-web', projetWeb(SOURCE, { verification: REGLAGE }));
+    dossiers.web = await construireWeb('z7-verif-web', projetWeb(SOURCE, { verification: REGLAGE }));
     navigateur = await chromium();
   }, 600_000);
   afterAll(async () => { await navigateur?.close(); });

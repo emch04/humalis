@@ -161,7 +161,7 @@ describe('Déconnexion après expiration d’accès et CSRF sur /auth/refresh', 
     await inviter(apiBase, smtp, admin.entetes, 'alice@essai.test', 'user');
 
     const distStatique = ecrireStatique('z9-4-statique', siteStatique(PROGRAMME));
-    const distWeb = construireWeb('z9-4-web', projetWeb(PROGRAMME));
+    const distWeb = await construireWeb('z9-4-web', projetWeb(PROGRAMME));
     frontalStatique = await servirFrontal(distStatique, apiPort);
     frontalWeb = await servirFrontal(distWeb, apiPort);
     if (!SANS_NAVIGATEUR) navigateur = await chromium();

@@ -141,7 +141,7 @@ describe.skipIf(SANS_NAVIGATEUR)('R400-Z9-3 : service worker hors-ligne ne garde
     const apiPort = (await portsLibres(1))[0]!;
     const lance = await demarrerNpmStart(dossier, envEmails(smtp), apiPort);
     enfant = lance.enfant;
-    const distWeb = construireWeb('z9-3-web', projetWeb(PROGRAMME));
+    const distWeb = await construireWeb('z9-3-web', projetWeb(PROGRAMME));
     frontal = await servirFrontal(distWeb, apiPort);
     navigateur = await chromium();
   }, 180_000);

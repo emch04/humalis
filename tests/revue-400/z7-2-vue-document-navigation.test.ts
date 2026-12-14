@@ -49,7 +49,7 @@ describe.skipIf(SANS_NAVIGATEUR)('R400-Z7-2 : un document isolé ne mène nulle 
   const dossiers: Record<string, string> = {};
   beforeAll(async () => {
     dossiers.statique = ecrireStatique('z7-2-statique', siteStatique(SOURCE));
-    dossiers.web = construireWeb('z7-2-web', projetWeb(SOURCE));
+    dossiers.web = await construireWeb('z7-2-web', projetWeb(SOURCE));
     navigateur = await chromium();
   }, 600_000);
   afterAll(async () => { await navigateur?.close(); });

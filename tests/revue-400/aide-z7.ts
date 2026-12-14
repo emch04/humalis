@@ -3,7 +3,7 @@
 // Un essai compile un programme Humalis, écrit le site produit, le sert comme le ferait un hébergeur (avec ou sans
 // le fichier « _headers »), puis l'attaque dans Chromium (Playwright). Sans Playwright, les essais de navigateur
 // sont sautés et le disent : NODE_PATH doit mener à un node_modules qui le contient.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
@@ -49,14 +49,21 @@ export function ecrireStatique(nom: string, fichiers: Fichiers): string {
   return dossier;
 }
 
-/** Écrit le projet web, installe ses paquets (gardés d'une fois sur l'autre), lance « vite build » : rend « dist ». */
-export function construireWeb(nom: string, fichiers: Fichiers): string {
+/**
+ * Écrit le projet web, installe ses paquets (gardés d'une fois sur l'autre), lance « vite build » : rend « dist ».
+ * La construction ne bloque pas l'essai : un serveur déjà lancé ferme une connexion restée cinq secondes sans requête,
+ * et un essai figé plus longtemps ne l'apprenait qu'en y envoyant la requête suivante (ECONNRESET).
+ */
+export async function construireWeb(nom: string, fichiers: Fichiers): Promise<string> {
   const dossier = dossierDEssai(`humalis-z7-${nom}`);
   for (const entree of ['index.html', '404.html', 'src', 'public', 'dist']) rmSync(join(dossier, entree), { recursive: true, force: true });
   ecrire(dossier, fichiers);
   installerSiBesoin(dossier);
-  const vite = spawnSync('npx', ['vite', 'build', '--logLevel', 'warn'], { cwd: dossier, encoding: 'utf8' });
-  if (vite.status !== 0) throw new Error(`vite build a échoué :\n${vite.stdout}\n${vite.stderr}`);
+  const vite = spawn('npx', ['vite', 'build', '--logLevel', 'warn'], { cwd: dossier, stdio: ['ignore', 'pipe', 'pipe'] });
+  let sortie = '';
+  for (const flux of [vite.stdout, vite.stderr]) flux.setEncoding('utf8').on('data', (texte: string) => { sortie += texte; });
+  const code = await new Promise<number | null>((fini, echec) => { vite.once('error', echec); vite.once('close', fini); });
+  if (code !== 0) throw new Error(`vite build a échoué :\n${sortie}`);
   return join(dossier, 'dist');
 }
 

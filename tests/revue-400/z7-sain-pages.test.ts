@@ -99,8 +99,8 @@ describe.skipIf(SANS_NAVIGATEUR)('zone 7, vérifié sain : les pages produites',
   let navigateur: any;
   const dossiers: Record<string, string> = {};
   beforeAll(async () => {
-    dossiers.terrain = construireWeb('z7-pages-terrain', projetWeb(TERRAIN));
-    dossiers.prerendu = construireWeb('z7-pages-prerendu', projetWeb(TERRAIN, { donnees: new Map([['accueil:fiches', FICHES]]) }));
+    dossiers.terrain = await construireWeb('z7-pages-terrain', projetWeb(TERRAIN));
+    dossiers.prerendu = await construireWeb('z7-pages-prerendu', projetWeb(TERRAIN, { donnees: new Map([['accueil:fiches', FICHES]]) }));
     dossiers.reflet = ecrireStatique('z7-pages-reflet', siteStatique(REFLET));
     navigateur = await chromium();
   }, 600_000);

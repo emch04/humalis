@@ -104,7 +104,7 @@ describe.skipIf(SANS_NAVIGATEUR)('zone 7, vérifié sain : ce que rend une bibli
     dossiers.statique = ecrireStatique('z7-biblio-statique', statique);
     const web = projetWeb(source('/outils/x.js'));
     web.set('public/outils/x.js', BIBLIOTHEQUE);
-    dossiers.web = construireWeb('z7-biblio-web', web);
+    dossiers.web = await construireWeb('z7-biblio-web', web);
     navigateur = await chromium();
   }, 600_000);
   afterAll(async () => { await navigateur?.close(); });

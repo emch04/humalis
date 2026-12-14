@@ -158,7 +158,7 @@ describe.skipIf(SANS_NAVIGATEUR)('R400-Z9-2 : page réservée et bfcache après 
     const csrf = /astratra_csrf=([^;]+)/.exec((await requete(lance.base, 'GET', '/auth/me')).h.get('set-cookie') ?? '')![1];
     await requete(lance.base, 'POST', '/api/secrets', { cookie: `${alice.cookie}; astratra_csrf=${csrf}`, 'x-csrf-token': csrf }, { message: 'Secret médical confidentiel Alice' });
 
-    const distWeb = construireWeb('z9-2-web', projetWeb(PROGRAMME_WEB));
+    const distWeb = await construireWeb('z9-2-web', projetWeb(PROGRAMME_WEB));
     const distStatique = ecrireStatique('z9-2-statique', siteStatique(PROGRAMME_STATIQUE));
     frontalWeb = await servirFrontal(distWeb, apiPort);
     frontalStatique = await servirFrontal(distStatique, apiPort);

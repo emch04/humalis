@@ -122,11 +122,11 @@ describe.skipIf(SANS_NAVIGATEUR)('R400-Z9 : rejeu Z7-1 et Z7-2 dans Firefox et W
   const dossiersZ1: Record<string, string> = {};
   const dossiersZ2: Record<string, string> = {};
 
-  beforeAll(() => {
+  beforeAll(async () => {
     dossiersZ1.statique = ecrireStatique('z9-nav-z1-statique', siteStatique(SOURCE_Z7_1));
-    dossiersZ1.web = construireWeb('z9-nav-z1-web', projetWeb(SOURCE_Z7_1));
+    dossiersZ1.web = await construireWeb('z9-nav-z1-web', projetWeb(SOURCE_Z7_1));
     dossiersZ2.statique = ecrireStatique('z9-nav-z2-statique', siteStatique(SOURCE_Z7_2));
-    dossiersZ2.web = construireWeb('z9-nav-z2-web', projetWeb(SOURCE_Z7_2));
+    dossiersZ2.web = await construireWeb('z9-nav-z2-web', projetWeb(SOURCE_Z7_2));
   }, 600_000);
 
   for (const moteur of ['firefox', 'webkit'] as const) {
