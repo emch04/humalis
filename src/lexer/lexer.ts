@@ -139,19 +139,52 @@ function decouperChaine(
  */
 export const normaliserSource = (source: string): string => source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
 
+/**
+ * La prochaine ligne écrite continue-t-elle une valeur commencée avec ce décalage ? Oui si elle est plus décalée, ou si
+ * elle ferme (« ] », « ) »). Une ligne au même niveau est une autre phrase : le crochet oublié se dit alors à sa ligne.
+ */
+function continueLaValeur(lignes: string[], debut: number, decalage: number): boolean {
+  for (let n = debut; n < lignes.length; n++) {
+    const contenu = lignes[n].trim();
+    if (contenu === '' || contenu.startsWith('#')) continue;
+    const espaces = lignes[n].length - lignes[n].trimStart().length;
+    return espaces > decalage || (espaces === decalage && /^[\])]/.test(contenu));
+  }
+  return false;
+}
+
+/** Les numéros (à partir de 1) des lignes qui continuent une liste ou une parenthèse ouverte plus haut. */
+export function lignesDeSuite(source: string): Set<number> {
+  const suites = new Set<number>();
+  let ligne = 0;
+  let finie = true;
+  for (const t of analyser(source)) {
+    if (t.type === 'INDENT' || t.type === 'DEDENT') continue;
+    if (t.ligne !== ligne && !finie && t.type !== 'FIN_LIGNE') suites.add(t.ligne);
+    ligne = t.ligne;
+    finie = t.type === 'FIN_LIGNE';
+  }
+  return suites;
+}
+
 export function analyser(brute: string): Token[] {
   const source = normaliserSource(brute);
   const tokens: Token[] = [];
   const lignes = source.split('\n');
   const pile: number[] = [0];
+  // Les crochets et les parenthèses ouverts, et le décalage de la ligne où la valeur a commencé.
+  let ouverts = 0;
+  let depart = 0;
+  let suite = false;
 
   for (let numLigne = 0; numLigne < lignes.length; numLigne++) {
     const ligne = lignes[numLigne];
     let i = 0;
+    const suiteDeValeur = suite;
 
     // « code humalis : », « code : », et l'animation : « code humalis avec animation frappe au defilement : ».
     const codeBrut = /^( *)(code)(?: +(?!avec\b)([\p{L}][\p{L}0-9_]*))?( +avec +animation +frappe(?: +au +d[eé]filement)?)? *: *$/u.exec(ligne);
-    if (codeBrut) {
+    if (codeBrut && !suiteDeValeur) {
       const contenu: string[] = [];
       const indentation = codeBrut[1].length;
       if (indentation % 4 !== 0) throw new ErreurLexicale('indentation incohérente : un multiple de 4 est attendu', numLigne + 1, 1);
@@ -191,7 +224,7 @@ export function analyser(brute: string): Token[] {
     // « style : » au début d'une ligne, hors de tout bloc : les lignes
     // indentées qui suivent sont du CSS, recopié tel quel. Il contient des
     // {, des : et des # qui ne doivent pas être lus comme du Humalis.
-    if (/^style\s*:\s*$/i.test(ligne)) {
+    if (!suiteDeValeur && /^style\s*:\s*$/i.test(ligne)) {
       // Juste après un bloc de haut de fichier (« theme : »), ce bloc se ferme ici.
       while (pile.length > 1) {
         pile.pop();
@@ -234,7 +267,10 @@ export function analyser(brute: string): Token[] {
 
     const espaces = ligne.length - ligne.trimStart().length;
 
-    if (espaces % 4 !== 0) {
+    // La suite d'une liste ou d'une parenthèse : son décalage est libre, il n'ouvre ni ne ferme aucun bloc.
+    if (!suiteDeValeur) depart = espaces;
+
+    if (!suiteDeValeur && espaces % 4 !== 0) {
       throw new ErreurLexicale(
         `indentation incohérente : ${espaces} espaces trouvés, un multiple de 4 est attendu`,
         numLigne + 1,
@@ -242,8 +278,8 @@ export function analyser(brute: string): Token[] {
       );
     }
 
-    const niveau = espaces / 4;
     const niveauCourant = pile[pile.length - 1];
+    const niveau = suiteDeValeur ? niveauCourant : espaces / 4;
 
     if (niveau > niveauCourant) {
       if (niveau !== niveauCourant + 1) {
@@ -472,7 +508,16 @@ export function analyser(brute: string): Token[] {
         colonne: i + 1,
       });
       i += signe.length;
+      if (signe === '[' || signe === '(') ouverts++;
+      else if ((signe === ']' || signe === ')') && ouverts > 0) ouverts--;
     }
+
+    // « [ » ou « ( » encore ouvert : la valeur continue à la ligne suivante, si elle est plus décalée ou si elle ferme.
+    // Après « : », c'est un bloc qui commence : la fermeture a été oubliée.
+    const dernier = tokens.at(-1);
+    suite = ouverts > 0 && !(dernier?.type === 'PONCTUATION' && dernier.valeur === ':') && continueLaValeur(lignes, numLigne + 1, depart);
+    if (suite) continue;
+    ouverts = 0;
 
     tokens.push({
       type: 'FIN_LIGNE',

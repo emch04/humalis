@@ -3140,6 +3140,19 @@ page "documentation_10" dans "documentation" adresse "/documentation/fiches-le-t
         texte "`lire xml` returns the root element. Its `.nom` field keeps the prefix, as in `atom:link`. `texte de` collects the element’s text and its descendants’ text in document order. `enfants de` returns direct child elements. Add a quoted name to select children by name. `premier enfant` returns the first matching child or `rien`. `attribut` returns the attribute’s value or `rien`. An attribute with an empty value is still present."
         texte "`xml "nom"` creates an element. Write attributes first, followed by `avec texte`. `ajouter … a …` adds a copy of the child. `en xml de` emits the XML 1.0 UTF-8 declaration and escapes text and attributes."
         texte "The reader rejects DTDs and limits nesting to 256 elements. Qualified names are compared with their prefixes and namespace URIs are left unresolved. XML phrases work in command-line programs, on the server and in web and native pages. Use `en xml de` to store the document as text."
+        soustitre "A value over several lines"
+        texte "Inside brackets or parentheses, a value continues on the next lines, indented more than the first one. The closing bracket returns to the starting level, or stays at the end of the last line."
+        code humalis :
+            page "subjects" :
+                variable subjects = [
+                    "Maths",
+                    "French",
+                    "Sciences"
+                ]
+                titre "Subjects"
+                pour chaque s dans subjects :
+                    texte s
+        texte "A comma separates two items; there is none after the last one."
         soustitre "Dictionaries"
         texte "A record has fields written in advance; a dictionary fills up while the program runs: a key (a text) gives a value."
         code humalis :
@@ -3188,7 +3201,7 @@ page "documentation_10" dans "documentation" adresse "/documentation/fiches-le-t
                 titre "Delivery"
                 texte "Delivered on {delivery}, in {wait} days"
                 texte "Ordered {ordered depuis}"
-        texte "`maintenant` (now), `aujourd'hui` (today), `plus 3 jours` (plus 3 days), `moins 1 semaine` (minus 1 week), `jours entre` (days between). Dates follow the page's language (\"2 novembre 2026\" in French, \"2 November 2026\" in English); `{ordered depuis}` writes \"il y a 5 minutes\" on a French page, \"5 minutes ago\" on an English one. You can shift by `jours` (days), `semaines` (weeks) or `mois` (months)."
+        texte "`maintenant` (now), `aujourd'hui` (today), `plus 3 jours` (plus 3 days), `moins 1 semaine` (minus 1 week), `jours entre` (days between). Dates follow the page's language (\"2 novembre 2026\" in French, \"2 November 2026\" in English); `{ordered depuis}` writes \"il y a 5 minutes\" on a French page, \"5 minutes ago\" on an English one. You can shift by `jours` (days), `semaines` (weeks) or `mois` (months). The number can come from a variable, a field (`leave.start plus leave.days jours`) or a calculation in parentheses (`start plus (delay + 1) jours`)."
         texte "`{day en date longue}` writes the date with the day of the week: \"lundi 9 novembre\" in French, \"Monday 9 November\" in English. `avec majuscule` capitalises the first letter, for the start of a sentence."
         code humalis :
             page "calendar" :
@@ -3281,6 +3294,19 @@ page "documentation_10" dans "documentation" adresse "/documentation/fiches-le-t
         texte "`lire xml` rend l’élément racine. Son champ `.nom` garde le préfixe, comme `atom:link`. `texte de` rassemble le texte de l’élément et de ses descendants dans l’ordre du document. `enfants de` donne les éléments immédiatement à l’intérieur. Avec un nom entre guillemets, seuls les enfants de ce nom sont rendus. `premier enfant` rend le premier de ce nom ou `rien`. `attribut` rend sa valeur ou `rien`. Un attribut présent dont la valeur est vide reste présent."
         texte "`xml "nom"` crée un élément. Après le nom, écrivez les attributs avant `avec texte`. `ajouter … a …` insère une copie de l’enfant. `en xml de` produit la déclaration XML 1.0 UTF-8 et échappe le texte et les attributs."
         texte "Le lecteur refuse les DTD et limite la profondeur à 256 éléments. Les noms qualifiés se comparent avec leur préfixe, sans résolution des espaces de noms. Les phrases XML s’utilisent dans un programme, sur le serveur et dans les pages web ou natives. Pour garder un document dans un fichier ou dans une donnée texte, utilisez `en xml de`."
+        soustitre "Une valeur sur plusieurs lignes"
+        texte "Entre crochets ou entre parenthèses, une valeur continue sur les lignes suivantes, plus décalées que la première. Le crochet fermant revient au niveau de départ, ou reste au bout de la dernière ligne."
+        code humalis :
+            page "matieres" :
+                variable matieres = [
+                    "Maths",
+                    "Français",
+                    "Sciences"
+                ]
+                titre "Les matières"
+                pour chaque m dans matieres :
+                    texte m
+        texte "Une virgule sépare deux éléments ; il n'y en a pas après le dernier."
         soustitre "Les dictionnaires"
         texte "Une fiche a des champs écrits d'avance ; un dictionnaire se remplit pendant l'exécution : une clé (un texte) donne une valeur."
         code humalis :
@@ -3329,7 +3355,7 @@ page "documentation_10" dans "documentation" adresse "/documentation/fiches-le-t
                 titre "Livraison"
                 texte "Livrée le {livraison}, dans {attente} jours"
                 texte "Commandée {commande depuis}"
-        texte "Les dates s'affichent dans la langue de la page (« 2 novembre 2026 » en français, « 2 November 2026 » en anglais). `{commande depuis}` écrit « il y a 5 minutes ». On décale de `jours`, `semaines` ou `mois`."
+        texte "Les dates s'affichent dans la langue de la page (« 2 novembre 2026 » en français, « 2 November 2026 » en anglais). `{commande depuis}` écrit « il y a 5 minutes ». On décale de `jours`, `semaines` ou `mois`. Le nombre peut venir d'une variable, d'un champ (`conge.debut plus conge.jours jours`) ou d'un calcul entre parenthèses (`debut plus (delai + 1) jours`)."
         texte "`{jour en date longue}` écrit la date avec le jour de la semaine : « lundi 9 novembre ». `avec majuscule` met une majuscule au début, pour un début de phrase."
         code humalis :
             page "agenda" :

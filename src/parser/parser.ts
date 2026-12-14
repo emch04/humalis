@@ -5108,14 +5108,33 @@ function analyserTerme(flux: FluxTokens): Expression {
   return gauche;
 }
 
+/**
+ * Après « plus » ou « moins », la place du mot qui suit la quantité : un nombre ou un nom, un champ (« conge.jours »),
+ * un appel (« delai(x) ») ou un calcul entre parenthèses (« (delai + 1) »).
+ */
+function finDeLaQuantite(flux: FluxTokens): number {
+  const est = (i: number, signe: string) => flux.regarder(i).type === 'PONCTUATION' && flux.regarder(i).valeur === signe;
+  const apresParenthese = (i: number): number => {
+    for (let ouvertes = 0; !['FIN_LIGNE', 'FIN_FICHIER'].includes(flux.regarder(i).type); i++) {
+      if (est(i, '(')) ouvertes++;
+      else if (est(i, ')') && --ouvertes === 0) return i + 1;
+    }
+    return i;
+  };
+  if (est(1, '(')) return apresParenthese(1);
+  let i = 2;
+  while (est(i, '.') && estMot(flux.regarder(i + 1))) i += 2;
+  return estMot(flux.regarder(1)) && est(i, '(') ? apresParenthese(i) : i;
+}
+
 /** Une valeur, suivie au besoin d'un décalage de date : « aujourd'hui plus 3 jours », « livraison moins 1 semaine ». */
 function analyserFacteur(flux: FluxTokens): Expression {
   const valeur = analyserFacteurSeul(flux);
   const signe = estLeMot(flux.actuel(), 'plus') ? 1 : estLeMot(flux.actuel(), 'moins') ? -1 : 0;
-  const unite = flux.regarder(2);
+  const unite = signe ? flux.regarder(finDeLaQuantite(flux)) : flux.regarder(2);
   const UNITES: Record<string, 'jours' | 'semaines' | 'mois'> = { jour: 'jours', jours: 'jours', semaine: 'semaines', semaines: 'semaines', mois: 'mois' };
   const lue = estMot(unite) ? UNITES[normaliser(unite.original ?? unite.valeur)] : undefined;
-  if (!signe || !commenceUneValeur(flux.regarder(1)) || !lue) return valeur;
+  if (!signe || !(commenceUneValeur(flux.regarder(1)) || flux.regarder(1).valeur === '(') || !lue) return valeur;
   flux.avancer();
   const nombre = analyserFacteurSeul(flux);
   flux.avancer();
@@ -6099,12 +6118,17 @@ function analyserListe(flux: FluxTokens): Expression {
     while (flux.verifier('PONCTUATION', ',')) {
       const virgule = flux.avancer();
       const suivant = flux.actuel();
+      if (flux.verifier('PONCTUATION', ']')) throw new ErreurSyntaxique('la liste finit par une virgule : retirez-la, ou écrivez l\'élément qui manque avant le crochet ].', virgule.ligne);
       if (suivant.ligne === virgule.ligne && suivant.colonne === virgule.colonne + 1) colleeSeparatrice = true;
       if (suivant.type === 'NOMBRE' && suivant.valeur.includes('.')) decimale = true;
       elements.push(analyserExpression(flux));
     }
   }
 
+  if (elements.length > 0 && ['CHAINE', 'NOMBRE'].includes(flux.actuel().type)) {
+    const { original, valeur, type, ligne } = flux.actuel();
+    throw new ErreurSyntaxique(`il manque une virgule entre deux éléments de la liste, avant « ${type === 'CHAINE' ? `"${valeur}"` : original ?? valeur} ».`, ligne);
+  }
   flux.attendre('PONCTUATION', ']', 'un crochet fermant ] pour la liste');
   return { type: 'Liste', elements, ligne: debut.ligne, ...(decimale && colleeSeparatrice ? { virgulesCollees: true } : {}) };
 }

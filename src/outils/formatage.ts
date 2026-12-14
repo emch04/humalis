@@ -1,4 +1,4 @@
-import { analyser } from '../lexer/lexer.js';
+import { analyser, lignesDeSuite } from '../lexer/lexer.js';
 import { analyserSyntaxe } from '../parser/parser.js';
 
 function arbre(source: string): string {
@@ -40,9 +40,12 @@ export function formaterSource(source: string): string {
   const lignes = source.split('\n');
   let css = false;
   let retraitCss = 0;
-  const resultat = lignes.map((ligne) => {
+  const suites = lignesDeSuite(source);
+  const resultat = lignes.map((ligne, rang) => {
     if (!ligne.trim() || ligne.trimStart().startsWith('#')) return ligne;
     const retrait = ligne.match(/^[ \t]*/u)?.[0] ?? '';
+    // La suite d'une liste ou d'une parenthèse garde son décalage : il est libre.
+    if (suites.has(rang + 1)) return retrait + espacerHorsChaines(ligne.trimStart());
     const niveau = retrait.replace(/\t/gu, '    ').length / 4;
     if (css && retrait.length > retraitCss) return ligne;
     css = false;

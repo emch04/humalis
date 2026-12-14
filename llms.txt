@@ -1630,6 +1630,8 @@ serveur "boutique" :
 - HUM-0880 Changer une position de ce qui n’est pas une liste : change une position d'une liste
 - HUM-0881 Mettre dans une liste une valeur d’une autre sorte : « notes » est une liste de nombres ; on ne peut pas y mettre un texte
 - HUM-0882 Changer une position sans « de » : on écrit : changer element 3 de nombres par 0
+- HUM-3514 Une virgule oubliée entre deux éléments : il manque une virgule entre deux éléments de la liste
+- HUM-3515 Une virgule après le dernier élément : la liste finit par une virgule
 - HUM-0883 Deux blocs « programme : » : un fichier n'a qu'un bloc « programme : »
 - HUM-0884 Écrire sans « le fichier » : on écrit : ecrire contenu dans le fichier "copie.txt"
 - HUM-0885 Quitter sans « le code » : on écrit : quitter avec le code 1

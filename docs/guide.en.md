@@ -2678,6 +2678,25 @@ The reader rejects DTDs and limits nesting to 256 elements. Qualified names are 
 their prefixes and namespace URIs are left unresolved. XML phrases work in command-line
 programs, on the server and in web and native pages. Use `en xml de` to store the document as text.
 
+### A value over several lines
+
+Inside brackets or parentheses, a value continues on the next lines, indented more than the first one.
+The closing bracket returns to the starting level, or stays at the end of the last line.
+
+```humalis
+page "subjects" :
+    variable subjects = [
+        "Maths",
+        "French",
+        "Sciences"
+    ]
+    titre "Subjects"
+    pour chaque s dans subjects :
+        texte s
+```
+
+A comma separates two items; there is none after the last one.
+
 ### Dictionaries
 
 A record has fields written in advance; a dictionary fills up while the program runs: a key (a text) gives a
@@ -2755,7 +2774,8 @@ page "delivery" :
 the page's language ("2 novembre 2026" in French, "2 November 2026" in
 English); `{ordered depuis}` writes "il y a 5 minutes" on a French page,
 "5 minutes ago" on an English one. You can shift by `jours` (days), `semaines` (weeks)
-or `mois` (months).
+or `mois` (months). The number can come from a variable, a field
+(`leave.start plus leave.days jours`) or a calculation in parentheses (`start plus (delay + 1) jours`).
 
 `{day en date longue}` writes the date with the day of the week: "lundi 9
 novembre" in French, "Monday 9 November" in English. `avec majuscule`

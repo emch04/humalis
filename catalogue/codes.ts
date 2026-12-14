@@ -1010,6 +1010,8 @@ export const CODES: Record<string, string> = {
   "changer-element-pas-une-liste": "HUM-0880",
   "changer-element-type": "HUM-0881",
   "changer-element-de": "HUM-0882",
+  "liste-virgule-oubliee": "HUM-3514",
+  "liste-virgule-finale": "HUM-3515",
   "programme-deux-fois": "HUM-0883",
   "ecrire-dans-le-fichier": "HUM-0884",
   "quitter-avec-le-code": "HUM-0885",

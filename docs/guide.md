@@ -2654,6 +2654,25 @@ avec leur préfixe, sans résolution des espaces de noms. Les phrases XML s’ut
 programme, sur le serveur et dans les pages web ou natives. Pour garder un document dans un
 fichier ou dans une donnée texte, utilisez `en xml de`.
 
+### Une valeur sur plusieurs lignes
+
+Entre crochets ou entre parenthèses, une valeur continue sur les lignes suivantes, plus décalées que
+la première. Le crochet fermant revient au niveau de départ, ou reste au bout de la dernière ligne.
+
+```humalis
+page "matieres" :
+    variable matieres = [
+        "Maths",
+        "Français",
+        "Sciences"
+    ]
+    titre "Les matières"
+    pour chaque m dans matieres :
+        texte m
+```
+
+Une virgule sépare deux éléments ; il n'y en a pas après le dernier.
+
 ### Les dictionnaires
 
 Une fiche a des champs écrits d'avance ; un dictionnaire se remplit pendant l'exécution : une clé
@@ -2725,7 +2744,9 @@ page "livraison" :
 
 Les dates s'affichent dans la langue de la page (« 2 novembre 2026 » en
 français, « 2 November 2026 » en anglais). `{commande depuis}` écrit « il y a
-5 minutes ». On décale de `jours`, `semaines` ou `mois`.
+5 minutes ». On décale de `jours`, `semaines` ou `mois`. Le nombre peut venir d'une variable, d'un
+champ (`conge.debut plus conge.jours jours`) ou d'un calcul entre parenthèses
+(`debut plus (delai + 1) jours`).
 
 `{jour en date longue}` écrit la date avec le jour de la semaine : « lundi 9
 novembre ». `avec majuscule` met une majuscule au début, pour un début de
