@@ -1649,12 +1649,17 @@ function cameraDe(etat, liste) {
   const ouverture = cam && cam.ou !== undefined ? Math.max(1, Math.min(22, nombre(cam.ou, 2.8))) : undefined; // @cinema
   if (cam?.g === 'suit') {
     const b = boite3d(cam.s);
-    const cible = b ? b.c : [0, 0, 0];
+    const cible = b ? [...b.c] : [0, 0, 0];
+    // La fiche d'un personnage : la caméra vise le haut de son corps ; accroupi ou grandi, elle suit sans à-coup.
+    const haut = nombre(cam.cy);
+    if (etat.hautVise === undefined || etat.sauter) etat.hautVise = haut;
+    etat.hautVoulu = haut;
+    cible[1] += etat.hautVise;
     const d = Math.max(0.1, nombre(cam.d, 6));
     const a = (nombre(cam.s?.rotation, 0) + angleCamera) * RAD;
     let voulu = [cible[0] - sinusExactHumalis(a) * d, cible[1] + d / 3, cible[2] - cosinusExactHumalis(a) * d];
     // « sans traverser les murs » : l'œil s'arrête devant le premier mur entre la cible et lui.
-    const vise = [cible[0], cible[1] + 1, cible[2]];
+    const vise = haut > 0 ? cible : [cible[0], cible[1] + 1, cible[2]];
     if (cam.st && etat.monde) voulu = etat.monde.camera(vise, voulu);
     // Un lissage à pas fixe : la caméra rejoint sa place sans à-coups, la même chose sur chaque appareil.
     if (!etat.oeil || etat.sauter) { etat.oeil = voulu; etat.sauter = false; }
@@ -1677,6 +1682,7 @@ function avancer(etat) {
   etat.pas++;
   const c = etat.camera;
   if (c?.voulu && etat.oeil) etat.oeil = etat.oeil.map((v, i) => v + (c.voulu[i] - v) * 0.15);
+  if (etat.hautVise !== undefined) etat.hautVise += (etat.hautVoulu - etat.hautVise) * 0.15;
 }
 
 /** Point d'ancrage qui décide du chargement des zones : la fiche suivie par la caméra, sinon l'œil de la caméra. */

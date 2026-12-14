@@ -11,7 +11,7 @@ import { nomDeLaCopie } from './medias.js';
 import type { Expression, Instruction, Test as TestAst } from '../parser/ast.js';
 import type { Etalonnage, FormeScene, LumiereIndirecte, Vent, ParDessusScene, RenduRealiste, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
 import { ventDe } from '../analyse/rendu-r4.js';
-import { ROLES_PHYSIQUES, SCENES_PHYSIQUES, type RolePhysique } from '../analyse/physique.js';
+import { HAUTEURS_VISEES, ROLES_PHYSIQUES, SCENES_PHYSIQUES, type RolePhysique } from '../analyse/physique.js';
 import { ECART_IMAGE, idScene, sceneDuTest, toucheTenue, TYPE_POINT, ROTATIONS_EN_RADIANS, MATERIAUX_DES_SCENES, SCENES_MESUREES } from '../analyse/jeux.js';
 import type { Action, Gestionnaire, NoeudVue, Valeur } from './types.js';
 import { estFichierLocal, fichierDuDecor } from './medias.js';
@@ -544,6 +544,8 @@ export function formeDe(forme: FormeScene, t: Traduire, avecAncre = false): Form
     ...(forme.materiau !== undefined ? { materiau: forme.materiau } : {}),
     ...(forme.animationModele ? { animationModele: t.valeur(forme.animationModele) } : {}),
     ...(forme.cible ? { cible: forme.cible.map((e) => t.valeur(e)) as [Valeur, Valeur, Valeur] } : {}),
+    // Une caméra qui suit un personnage : le point visé, depuis ses pieds.
+    ...(HAUTEURS_VISEES.has(forme) ? { cible: [{ type: 'nombre', valeur: 0 }, t.valeur(HAUTEURS_VISEES.get(forme)!), { type: 'nombre', valeur: 0 }] as [Valeur, Valeur, Valeur] } : {}),
     ...(forme.champ ? { champ: t.valeur(forme.champ) } : {}),
     ...(forme.focale ? { focale: t.valeur(forme.focale) } : {}),
     ...(forme.ouverture ? { ouverture: t.valeur(forme.ouverture) } : {}),

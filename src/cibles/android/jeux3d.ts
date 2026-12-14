@@ -1603,6 +1603,9 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private var reste = 0.0
     private var oeil: DoubleArray? = null
     private var voulu: DoubleArray? = null
+    /** La hauteur visée au-dessus d'un personnage suivi : celle de ce pas, et celle qu'elle rejoint. */
+    private var hautVise: Double? = null
+    private var hautVoulu = 0.0
     @Volatile var camera: Pair<DoubleArray, DoubleArray>? = null
     /** La physique : pour la caméra qui ne traverse pas les murs. */
     @Volatile var monde: MondePhysique3d? = null
@@ -2786,12 +2789,15 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         val champ = if (cam?.focale != null) 2.0 * arcTangenteExactHumalis(12.0 / max(10.0, min(300.0, cam.focale))) * (180.0 / Math.PI) else max(10.0, min(170.0, cam?.champ ?: 60.0)) // @cinema
         if (cam != null && cam.genre == "suit") {
             val b = boite3d(cam.suivi)
-            val cible = b?.c ?: doubleArrayOf(0.0, 0.0, 0.0)
+            // La fiche d'un personnage : la caméra vise le haut de son corps ; accroupi ou grandi, elle suit sans à-coup.
+            hautVoulu = cam.cy
+            val haut = hautVise ?: hautVoulu.also { hautVise = it }
+            val cible = doubleArrayOf(b?.c?.get(0) ?: 0.0, (b?.c?.get(1) ?: 0.0) + haut, b?.c?.get(2) ?: 0.0)
             val d = max(0.1, cam.d)
             val a = ((b?.rotation ?: 0.0) + Camera3dHumalis.angle) * Math.PI / 180
             var v = doubleArrayOf(cible[0] - sin(a) * d, cible[1] + d / 3, cible[2] - cos(a) * d)
             // « sans traverser les murs » : l'œil s'arrête devant le premier mur entre la cible et lui.
-            val vise = doubleArrayOf(cible[0], cible[1] + 1, cible[2])
+            val vise = if (cam.cy > 0) cible else doubleArrayOf(cible[0], cible[1] + 1, cible[2])
             val m = monde
             if (cam.st && m != null) v = m.camera(vise, v)
             voulu = v
@@ -2825,6 +2831,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             sequence?.avancer() // @sequence
             val v = voulu; val o = oeil
             if (v != null && o != null) oeil = DoubleArray(3) { o[it] + (v[it] - o[it]) * 0.15 }
+            hautVise?.let { hautVise = it + (hautVoulu - it) * 0.15 }
         }
         if (n == 5) reste = 0.0
         drainerFileGl()

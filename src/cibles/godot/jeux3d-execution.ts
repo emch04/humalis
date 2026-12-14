@@ -50,6 +50,9 @@ var vue_projection := []
 ## L'œil lissé de la caméra qui suit (il rejoint sa place de 15 % à chaque pas) ; il saute à sa place la première fois.
 var _oeil = null
 var _sauter := true
+## La hauteur visée au-dessus d'un personnage suivi : celle de ce pas, et celle qu'elle rejoint.
+var _haut_vise = null
+var _haut_voulu := 0.0
 
 var _cam: Camera3D
 var _soleil: DirectionalLight3D
@@ -449,14 +452,19 @@ func _camera_3d(cam) -> Dictionary:
 		ouverture = clampf(_nb(cam.get("ouverture"), 2.8), 1.0, 22.0)
 	if cam != null and cam.forme == "poursuite":
 		var b = boite3d(cam.get("suit"))
-		var vise: Array = b.c if b != null else [0.0, 0.0, 0.0]
+		var vise: Array = b.c.duplicate() if b != null else [0.0, 0.0, 0.0]
+		# La fiche d'un personnage : la caméra vise le haut de son corps ; accroupi ou grandi, elle suit sans à-coup.
+		_haut_voulu = _nb(cam.get("cy"))
+		if _haut_vise == null or _sauter:
+			_haut_vise = _haut_voulu
+		vise[1] += _haut_vise
 		var d := maxf(0.1, _nb(cam.get("distance"), 6.0))
 		var suivie = cam.get("suit")
 		var tour := (_nb(suivie.get("rotation") if typeof(suivie) == TYPE_DICTIONARY else null, 0.0) + angle_camera) * RAD
 		var voulu := [vise[0] - H.sinus_js(tour) * d, vise[1] + d / 3.0, vise[2] - H.cosinus_js(tour) * d]
 		# « sans traverser les murs » : l'œil s'arrête devant le premier mur entre la cible et lui.
 		var murs: bool = cam.get("sans_traverser", false) and monde != null
-		var regard := [vise[0], vise[1] + 1.0, vise[2]]
+		var regard: Array = vise if _haut_voulu > 0.0 else [vise[0], vise[1] + 1.0, vise[2]]
 		if murs:
 			voulu = monde.camera(regard, voulu)
 		if _oeil == null or _sauter:
@@ -482,6 +490,8 @@ func avancer() -> void:
 	var voulu = camera3d.get("voulu")
 	if voulu != null and _oeil != null:
 		_oeil = [_oeil[0] + (voulu[0] - _oeil[0]) * 0.15, _oeil[1] + (voulu[1] - _oeil[1]) * 0.15, _oeil[2] + (voulu[2] - _oeil[2]) * 0.15]
+	if _haut_vise != null:
+		_haut_vise += (_haut_voulu - _haut_vise) * 0.15
 	# Le son 3d : à chaque pas, l'auditeur suit la caméra, chaque source suit sa place (celle du dernier dessin).
 	if son3d != null and _camera_calculee:
 		son3d.pas(camera3d.oeil, camera3d.cible, _sources, _acoustique, Callable(monde, "occulte") if monde != null else Callable())

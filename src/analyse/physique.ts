@@ -23,6 +23,20 @@ export type RolePhysique = 'mobile' | 'fixe';
 /** Le rôle de chaque forme d'une scène qui a de la physique ; une forme sans rôle n'est pas solide. */
 export const ROLES_PHYSIQUES = new WeakMap<FormeScene, RolePhysique>();
 
+/**
+ * « camera qui suit heros » quand heros est la fiche d'un personnage : de combien la caméra vise au-dessus de ses pieds.
+ * Les trois quarts de sa taille, le haut du corps : un géant et une souris sont cadrés pareil. Une autre fiche (une
+ * voiture, une balle) n'a pas d'entrée : la caméra vise son point.
+ */
+export const HAUTEURS_VISEES = new WeakMap<FormeScene, Expression>();
+const HAUT_DU_CORPS = 0.75;
+
+function hauteurVisee(taille: Expression): Expression {
+  const part: Expression = { type: 'Nombre', valeur: HAUT_DU_CORPS, ligne: taille.ligne };
+  if (taille.type === 'Nombre') return { ...part, valeur: Number((taille.valeur * HAUT_DU_CORPS).toPrecision(15)) };
+  return { type: 'Calcul', operateur: '*', gauche: taille, droite: part, ligne: taille.ligne };
+}
+
 /** Les scènes 3d qui ont de la physique. */
 export const SCENES_PHYSIQUES = new WeakSet<Scene>();
 
@@ -170,6 +184,13 @@ export function preparerPhysique(hote: Hote, corps: Instruction[]): void {
       if (deja !== undefined) hote.erreur(`« ${m.texte} » porte déjà un corps (ligne ${deja}) : une fiche, un seul corps.`, m.forme.ligne);
       else vus.set(m.texte, m.forme.ligne);
       ROLES_PHYSIQUES.set(m.forme, 'mobile');
+    }
+    // La caméra qui suit la fiche d'un personnage vise le haut de son corps.
+    for (const { forme } of formes) {
+      if (forme.genre !== 'poursuite') continue;
+      const suivie = cheminTexte(forme.suivi);
+      const taille = mobiles.find((m) => m.scene === scene && !m.liste && m.texte === suivie && m.forme.genre === 'personnage')?.forme.hauteur;
+      if (taille) HAUTEURS_VISEES.set(forme, hauteurVisee(taille));
     }
     // Les autres formes solides : immobiles, sauf celles dont la place lit un corps (« heros.y + 0,9 ») : elles le suivent.
     for (const { forme, boucles } of formes) {

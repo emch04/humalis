@@ -767,7 +767,9 @@ function extraireSceneUnreal(
         const suivi = evaluerValeur(f.suivi, envLocal);
         const dist = nombreStatique(f.distance, envLocal, 6);
         const sx = suivi && typeof suivi === 'object' && !Array.isArray(suivi) && typeof suivi.x === 'number' ? suivi.x : 0;
-        const sy = suivi && typeof suivi === 'object' && !Array.isArray(suivi) && typeof suivi.y === 'number' ? suivi.y : 0;
+        const pieds = suivi && typeof suivi === 'object' && !Array.isArray(suivi) && typeof suivi.y === 'number' ? suivi.y : 0;
+        // Un personnage suivi : la caméra vise le haut de son corps.
+        const sy = pieds + nombreStatique(f.cible?.[1], envLocal, 0);
         const sz = suivi && typeof suivi === 'object' && !Array.isArray(suivi) && typeof suivi.z === 'number' ? suivi.z : 0;
         const oeil: [number, number, number] = [sx, sy + dist / 3, sz + dist];
         cameraOeil = oeil;

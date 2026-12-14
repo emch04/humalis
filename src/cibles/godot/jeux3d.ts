@@ -452,6 +452,8 @@ export class GenerateurJeu3d extends GenerateurJeu2d {
       case 'poursuite':
         ajouter('suit', f.suivi);
         ajouter('distance', f.distance);
+        // Un personnage suivi : la hauteur visée au-dessus de ses pieds.
+        ajouter('cy', f.cible?.[1]);
         ajouter('champ', f.champ);
         ajouter('focale', f.focale);
         ajouter('ouverture', f.ouverture);

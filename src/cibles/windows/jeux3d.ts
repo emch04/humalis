@@ -1921,6 +1921,9 @@ public sealed class Scene3dHumalis : FrameworkElement
     // @r3mesures:fin
     private double dernier = -1, reste;
     private double[]? oeil, voulu;
+    /// <summary>La hauteur visée au-dessus d'un personnage suivi : celle de ce pas, et celle qu'elle rejoint.</summary>
+    private double? hautVise;
+    private double hautVoulu;
     internal (double[] Oeil, double[] Cible)? Camera;
     private float[] vueProjection = M3.Identite;
     private readonly Dictionary<int, Point> poses = new();
@@ -3191,12 +3194,15 @@ public sealed class Scene3dHumalis : FrameworkElement
         if (cam is { Genre: "suit" })
         {
             var b = Boite3d.De(cam.Suivi);
-            var c = b?.C ?? new double[3];
+            // La fiche d'un personnage : la caméra vise le haut de son corps ; accroupi ou grandi, elle suit sans à-coup.
+            hautVoulu = cam.Cy;
+            hautVise ??= hautVoulu;
+            var c = new[] { b?.C[0] ?? 0, (b?.C[1] ?? 0) + hautVise.Value, b?.C[2] ?? 0 };
             var d = Math.Max(0.1, cam.D);
             var a = ((b?.Rotation ?? 0) + Camera3dHumalis.Angle) * Math.PI / 180;
             voulu = new[] { c[0] - Math.Sin(a) * d, c[1] + d / 3, c[2] - Math.Cos(a) * d };
             // « sans traverser les murs » : l'œil s'arrête devant le premier mur entre la cible et lui.
-            var vise = new[] { c[0], c[1] + 1, c[2] };
+            var vise = cam.Cy > 0 ? c : new[] { c[0], c[1] + 1, c[2] };
             if (cam.St && monde is not null) voulu = monde.Camera(vise, voulu);
             oeil ??= voulu;
             return (cam.St && monde is not null ? monde.Camera(vise, oeil) : oeil, c, champ);
@@ -3226,6 +3232,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             reste -= Duree; n++; pas++;
             Sequence?.Avancer(); // @sequence
             if (voulu is double[] v && oeil is double[] o) oeil = new[] { o[0] + (v[0] - o[0]) * 0.15, o[1] + (v[1] - o[1]) * 0.15, o[2] + (v[2] - o[2]) * 0.15 };
+            if (hautVise is double h) hautVise = h + (hautVoulu - h) * 0.15;
         }
         if (n == 5) reste = 0;
         try

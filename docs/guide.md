@@ -1686,7 +1686,8 @@ page "garage" :
   la fiche, selon son champ `rotation` en degrés, un tiers plus haut, avec un lissage) ; `avec champ de vision 60
   degres`, ou `avec focale 35 millimetres` (de 10 à 300 mm sur capteur plein format 36 × 24 mm, exclusive avec `champ
   de vision`) et `ouverture 2,8` (de 1 à 22, qui règle le flou d'arrière-plan). Une par scène ; sans elle, `camera a 0,
-  2, 8 regardant 0, 0, 0`.
+  2, 8 regardant 0, 0, 0`. Quand la fiche suivie est celle d'un `personnage`, la caméra vise le haut de son corps,
+  selon sa taille, et non ses pieds.
 - Les formes : `cube a x, y, z de 1 par 1 par 1`, `sphere a x, y, z de rayon 1`, `plan a x, y, z de 50 par 50`
   (au sol), centrées sur leur place, avec `avec couleur …` ou `avec materiau "…"`, `avec rotation 0, 90, 0
   degres` (en y, puis x, puis z) et `avec echelle 2`.

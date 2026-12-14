@@ -1025,6 +1025,8 @@ public:
 	FVector2D SourisPas = FVector2D::ZeroVector;
 	double AngleCamera = 0.0;
 	std::optional<std::array<double, 3>> Oeil;
+	/** La hauteur visée au-dessus d'un personnage suivi, à ce pas. */
+	std::optional<double> HautVise;
 	double GraviteActuelle = std::nan("");
 	TArray<TSharedPtr<FCorpsHumalis>> Corps;
 	TMap<FString, FPoseHumalis> Poses;
@@ -2767,11 +2769,16 @@ public:
 			FBoiteH B;
 			double Vise[3] = { 0, 0, 0 };
 			if (Suivie && BoiteDe(*Suivie, B)) for (int K = 0; K < 3; ++K) Vise[K] = B.C[K];
+			// La fiche d'un personnage : la caméra vise le haut de son corps ; accroupi ou grandi, elle suit sans à-coup.
+			const double Haut = Nb(Cam, "cy");
+			if (!HautVise) HautVise = Haut;
+			else *HautVise += (Haut - *HautVise) * 0.15;
+			Vise[1] += *HautVise;
 			const double D = std::max(0.1, Nb(Cam, "distance", 6.0));
 			const double Tour = ((Suivie ? Nb(*Suivie, "rotation") : 0.0) + AngleCamera) * RAD;
 			std::array<double, 3> Voulu = { Vise[0] - std::sin(Tour) * D, Vise[1] + D / 3.0, Vise[2] - std::cos(Tour) * D };
 			const bool Murs = Oui(Cam, "sans_traverser");
-			const std::array<double, 3> Regard = { Vise[0], Vise[1] + 1.0, Vise[2] };
+			const std::array<double, 3> Regard = { Vise[0], Haut > 0.0 ? Vise[1] : Vise[1] + 1.0, Vise[2] };
 			if (Murs) Voulu = SansTraverser(Regard, Voulu);
 			if (!Oeil) Oeil = Voulu;
 			else for (int K = 0; K < 3; ++K) (*Oeil)[K] += (Voulu[K] - (*Oeil)[K]) * 0.15;

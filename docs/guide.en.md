@@ -1714,7 +1714,8 @@ page "garage" :
   the record, according to its `rotation` field in degrees, a third higher, smoothed); `avec champ de vision 60
   degres`, or `avec focale 35 millimetres` (10 to 300 mm on a 36 × 24 mm full-frame sensor, mutually exclusive with
   `champ de vision`) and `ouverture 2,8` (1 to 22, controlling background blur). One per scene; without one,
-  `camera a 0, 2, 8 regardant 0, 0, 0`.
+  `camera a 0, 2, 8 regardant 0, 0, 0`. When the followed record is a `personnage`, the camera aims at the upper body,
+  according to its size, not at its feet.
 - Shapes: `cube a x, y, z de 1 par 1 par 1`, `sphere a x, y, z de rayon 1`, `plan a x, y, z de 50 par 50` (on
   the ground), centred on their place, with `avec couleur …` or `avec materiau "…"`, `avec rotation 0, 90, 0
   degres` (around y, then x, then z) and `avec echelle 2`.

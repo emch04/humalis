@@ -1677,6 +1677,9 @@ final class DureesR3Humalis: @unchecked Sendable {
     private var reste = 0.0
     private var oeil: SIMD3<Double>?
     private var voulu: SIMD3<Double>?
+    /// La hauteur visée au-dessus d'un personnage suivi : celle de ce pas, et celle qu'elle rejoint.
+    private var hautVise: Double?
+    private var hautVoulu = 0.0
     private(set) var camera: (oeil: SIMD3<Double>, cible: SIMD3<Double>)?
     private var vueProjection = simd_double4x4(1)
     var poses: [Int: CGPoint] = [:]
@@ -2790,12 +2793,15 @@ final class DureesR3Humalis: @unchecked Sendable {
         let champ = cam?.focale.map { 2 * arcTangenteExactHumalis(12 / max(10, min(300, $0))) * (180 / .pi) } ?? max(10, min(170, cam?.champ ?? 60)) // @cinema
         if let cam, cam.genre == "suit" {
             let b = cam.suivi
-            let cible = SIMD3(b?.x ?? 0, b?.y ?? 0, b?.z ?? 0)
+            // La fiche d'un personnage : la caméra vise le haut de son corps ; accroupi ou grandi, elle suit sans à-coup.
+            hautVoulu = cam.cy
+            if hautVise == nil { hautVise = hautVoulu }
+            let cible = SIMD3(b?.x ?? 0, (b?.y ?? 0) + (hautVise ?? 0), b?.z ?? 0)
             let d = max(0.1, cam.d)
             let a = ((b?.rotation ?? 0) + Camera3dHumalis.angle) * .pi / 180
             var v = SIMD3(cible.x - sin(a) * d, cible.y + d / 3, cible.z - cos(a) * d)
             // « sans traverser les murs » : l'œil s'arrête devant le premier mur entre la cible et lui.
-            let vise = SIMD3(cible.x, cible.y + 1, cible.z)
+            let vise = cam.cy > 0 ? cible : SIMD3(cible.x, cible.y + 1, cible.z)
             if cam.st, let monde { v = monde.camera(vise, v) }
             voulu = v
             if oeil == nil { oeil = v }
@@ -2832,6 +2838,7 @@ final class DureesR3Humalis: @unchecked Sendable {
             pas += 1
             sequence?.avancer() // @sequence
             if let v = voulu, let o = oeil { oeil = o + (v - o) * 0.15 }
+            if let h = hautVise { hautVise = h + (hautVoulu - h) * 0.15 }
         }
         if n == 5 { reste = 0 }
         drainerEnvoisGpu()
