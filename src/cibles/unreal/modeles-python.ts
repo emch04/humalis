@@ -14,24 +14,23 @@ export function nomActif(texte: string, prefixe = 'Actif'): string {
 
 /**
  * Le nom du dossier d'un modèle : son nom de fichier quand il suffit à le désigner (« lampe.glb » → `lampe`), sinon ce
- * nom suivi d'une empreinte de son chemin, pour que « ville/lampe.glb » et « foret/lampe.glb » ne se mélangent pas.
- * La même règle que `_nom_modele` des scripts Python.
+ * nom suivi d'une empreinte de son chemin, pour que « ville/lampe.glb », « foret/lampe.glb » et « lampe.gltf » ne se
+ * mélangent pas. La même règle que `_nom_modele` des scripts Python.
  */
 export function nomModele(fichier: string): string {
-  const chemin = posix.normalize(fichier.replace(/\\/g, '/')).replace(/\.[^./]+$/, '');
-  const nom = nomActif(chemin.split('/').pop()!, 'Modele');
-  return nom === chemin ? nom : `${nom.slice(0, 39)}_${createHash('sha256').update(chemin, 'utf8').digest('hex').slice(0, 8)}`;
+  const chemin = posix.normalize(fichier.replace(/\\/g, '/'));
+  const nom = nomActif(posix.basename(chemin).replace(/\.[^.]+$/, ''), 'Modele');
+  return `${nom}.glb` === chemin ? nom : `${nom.slice(0, 39)}_${createHash('sha256').update(chemin, 'utf8').digest('hex').slice(0, 8)}`;
 }
 
 /** À recopier après `import hashlib`, `json`, `os`, `urllib.parse`, `unreal` et `_nom_actif`. */
 export const AIDES_MODELES_PY = `def _nom_modele(chemin_relatif):
     """Le dossier d'un modèle : son nom, suivi d'une empreinte du chemin quand le nom seul ne suffit pas."""
-    chemin = os.path.splitext(chemin_relatif)[0]
-    if not chemin.startswith("Medias/modeles/"):
-        return _nom_actif(os.path.basename(chemin), "Modele")
-    chemin = chemin[len("Medias/modeles/"):]
-    nom = _nom_actif(os.path.basename(chemin), "Modele")
-    return nom if nom == chemin else f"{nom[:39]}_{hashlib.sha256(chemin.encode('utf-8')).hexdigest()[:8]}"
+    nom = _nom_actif(os.path.splitext(os.path.basename(chemin_relatif))[0], "Modele")
+    if not chemin_relatif.startswith("Medias/modeles/"):
+        return nom
+    chemin = chemin_relatif[len("Medias/modeles/"):]
+    return nom if f"{nom}.glb" == chemin else f"{nom[:39]}_{hashlib.sha256(chemin.encode('utf-8')).hexdigest()[:8]}"
 
 
 def _importer_gltf_humalis(taches):

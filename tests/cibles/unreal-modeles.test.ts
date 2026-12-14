@@ -209,7 +209,7 @@ print(json.dumps([e(b"1") == e(b"1"), e(b"1") == e(b"2")]))`);
 
   it('deux modèles du même nom dans deux dossiers gardent chacun leur dossier, le même pour le script et pour le jeu', async () => {
     const { nomModele } = await import('../../src/cibles/unreal/modeles-python.js');
-    const chemins = ['lampe.glb', './lampe.glb', 'ville/lampe.glb', 'foret/lampe.glb', 'lampe-2.glb', 'été/lampe.glb', `${'long'.repeat(20)}a.glb`, `${'long'.repeat(20)}b.glb`];
+    const chemins = ['lampe.glb', './lampe.glb', 'lampe.gltf', 'ville/lampe.gltf', 'ville/lampe.glb', 'foret/lampe.glb', 'lampe-2.glb', 'été/lampe.glb', `${'long'.repeat(20)}a.glb`, `${'long'.repeat(20)}b.glb`];
     const noms = chemins.map((c) => nomModele(c));
     expect(noms[0]).toBe('lampe');
     expect(noms[1]).toBe('lampe');
