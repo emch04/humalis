@@ -404,7 +404,10 @@ export function modele(el, boite, propriete = 'value') {
   });
 }
 
-/** Une condition : test rend le numéro de la branche à montrer, ou -1. blocs : [gabarit, liaisons]. */
+/**
+ * Une condition : test rend le numéro de la branche à montrer, ou -1. blocs : [gabarit, liaisons], ou null pour une
+ * branche qui n'affiche rien à cet endroit.
+ */
 export function si(debut, test, blocs) {
   const fin = finDe(debut);
   const proprietaire = portee;
@@ -418,7 +421,7 @@ export function si(debut, test, blocs) {
     if (premiere && voulue === ecrite && ecrite >= 0) {
       premiere = false;
       const r = parcourir(debut.nextSibling, fin, []);
-      p = sous(proprietaire, () => blocs[ecrite][1](r));
+      if (blocs[ecrite]) p = sous(proprietaire, () => blocs[ecrite][1](r));
       return;
     }
     premiere = false;
@@ -427,7 +430,7 @@ export function si(debut, test, blocs) {
     if (p) fermer(p);
     p = null;
     effacer(debut, fin);
-    if (voulue >= 0) p = ouvrir(proprietaire, blocs[voulue][0], blocs[voulue][1], fin);
+    if (blocs[voulue]) p = ouvrir(proprietaire, blocs[voulue][0], blocs[voulue][1], fin);
   });
 }
 

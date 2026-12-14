@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { compiler } from '../../src/compilateur.js';
 import { genererProjetMoteur, verifierPourLeMoteur } from '../../src/cibles/moteur/projet.js';
 import { MOTEUR_JS } from '../../src/cibles/moteur/execution.js';
@@ -14,6 +14,7 @@ type Moteur = {
   nettoyer: (f: () => void) => void;
   appliquer: () => void;
   texte: (n: unknown, f: () => string) => void;
+  si: (debut: unknown, test: () => number, blocs: unknown[]) => void;
 };
 const charger = (): Promise<Moteur> => import(/* @vite-ignore */ `data:text/javascript,${encodeURIComponent(MOTEUR_JS)}#${Math.random()}`);
 
@@ -55,6 +56,49 @@ describe('le moteur : un texte relié', () => {
     message.v = 'Write to contact@humalis.dev.';
     appliquer();
     expect(p.texteVu).toBe('Write to contact@humalis.dev.');
+  });
+});
+
+describe('le moteur : une condition dont une branche n’affiche rien ici', () => {
+  // Par-dessus une scène, « si … au centre, sinon … en haut a gauche » donne une condition par place : chacune n'a que
+  // sa branche, l'autre est vide (null).
+  type Noeud = { nodeType: number; data: string; nextSibling: Noeud | null; parentNode: { insertBefore: (n: Noeud, avant: Noeud) => void }; remove: () => void };
+  const place = (repere: string) => {
+    const enfants: Noeud[] = [];
+    const relier = () => enfants.forEach((n, i) => (n.nextSibling = enfants[i + 1] ?? null));
+    const parentNode = { insertBefore: (n: Noeud, avant: Noeud) => { n.parentNode = parentNode; enfants.splice(enfants.indexOf(avant), 0, n); relier(); } };
+    const noeud = (nodeType: number, data: string): Noeud => {
+      const n: Noeud = { nodeType, data, nextSibling: null, parentNode, remove: () => { enfants.splice(enfants.indexOf(n), 1); relier(); } };
+      return n;
+    };
+    enfants.push(noeud(8, repere), noeud(8, ']'));
+    relier();
+    const bloc = (texte: string) => [() => Object.assign(noeud(3, texte), { firstChild: null }), () => {}] as const;
+    return { debut: enfants[0]!, bloc, vu: () => enfants.filter((n) => n.nodeType === 3).map((n) => n.data).join() };
+  };
+
+  it.each([
+    ['la branche écrite dans la page', '[0:0', 0],
+    ['une branche choisie à l’ouverture', '[0:-1', 0],
+  ])('%s est vide : ni erreur, ni texte, et l’autre branche va et vient', async (_cas, repere, depart) => {
+    const erreurs: unknown[] = [];
+    vi.stubGlobal('reportError', (e: unknown) => erreurs.push(e));
+    try {
+      const { signal, si, appliquer } = await charger();
+      const { debut, bloc, vu } = place(repere);
+      const phase = signal(depart);
+      si(debut, () => phase.v, [null, bloc('Course')]);
+      const vus = [vu()];
+      for (const suivante of [1, 0, 1, -1]) {
+        phase.v = suivante;
+        appliquer();
+        vus.push(vu());
+      }
+      expect(vus).toEqual(['', 'Course', '', 'Course', '']);
+      expect(erreurs).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
