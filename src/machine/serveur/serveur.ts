@@ -20,7 +20,7 @@ import { champFichier, regleFichier } from '../../cibles/serveur/fichiers.js';
 import { ecrireTaille } from '../../analyse/fichiers.js';
 import { extensionDe, indexer, LIMITE_FICHIERS_MACHINE, lireChamp, lireFormulaire, nomPropre, nouvelleCle, presenter, servir, servirPage, typeDeLExtension, type FichierRange } from './fichiers.js';
 import { champApiExterne, listeApiExterne, type lireApiExterne } from '../../cibles/serveur/api-externe.js';
-import { adresseHumalis, avantHumalis, elementHumalis, nombreHumalis, intervalleHumalis, compteHumalis, coupeHumalis, egalHumalis, ordreHumalis, horodatageHumalis, operationTexteHumalis, premierHumalis, premiersHumalis, remplacerHumalis, secoursHumalis, tableHumalis, texteHumalis } from '../../cibles/serveur/valeurs-serveur.js';
+import { adresseHumalis, avantHumalis, elementHumalis, nombreHumalis, intervalleHumalis, compteHumalis, coupeHumalis, decalerDateHumalis, egalHumalis, joursEntreHumalis, ordreHumalis, horodatageHumalis, operationTexteHumalis, premierHumalis, premiersHumalis, remplacerHumalis, secoursHumalis, tableHumalis, texteHumalis } from '../../cibles/serveur/valeurs-serveur.js';
 import { SecuriteMachine, Refus as RefusSecurite } from './securite.js';
 import { creerSalons, type ChargeJeton, type ContexteBlocSalon, type GestionSalons, type QuandSalon } from '../../reseau/salons.js';
 import { API_EXTERNE_INDISPONIBLE, APPEL_SERVICE_INDISPONIBLE, IA_INDISPONIBLE, limitesDuServeur, MESSAGE_SERVICE_INDISPONIBLE, SENS_INDISPONIBLE, type Limite } from './limites.js';
@@ -540,6 +540,8 @@ export class ServeurMemoire {
       case 'element': return elementHumalis(this.valeur(v.position, e), this.valeur(v.liste, e));
       case 'generaliste': return appliquerGeneraliste(v.operation, v.arguments.map((x) => this.valeur(x, e)));
       case 'operationNombre': return nombreHumalis(v.operation, this.valeur(v.valeur, e), v.diviseur ? this.valeur(v.diviseur, e) : undefined);
+      case 'dateDecalee': return decalerDateHumalis(this.valeur(v.date, e), v.signe * Number(this.valeur(v.nombre, e)), v.unite, Refus);
+      case 'joursEntre': return joursEntreHumalis(this.valeur(v.debut, e), this.valeur(v.fin, e));
       case 'compte': return compteHumalis(this.valeur(v.liste, e));
       case 'filtre': return listeApiExterne(Refus, this.valeur(v.liste, e)).filter((element) => {
         e.locaux.set(v.identifiant, element);

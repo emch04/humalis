@@ -354,6 +354,9 @@ export type ValeurServeurRI =
   /** « transformer l avec (…) », « filtrer », « trier … avec », « cumuler … depuis ». */
   | { genre: 'listeFonction'; operation: 'transformer' | 'filtrer' | 'trier' | 'cumuler'; liste: ValeurServeurRI; fonction: ValeurServeurRI; depart?: ValeurServeurRI; decroissant?: boolean }
   /** « n est superieur a 10 » rendu comme une valeur, vraie ou fausse. */
+  /** « conge.date_fin plus 3 jours », « jours entre debut et fin ». */
+  | { genre: 'dateDecalee'; date: ValeurServeurRI; nombre: ValeurServeurRI; unite: 'jours' | 'semaines' | 'mois'; signe: 1 | -1 }
+  | { genre: 'joursEntre'; debut: ValeurServeurRI; fin: ValeurServeurRI }
   | { genre: 'requete'; champ: 'adresse' | 'methode' }
   | { genre: 'requeteEntete'; nom: ValeurServeurRI }
   | { genre: 'condition'; test: TestServeurRI };

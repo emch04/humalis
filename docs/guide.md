@@ -5212,7 +5212,31 @@ page "accueil" :
 ```
 
 Deux dates se comparent avec `est superieur a`, `est inferieur a` et leurs formes `ou egal a`,
-entre elles ou avec `aujourd'hui`. Les calculs (`+`, `-`) restent pour les nombres.
+entre elles ou avec `aujourd'hui`. `jours entre … et …` compte les jours, et `plus 3 jours`
+ou `moins 1 mois` décale une date, comme dans une page. Les calculs (`+`, `-`) restent pour
+les nombres.
+
+```humalis
+serveur "conges" :
+    roles employe
+    donnee conge :
+        date_debut : date
+        date_fin : date
+        jours : nombre au depart 0
+        retour : date au depart aujourd'hui
+    route "conges" :
+        connecte peut lire conge
+        connecte peut creer conge
+        connecte peut faire "soumettre" sur conge :
+            changer conge.jours par (jours entre conge.date_debut et conge.date_fin) + 1
+            changer conge.retour par conge.date_fin plus 1 jour
+
+page "accueil" :
+    titre "Congés"
+```
+
+`jours entre` compte l'écart : du lundi au vendredi, il donne 4. Ajoute 1 pour compter aussi
+le premier jour. Sur le serveur, `aujourd'hui` est la date en temps universel (UTC).
 
 #### Un résumé pour une page
 

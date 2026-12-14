@@ -5224,7 +5224,30 @@ page "accueil" :
 ```
 
 Two dates compare with `est superieur a`, `est inferieur a` and their `ou egal a` forms, with
-each other or with `aujourd'hui`. Calculations (`+`, `-`) are for numbers only.
+each other or with `aujourd'hui`. `jours entre … et …` counts the days, and `plus 3 jours` or
+`moins 1 mois` shifts a date, as in a page. Calculations (`+`, `-`) are for numbers only.
+
+```humalis
+serveur "conges" :
+    roles employe
+    donnee conge :
+        date_debut : date
+        date_fin : date
+        jours : nombre au depart 0
+        retour : date au depart aujourd'hui
+    route "conges" :
+        connecte peut lire conge
+        connecte peut creer conge
+        connecte peut faire "soumettre" sur conge :
+            changer conge.jours par (jours entre conge.date_debut et conge.date_fin) + 1
+            changer conge.retour par conge.date_fin plus 1 jour
+
+page "accueil" :
+    titre "Leave"
+```
+
+`jours entre` counts the gap: from Monday to Friday, it gives 4. Add 1 to count the first day
+too. On the server, `aujourd'hui` is the date in universal time (UTC).
 
 #### A summary for a page
 

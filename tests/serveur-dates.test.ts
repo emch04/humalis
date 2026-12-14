@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
-import { ordreHumalis } from '../src/cibles/serveur/valeurs-serveur.js';
+import { decalerDate, joursEntre } from '../src/cibles/format.js';
+import { decalerDateHumalis, joursEntreHumalis, ordreHumalis } from '../src/cibles/serveur/valeurs-serveur.js';
 import { Machine } from '../src/machine/machine.js';
 import { BASES } from './aide-bases.js';
 import { jouer, type Reponse } from './aide-serveur-produit.js';
@@ -19,6 +20,9 @@ const SOURCE = `serveur "conges" :
         etat : texte au depart "demande"
         suivants : nombre au depart 0
         gardes : nombre au depart 0
+        jours : nombre au depart 0
+        retour : date au depart aujourd'hui
+        rappel : texte au depart ""
     donnee fete :
         jour : date
     route "fetes" :
@@ -41,6 +45,15 @@ const SOURCE = `serveur "conges" :
             pour chaque autre dans conge ou date_fin est inferieur a conge.date_debut :
                 changer autre.etat par "avant"
             changer conge.gardes par nombre de (fete dont jour est superieur a conge.date_fin)
+        connecte peut faire "compter" sur conge avec delai : nombre :
+            changer conge.jours par (jours entre conge.date_debut et conge.date_fin) + 1
+            changer conge.retour par conge.date_fin plus 1 jour
+            calcul rappel = conge.date_debut moins delai mois
+            changer conge.rappel par rappel
+            si rappel est superieur a conge.date_debut :
+                refuser "le rappel vient après"
+            si jours entre aujourd'hui et conge.date_fin est inferieur a 0 :
+                refuser "ce congé est passé"
         connecte peut faire "valider" sur conge :
             calcul fin = conge.date_fin
             si fin est inferieur a aujourd'hui :
@@ -67,6 +80,12 @@ const loin = await creer('loin', '2095-01-01', '2095-01-05');
 // Une date écrite autrement, que le serveur accepte aussi : elle ne contourne pas la règle.
 await creer('autreEcriture', 'Mar 5, 2027', 'Feb 5, 2027');
 for (const jour of ['2027-01-01', '2027-07-20', '2027-11-01']) await appel('POST', '/api/fetes', { jour });
+const hiver = await creer('hiver', '2028-01-31', '2028-03-02');
+r.compter = await appel('PATCH', '/api/conges/faire/compter/' + hiver, { delai: -1 });
+r.compterBien = await appel('PATCH', '/api/conges/faire/compter/' + hiver, { delai: 2 });
+r.compterTrop = await appel('PATCH', '/api/conges/faire/compter/' + hiver, { delai: 1e300 });
+r.compterPasse = await appel('PATCH', '/api/conges/faire/compter/' + passe, { delai: 1 });
+r.lireHiver = await appel('GET', '/api/conges/' + hiver);
 r.marquer = await appel('PATCH', '/api/conges/faire/marquer/' + ete, {});
 r.liste = await appel('GET', '/api/conges');
 r.validerPasse = await appel('PATCH', '/api/conges/faire/valider/' + passe, {});
@@ -81,14 +100,23 @@ const verifier = (lire: () => Record<string, Reponse>) => {
     expect(r.chevauche).toMatchObject({ statut: 400, corps: { erreur: 'ces dates sont déjà prises' } });
     expect(r.autreEcriture!.statut).toBe(400);
     for (const nom of ['ete', 'unJour', 'mai', 'passe', 'loin']) expect(r[nom]!.statut, nom).toBe(201);
-    expect((r.liste!.corps as unknown as { nom: string }[]).map((c) => c.nom).sort()).toEqual(['ete', 'loin', 'mai', 'passe', 'unJour']);
+    expect((r.liste!.corps as unknown as { nom: string }[]).map((c) => c.nom).sort()).toEqual(['ete', 'hiver', 'loin', 'mai', 'passe', 'unJour']);
   });
   it('« ou date … » et « dont date … » choisissent les bonnes fiches', () => {
     const r = lire();
     expect(r.marquer!.statut).toBeLessThan(300);
     const parNom = Object.fromEntries((r.liste!.corps as unknown as { nom: string; etat: string; suivants: number; gardes: number }[]).map((c) => [c.nom, c]));
-    expect(Object.fromEntries(Object.values(parNom).map((c) => [c.nom, c.etat]))).toEqual({ ete: 'demande', unJour: 'demande', loin: 'demande', mai: 'avant', passe: 'avant' });
-    expect(parNom.ete).toMatchObject({ suivants: 2, gardes: 1 });
+    expect(Object.fromEntries(Object.values(parNom).map((c) => [c.nom, c.etat]))).toEqual({ ete: 'demande', unJour: 'demande', loin: 'demande', hiver: 'demande', mai: 'avant', passe: 'avant' });
+    expect(parNom.ete).toMatchObject({ suivants: 3, gardes: 1 });
+  });
+  it('le serveur compte les jours et décale une date, comme une page', () => {
+    const r = lire();
+    expect(r.compter).toMatchObject({ statut: 400, corps: { erreur: 'le rappel vient après' } });
+    expect(r.compterBien!.statut).toBeLessThan(300);
+    // 2028 est bissextile : du 31 janvier au 2 mars inclus, 32 jours ; deux mois avant le 31 janvier, le 30 novembre.
+    expect(r.lireHiver!.corps).toMatchObject({ jours: 32, retour: '2028-03-03', rappel: '2027-11-30' });
+    expect(r.compterTrop).toMatchObject({ statut: 400, corps: { erreur: expect.stringContaining('sort du calendrier') } });
+    expect(r.compterPasse).toMatchObject({ statut: 400, corps: { erreur: 'ce congé est passé' } });
   });
   it('une date se compare à aujourd’hui, à une date écrite, et passe par un calcul', () => {
     const r = lire();
@@ -158,6 +186,28 @@ describe('un calcul avec une date', () => {
     expect(calcul('calcul jours = conge.date_fin - conge.date_debut').join()).toContain("une date n'en est pas un");
     expect(calcul('calcul jours = fin - 1').join()).toContain("une date n'en est pas un");
     expect(calcul('calcul jours = conge.suivants + 1')).toEqual([]);
+  });
+});
+
+describe('les jours et les dates décalées du serveur', () => {
+  const dates = ['2026-12-14', '2026-01-31', '2028-02-29', '2026-03-29', '2026-10-25', '1999-12-31', '2026-12-14T23:30:00.000Z', '', null, undefined];
+  it('donnent le même résultat que dans une page', () => {
+    for (const a of dates) {
+      for (const b of dates) expect(joursEntreHumalis(a, b), `${a} → ${b}`).toBe(joursEntre(a, b));
+      for (const unite of ['jours', 'semaines', 'mois'] as const) for (const n of [0, 1, -1, 13, -13, 400]) expect(decalerDateHumalis(a, n, unite), `${a} ${n} ${unite}`).toBe(decalerDate(a, n, unite));
+    }
+  });
+  it('lisent une date écrite autrement, et ne rendent jamais une fausse date', () => {
+    expect(joursEntreHumalis('Feb 5, 2027', '2027-02-08')).toBe(3);
+    expect(decalerDateHumalis('Feb 5, 2027', 1, 'jours')).toBe('2027-02-06');
+    for (const n of [1e300, 4e6, -4e6, NaN]) for (const u of ['jours', 'mois']) expect(() => decalerDateHumalis('2027-02-05', n, u), `${n} ${u}`).toThrow(/sort du calendrier/);
+    expect(decalerDateHumalis('bientôt', 1, 'jours')).toBe('');
+  });
+  it('refusent à la compilation ce qui n’est pas une date, ou pas un nombre', () => {
+    const avec = (ligne: string) => compiler(SOURCE.replace('            calcul rappel = conge', `            ${ligne}\n            calcul rappel = conge`)).diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message).join();
+    expect(avec('calcul ecart = jours entre conge.jours et conge.date_fin')).toContain("une date s'écrit comme");
+    expect(avec('calcul lu = conge.nom\n            calcul suite = conge.date_fin plus lu jours')).toContain('attend un nombre');
+    expect(avec('calcul lu = conge.jours\n            calcul suite = conge.date_fin plus lu jours')).toBe('');
   });
 });
 

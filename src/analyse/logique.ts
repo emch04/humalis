@@ -496,7 +496,7 @@ class Traduction {
           return generaliste(OPERATIONS_DECIMALES[e.operateur], this.versDecimal(e.gauche, portee), this.versDecimal(e.droite, portee));
         }
         for (const cote of [e.gauche, e.droite]) {
-          if (this.estDate(cote, portee)) this.erreur(`« ${e.operateur} » calcule avec des nombres, et une date n'en est pas un. Sur le serveur, deux dates se comparent : « si conge.date_fin est inferieur a conge.date_debut : ».`, e.ligne);
+          if (this.estDate(cote, portee)) this.erreur(`« ${e.operateur} » calcule avec des nombres, et une date n'en est pas un. Sur le serveur, écrivez « jours entre debut et fin », ou « debut plus 3 jours ».`, e.ligne);
         }
         return { genre: 'calcul', operateur: e.operateur, gauche: this.valeur(e.gauche, portee), droite: this.valeur(e.droite, portee) };
       case 'Reference': {
@@ -518,6 +518,14 @@ class Traduction {
         }
         break;
       }
+      // « conge.date_fin plus 3 jours », « jours entre conge.date_debut et conge.date_fin » : comme dans une page.
+      case 'DateDecalee':
+        this.attendreUneDate(e.date, portee);
+        if (![undefined, 'nombre'].includes(this.sorte(e.nombre, portee)) || this.estDate(e.nombre, portee)) this.erreur(`« ${e.signe > 0 ? 'plus' : 'moins'} … ${e.unite} » attend un nombre.`, e.ligne);
+        return { genre: 'dateDecalee', date: this.valeur(e.date, portee), nombre: this.valeur(e.nombre, portee), unite: e.unite, signe: e.signe };
+      case 'JoursEntre':
+        for (const date of [e.debut, e.fin]) this.attendreUneDate(date, portee);
+        return { genre: 'joursEntre', debut: this.valeur(e.debut, portee), fin: this.valeur(e.fin, portee) };
       case 'DateDuJour':
         return e.maintenant ? { genre: 'maintenant' } : { genre: 'aujourdhui' };
       case 'Rien':
@@ -697,9 +705,15 @@ class Traduction {
     };
   }
 
+  /** Un nombre, un booléen… à la place d'une date : le calcul ne donnerait rien. */
+  private attendreUneDate(expression: Expression, portee: Portee): void {
+    const sorte = this.sorte(expression, portee);
+    if (sorte && sorte !== 'texte') this.erreur("une date s'écrit comme « aujourd'hui », « 2026-11-07 » ou un champ « date » d'une fiche.", expression.ligne);
+  }
+
   /** Une date : un champ « date », « aujourd'hui », « maintenant », ou un calcul qui en a reçu une. */
   private estDate(expression: Expression, portee: Portee): boolean {
-    if (expression.type === 'DateDuJour') return true;
+    if (expression.type === 'DateDuJour' || expression.type === 'DateDecalee') return true;
     if (expression.type === 'Reference' && (this.locauxDates.has(expression.nom) || simplifier(expression.nom) === 'aujourdhui')) return true;
     return this.typeChampServeur(expression, portee)?.genre === 'date';
   }
@@ -726,7 +740,7 @@ class Traduction {
 
   private sorte(expression: Expression, portee: Portee): SorteSimple | undefined {
     if (expression.type === 'Appel' && calculsNatifs.get(expression.nom)?.retour?.genre === 'nombre') return 'nombre';
-    if (expression.type === 'Nombre' || expression.type === 'Mesure' || expression.type === 'Compte' || expression.type === 'OperationNombre') return 'nombre';
+    if (expression.type === 'Nombre' || expression.type === 'Mesure' || expression.type === 'Compte' || expression.type === 'OperationNombre' || expression.type === 'JoursEntre') return 'nombre';
     if (expression.type === 'Booleen' || expression.type === 'TestValeur') return 'booleen';
     if (expression.type === 'Chaine' || expression.type === 'OperationTexte' && expression.operation !== 'longueur') return 'texte';
     if (expression.type === 'Liste' && expression.elements.length && expression.elements.every((element) => this.sorte(element, portee) === 'decimal')) return 'listeDecimale';

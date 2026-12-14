@@ -57,7 +57,7 @@ import { CACHE } from './cache.js';
 import { codeApiExterne } from './api-externe.js';
 
 /** Les fonctions des valeurs du serveur (valeurs-serveur.ts), recopiées dans src/humalis/logique.ts. */
-const VALEURS_SERVEUR = ['operationTexteHumalis', 'remplacerHumalis', 'secoursHumalis', 'tableHumalis', 'horodatageHumalis', 'coupeHumalis', 'premierHumalis', 'premiersHumalis', 'compteHumalis', 'egalHumalis', 'ordreHumalis', 'adresseHumalis', 'intervalleHumalis', 'avantHumalis', 'elementHumalis', 'nombreHumalis', ...NOMS_GENERALISTE.filter((n) => !n.endsWith('ValeurHumalis') && !NOMS_TACHES.includes(n))];
+const VALEURS_SERVEUR = ['operationTexteHumalis', 'remplacerHumalis', 'secoursHumalis', 'tableHumalis', 'horodatageHumalis', 'coupeHumalis', 'premierHumalis', 'premiersHumalis', 'compteHumalis', 'egalHumalis', 'ordreHumalis', 'decalerDateHumalis', 'joursEntreHumalis', 'adresseHumalis', 'intervalleHumalis', 'avantHumalis', 'elementHumalis', 'nombreHumalis', ...NOMS_GENERALISTE.filter((n) => !n.endsWith('ValeurHumalis') && !NOMS_TACHES.includes(n))];
 
 const avecApiExterne = (serveur: ServeurRI) =>
   employe(serveur, (i) => i.type === 'requeteExterne' || (i.type === 'pourChaque' && 'liste' in i) || /"genre":"(acces|filtre)"/.test(JSON.stringify(i)));

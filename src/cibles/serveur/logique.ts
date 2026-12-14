@@ -98,6 +98,8 @@ function valeur(v: ValeurServeurRI): string {
     case 'valeur': return JSON.stringify(v.valeur);
     case 'maintenant': return 'new Date().toISOString()';
     case 'aujourdhui': return 'new Date().toISOString().slice(0, 10)';
+    case 'dateDecalee': return `decalerDateHumalis(${valeur(v.date)}, ${v.signe < 0 ? `-Number(${valeur(v.nombre)})` : valeur(v.nombre)}, '${v.unite}', Refus)`;
+    case 'joursEntre': return `joursEntreHumalis(${valeur(v.debut)}, ${valeur(v.fin)})`;
     case 'champ': return `${fiche(v.fiche)}?.[${chaine(v.champ === 'id' ? 'id' : camel(v.champ))}]`;
     case 'libre': return `json_${v.identifiant}`;
     case 'acces': return `champApiExterne(${valeur(v.objet)}, ${chaine(v.champ)})`;
@@ -144,7 +146,7 @@ const COMPARAISONS = { superieur: '>', inferieur: '<' } as const;
 
 /** Vrai si la valeur est un nombre, quoi qu'il arrive : la comparaison s'écrit alors avec les opérateurs de JavaScript. */
 const toujoursNombre = (v: ValeurServeurRI): boolean =>
-  (v.genre === 'valeur' && typeof v.valeur === 'number') || v.genre === 'calcul' || v.genre === 'compte' || v.genre === 'operationNombre';
+  (v.genre === 'valeur' && typeof v.valeur === 'number') || v.genre === 'calcul' || v.genre === 'joursEntre' || v.genre === 'compte' || v.genre === 'operationNombre';
 
 /** « a est superieur a b » : des nombres, des dates ou des textes (ordreHumalis). */
 function ordonner(a: string, signe: string, b: string, dates: boolean, nombres: boolean): string {

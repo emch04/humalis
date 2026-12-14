@@ -144,6 +144,29 @@ export const ordreHumalis = (a: unknown, b: unknown, dates = false): number => {
   return x < y ? -1 : x > y ? 1 : x === y ? 0 : NaN;
 };
 
+/** « debut plus 3 jours » : « 2026-10-30 » donne « 2026-11-02 » ; un mois trop court garde son dernier jour. Comme dans une page. Un décalage qui sort du calendrier est refusé : la date ne s'efface pas. */
+export const decalerDateHumalis = (valeur: unknown, nombre: unknown, unite: string, Refuser: new (message: string) => Error = Error): string => {
+  const ecrit = typeof valeur === 'string' ? valeur : '';
+  const lue = /^\d{4}-\d{2}-\d{2}/.test(ecrit) ? null : new Date(ecrit);
+  const d = lue ? new Date(Date.UTC(lue.getFullYear(), lue.getMonth(), lue.getDate())) : new Date(ecrit.slice(0, 10) + 'T00:00:00Z');
+  if (Number.isNaN(d.getTime())) return '';
+  const pas = Number(nombre);
+  if (unite === 'mois') {
+    const jour = d.getUTCDate();
+    d.setUTCDate(1);
+    d.setUTCMonth(d.getUTCMonth() + pas);
+    d.setUTCDate(Math.min(jour, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+  } else d.setUTCDate(d.getUTCDate() + pas * (unite === 'semaines' ? 7 : 1));
+  if (!(d.getUTCFullYear() >= 0 && d.getUTCFullYear() <= 9999)) throw new Refuser('Cette date sort du calendrier : le nombre de ' + unite + ' est trop grand.');
+  return d.toISOString().slice(0, 10);
+};
+
+/** « jours entre debut et fin » : négatif si la fin vient avant, 0 si l'une des deux manque. Comme dans une page. */
+export const joursEntreHumalis = (debut: unknown, fin: unknown): number => {
+  if (!debut || !fin) return 0;
+  return Math.round((Date.parse(decalerDateHumalis(fin, 0, 'jours')) - Date.parse(decalerDateHumalis(debut, 0, 'jours'))) / 86400000);
+};
+
 /**
  * « vers "https://api.x.org/manga?title={titre}" » : chaque valeur encodée, l'hôte reste celui écrit.
  * Dans le chemin (avant « ? »), un morceau fait d'une valeur ne peut être ni « . », ni « .. », ni vide, et une valeur
@@ -206,6 +229,8 @@ export const premiersHumalis: (nombre: number, liste: unknown) => unknown[] = ${
 export const compteHumalis: (liste: unknown) => number = ${compteHumalis.toString()};
 export const egalHumalis: (a: unknown, b: unknown) => boolean = ${egalHumalis.toString()};
 export const ordreHumalis: (a: unknown, b: unknown, dates?: boolean) => number = ${ordreHumalis.toString()};
+export const decalerDateHumalis: (valeur: unknown, nombre: unknown, unite: string, Refuser?: new (message: string) => Error) => string = ${decalerDateHumalis.toString()};
+export const joursEntreHumalis: (debut: unknown, fin: unknown) => number = ${joursEntreHumalis.toString()};
 export const adresseHumalis: (morceaux: ({ texte: string } | { valeur: unknown })[], Refuser?: new (message: string) => Error) => string = ${adresseHumalis.toString()};
 export const intervalleHumalis: (debut: unknown, fin: unknown) => number[] = ${intervalleHumalis.toString()};
 export const avantHumalis: (valeur: unknown, repere: unknown) => string = ${avantHumalis.toString()};
