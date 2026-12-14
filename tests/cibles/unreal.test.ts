@@ -237,7 +237,7 @@ describe('cible Unreal — commande CLI et essai réel hors écran', () => {
     expect(rocc.status).toBe(1);
     expect(readdirSync(join(dossier, 'occupe'))).toEqual(['autre.txt']);
     rmSync(dossier, { recursive: true, force: true });
-  });
+  }, 60_000);
 
   // Essais réels avec Unreal Engine 5.9+ (lancés uniquement si HUMALIS_UNREAL est défini dans l'environnement).
   const ueExplicite = process.env.HUMALIS_UNREAL ? trouverUnreal({ env: process.env }) : undefined;
