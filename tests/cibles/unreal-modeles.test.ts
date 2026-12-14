@@ -145,6 +145,19 @@ print(json.dumps({"actif": actif, "nanite": cube.nanite_settings.enabled, "usage
     expect(r.enregistres).toContain('vitre');
   });
 
+  it.each([
+    ['opaque', true, ['instances', 'nanite']],
+    ['masque', true, ['instances', 'nanite']],
+    ['translucide', false, ['instances']],
+  ])('une matière « %s » répétée (modeles … selon) a les usages qu’il lui faut', (melange, nanite, usages) => {
+    const r = jouer(`
+s = charger(textes["projet"])
+m = matiere("Feuille", "${melange}"); arbre = maillage("arbre", m)
+s["_preparer_maillage"](arbre); s["_autoriser_instances"](arbre)
+print(json.dumps({"nanite": arbre.nanite_settings.enabled, "usages": sorted(m.usages)}))`);
+    expect(r).toEqual({ nanite, usages });
+  });
+
   /** Un modèle « lampe.glb » posé sur le disque, importé une première fois ; puis des actifs ajoutés à la main. */
   const LAMPE = `
 import tempfile
