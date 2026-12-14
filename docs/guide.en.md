@@ -9789,7 +9789,7 @@ What the server answers at each address (sign-in, data, sync, errors) is describ
 - By default the firewall refuses a sent text that contains a script tag, `javascript:`, `${…}`, `../../../` or `eval(`; the refusal names the field. For a programming course, a technical forum or a support desk where people paste code, set `HUMALIS_PARE_FEU=adresses`: these texts are stored, SQL injections and trapped addresses are still refused.
 - `HUMALIS_ADRESSE_SITE` is the site's public address, in `https://`.
 - `npm test` passes: the rule, session and attack tests (`tests/attaques.test.ts`) are written for your program.
-- The server sits behind a relay doing HTTPS, with `HUMALIS_RELAIS=1` and `HUMALIS_ECOUTE=127.0.0.1`.
+- The server sits behind a relay doing HTTPS, with `HUMALIS_RELAIS=1` and `HUMALIS_ECOUTE=127.0.0.1`. It then keeps its connections open longer than nginx or Caddy do (130 seconds): without `HUMALIS_RELAIS`, a submission may now and then get a 502 error.
 - A backup runs every night, and you have tried a restore at least once.
 
 ### The server: a service, a relay, HTTPS

@@ -13,7 +13,7 @@ import { EXPLOITATION_DOCUMENTS, EXPLOITATION_MYSQL } from './exploitation-bases
 import { documentsTs, SYNCHRO_DOCUMENTS } from './documents.js';
 import { servicesTs, variableDuService } from './services.js';
 import { champsRendus, DEFAUTS_TS, LISEZMOI_EVOLUTION, verifierDonneesMjs } from './evolution.js';
-import { CODE_SANTE, CODE_SANTE_DEMARRAGE, codeArret, fichiersDeploiement, lisezmoiExploitation, restaurerMjs, sauvegarderMjs } from './exploitation.js';
+import { CODE_SANTE, CODE_SANTE_DEMARRAGE, codeArret, codeConnexionsDuRelais, fichiersDeploiement, lisezmoiExploitation, restaurerMjs, sauvegarderMjs } from './exploitation.js';
 import { BORNES_TS, exempleDansLesBornes } from './bornes.js';
 import { testsAttaques } from './attaques.js';
 import { LIGNES_SERVEUR_TS } from './lignes.js';
@@ -669,7 +669,8 @@ HUMALIS_CACHE_ADRESSE=
 HUMALIS_SESSION=
 HUMALIS_SESSION_MAX=
 
-# Le nombre de relais devant le serveur (nginx : 1). Sans lui, les limites de requêtes comptent le relais, pas chaque visiteur.
+# Le nombre de relais devant le serveur (nginx : 1). Sans lui, les limites de requêtes comptent le relais, pas chaque visiteur,
+# et un envoi peut recevoir de temps en temps une erreur 502 du relais.
 HUMALIS_RELAIS=
 # L'adresse d'écoute. Derrière un relais sur la même machine : 127.0.0.1, le serveur n'est alors joignable que par lui. Sans elle, toutes les adresses.
 HUMALIS_ECOUTE=
@@ -3159,7 +3160,7 @@ const classeAvec = <T extends Function>(base: T, prototype: object): T => {
 const auditeur = createServer({ IncomingMessage: classeAvec(IncomingMessage, prototypes.request), ServerResponse: classeAvec(ServerResponse, prototypes.response) }, app as unknown as RequestListener);${avecWebsockets(serveur) ? `
 // Les websockets et les salons : leurs demandes de connexion (« Upgrade ») passent par ce serveur HTTP.
 (app as unknown as { brancherWebsockets?: (serveurHttp: unknown) => void }).brancherWebsockets?.(auditeur);` : ''}
-if (ecoute) auditeur.listen(port, ecoute, pret);
+${codeConnexionsDuRelais('auditeur')}if (ecoute) auditeur.listen(port, ecoute, pret);
 else auditeur.listen(port, pret);
 ${codeArret()}`;
 }

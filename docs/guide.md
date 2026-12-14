@@ -9841,7 +9841,7 @@ dans [le protocole du serveur produit](protocole.md), pour qui veut y brancher u
 - Le pare-feu refuse par défaut un texte envoyé qui contient une balise de script, `javascript:`, `${…}`, `../../../` ou `eval(` ; le refus nomme le champ. Pour un cours d'informatique, un forum technique ou un support où l'on colle du code, règle `HUMALIS_PARE_FEU=adresses` : ces textes s'enregistrent, les injections SQL et les adresses piégées restent refusées.
 - `HUMALIS_ADRESSE_SITE` est l'adresse publique du site, en `https://`.
 - `npm test` passe : les tests de règles, de sessions et d'attaque (`tests/attaques.test.ts`) sont écrits pour ton programme.
-- Le serveur est derrière un relais qui fait le HTTPS, avec `HUMALIS_RELAIS=1` et `HUMALIS_ECOUTE=127.0.0.1`.
+- Le serveur est derrière un relais qui fait le HTTPS, avec `HUMALIS_RELAIS=1` et `HUMALIS_ECOUTE=127.0.0.1`. Il garde alors ses connexions plus longtemps que nginx ou Caddy (130 secondes) : sans `HUMALIS_RELAIS`, un envoi peut recevoir de temps en temps une erreur 502.
 - Une sauvegarde tourne chaque nuit, et tu as essayé une restauration au moins une fois.
 
 ### Le serveur : un service, un relais, HTTPS

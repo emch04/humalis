@@ -15,6 +15,7 @@
  */
 import type { ServeurRI } from '../../ri/types.js';
 import { CSP_DOCUMENTATION, pageAccueilDocumentation, servicesDocumentes } from './openapi.js';
+import { codeConnexionsDuRelais } from './exploitation.js';
 import { variableDuService } from './services.js';
 
 /** Chaque début de chemin et son service, du plus précis au moins précis. */
@@ -258,10 +259,17 @@ serveur.on('upgrade', (req, socket, tete) => {
 const port = Number(process.env.PORT ?? 8080);
 const ecoute = process.env.HUMALIS_ECOUTE?.trim();
 const pret = () => console.log('Relais « entree » prêt : http://localhost:' + port + ' (' + Object.keys(ADRESSES).length + ' services).');
-if (ecoute) serveur.listen(port, ecoute, pret);
+${codeConnexionsDuRelais('serveur')}if (ecoute) serveur.listen(port, ecoute, pret);
 else serveur.listen(port, pret);
-// Un arrêt propre : les requêtes en cours finissent.
-for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => serveur.close(() => process.exit(0)));
+// Un arrêt propre : les requêtes en cours finissent (HUMALIS_ARRET_SECONDES, 10 par défaut), puis le relais s'arrête,
+// même si une connexion reste gardée ouverte ou si une lecture en direct ne finit jamais.
+const delaiArret = (Number(process.env.HUMALIS_ARRET_SECONDES) > 0 ? Number(process.env.HUMALIS_ARRET_SECONDES) : 10) * 1000;
+const arreter = () => {
+  setTimeout(() => process.exit(0), delaiArret);
+  setInterval(() => serveur.closeIdleConnections(), 200);
+  serveur.close(() => process.exit(0));
+};
+for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, arreter);
 `,
   );
   fichiers.set(
@@ -274,6 +282,8 @@ HUMALIS_ENTREE_SITE=
 # Le port du relais (8080 par défaut), et l'adresse d'écoute (127.0.0.1 derrière un autre relais).
 PORT=
 HUMALIS_ECOUTE=
+# À l'arrêt, le temps laissé aux requêtes en cours, en secondes (10 par défaut).
+HUMALIS_ARRET_SECONDES=
 # Le nombre de relais placés devant celui-ci (nginx ou Caddy pour le HTTPS : 1). Il lit alors dans leurs en-têtes
 # l'adresse du visiteur, le protocole et l'hôte. Sans relais devant lui, laisse vide : rien de la requête n'est cru.
 HUMALIS_RELAIS=
@@ -291,7 +301,9 @@ cp .env.exemple .env      # puis l'adresse de chaque service
 npm start                 # http://localhost:8080
 \`\`\`
 
-Derrière ce relais, règle \`HUMALIS_RELAIS=1\` dans chaque service : leurs limites comptent alors chaque visiteur, pas le relais. Et ferme les services au reste du monde (\`HUMALIS_ECOUTE=127.0.0.1\`, ou un réseau privé) : un service joignable directement croirait l'adresse d'origine écrite par n'importe qui. Si un autre relais (nginx, Caddy, pour le HTTPS) est placé devant celui-ci, règle aussi \`HUMALIS_RELAIS=1\` ici (le nombre de relais devant lui), et ferme-le de même (\`HUMALIS_ECOUTE=127.0.0.1\`) : il retrouve l'adresse du visiteur dans ce que ce relais a écrit, et la donne seule aux services, qui gardent \`HUMALIS_RELAIS=1\`.
+Derrière ce relais, règle \`HUMALIS_RELAIS=1\` dans chaque service : leurs limites comptent alors chaque visiteur, pas le relais. Et ferme les services au reste du monde (\`HUMALIS_ECOUTE=127.0.0.1\`, ou un réseau privé) : un service joignable directement croirait l'adresse d'origine écrite par n'importe qui. Si un autre relais (nginx, Caddy, pour le HTTPS) est placé devant celui-ci, règle aussi \`HUMALIS_RELAIS=1\` ici (le nombre de relais devant lui), et ferme-le de même (\`HUMALIS_ECOUTE=127.0.0.1\`) : il retrouve l'adresse du visiteur dans ce que ce relais a écrit, et la donne seule aux services, qui gardent \`HUMALIS_RELAIS=1\`. Ce réglage garde aussi les connexions plus longtemps que le relais de devant, qui répondrait sinon 502 de temps en temps.
+
+À \`SIGTERM\` (un déploiement) ou Ctrl+C, les requêtes en cours finissent (\`HUMALIS_ARRET_SECONDES\`, 10 par défaut), puis il s'arrête.
 
 ## La table des chemins
 
