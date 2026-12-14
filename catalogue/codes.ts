@@ -284,6 +284,7 @@ export const CODES: Record<string, string> = {
   "filtre-nom-option": "HUM-0254",
   "filtre-et-parametre": "HUM-0255",
   "changer-parametre": "HUM-0256",
+  "changer-parametre-composant": "HUM-3512",
   "changer-filtre-champs": "HUM-0257",
   "filtre-type": "HUM-0258",
   "site-double": "HUM-0259",

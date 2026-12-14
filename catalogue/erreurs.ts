@@ -4987,6 +4987,36 @@ page "produit" avec filtre id :
         changer id par "2"
 `),
     "un paramètre vient du chemin"),
+  e("changer-parametre-composant", "sens", "« changer » sur un paramètre de composant",
+    "Un composant montre ce que la page lui donne. S’il le changeait, la page et lui ne diraient plus la même chose.",
+    "Écris l’événement dans la page, là où la variable est déclarée. Pour une valeur propre au composant, garde une copie.",
+    p(`
+composant "CarteTache" :
+    parametre tache
+    texte tache.nom
+    bouton "Fait"
+    quand l'utilisateur clique sur "Fait" :
+        changer tache.fait par vrai
+
+page "a" :
+    titre "A"
+    CarteTache avec tache (fiche avec nom "Pain" et fait faux)
+`),
+    p(`
+composant "CarteTache" :
+    parametre tache
+    texte tache.nom
+
+page "a" :
+    titre "A"
+    variable taches = [fiche avec nom "Pain" et fait faux]
+    pour chaque t dans taches :
+        CarteTache avec tache t
+        bouton "Fait" avec nom "fait"
+        quand l'utilisateur clique sur "fait" :
+            changer t.fait par vrai
+`),
+    "est un paramètre de ce composant"),
   e("changer-filtre-champs", "sens", "Un champ lu sur un filtre",
     "Un filtre est un simple texte ou nombre lu dans l’adresse : il n’a pas de champs.",
     "Change le filtre lui-même : changer categorie par \"…\".",

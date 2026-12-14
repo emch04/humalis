@@ -892,6 +892,7 @@ serveur "boutique" :
 - HUM-0254 Un filtre qui porte le nom d’une option : ne peut pas nommer un filtre
 - HUM-0255 Un nom à la fois paramètre et filtre : à la fois un paramètre et un filtre
 - HUM-0256 « changer » sur un paramètre de page : un paramètre vient du chemin
+- HUM-3512 « changer » sur un paramètre de composant : est un paramètre de ce composant
 - HUM-0257 Un champ lu sur un filtre : il n'a pas de champs
 - HUM-0258 Une valeur du mauvais type pour un filtre : le filtre « tri » est un nombre
 - HUM-0259 Deux blocs site : un seul bloc « site »

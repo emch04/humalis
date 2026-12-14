@@ -5277,8 +5277,12 @@ class AnalysePage {
     }
   }
 
-  /** Un calcul ne se change pas : on le signale et on renvoie vrai. */
+  /** Un calcul, ou ce qu'un composant a reçu, ne se change pas : on le signale et on renvoie vrai. */
   private estCalcul(symbole: Symbole, ligne: number): boolean {
+    if (this.parametres.some((p) => p.nom === symbole.nom && p.ligne === symbole.ligne)) {
+      this.erreur(`« ${symbole.nom} » est un paramètre de ce composant : il montre ce que la page lui donne, sans le changer. Écrivez l'événement dans la page, ou gardez une copie (variable copie = ${symbole.nom}).`, ligne);
+      return true;
+    }
     if (symbole.origine?.type !== 'Variable' || !symbole.origine.calcul) return false;
     if (symbole.origine.constante) {
       this.erreur(`« ${symbole.nom} » est une constante : sa valeur ne change pas (ligne ${symbole.ligne}). Écrivez « variable ${symbole.nom} = … » si elle doit changer.`, ligne);

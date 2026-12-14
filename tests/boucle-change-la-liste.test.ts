@@ -444,6 +444,15 @@ describe('« pour chaque » dans la page : le bouton d’une ligne change sa fic
     expect(erreurs('page "a" :\n    titre "A"\n    pour chaque x dans [1, 2] :\n        bouton "B{x}" avec nom "b"\n        quand l\'utilisateur clique sur "b" :\n            changer x par 3\n')[0]).toContain('6 : « x » ne peut pas changer ici');
   });
 
+  it('un composant ne change pas ce que la page lui donne, ni une fiche d’une liste reçue', () => {
+    const composant = (...lignes: string[]) => erreurs(['composant "Carte" :', '    parametre liste1', ...lignes.map((l) => `    ${l}`), 'page "a" :', '    titre "A"', '    Carte avec liste1 [fiche avec z 1]'].join('\n'));
+    const clic = (action: string) => ['bouton "B"', 'quand l\'utilisateur clique sur "B" :', `    ${action}`];
+    expect(composant(...clic('changer liste1 par []'))[0]).toContain('5 : « liste1 » est un paramètre de ce composant');
+    expect(composant(...clic('ajouter 3 a liste1'))[0]).toContain('« liste1 » est un paramètre de ce composant');
+    expect(composant('pour chaque x dans liste1 :', ...clic('changer x.z par 2').map((l) => `    ${l}`))[0]).toContain('6 : « liste1 » est un paramètre de ce composant');
+    expect(composant('variable copie = liste1', ...clic('changer copie par []'))).toEqual([]);
+  });
+
   it('Android et Windows donnent la position de la ligne, et Kotlin change une copie de son paramètre', () => {
     const kotlin = [...genererProjetAndroid(application(TACHES), { nom: 'T', source: 't.humalis' }).fichiers].find(([c]) => c.endsWith('/PageTaches.kt'))![1];
     expect(kotlin).toContain('for ((depuisZero, t) in liste(taches).withIndex()) {');
