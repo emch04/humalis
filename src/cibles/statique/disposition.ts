@@ -17,7 +17,7 @@ function identifiants(vue: NoeudVue[]): string[] {
       ? [n.id]
       : n.type === 'formulaire'
         ? [n.id, ...identifiants(n.corps)]
-        : n.type === 'bloc' || n.type === 'repetition'
+        : n.type === 'bloc' || n.type === 'repetition' || n.type === 'fenetre'
           ? identifiants(n.corps)
           : n.type === 'condition'
             ? [...identifiants(n.alors), ...identifiants(n.sinon)]

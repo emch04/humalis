@@ -49,11 +49,11 @@ export function lireCible(cible: string): CibleLue {
   return { ...(diese > 0 ? { page: cible.slice(0, diese) } : {}), ancre: cible.slice(diese + 1) };
 }
 
-/** Parcourt les instructions de la vue (blocs, formulaires, conditions, boucles). */
+/** Parcourt les instructions de la vue (blocs, formulaires, conditions, boucles, fenêtres). */
 function parcourir(corps: Instruction[], visite: (i: Instruction) => void): void {
   for (const i of corps) {
     visite(i);
-    if (i.type === 'Bloc' || i.type === 'Formulaire' || i.type === 'Boucle') parcourir(i.corps, visite);
+    if (i.type === 'Bloc' || i.type === 'Formulaire' || i.type === 'Boucle' || i.type === 'Fenetre') parcourir(i.corps, visite);
     else if (i.type === 'Condition') {
       parcourir(i.alors, visite);
       parcourir(i.sinon, visite);

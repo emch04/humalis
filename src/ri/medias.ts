@@ -64,7 +64,7 @@ export function mediasLocaux(application: Application): MediaLocal[] {
       if (n.type === 'condition') {
         parcourir(n.alors);
         parcourir(n.sinon);
-      } else if (n.type === 'repetition' || n.type === 'bloc' || n.type === 'formulaire') {
+      } else if (n.type === 'repetition' || n.type === 'bloc' || n.type === 'formulaire' || n.type === 'fenetre') {
         parcourir(n.corps);
       }
     }

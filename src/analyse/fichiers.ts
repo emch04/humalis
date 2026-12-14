@@ -221,14 +221,14 @@ export function recenserCaptures(valeur: unknown, trouves: Set<string> = new Set
   return trouves;
 }
 
-/** Les choix de fichier d'un bloc de la vue (conditions, boucles, blocs et formulaires compris). */
+/** Les choix de fichier d'un bloc de la vue (conditions, boucles, blocs, formulaires et fenêtres compris). */
 export function recenserFichiers(instructions: Instruction[], trouves: FichiersDeLaPage = new Map()): FichiersDeLaPage {
   for (const i of instructions) {
     if (i.type === 'Element' && i.element === 'fichier' && i.fichier) trouves.set(i.fichier.variable, { choix: i.fichier, ligne: i.ligne });
     else if (i.type === 'Condition') {
       recenserFichiers(i.alors, trouves);
       recenserFichiers(i.sinon, trouves);
-    } else if (i.type === 'Boucle' || i.type === 'Bloc' || i.type === 'Formulaire') recenserFichiers(i.corps, trouves);
+    } else if (i.type === 'Boucle' || i.type === 'Bloc' || i.type === 'Formulaire' || i.type === 'Fenetre') recenserFichiers(i.corps, trouves);
   }
   return trouves;
 }

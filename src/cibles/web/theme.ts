@@ -31,7 +31,7 @@ function gestionnairesDe(noeuds: NoeudVue[]): Gestionnaire[] {
       ? [...gestionnairesDe(n.alors), ...gestionnairesDe(n.sinon)]
       : n.type === 'repetition'
         ? [...n.gestionnaires, ...gestionnairesDe(n.corps)]
-        : n.type === 'formulaire' || n.type === 'bloc'
+        : n.type === 'formulaire' || n.type === 'bloc' || n.type === 'fenetre'
           ? gestionnairesDe(n.corps)
           : [],
   );

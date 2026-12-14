@@ -94,7 +94,7 @@ export function adressesDeRequetes(ecran: Ecran): string[] {
         vue(n.corps);
         n.gestionnaires.forEach((g) => actions(g.actions));
       }
-      if (n.type === 'formulaire' || n.type === 'bloc') vue(n.corps);
+      if (n.type === 'formulaire' || n.type === 'bloc' || n.type === 'fenetre') vue(n.corps);
     }
   };
   ecran.gestionnaires.forEach((g) => actions(g.actions));

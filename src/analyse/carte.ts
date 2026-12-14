@@ -116,7 +116,7 @@ export function cartesDe(noeuds: NoeudVue[]): Extract<NoeudVue, { type: 'carte' 
   return noeuds.flatMap((n) => {
     if (n.type === 'carte') return [n];
     if (n.type === 'condition') return [...cartesDe(n.alors), ...cartesDe(n.sinon)];
-    if (n.type === 'repetition' || n.type === 'bloc' || n.type === 'formulaire') return cartesDe(n.corps);
+    if (n.type === 'repetition' || n.type === 'bloc' || n.type === 'formulaire' || n.type === 'fenetre') return cartesDe(n.corps);
     return [];
   });
 }
