@@ -10,6 +10,7 @@
  * générateur en hérite, et ne change que la façon de lire et d'écrire une
  * variable (`compteur.v`) et la façon de dessiner.
  */
+import { sansTextes } from '../commun/sans-textes.js';
 import { chargerDuSiteJs, genreAdresse } from '../commun/bibliotheques-web.js';
 import { CHEMIN_RELAIS } from '../commun/vue-document.js';
 import { NOMS_VERIFICATION } from '../commun/verification-humaine.js';
@@ -1799,10 +1800,15 @@ export function nomsEmployes(code: string): Set<string> {
   return noms;
 }
 
+/** Tous les noms que le code d'une page peut importer du moteur (tests/noms-dans-les-textes.test.ts). */
+export const NOMS_IMPORTES = (): string[] => [...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_MESURES_JS, ...NOMS_CARTE, ...NOMS_TABLEAUX, ...NOMS_IA_APPAREIL, ...NOMS_PAROLE, ...NOMS_AGENTS_APPAREIL, ...NOMS_SERVEUR];
+
 /** Les outils que `usageElements` cherche par leur appel (src/cibles/statique/elements-js.ts). */
 const ELEMENTS_APPELES = new Set(['icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux']);
 
-function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partages: string[]): string {
+function importsDe(codeEntier: string, dossier: string, moteur: ContexteMoteur, partages: string[]): string {
+  // Les noms du code seulement : un mot d'un texte n'est pas un outil.
+  const code = sansTextes(codeEntier);
   const employes = nomsEmployes(code);
   // Les éléments dessinés (« etoiles(… ») ne sont exportés que s'ils sont appelés : « etoiles.glb », dans un texte, n'en est pas un.
   const prendre = (noms: string[]) => noms.filter((n) => employes.has(n) && (!ELEMENTS_APPELES.has(n) || new RegExp(`(?<![.\\p{L}\\p{N}_$])${n}\\(`, 'u').test(code)));
