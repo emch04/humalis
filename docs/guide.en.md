@@ -3038,6 +3038,42 @@ page "game" :
 (switch … case …). `arreter` leaves a loop; `passer au suivant` skips to the
 next turn.
 
+Inside a loop, changing an item changes it in the list:
+
+```humalis
+page "trafic" :
+    variable trafic = [fiche avec nom "Rouge" et z 1, fiche avec nom "Bleue" et z 8]
+    titre "Trafic"
+    pour chaque auto dans trafic :
+        texte "{auto.nom} : {auto.z}"
+    bouton "Avancer"
+    quand l'utilisateur clique sur "Avancer" :
+        pour chaque auto dans trafic :
+            changer auto.z par auto.z + 1
+            si auto.z est superieur a 10 :
+                retirer auto de trafic
+```
+
+- This works for a list of records, numbers or texts, for `trafic dont z est superieur a 5`, and for the list held by
+  a record (`pour chaque balle dans jeu.balles`).
+- The loop can remove the item of the current turn. Remove the others in a separate loop.
+- A computed list (`trier trafic par z`) is not kept anywhere: store it in a variable first.
+
+In the page, the button of a row changes the record of that row, even when the list shown is sorted or filtered:
+
+```humalis
+page "taches" :
+    variable taches = [fiche avec nom "Bread" et fait faux, fiche avec nom "Milk" et fait faux]
+    calcul restantes = trier (taches dont fait est faux) par nom
+    titre "Shopping"
+    pour chaque t dans restantes :
+        texte t.nom
+        bouton "Done" avec nom "fait"
+        quand l'utilisateur clique sur "fait" :
+            changer t.fait par vrai
+    texte "{nombre de restantes} left to buy"
+```
+
 `selon` also works in a page, to show what matches a value:
 
 ```humalis

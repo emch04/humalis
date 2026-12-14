@@ -173,7 +173,7 @@ export class EcrivainActions {
           return;
         }
         // « pour chaque n de 1 a fin » dans une fonction : tous les entiers, sans le plafond de 10 000 des pages.
-        const parcours = c.fonction && a.liste.type === 'intervalle' ? `tousLesEntiers(${this.v.x(a.liste.debut)}, ${this.v.x(a.liste.fin)})` : `liste(${this.v.x(a.liste)})`;
+        const parcours = a.liste.type === 'intervalle' && (c.fonction || a.liste.positions) ? `tousLesEntiers(${this.v.x(a.liste.debut)}, ${this.v.x(a.liste.fin)})` : `liste(${this.v.x(a.liste)})`;
         e.bloc(`for (${nom} in ${parcours}) {`, () => {
           this.v.portee.variables.set(a.variable, nom);
           this.branche(e, a.corps, c);

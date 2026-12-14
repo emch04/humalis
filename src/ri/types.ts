@@ -1081,6 +1081,8 @@ export type NoeudVue =
       corps: NoeudVue[];
       /** Les événements écrits dans la boucle : ils voient sa variable. */
       gestionnaires: Gestionnaire[];
+      /** Le nom que ces événements donnent à la position de la ligne touchée (1 pour la première), s'ils en ont besoin (boucles.ts). */
+      rang?: string;
       /** « avec deplacement » : les éléments se déplacent ; la liste est une variable de la page. */
       deplacement?: boolean;
       /** « avec animation » : les lignes glissent quand la liste change (moteur de rendu). */
@@ -1525,7 +1527,8 @@ export type Valeur =
   /** « hasard entre 1 et 6 » : un entier, bornes comprises. */
   | { type: 'hasard'; minimum: Valeur; maximum: Valeur }
   /** « de 1 a 3 » : les entiers du début à la fin (rien si la fin est plus petite), 10 000 au plus. */
-  | { type: 'intervalle'; debut: Valeur; fin: Valeur }
+  /** `positions` : les positions d'une liste (boucles.ts) ; une boucle les parcourt toutes, sans ce plafond. */
+  | { type: 'intervalle'; debut: Valeur; fin: Valeur; positions?: true }
   /** « aujourd'hui », « maintenant », « … plus 3 jours », « jours entre … et … » : des dates en texte (AAAA-MM-JJ). */
   | { type: 'dateDuJour'; maintenant: boolean }
   | { type: 'dateDecalee'; date: Valeur; nombre: Valeur; unite: 'jours' | 'semaines' | 'mois'; signe: 1 | -1 }

@@ -3,6 +3,7 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { nomsChanges } from '../../ri/actions.js';
 import type { FonctionsConnues } from '../commun/entiers-natifs.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { simplifier } from '../../analyse/elements.js';
@@ -231,7 +232,7 @@ export class GenerateurPage implements HoteActions {
         case 'repetition': {
           const avant = this.portee.variables.get(noeud.variable);
           this.portee.variables.set(noeud.variable, nomKotlin(noeud.variable));
-          const dedans = [...boucles, noeud.variable];
+          const dedans = [...boucles, noeud.variable, ...(noeud.rang ? [noeud.rang] : [])];
           this.recenser(noeud.corps, dedans, formulaire);
           for (const g of noeud.gestionnaires) this.enregistrer(g, dedans);
           if (avant !== undefined) this.portee.variables.set(noeud.variable, avant);
@@ -531,6 +532,9 @@ export class GenerateurPage implements HoteActions {
       this.portee.variables.clear();
       for (const [n, c] of avant) this.portee.variables.set(n, c);
       lignes.push(`suspend fun ${f.nom}(${f.parametres.map((p) => `${nomKotlin(p)}: Any?`).join(', ')}) {`);
+      // « changer t.fait » : un paramètre de Kotlin ne change pas, sa copie si.
+      const changes = nomsChanges(f.gestionnaire.actions);
+      for (const p of f.parametres) if (changes.has(p)) lignes.push(`    var ${nomKotlin(p)} = ${nomKotlin(p)}`);
       lignes.push(...corps.texte().trimEnd().split('\n').filter((l, i, t) => !(t.length === 1 && l === '')));
       lignes.push('}');
     }
@@ -637,6 +641,7 @@ export class GenerateurPage implements HoteActions {
           const ordre = this.ordres.get(noeud.liste.nom);
           e.bloc(`ListeDeplacableHumalis(liste(${lue}), { ${lue} = it }, { ${ordre ? `portee.launch { ${this.appelFonction(ordre)} }` : ''} }) { ${nom} ->`, () => {
             this.portee.variables.set(noeud.variable, nom);
+            if (noeud.rang) e.ligne(`val ${nomKotlin(noeud.rang)}: Any? = (liste(${lue}).indexOfFirst { it === ${nom} } + 1).toDouble()`);
             this.ecrireCorps(e, noeud.corps);
           });
           if (avant !== undefined) this.portee.variables.set(noeud.variable, avant);
@@ -657,8 +662,10 @@ export class GenerateurPage implements HoteActions {
           } else this.ecrireCorps(e, noeud.corps);
         };
         const boucle = () =>
-          e.bloc(`for (${nom} in liste(${this.valeurs.x(noeud.liste)})) {`, () => {
+          e.bloc(noeud.rang ? `for ((depuisZero, ${nom}) in liste(${this.valeurs.x(noeud.liste)}).withIndex()) {` : `for (${nom} in liste(${this.valeurs.x(noeud.liste)})) {`, () => {
             this.portee.variables.set(noeud.variable, nom);
+            // La position de la ligne, pour les événements qui la lisent : 1 pour la première.
+            if (noeud.rang) e.ligne(`val ${nomKotlin(noeud.rang)}: Any? = (depuisZero + 1).toDouble()`);
             e.bloc(`key(identifiant(${nom}).ifEmpty { ${nom}.hashCode().toString() }) {`, () => {
               // « avec animation » : une ligne qui arrive apparaît en fondu.
               if (noeud.animation) e.bloc('Column(Modifier.animeHumalis("apparition", 300, 0)) {', ligne);

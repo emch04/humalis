@@ -494,19 +494,24 @@ function placer(parent, n, avant) {
   parent.insertBefore(n, avant);
 }
 
-/** Une liste : seules les lignes ajoutées, retirées ou déplacées touchent la page. */
+/**
+ * Une liste : seules les lignes ajoutées, retirées ou déplacées touchent la page. lier(r, valeur, rang) : rang.v est la
+ * position de la ligne au moment où on la lit (1 pour la première).
+ */
 export function chaque(debut, liste, g, lier, animer) {
   const fin = finDe(debut);
   const proprietaire = portee;
   let lignes = [];
   let premiere = true;
 
+  const rangDe = (boite) => ({ get v() { return lignes.findIndex((l) => l.s === boite) + 1; } });
+
   function creerLigne(cle, valeur, avant) {
     const boite = signal(valeur);
     const marque = document.createComment(',');
     avant.parentNode.insertBefore(marque, avant);
     const l = { k: cle, s: boite, d: marque, p: null };
-    l.p = ouvrir(proprietaire, g, lier, avant, boite);
+    l.p = ouvrir(proprietaire, g, lier, avant, boite, rangDe(boite));
     return l;
   }
 
@@ -524,7 +529,7 @@ export function chaque(debut, liste, g, lier, animer) {
       const boite = signal(valeurs[i]);
       const suivante = marques[i + 1] ?? fin;
       const r = parcourir(marques[i].nextSibling, suivante, []);
-      nouvelles.push({ k: cles[i], s: boite, d: marques[i], p: sous(proprietaire, () => lier(r, boite)) });
+      nouvelles.push({ k: cles[i], s: boite, d: marques[i], p: sous(proprietaire, () => lier(r, boite, rangDe(boite))) });
     }
     // Le HTML écrit à l'avance n'a pas le même nombre de lignes : on corrige seulement ce qui dépasse.
     if (marques.length > valeurs.length) {

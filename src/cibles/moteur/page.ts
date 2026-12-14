@@ -84,6 +84,8 @@ export interface MSi {
 export interface MChaque {
   chaque: string;
   variable: string;
+  /** Le nom de la position de la ligne, quand un événement la lit. */
+  rang?: string;
   corps?: M[];
   lignes?: M[][];
   animation?: boolean;
@@ -1195,11 +1197,11 @@ ${this.avecPlanificateur(corps.texte())}}
         }));
         if (noeud.deplacement && noeud.liste.type === 'variable') {
           const surOrdre = this.ordresDe().get(noeud.liste.nom);
-          const lignes: MChaque = { ...this.chaqueM(noeud.liste, noeud.variable, (dedans) => [...locaux, el('div', [['role', 'listitem'], ['data-deplacable', 'true']], this.groupe(noeud.corps, dedans))], env), ...(noeud.animation ? { animation: true } : {}) };
+          const lignes: MChaque = { ...this.chaqueM(noeud, (dedans) => [...locaux, el('div', [['role', 'listitem'], ['data-deplacable', 'true']], this.groupe(noeud.corps, dedans))], env), ...(noeud.animation ? { animation: true } : {}) };
           sortie.push(el('div', [['role', 'list'], ['class', 'humalis-liste-deplacable']], [lignes], [`listeDeplacable(@, ${nomJs(noeud.liste.nom)}${surOrdre ? `, ${surOrdre}` : ''});`]));
           break;
         }
-        sortie.push({ ...this.chaqueM(noeud.liste, noeud.variable, (dedans) => [...locaux, ...this.groupe(noeud.corps, dedans)], env), ...(noeud.animation ? { animation: true } : {}) });
+        sortie.push({ ...this.chaqueM(noeud, (dedans) => [...locaux, ...this.groupe(noeud.corps, dedans)], env), ...(noeud.animation ? { animation: true } : {}) });
         break;
       }
       case 'widget':
@@ -1342,9 +1344,9 @@ ${this.avecPlanificateur(corps.texte())}}
   niveau = 0;
   sousPageDepart: string | undefined;
 
-  private chaqueM(liste: Valeur, variable: string, corps: (env: Environnement | null) => M[], env: Environnement | null): MChaque {
+  private chaqueM({ liste, variable, rang }: { liste: Valeur; variable: string; rang?: string }, corps: (env: Environnement | null) => M[], env: Environnement | null): MChaque {
     const js = expressionJs(liste, this.contexte);
-    const base: MChaque = { chaque: js, variable: nomJs(variable) };
+    const base: MChaque = { chaque: js, variable: nomJs(variable), ...(rang ? { rang: nomJs(rang) } : {}) };
     if (!env) return { ...base, corps: corps(null) };
     const valeurs = this.initial(liste, env);
     return { ...base, lignes: (Array.isArray(valeurs) ? valeurs : []).map((v) => corps(env.enfant().definir(variable, v))) };
@@ -1354,7 +1356,7 @@ ${this.avecPlanificateur(corps.texte())}}
     if (noeud.genre === 'liste' || noeud.genre === 'listeNumerotee') {
       const enfants: M[] = noeud.corps.map((enfant) =>
         enfant.type === 'repetition'
-          ? { ...this.chaqueM(enfant.liste, enfant.variable, (dedans) => [el('li', [], this.groupe(enfant.corps, dedans))], env), ...(enfant.animation ? { animation: true } : {}) }
+          ? { ...this.chaqueM(enfant, (dedans) => [el('li', [], this.groupe(enfant.corps, dedans))], env), ...(enfant.animation ? { animation: true } : {}) }
           : el('li', [], this.groupe([enfant], env)),
       );
       sortie.push(el(noeud.genre === 'liste' ? 'ul' : 'ol', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['class', 'humalis-liste']], enfants));
@@ -1754,7 +1756,7 @@ ${this.avecPlanificateur(corps.texte())}}
       });
       ecrire(']);');
     } else if ('chaque' in m) {
-      this.bloc(m.corps ?? [], e, `chaque(r[${m.h}], () => ${m.chaque}, `, m.animation ? ', animerListe);' : ');', `(r, ${m.variable})`, l);
+      this.bloc(m.corps ?? [], e, `chaque(r[${m.h}], () => ${m.chaque}, `, m.animation ? ', animerListe);' : ');', `(r, ${m.variable}${m.rang ? `, ${m.rang}` : ''})`, l);
     } else if ('zone' in m) {
       ecrire(`zone(r[${m.h}], () => ${m.zone});`);
     } else if ('js' in m && !m.seul) {

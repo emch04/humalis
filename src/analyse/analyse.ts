@@ -94,6 +94,7 @@ import {
 import type { Diagnostic } from './erreurs.js';
 import { sansPlateforme } from '../ri/plateforme.js';
 import type { PartieChaine } from '../lexer/types.js';
+import { verifierBoucleQuiChange } from './boucles.js';
 import { ElementsPage, type ElementRecense, type FormulaireRecense } from './elements.js';
 import { optionCanonique, erreurSurElement, OPTIONS } from './styles.js';
 import { contraste, FOND_PAGE } from './couleurs.js';
@@ -3267,6 +3268,13 @@ class AnalysePage {
     this.bloc(boucle.corps, contexte, place);
     if (contexte === 'evenement') this.boucles--;
     else this.bouclesDeVue--;
+    if (!boucle.carteGraphique) {
+      const calcul = (nom: string) => {
+        const origine = this.portees.chercher(nom)?.origine;
+        return origine?.type === 'Variable' && origine.calcul && !origine.constante ? origine.valeur : undefined;
+      };
+      verifierBoucleQuiChange({ erreur: this.hote().erreur, changement: (a) => this.instruction(a, 'evenement', place) }, boucle, contexte === 'vue' ? { definition: calcul } : undefined);
+    }
     // « pour chaque i de 1 a n sur la carte graphique : » : un noyau, qui attend son résultat (gpu.ts).
     if (boucle.carteGraphique && this.attenteDeCanal('pour chaque … sur la carte graphique', boucle.ligne)) {
       verifierBoucleCarteGraphique(this.hoteNoyau(), boucle);

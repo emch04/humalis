@@ -304,7 +304,7 @@ export class GenerateurPage {
           break;
         case 'repetition': {
           this.contexte.types.set(noeud.variable, noeud.typeVariable);
-          const dedans = [...boucles, { nom: noeud.variable, type: noeud.typeVariable }];
+          const dedans = [...boucles, { nom: noeud.variable, type: noeud.typeVariable }, ...(noeud.rang ? [{ nom: noeud.rang, type: { genre: 'nombre' } as const }] : [])];
           const champsLocaux = [...champsBoucle];
           this.recenser(noeud.corps, dedans, formulaire, champsLocaux);
           const propres = champsLocaux.slice(champsBoucle.length);
@@ -818,7 +818,7 @@ ${prise}${code}}
   /** « pour chaque n de 1 a fin » dans une fonction : une vraie boucle, sans tableau ni plafond ; ailleurs, la liste de 10 000 nombres au plus. */
   protected enteteDeBoucle(variable: string, liste: Valeur): string {
     const x = (v: Valeur) => expressionJs(v, this.contexte);
-    if (!this.dansFonctionGlobale || liste.type !== 'intervalle') return `for (const ${variable} of ${x(liste)}) {`;
+    if (liste.type !== 'intervalle' || !(this.dansFonctionGlobale || liste.positions)) return `for (const ${variable} of ${x(liste)}) {`;
     const borne = (v: Valeur) => (v.type === 'nombre' && Number.isInteger(v.valeur) ? String(v.valeur) : `Math.floor(${x(v)})`);
     return `for (let ${variable} = ${borne(liste.debut)}, ${variable}$fin = ${borne(liste.fin)}; ${variable} <= ${variable}$fin; ${variable}++) {`;
   }
@@ -1293,7 +1293,9 @@ ${prise}${code}}
           break;
         }
         case 'repetition': {
-          const debut = `...${expressionJs(noeud.liste, this.contexte)}.flatMap((${nomJs(noeud.variable)}) => `;
+          // La position de la ligne, pour les événements qui la lisent : 1 pour la première.
+          const rang = noeud.rang ? `, depuisZero, _, ${nomJs(noeud.rang)} = depuisZero + 1` : '';
+          const debut = `...${expressionJs(noeud.liste, this.contexte)}.flatMap((${nomJs(noeud.variable)}${rang}) => `;
           if (noeud.corps.some((n) => n.type === 'locale')) {
             e.bloc(`${debut}{`, () => this.ecrireRetour(e, noeud.corps), '}),');
           } else {

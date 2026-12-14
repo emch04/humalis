@@ -27,7 +27,35 @@ const clic = (action: string) => [
 
 const NOTES = 'variable notes = [12, 15, 9]';
 
+/** Une page dont le bouton « Avancer » parcourt des voitures et les change. */
+const boucle = (liste: string, ...actions: string[]) => [
+  'page "accueil" :',
+  '    titre "Accueil"',
+  '    variable trafic = [fiche avec z 1, fiche avec z 5]',
+  '    bouton "Avancer"',
+  '    quand l\'utilisateur clique sur "Avancer" :',
+  `        pour chaque auto dans ${liste} :`,
+  ...actions.map((a) => `            ${a}`),
+  '    texte "{nombre de trafic}"',
+].join('\n');
+const AVANCE = 'changer auto.z par auto.z + 1';
+
 export const ENTREES_ERREURS_LISTES_NOMBRES: EntreeErreur[] = [
+  e('boucle-change-liste-calculee', 'sens', 'Changer les fiches d’une liste calculée',
+    'Dans une boucle, changer une fiche la change dans la liste. Une liste calculée sur place n’est gardée nulle part : le changement serait perdu.',
+    'Garde la liste dans une variable, ou parcours directement celle d’où elle vient.',
+    boucle('trier trafic par z', AVANCE), boucle('trafic dont z est superieur a 2', AVANCE),
+    'ne peut pas changer ici : cette boucle parcourt une liste calculée'),
+  e('boucle-change-et-retire', 'sens', 'Retirer une autre fiche pendant qu’on change celles de la liste',
+    'La boucle suit la place de chaque fiche pour la changer. Elle peut retirer celle du tour, pas une autre.',
+    'Retire la fiche du tour, ou retire les autres dans une boucle à part.',
+    boucle('trafic', AVANCE, 'retirer (premier de trafic) de trafic'), boucle('trafic', AVANCE, 'retirer auto de trafic'),
+    'elle peut en retirer celle du tour'),
+  e('boucle-change-et-remplace', 'sens', 'Remplacer la liste pendant qu’on change ses fiches',
+    'La boucle range chaque fiche changée à sa place dans la liste : elle ne peut pas être remplacée en même temps.',
+    'Change la liste après la boucle, ou juste avant « arreter ».',
+    boucle('trafic', AVANCE, 'changer trafic par []'), boucle('trafic', AVANCE, 'changer trafic par []', 'arreter'),
+    'on ne remplace pas la liste en même temps'),
   e('element-position-nombre', 'sens', 'Une position qui n’est pas un nombre',
     '« element … de » lit l’élément à une position : 1 pour le premier, 2 pour le deuxième…',
     'Donne la position en nombre : element 2 de notes.',

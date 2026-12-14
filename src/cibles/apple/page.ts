@@ -3,6 +3,7 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
+import { nomsChanges } from '../../ri/actions.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { simplifier } from '../../analyse/elements.js';
 import { verificationsDuChamp, libellesEnLangues } from '../../i18n/messages.js';
@@ -260,7 +261,7 @@ export class GenerateurPage implements HotePage {
           const liste = this.valeurs.listePresente(noeud.liste);
           const type = plusPrecis(noeud.typeVariable, this.valeurs.elementDe(liste.type));
           this.portee.variables.set(noeud.variable, { code: nomSwift(noeud.variable), type, opt: false });
-          const dedans = [...boucles, { nom: noeud.variable, type, opt: false }];
+          const dedans = [...boucles, { nom: noeud.variable, type, opt: false }, ...(noeud.rang ? [{ nom: noeud.rang, type: { genre: 'nombre' } as const, opt: false }] : [])];
           this.recenser(noeud.corps, dedans, formulaire);
           for (const g of noeud.gestionnaires) this.enregistrer(g, dedans);
           break;
@@ -481,7 +482,10 @@ export class GenerateurPage implements HotePage {
     f.asynchrone = /\bawait\b/.test(texte);
     const parametres = f.parametres.map((p) => `_ ${nomSwift(p.nom)}: ${this.app.types.swift(p.type, p.opt)}`).join(', ');
     const indente = texte.replace(/^(?=.)/gm, '  ');
-    f.code = `  private func ${f.nom}(${parametres})${f.asynchrone ? ' async' : ''} {\n${indente}  }\n`;
+    // « changer t.fait » : un paramètre de Swift ne change pas, sa copie si.
+    const changes = nomsChanges(f.gestionnaire.actions);
+    const copies = f.parametres.filter((p) => changes.has(p.nom)).map((p) => `    var ${nomSwift(p.nom)} = ${nomSwift(p.nom)}\n`).join('');
+    f.code = `  private func ${f.nom}(${parametres})${f.asynchrone ? ' async' : ''} {\n${copies}${indente}  }\n`;
   }
 
   private ecrireVerifications(e: Ecrivain, formulaire: string): void {
@@ -1343,12 +1347,17 @@ export class GenerateurPage implements HotePage {
     const index = `index${majuscule(nom)}`;
     const total = `total${majuscule(nom)}`;
     const deplacable = noeud.deplacement && noeud.liste.type === 'variable';
+    // La position de la ligne, pour les événements qui la lisent : 1 pour la première.
+    const ecrireRang = () => {
+      if (noeud.rang) e.ligne(`let ${nomSwift(noeud.rang)} = Double(${index} + 1)`);
+    };
     // Le rang d'une ligne (première, dernière) lit le total compté une fois, pas la liste à chaque ligne.
     this.rangsExacts.push(deplacable ? `${index}, ${liste.code}.count` : `${index}, ${total}`);
     if (noeud.deplacement && noeud.liste.type === 'variable') {
       const lue = this.portee.variables.get(noeud.liste.nom);
       const ordre = this.ordres.get(noeud.liste.nom);
       e.bloc(`ForEach(Array(${liste.code}.enumerated()), id: \\.offset) { ${index}, ${nom} in`, () => {
+        ecrireRang();
         e.bloc(`LigneDeplacableHumalis(index: ${index}, total: ${liste.code}.count) { depart, arrivee in`, () => {
           e.ligne(`${lue!.code}.swapAt(depart, arrivee)`);
           if (ordre) e.ligne(this.appel(ordre));
@@ -1361,6 +1370,7 @@ export class GenerateurPage implements HotePage {
       const identite = type.genre === 'donnee' && this.app.types.champ(type, 'id') ? '\\.element.id' : '\\.offset';
       e.bloc(`ForEach(enumererHumalis(${liste.code}), id: ${identite}) { ${index}, ${nom}, ${total} in`, () => {
         e.ligne(`let _ = (${index}, ${total})`);
+        ecrireRang();
         this.ecrireLigneDeBoucle(e, noeud);
       });
     }

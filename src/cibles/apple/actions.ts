@@ -247,7 +247,7 @@ export class EcrivainActions {
           return;
         }
         // « pour chaque n de 1 a fin » dans une fonction : tous les entiers, sans le plafond de 10 000 des pages.
-        const sansPlafond = c.fonction && a.liste.type === 'intervalle' ? `tousLesEntiers(${this.v.nombre(a.liste.debut)}, ${this.v.nombre(a.liste.fin)})` : undefined;
+        const sansPlafond = a.liste.type === 'intervalle' && (c.fonction || a.liste.positions) ? `tousLesEntiers(${this.v.nombre(a.liste.debut)}, ${this.v.nombre(a.liste.fin)})` : undefined;
         const liste = sansPlafond ? { code: sansPlafond, type: { genre: 'liste', de: { genre: 'nombre' } } as TypeValeur, opt: false } : this.v.listePresente(a.liste);
         const nom = nomSwift(a.variable);
         const type = plusPrecis(a.typeVariable, this.v.elementDe(liste.type));

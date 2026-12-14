@@ -2992,6 +2992,42 @@ page "jeu" :
 
 `arreter` sort d'une boucle ; `passer au suivant` passe au tour suivant.
 
+Dans une boucle, changer un élément le change dans la liste :
+
+```humalis
+page "trafic" :
+    variable trafic = [fiche avec nom "Rouge" et z 1, fiche avec nom "Bleue" et z 8]
+    titre "Trafic"
+    pour chaque auto dans trafic :
+        texte "{auto.nom} : {auto.z}"
+    bouton "Avancer"
+    quand l'utilisateur clique sur "Avancer" :
+        pour chaque auto dans trafic :
+            changer auto.z par auto.z + 1
+            si auto.z est superieur a 10 :
+                retirer auto de trafic
+```
+
+- Cela vaut pour une liste de fiches, de nombres ou de textes, pour `trafic dont z est superieur a 5`, et pour la
+  liste d'une fiche (`pour chaque balle dans jeu.balles`).
+- La boucle peut retirer l'élément du tour. Les autres se retirent dans une boucle à part.
+- Une liste calculée (`trier trafic par z`) n'est gardée nulle part : mettez-la d'abord dans une variable.
+
+Dans la page, le bouton d'une ligne change la fiche de cette ligne, même quand la liste affichée est triée ou filtrée :
+
+```humalis
+page "taches" :
+    variable taches = [fiche avec nom "Pain" et fait faux, fiche avec nom "Lait" et fait faux]
+    calcul restantes = trier (taches dont fait est faux) par nom
+    titre "Courses"
+    pour chaque t dans restantes :
+        texte t.nom
+        bouton "C'est fait" avec nom "fait"
+        quand l'utilisateur clique sur "fait" :
+            changer t.fait par vrai
+    texte "{nombre de restantes} à acheter"
+```
+
 `selon` s'écrit aussi dans une page, pour afficher ce qui correspond à une valeur :
 
 ```humalis

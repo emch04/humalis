@@ -1457,7 +1457,8 @@ serveur "boutique" :
 - HUM-0719 « comptes du serveur » avec un seul serveur : le projet n'a qu'un serveur, qui garde lui-même ses comptes
 - HUM-0720 Un message reçu avec un seul serveur : signale … » : le projet n'a qu'un serveur
 - HUM-1451 Un droit de service avec un seul serveur : peut … » : le projet n'a qu'un serveur
-- HUM-0721 Deux services du même nom : est déjà déclaré (ligne
+- HUM-0721 Deux services au nom trop proche : est déjà déclaré (ligne
+- HUM-3505 Un réglage écrit dans deux morceaux du même serveur : une seule fois suffit
 - HUM-1627 Un service dont le nom ne donne aucune adresse : ne donne aucune adresse
 - HUM-0722 Une route dans deux services : est déjà celle du serveur « comptes »
 - HUM-0723 Une donnée dans deux services : est déjà celle du serveur « comptes » : une donnée appartient
@@ -1598,6 +1599,12 @@ serveur "boutique" :
 - HUM-1718 Un champ « en secret » marqué « unique » : ne peut pas être « unique »
 - HUM-1719 Un champ « en secret » dans « index sur » : ne peut pas être indexé
 - HUM-1720 Recherche ou tri sur un champ « en secret » : impossible de chercher ou filtrer sur un champ chiffré
+- HUM-3506 Un calcul avec une date, sur le serveur : une date n'en est pas un
+- HUM-3507 Une date attendue, sur le serveur : ou un champ « date » d'une fiche
+- HUM-3508 Un décalage de date qui n’est pas un nombre, sur le serveur : plus … jours » attend un nombre
+- HUM-3509 Changer les fiches d’une liste calculée : ne peut pas changer ici : cette boucle parcourt une liste calculée
+- HUM-3510 Retirer une autre fiche pendant qu’on change celles de la liste : elle peut en retirer celle du tour
+- HUM-3511 Remplacer la liste pendant qu’on change ses fiches : on ne remplace pas la liste en même temps
 - HUM-0872 Une position qui n’est pas un nombre : « element … de » attend une position en nombre
 - HUM-0873 Une position avant le début de la liste : la position est un nombre entier, à partir de 1
 - HUM-0874 Une position dans ce qui n’est pas une liste : « element … de » lit une liste

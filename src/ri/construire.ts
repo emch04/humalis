@@ -111,6 +111,7 @@ function projetServices(serveur: Serveur, serveurs: Serveur[]): ProjetServicesRI
 import { encreSur } from '../analyse/couleurs.js';
 import { lireCible } from '../analyse/navigation.js';
 import { imageDe, REGLAGES_IMAGE, choixFichierDe } from './medias.js';
+import { changerDansLaListe, changerDepuisLaVue } from './boucles.js';
 import { graphiqueDe } from './graphique.js';
 import { messageEnLangues } from '../i18n/messages.js';
 import type { PartieChaine } from '../lexer/types.js';
@@ -638,6 +639,8 @@ class Construction {
   /** Les états cachés des onglets et des blocs dépliables, ajoutés à l'état de l'écran. */
   private readonly caches: Etat[] = [];
   private readonly localesChargees = new Map<DeclarationVariable, string>();
+  /** Les boucles réécrites jusqu'ici (boucles.ts) : leurs variables ajoutées portent ce numéro. */
+  private bouclesChangees = 0;
   private aDesSequences = false;
 
   private initialeLocale(instruction: DeclarationVariable): Valeur {
@@ -842,17 +845,20 @@ class Construction {
 
         case 'Boucle': {
           const dansLaBoucle: Gestionnaire[] = [];
-          noeuds.push({
+          const typeVariable = this.analyse.types.get(instruction) ?? INCONNU;
+          const repetition: Extract<NoeudVue, { type: 'repetition' }> = {
             type: 'repetition',
             variable: instruction.variable,
-            typeVariable: this.analyse.types.get(instruction) ?? INCONNU,
+            typeVariable,
             liste: this.listeDeBoucle(instruction),
             corps: this.vue(instruction.corps, dansLaBoucle),
             gestionnaires: dansLaBoucle,
             ...(instruction.deplacement ? { deplacement: true } : {}),
             ...(instruction.animation ? { animation: true } : {}),
             ligne: instruction.ligne,
-          });
+          };
+          changerDepuisLaVue(repetition, { genre: 'liste', de: typeVariable }, this.calculsDeLaPage(), () => ++this.bouclesChangees);
+          noeuds.push(repetition);
           break;
         }
 
@@ -1469,22 +1475,24 @@ class Construction {
           });
           break;
 
-        case 'Boucle':
+        case 'Boucle': {
           // « pour chaque i de 1 a n sur la carte graphique : » (gpu.ts).
           if (instruction.carteGraphique) {
             actions.push(paralleleDe(instruction, (e) => this.valeur(e), (i) => this.actions(i)));
             break;
           }
-          actions.push({
+          const typeVariable = this.analyse.types.get(instruction) ?? INCONNU;
+          actions.push(...changerDansLaListe({
             type: 'repetition',
             variable: instruction.variable,
-            typeVariable: this.analyse.types.get(instruction) ?? INCONNU,
+            typeVariable,
             liste: this.listeDeBoucle(instruction),
             corps: this.actions(instruction.corps),
             ...(this.analyse.bouclesDeCanal.has(instruction) ? { canal: true as const } : {}),
             ...(this.analyse.bouclesDeSuite.has(instruction) ? { suite: true as const } : {}),
-          });
+          }, { genre: 'liste', de: typeVariable }, () => ++this.bouclesChangees));
           break;
+        }
 
         case 'Essayer':
           actions.push({ type: 'essayer', corps: this.actions(instruction.corps), siErreur: this.actions(instruction.siErreur) });
@@ -1790,6 +1798,11 @@ class Construction {
   }
 
   /** « pour chaque ligne dans t » sur un tableau de données : ses lignes, lues en liste de fiches (tableaux.ts). */
+  /** Les « calcul x = … » écrits dans la page, par leur nom : un événement retrouve par eux la liste d'origine. */
+  private calculsDeLaPage(): Map<string, Valeur> {
+    return new Map(this.page.corps.flatMap((i) => (i.type === 'Variable' && i.calcul ? [[i.nom, this.valeur(i.valeur)] as const] : [])));
+  }
+
   private listeDeBoucle(boucle: Extract<Instruction, { type: 'Boucle' }>): Valeur {
     const colonnes = this.analyse.tableaux.boucles.get(boucle);
     const liste = this.valeur(boucle.liste);

@@ -101,6 +101,8 @@ export class GenerateurBloc implements HoteActions {
   readonly depuisArguments = new Set<string>();
   /** Les événements écrits dans une boucle : enregistrés quand tous les champs sont connus. */
   private readonly enAttente: { g: Gestionnaire; boucles: string[] }[] = [];
+  /** Ce qui donne la position de la ligne à un événement d'une boucle. */
+  private readonly rangs = new Map<string, string>();
 
   constructor(
     private readonly ecran: Ecran,
@@ -161,7 +163,7 @@ export class GenerateurBloc implements HoteActions {
           this.recenser(n.sinon, boucles, formulaire);
           break;
         case 'repetition': {
-          const dedans = [...boucles, n.variable];
+          const dedans = [...boucles, n.variable, ...(n.rang ? [n.rang] : [])];
           for (const g of n.gestionnaires) this.enAttente.push({ g, boucles: dedans });
           this.recenser(n.corps, dedans, formulaire);
           break;
@@ -511,7 +513,9 @@ export class GenerateurBloc implements HoteActions {
       case 'repetition': {
         const nom = nomCs(n.variable);
         const rang = this.x.nouveauNom('Rang');
-        const corps = this.x.avec([[n.variable, { lire: nom, locale: nom }]], () => this.vue(n.corps, [...boucles, n.variable], formulaire));
+        // La position de la ligne, pour les événements qui la lisent : 1 pour la première.
+        if (n.rang) this.rangs.set(n.rang, `(double)(${rang} + 1)`);
+        const corps = this.x.avec([[n.variable, { lire: nom, locale: nom }]], () => this.vue(n.corps, [...boucles, n.variable, ...(n.rang ? [n.rang] : [])], formulaire));
         return `UI.Pour(() => ${this.x.expr(n.liste)}, (${nom}, ${rang}) => ${decaler(corps)})`;
       }
       case 'composant':
@@ -813,7 +817,7 @@ export class GenerateurBloc implements HoteActions {
 
   /** L'appel d'une méthode d'événement, avec les variables de boucle qu'elle reçoit. */
   private appelMethodes(methodes: Methode[] | undefined, ensuite?: string): string | undefined {
-    const appels = (methodes ?? []).map((m) => `${m.nom}(${m.boucles.map(nomCs).join(', ')})`);
+    const appels = (methodes ?? []).map((m) => `${m.nom}(${m.boucles.map((b) => this.rangs.get(b) ?? nomCs(b)).join(', ')})`);
     if (ensuite !== undefined) appels.push(ensuite);
     if (appels.length === 0) return undefined;
     return appels.length === 1 ? `() => ${appels[0]}` : `async () => { ${appels.map((a) => `await ${a};`).join(' ')} }`;

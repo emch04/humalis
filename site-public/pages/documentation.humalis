@@ -3595,6 +3595,35 @@ page "documentation_12" dans "documentation" adresse "/documentation/listes-et-l
                         cas "monday" :
                             afficher "Have a nice week"
         texte "`repeter 3 fois` (repeat 3 times), `tant que` (while), `selon … cas …` (switch … case …). `arreter` leaves a loop; `passer au suivant` skips to the next turn."
+        texte "Inside a loop, changing an item changes it in the list:"
+        code humalis :
+            page "trafic" :
+                variable trafic = [fiche avec nom "Rouge" et z 1, fiche avec nom "Bleue" et z 8]
+                titre "Trafic"
+                pour chaque auto dans trafic :
+                    texte "{auto.nom} : {auto.z}"
+                bouton "Avancer"
+                quand l'utilisateur clique sur "Avancer" :
+                    pour chaque auto dans trafic :
+                        changer auto.z par auto.z + 1
+                        si auto.z est superieur a 10 :
+                            retirer auto de trafic
+        liste :
+            texte "This works for a list of records, numbers or texts, for `trafic dont z est superieur a 5`, and for the list held by a record (`pour chaque balle dans jeu.balles`)."
+            texte "The loop can remove the item of the current turn. Remove the others in a separate loop."
+            texte "A computed list (`trier trafic par z`) is not kept anywhere: store it in a variable first."
+        texte "In the page, the button of a row changes the record of that row, even when the list shown is sorted or filtered:"
+        code humalis :
+            page "taches" :
+                variable taches = [fiche avec nom "Bread" et fait faux, fiche avec nom "Milk" et fait faux]
+                calcul restantes = trier (taches dont fait est faux) par nom
+                titre "Shopping"
+                pour chaque t dans restantes :
+                    texte t.nom
+                    bouton "Done" avec nom "fait"
+                    quand l'utilisateur clique sur "fait" :
+                        changer t.fait par vrai
+                texte "{nombre de restantes} left to buy"
         texte "`selon` also works in a page, to show what matches a value:"
         code humalis :
             page "order" :
@@ -3714,6 +3743,35 @@ page "documentation_12" dans "documentation" adresse "/documentation/listes-et-l
                         cas "lundi" :
                             afficher "Bonne semaine"
         texte "`arreter` sort d'une boucle ; `passer au suivant` passe au tour suivant."
+        texte "Dans une boucle, changer un élément le change dans la liste :"
+        code humalis :
+            page "trafic" :
+                variable trafic = [fiche avec nom "Rouge" et z 1, fiche avec nom "Bleue" et z 8]
+                titre "Trafic"
+                pour chaque auto dans trafic :
+                    texte "{auto.nom} : {auto.z}"
+                bouton "Avancer"
+                quand l'utilisateur clique sur "Avancer" :
+                    pour chaque auto dans trafic :
+                        changer auto.z par auto.z + 1
+                        si auto.z est superieur a 10 :
+                            retirer auto de trafic
+        liste :
+            texte "Cela vaut pour une liste de fiches, de nombres ou de textes, pour `trafic dont z est superieur a 5`, et pour la liste d'une fiche (`pour chaque balle dans jeu.balles`)."
+            texte "La boucle peut retirer l'élément du tour. Les autres se retirent dans une boucle à part."
+            texte "Une liste calculée (`trier trafic par z`) n'est gardée nulle part : mettez-la d'abord dans une variable."
+        texte "Dans la page, le bouton d'une ligne change la fiche de cette ligne, même quand la liste affichée est triée ou filtrée :"
+        code humalis :
+            page "taches" :
+                variable taches = [fiche avec nom "Pain" et fait faux, fiche avec nom "Lait" et fait faux]
+                calcul restantes = trier (taches dont fait est faux) par nom
+                titre "Courses"
+                pour chaque t dans restantes :
+                    texte t.nom
+                    bouton "C'est fait" avec nom "fait"
+                    quand l'utilisateur clique sur "fait" :
+                        changer t.fait par vrai
+                texte "{nombre de restantes} à acheter"
         texte "`selon` s'écrit aussi dans une page, pour afficher ce qui correspond à une valeur :"
         code humalis :
             page "commande" :
