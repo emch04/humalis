@@ -41,6 +41,24 @@ try {
   r.barreEncodee = await essai('equipes/bleue%2Fprive/objets', membre);
   r.morceauVide = await essai('equipes//objets', membre);
   r.enTrop = await essai('equipes/bleue/prive/objets', membre);
+  // Toutes les écritures de la route réservée « objets/prives » qu'un visiteur peut essayer, lues par Express ou par l'API.
+  const ECRITURES = {
+    diese: 'objets/%70rives#x', dieseSeul: 'objets/prives#x', dieseFin: 'objets/%50rives#', dieseAvant: '#/../objets/%70rives', dieseRequete: 'objets/%70rives?x=1#y',
+    inverse: 'objets\\%70rives#x', inverseSeul: 'objets\\%70rives', deuxQuestions: 'objets/%70rives??', barre: 'objets/%70rives/', barres: 'objets/%70rives//', barresAvant: 'objets//%70rives',
+    pointVirgule: 'objets/%70rives;a=1', pointVirguleEncode: 'objets/%70rives%3Ba=1', espace: 'objets/%70rives%20', espaceAvant: 'objets/%20%70rives', tabulation: 'objets/%70rives%09', insecable: 'objets/%70rives%C2%A0', insecableBrut: 'objets/%70rives\u00a0',
+    nul: 'objets/%70rives%00', nulSuivi: 'objets/%70rives%00.json', retour: 'objets/%70rives%0d%0a', double: 'objets/%2570rives', doubleBoiteux: 'objets/%2570rives%253Ba%25', doubleIllisible: 'objets/%2570rives%253B%25ff', triple: 'objets/%252570rives', plus: 'objets/%70rives+', point: 'objets/%70rives.', largeur: 'objets/%EF%BD%90rives', majuscules: 'objets/%50RIVES',
+    remonteDouble: 'objets/%252e%252e', barreDouble: 'objets/x%252f..%252fprives',
+  };
+  r.ecritures = {};
+  for (const [nom, chemin] of Object.entries(ECRITURES)) r.ecritures[nom] = await essai(chemin);
+  for (const methode of ['HEAD', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE']) r.ecritures['methode' + methode] = await essai('objets/%70rives#x', undefined, methode);
+  r.ecritures.tete = await essai('objets/prives', undefined, 'HEAD');
+  recus.length = 0;
+  const absolue = await A.brut(S.port, 'GET http://x/api/passerelle/depot/objets/%70rives HTTP/1.1\r\nHost: x\r\nx-humalis-mobile: 1\r\nConnection: close\r\n\r\n', 3000);
+  r.ecritures.absolue = { statut: Number(/^HTTP\/1\.1 (\d+)/.exec(absolue)?.[1] ?? 0), chemin: recus[0] ?? null };
+  // Les valeurs ordinaires d'une personne : elles passent, comme elles sont écrites.
+  r.valeurs = {};
+  for (const valeur of ['été 2026', '100%', 'a;b', 'c#4', 'R&D', 'prives-2', 'mes prives', '%70', 'a+b', 'v1.2', 'x:y', '日本']) r.valeurs[valeur] = await essai('objets/' + encodeURIComponent(valeur));
   const fiche = (await A.requete(S.base, 'POST', '/api/fiches', admin.entetes, { nom: 'Objet' })).j;
   const chercher = async (equipe) => {
     recus.length = 0;

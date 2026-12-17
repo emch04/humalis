@@ -93,6 +93,16 @@ describe('passerelle : les droits d’une route à trou', () => {
     }
   });
 
+  it('aucune écriture de l’adresse ne fait passer une route réservée pour la valeur d’une route ouverte', () => {
+    const ecritures = Object.entries(r.ecritures as unknown as Record<string, Cas>);
+    expect(ecritures.length).toBeGreaterThan(30);
+    expect(ecritures.filter(([, cas]) => cas.chemin !== null)).toEqual([]);
+  });
+
+  it('une valeur ordinaire passe : accents, espace, « % », « ; », « # »', () => {
+    for (const [valeur, cas] of Object.entries(r.valeurs as unknown as Record<string, Cas>)) expect(cas, valeur).toEqual({ statut: 200, chemin: '/v1/objets/' + encodeURIComponent(valeur) });
+  });
+
   it('« .. », une barre encodée et un morceau en trop ne sortent pas de la route', () => {
     for (const cas of ['deuxPoints', 'deuxPointsEncodes', 'barreEncodee', 'morceauVide', 'enTrop']) {
       expect(r[cas]!.chemin, cas).toBeNull();

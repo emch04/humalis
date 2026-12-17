@@ -4493,17 +4493,38 @@ ${lignes.join('\n')}
   });
   return `
       // « %70rives » et « prives » sont la même adresse pour l'API : écrite autrement, une route réservée passerait pour la
-      // valeur d'une route ouverte (« objets/:objet »). Chaque partie connue reprend son écriture avant le choix de la route.
+      // valeur d'une route ouverte (« objets/:objet »), et partirait avec la clé. Chaque partie connue reprend son écriture
+      // avant le choix de la route ; une partie qui ne deviendrait connue que plus loin (décodée deux fois, sans ce qui
+      // suit « ; », sans ses espaces) est refusée, car l'API peut la lire ainsi.
       function ecrireEnClair(ecrites: string[]): RequestHandler {
         const connues = new Set(ecrites);
-        return (req, _res, next) => {
+        const refuser = (res: express.Response) => void res.status(400).json({ erreur: "Cette adresse n'est pas permise." });
+        /** Ce qu'une API peut lire au bout du compte : décodé tant qu'il reste à décoder, morceau par morceau (un « % » seul reste). */
+        const jusquAuBout = (partie: string): string => {
+          for (let lue = partie; ; ) {
+            const suite = lue.replace(/(?:%[0-9a-f]{2})+/gi, (code) => { try { return decodeURIComponent(code); } catch { return code.replace(/%[2-7][0-9a-f]/gi, unescape); } });
+            if (suite === lue) return lue;
+            lue = suite;
+          }
+        };
+        const simplifiee = (partie: string) => partie.normalize('NFKC').replace(/[\\u0000-\\u001f\\u007f].*$/s, '').replace(/;.*$/s, '').replace(/^[\\s+]+|[\\s+.]+$/g, '').toLowerCase();
+        return (req, res, next) => {
+          // Express lit « # » et la barre inversée à sa façon, l'API à la sienne. Un client écrit une adresse encodée : seulement des
+          // caractères visibles de l'ASCII, sans ces deux-là.
+          if (/[^\\x21-\\x7e]|[#\\\\]/.test(req.originalUrl) || /[^\\x21-\\x7e]|[#\\\\]/.test(req.url)) return refuser(res);
           const [chemin = '', ...reste] = req.url.split('?');
-          const parties = chemin.split('/').map((partie) => {
-            try {
-              const lue = decodeURIComponent(partie);
-              return connues.has(lue.toLowerCase()) ? encodeURI(lue) : partie;
-            } catch { return partie; }
-          });
+          const parties: string[] = [];
+          for (const partie of chemin.split('/')) {
+            let lue: string;
+            try { lue = decodeURIComponent(partie); } catch { return refuser(res); }
+            if (partie.includes(';') || /[\\u0000-\\u001f\\u007f]/.test(lue)) return refuser(res);
+            const fond = jusquAuBout(lue);
+            // « . » et « .. » mènent ailleurs, même encodés deux fois ou après une barre encodée deux fois.
+            if (fond.split(/[\\\\/\\\\\\\\]/).some((x) => /^\\s*\\.\\.?\\s*$/.test(x.replace(/;.*$/s, '')))) return refuser(res);
+            const connue = connues.has(lue.toLowerCase());
+            if (!connue && [lue, fond, ...fond.split(/[\\\\/\\\\\\\\]/)].some((x) => connues.has(simplifiee(x)))) return refuser(res);
+            parties.push(connue ? encodeURI(lue) : partie);
+          }
           req.url = [parties.join('/'), ...reste].join('?');
           next();
         };
