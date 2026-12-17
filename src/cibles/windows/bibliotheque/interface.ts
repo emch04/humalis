@@ -77,6 +77,56 @@ public sealed class StyleHumalis
 /// <summary>Les lignes d'une boucle posée dans une liste à puces.</summary>
 public sealed record Lignes(Func<object?> Liste, Func<object?, int, UIElement?> Ligne);
 
+/// <summary>
+/// « defilement interne » : le bloc défile seul. « depuis le bas » : il s'ouvre sur sa fin et suit ce qui s'ajoute, un dernier
+/// message qui grandit compris, tant que la personne n'est pas remontée.
+/// </summary>
+public sealed class ZoneDefilanteHumalis : ScrollViewer
+{
+    /// <summary>Le défilement de la page : sa hauteur visible borne les zones et les blocs « hauteur ecran ».</summary>
+    public static ScrollViewer? Page { get; set; }
+
+    private static readonly DependencyProperty BorneeProperty = DependencyProperty.RegisterAttached("Bornee", typeof(bool), typeof(ZoneDefilanteHumalis), new PropertyMetadata(false));
+    public static void Borner(UIElement e) => e.SetValue(BorneeProperty, true);
+    public static bool EstBornee(UIElement e) => (bool)e.GetValue(BorneeProperty);
+
+    private bool enBas;
+
+    public ZoneDefilanteHumalis(bool depuisLeBas)
+    {
+        enBas = depuisLeBas;
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        ScrollChanged += (_, e) =>
+        {
+            // L'événement remonte : la page ne doit pas le prendre pour le sien (« arrive en bas de »).
+            e.Handled = true;
+            if (!depuisLeBas || e.OriginalSource != this) return;
+            var reste = ScrollableHeight - VerticalOffset;
+            // Vers le haut : la personne relit. Vers le bas, jusqu'à la fin : elle revient, et le fil repart.
+            if (e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0)
+            {
+                if (e.VerticalChange < 0) enBas = reste <= 1;
+                else if (reste <= 24) enBas = true;
+            }
+            if (enBas && reste > 0) ScrollToEnd();
+        };
+    }
+
+    /// <summary>Un contenu qui tient en entier laisse la molette à la page.</summary>
+    protected override void OnMouseWheel(System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if (ScrollableHeight > 0) base.OnMouseWheel(e);
+    }
+
+    protected override Size MeasureOverride(Size disponible)
+    {
+        // Dans une page qui défile, la place en hauteur est sans fin : la zone s'arrête à la hauteur visible.
+        var visible = Page is { ViewportHeight: > 0 } page ? page.ViewportHeight : SystemParameters.WorkArea.Height;
+        return base.MeasureOverride(double.IsInfinity(disponible.Height) ? new Size(disponible.Width, visible) : disponible);
+    }
+}
+
 /// <summary>Une pile d'éléments, verticale (un bloc) ou horizontale qui passe à la ligne (une ligne), avec un écart.</summary>
 public sealed class PileHumalis : Panel
 {
@@ -89,20 +139,29 @@ public sealed class PileHumalis : Panel
         {
             double hauteur = 0, largeur = 0;
             var visibles = 0;
+            // Une zone « defilement interne » dans une hauteur limitée : mesurée après les autres, elle prend ce qui reste.
+            var zones = new List<UIElement>();
             foreach (UIElement e in InternalChildren)
             {
+                if (e.Visibility != Visibility.Collapsed && !double.IsInfinity(disponible.Height) && ZoneDefilanteHumalis.EstBornee(e)) { zones.Add(e); if (visibles++ > 0) hauteur += Ecart; continue; }
                 e.Measure(new Size(disponible.Width, double.PositiveInfinity));
                 if (e.Visibility == Visibility.Collapsed) continue;
                 if (visibles++ > 0) hauteur += Ecart;
                 hauteur += e.DesiredSize.Height;
                 largeur = Math.Max(largeur, e.DesiredSize.Width);
             }
+            for (var i = 0; i < zones.Count; i++)
+            {
+                zones[i].Measure(new Size(disponible.Width, Math.Max(0, disponible.Height - hauteur) / (zones.Count - i)));
+                hauteur += zones[i].DesiredSize.Height;
+                largeur = Math.Max(largeur, zones[i].DesiredSize.Width);
+            }
             return new Size(double.IsInfinity(disponible.Width) ? largeur : Math.Min(largeur, disponible.Width), hauteur);
         }
         double x = 0, y = 0, ligne = 0, plusLarge = 0;
         foreach (UIElement e in InternalChildren)
         {
-            e.Measure(new Size(disponible.Width, double.PositiveInfinity));
+            e.Measure(new Size(disponible.Width, ZoneDefilanteHumalis.EstBornee(e) ? disponible.Height : double.PositiveInfinity));
             if (e.Visibility == Visibility.Collapsed) continue;
             var l = e.DesiredSize.Width;
             if (x > 0 && x + l > disponible.Width) { y += ligne + Ecart; x = 0; ligne = 0; }
@@ -147,7 +206,7 @@ public sealed class PileHumalis : Panel
             double x = 0;
             foreach (var e in l)
             {
-                e.Arrange(new Rect(x, yy + (haut - e.DesiredSize.Height) / 2, e.DesiredSize.Width, e.DesiredSize.Height));
+                e.Arrange(new Rect(x, yy + (ZoneDefilanteHumalis.EstBornee(e) ? 0 : (haut - e.DesiredSize.Height) / 2), e.DesiredSize.Width, e.DesiredSize.Height));
                 x += e.DesiredSize.Width + Ecart;
             }
             yy += haut + Ecart;
@@ -239,6 +298,18 @@ public static class UI
     public static FrameworkElement Grille(params UIElement?[] enfants) => Remplir(new GrilleHumalis(), enfants);
     /// <summary>« grille avec colonnes 3 ».</summary>
     public static FrameworkElement GrilleDe(int colonnes, params UIElement?[] enfants) => Remplir(new GrilleHumalis { Colonnes = colonnes }, enfants);
+
+    /// <summary>« defilement interne » : le contenu défile seul ; « depuis le bas », il suit sa fin.</summary>
+    public static FrameworkElement ZoneDefilante(bool depuisLeBas, UIElement contenu) => new ZoneDefilanteHumalis(depuisLeBas) { Content = contenu };
+    /// <summary>L'élément tient une zone qui défile : il prend la place qui reste au lieu de s'étaler.</summary>
+    public static FrameworkElement Bornee(FrameworkElement element) { ZoneDefilanteHumalis.Borner(element); return element; }
+    /// <summary>« hauteur ecran » : au moins la hauteur visible de la page ; exactement, autour d'une zone qui défile.</summary>
+    public static FrameworkElement HauteurEcran(FrameworkElement element, bool exacte = false)
+    {
+        if (ZoneDefilanteHumalis.Page is { } page)
+            element.SetBinding(exacte ? FrameworkElement.HeightProperty : FrameworkElement.MinHeightProperty, new System.Windows.Data.Binding(nameof(ScrollViewer.ViewportHeight)) { Source = page, Mode = System.Windows.Data.BindingMode.OneWay });
+        return element;
+    }
 
     private static FrameworkElement Remplir(Panel panneau, IEnumerable<UIElement?> enfants)
     {

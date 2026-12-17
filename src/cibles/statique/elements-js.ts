@@ -3,6 +3,7 @@
  * avatar, étoiles, code QR, carrousel). Ils sont ajoutés à
  * `humalis/humalis.js` seulement quand une page s'en sert.
  */
+import { SUIVRE_LA_FIN_JS, SUIVRE_LES_FILS_JS } from '../commun/fil.js';
 import { FORMES_LUCIDE } from '../icones-donnees.js';
 import { VUE_DOCUMENT_JS, VUES_DOCUMENT_STATIQUE_JS } from '../commun/vue-document.js';
 import { VERIFICATION_HUMAINE_JS, VERIFICATIONS_STATIQUE_JS } from '../commun/verification-humaine.js';
@@ -25,6 +26,8 @@ export interface UsageElements {
   verification?: boolean;
   /** « utiliser bibliotheque … depuis web » : le chargement et la vérification des valeurs. */
   bibliotheque?: boolean;
+  /** « defilement interne depuis le bas » : un fil qui suit sa fin. */
+  fil?: boolean;
 }
 
 /** Ce que les scripts et le HTML des pages utilisent. */
@@ -45,6 +48,7 @@ export function usageElements(textes: string[]): UsageElements {
     vueDocument: /data-humalis-vue-document/.test(tout),
     verification: /data-humalis-verification/.test(tout),
     bibliotheque: /\bbibliothequeHumalis\(/.test(tout),
+    fil: /humalis-defilement-bas/.test(tout),
   };
 }
 
@@ -235,6 +239,8 @@ ${formes}
   }
 `);
   }
+
+  if (u.fil) parties.push(SUIVRE_LA_FIN_JS, SUIVRE_LES_FILS_JS);
 
   if (u.carrousel) {
     parties.push(`

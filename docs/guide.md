@@ -985,7 +985,40 @@ page "guide" :
 
 Sur le statique, la barre de défilement reste celle de la fenêtre. Sur le
 téléphone, `hauteur ecran` prend la hauteur visible de la page (sous la barre de
-navigation ou l'en-tête), et un bloc `defilement interne` défile seul, au doigt.
+navigation ou l'en-tête), et un bloc `defilement interne` défile seul, au doigt. Dans
+l'application Windows aussi, à la molette. Sur un téléphone, une tablette ou Windows, une
+zone posée hors d'un bloc `hauteur ecran` s'arrête à la hauteur visible de la page.
+
+### Un fil qui suit sa fin
+
+Une conversation, un journal : le plus récent est en bas. `defilement interne depuis le bas`
+ouvre la zone sur sa fin et suit ce qui s'ajoute.
+
+```humalis
+page "conversation" :
+    variable messages = ["Bonjour", "Bonjour, que puis-je faire ?"]
+    variable reponse = ""
+    titre "Conversation"
+    colonne avec hauteur ecran :
+        colonne avec defilement interne depuis le bas :
+            pour chaque m dans messages :
+                texte m
+            texte reponse
+        formulaire "envoi" :
+            champ "Message" avec obligatoire
+            bouton "Envoyer"
+    quand le formulaire "envoi" est soumis :
+        ajouter champ "Message" a messages
+```
+
+- **Un message de plus, ou un dernier message qui grandit** (une réponse d'IA écrite peu à
+  peu) : le fil reste en bas.
+- **La personne remonte** pour relire : plus rien ne bouge, même si la réponse continue.
+- **Elle revient en bas** : le fil repart.
+
+Autour de la zone, le bloc a une hauteur limitée (`hauteur ecran`) : les autres éléments
+gardent la leur, et le fil prend la place qui reste. C'est pareil sur le web, le bureau,
+iPhone, iPad, Mac, Android et Windows.
 
 ### Selon l'appareil
 

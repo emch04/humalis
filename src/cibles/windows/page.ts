@@ -3,6 +3,7 @@
  * des Signal, les calculs des propriétés, les événements des méthodes `async Task`, et
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
+import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import type { FonctionsConnues } from '../commun/entiers-natifs.js';
 import { nomLumiereScene as nomDeLaCopieLumiere } from '../../ri/lumiere/hlum.js';
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
@@ -508,7 +509,8 @@ export class GenerateurBloc implements HoteActions {
       case 'condition': {
         const alors = this.vue(n.alors, boucles, formulaire);
         const sinon = n.sinon.length ? `, () => ${decaler(this.vue(n.sinon, boucles, formulaire))}` : '';
-        return `UI.Si(() => ${this.x.condition(n.test)}, () => ${decaler(alors)}${sinon})`;
+        const choix = `UI.Si(() => ${this.x.condition(n.test)}, () => ${decaler(alors)}${sinon})`;
+        return contientZoneDefilante(n) ? `UI.Bornee(${choix})` : choix;
       }
       case 'repetition':
         return `UI.Pour(${this.lignes(n, boucles, formulaire)})`;
@@ -1079,7 +1081,14 @@ export class GenerateurBloc implements HoteActions {
         if (n.titre) code = appel('UI.Pile', [`UI.Titre(2, ${titre})`, code]);
     }
     if (!code.startsWith('UI.')) code = `UI.Pile(${code})`;
-    code = this.styler(code, n.classes, n.options, 'bloc');
+    // « defilement interne » : la zone défile seule. Elle, et les blocs qui la tiennent, prennent la place qui reste.
+    const defilement = defilementDe(n.options);
+    const borne = contientZoneDefilante(n);
+    if (defilement) code = `UI.ZoneDefilante(${defilement.depuisLeBas}, ${code})`;
+    const hauteurEcran = n.options.some((o) => o.nom === 'hauteur' && o.valeur === 'ecran');
+    code = this.styler(code, n.classes, hauteurEcran ? n.options.filter((o) => o.nom !== 'hauteur') : n.options, 'bloc');
+    if (hauteurEcran) code = `UI.HauteurEcran(${code}${borne ? ', exacte: true' : ''})`;
+    if (borne) code = `UI.Bornee(${code})`;
     if (n.ancre !== undefined) code = `Routeur.Ancre(${chaineCs(n.ancre)}, ${code})`;
     const gestes = n.id !== undefined ? this.gestes.get(n.id) : undefined;
     if (gestes) code = `UI.Glisser(${code}, ${(['gauche', 'droite', 'haut', 'bas'] as const).map((s) => gestes[s] ?? 'null').join(', ')})`;

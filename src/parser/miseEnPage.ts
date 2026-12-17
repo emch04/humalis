@@ -38,6 +38,20 @@ export function analyserStylePropre(flux: FluxTokens, propriete: Token): Style |
     }
     return { propriete: 'colle', valeur: 'haut' };
   }
+  // « defilement interne depuis le bas » : la zone s'ouvre sur sa fin et suit ce qui s'ajoute.
+  if (nom === 'defilement' && estLeMot(flux.actuel(), 'bas')) {
+    throw new ErreurSyntaxique('une zone qui suit sa fin s’écrit en entier : « avec defilement interne depuis le bas »', propriete.ligne);
+  }
+  if (nom === 'defilement' && estLeMot(flux.actuel(), 'interne') && estLeMot(flux.regarder(1), 'depuis')) {
+    flux.avancer();
+    flux.avancer();
+    const bord = flux.actuel();
+    if (!estLeMot(bord, 'bas')) {
+      throw new ErreurSyntaxique(`« defilement interne depuis … » attend « le bas »${estMot(bord) ? `, pas « ${bord.valeur} »` : ''} : « avec defilement interne depuis le bas »`, propriete.ligne);
+    }
+    flux.avancer();
+    return { propriete: 'defilement', valeur: 'bas' };
+  }
   // Les réglages sans valeur : « modifiable », « ouvert », « plusieurs », « pourcentage ».
   if (DRAPEAUX.includes(nom)) return { propriete: nom, valeur: 'oui' };
   // « automatique » seul vaut 5 secondes ; « automatique 8 » en dit plus.

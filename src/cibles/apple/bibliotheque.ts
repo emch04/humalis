@@ -1963,6 +1963,98 @@ extension View {
 
 enum RepartitionHumalis { case debut, centree, fin, entre, autour }
 
+/** Une zone « defilement interne », ou un bloc qui en tient une : il prend la place qui reste au lieu de s'étaler. */
+struct BorneeHumalis: LayoutValueKey { static let defaultValue = false }
+
+/** Le contenu garde sa hauteur tant qu'elle tient dans la place donnée, sinon dans la hauteur visible de la page. */
+private struct HauteurBorneeHumalis: Layout {
+    var plafond: CGFloat
+
+    private func taille(_ proposition: ProposedViewSize, _ vues: Subviews) -> CGSize {
+        guard let vue = vues.first else { return .zero }
+        let place = proposition.height.flatMap { $0.isFinite ? $0 : nil } ?? plafond
+        let ideale = vue.sizeThatFits(ProposedViewSize(width: proposition.width, height: nil))
+        return CGSize(width: ideale.width, height: Swift.min(ideale.height, place))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { taille(proposal, subviews) }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/**
+ * Où en est la personne dans un fil : en bas, il la suit ; remontée, il ne bouge plus. SwiftUI garde bien le bas, mais le perd
+ * quand le contenu grandit pendant le rebond de la fin : c'est ici qu'on le rejoint.
+ */
+@MainActor
+private final class SuiviDuFilHumalis {
+    struct Place: Equatable { var haut, contenu, vue: CGFloat }
+
+    private var enBas = true
+    private var avant: Place?
+    /** L'instant où l'on a demandé de rejoindre la fin : d'ici là, la fin du rebond ne compte pas pour un geste. */
+    private var demande: Date?
+
+    func doitRejoindre(_ place: Place) -> Bool {
+        let reste = place.contenu - place.vue - place.haut
+        defer { avant = place }
+        guard place.vue > 0 else { return false }
+        if reste <= 1 {
+            enBas = true
+            demande = nil
+            return false
+        }
+        if let demande, Date().timeIntervalSince(demande) > 0.4 { self.demande = nil }
+        if let avant, avant.contenu == place.contenu, avant.vue == place.vue, demande == nil {
+            // Vers le haut : la personne relit. Vers le bas, jusqu'à la fin : elle revient, et le fil repart.
+            if place.haut < avant.haut { enBas = false } else if place.haut > avant.haut, reste <= 24 { enBas = true }
+        }
+        if enBas, demande == nil { demande = Date() }
+        return enBas
+    }
+}
+
+/**
+ * « defilement interne » : le bloc défile seul, au doigt. « depuis le bas » : il s'ouvre sur sa fin et suit ce qui s'ajoute,
+ * un dernier message qui grandit compris, tant que la personne n'est pas remontée.
+ */
+struct ZoneDefilanteHumalis<Contenu: View>: View {
+    var depuisLeBas = false
+    @ViewBuilder var contenu: () -> Contenu
+    @State private var plafond: CGFloat = 480
+    @State private var suivi = SuiviDuFilHumalis()
+
+    private var fil: some View {
+        ScrollViewReader { lecteur in
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 0) { contenu() }
+                    .id("humalis-fil")
+                    .onGeometryChange(for: SuiviDuFilHumalis.Place.self) { g in
+                        .init(haut: -g.frame(in: .scrollView).minY, contenu: g.size.height, vue: g.bounds(of: .scrollView)?.height ?? 0)
+                    } action: { place in
+                        if suivi.doitRejoindre(place) { lecteur.scrollTo("humalis-fil", anchor: .bottom) }
+                    }
+            }
+            .defaultScrollAnchor(.bottom)
+        }
+    }
+
+    var body: some View {
+        HauteurBorneeHumalis(plafond: plafond) {
+            if depuisLeBas { fil } else { ScrollView(.vertical) { contenu() } }
+        }
+        .background(alignment: .top) {
+            Color.clear
+                .containerRelativeFrame(.vertical)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { if $0 > 0 { plafond = $0 } }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 /** Une ligne d'éléments qui passe à la ligne quand la place manque. */
 struct LigneHumalis: Layout {
     var espacement: CGFloat = 12
@@ -1995,9 +2087,13 @@ struct LigneHumalis: Layout {
 
     private func tailles(_ proposition: ProposedViewSize, _ vues: Subviews) -> [CGSize] {
         let largeur = proposition.width ?? .infinity
+        let hauteur = proposition.height ?? .infinity
         return vues.map { vue in
             let ideale = vue.sizeThatFits(.unspecified)
-            return ideale.width > largeur ? vue.sizeThatFits(ProposedViewSize(width: largeur, height: nil)) : ideale
+            let taille = ideale.width > largeur ? vue.sizeThatFits(ProposedViewSize(width: largeur, height: nil)) : ideale
+            // Une zone « defilement interne », ou le bloc qui la tient, s'arrête à la hauteur de la ligne.
+            guard taille.height > hauteur, vue[BorneeHumalis.self] else { return taille }
+            return vue.sizeThatFits(ProposedViewSize(width: taille.width, height: hauteur))
         }
     }
 
@@ -2010,7 +2106,7 @@ struct LigneHumalis: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let mesures = tailles(ProposedViewSize(width: bounds.width, height: nil), subviews)
+        let mesures = tailles(ProposedViewSize(width: bounds.width, height: proposal.height), subviews)
         var y = bounds.minY
         for rangee in rangees(bounds.width, mesures) {
             let libre = Swift.max(0, bounds.width - rangee.largeur)

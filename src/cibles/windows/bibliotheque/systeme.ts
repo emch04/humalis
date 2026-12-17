@@ -736,6 +736,7 @@ public sealed class FenetrePrincipale : Window
         page.Children.Add(pied);
         var cadre = new Border { Padding = new Thickness(24), MaxWidth = Configuration.LargeurContenu + 48, Child = contenu };
         defilement.Content = cadre;
+        ZoneDefilanteHumalis.Page = defilement;
         page.Children.Add(defilement);
         racine.Children.Add(page);
         racine.Children.Add(Couche);

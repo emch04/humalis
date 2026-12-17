@@ -24,6 +24,7 @@ import { clavier, modificateurs, touches, ESPACES, type Option } from './styles.
 import type { CssApple } from './css.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
 import type { CssExact, EntreeStyle, ResolutionPage } from './css-exact.js';
+import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import { contenuDeLAppel } from './composants-dessines.js';
 import { refusStyleConditionnel } from '../commun/styles-conditionnels.js';
 
@@ -1538,7 +1539,12 @@ export class GenerateurPage implements HotePage {
     const options = noeud.options;
     const valeurDe = (nom: string) => options.find((o) => o.nom === nom)?.valeur;
     const espace = valeurDe('espacement') !== undefined ? (ESPACES[valeurDe('espacement')!] ?? 12) : this.app.css.ecart(noeud.classes);
-    const avecAncre = [...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id)];
+    // « defilement interne » : la zone défile seule. Elle, et les blocs qui la tiennent, prennent la place qui reste.
+    const defilement = defilementDe(options);
+    const borne = contientZoneDefilante(noeudLu);
+    if (borne) for (const o of options) if (o.nom === 'hauteur' && o.valeur === 'ecran') options[options.indexOf(o)] = { nom: 'hauteur', valeur: 'ecran_exact' };
+    const zone = (ecrire: () => void) => (defilement ? e.bloc(`ZoneDefilanteHumalis${defilement.depuisLeBas ? '(depuisLeBas: true)' : ''} {`, ecrire) : ecrire());
+    const avecAncre = [...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id), ...(borne ? ['.layoutValue(key: BorneeHumalis.self, value: true)'] : [])];
     const dansLigneAvant = this.dansLigne;
     switch (noeud.genre) {
       case 'section':
@@ -1549,9 +1555,10 @@ export class GenerateurPage implements HotePage {
       case 'colonne': {
         const alignement = { debut: '.leading', centree: '.center', fin: '.trailing', etire: '.leading' }[valeurDe('alignement') ?? 'debut'] ?? '.leading';
         this.dansLigne = false;
-        // Une liste longue dans un bloc : seules les lignes visibles sont construites.
-        const pile = noeud.corps.some((n) => n.type === 'repetition') && noeud.ancre === undefined ? 'LazyVStack' : 'VStack';
-        e.bloc(`${pile}(alignment: ${alignement}, spacing: ${espace ?? 12}) {`, () => this.ecrireCorps(e, noeud.corps));
+        // Une liste longue dans un bloc : seules les lignes visibles sont construites. Dans une ligne, la colonne prend la
+        // largeur de son contenu : elle doit le connaître en entier, sinon elle se règle sur le premier élément.
+        const pile = noeud.corps.some((n) => n.type === 'repetition') && noeud.ancre === undefined && !defilement?.depuisLeBas && !dansLigneAvant ? 'LazyVStack' : 'VStack';
+        zone(() => e.bloc(`${pile}(alignment: ${alignement}, spacing: ${espace ?? 12}) {`, () => this.ecrireCorps(e, noeud.corps)));
         this.dansLigne = dansLigneAvant;
         this.modifieurs(e, options, 'bloc', avecAncre, noeud.classesSi);
         break;
@@ -1565,12 +1572,12 @@ export class GenerateurPage implements HotePage {
           break;
         }
         if (vertical) {
-          e.bloc(`VStack(alignment: .leading, spacing: ${espace ?? 12}) {`, () => this.ecrireCorps(e, noeud.corps));
+          zone(() => e.bloc(`VStack(alignment: .leading, spacing: ${espace ?? 12}) {`, () => this.ecrireCorps(e, noeud.corps)));
         } else {
-          const alignement = { debut: '.top', centree: '.center', fin: '.bottom' }[valeurDe('alignement') ?? 'centree'] ?? '.center';
+          const alignement = { debut: '.top', centree: '.center', fin: '.bottom' }[valeurDe('alignement') ?? (borne ? 'debut' : 'centree')] ?? '.center';
           const repartition = valeurDe('repartition') ?? 'debut';
           this.dansLigne = true;
-          e.bloc(`LigneHumalis(espacement: ${espace ?? 12}, alignement: ${alignement}, repartition: .${repartition}) {`, () => this.ecrireCorps(e, noeud.corps));
+          zone(() => e.bloc(`LigneHumalis(espacement: ${espace ?? 12}, alignement: ${alignement}, repartition: .${repartition}) {`, () => this.ecrireCorps(e, noeud.corps)));
           this.dansLigne = dansLigneAvant;
         }
         this.modifieurs(e, options, 'bloc', avecAncre, noeud.classesSi);
@@ -1578,7 +1585,7 @@ export class GenerateurPage implements HotePage {
       }
       case 'grille':
         this.dansLigne = false;
-        e.bloc(`GrilleHumalis(colonnes: ${Number(valeurDe('colonnes') ?? 3)}, espacement: ${espace ?? 16}) {`, () => this.ecrireCorps(e, noeud.corps));
+        zone(() => e.bloc(`GrilleHumalis(colonnes: ${Number(valeurDe('colonnes') ?? 3)}, espacement: ${espace ?? 16}) {`, () => this.ecrireCorps(e, noeud.corps)));
         this.dansLigne = dansLigneAvant;
         this.modifieurs(e, options, 'bloc', avecAncre, noeud.classesSi);
         break;

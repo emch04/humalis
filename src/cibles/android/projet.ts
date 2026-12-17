@@ -67,6 +67,7 @@ import { CssAndroid, type Portee as PorteeCss } from './css.js';
 import { FORMATS_KT } from './formats.js';
 import { DEPENDANCE_SALONS, SALONS_KT } from './salons.js';
 import { sourceDeSession } from '../commun/donnees-comptes-web.js';
+import { FIL_KT } from './fil.js';
 import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, SERVEUR_KT, VALEURS_KT, kotlin } from './bibliotheque.js';
 import { EcrivainKotlin } from './ecrivain.js';
 import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, PROPRIETES_GRADLE, EXTRACTION_DONNEES, SAUVEGARDE, SECURITE_RESEAU, TABLE_DEBOGUEUR, THEME_XML, VERSIONS, constructionApp, couleurIcone, iconeAdaptative, manifeste, reglagesGradle } from './gradle.js';
@@ -1165,6 +1166,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   const donneesComptes = ecrireDonneesComptes({ application, paquet, ecrireCode, code: [...fichiers.values()].join('\n') });
   // Ce que les pages emploient, lu avant d'ajouter la bibliothèque qui le définit.
   const codePages = [...fichiers.values()].join('\n');
+  if (/ZoneDefilanteHumalis\(/.test(codePages)) ecrireCode('Fil.kt', kotlin(paquet, FIL_KT));
   if (/\.(gesteHumalis|zoomHumalis)\(/.test(codePages)) ecrireCode('Gestes.kt', kotlin(paquet, GESTES_KT));
   const avecParlerAgent = /\bparlerAgent(?:OuEchouer)?\(/.test(codePages);
   if (avecParlerAgent) {

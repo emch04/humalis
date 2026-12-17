@@ -3,6 +3,7 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import { nomsChanges } from '../../ri/actions.js';
 import type { FonctionsConnues } from '../commun/entiers-natifs.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
@@ -487,13 +488,15 @@ export class GenerateurPage implements HoteActions {
         ? `.focusRequester(clavier).focusable().onPreviewKeyEvent { evenement -> when { ${ecoute.map((r) => `correspond(evenement, ${chaineKotlin(r.touches)}) -> { portee.launch { ${r.code} }; true }`).join('; ')}; else -> false } }`
         : '';
       const disposition = this.nomFonction === 'EnteteSite' || this.nomFonction === 'PiedSite';
+      // « defilement interne » : la page dit sa hauteur visible (sous la barre, au-dessus du clavier) à ses zones.
+      const visible = this.ecran.vue.some(contientZoneDefilante) ? '.mesureVisibleHumalis()' : '';
       const racine = disposition
         ? 'ColonneHumalis(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {'
         : this.parametres
         ? 'ColonneHumalis {'
         : this.ecran.parent !== undefined
-          ? `ColonneHumalis(if (imbriquee) Modifier.fillMaxWidth() else Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)${largeur}, espacement = 16.dp) {`
-          : `ColonneHumalis(Modifier.fillMaxSize()${touches}.verticalScroll(rememberScrollState()).padding(16.dp)${largeur}, espacement = 16.dp) {`;
+          ? `ColonneHumalis(if (imbriquee) Modifier.fillMaxWidth() else Modifier.fillMaxSize()${visible}.verticalScroll(rememberScrollState()).padding(16.dp)${largeur}, espacement = 16.dp) {`
+          : `ColonneHumalis(Modifier.fillMaxSize()${touches}${visible}.verticalScroll(rememberScrollState()).padding(16.dp)${largeur}, espacement = 16.dp) {`;
       const actualiser = this.actualisation();
       const corpsRacine = () =>
         e.bloc(racine, () => {
@@ -621,7 +624,7 @@ export class GenerateurPage implements HoteActions {
         return;
       case 'bloc':
         if (noeud.ancre !== undefined) {
-          e.bloc(`Box(Modifier.bringIntoViewRequester(${this.ancre(noeud.ancre)})) {`, () => this.visible(e, noeud.id, () => this.ecrireBloc(e, noeud)));
+          e.bloc(`Box(Modifier${contientZoneDefilante(noeud) ? '.borneeHumalis()' : ''}.bringIntoViewRequester(${this.ancre(noeud.ancre)})) {`, () => this.visible(e, noeud.id, () => this.ecrireBloc(e, noeud)));
           return;
         }
         return this.visible(e, noeud.id, () => this.ecrireBloc(e, noeud));
@@ -1431,36 +1434,43 @@ export class GenerateurPage implements HoteActions {
 
   private ecrireBloc(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'bloc' }>): void {
     if (noeud.natif && this.ecrireNatif(e, noeud)) return;
-    const options = noeud.options;
+    // « defilement interne » : la zone défile seule. Elle, et les blocs qui la tiennent, prennent la place qui reste.
+    const defilement = defilementDe(noeud.options);
+    const borne = contientZoneDefilante(noeud);
+    const options = borne ? noeud.options.map((o) => (o.nom === 'hauteur' && o.valeur === 'ecran' ? { nom: 'hauteur', valeur: 'ecran_exact' } : o)) : noeud.options;
     const valeur = (nom: string) => options.find((o) => o.nom === nom)?.valeur;
     const css = this.css(noeud.classes, 'bloc');
     const espace = { aucune: 0, petite: 8, moyenne: 16, grande: 32 }[valeur('espacement') ?? ''] ?? (css.ecart !== undefined ? Number(css.ecart.toFixed(2)) : noeud.genre === 'grille' ? 16 : 12);
     const gestes = noeud.id !== undefined ? this.gestes.get(noeud.id) : undefined;
     const sens = (['gauche', 'droite', 'haut', 'bas'] as const).filter((s) => gestes?.[s]);
-    const m = modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '');
+    const exterieur = (borne ? '.borneeHumalis()' : '') + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '');
+    // Le style entoure la zone ; ce qui défile est dedans, avec sa propre colonne.
+    const m = defilement ? '' : exterieur;
+    const zone = (ecrire: () => void, plein = '') => (defilement ? e.bloc(`ZoneDefilanteHumalis(Modifier${plein}${exterieur}${defilement.depuisLeBas ? ', depuisLeBas = true' : ''}) {`, ecrire) : ecrire());
+    const colonne = borne && !defilement ? 'ColonneBorneeHumalis' : 'ColonneHumalis';
     switch (noeud.genre) {
       case 'ligne':
       case 'menu':
       case 'filAriane':
         if (noeud.genre === 'menu' && valeur('menu') === 'vertical') {
-          e.bloc(`ColonneHumalis(Modifier${m}, espacement = ${espace}.dp) {`, () => this.ecrireCorps(e, noeud.corps));
+          zone(() => e.bloc(`${colonne}(Modifier${m}, espacement = ${espace}.dp) {`, () => this.ecrireCorps(e, noeud.corps)));
           break;
         }
         {
-          const alignement = { debut: 'Alignment.Top', centree: 'Alignment.CenterVertically', fin: 'Alignment.Bottom' }[valeur('alignement') ?? 'centree'] ?? 'Alignment.CenterVertically';
+          const alignement = { debut: 'Alignment.Top', centree: 'Alignment.CenterVertically', fin: 'Alignment.Bottom' }[valeur('alignement') ?? (borne ? 'debut' : 'centree')] ?? 'Alignment.CenterVertically';
           const avant = this.dansLigne;
           this.dansLigne = true;
-          e.bloc(`LigneHumalis(Modifier${m}, espacement = ${noeud.genre === 'filAriane' ? 8 : espace}.dp, repartition = ${chaineKotlin(valeur('repartition') ?? 'debut')}, alignement = ${alignement}) {`, () => {
+          zone(() => e.bloc(`LigneHumalis(Modifier${m}, espacement = ${noeud.genre === 'filAriane' ? 8 : espace}.dp, repartition = ${chaineKotlin(valeur('repartition') ?? 'debut')}, alignement = ${alignement}) {`, () => {
             noeud.corps.forEach((enfant, i) => {
               if (noeud.genre === 'filAriane' && i > 0) e.ligne('Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clearAndSetSemantics { })');
               this.ecrireNoeud(e, enfant);
             });
-          });
+          }));
           this.dansLigne = avant;
         }
         break;
       case 'grille':
-        e.bloc(`GrilleHumalis(${Number(valeur('colonnes') ?? 2)}, Modifier${m}, espacement = ${espace}.dp) {`, () => this.ecrireCorps(e, noeud.corps));
+        zone(() => e.bloc(`GrilleHumalis(${Number(valeur('colonnes') ?? 2)}, Modifier${m}, espacement = ${espace}.dp) {`, () => this.ecrireCorps(e, noeud.corps)));
         break;
       case 'appareil':
         // « sur telephone : » : le bloc n'est montré que sur ces appareils (comme sur Apple).
@@ -1526,12 +1536,12 @@ export class GenerateurPage implements HoteActions {
         // Comme sur le web, un bloc décoré prend toute la largeur ; dans une ligne, il garde celle de son contenu.
         const plein = !this.dansLigne && (noeud.genre === 'section' || valeur('fond') !== undefined || valeur('ombre') !== undefined || css.decor !== '') ? '.fillMaxWidth()' : '';
         const avantColonne = this.dansLigne;
-        e.bloc(`ColonneHumalis(Modifier${plein}${m}, espacement = ${noeud.genre === 'accordeon' ? 0 : espace}.dp, alignement = ${alignement}) {`, () => {
+        zone(() => e.bloc(`${colonne}(Modifier${defilement ? '' : plein}${m}, espacement = ${noeud.genre === 'accordeon' ? 0 : espace}.dp, alignement = ${alignement}) {`, () => {
           // Les enfants d'une colonne retrouvent toute sa largeur.
           this.dansLigne = false;
           this.ecrireCorps(e, noeud.corps);
           this.dansLigne = avantColonne;
-        });
+        }), plein);
       }
     }
     // « arrive en bas de » ce bloc : le bouton « Voir plus ».

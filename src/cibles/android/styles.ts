@@ -73,6 +73,8 @@ export function modificateurs(options: Option[], sorte: SorteVue, css?: StyleCom
   // Le texte posé sur un fond respire un peu, comme sur le web.
   else if (fond && estTexte) m.push('.padding(horizontal = 8.dp, vertical = 4.dp)');
   if (valeur('hauteur') === 'ecran') m.push('.heightIn(min = LocalConfiguration.current.screenHeightDp.dp)');
+  // Un bloc qui tient une zone « defilement interne » : exactement la hauteur visible de la page (clavier compris).
+  else if (valeur('hauteur') === 'ecran_exact') m.push('.hauteurVisibleHumalis()');
   return m.join('');
 }
 

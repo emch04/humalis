@@ -2454,6 +2454,26 @@ programme :
     afficher "tags={nombre de tags} objs={nombre de objs} flux=({flux.x},{flux.y}) fx={etalonnage.fx}"
 ```
 
+## Une conversation qui suit sa fin
+
+`defilement interne depuis le bas` ouvre la zone sur le dernier message et suit ce qui s'ajoute, même
+une réponse qui grandit. La personne remonte : rien ne bouge plus. Elle revient en bas : le fil repart.
+
+```humalis
+page "conversation" :
+    variable messages = ["Bonjour", "Bonjour, que puis-je faire ?"]
+    titre "Conversation"
+    colonne avec hauteur ecran :
+        colonne avec defilement interne depuis le bas :
+            pour chaque m dans messages :
+                texte m
+        formulaire "envoi" :
+            champ "Message" avec obligatoire
+            bouton "Envoyer"
+    quand le formulaire "envoi" est soumis :
+        ajouter champ "Message" a messages
+```
+
 ## Calcul symbolique exact
 
 `symbole`, `lire formule`, `derivee de`, `derivee d'ordre n`, `gradient de`, `developper`, `simplifier`, `factoriser`, `substituer … par … dans …`, `evaluer … avec …`, `valeur numerique de`, `est equivalente a`, `resoudre equation`, `resoudre equations`, `primitive de`, `integrale de`, `serie de`, `limite de`, `en latex de` et `en fonction de` exécutent le même moteur **SymEngine 0.15.0** (`boostmp`, MIT, sans LGPL) et sa couche C++ MIT en programme Node/C, sur le web et le bureau (Web Worker), sur le serveur (`worker_threads`, file bornée), sur Apple (`XCFramework`), Android (NDK/JNI) et Windows (P/Invoke).

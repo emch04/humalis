@@ -421,6 +421,15 @@ ligne avec hauteur ecran :
         texte "Un long chapitre."
 ```
 
+### Une conversation : elle s'ouvre sur la fin et suit les nouveaux messages | A conversation: opens on its end and follows new messages
+```humalis page
+variable messages = ["Bonjour"]
+colonne avec hauteur ecran :
+    colonne avec defilement interne depuis le bas :
+        pour chaque m dans messages :
+            texte m
+```
+
 ### Une page dessinée pour une taille d'écran | A page drawn for a screen size
 ```humalis racine
 page "affiche" dessinee pour 1440 par 900 :

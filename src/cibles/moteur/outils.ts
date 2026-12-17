@@ -9,6 +9,7 @@ import { gestesJs } from '../commun/gestes-web.js';
 import { MESSAGES_JS, LISTES_JS, STOCKAGE_JS, PRESSE_PAPIER_JS, QUESTIONS_JS } from '../statique/projet.js';
 import { GENERALISTE_JS, NOMS_GENERALISTE, NOMS_MATHS_EXACTES } from '../web/generaliste.js';
 import { elementsJs, exportsElements, type UsageElements } from '../statique/elements-js.js';
+import { SUIVRE_LA_FIN_JS } from '../commun/fil.js';
 import { FORMAT_JS, FORMAT_JS_LANGUES, TAILLE_JS, DATES_JS, FORMES_TEXTE_JS, NOMS_FORMES_TEXTE } from '../format.js';
 import { CLE_LANGUE } from '../web/langue.js';
 import { CLE_THEME } from '../web/theme.js';
@@ -27,7 +28,8 @@ export interface BesoinsOutils {
 
 /** Les éléments de la cible statique, adaptés : un carrousel ou un œil s'active élément par élément. */
 function elementsMoteur(usage: UsageElements): string {
-  return elementsJs(usage)
+  // Le fil est déjà parmi les outils (suivreLeBas), élément par élément.
+  return elementsJs({ ...usage, fil: false })
     .replace(
       /function activerCarrousels\(\) \{\n\s*for \(const minuterie of minuteries\.values\(\)\) clearInterval\(minuterie\);\n\s*minuteries\.clear\(\);\n\s*for \(const section of document\.querySelectorAll\('\[data-humalis-carrousel\]'\)\) \{/,
       "function activerCarrousel(element) {\n    nettoyer(() => clearInterval(minuteries.get(element.getAttribute('data-humalis-carrousel'))));\n    for (const section of [element]) {",
@@ -41,7 +43,7 @@ function elementsMoteur(usage: UsageElements): string {
 export function outilsJs(b: BesoinsOutils): string {
   const { usage, langues, theme, parAdresse } = b;
   const exportes = [
-    'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage',
+    'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'suivreLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage',
     'retirerPremier', ...NOMS_GENERALISTE, ...NOMS_MATHS_EXACTES, 'estDecimalHumalis', 'decimalHumalis', 'bornerQuotientDecimalHumalis', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', ...NOMS_FORMES_TEXTE,
     'lireMemoire', 'garderMemoire', 'memoriserSecret', 'lirePartage', 'garderPartage', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', 'imageDuSite',
     ...exportsElements(usage),
@@ -249,6 +251,11 @@ function fenetre(dialogue, ouverte, fermer, obligatoire) {
     if (dialogue.open) dialogue.close();
     compter();
   });
+}
+
+${SUIVRE_LA_FIN_JS.replace(/^ {2}/gm, '')}/** Le fil s'arrête avec ce qui l'a dessiné (la page, un « si », une fenêtre). */
+function suivreLeBas(zone) {
+  nettoyer(suivreLaFin(zone));
 }
 
 /** « arrive en bas de » : la suite se charge quand le bas du bloc approche ; trois chargements sans effet arrêtent l'observation. */

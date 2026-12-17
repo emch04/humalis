@@ -1003,7 +1003,40 @@ page "guide" :
 
 On the static target, the scrollbar stays the window's. On a phone,
 `hauteur ecran` takes the visible height of the page (under the navigation bar or
-the header), and a `defilement interne` block scrolls on its own, under the finger.
+the header), and a `defilement interne` block scrolls on its own, under the finger. So it
+does in the Windows application, with the wheel. On a phone, a tablet or Windows, an area
+placed outside a `hauteur ecran` block stops at the visible height of the page.
+
+### A thread that follows its end
+
+A conversation, a log: the most recent is at the bottom. `defilement interne depuis le bas`
+(inner scrolling from the bottom) opens the area on its end and follows what is added.
+
+```humalis
+page "conversation" :
+    variable messages = ["Hello", "Hello, how can I help?"]
+    variable reponse = ""
+    titre "Conversation"
+    colonne avec hauteur ecran :
+        colonne avec defilement interne depuis le bas :
+            pour chaque m dans messages :
+                texte m
+            texte reponse
+        formulaire "envoi" :
+            champ "Message" avec obligatoire
+            bouton "Send"
+    quand le formulaire "envoi" est soumis :
+        ajouter champ "Message" a messages
+```
+
+- **One more message, or a last message that grows** (an AI answer written bit by bit): the
+  thread stays at the bottom.
+- **The person scrolls up** to read again: nothing moves any more, even if the answer goes on.
+- **They come back to the bottom**: the thread follows again.
+
+Around the area, the block has a limited height (`hauteur ecran`): the other elements keep
+theirs, and the thread takes the room that is left. It is the same on the web, the desktop,
+iPhone, iPad, Mac, Android and Windows.
 
 ### Depending on the device
 

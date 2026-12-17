@@ -56,6 +56,8 @@ export function modificateurs(options: Option[], sorte: SorteVue, contexte: { da
   else if (largeur === 'pleine') lignes.push('.frame(maxWidth: .infinity, alignment: .leading)');
 
   if (valeur('hauteur') === 'ecran') lignes.push('.containerRelativeFrame(.vertical)');
+  // Un bloc qui tient une zone « defilement interne » : exactement la hauteur visible, son contenu en haut.
+  else if (valeur('hauteur') === 'ecran_exact') lignes.push('.containerRelativeFrame(.vertical, alignment: .topLeading)');
 
   if (fond === 'translucide') lignes.push('.modifier(FondTranslucideHumalis())');
   else if (fond && sorte !== 'bouton') {

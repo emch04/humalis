@@ -135,7 +135,7 @@ export function cssEcran(codes: string[]): string {
         break;
       case 'defilement':
         // « defilement interne » : le bloc défile seul, sans entraîner la page ; une barre fine.
-        if (valeur === 'interne') regles.push(`${classe} { overflow-y: auto; overscroll-behavior: contain; min-height: 0; max-height: 100%; align-self: stretch; scrollbar-width: thin; }`);
+        if (valeur === 'interne' || valeur === 'bas') regles.push(`${classe} { overflow-y: auto; overscroll-behavior: contain; min-height: 0; max-height: 100%; align-self: stretch; scrollbar-width: thin; }`);
         break;
       case 'hauteur':
         // « hauteur ecran » : l'écran moins l'en-tête (mesuré par le script, 0 sans en-tête fixe ou collé).
