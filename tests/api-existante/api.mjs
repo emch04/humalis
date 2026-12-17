@@ -41,6 +41,8 @@ const options = { rpName: 'API existante', recoveryCodeSecret: 'r'.repeat(40), a
 const service = () => createWebauthnService(magasin, options);
 
 const journal = [];
+/** Le corps de chaque suppression acceptée. */
+const confirmations = [];
 const problemes = new Map([['o1', [{ id: 'p1', titre: 'Panne' }]]]);
 /** La fenêtre de preuve, par jeton d'accès : ce que demande le serveur avant une action sensible. */
 const fenetres = new Map();
@@ -84,6 +86,7 @@ const app = createSaasApp({
       res.status(201).json({ probleme: neuf });
     });
     application.delete('/v1/organisations/:organisation/problemes/:id', authMiddleware, csrfMiddleware, exigerPreuve, (req, res) => {
+      confirmations.push(req.body ?? null);
       problemes.set(req.params.organisation, (problemes.get(req.params.organisation) ?? []).filter((p) => p.id !== req.params.id));
       res.json({});
     });
@@ -101,7 +104,8 @@ const app = createSaasApp({
 
 const entree = express();
 entree.get('/__journal', (_req, res) => res.set('access-control-allow-origin', '*').json(journal));
-entree.get('/__vider', (_req, res) => { journal.length = 0; res.set('access-control-allow-origin', '*').json([]); });
+entree.get('/__confirmations', (_req, res) => res.set('access-control-allow-origin', '*').json(confirmations));
+entree.get('/__vider', (_req, res) => { journal.length = 0; confirmations.length = 0; res.set('access-control-allow-origin', '*').json([]); });
 entree.get('/__fermer', (_req, res) => { fenetres.clear(); res.set('access-control-allow-origin', '*').json([]); });
 // Une clé d'essai déjà inscrite (sa clé privée : trente-deux fois l'octet 7), pour les applications dont l'essai ne peut pas ouvrir la fenêtre du système.
 entree.get('/__semer', (_req, res) => {

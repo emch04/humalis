@@ -4582,7 +4582,8 @@ ${lignes.join('\n')}
             if (config.place.genre === 'autorisation') entetes.set('authorization', \`Bearer \${secret}\`);
             else if (config.place.genre === 'entete') entetes.set(config.place.nom, secret);
             else url.searchParams.set(config.place.nom, secret);
-            const avecCorps = !lectureSeule && req.method !== 'DELETE';
+            // Une suppression ne porte un corps que si la page en a écrit un (« avec confirmation = … »).
+            const avecCorps = !lectureSeule && (req.method !== 'DELETE' || (typeof req.body === 'object' && req.body !== null && Object.keys(req.body).length > 0));
             if (avecCorps) entetes.set('content-type', 'application/json');
             const reponse = await fetch(url, { method: req.method, headers: entetes, body: avecCorps ? JSON.stringify(req.body ?? {}) : undefined, redirect: 'manual', signal: AbortSignal.timeout(15000) });${passerelles.some((p) => p.cache !== undefined) ? `
             // L'écriture peut avoir abouti même si la réponse est inutilisable.

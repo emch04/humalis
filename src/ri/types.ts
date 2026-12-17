@@ -1356,7 +1356,7 @@ type ActionSeule =
       dans?: string;
     }
   /** « supprimer p de "produits" » : sur le serveur, par l'identifiant de la donnée. */
-  | { type: 'suppression'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; source?: string; enAttente?: boolean }
+  | { type: 'suppression'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; source?: string; /** Le corps que demande l'API : « avec confirmation = nom_tape ». */ confirmations?: { champ: string; valeur: Valeur }[]; enAttente?: boolean }
   /** « modifier p dans "produits" avec prix = … » : seuls les champs nommés changent. */
   | { type: 'modification'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; changements: { champ: string; valeur: Valeur }[]; source?: string; remplacement?: boolean; enAttente?: boolean }
   /** « envoyer fichier photo vers "…" de la source "…" » : le fichier choisi, avec sa progression. */

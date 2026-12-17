@@ -58,6 +58,7 @@ import { analyserDessin3d } from './jeux3d.js';
 import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, uniteDe, MILLISECONDES, estUneDuree, type OutilsParser } from './interactions.js';
 import { analyserJournal, estJournal } from './journal.js';
 import type {
+  ChampEnvoye,
   Programme,
   OperationGeneralisteNom,
   OperationFichier,
@@ -4212,6 +4213,22 @@ function lireHorsLigne(flux: FluxTokens): boolean {
   return true;
 }
 
+/** « prix = 10 et champ "Titre" » : les champs d'une modification, ou la confirmation d'une suppression. */
+function lireChampsEnvoyes(flux: FluxTokens, attendu: (champ: string) => string): ChampEnvoye[] {
+  const champs: ChampEnvoye[] = [];
+  do {
+    if (flux.verifier('MOT_CLE', 'champ')) {
+      const valeur = analyserOperande(flux);
+      champs.push({ champ: valeur.type === 'Champ' ? valeur.nom : '', valeur, libelle: true });
+    } else {
+      const champ = flux.attendreNom('le nom du champ à changer').nom;
+      flux.attendre('PONCTUATION', '=', attendu(champ));
+      champs.push({ champ, valeur: analyserExpression(flux) });
+    }
+  } while (flux.accepter('MOT_CLE', 'et'));
+  return champs;
+}
+
 function analyserOperationServeur(flux: FluxTokens): Suppression | Modification {
   const debut = flux.avancer();
   const suppression = estLeMot(debut, 'supprimer');
@@ -4221,20 +4238,14 @@ function analyserOperationServeur(flux: FluxTokens): Suppression | Modification 
   if (!suppression) flux.attendre('MOT_CLE', 'dans', `« dans » suivi de la route, après « modifier ${nom} »`);
   const { adresse, morceaux } = lireAdresse(flux, 'la route entre guillemets');
   const source = analyserSourceSeule(flux);
-  if (suppression) return { type: 'Suppression', objet, adresse, ...(morceaux ? { morceaux } : {}), ...(source !== undefined ? { source } : {}), ...(lireHorsLigne(flux) ? { enAttente: true } : {}), ligne: debut.ligne };
+  if (suppression) {
+    // « avec confirmation = nom_tape » : certaines API demandent une confirmation dans le corps de la suppression.
+    const confirmations = flux.accepter('MOT_CLE', 'avec') ? lireChampsEnvoyes(flux, (champ) => `« = » suivi de la valeur de « ${champ} »`) : undefined;
+    return { type: 'Suppression', objet, adresse, ...(morceaux ? { morceaux } : {}), ...(source !== undefined ? { source } : {}), ...(confirmations ? { confirmations } : {}), ...(lireHorsLigne(flux) ? { enAttente: true } : {}), ligne: debut.ligne };
+  }
 
   flux.attendre('MOT_CLE', 'avec', '« avec » suivi des champs à changer (avec prix = 10)');
-  const changements: Modification['changements'] = [];
-  do {
-    if (flux.verifier('MOT_CLE', 'champ')) {
-      const valeur = analyserOperande(flux);
-      changements.push({ champ: valeur.type === 'Champ' ? valeur.nom : '', valeur, libelle: true });
-    } else {
-      const champ = flux.attendreNom('le nom du champ à changer').nom;
-      flux.attendre('PONCTUATION', '=', `« = » suivi de la nouvelle valeur de « ${champ} »`);
-      changements.push({ champ, valeur: analyserExpression(flux) });
-    }
-  } while (flux.accepter('MOT_CLE', 'et'));
+  const changements = lireChampsEnvoyes(flux, (champ) => `« = » suivi de la nouvelle valeur de « ${champ} »`);
   return { type: 'Modification', objet, adresse, ...(morceaux ? { morceaux } : {}), ...(source !== undefined ? { source } : {}), changements, ...(lireHorsLigne(flux) ? { enAttente: true } : {}), ligne: debut.ligne };
 }
 

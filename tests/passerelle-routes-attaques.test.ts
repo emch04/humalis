@@ -96,6 +96,16 @@ describe('passerelle : les droits d’une route à trou', () => {
     expect(r.clients!.statut).not.toBe(200);
   });
 
+  it('une suppression porte sa confirmation jusqu’à l’API, et seulement pour qui en a le droit', () => {
+    const s = r as unknown as Record<string, { statut: number; recu: [string, string | null, string] | null }>;
+    expect(s.confirme).toEqual({ statut: 200, recu: ['DELETE', 'application/json', '{"confirmation":"Atelier","creeLe":"x"}'] });
+    for (const cas of ['sansCorps', 'corpsVide']) expect(s[cas], cas).toEqual({ statut: 200, recu: ['DELETE', null, ''] });
+    for (const cas of ['confirmeMembre', 'confirmeVisiteur', 'malForme', 'enorme']) {
+      expect(s[cas]!.recu, cas).toBeNull();
+      expect(s[cas]!.statut, cas).toBeGreaterThanOrEqual(400);
+    }
+  });
+
   it('une action du serveur appelle la source avec la valeur en un seul morceau, jamais une autre adresse', () => {
     expect(r.action).toEqual({ statut: 200, chemin: '/v1/equipes/a%20b%3F/objets' });
     for (const cas of ['actionBarre', 'actionDeuxPoints', 'actionVide']) {

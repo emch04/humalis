@@ -1001,10 +1001,10 @@ export class EcrivainActions {
     const id = objet.opt ? `identifiant${++this.numero}` : this.identifiant(a.objet);
     const ecrire = () => {
       const adresse = this.adresse(a);
+      const paires = (a.type === 'suppression' ? a.confirmations ?? [] : a.changements).map((ch) => `${chaineSwift(a.source === undefined ? cleJson(ch.champ) : ch.champ)}: ${enValeurSwift(this.x(ch.valeur).code)}`);
       let appel: string;
-      if (a.type === 'suppression') appel = `methode: "DELETE", id: ${id}${source}`;
+      if (a.type === 'suppression') appel = `methode: "DELETE"${paires.length ? `, envoi: [${paires.join(', ')}]` : ''}, id: ${id}${source}`;
       else {
-        const paires = a.changements.map((ch) => `${chaineSwift(a.source === undefined ? cleJson(ch.champ) : ch.champ)}: ${enValeurSwift(this.x(ch.valeur).code)}`);
         appel = `methode: ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi: [${paires.length ? paires.join(', ') : ':'}], id: ${id}${source}`;
       }
       if (a.enAttente) this.envoiGarde(e, `${adresse}, ${appel}`, c);

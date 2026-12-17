@@ -138,6 +138,20 @@ suite('la preuve récente', {}, ({ site, api }) => {
     expect(site().appareil.demandes).toEqual(['signer']);
   });
 
+  it('une suppression repart avec sa confirmation, une seule fois ; annuler ne supprime rien', async () => {
+    await avecUneCle();
+    const supprimer = () => site().serveur.supprimer('v1/organisations/o1/problemes', 'p1', { source: 'suivi' }, { confirmation: 'Panne' });
+    const annulee = supprimer();
+    site().toucher(await site().fenetre(), 'Annuler');
+    await annulee;
+    expect(await api().ordre('confirmations')).toEqual([]);
+    const fin = supprimer();
+    site().toucher(await site().fenetre(), 'Confirmer');
+    await fin;
+    expect(await api().ordre('confirmations')).toEqual([{ confirmation: 'Panne' }]);
+    expect((await envois()).map((l) => l.split(' ').at(-1))).toEqual(['403', '403', '200']);
+  });
+
   it('plusieurs requêtes refusées ensemble : une seule demande, et chacune repart une fois', async () => {
     await avecUneCle();
     const fins = Promise.all(['a', 'b', 'c'].map((t) => site().creer(t)));

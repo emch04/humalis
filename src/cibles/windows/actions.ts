@@ -768,9 +768,9 @@ export class EcrivainActions {
     const source = a.source !== undefined ? `, source: ${sourceCs(a.source)}` : '';
     const id = `id: Serveur.Identifiant(${this.x.expr(a.objet)})`;
     let appel: string;
-    if (a.type === 'suppression') appel = `${this.adresse(a)}, "DELETE", ${id}${source}`;
+    const paires = (a.type === 'suppression' ? a.confirmations ?? [] : a.changements).map((ch) => `(${chaineCs(a.source === undefined ? cleJson(ch.champ) : ch.champ)}, ${this.x.expr(ch.valeur)})`);
+    if (a.type === 'suppression') appel = `${this.adresse(a)}, "DELETE"${paires.length ? `, envoi: V.FicheDe(${paires.join(', ')})` : ''}, ${id}${source}`;
     else {
-      const paires = a.changements.map((ch) => `(${chaineCs(a.source === undefined ? cleJson(ch.champ) : ch.champ)}, ${this.x.expr(ch.valeur)})`);
       appel = `${this.adresse(a)}, ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi: V.FicheDe(${paires.join(', ')}), ${id}${source}`;
     }
     if (c.essai) e.ligne(`await Serveur.Appel(${appel}, sansReponse: true);`);

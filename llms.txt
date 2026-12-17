@@ -1418,6 +1418,7 @@ serveur "boutique" :
 - HUM-3522 L’identifiant écrit deux fois : est ajouté tout seul
 - HUM-3523 Deux champs que seules les majuscules distinguent : ne se distinguent que par leurs majuscules
 - HUM-3524 Une requête qui lit et oublie la réponse : rien n'est envoyé
+- HUM-3528 Une confirmation pour le serveur du fichier : envoie ses champs à une API existante
 - HUM-3525 Une variable de ligne changée par un événement : est déclarée dans une boucle
 - HUM-3526 Une valeur de départ qui n’existe qu’ici : qui n'existe qu'ici
 - HUM-1448 Une capture déjà écrite dans l’application : est déjà écrit ligne

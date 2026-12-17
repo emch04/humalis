@@ -1556,6 +1556,8 @@ export interface Suppression {
   morceaux?: MorceauAdresse[];
   /** « de la source "boutique" » : l'API visée, au lieu du serveur du fichier. */
   source?: string;
+  /** « avec confirmation = nom_tape » : le corps que demande l'API. */
+  confirmations?: ChampEnvoye[];
   /** « … hors ligne » : sans réseau, gardée puis envoyée au retour de la connexion. */
   enAttente?: boolean;
   ligne: number;

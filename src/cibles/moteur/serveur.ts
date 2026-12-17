@@ -476,7 +476,11 @@ export const serveur = {
     const requete = { method: 'POST', headers: { 'Content-Type': 'application/json', ...(options?.entetes ?? {}) }, body: JSON.stringify(${sources ? 'versLaSource(await preparer(donnees), options)' : 'await preparer(donnees)'}) };
     return ${sources ? 'options?.source ? appelerSource(adresse, requete, actuelle, options) : ' : ''}appeler(adresse, requete, actuelle);
   },
-  supprimer: (adresse, id, options) => ${sources ? "options?.source ? appelerSource(avecId(adresse, id), { method: 'DELETE' }, undefined, options) : " : ''}appeler(avecId(adresse, id), { method: 'DELETE' }, undefined),
+  ${sources ? `// « avec confirmation = … » : ce que l'API demande dans le corps de la suppression.
+  supprimer: async (adresse, id, options, donnees) => {
+    const requete = { method: 'DELETE', ...(donnees === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(versLaSource(await preparer(donnees), options)) }) };
+    return options?.source ? appelerSource(avecId(adresse, id), requete, undefined, options) : appeler(avecId(adresse, id), requete, undefined);
+  },` : "supprimer: (adresse, id) => appeler(avecId(adresse, id), { method: 'DELETE' }, undefined),"}
   modifier: async (adresse, id, donnees, options) => {
     const requete = { method: ${sources ? "options?.source && options.remplacement ? 'PUT' : 'PATCH'" : "'PATCH'"}, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(${sources ? 'versLaSource(await preparer(donnees), options)' : 'await preparer(donnees)'}) };
     return ${sources ? 'options?.source ? appelerSource(avecId(adresse, id), requete, undefined, options) : ' : ''}appeler(avecId(adresse, id), requete, undefined);

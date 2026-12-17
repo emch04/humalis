@@ -800,9 +800,9 @@ export class EcrivainActions {
     const id = `identifiant(${this.v.x(a.objet)})`;
     const adresse = this.adresse(a);
     let options: string;
-    if (a.type === 'suppression') options = `methode = "DELETE", id = ${id}${source}`;
+    const paires = (a.type === 'suppression' ? a.confirmations ?? [] : a.changements).map((ch) => `${chaineKotlin(a.source === undefined ? cleJson(ch.champ) : ch.champ)} to ${this.v.x(ch.valeur)}`);
+    if (a.type === 'suppression') options = `methode = "DELETE"${paires.length ? `, envoi = fiche(${paires.join(', ')})` : ''}, id = ${id}${source}`;
     else {
-      const paires = a.changements.map((ch) => `${chaineKotlin(a.source === undefined ? cleJson(ch.champ) : ch.champ)} to ${this.v.x(ch.valeur)}`);
       options = `methode = ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi = fiche(${paires.join(', ')}), id = ${id}${source}`;
     }
     if (a.enAttente) {

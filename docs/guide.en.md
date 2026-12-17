@@ -7608,6 +7608,9 @@ page "team_page" avec parametre team :
   that item.
 - `supprimer … de` (delete) and `modifier … dans` (update) add the identifier at the end
   themselves.
+- An API can ask for a confirmation before deleting: the name typed again, a password. Write it
+  as for `modifier`, with one or more fields: `supprimer p de "projets" de la source "suivi"
+  avec confirmation = champ "Project name"`.
 - Each value travels as a single piece: "a/b" cannot add a part to the address. If the
   value is empty, `rien`, `.` or `..`, nothing is sent and the error says so.
 - Braces also work in a full address, after the host:

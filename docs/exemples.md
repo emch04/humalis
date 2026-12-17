@@ -999,6 +999,9 @@ page "catalogue" :
   price = 10` (PATCH, ou PUT si la route dit `modifier produit par
   remplacement`). L'identifiant se met à la fin de la route, ou à la place
   de `:id`.
+- Une API qui veut une confirmation : `supprimer projet de "projets" de la
+  source "api" avec confirmation = nom_tape`. Les champs partent dans le corps
+  du DELETE, sous leur nom exact ; une preuve récente les renvoie aussi.
 - **Chargement, erreur, réessayer.** Une variable qui reçoit une requête
   vers une source a un état que la page peut lire : `si produits est en
   chargement :`, `si produits est en erreur :`, `si produits est

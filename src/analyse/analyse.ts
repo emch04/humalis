@@ -5956,7 +5956,11 @@ class AnalysePage {
     if (!this.valeursDansLAdresse(operation)) return;
     if (operation.enAttente && operation.source !== undefined) this.erreur(`« ${verbe} … hors ligne » ne marche qu’avec une route du serveur de ce fichier.`, operation.ligne);
     const typeObjet = this.typeDe(operation.objet);
-    const types = operation.type === 'Modification' ? operation.changements.map((c) => this.typeDe(c.valeur)) : [];
+    const types = (operation.type === 'Modification' ? operation.changements : operation.confirmations ?? []).map((c) => this.typeDe(c.valeur));
+    if (operation.type === 'Suppression' && operation.confirmations && operation.source === undefined) {
+      this.erreur(`« supprimer … avec … » envoie ses champs à une API existante : ajoutez « de la source "…" ». Une route du serveur de ce fichier supprime sans confirmation.`, operation.ligne);
+      return;
+    }
     if (operation.source !== undefined) {
       const regle = verifierOperationSource(operation, this.liens.sources, typeObjet, (m, l) => this.resultat.diagnostics.push({ gravite: 'erreur', message: m, ligne: l }));
       if (regle) this.resultat.reglesOperations.set(operation, regle);

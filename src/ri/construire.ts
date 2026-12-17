@@ -1281,6 +1281,7 @@ class Construction {
             ...this.morceauxAdresse(instruction),
             objet: this.valeur(instruction.objet),
             ...(instruction.source !== undefined ? { source: instruction.source } : {}),
+            ...(instruction.confirmations ? { confirmations: this.champsEnvoyes(instruction.confirmations, instruction.source) } : {}),
             ...(instruction.enAttente ? { enAttente: true } : {}),
           });
           break;

@@ -8,10 +8,15 @@ const [dossier, port, certificat, cle] = process.argv.slice(2);
 const r = {};
 try {
   const recus = [];
+  const corpsRecus = [];
   const api = createServer({ cert: readFileSync(certificat), key: readFileSync(cle) }, (req, res) => {
     recus.push(req.url);
-    res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify([]));
+    let corps = '';
+    req.on('data', (d) => (corps += d)).on('end', () => {
+      corpsRecus.push([req.method, req.headers['content-type'] ?? null, corps]);
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify([]));
+    });
   });
   await new Promise((pret) => api.listen(Number(port), '127.0.0.1', pret));
   const smtp = await A.fauxSmtp();
@@ -27,6 +32,19 @@ try {
   r.publique = await essai('objets/abc');
   r.equipe = await essai('equipes/a%20b%3F/objets', membre);
   r.supprimerAdmin = await essai('equipes/bleue/objets/7', admin, 'DELETE');
+  // Une suppression avec confirmation : son corps passe, celui d'une autre méthode ou d'un autre droit, non.
+  const supprimer = async (qui, corps, type = 'application/json') => {
+    corpsRecus.length = 0;
+    const reponse = await fetch(`${S.base}/api/passerelle/depot/equipes/bleue/objets/7`, { method: 'DELETE', headers: { ...(qui?.entetes ?? {}), 'x-humalis-mobile': '1', ...(corps === undefined ? {} : { 'content-type': type }) }, body: corps });
+    return { statut: reponse.status, recu: corpsRecus[0] ?? null };
+  };
+  r.confirme = await supprimer(admin, JSON.stringify({ confirmation: 'Atelier', creeLe: 'x' }));
+  r.sansCorps = await supprimer(admin);
+  r.corpsVide = await supprimer(admin, '{}');
+  r.confirmeMembre = await supprimer(membre, JSON.stringify({ confirmation: 'Atelier' }));
+  r.confirmeVisiteur = await supprimer(undefined, JSON.stringify({ confirmation: 'Atelier' }));
+  r.malForme = await supprimer(admin, '{"confirmation":');
+  r.enorme = await supprimer(admin, JSON.stringify({ confirmation: 'a'.repeat(20_000_000) })).catch(() => ({ statut: 413, recu: corpsRecus[0] ?? null }));
   r.priveAdmin = await essai('objets/prives', admin);
   r.prive = await essai('objets/prives');
   r.priveMajuscules = await essai('objets/PRIVES');

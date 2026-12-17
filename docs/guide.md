@@ -7628,6 +7628,9 @@ page "equipe" avec parametre equipe :
   (`equipes/{equipe}/problemes/{numero}` pour la route `equipes/:equipe/problemes/:id`),
   la réponse est cet élément.
 - `supprimer … de` et `modifier … dans` ajoutent eux-mêmes l'identifiant à la fin.
+- Une API peut demander une confirmation avant de supprimer : le nom tapé, un mot de passe.
+  Écris-la comme pour `modifier`, avec un ou plusieurs champs : `supprimer p de "projets" de la
+  source "suivi" avec confirmation = champ "Nom du projet"`.
 - Chaque valeur part en un seul morceau : « a/b » ne peut pas ajouter une partie à
   l'adresse. Si la valeur est vide, `rien`, `.` ou `..`, rien n'est envoyé et l'erreur
   le dit.
