@@ -388,7 +388,8 @@ export class Valeurs {
     if (!e.opt) return this.vers(e, cible);
     if (e.code === 'nil') return 'nil';
     if (this.types.egaux(e.type, cible)) return e.code;
-    return `${e.code}.map { ${this.vers({ code: '$0', type: e.type, opt: false }, cible)} }`;
+    // « lot?.suivant.map » s'applique au texte, lettre par lettre ; « (lot?.suivant).map », à la valeur facultative.
+    return `${e.code.includes('?.') ? `(${e.code})` : e.code}.map { ${this.vers({ code: '$0', type: e.type, opt: false }, cible)} }`;
   }
 
   /** En texte, comme dans un « {…} » : un nombre au format français, une liste séparée par des virgules. */
@@ -1586,7 +1587,7 @@ export class Valeurs {
       case 'vrai':
         return gauche.type.genre === 'booleen' && !gauche.opt ? gauche.code : `(${this.vers(gauche, BOOLEEN)} == true)`;
       case 'faux':
-        return gauche.type.genre === 'booleen' && !gauche.opt ? `!${gauche.code}` : `(${this.vers(gauche, BOOLEEN)} == false)`;
+        return gauche.type.genre === 'booleen' && !gauche.opt ? (/ [=!<>]=? /.test(gauche.code) && !gauche.code.startsWith('(') ? `!(${gauche.code})` : `!${gauche.code}`) : `(${this.vers(gauche, BOOLEEN)} == false)`;
       case 'rien':
         if (gauche.type.genre === 'inconnu') return `${gauche.opt ? `(${gauche.code} ?? .rien)` : gauche.code}.estRien`;
         return gauche.opt ? `(${gauche.code} == nil)` : 'false';

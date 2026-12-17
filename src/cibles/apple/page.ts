@@ -676,13 +676,25 @@ export class GenerateurPage implements HotePage {
     });
   }
 
-  /** Une projection de fiche et son état source partagent la valeur calculée au démarrage. */
+  /**
+   * Une projection de fiche et son état source partagent la valeur calculée au démarrage. Une variable qui commence par ce
+   * que la vue reçoit (« variable note = m.note ») attend « init » : Swift interdit qu'une propriété en initialise une autre.
+   */
   private etatsInitialisesEnsemble(): Set<string> {
     const etats = this.ecran.etat.filter((etat) => !etat.memorisee && !etat.horsLigne);
     const noms = new Set(etats.map((etat) => etat.nom));
     const aUneProjection = etats.some(({ initiale }) => initiale.type === 'champDonnee' &&
       initiale.objet.type === 'variable' && noms.has(initiale.objet.nom));
-    return aUneProjection ? noms : new Set();
+    const recus = new Set([...(this.parametres ?? []).map((p) => p.nom), ...(this.ecran.parametresAdresse ?? []), ...(this.ecran.filtres ?? []).map((f) => f.nom)]);
+    const litUnRecu = (noeud: unknown): boolean => {
+      if (Array.isArray(noeud)) return noeud.some(litUnRecu);
+      if (!noeud || typeof noeud !== 'object') return false;
+      const n = noeud as { type?: unknown; nom?: unknown; variable?: unknown };
+      // « {nom} » dans un texte : la variable est écrite par son chemin.
+      if ((n.type === 'variable' && recus.has(String(n.nom))) || (typeof n.variable === 'string' && recus.has(n.variable.split('.')[0]!))) return true;
+      return Object.values(noeud).some(litUnRecu);
+    };
+    return aUneProjection || etats.some((etat) => litUnRecu(etat.initiale)) ? noms : new Set();
   }
 
   private ecrireInitialisation(e: Ecrivain, tout: string, ensemble: ReadonlySet<string>): void {
