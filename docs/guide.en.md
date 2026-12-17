@@ -7591,6 +7591,9 @@ page "product_page" avec parametre id :
   texte :`, or `(liste de missions)`.
 - A route can be a single object (`route "sante" :` with `lire un bilan`): the request reads it
   without an identifier, into a variable that starts as `rien`.
+- Does a response hold a list and what goes with it (a cursor, a total)? Write both:
+  `lire un lot` and `lire une liste de signal dans "lignes"`. A variable that starts as `rien` receives the
+  whole record (`lot_lu.suivant`, `lot_lu.lignes`); a variable that starts as `[]` receives only the list.
 - A request without fields, to a route that only says `creer`, is a submission (a sign-out, a
   code request). If the route can also read, the request reads.
 - A source works on the web, desktop, Apple, Android and Windows. A static site refuses
@@ -8504,7 +8507,8 @@ page "shop" :
     Card avec name "Pen" et price 2
 ```
 
-`parametre` declares a value the component receives.
+`parametre` declares a value the component receives. It reads as it would in the page: a number is formatted
+("1,440"), a `date` field shows as a date, and a list keeps its fields (`points dont memoire n'est pas rien`).
 
 ### A JavaScript module
 

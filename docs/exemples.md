@@ -976,6 +976,8 @@ page "catalogue" :
   sont une erreur ; dans une source, un champ de l'API a un seul nom.
 - `lire un bilan` se lit sans identifiant quand la route est un seul objet.
   Sans champ, une requête vers une route qui dit seulement `creer` est un envoi.
+- `lire un lot` et `lire une liste de signal dans "lignes"` sur une même route :
+  une variable partie de `rien` reçoit le lot entier, une variable `[]` la liste.
 - Une variable attend la réponse, et celle-ci n'est pas du JSON ou n'a pas
   l'enveloppe annoncée : c'est une erreur (`est en erreur`, `essayer`), et la
   variable garde sa valeur.

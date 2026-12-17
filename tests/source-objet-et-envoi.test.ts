@@ -72,3 +72,31 @@ describe('envoyer sans champ', () => {
     expect(code).toMatch(/lireApiExterne\(Refus, "?'?https:\/\/api\.exemple\.org\/jetons'?"?, \{\s*\}/);
   });
 });
+
+/** « lire un Lot » et « lire une liste de Signal dans "lignes" » sur la même adresse : la liste gagnait toujours, et le curseur « suivant » était perdu. */
+describe('une route qui rend un objet, et la liste qu’il contient', () => {
+  const route = (objet: string[], regles: string[], variable: string, ...suite: string[]) => programme(
+    'source "suivi" :', '>adresse "https://api.exemple.org"', '>donnee ligne_lue :', '>>texte_lu : texte', '>donnee lot :', ...objet.map((c) => `>>${c}`), '>route "signaux" :', ...regles.map((r) => `>>${r}`), '',
+    'page "accueil" :', `>variable recu = ${variable}`, '>titre "Essai"', '>quand la page se charge :', '>>envoyer requete vers "signaux" de la source "suivi" dans recu', ...suite,
+  );
+  const LOT = ['suivant : texte', 'lignes : liste de ligne_lue'], DEUX = ['lire un lot', 'lire une liste de ligne_lue dans "lignes"'];
+  const EN_OBJET = ['>si recu n\'est pas rien :', '>>texte "{recu.suivant}"', '>>pour chaque l dans recu.lignes :', '>>>texte l.texte_lu'], EN_LISTE = ['>pour chaque l dans recu :', '>>texte l.texte_lu'];
+
+  it('« variable recu = rien » reçoit l’objet, avec son curseur ; « = [] », la liste', () => {
+    for (const regles of [DEUX, [...DEUX].reverse()]) {
+      expect(erreurs(route(LOT, regles, 'rien', ...EN_OBJET))).toEqual([]);
+      expect(erreurs(route(LOT, regles, '[]', ...EN_LISTE))).toEqual([]);
+    }
+    const page = (source: string) => genererProjetMoteur(compiler(source).application! as never, { nom: 'E', source: 'a', adresse: 'https://s.exemple.org' } as never).get('src/couches/accueil.js') as string;
+    expect(page(route(LOT, DEUX, 'rien', ...EN_OBJET))).not.toContain("dans: 'lignes'");
+    expect(page(route(LOT, DEUX, '[]', ...EN_LISTE))).toContain("dans: 'lignes'");
+  });
+  it('un champ renommé avec « depuis » se reconnaît aussi', () => {
+    expect(erreurs(route(['suivant : texte', 'toutes : liste de ligne_lue depuis "lignes"'], DEUX, 'rien', '>si recu n\'est pas rien :', '>>texte "{recu.suivant}"'))).toEqual([]);
+  });
+  it('un détail qui se lit avec son identifiant ne prend pas la place de la liste', () => {
+    // « lire un lot » est ici la fiche d'une ligne (avec id …) : rien ne dit qu'elle contient la liste.
+    expect(erreurs(route(['suivant : texte'], DEUX, 'rien', '>si recu n\'est pas rien :', ...EN_LISTE.map((l) => `>${l}`)))).toEqual([]);
+    expect(erreurs(route(['suivant : texte'], ['lire un lot', 'lire une liste de lot'], 'rien', '>si recu n\'est pas rien :', '>>pour chaque l dans recu :', '>>>texte l.suivant'))).toEqual([]);
+  });
+});

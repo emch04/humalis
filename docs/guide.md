@@ -7611,6 +7611,9 @@ page "produit" avec parametre id :
   rend texte :`, ou `(liste de missions)`.
 - Une route peut être un seul objet (`route "sante" :` avec `lire un bilan`) : la requête le lit
   sans identifiant, dans une variable qui vaut `rien` au départ.
+- Une réponse contient une liste et ce qui l'accompagne (un curseur, un total) ? Écris les deux :
+  `lire un lot` et `lire une liste de signal dans "lignes"`. Une variable qui vaut `rien` au départ reçoit
+  le lot entier (`lot_lu.suivant`, `lot_lu.lignes`) ; une variable qui vaut `[]`, seulement la liste.
 - Une requête sans champ, vers une route qui dit seulement `creer`, est un envoi (une
   déconnexion, une demande de code). Si la route sait aussi lire, la requête lit.
 - Une source marche sur le web, le bureau, Apple, Android et Windows. Un site statique

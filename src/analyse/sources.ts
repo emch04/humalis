@@ -343,6 +343,13 @@ export function verifierNomsDansLAdresse(adresse: string, avecId: boolean, ligne
   return false;
 }
 
+/** L'objet que rend la route contient-il la liste qu'elle rend aussi ? Sinon, « lire un … » est la fiche d'un élément, par son identifiant. */
+function objetQuiContientLaListe(source: Source, route: RouteSource): boolean {
+  const champ = regleDeRoute(route, 'lire', true)?.dans?.split('.').at(-1);
+  const objet = source.donnees.find((d) => d.nom === regleDeRoute(route, 'lire', false)?.donnee);
+  return champ !== undefined && (objet?.champs.some((c) => c.type.genre === 'liste' && (c.depuis ?? c.nom) === champ) ?? false);
+}
+
 /** La règle d'une route pour une action (liste ou un seul élément). */
 export function regleDeRoute(route: RouteSource, action: ActionDonnee, liste?: boolean): RegleSource | undefined {
   return route.regles.find((r) => r.action === action && (liste === undefined || r.liste === liste));
@@ -399,7 +406,10 @@ export function verifierRequeteSource(
   // « lire un bilan » : la route est un seul objet, et se lit sans identifiant. « vers "projets/{numero}" » : la
   // dernière valeur désigne l'élément, comme « avec id ».
   const finitParUneValeur = partiesDe(route.adresse).at(-1)!.startsWith(':') && requete.morceaux !== undefined;
-  const regle = envoi ? regleDeRoute(route, 'creer') : parUnId ? regleDeRoute(route, 'lire', false) : regleDeRoute(route, 'lire', true) ?? (finitParUneValeur || !attendUneListe ? regleDeRoute(route, 'lire', false) : undefined);
+  // « lire un lot » et « lire une liste de signal dans "lignes" », le lot ayant un champ « lignes » : une seule réponse, vue
+  // de deux façons. Une variable qui commence à rien reçoit l'objet entier, avec ce qui l'accompagne (un curseur, un total).
+  const entier = !attendUneListe && objetQuiContientLaListe(info.source, route) ? regleDeRoute(route, 'lire', false) : undefined;
+  const regle = envoi ? regleDeRoute(route, 'creer') : parUnId ? regleDeRoute(route, 'lire', false) : entier ?? regleDeRoute(route, 'lire', true) ?? (finitParUneValeur || !attendUneListe ? regleDeRoute(route, 'lire', false) : undefined);
   if (!regle) {
     const attendu = envoi ? 'creer …' : parUnId ? 'lire un …' : 'lire une liste de …';
     erreur(`${nommerRoutes(routes, info.source.nom, attendu)} : la requête n'est pas permise.`, requete.ligne);
