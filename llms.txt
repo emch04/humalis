@@ -1766,6 +1766,7 @@ serveur "boutique" :
 - HUM-3538 « avec mise » sans sa suite : « avec mise » attend la suite
 - HUM-3539 « avec mise en forme » ailleurs que sur un texte : ne vaut que pour un texte
 - HUM-3540 « avec mise en forme » par-dessus une scène : posé par-dessus une scène s’écrit sans
+- HUM-3544 Un texte mal fermé dans les accolades d’un autre : chaîne de caractères non fermée
 - HUM-0893 Une parenthèse sans type : il manque le type de « n »
 - HUM-0894 Une liste sans son contenu : on écrit le contenu de la liste
 - HUM-0895 Un type sans champ : n'a aucun champ

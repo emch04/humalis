@@ -86,7 +86,7 @@ describe('avec verification humaine : le code produit', () => {
 
   it('la page joint le jeton dans l\'en-tête x-human-token', () => {
     for (const fichiers of [genererProjetMoteur(application, { nom: 'accueil', source: 'accueil.humalis' }), genererProjetStatique(application, { nom: 'accueil', source: 'accueil.humalis' })]) {
-      expect([...fichiers.values()].join('\n')).toContain("{ entetes: { 'x-human-token': jetonVerificationHumaine() } }");
+      expect([...fichiers.values()].join('\n')).toContain("{ entetes: { 'x-human-token': jetonVerificationHumaine() }, temoin: ");
     }
   });
 });

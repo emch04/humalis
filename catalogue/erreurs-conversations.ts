@@ -8,6 +8,8 @@ const fil = (zone: string) => `page "a" :\n    variable messages = ["Bonjour"]\n
 const texte = (ligne: string) => `page "a" :\n    variable reponse = "Voici **un** point"\n    titre "A"\n    ${ligne}`;
 const scene = (suite: string) => `page "a" :\n    titre "A"\n    scene "jeu" de 400 par 300 avec description "Un jeu" :\n        rectangle a 10, 10 de 20 par 20 avec couleur bleu\n        par-dessus la scene :\n            texte "Score" en haut a gauche avec taille grande${suite}`;
 
+const libelle = (texteEcrit: string) => `fonction libelle avec etat (texte) et idiome (texte) rend texte :\n    rendre "{etat} {idiome}"\n\npage "a" :\n    variable k = "x"\n    titre "A"\n    texte ${texteEcrit}`;
+
 export const ENTREES_ERREURS_CONVERSATIONS: EntreeErreur[] = [
   // Comptés à part : src/parser/miseEnPage.ts n'est pas dans la somme des endroits.
   e('defilement-bas-court', 'Un fil qui suit sa fin, écrit trop court',
@@ -30,4 +32,8 @@ export const ENTREES_ERREURS_CONVERSATIONS: EntreeErreur[] = [
     'Un texte posé par-dessus une scène tient en quelques mots : il n’a ni liste ni bloc de code.',
     'Retire « mise en forme », ou sors le texte de « par-dessus la scene ».',
     scene(' et mise en forme'), scene(''), 'posé par-dessus une scène s’écrit sans'),
+  e('texte-dans-texte-mal-ferme', 'Un texte mal fermé dans les accolades d’un autre',
+    'Dans « {…} », un texte s’écrit entre guillemets, comme partout. Il manque ici celui qui le ferme.',
+    'Ajoute le guillemet qui ferme, avant la parenthèse ou l’accolade.',
+    libelle('"{libelle("{k}", "fr)}"'), libelle('"{libelle("{k}", "fr")}"'), 'chaîne de caractères non fermée'),
 ];

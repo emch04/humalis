@@ -1146,6 +1146,7 @@ export const CODES: Record<string, string> = {
   "mise-en-forme-incomplete": "HUM-3538",
   "mise-en-forme-hors-texte": "HUM-3539",
   "mise-en-forme-sur-scene": "HUM-3540",
+  "texte-dans-texte-mal-ferme": "HUM-3544",
   "type-ecrit-manquant": "HUM-0893",
   "type-liste-sans-contenu": "HUM-0894",
   "type-sans-champ": "HUM-0895",
