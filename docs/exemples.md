@@ -974,7 +974,11 @@ page "catalogue" :
   jamais les envois ; délai de 10 secondes ; `essais`, `delai` et `cache 5
   minutes` se règlent dans la source. Un envoi réussi vide le cache.
 - `session astratra` : cette API donne la session (cookie et jeton CSRF des
-  packs).
+  packs). Ses réponses sont alors attendues sous `data` ; `enveloppe ""` dit
+  qu'elle répond sans enveloppe. `ajouter cle d'acces` passe par les routes du
+  pack (`/auth/webauthn/…`). Un refus 403 `preuve_recente_requise` demande la
+  clé d'accès une fois, puis la requête repart une seule fois ; annuler ne
+  renvoie rien.
 - **Jetons.** `jeton public "pk_…"` part dans le code envoyé (refusé s'il
   ressemble à un secret : `sk_live_`, `ghp_`…). Un secret ne s'écrit jamais :
   `jeton secret "valeur"` est une erreur ; `jeton secret depuis

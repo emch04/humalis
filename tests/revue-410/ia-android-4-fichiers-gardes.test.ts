@@ -71,6 +71,11 @@ ${fonction(serveur, 'suspend fun televerserOuEchouer')}
 ${fonction(serveur, 'fun imageIa')}
 }
 
+object PreuveRecente {
+    val combien = 0
+    fun demandee(code: Int, corps: String, s: SourceHumalis?) = false
+    fun assurer(depuis: Int) {}
+}
 fun essayer(f: () -> Any?): String = try { f().toString() } catch (e: ErreurHumalis) { "REFUS:" + e.raison }
 fun envoyer(chemin: String, nom: String = "a.png", mime: String = "image/png"): String {
     Serveur.envois.clear()

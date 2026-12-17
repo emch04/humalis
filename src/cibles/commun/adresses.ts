@@ -38,19 +38,19 @@ const REFUS_ADRESSE = '\0';
 class AdresseRefusee extends Error { code = 400; }
 /** Pourquoi cette valeur ne peut pas être un morceau d'adresse ; rien si elle convient. */
 function fauteDeMorceau(valeur, dansLeChemin) {
-  if (valeur === null || valeur === undefined || (typeof valeur === 'string' && valeur.trim() === '')) return 'il manque une valeur';
+  if (valeur === null || valeur === undefined || (typeof valeur === 'string' && valeur.trim() === '')) return "Rien n'a été envoyé : il manque une valeur dans l'adresse";
   const texte = String(valeur);
-  if (typeof valeur === 'object' || typeof valeur === 'function' || (typeof valeur === 'number' && !Number.isFinite(valeur))) return 'une valeur ne convient pas';
-  if (/[\0-\x1f\x7f]/.test(texte)) return 'une valeur ne convient pas';
-  try { encodeURIComponent(texte); } catch { return 'une valeur ne convient pas'; }
-  return dansLeChemin && texte.split(/[\\/]/).some((partie) => /^\s*\.\.?\s*$/.test(partie)) ? 'une valeur ne convient pas' : '';
+  if (typeof valeur === 'object' || typeof valeur === 'function' || (typeof valeur === 'number' && !Number.isFinite(valeur))) return "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse";
+  if (/[\0-\x1f\x7f]/.test(texte)) return "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse";
+  try { encodeURIComponent(texte); } catch { return "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse"; }
+  return dansLeChemin && texte.split(/[\\/]/).some((partie) => /^\s*\.\.?\s*$/.test(partie)) ? "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse" : '';
 }
 /** Une adresse et ses valeurs : chacune est encodée comme un seul morceau, sans « / », « ? » ni « # ». Si l'une manque, rien ne partira. */
 export function adresseAvec(textes, ...valeurs) {
   let adresse = textes[0];
   for (const [i, valeur] of valeurs.entries()) {
     const faute = fauteDeMorceau(valeur, !adresse.includes('?'));
-    if (faute) return REFUS_ADRESSE + "Rien n'a été envoyé : " + faute + " dans l'adresse « " + textes.join('…') + ' ».';
+    if (faute) return REFUS_ADRESSE + faute + ' (' + textes.join('…') + ').';
     adresse += encodeURIComponent(valeur) + textes[i + 1];
   }
   return adresse;
@@ -96,10 +96,10 @@ func morceauDe(_ valeur: Any?) -> String {
 
 /** Pourquoi cette valeur ne peut pas être un morceau d'adresse ; rien si elle convient. */
 private func fauteDeMorceau(_ valeur: String, dansLeChemin: Bool) -> String? {
-    if valeur.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) { return "une valeur ne convient pas" }
-    if valeur.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "il manque une valeur" }
+    if valeur.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) { return "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse" }
+    if valeur.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Rien n'a été envoyé : il manque une valeur dans l'adresse" }
     let parties = valeur.split(omittingEmptySubsequences: false) { $0 == "/" || $0 == "\\" }.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-    return dansLeChemin && parties.contains { $0 == "." || $0 == ".." } ? "une valeur ne convient pas" : nil
+    return dansLeChemin && parties.contains { $0 == "." || $0 == ".." } ? "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse" : nil
 }
 
 private let permisDansUnMorceau = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
@@ -109,7 +109,7 @@ func adresseAvec(_ textes: [String], _ valeurs: String...) -> String {
     var adresse = textes[0]
     for (i, valeur) in valeurs.enumerated() {
         if let faute = fauteDeMorceau(valeur, dansLeChemin: !adresse.contains("?")) {
-            return refusAdresse + "Rien n'a été envoyé : \(faute) dans l'adresse « \(textes.joined(separator: "…")) »."
+            return refusAdresse + "\(faute) (\(textes.joined(separator: "…")))."
         }
         adresse += (valeur.addingPercentEncoding(withAllowedCharacters: permisDansUnMorceau) ?? "") + textes[i + 1]
     }
@@ -141,14 +141,14 @@ private const val REFUS_ADRESSE = '\u0000'
 
 /** Pourquoi cette valeur ne peut pas être un morceau d'adresse ; rien si elle convient. */
 private fun fauteDeMorceau(valeur: Any?, texte: String, dansLeChemin: Boolean): String? {
-    if (valeur !is String && valeur !is Number && valeur !is Boolean && valeur != null) return "une valeur ne convient pas"
-    if (valeur is Number && (valeur.toDouble().isNaN() || valeur.toDouble().isInfinite())) return "une valeur ne convient pas"
+    if (valeur !is String && valeur !is Number && valeur !is Boolean && valeur != null) return "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse"
+    if (valeur is Number && (valeur.toDouble().isNaN() || valeur.toDouble().isInfinite())) return "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse"
     val surrogatSeul = texte.indices.any { i ->
         (texte[i].isHighSurrogate() && (i + 1 >= texte.length || !texte[i + 1].isLowSurrogate())) || (texte[i].isLowSurrogate() && (i == 0 || !texte[i - 1].isHighSurrogate()))
     }
-    if (surrogatSeul || texte.any { it.code < 32 || it.code == 127 }) return "une valeur ne convient pas"
-    if (texte.isBlank()) return "il manque une valeur"
-    return if (dansLeChemin && texte.split('/', '\\').any { it.trim() == "." || it.trim() == ".." }) "une valeur ne convient pas" else null
+    if (surrogatSeul || texte.any { it.code < 32 || it.code == 127 }) return "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse"
+    if (texte.isBlank()) return "Rien n'a été envoyé : il manque une valeur dans l'adresse"
+    return if (dansLeChemin && texte.split('/', '\\').any { it.trim() == "." || it.trim() == ".." }) "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse" else null
 }
 
 /** Une valeur écrite pour une machine (1000, jamais « 1 000 »), encodée comme un seul morceau d'adresse. */
@@ -166,7 +166,7 @@ fun adresseAvec(textes: List<String>, vararg valeurs: Any?): String {
             else -> ""
         }
         val faute = fauteDeMorceau(valeur, ecrite, !adresse.contains('?'))
-        if (faute != null) return REFUS_ADRESSE + "Rien n'a été envoyé : " + faute + " dans l'adresse « " + textes.joinToString("…") + " »."
+        if (faute != null) return REFUS_ADRESSE + faute + " (" + textes.joinToString("…") + ")."
         adresse += encoderMorceau(ecrite) + textes[i + 1]
     }
     return adresse
@@ -197,16 +197,16 @@ public static class AdresseHumalis
     /// <summary>Pourquoi cette valeur ne peut pas être un morceau d'adresse ; null si elle convient.</summary>
     private static string? Faute(object? valeur, string texte, bool dansLeChemin)
     {
-        if (valeur is not (null or string or bool or double or float or int or long or decimal)) return "une valeur ne convient pas";
-        if (valeur is double n && !double.IsFinite(n)) return "une valeur ne convient pas";
+        if (valeur is not (null or string or bool or double or float or int or long or decimal)) return "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse";
+        if (valeur is double n && !double.IsFinite(n)) return "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse";
         for (var i = 0; i < texte.Length; i++)
         {
-            if (texte[i] < 32 || texte[i] == 127) return "une valeur ne convient pas";
-            if (char.IsHighSurrogate(texte[i]) && (i + 1 >= texte.Length || !char.IsLowSurrogate(texte[i + 1]))) return "une valeur ne convient pas";
-            if (char.IsLowSurrogate(texte[i]) && (i == 0 || !char.IsHighSurrogate(texte[i - 1]))) return "une valeur ne convient pas";
+            if (texte[i] < 32 || texte[i] == 127) return "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse";
+            if (char.IsHighSurrogate(texte[i]) && (i + 1 >= texte.Length || !char.IsLowSurrogate(texte[i + 1]))) return "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse";
+            if (char.IsLowSurrogate(texte[i]) && (i == 0 || !char.IsHighSurrogate(texte[i - 1]))) return "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse";
         }
-        if (string.IsNullOrWhiteSpace(texte)) return "il manque une valeur";
-        return dansLeChemin && texte.Split('/', '\\').Any(p => p.Trim() is "." or "..") ? "une valeur ne convient pas" : null;
+        if (string.IsNullOrWhiteSpace(texte)) return "Rien n'a été envoyé : il manque une valeur dans l'adresse";
+        return dansLeChemin && texte.Split('/', '\\').Any(p => p.Trim() is "." or "..") ? "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse" : null;
     }
 
     /// <summary>Une adresse et ses valeurs ; si l'une manque, rien ne partira.</summary>
@@ -224,7 +224,7 @@ public static class AdresseHumalis
                 _ => "",
             };
             if (Faute(valeurs[i], ecrite, !adresse.Contains('?')) is string faute)
-                return RefusAdresse + "Rien n'a été envoyé : " + faute + " dans l'adresse « " + string.Join("…", textes) + " ».";
+                return RefusAdresse + faute + " (" + string.Join("…", textes) + ").";
             adresse += Uri.EscapeDataString(ecrite) + textes[i + 1];
         }
         return adresse;

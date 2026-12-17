@@ -7552,7 +7552,9 @@ page "produit" avec parametre id :
   source ; `recharger produits` la relance.
 - `enveloppe "data"` : la réponse de l'API range ses données sous `data`.
 - `erreur dans "message"` : où l'API écrit ses messages d'erreur.
-- `session astratra` : l'API utilise la connexion des packs Astratra.
+- `session astratra` : l'API utilise la connexion des packs Astratra. Ses réponses sont alors
+  attendues sous `data`, et ses erreurs dans `message`, comme celles des packs. Si l'API répond
+  sans enveloppe, écris `enveloppe ""`.
 - Une route peut `lire`, `creer`, `modifier` (`par remplacement` pour un PUT) et
   `supprimer`. Un jeton secret ne s'écrit jamais dans le fichier : Humalis le
   refuse.
@@ -7610,6 +7612,58 @@ page "equipe" avec parametre equipe :
 - Les accolades servent aussi dans une adresse complète, après l'hôte :
   `"https://api.exemple.org/villes/{ville}"`. Vers une route du serveur du même fichier,
   écris plutôt `avec id`.
+
+### Face ID et les actions sensibles d'une API existante
+
+Avec `session astratra`, les pages se connectent à l'API comme à un serveur Humalis. Les clés
+d'accès (Face ID, Touch ID, Windows Hello) sont celles des packs :
+
+```humalis
+source "suivi" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee probleme :
+        id : texte
+        titre : texte
+    route "problemes" :
+        lire une liste de probleme dans "problemes"
+        supprimer probleme
+
+page "accueil" :
+    variable problemes = []
+    titre "Problèmes"
+    quand la page se charge :
+        envoyer requete vers "problemes" de la source "suivi" dans problemes
+    bouton "Ajouter une clé d'accès"
+    quand l'utilisateur clique sur "Ajouter une clé d'accès" :
+        ajouter cle d'acces
+    pour chaque p dans problemes :
+        texte p.titre
+        bouton "Supprimer"
+        quand l'utilisateur clique sur "Supprimer" :
+            supprimer p de "problemes" de la source "suivi"
+            envoyer requete vers "problemes" de la source "suivi" dans problemes
+```
+
+- `ajouter cle d'acces` appelle les routes du pack, `/auth/webauthn/register/options` et
+  `/auth/webauthn/register/verify`. Si l'API demande une preuve pour ajouter une clé (une
+  réponse 403), la personne signe avec une clé qu'elle a déjà, ou donne son mot de passe :
+  l'API les lit dans `assertionHex` ou `password`. Les codes de secours s'affichent une fois.
+- `se connecter par cle d'acces` demande des routes que les packs n'ont pas : celles d'un
+  serveur Humalis, `/auth/cle-acces/connexion/options` et `/auth/cle-acces/connexion/verifier`.
+  Sans elles, l'application le dit et propose le mot de passe.
+- **Une action sensible.** L'API peut refuser une requête avec le statut 403 et
+  `{ "code": "preuve_recente_requise" }`. L'application demande alors la clé d'accès, envoie la
+  signature à `/auth/preuve-recente`, puis renvoie la requête, une seule fois. Plusieurs
+  requêtes refusées ensemble ne font qu'une demande. Si la personne annule, rien n'est renvoyé
+  et un message le dit. Il n'y a rien à écrire dans le programme.
+- `/auth/preuve-recente` reçoit `{ "assertionHex": "…" }` : la réponse de la clé, en JSON puis en
+  hexadécimal. Le défi vient de `/auth/webauthn/authenticate/options`. C'est l'API qui vérifie la
+  signature et qui choisit combien de temps la preuve vaut.
+- Sur iPhone, Mac, Android et dans l'application de bureau, le programme doit avoir `ajouter cle d'acces`
+  ou `se connecter par cle d'acces` quelque part : c'est ce qui relie l'application au domaine de l'API.
+  Sur Apple, compile avec `--equipe`. Sur Android, l'API doit accepter l'origine de l'application
+  (`android:apk-key-hash:…`).
 
 ### Une API qui demande une clé secrète
 

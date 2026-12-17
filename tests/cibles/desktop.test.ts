@@ -355,7 +355,7 @@ page "compte" :
   it('la page préfère le module natif quand l’application le fournit', () => {
     const securite = [...fichiers.entries()].find(([chemin]) => chemin.endsWith('compte-securise.js'))?.[1] ?? '';
     expect(securite).toContain('const natif = () => globalThis.humalisCles;');
-    expect(securite).toContain('await natif().signer({ ...options, allowCredentials: [] })');
+    expect(securite).toContain('await natif().signer({ ...options, allowCredentials: permises })');
   });
 
   it('sans clé d’accès, rien de tout cela', () => {

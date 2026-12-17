@@ -1,0 +1,10 @@
+{
+  "name": "api-existante-essai",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "@astratra/saas-kit": "^3.0.1",
+    "@astratra/security": "^1.20.0",
+    "express": "^5.3.0"
+  }
+}

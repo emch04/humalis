@@ -1093,7 +1093,8 @@ import Foundation
 enum Configuration {
     /** L'adresse du serveur que l'application appelle (--serveur). */
     static let serveur = ${chaineSwift(options.serveur ?? application.sources.find((s) => s.session)?.adresse ?? 'http://localhost:3000')}
-    static let themeDeDepart: Apparence.Mode = .${mode}
+${avecCompteSecurise(application) ? `    /** Une API existante (« session astratra » sur une source) : où elle écrit ses messages d'erreur. Rien pour un serveur Humalis. */
+    static let erreurDeLApi: String? = ${application.sources.some((s) => s.session) ? chaineSwift(application.sources.find((s) => s.session)!.erreurDans ?? 'message') : 'nil'}\n` : ''}    static let themeDeDepart: Apparence.Mode = .${mode}
     static let adresseDuSite = ${chaineSwift(adresse)}
 ${application.langues ? `    static let langues: [(code: String, nom: String)] = [${application.langues.map((l) => `(${chaineSwift(l.code)}, ${chaineSwift(l.nom)})`).join(', ')}]\n` : ''}}
 `;

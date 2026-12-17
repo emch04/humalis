@@ -136,32 +136,15 @@ public static class Fichiers
         suivi?.Ecrire(0d);
         try
         {
-            var mime = V.T(V.Champ(fichier, "mime"));
-            HttpContent corps;
-            var suiviContenu = new ContenuSuivi(octets, p => suivi?.Ecrire(p));
-            suiviContenu.Headers.ContentType = new MediaTypeHeaderValue(mime.Length > 0 ? mime : "application/octet-stream");
-            if (corpsBrut) corps = suiviContenu;
-            else
+            var depuis = PreuveRecente.Combien;
+            var (reponse, texte) = await Partir(octets, fichier, adresse, source, corpsBrut, champ, suivi);
+            // Une action sensible : la personne confirme avec sa clé d'accès, puis le fichier repart une seule fois.
+            if (PreuveRecente.Demandee((int)reponse.StatusCode, texte, source))
             {
-                var formulaire = new MultipartFormDataContent();
-                formulaire.Add(suiviContenu, champ, V.T(V.Champ(fichier, "nom")));
-                corps = formulaire;
+                await PreuveRecente.Assurer(depuis);
+                suivi?.Ecrire(0d);
+                (reponse, texte) = await Partir(octets, fichier, adresse, source, corpsBrut, champ, suivi);
             }
-            adresse = AdresseHumalis.Sure(adresse);
-            var base_ = (source?.Adresse ?? Serveur.Base).TrimEnd('/');
-            using var requete = new HttpRequestMessage(HttpMethod.Post, base_ + (adresse.StartsWith('/') ? adresse : "/" + adresse)) { Content = corps };
-            requete.Headers.TryAddWithoutValidation("Accept", "application/json");
-            if (source is null || source.Session)
-            {
-                requete.Headers.TryAddWithoutValidation("x-humalis-mobile", "1");
-                if (Session.Jeton is { } jeton) requete.Headers.TryAddWithoutValidation("Authorization", "Bearer " + jeton);
-            }
-            foreach (var (nom, valeur) in source?.Entetes ?? Array.Empty<(string, string)>()) requete.Headers.TryAddWithoutValidation(nom, valeur);
-            if (source?.Jeton is { } cle && source.PlaceJeton == "autorisation") requete.Headers.TryAddWithoutValidation("Authorization", "Bearer " + cle);
-            HttpResponseMessage reponse;
-            try { reponse = await http.SendAsync(requete); }
-            catch (Exception) { throw new ErreurHumalis(Serveur.PasDeReponse, sansReseau: true); }
-            var texte = await reponse.Content.ReadAsStringAsync();
             if (!reponse.IsSuccessStatusCode)
             {
                 var message = V.T(V.Champ(V.LireJson(texte), source?.ErreurDans ?? "erreur"));
@@ -177,6 +160,37 @@ public static class Fichiers
             etat?.Changer("erreur", e.Message);
             throw;
         }
+    }
+
+    /// <summary>L'envoi lui-même : le fichier seul, ou un formulaire ; sa progression s'écrit au fil de l'envoi.</summary>
+    private static async Task<(HttpResponseMessage reponse, string texte)> Partir(byte[] octets, object? fichier, string adresse, Source? source, bool corpsBrut, string champ, Signal? suivi)
+    {
+        var mime = V.T(V.Champ(fichier, "mime"));
+        HttpContent corps;
+        var suiviContenu = new ContenuSuivi(octets, p => suivi?.Ecrire(p));
+        suiviContenu.Headers.ContentType = new MediaTypeHeaderValue(mime.Length > 0 ? mime : "application/octet-stream");
+        if (corpsBrut) corps = suiviContenu;
+        else
+        {
+            var formulaire = new MultipartFormDataContent();
+            formulaire.Add(suiviContenu, champ, V.T(V.Champ(fichier, "nom")));
+            corps = formulaire;
+        }
+        adresse = AdresseHumalis.Sure(adresse);
+        var base_ = (source?.Adresse ?? Serveur.Base).TrimEnd('/');
+        using var requete = new HttpRequestMessage(HttpMethod.Post, base_ + (adresse.StartsWith('/') ? adresse : "/" + adresse)) { Content = corps };
+        requete.Headers.TryAddWithoutValidation("Accept", "application/json");
+        if (source is null || source.Session)
+        {
+            requete.Headers.TryAddWithoutValidation("x-humalis-mobile", "1");
+            if (Session.Jeton is { } jeton) requete.Headers.TryAddWithoutValidation("Authorization", "Bearer " + jeton);
+        }
+        foreach (var (nom, valeur) in source?.Entetes ?? Array.Empty<(string, string)>()) requete.Headers.TryAddWithoutValidation(nom, valeur);
+        if (source?.Jeton is { } cle && source.PlaceJeton == "autorisation") requete.Headers.TryAddWithoutValidation("Authorization", "Bearer " + cle);
+        HttpResponseMessage reponse;
+        try { reponse = await http.SendAsync(requete); }
+        catch (Exception) { throw new ErreurHumalis(Serveur.PasDeReponse, sansReseau: true); }
+        return (reponse, await reponse.Content.ReadAsStringAsync());
     }
 }
 `;

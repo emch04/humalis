@@ -7,6 +7,7 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import type { Application } from '../../ri/types.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { CLE_ACCES_CS, COEUR_LOCAL_CS, COMPTE_SECURISE_CS, DONNEE_LOCALE_CS } from './bibliotheque/donnees-comptes.js';
+import { sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { gestionnairesArrierePlan } from './formes.js';
 import { chaineCs, cleJson, nomCs } from './noms.js';
 import { quatreEspaces } from './page.js';
@@ -54,6 +55,8 @@ export function donneesComptesWindows(application: Application, diagnostics: Dia
     e.ligne('{');
     e.indenter(() => {
       if (securite) e.ligne('Session.DemanderCode = CompteSecurise.DemanderCode;');
+      // Une API existante : avant une action sensible, elle demande une preuve récente.
+      if (securite && sourceDeSession(application)) e.ligne('PreuveRecente.Demander = CompteSecurise.Prouver;');
       for (const p of locales) {
         const locale = p.locale!;
         const adresse = locale.synchronisee?.replace(/^\/+/, '');

@@ -21,6 +21,46 @@ public sealed record Source(string Nom, string Adresse, bool Session = false, st
 
 ${ADRESSES_AVEC_VALEURS_CS.trim()}
 
+/// <summary>
+/// La preuve récente : avant une action sensible, une API existante répond 403 { code: "preuve_recente_requise" }. La
+/// personne confirme avec sa clé d'accès, une seule fois pour toutes les requêtes refusées ensemble, puis chacune repart
+/// une fois. Le serveur reste seul juge de la durée : rien n'est gardé ici.
+/// </summary>
+public static class PreuveRecente
+{
+    /// <summary>La fenêtre de la clé d'accès (CompteSecurise.cs), branchée au lancement ; elle lève la raison d'un refus. Sans elle, le refus de l'API s'affiche tel quel.</summary>
+    public static Func<Task>? Demander;
+
+    /// <summary>Le nombre de preuves déjà données : une requête le note avant de partir.</summary>
+    public static int Combien => System.Threading.Volatile.Read(ref combien);
+
+    private static int combien;
+    private static Task? enCours;
+    private static readonly object verrou = new();
+
+    public static bool Demandee(int code, string corps, Source? source) =>
+        Demander is not null && source is { Session: true } && code == 403 && V.Champ(V.LireJson(corps), "code") is "preuve_recente_requise";
+
+    /// <summary>Attend une preuve donnée après « depuis » ; lève la raison si la personne renonce.</summary>
+    public static Task Assurer(int depuis)
+    {
+        // Des requêtes lancées ensemble peuvent revenir sur plusieurs fils : une seule ouvre la fenêtre. La demande en cours
+        // se regarde d'abord : finie, elle a déjà augmenté le compte.
+        lock (verrou)
+        {
+            if (enCours is { IsCompleted: false }) return enCours;
+            if (Combien > depuis) return Task.CompletedTask;
+            return enCours = Faire();
+        }
+
+        static async Task Faire()
+        {
+            await Demander!();
+            System.Threading.Interlocked.Increment(ref combien);
+        }
+    }
+}
+
 public static class Serveur
 {
     public const string PasDeReponse = "Le serveur n'a pas répondu. Réessayez dans un instant.";
@@ -205,7 +245,13 @@ public static class Serveur
             // Une valeur hors de ses limites n'est pas envoyée : la raison s'affiche comme un refus du serveur.
             if (source is null && envoi is not null && Limites.Faute(adresse, verbe, id, envoi) is string faute) throw new ErreurHumalis(faute);
             var uri = Adresse(adresse, id, source, filtres);
+            var depuis = PreuveRecente.Combien;
             var (reponse, corps) = await Lancer(() => Requete(uri, verbe, envoi, source), source);
+            if (PreuveRecente.Demandee((int)reponse.StatusCode, corps, source))
+            {
+                await PreuveRecente.Assurer(depuis);
+                (reponse, corps) = await Lancer(() => Requete(uri, verbe, envoi, source), source);
+            }
             var code = (int)reponse.StatusCode;
             if (code == 404 && verbe == "GET" && source is null)
             {

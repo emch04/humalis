@@ -1230,7 +1230,71 @@ public static class CompteSecurise
     private static string RaisonDe(int statut, object? corps, string sinon)
     {
         if (statut == 429) return "Trop de tentatives. Réessayez dans quelques minutes.";
-        return V.Champ(corps, "erreur") is string erreur ? V.AvecMajuscule(erreur) + "." : sinon;
+        var dite = (Configuration.ErreurDeLApi ?? "erreur").Split('.').Aggregate(corps, (v, cle) => V.Champ(v, cle));
+        return dite is string { Length: > 0 } erreur ? V.AvecMajuscule(erreur).TrimEnd('.') + "." : sinon;
+    }
+
+    // ─── Une API existante (« session astratra » sur une source) ───────────
+    // Ses clés d'accès sont les routes du pack : /auth/webauthn/register et /auth/webauthn/authenticate, dont les
+    // réponses rangent leur valeur sous « data ». Un serveur Humalis, lui, répond sur /auth/cle-acces.
+
+    private const string SansPreuve = "Vous n'avez pas confirmé : rien n'a été fait.";
+    private const string PreuveRefusee = "La confirmation n'a pas été acceptée. Réessayez.";
+    private const string SansCle = "Cet appareil ne gère pas les clés d'accès.";
+
+    /// <summary>Cette API n'a pas cette route.</summary>
+    private static bool Absente(int statut) => Configuration.ErreurDeLApi is not null && statut is 404 or 405 or 501;
+    private static object? DonneesDe(object? corps) => V.Champ(corps, "data") ?? corps;
+    /// <summary>Une réponse signée, en hexadécimal : en base64url, elle contient parfois « -- », qu'un pare-feu prend pour du SQL.</summary>
+    private static string EnHexa(object? valeur) => Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(V.EnJson(valeur))).ToLowerInvariant();
+
+    /// <summary>Le défi du pack, signé par une clé du compte ; null si le compte n'en a pas. Un refus lève sa raison.</summary>
+    private static async Task<Fiche?> SignerPourLeCompte(string annulee)
+    {
+        if (!CleAcces.Disponible) throw new ErreurHumalis(SansCle);
+        var (statut, defi) = await Session.Direct("/auth/webauthn/authenticate/options", "POST", new Fiche(), renouveler: true);
+        if (statut == 400 || (statut == 409 && V.Champ(defi, "code") is null)) return null;
+        if (statut == 401) throw new ErreurHumalis("Connectez-vous pour continuer.");
+        if (statut is < 200 or >= 300) throw new ErreurHumalis(RaisonDe(statut, defi, PreuveRefusee));
+        try { return await CleAcces.Signer(DonneesDe(defi), Poignee()); }
+        catch (RefusCleAcces) { throw new ErreurHumalis(annulee); }
+    }
+
+    /// <summary>La preuve récente, demandée par PreuveRecente : la clé d'accès signe, l'API ouvre sa fenêtre.</summary>
+    public static async Task Prouver()
+    {
+        var signee = await SignerPourLeCompte(SansPreuve) ?? throw new ErreurHumalis("Ce geste demande une clé d'accès, et ce compte n'en a pas : ajoutez-en une, puis recommencez.");
+        var (statut, corps) = await Session.Direct("/auth/preuve-recente", "POST", V.FicheDe(("assertionHex", EnHexa(signee))));
+        if (statut is < 200 or >= 300) throw new ErreurHumalis(RaisonDe(statut, corps, PreuveRefusee));
+    }
+
+    /// <summary>Les options d'une clé neuve ; si l'API demande une preuve, une clé déjà là signe, sinon le mot de passe. Null si la personne renonce.</summary>
+    private static async Task<(int statut, object? corps)?> OptionsDeLApi()
+    {
+        const string chemin = "/auth/webauthn/register/options";
+        var reponse = await Session.Direct(chemin, "POST", new Fiche(), renouveler: true);
+        if (reponse.statut != 403 || V.Champ(reponse.corps, "code") is not null) return reponse;
+        if (await SignerPourLeCompte("La création de la clé d'accès a été annulée.") is { } signee) return await Session.Direct(chemin, "POST", V.FicheDe(("assertionHex", EnHexa(signee))));
+        var saisi = await MotDePasse("Confirmez votre mot de passe");
+        return saisi is null ? null : await Session.Direct(chemin, "POST", V.FicheDe(("password", saisi)));
+    }
+
+    /// <summary>La clé neuve, donnée au pack ; ses codes de secours ne se montrent qu'une fois.</summary>
+    private static async Task DonnerALApi(Fiche cle)
+    {
+        const string chemin = "/auth/webauthn/register/verify";
+        var (statut, corps) = await Session.Direct(chemin, "POST", V.FicheDe(("response", cle), ("deviceName", Environment.MachineName)));
+        if (statut == 403 && V.EnJson(cle).Contains("--"))
+        {
+            (statut, corps) = await Session.Direct(chemin, "POST", V.FicheDe(("responseHex", EnHexa(cle)), ("deviceName", Environment.MachineName)));
+            if (statut is < 200 or >= 300) throw new ErreurHumalis("L'API a refusé cette clé d'accès avant de la lire. Recommencez : une autre clé sera créée.");
+        }
+        if (statut is < 200 or >= 300) throw new ErreurHumalis(RaisonDe(statut, corps, "Cette clé d'accès n'a pas été acceptée."));
+        var codes = V.L(V.Champ(DonneesDe(corps), "recoveryCodes")).Select(V.T).ToArray();
+        if (codes.Length == 0) return;
+        var gardes = new TaskCompletionSource<bool>();
+        MontrerCodes(new Fenetre("Codes de secours", () => gardes.TrySetResult(true)), codes, () => gardes.TrySetResult(true), "Gardez ces codes en lieu sûr : chacun remplace une fois votre clé d'accès. Ils ne seront plus affichés.");
+        await gardes.Task;
     }
 
     private static bool Refuser(string message, bool dansUnEssai)
@@ -1300,13 +1364,13 @@ public static class CompteSecurise
         return fin.Task;
     }
 
-    private static void MontrerCodes(Fenetre fenetre, string[] codes, Action fini)
+    private static void MontrerCodes(Fenetre fenetre, string[] codes, Action fini, string explication = "Gardez ces codes en lieu sûr : chacun remplace une fois le code à six chiffres. Ils ne seront plus affichés.")
     {
         fenetre.Vider();
         var texte = string.Join("\n", codes);
         var liste = new TextBox { Text = texte, IsReadOnly = true, FontFamily = new FontFamily("Consolas"), AcceptsReturn = true };
         AutomationProperties.SetName(liste, "Codes de secours");
-        fenetre.Corps.Children.Add(Paragraphe("Gardez ces codes en lieu sûr : chacun remplace une fois le code à six chiffres. Ils ne seront plus affichés."));
+        fenetre.Corps.Children.Add(Paragraphe(explication));
         fenetre.Corps.Children.Add(liste);
         Button copier = null!;
         copier = Bouton("Copier", false, () =>
@@ -1326,6 +1390,7 @@ public static class CompteSecurise
         try { (statut, etat) = await Session.Direct("/auth/double", "GET", null, renouveler: true); }
         catch (ErreurHumalis) { return Refuser(SansReseau, dansUnEssai); }
         if (statut == 401) return Refuser("Connectez-vous pour continuer.", dansUnEssai);
+        if (Absente(statut)) return Refuser("Cette API ne propose pas la double authentification.", dansUnEssai);
         if (statut is < 200 or >= 300) return Refuser(RaisonDe(statut, etat, SansReseau), dansUnEssai);
         if (V.B(V.Champ(etat, "actif"))) return await Gerer(V.Champ(etat, "codesRestants"));
         var preuve = new Fiche();
@@ -1407,20 +1472,26 @@ public static class CompteSecurise
     public static async Task<bool> AjouterCle(bool dansUnEssai = false)
     {
         if (!CleAcces.Disponible) return Refuser("Cet appareil ne gère pas les clés d'accès.", dansUnEssai);
-        int statut;
-        object? options;
+        var (statut, options, pack) = (404, (object?)null, false);
         try
         {
-            (statut, options) = await Session.Direct("/auth/cle-acces/inscription/options", "POST", new Fiche(), renouveler: true);
-            if (statut == 403 && V.B(V.Champ(options, "motDePasseRequis")))
+            if (Configuration.ErreurDeLApi is not null)
+            {
+                if (await OptionsDeLApi() is not { } lue) return false;
+                (statut, options) = (lue.statut, DonneesDe(lue.corps));
+                pack = !Absente(statut);
+            }
+            if (!pack) (statut, options) = await Session.Direct("/auth/cle-acces/inscription/options", "POST", new Fiche(), renouveler: true);
+            if (!pack && statut == 403 && V.B(V.Champ(options, "motDePasseRequis")))
             {
                 var saisi = await MotDePasse("Confirmez votre mot de passe");
                 if (saisi is null) return false;
                 (statut, options) = await Session.Direct("/auth/cle-acces/inscription/options", "POST", V.FicheDe(("motDePasse", saisi)));
             }
         }
-        catch (ErreurHumalis) { return Refuser(SansReseau, dansUnEssai); }
+        catch (ErreurHumalis erreur) { return Refuser(erreur.SansReseau ? SansReseau : erreur.Message, dansUnEssai); }
         if (statut == 401) return Refuser("Connectez-vous pour continuer.", dansUnEssai);
+        if (Absente(statut)) return Refuser("Cette API ne propose pas les clés d'accès.", dansUnEssai);
         if (statut is < 200 or >= 300) return Refuser(RaisonDe(statut, options, "La clé d'accès n'a pas pu être préparée."), dansUnEssai);
         if (V.T(V.Champ(V.Champ(options, "authenticatorSelection"), "authenticatorAttachment")) == "platform" && !CleAcces.HelloConfigure)
             return Refuser("Windows Hello n'est pas configuré sur cet appareil : créez un code PIN dans les paramètres de Windows.", dansUnEssai);
@@ -1429,10 +1500,14 @@ public static class CompteSecurise
         catch (RefusCleAcces erreur) { return Refuser(erreur.Nom == "InvalidStateError" ? "Cet appareil a déjà une clé d'accès pour ce compte." : "La création de la clé d'accès a été annulée.", dansUnEssai); }
         try
         {
-            var (code, corps) = await Session.Direct("/auth/cle-acces/inscription/verifier", "POST", V.FicheDe(("reponse", identite), ("nom", Environment.MachineName)));
-            if (code is < 200 or >= 300) return Refuser(RaisonDe(code, corps, "Cette clé d'accès n'a pas été acceptée."), dansUnEssai);
+            if (pack) await DonnerALApi(identite);
+            else
+            {
+                var (code, corps) = await Session.Direct("/auth/cle-acces/inscription/verifier", "POST", V.FicheDe(("reponse", identite), ("nom", Environment.MachineName)));
+                if (code is < 200 or >= 300) return Refuser(RaisonDe(code, corps, "Cette clé d'accès n'a pas été acceptée."), dansUnEssai);
+            }
         }
-        catch (ErreurHumalis) { return Refuser(SansReseau, dansUnEssai); }
+        catch (ErreurHumalis erreur) { return Refuser(erreur.SansReseau ? SansReseau : erreur.Message, dansUnEssai); }
         Messages.Afficher("Clé d'accès ajoutée.", "reussite");
         return true;
     }
@@ -1445,6 +1520,8 @@ public static class CompteSecurise
         object? debut;
         try { (statut, debut) = await Session.Direct("/auth/cle-acces/connexion/options", "POST", new Fiche()); }
         catch (ErreurHumalis) { return Refuser(SansReseau, dansUnEssai); }
+        // Les routes du pack vérifient une clé d'une personne déjà connectée : elles n'ouvrent pas de session.
+        if (Absente(statut) || (Configuration.ErreurDeLApi is not null && statut == 401)) return Refuser("Cette API ne propose pas la connexion par clé d'accès. Connectez-vous avec votre e-mail et votre mot de passe.", dansUnEssai);
         if (statut is < 200 or >= 300) return Refuser(RaisonDe(statut, debut, "La connexion n'a pas pu commencer."), dansUnEssai);
         Fiche identite;
         try { identite = await CleAcces.Signer(V.Champ(debut, "options"), Poignee()); }

@@ -529,6 +529,40 @@ func debutDuFluxHumalis(_ flux: URLSession.AsyncBytes, octetsMax: Int = 1_048_57
 
 ${ADRESSES_SWIFT.trim()}
 
+/**
+ * La preuve récente : avant une action sensible, une API existante répond 403 { code: "preuve_recente_requise" }. La
+ * personne confirme avec sa clé d'accès, une seule fois pour toutes les requêtes refusées ensemble, puis chacune repart
+ * une fois. Le serveur reste seul juge de la durée : rien n'est gardé ici.
+ */
+@MainActor final class PreuveRecenteHumalis {
+    static let commun = PreuveRecenteHumalis()
+    /** La fenêtre de la clé d'accès (CompteSecurise.swift), branchée au lancement ; sans elle, le refus de l'API s'affiche tel quel. */
+    var demander: (@MainActor () async throws -> Void)?
+    /** Le nombre de preuves déjà données : une requête le note avant de partir. */
+    private(set) var combien = 0
+    private var enCours: Task<String?, Never>?
+
+    func demandee(_ donnees: Data, _ reponse: HTTPURLResponse, source: SourceHumalis?) -> Bool {
+        guard demander != nil, source?.session == true, reponse.statusCode == 403, let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { return false }
+        return corps["code"] == .texte("preuve_recente_requise")
+    }
+
+    /** Attend une preuve donnée après « depuis » ; lève la raison si la personne renonce. */
+    func assurer(depuis: Int) async throws {
+        if combien > depuis { return }
+        let demande = enCours ?? Task {
+            defer { enCours = nil }
+            do {
+                try await demander?()
+                combien += 1
+                return nil
+            } catch { return raisonDe(error) }
+        }
+        enCours = demande
+        if let raison = await demande.value { throw ErreurHumalis.refus(raison) }
+    }
+}
+
 @MainActor final class Serveur {
     static let commun = Serveur()
 
@@ -695,7 +729,12 @@ ${ADRESSES_SWIFT.trim()}
             if source == nil, let envoi, let faute = Limites.faute(adresse, verbe, id, envoi) { throw ErreurHumalis.refus(faute) }
             var r = try requete(adresse, methode: verbe, id: id, envoi: envoi, source: source, filtres: filtres)
             if let cleEnvoi { r.setValue(cleEnvoi, forHTTPHeaderField: "X-Humalis-Envoi") }
-            let (donnees, reponse) = try await envoyerRequete(r, source: source)
+            let depuis = PreuveRecenteHumalis.commun.combien
+            var (donnees, reponse) = try await envoyerRequete(r, source: source)
+            if PreuveRecenteHumalis.commun.demandee(donnees, reponse, source: source) {
+                try await PreuveRecenteHumalis.commun.assurer(depuis: depuis)
+                (donnees, reponse) = try await envoyerRequete(r, source: source)
+            }
             // Le premier essai de cet envoi tourne encore sur le serveur : on réessaiera.
             if reponse.statusCode == 409 && cleEnvoi != nil { throw ErreurHumalis.sansReseau }
             if reponse.statusCode == 404 && verbe == "GET" && source == nil {
@@ -929,8 +968,9 @@ ${ADRESSES_SWIFT.trim()}
     func televerserOuEchouer<T: Decodable>(_ fichier: FichierChoisi?, vers adresse: String, comme type: T.Type, source: SourceHumalis?, corpsBrut: Bool = false, champ: String = "fichier", champs: [String: ValeurHumalis] = [:], progression: (@MainActor (Double) -> Void)? = nil) async throws -> T? {
         guard let fichier else { throw ErreurHumalis.refus("Choisissez d'abord un fichier.") }
         var r = try requete(adresse, methode: "POST", id: nil, envoi: nil, source: source, filtres: [])
-        // Le serveur du projet : l'envoi part avec la session (ou le jeton CSRF d'un visiteur).
-        if source == nil { r = await identifiee(r) }
+        // Le serveur du projet, ou une source qui donne la session : l'envoi part avec elle (ou le jeton CSRF d'un visiteur).
+        let avecSession = source == nil || source?.session == true
+        if avecSession { r = await identifiee(r) }
         let corps: URL
         let temporaire: Bool
         if corpsBrut {
@@ -946,10 +986,16 @@ ${ADRESSES_SWIFT.trim()}
         defer { if temporaire { try? FileManager.default.removeItem(at: corps) } }
         progression?(0)
         let suivi = SuiviEnvoi { valeur in Task { @MainActor in progression?(valeur) } }
+        let depuis = PreuveRecenteHumalis.commun.combien
         var (donnees, http) = try await envoyer(corps, r, suivi: suivi)
         // Une session expirée : elle se renouvelle et l'envoi repart une fois (le serveur a refusé avant de garder le fichier).
-        if http.statusCode == 401, source == nil, await Session.commun.renouveler(), let jeton = Session.commun.jeton {
+        if http.statusCode == 401, avecSession, await Session.commun.renouveler(), let jeton = Session.commun.jeton {
             r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
+            progression?(0)
+            (donnees, http) = try await envoyer(corps, r, suivi: suivi)
+        }
+        if PreuveRecenteHumalis.commun.demandee(donnees, http, source: source) {
+            try await PreuveRecenteHumalis.commun.assurer(depuis: depuis)
             progression?(0)
             (donnees, http) = try await envoyer(corps, r, suivi: suivi)
         }

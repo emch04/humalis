@@ -65,6 +65,7 @@ import { APPAREIL_KT, CHEMINS_FICHIERS, FICHIERS_KT, LECTURES_KT, SCANNER_KT, SY
 import { CssAndroid, type Portee as PorteeCss } from './css.js';
 import { FORMATS_KT } from './formats.js';
 import { DEPENDANCE_SALONS, SALONS_KT } from './salons.js';
+import { sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, SERVEUR_KT, VALEURS_KT, kotlin } from './bibliotheque.js';
 import { EcrivainKotlin } from './ecrivain.js';
 import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, PROPRIETES_GRADLE, EXTRACTION_DONNEES, SAUVEGARDE, SECURITE_RESEAU, TABLE_DEBOGUEUR, THEME_XML, VERSIONS, constructionApp, couleurIcone, iconeAdaptative, manifeste, reglagesGradle } from './gradle.js';
@@ -1052,8 +1053,11 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   e.ligne("// Produit par Humalis : l'adresse du serveur, choisie à la compilation (--serveur).");
   e.ligne(`package ${paquet}`);
   e.ligne();
+  const session = sourceDeSession(application);
   e.bloc('object Configuration {', () => {
     e.ligne(`const val SERVEUR = ${chaineKotlin(serveur)}`);
+    // Une API existante (« session astratra » sur une source) : où elle écrit ses messages d'erreur. Rien pour un serveur Humalis.
+    e.ligne(`val ERREUR_DE_L_API: String? = ${session ? chaineKotlin(session.erreurDans ?? 'message') : 'null'}`);
     // L'adresse du site en ligne (bloc « site : ») : un lien vers « /images/logo.svg » y mène.
     e.ligne(`const val ADRESSE_DU_SITE = ${chaineKotlin((application.site?.adresse ?? '').replace(/\/+$/, ''))}`);
   });

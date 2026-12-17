@@ -8,6 +8,7 @@
  */
 import type { DonneeLocaleOptions } from '../../parser/ast.js';
 import type { Application } from '../../ri/types.js';
+import { sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { kotlin } from './bibliotheque.js';
 import { VERSIONS } from './gradle.js';
 import { chaineKotlin, cleJson, nomKotlin } from './noms.js';
@@ -848,6 +849,7 @@ class TravailSynchro(contexte: Context, reglages: WorkerParameters) : CoroutineW
 export const FENETRES_SECURITE_KT = String.raw`// Produit par Humalis : les fenêtres du compte (code, mot de passe) : un titre, du contenu, la croix pour fermer.
 package PAQUET
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -858,8 +860,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -881,6 +885,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -892,7 +897,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Button
 import kotlinx.coroutines.CompletableDeferred
 
-const val SANS_REPONSE = "Le serveur n'a pas répondu. Réessayez dans un instant."
+// Pas une constante : avec des langues, ce texte est relu dans la langue choisie.
+val SANS_REPONSE: String get() = "Le serveur n'a pas répondu. Réessayez dans un instant."
 
 class FenetreSecurite(val titre: String, val surFermeture: () -> Unit, val contenu: @Composable (FenetreSecurite) -> Unit) {
     var alerte by mutableStateOf("")
@@ -967,10 +973,25 @@ suspend fun demanderMotDePasse(titre: String): String? = demanderDansFenetre<Str
     Button(onClick = continuer, modifier = Modifier.fillMaxWidth()) { Text("Continuer") }
 }
 
+/** Les codes de secours, montrés une seule fois. */
+@androidx.compose.runtime.Composable
+fun CodesDeSecours(codes: List<String>, explication: String = "Gardez ces codes en lieu sûr : chacun remplace une fois le code à six chiffres. Ils ne seront plus affichés.", fin: () -> Unit) {
+    var copie by remember { mutableStateOf(false) }
+    Text(explication)
+    SelectionContainer {
+        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            for (c in codes) Text(c, fontFamily = FontFamily.Monospace)
+        }
+    }
+    OutlinedButton(onClick = { copier(codes.joinToString("\n"), null); copie = true }, modifier = Modifier.fillMaxWidth()) { Text(if (copie) "Copié" else "Copier") }
+    Button(onClick = fin, modifier = Modifier.fillMaxWidth()) { Text("J'ai gardé ces codes") }
+}
+
 /** La raison d'un refus, écrite pour la personne. */
 fun raisonRefus(reponse: Pair<Int, Any?>, sinon: String): String {
     if (reponse.first == 429) return "Trop de tentatives. Réessayez dans quelques minutes."
-    val dite = champ(reponse.second, "erreur") as? String ?: return sinon
+    val dite = (Configuration.ERREUR_DE_L_API ?: "erreur").split(".").fold(reponse.second) { v, cle -> champ(v, cle) } as? String
+    if (dite.isNullOrEmpty()) return sinon
     return dite.replaceFirstChar { it.uppercase() }.removeSuffix(".") + "."
 }
 
@@ -1049,24 +1070,11 @@ suspend fun demanderCodeDeConnexion(jeton: String): Boolean = demanderDansFenetr
     }
 }
 
-/** Les codes de secours, montrés une seule fois. */
-@androidx.compose.runtime.Composable
-private fun CodesDeSecours(codes: List<String>, fin: () -> Unit) {
-    var copie by remember { mutableStateOf(false) }
-    Text("Gardez ces codes en lieu sûr : chacun remplace une fois le code à six chiffres. Ils ne seront plus affichés.")
-    SelectionContainer {
-        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            for (c in codes) Text(c, fontFamily = FontFamily.Monospace)
-        }
-    }
-    OutlinedButton(onClick = { copier(codes.joinToString("\n"), null); copie = true }, modifier = Modifier.fillMaxWidth()) { Text(if (copie) "Copié" else "Copier") }
-    Button(onClick = fin, modifier = Modifier.fillMaxWidth()) { Text("J'ai gardé ces codes") }
-}
-
 /** « activer double authentification » : l'activation, ou la gestion quand elle est déjà active. */
 suspend fun activerDoubleAuthentification(): Boolean {
     val etat = Serveur.echange("/auth/double", "GET")
     if (etat.first == 401) throw ErreurHumalis("Connectez-vous pour continuer.")
+    if (Configuration.ERREUR_DE_L_API != null && etat.first in listOf(404, 405, 501)) throw ErreurHumalis("Cette API ne propose pas la double authentification.")
     if (etat.first !in 200..299) throw ErreurHumalis(raisonRefus(etat, SANS_REPONSE))
     if (vrai(champ(etat.second, "actif"))) return gererDoubleAuthentification(nombre(champ(etat.second, "codesRestants")).toInt())
     var preuve = fiche()
@@ -1187,7 +1195,7 @@ import androidx.credentials.exceptions.domerrors.InvalidStateError
 import androidx.credentials.exceptions.publickeycredential.CreatePublicKeyCredentialDomException
 import java.security.MessageDigest
 
-private const val NON_GEREE = "Cet appareil ne gère pas les clés d'accès."
+private val NON_GEREE: String get() = "Cet appareil ne gère pas les clés d'accès."
 
 /** Android signe avec l'empreinte de l'application : son origine n'est pas une adresse web. */
 private fun origineDeLApplication(): String {
@@ -1200,16 +1208,74 @@ private fun origineDeLApplication(): String {
 
 private fun activiteOuRefus() = Activite.courante ?: throw ErreurHumalis("La fenêtre des clés d'accès n'a pas pu s'ouvrir. Réessayez dans un instant.")
 
+// ─── Une API existante (« session astratra » sur une source) ───────────────
+// Ses clés d'accès sont les routes du pack : /auth/webauthn/register et /auth/webauthn/authenticate, dont les réponses
+// rangent leur valeur sous « data ». Un serveur Humalis, lui, répond sur /auth/cle-acces.
+
+private val SANS_PREUVE: String get() = "Vous n'avez pas confirmé : rien n'a été fait."
+private val PREUVE_REFUSEE: String get() = "La confirmation n'a pas été acceptée. Réessayez."
+
+/** Cette API n'a pas cette route. */
+private fun absente(reponse: Pair<Int, Any?>) = Configuration.ERREUR_DE_L_API != null && reponse.first in listOf(404, 405, 501)
+private fun donneesDe(corps: Any?): Any? = champ(corps, "data") ?: corps
+/** Une réponse signée, en hexadécimal : en base64url, elle contient parfois « -- », qu'un pare-feu prend pour du SQL. */
+private fun enHexa(json: String) = json.toByteArray(Charsets.UTF_8).joinToString("") { "%02x".format(it) }
+
+/** Le défi du pack, signé par une clé du compte ; null si le compte n'en a pas. */
+private suspend fun signerPourLeCompte(annulee: String): String? {
+    if (Build.VERSION.SDK_INT < 28) throw ErreurHumalis(NON_GEREE)
+    val defi = Serveur.echange("/auth/webauthn/authenticate/options", "POST", fiche(), listOf("x-humalis-origine" to origineDeLApplication()))
+    if (defi.first == 400 || (defi.first == 409 && champ(defi.second, "code") == null)) return null
+    if (defi.first == 401) throw ErreurHumalis("Connectez-vous pour continuer.")
+    if (defi.first !in 200..299) throw ErreurHumalis(raisonRefus(defi, PREUVE_REFUSEE))
+    return signer(versJson(donneesDe(defi.second)), annulee)
+}
+
+/** La preuve récente, demandée par PreuveRecente : la clé d'accès signe, l'API ouvre sa fenêtre. */
+suspend fun prouverParCle() {
+    val signee = signerPourLeCompte(SANS_PREUVE) ?: throw ErreurHumalis("Ce geste demande une clé d'accès, et ce compte n'en a pas : ajoutez-en une, puis recommencez.")
+    val fin = Serveur.echange("/auth/preuve-recente", "POST", fiche("assertionHex" to enHexa(signee)))
+    if (fin.first !in 200..299) throw ErreurHumalis(raisonRefus(fin, PREUVE_REFUSEE))
+}
+
+/** Les options d'une clé neuve ; si l'API demande une preuve, une clé déjà là signe, sinon le mot de passe. Null si la personne renonce. */
+private suspend fun optionsDeLApi(origine: List<Pair<String, String>>): Pair<Int, Any?>? {
+    val chemin = "/auth/webauthn/register/options"
+    val reponse = Serveur.echange(chemin, "POST", fiche(), origine)
+    if (reponse.first != 403 || champ(reponse.second, "code") != null) return reponse
+    signerPourLeCompte("La création de la clé d'accès a été annulée.")?.let { return Serveur.echange(chemin, "POST", fiche("assertionHex" to enHexa(it)), origine) }
+    val saisi = demanderMotDePasse("Confirmez votre mot de passe") ?: return null
+    return Serveur.echange(chemin, "POST", fiche("password" to saisi), origine)
+}
+
+/** La clé neuve, donnée au pack ; ses codes de secours ne se montrent qu'une fois. */
+private suspend fun donnerALApi(cle: String) {
+    val chemin = "/auth/webauthn/register/verify"
+    var fin = Serveur.echange(chemin, "POST", fiche("response" to lireJson(cle), "deviceName" to Build.MODEL))
+    if (fin.first == 403 && cle.contains("--")) {
+        fin = Serveur.echange(chemin, "POST", fiche("responseHex" to enHexa(cle), "deviceName" to Build.MODEL))
+        if (fin.first !in 200..299) throw ErreurHumalis("L'API a refusé cette clé d'accès avant de la lire. Recommencez : une autre clé sera créée.")
+    }
+    if (fin.first !in 200..299) throw ErreurHumalis(raisonRefus(fin, "Cette clé d'accès n'a pas été acceptée."))
+    val codes = (champ(donneesDe(fin.second), "recoveryCodes") as? List<*>).orEmpty().map { texte(it) }
+    if (codes.isNotEmpty()) demanderDansFenetre<Boolean>("Codes de secours", true) { _, garde ->
+        CodesDeSecours(codes, "Gardez ces codes en lieu sûr : chacun remplace une fois votre clé d'accès. Ils ne seront plus affichés.") { garde(true) }
+    }
+}
+
 /** « ajouter cle d'acces » : créée sur l'appareil, vérifiée par le serveur. */
 suspend fun ajouterCleAcces(): Boolean {
     if (Build.VERSION.SDK_INT < 28) throw ErreurHumalis(NON_GEREE)
     val origine = listOf("x-humalis-origine" to origineDeLApplication())
-    var options = Serveur.echange("/auth/cle-acces/inscription/options", "POST", fiche(), origine)
-    if (options.first == 403 && vrai(champ(options.second, "motDePasseRequis"))) {
+    val lue = if (Configuration.ERREUR_DE_L_API != null) optionsDeLApi(origine) ?: return false else null
+    val pack = lue != null && !absente(lue)
+    var options = if (pack) lue!!.first to donneesDe(lue.second) else Serveur.echange("/auth/cle-acces/inscription/options", "POST", fiche(), origine)
+    if (!pack && options.first == 403 && vrai(champ(options.second, "motDePasseRequis"))) {
         val saisi = demanderMotDePasse("Confirmez votre mot de passe") ?: return false
         options = Serveur.echange("/auth/cle-acces/inscription/options", "POST", fiche("motDePasse" to saisi), origine)
     }
     if (options.first == 401) throw ErreurHumalis("Connectez-vous pour continuer.")
+    if (absente(options)) throw ErreurHumalis("Cette API ne propose pas les clés d'accès.")
     if (options.first !in 200..299) throw ErreurHumalis(raisonRefus(options, "La clé d'accès n'a pas pu être préparée."))
     val activite = activiteOuRefus()
     val creee = try {
@@ -1229,8 +1295,10 @@ suspend fun ajouterCleAcces(): Boolean {
         Log.w("Humalis", "Clé d'accès refusée : " + e.type + " " + e.errorMessage)
         throw ErreurHumalis("La clé d'accès n'a pas pu être créée sur cet appareil.")
     }
-    val fin = Serveur.echange("/auth/cle-acces/inscription/verifier", "POST", fiche("reponse" to lireJson(creee.registrationResponseJson), "nom" to Build.MODEL))
-    if (fin.first !in 200..299) throw ErreurHumalis(raisonRefus(fin, "Cette clé d'accès n'a pas été acceptée."))
+    if (pack) donnerALApi(creee.registrationResponseJson) else {
+        val fin = Serveur.echange("/auth/cle-acces/inscription/verifier", "POST", fiche("reponse" to lireJson(creee.registrationResponseJson), "nom" to Build.MODEL))
+        if (fin.first !in 200..299) throw ErreurHumalis(raisonRefus(fin, "Cette clé d'accès n'a pas été acceptée."))
+    }
     Messages.afficher("Clé d'accès ajoutée.", "reussite")
     return true
 }
@@ -1239,13 +1307,24 @@ suspend fun ajouterCleAcces(): Boolean {
 suspend fun seConnecterParCle(): Boolean {
     if (Build.VERSION.SDK_INT < 28) throw ErreurHumalis(NON_GEREE)
     val debut = Session.brut("/auth/cle-acces/connexion/options", "POST", fiche(), mapOf("x-humalis-origine" to origineDeLApplication())) ?: throw ErreurHumalis(PAS_DE_REPONSE, sansReseau = true)
+    // Les routes du pack vérifient une clé d'une personne déjà connectée : elles n'ouvrent pas de session.
+    if (absente(debut) || (Configuration.ERREUR_DE_L_API != null && debut.first == 401)) throw ErreurHumalis("Cette API ne propose pas la connexion par clé d'accès. Connectez-vous avec votre e-mail et votre mot de passe.")
     if (debut.first !in 200..299) throw ErreurHumalis(raisonRefus(debut, "La connexion n'a pas pu commencer."))
+    val signee = signer(versJson(champ(debut.second, "options")), "La connexion par clé d'accès a été annulée.")
+    val fin = Session.brut("/auth/cle-acces/connexion/verifier", "POST", fiche("ceremonie" to champ(debut.second, "ceremonie"), "reponse" to lireJson(signee))) ?: throw ErreurHumalis(PAS_DE_REPONSE, sansReseau = true)
+    if (fin.first !in 200..299) throw ErreurHumalis(raisonRefus(fin, "Cette clé d'accès n'est pas reconnue."))
+    Session.ouvrir(champ(fin.second, "data"))
+    return true
+}
+
+/** Le défi signé par une clé de l'appareil, en JSON : celles que l'API nomme, ou toutes celles de l'application. */
+private suspend fun signer(options: String, annulee: String): String {
     val activite = activiteOuRefus()
-    val demande = GetCredentialRequest(listOf(GetPublicKeyCredentialOption(versJson(champ(debut.second, "options")))))
+    val demande = GetCredentialRequest(listOf(GetPublicKeyCredentialOption(options)))
     val lue = try {
         CredentialManager.create(activite).getCredential(activite, demande).credential
     } catch (e: GetCredentialCancellationException) {
-        throw ErreurHumalis("La connexion par clé d'accès a été annulée.")
+        throw ErreurHumalis(annulee)
     } catch (e: NoCredentialException) {
         throw ErreurHumalis("Aucune clé d'accès n'est enregistrée sur cet appareil pour cette application.")
     } catch (e: GetCredentialProviderConfigurationException) {
@@ -1254,13 +1333,10 @@ suspend fun seConnecterParCle(): Boolean {
         throw ErreurHumalis(NON_GEREE)
     } catch (e: GetCredentialException) {
         Log.w("Humalis", "Clé d'accès refusée : " + e.type + " " + e.errorMessage)
-        throw ErreurHumalis("La connexion par clé d'accès n'a pas pu s'ouvrir sur cet appareil.")
+        throw ErreurHumalis("La fenêtre des clés d'accès n'a pas pu s'ouvrir sur cet appareil.")
     }
     if (lue !is PublicKeyCredential) throw ErreurHumalis("Cette clé d'accès n'est pas reconnue.")
-    val fin = Session.brut("/auth/cle-acces/connexion/verifier", "POST", fiche("ceremonie" to champ(debut.second, "ceremonie"), "reponse" to lireJson(lue.authenticationResponseJson))) ?: throw ErreurHumalis(PAS_DE_REPONSE, sansReseau = true)
-    if (fin.first !in 200..299) throw ErreurHumalis(raisonRefus(fin, "Cette clé d'accès n'est pas reconnue."))
-    Session.ouvrir(champ(fin.second, "data"))
-    return true
+    return lue.authenticationResponseJson
 }
 `;
 
@@ -1315,6 +1391,8 @@ export function ecrireDonneesComptes(contexte: { application: Application; paque
   if (avecCle) {
     ecrireCode('ClesAcces.kt', kotlin(paquet, CLES_ACCES_KT));
     sortie.aTraduire.push('ClesAcces.kt');
+    // Une API existante : avant une action sensible, elle demande une preuve récente.
+    if (sourceDeSession(application)) sortie.demarrage.push('PreuveRecente.demander = { prouverParCle() }');
     sortie.dependances.push(`implementation("androidx.credentials:credentials:${VERSIONS.identifiants}")`, `implementation("androidx.credentials:credentials-play-services-auth:${VERSIONS.identifiants}")`);
   }
   return sortie;

@@ -61,6 +61,7 @@ import { EcrivainActions, sourceCs } from './actions.js';
 import { INTERFACE_CS } from './bibliotheque/interface.js';
 import { ADRESSE_EXTERNE_CS } from './bibliotheque/adresses.js';
 import { REACTIF_CS } from './bibliotheque/reactif.js';
+import { sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { SERVEUR_CS } from './bibliotheque/serveur.js';
 import { DIRECT_CS } from './bibliotheque/temps-reel.js';
 import { SYSTEME_CS } from './bibliotheque/systeme.js';
@@ -755,8 +756,8 @@ public static class Programme
     public static void Main(${formes.actives ? 'string[] arguments' : ''})
     {
         Configuration.Nom = ${chaineCs(titre)};
-        Configuration.Serveur = ${chaineCs(options.serveur ?? 'http://localhost:3000')};
-        Configuration.AdresseDuSite = ${chaineCs((application.site?.adresse ?? '').replace(/\/+$/, ''))};
+        Configuration.Serveur = ${chaineCs(options.serveur ?? sourceDeSession(application)?.adresse ?? 'http://localhost:3000')};
+${sourceDeSession(application) ? `        Configuration.ErreurDeLApi = ${chaineCs(sourceDeSession(application)!.erreurDans ?? 'message')};\n` : ''}        Configuration.AdresseDuSite = ${chaineCs((application.site?.adresse ?? '').replace(/\/+$/, ''))};
         Configuration.Identifiant = ${chaineCs(identifiant)};
         Configuration.ModeDepart = ${chaineCs(application.theme?.mode ?? 'automatique')};
         Chemins.Registre = System.IO.Path.Combine(Memoire.Dossier, "fichiers-choisis");

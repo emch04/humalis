@@ -5,12 +5,13 @@
  * synchronisation, l'écran du code à six chiffres et les clés d'accès du système.
  */
 import type { Application, Etat } from '../../ri/types.js';
+import { avecClesDeLApi, sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { chaineSwift, cleJson, nomSwift } from './noms.js';
 import type { Types } from './valeurs.js';
 
 export const avecDonneesLocales = (application: Application): boolean => application.partages.some((p) => p.locale);
-export const avecCompteSecurise = (application: Application): boolean => application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces);
-export const avecClesAcces = (application: Application): boolean => application.serveurs.some((s) => s.connexionCleAcces);
+export const avecCompteSecurise = (application: Application): boolean => avecClesDeLApi(application) || application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces);
+export const avecClesAcces = (application: Application): boolean => avecClesDeLApi(application) || application.serveurs.some((s) => s.connexionCleAcces);
 
 /** Une fiche d'une donnée locale porte son identifiant, comme toute ligne de la base. */
 export function identifierFichesLocales(application: Application, types: Types): void {
@@ -68,7 +69,9 @@ export function lisezmoiDonneesComptes(application: Application, identifiant: st
   if (avecDonneesLocales(application)) lignes.push("- Les données locales sont dans une base SQLite du dossier de l'application (`Application Support/humalis/locales`), une par compte quand elles sont synchronisées. Avec `avec chiffree`, chaque contenu est chiffré en AES-256-GCM ; la clé reste au Keychain de cet appareil, et la base n'entre pas dans les sauvegardes.");
   if (avecClesAcces(application)) {
     lignes.push(domaine && equipe
-      ? `- Les clés d'accès : le droit \`webcredentials:${domaine}\` est dans les droits de l'application. Réglez sur le serveur \`WEBAUTHN_ALLOWED_ORIGINS=https://${domaine}\` et \`WEBAUTHN_APPLE_APP=${equipe}.${identifiant}\` : il sert alors \`/.well-known/apple-app-site-association\`, qu'Apple doit pouvoir lire en https sur \`${domaine}\`.`
+      ? sourceDeSession(application)
+        ? `- Les clés d'accès : le droit \`webcredentials:${domaine}\` est dans les droits de l'application. L'API doit accepter l'origine \`https://${domaine}\`, et servir en https \`/.well-known/apple-app-site-association\` avec \`{ "webcredentials": { "apps": ["${equipe}.${identifiant}"] } }\`.`
+        : `- Les clés d'accès : le droit \`webcredentials:${domaine}\` est dans les droits de l'application. Réglez sur le serveur \`WEBAUTHN_ALLOWED_ORIGINS=https://${domaine}\` et \`WEBAUTHN_APPLE_APP=${equipe}.${identifiant}\` : il sert alors \`/.well-known/apple-app-site-association\`, qu'Apple doit pouvoir lire en https sur \`${domaine}\`.`
       : "- Les clés d'accès demandent une adresse de serveur en https (`--serveur https://…`) et une équipe (`--equipe`) : sans elles, le système refuse de les créer, et l'application le dit à la personne.");
   }
   return lignes.length ? `\n## Données et comptes\n\n${lignes.join('\n')}\n` : '';
@@ -937,14 +940,24 @@ private func enTexteHumalis(_ octets: Data) -> String {
 
 private func raisonDuServeur(_ reponse: (statut: Int, corps: ValeurHumalis), sinon: String) -> String {
     if reponse.statut == 429 { return "Trop de tentatives. Réessayez dans quelques minutes." }
-    if case .texte(let raison) = reponse.corps["erreur"], !raison.isEmpty { return raison.prefix(1).uppercased() + raison.dropFirst() + "." }
+    let dite = (Configuration.erreurDeLApi ?? "erreur").split(separator: ".").reduce(reponse.corps) { $0[String($1)] }
+    if case .texte(let raison) = dite, !raison.isEmpty { return raison.prefix(1).uppercased() + raison.dropFirst() + (raison.hasSuffix(".") ? "" : ".") }
     return sinon
+}
+
+private let preuveRefusee = "Vous n'avez pas confirmé : rien n'a été fait."
+
+/** Une réponse signée, en hexadécimal : en base64url, elle contient parfois « -- », qu'un pare-feu prend pour du SQL. */
+private func enHexaHumalis(_ valeur: ValeurHumalis) -> ValeurHumalis {
+    .texte((try? JSONEncoder().encode(valeur))?.map { String(format: "%02x", $0) }.joined() ?? "")
 }
 
 @MainActor enum CompteSecuriseHumalis {
     /** Au lancement de l'application : le compte qui a le code passe par l'écran du code. */
     static func brancher() {
         Session.commun.quandCodeDemande = { await demanderCode($0) }
+        // Une API existante : avant une action sensible, elle demande une preuve récente.
+        if Configuration.erreurDeLApi != nil { PreuveRecenteHumalis.commun.demander = { try await prouver() } }
     }
 
     /** Une action des pages : refusée, le message s'affiche ; vrai si elle a réussi. */
@@ -970,6 +983,7 @@ private func raisonDuServeur(_ reponse: (statut: Int, corps: ValeurHumalis), sin
     static func activer() async throws -> Bool { throw ErreurHumalis.refus("Cet appareil ne gère pas la double authentification.") }
     static func ajouterCle() async throws -> Bool { throw ErreurHumalis.refus("Cet appareil ne gère pas les clés d'accès.") }
     static func seConnecterParCle() async throws -> Bool { throw ErreurHumalis.refus("Cet appareil ne gère pas les clés d'accès.") }
+    static func prouver() async throws { throw ErreurHumalis.refus("Cet appareil ne gère pas les clés d'accès.") }
     #else
 
     /** Après un mot de passe juste, quand le compte a le code : vrai si la session est ouverte. */
@@ -996,6 +1010,7 @@ private func raisonDuServeur(_ reponse: (statut: Int, corps: ValeurHumalis), sin
     static func activer() async throws -> Bool {
         let etat = try await appeler("/auth/double", methode: "GET")
         if etat.statut == 401 { throw ErreurHumalis.refus("Connectez-vous pour continuer.") }
+        if absente(etat) { throw ErreurHumalis.refus("Cette API ne propose pas la double authentification.") }
         guard (200..<300).contains(etat.statut) else { throw ErreurHumalis.refus(raisonDuServeur(etat, sinon: sansReseauCompte)) }
         if etat.corps["actif"].enBooleen {
             let restants = Int(etat.corps["codesRestants"].enNombre)
@@ -1043,16 +1058,71 @@ private func raisonDuServeur(_ reponse: (statut: Int, corps: ValeurHumalis), sin
         #endif
     }
 
+    // ─── Une API existante (« session astratra » sur une source) ───────────
+    // Ses clés d'accès sont les routes du pack : /auth/webauthn/register et /auth/webauthn/authenticate, dont les
+    // réponses rangent leur valeur sous « data ». Un serveur Humalis, lui, répond sur /auth/cle-acces.
+
+    /** Cette API n'a pas cette route. */
+    private static func absente(_ reponse: (statut: Int, corps: ValeurHumalis)) -> Bool { Configuration.erreurDeLApi != nil && [404, 405, 501].contains(reponse.statut) }
+    private static func donneesDe(_ corps: ValeurHumalis) -> ValeurHumalis { corps["data"] == .rien ? corps : corps["data"] }
+
+    /** Le défi du pack, signé par une clé du compte ; rien si le compte n'en a pas. */
+    private static func signerPourLeCompte(annulee: String) async throws -> ValeurHumalis? {
+        let defi = try await appeler("/auth/webauthn/authenticate/options")
+        if defi.statut == 400 || (defi.statut == 409 && defi.corps["code"] == .rien) { return nil }
+        if defi.statut == 401 { throw ErreurHumalis.refus("Connectez-vous pour continuer.") }
+        guard (200..<300).contains(defi.statut) else { throw ErreurHumalis.refus(raisonDuServeur(defi, sinon: "La confirmation n'a pas été acceptée. Réessayez.")) }
+        return try await signer(donneesDe(defi.corps), annulee: annulee, refusee: "La confirmation n'a pas été acceptée. Réessayez.")
+    }
+
+    /** La preuve récente, demandée par PreuveRecenteHumalis : la clé d'accès signe, l'API ouvre sa fenêtre. */
+    static func prouver() async throws {
+        guard let signee = try await signerPourLeCompte(annulee: preuveRefusee) else { throw ErreurHumalis.refus("Ce geste demande une clé d'accès, et ce compte n'en a pas : ajoutez-en une, puis recommencez.") }
+        let fin = try await appeler("/auth/preuve-recente", ["assertionHex": enHexaHumalis(signee)])
+        guard (200..<300).contains(fin.statut) else { throw ErreurHumalis.refus(raisonDuServeur(fin, sinon: "La confirmation n'a pas été acceptée. Réessayez.")) }
+    }
+
+    /** Les options d'une clé neuve ; si l'API demande une preuve, une clé déjà là signe, sinon le mot de passe. Rien si la personne renonce. */
+    private static func optionsDeLApi() async throws -> (statut: Int, corps: ValeurHumalis)? {
+        let chemin = "/auth/webauthn/register/options"
+        let reponse = try await appeler(chemin)
+        if reponse.statut != 403 || reponse.corps["code"] != .rien { return reponse }
+        if let signee = try await signerPourLeCompte(annulee: "La création de la clé d'accès a été annulée.") { return try await appeler(chemin, ["assertionHex": enHexaHumalis(signee)]) }
+        guard let saisi = await motDePasse("Confirmez votre mot de passe") else { return nil }
+        return try await appeler(chemin, ["password": .texte(saisi)])
+    }
+
+    /** La clé neuve, donnée au pack ; ses codes de secours ne se montrent qu'une fois. */
+    private static func donnerALApi(_ cle: ValeurHumalis) async throws {
+        let chemin = "/auth/webauthn/register/verify"
+        var fin = try await appeler(chemin, ["response": cle, "deviceName": .texte(nomAppareil)])
+        if fin.statut == 403, let texte = (try? JSONEncoder().encode(cle)).flatMap({ String(data: $0, encoding: .utf8) }), texte.contains("--") {
+            fin = try await appeler(chemin, ["responseHex": enHexaHumalis(cle), "deviceName": .texte(nomAppareil)])
+            guard (200..<300).contains(fin.statut) else { throw ErreurHumalis.refus("L'API a refusé cette clé d'accès avant de la lire. Recommencez : une autre clé sera créée.") }
+        }
+        guard (200..<300).contains(fin.statut) else { throw ErreurHumalis.refus(raisonDuServeur(fin, sinon: "Cette clé d'accès n'a pas été acceptée.")) }
+        let codes = donneesDe(fin.corps)["recoveryCodes"].enListe.map(\.enTexte)
+        if !codes.isEmpty { _ = await demanderDansFenetre(sinon: true) { fin in EcranCodesDeLaCleHumalis(codes: codes, fin: fin) } }
+    }
+
     /** « ajouter cle d'acces » : les options du serveur, la fenêtre du système, puis la vérification. */
     static func ajouterCle() async throws -> Bool {
-        var reponse = try await appeler("/auth/cle-acces/inscription/options")
-        if reponse.statut == 403 && reponse.corps["motDePasseRequis"].enBooleen {
+        var reponse: (statut: Int, corps: ValeurHumalis) = (404, .rien)
+        var pack = false
+        if Configuration.erreurDeLApi != nil {
+            guard let lue = try await optionsDeLApi() else { return false }
+            reponse = lue
+            pack = !absente(lue)
+        }
+        if !pack { reponse = try await appeler("/auth/cle-acces/inscription/options") }
+        if !pack && reponse.statut == 403 && reponse.corps["motDePasseRequis"].enBooleen {
             guard let saisi = await motDePasse("Confirmez votre mot de passe") else { return false }
             reponse = try await appeler("/auth/cle-acces/inscription/options", ["motDePasse": .texte(saisi)])
         }
         if reponse.statut == 401 { throw ErreurHumalis.refus("Connectez-vous pour continuer.") }
+        if absente(reponse) { throw ErreurHumalis.refus("Cette API ne propose pas les clés d'accès.") }
         guard (200..<300).contains(reponse.statut) else { throw ErreurHumalis.refus(raisonDuServeur(reponse, sinon: "La clé d'accès n'a pas pu être préparée.")) }
-        let options = reponse.corps
+        let options = pack ? donneesDe(reponse.corps) : reponse.corps
         guard let defi = enOctetsHumalis(options["challenge"].enTexte), let idPersonne = enOctetsHumalis(options["user"]["id"].enTexte) else { throw ErreurHumalis.refus("La clé d'accès n'a pas pu être préparée.") }
         let fournisseur = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: options["rp"]["id"].enTexte)
         let demande = fournisseur.createCredentialRegistrationRequest(challenge: defi, name: options["user"]["name"].enTexte, userID: idPersonne)
@@ -1081,8 +1151,10 @@ private func raisonDuServeur(_ reponse: (statut: Int, corps: ValeurHumalis), sin
                 "transports": .liste([.texte("internal"), .texte("hybrid")]),
             ]),
         ])
-        let fin = try await appeler("/auth/cle-acces/inscription/verifier", ["reponse": reponseCle, "nom": .texte(nomAppareil)])
-        guard (200..<300).contains(fin.statut) else { throw ErreurHumalis.refus(raisonDuServeur(fin, sinon: "Cette clé d'accès n'a pas été acceptée.")) }
+        if pack { try await donnerALApi(reponseCle) } else {
+            let fin = try await appeler("/auth/cle-acces/inscription/verifier", ["reponse": reponseCle, "nom": .texte(nomAppareil)])
+            guard (200..<300).contains(fin.statut) else { throw ErreurHumalis.refus(raisonDuServeur(fin, sinon: "Cette clé d'accès n'a pas été acceptée.")) }
+        }
         Messages.commun.afficher("Clé d'accès ajoutée.", .reussite)
         return true
     }
@@ -1090,18 +1162,29 @@ private func raisonDuServeur(_ reponse: (statut: Int, corps: ValeurHumalis), sin
     /** « se connecter par cle d'acces » : sans adresse, le système propose les clés de ce domaine. */
     static func seConnecterParCle() async throws -> Bool {
         let debut = try await appeler("/auth/cle-acces/connexion/options")
+        // Les routes du pack vérifient une clé d'une personne déjà connectée : elles n'ouvrent pas de session.
+        if absente(debut) || (Configuration.erreurDeLApi != nil && debut.statut == 401) { throw ErreurHumalis.refus("Cette API ne propose pas la connexion par clé d'accès. Connectez-vous avec votre e-mail et votre mot de passe.") }
         guard (200..<300).contains(debut.statut) else { throw ErreurHumalis.refus(raisonDuServeur(debut, sinon: "La connexion n'a pas pu commencer.")) }
-        let options = debut.corps["options"]
-        guard let defi = enOctetsHumalis(options["challenge"].enTexte) else { throw ErreurHumalis.refus("La connexion n'a pas pu commencer.") }
+        let reponseCle = try await signer(debut.corps["options"], annulee: "La connexion par clé d'accès a été annulée.", refusee: "La connexion n'a pas pu commencer.")
+        let fin = try await appeler("/auth/cle-acces/connexion/verifier", ["ceremonie": debut.corps["ceremonie"], "reponse": reponseCle])
+        guard (200..<300).contains(fin.statut) else { throw ErreurHumalis.refus(raisonDuServeur(fin, sinon: "Cette clé d'accès n'est pas reconnue.")) }
+        await Session.commun.ouvrirSession(fin.corps)
+        return true
+    }
+
+    /** Le défi signé par une clé de l'appareil : celles que l'API nomme, ou toutes celles du domaine. */
+    private static func signer(_ options: ValeurHumalis, annulee: String, refusee: String) async throws -> ValeurHumalis {
+        guard let defi = enOctetsHumalis(options["challenge"].enTexte) else { throw ErreurHumalis.refus(refusee) }
         let fournisseur = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: options["rpId"].enTexte)
         let demande = fournisseur.createCredentialAssertionRequest(challenge: defi)
+        demande.allowedCredentials = options["allowCredentials"].enListe.compactMap { enOctetsHumalis($0["id"].enTexte) }.map { ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0) }
         if case .texte(let verification) = options["userVerification"] { demande.userVerificationPreference = ASAuthorizationPublicKeyCredentialUserVerificationPreference(rawValue: verification) }
         let signee: ASAuthorization
         do {
             signee = try await CeremonieCleHumalis().lancer(demande)
         } catch {
             NSLog("Humalis : le système a refusé la clé d'accès : %@", String(describing: error))
-            throw ErreurHumalis.refus(raisonCeremonie(error, annulee: "La connexion par clé d'accès a été annulée."))
+            throw ErreurHumalis.refus(raisonCeremonie(error, annulee: annulee))
         }
         guard let identite = signee.credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion else { throw ErreurHumalis.refus("Cette clé d'accès n'est pas reconnue.") }
         var signature: [String: ValeurHumalis] = [
@@ -1110,7 +1193,7 @@ private func raisonDuServeur(_ reponse: (statut: Int, corps: ValeurHumalis), sin
             "signature": .texte(enTexteHumalis(identite.signature)),
         ]
         if let personne = identite.userID { signature["userHandle"] = .texte(enTexteHumalis(personne)) }
-        let reponseCle: ValeurHumalis = .fiche([
+        return .fiche([
             "id": .texte(enTexteHumalis(identite.credentialID)),
             "rawId": .texte(enTexteHumalis(identite.credentialID)),
             "type": .texte("public-key"),
@@ -1118,10 +1201,6 @@ private func raisonDuServeur(_ reponse: (statut: Int, corps: ValeurHumalis), sin
             "authenticatorAttachment": .texte("platform"),
             "response": .fiche(signature),
         ])
-        let fin = try await appeler("/auth/cle-acces/connexion/verifier", ["ceremonie": debut.corps["ceremonie"], "reponse": reponseCle])
-        guard (200..<300).contains(fin.statut) else { throw ErreurHumalis.refus(raisonDuServeur(fin, sinon: "Cette clé d'accès n'est pas reconnue.")) }
-        await Session.commun.ouvrirSession(fin.corps)
-        return true
     }
 
     private static func raisonCeremonie(_ erreur: Error, annulee: String) -> String {
@@ -1399,13 +1478,26 @@ private struct QrCompteHumalis: View {
     }
 }
 
+/** Les codes de secours d'une première clé d'accès, donnés par l'API et montrés une seule fois. */
+private struct EcranCodesDeLaCleHumalis: View {
+    let codes: [String]
+    let fin: @MainActor (Bool) -> Void
+
+    var body: some View {
+        CadreCompteHumalis(titre: "Codes de secours", alerte: nil, fermer: { fin(true) }) {
+            CodesSecoursHumalis(explication: "Gardez ces codes en lieu sûr : chacun remplace une fois votre clé d'accès. Ils ne seront plus affichés.", codes: codes) { fin(true) }
+        }
+    }
+}
+
 private struct CodesSecoursHumalis: View {
+    var explication = "Gardez ces codes en lieu sûr : chacun remplace une fois le code à six chiffres. Ils ne seront plus affichés."
     let codes: [String]
     let fin: @MainActor () -> Void
     @State private var copie = false
 
     var body: some View {
-        Text(verbatim: "Gardez ces codes en lieu sûr : chacun remplace une fois le code à six chiffres. Ils ne seront plus affichés.")
+        Text(verbatim: explication)
         VStack(alignment: .leading, spacing: 4) {
             ForEach(codes, id: \.self) { code in
                 Text(verbatim: code).font(.body.monospaced()).textSelection(.enabled)

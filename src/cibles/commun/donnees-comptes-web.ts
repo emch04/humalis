@@ -15,7 +15,13 @@ export function reglagesLocale(application: Application, nom: string, locale: Do
   return `{ cle: ${JSON.stringify(cle)}, nom: ${JSON.stringify(nom)}, chiffree: ${locale.chiffree}, champs: ${JSON.stringify(locale.champs.map((c) => camel(c.nom)))}, route: ${JSON.stringify(route)}, public: ${lue?.droits.lire === 'tout_le_monde'} }`;
 }
 
-export const avecSecuriteWeb = (application: Application) => application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces);
+/** Une API existante qui donne la session (« session astratra ») : ses clés d'accès et sa preuve récente sont celles des packs. */
+export const sourceDeSession = (application: Application) => application.sources.find((s) => s.session);
+/** Le programme propose une clé d'accès dans une de ses pages (« ajouter cle d'acces », « se connecter par cle d'acces »). */
+export const proposeUneCle = (application: Application) => /"quoi":"(connexionCle|ajoutCle)"/.test(JSON.stringify([application.ecrans, application.composants]));
+/** Une application native sait signer pour une API existante quand une page propose une clé : c'est elle qui la relie au domaine. */
+export const avecClesDeLApi = (application: Application) => sourceDeSession(application) !== undefined && proposeUneCle(application);
+export const avecSecuriteWeb = (application: Application) => sourceDeSession(application) !== undefined || application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces);
 export const avecDoubleWeb = (application: Application) => application.serveurs.some((s) => s.doubleAuthentification);
 export const avecLocalesSynchro = (application: Application) => application.partages.some((p) => p.locale?.synchronisee !== undefined);
 
@@ -658,20 +664,26 @@ function dessinerQr(cadre, texte) {
   document.head.append(script);
 }
 
-/** o : { base, credentials, entetes(), relire(), dire(message, genre) } */
+/** o : { base, credentials, entetes(), relire(), dire(message, genre), existante, raison(corps) } ; « existante » : une API faite avec les packs, pas un serveur Humalis. */
 export function creerCompteSecurise(o) {
   async function appeler(chemin, corps, methode = 'POST') {
     const reponse = await fetch(o.base + chemin, { method: methode, headers: o.entetes(), credentials: o.credentials, ...(methode === 'GET' ? {} : { body: JSON.stringify(corps ?? {}) }) });
     const donnees = await reponse.json().catch(() => ({}));
     return { ok: reponse.ok, statut: reponse.status, corps: donnees };
   }
-  const raisonDe = (reponse, sinon) => (reponse.statut === 429 ? 'Trop de tentatives. Réessayez dans quelques minutes.' : typeof reponse.corps?.erreur === 'string' ? majuscule(reponse.corps.erreur) + '.' : sinon);
+  const raisonDe = (reponse, sinon) => {
+    if (reponse.statut === 429) return 'Trop de tentatives. Réessayez dans quelques minutes.';
+    const raison = o.raison ? o.raison(reponse.corps) : reponse.corps?.erreur;
+    return typeof raison === 'string' && raison !== '' ? majuscule(raison).replace(/\.$/, '') + '.' : sinon;
+  };
+  /** Une coupure, ou la raison que l'appareil a donnée. */
+  const raisonDuReseau = (erreur) => (erreur instanceof TypeError || !erreur?.message ? sansReseau() : erreur.message);
   const refuser = (message, dansUnEssai) => {
     if (dansUnEssai) throw new Error(message);
     o.dire(message, 'erreur');
     return false;
   };
-  const sansReseau = "Le serveur n'a pas répondu. Réessayez dans un instant.";
+  const sansReseau = () => "Le serveur n'a pas répondu. Réessayez dans un instant.";
 
   /** Après un mot de passe juste, quand le compte a le code : vrai si la session est ouverte. */
   function demanderCode(jeton) {
@@ -700,7 +712,7 @@ export function creerCompteSecurise(o) {
             entree.value = '';
             entree.focus();
           } catch {
-            fenetre.dire(sansReseau);
+            fenetre.dire(sansReseau());
           }
           envoi.disabled = false;
         };
@@ -726,7 +738,7 @@ export function creerCompteSecurise(o) {
     });
   }
 
-  function montrerCodes(fenetre, codes, fin) {
+  function montrerCodes(fenetre, codes, fin, explication = 'Gardez ces codes en lieu sûr : chacun remplace une fois le code à six chiffres. Ils ne seront plus affichés.') {
     fenetre.vider();
     const liste = document.createElement('pre');
     liste.textContent = codes.join('\n');
@@ -735,14 +747,15 @@ export function creerCompteSecurise(o) {
       await navigator.clipboard?.writeText(codes.join('\n')).catch(() => undefined);
       copier.textContent = 'Copié';
     });
-    fenetre.corps.append(paragraphe('Gardez ces codes en lieu sûr : chacun remplace une fois le code à six chiffres. Ils ne seront plus affichés.'), liste, copier, bouton('J’ai gardé ces codes', true, () => { fenetre.fermer(); fin(); }));
+    fenetre.corps.append(paragraphe(explication), liste, copier, bouton('J’ai gardé ces codes', true, () => { fenetre.fermer(); fin(); }));
   }
 
   async function activer(dansUnEssai = false) {
     let etat;
-    try { etat = await appeler('/auth/double', undefined, 'GET'); } catch { return refuser(sansReseau, dansUnEssai); }
+    try { etat = await appeler('/auth/double', undefined, 'GET'); } catch { return refuser(sansReseau(), dansUnEssai); }
     if (etat.statut === 401) return refuser('Connectez-vous pour continuer.', dansUnEssai);
-    if (!etat.ok) return refuser(raisonDe(etat, sansReseau), dansUnEssai);
+    if (o.existante && absente(etat)) return refuser('Cette API ne propose pas la double authentification.', dansUnEssai);
+    if (!etat.ok) return refuser(raisonDe(etat, sansReseau()), dansUnEssai);
     if (etat.corps.actif) return gerer(etat.corps.codesRestants);
     let reponse;
     let preuve = {};
@@ -751,7 +764,7 @@ export function creerCompteSecurise(o) {
       if (saisi === null) return false;
       preuve = { motDePasse: saisi };
     }
-    try { reponse = await appeler('/auth/double/activer', preuve); } catch { return refuser(sansReseau, dansUnEssai); }
+    try { reponse = await appeler('/auth/double/activer', preuve); } catch { return refuser(sansReseau(), dansUnEssai); }
     if (!reponse.ok) return refuser(raisonDe(reponse, "La double authentification n'a pas pu commencer."), dansUnEssai);
     return new Promise((resoudre) => {
       const fenetre = ouvrirFenetre('Double authentification', () => resoudre(false));
@@ -775,7 +788,7 @@ export function creerCompteSecurise(o) {
           fenetre.dire(raisonDe(fin, 'Ce code est incorrect.'));
           entree.value = '';
         } catch {
-          fenetre.dire(sansReseau);
+          fenetre.dire(sansReseau());
         }
         envoi.disabled = false;
       };
@@ -797,7 +810,7 @@ export function creerCompteSecurise(o) {
           o.dire('La double authentification est désactivée.', 'reussite');
           resoudre(true);
         } catch {
-          fenetre.dire(sansReseau);
+          fenetre.dire(sansReseau());
         }
       };
       fenetre.corps.append(paragraphe('La double authentification est active. Codes de secours restants : ' + codesRestants + '.'), label, bouton('Nouveaux codes de secours', true, () => agir('/auth/double/codes')), bouton('Désactiver', false, () => agir('/auth/double/desactiver')));
@@ -816,78 +829,185 @@ export function creerCompteSecurise(o) {
   // L'application de bureau (Electron) : Touch ID ou Windows Hello par le processus principal, qui rend la réponse en JSON.
   const natif = () => globalThis.humalisCles;
 
-  async function ajouterCle(dansUnEssai = false) {
-    if (!globalThis.PublicKeyCredential && !natif()) return refuser("Cet appareil ne gère pas les clés d'accès.", dansUnEssai);
-    let reponse;
+  const SANS_CLE = () => "Cet appareil ne gère pas les clés d'accès.";
+  const saitLesCles = () => Boolean(globalThis.PublicKeyCredential || natif());
+
+  /** Une clé neuve, née sur l'appareil ; lève la raison si la personne annule. */
+  async function creerSurAppareil(options) {
+    if (natif()) {
+      const resultat = await natif().creer(options);
+      if (!resultat?.ok) throw new Error(resultat?.raison ?? "La création de la clé d'accès a été annulée.");
+      return resultat.reponse;
+    }
+    let identite;
     try {
-      reponse = await appeler('/auth/cle-acces/inscription/options', {});
-      if (reponse.statut === 403 && reponse.corps?.motDePasseRequis) {
+      identite = await navigator.credentials.create({ publicKey: { ...options, challenge: enOctets(options.challenge), user: { ...options.user, id: enOctets(options.user.id) }, excludeCredentials: (options.excludeCredentials ?? []).map((c) => ({ ...c, id: enOctets(c.id) })) } });
+    } catch (erreur) {
+      throw new Error(erreur?.name === 'InvalidStateError' ? "Cet appareil a déjà une clé d'accès pour ce compte." : "La création de la clé d'accès a été annulée.");
+    }
+    const r = identite.response;
+    return { ...reponseClef(identite), response: { clientDataJSON: enTexte(r.clientDataJSON), attestationObject: enTexte(r.attestationObject), transports: r.getTransports?.() ?? [] } };
+  }
+
+  /** Le défi signé par une clé de l'appareil (« permises » : celles du compte, ou toutes) ; lève « annulee » si la personne renonce. */
+  async function signerSurAppareil(options, permises, annulee) {
+    if (natif()) {
+      const resultat = await natif().signer({ ...options, allowCredentials: permises });
+      if (!resultat?.ok) throw new Error(resultat?.raison ?? annulee);
+      return resultat.reponse;
+    }
+    let identite;
+    try {
+      identite = await navigator.credentials.get({ publicKey: { ...options, challenge: enOctets(options.challenge), allowCredentials: permises.map((c) => ({ ...c, id: enOctets(c.id) })) } });
+    } catch {
+      throw new Error(annulee);
+    }
+    const r = identite.response;
+    return { ...reponseClef(identite), response: { clientDataJSON: enTexte(r.clientDataJSON), authenticatorData: enTexte(r.authenticatorData), signature: enTexte(r.signature), ...(r.userHandle ? { userHandle: enTexte(r.userHandle) } : {}) } };
+  }
+
+  // ─── Une API existante (« session astratra » sur une source) ──────────────
+  // Ses clés d'accès sont les routes du pack : /auth/webauthn/register et /auth/webauthn/authenticate, dont les réponses
+  // rangent leur valeur sous « data ». Un serveur Humalis derrière une source, lui, répond sur /auth/cle-acces.
+
+  /** Une réponse signée, en hexadécimal : en base64url, elle contient parfois « -- », qu'un pare-feu prend pour du SQL. */
+  const enHexa = (valeur) => [...new TextEncoder().encode(JSON.stringify(valeur))].map((o) => o.toString(16).padStart(2, '0')).join('');
+  const absente = (reponse) => [404, 405, 501].includes(reponse.statut);
+  const SANS_CLE_DU_COMPTE = () => "Ce geste demande une clé d'accès, et ce compte n'en a pas : ajoutez-en une, puis recommencez.";
+
+  /** Le défi du pack, signé par une clé du compte. « sansCle » : le compte n'en a pas. */
+  async function signerPourLeCompte(annulee) {
+    const defi = await appeler('/auth/webauthn/authenticate/options', {});
+    const sansCle = !defi.ok && (defi.statut === 400 || (defi.statut === 409 && defi.corps?.code === undefined));
+    if (!defi.ok) return { refus: defi, sansCle };
+    const options = defi.corps.data ?? defi.corps;
+    return { reponse: await signerSurAppareil(options, options.allowCredentials ?? [], annulee) };
+  }
+
+  /** Les options d'une clé neuve ; si l'API demande une preuve, une clé déjà là signe, sinon le mot de passe. Rien si la personne renonce. */
+  async function optionsDeLApi() {
+    const chemin = '/auth/webauthn/register/options';
+    const reponse = await appeler(chemin, {});
+    if (reponse.statut !== 403 || reponse.corps?.code !== undefined) return reponse;
+    const signee = await signerPourLeCompte("La création de la clé d'accès a été annulée.");
+    if (signee.reponse) return appeler(chemin, { assertionHex: enHexa(signee.reponse) });
+    if (!signee.sansCle) return signee.refus;
+    const saisi = await motDePasse('Confirmez votre mot de passe');
+    return saisi === null ? null : appeler(chemin, { password: saisi });
+  }
+
+  async function ajouterCleDeLApi(options, dansUnEssai) {
+    const cle = await creerSurAppareil(options);
+    const nom = navigator.userAgentData?.platform ?? navigator.platform ?? 'Appareil';
+    let fin = await appeler('/auth/webauthn/register/verify', { response: cle, deviceName: nom });
+    if (fin.statut === 403 && JSON.stringify(cle).includes('--')) {
+      fin = await appeler('/auth/webauthn/register/verify', { responseHex: enHexa(cle), deviceName: nom });
+      if (!fin.ok) return refuser("L'API a refusé cette clé d'accès avant de la lire. Recommencez : une autre clé sera créée.", dansUnEssai);
+    }
+    if (!fin.ok) return refuser(raisonDe(fin, "Cette clé d'accès n'a pas été acceptée."), dansUnEssai);
+    const codes = (fin.corps.data ?? fin.corps).recoveryCodes;
+    if (Array.isArray(codes) && codes.length) {
+      await new Promise((gardes) => montrerCodes(ouvrirFenetre('Codes de secours', gardes), codes, gardes, "Gardez ces codes en lieu sûr : chacun remplace une fois votre clé d'accès. Ils ne seront plus affichés."));
+    }
+    o.dire("Clé d'accès ajoutée.", 'reussite');
+    return true;
+  }
+
+  async function ajouterCle(dansUnEssai = false) {
+    if (!saitLesCles()) return refuser(SANS_CLE(), dansUnEssai);
+    let reponse;
+    let pack = false;
+    try {
+      if (o.existante) {
+        reponse = await optionsDeLApi();
+        if (reponse === null) return false;
+        pack = !absente(reponse);
+      }
+      if (!pack) reponse = await appeler('/auth/cle-acces/inscription/options', {});
+      if (!pack && reponse.statut === 403 && reponse.corps?.motDePasseRequis) {
         const saisi = await motDePasse('Confirmez votre mot de passe');
         if (saisi === null) return false;
         reponse = await appeler('/auth/cle-acces/inscription/options', { motDePasse: saisi });
       }
-    } catch { return refuser(sansReseau, dansUnEssai); }
+    } catch (erreur) { return refuser(raisonDuReseau(erreur), dansUnEssai); }
     if (reponse.statut === 401) return refuser('Connectez-vous pour continuer.', dansUnEssai);
+    if (o.existante && absente(reponse)) return refuser("Cette API ne propose pas les clés d'accès.", dansUnEssai);
     if (!reponse.ok) return refuser(raisonDe(reponse, "La clé d'accès n'a pas pu être préparée."), dansUnEssai);
-    const options = reponse.corps;
-    let cle;
-    if (natif()) {
-      const resultat = await natif().creer(options);
-      if (!resultat?.ok) return refuser(resultat?.raison ?? "La création de la clé d'accès a été annulée.", dansUnEssai);
-      cle = resultat.reponse;
-    } else {
-      let identite;
-      try {
-        identite = await navigator.credentials.create({ publicKey: { ...options, challenge: enOctets(options.challenge), user: { ...options.user, id: enOctets(options.user.id) }, excludeCredentials: (options.excludeCredentials ?? []).map((c) => ({ ...c, id: enOctets(c.id) })) } });
-      } catch (erreur) {
-        return refuser(erreur?.name === 'InvalidStateError' ? "Cet appareil a déjà une clé d'accès pour ce compte." : "La création de la clé d'accès a été annulée.", dansUnEssai);
-      }
-      const r = identite.response;
-      cle = { ...reponseClef(identite), response: { clientDataJSON: enTexte(r.clientDataJSON), attestationObject: enTexte(r.attestationObject), transports: r.getTransports?.() ?? [] } };
-    }
     try {
+      if (pack) return await ajouterCleDeLApi(reponse.corps.data ?? reponse.corps, dansUnEssai);
+      const cle = await creerSurAppareil(reponse.corps);
       const fin = await appeler('/auth/cle-acces/inscription/verifier', {
         reponse: cle,
         nom: navigator.userAgentData?.platform ?? navigator.platform ?? 'Appareil',
       });
       if (!fin.ok) return refuser(raisonDe(fin, "Cette clé d'accès n'a pas été acceptée."), dansUnEssai);
-    } catch { return refuser(sansReseau, dansUnEssai); }
+    } catch (erreur) { return refuser(raisonDuReseau(erreur), dansUnEssai); }
     o.dire("Clé d'accès ajoutée.", 'reussite');
     return true;
   }
 
   async function seConnecterParCle(dansUnEssai = false) {
-    if (!globalThis.PublicKeyCredential && !natif()) return refuser("Cet appareil ne gère pas les clés d'accès.", dansUnEssai);
+    if (!saitLesCles()) return refuser(SANS_CLE(), dansUnEssai);
     let debut;
-    try { debut = await appeler('/auth/cle-acces/connexion/options', {}); } catch { return refuser(sansReseau, dansUnEssai); }
+    try { debut = await appeler('/auth/cle-acces/connexion/options', {}); } catch { return refuser(sansReseau(), dansUnEssai); }
+    // Les routes du pack vérifient une clé d'une personne déjà connectée : elles n'ouvrent pas de session.
+    if (o.existante && (absente(debut) || debut.statut === 401)) return refuser("Cette API ne propose pas la connexion par clé d'accès. Connectez-vous avec votre e-mail et votre mot de passe.", dansUnEssai);
     if (!debut.ok) return refuser(raisonDe(debut, "La connexion n'a pas pu commencer."), dansUnEssai);
-    const options = debut.corps.options;
-    let cle;
-    if (natif()) {
-      const resultat = await natif().signer({ ...options, allowCredentials: [] });
-      if (!resultat?.ok) return refuser(resultat?.raison ?? "La connexion par clé d'accès a été annulée.", dansUnEssai);
-      cle = resultat.reponse;
-    } else {
-      let identite;
-      try {
-        identite = await navigator.credentials.get({ publicKey: { ...options, challenge: enOctets(options.challenge), allowCredentials: [] } });
-      } catch {
-        return refuser("La connexion par clé d'accès a été annulée.", dansUnEssai);
-      }
-      const r = identite.response;
-      cle = { ...reponseClef(identite), response: { clientDataJSON: enTexte(r.clientDataJSON), authenticatorData: enTexte(r.authenticatorData), signature: enTexte(r.signature), ...(r.userHandle ? { userHandle: enTexte(r.userHandle) } : {}) } };
-    }
     try {
+      const cle = await signerSurAppareil(debut.corps.options, [], "La connexion par clé d'accès a été annulée.");
       const fin = await appeler('/auth/cle-acces/connexion/verifier', {
         ceremonie: debut.corps.ceremonie,
         reponse: cle,
       });
       if (!fin.ok) return refuser(raisonDe(fin, "Cette clé d'accès n'est pas reconnue."), dansUnEssai);
-    } catch { return refuser(sansReseau, dansUnEssai); }
+    } catch (erreur) { return refuser(raisonDuReseau(erreur), dansUnEssai); }
     await o.relire();
     return true;
   }
 
-  return { demanderCode, activer, ajouterCle, seConnecterParCle };
+  // ─── La preuve récente ────────────────────────────────────────────────────
+  // Avant une action sensible, l'API répond 403 { code: 'preuve_recente_requise' } : la personne confirme avec sa clé
+  // d'accès (POST /auth/preuve-recente), puis la requête repart une fois. Le serveur reste seul juge de la durée.
+  const SANS_PREUVE = () => "Vous n'avez pas confirmé : rien n'a été fait.";
+  let preuves = 0;
+  let preuveEnCours = null;
+
+  function demanderPreuve() {
+    return new Promise((reussir, echouer) => {
+      const annuler = () => echouer(new Error(SANS_PREUVE()));
+      const fenetre = ouvrirFenetre('Confirmez que c’est bien vous', annuler);
+      const finir = (raison) => { fenetre.fermer(); if (raison === undefined) { preuves++; reussir(); } else echouer(new Error(raison)); };
+      const confirmer = bouton('Confirmer', true, async () => {
+        confirmer.disabled = true;
+        try {
+          if (!saitLesCles()) return finir(SANS_CLE());
+          const signee = await signerPourLeCompte(SANS_PREUVE());
+          if (signee.sansCle) return finir(SANS_CLE_DU_COMPTE());
+          const reponse = signee.reponse ? await appeler('/auth/preuve-recente', { assertionHex: enHexa(signee.reponse) }) : signee.refus;
+          if (reponse.ok) return finir();
+          fenetre.dire(raisonDe(reponse, "La confirmation n'a pas été acceptée. Réessayez."));
+        } catch (erreur) {
+          if (erreur?.message === SANS_PREUVE()) return finir(SANS_PREUVE());
+          fenetre.dire(raisonDuReseau(erreur));
+        }
+        confirmer.disabled = false;
+      });
+      fenetre.corps.append(paragraphe("Cette action est sensible. Confirmez-la avec votre clé d'accès : Face ID, Touch ID ou Windows Hello."), confirmer, bouton('Annuler', false, () => finir(SANS_PREUVE())));
+      confirmer.focus();
+    });
+  }
+
+  const preuve = {
+    /** Le nombre de preuves déjà données : une requête le note avant de partir. */
+    combien: () => preuves,
+    /** Attend une preuve donnée après « depuis » : une seule fenêtre pour toutes les requêtes refusées ensemble. */
+    async assurer(depuis) {
+      if (preuves > depuis) return;
+      preuveEnCours ??= demanderPreuve().finally(() => { preuveEnCours = null; });
+      await preuveEnCours;
+    },
+  };
+
+  return { demanderCode, activer, ajouterCle, seConnecterParCle, preuve };
 }
 `;

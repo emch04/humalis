@@ -187,7 +187,7 @@ describe('Android — les clés d\'accès', () => {
 
   it('passent par Credential Manager', () => {
     expect(cles).toContain('CreatePublicKeyCredentialRequest(versJson(options.second))');
-    expect(cles).toContain('GetPublicKeyCredentialOption(versJson(champ(debut.second, "options")))');
+    expect(cles).toContain('signer(versJson(champ(debut.second, "options")), ');
     expect(cles).toContain('creee.registrationResponseJson');
     expect(cles).toContain('lue.authenticationResponseJson');
     expect(f.get('app/build.gradle.kts')).toContain(`androidx.credentials:credentials:${VERSIONS.identifiants}`);
@@ -196,7 +196,7 @@ describe('Android — les clés d\'accès', () => {
 
   it('envoient l\'origine de l\'application sur les deux « options »', () => {
     expect(cles).toContain('"android:apk-key-hash:" + Base64.encodeToString(empreinte, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)');
-    expect(cles.match(/x-humalis-origine/g)).toHaveLength(2);
+    expect(cles.match(/x-humalis-origine/g)).toHaveLength(3);
     expect(cles).toContain('"/auth/cle-acces/inscription/options"');
     expect(cles).toContain('"/auth/cle-acces/connexion/options"');
   });

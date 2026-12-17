@@ -15,8 +15,8 @@ import { programme } from './analyse/aide.js';
  * Des valeurs hostiles au milieu d'une adresse, par le code produit de chaque cible, exécuté pour de vrai : une valeur
  * ne change jamais la route visée, et les quatre langages donnent la même réponse.
  */
-const MANQUE = "REFUS:Rien n'a été envoyé : il manque une valeur dans l'adresse « o/…/p ».";
-const REFUS = "REFUS:Rien n'a été envoyé : une valeur ne convient pas dans l'adresse « o/…/p ».";
+const MANQUE = "REFUS:Rien n'a été envoyé : il manque une valeur dans l'adresse (o/…/p).";
+const REFUS = "REFUS:Rien n'a été envoyé : une valeur ne convient pas dans l'adresse (o/…/p).";
 const CAS: [string | number | boolean | null, string][] = [
   ['o1', 'o/o1/p'],
   [1000, 'o/1000/p'],
@@ -44,14 +44,14 @@ const CAS: [string | number | boolean | null, string][] = [
   [null, MANQUE],
 ];
 /** Dans les paramètres, « .. » ne désigne rien : il part, encodé ; une valeur vide est toujours refusée. */
-const PARAMETRES: [string, string][] = [['..', 'r?q=..'], ['a&b=c', 'r?q=a%26b%3Dc'], ['', "REFUS:Rien n'a été envoyé : il manque une valeur dans l'adresse « r?q=… »."]];
+const PARAMETRES: [string, string][] = [['..', 'r?q=..'], ['a&b=c', 'r?q=a%26b%3Dc'], ['', "REFUS:Rien n'a été envoyé : il manque une valeur dans l'adresse (r?q=…)."]];
 /** L'identifiant d'une fiche, à la fin ou à la place de « :id ». */
 const IDENTIFIANTS: [string, string, string][] = [
   ['/api/notes', 'a/b', '/api/notes/a%2Fb'],
   ['/api/notes/:id/champs', '7', '/api/notes/7/champs'],
   ['/api/:identite/notes', '7', '/api/:identite/notes/7'],
-  ['/api/notes', '..', "REFUS:Rien n'a été envoyé : une valeur ne convient pas dans l'adresse « /api/notes/… »."],
-  ['/api/notes', '', "REFUS:Rien n'a été envoyé : il manque une valeur dans l'adresse « /api/notes/… »."],
+  ['/api/notes', '..', "REFUS:Rien n'a été envoyé : une valeur ne convient pas dans l'adresse (/api/notes/…)."],
+  ['/api/notes', '', "REFUS:Rien n'a été envoyé : il manque une valeur dans l'adresse (/api/notes/…)."],
 ];
 const ATTENDU = [...CAS.map(([, t]) => t), ...PARAMETRES.map(([, t]) => t), ...IDENTIFIANTS.map(([, , t]) => t)];
 

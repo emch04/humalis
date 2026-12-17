@@ -7533,7 +7533,9 @@ page "product_page" avec parametre id :
   request to a source; `recharger products` runs it again.
 - `enveloppe "data"`: the API wraps its data under `data`.
 - `erreur dans "message"`: where the API writes its error messages.
-- `session astratra`: the API uses the Astratra packs' login.
+- `session astratra`: the API uses the Astratra packs' login. Its answers are then expected under
+  `data`, and its errors in `message`, like those of the packs. If the API answers without a
+  wrapper, write `enveloppe ""`.
 - A route can `lire` (read), `creer` (create), `modifier` (update, `par
   remplacement` for a PUT) and `supprimer` (delete). A secret token is never
   written in the file: Humalis refuses it.
@@ -7590,6 +7592,58 @@ page "team_page" avec parametre team :
 - Braces also work in a full address, after the host:
   `"https://api.example.org/cities/{city}"`. For a route of the server in the same file,
   write `avec id` instead.
+
+### Face ID and the sensitive actions of an existing API
+
+With `session astratra`, pages sign in to the API as they would to a Humalis server. Passkeys
+(Face ID, Touch ID, Windows Hello) are those of the packs:
+
+```humalis
+source "tracker" :
+    adresse "https://api.example.org"
+    session astratra
+    donnee issue :
+        id : texte
+        title : texte
+    route "issues" :
+        lire une liste de issue dans "issues"
+        supprimer issue
+
+page "accueil" :
+    variable issues = []
+    titre "Issues"
+    quand la page se charge :
+        envoyer requete vers "issues" de la source "tracker" dans issues
+    bouton "Add a passkey"
+    quand l'utilisateur clique sur "Add a passkey" :
+        ajouter cle d'acces
+    pour chaque i dans issues :
+        texte i.title
+        bouton "Remove"
+        quand l'utilisateur clique sur "Remove" :
+            supprimer i de "issues" de la source "tracker"
+            envoyer requete vers "issues" de la source "tracker" dans issues
+```
+
+- `ajouter cle d'acces` (add a passkey) calls the pack's routes, `/auth/webauthn/register/options`
+  and `/auth/webauthn/register/verify`. If the API asks for a proof before adding a passkey (a 403
+  answer), the person signs with a passkey they already have, or gives their password: the API
+  reads them in `assertionHex` or `password`. Recovery codes are shown once.
+- `se connecter par cle d'acces` (sign in with a passkey) needs routes the packs do not have:
+  those of a Humalis server, `/auth/cle-acces/connexion/options` and
+  `/auth/cle-acces/connexion/verifier`. Without them, the app says so and offers the password.
+- **A sensitive action.** The API can refuse a request with status 403 and
+  `{ "code": "preuve_recente_requise" }`. The app then asks for the passkey, sends the signature to
+  `/auth/preuve-recente`, and sends the request again, only once. Several requests refused together
+  make a single prompt. If the person cancels, nothing is sent again and a message says so. There is
+  nothing to write in the program.
+- `/auth/preuve-recente` receives `{ "assertionHex": "…" }`: the passkey's answer, as JSON then in
+  hexadecimal. The challenge comes from `/auth/webauthn/authenticate/options`. The API checks the
+  signature and chooses how long the proof lasts.
+- On iPhone, Mac, Android and in the desktop app, the program must have `ajouter cle d'acces` or
+  `se connecter par cle d'acces` somewhere: this is what links the app to the API's domain. On Apple,
+  compile with `--equipe`. On Android, the API must accept the app's origin
+  (`android:apk-key-hash:…`).
 
 ### An API that needs a secret key
 

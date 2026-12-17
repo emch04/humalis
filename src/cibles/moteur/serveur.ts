@@ -1,7 +1,7 @@
 /** Le transport du moteur : le texte produit reste du JavaScript lisible. */
 import { camel } from '../web/noms.js';
 import { codeAvantEnvoi, limitesDesRoutes } from '../serveur/bornes.js';
-import type { Application } from '../../ri/types.js';
+import type { Application, SourceRI } from '../../ri/types.js';
 import { variableDAdresse } from '../web/sources.js';
 import { ADRESSES_JS } from '../commun/adresses.js';
 import { avecLocalesSynchro, avecSecuriteWeb } from '../commun/donnees-comptes-web.js';
@@ -15,7 +15,7 @@ export function serveurJs(o: { application: Application; session: boolean; sessi
     const nom = variableDAdresse(source, 'VITE');
     // Une source à jeton secret : la passerelle du serveur Humalis, avec sa session.
     const base = source.passerelle ? `(import.meta.env.VITE_HUMALIS_SERVEUR ?? '') + ${JSON.stringify(`/api/passerelle/${encodeURIComponent(source.nom)}`)}` : `import.meta.env.${nom} ?? ${JSON.stringify(source.adresse.replace(/\/+$/, ''))}`;
-    return `  ${JSON.stringify(source.nom)}: { base: ${base}, session: ${source.session || source.passerelle === true}, enveloppe: ${JSON.stringify(source.enveloppe)}, erreur: ${JSON.stringify(source.erreurDans)}, entetes: ${JSON.stringify(Object.fromEntries(source.entetes.map((e) => [e.nom, e.valeur])))}, jeton: ${JSON.stringify(source.jetonPublic)}, essais: ${source.essais ?? 2}, delai: ${source.delai ?? 10}, cache: ${source.cache ?? 0} }`;
+    return `  ${JSON.stringify(source.nom)}: { base: ${base}, session: ${source.session || source.passerelle === true}, compte: ${source.session === true}, enveloppe: ${JSON.stringify(source.enveloppe)}, erreur: ${JSON.stringify(source.erreurDans)}, entetes: ${JSON.stringify(Object.fromEntries(source.entetes.map((e) => [e.nom, e.valeur])))}, jeton: ${JSON.stringify(source.jetonPublic)}, essais: ${source.essais ?? 2}, delai: ${source.delai ?? 10}, cache: ${source.cache ?? 0} }`;
   }).join(',\n');
   const baseSession = sourceSession
     ? `import.meta.env.${variableDAdresse(sourceSession, 'VITE')} ?? ${JSON.stringify(sourceSession.adresse.replace(/\/+$/, ''))}`
@@ -34,14 +34,14 @@ ${LECTURES}
 ${sources ? `const SOURCES = {\n${configuration}\n};\n${SOURCES}` : ''}
 ${sessionDuServeur ? RENOUVELLEMENT : ''}
 ${codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel))}
-${serveurTexte(sources, sessionDuServeur)}
-${session ? sessionTexte(baseSession, sourceSession !== undefined, sessionDuServeur, avecSecuriteWeb(application), avecParlerAgent, [...routesAgents]) : ''}
+${sources || fichiers ? preuveJs(session && sourceSession !== undefined) : ''}${serveurTexte(sources, sessionDuServeur)}
+${session ? sessionTexte(baseSession, sourceSession, sessionDuServeur, avecSecuriteWeb(application), avecParlerAgent, [...routesAgents]) : ''}
 ${avecLocalesSynchro(application) ? reseauLocal(sessionDuServeur) : ''}
 ${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}`;
 }
 
-function sessionTexte(base: string, source: boolean, renouveler: boolean, securite: boolean, avecAgents = false, routesAgents: [string, string][] = []): string {
-  return ((avecAgents ? SESSION.replace('imageEnvoyee, payer,', 'imageEnvoyee, parlerAgent, payer,') : SESSION) + (avecAgents ? `const ROUTES_AGENTS = ${JSON.stringify(routesAgents)};\n` + AGENTS_SESSION : '') + (securite ? SECURITE_SESSION : ''))
+function sessionTexte(base: string, source: SourceRI | undefined, renouveler: boolean, securite: boolean, avecAgents = false, routesAgents: [string, string][] = []): string {
+  return ((avecAgents ? SESSION.replace('imageEnvoyee, payer,', 'imageEnvoyee, parlerAgent, payer,') : SESSION) + (avecAgents ? `const ROUTES_AGENTS = ${JSON.stringify(routesAgents)};\n` + AGENTS_SESSION : '') + (securite ? securiteSession(source) : ''))
     .replace('ETAPE_CODE', securite ? "const etape = await reponse.clone().json().catch(() => null);\n  if (etape?.data?.etape === 'code') return securite.demanderCode(etape.data.jeton);" : '')
     .replace('BASE_SESSION', base)
     .replaceAll('CREDENTIALS_SESSION', source ? 'include' : 'same-origin')
@@ -257,7 +257,8 @@ function suivre(valeur, chemin) {
   return chemin.split('.').reduce((courant, cle) => courant !== null && typeof courant === 'object' ? courant[cle] : undefined, valeur);
 }
 async function executerSource(url, options, entetes, source, lecture) {
-  const essais = lecture ? source.essais : 0;
+  const essais = lecture ? source.essais : 0, depuis = preuve?.combien() ?? 0;
+  let prouvee = false;
   for (let tentative = 0; ; tentative++) {
     const controle = new AbortController();
     const minuteur = setTimeout(() => controle.abort(), source.delai * 1000);
@@ -266,6 +267,14 @@ async function executerSource(url, options, entetes, source, lecture) {
       const texte = await reponse.text();
       const corps = texte === '' ? undefined : (() => { try { return JSON.parse(texte); } catch { return undefined; } })();
       if (reponse.ok) return corps;
+      // Une action sensible : la personne confirme avec sa clé d'accès, puis la requête repart une seule fois.
+      if (!prouvee && source.compte && preuveDemandee(reponse.status, corps)) {
+        clearTimeout(minuteur);
+        prouvee = true;
+        await preuve.assurer(depuis).catch((erreur) => { throw new ErreurSource(403, erreur.message); });
+        if (!lecture) ajouterCsrf(entetes);
+        continue;
+      }
       if (tentative < essais && [429, 502, 503, 504].includes(reponse.status)) {
         const pause = Number(reponse.headers.get('Retry-After'));
         await attendre(pause > 0 ? Math.min(pause, 10) * 1000 : tentative === 0 ? 500 : 1500);
@@ -757,10 +766,15 @@ async function seDeconnecter() {
 }
 `;
 
+/** Ce que l'API répond avant une action sensible : 403 et ce code (voir « preuve » dans compte-securise.js). */
+const preuveJs = (attendue: boolean): string => attendue
+  ? "const preuveDemandee = (statut, corps) => statut === 403 && corps?.code === 'preuve_recente_requise';\nlet preuve = null;\n"
+  : 'const preuveDemandee = () => false, preuve = null;\n';
+
 /** Les clés d'accès et le code à six chiffres : le module partagé, branché sur la session. */
-const SECURITE_SESSION = String.raw`
-const securite = creerCompteSecurise({ base: BASE_AUTH, credentials: CREDENTIALS_AUTH, entetes: entetesSession, relire: relireSession, dire });
-Object.assign(utilisateur, { seConnecterParCle: securite.seConnecterParCle, ajouterCle: securite.ajouterCle, activerDoubleAuthentification: securite.activer });
+const securiteSession = (source: SourceRI | undefined): string => `
+const securite = creerCompteSecurise({ base: BASE_AUTH, credentials: CREDENTIALS_AUTH, entetes: entetesSession, relire: relireSession, dire${source ? `, existante: true, raison: (corps) => suivre(corps, ${JSON.stringify(source.erreurDans)})` : ''} });
+${source ? 'preuve = securite.preuve;\n' : ''}Object.assign(utilisateur, { seConnecterParCle: securite.seConnecterParCle, ajouterCle: securite.ajouterCle, activerDoubleAuthentification: securite.activer });
 `;
 
 /** Ce que la synchronisation d'une donnée locale envoie : la même session que le reste, jamais un second renouvellement. */
@@ -1085,7 +1099,7 @@ function envoyerUnFichier(fichier, adresse, options, avancer) {
       try { json = xhr.responseText === '' ? undefined : JSON.parse(xhr.responseText); } catch { json = undefined; }
       if (xhr.status >= 200 && xhr.status < 300) return resoudre(json);
       const message = suivre(json, source.erreur);
-      rejeter({ code: xhr.status, message: typeof message === 'string' ? message : '' });
+      rejeter({ code: xhr.status, message: typeof message === 'string' ? message : '', corps: json });
     };
     xhr.onerror = () => rejeter({ code: 0, message: '' });
     xhr.ontimeout = () => rejeter({ code: 0, message: '' });
@@ -1113,7 +1127,14 @@ export async function televerser(choisi, adresse, options, actuelle) {
   try {
     adresseSure(adresse);
     for (const [i, fichier] of fichiers.entries()) {
-      const brut = await envoyerUnFichier(fichier, adresse, options, (fraction) => options.progression?.(Math.round(((i + fraction) / fichiers.length) * 100)));
+      const avancer = (fraction) => options.progression?.(Math.round(((i + fraction) / fichiers.length) * 100));
+      const depuis = preuve?.combien() ?? 0;
+      const brut = await envoyerUnFichier(fichier, adresse, options, avancer).catch(async (refus) => {
+        // Une action sensible : la personne confirme avec sa clé d'accès, puis le fichier repart une seule fois.
+        if (!source.compte || !preuveDemandee(refus.code, refus.corps)) throw refus;
+        await preuve.assurer(depuis).catch((erreur) => { throw { code: 403, message: erreur.message }; });
+        return envoyerUnFichier(fichier, adresse, options, avancer);
+      });
       const valeur = suivre(brut, source.enveloppe);
       // Le serveur du projet répond la fiche créée, telle quelle (son champ peut s'appeler « fichier »).
       reponses.push(options.source !== undefined && valeur !== null && typeof valeur === 'object' && 'fichier' in valeur ? valeur.fichier : valeur);

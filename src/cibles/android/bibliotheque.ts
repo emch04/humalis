@@ -1734,6 +1734,43 @@ private class Reponse(val code: Int, val corps: String, val cookies: List<String
 
 ${ADRESSES_KT.trim()}
 
+/**
+ * La preuve récente : avant une action sensible, une API existante répond 403 { code: "preuve_recente_requise" }. La
+ * personne confirme avec sa clé d'accès, une seule fois pour toutes les requêtes refusées ensemble, puis chacune repart
+ * une fois. Le serveur reste seul juge de la durée : rien n'est gardé ici.
+ */
+object PreuveRecente {
+    /** La fenêtre de la clé d'accès (ClesAcces.kt), branchée au lancement ; sans elle, le refus de l'API s'affiche tel quel. */
+    var demander: (suspend () -> Unit)? = null
+    /** Le nombre de preuves déjà données : une requête le note avant de partir. */
+    @Volatile
+    var combien = 0
+        private set
+    private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var enCours: Deferred<String?>? = null
+
+    fun demandee(code: Int, corps: String, source: SourceHumalis?): Boolean =
+        demander != null && source?.session == true && code == 403 && texte(champ(lireJson(corps), "code")) == "preuve_recente_requise"
+
+    /** Attend une preuve donnée après « depuis » ; lève la raison si la personne renonce. */
+    suspend fun assurer(depuis: Int) {
+        // Des requêtes lancées ensemble peuvent revenir sur plusieurs fils : une seule ouvre la fenêtre. La demande en cours
+        // se regarde d'abord : finie, elle a déjà augmenté le compte.
+        val demande = synchronized(this) {
+            enCours?.takeIf { it.isActive } ?: if (combien > depuis) return else portee.async {
+                try {
+                    demander?.invoke()
+                    combien++
+                    null
+                } catch (e: ErreurHumalis) {
+                    e.raison
+                }
+            }.also { enCours = it }
+        }
+        demande.await()?.let { throw ErreurHumalis(it) }
+    }
+}
+
 object Serveur {
     /** Le jeton CSRF posé par le serveur : un visiteur sans connexion le renvoie avec ses envois. */
     private var jetonCsrf: String? = null
@@ -1852,7 +1889,13 @@ object Serveur {
         val debut = ("--#{limite}\r\nContent-Disposition: form-data; name=\"#{champ}\"; filename=\"" + enTeteSur(texte(champ(fichier, "nom"))) + "\"\r\nContent-Type: #{mime}\r\n\r\n").toByteArray()
         val fin = "\r\n--#{limite}--\r\n".toByteArray()
         progression?.invoke(0.0)
-        val r = withContext(Dispatchers.IO) { envoyerOctets(url, entetes, contenu, mime, corpsBrut, limite, debut, fin, progression) }
+        val depuis = PreuveRecente.combien
+        var r = withContext(Dispatchers.IO) { envoyerOctets(url, entetes, contenu, mime, corpsBrut, limite, debut, fin, progression) }
+        if (PreuveRecente.demandee(r.code, r.corps, source)) {
+            PreuveRecente.assurer(depuis)
+            progression?.invoke(0.0)
+            r = withContext(Dispatchers.IO) { envoyerOctets(url, entetes, contenu, mime, corpsBrut, limite, debut, fin, progression) }
+        }
         if (r.code !in 200..299) throw refus(r, source)
         progression?.invoke(100.0)
         return suivre(lireJson(r.corps), source?.enveloppe)
@@ -2146,7 +2189,12 @@ object Serveur {
             }
             // Une valeur hors de ses limites n'est pas envoyée : la raison s'affiche comme un refus du serveur.
             if (source == null && envoi != null) Limites.faute(adresse, verbe, id, envoi)?.let { throw ErreurHumalis(it) }
-            val r = envoyerRequete(adresseComplete(adresse, id, source, filtres), verbe, envoi?.let { versJson(it) }, source, cleEnvoi)
+            val depuis = PreuveRecente.combien
+            var r = envoyerRequete(adresseComplete(adresse, id, source, filtres), verbe, envoi?.let { versJson(it) }, source, cleEnvoi)
+            if (PreuveRecente.demandee(r.code, r.corps, source)) {
+                PreuveRecente.assurer(depuis)
+                r = envoyerRequete(adresseComplete(adresse, id, source, filtres), verbe, envoi?.let { versJson(it) }, source, cleEnvoi)
+            }
             // Le premier essai de cet envoi tourne encore sur le serveur : on réessaiera.
             if (r.code == 409 && cleEnvoi != null) throw ErreurHumalis(PAS_DE_REPONSE, sansReseau = true)
             if (r.code == 404 && verbe == "GET" && source == null) {
