@@ -824,6 +824,21 @@ forms therefore follow their CSS. On the website, a sidebar fixed to the left
 leaves room through a margin on the page; in the app, the sidebar already sits
 beside it, and that margin loses its width.
 
+A component is drawn where it is called, as on the website, even when it keeps
+data (variables, computations, events, fields, forms): each call follows the CSS
+of its ancestors, and two calls with the same drawing share one view. Charts reuse
+the website's geometry, and each of their parts follows its CSS
+(`.humalis-graphique-courbe`, the grid, the legend). A window is the website's
+`<dialog class="humalis-fenetre">`; `confirmer` and messages also follow
+`.humalis-confirmation` and `.humalis-message`. CSS is read the way a browser reads
+it: `:nth-child`, `:has`, `:is`, `[data-theme="sombre"]` (the theme chosen with
+`changer theme`), `position: fixed` (placed on the screen) and `sticky`, `mask`
+icons and backgrounds taken from the project's files, `::before`, `::after` and
+`-webkit-line-clamp`. What is not carried over (hover, an attribute the app does
+not have) is listed with its reason in `DESSIN-SUR-APPLE.md`, and an element the
+CSS does not draw yet is reported by the compiler: nothing keeps the ordinary look
+silently.
+
 To check it, `node scripts/essai-apple-dessin.mjs page.humalis` measures the same
 page on the website (in Chrome) and in the app (`--appareil "…"` for a simulator,
 `--mac`, `--sombre`, `--web`), then compares where each element sits, to the

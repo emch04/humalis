@@ -811,6 +811,21 @@ déroulantes, les cases à cocher et les formulaires suivent donc leur CSS. Sur 
 site, une barre latérale fixée à gauche laisse sa place par une marge de la page ;
 dans l'application, la barre est déjà à côté, et cette marge perd sa largeur.
 
+Un composant est dessiné à l'endroit où il est appelé, comme sur le site, même
+quand il garde des données (variables, calculs, événements, champs, formulaires) :
+chaque appel suit le CSS de ses ancêtres, et deux appels de même dessin partagent
+la même vue. Les graphiques reprennent la géométrie du site, et chacune de leurs
+parties suit son CSS (`.humalis-graphique-courbe`, la grille, la légende). Une
+fenêtre est le `<dialog class="humalis-fenetre">` du site ; `confirmer` et les
+messages suivent aussi `.humalis-confirmation` et `.humalis-message`. Le CSS est lu
+comme un navigateur le lit : `:nth-child`, `:has`, `:is`, `[data-theme="sombre"]`
+(le thème choisi avec `changer theme`), `position: fixed` (posé dans l'écran) et
+`sticky`, les icônes en `mask` et les fonds pris dans les fichiers du projet,
+`::before`, `::after` et `-webkit-line-clamp`. Ce qui n'est pas repris (un survol,
+un attribut que l'application n'a pas) est listé avec sa raison dans
+`DESSIN-SUR-APPLE.md`, et un élément que le CSS ne dessine pas encore est dit par
+le compilateur : rien ne garde l'allure ordinaire en silence.
+
 Pour le vérifier, `node scripts/essai-apple-dessin.mjs page.humalis` mesure la
 même page sur le site (dans Chrome) et dans l'application (`--appareil "…"` pour
 un simulateur, `--mac`, `--sombre`, `--web`), puis compare la place de chaque
