@@ -143,6 +143,7 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
 
   /** Le paquet de chaque fichier chargé (« » : le projet lui-même), et le texte des fichiers de chaque paquet. */
   const paquetDuFichier: string[] = [];
+  const dossiersDesPaquets = new Map<string, string>();
   const textesDesPaquets = new Map<string, { version: string; textes: string[] }>();
   const charger = (chemin: string, source: string, paquet = ''): void => {
     const k = fichiers.length;
@@ -238,6 +239,10 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
     enCours.push(chemin);
     for (const utilise of programme.fichiersHumalis) {
       const cible = joindre(ici, utilise.chemin);
+      if (paquet && !cible.startsWith(`${dossiersDesPaquets.get(paquet)}/`)) {
+        diagnostics.push({ gravite: 'erreur', ligne: utilise.ligne, message: `dans le paquet « ${paquet} », « ${utilise.chemin} » sort du dossier du paquet : un paquet ne lit que ses propres fichiers.` });
+        continue;
+      }
       const position = enCours.indexOf(cible);
       if (position !== -1) {
         const boucle = [...enCours.slice(position), cible].map(nomDe).join(' → ');
@@ -289,6 +294,7 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
         continue;
       }
       textesDesPaquets.set(paquet.nom, { version: entete[2]!, textes: [] });
+      dossiersDesPaquets.set(paquet.nom, dossier(cible));
       charger(cible, texte, paquet.nom);
     }
     enCours.pop();

@@ -8822,7 +8822,7 @@ page "home" :
 
 Everything those files contain (pages, components, shared variables,
 functions) joins the project. `humalis nouveau` already organises files this
-way.
+way. A file can also live in the folder above: `utiliser fichier "../commun.humalis"`.
 
 The server also splits into several files. Each one repeats its name, then writes its part:
 

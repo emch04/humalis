@@ -36,6 +36,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { chmodSync, closeSync, copyFileSync, cpSync, existsSync, fstatSync, lstatSync, openSync, readSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
+import { humalisAuDessus } from './fichier-au-dessus.js';
 import { importsRelatifs, paquetsSansVersion, versionsDesModules, type ModuleLu } from './cibles/web/modules.js';
 import { genreAdresse, verifierBibliothequesWeb } from './cibles/commun/bibliotheques-web.js';
 import { lireReglageVerification, verifierVerificationHumaine, type ReglageVerification } from './cibles/commun/verification-humaine.js';
@@ -345,7 +346,7 @@ function compilerLeFichier(chemin: string, source: string, ecrireVerrou = false)
         const relReel = relative(racineReelleProjet, cibleReelle);
         if (!relReel || relReel === '..' || relReel.startsWith('..' + sep) || isAbsolute(relReel)) return undefined;
       } else if (!dansProjet && !estPaquet) {
-        return undefined;
+        if (!humalisAuDessus(dossierProjet, cible)) return undefined;
       }
       return statSync(autre).isFile() ? readFileSync(autre, 'utf8') : undefined;
     } catch {
