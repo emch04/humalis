@@ -138,6 +138,8 @@ import {
   decrireType,
   decrireListe,
   estConnu,
+  leProbable,
+  probablement,
   compatibles,
   NOMBRE_ENTIER,
   ensembleDe,
@@ -457,6 +459,31 @@ function gardeDuComposant(nom: string, programme: Programme): Garde {
   if (pages.some((p) => p.reservee?.qui === 'connecte')) return 'connecte';
   const qui = pages[0].reservee?.qui;
   return pages.every((p) => p.reservee?.qui === qui) ? qui : 'connecte';
+}
+
+/** Les composants, chacun après ceux qui le placent (« Panneau » place « Etiquette » : Panneau d’abord) ; un cycle garde l'ordre écrit. */
+function apresCeuxQuiLesPlacent(composants: Programme['composants']): Programme['composants'] {
+  const restent = [...composants];
+  const ranges: Programme['composants'] = [];
+  while (restent.length > 0) {
+    const i = restent.findIndex((c) => !restent.some((autre) => autre !== c && placeLeComposant(autre.corps, c.nom)));
+    ranges.push(...restent.splice(Math.max(i, 0), 1));
+  }
+  return ranges;
+}
+
+/**
+ * Le type probable d'un paramètre de composant : celui de tous ses emplois, s'ils sont d'accord. Un seul emploi dont on ne sait rien
+ * suffit à ne rien dire : un nombre mis en forme ne doit pas effacer un texte.
+ */
+function typeRecu(recus: TypeValeur[]): TypeValeur {
+  const types = recus.map(leProbable);
+  if (types.length === 0 || types.some((t) => !estConnu(t))) return INCONNU;
+  // « [] » ne dit pas ce qu'elle contient : l'autre liste le dit.
+  const precis = types.filter((t) => t.genre !== 'liste' || estConnu(t.de));
+  const premier = precis[0] ?? types[0]!;
+  if (precis.every((t) => JSON.stringify(t) === JSON.stringify(premier))) return probablement(premier);
+  return precis.every((t) => t.genre === 'nombre' && !t.unite) ? probablement(NOMBRE) : INCONNU;
 }
 
 /** La garde que pose une condition « si utilisateur est connecte|admin ». */
@@ -780,22 +807,6 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   if (programme.robots?.length || programme.mondes?.length) analyserRobots(programme, (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }));
 
 
-  // Un composant écrit en Humalis s'analyse comme une page dont les
-  // paramètres sont des variables déjà déclarées.
-  for (const definition of programme.composants) {
-    if (!/^\p{Lu}/u.test(definition.nom)) {
-      const suggestion = definition.nom.charAt(0).toUpperCase() + definition.nom.slice(1);
-      resultat.diagnostics.push({
-        gravite: 'erreur',
-        message: `le nom d'un composant commence par une majuscule : « ${suggestion} ».`,
-        ligne: definition.ligne,
-      });
-    }
-    const page: Page = { type: 'Page', nom: definition.nom, parametres: [], corps: definition.corps, ligne: definition.ligne };
-    resultat.pagesComposants.set(definition, page);
-    new AnalysePage(page, nomsPages, resultat, classes, partages, composants, definition.parametres, liens, fonctions).analyser(gardeDuComposant(definition.nom, programme));
-  }
-
   // L'en-tête et le pied communs s'analysent comme une page : ils voient les variables partagées et la session.
   for (const disposition of [programme.entete, programme.pied, programme.barreDessinee, programme.ouverture]) {
     if (!disposition) continue;
@@ -829,6 +840,22 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
         });
       }
     }
+  }
+
+  // Un composant écrit en Humalis s'analyse comme une page dont les paramètres sont des variables déjà déclarées. Il vient
+  // après ce qui le place : ses paramètres ont alors le type de ce qu'on leur donne.
+  for (const definition of apresCeuxQuiLesPlacent(programme.composants)) {
+    if (!/^\p{Lu}/u.test(definition.nom)) {
+      const suggestion = definition.nom.charAt(0).toUpperCase() + definition.nom.slice(1);
+      resultat.diagnostics.push({
+        gravite: 'erreur',
+        message: `le nom d'un composant commence par une majuscule : « ${suggestion} ».`,
+        ligne: definition.ligne,
+      });
+    }
+    const page: Page = { type: 'Page', nom: definition.nom, parametres: [], corps: definition.corps, ligne: definition.ligne };
+    resultat.pagesComposants.set(definition, page);
+    new AnalysePage(page, nomsPages, resultat, classes, partages, composants, definition.parametres, liens, fonctions).analyser(gardeDuComposant(definition.nom, programme));
   }
 
   // Un fichier vide, ou qui ne déclare ni page, ni serveur, ni composant, ni programme : rien ne serait produit.
@@ -1192,7 +1219,7 @@ class AnalysePage {
     // appris par un ajout dans une page, vaut aussi pour les autres.
     for (const symbole of this.partages) this.portees.declarerSymbole(symbole);
     this.portees.ouvrir();
-    for (const p of this.parametres) this.declarer(p.nom, p.ligne, INCONNU);
+    for (const p of this.parametres) this.declarer(p.nom, p.ligne, typeRecu(this.resultat.typesParametres.get(`${this.page.nom}.${p.nom}`) ?? []));
     // Les paramètres de la page sont lus dans son adresse : du texte.
     for (const p of this.page.parametres) {
       // « lien … vers "produit" avec nom … » lirait l'option « nom » : ce nom ne peut pas servir.
@@ -3270,7 +3297,8 @@ class AnalysePage {
       const schema = schemaConnu(this.resultat.tableaux, boucle.liste, typeListe);
       if (schema) this.resultat.tableaux.boucles.set(boucle, schema.colonnes);
     }
-    const typeVariable = typeListe.genre === 'liste' || typeListe.genre === 'canal' || typeListe.genre === 'suite' || typeListe.genre === 'tableau' ? typeListe.de : INCONNU;
+    const probable = leProbable(typeListe);
+    const typeVariable = typeListe.genre === 'liste' || typeListe.genre === 'canal' || typeListe.genre === 'suite' || typeListe.genre === 'tableau' ? typeListe.de : probablement(probable.genre === 'liste' ? probable.de : undefined);
     // Une suite : parcourue à la demande ; les cibles le savent (src/ri/construire.ts).
     if (typeListe.genre === 'suite') this.resultat.bouclesDeSuite.add(boucle);
     this.resultat.types.set(boucle, typeVariable);
@@ -3565,13 +3593,13 @@ class AnalysePage {
 
       default: {
         // Deux dates (« 2026-11-01 ») se comparent comme leurs textes : « jour est superieur a debut ».
-        const dates = ([[test.gauche, gauche], [test.droite, droite]] as const).filter(([e, t]) => e !== undefined && (this.estExpressionDate(e) || (t.genre === 'texte' && t.date !== undefined)));
+        const dates = ([[test.gauche, leProbable(gauche)], [test.droite, leProbable(droite)]] as const).filter(([e, t]) => e !== undefined && (this.estExpressionDate(e) || (t.genre === 'texte' && t.date !== undefined)));
         if (dates.length > 0 && [gauche, droite].every((t) => !estConnu(t) || t.genre === 'texte')) {
           // Une date d'une source peut être un instant, dans n'importe quel fuseau : l'ordre se calcule, il ne se lit pas.
           if (dates.some(([, t]) => t.genre === 'texte' && t.date === 'instant')) this.resultat.comparaisonsExactes.set(test, 'comparerDates');
           return;
         }
-        const instant = dates.find(([, t]) => t.genre === 'texte' && t.date === 'instant');
+        const instant = estConnu(gauche) && estConnu(droite) ? dates.find(([, t]) => t.genre === 'texte' && t.date === 'instant') : undefined;
         if (instant) {
           this.erreur(`${decrire(instant[0]!)} est une date ; « ${NOMS_OPERATEURS[test.operateur]} » attend aussi une date de l'autre côté (« maintenant », « aujourd'hui », un autre champ date).`, test.ligne);
           return;
@@ -5070,8 +5098,9 @@ class AnalysePage {
       this.erreur(`${mot} s'applique à une liste ; ${decrire(expression.liste)} est ${decrireType(type)}.`, expression.ligne);
       return INCONNU;
     }
-    const element = type.genre === 'liste' ? type.de : INCONNU;
-    const champs = this.champsDesElements(element);
+    const vu = leProbable(type);
+    const element = type.genre === 'liste' ? type.de : probablement(vu.genre === 'liste' ? vu.de : undefined);
+    const champs = this.champsDesElements(leProbable(element)).map((c) => (estConnu(element) ? c : { ...c, type: probablement(c.type) }));
     const inconnu = (nom: string) =>
       this.erreur(
         `« ${nom} » n'est pas un champ des éléments de ${decrire(expression.liste)}. Champs : ${champs.map((c) => c.nom).join(', ')}.${proposerNom(nom, champs.map((c) => c.nom))}`,
@@ -5399,10 +5428,11 @@ class AnalysePage {
         continue;
       }
       // Le format français : les nombres, les champs « date » du serveur, et les dates du programme.
-      if (type.genre === 'nombre') this.resultat.formats.set(partie, 'nombre');
-      if (type.genre === 'booleen') this.resultat.booleensAffiches.add(partie);
-      if (type.genre === 'nombre' && type.unite) this.resultat.unitesAffichees.set(partie, symboleDe(type.unite));
-      else if (champs.length === 1 && this.estChampDate(racine, champs[0])) this.resultat.formats.set(partie, 'date');
+      const vu = leProbable(type);
+      if (vu.genre === 'nombre') this.resultat.formats.set(partie, 'nombre');
+      if (vu.genre === 'booleen') this.resultat.booleensAffiches.add(partie);
+      if (vu.genre === 'nombre' && vu.unite) this.resultat.unitesAffichees.set(partie, symboleDe(vu.unite));
+      else if ((vu.genre === 'texte' && vu.date !== undefined) || (champs.length === 1 && this.estChampDate(racine, champs[0]))) this.resultat.formats.set(partie, 'date');
       else if (champs.length === 1 && this.portees.chercher(racine)?.type.genre === 'fiche' && type.genre === 'texte') {
         this.datesEnAttente.push({ partie, fiche: this.portees.chercher(racine)!.type as Extract<TypeValeur, { genre: 'fiche' }>, champ: champs[0] });
       }
@@ -5572,6 +5602,7 @@ class AnalysePage {
       this.resultat.projections.add(acces);
       return listeDe(estConnu(type.de) ? this.champDe(type.de, acces) : INCONNU);
     }
+    if (type.genre === 'inconnu') return probablement(this.champsDesElements(leProbable(type)).find((c) => c.nom === acces.champ)?.type);
     return this.champDe(type, acces);
   }
 

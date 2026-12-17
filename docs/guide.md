@@ -8527,6 +8527,9 @@ page "boutique" :
     Fiche avec nom "Stylo" et prix 2
 ```
 
+Ce qu'il reçoit s'écrit comme dans la page : un nombre à la française (« 1 440 »), un champ `date` comme une date. Une
+liste garde ses champs : `points dont memoire n'est pas rien`.
+
 ### Un module JavaScript
 
 Pour utiliser une bibliothèque JavaScript (Three.js pour la 3D, GSAP…), écris un

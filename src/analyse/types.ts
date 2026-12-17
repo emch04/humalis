@@ -64,7 +64,11 @@ export type TypeValeur =
    * combien de valeurs elle reçoit (« avec f (fonction) »).
    */
   | { genre: 'fonction'; parametres?: TypeValeur[]; retour: TypeValeur }
-  | { genre: 'inconnu' };
+  /**
+   * `probable` : ce qu'un composant reçoit, d'après les pages qui le placent. Il met en forme un nombre et retrouve les champs
+   * d'une liste ; il ne refuse jamais rien, car un composant reçoit ce qu'on lui donne.
+   */
+  | { genre: 'inconnu'; probable?: TypeValeur };
 
 export const DECIMAL: TypeValeur = { genre: 'decimal' };
 export const FORMULE: TypeValeur = { genre: 'formule' };
@@ -166,6 +170,13 @@ export function decrireListe(type: TypeValeur): string {
 }
 
 export const estConnu = (type: TypeValeur) => type.genre !== 'inconnu';
+
+/** Le type, ou celui qu'il a probablement (voir `probable`). */
+export const leProbable = (type: TypeValeur): TypeValeur => (type.genre === 'inconnu' ? (type.probable ?? type) : type);
+
+/** Un type probable : un décimal et des octets se lisent autrement selon d'où ils viennent, on n'en dit rien. */
+export const probablement = (type: TypeValeur | undefined): TypeValeur =>
+  type === undefined || type.genre === 'decimal' || type.genre === 'octets' ? { genre: 'inconnu' } : type.genre === 'inconnu' ? type : { genre: 'inconnu', probable: type };
 
 /** Deux types qui peuvent se remplacer : un type inconnu va avec tout. */
 export function compatibles(a: TypeValeur, b: TypeValeur): boolean {
