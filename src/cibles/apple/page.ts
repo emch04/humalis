@@ -1272,6 +1272,11 @@ export class GenerateurPage implements HotePage {
     return `BoiteHumalis(${lu}) { EmptyView() }.itemHumalis(${lu})`;
   }
 
+  /** « position: fixed » ou « sticky » : l'élément garde sa place dans l'écran pendant que la page défile. */
+  private colle(style: string): string[] {
+    return this.app.cssExact!.estColle(style) ? [`.modifier(ColleHumalis(${style}))`] : [];
+  }
+
   /** La boîte d'un élément, ses éléments ::before et ::after autour de ce qu'elle contient. */
   private boiteExacte(e: Ecrivain, noeud: NoeudVue, interieur: () => void, extra: string[] = [], code?: string): void {
     const entree = this.exact!.de(noeud);
@@ -1282,7 +1287,7 @@ export class GenerateurPage implements HotePage {
       interieur();
       if (entree?.apres) e.ligne(this.pseudoExact(entree.apres));
     });
-    e.indenter(() => [`.itemHumalis(${style})`, ...this.stylesNatifsDe(noeud.type === 'bloc' || noeud.type === 'element' ? noeud.classes : []).natives, ...extra].forEach((l) => e.ligne(l)));
+    e.indenter(() => [`.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.type === 'bloc' || noeud.type === 'element' ? noeud.classes : []).natives, ...extra].forEach((l) => e.ligne(l)));
   }
 
   private texteExact(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, code: string): void {
@@ -1437,7 +1442,7 @@ export class GenerateurPage implements HotePage {
           });
           e.ligne('}');
           const nomSeul = noeud.reglages?.seule && noeud.reglages.icone ? [`.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : [];
-          e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), `.buttonStyle(.plain)`, `.itemHumalis(${style})`, ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
+          e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), `.buttonStyle(.plain)`, `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
         });
         return true;
       }
@@ -2013,8 +2018,9 @@ export class GenerateurPage implements HotePage {
       }
       if (lu!.masque) return;
       const s = this.codeExact(saisieLue);
-      const etoile = saisie?.obligatoire ? ' + " *"' : '';
-      const libelleLu = `Text(verbatim: ${libelle}${etoile}).modifier(StyleTexteHumalis(${lu!.texte}))`;
+      // L'étoile d'un champ obligatoire a sa propre couleur (« .humalis-obligatoire »), comme sur le site.
+      const etoile = this.exact.etoile(origine);
+      const libelleLu = `${etoile ? `(Text(verbatim: ${libelle}) + Text(verbatim: " *").foregroundStyle(couleurHumalis(${etoile})))` : `Text(verbatim: ${libelle}${saisie?.obligatoire ? ' + " *"' : ''})`}.modifier(StyleTexteHumalis(${lu!.texte}))`;
       const indiceLu = saisie?.indice !== undefined || saisie?.indiceValeur || saisie?.indiceLangues ? indice.replace(/^, indice: /, '') : 'nil';
       const saisieCode = sorte === 'case'
         ? `CaseDessineeHumalis(s: ${s}, coche: ${lien})`

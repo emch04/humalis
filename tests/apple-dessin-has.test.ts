@@ -34,7 +34,7 @@ describe(':has dans une page dessinée', () => {
   it('un argument illisible écarte la règle au lieu de la donner à tous', () => {
     expect(taille('.parent:has(.enfant .petit){font-size:0}')).toBe(20);
     expect(taille('.parent:has(> :nth-child(2)){font-size:0}')).toBe(20);
-    expect(taille('.parent:not(:nth-child(2)){font-size:0}')).toBe(20);
+    expect(taille('.parent:not(:nth-child(2 of .x)){font-size:0}')).toBe(20);
   });
   it('au repos, aucun élément n’a d’attribut ni d’état : « :has » n’y trouve rien, « :not » est vrai', () => {
     expect(taille('.parent:has(> [data-x]){font-size:0}')).toBe(20);

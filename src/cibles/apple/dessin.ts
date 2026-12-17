@@ -13,7 +13,7 @@ import UIKit
 #endif
 
 /** zoneHaut : la hauteur de la zone sûre du haut, quand la page passe sous la barre d'état (sinon 0). */
-struct ContexteDessin { let z: CGFloat; let vue: CGSize; var zoneHaut: CGFloat = 0 }
+struct ContexteDessin { let z: CGFloat; let vue: CGSize; var zoneHaut: CGFloat = 0; var zoneBas: CGFloat = 0 }
 
 struct MesureHumalis: Codable, Hashable {
     var p: CGFloat?
@@ -21,9 +21,14 @@ struct MesureHumalis: Codable, Hashable {
     var v: CGFloat?
     var w: CGFloat?
     var zt: CGFloat?
+    var zb: CGFloat?
+    var mx: [MesureHumalis]?
+    var mn: [MesureHumalis]?
     /** nil : un pourcentage sans base connue vaut « auto ». */
     func en(_ base: CGFloat?, _ x: ContexteDessin) -> CGFloat? {
-        var t = (p ?? 0) * x.z + (v ?? 0) * x.vue.height / 100 + (w ?? 0) * x.vue.width / 100 + (zt ?? 0) * x.zoneHaut
+        if let mx { return mx.compactMap { $0.en(base, x) }.max() }
+        if let mn { return mn.compactMap { $0.en(base, x) }.min() }
+        var t = (p ?? 0) * x.z + (zb ?? 0) * x.zoneBas + (v ?? 0) * x.vue.height / 100 + (w ?? 0) * x.vue.width / 100 + (zt ?? 0) * x.zoneHaut
         if let c {
             guard let base else { return nil }
             t += base * c / 100
@@ -47,7 +52,8 @@ struct PisteHumalis: Codable, Hashable { var m: MesureHumalis?; var fr: CGFloat?
 struct ArretHumalis: Codable, Hashable { var c: [Double]; var p: CGFloat }
 struct LineaireHumalis: Codable, Hashable { var a: Double; var s: [ArretHumalis] }
 struct RadialHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var rx: CGFloat; var ry: CGFloat; var s: [ArretHumalis] }
-struct FondHumalis: Codable, Hashable { var c: [Double]?; var l: LineaireHumalis?; var r: RadialHumalis? }
+struct ImageFondHumalis: Codable, Hashable { var n: String; var s: String?; var w: MesureHumalis?; var h: MesureHumalis?; var x: MesureHumalis; var y: MesureHumalis }
+struct FondHumalis: Codable, Hashable { var im: ImageFondHumalis?; var c: [Double]?; var l: LineaireHumalis?; var r: RadialHumalis? }
 struct OmbreHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var f: CGFloat; var e: CGFloat; var c: [Double]; var i: Bool? }
 struct BordHumalis: Codable, Hashable {
     var e: CGFloat
@@ -74,10 +80,11 @@ struct StyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, cv: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?
+    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, cv, lc, ra, dn, pz, rt, sx, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, cv, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 
@@ -163,6 +170,7 @@ private struct ZoneTactileHumalis: Shape {
 private struct CleEchelle: EnvironmentKey { static let defaultValue: CGFloat = 1 }
 private struct CleVue: EnvironmentKey { static let defaultValue = CGSize(width: 1440, height: 900) }
 private struct CleZoneHaut: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+private struct CleZoneBas: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 private struct CleEchelleFenetre: EnvironmentKey { static let defaultValue: CGFloat? = nil }
 private struct CleFondEtendu: EnvironmentKey { static let defaultValue = false }
 private struct CleLargeurBarre: EnvironmentKey { static let defaultValue: CGFloat = 0 }
@@ -170,6 +178,8 @@ extension EnvironmentValues {
     var echelleHumalis: CGFloat { get { self[CleEchelle.self] } set { self[CleEchelle.self] = newValue } }
     var vueHumalis: CGSize { get { self[CleVue.self] } set { self[CleVue.self] = newValue } }
     var zoneHautHumalis: CGFloat { get { self[CleZoneHaut.self] } set { self[CleZoneHaut.self] = newValue } }
+    /** La hauteur de la zone sûre du bas, sous la page : seul un élément « fixed » descend jusque-là. */
+    var zoneBasHumalis: CGFloat { get { self[CleZoneBas.self] } set { self[CleZoneBas.self] = newValue } }
     /** Posée par la coquille : toutes les pages suivent la taille de la fenêtre entière. */
     var echelleFenetreHumalis: CGFloat? { get { self[CleEchelleFenetre.self] } set { self[CleEchelleFenetre.self] = newValue } }
     /** La boîte qui le reçoit dessine son fond jusque sous la zone sûre ; ses enfants, non. */
@@ -183,7 +193,7 @@ struct CleItemHumalis: LayoutValueKey { static let defaultValue: StyleHumalis? =
 extension View {
     /** Ce que la boîte parente doit savoir de cet élément. */
     func itemHumalis(_ s: StyleHumalis) -> some View {
-        layoutValue(key: CleItemHumalis.self, value: s).zIndex(s.z ?? 0)
+        layoutValue(key: CleItemHumalis.self, value: s).zIndex(s.z ?? (s.fx == true || s.sk != nil ? 0.5 : 0))
     }
 }
 
@@ -274,7 +284,11 @@ struct LayoutBoiteHumalis: Layout {
     private struct Disposition { var contenu: CGSize; var places: [(Int, CGRect)] }
 
     private func disposer(_ w: CGFloat?, _ h: CGFloat?, _ sub: Subviews) -> Disposition {
-        let flot = sub.indices.filter { sub[$0][CleItemHumalis.self]?.estAbsolu != true && sub[$0][CleItemHumalis.self]?.d != "none" }
+        var flot = sub.indices.filter { sub[$0][CleItemHumalis.self]?.estAbsolu != true && sub[$0][CleItemHumalis.self]?.d != "none" }
+        // « order » : l'ordre de la rangée ou de la grille ; à égalité, celui de la page.
+        if s.d == "flex" || s.d == "grid", flot.contains(where: { (sub[$0][CleItemHumalis.self]?.or ?? 0) != 0 }) {
+            flot.sort { (sub[$0][CleItemHumalis.self]?.or ?? 0, $0) < (sub[$1][CleItemHumalis.self]?.or ?? 0, $1) }
+        }
         switch s.d {
         case "flex": return flex(w, h, sub, flot)
         case "grid": return grille(w, h, sub, flot)
@@ -620,9 +634,10 @@ struct LayoutBoiteHumalis: Layout {
 
     // ─── Placement absolu : par rapport à la boîte, marges intérieures comprises ───
     private func placerAbsolus(_ sub: Subviews, _ places: inout [(Int, CGRect)], _ taille: CGSize, _ bd: [CGFloat], _ origine: CGPoint) {
-        let bw = taille.width - bd[1] - bd[3], bh = taille.height - bd[0] - bd[2]
         for i in sub.indices {
             guard let t = sub[i][CleItemHumalis.self], t.estAbsolu, t.d != "none" else { continue }
+            // « position: fixed » : mesuré dans l'écran ; ColleHumalis l'y pose.
+            let bw = t.fx == true ? x.vue.width : taille.width - bd[1] - bd[3], bh = t.fx == true ? x.vue.height : taille.height - bd[0] - bd[2]
             let g = t.le?.en(bw, x), d = t.ri?.en(bw, x), hh = t.to?.en(bh, x), b = t.bo?.en(bh, x)
             let m = marges(t, bw)
             var tw = t.la?.en(bw, x), th = t.ha?.en(bh, x)
@@ -779,6 +794,7 @@ private struct DecorHumalis: View {
         let toute = Path(CGRect(origin: .zero, size: t))
         for f in fo {
             if let c = f.c { ctx.fill(toute, with: .color(c.couleurHumalis)) }
+            else if let im = f.im, let photo = ImagesDuCss.lire(im.n) { ctx.draw(Image(photo, scale: 1, label: Text(verbatim: "")), in: im.cadre(CGSize(width: photo.width, height: photo.height), dans: t, x)) }
             else if let l = f.l {
                 let a = l.a * .pi / 180
                 let long = abs(t.width * sin(a)) + abs(t.height * cos(a))
@@ -850,7 +866,68 @@ struct BoiteHumalis<Contenu: View>: View {
             .modifier(PolygoneCoupe(points: s.po, x: x))
             .opacity(s.cach == true ? 0 : (s.op ?? 1))
             .rotationEffect(.degrees(s.ro2 ?? 0))
-            .allowsHitTesting(s.cach != true)
+            .allowsHitTesting(s.cach != true && s.pe != true)
+    }
+}
+
+extension ImageFondHumalis {
+    /** La place d'une image de fond dans sa boîte, comme « background-size » et « background-position » la décrivent. */
+    func cadre(_ image: CGSize, dans t: CGSize, _ c: ContexteDessin) -> CGRect {
+        guard image.width > 0, image.height > 0 else { return .zero }
+        var taille = CGSize(width: image.width * c.z, height: image.height * c.z)
+        let rapport = image.width / image.height
+        if s == "cover" || s == "contain" {
+            let k = s == "cover" ? max(t.width / image.width, t.height / image.height) : min(t.width / image.width, t.height / image.height)
+            taille = CGSize(width: image.width * k, height: image.height * k)
+        } else if let lw = w?.en(t.width, c) { taille = CGSize(width: lw, height: h?.en(t.height, c) ?? lw / rapport) }
+        else if let lh = h?.en(t.height, c) { taille = CGSize(width: lh * rapport, height: lh) }
+        // Un pourcentage place le même point de l'image et de la boîte : 100 % colle les deux bords.
+        return CGRect(x: x.en(t.width - taille.width, c) ?? 0, y: y.en(t.height - taille.height, c) ?? 0, width: taille.width, height: taille.height)
+    }
+}
+
+/** Les photos que le CSS nomme, lues une fois. */
+private enum ImagesDuCss {
+    nonisolated(unsafe) private static let lues = NSCache<NSString, CGImage>()
+    static func lire(_ nom: String) -> CGImage? {
+        if let lue = lues.object(forKey: nom as NSString) { return lue }
+        guard let adresse = Bundle.main.url(forResource: nom, withExtension: nil), let source = CGImageSourceCreateWithURL(adresse as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        lues.setObject(image, forKey: nom as NSString)
+        return image
+    }
+}
+
+/**
+ * « position: fixed » : l'élément est posé dans l'écran, et n'avance pas quand la page défile. « sticky » : il suit la page, puis
+ * s'arrête au haut donné. Le décalage se calcule pendant le défilement, sans refaire la mise en page.
+ */
+struct ColleHumalis: ViewModifier {
+    let s: StyleHumalis
+    @Environment(\.echelleHumalis) private var z
+    @Environment(\.vueHumalis) private var vue
+    @Environment(\.zoneHautHumalis) private var zoneHaut
+    @Environment(\.zoneBasHumalis) private var zoneBas
+    init(_ s: StyleHumalis) { self.s = s }
+
+    func body(content: Content) -> some View {
+        let x = ContexteDessin(z: z, vue: vue, zoneHaut: zoneHaut, zoneBas: zoneBas)
+        let s = s
+        content.visualEffect { vue, place in vue.offset(Self.decalage(s, x, place)) }
+    }
+
+    nonisolated private static func decalage(_ s: StyleHumalis, _ x: ContexteDessin, _ place: GeometryProxy) -> CGSize {
+        if let haut = s.sk?.en(nil, x) {
+            return CGSize(width: 0, height: max(0, haut - place.frame(in: .scrollView).minY))
+        }
+        guard s.fx == true else { return .zero }
+        let ici = place.frame(in: .named("vueHumalis")), t = place.size
+        // Le bas de l'écran est sous la zone sûre : « bottom: env(safe-area-inset-bottom) » s'arrête juste au-dessus d'elle.
+        let largeur = x.vue.width, hauteur = x.vue.height + x.zoneHaut + x.zoneBas
+        let m = (s.ma ?? []).map { $0.m?.en(largeur, x) ?? 0 }
+        let mh = m.isEmpty ? 0 : m[0], md = m.isEmpty ? 0 : m[1], mb = m.isEmpty ? 0 : m[2], mg = m.isEmpty ? 0 : m[3]
+        let gauche = s.le?.en(largeur, x).map { $0 + mg } ?? s.ri?.en(largeur, x).map { largeur - $0 - t.width - md }
+        let haut = s.to?.en(hauteur, x).map { $0 + mh } ?? s.bo?.en(hauteur, x).map { hauteur - $0 - t.height - mb }
+        return CGSize(width: gauche.map { $0 - ici.minX } ?? 0, height: haut.map { $0 - ici.minY } ?? 0)
     }
 }
 
@@ -936,6 +1013,8 @@ struct StyleTexteHumalis: ViewModifier {
             .font(police)
             .foregroundStyle((s.c ?? [0, 0, 0, 1]).couleurHumalis)
             .tracking((s.tr ?? 0) * z)
+            .underline(s.td == "u")
+            .strikethrough(s.td == "b")
             .textCase(s.cas == "u" ? .uppercase : s.cas == "l" ? .lowercase : nil)
             .multilineTextAlignment(s.ta == "c" ? .center : s.ta == "e" ? .trailing : .leading)
             .lineLimit(s.nw == true || s.el == true ? 1 : s.lc)
@@ -1033,6 +1112,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
                 .environment(\.vueHumalis, g.size)
                 .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: fenetre ?? echelleDessinHumalis(g.size, largeur, hauteur)))
                 .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+                .coordinateSpace(.named("vueHumalis"))
         }
         .ignoresSafeArea()
         .background(FenetreDessineeHumalis())
@@ -1049,10 +1129,12 @@ struct PageDessineeHumalis<Contenu: View>: View {
                     .environment(\.echelleHumalis, 1)
                     .environment(\.vueHumalis, g.size)
                     .environment(\.zoneHautHumalis, pleinEcran && fenetre == nil ? zoneHautEcranHumalis(g.safeAreaInsets.top) : 0)
+                    .environment(\.zoneBasHumalis, g.safeAreaInsets.bottom)
                     .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: 1))
                     .frame(width: g.size.width, alignment: .topLeading)
                     .frame(minHeight: g.size.height, alignment: .topLeading)
             }
+            .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             // Dans la coquille, la zone sûre est déjà laissée par elle : la page n'en ajoute pas une seconde.
@@ -1096,6 +1178,7 @@ struct CadreEssaiHumalis: ViewModifier {
 private struct RepereEssaiHumalis: ViewModifier {
     let taille: CGSize
     let z: CGFloat
+    private static var page = ProcessInfo.processInfo.environment["HUMALIS_ESSAI_PAGE"]
     func body(content: Content) -> some View {
         if CadreEssaiHumalis.actif && taille != .zero {
             content
@@ -1103,6 +1186,8 @@ private struct RepereEssaiHumalis: ViewModifier {
                 .onChange(of: taille, initial: true) {
                     print("VUE \(taille.width) \(taille.height) \(z)")
                     fflush(stdout)
+                    // « HUMALIS_ESSAI_PAGE=/panier » : l'essai mesure une autre page que la première.
+                    if let page = Self.page { Self.page = nil; Routeur.commun.allerVers(page) }
                 }
         } else {
             content
@@ -1125,7 +1210,7 @@ struct SaisieDessineeHumalis: View {
     var code = false
 
     /** Le gris du texte indicatif d'un navigateur. */
-    private var invite: Text? { indice.map { Text(verbatim: $0).foregroundStyle(Color(white: 0.46)) } }
+    private var invite: Text? { indice.map { Text(verbatim: $0).foregroundStyle(s.ph?.couleurHumalis ?? Color(white: 0.46)) } }
 
     @ViewBuilder private var saisie: some View {
         if secret {

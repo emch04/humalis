@@ -63,7 +63,7 @@ import { nomIcone } from './icones.js';
 import { chaineSwift, cleJson, nomApplication, nomComposant, nomPage, nomRoute, nomSwift } from './noms.js';
 import { GenerateurPage, type ContexteApple } from './page.js';
 import { CssApple } from './css.js';
-import { CssExact } from './css-exact.js';
+import { CssExact, type FichiersCss } from './css-exact.js';
 import { contenuDeLAppel } from './composants-dessines.js';
 import { DESSIN_SWIFT, tablesDessin } from './dessin.js';
 import { touches } from './styles.js';
@@ -1168,6 +1168,25 @@ function lisezmoiFormes(nom: string, application: Application, formes: FormesPro
   return `\n## Formes de l'application\n\n${lignes.join('\n')}\n`;
 }
 
+/** Les images que le CSS nomme, prises dans les fichiers du projet (« utiliser dossier "./images" »). */
+function fichiersDuCss(medias: OptionsApple['medias']): FichiersCss {
+  const parChemin = new Map([...(medias ?? [])].map(([chemin, info]) => [cheminPropre(chemin), info]));
+  const trouver = (url: string) => {
+    const chemin = url.replace(/[?#].*$/, '').replace(/^(\.{0,2}\/)+/, '');
+    return parChemin.has(chemin) ? chemin : undefined;
+  };
+  return {
+    svg: (url) => { const c = trouver(url); const contenu = c && /\.svg$/i.test(c) ? parChemin.get(c)!.contenu : undefined; return contenu === undefined ? undefined : Buffer.from(contenu, 'base64').toString('utf8'); },
+    photo: (url) => { const c = trouver(url); return c && !/\.svg$/i.test(c) && parChemin.get(c)!.dossier ? c.replace(/[^A-Za-z0-9._-]/g, '_') : undefined; },
+  };
+}
+
+function rapportDuDessin(nonRepris: ReadonlyMap<string, string>): string {
+  const parRaison = new Map<string, string[]>();
+  for (const [quoi, raison] of nonRepris) parRaison.set(raison, [...(parRaison.get(raison) ?? []), quoi]);
+  return `# Le dessin des pages sur iPhone, iPad et Mac\n\nLes pages « dessinee pour » suivent le CSS du projet. Voici ce qu'elles n'en reprennent pas, et pourquoi.\n\n${[...parRaison].map(([raison, liste]) => `## ${raison.charAt(0).toUpperCase()}${raison.slice(1)}\n\n${liste.map((l) => `- \`${l.replaceAll('`', "'")}\``).join('\n')}\n`).join('\n')}`;
+}
+
 /** Les composants qui affichent une liste, eux-mêmes ou par un composant qu'ils contiennent. */
 function composantsAvecListe(application: Application): Set<string> {
   const avec = new Set<string>();
@@ -1230,7 +1249,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   }
   const dessinPrincipal = application.ecrans.find((e) => e.dessin)?.dessin;
   const cssExact = dessinPrincipal
-    ? new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set((application.theme?.polices ?? []).map((p) => p.nom)), baseDuSite(application))
+    ? new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set((application.theme?.polices ?? []).map((p) => p.nom)), baseDuSite(application), fichiersDuCss(options.medias))
     : undefined;
   for (const c of application.composants) if (cssExact && !application.composantsExternes.some((x) => x.nom === c.nom)) cssExact.composants.set(c.nom, c);
   const ancres = composantsAncres(application);
@@ -1440,6 +1459,11 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
         retires = true;
       }
     }
+  }
+  // Ce que les feuilles demandent et que le dessin ne reprend pas : dit, avec la raison, jamais passé sous silence.
+  if (cssExact && cssExact.nonRepris.size > 0) {
+    fichiers.set('DESSIN-SUR-APPLE.md', rapportDuDessin(cssExact.nonRepris));
+    avertir(application.fichiersStyle[0]?.ligne ?? 1, `Pages dessinées : ${cssExact.nonRepris.size} règles ou valeurs CSS ne sont pas reprises. La liste, avec la raison de chacune, est dans DESSIN-SUR-APPLE.md.`);
   }
   const pagesCode = [...fichiers.values()].join('\n');
   ecrire('Humalis/Valeurs.swift', VALEURS_SWIFT + NOTES_SWIFT);
