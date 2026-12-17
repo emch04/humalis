@@ -1,3 +1,4 @@
+import { remonterVariablesDesBlocs } from './variables-des-blocs.js';
 import { analyserRobots } from './robots.js';
 import { schemaConnu, analyserAgregatDeColonne, analyserColonneDeTableau, analyserLectureDeTableau, analyserListeDeTableau, analyserOperationTableau, infoTableauxVide, typeDeColonne, type ColonneTableau, type HoteTableaux, type InfoTableaux, analyserTableauMontre } from './tableaux.js';
 import { analyserOperationOptim, infoOptimVide, type HoteOptim, type InfoOptim } from './optim.js';
@@ -500,6 +501,8 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   connaitreIconesDessinees(programme.iconesDessinees ?? []);
   // Les rôles : vérifiés, puis dépliés en un type caché et des fonctions d'aiguillage (src/analyse/roles-langage.ts).
   const diagnosticsDesRoles = deplierRoles(programme);
+  // Une variable de bloc changée par un événement devient une variable de la page (variables-des-blocs.ts).
+  const diagnosticsDesBlocs = remonterVariablesDesBlocs(programme);
   // « … sur la carte graphique » enveloppe son opération entière (gpu.ts).
   normaliserCarteGraphique(programme);
   const resultat: ResultatAnalyse = {
@@ -695,7 +698,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     dessins3d: new Set((programme.dessins3d ?? []).map((d) => d.nom)),
   };
 
-  resultat.diagnostics.push(...diagnosticsDesRoles);
+  resultat.diagnostics.push(...diagnosticsDesRoles, ...diagnosticsDesBlocs);
   resultat.diagnostics.push(...refuserNomsSurPlusieursLignes(programme));
   resultat.avecPages = programme.pages.length > 0;
   resultat.fonctionsLancees = nomsLances(programme);

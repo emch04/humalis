@@ -26,6 +26,7 @@ import { ENTREES_ERREURS_TEMPS_REEL } from './erreurs-temps-reel';
 import { ENTREES_ERREURS_MORCEAUX } from './erreurs-morceaux';
 import { ENTREES_ERREURS_ADRESSES } from './erreurs-adresses';
 import { ENTREES_ERREURS_SOURCES } from './erreurs-sources';
+import { ENTREES_ERREURS_VARIABLES_DES_BLOCS } from './erreurs-variables-des-blocs';
 import { ENTREES_ERREURS_CAPTURE } from './erreurs-capture';
 import { ENTREES_ERREURS_CACHE } from './erreurs-cache';
 import { ENTREES_ERREURS_SERVICES } from './erreurs-services';
@@ -5773,6 +5774,7 @@ page "compte" reservee a connecte sinon vers "accueil" :
   ...ENTREES_ERREURS_MORCEAUX,
   ...ENTREES_ERREURS_ADRESSES,
   ...ENTREES_ERREURS_SOURCES,
+  ...ENTREES_ERREURS_VARIABLES_DES_BLOCS,
   ...ENTREES_ERREURS_CAPTURE,
   ...ENTREES_ERREURS_CACHE,
   ...ENTREES_ERREURS_SERVICES,

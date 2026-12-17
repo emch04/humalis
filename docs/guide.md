@@ -2446,6 +2446,11 @@ page "compteur" :
         changer clics par 0
 ```
 
+Une variable peut aussi se déclarer dans un bloc, une fenêtre ou un formulaire, près de ce qui
+s'en sert. Dans un `pour chaque`, un événement ne peut pas changer une telle variable : la page
+n'en aurait qu'une pour toutes les lignes. Mets la ligne dans un composant, où chaque exemplaire
+garde la sienne.
+
 ### Les calculs qui se mettent à jour tout seuls
 
 `calcul` déclare une valeur calculée à partir d'autres : elle se met à jour

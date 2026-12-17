@@ -2467,6 +2467,10 @@ page "counter" :
 
 `changer clicks par …` means "change clicks to …".
 
+A variable can also be declared in a block, a window or a form, next to what uses it. Inside a
+`pour chaque`, an event cannot change such a variable: the page would have only one for every row.
+Put the row in a component, where each copy keeps its own.
+
 ### Calculations that update themselves
 
 `calcul` declares a value computed from others: it updates when they change.
