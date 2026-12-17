@@ -318,10 +318,19 @@ export function routeDeSource(source: Source, adresse: string, morceaux?: Morcea
   return source.routes.filter(convient).sort((a, b) => comparerRoutes(a.adresse, b.adresse))[0];
 }
 
-/** La route d'un élément : son identifiant est ajouté à la fin (« projets » puis /7), ou prend la place de « :id ». */
-const routeDUnElement = (source: Source, adresse: string, morceaux?: MorceauAdresse[]): RouteSource | undefined =>
-  routeDeSource(source, adresse, morceaux) ??
-  (partiesDe(adresse).includes(':id') ? undefined : routeDeSource(source, `${cheminSource(adresse)}/:id`, morceaux ? [...morceaux, { texte: '/:id' }] : undefined));
+/**
+ * Les routes d'un élément : son identifiant est ajouté à la fin (« projets » puis /7), ou prend la place de « :id ». Une API
+ * écrit souvent la liste sous « projets » et l'élément sous « projets/:id » : celle qui permet l'action passe devant.
+ */
+function routesDUnElement(source: Source, adresse: string, morceaux: MorceauAdresse[] | undefined, permet: (route: RouteSource) => boolean): RouteSource[] {
+  const avecId = partiesDe(adresse).includes(':id') ? undefined : routeDeSource(source, `${cheminSource(adresse)}/:id`, morceaux ? [...morceaux, { texte: '/:id' }] : undefined);
+  const routes = [routeDeSource(source, adresse, morceaux), avecId].filter((r): r is RouteSource => r !== undefined);
+  return routes.sort((a, b) => Number(permet(b)) - Number(permet(a)));
+}
+
+/** « la route « projets » », ou les deux qui pouvaient porter la règle. */
+const nommerRoutes = (routes: RouteSource[], source: string, ne: string): string =>
+  routes.length > 1 ? `les routes « ${routes.map((r) => r.adresse).join(' » et « ')} » de la source « ${source} » ne disent pas « ${ne} »` : `la route « ${routes[0]!.adresse} » de la source « ${source} » ne dit pas « ${ne} »`;
 
 /**
  * « vers "organisations/:organisation/problemes" » : le nom partirait tel quel, aucune valeur ne le remplace. Seul
@@ -368,7 +377,9 @@ export function verifierRequeteSource(
   if (!verifierNomsDansLAdresse(requete.adresse, parUnId, requete.ligne, erreur)) return undefined;
   // Pas de route déclarée : tout reste permis, non vérifié.
   if (info.source.routes.length === 0) return undefined;
-  const route = parUnId ? routeDUnElement(info.source, requete.adresse, requete.morceaux) : routeDeSource(info.source, requete.adresse, requete.morceaux);
+  const trouvee = routeDeSource(info.source, requete.adresse, requete.morceaux);
+  const routes = parUnId ? routesDUnElement(info.source, requete.adresse, requete.morceaux, (r) => regleDeRoute(r, 'lire', false) !== undefined) : trouvee ? [trouvee] : [];
+  const route = routes[0];
   if (!route) {
     erreur(
       `aucune route « ${requete.adresse} » dans la source « ${info.source.nom} ». Routes : ${info.source.routes.map((r) => r.adresse).join(', ')}.`,
@@ -391,7 +402,7 @@ export function verifierRequeteSource(
   const regle = envoi ? regleDeRoute(route, 'creer') : parUnId ? regleDeRoute(route, 'lire', false) : regleDeRoute(route, 'lire', true) ?? (finitParUneValeur || !attendUneListe ? regleDeRoute(route, 'lire', false) : undefined);
   if (!regle) {
     const attendu = envoi ? 'creer …' : parUnId ? 'lire un …' : 'lire une liste de …';
-    erreur(`la route « ${route.adresse} » de la source « ${info.source.nom} » ne dit pas « ${attendu} » : la requête n'est pas permise.`, requete.ligne);
+    erreur(`${nommerRoutes(routes, info.source.nom, attendu)} : la requête n'est pas permise.`, requete.ligne);
     return undefined;
   }
   const cle = info.cles.get(regle.donnee);
@@ -426,14 +437,15 @@ export function verifierOperationSource(
     return undefined;
   }
   if (info.source.routes.length === 0) return undefined;
-  const route = routeDUnElement(info.source, operation.adresse, operation.morceaux);
+  const routes = routesDUnElement(info.source, operation.adresse, operation.morceaux, (r) => regleDeRoute(r, verbe) !== undefined);
+  const route = routes[0];
   if (!route) {
     erreur(`aucune route « ${operation.adresse} » dans la source « ${info.source.nom} ». Routes : ${info.source.routes.map((r) => r.adresse).join(', ')}.`, operation.ligne);
     return undefined;
   }
-  const regle = regleDeRoute(route, verbe === 'supprimer' ? 'supprimer' : 'modifier');
+  const regle = regleDeRoute(route, verbe);
   if (!regle) {
-    erreur(`la route « ${route.adresse} » de la source « ${info.source.nom} » ne dit pas « ${verbe} … » : l'action n'est pas permise.`, operation.ligne);
+    erreur(`${nommerRoutes(routes, info.source.nom, `${verbe} …`)} : l'action n'est pas permise.`, operation.ligne);
     return undefined;
   }
   const cle = info.cles.get(regle.donnee);
