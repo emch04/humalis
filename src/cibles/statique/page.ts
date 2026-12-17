@@ -168,6 +168,8 @@ export class GenerateurPage {
   protected readonly formulaireDe = new Map<string, string>();
   /** Pendant l'écriture d'une soumission qui envoie : la variable du compte des échecs du serveur. */
   protected echecs?: string;
+  /** Dans la soumission d'un formulaire : après « si erreur », ses champs restent remplis, quoi qu'on ait essayé. */
+  protected formulaireEnCours = false;
   /** D'autres actions suivent celle qu'on écrit : un envoi refusé doit les empêcher de s'exécuter. */
   protected reste = false;
   /** Ce qui arrête la suite : « return; », ou « return true; » dans une branche de « en meme temps ». */
@@ -709,6 +711,7 @@ ${prise}${code}}
           e.ligne('return;');
         });
       }
+      this.formulaireEnCours = true;
       if (contientEnvoi(fonction.actions)) {
         this.echecs = this.nomsPris.has('echecs') ? 'echecsAvantEnvoi' : 'echecs';
         e.ligne(`const ${this.echecs} = serveur.echecs();`);
@@ -719,6 +722,7 @@ ${prise}${code}}
         e.bloc('} finally {', () => e.ligne('reinitialiserVerificationHumaine();'), '}');
       } else this.ecrireActions(e, fonction.actions, locales, modifiees(fonction.actions));
       this.echecs = undefined;
+      this.formulaireEnCours = false;
       for (const id of formulaire.champs) {
         const variable = this.contexte.champs.get(id);
         // Un champ « avec valeur … » revient à sa valeur de départ ; les autres sont vidés.
@@ -1154,7 +1158,7 @@ ${prise}${code}}
             });
           }
           // Dans un formulaire, un échec arrête la soumission : ses champs restent remplis.
-          if (this.echecs) e.ligne(`if (${raison} !== undefined) return;`);
+          if (this.formulaireEnCours) e.ligne(`if (${raison} !== undefined) return;`);
           break;
         }
         case 'deconnexion':
@@ -1259,10 +1263,10 @@ ${prise}${code}}
 
   /** Un bloc joué plus tard (une minuterie, le bouton d'un message) : sa suite est à lui, pas à l'événement. */
   protected aPart(ecrire: () => void): void {
-    const { reste, arret, echecs } = this;
-    Object.assign(this, { reste: false, arret: 'return;', echecs: undefined });
+    const { reste, arret, echecs, formulaireEnCours } = this;
+    Object.assign(this, { reste: false, arret: 'return;', echecs: undefined, formulaireEnCours: false });
     ecrire();
-    Object.assign(this, { reste, arret, echecs });
+    Object.assign(this, { reste, arret, echecs, formulaireEnCours });
   }
 
   /**
@@ -1278,13 +1282,13 @@ ${prise}${code}}
 
   /** « en meme temps : » : chaque action dans sa branche ; si l'une est refusée, les autres finissent et la suite s'arrête. */
   protected ecrireEnsemble(e: Ecrivain, corps: Action[], locales: Set<string>, modifiees: Set<string>, essai = this.essaiEnCours): void {
-    const { reste, arret, echecs } = this;
+    const { reste, arret, echecs, formulaireEnCours } = this;
     const suivis = this.envoisSuivis;
     const branches = new Ecrivain();
     // Dans un formulaire aussi, la suite (dont vider les champs) attend la réponse de toutes les branches.
-    Object.assign(this, { reste: reste || echecs !== undefined, arret: 'return true;', echecs: undefined });
+    Object.assign(this, { reste: reste || echecs !== undefined, arret: 'return true;', echecs: undefined, formulaireEnCours: false });
     for (const sous of corps) branches.bloc('(async () => {', () => this.ecrireActions(branches, [sous], locales, modifiees), '})(),');
-    Object.assign(this, { reste, arret, echecs });
+    Object.assign(this, { reste, arret, echecs, formulaireEnCours });
     const arretent = this.envoisSuivis > suivis;
     const n = this.envoisSuivis;
     e.bloc(`${arretent ? `const $ensemble${n} = ` : ''}await Promise.all([`, () => {

@@ -6982,7 +6982,7 @@ page "commande" :
 ```
 
 Dans `si erreur :`, `raison` dit ce qui n'a pas marché. Dans un formulaire, les
-champs restent remplis.
+champs restent remplis, quoi qu'on ait essayé ; seul un mot de passe s'efface, dès la connexion.
 
 Sans `essayer`, un envoi refusé affiche sa raison, et la suite de l'événement ne s'exécute pas : jamais
 « Commande envoyée » après un refus. C'est vrai de `envoyer requete`, `modifier`, `supprimer`, `faire`,

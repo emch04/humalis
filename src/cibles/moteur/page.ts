@@ -864,7 +864,7 @@ export class GenerateurMoteur extends GenerateurPage {
           });
         }
         // Dans la soumission d'un formulaire, comme sur le site statique : après un échec, les champs restent remplis.
-        if (this.echecs) e.ligne(`if (${raison} !== undefined) return;`);
+        if (this.formulaireEnCours) e.ligne(`if (${raison} !== undefined) return;`);
         return true;
       }
       default:
