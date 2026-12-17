@@ -44,7 +44,7 @@ import { utiliseTaches } from '../web/taches.js';
 import { paquetWix, OUTILS_DOTNET, scriptPublierWindows, VERSION_WIX } from './installateur.js';
 import { finitToujours, listesChangeesSurPlace } from '../../ri/actions.js';
 import { refusDesEnvoisAuServeur } from '../commun/envois-serveur.js';
-import { champsLibres, nomsDeLaSource } from '../commun/noms-de-champs.js';
+import { nomsDeLaSource } from '../commun/noms-de-champs.js';
 import { camel as camelJson } from '../web/noms.js';
 import { refusStyleConditionnel, stylesConditionnels } from '../commun/styles-conditionnels.js';
 import { limitesCsharp } from '../commun/limites-natives.js';
@@ -326,7 +326,7 @@ function sourcesCs(application: Application): string {
       if (s.essais) args.push(`Essais: ${s.essais}`);
       if (s.delai) args.push(`Delai: ${s.delai}`);
       const noms = nomsDeLaSource(application, s, cleJson);
-      if (noms.length) args.push(`Noms: new NomsDeSource(${noms.map(([api, interne]) => `(${chaineCs(api)}, ${chaineCs(interne)})`).join(', ')})${champsLibres(s).length ? `.Libres(${champsLibres(s).map(chaineCs).join(', ')})` : ''}`);
+      if (noms.length) args.push(`Noms: new NomsDeSource(${noms.map(([api, interne]) => `(${chaineCs(api)}, ${chaineCs(interne)})`).join(', ')})`);
       e.ligne(`public static readonly Source ${sourceCs(s.nom).slice('Sources.'.length)} = new(${args.join(', ')});`);
     }
   });

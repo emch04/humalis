@@ -1885,8 +1885,6 @@ export function analyserTypeChamp(flux: FluxTokens, ouverte = false): TypeChamp 
   if (mot === 'image' && !ouverte) return { genre: 'texte', image: true };
   // « tome : fichier accepte ".cbz" avec maximum 500 Mo » : un fichier reçu et rangé par le serveur.
   if (mot === 'fichier' && !ouverte) return analyserTypeFichier(flux);
-  // Dans une source : des clés que l'API choisit (« etiquettes : dictionnaire »).
-  if (ouverte && (mot === 'dictionnaire' || mot === 'dictionnaires')) return { genre: 'dictionnaire' };
   // Dans une source, un autre nom est une autre donnée de la même source (un objet imbriqué).
   if (ouverte && estUnNom(token)) return { genre: 'donnee', nom: token.original ?? token.valeur };
   throw new ErreurSyntaxique(

@@ -11,7 +11,7 @@
  * 4. une adresse fixée dans le projet, en https, sans suivre de redirection.
  */
 import type { Application, Ecran } from '../../ri/types.js';
-import { champsLibres, nomsDeLaSource, recevoirLesNoms, type NomDeChamp } from '../commun/noms-de-champs.js';
+import { nomsDeLaSource, recevoirLesNoms, type NomDeChamp } from '../commun/noms-de-champs.js';
 import { camel } from '../web/noms.js';
 import { lecturesDuChargement, routesPubliques } from '../web/lectures.js';
 
@@ -31,8 +31,6 @@ export interface LectureConstruction {
   liste: boolean;
   /** Les noms de champs de l'API que la page connaît sous un autre nom. */
   noms?: NomDeChamp[];
-  /** Ses champs « dictionnaire », dont les clés restent celles de l'API. */
-  libres?: string[];
 }
 
 /** https, ou la machine locale pour essayer ; jamais de mot de passe dans l'adresse. */
@@ -92,7 +90,7 @@ export function lecturesPermises(application: Application, reglage: ReglageLectu
           refus.push(`la source « ${source.nom} » n'est pas en https : elle n'est pas lue à la construction.`);
           continue;
         }
-        lectures.push({ cle, url: `${sansBarre(source.adresse)}/${route(a.adresse)}`, liste, ...(source.enveloppe ? { enveloppe: source.enveloppe } : {}), ...(a.dans ? { dans: a.dans } : {}), noms: nomsDeLaSource(application, source, camel), libres: champsLibres(source) });
+        lectures.push({ cle, url: `${sansBarre(source.adresse)}/${route(a.adresse)}`, liste, ...(source.enveloppe ? { enveloppe: source.enveloppe } : {}), ...(a.dans ? { dans: a.dans } : {}), noms: nomsDeLaSource(application, source, camel) });
       }
     }
   }
@@ -114,7 +112,7 @@ async function lireUne(lecture: LectureConstruction): Promise<unknown> {
   }
   if (lecture.liste && !Array.isArray(valeur)) throw new Error('une liste était attendue');
   if (valeur === undefined) throw new Error('réponse vide');
-  return lecture.noms?.length ? recevoirLesNoms(valeur, lecture.noms, lecture.libres) : valeur;
+  return lecture.noms?.length ? recevoirLesNoms(valeur, lecture.noms) : valeur;
 }
 
 /** Une lecture qui échoue ne casse pas la construction : la page garde son état de départ. */

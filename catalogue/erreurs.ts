@@ -4318,7 +4318,7 @@ source "boutique" :
 page "accueil" :
     texte "Bonjour"
 `),
-    "n'est ni un type (texte, nombre, booleen, date, dictionnaire) ni une donnée de la source"),
+    "n'est ni un type (texte, nombre, booleen, date) ni une donnée de la source"),
   // --- La navigation (adresses, page 404, pages réservées) ---
   e('page-reservee-mot', 'grammaire', 'Une page réservée à personne',
     'Une page peut être réservée aux personnes connectées ou aux admins. Les mots permis après « reservee » sont « connecte » et « admin », comme dans les règles du serveur.',

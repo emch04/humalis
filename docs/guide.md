@@ -7571,9 +7571,6 @@ page "produit" avec parametre id :
   refuse.
 - Un champ s'écrit exactement comme l'API le nomme : `creeLe`, `product_id`, `URL`. Il se lit
   (`ligne.creeLe`) et repart (`avec creeLe = …`) avec ce nom.
-- Un champ dont l'API choisit les clés (des étiquettes, des traductions) est un `dictionnaire`
-  (`etiquettes : dictionnaire`). Il se lit comme un autre : `valeur de "ville" dans
-  ligne.etiquettes`, `cles de ligne.etiquettes`. Ses clés ne changent jamais.
 - Une donnée d'une source sert de type à une fonction : `fonction resume avec travail (mission)
   rend texte :`, ou `(liste de missions)`.
 - Une route peut être un seul objet (`route "sante" :` avec `lire un bilan`) : la requête le lit

@@ -3,7 +3,7 @@
  * un nom simplifié (« creeLe » → creele, « product_id » → productId) : c'est celui des données déjà enregistrées. Le
  * transport d'une source traduit donc aux deux bouts : les noms reçus vers ceux de l'application, et l'inverse à l'envoi.
  */
-import type { Application, SourceRI, TypeChamp } from '../../ri/types.js';
+import type { Application, SourceRI } from '../../ri/types.js';
 
 /** Le nom d'un champ dans l'API, et celui qu'il porte dans l'application. */
 export type NomDeChamp = [api: string, interne: string];
@@ -47,50 +47,37 @@ export function nomsDeLaSource(application: Application, source: SourceRI, inter
   return traduits([...source.donnees.flatMap((d) => d.champs.map((c) => c.nom)), ...tousLesNoms(application)], interne);
 }
 
-/**
- * Les champs « dictionnaire » : leurs clés viennent de l'API (des étiquettes, des traductions) et ne se traduisent pas. Un
- * nom qui est aussi un champ ordinaire ailleurs dans la source se traduit, lui.
- */
-export function champsLibres(source: SourceRI): string[] {
-  const libre = (type: TypeChamp): boolean => (type.genre === 'liste' ? libre(type.de) : type.genre === 'dictionnaire');
-  const champs = source.donnees.flatMap((d) => d.champs);
-  return [...new Set(champs.filter((c) => libre(c.type)).map((c) => c.nom))].filter((nom) => champs.every((c) => c.nom !== nom || libre(c.type)));
-}
-
 /** Sans source (un programme en ligne de commande) : les noms écrits dans le programme. */
 export const nomsEcritsTraduits = (application: Application, interne: (nom: string) => string): NomDeChamp[] => traduits(tousLesNoms(application), interne);
 
 /** Une valeur reçue pendant la construction du site, avec les noms de l'application (comme « recus » ci-dessous). */
-export function recevoirLesNoms(valeur: unknown, noms: NomDeChamp[], libres: string[] = []): unknown {
+export function recevoirLesNoms(valeur: unknown, noms: NomDeChamp[]): unknown {
   const table = new Map(noms);
   const traduire = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(traduire);
     if (v === null || typeof v !== 'object') return v;
     const traduits = new Set(Object.keys(v).map((nom) => table.get(nom)));
-    return Object.fromEntries(Object.entries(v).filter(([nom]) => table.has(nom) || !traduits.has(nom)).map(([nom, x]) => [table.get(nom) ?? nom, libres.includes(nom) ? x : traduire(x)]));
+    return Object.fromEntries(Object.entries(v).filter(([nom]) => table.has(nom) || !traduits.has(nom)).map(([nom, x]) => [table.get(nom) ?? nom, traduire(x)]));
   };
   return traduire(valeur);
 }
 
 export const NOMS_DE_CHAMPS_JS = String.raw`
-/**
- * Les noms de champs d'une API, gardés tels qu'elle les écrit : traduits à l'arrivée (recus) et au départ (envoyes). Le
- * contenu d'un champ « dictionnaire » (libres) ne change pas.
- */
-function nomsDeSource(noms, libres = []) {
-  const dedans = new Map(noms), dehors = new Map(), gardes = new Set(libres.flatMap((nom) => [nom, dedans.get(nom)]));
+/** Les noms de champs d'une API, gardés tels qu'elle les écrit : traduits à l'arrivée (recus) et au départ (envoyes). */
+function nomsDeSource(noms) {
+  const dedans = new Map(noms), dehors = new Map();
   for (const [api, interne] of noms) if (!dehors.has(interne)) dehors.set(interne, api);
   const traduire = (valeur, table) => {
     if (Array.isArray(valeur)) return valeur.map((v) => traduire(v, table));
     if (valeur === null || typeof valeur !== 'object' || ![Object.prototype, null].includes(Object.getPrototypeOf(valeur))) return valeur;
     // Un nom traduit l'emporte sur un champ qui porterait déjà ce nom.
     const traduits = new Set(Object.keys(valeur).map((nom) => table.get(nom)));
-    return Object.fromEntries(Object.entries(valeur).filter(([nom]) => table.has(nom) || !traduits.has(nom)).map(([nom, v]) => [table.get(nom) ?? nom, gardes.has(nom) ? v : traduire(v, table)]));
+    return Object.fromEntries(Object.entries(valeur).filter(([nom]) => table.has(nom) || !traduits.has(nom)).map(([nom, v]) => [table.get(nom) ?? nom, traduire(v, table)]));
   };
   return {
     recus: (valeur) => (dedans.size === 0 ? valeur : traduire(valeur, dedans)),
     // Les champs écrits dans la requête ont déjà le nom de l'API : seul leur contenu est traduit.
-    envoyes: (donnees) => (dehors.size === 0 ? donnees : Object.fromEntries(Object.entries(donnees).map(([nom, v]) => [nom, gardes.has(nom) ? v : traduire(v, dehors)]))),
+    envoyes: (donnees) => (dehors.size === 0 ? donnees : Object.fromEntries(Object.entries(donnees).map(([nom, v]) => [nom, traduire(v, dehors)]))),
   };
 }
 `.trim();
@@ -100,14 +87,10 @@ export const NOMS_DE_CHAMPS_SWIFT = String.raw`
 struct NomsDeSource: Sendable {
     private let dedans: [String: String]
     private let dehors: [String: String]
-    /** Les champs « dictionnaire » : leurs clés ne se traduisent pas. */
-    private let gardes: Set<String>
 
-    init(_ noms: [(String, String)] = [], libres: [String] = []) {
+    init(_ noms: [(String, String)] = []) {
         dedans = Dictionary(noms, uniquingKeysWith: { premier, _ in premier })
         dehors = Dictionary(noms.map { ($0.1, $0.0) }, uniquingKeysWith: { premier, _ in premier })
-        let traduits = Dictionary(noms, uniquingKeysWith: { premier, _ in premier })
-        gardes = Set(libres + libres.compactMap { traduits[$0] })
     }
 
     private func traduire(_ valeur: ValeurHumalis, _ table: [String: String]) -> ValeurHumalis {
@@ -116,8 +99,8 @@ struct NomsDeSource: Sendable {
         case .fiche(let champs):
             var lue: [String: ValeurHumalis] = [:]
             // Un nom traduit l'emporte sur un champ qui porterait déjà ce nom.
-            for (nom, v) in champs where table[nom] == nil { lue[nom] = gardes.contains(nom) ? v : traduire(v, table) }
-            for (nom, v) in champs { if let traduit = table[nom] { lue[traduit] = gardes.contains(nom) ? v : traduire(v, table) } }
+            for (nom, v) in champs where table[nom] == nil { lue[nom] = traduire(v, table) }
+            for (nom, v) in champs { if let traduit = table[nom] { lue[traduit] = traduire(v, table) } }
             return .fiche(lue)
         default: return valeur
         }
@@ -126,20 +109,15 @@ struct NomsDeSource: Sendable {
     func recus(_ valeur: ValeurHumalis) -> ValeurHumalis { dedans.isEmpty ? valeur : traduire(valeur, dedans) }
 
     /** Les champs écrits dans la requête ont déjà le nom de l'API : seul leur contenu est traduit. */
-    func envoyes(_ champs: [String: ValeurHumalis]) -> [String: ValeurHumalis] {
-        if dehors.isEmpty { return champs }
-        return Dictionary(uniqueKeysWithValues: champs.map { ($0.key, gardes.contains($0.key) ? $0.value : traduire($0.value, dehors)) })
-    }
+    func envoyes(_ champs: [String: ValeurHumalis]) -> [String: ValeurHumalis] { dehors.isEmpty ? champs : champs.mapValues { traduire($0, dehors) } }
 }
 `.trim();
 
 export const NOMS_DE_CHAMPS_KT = String.raw`
 /** Les noms de champs d'une API, gardés tels qu'elle les écrit : traduits à l'arrivée (recus) et au départ (envoyes). */
-class NomsDeSource(noms: List<Pair<String, String>> = emptyList(), libres: Set<String> = emptySet()) {
+class NomsDeSource(noms: List<Pair<String, String>> = emptyList()) {
     private val dedans = noms.toMap()
     private val dehors = noms.asReversed().associate { it.second to it.first }
-    /** Les champs « dictionnaire » : leurs clés ne se traduisent pas. */
-    private val gardes = libres + libres.mapNotNull { dedans[it] }
 
     private fun traduire(valeur: Any?, table: Map<String, String>): Any? = when (valeur) {
         is List<*> -> valeur.map { traduire(it, table) }
@@ -147,7 +125,7 @@ class NomsDeSource(noms: List<Pair<String, String>> = emptyList(), libres: Set<S
             val lue = LinkedHashMap<Any?, Any?>()
             // Un nom traduit l'emporte sur un champ qui porterait déjà ce nom.
             val traduits = valeur.keys.mapNotNull { table[it] }.toSet()
-            for ((nom, v) in valeur) if (nom in table || nom !in traduits) lue[table[nom] ?: nom] = if (nom in gardes) v else traduire(v, table)
+            for ((nom, v) in valeur) if (nom in table || nom !in traduits) lue[table[nom] ?: nom] = traduire(v, table)
             lue
         }
         else -> valeur
@@ -156,7 +134,7 @@ class NomsDeSource(noms: List<Pair<String, String>> = emptyList(), libres: Set<S
     fun recus(valeur: Any?): Any? = if (dedans.isEmpty()) valeur else traduire(valeur, dedans)
 
     /** Les champs écrits dans la requête ont déjà le nom de l'API : seul leur contenu est traduit. */
-    fun envoyes(champs: Map<String, Any?>): Map<String, Any?> = if (dehors.isEmpty()) champs else champs.mapValues { if (it.key in gardes) it.value else traduire(it.value, dehors) }
+    fun envoyes(champs: Map<String, Any?>): Map<String, Any?> = if (dehors.isEmpty()) champs else champs.mapValues { traduire(it.value, dehors) }
 }
 `.trim();
 
@@ -166,28 +144,20 @@ public sealed class NomsDeSource
 {
     private readonly Dictionary<string, string> dedans = new();
     private readonly Dictionary<string, string> dehors = new();
-    /// <summary>Les champs « dictionnaire » : leurs clés ne se traduisent pas.</summary>
-    private readonly HashSet<string> gardes = new();
 
     public NomsDeSource(params (string api, string interne)[] noms)
     {
         foreach (var (api, interne) in noms) { dedans.TryAdd(api, interne); dehors.TryAdd(interne, api); }
     }
 
-    public NomsDeSource Libres(params string[] noms)
-    {
-        foreach (var nom in noms) { gardes.Add(nom); if (dedans.TryGetValue(nom, out var interne)) gardes.Add(interne); }
-        return this;
-    }
-
-    private object? Traduire(object? valeur, Dictionary<string, string> table)
+    private static object? Traduire(object? valeur, Dictionary<string, string> table)
     {
         if (valeur is Fiche fiche)
         {
             var lue = new Fiche();
             // Un nom traduit l'emporte sur un champ qui porterait déjà ce nom.
             var traduits = fiche.Keys.Where(table.ContainsKey).Select(nom => table[nom]).ToHashSet();
-            foreach (var (nom, v) in fiche) if (table.ContainsKey(nom) || !traduits.Contains(nom)) lue[table.GetValueOrDefault(nom, nom)] = gardes.Contains(nom) ? v : Traduire(v, table);
+            foreach (var (nom, v) in fiche) if (table.ContainsKey(nom) || !traduits.Contains(nom)) lue[table.GetValueOrDefault(nom, nom)] = Traduire(v, table);
             return lue;
         }
         if (valeur is List<object?> liste) return liste.Select(v => Traduire(v, table)).ToList();
@@ -201,7 +171,7 @@ public sealed class NomsDeSource
     {
         if (dehors.Count == 0) return champs;
         var lue = new Fiche();
-        foreach (var (nom, v) in champs) lue[nom] = gardes.Contains(nom) ? v : Traduire(v, dehors);
+        foreach (var (nom, v) in champs) lue[nom] = Traduire(v, dehors);
         return lue;
     }
 }

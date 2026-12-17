@@ -658,8 +658,6 @@ export type TypeChamp =
   | { genre: 'nombre' }
   | { genre: 'booleen' }
   | { genre: 'date' }
-  /** « contexte : dictionnaire », dans une source : des clés choisies par l'API, gardées telles quelles. */
-  | { genre: 'dictionnaire' }
   | { genre: 'liste'; de: TypeChamp }
   | { genre: 'fiche'; champs: { nom: string; type: TypeChamp }[]; tuple: true }
   /** Une autre donnée de la même source (« variants : liste de variante ») : un objet imbriqué. */

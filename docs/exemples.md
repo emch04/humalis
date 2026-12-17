@@ -969,8 +969,8 @@ page "catalogue" :
 - `enveloppe "data"` : la valeur utile est sous `data` dans la réponse ;
   `dans "products"` (sur une ligne de route) : puis sous `products`.
 - Un champ garde le nom exact de l'API (`creeLe`, `product_id`), à la lecture
-  et à l'envoi. `etiquettes : dictionnaire` : des clés choisies par l'API. Une
-  donnée est aussi un type de fonction (`avec travail (mission)`).
+  et à l'envoi. Une donnée est aussi un type de fonction (`avec travail
+  (mission)`).
 - `lire un bilan` se lit sans identifiant quand la route est un seul objet.
   Sans champ, une requête vers une route qui dit seulement `creer` est un envoi.
 - Une variable attend la réponse, et celle-ci n'est pas du JSON ou n'a pas

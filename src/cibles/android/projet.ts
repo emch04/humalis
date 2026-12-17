@@ -40,7 +40,7 @@ import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_KT } from './taches.js';
 import { utiliseTaches } from '../web/taches.js';
 import { refusDesEnvoisAuServeur } from '../commun/envois-serveur.js';
-import { champsLibres, nomsDeLaSource } from '../commun/noms-de-champs.js';
+import { nomsDeLaSource } from '../commun/noms-de-champs.js';
 import { camel as camelJson } from '../web/noms.js';
 import { refusStyleConditionnel, stylesConditionnels } from '../commun/styles-conditionnels.js';
 import { limitesKotlin } from '../commun/limites-natives.js';
@@ -275,7 +275,6 @@ function sourcesKotlin(paquet: string, application: Application, serveur: string
   e.bloc('object Sources {', () => {
     for (const s of sources) {
       const noms = nomsDeLaSource(application, s, cleJson);
-      const libres = champsLibres(s);
       const champs = [
         `nom = ${chaineKotlin(s.nom)}`,
         // Une source à jeton secret : l'application appelle la passerelle du serveur Humalis, avec sa session ; le secret n'est jamais ici.
@@ -289,7 +288,7 @@ function sourcesKotlin(paquet: string, application: Application, serveur: string
         ...(s.session || s.passerelle ? ['session = true'] : []),
         `essais = ${s.essais ?? 2}`,
         `delai = ${(s.delai ?? 10) * 1000}`,
-        ...(noms.length ? [`noms = NomsDeSource(listOf(${noms.map(([api, interne]) => `${chaineKotlin(api)} to ${chaineKotlin(interne)}`).join(', ')})${libres.length ? `, libres = setOf(${libres.map(chaineKotlin).join(', ')})` : ''})`] : []),
+        ...(noms.length ? [`noms = NomsDeSource(listOf(${noms.map(([api, interne]) => `${chaineKotlin(api)} to ${chaineKotlin(interne)}`).join(', ')}))`] : []),
       ];
       e.ligne(`val ${nomKotlin(s.nom)} = SourceHumalis(${champs.join(', ')})`);
     }

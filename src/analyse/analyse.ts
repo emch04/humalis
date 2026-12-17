@@ -5486,7 +5486,6 @@ class AnalysePage {
     if (type.genre === 'decimal') return DECIMAL;
     if (type.genre === 'octets') return OCTETS;
     if (type.genre === 'booleen') return BOOLEEN;
-    if (type.genre === 'dictionnaire') return INCONNU;
     return TEXTE;
   }
 

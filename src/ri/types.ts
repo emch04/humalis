@@ -254,8 +254,6 @@ export type TypeChamp =
   | { genre: 'nombre' }
   | { genre: 'booleen' }
   | { genre: 'date' }
-  /** Dans une source : des clés choisies par l'API. */
-  | { genre: 'dictionnaire' }
   | { genre: 'liste'; de: TypeChamp }
   | { genre: 'fiche'; champs: { nom: string; type: TypeChamp }[]; tuple: true }
   | { genre: 'donnee'; nom: string }
