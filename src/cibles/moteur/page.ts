@@ -605,7 +605,7 @@ export class GenerateurMoteur extends GenerateurPage {
         }
         const suivi = this.suivreEnvoi(e);
         const reglages = [
-          ...(action.type !== 'telechargementBon' && action.source !== undefined ? [`source: ${chaine(action.source)}`, ...(action.type === 'modification' && action.remplacement ? ['remplacement: true'] : [])] : []),
+          ...(action.type !== 'telechargementBon' && action.source !== undefined ? [`source: ${chaine(action.source)}`, ...(action.type === 'modification' && action.remplacement ? ['remplacement: true'] : []), ...(action.seul ? ['seul: true'] : [])] : []),
           ...(suivi ? [`temoin: ${suivi}`] : []),
         ];
         const options = reglages.length > 0 ? `, { ${reglages.join(', ')} }` : '';
@@ -613,8 +613,8 @@ export class GenerateurMoteur extends GenerateurPage {
           action.type === 'telechargementBon'
             ? `await serveur.telecharger(${chaine(action.adresse)}, ${x(action.objet)}.id${options});`
             : action.type === 'suppression'
-              ? `await serveur.supprimer(${adresseJs(action, x, chaine)}, ${x(action.objet)}.id${options}${action.confirmations ? `, { ${action.confirmations.map((c) => `${chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }` : ''});`
-              : `await serveur.modifier(${adresseJs(action, x, chaine)}, ${x(action.objet)}.id, { ${action.changements.map((c) => `${action.source === undefined ? camel(c.champ) : chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }${options});`;
+              ? `await serveur.supprimer(${adresseJs(action, x, chaine)}, ${action.seul ? 'null' : `${x(action.objet)}.id`}${options}${action.confirmations ? `, { ${action.confirmations.map((c) => `${chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }` : ''});`
+              : `await serveur.modifier(${adresseJs(action, x, chaine)}, ${action.seul ? 'null' : `${x(action.objet)}.id`}, { ${action.changements.map((c) => `${action.source === undefined ? camel(c.champ) : chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }${options});`;
         const facultatif = action.objet.type === 'variable' && this.contexte.facultatives?.has(action.objet.nom);
         if (facultatif) e.bloc(`if (${x(action.objet)} !== null) {`, () => e.ligne(appel));
         else e.ligne(appel);

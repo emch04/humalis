@@ -828,12 +828,13 @@ export class EcrivainActions {
   private ecriture(e: EcrivainKotlin, a: Extract<Action, { type: 'suppression' | 'modification' }>, c: Cadre): void {
     const source = a.source !== undefined ? `, source = Sources.${nomKotlin(a.source)}` : '';
     const id = `identifiant(${this.v.x(a.objet)})`;
+    const avecId = a.seul ? '' : `, id = ${id}`;
     const adresse = this.adresse(a);
     let options: string;
     const paires = (a.type === 'suppression' ? a.confirmations ?? [] : a.changements).map((ch) => `${chaineKotlin(a.source === undefined ? cleJson(ch.champ) : ch.champ)} to ${this.v.x(ch.valeur)}`);
-    if (a.type === 'suppression') options = `methode = "DELETE"${paires.length ? `, envoi = fiche(${paires.join(', ')})` : ''}, id = ${id}${source}`;
+    if (a.type === 'suppression') options = `methode = "DELETE"${paires.length ? `, envoi = fiche(${paires.join(', ')})` : ''}${avecId}${source}`;
     else {
-      options = `methode = ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi = fiche(${paires.join(', ')}), id = ${id}${source}`;
+      options = `methode = ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi = fiche(${paires.join(', ')})${avecId}${source}`;
     }
     if (a.enAttente) {
       // Gardé sur l'appareil sans réseau ; une API externe n'est pas concernée.

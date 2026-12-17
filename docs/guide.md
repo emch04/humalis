@@ -7729,7 +7729,9 @@ page "equipe" avec parametre equipe :
 - Une adresse peut avoir plusieurs valeurs. Si la dernière désigne un élément
   (`equipes/{equipe}/problemes/{numero}` pour la route `equipes/:equipe/problemes/:id`),
   la réponse est cet élément.
-- `supprimer … de` et `modifier … dans` ajoutent eux-mêmes l'identifiant à la fin.
+- `supprimer … de` et `modifier … dans` visent toujours l'objet. Sur une route qui lit une liste, ils
+  ajoutent son identifiant à la fin : la donnée a donc un champ `id`. Pour un objet seul, ou une
+  adresse qui finit déjà par une valeur, rien n'est ajouté (voir plus bas).
 - Une API peut demander une confirmation avant de supprimer : le nom tapé, un mot de passe.
   Écris-la comme pour `modifier`, avec un ou plusieurs champs : `supprimer p de "projets" de la
   source "suivi" avec confirmation = champ "Nom du projet"`.
@@ -7739,6 +7741,80 @@ page "equipe" avec parametre equipe :
 - Les accolades servent aussi dans une adresse complète, après l'hôte :
   `"https://api.exemple.org/villes/{ville}"`. Vers une route du serveur du même fichier,
   écris plutôt `avec id`.
+
+### Modifier ou supprimer un seul objet
+
+Un profil, les droits d'un projet, le secret d'un compte : l'adresse désigne un objet précis, pas
+une liste. Écris-la comme la route la nomme.
+
+```humalis
+source "suivi" :
+    adresse "https://api.exemple.org"
+    donnee projet :
+        id : texte
+        nom : texte
+        droits : texte
+    donnee reglage :
+        type : texte
+        actif : booleen
+    donnee profil :
+        id : texte
+        prenom : texte
+    route "profil" :
+        lire un profil
+        modifier profil
+    route "projets" :
+        lire une liste de projet
+    route "projets/:id/droits" :
+        modifier projet
+    route "projets/:id/secret" :
+        supprimer projet
+    route "reglages" :
+        lire une liste de reglage
+    route "reglages/:type" :
+        modifier reglage par remplacement
+
+page "accueil" :
+    variable moi = rien
+    variable projets = []
+    variable reglages = []
+    titre "Mon compte"
+    quand la page se charge :
+        envoyer requete vers "profil" de la source "suivi" dans moi
+        envoyer requete vers "projets" de la source "suivi" dans projets
+        envoyer requete vers "reglages" de la source "suivi" dans reglages
+    champ "Prénom"
+    bouton "Enregistrer"
+    quand l'utilisateur clique sur "Enregistrer" :
+        si moi n'est pas rien :
+            modifier moi dans "profil" de la source "suivi" avec prenom = champ "Prénom"
+    pour chaque p dans projets :
+        texte p.nom
+        bouton "Lecture seule"
+        quand l'utilisateur clique sur "Lecture seule" :
+            modifier p dans "projets/:id/droits" de la source "suivi" avec droits = "lecture"
+        bouton "Effacer le secret"
+        quand l'utilisateur clique sur "Effacer le secret" :
+            confirmer "Effacer le secret de {p.nom} ?" :
+                supprimer p de "projets/:id/secret" de la source "suivi"
+    pour chaque r dans reglages :
+        bouton "Couper {r.type}"
+        quand l'utilisateur clique sur "Couper {r.type}" :
+            modifier r dans "reglages/{r.type}" de la source "suivi" avec actif = faux
+```
+
+| Ce qui est écrit | Ce qui part |
+|---|---|
+| `modifier p dans "projets"` (la route lit une liste) | `PATCH /projets/7` |
+| `modifier p dans "projets/:id/droits"` | `PATCH /projets/7/droits` |
+| `supprimer p de "projets/:id/secret"` | `DELETE /projets/7/secret` |
+| `modifier moi dans "profil"` (la route dit `lire un profil`) | `PATCH /profil` |
+| `modifier r dans "reglages/{r.type}"` | `PUT /reglages/incident` |
+
+- Dans l'adresse, `:id` prend l'identifiant de l'objet modifié ou supprimé.
+- Une route qui ne sait que `modifier` ou `supprimer`, sans lecture, est aussi un seul objet. Si une page
+  la lit `avec id`, elle porte plusieurs éléments, et l'identifiant s'ajoute.
+- Si deux routes conviennent, Humalis le dit avec la ligne, et ce qu'il faut écrire.
 
 ### Face ID et les actions sensibles d'une API existante
 

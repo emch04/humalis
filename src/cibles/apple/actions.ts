@@ -1011,20 +1011,23 @@ export class EcrivainActions {
   private ecriture(e: Ecrivain, a: Extract<Action, { type: 'suppression' | 'modification' }>, c: Cadre): void {
     const source = a.source !== undefined ? `, source: Sources.${nomSwift(a.source)}` : '';
     const objet = this.x(a.objet);
-    const id = objet.opt ? `identifiant${++this.numero}` : this.identifiant(a.objet);
+    const id = a.seul ? '' : objet.opt ? `identifiant${++this.numero}` : this.identifiant(a.objet);
+    const avecId = a.seul ? '' : `, id: ${id}`;
     const ecrire = () => {
       const adresse = this.adresse(a);
       const paires = (a.type === 'suppression' ? a.confirmations ?? [] : a.changements).map((ch) => `${chaineSwift(a.source === undefined ? cleJson(ch.champ) : ch.champ)}: ${enValeurSwift(this.x(ch.valeur).code)}`);
       let appel: string;
-      if (a.type === 'suppression') appel = `methode: "DELETE"${paires.length ? `, envoi: [${paires.join(', ')}]` : ''}, id: ${id}${source}`;
+      if (a.type === 'suppression') appel = `methode: "DELETE"${paires.length ? `, envoi: [${paires.join(', ')}]` : ''}${avecId}${source}`;
       else {
-        appel = `methode: ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi: [${paires.length ? paires.join(', ') : ':'}], id: ${id}${source}`;
+        appel = `methode: ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi: [${paires.length ? paires.join(', ') : ':'}]${avecId}${source}`;
       }
       if (a.enAttente) this.envoiGarde(e, `${adresse}, ${appel}`, c);
       else if (c.essai) e.ligne(`try await Serveur.commun.appelSansReponse(${adresse}, ${appel})`);
       else e.ligne(`guard await Serveur.commun.appelReussi(${adresse}, ${appel}) else { ${sortie(c)} }`);
     };
-    if (objet.opt) {
+    if (objet.opt && a.seul) {
+      e.bloc(`if ${objet.code} != nil {`, ecrire);
+    } else if (objet.opt) {
       const lu = this.v.vers(this.v.lireChamp({ code: 'objet', type: objet.type, opt: false }, 'id'), TEXTE);
       e.bloc(`if let objet = ${objet.code} {`, () => {
         e.ligne(`let ${id} = ${lu}`);

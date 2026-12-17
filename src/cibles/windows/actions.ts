@@ -775,12 +775,12 @@ export class EcrivainActions {
   private ecriture(e: Ecrivain, a: Extract<Action, { type: 'suppression' | 'modification' }>, c: Cadre): void {
     if (!this.hote.dansUnePage) return this.hote.refuser('un envoi au serveur dans une fonction');
     const source = a.source !== undefined ? `, source: ${sourceCs(a.source)}` : '';
-    const id = `id: Serveur.Identifiant(${this.x.expr(a.objet)})`;
+    const id = a.seul ? '' : `, id: Serveur.Identifiant(${this.x.expr(a.objet)})`;
     let appel: string;
     const paires = (a.type === 'suppression' ? a.confirmations ?? [] : a.changements).map((ch) => `(${chaineCs(a.source === undefined ? cleJson(ch.champ) : ch.champ)}, ${this.x.expr(ch.valeur)})`);
-    if (a.type === 'suppression') appel = `${this.adresse(a)}, "DELETE"${paires.length ? `, envoi: V.FicheDe(${paires.join(', ')})` : ''}, ${id}${source}`;
+    if (a.type === 'suppression') appel = `${this.adresse(a)}, "DELETE"${paires.length ? `, envoi: V.FicheDe(${paires.join(', ')})` : ''}${id}${source}`;
     else {
-      appel = `${this.adresse(a)}, ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi: V.FicheDe(${paires.join(', ')}), ${id}${source}`;
+      appel = `${this.adresse(a)}, ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi: V.FicheDe(${paires.join(', ')})${id}${source}`;
     }
     if (c.essai) e.ligne(`await Serveur.Appel(${appel}, sansReponse: true);`);
     else e.ligne(`if (!await Serveur.Reussi(${appel})) ${sortie(c)}`);

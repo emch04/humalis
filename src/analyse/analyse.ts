@@ -117,7 +117,7 @@ import { deplierRoles } from './roles-langage.js';
 import { simplifier } from './elements.js';
 import { analyserNavigation, lireCible } from './navigation.js';
 import { verifierRoles } from './roles.js';
-import { nomsDansLApi, analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, type InfoSource } from './sources.js';
+import { nomsDansLApi, analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, trancherLesOperations, type OperationDeSource, type InfoSource } from './sources.js';
 import { avertirNomsDuLangage, refuserNomsSurPlusieursLignes } from './noms.js';
 import { Portees, type Symbole } from './portees.js';
 import { proposerNom } from './suggestions.js';
@@ -245,7 +245,7 @@ export interface ResultatAnalyse {
   /** Pour chaque page : les variables dont elle lit l'état de requête (en chargement, erreur…) ou qu'elle recharge. */
   etatsLus: Map<Page, Set<string>>;
   /** La règle de la route de source qui permet un « supprimer » ou un « modifier ». */
-  reglesOperations: Map<Suppression | Modification, RegleSource>;
+  reglesOperations: Map<Suppression | Modification, OperationDeSource>;
   /** Les requêtes qui lisent un seul élément par son identifiant (« avec id » d'une page à paramètre). */
   lecturesUn: Set<Requete>;
   /** Les envois vers une route « avec verification humaine » : la page y joint le jeton du contrôle. */
@@ -891,6 +891,12 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
       });
     }
   }
+
+  trancherLesOperations(
+    resultat.reglesOperations,
+    [...resultat.reglesSources].map(([requete, regle]) => ({ regle, parUnId: resultat.lecturesUn.has(requete) })),
+    (message, ligne) => void resultat.diagnostics.push({ gravite: 'erreur', message, ligne }),
+  );
 
   // Un nom déjà refusé pour sa ligne (« utilisateur » pris par la session) n'a pas besoin d'un avertissement en plus.
   const refuses = new Set(resultat.diagnostics.filter((d) => d.message.startsWith('le nom « ')).map((d) => d.ligne));
@@ -6006,8 +6012,8 @@ class AnalysePage {
       return;
     }
     if (operation.source !== undefined) {
-      const regle = verifierOperationSource(operation, this.liens.sources, typeObjet, (m, l) => this.resultat.diagnostics.push({ gravite: 'erreur', message: m, ligne: l }));
-      if (regle) this.resultat.reglesOperations.set(operation, regle);
+      const visee = verifierOperationSource(operation, this.liens.sources, typeObjet, (m, l) => this.resultat.diagnostics.push({ gravite: 'erreur', message: m, ligne: l }));
+      if (visee) this.resultat.reglesOperations.set(operation, visee);
       return;
     }
     if (this.liens.routes.size === 0) {

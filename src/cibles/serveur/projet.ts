@@ -4433,7 +4433,7 @@ function entreesDePasserelle(passerelle: PasserelleRI): { entrees: EntreeDePasse
     return encodee.replace(/[{}()[\]+?!*:\\]/g, '\\$&');
   };
   const entrees: EntreeDePasserelle[] = [];
-  for (const { adresse, droits, objetUnique, remplacement } of passerelle.routes) {
+  for (const { adresse, droits, objetUnique, seuls, remplacement } of passerelle.routes) {
     const parties = adresse.replace(/^\/+|\/+$/g, '').split('/');
     const derniere = parties.at(-1)!;
     const chemin = (liste: string[]) => `/${liste.map(pourExpress).join('/')}`;
@@ -4442,12 +4442,14 @@ function entreesDePasserelle(passerelle: PasserelleRI): { entrees: EntreeDePasse
     const element = { chemin: avecId ? route : chemin([...parties, ':id']), deduite: !avecId };
     const collection = { chemin: derniere === ':id' ? chemin(parties.slice(0, -1)) : route, deduite: derniere === ':id' };
     const finitParUneValeur = derniere.startsWith(':') && derniere !== ':id';
+    // « modifier moi dans "profil" », « supprimer r de "…/regles/{r.type}" » : l'adresse de la route, sans identifiant.
+    const vise = (action: string) => (seuls?.includes(action) ? { chemin: route, deduite: false } : element);
     entrees.push(
       { ...collection, methode: 'get', qui: droits.lire ?? (finitParUneValeur || objetUnique ? droits.lireUn : null) },
       { ...element, methode: 'get', qui: droits.lireUn },
       { ...collection, methode: 'post', qui: droits.creer },
-      { ...element, methode: remplacement ? 'put' : 'patch', qui: droits.modifier },
-      { ...element, methode: 'delete', qui: droits.supprimer },
+      { ...vise('modifier'), methode: remplacement ? 'put' : 'patch', qui: droits.modifier },
+      { ...vise('supprimer'), methode: 'delete', qui: droits.supprimer },
       { chemin: route, deduite: false, methode: 'all', qui: null },
     );
   }

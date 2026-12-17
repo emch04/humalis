@@ -489,7 +489,7 @@ export interface PasserelleRI {
   entetes: { nom: string; valeur: string }[];
   /** Chaque route de la source et qui peut faire chaque action par la passerelle ; null : personne. */
   /** `lire` : la liste (« lire une liste de … ») ; `lireUn` : un seul élément (« lire un … »). */
-  routes: { adresse: string; droits: Record<'lire' | 'lireUn' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null>; /** Une page lit « lire un … » sans identifiant : la route est un seul objet. */ objetUnique?: boolean; remplacement: boolean }[];
+  routes: { adresse: string; droits: Record<'lire' | 'lireUn' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null>; /** Une page lit « lire un … » sans identifiant : la route est un seul objet. */ objetUnique?: boolean; /** « modifier » et « supprimer » visent l'adresse de la route telle quelle. */ seuls?: string[]; remplacement: boolean }[];
   /** « en cache pendant 30 minutes » : la passerelle garde les réponses des lectures, en secondes. */
   cache?: number;
 }
@@ -1360,9 +1360,9 @@ type ActionSeule =
       dans?: string;
     }
   /** « supprimer p de "produits" » : sur le serveur, par l'identifiant de la donnée. */
-  | { type: 'suppression'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; source?: string; /** Le corps que demande l'API : « avec confirmation = nom_tape ». */ confirmations?: { champ: string; valeur: Valeur }[]; enAttente?: boolean }
+  | { type: 'suppression'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; source?: string; /** Le corps que demande l'API : « avec confirmation = nom_tape ». */ confirmations?: { champ: string; valeur: Valeur }[]; /** L'adresse désigne déjà l'objet : son identifiant ne s'y ajoute pas. */ seul?: true; enAttente?: boolean }
   /** « modifier p dans "produits" avec prix = … » : seuls les champs nommés changent. */
-  | { type: 'modification'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; changements: { champ: string; valeur: Valeur }[]; source?: string; remplacement?: boolean; enAttente?: boolean }
+  | { type: 'modification'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; changements: { champ: string; valeur: Valeur }[]; source?: string; remplacement?: boolean; /** L'adresse désigne déjà l'objet : son identifiant ne s'y ajoute pas. */ seul?: true; enAttente?: boolean }
   /** « envoyer fichier photo vers "…" de la source "…" » : le fichier choisi, avec sa progression. */
   | {
       type: 'envoiFichier';

@@ -926,8 +926,9 @@ export class GenerateurBloc implements HoteActions {
 
   /** Ce que fait un lien : aller à une page, ou ouvrir une adresse externe. */
   private allerDuLien(n: Extract<NoeudVue, { type: 'element' }>): string | undefined {
-    if (n.externe !== undefined) return `UI.OuvrirExterne(${chaineCs(n.externe)})`;
+    // Une adresse à trous porte aussi son texte brut (« …/{m.id} ») : la valeur passe devant.
     if (n.externeValeur !== undefined) return `UI.OuvrirExterne(${this.x.enTexte(n.externeValeur)})`;
+    if (n.externe !== undefined) return `UI.OuvrirExterne(${chaineCs(n.externe)})`;
     if (n.adresseValeur !== undefined) return `Routeur.AllerAdresse(${this.x.enTexte(n.adresseValeur)})`;
     // « vers "carte#desserts" » ou « vers "#desserts" » : la page (ou celle-ci), puis l'endroit.
     if (n.versAncre !== undefined) return `Routeur.VersAncre(${n.cible !== undefined ? chaineCs(n.cible) : 'null'}, ${chaineCs(n.versAncre)}${this.actions.arguments(n.arguments)})`;

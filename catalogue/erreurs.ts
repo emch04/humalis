@@ -126,6 +126,30 @@ const e = (
 /** Retire le premier saut de ligne : on écrit les programmes à partir de la ligne suivante. */
 const p = (texte: string): string => texte.replace(/^\n/, '').replace(/\n\s*$/, '');
 
+/** Une source dont une route est un seul objet, lu puis modifié par la page. */
+const OBJET_SEUL = (routes: string[], plus: string[] = []): string => [
+  'source "api" :', '    adresse "https://api.exemple.org"', '    donnee reglage :', '        id : texte', '        nom : texte', ...routes.map((l) => `    ${l}`), '',
+  'page "a" :', '    variable moi = rien', '    titre "A"', '    quand la page se charge :', '        envoyer requete vers "reglage" de la source "api" dans moi', ...plus,
+  '    bouton "Garder"', '    quand l\'utilisateur clique sur "Garder" :', '        si moi n\'est pas rien :', '            modifier moi dans "reglage" de la source "api" avec nom = "x"',
+].join('\n');
+const SANS_ID = (id: string): string => `source "api" :
+    adresse "https://api.exemple.org"
+    donnee machine :
+${id}        nom : texte
+    route "machines" :
+        lire une liste de machine
+        supprimer machine
+
+page "a" :
+    variable machines = []
+    titre "A"
+    quand la page se charge :
+        envoyer requete vers "machines" de la source "api" dans machines
+    pour chaque m dans machines :
+        bouton "Retirer"
+        quand l'utilisateur clique sur "Retirer" :
+            supprimer m de "machines" de la source "api"`;
+
 /** Un serveur avec sa carte de fidélité : `bloc` remplace le bloc correct dans un programme fautif ; `route`, l'adresse de sa route. */
 const FIDELITE_CORRECTE = `    fidelite par telephone de commande :
         1 tampon par commande livree
@@ -4207,6 +4231,7 @@ page "catalogue" :
 source "boutique" :
     adresse "https://api.exemple.cd"
     donnee membre :
+        id : texte
         nom : texte
     donnee produit :
         nom : texte
@@ -4229,6 +4254,7 @@ page "equipe" :
 source "boutique" :
     adresse "https://api.exemple.cd"
     donnee membre :
+        id : texte
         nom : texte
     route "membres" :
         lire une liste de membre
@@ -4244,6 +4270,23 @@ page "equipe" :
             supprimer m de "membres" de la source "boutique"
 `),
     'attend un « membre » lu sur cette route'),
+  e('operation-deux-routes', 'sens', 'Une adresse qui peut viser l’objet seul ou un élément',
+    'Deux routes permettent la même action : l’une pour l’objet lui-même, l’autre pour un élément par son identifiant. Humalis ne choisit pas à ta place.',
+    'Écris « …/:id » pour l’élément, ou garde l’action sur une seule des deux routes.',
+    OBJET_SEUL(['route "reglage" :', '    lire un reglage', '    modifier reglage', 'route "reglage/:id" :', '    modifier reglage']),
+    OBJET_SEUL(['route "reglage" :', '    lire un reglage', '    modifier reglage']),
+    'peut viser deux routes'),
+  e('operation-lue-des-deux-facons', 'sens', 'Une route lue avec et sans identifiant',
+    'Une page lit la route comme un seul objet, une autre « avec id » : « modifier » ne sait pas lequel des deux viser.',
+    'Écris deux routes : une pour l’objet seul, une pour l’élément.',
+    OBJET_SEUL(['route "reglage" :', '    lire un reglage', '    modifier reglage'], ['    quand la page se charge :', '        envoyer requete vers "reglage" de la source "api" avec id "7" dans moi']),
+    OBJET_SEUL(['route "reglage" :', '    lire un reglage', '    modifier reglage']),
+    'est lue avec un identifiant et sans'),
+  e('operation-donnee-sans-id', 'sens', 'Supprimer ou modifier une donnée sans champ « id »',
+    'Sur une route qui lit une liste, l’identifiant de l’objet est ajouté à l’adresse : la donnée doit le porter.',
+    'Ajoute « id : texte » à la donnée.',
+    SANS_ID(''), SANS_ID('        id : texte\n'),
+    'n\'a pas de champ « id »'),
   e('recharger-hors-evenement', 'sens', 'Recharger en dehors d’un événement',
     '« recharger » relance une requête : c’est une action, qui n’a de sens que quand quelque chose se passe (un clic, le chargement de la page).',
     'Place « recharger » sous un événement, par exemple un bouton « Réessayer ».',

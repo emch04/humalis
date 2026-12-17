@@ -30,7 +30,7 @@ const page = (...lignes: string[]) => ['page "accueil" :', '    titre "Accueil"'
 /** Une page avec un bouton « Go » ; `lignes` vont dans son clic (décalées de huit espaces). */
 const clic = (lignes: string[], avant: string[] = []) => page(...avant, 'bouton "Go"', 'quand l\'utilisateur clique sur "Go" :', ...lignes.map((l) => `    ${l}`));
 
-const sourceMembres = (fin: string) => `source "boutique" :\n    adresse "https://api.exemple.fr"\n    donnee membre :\n        nom : texte\n    route "membres" :\n        lire une liste de membre\n        supprimer membre\n\npage "equipe" :\n    variable membres = []\n    quand la page se charge :\n        envoyer requete vers "membres" de la source "boutique" dans membres\n    pour chaque m dans membres :\n        bouton "Retirer"\n        quand l'utilisateur clique sur "Retirer" :\n            supprimer m de "membres" de la source "boutique"${fin}\n`;
+const sourceMembres = (fin: string) => `source "boutique" :\n    adresse "https://api.exemple.fr"\n    donnee membre :\n        id : texte\n        nom : texte\n    route "membres" :\n        lire une liste de membre\n        supprimer membre\n\npage "equipe" :\n    variable membres = []\n    quand la page se charge :\n        envoyer requete vers "membres" de la source "boutique" dans membres\n    pour chaque m dans membres :\n        bouton "Retirer"\n        quand l'utilisateur clique sur "Retirer" :\n            supprimer m de "membres" de la source "boutique"${fin}\n`;
 
 export const ENTREES_ERREURS_INTERACTIONS: readonly EntreeErreur[] = [
   // --- Les durées ---

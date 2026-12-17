@@ -422,6 +422,38 @@ export function verifierRequeteSource(
 }
 
 
+/** Ce que vise « modifier » ou « supprimer » dans une source, et si l'identifiant de l'objet complète l'adresse. */
+export interface OperationDeSource {
+  regle: RegleSource;
+  /** L'adresse écrite désigne déjà l'objet (« profil », « …/regles/{r.type} ») : rien n'est ajouté. */
+  seul: boolean;
+  /** La route se lit « lire un … » : elle est un seul objet, sauf si une page la lit « avec id » (tranché après toutes les pages). */
+  selonLecture?: RegleSource;
+  /** La donnée de l'objet, si elle n'a pas de champ « id » : l'identifiant manquerait à l'adresse. */
+  sansId?: string;
+}
+
+/**
+ * La route est-elle un seul objet, quand l'adresse écrite lui correspond en entier ? Comme pour une lecture : oui si elle
+ * finit par une valeur (« …/regles/:type ») ou en porte une pour « :id », si elle dit « lire un … », ou si elle ne sait que
+ * modifier et supprimer. Une route qui lit une liste, ou qui crée, reçoit toujours l'identifiant.
+ */
+function objetSeul(route: RouteSource): { seul: boolean; selonLecture?: RegleSource } {
+  if (regleDeRoute(route, 'lire', true)) return { seul: false };
+  const parties = partiesDe(route.adresse);
+  if (parties.includes(':id') || parties.at(-1)!.startsWith(':')) return { seul: true };
+  const lireUn = regleDeRoute(route, 'lire', false);
+  if (lireUn) return regleDeRoute(route, 'creer') ? { seul: false } : { seul: true, selonLecture: lireUn };
+  return { seul: !regleDeRoute(route, 'creer') };
+}
+
+/** Une route « projets/:id/secret » permet l'action : l'écriture qui la vise, à la fin d'une erreur. */
+function proposerRouteAvecId(source: Source, adresse: string, verbe: 'supprimer' | 'modifier', objet: string): string {
+  const debut = partiesDe(adresse)[0];
+  const route = source.routes.find((r) => regleDeRoute(r, verbe) !== undefined && partiesDe(r.adresse).slice(0, -1).includes(':id') && partiesDe(r.adresse)[0] === debut);
+  return route ? ` La route « ${route.adresse} » le permet : ${verbe} ${objet} ${verbe === 'supprimer' ? 'de' : 'dans'} "${route.adresse}" de la source "${source.nom}"${verbe === 'modifier' ? ' avec …' : ''} (« :id » prend l'identifiant de ${objet}).` : '';
+}
+
 /**
  * « supprimer p de "…" de la source "x" » et « modifier p dans "…" de la source "x" » :
  * la source et la route existent, la route permet l'action, et l'objet est
@@ -432,7 +464,7 @@ export function verifierOperationSource(
   sources: Map<string, InfoSource>,
   typeObjet: TypeValeur,
   erreur: (message: string, ligne: number) => void,
-): RegleSource | undefined {
+): OperationDeSource | undefined {
   const verbe = operation.type === 'Suppression' ? 'supprimer' : 'modifier';
   const info = sources.get(operation.source ?? '');
   if (!info) {
@@ -440,27 +472,67 @@ export function verifierOperationSource(
     return undefined;
   }
   if (!verifierNomsDansLAdresse(operation.adresse, true, operation.ligne, erreur)) return undefined;
-  // « supprimer p de "projets/{p.id}" » : l'identifiant partirait deux fois.
-  const derniere = operation.morceaux?.at(-1);
-  if (operation.objet.type === 'Reference' && derniere && 'valeur' in derniere && derniere.valeur.type === 'AccesChamp' && derniere.valeur.champ === 'id' && derniere.valeur.objet.type === 'Reference' && derniere.valeur.objet.nom === operation.objet.nom) {
+  // « supprimer p de "projets/{p.id}" » : sans route qui désigne l'élément, l'identifiant partirait deux fois.
+  const identifiantEnDouble = (): boolean => {
+    const derniere = operation.morceaux?.at(-1);
+    if (!(operation.objet.type === 'Reference' && derniere && 'valeur' in derniere && derniere.valeur.type === 'AccesChamp' && derniere.valeur.champ === 'id' && derniere.valeur.objet.type === 'Reference' && derniere.valeur.objet.nom === operation.objet.nom)) return false;
     erreur(`l'identifiant de « ${operation.objet.nom} » est ajouté tout seul à la fin de l'adresse : retirez /{${derniere.ecrit}} de « ${operation.adresse} ».`, operation.ligne);
+    return true;
+  };
+  if (info.source.routes.length === 0) {
+    identifiantEnDouble();
     return undefined;
   }
-  if (info.source.routes.length === 0) return undefined;
-  const routes = routesDUnElement(info.source, operation.adresse, operation.morceaux, (r) => regleDeRoute(r, verbe) !== undefined);
+  const objet = operation.objet.type === 'Reference' ? operation.objet.nom : 'x';
+  // L'adresse écrite est-elle déjà celle de l'objet ?
+  const exacte = partiesDe(operation.adresse).includes(':id') ? undefined : routeDeSource(info.source, operation.adresse, operation.morceaux);
+  const unique = exacte && regleDeRoute(exacte, verbe) ? objetSeul(exacte) : { seul: false };
+  if (!unique.seul && identifiantEnDouble()) return undefined;
+  if (unique.seul) {
+    const element = routeDeSource(info.source, `${cheminSource(operation.adresse)}/:id`, operation.morceaux ? [...operation.morceaux, { texte: '/:id' }] : undefined);
+    if (element && regleDeRoute(element, verbe)) {
+      erreur(`« ${verbe} ${objet} ${verbe === 'supprimer' ? 'de' : 'dans'} "${operation.adresse}" » peut viser deux routes de la source « ${info.source.nom} » : « ${exacte!.adresse} », un seul objet, et « ${element.adresse} ». Pour la seconde, écrivez "${cheminSource(operation.adresse)}/:id" ; pour la première, retirez « ${verbe} » de celle qui ne sert pas.`, operation.ligne);
+      return undefined;
+    }
+  }
+  const routes = unique.seul ? [exacte!] : routesDUnElement(info.source, operation.adresse, operation.morceaux, (r) => regleDeRoute(r, verbe) !== undefined);
   const route = routes[0];
   if (!route) {
-    erreur(`aucune route « ${operation.adresse} » dans la source « ${info.source.nom} ». Routes : ${info.source.routes.map((r) => r.adresse).join(', ')}.`, operation.ligne);
+    erreur(`aucune route « ${operation.adresse} » dans la source « ${info.source.nom} ». Routes : ${info.source.routes.map((r) => r.adresse).join(', ')}.${proposerRouteAvecId(info.source, operation.adresse, verbe, objet)}`, operation.ligne);
     return undefined;
   }
   const regle = regleDeRoute(route, verbe);
   if (!regle) {
-    erreur(`${nommerRoutes(routes, info.source.nom, `${verbe} …`)} : l'action n'est pas permise.`, operation.ligne);
+    erreur(`${nommerRoutes(routes, info.source.nom, `${verbe} …`)} : l'action n'est pas permise.${proposerRouteAvecId(info.source, operation.adresse, verbe, objet)}`, operation.ligne);
     return undefined;
   }
   const cle = info.cles.get(regle.donnee);
   if (cle !== undefined && typeObjet.genre !== 'inconnu' && !(typeObjet.genre === 'donnee' && typeObjet.nom === cle)) {
     erreur(`« ${verbe} » attend un « ${regle.donnee} » lu sur cette route (par exemple la variable d'une boucle « pour chaque p dans … »).`, operation.ligne);
+    return undefined;
   }
-  return regle;
+  const donnee = typeObjet.genre === 'donnee' ? info.source.donnees.find((d) => info.cles.get(d.nom) === typeObjet.nom) : undefined;
+  return { regle, ...unique, ...(donnee && !donnee.champs.some((c) => c.nom === 'id') ? { sansId: donnee.nom } : {}) };
+}
+
+/**
+ * Après toutes les pages : « modifier moi dans "profil" » vise l'objet lui-même, sauf si une page lit cette route « avec id » :
+ * elle porte alors plusieurs éléments, et l'identifiant s'ajoute. Lue des deux façons, on ne choisit pas en silence.
+ */
+export function trancherLesOperations(
+  operations: Map<Suppression | Modification, OperationDeSource>,
+  lectures: { regle: RegleSource; parUnId: boolean }[],
+  erreur: (message: string, ligne: number) => void,
+): void {
+  for (const [operation, o] of operations) {
+    const verbe = operation.type === 'Suppression' ? 'supprimer' : 'modifier';
+    if (o.selonLecture) {
+      const lues = lectures.filter((l) => l.regle === o.selonLecture);
+      if (lues.some((l) => l.parUnId)) {
+        o.seul = false;
+        if (lues.some((l) => !l.parUnId)) erreur(`la route « ${operation.adresse} » de la source « ${operation.source} » est lue avec un identifiant et sans : « ${verbe} » ne sait pas lequel des deux viser. Écrivez une route pour l'objet seul, et une autre pour l'élément : « ${operation.adresse}/:id ».`, operation.ligne);
+      }
+    }
+    if (!o.seul && o.sansId) erreur(`« ${verbe} » ajoute l'identifiant de l'objet à l'adresse, et la donnée « ${o.sansId} » n'a pas de champ « id ». Ajoutez id : texte à la donnée (ou id : texte depuis "…" si l'API le nomme autrement), ou donnez la valeur dans l'adresse, si une route la prévoit : "${operation.adresse}/{…}".`, operation.ligne);
+  }
 }

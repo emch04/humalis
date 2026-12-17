@@ -173,6 +173,8 @@ export function construireRepresentation(
 ): Application {
   const salonsApplication = salonsDeLApplication(programme.serveurs);
   // « lire un reglage » qu'une page lit sans identifiant : la route est un objet unique, et la passerelle l'ouvre.
+  // « modifier moi dans "profil" » : la passerelle ouvre cette adresse-là, pas « profil/:id ».
+  const viseesSeules = new Set([...analyse.reglesOperations.values()].filter((o) => o.seul).map((o) => o.regle));
   const lusSansId = new Set([...analyse.reglesSources].filter(([requete]) => !analyse.lecturesUn.has(requete)).map(([, regle]) => regle));
   const application: Application = {
     ...(salonsApplication ? { salons: salonsApplication } : {}),
@@ -188,7 +190,7 @@ export function construireRepresentation(
       // « synchronisee avec "notes" » : cette route sert aussi les changements et les envois par lot.
       const synchronisees = new Set((programme.formes?.donneesLocales ?? []).flatMap((d) => (d.synchronisee !== undefined ? [d.synchronisee.replace(/^\//, '')] : [])));
       for (const route of ri.routes) if (synchronisees.has(route.adresse.replace(/^\//, ''))) route.synchronisee = true;
-      const passerelles = i === 0 ? programme.sources.flatMap((s) => passerelleDe(s, lusSansId)) : [];
+      const passerelles = i === 0 ? programme.sources.flatMap((s) => passerelleDe(s, lusSansId, viseesSeules)) : [];
       const avecOutils = transcriptionDuServeur(outilsIaDuServeur(ri, serveur, programme, analyse), serveur, analyse);
       return passerelles.length ? { ...avecOutils, passerelles } : avecOutils;
     }), programme.sources, programme.fonctions, { programme, analyser: analyserSens, construire: construireRepresentation }),
@@ -386,7 +388,7 @@ function sourceRI(source: Source): SourceRI {
 }
 
 /** La passerelle d'une source à jeton secret : ses routes, et qui peut faire quoi par le serveur. */
-function passerelleDe(source: Source, lusSansId: Set<RegleSource>): PasserelleRI[] {
+function passerelleDe(source: Source, lusSansId: Set<RegleSource>, viseesSeules: Set<RegleSource>): PasserelleRI[] {
   if (source.jeton?.genre !== 'secret') return [];
   return [{
     source: source.nom,
@@ -398,7 +400,7 @@ function passerelleDe(source: Source, lusSansId: Set<RegleSource>): PasserelleRI
       const droits: Record<'lire' | 'lireUn' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null> = { lire: null, lireUn: null, creer: null, modifier: null, supprimer: null };
       for (const r of route.regles) if (r.qui !== undefined) droits[r.action === 'lire' && !r.liste ? 'lireUn' : r.action] = r.qui as QuiPeut;
       const objetUnique = route.regles.some((r) => r.action === 'lire' && !r.liste && lusSansId.has(r));
-      return { adresse: route.adresse, droits, ...(objetUnique ? { objetUnique } : {}), remplacement: route.regles.some((r) => r.action === 'modifier' && r.remplacement) };
+      return { adresse: route.adresse, droits, ...(objetUnique ? { objetUnique } : {}), seuls: route.regles.filter((r) => viseesSeules.has(r)).map((r) => r.action), remplacement: route.regles.some((r) => r.action === 'modifier' && r.remplacement) };
     }),
     ...(source.cacheServeur !== undefined ? { cache: source.cacheServeur } : {}),
   }];
@@ -1307,6 +1309,7 @@ class Construction {
             ...this.morceauxAdresse(instruction),
             objet: this.valeur(instruction.objet),
             ...(instruction.source !== undefined ? { source: instruction.source } : {}),
+            ...(this.analyse.reglesOperations.get(instruction)?.seul ? { seul: true } : {}),
             ...(instruction.confirmations ? { confirmations: this.champsEnvoyes(instruction.confirmations, instruction.source) } : {}),
             ...(instruction.enAttente ? { enAttente: true } : {}),
           });
@@ -1320,7 +1323,8 @@ class Construction {
             objet: this.valeur(instruction.objet),
             changements: this.champsEnvoyes(instruction.changements, instruction.source),
             ...(instruction.source !== undefined ? { source: instruction.source } : {}),
-            ...(this.analyse.reglesOperations.get(instruction)?.remplacement ? { remplacement: true } : {}),
+            ...(this.analyse.reglesOperations.get(instruction)?.regle.remplacement ? { remplacement: true } : {}),
+            ...(this.analyse.reglesOperations.get(instruction)?.seul ? { seul: true } : {}),
             ...(instruction.enAttente ? { enAttente: true } : {}),
           });
           break;

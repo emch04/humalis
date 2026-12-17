@@ -1229,8 +1229,9 @@ export class GenerateurPage implements HoteActions {
 
   private ecrireLien(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'element' }>): void {
     let action: string | undefined = this.auClic(noeud.id);
-    if (noeud.externe) action = `ouvrirExterne(${chaineKotlin(noeud.externe)})`;
-    else if (noeud.externeValeur) action = `ouvrirExterne(${this.valeurs.t(noeud.externeValeur)})`;
+    // Une adresse à trous porte aussi son texte brut (« …/{m.id} ») : la valeur passe devant.
+    if (noeud.externeValeur) action = `ouvrirExterne(${this.valeurs.t(noeud.externeValeur)})`;
+    else if (noeud.externe) action = `ouvrirExterne(${chaineKotlin(noeud.externe)})`;
     else if (noeud.adresseValeur) action = `ouvrirLien(nav, ${this.valeurs.t(noeud.adresseValeur)})`;
     else if (noeud.versAncre !== undefined || (noeud.cible && lireCible(noeud.cible).ancre !== undefined)) {
       const lue = noeud.cible ? lireCible(noeud.cible) : {};

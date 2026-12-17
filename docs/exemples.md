@@ -1006,6 +1006,9 @@ page "catalogue" :
   de `:id`.
 - Un champ `date` se compare comme une date, fuseau compris : `postes dont
   vu_le est inferieur a maintenant`. Avec un nombre, c'est une erreur.
+- Un seul objet, sans liste : `modifier p dans "projets/:id/droits" de la source "api" avec droits = "lecture"`,
+  `supprimer p de "projets/:id/secret" de la source "api"` (`:id` prend l'identifiant de `p`), et
+  `modifier moi dans "profil" de la source "api" avec prenom = "Ada"` quand la route dit `lire un profil`.
 - Une API qui veut une confirmation : `supprimer projet de "projets" de la
   source "api" avec confirmation = nom_tape`. Les champs partent dans le corps
   du DELETE, sous leur nom exact ; une preuve récente les renvoie aussi.

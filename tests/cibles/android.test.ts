@@ -759,7 +759,8 @@ describe('cible Android — le compte', () => {
   });
 
   it('un formulaire en erreur garde ses champs remplis', () => {
-    expect(equipe).toMatch(/Messages\.afficher\("Invitation\s:\s\$\{texte\(raisonErreur\d+\)\}", "erreur"\)\n\s+return\n/);
+    expect(equipe).toMatch(/Messages\.afficher\("Invitation\s:\s\$\{texte\(raisonErreur\d+\)\}", "erreur"\)\n/);
+    expect(equipe).toMatch(/garderLesChamps = true\n[\s\S]*if \(garderLesChamps\) return\n/);
   });
 
   it('le paiement s\'ouvre dans le navigateur ; l\'IA s\'écrit au fil de l\'eau', () => {

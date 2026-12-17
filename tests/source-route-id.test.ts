@@ -11,7 +11,7 @@ import { erreurs, programme } from './analyse/aide.js';
  * "serveurs" » tombait sur la route de la liste, qui ne dit pas « supprimer », et aucune autre écriture ne passait.
  */
 const API = (liste: string[], element: string[], action: string) => programme(
-  'source "suivi" :', '>adresse "https://api.exemple.org"', '>donnee machine :', '>>nom : texte', '>donnee autre :', '>>nom : texte',
+  'source "suivi" :', '>adresse "https://api.exemple.org"', '>donnee machine :', '>>id : texte', '>>nom : texte', '>donnee autre :', '>>nom : texte',
   '>route "machines" :', ...liste.map((l) => `>>${l}`), ...(element.length ? ['>route "machines/:id" :', ...element.map((l) => `>>${l}`)] : []), '',
   'page "accueil" :', '>variable machines = []', '>variable une_machine = rien', '>titre "Essai"', '>quand la page se charge :', '>>envoyer requete vers "machines" de la source "suivi" dans machines',
   '>pour chaque m dans machines :', '>>bouton "Agir"', '>>quand l\'utilisateur clique sur "Agir" :', `>>>${action}`,

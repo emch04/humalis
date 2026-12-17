@@ -483,11 +483,11 @@ export const serveur = {
   ${sources ? `// « avec confirmation = … » : ce que l'API demande dans le corps de la suppression.
   supprimer: async (adresse, id, options, donnees) => {
     const requete = { method: 'DELETE', ...(donnees === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(versLaSource(await preparer(donnees), options)) }) };
-    return options?.source ? appelerSource(avecId(adresse, id), requete, undefined, options) : appeler(avecId(adresse, id), requete, undefined, options?.temoin);
+    return options?.source ? appelerSource(options.seul ? adresse : avecId(adresse, id), requete, undefined, options) : appeler(avecId(adresse, id), requete, undefined, options?.temoin);
   },` : "supprimer: (adresse, id, options) => appeler(avecId(adresse, id), { method: 'DELETE' }, undefined, options?.temoin),"}
   modifier: async (adresse, id, donnees, options) => {
     const requete = { method: ${sources ? "options?.source && options.remplacement ? 'PUT' : 'PATCH'" : "'PATCH'"}, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(${sources ? 'versLaSource(await preparer(donnees), options)' : 'await preparer(donnees)'}) };
-    return ${sources ? 'options?.source ? appelerSource(avecId(adresse, id), requete, undefined, options) : ' : ''}appeler(avecId(adresse, id), requete, undefined, options?.temoin);
+    return ${sources ? 'options?.source ? appelerSource(options.seul ? adresse : avecId(adresse, id), requete, undefined, options) : ' : ''}appeler(avecId(adresse, id), requete, undefined, options?.temoin);
   },
   telecharger,
   // « calcul proches = les 5 plus proches de … parmi article » : relu 300 ms après le dernier changement du texte ;

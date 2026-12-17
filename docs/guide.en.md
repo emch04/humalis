@@ -7709,8 +7709,9 @@ page "team_page" avec parametre team :
 - An address can hold several values. When the last one points to an item
   (`teams/{team}/issues/{number}` for the route `teams/:team/issues/:id`), the answer is
   that item.
-- `supprimer … de` (delete) and `modifier … dans` (update) add the identifier at the end
-  themselves.
+- `supprimer … de` (delete) and `modifier … dans` (update) always target the object. On a route that reads
+  a list, they add its identifier at the end: the data therefore has an `id` field. For a single object, or
+  an address that already ends with a value, nothing is added (see below).
 - An API can ask for a confirmation before deleting: the name typed again, a password. Write it
   as for `modifier`, with one or more fields: `supprimer p de "projets" de la source "suivi"
   avec confirmation = champ "Project name"`.
@@ -7719,6 +7720,80 @@ page "team_page" avec parametre team :
 - Braces also work in a full address, after the host:
   `"https://api.example.org/cities/{city}"`. For a route of the server in the same file,
   write `avec id` instead.
+
+### Changing or deleting a single object
+
+A profile, the rights of a project, the secret of an account: the address names one precise object, not
+a list. Write it the way the route names it.
+
+```humalis
+source "suivi" :
+    adresse "https://api.exemple.org"
+    donnee projet :
+        id : texte
+        nom : texte
+        droits : texte
+    donnee reglage :
+        type : texte
+        actif : booleen
+    donnee profil :
+        id : texte
+        prenom : texte
+    route "profil" :
+        lire un profil
+        modifier profil
+    route "projets" :
+        lire une liste de projet
+    route "projets/:id/droits" :
+        modifier projet
+    route "projets/:id/secret" :
+        supprimer projet
+    route "reglages" :
+        lire une liste de reglage
+    route "reglages/:type" :
+        modifier reglage par remplacement
+
+page "accueil" :
+    variable moi = rien
+    variable projets = []
+    variable reglages = []
+    titre "My account"
+    quand la page se charge :
+        envoyer requete vers "profil" de la source "suivi" dans moi
+        envoyer requete vers "projets" de la source "suivi" dans projets
+        envoyer requete vers "reglages" de la source "suivi" dans reglages
+    champ "First name"
+    bouton "Save"
+    quand l'utilisateur clique sur "Save" :
+        si moi n'est pas rien :
+            modifier moi dans "profil" de la source "suivi" avec prenom = champ "First name"
+    pour chaque p dans projets :
+        texte p.nom
+        bouton "Read only"
+        quand l'utilisateur clique sur "Read only" :
+            modifier p dans "projets/:id/droits" de la source "suivi" avec droits = "read"
+        bouton "Erase the secret"
+        quand l'utilisateur clique sur "Erase the secret" :
+            confirmer "Erase the secret of {p.nom}?" :
+                supprimer p de "projets/:id/secret" de la source "suivi"
+    pour chaque r dans reglages :
+        bouton "Turn off {r.type}"
+        quand l'utilisateur clique sur "Turn off {r.type}" :
+            modifier r dans "reglages/{r.type}" de la source "suivi" avec actif = faux
+```
+
+| What is written | What is sent |
+|---|---|
+| `modifier p dans "projets"` (the route reads a list) | `PATCH /projets/7` |
+| `modifier p dans "projets/:id/droits"` | `PATCH /projets/7/droits` |
+| `supprimer p de "projets/:id/secret"` | `DELETE /projets/7/secret` |
+| `modifier moi dans "profil"` (the route says `lire un profil`) | `PATCH /profil` |
+| `modifier r dans "reglages/{r.type}"` | `PUT /reglages/incident` |
+
+- In the address, `:id` takes the identifier of the object being changed or deleted.
+- A route that can only `modifier` or `supprimer`, with no reading, is also a single object. If a page reads
+  it `avec id`, it holds several items, and the identifier is added.
+- If two routes fit, Humalis says so with the line, and what to write.
 
 ### Face ID and the sensitive actions of an existing API
 
