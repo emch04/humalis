@@ -216,9 +216,9 @@ export class EcrivainActions {
           e.ligne(`if (${erreur} is java.util.concurrent.CancellationException) throw ${erreur}`);
           e.ligne(`val raisonErreur${this.numero} = raisonDe(${erreur})`);
           this.v.portee.variables.set('raison', `raisonErreur${this.numero}`);
+          // Dans un formulaire, la suite s'exécute, mais les champs restent remplis pour corriger.
+          if (c.formulaire) e.ligne('garderLesChamps = true');
           this.branche(e, a.siErreur, c);
-          // Dans un formulaire, les champs restent remplis : la suite (qui les vide) ne s'exécute pas.
-          if (c.formulaire) e.ligne(retour(c));
           if (avant !== undefined) this.v.portee.variables.set('raison', avant);
           else this.v.portee.variables.delete('raison');
         });
@@ -531,7 +531,7 @@ export class EcrivainActions {
           const branches = new EcrivainKotlin();
           for (const sous of a.corps) {
             const etiquette = `ensemble${++this.numero}`;
-            branches.bloc(`launch ${etiquette}@{`, () => this.branche(branches, [sous], { ...c, formulaire: false, etiquette, ensemble: refuse }));
+            branches.bloc(`launch ${etiquette}@{`, () => this.branche(branches, [sous], { ...c, etiquette, ensemble: refuse }));
           }
           const texte = branches.texte().trimEnd();
           // Un envoi refusé dans une branche : les autres finissent, puis la suite de l'événement s'arrête.

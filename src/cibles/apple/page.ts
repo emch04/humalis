@@ -3,6 +3,7 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
+import { contientEssai } from '../../ri/actions.js';
 import { nomsChanges } from '../../ri/actions.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { simplifier } from '../../analyse/elements.js';
@@ -475,7 +476,11 @@ export class GenerateurPage implements HotePage {
     const corps = new Ecrivain();
     corps.indenter(() => {
       if (f.formulaire !== undefined) this.ecrireVerifications(corps, f.formulaire);
+      const rattrape = f.formulaire !== undefined && contientEssai(f.gestionnaire.actions);
+      if (rattrape) corps.ligne('let garder = EnsembleHumalis()');
       this.actions.ecrire(corps, f.gestionnaire.actions, { formulaire: f.formulaire !== undefined });
+      // Une erreur rattrapée : la suite s'est exécutée, mais les champs restent remplis pour corriger.
+      if (rattrape) corps.ligne('if garder.refuse { return }');
       if (f.formulaire !== undefined) {
         for (const id of this.formulaires.get(f.formulaire)?.champs ?? []) {
           const champ = this.portee.champs.get(id);

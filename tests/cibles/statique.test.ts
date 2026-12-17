@@ -270,7 +270,7 @@ describe('cible statique — serveur et connexion', () => {
 
   it('lit et envoie avec fetch et le jeton CSRF du pack', () => {
     expect(script).toContain("avis = await serveur.lire('/api/avis', avis);");
-    expect(script).toContain("await serveur.envoyer('/api/avis', { commentaire: champCommentaire });");
+    expect(script).toContain("await serveur.envoyer('/api/avis', { commentaire: champCommentaire }, undefined, { temoin: $envoi1 });");
     expect(outils).toContain("astratra_csrf");
     expect(outils).toContain("'x-csrf-token'");
     expect(outils).toContain("credentials: 'same-origin'");
@@ -530,8 +530,7 @@ describe('cible statique — formulaires et genres de champs', () => {
 
   it('vérifie les champs avant l’envoi, puis les vide', () => {
     expect(tout).toMatch(/afficherMessage\('Le champ « [^»]+ » est obligatoire\.', 'erreur'\);/);
-    expect(tout).toContain('const echecs = serveur.echecs();');
-    expect(tout).toContain('if (serveur.echecs() > echecs) return;');
+    expect(tout).toMatch(/temoin: \$envoi1 \}\);\n\s*if \(\$envoi1\.refuse\) return;/);
     expect(fichiers.get('humalis/humalis.js')).toContain('echecs: () => echecs,');
     expect(fichiers.get('humalis/styles.css')).toContain('.humalis-formulaire');
   });

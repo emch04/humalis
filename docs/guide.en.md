@@ -7041,6 +7041,7 @@ page "order_page" :
 `essayer` means "try"; inside `si erreur :` ("if error"), `raison` says what
 went wrong. In a form, the fields stay filled in, whatever was tried; only a password is
 cleared, as soon as the sign-in starts.
+The error is handled: what follows `essayer` runs, for example `changer en_route par faux`.
 
 Without `essayer`, a refused request shows its reason and the rest of the event does not run: never "Order sent"
 after a refusal. This holds for `envoyer requete`, `modifier`, `supprimer`, `faire`, `envoyer fichier`, `payer` and the

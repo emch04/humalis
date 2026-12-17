@@ -480,7 +480,6 @@ export class GenerateurMoteur extends GenerateurPage {
   private apresAppel(e: Ecrivain, envoi: boolean, suivi?: string): void {
     const opt = this.optimiste;
     if (this.essai) e.ligne(`if (serveur.echecs() > ${this.essai}) return serveur.raison();`);
-    else if (this.echecs && envoi && !opt) e.ligne(`if (serveur.echecs() > ${this.echecs}) return;`);
     else if (suivi) e.ligne(`if (${suivi}.refuse) ${this.arret}`);
     if (opt) {
       e.bloc(`if (serveur.echecs() > ${opt.echecs}) {`, () => {
@@ -524,7 +523,7 @@ export class GenerateurMoteur extends GenerateurPage {
   /** Un envoi gardé sans réseau : la suite continue ; refusé par le serveur, elle s'arrête. */
   private horsLigne(e: Ecrivain, appel: string): void {
     if (this.dansEssai) e.ligne(`await appareil.envoyerHorsLigne(${appel}${appel.startsWith("'DELETE'") ? ', undefined' : ''}, true);`);
-    else if (this.reste || this.echecs) e.ligne(`if (!(await appareil.envoyerHorsLigne(${appel}))) ${this.arret}`);
+    else if (this.reste) e.ligne(`if (!(await appareil.envoyerHorsLigne(${appel}))) ${this.arret}`);
     else e.ligne(`await appareil.envoyerHorsLigne(${appel});`);
   }
 
@@ -858,14 +857,13 @@ export class GenerateurMoteur extends GenerateurPage {
           e.indenter(() => e.ligne('serveur.taire(false);'));
         }
         e.ligne('}');
-        if (action.siErreur.length) {
+        if (action.siErreur.length || this.formulaireEnCours) {
           e.bloc(`if (${raison} !== undefined) {`, () => {
+            if (this.formulaireEnCours) e.ligne('$garder = true;');
             e.ligne(`const raison = ${raison};`);
             this.avecHors(['raison'], () => this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modif));
           });
         }
-        // Dans la soumission d'un formulaire, comme sur le site statique : après un échec, les champs restent remplis.
-        if (this.formulaireEnCours) e.ligne(`if (${raison} !== undefined) return;`);
         return true;
       }
       default:

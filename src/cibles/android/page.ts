@@ -3,6 +3,7 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { contientEssai } from '../../ri/actions.js';
 import { styleSelon } from './css.js';
 import { refusStyleConditionnel, type ClassesSi } from '../commun/styles-conditionnels.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
@@ -525,7 +526,11 @@ export class GenerateurPage implements HoteActions {
       corps.indenter(() => {
         if (f.gestionnaire.declencheur === 'soumission') this.ecrireVerifications(corps, f.gestionnaire.cibles[0] ?? '');
         if (f.gestionnaire.tantQue) corps.ligne(`if (!(${this.valeurs.b(f.gestionnaire.tantQue)})) return`);
+        const rattrape = f.gestionnaire.declencheur === 'soumission' && contientEssai(f.gestionnaire.actions);
+        if (rattrape) corps.ligne('var garderLesChamps = false');
         this.actions.ecrire(corps, f.gestionnaire.actions, { formulaire: f.gestionnaire.declencheur === 'soumission' });
+        // Une erreur rattrapée : la suite s'est exécutée, mais les champs restent remplis pour corriger.
+        if (rattrape) corps.ligne('if (garderLesChamps) return');
         // Après un envoi réussi, les champs du formulaire sont vidés, comme sur le web.
         if (f.gestionnaire.declencheur === 'soumission') {
           for (const id of this.champsDuFormulaire.get(f.gestionnaire.cibles[0] ?? '') ?? []) {

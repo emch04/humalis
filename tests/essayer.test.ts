@@ -67,11 +67,12 @@ describe('essayer … si erreur', () => {
     expect(champ).toBe('Ada');
   });
 
-  it('web : après un refus dans « essayer », la soumission s’arrête et les champs restent remplis', async () => {
+  it('web : après un refus dans « essayer », la suite s’exécute et les champs restent remplis', async () => {
     const { genererProjetMoteur } = await import('../src/cibles/moteur/projet.js');
     const code = [...genererProjetMoteur(compiler(COMMANDE).application!, { nom: 'c', source: 'c.humalis' }).values()].join('\n');
     const soumission = code.slice(code.indexOf('async function quandSoumisCommande'));
-    expect(soumission).toMatch(/if \(\$raison1 !== undefined\) return;\n\s*champNom\.v = '';/);
+    expect(soumission).toMatch(/if \(\$raison1 !== undefined\) \{\n\s*\$garder = true;/);
+    expect(soumission).toMatch(/if \(\$garder\) return;\n\s*champNom\.v = '';/);
   });
 
   it('site statique : sans réponse du serveur, « raison » le dit en français', async () => {

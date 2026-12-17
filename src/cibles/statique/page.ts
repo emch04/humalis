@@ -1,3 +1,4 @@
+import { contientEssai } from '../../ri/actions.js';
 import { htmlMisEnForme } from '../commun/mise-en-forme.js';
 import { valeursQuiAttendent } from '../../ri/actions.js';
 import { TEXTES_VERIFICATION, type ReglageVerification } from '../commun/verification-humaine.js';
@@ -167,8 +168,6 @@ export class GenerateurPage {
   protected readonly formulaires = new Map<string, { nom: string; champs: string[]; soumission?: string; verification?: boolean }>();
   /** Pour un champ ou un bouton placé dans un formulaire : ce formulaire. */
   protected readonly formulaireDe = new Map<string, string>();
-  /** Pendant l'écriture d'une soumission qui envoie : la variable du compte des échecs du serveur. */
-  protected echecs?: string;
   /** Dans la soumission d'un formulaire : après « si erreur », ses champs restent remplis, quoi qu'on ait essayé. */
   protected formulaireEnCours = false;
   /** D'autres actions suivent celle qu'on écrit : un envoi refusé doit les empêcher de s'exécuter. */
@@ -713,17 +712,19 @@ ${prise}${code}}
         });
       }
       this.formulaireEnCours = true;
-      if (contientEnvoi(fonction.actions)) {
-        this.echecs = this.nomsPris.has('echecs') ? 'echecsAvantEnvoi' : 'echecs';
-        e.ligne(`const ${this.echecs} = serveur.echecs();`);
-      }
+      // Vider les champs est une suite de l'événement : un envoi refusé hors d'« essayer » l'arrête, même le dernier.
+      this.reste = true;
+      const rattrape = contientEssai(fonction.actions);
+      if (rattrape) e.ligne('let $garder = false;');
       if (formulaire.verification) {
         e.ligne('try {');
         e.indenter(() => this.ecrireActions(e, fonction.actions, locales, modifiees(fonction.actions)));
         e.bloc('} finally {', () => e.ligne('reinitialiserVerificationHumaine();'), '}');
       } else this.ecrireActions(e, fonction.actions, locales, modifiees(fonction.actions));
-      this.echecs = undefined;
       this.formulaireEnCours = false;
+      this.reste = false;
+      // Une erreur rattrapée : la suite s'est exécutée, mais les champs restent remplis pour corriger.
+      if (rattrape) e.ligne('if ($garder) return;');
       for (const id of formulaire.champs) {
         const variable = this.contexte.champs.get(id);
         // Un champ « avec valeur … » revient à sa valeur de départ ; les autres sont vidés.
@@ -1064,7 +1065,6 @@ ${prise}${code}}
           // Un envoi refusé arrête la soumission d'un formulaire : ses champs restent remplis.
           // Dans « essayer », un échec arrête le bloc et passe à « si erreur ».
           if (this.essaiEnCours) e.ligne(`if (serveur.echecs() > ${this.essaiEnCours}) return serveur.raison();`);
-          else if (this.echecs && action.mode === 'envoyer') e.ligne(`if (serveur.echecs() > ${this.echecs}) return;`);
           else if (suivi) e.ligne(`if (${suivi}.refuse) ${this.arret}`);
           break;
         }
@@ -1083,7 +1083,6 @@ ${prise}${code}}
           if (facultatif) e.bloc(`if (${x(action.objet)} !== null) {`, () => e.ligne(appel));
           else e.ligne(appel);
           if (this.essaiEnCours) e.ligne(`if (serveur.echecs() > ${this.essaiEnCours}) return serveur.raison();`);
-          else if (this.echecs) e.ligne(`if (serveur.echecs() > ${this.echecs}) return;`);
           else if (suivi) e.ligne(`if (${suivi}.refuse) ${this.arret}`);
           break;
         }
@@ -1152,14 +1151,13 @@ ${prise}${code}}
             e.indenter(() => e.ligne('serveur.taire(false);'));
           }
           e.ligne('}');
-          if (action.siErreur.length) {
+          if (action.siErreur.length || this.formulaireEnCours) {
             e.bloc(`if (${raison} !== undefined) {`, () => {
+              if (this.formulaireEnCours) e.ligne('$garder = true;');
               e.ligne(`const raison = ${raison};`);
               this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modifiees);
             });
           }
-          // Dans un formulaire, un échec arrête la soumission : ses champs restent remplis.
-          if (this.formulaireEnCours) e.ligne(`if (${raison} !== undefined) return;`);
           break;
         }
         case 'deconnexion':
@@ -1264,10 +1262,10 @@ ${prise}${code}}
 
   /** Un bloc joué plus tard (une minuterie, le bouton d'un message) : sa suite est à lui, pas à l'événement. */
   protected aPart(ecrire: () => void): void {
-    const { reste, arret, echecs, formulaireEnCours } = this;
-    Object.assign(this, { reste: false, arret: 'return;', echecs: undefined, formulaireEnCours: false });
+    const { reste, arret, formulaireEnCours } = this;
+    Object.assign(this, { reste: false, arret: 'return;', formulaireEnCours: false });
     ecrire();
-    Object.assign(this, { reste, arret, echecs, formulaireEnCours });
+    Object.assign(this, { reste, arret, formulaireEnCours });
   }
 
   /**
@@ -1275,7 +1273,7 @@ ${prise}${code}}
    * échecs de la page ne suffit pas : une lecture ratée au même moment n'arrête pas un événement qui a réussi.
    */
   protected suivreEnvoi(e: Ecrivain): string | undefined {
-    if (!this.reste || this.echecs) return undefined;
+    if (!this.reste) return undefined;
     const nom = `$envoi${++this.envoisSuivis}`;
     e.ligne(`const ${nom} = {};`);
     return nom;
@@ -1283,13 +1281,13 @@ ${prise}${code}}
 
   /** « en meme temps : » : chaque action dans sa branche ; si l'une est refusée, les autres finissent et la suite s'arrête. */
   protected ecrireEnsemble(e: Ecrivain, corps: Action[], locales: Set<string>, modifiees: Set<string>, essai = this.essaiEnCours): void {
-    const { reste, arret, echecs, formulaireEnCours } = this;
+    const { reste, arret } = this;
     const suivis = this.envoisSuivis;
     const branches = new Ecrivain();
     // Dans un formulaire aussi, la suite (dont vider les champs) attend la réponse de toutes les branches.
-    Object.assign(this, { reste: reste || echecs !== undefined, arret: 'return true;', echecs: undefined, formulaireEnCours: false });
+    Object.assign(this, { arret: 'return true;' });
     for (const sous of corps) branches.bloc('(async () => {', () => this.ecrireActions(branches, [sous], locales, modifiees), '})(),');
-    Object.assign(this, { reste, arret, echecs, formulaireEnCours });
+    Object.assign(this, { reste, arret });
     const arretent = this.envoisSuivis > suivis;
     const n = this.envoisSuivis;
     e.bloc(`${arretent ? `const $ensemble${n} = ` : ''}await Promise.all([`, () => {
@@ -2307,17 +2305,6 @@ function contientAppelServeur(actions: Action[]): boolean {
     (a) =>
       ['requete', 'suppression', 'modification'].includes(a.type) ||
       (a.type !== 'minuterie' && a.type !== 'message' && sousActions(a).some((liste) => contientAppelServeur(liste))),
-  );
-}
-
-function contientEnvoi(actions: Action[]): boolean {
-  return actions.some(
-    (a) =>
-      (a.type === 'requete' && a.mode === 'envoyer') ||
-      a.type === 'suppression' ||
-      a.type === 'modification' ||
-      a.type === 'envoiFichier' ||
-      sousActions(a).some((liste) => contientEnvoi(liste)),
   );
 }
 

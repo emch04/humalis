@@ -260,3 +260,8 @@ export function nomsChanges(actions: Action[], noms = new Set<string>()): Set<st
   }
   return noms;
 }
+
+/** Un « essayer » dans ces actions (pas dans ce qui s'exécute plus tard, à part : une minuterie, le bouton d'un message). */
+export function contientEssai(actions: Action[]): boolean {
+  return actions.some((a) => a.type === 'essayer' || (a.type !== 'minuterie' && a.type !== 'message' && sousActions(a).some(contientEssai)));
+}

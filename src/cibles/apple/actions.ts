@@ -310,7 +310,7 @@ export class EcrivainActions {
         const ensemble = `ensemble${++this.numero}`;
         const taches = a.corps.map((sous) => {
           const corps = new Ecrivain();
-          corps.indenter(() => corps.indenter(() => this.dansBranche(corps, [sous], { ...c, formulaire: false, ensemble }, vars)));
+          corps.indenter(() => corps.indenter(() => this.dansBranche(corps, [sous], { ...c, ensemble }, vars)));
           return corps.texte();
         });
         // Un envoi refusé dans une branche : les autres finissent, puis la suite de l'événement s'arrête.
@@ -827,8 +827,9 @@ export class EcrivainActions {
     e.indenter(() => {
       e.ligne('let raison = raisonDe(error)');
       if (a.siErreur.length === 0) e.ligne('_ = raison');
+      // Dans un formulaire, la suite s'exécute, mais les champs restent remplis pour corriger.
+      if (c.formulaire) e.ligne('garder.refuse = true');
       this.dansBranche(e, a.siErreur, c, vars);
-      if (c.formulaire) e.ligne('return');
     });
     if (avant) this.v.portee.variables.set('raison', avant);
     else this.v.portee.variables.delete('raison');
