@@ -1920,7 +1920,7 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
           };
         })()];
       const versions = versionsDe(expression, analyse);
-      return { type: 'texte', parties: parties(expression.parties), ...(versions ? { versions: versions.map((v) => ({ code: v.code, parties: parties(v.parties) })) } : {}) };
+      return { type: 'texte', parties: parties(expression.parties), ...(versions ? { versions: versions.map((v) => ({ code: v.code, parties: parties(v.parties) })) } : {}), ...(expression.sansTraduction ? { telQuel: true as const } : {}) };
     }
     case 'Nombre':
       return { type: 'nombre', valeur: expression.valeur };

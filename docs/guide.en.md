@@ -8262,7 +8262,8 @@ page "catalogue" :
   on the same line separated by commas: `langues : anglais, francais`.
 - `en francais "…"` gives another language's version of a text.
 - `sans traduction` ("without translation") keeps the same text in every
-  language, for a proper noun: `lien "GitHub" sans traduction vers "https://github.com"`.
+  language, for a proper noun: `lien "GitHub" sans traduction vers "https://github.com"`. The text
+  stays as you write it, punctuation included: `texte "return total(somme);" sans traduction`.
 - `traductions francais :` translates a repeated text once.
 - `selecteur de langue` shows the language switcher; `changer langue par
   anglais` and `si langue est anglais :` are used in events.

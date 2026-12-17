@@ -8,7 +8,7 @@
  * déjà écrite est remplacée ; une espace absente est ajoutée seulement en fin de
  * mot (« Quoi? » → « Quoi ? », « Prix: 12 » → « Prix : 12 »). Restent intacts :
  * les adresses (http://…, www.…), les heures (9:30), le code entre accents
- * graves, et les valeurs lues dans les {variables}.
+ * graves, les textes « sans traduction », et les valeurs lues dans les {variables}.
  *
  * Seuls les textes affichés changent (contenu d'un élément, message) : une
  * valeur envoyée au serveur ou comparée reste telle qu'écrite.
@@ -77,6 +77,11 @@ function espacerParties(parties: PartiesTexte): PartiesTexte {
 /** Le texte, espacé dans ses parties en français : la langue de base si c'est le français, et sa version française. */
 function espacerValeur(valeur: Valeur, langue: string | undefined): Valeur {
   if (valeur.type !== 'texte') return valeur;
+  // « "return total(somme);" sans traduction » : le texte reste tel qu'il est écrit.
+  if (valeur.telQuel) {
+    const { telQuel: _telQuel, ...ecrit } = valeur;
+    return ecrit;
+  }
   return {
     ...valeur,
     parties: langue === 'fr' ? espacerParties(valeur.parties) : valeur.parties,

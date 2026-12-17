@@ -1492,6 +1492,8 @@ export type Valeur =
    */
   | {
       type: 'texte';
+      /** « sans traduction » : la typographie française n'y touche pas (typographie.ts, qui retire cette marque). */
+      telQuel?: true;
       parties: PartiesTexte;
       /**
        * Un texte qui a des versions dans d'autres langues : toutes les

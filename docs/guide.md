@@ -8279,7 +8279,8 @@ page "catalogue" :
   `langues : francais, anglais` revient au même que le bloc.
 - `en anglais "…"` donne la version d'un texte.
 - `sans traduction` garde le même texte dans toutes les langues, pour un nom
-  propre : `lien "GitHub" sans traduction vers "https://github.com"`.
+  propre : `lien "GitHub" sans traduction vers "https://github.com"`. Le texte reste tel que tu
+  l'écris, ponctuation comprise : `texte "return total(somme);" sans traduction`.
 - `traductions anglais :` traduit une seule fois un texte répété.
 - `selecteur de langue` affiche le choix de la langue ; `changer langue par
   anglais` et `si langue est anglais :` s'utilisent dans les événements.
