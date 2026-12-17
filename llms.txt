@@ -864,7 +864,7 @@ serveur "boutique" :
 - HUM-0215 Supprimer ou modifier autre chose qu’une donnée de la route : attend un « membre » lu sur cette route
 - HUM-0077 Recharger en dehors d’un événement : « recharger » ne s'utilise que dans un événement
 - HUM-0216 L’état d’une variable qui ne reçoit pas de requête : ne reçoit aucune requête vers une source
-- HUM-0217 Un champ qui parle d’une donnée absente : n'est ni un type (texte, nombre, booleen, date) ni une donnée de la source
+- HUM-0217 Un champ qui parle d’une donnée absente : n'est ni un type (texte, nombre, booleen, date, dictionnaire) ni une donnée de la source
 - HUM-0218 Une page réservée à personne : n'est pas déclaré
 - HUM-0219 Une adresse de page qui ne commence pas par / : doit commencer par /
 - HUM-0220 Deux pages à la même adresse : est déjà celle de la page

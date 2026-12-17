@@ -7551,6 +7551,9 @@ page "product_page" avec parametre id :
   written in the file: Humalis refuses it.
 - A field is written exactly as the API names it: `creeLe`, `product_id`, `URL`. It is read
   (`ligne.creeLe`) and sent back (`avec creeLe = …`) under that name.
+- A field whose keys the API chooses (labels, translations) is a `dictionnaire`
+  (`etiquettes : dictionnaire`). It is read like any other: `valeur de "ville" dans
+  ligne.etiquettes`, `cles de ligne.etiquettes`. Its keys never change.
 - A source's data can be a function's type: `fonction resume avec travail (mission) rend
   texte :`, or `(liste de missions)`.
 - A route can be a single object (`route "sante" :` with `lire un bilan`): the request reads it

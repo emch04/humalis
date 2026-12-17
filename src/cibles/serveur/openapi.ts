@@ -112,6 +112,8 @@ function schemaType(type: TypeChamp): Schema {
       return { type: 'array', items: schemaType(type.de) };
     case 'fiche':
       return { type: 'object', properties: Object.fromEntries(type.champs.map((c) => [camel(c.nom), schemaType(c.type)])), required: type.champs.map((c) => camel(c.nom)) };
+    case 'dictionnaire':
+      return { type: 'object' };
     case 'donnee':
       return { $ref: `#/components/schemas/${nomSchema(type.nom)}` };
     case 'fichier':

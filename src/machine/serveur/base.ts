@@ -98,7 +98,7 @@ export const schemaDe = (type: TypeChamp): SchemaChamp => {
   if (type.genre === 'texte' && type.image) return 'image';
   if (type.genre === 'liste') return { liste: schemaDe(type.de) };
   if (type.genre === 'fiche') return { fiche: Object.fromEntries(type.champs.map((champ) => [camel(champ.nom), schemaDe(champ.type)])) };
-  return type.genre === 'donnee' ? 'texte' : type.genre;
+  return type.genre === 'donnee' || type.genre === 'dictionnaire' ? 'texte' : type.genre;
 };
 
 const NOMS: Record<string, string> = {
