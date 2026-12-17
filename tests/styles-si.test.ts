@@ -53,3 +53,8 @@ it('plus de quatre conditions sur un même élément : refusé avec la ligne, su
   const cinq = `>texte "A" avec ${['a', 'b', 'c', 'd', 'e'].map((c, i) => `style "choisi" si n est égal à ${i}`).join(' et ')}`;
   for (const cible of [genererProjetApple, genererProjetAndroid]) expect(produire(cible, page(cinq)).erreurs.join('\n')).toMatch(/^7 : .*quatre conditions au plus sur un même élément/);
 });
+
+it('Android : une fonction qui rend le mot « Serveur » n’appelle pas le serveur', () => {
+  const source = programme('fonction nom_de avec cle (texte) rend texte :', '>si cle est egal a "s" :', '>>rendre "Serveur {cle}"', '>rendre "Session, nav, portee"', '', 'page "accueil" :', '>titre "Accueil"', '>texte nom_de("s")');
+  expect(genererProjetAndroid(compiler(source).application! as never, options as never).diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+});

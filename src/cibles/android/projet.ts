@@ -981,7 +981,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       const corps = new EcrivainKotlin();
       corps.indenter(() => actions.ecrire(corps, f.corps, { fonction: true }));
       const texte = corps.texte();
-      if (/\b(Serveur|Session|portee|nav|confirmer)\b/.test(texte)) refuser(f.ligne, `la fonction « ${f.nom} » appelle le serveur ou change de page ; une fonction calcule seulement une valeur`);
+      // Un mot écrit dans un texte (« rendre "Serveur" ») n'est pas un appel.
+      if (/\b(?:(?:Serveur|Session|portee|nav)\.[a-z]|confirmer\(|allerVers\(nav\b)/.test(texte.replace(/"(?:[^"\\$]|\\.)*"/g, '""'))) refuser(f.ligne, `la fonction « ${f.nom} » appelle le serveur ou change de page ; une fonction calcule seulement une valeur`);
       if (f.suite) {
         // Une suite paresseuse : « sequence { yield(…) } », calculée à la demande.
         e.ligne(`fun ${nomKotlin(f.nom)}(${f.parametres.map((p) => `${nomKotlin(p.nom)}: ${typeParametre(p.nom)}`).join(', ')}): Sequence<Any?> = sequence {`);
