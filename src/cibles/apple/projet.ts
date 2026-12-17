@@ -1236,6 +1236,13 @@ function composantsAvecListe(application: Application): Set<string> {
 export function genererProjetApple(application: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   // Ce qui est comparé à « rien » se découvre en écrivant : on recommence tant qu'il s'en ajoute (riens.ts).
   const riens = new Riens();
+  // Les tours de recherche se font sans les pages dessinées, qui ne lisent pas d'autres valeurs et coûtent le plus ;
+  // le dernier tour écrit tout, et recommence s'il en trouve encore.
+  const sansDessin = { ...application, ecrans: application.ecrans.map(({ dessin: _d, ...e }) => e) };
+  for (let connus = -1; connus !== riens.connus.size;) {
+    connus = riens.connus.size;
+    ecrireProjetApple(avecRiens(sansDessin, riens), options, riens);
+  }
   for (;;) {
     const connus = riens.connus.size;
     const produit = ecrireProjetApple(avecRiens(application, riens), options, riens);

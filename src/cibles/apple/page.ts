@@ -1179,6 +1179,7 @@ export class GenerateurPage implements HotePage {
   private ecrireNoeud(e: Ecrivain, noeud: NoeudVue): void {
     this.ligne = noeud.ligne;
     if (this.exact && this.ecrireExact(e, noeud)) return;
+    if (this.exact) this.direAlluresOrdinaire(noeud);
     switch (noeud.type) {
       case 'element':
         return this.visible(e, noeud.id, () => this.ecrireElement(e, noeud));
@@ -1305,6 +1306,19 @@ export class GenerateurPage implements HotePage {
     }
     e.ligne(this.contenuTexte(noeud.contenu, noeud.id));
     e.indenter(() => e.ligne(`.modifier(StyleTexteHumalis(${code}))`));
+  }
+
+  /**
+   * Dans une page dessinée, ce qui n'est pas dessiné par le CSS garde l'allure de l'application : le compilateur le dit, une fois
+   * par sorte d'élément. Les conditions, boucles et variables ne se voient pas ; un champ est dessiné par son propre chemin.
+   */
+  private direAlluresOrdinaire(noeud: NoeudVue): void {
+    if (['condition', 'repetition', 'locale', 'composant', 'marqueur', 'sousPage'].includes(noeud.type)) return;
+    if (noeud.type === 'element' && noeud.genre === 'champ') return;
+    if (noeud.type === 'bloc' && (noeud.plateforme !== undefined || noeud.natif?.genre === 'options')) return;
+    const sorte = 'genre' in noeud && typeof noeud.genre === 'string' ? `${noeud.type} ${noeud.genre}` : noeud.type;
+    const nom = noeud.type === 'bloc' ? `le bloc « ${noeud.genre} »` : noeud.type === 'element' || noeud.type === 'widget' ? `« ${noeud.genre} »` : `« ${noeud.type} »`;
+    this.app.avertir(noeud.ligne, `page dessinée : ${nom} n'est pas encore dessiné par le CSS sur iPhone, iPad et Mac ; il garde l'allure de l'application (${sorte}).`);
   }
 
   /** Vrai si le nœud est écrit ici ; sinon, il suit le chemin ordinaire. */

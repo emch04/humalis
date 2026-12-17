@@ -148,3 +148,11 @@ describe('Apple, page dessinée : fenêtres, questions et messages', () => {
     expect(lire('EssaiApp')).toContain('QuestionDessineeHumalis()');
   });
 });
+
+describe('Apple, page dessinée : rien ne garde l’allure ordinaire en silence', () => {
+  it('un élément que le CSS ne dessine pas encore est dit, une fois par sorte', () => {
+    const { avertissements } = dessiner('', '>variable p = 3', '>progression p', '>progression p', '>texte "x"');
+    expect(avertissements.filter((a) => a.includes('« progression » n\'est pas encore dessiné'))).toHaveLength(1);
+    expect(avertissements.filter((a) => a.includes('« texte »'))).toEqual([]);
+  });
+});

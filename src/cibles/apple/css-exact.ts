@@ -584,7 +584,7 @@ export class CssExact {
         for (const s of parVirgules(selecteur)) {
           const lu = lireSelecteur(s);
           if (!lu && projet) this.noter(s.replace(/\s+/g, ' '), raisonDuSelecteur(s));
-          if (lu) this.regles.push({ selecteur: lu, specificite: specificiteDe(lu), rang: rang++, declarations, condition });
+          if (lu) this.ajouterRegle({ selecteur: lu, specificite: specificiteDe(lu), rang: rang++, declarations, condition });
         }
       }
     }
@@ -1110,8 +1110,21 @@ export class CssExact {
     return (c.os === undefined || c.os === os) && (c.sombre === undefined || c.sombre === sombre) && largeur >= (c.min ?? 0) && largeur <= (c.max ?? Infinity);
   }
 
+  /**
+   * Les règles rangées par la fin de leur sélecteur (sa première classe, sinon sa balise), comme un navigateur : un élément ne
+   * regarde que celles qui peuvent lui convenir.
+   */
+  private readonly parFin = new Map<string, Regle[]>();
+  private ajouterRegle(r: Regle): void {
+    this.regles.push(r);
+    const fin = r.selecteur.parties.at(-1)!;
+    const cle = fin.classes.length ? `.${fin.classes[0]}` : fin.tag ?? '*';
+    this.parFin.set(cle, [...(this.parFin.get(cle) ?? []), r]);
+  }
+
   private declarationsDe(b: Boite, rang: Rang, pseudo?: Pseudo): [string, string][] {
-    const choisies = this.regles.filter((r) => this.vaut(r.condition) && r.selecteur.pseudo === pseudo && this.correspond(r.selecteur, b, rang));
+    const candidates = ['*', b.tag, ...[...b.classes].map((c) => `.${c}`)].flatMap((cle) => this.parFin.get(cle) ?? []);
+    const choisies = candidates.filter((r) => this.vaut(r.condition) && r.selecteur.pseudo === pseudo && this.correspond(r.selecteur, b, rang));
     const normales = choisies.flatMap((r) => r.declarations.filter((d) => !d[2]).map((d) => ({ d, r })));
     const fortes = choisies.flatMap((r) => r.declarations.filter((d) => d[2]).map((d) => ({ d, r })));
     const ordre = (a: { r: Regle }, c: { r: Regle }) => a.r.specificite - c.r.specificite || a.r.rang - c.r.rang;
