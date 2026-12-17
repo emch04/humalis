@@ -1722,6 +1722,14 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
     const champ = flux.attendreNom('le nom du champ');
     flux.attendre('PONCTUATION', ':', 'deux-points entre le nom du champ et son type');
     const type = analyserTypeChamp(flux, ouverte);
+    // « horodatage : texte depuis "le" » : les pages lisent « horodatage », l'API garde « le ».
+    let depuis: string | undefined;
+    if (estLeMot(flux.actuel(), 'depuis')) {
+      const { ligne } = flux.avancer();
+      if (!ouverte) throw new ErreurSyntaxique('« depuis "…" » donne le nom d’un champ dans une API : il s’écrit dans une donnée d’une source, pas du serveur de ce fichier', ligne);
+      depuis = flux.attendre('CHAINE', undefined, `le nom du champ dans l'API, entre guillemets (${champ.nom} : … depuis "le")`).valeur;
+      if (depuis.trim() === '') throw new ErreurSyntaxique(`après « depuis », écrivez le nom du champ dans l'API : ${champ.nom} : … depuis "le"`, ligne);
+    }
     // Après le type, dans l'ordre qu'on veut : « non vide », une limite (« entre 0 et 100 », « de 2 a 80 caracteres »…)
     // et une règle (« au depart », « du site », « calcule », « au plus … de … par … »).
     let nonVide = false;
@@ -1772,7 +1780,7 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
       avant = flux.attendre('CHAINE', undefined, 'l\'ancien nom du champ entre guillemets : telephone : texte (avant "tel")').valeur;
       flux.attendre('PONCTUATION', ')', 'une parenthèse fermante après l\'ancien nom');
     }
-    champs.push({ nom: champ.nom, type, ...(regle ? { regle } : {}), ...(nonVide ? { nonVide } : {}), ...(unique ? { unique: true as const } : {}), ...(enSecret ? { enSecret: true as const } : {}), ...(bornes ? { bornes } : {}), ...(avant !== undefined ? { avant } : {}), ...(sens ? { sens: true as const } : {}), ligne: champ.ligne });
+    champs.push({ nom: champ.nom, type, ...(regle ? { regle } : {}), ...(nonVide ? { nonVide } : {}), ...(unique ? { unique: true as const } : {}), ...(enSecret ? { enSecret: true as const } : {}), ...(bornes ? { bornes } : {}), ...(avant !== undefined ? { avant } : {}), ...(sens ? { sens: true as const } : {}), ...(depuis !== undefined ? { depuis } : {}), ligne: champ.ligne });
   });
   if (par !== undefined) champs.push({ nom: par, type: { genre: 'texte' }, regle: { genre: 'groupe' }, ligne: debut.ligne });
   return { type: 'Donnee', nom, ...(par !== undefined ? { par } : {}), champs, ...(index.length ? { index } : {}), ...(suppressionCompte ? { suppressionCompte } : {}), ligne: debut.ligne };

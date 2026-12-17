@@ -125,3 +125,38 @@ route "/ventes" :
   (mot_contextuel)
   (mot_contextuel)
   (nom))
+
+================================================================================
+Les champs d'une API : un autre nom, un dictionnaire, une suppression confirmée
+================================================================================
+
+horodatage : texte depuis "le"
+etiquettes : dictionnaire
+supprimer projet de "projets" de la source "api" avec confirmation = nom_tape
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (nom)
+  (ponctuation)
+  (mot_contextuel)
+  (nom)
+  (chaine
+    (contenu))
+  (nom)
+  (ponctuation)
+  (nom)
+  (mot_contextuel)
+  (nom)
+  (nom)
+  (chaine
+    (contenu))
+  (nom)
+  (nom)
+  (nom)
+  (chaine
+    (contenu))
+  (mot_reserve)
+  (nom)
+  (operateur)
+  (nom))

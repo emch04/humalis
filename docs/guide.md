@@ -7571,6 +7571,10 @@ page "produit" avec parametre id :
   refuse.
 - Un champ s'écrit exactement comme l'API le nomme : `creeLe`, `product_id`, `URL`. Il se lit
   (`ligne.creeLe`) et repart (`avec creeLe = …`) avec ce nom.
+- L'API a choisi un nom que Humalis réserve (`le`, `serveur`), ou qui ne te parle pas ? Donne
+  le tien : `horodatage : texte depuis "le"`. Tes pages lisent `mesure.horodatage` et écrivent
+  `avec horodatage = …` ; l'API garde `le`, même au fond d'une fiche. Dans une source, un champ
+  de l'API porte le même nom partout.
 - Un champ dont l'API choisit les clés (des étiquettes, des traductions) est un `dictionnaire`
   (`etiquettes : dictionnaire`). Il se lit comme un autre : `valeur de "ville" dans
   ligne.etiquettes`, `cles de ligne.etiquettes`. Ses clés ne changent jamais.

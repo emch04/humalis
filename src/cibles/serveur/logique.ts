@@ -1,3 +1,4 @@
+import { nomsDeLaRequete } from './api-externe.js';
 import { expressionJs, nomJs } from '../statique/valeurs.js';
 import { repereLigne, repereNom } from '../lignes-humalis.js';
 import { lieuNote } from '../commun/noter.js';
@@ -648,11 +649,14 @@ class Ecriture {
       case 'requete':
         return `${r}try {\n${r}  await fetch(${chaine(i.adresse)}, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ${i.champs.map((c) => `${chaine(c.nom)}: ${valeur(c.valeur)}`).join(', ')} }), signal: AbortSignal.timeout(3000) });\n${r}} catch { /* La capture ne doit jamais interrompre le serveur. */ }`;
       case 'requeteExterne': {
-        const champs = i.champs.length ? `{ ${i.champs.map((c) => `[${chaine(c.nom)}]: ${valeur(c.valeur)}`).join(', ')} }` : i.envoiVide ? '{}' : 'undefined';
+        // « vuLe : texte depuis "le" » : l'action lit « vuLe », l'API envoie et reçoit « le ».
+        const noms = nomsDeLaRequete(i.depuis);
+        const envoyee = (v: string) => (noms ? `nommerApiExterne(${v}, ${JSON.stringify(noms.envoyes)})` : v);
+        const champs = i.champs.length ? `{ ${i.champs.map((c) => `[${chaine(noms?.dansLApi(c.nom) ?? c.nom)}]: ${envoyee(valeur(c.valeur))}`).join(', ')} }` : i.envoiVide ? '{}' : 'undefined';
         const adresse = i.morceaux ? `adresseHumalis([${i.morceaux.map((m) => ('texte' in m ? `{ texte: ${chaine(m.texte)} }` : `{ valeur: ${valeur(m.valeur)} }`)).join(', ')}], Refus)` : chaine(i.adresse);
         const cle = i.cle || i.entetes?.length ? `, ${JSON.stringify({ ...(i.cle ? { variable: i.cle.variable, place: i.cle.place } : {}), entetes: Object.fromEntries((i.entetes ?? []).map((e) => [e.nom, e.valeur])) })}` : '';
         const environnement = i.adresseEnvironnement === undefined ? (cle ? ', undefined' : '') : `, ${chaine(i.adresseEnvironnement)}`;
-        return `${r}const ${repereNom(i.variable)}json_${i.identifiant} = await lireApiExterne(Refus, ${adresse}, ${champs}${environnement}${cle});`;
+        return `${r}const ${repereNom(i.variable)}json_${i.identifiant} = ${noms ? 'nommerApiExterne(' : ''}await lireApiExterne(Refus, ${adresse}, ${champs}${environnement}${cle})${noms ? `, ${JSON.stringify(noms.recus)})` : ''};`;
       }
       case 'si': {
         const sinon = i.sinon.length ? ` else {\n${this.lignes(i.sinon, r + '  ')}\n${r}}` : '';

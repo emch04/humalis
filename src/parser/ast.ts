@@ -714,7 +714,7 @@ export interface Donnee {
   cle?: string;
   /** `avant` : « telephone : texte (avant "tel") » : l'ancien nom du champ ; les fiches déjà écrites gardent leur valeur. */
   /** `sens` : « contenu : texte cherchable par le sens » : ses plongements sont rangés par la base. */
-  champs: { nom: string; type: TypeChamp; regle?: RegleChamp; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; sens?: true; ligne: number }[];
+  champs: { nom: string; type: TypeChamp; regle?: RegleChamp; nonVide?: boolean; unique?: true; enSecret?: true; bornes?: BornesChamp; avant?: string; sens?: true; /** « horodatage : texte depuis "le" », dans une source : le nom du champ dans l'API. */ depuis?: string; ligne: number }[];
   /** « index sur statut et cree_le » : index simple ou composé sur la donnée. */
   index?: { champs: string[]; ligne: number }[];
   /** Vrai pour « comptes », les comptes de la connexion : aucune table à créer, le serveur les lit dans ses packs. */

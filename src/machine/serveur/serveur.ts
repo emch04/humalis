@@ -19,7 +19,7 @@ import { Comptes, DUREES, MOT_DE_PASSE_FAIBLE, ROLE_RETIRE, ROLE_SUPPRIME, enAtt
 import { champFichier, regleFichier } from '../../cibles/serveur/fichiers.js';
 import { ecrireTaille } from '../../analyse/fichiers.js';
 import { extensionDe, indexer, LIMITE_FICHIERS_MACHINE, lireChamp, lireFormulaire, nomPropre, nouvelleCle, presenter, servir, servirPage, typeDeLExtension, type FichierRange } from './fichiers.js';
-import { champApiExterne, listeApiExterne, type lireApiExterne } from '../../cibles/serveur/api-externe.js';
+import { champApiExterne, listeApiExterne, nommerApiExterne, nomsDeLaRequete, type lireApiExterne } from '../../cibles/serveur/api-externe.js';
 import { adresseHumalis, avantHumalis, elementHumalis, nombreHumalis, intervalleHumalis, compteHumalis, coupeHumalis, decalerDateHumalis, egalHumalis, joursEntreHumalis, ordreHumalis, horodatageHumalis, operationTexteHumalis, premierHumalis, premiersHumalis, remplacerHumalis, secoursHumalis, tableHumalis, texteHumalis } from '../../cibles/serveur/valeurs-serveur.js';
 import { SecuriteMachine, Refus as RefusSecurite } from './securite.js';
 import { creerSalons, type ChargeJeton, type ContexteBlocSalon, type GestionSalons, type QuandSalon } from '../../reseau/salons.js';
@@ -639,10 +639,13 @@ export class ServeurMemoire {
       }
       case 'requeteExterne': {
         if (!this.options.lireApiExterne) throw new Refus(API_EXTERNE_INDISPONIBLE);
-        const champs = i.champs.length ? Object.fromEntries(i.champs.map((c) => [c.nom, this.valeur(c.valeur, e)])) : undefined;
+        const noms = nomsDeLaRequete(i.depuis);
+        const envoyee = (v: unknown) => (noms ? nommerApiExterne(v, noms.envoyes) : v);
+        const champs = i.champs.length || i.envoiVide ? Object.fromEntries(i.champs.map((c) => [noms?.dansLApi(c.nom) ?? c.nom, envoyee(this.valeur(c.valeur, e))])) : undefined;
         const adresse = i.morceaux ? adresseHumalis(i.morceaux.map((m) => ('texte' in m ? m : { valeur: this.valeur(m.valeur, e) }))) : i.adresse;
         const cle = i.cle || i.entetes?.length ? { ...(i.cle ?? {}), entetes: Object.fromEntries((i.entetes ?? []).map((x) => [x.nom, x.valeur])) } : undefined;
-        e.locaux.set(i.identifiant, await this.options.lireApiExterne(Refus, adresse, champs, i.adresseEnvironnement, cle));
+        const recue = await this.options.lireApiExterne(Refus, adresse, champs, i.adresseEnvironnement, cle);
+        e.locaux.set(i.identifiant, noms ? nommerApiExterne(recue, noms.recus) : recue);
         return;
       }
       case 'premiere': {

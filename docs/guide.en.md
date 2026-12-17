@@ -7551,6 +7551,10 @@ page "product_page" avec parametre id :
   written in the file: Humalis refuses it.
 - A field is written exactly as the API names it: `creeLe`, `product_id`, `URL`. It is read
   (`ligne.creeLe`) and sent back (`avec creeLe = …`) under that name.
+- Did the API pick a name Humalis reserves (`le`, `serveur`), or one that means nothing to you?
+  Give your own: `horodatage : texte depuis "le"`. Your pages read `mesure.horodatage` and write
+  `avec horodatage = …`; the API keeps `le`, even deep inside a record. Within a source, an API
+  field has the same name everywhere.
 - A field whose keys the API chooses (labels, translations) is a `dictionnaire`
   (`etiquettes : dictionnaire`). It is read like any other: `valeur de "ville" dans
   ligne.etiquettes`, `cles de ligne.etiquettes`. Its keys never change.

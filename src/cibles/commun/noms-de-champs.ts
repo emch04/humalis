@@ -44,7 +44,11 @@ const traduits = (noms: Iterable<string>, interne: (nom: string) => string): Nom
  * façon dont la cible nomme un champ.
  */
 export function nomsDeLaSource(application: Application, source: SourceRI, interne: (nom: string) => string): NomDeChamp[] {
-  return traduits([...source.donnees.flatMap((d) => d.champs.map((c) => c.nom)), ...tousLesNoms(application)], interne);
+  const champs = source.donnees.flatMap((d) => d.champs);
+  // « horodatage : texte depuis "le" » : ce nom-là vient de « le », et de rien d'autre.
+  const renommes = new Map(champs.flatMap((c) => (c.depuis !== undefined ? [[c.depuis, interne(c.nom)] as const] : [])));
+  const pris = new Set(renommes.values());
+  return [...renommes, ...traduits([...champs.filter((c) => c.depuis === undefined).map((c) => c.nom), ...tousLesNoms(application)], interne).filter(([nom, dedans]) => !renommes.has(nom) && !pris.has(dedans))];
 }
 
 /**
@@ -54,7 +58,8 @@ export function nomsDeLaSource(application: Application, source: SourceRI, inter
 export function champsLibres(source: SourceRI): string[] {
   const libre = (type: TypeChamp): boolean => (type.genre === 'liste' ? libre(type.de) : type.genre === 'dictionnaire');
   const champs = source.donnees.flatMap((d) => d.champs);
-  return [...new Set(champs.filter((c) => libre(c.type)).map((c) => c.nom))].filter((nom) => champs.every((c) => c.nom !== nom || libre(c.type)));
+  const dansLApi = (c: (typeof champs)[number]) => c.depuis ?? c.nom;
+  return [...new Set(champs.filter((c) => libre(c.type)).map(dansLApi))].filter((nom) => champs.every((c) => dansLApi(c) !== nom || libre(c.type)));
 }
 
 /** Sans source (un programme en ligne de commande) : les noms écrits dans le programme. */

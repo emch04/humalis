@@ -117,7 +117,7 @@ import { deplierRoles } from './roles-langage.js';
 import { simplifier } from './elements.js';
 import { analyserNavigation, lireCible } from './navigation.js';
 import { verifierRoles } from './roles.js';
-import { analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, type InfoSource } from './sources.js';
+import { nomsDansLApi, analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, type InfoSource } from './sources.js';
 import { avertirNomsDuLangage, refuserNomsSurPlusieursLignes } from './noms.js';
 import { Portees, type Symbole } from './portees.js';
 import { proposerNom } from './suggestions.js';
@@ -264,6 +264,8 @@ export interface ResultatAnalyse {
   typesDeclares: Map<string, TypeValeur>;
   /** Les données des sources, par leur nom : « avec travail (mission) » les accepte comme un type. */
   donneesDesSources: Map<string, TypeValeur>;
+  /** Les champs « depuis "…" » de chaque source : leur nom dans les pages (simplifié) → leur nom dans l'API. */
+  nomsDansLesApis: Map<string, Map<string, string>>;
   /** « calcul proches = les 5 plus proches de … parmi article » d'une page : l'adresse de la route qui lit la donnée. */
   recherchesSens: Map<Expression, string>;
   /** Les outils IA du programme : les formes demandées et les listes d'étiquettes, dans l'ordre de lecture. */
@@ -533,6 +535,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     fonctions: new Map(),
     typesDeclares: new Map(),
     donneesDesSources: new Map(),
+    nomsDansLesApis: new Map(programme.sources.flatMap((s) => { const noms = nomsDansLApi(s); return noms.size ? [[s.nom, noms] as const] : []; })),
     recherchesSens: new Map(),
     methodes: programme.methodes ?? new Map(),
     bouclesDeSuite: new Set(),

@@ -186,7 +186,7 @@ export interface SourceRI {
   essais?: number;
   delai?: number;
   /** Les formes de réponse déclarées (comme les données d'un serveur). */
-  donnees: { nom: string; champs: { nom: string; type: TypeChamp }[] }[];
+  donnees: { nom: string; champs: { nom: string; type: TypeChamp; /** Son nom dans l'API, quand ce n'est pas le même (« depuis "le" »). */ depuis?: string }[] }[];
 }
 
 /** Un « {…} » d'un texte : la valeur lue, et comment l'écrire en français. */
@@ -435,6 +435,8 @@ type InstructionServeurSeule =
     source?: string;
     cle?: { variable: string; place: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string } };
     entetes?: { nom: string; valeur: string }[];
+    /** « vuLe : texte depuis "le" » : chaque champ renommé de la source, son nom dans l'API puis celui du programme. */
+    depuis?: [string, string][];
     /** Un POST sans champ : sans lui, une requête sans champ est une lecture. */
     envoiVide?: boolean;
     champs: { nom: string; valeur: ValeurServeurRI }[]; variable: string; identifiant: number;

@@ -4,6 +4,7 @@ type CleApi = { variable?: string; place?: { genre: 'autorisation' } | { genre: 
 type LireApi = (Refus: RefuserApi, adresse: string, champs?: Record<string, unknown>, environnement?: string, cle?: CleApi) => Promise<unknown>;
 type LireChamp = (objet: unknown, champ: string) => unknown;
 type LireListe = (Refus: RefuserApi, valeur: unknown) => unknown[];
+type NommerApi = (valeur: unknown, noms: [string, string][]) => unknown;
 
 export const lireApiExterne: LireApi = async (Refus, adresse, champs, environnement, cle) => {
   const reglage = environnement === undefined ? adresse : process.env[environnement]?.trim();
@@ -83,10 +84,26 @@ export const champApiExterne: LireChamp = (objet, champ) =>
     ? objet.map((o) => (o !== null && typeof o === 'object' ? Object.getOwnPropertyDescriptor(o, champ)?.value : undefined))
     : objet !== null && typeof objet === 'object' ? Object.getOwnPropertyDescriptor(objet, champ)?.value : undefined;
 
+/** Les noms d'une API, traduits vers ceux du programme, ou l'inverse à l'envoi : dans les objets et les listes. */
+export const nommerApiExterne: NommerApi = (valeur, noms) => {
+  if (Array.isArray(valeur)) return valeur.map((v) => nommerApiExterne(v, noms));
+  if (valeur === null || typeof valeur !== 'object') return valeur;
+  const table = new Map(noms);
+  const traduits = new Set(Object.keys(valeur).map((nom) => table.get(nom)));
+  return Object.fromEntries(Object.entries(valeur).filter(([nom]) => table.has(nom) || !traduits.has(nom)).map(([nom, v]) => [table.get(nom) ?? nom, nommerApiExterne(v, noms)]));
+};
+
 export const listeApiExterne: LireListe = (Refus, valeur) => {
   if (!Array.isArray(valeur)) throw new Refus('« pour chaque » attend une liste.');
   return valeur;
 };
+
+/** Les champs « depuis "…" » d'une requête : chaque nom de l'API une fois, dans les deux sens. */
+export function nomsDeLaRequete(depuis: [string, string][] | undefined): { recus: [string, string][]; envoyes: [string, string][]; dansLApi: (nom: string) => string } | undefined {
+  if (!depuis?.length) return undefined;
+  const recus = [...new Map(depuis)];
+  return { recus, envoyes: recus.map(([api, page]) => [page, api]), dansLApi: (nom) => recus.find(([, page]) => page === nom)?.[0] ?? nom };
+}
 
 /** Ces fonctions autonomes sont émises avec leurs signatures, sans import du compilateur dans le projet produit. */
 export function codeApiExterne(): string {
@@ -95,9 +112,11 @@ type CleApi = { variable?: string; place?: { genre: 'autorisation' } | { genre: 
 type LireApi = (Refus: RefuserApi, adresse: string, champs?: Record<string, unknown>, environnement?: string, cle?: CleApi) => Promise<unknown>;
 type LireChamp = (objet: unknown, champ: string) => unknown;
 type LireListe = (Refus: RefuserApi, valeur: unknown) => unknown[];
+type NommerApi = (valeur: unknown, noms: [string, string][]) => unknown;
 
 export const lireApiExterne: LireApi = ${lireApiExterne.toString()};
 export const champApiExterne: LireChamp = ${champApiExterne.toString()};
 export const listeApiExterne: LireListe = ${listeApiExterne.toString()};
+export const nommerApiExterne: NommerApi = ${nommerApiExterne.toString()};
 `;
 }

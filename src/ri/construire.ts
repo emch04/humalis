@@ -13,8 +13,10 @@ import { valeurGpuDe, paralleleDe, attacherFonctionsGpu } from './gpu.js';
 import { enUniteDeBase, uniteDeMesure, mesureEcrite } from '../analyse/unites.js';
 import { construireMicrologiciel, construirePilotes } from './embarque.js';
 import { simplifier } from '../analyse/elements.js';
+import { nomDansLaPage } from '../analyse/sources.js';
 import { camel } from '../cibles/web/noms.js';
 import type { Test as TestAst,
+  Requete,
   ChampEnvoye,
   Programme,
   Page,
@@ -379,7 +381,7 @@ function sourceRI(source: Source): SourceRI {
     cache: source.cache,
     essais: source.essais,
     delai: source.delai,
-    donnees: source.donnees.map((d) => ({ nom: d.cle ?? d.nom, champs: d.champs.map((c) => ({ nom: c.nom, type: c.type })) })),
+    donnees: source.donnees.map((d) => ({ nom: d.cle ?? d.nom, champs: d.champs.map((c) => ({ nom: c.nom, type: c.type, ...(c.depuis !== undefined ? { depuis: c.depuis } : {}) })) })),
   };
 }
 
@@ -653,7 +655,23 @@ class Construction {
 
   /** Les champs d'une modification : vers une source, le nom écrit, ou celui du champ de la page comme pour un envoi. */
   private champsEnvoyes(champs: ChampEnvoye[], source: string | undefined): { champ: string; valeur: Valeur }[] {
-    return champs.map((c) => ({ champ: source === undefined ? simplifier(c.champ) : c.libelle ? camel(c.champ) : c.champ, valeur: this.valeur(c.valeur) }));
+    return champs.map((c) => ({ champ: source === undefined ? simplifier(c.champ) : this.nomDansLApi(source, c.champ) ?? (c.libelle ? camel(c.champ) : c.champ), valeur: this.valeur(c.valeur) }));
+  }
+
+  /** « horodatage : texte depuis "le" » : « avec horodatage = … » envoie « le ». */
+  private nomDansLApi(source: string, nom: string): string | undefined {
+    return this.analyse.nomsDansLesApis.get(source)?.get(nomDansLaPage(nom));
+  }
+
+  /** Les noms écrits dans une requête (« titre = … ») ; vers une source, ceux de l'API. */
+  private clesDeLaRequete(requete: Requete): { cles?: (string | undefined)[] } {
+    const { source, cles } = requete;
+    if (source === undefined || !this.analyse.nomsDansLesApis.has(source) || this.analyse.lecturesUn.has(requete)) return cles ? { cles } : {};
+    const trouvees = requete.donnees.map((d, i) => {
+      const nom = cles?.[i] ?? (d.type === 'Reference' || d.type === 'Champ' ? d.nom : undefined);
+      return (nom !== undefined ? this.nomDansLApi(source, nom) : undefined) ?? cles?.[i];
+    });
+    return trouvees.some((c) => c !== undefined) ? { cles: trouvees } : {};
   }
 
   private initialeLocale(instruction: DeclarationVariable): Valeur {
@@ -1226,7 +1244,7 @@ class Construction {
             ...(instruction.adresseEnvironnement !== undefined ? { adresseEnvironnement: instruction.adresseEnvironnement } : {}),
             mode: this.analyse.lecturesUn.has(instruction) ? 'lireUn' : instruction.donnees.length > 0 || this.analyse.reglesSources.get(instruction)?.action === 'creer' ? 'envoyer' : 'lire',
             donnees: instruction.donnees.map((d) => this.valeur(d)),
-            ...(instruction.cles ? { cles: instruction.cles } : {}),
+            ...this.clesDeLaRequete(instruction),
             resultat: instruction.resultat,
             ...(instruction.direct ? { direct: true } : {}),
             ...(instruction.suite ? { suite: this.actions(instruction.suite) } : {}),

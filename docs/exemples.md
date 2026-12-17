@@ -971,6 +971,9 @@ page "catalogue" :
 - Un champ garde le nom exact de l'API (`creeLe`, `product_id`), à la lecture
   et à l'envoi. `etiquettes : dictionnaire` : des clés choisies par l'API. Une
   donnée est aussi un type de fonction (`avec travail (mission)`).
+- `horodatage : texte depuis "le"` : les pages lisent et écrivent
+  `horodatage`, l'API garde `le`. Deux champs d'une donnée depuis le même nom
+  sont une erreur ; dans une source, un champ de l'API a un seul nom.
 - `lire un bilan` se lit sans identifiant quand la route est un seul objet.
   Sans champ, une requête vers une route qui dit seulement `creer` est un envoi.
 - Une variable attend la réponse, et celle-ci n'est pas du JSON ou n'a pas

@@ -63,8 +63,45 @@ export function comparerRoutes(a: string, b: string): number {
   return 0;
 }
 
+/** Les champs « depuis "…" » d'une source : le nom simplifié qu'emploient les pages → celui de l'API. */
+export const nomsDansLApi = (source: Source): Map<string, string> =>
+  new Map(source.donnees.flatMap((d) => d.champs.flatMap((c) => (c.depuis !== undefined ? [[nomDansLaPage(c.nom), c.depuis] as const] : []))));
+
+/**
+ * « horodatage : texte depuis "le" » : un nom de l'API et un nom des pages vont ensemble dans toute la source, car une fiche
+ * envoyée peut en contenir une autre. Deux noms pour un, dans un sens ou dans l'autre, perdraient une valeur sans le dire.
+ */
+function verifierNomsDeLApi(source: Source, erreur: (message: string, ligne: number) => void): void {
+  if (nomsDansLApi(source).size === 0) return;
+  type Vu = { nom: string; api: string; donnee: string; depuis: boolean };
+  const parApi = new Map<string, Vu>();
+  const parNom = new Map<string, Vu>();
+  for (const donnee of source.donnees) {
+    const dedans = new Map<string, Vu>();
+    for (const champ of donnee.champs) {
+      const vu: Vu = { nom: champ.nom, api: champ.depuis ?? champ.nom, donnee: donnee.nom, depuis: champ.depuis !== undefined };
+      const jumeau = dedans.get(vu.api);
+      const autreNom = parApi.get(vu.api);
+      const autreApi = parNom.get(nomDansLaPage(vu.nom));
+      if (jumeau && (jumeau.depuis || vu.depuis)) {
+        erreur(`dans la donnée « ${donnee.nom} », « ${jumeau.nom} » et « ${vu.nom} » viennent tous les deux de « ${vu.api} » : un champ de l'API n'a qu'un nom. Gardez l'un des deux.`, champ.ligne);
+      } else if (autreNom && nomDansLaPage(autreNom.nom) !== nomDansLaPage(vu.nom) && (autreNom.depuis || vu.depuis)) {
+        erreur(`« ${vu.api} », un champ de l'API, s'appelle « ${autreNom.nom} » dans la donnée « ${autreNom.donnee} » et « ${vu.nom} » dans « ${donnee.nom} » : donnez-lui le même nom dans toute la source.`, champ.ligne);
+      } else if (autreApi && autreApi.api !== vu.api && (autreApi.depuis || vu.depuis)) {
+        erreur(`« ${vu.nom} » vient de « ${autreApi.api} » dans la donnée « ${autreApi.donnee} », et de « ${vu.api} » dans « ${donnee.nom} » : choisissez un autre nom pour l'un des deux.`, champ.ligne);
+      }
+      dedans.set(vu.api, vu);
+      if (!autreNom) parApi.set(vu.api, vu);
+      if (!autreApi) parNom.set(nomDansLaPage(vu.nom), vu);
+    }
+  }
+}
+
 /** Le nom d'un champ dans une application : ni majuscule ni accent (elements.ts, sans l'importer : il dépend du parser). */
 const sansMajuscules = (nom: string): string => nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Le même, sans soulignés ni espaces : « machine_visee » → machineVisee, comme `camel` (noms.ts, qui dépend du parser). */
+export const nomDansLaPage = (nom: string): string => sansMajuscules(nom).split(/[^a-z0-9]+/).filter(Boolean).map((m, i) => (i === 0 ? m : m.charAt(0).toUpperCase() + m.slice(1))).join('');
 
 export function analyserSources(sources: Source[], serveurs: Serveur[], diagnostics: Diagnostic[]): void {
   const erreur = (message: string, ligne: number) => diagnostics.push({ gravite: 'erreur', message, ligne });
@@ -104,6 +141,8 @@ export function analyserSources(sources: Source[], serveurs: Serveur[], diagnost
         if (pareil !== undefined) erreur(`dans la donnée « ${donnee.nom} », « ${pareil} » et « ${champ.nom} » ne se distinguent que par leurs majuscules : pour Humalis, c'est le même nom. Déclarez seulement celui que vos pages lisent.`, champ.ligne);
       }
     }
+
+    verifierNomsDeLApi(source, erreur);
 
     // Les en-têtes fixes sont publics.
     for (const entete of source.entetes) {
