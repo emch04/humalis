@@ -3018,7 +3018,9 @@ page "search" :
     variable series = [fiche avec title "Frieren" et japanese_title "フリーレン"]
     calcul found = series dont minuscules de title contient q ou japanese_title contient q
     titre "Search"
-    champ "Search" avec valeur q
+    champ "Search"
+    quand l'utilisateur ecrit dans "Search" :
+        changer q par minuscules de champ "Search"
     pour chaque s dans found :
         texte s.title
 ```

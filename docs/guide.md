@@ -2979,7 +2979,9 @@ page "recherche" :
     variable series = [fiche avec titre "Frieren" et titre_japonais "フリーレン"]
     calcul trouvees = series dont minuscules de titre contient q ou titre_japonais contient q
     titre "Recherche"
-    champ "Chercher" avec valeur q
+    champ "Chercher"
+    quand l'utilisateur ecrit dans "Chercher" :
+        changer q par minuscules de champ "Chercher"
     pour chaque s dans trouvees :
         texte s.titre
 ```
