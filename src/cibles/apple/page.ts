@@ -1954,8 +1954,8 @@ export class GenerateurPage implements HotePage {
         this.modifieurs(e, noeud.options, 'bloc', [id]);
         return;
       case 'etoiles':
-        if (r.modifiable) e.ligne(`EtoilesHumalis(note: ${lien(NOMBRE)}, maximum: ${noeud.maximum ?? 5})`);
-        else e.ligne(`EtoilesHumalis(note: .constant(${this.valeurs.nombre(noeud.contenu)}), maximum: ${noeud.maximum ?? 5}, modifiable: false)`);
+        if (r.modifiable) e.ligne(`EtoilesHumalis(note: ${lien(NOMBRE)}, maximum: ${noeud.maximum ?? 5}${decrite !== undefined ? `, description: ${decrite}` : ''})`);
+        else e.ligne(`EtoilesHumalis(note: .constant(${this.valeurs.nombre(noeud.contenu)}), maximum: ${noeud.maximum ?? 5}, modifiable: false${decrite !== undefined ? `, description: ${decrite}` : ''})`);
         this.modifieurs(e, noeud.options, 'bloc', [id]);
         return;
       case 'compteur':

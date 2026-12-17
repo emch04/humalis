@@ -533,6 +533,10 @@ struct EtoilesHumalis: View {
     @Binding var note: Double
     var maximum: Int = 5
     var modifiable = true
+    /** « avec description "…" » : le nom lu par VoiceOver, avant la note. */
+    var description: String? = nil
+
+    private var lue: String { "\(formaterNombre(note)) sur \(maximum)" }
 
     private func dessin(_ i: Int) -> String {
         if note >= Double(i) { return "star.fill" }
@@ -551,7 +555,8 @@ struct EtoilesHumalis: View {
         }
         .foregroundStyle(Couleurs.jaune)
         .accessibilityElement(children: modifiable ? .contain : .ignore)
-        .accessibilityLabel("\(formaterNombre(note)) sur \(maximum)")
+        .accessibilityLabel(description ?? lue)
+        .accessibilityValue(description == nil ? "" : lue)
     }
 }
 
@@ -565,7 +570,7 @@ struct CompteurHumalis: View {
         HStack(spacing: 12) {
             Button { valeur = Swift.max(minimum, valeur - 1) } label: { Image(systemName: "minus") }
                 .buttonStyle(.bordered).disabled(valeur <= minimum).accessibilityLabel("Moins")
-            Text(verbatim: formaterNombre(valeur)).monospacedDigit().accessibilityLabel(description ?? "Quantité")
+            Text(verbatim: formaterNombre(valeur)).monospacedDigit().accessibilityLabel(description ?? "Quantité").accessibilityValue(formaterNombre(valeur))
             Button { valeur = Swift.min(maximum, valeur + 1) } label: { Image(systemName: "plus") }
                 .buttonStyle(.bordered).disabled(valeur >= maximum).accessibilityLabel("Plus")
         }

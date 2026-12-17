@@ -1349,7 +1349,7 @@ export class GenerateurPage implements HoteActions {
       case 'etoiles': {
         this.app.icones.add('etoile');
         const max = noeud.maximum ?? 5;
-        e.bloc(`Row(Modifier.semantics(mergeDescendants = true) { contentDescription = formaterNombre(${this.valeurs.n(contenu)}) + " sur ${max}" }${m}) {`, () => {
+        e.bloc(`Row(Modifier.semantics(mergeDescendants = true) { ${noeud.reglages.description ? `contentDescription = ${description}; stateDescription` : 'contentDescription'} = formaterNombre(${this.valeurs.n(contenu)}) + " sur ${max}" }${m}) {`, () => {
           e.bloc(`for (rang in 1..${max}) {`, () => {
             e.ligne(`Icon(Icones.etoile, null, Modifier.size(20.dp), tint = if (rang <= Math.round(${this.valeurs.n(contenu)})) Color(0xFFF5A623) else MaterialTheme.colorScheme.outlineVariant)`);
           });
@@ -1418,9 +1418,12 @@ export class GenerateurPage implements HoteActions {
         if (!this.app.langues) return;
         e.ligne(`SelecteurLangueHumalis(${m ? `Modifier${m}` : ''})`);
         return;
-      case 'compteur':
-        e.ligne(`Text(texte(${this.valeurs.x(contenu)}), style = MaterialTheme.typography.displaySmall${m ? `, modifier = Modifier${m}` : ''})`);
+      case 'compteur': {
+        const lu = `texte(${this.valeurs.x(contenu)})`;
+        const nomme = noeud.reglages.description ? `.semantics { contentDescription = ${description}; stateDescription = ${lu} }` : '';
+        e.ligne(`Text(${lu}, style = MaterialTheme.typography.displaySmall${m || nomme ? `, modifier = Modifier${nomme}${m}` : ''})`);
         return;
+      }
       default:
         return this.refuser(`l'élément ${({ qr: '« qr »', fichier: '« fichier »', audio: '« audio »', video: '« video »', signature: '« signature »', selecteurLangue: '« selecteur de langue »' } as Record<string, string>)[noeud.genre] ?? `« ${noeud.genre} »`}`);
     }

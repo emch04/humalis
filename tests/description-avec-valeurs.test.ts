@@ -37,8 +37,8 @@ const CIBLES: [string, (a: never) => string][] = [
   ['Windows', (a) => tout(genererProjetWindows(a, options as never).fichiers)],
 ];
 
-/** Ce qu'une cible ne montre pas : ni la vue web ni la description d'un compteur sur Windows ; la description des étoiles sur Apple et Android, celle d'un compteur sur Android. */
-const SANS: Record<string, number[]> = { Windows: [5, 7], Apple: [4], Android: [4, 5] };
+/** La vue web n'existe pas sur Windows : le compilateur le dit. */
+const SANS: Record<string, number[]> = { Windows: [7] };
 
 describe('une description avec des valeurs', () => {
   for (const [cible, code] of CIBLES) {
@@ -62,6 +62,22 @@ describe('une description avec des valeurs', () => {
   it('une description sans valeur ne change pas', () => {
     const a = application(source(['bouton "OK" avec description "Fixe"']));
     expect(JSON.stringify(a)).not.toContain('descriptionValeur":{"type":"texte","parties":[{"texte":"Fixe"}');
+  });
+
+  it('les étoiles et le compteur : la description nomme, la valeur se lit aussi', () => {
+    const a = () => application(source(['etoiles mesure avec description "Avis du public"', 'compteur mesure avec description "Places"'])) as never;
+    const [apple, android] = [tout(genererProjetApple(a(), options).fichiers), tout(genererProjetAndroid(a(), options as never).fichiers)];
+    expect(apple).toMatch(/EtoilesHumalis\([^\n]*description: "Avis du public"\)/);
+    expect(apple).toMatch(/struct EtoilesHumalis[\s\S]*?\.accessibilityLabel\(description \?\? lue\)\s*\.accessibilityValue\(description == nil \? "" : lue\)/);
+    expect(apple).toContain('.accessibilityLabel(description ?? "Quantité").accessibilityValue(formaterNombre(valeur))');
+    expect(android).toMatch(/contentDescription = "Avis du public"; stateDescription = formaterNombre\([^\n]*\) \+ " sur 5"/);
+    expect(android).toMatch(/contentDescription = "Places"; stateDescription = texte\(/);
+  });
+
+  it('la description d’une fenêtre s’écrit sous son titre, sur Windows comme ailleurs', () => {
+    const a = () => application(source(['bouton "Ouvrir"', 'quand l\'utilisateur clique sur "Ouvrir" :', '>montrer "Détails"', 'fenetre "Détails" avec description "Tout savoir" :', '>texte "x"'])) as never;
+    for (const [cible, code] of CIBLES) expect(code(a()).includes('Tout savoir'), cible).toBe(true);
+    expect(tout(genererProjetWindows(a(), options as never).fichiers)).toMatch(/Fenetre\("[^"]+", "Détails", [^\n]*/);
   });
 
   it('une fenêtre, dont le titre et la description sont fixes, le dit', () => {

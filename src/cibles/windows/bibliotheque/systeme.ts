@@ -380,7 +380,7 @@ public abstract class BlocHumalis
     protected bool EstDernier(string variable, int jeton) => jetons.GetValueOrDefault(variable) == jeton;
 
     /// <summary>Une fenêtre (« fenetre "Détails" : ») posée sur la page, ouverte par « montrer ».</summary>
-    protected FrameworkElement Fenetre(string id, string titre, Func<UIElement?> corps, bool obligatoire = false)
+    protected FrameworkElement Fenetre(string id, string titre, Func<UIElement?> corps, bool obligatoire = false, string? description = null)
     {
         var place = new Border { Visibility = Visibility.Collapsed };
         Border? voile = null;
@@ -406,6 +406,12 @@ public abstract class BlocHumalis
                 }
                 entete.Children.Add(new TextBlock { Text = titre, FontSize = 20, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
                 pile.Children.Add(entete);
+                // « avec description "…" » : sous le titre, et lue par le Narrateur avec lui.
+                if (description is not null)
+                {
+                    pile.Children.Add(new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, Opacity = 0.75 });
+                    AutomationProperties.SetHelpText(carte, description);
+                }
                 pile.Children.Add(Effet.SansSuivre(() => UI.Zone(corps)));
                 carte.Child = new ScrollViewer { Content = pile, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 640 };
                 AutomationProperties.SetName(carte, titre);

@@ -516,7 +516,7 @@ export class GenerateurBloc implements HoteActions {
         return this.composant(n);
       case 'fenetre': {
         const corps = this.vue(n.corps, boucles, formulaire);
-        return `Fenetre(${chaineCs(n.id)}, ${chaineCs(n.titre)}, () => ${decaler(corps)}${n.obligatoire ? ', obligatoire: true' : ''})`;
+        return `Fenetre(${chaineCs(n.id)}, ${chaineCs(n.titre)}, () => ${decaler(corps)}${n.obligatoire ? ', obligatoire: true' : ''}${n.description !== undefined ? `, description: ${chaineCs(n.description)}` : ''})`;
       }
       case 'codeDocumentation':
         return `UI.Code(${chaineCs(n.code)})`;
@@ -1011,7 +1011,12 @@ export class GenerateurBloc implements HoteActions {
     }
     // Une description avec des {valeurs} les suit ; une icône n'a pas d'autre nom que sa description.
     const r = n.reglages;
-    if (n.genre !== 'audio' && n.genre !== 'video' && (r.descriptionValeur || (n.genre === 'icone' && r.description))) code = `UI.Nommer(${code}, () => ${r.descriptionValeur ? this.x.enTexte(r.descriptionValeur) : chaineCs(r.description!)})`;
+    const aValeur = n.genre === 'etoiles' || n.genre === 'compteur';
+    if (n.genre !== 'audio' && n.genre !== 'video' && (r.descriptionValeur || ((n.genre === 'icone' || aValeur) && r.description))) {
+      // Une note ou un compteur : sa description, puis sa valeur.
+      const valeur = aValeur ? ` + " : " + V.Nombre(${this.x.expr(n.contenu)})${n.genre === 'etoiles' ? ` + " sur ${n.maximum ?? 5}"` : ''}` : '';
+      code = `UI.Nommer(${code}, () => (${r.descriptionValeur ? this.x.enTexte(r.descriptionValeur) : chaineCs(r.description!)})${valeur})`;
+    }
     // « quand l'utilisateur clique sur "…" » vise un avatar par son nom : un bouton que le Narrateur lit sous ce nom.
     const clics = n.genre === 'avatar' && n.nom !== undefined ? this.appelMethodes(this.clics.get(n.id)) : undefined;
     if (clics) return this.styler(`UI.BoutonAutour(${code}, ${clics}, ${chaineCs(n.nom!)}, ${chaineCs(n.id)})`, n.classes, n.options, 'bouton');
