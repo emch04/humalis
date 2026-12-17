@@ -400,6 +400,9 @@ export function estPrimitifEgalJs(v: Valeur, contexte: ContexteJs): boolean {
 }
 
 /** Une condition JavaScript. */
+/** Le contraire d'un vrai ou faux : « !actif », mais « !(cles.statut === 'erreur') » ; sans parenthèses, « ! » ne prendrait que « cles.statut ». */
+export const contraireDe = (code: string): string => (/^[\w$.?]+(?:\((?:[^()]|\([^()]*\))*\))?$/.test(code) ? `!${code}` : `!(${code})`);
+
 export function conditionJs(test: Test, contexte: ContexteJs, renommesDroite?: Map<string, string>): string {
   if (estCombine(test)) return combiner(test, (t) => conditionJs(t, contexte, renommesDroite));
   if (test.negation) return `!(${conditionJs({ ...test, negation: false }, contexte, renommesDroite)})`;
@@ -424,7 +427,7 @@ export function conditionJs(test: Test, contexte: ContexteJs, renommesDroite?: M
     case 'vrai':
       return booleen ? gauche : `${gauche} === true`;
     case 'faux':
-      return booleen ? `!${gauche}` : `${gauche} === false`;
+      return booleen ? contraireDe(gauche) : `${gauche} === false`;
     case 'rien':
       // « rien » : null, ou un champ absent (undefined).
       return `${gauche} == null`;

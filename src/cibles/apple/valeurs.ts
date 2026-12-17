@@ -1,3 +1,4 @@
+import { contraireDe } from '../statique/valeurs.js';
 import { affecterSwift, fichierModeleSwift, optimiserSwift } from './optim.js';
 import { symboliqueSwift } from './symbolique.js';
 import { defautsSwift } from './salons.js';
@@ -1587,7 +1588,7 @@ export class Valeurs {
       case 'vrai':
         return gauche.type.genre === 'booleen' && !gauche.opt ? gauche.code : `(${this.vers(gauche, BOOLEEN)} == true)`;
       case 'faux':
-        return gauche.type.genre === 'booleen' && !gauche.opt ? (/ [=!<>]=? /.test(gauche.code) && !gauche.code.startsWith('(') ? `!(${gauche.code})` : `!${gauche.code}`) : `(${this.vers(gauche, BOOLEEN)} == false)`;
+        return gauche.type.genre === 'booleen' && !gauche.opt ? contraireDe(gauche.code) : `(${this.vers(gauche, BOOLEEN)} == false)`;
       case 'rien':
         if (gauche.type.genre === 'inconnu') return `${gauche.opt ? `(${gauche.code} ?? .rien)` : gauche.code}.estRien`;
         return gauche.opt ? `(${gauche.code} == nil)` : 'false';
