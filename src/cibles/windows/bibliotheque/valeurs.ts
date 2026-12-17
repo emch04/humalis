@@ -4,6 +4,7 @@
  * une liste et une fiche. Les opérations du langage (additionner, comparer, filtrer,
  * écrire un nombre ou une date à la française) sont des fonctions de la classe V.
  */
+import { DUREES_CS } from '../../commun/depuis.js';
 import { DATES_CS } from '../../commun/dates.js';
 import { DECIMAUX_OCTETS_CS } from './decimaux-octets.js';
 import { MATHS_EXACTES_CS } from './maths-exactes.js';
@@ -1680,6 +1681,8 @@ ${DECIMAUX_OCTETS_CS}
     }
 
 ${DATES_CS.slice(1)}
+${DUREES_CS}
+
     public static string Depuis(object? v)
     {
         var texte = T(v);
@@ -1688,24 +1691,8 @@ ${DATES_CS.slice(1)}
         if (texte.Length == 10 && JourDe(texte) is DateTime jour) lue = jour;
         else if (!DateTime.TryParse(texte, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out lue)) return "";
         else lue = lue.ToLocalTime();
-        var minutes = (int)(DateTime.Now - lue).TotalMinutes;
-        if (Langues.Actuelle == "en")
-        {
-            string Ago(int n, string mot) => $"{n} {mot}{(n > 1 ? "s" : "")} ago";
-            if (minutes < 1) return "just now";
-            if (minutes < 60) return Ago(minutes, "minute");
-            if (minutes < 1440) return Ago(minutes / 60, "hour");
-            if (minutes < 43200) return Ago(minutes / 1440, "day");
-            if (minutes < 525600) return Ago(minutes / 43200, "month");
-            return Ago(minutes / 525600, "year");
-        }
-        string Dire(int n, string mot) => $"il y a {n} {mot}{(n > 1 && !mot.EndsWith("s") ? "s" : "")}";
-        if (minutes < 1) return "à l’instant";
-        if (minutes < 60) return Dire(minutes, "minute");
-        if (minutes < 1440) return Dire(minutes / 60, "heure");
-        if (minutes < 43200) return Dire(minutes / 1440, "jour");
-        if (minutes < 525600) return Dire(minutes / 43200, "mois");
-        return Dire(minutes / 525600, "an");
+        var minutes = (int)Math.Floor((DateTime.Now - lue).TotalMinutes);
+        return DureeEcoulee(minutes, Langues.Actuelle);
     }
 
     /// <summary>Un nombre entier écrit en lettres, en français (« deux cent quarante »).</summary>

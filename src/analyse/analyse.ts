@@ -579,7 +579,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     valeursTheme: new Map((programme.theme?.couleurs ?? []).map((c) => [c.nom, { clair: c.clair, sombre: c.sombre ?? c.clair }])),
     modesVus: modesVus(programme),
     fondPage: programme.theme?.fond ? { clair: programme.theme.fond.clair, sombre: programme.theme.fond.sombre } : FOND_PAGE,
-    langues: { langues: [], traductions: new Map() },
+    langues: { langues: [], traductions: new Map(), suiventLaLangue: new Set() },
     referencesLangue: new Map(),
     changementsLangue: new Map(),
   };

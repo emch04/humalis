@@ -1060,7 +1060,7 @@ export class Valeurs {
     if (p.format === 'date') return `formaterDate(${this.versOpt(e, TEXTE)}${en})`;
     // Un nombre entier (Int) s'écrit chiffre à chiffre, même au-delà de 2⁵³.
     if (p.format === 'nombre') return `formaterNombre(${e.type.genre === 'nombre' && e.type.entier && !e.opt ? e.code : this.versOpt(e, NOMBRE)}${en})`;
-    if (p.format === 'depuis') return `formaterDepuis(${this.versOpt(e, TEXTE)})`;
+    if (p.format === 'depuis') return `formaterDepuis(${this.versOpt(e, TEXTE)}${en})`;
     if (p.format === 'Ko' || p.format === 'Mo') return `formaterTaille(${this.versOpt(e, NOMBRE)}, ${chaineSwift(p.format)}${en})`;
     if (p.format) return `formaterArgent(${this.versOpt(e, NOMBRE)}, .${p.format}${en})`;
     return e.type.genre === 'texte' && !e.opt ? e.code : `texteDe(${e.code})`;

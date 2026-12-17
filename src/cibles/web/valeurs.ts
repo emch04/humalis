@@ -414,7 +414,7 @@ function habillageSeul(p: PartieVariable, langue?: string): ((x: string) => stri
   if (p.pluriel) return (x) => `accorder(${x}, ${chaine(p.pluriel!)}${en})`;
   if (p.format === 'date') return (x) => `formaterDate(${x}${en})`;
   if (p.format === 'nombre') return (x) => `formaterNombre(${x}${en})`;
-  if (p.format === 'depuis') return (x) => `formaterDepuis(${x})`;
+  if (p.format === 'depuis') return (x) => `formaterDepuis(${x}${en})`;
   if (p.format === 'dateLongue') return (x) => `formaterDateLongue(${x}${en})`;
   if (p.format === 'lettres') return (x) => `formaterEnLettres(${x}${en})`;
   if (p.format === 'Ko' || p.format === 'Mo') return (x) => `formaterTaille(${x}, '${p.format}'${en})`;

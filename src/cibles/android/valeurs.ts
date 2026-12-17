@@ -474,7 +474,7 @@ export class Valeurs {
         case 'nombre':
           return `formaterNombre(${x}${en})`;
         case 'depuis':
-          return `formaterDepuis(texte(${x}))`;
+          return `formaterDepuis(texte(${x})${en})`;
         case 'Ko':
         case 'Mo':
           return `formaterTaille(nombre(${x}), ${chaineKotlin(p.format)}${en})`;

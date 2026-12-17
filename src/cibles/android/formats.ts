@@ -3,6 +3,8 @@
  * Humalis, comme sur les autres cibles (src/cibles/format.ts, Formats.swift).
  * Les gabarits Kotlin s'écrivent `#{…}` : `kotlin()` les remet en `${…}`.
  */
+import { DUREES_KOTLIN } from '../commun/depuis.js';
+
 export const FORMATS_KT = String.raw`// Produit par Humalis : les nombres, les dates et les montants, comme sur les autres cibles.
 package PAQUET
 
@@ -195,24 +197,17 @@ fun avecMajuscule(texte: String?, langue: String = "fr"): String =
 fun initialesDe(texte: String?, langue: String = "fr"): String =
     (texte ?: "").trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }.uppercase(Locale.forLanguageTag(langue))
 
-/** « il y a 3 jours », « il y a 2 heures », « à l’instant ». */
-fun formaterDepuis(valeur: String?): String {
+${DUREES_KOTLIN}
+
+/** « il y a 3 jours », « 3 days ago » ; rien pour une valeur absente. */
+fun formaterDepuis(valeur: String?, langue: String = "fr"): String {
     if (valeur.isNullOrEmpty()) return ""
     val lue = try {
         if (valeur.length == 10) LocalDate.parse(valeur).atStartOfDay(ZoneId.systemDefault()) else ZonedDateTime.parse(valeur.replace(Regex("([+-]\\d\\d)(\\d\\d)$"), "$1:$2"))
     } catch (e: Exception) {
         null
     } ?: return ""
-    val minutes = ChronoUnit.MINUTES.between(lue, ZonedDateTime.now())
-    fun dire(n: Long, mot: String) = "il y a #{n} #{mot}" + if (n > 1 && !mot.endsWith("s")) "s" else ""
-    return when {
-        minutes < 1 -> "à l’instant"
-        minutes < 60 -> dire(minutes, "minute")
-        minutes < 1440 -> dire(minutes / 60, "heure")
-        minutes < 43200 -> dire(minutes / 1440, "jour")
-        minutes < 525600 -> dire(minutes / 43200, "mois")
-        else -> dire(minutes / 525600, "an")
-    }
+    return dureeEcoulee(ChronoUnit.MINUTES.between(lue, ZonedDateTime.now()), langue)
 }
 
 private fun joindre(mots: List<String>, separateur: String) = mots.filter { it.isNotEmpty() }.joinToString(separateur)

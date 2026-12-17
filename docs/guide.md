@@ -8331,8 +8331,10 @@ page "accueil" :
 
 Dans chaque langue, les messages de Humalis sont traduits, et les nombres, les
 dates, les montants et les pluriels suivent ses règles. `en date longue`, `en
-lettres`, `avec majuscule` et `initiales de` aussi. En lingala, `en lettres`
-garde les chiffres.
+lettres`, `avec majuscule` et `initiales de` aussi, et `{debut depuis}` : « il y a
+5 minutes » devient « 5 minutes ago ». Un texte fait d'une seule valeur
+(`texte "{debut depuis}"`) n'a rien à traduire : il suit la langue tout seul. En
+lingala, `en lettres` garde les chiffres.
 
 ### Une adresse par langue
 

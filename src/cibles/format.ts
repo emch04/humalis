@@ -6,6 +6,9 @@
  * et celui du navigateur sont identiques.
  */
 
+import { DEPUIS_JS } from './commun/depuis.js';
+export { formaterDepuis } from './commun/depuis.js';
+
 /** Les mots des devises (« {prix en FC} », « valeur montant en euros ») et leur code. */
 export const DEVISES: Record<string, 'FC' | 'EUR' | 'USD'> = {
   fc: 'FC',
@@ -87,21 +90,6 @@ export function joursEntre(debut: string | null | undefined, fin: string | null 
   if (!debut || !fin) return 0;
   const jour = (v: string) => Date.UTC(Number(v.slice(0, 4)), Number(v.slice(5, 7)) - 1, Number(v.slice(8, 10)));
   return Math.round((jour(fin) - jour(debut)) / 86400000);
-}
-
-/** « il y a 3 jours », « il y a 2 heures », « à l’instant » ; rien pour une valeur absente. */
-export function formaterDepuis(valeur: string | null | undefined): string {
-  if (!valeur) return '';
-  const ecart = Date.now() - new Date(valeur.length === 10 ? `${valeur}T00:00:00` : valeur).getTime();
-  if (Number.isNaN(ecart)) return '';
-  const minutes = Math.floor(ecart / 60000);
-  const dire = (n: number, mot: string) => `il y a ${n} ${mot}${n > 1 && !mot.endsWith('s') ? 's' : ''}`;
-  if (minutes < 1) return 'à l’instant';
-  if (minutes < 60) return dire(minutes, 'minute');
-  if (minutes < 1440) return dire(Math.floor(minutes / 60), 'heure');
-  if (minutes < 43200) return dire(Math.floor(minutes / 1440), 'jour');
-  if (minutes < 525600) return dire(Math.floor(minutes / 43200), 'mois');
-  return dire(Math.floor(minutes / 525600), 'an');
 }
 
 /** Les fonctions de format, en JavaScript, pour humalis/humalis.js (site statique). */
@@ -276,21 +264,6 @@ export function joursEntre(debut: string | null | undefined, fin: string | null 
   const jour = (v: string) => Date.UTC(Number(v.slice(0, 4)), Number(v.slice(5, 7)) - 1, Number(v.slice(8, 10)));
   return Math.round((jour(fin) - jour(debut)) / 86400000);
 }
-
-/** « il y a 3 jours », « il y a 2 heures », « à l’instant » ; rien pour une valeur absente. */
-export function formaterDepuis(valeur: string | null | undefined): string {
-  if (!valeur) return '';
-  const ecart = Date.now() - new Date(valeur.length === 10 ? \`\${valeur}T00:00:00\` : valeur).getTime();
-  if (Number.isNaN(ecart)) return '';
-  const minutes = Math.floor(ecart / 60000);
-  const dire = (n: number, mot: string) => \`il y a \${n} \${mot}\${n > 1 && !mot.endsWith('s') ? 's' : ''}\`;
-  if (minutes < 1) return 'à l’instant';
-  if (minutes < 60) return dire(minutes, 'minute');
-  if (minutes < 1440) return dire(Math.floor(minutes / 60), 'heure');
-  if (minutes < 43200) return dire(Math.floor(minutes / 1440), 'jour');
-  if (minutes < 525600) return dire(Math.floor(minutes / 43200), 'mois');
-  return dire(Math.floor(minutes / 525600), 'an');
-}
 `;
 
 /** Les mêmes fonctions en JavaScript, pour humalis/humalis.js (site statique), décalées de deux espaces. */
@@ -298,9 +271,8 @@ export const DATES_JS = DATES_TS.replace(/^export /gm, '')
   .replace(/\((valeur|debut|fin)(: string \| null \| undefined)/g, '($1')
   .replace(/, (fin|nombre|unite)(: [^,)]+)/g, ', $1')
   .replace(/\(v: string\)/g, '(v)')
-  .replace(/\(n: number, mot: string\)/g, '(n, mot)')
   .replace(/\): (string|number) \{/g, ') {')
-  .replace(/^/gm, '  ');
+  .replace(/^/gm, '  ') + '\n' + DEPUIS_JS;
 
 /**
  * « 2026-11-09 » → « lundi 9 novembre » (en anglais « Monday 9 November », en espagnol

@@ -91,7 +91,7 @@ function dessinLisible(lecture, config, suffixe, nom, choisir, courant) {
   const svg = '<svg viewBox="' + vueX + ' 0 ' + vueLargeur + ' ' + g.hauteur + '" font-size="' + g.taille + '" role="img" aria-labelledby="' + id + '-nom ' + id + '-desc">' +
     '<title id="' + id + '-nom">' + echapperGraphique(config.titre) + '</title><desc id="' + id + '-desc">' + echapperGraphique(config.description) + '</desc>' + formes.join('') + '</svg>';
   const trace = '<div class="humalis-graphique-trace"' + (defilant ? ' style="width: ' + vueLargeur + 'px"' : '') + '>' + svg + '</div>';
-  let html = '<span id="' + id + '-consigne" class="humalis-graphique-consigne">Flèches gauche et droite : lire les valeurs une à une.' + (defilant ? ' Le graphique défile ; il montre d’abord les dernières valeurs.' : '') + '</span>';
+  let html = '<span id="' + id + '-consigne" class="humalis-graphique-consigne">' + (defilant ? 'Flèches gauche et droite : lire les valeurs une à une. Le graphique défile ; il montre d’abord les dernières valeurs.' : 'Flèches gauche et droite : lire les valeurs une à une.') + '</span>';
   if (defilant) {
     const axe = g.formes.filter((f) => f.role === 'graduation').map(formeHtml).join('');
     html += '<div class="humalis-graphique-cadre"><svg class="humalis-graphique-axe-fixe" width="' + lecture.gauche + '" height="' + g.hauteur + '" viewBox="0 0 ' + lecture.gauche + ' ' + g.hauteur + '" font-size="' + g.taille + '" aria-hidden="true">' + axe + '</svg>' +

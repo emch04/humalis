@@ -19,6 +19,8 @@ export interface LanguesDuProgramme {
   langues: Langue[];
   /** Pour chaque texte de la langue de base, ses versions du bloc « traductions » (code → parties). */
   traductions: Map<string, Map<string, PartieChaine[]>>;
+  /** Les textes visibles sans un mot (« {debut depuis} », « {prix} ») : rien à traduire, mais leurs nombres, leurs dates et leurs durées suivent la langue. */
+  suiventLaLangue: Set<LitteralChaine>;
 }
 
 /** Les langues déclarées et disponibles, dans l'ordre ; vide sans bloc « langues ». */
@@ -189,7 +191,7 @@ export function analyserLangues(programme: Programme, diagnostics: Diagnostic[])
     for (const bloc of programme.traductions ?? []) {
       erreur('le bloc « traductions » demande d\'abord un bloc « langues : » en haut du fichier (« francais », puis « anglais »).', bloc.ligne);
     }
-    return { langues: [], traductions };
+    return { langues: [], traductions, suiventLaLangue: new Set() };
   }
 
   // Le bloc « langues » lui-même.
@@ -210,7 +212,7 @@ export function analyserLangues(programme: Programme, diagnostics: Diagnostic[])
   const declarees = languesDeclarees(programme);
   if (declarees.length === 0) {
     erreur(`le bloc « langues » est vide : écrivez une langue par ligne, la première étant celle des textes (${liste(LANGUES_DISPONIBLES)}).`, programme.langues.ligne);
-    return { langues: [], traductions };
+    return { langues: [], traductions, suiventLaLangue: new Set() };
   }
   const base = declarees[0];
   const autres = declarees.slice(1);
@@ -341,5 +343,5 @@ export function analyserLangues(programme: Programme, diagnostics: Diagnostic[])
     avertir(`cette traduction ne sert à rien : aucun texte du programme ne s'écrit « ${cle} ».${proche ? ` Peut-être « ${proche} » ?` : ' Une faute de frappe ?'}`, entree.ligne);
   }
 
-  return { langues: declarees, traductions };
+  return { langues: declarees, traductions, suiventLaLangue: new Set(visibles.filter((t) => !aDesLettres(t.parties) && !t.sansTraduction)) };
 }

@@ -74,6 +74,10 @@ export const MESSAGES: Versions[] = [
   { fr: 'Touchez le graphique pour lire une valeur.', en: 'Touch the chart to read a value.' },
   { fr: 'Flèches gauche et droite : lire les valeurs une à une.', en: 'Left and right arrows: read the values one by one.' },
   { fr: 'Flèches gauche et droite : lire les valeurs une à une. Le graphique défile ; il montre d’abord les dernières valeurs.', en: 'Left and right arrows: read the values one by one. The chart scrolls; it shows the latest values first.' },
+  { fr: 'Revenir aux premières valeurs', en: 'Back to the first values' },
+  { fr: 'Aller aux dernières valeurs', en: 'Go to the latest values' },
+  { fr: '« Début', en: '« Start' },
+  { fr: 'Fin »', en: 'End »' },
   { fr: 'Lire les valeurs', en: 'Read the values' },
   { fr: 'Cacher les données', en: 'Hide the data' },
   { fr: 'Les données du graphique', en: 'The chart data' },
@@ -412,5 +416,10 @@ export function graphiqueStatiqueEnLangues(code: string, codes: string[]): strin
   for (const fr of ['Voir les données', 'Les données du graphique', 'Aucune donnée à afficher.']) {
     resultat = resultat.split(`>${fr}<`).join(`>' + humalis.${enCode(messageDe(fr), codes, false)} + '<`);
   }
+  // Les consignes du clavier et du défilement : un texte, un bouton, un nom accessible.
+  const LUES = ['Flèches gauche et droite : lire les valeurs une à une. Le graphique défile ; il montre d’abord les dernières valeurs.', 'Flèches gauche et droite : lire les valeurs une à une.'];
+  for (const fr of LUES) resultat = resultat.split(`'${fr}'`).join(`humalis.${enCode(messageDe(fr), codes, false)}`);
+  for (const fr of ['« Début', 'Fin »']) resultat = resultat.split(`>${fr}<`).join(`>' + humalis.${enCode(messageDe(fr), codes, false)} + '<`);
+  for (const fr of ['Revenir aux premières valeurs', 'Aller aux dernières valeurs']) resultat = resultat.split(`aria-label="${fr}"`).join(`aria-label="' + humalis.${enCode(messageDe(fr), codes, false)} + '"`);
   return resultat;
 }

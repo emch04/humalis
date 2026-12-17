@@ -5,6 +5,7 @@
  * Swift lisible, que l'on peut lire et changer.
  */
 
+import { DUREES_SWIFT } from '../commun/depuis.js';
 import { DATES_SWIFT } from '../commun/dates.js';
 import { DECIMAUX_OCTETS_SWIFT } from './decimaux-octets.js';
 import { MATHS_EXACTES_SWIFT } from './maths-exactes.js';
@@ -1730,21 +1731,16 @@ func initialesDe(_ texte: String?, langue: String = "fr") -> String {
     (texte ?? "").split(whereSeparator: { $0.isWhitespace }).prefix(2).compactMap { $0.first.map(String.init) }.joined().uppercased(with: Locale(identifier: langue))
 }
 
-/** « il y a 3 jours », « il y a 2 heures », « à l’instant » ; rien pour une valeur absente. */
-func formaterDepuis(_ valeur: String?) -> String {
+${DUREES_SWIFT}
+
+/** « il y a 3 jours », « 3 days ago » ; rien pour une valeur absente. */
+func formaterDepuis(_ valeur: String?, langue: String = "fr") -> String {
     guard let valeur, !valeur.isEmpty else { return "" }
     let lue: Date?
     if valeur.count == 10 { lue = jourDe(valeur) }
     else { lue = (try? Date(valeur, strategy: .iso8601.year().month().day().dateSeparator(.dash).time(includingFractionalSeconds: true).timeSeparator(.colon).timeZone(separator: .omitted))) ?? (try? Date(valeur, strategy: .iso8601)) }
     guard let lue else { return "" }
-    let minutes = Int(Date().timeIntervalSince(lue) / 60)
-    func dire(_ n: Int, _ mot: String) -> String { "il y a \(n) \(mot)\(n > 1 && !mot.hasSuffix("s") ? "s" : "")" }
-    if minutes < 1 { return "à l’instant" }
-    if minutes < 60 { return dire(minutes, "minute") }
-    if minutes < 1440 { return dire(minutes / 60, "heure") }
-    if minutes < 43200 { return dire(minutes / 1440, "jour") }
-    if minutes < 525600 { return dire(minutes / 43200, "mois") }
-    return dire(minutes / 525600, "an")
+    return dureeEcoulee(Int((Date().timeIntervalSince(lue) / 60).rounded(.down)), langue: langue)
 }
 `;
 

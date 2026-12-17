@@ -1944,7 +1944,7 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
             ...(analyse.booleensAffiches.has(p) ? { booleen: true as const } : {}),
           };
         })()];
-      const versions = versionsDe(expression, analyse);
+      const versions = versionsDe(expression, analyse) ?? versionsSansMots(expression, analyse);
       return { type: 'texte', parties: parties(expression.parties), ...(versions ? { versions: versions.map((v) => ({ code: v.code, parties: parties(v.parties) })) } : {}), ...(expression.sansTraduction ? { telQuel: true as const } : {}) };
     }
     case 'Nombre':
@@ -2189,6 +2189,14 @@ function versionsDe(chaine: LitteralChaine, analyse: ResultatAnalyse): { code: s
     return parties ? [{ code: langue.code, parties }] : [];
   });
   return versions.length > 0 ? [{ code: base.code, parties: chaine.parties }, ...versions] : undefined;
+}
+
+/** « {debut depuis} » : rien à traduire, mais « il y a 5 minutes » doit se lire « 5 minutes ago ». Un mot accordé (« {n article} ») attend sa version. */
+function versionsSansMots(chaine: LitteralChaine, analyse: ResultatAnalyse): { code: string; parties: PartieChaine[] }[] | undefined {
+  if (analyse.langues.langues.length < 2 || !analyse.langues.suiventLaLangue.has(chaine)) return undefined;
+  const variables = chaine.parties.filter((p) => p.type === 'variable');
+  if (variables.some((p) => analyse.pluriels.has(p)) || !variables.some((p) => analyse.formats.has(p) || analyse.majuscules.has(p))) return undefined;
+  return analyse.langues.langues.map((l) => ({ code: l.code, parties: chaine.parties }));
 }
 
 /**
