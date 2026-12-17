@@ -99,3 +99,29 @@ describe('Apple, page dessinée : les places et les propriétés', () => {
     expect(avertissements.filter((a) => a.includes('DESSIN-SUR-APPLE.md'))).toHaveLength(1);
   });
 });
+
+describe('Apple, page dessinée : un graphique', () => {
+  const CSS = '.courbe .humalis-graphique{margin:0}.courbe .humalis-graphique>.humalis-graphique-large{display:block}.courbe .humalis-graphique>.humalis-graphique-etroit{display:none}.courbe :is(.humalis-graphique-grille,.humalis-graphique-donnees){display:none}.courbe .humalis-graphique-repere{opacity:0}.courbe .humalis-graphique-courbe{stroke:#6a3fb5;stroke-width:3.5}@media(max-width:700px){.courbe .humalis-graphique-courbe{stroke-width:5}}';
+  it('la géométrie du site, et le style de chaque partie', () => {
+    const { ios, lire, styles } = dessiner(CSS, '>variable points = [3, 8, 2]', '>bloc avec style "courbe" :', '>>graphique en courbe points avec couleur violet et proportions 5 sur 2 et description "Erreurs"');
+    expect(ios).toContain('GraphiqueDessineHumalis(genre: .courbe');
+    expect(ios).not.toContain('GraphiqueHumalis(');
+    const table = new Map([...ios.matchAll(/"([\w:@-]+)": (?:varianteHumalis\()?StylesDessines\.(s\d+)/g)].map((m) => [m[1]!, styles.get(m[2]!)!]));
+    expect(table.get('l:courbe:violet')).toMatchObject({ st: [0.416, 0.247, 0.71, 1], sw: 5 });
+    expect(table.get('l:grille')!.d).toBe('none');
+    expect(table.get('l:repere:violet')!.op).toBe(0);
+    expect(table.get('donnees')!.d).toBe('none');
+    // Le site passe au dessin étroit sous 34rem ; ce CSS garde le large partout.
+    expect(table.get('large@etroit')!.d).not.toBe('none');
+    expect(table.get('etroit@etroit')!.d).toBe('none');
+    expect(table.get('etroit')!.d).toBe('none');
+    expect(lire('Humalis/GraphiquesDessines')).toContain('function calculerGraphique(config, lignes, formater, largeur)');
+  });
+  it('sans CSS du projet : le dessin étroit sous 34rem, comme le site', () => {
+    const { ios, styles } = dessiner('', '>variable points = [3, 8, 2]', '>graphique en courbe points avec description "Erreurs"');
+    const table = new Map([...ios.matchAll(/"([\w:@-]+)": (?:varianteHumalis\()?StylesDessines\.(s\d+)/g)].map((m) => [m[1]!, styles.get(m[2]!)!]));
+    expect(table.get('large@etroit')!.d).toBe('none');
+    expect(table.get('etroit@etroit')!.d).not.toBe('none');
+    expect(table.get('large')!.d).not.toBe('none');
+  });
+});

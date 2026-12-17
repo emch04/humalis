@@ -1402,6 +1402,14 @@ export class GenerateurPage implements HotePage {
       return true;
     }
     if (noeud.type === 'composant') return this.composantExact(e, noeud);
+    if (noeud.type === 'graphique') {
+      const parties = this.exact!.partiesDe(noeud);
+      if (!this.exact!.de(noeud) || !parties) return false;
+      // Le même dessin que le site : sa géométrie, et le style de chaque partie (Humalis/GraphiquesDessines.swift).
+      const styles = [...parties].map(([cle, code]) => `${chaineSwift(cle)}: ${code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1')}`).join(', ');
+      this.boiteExacte(e, noeud, () => e.ligne(`${this.appelGraphique(noeud, 'GraphiqueDessineHumalis')}, styles: [${styles}]).itemHumalis(StyleHumalis.ligne)`), [`.accessibilityIdentifier(${chaineSwift(noeud.id)})`]);
+      return true;
+    }
     if (noeud.type !== 'element') return false;
     const entree = this.exact!.de(noeud);
     if (!entree) return false;
@@ -2193,6 +2201,13 @@ export class GenerateurPage implements HotePage {
   }
 
   private ecrireGraphique(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'graphique' }>): void {
+    const proportions = noeud.proportions ? `, proportions: ${noeud.proportions[0]} / ${noeud.proportions[1]}` : '';
+    e.ligne(`${this.appelGraphique(noeud, 'GraphiqueHumalis').replace(/, couleurs: \[[^\]]*\]|, proportions: \[[^\]]*\]/g, '')}${proportions})`);
+    e.indenter(() => e.ligne(`.accessibilityIdentifier(${chaineSwift(noeud.id)})`));
+  }
+
+  /** L'appel d'un graphique, sans sa parenthèse finale : ses libellés, ses séries, ses couleurs et ses proportions. */
+  private appelGraphique(noeud: Extract<NoeudVue, { type: 'graphique' }>, vue: string): string {
     const liste = this.valeurs.listePresente(noeud.liste);
     const de = this.valeurs.elementDe(liste.type);
     const element: Expr = { code: '$0', type: de, opt: false };
@@ -2206,10 +2221,9 @@ export class GenerateurPage implements HotePage {
       const nom = s.nomLangues ? `t([${s.nomLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : chaineSwift(s.nom);
       return `SerieHumalis(nom: ${nom}, valeurs: ${valeurs}${s.couleur ? `, couleur: Couleurs.${nomSwift(s.couleur)}` : ''})`;
     });
-    const proportions = noeud.proportions ? `, proportions: ${noeud.proportions[0]} / ${noeud.proportions[1]}` : '';
     const titre = noeud.titreLangues ? `t([${noeud.titreLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : chaineSwift(noeud.titre);
-    e.ligne(`GraphiqueHumalis(genre: .${noeud.genre}, titre: ${titre}, description: ${this.valeurs.enTexte(noeud.description)}, etiquettes: ${etiquettes}, series: [${series.join(', ')}]${noeud.devise ? `, devise: .${noeud.devise}` : ''}${proportions})`);
-    e.indenter(() => e.ligne(`.accessibilityIdentifier(${chaineSwift(noeud.id)})`));
+    const couleurs = `, couleurs: [${noeud.series.map((s) => chaineSwift(s.couleur ?? '')).join(', ')}]`;
+    return `${vue}(genre: .${noeud.genre}, titre: ${titre}, description: ${this.valeurs.enTexte(noeud.description)}, etiquettes: ${etiquettes}, series: [${series.join(', ')}]${couleurs}${noeud.devise ? `, devise: .${noeud.devise}` : ''}${noeud.proportions ? `, proportions: [${noeud.proportions[0]}, ${noeud.proportions[1]}]` : ''}`;
   }
 
   // ─── Les jeux (src/cibles/apple/jeux.ts) ─────────────────────────────────

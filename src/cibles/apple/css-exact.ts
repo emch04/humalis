@@ -7,6 +7,8 @@
 import type { ComposantHumalis, NoeudVue, Test } from '../../ri/types.js';
 import { contenuDeLAppel } from './composants-dessines.js';
 import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
+import { PARTIES_GRAPHIQUE } from './graphique-dessine.js';
+import { PALETTE_GRAPHIQUE } from '../commun/graphique/geometrie.js';
 
 /**
  * zt et zb : les zones sûres du haut et du bas (« env(safe-area-inset-top) »), lues à l'écran ; mx et mn : le plus grand, le plus
@@ -60,6 +62,8 @@ export interface StyleJ {
   or?: number; td?: string; pe?: boolean;
   /** La couleur du texte indicatif (« ::placeholder »). */
   ph?: CouleurJ;
+  /** Le trait et le remplissage d'une partie de graphique (« stroke », « stroke-width », « fill ») ; fl transparent : « fill: none ». */
+  st?: CouleurJ; sw?: number; fl?: CouleurJ;
   // Texte
   t?: number; g?: number; f?: string; c?: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; el?: boolean; it?: boolean; nb?: boolean;
 }
@@ -75,7 +79,7 @@ interface Compose { racine?: boolean; theme?: 'clair' | 'sombre'; seul?: boolean
 /** « :nth-child(2n+1) » : a = 2, b = 1 ; `fin` compte depuis la fin, `memeBalise` ne compte que les éléments de même balise. */
 interface Place { a: number; b: number; fin?: boolean; memeBalise?: boolean; ecrit: string }
 /** Les conditions d'une règle : la largeur (« @media »), le mode sombre et l'appareil de sa feuille. */
-interface Condition { min?: number; max?: number; sombre?: boolean; os?: 'ios' | 'macos' }
+interface Condition { min?: number; max?: number; sombre?: boolean; os?: 'ios' | 'macos'; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean }
 
 /** Une façon de voir la page : une largeur d'écran, en clair ou en sombre. */
 export interface Variante { largeur: number; sombre: boolean }
@@ -109,6 +113,8 @@ interface Boite {
   boutonFichierDe?: NoeudVue;
   /** L'étoile d'un champ obligatoire : <span class="humalis-obligatoire"> *</span> dans son <label>. */
   etoileDe?: NoeudVue;
+  /** Une partie d'un graphique (son dessin, une forme, la légende, la table) : le graphique, et la clé de la partie. */
+  partieDe?: { noeud: NoeudVue; cle: string };
   /** Le <label> (ou le <fieldset>) qui entoure un champ, comme sur le web. */
   champDe?: NoeudVue;
   tag: string;
@@ -528,7 +534,7 @@ export interface FichiersCss { svg(url: string): string | undefined; photo(url: 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
 const SANS_OBJET = /^(--.*|cursor|transition.*|animation.*|appearance|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|user-select|-webkit-user-select|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|accent-color|mask-(size|position|repeat)|-webkit-mask-(size|position|repeat)|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template-(columns|rows)|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space)$/;
+const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template-(columns|rows)|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|fill)$/;
 
 export class CssExact {
   /** Ce que les feuilles du projet demandent et que le dessin ne reprend pas : la règle, puis la raison. */
@@ -550,7 +556,7 @@ export class CssExact {
   private titreVu = false;
 
   /** Le dessin en cours : sa largeur et son appareil choisissent les règles. */
-  private courant: { largeur: number; sombre: boolean; os: 'ios' | 'macos' } = { largeur: 1440, sombre: false, os: 'macos' };
+  private courant: { largeur: number; sombre: boolean; os: 'ios' | 'macos'; conteneurEtroit?: boolean } = { largeur: 1440, sombre: false, os: 'macos' };
 
   /**
    * « base » : la feuille que le site pose avant celles du projet (styles.css de Humalis et le thème) ;
@@ -604,6 +610,10 @@ export class CssExact {
             sortie.push(...this.blocs(corps, { min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(sombre !== undefined ? { sombre } : {}) }));
           }
         }
+      } else if (selecteur.startsWith('@container')) {
+        // « @container humalis-graphique (max-width: 34rem) » : la largeur du conteneur, que seul un graphique connaît.
+        const m = /\(\s*max-width\s*:\s*([\d.]+)\s*(px|rem|em)?\s*\)\s*$/.exec(selecteur);
+        sortie.push(...this.blocs(corps, m ? { ...condition, conteneurMax: Number(m[1]) * (m[2] === 'px' || !m[2] ? 1 : 16) } : { ...condition, jamais: true }));
       } else if (!selecteur.startsWith('@') && selecteur) sortie.push({ selecteur, corps, condition });
       i = j;
     }
@@ -678,6 +688,7 @@ export class CssExact {
       resolution.ajouter(noeud, entree);
     }
     for (const [noeud] of lues[0].toutesLesIcones()) resolution.ajouterIcone(noeud, choisir(lues.map((l) => l.icone(noeud)!)));
+    for (const [noeud, parties] of lues[0].toutesLesParties()) for (const cle of parties.keys()) resolution.ajouterPartie(noeud, cle, choisir(lues.map((l) => l.partiesDe(noeud)?.get(cle) ?? aucun)));
     for (const [noeud] of lues[0].toutesLesEtoiles()) resolution.ajouterEtoile(noeud, choisir(lues.map((l) => l.etoile(noeud)!)));
     for (const [noeud] of lues[0].tousLesBoutonsFichier()) resolution.ajouterBoutonFichier(noeud, choisir(lues.map((l) => l.boutonFichier(noeud)!)));
     return resolution;
@@ -718,6 +729,15 @@ export class CssExact {
         if (enfant.iconeDe) resolution.ajouterIcone(enfant.iconeDe, this.ref(milieu.style));
         if (enfant.boutonFichierDe) resolution.ajouterBoutonFichier(enfant.boutonFichierDe, this.ref(milieu.style));
         if (enfant.etoileDe) resolution.ajouterEtoile(enfant.etoileDe, this.ref(milieu.style));
+        if (enfant.partieDe) {
+          resolution.ajouterPartie(enfant.partieDe.noeud, enfant.partieDe.cle, this.ref(milieu.style));
+          // Les deux dessins d'un graphique : aussi dans un conteneur étroit, où le site passe au dessin étroit.
+          if (enfant.partieDe.cle === 'large' || enfant.partieDe.cle === 'etroit') {
+            this.courant.conteneurEtroit = true;
+            resolution.ajouterPartie(enfant.partieDe.noeud, `${enfant.partieDe.cle}@etroit`, this.ref(this.calculer(enfant, DEDANS, h, dessin).style));
+            this.courant.conteneurEtroit = false;
+          }
+        }
         if (enfant.champDe) {
           // Le texte du libellé : le texte du <label>, sans sa boîte.
           const t = milieu.style;
@@ -825,6 +845,28 @@ export class CssExact {
         case 'element': case 'widget':
           this.ajouter(n, parent, boucle, branches);
           break;
+        case 'graphique': {
+          // Comme sur le site : <figure>, ses deux <svg> et leurs formes, la légende, et la table dépliable.
+          const f = this.ajouter(n, parent, boucle, branches);
+          const partie = (tag: string, classes: string[], dans: Boite, cle: string): Boite => {
+            const b: Boite = { partieDe: { noeud: n, cle }, tag, classes: new Set(classes), parent: dans, enfants: [], branches: [] };
+            dans.enfants.push(b);
+            return b;
+          };
+          const couleurs = [...new Set([...n.series.map((s) => s.couleur).filter((c): c is string => !!c), ...PALETTE_GRAPHIQUE])];
+          for (const [nom, cle] of [['large', 'l'], ['etroit', 'e']] as const) {
+            const svg = partie('svg', [`humalis-graphique-${nom}`], f, nom);
+            for (const { role, tag } of PARTIES_GRAPHIQUE) {
+              partie(tag, [`humalis-graphique-${role}`], svg, `${cle}:${role}`);
+              if (['courbe', 'repere', 'barre', 'part'].includes(role)) for (const c of couleurs) partie(tag, [`humalis-graphique-${role}`, `humalis-graphique-c-${c}`], svg, `${cle}:${role}:${c}`);
+            }
+          }
+          if (n.series.length > 1) partie('li', [], partie('ul', [], partie('figcaption', ['humalis-graphique-legende'], f, 'legende-boite'), 'legende-liste'), 'legende');
+          const details = partie('details', ['humalis-graphique-donnees'], f, 'donnees');
+          partie('summary', [], details, 'resume');
+          partie('td', [], partie('table', [], details, 'table-boite'), 'table');
+          break;
+        }
         default:
           break;
       }
@@ -852,6 +894,9 @@ export class CssExact {
     } else if (n.type === 'formulaire') {
       tag = 'form';
       classes.add('humalis-formulaire');
+    } else if (n.type === 'graphique') {
+      tag = 'figure';
+      classes.add('humalis-graphique');
     } else if (n.type === 'widget') {
       tag = n.genre === 'icone' ? 'svg' : 'div';
       classes.add(`humalis-${n.genre}`);
@@ -1004,6 +1049,7 @@ export class CssExact {
 
   private vaut(c: Condition): boolean {
     const { largeur, sombre, os } = this.courant;
+    if (c.jamais || (c.conteneurMax !== undefined && !this.courant.conteneurEtroit)) return false;
     return (c.os === undefined || c.os === os) && (c.sombre === undefined || c.sombre === sombre) && largeur >= (c.min ?? 0) && largeur <= (c.max ?? Infinity);
   }
 
@@ -1143,6 +1189,10 @@ export class CssExact {
       switch (p) {
         case 'background-size': tailles = parVirgules(v); break;
         case 'background-position': places = parVirgules(v); break;
+        case 'stroke': { const c = v === 'none' ? [0, 0, 0, 0] as CouleurJ : couleur(v, h.c); if (c) s.st = c; break; }
+        case 'fill': { const c = v === 'none' ? [0, 0, 0, 0] as CouleurJ : couleur(v, h.c); if (c) s.fl = c; break; }
+        case 'stroke-width': { const n = parseFloat(v); if (!Number.isNaN(n)) s.sw = n; break; }
+        case 'stroke-opacity': if (s.st) s.st = [s.st[0], s.st[1], s.st[2], arrondir(s.st[3] * parseFloat(v))]; break;
         case 'order': s.or = Number(v) || 0; break;
         case 'pointer-events': if (v === 'none') s.pe = true; else delete s.pe; break;
         case 'text-decoration': case 'text-decoration-line': if (/\bunderline\b/.test(v)) s.td = 'u'; else if (/\bline-through\b/.test(v)) s.td = 'b'; else delete s.td; break;
@@ -1437,6 +1487,10 @@ export class ResolutionPage {
   ajouterIcone(noeud: NoeudVue, code: string): void { this.icones.set(noeud, code); }
   icone(noeud: NoeudVue): string | undefined { return this.icones.get(noeud); }
   toutesLesIcones(): IterableIterator<[NoeudVue, string]> { return this.icones.entries(); }
+  private readonly parties = new Map<NoeudVue, Map<string, string>>();
+  ajouterPartie(noeud: NoeudVue, cle: string, code: string): void { this.parties.set(noeud, (this.parties.get(noeud) ?? new Map()).set(cle, code)); }
+  partiesDe(noeud: NoeudVue): Map<string, string> | undefined { return this.parties.get(noeud); }
+  toutesLesParties(): IterableIterator<[NoeudVue, Map<string, string>]> { return this.parties.entries(); }
   private readonly etoiles = new Map<NoeudVue, string>();
   ajouterEtoile(noeud: NoeudVue, code: string): void { this.etoiles.set(noeud, code); }
   etoile(noeud: NoeudVue): string | undefined { return this.etoiles.get(noeud); }

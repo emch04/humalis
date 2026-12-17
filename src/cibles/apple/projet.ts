@@ -50,6 +50,7 @@ import { contenuBinaire } from '../binaire.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { cheminsDesPages, donneesDesPages, styles as stylesDuSite } from '../web/projet.js';
 import { cssTheme } from '../web/theme.js';
+import { cssGraphique } from '../web/graphique.js';
 import { COULEURS_CSS } from '../web/styles.js';
 import { EcrivainActions, modifies, type HotePage } from './actions.js';
 import { FORMATS_SWIFT, INTERFACE_SWIFT, VALEURS_SWIFT } from './bibliotheque.js';
@@ -816,7 +817,9 @@ function baseDuSite(application: Application): string {
   const theme = application.theme ? { ...application.theme, polices: application.theme.polices.map(({ fichier: _f, ...p }) => p) } : undefined;
   // La base des éléments d'écran que la page utilise (icône, badge, avatar…), comme le site la pose.
   const elements = cssElements([vues.replace(/"genre":"([\w-]+)"/g, ' humalis-$1 '), /"icone":/.test(vues) ? 'humalis-icone' : '']);
-  return stylesDuSite(formulaires, blocs) + elements + cssTheme(theme as ThemeRI | undefined, false);
+  // Les graphiques, comme le site les pose (le dessin large, puis l'étroit dans un conteneur étroit).
+  const graphiques = cssGraphique([vues.includes('"type":"graphique"') ? 'humalis-graphique' : ''], application.theme?.couleurs.map((c) => c.nom));
+  return stylesDuSite(formulaires, blocs) + elements + graphiques + cssTheme(theme as ThemeRI | undefined, false);
 }
 
 function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: { titre: string; route: string; icone: string }[]; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number } = {}): string {

@@ -3,6 +3,7 @@
  * que si une page s'en sert (voir `fichiersElements`).
  */
 
+import { GRAPHIQUE_DESSINE_SWIFT } from './graphique-dessine.js';
 import { filtrerRealiste } from '../commun/rendu-realiste.js';
 import { realisteSwift } from './rendu-realiste.js';
 import { JEUX_SWIFT } from './jeux.js';
@@ -1793,7 +1794,8 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
   if (emploie(/\bLecteurHumalis\b/)) fichiers.set('Humalis/Audio.swift', AUDIO);
   if (emploie(/\bVideoHumalis\b/)) fichiers.set('Humalis/Video.swift', VIDEO);
   if (emploie(/\b(VueWebHumalis|VueDocumentHumalis)\b/)) fichiers.set('Humalis/VueWeb.swift', VUE_WEB);
-  if (emploie(/\bGraphiqueHumalis\b/)) fichiers.set('Humalis/Graphiques.swift', GRAPHIQUES);
+  if (emploie(/\bGraphique(Dessine)?Humalis\b/)) fichiers.set('Humalis/Graphiques.swift', GRAPHIQUES);
+  if (emploie(/\bGraphiqueDessineHumalis\b/)) fichiers.set('Humalis/GraphiquesDessines.swift', GRAPHIQUE_DESSINE_SWIFT);
   if (emploie(/\bCarteHumalis\b/)) fichiers.set('Humalis/Cartes.swift', CARTES);
   if (emploie(/\.(gesteHumalis|zoomHumalis)\(/)) fichiers.set('Humalis/Gestes.swift', GESTES);
   return fichiers;
