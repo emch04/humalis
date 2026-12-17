@@ -7560,15 +7560,23 @@ page "produit" avec parametre id :
     variable produit = rien
     quand la page se charge :
         envoyer requete vers "api/products" de la source "boutique" avec id dans produit
-    si produit est rien :
+    si produit est en chargement :
         texte "Chargement du produit…"
-    sinon :
+    si produit est introuvable :
+        texte "Ce produit n'existe pas."
+        lien "Retour au catalogue" vers "catalogue"
+    si produit est en erreur :
+        texte erreur de produit
+    si produit n'est pas rien :
         titre produit.name
         texte "{produit.price en euros}"
 ```
 
-- `est en chargement` et `est en erreur` suivent l'état d'une requête vers une
+- `est en chargement`, `est en erreur` et `est introuvable` suivent l'état d'une requête vers une
   source ; `recharger produits` la relance.
+- `est introuvable` : l'API répond 404, la fiche n'existe pas. Ce n'est pas une erreur : `est en erreur` reste faux,
+  et `est en chargement` aussi. Sans ce cas, la page attendrait sans fin un produit qui n'existe pas.
+- Une page qui parle de l'état d'une variable montre l'erreur elle-même : Humalis n'ajoute pas son message.
 - `enveloppe "data"` : la réponse de l'API range ses données sous `data`.
 - `erreur dans "message"` : où l'API écrit ses messages d'erreur.
 - `session astratra` : l'API utilise la connexion des packs Astratra. Ses réponses sont alors

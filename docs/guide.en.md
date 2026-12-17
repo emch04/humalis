@@ -7540,15 +7540,23 @@ page "product_page" avec parametre id :
     variable product = rien
     quand la page se charge :
         envoyer requete vers "api/products" de la source "shop" avec id dans product
-    si product est rien :
+    si product est en chargement :
         texte "Loading the product…"
-    sinon :
+    si product est introuvable :
+        texte "This product does not exist."
+        lien "Back to the catalogue" vers "catalogue"
+    si product est en erreur :
+        texte erreur de product
+    si product n'est pas rien :
         titre product.name
         texte "{product.price en euros}"
 ```
 
-- `est en chargement` (is loading) and `est en erreur` (has failed) follow a
+- `est en chargement` (is loading), `est en erreur` (has failed) and `est introuvable` (not found) follow a
   request to a source; `recharger products` runs it again.
+- `est introuvable`: the API answers 404, the record does not exist. It is not an error: `est en erreur` stays false,
+  and so does `est en chargement`. Without this case, the page would wait forever for a product that does not exist.
+- A page that mentions the state of a variable shows the error itself: Humalis adds no message of its own.
 - `enveloppe "data"`: the API wraps its data under `data`.
 - `erreur dans "message"`: where the API writes its error messages.
 - `session astratra`: the API uses the Astratra packs' login. Its answers are then expected under
