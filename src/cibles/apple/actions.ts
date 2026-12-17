@@ -307,13 +307,18 @@ export class EcrivainActions {
           corps.indenter(() => corps.indenter(() => this.dansBranche(corps, [sous], { ...c, formulaire: false }, vars)));
           return corps.texte();
         });
-        const leve = taches.some((t) => /\btry\b(?![!?])|\bthrow\b/.test(t));
-        e.ligne(`${leve ? 'try await withThrowingTaskGroup' : 'await withTaskGroup'}(of: Void.self) { groupe in`);
-        for (const tache of taches) {
-          e.indenter(() => e.ligne('groupe.addTask { @MainActor in'));
-          for (const l of tache.trimEnd().split('\n')) e.ligne(l);
-          e.indenter(() => e.ligne('}'));
+        const attend = (code: string) => /\btry\b(?![!?])|\bthrow\b/.test(code);
+        const leve = taches.some(attend);
+        // Chaque tâche a son nom avant d'entrer dans le groupe : écrite dans « addTask », Xcode 27.2 refuse de la
+        // construire (« pattern that the region-based isolation checker does not understand »).
+        const noms = taches.map(() => `tache${++this.numero}`);
+        for (const [i, tache] of taches.entries()) {
+          e.ligne(`let ${noms[i]}: @MainActor @Sendable () async ${attend(tache) ? 'throws ' : ''}-> Void = {`);
+          for (const l of tache.trimEnd().split('\n')) e.ligne(l.replace(/^ {2}/, ''));
+          e.ligne('}');
         }
+        e.ligne(`${leve ? 'try await withThrowingTaskGroup' : 'await withTaskGroup'}(of: Void.self) { groupe in`);
+        for (const [i, tache] of taches.entries()) e.indenter(() => e.ligne(`groupe.addTask { ${attend(tache) ? 'try ' : ''}await ${noms[i]}() }`));
         if (leve) e.indenter(() => e.ligne('try await groupe.waitForAll()'));
         e.ligne('}');
         return;
