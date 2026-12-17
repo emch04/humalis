@@ -110,4 +110,30 @@ describe('un champ qui n’est pas à l’écran ne bloque pas l’envoi', () =>
     const r = compiler(boucle);
     if (r.application) for (const cible of [genererProjetApple, genererProjetAndroid]) expect(tout(cible(r.application as never, options).fichiers, /PageAccueil/)).toMatch(/func? ?n? ?quandSoumis\w*\((_ )?x: /);
   });
+  it('un « calcul » de bloc, un paramètre de composant : relus à l’envoi, sur toutes les cibles', async () => {
+    // Le calcul n'existe que dans la couche du « si » : l'envoi s'arrêtait sur « c is not defined ».
+    const corps = (d: string) => [`${d}fenetre "F" :`, `${d}>formulaire "f" :`, `${d}>>si c.secret :`, `${d}>>>champ "Code" avec obligatoire`, `${d}>>champ "Mot" avec obligatoire`, `${d}>>bouton "Envoyer"`,
+      `${d}quand le formulaire "f" est soumis :`, `${d}>afficher "[{champ "Code"}|{champ "Mot"}]"`, `${d}bouton "Ouvrir"`, `${d}quand l'utilisateur clique sur "Ouvrir" :`, `${d}>montrer "F"`];
+    const calcul = programme(...SERVEUR, 'type Dossier :', '>secret : booleen', '', 'page "accueil" :', ...LIRE, '>variable fiche = Dossier avec secret faux', '>variable vu = ""', '>titre "Essai"', '>si vu est egal a "" :', '>>calcul c = fiche', ...corps('>>'));
+    const parametre = programme(...SERVEUR, 'type Dossier :', '>secret : booleen', '', 'composant "Cle" :', '>parametre c', ...corps('>'), '', 'page "accueil" :', '>titre "Essai"', ...LIRE, '>Cle avec c (Dossier avec secret faux)');
+    for (const [source, composant] of [[calcul, undefined], [parametre, { nom: 'Cle', proprietes: { c: { secret: false } } }]] as const) {
+      const r = compiler(source);
+      expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+      const p = await pageJouable(source, () => ({}), 'accueil', composant);
+      const envoi = /function quandSoumisF\(\) \{[\s\S]*?\n  \}/.exec(p.page)![0];
+      if (!composant) expect(envoi).not.toMatch(/\bc\.v\b/);
+      if (composant) {
+        // Exécuté : le paramètre est là, le champ caché vaut vide et ne bloque pas.
+        const noms = [...p.page.matchAll(/const champ(\w+) = signal/g)].map((m) => m[1]!);
+        p.boites[noms.indexOf('Mot')]!.v = 'm';
+        p.boites[noms.indexOf('Code')]!.v = 'oublie';
+        expect(await p.jouer('quandSoumisF')).toEqual(['info [|m]']);
+      } else expect(envoi).toContain('if (!((fiche.v.secret === true))) champCode.v = \'\';');
+      const fichier = composant ? /ComposantCle\.(swift|kt|cs)$/ : /PageAccueil\.(swift|kt|cs)$/;
+      const swift = tout(genererProjetApple(r.application as never, options).fichiers, fichier);
+      expect(swift).toContain(composant ? 'if !((c.secret)) { champCode = "" }' : 'if !((fiche.secret)) { champCode = "" }');
+      expect(tout(genererProjetAndroid(r.application as never, options).fichiers, fichier)).toMatch(/champCode = ""/);
+      expect(tout(genererProjetWindows(r.application as never, options).fichiers, fichier)).toMatch(/champCode\.Ecrire\(""\)/);
+    }
+  });
 });
