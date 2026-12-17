@@ -53,6 +53,8 @@ export function nomJs(nom: string): string {
 
 /** Ce qu'il faut savoir pour écrire une expression. */
 export interface ContexteJs {
+  /** Un programme, un calcul du serveur, un essai : pas de langue à choisir, les textes sont ceux de la langue de base. */
+  uneLangue?: true;
   types: Map<string, TypeValeur>;
   /** Pour chaque identifiant de champ : sa variable (« champEmail »). */
   champs: Map<string, string>;
@@ -170,7 +172,7 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
       return `(${conditionJs(valeur.test, contexte)})`;
     case 'texte':
       // Un texte en plusieurs langues : t({ fr: '…', en: '…' }) choisit selon la langue de la personne.
-      if (valeur.versions) {
+      if (valeur.versions && !contexte.uneLangue) {
         return `t({ ${valeur.versions.map((v) => `${v.code}: ${texteJs(v.parties, contexte, v.code)}`).join(', ')} })`;
       }
       return texteJs(valeur.parties, contexte);

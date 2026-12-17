@@ -13,6 +13,8 @@ import { formaterDepuis } from '../src/cibles/format.js';
 import { DUREES_CS, DUREES_KOTLIN, DUREES_SWIFT, dureeEcoulee, motsDesDurees } from '../src/cibles/commun/depuis.js';
 import { MESSAGES } from '../src/i18n/messages.js';
 import { outilsJvm } from './aide-kotlin-jvm.js';
+import { genererCalculsServeur, genererEssais } from '../src/cibles/programme/projet.js';
+import { lancer } from './methodes-roles/aide.js';
 import { programme } from './analyse/aide.js';
 
 /** « Last seen il y a 4 heures » : une durée écoulée restait en français, même dans la version anglaise d'un texte. */
@@ -132,5 +134,21 @@ describe('la langue suit dans une fonction et dans un calcul', () => {
   it('un texte envoyé au serveur, lui, ne change pas avec la langue', () => {
     const c = compiler(programme('langues : francais, anglais', 'serveur "boutique" :', '>donnee note :', '>>ecrit : texte', '>route "notes" :', '>>tout le monde peut creer note', 'page "accueil" :', '>variable jour = "2026-12-11"', '>titre "Essai" en anglais "Test"', '>bouton "Ok" sans traduction', '>quand l\'utilisateur clique sur "Ok" :', '>>envoyer requete vers "notes" avec ecrit = "{jour en date longue}"'));
     expect(tout(genererProjetMoteur(c.application! as never, options) as never, /couches\/accueil\.js$/)).toContain('ecrit: `${formaterDateLongue(jour.v)}`');
+  });
+});
+
+describe('là où aucune langue ne se choisit, la langue de base', () => {
+  const FONCTION = ['langues : francais, anglais', 'fonction jour_ecrit avec d :', '>rendre "Le {d en date longue}" en anglais "On {d en date longue}"', 'fonction jour_seul avec d :', '>rendre "{d en date longue}"'];
+  it('un programme en ligne de commande', () => {
+    const r = lancer(programme(...FONCTION, 'programme :', '>afficher jour_seul("2026-12-11")', '>afficher jour_ecrit("2026-12-11")'));
+    expect([r.erreur, r.sortie]).toEqual(['', 'vendredi 11 décembre\nLe vendredi 11 décembre\n']);
+  });
+  it('un calcul du serveur et un essai de fonction', () => {
+    const c = compiler(programme(...FONCTION, 'test "jour" :', '>verifier que jour_seul("2026-12-11") vaut "vendredi 11 décembre"', 'page "accueil" :', '>titre "Essai" en anglais "Test"'));
+    expect(c.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    for (const code of [genererEssais(c.application!, { nom: 'e', source: 'a' }), genererCalculsServeur(c.application!.fonctions, { nom: 'e', source: 'a' })]) {
+      expect(code).toContain('formaterDateLongue(');
+      expect(code).not.toMatch(/\bt\(\{ fr:/);
+    }
   });
 });

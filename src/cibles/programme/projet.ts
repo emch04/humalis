@@ -327,7 +327,10 @@ class GenerateurProgramme extends GenerateurPage {
     return this.contexte;
   }
 
-
+  constructor(...recus: ConstructorParameters<typeof GenerateurPage>) {
+    super(...recus);
+    this.contexte.uneLangue = true;
+  }
 
   /** Une requête lève son erreur elle-même : « essayer » est un « try » ordinaire. */
   protected override requetesDirectes = true;
