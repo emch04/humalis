@@ -3,6 +3,8 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { styleSelon } from './css.js';
+import { refusStyleConditionnel, type ClassesSi } from '../commun/styles-conditionnels.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import { nomsChanges } from '../../ri/actions.js';
 import type { FonctionsConnues } from '../commun/entiers-natifs.js';
@@ -1068,7 +1070,7 @@ export class GenerateurPage implements HoteActions {
       case 'soustitre':
       case 'texte': {
         const sorte: SorteVue = 'texte';
-        const css = this.css(noeud.classes, 'texte');
+        const css = this.css(noeud.classes, 'texte', noeud.classesSi);
         const style = styleTexte(options, noeud.genre === 'titre' ? `titre${noeud.niveau ?? 1}` : noeud.genre, css.texte);
         const m = modificateurs(options, sorte, css);
         const semantique = noeud.genre === 'texte' ? (noeud.annonce ? '.semantics { liveRegion = LiveRegionMode.Polite }' : '') : '.semantics { heading() }';
@@ -1098,7 +1100,7 @@ export class GenerateurPage implements HoteActions {
     } else source = this.valeurs.t(noeud.contenu);
     const description = noeud.image?.description ? this.valeurs.t(noeud.image.description) : 'null';
     const proportions = noeud.image?.proportions ? `.aspectRatio(${noeud.image.proportions[0]}f / ${noeud.image.proportions[1]}f)` : '';
-    const m = modificateurs(noeud.options, 'image', this.css(noeud.classes, 'autre'));
+    const m = modificateurs(noeud.options, 'image', this.css(noeud.classes, 'autre', noeud.classesSi));
     const zoom = noeud.image?.zoom ? `.zoomHumalis(${source})` : '';
     e.ligne(`ImageHumalis(${source}, ${description}, Modifier.fillMaxWidth()${proportions}${m}${zoom}${proportions ? ', remplir = true' : ''})`);
   }
@@ -1135,7 +1137,14 @@ export class GenerateurPage implements HoteActions {
    * Ce que le CSS des classes donne à cet élément. Un style écrit en Kotlin (« fun Modifier.carte() ») passe
    * avant le CSS traduit de la même classe : il est posé en premier, autour de l'élément.
    */
-  private css(classes: string[] | undefined, sorte: 'texte' | 'bouton' | 'bloc' | 'autre'): StyleCompose {
+  private css(classes: string[] | undefined, sorte: 'texte' | 'bouton' | 'bloc' | 'autre', si: ClassesSi[] = []): StyleCompose {
+    if (si.length > 4) this.refuser(`${refusStyleConditionnel(si.flatMap((c) => c.classes))} Ici,`);
+    else if (si.length > 0) {
+      // Le style est calculé avec et sans la classe, et l'application choisit selon la condition.
+      const [premiere, ...autres] = si;
+      const alors = this.css([...(classes ?? []), ...premiere!.classes], sorte, autres);
+      return styleSelon(this.valeurs.b(premiere!.si), alors, this.css(classes, sorte, autres));
+    }
     const table = this.app.stylesNatifs;
     const natives = (classes ?? []).flatMap((c) => {
       const fonction = table?.get(nomStyleNatif(c.replace(/^android:/, '')));
@@ -1181,7 +1190,7 @@ export class GenerateurPage implements HoteActions {
     const desactive = noeud.desactive === true ? 'enabled = false, ' : noeud.desactive ? `enabled = !(${this.valeurs.b(noeud.desactive)}), ` : '';
     const options = noeud.options;
     const valeur = (n: string) => options.find((o) => o.nom === n)?.valeur;
-    const css = this.css(noeud.classes, 'bouton');
+    const css = this.css(noeud.classes, 'bouton', noeud.classesSi);
     const icone = noeud.reglages?.icone;
     const texte = this.texteDe(noeud);
     if (icone && noeud.reglages?.seule) {
@@ -1230,7 +1239,7 @@ export class GenerateurPage implements HoteActions {
       if (route) action = [action, `allerVers(nav, ${route})`].filter(Boolean).join('; ');
     }
     const icone = noeud.reglages?.icone;
-    const css = this.css(noeud.classes, 'texte');
+    const css = this.css(noeud.classes, 'texte', noeud.classesSi);
     const m = modificateurs(noeud.options, 'lien', css);
     const style = styleTexte(noeud.options, 'lien', new Map([...css.texte].filter(([nom]) => nom !== 'color')));
     const contenu = `Text(${this.texteDe(noeud)}, ${style}color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)`;
@@ -1260,7 +1269,7 @@ export class GenerateurPage implements HoteActions {
     const changer = `{ ${v} = it${sorte === 'code' ? '.replace("\\t", "    ")' : ''}${apres.map((a) => `; ${a}`).join('')} }`;
     const desactive = noeud.desactive === true ? 'enabled = false, ' : noeud.desactive ? `enabled = !(${this.valeurs.b(noeud.desactive)}), ` : '';
     const libelle = this.valeurs.t(noeud.contenu);
-    const m = modificateurs(noeud.options, 'champ', this.css(noeud.classes, 'autre'));
+    const m = modificateurs(noeud.options, 'champ', this.css(noeud.classes, 'autre', noeud.classesSi));
     const indice = saisie?.indiceValeur ? this.valeurs.t(saisie.indiceValeur) : saisie?.indice ? this.enLangues(saisie.indice, saisie.indiceLangues) : undefined;
     switch (sorte) {
       case 'case':
@@ -1439,8 +1448,8 @@ export class GenerateurPage implements HoteActions {
     const borne = contientZoneDefilante(noeud);
     const options = borne ? noeud.options.map((o) => (o.nom === 'hauteur' && o.valeur === 'ecran' ? { nom: 'hauteur', valeur: 'ecran_exact' } : o)) : noeud.options;
     const valeur = (nom: string) => options.find((o) => o.nom === nom)?.valeur;
-    const css = this.css(noeud.classes, 'bloc');
-    const espace = { aucune: 0, petite: 8, moyenne: 16, grande: 32 }[valeur('espacement') ?? ''] ?? (css.ecart !== undefined ? Number(css.ecart.toFixed(2)) : noeud.genre === 'grille' ? 16 : 12);
+    const css = this.css(noeud.classes, 'bloc', noeud.classesSi);
+    const espace = { aucune: 0, petite: 8, moyenne: 16, grande: 32 }[valeur('espacement') ?? ''] ?? (css.ecartSelon ? css.ecartSelon(noeud.genre === 'grille' ? 16 : 12) : css.ecart !== undefined ? Number(css.ecart.toFixed(2)) : noeud.genre === 'grille' ? 16 : 12);
     const gestes = noeud.id !== undefined ? this.gestes.get(noeud.id) : undefined;
     const sens = (['gauche', 'droite', 'haut', 'bas'] as const).filter((s) => gestes?.[s]);
     const exterieur = (borne ? '.borneeHumalis()' : '') + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '');
@@ -1765,6 +1774,7 @@ export const IMPORTS = [
   'androidx.compose.ui.focus.FocusRequester',
   'androidx.compose.ui.focus.focusRequester',
   'androidx.compose.ui.input.key.onPreviewKeyEvent',
+  'androidx.compose.ui.draw.alpha',
   'androidx.compose.ui.draw.clip',
   'androidx.compose.ui.draw.shadow',
   'androidx.compose.ui.graphics.Brush',
@@ -1780,6 +1790,7 @@ export const IMPORTS = [
   'androidx.compose.ui.text.style.TextAlign',
   'androidx.compose.ui.text.style.TextDecoration',
   'androidx.compose.ui.unit.dp',
+  'androidx.compose.ui.unit.TextUnit',
   'androidx.compose.ui.unit.sp',
   'androidx.compose.ui.window.Dialog',
   'androidx.navigation.NavHostController',

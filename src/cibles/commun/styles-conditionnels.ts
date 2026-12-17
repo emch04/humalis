@@ -1,26 +1,12 @@
 /**
- * « avec style "allume" si nuit » : une classe CSS qui suit une condition. Le navigateur l'applique tel quel
- * (web, site statique, moteur, bureau). Les applications Apple calculent le style de chaque cas et choisissent
- * selon la condition. Android et Windows ne savent pas encore le faire : ils le disent, ligne par ligne, au lieu
- * de produire une application où le style ne changerait jamais.
+ * « avec style "allume" si nuit » : une classe CSS qui suit une condition. Le navigateur l'applique telle quelle
+ * (web, site statique, moteur, bureau). Les applications Apple et Android calculent le style de chaque cas et
+ * choisissent selon la condition ; Windows repose le style de l'élément quand elle change.
  */
-import type { Application } from '../../ri/types.js';
+import type { Test } from '../../ri/types.js';
 
-/** Les éléments et les blocs qui portent « avec style "…" si … », avec leur ligne et leurs classes. */
-export function stylesConditionnels(application: Application): { ligne: number; classes: string[] }[] {
-  const trouves: { ligne: number; classes: string[] }[] = [];
-  const parcourir = (v: unknown): void => {
-    if (Array.isArray(v)) v.forEach(parcourir);
-    else if (v && typeof v === 'object') {
-      const o = v as { type?: unknown; classesSi?: { classes: string[] }[]; ligne?: number };
-      if ((o.type === 'element' || o.type === 'bloc') && o.classesSi?.length) trouves.push({ ligne: o.ligne ?? 0, classes: o.classesSi.flatMap((c) => c.classes) });
-      for (const x of Object.values(o)) parcourir(x);
-    }
-  };
-  parcourir([application.ecrans, application.composants, application.disposition]);
-  return trouves;
-}
+export interface ClassesSi { classes: string[]; si: Test }
 
-/** La phrase du refus : « avec style "allume" si … » n'est pas encore fait pour cette cible. */
-export const refusStyleConditionnel = (classes: string[], cible: string) =>
-  `« avec style "${classes.join(' ')}" si … » : un style qui suit une condition n'est pas encore produit pour ${cible}. Écrivez deux éléments, l'un dans « si … : », l'autre dans « sinon : »`;
+/** Plus de quatre conditions : seize styles déjà, pour un seul élément. */
+export const refusStyleConditionnel = (classes: string[]) =>
+  `« avec style "${classes.join(' ')}" si … » : quatre conditions au plus sur un même élément. Écrivez deux éléments, l'un dans « si … : », l'autre dans « sinon : ».`;

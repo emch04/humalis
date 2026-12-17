@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
-import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { programme } from './analyse/aide.js';
 
 /**
@@ -99,11 +98,5 @@ describe('« avec style … si … » sur Apple', () => {
       '.rond { padding: 8px; } .allume { background: #ffff00; }',
     );
     expect(code).toMatch(/\(\(?nuit\)? \? [^:]*StylesDessines\.s\d+[^:]* : [^)]*StylesDessines\.s\d+/);
-  });
-
-  it('Android le refuse encore, avec la ligne', () => {
-    const { application } = compiler(programme('page "accueil" :', '>titre "Accueil"', '>variable nuit = faux', '>texte "A" avec style "x" si nuit'));
-    const produit = genererProjetAndroid(application!, options);
-    expect(produit.diagnostics.map((d) => d.message).join('\n')).toContain('un style qui suit une condition');
   });
 });

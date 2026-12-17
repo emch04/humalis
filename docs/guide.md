@@ -486,9 +486,8 @@ le style d'accent.
 
 De la même façon, `avec style "…" si …` donne un style seulement quand la
 condition est vraie, et le retire dès qu'elle est fausse. La condition s'arrête
-au prochain `et`. Cela marche sur le web, le site statique et l'application de
-bureau ; les applications Apple, Android et Windows le refusent encore, avec la
-ligne : écrivez alors deux éléments, l'un dans `si … :`, l'autre dans `sinon :`.
+au prochain `et`. Cela marche partout : le web, le site statique, l'application de
+bureau, iPhone, iPad, Mac, Android et Windows. Un même élément peut en porter quatre.
 
 ```humalis
 style "allume" :

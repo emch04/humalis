@@ -1061,6 +1061,65 @@ public static class UI
 
     // ─── Styles ──────────────────────────────────────────────────────────
 
+    /// <summary>
+    /// « avec style "choisi" si … » : le style suit ses conditions sans refaire l'élément (un champ garde ce qu'on y écrit).
+    /// Une propriété qu'aucun style ne donne plus retrouve la valeur qu'elle avait.
+    /// </summary>
+    public static FrameworkElement StylerSelon(FrameworkElement element, Func<StyleHumalis?[]> styles)
+    {
+        var cadre = element is Control ? null : new Border { Child = element };
+        FrameworkElement resultat = cadre ?? element;
+        var departs = new Dictionary<DependencyProperty, (DependencyObject Objet, object Valeur)>();
+        void Poser(DependencyObject o, DependencyProperty p, object? valeur)
+        {
+            if (valeur is not null)
+            {
+                if (!departs.ContainsKey(p)) departs[p] = (o, o.ReadLocalValue(p));
+                o.SetValue(p, valeur);
+            }
+            else if (departs.Remove(p, out var depart))
+            {
+                if (depart.Valeur == DependencyProperty.UnsetValue) o.ClearValue(p);
+                else if (depart.Valeur is System.Windows.Data.BindingExpressionBase liaison) System.Windows.Data.BindingOperations.SetBinding(o, p, liaison.ParentBindingBase);
+                else o.SetValue(p, depart.Valeur);
+            }
+        }
+        var ecart = element is PileHumalis p0 ? p0.Ecart : element is GrilleHumalis g0 ? g0.Ecart : 0;
+        new Effet(() =>
+        {
+            var s = StyleHumalis.Fondre(styles()) ?? new StyleHumalis();
+            // TextElement : un texte, un champ ou tout ce qu'un bloc contient lisent la même propriété.
+            Poser(element, TextElement.ForegroundProperty, s.Couleur);
+            Poser(element, TextElement.FontSizeProperty, s.Taille);
+            Poser(element, TextElement.FontWeightProperty, s.Graisse);
+            Poser(element, TextElement.FontStyleProperty, s.Italique);
+            Poser(element, TextElement.FontFamilyProperty, s.Police);
+            if (element is TextBlock)
+            {
+                Poser(element, TextBlock.TextAlignmentProperty, s.Alignement);
+                Poser(element, TextBlock.LineHeightProperty, s.Interligne);
+            }
+            Poser(resultat, cadre is null ? Control.BackgroundProperty : Border.BackgroundProperty, s.Fond);
+            Poser(resultat, cadre is null ? Control.PaddingProperty : Border.PaddingProperty, s.Remplissage);
+            Poser(resultat, cadre is null ? Control.BorderThicknessProperty : Border.BorderThicknessProperty, s.Bordure);
+            Poser(resultat, cadre is null ? Control.BorderBrushProperty : Border.BorderBrushProperty, s.CouleurBordure);
+            if (cadre is not null) Poser(cadre, Border.CornerRadiusProperty, s.Arrondi is { } arrondi ? new CornerRadius(arrondi) : null);
+            Poser(resultat, UIElement.EffectProperty, s.Ombre);
+            Poser(resultat, FrameworkElement.MarginProperty, s.Marge);
+            Poser(resultat, FrameworkElement.WidthProperty, s.Largeur);
+            Poser(resultat, FrameworkElement.MaxWidthProperty, s.LargeurMax);
+            Poser(resultat, FrameworkElement.MinWidthProperty, s.LargeurMin);
+            Poser(resultat, FrameworkElement.HeightProperty, s.Hauteur);
+            Poser(resultat, FrameworkElement.MinHeightProperty, s.HauteurMin);
+            Poser(resultat, FrameworkElement.MaxHeightProperty, s.HauteurMax);
+            Poser(resultat, UIElement.OpacityProperty, s.Opacite);
+            Poser(resultat, FrameworkElement.HorizontalAlignmentProperty, s.Position ?? (s.Pleine ? HorizontalAlignment.Stretch : s.LargeurMax is not null ? HorizontalAlignment.Left : (HorizontalAlignment?)null));
+            if (element is PileHumalis pile) { pile.Ecart = s.Ecart ?? ecart; pile.InvalidateMeasure(); }
+            else if (element is GrilleHumalis grille) { grille.Ecart = s.Ecart ?? ecart; grille.InvalidateMeasure(); }
+        });
+        return resultat;
+    }
+
     /// <summary>Applique les styles à un élément ; un fond, une bordure ou un remplissage l'entourent d'un cadre.</summary>
     public static FrameworkElement Styler(FrameworkElement element, params StyleHumalis?[] styles)
     {

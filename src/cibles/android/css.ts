@@ -263,6 +263,30 @@ export interface StyleCompose {
   forme?: string;
   bordure?: string;
   ecart?: number;
+  /** L'écart suit une condition : son expression, d'après l'écart ordinaire du bloc. */
+  ecartSelon?: (ordinaire: number) => string;
+}
+
+/** Ce que vaut un paramètre de Text que le style d'un cas ne donne pas : comme s'il n'était pas écrit. */
+const SANS_VALEUR: Record<string, string> = { fontWeight: 'null', textAlign: 'null', fontSize: 'TextUnit.Unspecified', letterSpacing: 'TextUnit.Unspecified', lineHeight: 'TextUnit.Unspecified' };
+
+/** « avec style "choisi" si … » : le style de chaque cas, réuni en expressions qui suivent la condition. */
+export function styleSelon(condition: string, alors: StyleCompose, sinon: StyleCompose): StyleCompose {
+  const choix = (a: string, b: string) => (a === b ? a : `(if (${condition}) ${a} else ${b})`);
+  const suite = (a: string, b: string) => (a === b ? a : `.then(if (${condition}) Modifier${a} else Modifier${b})`);
+  const texte = new Map<string, string>();
+  for (const nom of new Set([...sinon.texte.keys(), ...alors.texte.keys()])) {
+    const rien = SANS_VALEUR[nom] ?? 'Color.Unspecified';
+    texte.set(nom, choix(alors.texte.get(nom) ?? rien, sinon.texte.get(nom) ?? rien));
+  }
+  const ecart = (s: StyleCompose, ordinaire: number) => s.ecartSelon?.(ordinaire) ?? (s.ecart ?? ordinaire).toFixed(2);
+  const r: StyleCompose = { texte, dehors: suite(alors.dehors, sinon.dehors), decor: suite(alors.decor, sinon.decor), dedans: suite(alors.dedans, sinon.dedans) };
+  if (alors.fond || sinon.fond) r.fond = choix(alors.fond ?? 'Color.Unspecified', sinon.fond ?? 'Color.Unspecified');
+  if (alors.forme || sinon.forme) r.forme = choix(alors.forme ?? 'ButtonDefaults.shape', sinon.forme ?? 'ButtonDefaults.shape');
+  if (alors.bordure || sinon.bordure) r.bordure = choix(alors.bordure ?? 'null', sinon.bordure ?? 'null');
+  if (alors.ecart !== sinon.ecart || alors.ecartSelon || sinon.ecartSelon) r.ecartSelon = (ordinaire) => choix(ecart(alors, ordinaire), ecart(sinon, ordinaire));
+  else if (alors.ecart !== undefined) r.ecart = alors.ecart;
+  return r;
 }
 
 export class CssAndroid {

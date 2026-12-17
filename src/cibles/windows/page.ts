@@ -3,6 +3,7 @@
  * des Signal, les calculs des propriétés, les événements des méthodes `async Task`, et
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
+import type { ClassesSi } from '../commun/styles-conditionnels.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import type { FonctionsConnues } from '../commun/entiers-natifs.js';
 import { nomLumiereScene as nomDeLaCopieLumiere } from '../../ri/lumiere/hlum.js';
@@ -829,7 +830,8 @@ export class GenerateurBloc implements HoteActions {
     return appels.length === 1 ? `() => ${appels[0]}` : `async () => { ${appels.map((a) => `await ${a};`).join(' ')} }`;
   }
 
-  private styler(code: string, classes: string[], options: Option[], sorte: 'texte' | 'bloc' | 'bouton' | 'champ' | 'image'): string {
+  private styler(code: string, classes: string[], options: Option[], sorte: 'texte' | 'bloc' | 'bouton' | 'champ' | 'image', si: ClassesSi[] = []): string {
+    if (si.length) return this.stylerSelon(code, classes, options, sorte, si);
     for (const o of options) if (OPTIONS_NON_DESSINEES.has(o.nom)) this.ctx.nonDessinees.add(o.nom);
     // Un style XAML du même nom passe avant le style traduit : il est posé en dernier, par WPF.
     const natives = classes.map((c) => c.replace(/^windows:/, '')).filter((c) => this.ctx.stylesNatifs?.has(c));
@@ -838,6 +840,18 @@ export class GenerateurBloc implements HoteActions {
     if (options_) styles.push(options_);
     const traduit = styles.length ? `UI.Styler(${code}, ${styles.join(', ')})` : code;
     return natives.length ? `UI.StyleNatif(${traduit}, ${natives.map(chaineCs).join(', ')})` : traduit;
+  }
+
+  /** « avec style "choisi" si … » : le style de l'élément est posé de nouveau quand une condition change. */
+  private stylerSelon(code: string, classes: string[], options: Option[], sorte: 'texte' | 'bloc' | 'bouton' | 'champ' | 'image', si: ClassesSi[]): string {
+    for (const c of si.flatMap((s) => s.classes)) if (this.ctx.stylesNatifs?.has(c.replace(/^windows:/, ''))) this.refuser(`« avec style "${c}" si … », quand "${c}" est un style XAML,`);
+    const natives = classes.filter((c) => this.ctx.stylesNatifs?.has(c.replace(/^windows:/, '')));
+    const nommes = (liste: string[]) => liste.filter((c) => this.ctx.styles.has(c) && !natives.includes(c)).map((c) => `Styles.${nomMethode(c)}`);
+    const fixes = styleDesOptions(options, this.ctx.couleurs, sorte);
+    const styles = [...nommes(classes), ...si.flatMap((s) => nommes(s.classes).map((n) => `${this.x.condition(s.si)} ? ${n} : null`)), ...(fixes ? [fixes] : [])];
+    // Sans les classes qui suivent une condition, le reste (style XAML, options non dessinées) suit le chemin ordinaire.
+    const base = this.styler(code, natives, options.filter((o) => OPTIONS_NON_DESSINEES.has(o.nom)), sorte);
+    return styles.length ? `UI.StylerSelon(${base}, () => new StyleHumalis?[] { ${styles.join(', ')} })` : base;
   }
 
   private visible(id: string, code: string): string {
@@ -867,11 +881,11 @@ export class GenerateurBloc implements HoteActions {
         const premier = n.genre === 'titre' && !this.titreVu;
         if (n.genre === 'titre') this.titreVu = true;
         const niveau = n.niveau ?? (n.genre === 'soustitre' ? 3 : premier ? 1 : 2);
-        code = avecClic(this.styler(`UI.Titre(${niveau}, ${this.texteDe(n)}, ${id})`, n.classes, n.options, 'texte'));
+        code = avecClic(this.styler(`UI.Titre(${niveau}, ${this.texteDe(n)}, ${id})`, n.classes, n.options, 'texte', n.classesSi));
         break;
       }
       case 'texte':
-        code = avecClic(this.styler(`${n.miseEnForme ? 'TexteMisEnForme.Vue' : 'UI.Texte'}(${this.texteDe(n)}, ${id})`, n.classes, n.options, 'texte'));
+        code = avecClic(this.styler(`${n.miseEnForme ? 'TexteMisEnForme.Vue' : 'UI.Texte'}(${this.texteDe(n)}, ${id})`, n.classes, n.options, 'texte', n.classesSi));
         break;
       case 'bouton': {
         const soumission = formulaire !== undefined ? this.soumissions.get(formulaire) : undefined;
@@ -890,20 +904,20 @@ export class GenerateurBloc implements HoteActions {
           const etat = messageEnLangues('enfoncé', this.ctx.langues ?? ['fr']);
           args.push(`enfonce: () => ${n.enfonce === true ? 'true' : this.x.condition(n.enfonce)}`, `etatEnfonce: ${etat ? `Langues.T(${etat.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs('enfoncé')}`);
         }
-        code = this.styler(`UI.Bouton(${args.join(', ')})`, n.classes, n.options, 'bouton');
+        code = this.styler(`UI.Bouton(${args.join(', ')})`, n.classes, n.options, 'bouton', n.classesSi);
         if (survols) code = `UI.AuSurvol(${code}, ${survols})`;
         break;
       }
       case 'lien': {
         const action = this.appelMethodes(this.clics.get(n.id), this.allerDuLien(n)) ?? 'null';
-        code = this.styler(`UI.Lien(${this.texteDe(n)}, ${action}, ${id})`, n.classes, n.options, 'texte');
+        code = this.styler(`UI.Lien(${this.texteDe(n)}, ${action}, ${id})`, n.classes, n.options, 'texte', n.classesSi);
         break;
       }
       case 'image':
-        code = avecClic(this.styler(this.image(n), n.classes, n.options, 'image'));
+        code = avecClic(this.styler(this.image(n), n.classes, n.options, 'image', n.classesSi));
         break;
       case 'champ':
-        code = this.styler(this.champ(n, formulaire), n.classes, n.options, 'champ');
+        code = this.styler(this.champ(n, formulaire), n.classes, n.options, 'champ', n.classesSi);
         break;
     }
     if (n.ancre !== undefined) code = `Routeur.Ancre(${chaineCs(n.ancre)}, ${code})`;
@@ -1086,7 +1100,7 @@ export class GenerateurBloc implements HoteActions {
     const borne = contientZoneDefilante(n);
     if (defilement) code = `UI.ZoneDefilante(${defilement.depuisLeBas}, ${code})`;
     const hauteurEcran = n.options.some((o) => o.nom === 'hauteur' && o.valeur === 'ecran');
-    code = this.styler(code, n.classes, hauteurEcran ? n.options.filter((o) => o.nom !== 'hauteur') : n.options, 'bloc');
+    code = this.styler(code, n.classes, hauteurEcran ? n.options.filter((o) => o.nom !== 'hauteur') : n.options, 'bloc', n.classesSi);
     if (hauteurEcran) code = `UI.HauteurEcran(${code}${borne ? ', exacte: true' : ''})`;
     if (borne) code = `UI.Bornee(${code})`;
     if (n.ancre !== undefined) code = `Routeur.Ancre(${chaineCs(n.ancre)}, ${code})`;

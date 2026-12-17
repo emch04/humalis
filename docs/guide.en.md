@@ -508,9 +508,8 @@ a field (see [Field](#field)).
 
 In the same way, `avec style "…" si …` applies a style only while the condition
 is true, and removes it as soon as it is false. The condition stops at the next
-`et`. It works on the web, the static site and the desktop app; Apple, Android
-and Windows apps still refuse it, with the line: write two elements instead,
-one in `si … :`, the other in `sinon :`.
+`et`. It works everywhere: the web, the static site, the desktop app, iPhone,
+iPad, Mac, Android and Windows. One element can carry four of them.
 
 ```humalis
 style "lit" :

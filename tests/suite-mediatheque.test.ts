@@ -265,12 +265,9 @@ describe('« avec style "nuit" si nuit » sur un bloc', () => {
     expect(ligne).toMatchObject({ genre: 'ligne', classes: ['livre'], classesSi: [{ classes: ['nuit'], si: {} }] });
   });
 
-  it('Apple le produit ; Android et Windows le refusent clairement, avec la ligne', () => {
+  it('Apple, Android et Windows le produisent (tests/styles-si.test.ts)', () => {
     const a = compile(source);
-    expect(genererProjetApple(a, options).diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    for (const produit of [genererProjetAndroid(a, options), genererProjetWindows(a, options)]) {
-      expect(produit.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`).join('\n')).toContain('10 : « avec style "nuit" si … »');
-    }
+    for (const produit of [genererProjetApple(a, options), genererProjetAndroid(a, options), genererProjetWindows(a, options)]) expect(produit.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
   });
 
   it('vérifie la condition, et refuse les blocs qui s’ouvrent ou se replient', () => {

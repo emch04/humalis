@@ -1497,7 +1497,7 @@ export class GenerateurPage implements HotePage {
    */
   private stylesSelon(classes: string[], sorte: Parameters<typeof modificateurs>[1], si: ClassesSi[]): string[] {
     if (si.length > 4) {
-      this.refuser(this.ligne, `${refusStyleConditionnel(si.flatMap((c) => c.classes), 'les applications Apple')} (quatre conditions au plus sur un même élément)`);
+      this.refuser(this.ligne, refusStyleConditionnel(si.flatMap((c) => c.classes)));
       return this.stylesDe(classes, sorte);
     }
     const cas = (i: number, ajoutees: string[]): string[] => {
