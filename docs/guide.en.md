@@ -7541,6 +7541,10 @@ page "product_page" avec parametre id :
   written in the file: Humalis refuses it.
 - A field is written exactly as the API names it: `creeLe`, `product_id`, `URL`. It is read
   (`ligne.creeLe`) and sent back (`avec creeLe = …`) under that name.
+- A route can be a single object (`route "sante" :` with `lire un bilan`): the request reads it
+  without an identifier, into a variable that starts as `rien`.
+- A request without fields, to a route that only says `creer`, is a submission (a sign-out, a
+  code request). If the route can also read, the request reads.
 - A source works on the web, desktop, Apple, Android and Windows. A static site refuses
   it.
 

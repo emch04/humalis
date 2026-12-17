@@ -433,6 +433,8 @@ type InstructionServeurSeule =
     source?: string;
     cle?: { variable: string; place: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string } };
     entetes?: { nom: string; valeur: string }[];
+    /** Un POST sans champ : sans lui, une requête sans champ est une lecture. */
+    envoiVide?: boolean;
     champs: { nom: string; valeur: ValeurServeurRI }[]; variable: string; identifiant: number;
   }
   | ({ type: 'pourChaque'; variable: string; corps: InstructionServeurRI[] } &
@@ -483,7 +485,7 @@ export interface PasserelleRI {
   entetes: { nom: string; valeur: string }[];
   /** Chaque route de la source et qui peut faire chaque action par la passerelle ; null : personne. */
   /** `lire` : la liste (« lire une liste de … ») ; `lireUn` : un seul élément (« lire un … »). */
-  routes: { adresse: string; droits: Record<'lire' | 'lireUn' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null>; remplacement: boolean }[];
+  routes: { adresse: string; droits: Record<'lire' | 'lireUn' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null>; /** Une page lit « lire un … » sans identifiant : la route est un seul objet. */ objetUnique?: boolean; remplacement: boolean }[];
   /** « en cache pendant 30 minutes » : la passerelle garde les réponses des lectures, en secondes. */
   cache?: number;
 }

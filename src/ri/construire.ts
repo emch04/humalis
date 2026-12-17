@@ -25,6 +25,7 @@ import type { Test as TestAst,
   DeclarationVariable,
   Duree,
   Serveur,
+  RegleSource,
   Source,
   Style,
   JetonSource,
@@ -168,6 +169,8 @@ export function construireRepresentation(
   analyse: ResultatAnalyse,
 ): Application {
   const salonsApplication = salonsDeLApplication(programme.serveurs);
+  // « lire un reglage » qu'une page lit sans identifiant : la route est un objet unique, et la passerelle l'ouvre.
+  const lusSansId = new Set([...analyse.reglesSources].filter(([requete]) => !analyse.lecturesUn.has(requete)).map(([, regle]) => regle));
   const application: Application = {
     ...(salonsApplication ? { salons: salonsApplication } : {}),
     ecrans: programme.pages.map((page) => new Construction(page, analyse).ecran()),
@@ -182,7 +185,7 @@ export function construireRepresentation(
       // « synchronisee avec "notes" » : cette route sert aussi les changements et les envois par lot.
       const synchronisees = new Set((programme.formes?.donneesLocales ?? []).flatMap((d) => (d.synchronisee !== undefined ? [d.synchronisee.replace(/^\//, '')] : [])));
       for (const route of ri.routes) if (synchronisees.has(route.adresse.replace(/^\//, ''))) route.synchronisee = true;
-      const passerelles = i === 0 ? programme.sources.flatMap(passerelleDe) : [];
+      const passerelles = i === 0 ? programme.sources.flatMap((s) => passerelleDe(s, lusSansId)) : [];
       const avecOutils = transcriptionDuServeur(outilsIaDuServeur(ri, serveur, programme, analyse), serveur, analyse);
       return passerelles.length ? { ...avecOutils, passerelles } : avecOutils;
     }), programme.sources, programme.fonctions, { programme, analyser: analyserSens, construire: construireRepresentation }),
@@ -380,7 +383,7 @@ function sourceRI(source: Source): SourceRI {
 }
 
 /** La passerelle d'une source à jeton secret : ses routes, et qui peut faire quoi par le serveur. */
-function passerelleDe(source: Source): PasserelleRI[] {
+function passerelleDe(source: Source, lusSansId: Set<RegleSource>): PasserelleRI[] {
   if (source.jeton?.genre !== 'secret') return [];
   return [{
     source: source.nom,
@@ -391,7 +394,8 @@ function passerelleDe(source: Source): PasserelleRI[] {
     routes: source.routes.map((route) => {
       const droits: Record<'lire' | 'lireUn' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null> = { lire: null, lireUn: null, creer: null, modifier: null, supprimer: null };
       for (const r of route.regles) if (r.qui !== undefined) droits[r.action === 'lire' && !r.liste ? 'lireUn' : r.action] = r.qui as QuiPeut;
-      return { adresse: route.adresse, droits, remplacement: route.regles.some((r) => r.action === 'modifier' && r.remplacement) };
+      const objetUnique = route.regles.some((r) => r.action === 'lire' && !r.liste && lusSansId.has(r));
+      return { adresse: route.adresse, droits, ...(objetUnique ? { objetUnique } : {}), remplacement: route.regles.some((r) => r.action === 'modifier' && r.remplacement) };
     }),
     ...(source.cacheServeur !== undefined ? { cache: source.cacheServeur } : {}),
   }];
@@ -1211,7 +1215,7 @@ class Construction {
             adresse: instruction.adresseEnvironnement !== undefined ? '' : this.analyse.adressesRequetes.get(instruction) ?? depuisLaRacine(instruction.adresse),
             ...this.morceauxAdresse(instruction),
             ...(instruction.adresseEnvironnement !== undefined ? { adresseEnvironnement: instruction.adresseEnvironnement } : {}),
-            mode: this.analyse.lecturesUn.has(instruction) ? 'lireUn' : instruction.donnees.length > 0 ? 'envoyer' : 'lire',
+            mode: this.analyse.lecturesUn.has(instruction) ? 'lireUn' : instruction.donnees.length > 0 || this.analyse.reglesSources.get(instruction)?.action === 'creer' ? 'envoyer' : 'lire',
             donnees: instruction.donnees.map((d) => this.valeur(d)),
             ...(instruction.cles ? { cles: instruction.cles } : {}),
             resultat: instruction.resultat,

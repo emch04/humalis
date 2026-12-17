@@ -5920,7 +5920,8 @@ class AnalysePage {
     for (const f of requete.filtrant ?? []) this.typeDe(f.valeur);
     const parUnId =
       symbole !== undefined && requete.donnees.length === 1 && (requete.parId === true || (requete.donnees[0].type === 'Reference' && this.page.parametres.includes(requete.donnees[0].nom)));
-    const verifie = verifierRequeteSource(requete, this.liens.sources, parUnId, (m, l) => this.resultat.diagnostics.push({ gravite: 'erreur', message: m, ligne: l }));
+    const signaler = (gravite: 'erreur' | 'avertissement') => (message: string, ligne: number) => void this.resultat.diagnostics.push({ gravite, message, ligne });
+    const verifie = verifierRequeteSource(requete, this.liens.sources, parUnId, symbole?.type.genre === 'liste', signaler('erreur'), signaler('avertissement'));
     if (verifie?.regle) this.resultat.reglesSources.set(requete, verifie.regle);
     const type = verifie?.type;
     if (!type || !symbole) return;

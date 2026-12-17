@@ -7560,6 +7560,10 @@ page "produit" avec parametre id :
   refuse.
 - Un champ s'écrit exactement comme l'API le nomme : `creeLe`, `product_id`, `URL`. Il se lit
   (`ligne.creeLe`) et repart (`avec creeLe = …`) avec ce nom.
+- Une route peut être un seul objet (`route "sante" :` avec `lire un bilan`) : la requête le lit
+  sans identifiant, dans une variable qui vaut `rien` au départ.
+- Une requête sans champ, vers une route qui dit seulement `creer`, est un envoi (une
+  déconnexion, une demande de code). Si la route sait aussi lire, la requête lit.
 - Une source marche sur le web, le bureau, Apple, Android et Windows. Un site statique
   la refuse.
 

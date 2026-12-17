@@ -16,7 +16,7 @@ import type { FiltreServeurRI, InstructionServeurRI, LigneDocumentRI, ResumeRI, 
 import { simplifier } from './elements.js';
 import { LOCALE_JOUEURS_SALON, verifierNomEvenement } from './salons.js';
 import type { BlocSalon } from '../parser/salons.js';
-import { cheminSource, routeDeSource as routeDeLaSource, verifierNomsDansLAdresse } from './sources.js';
+import { cheminSource, regleDeRoute, routeDeSource as routeDeLaSource, verifierNomsDansLAdresse } from './sources.js';
 import { proposerNom } from './suggestions.js';
 import { cheminTexte } from './physique.js';
 import { accepteUnSon } from '../cibles/commun/parole.js';
@@ -899,7 +899,7 @@ class Traduction {
   }
 
   /** « vers "translate" de la source "deepl" » : l'adresse complète de la route, et la clé de la source. */
-  private routeDeSource(nom: string, route: string, ligne: number, ecrits?: MorceauAdresse[]): { adresse: string; cle?: { variable: string; place: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string } }; entetes: { nom: string; valeur: string }[]; base: string } | undefined {
+  private routeDeSource(nom: string, route: string, ligne: number, ecrits?: MorceauAdresse[]): { adresse: string; cle?: { variable: string; place: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string } }; entetes: { nom: string; valeur: string }[]; base: string; creerSeulement: boolean } | undefined {
     const source = sourcesDuProjet.find((s) => s.nom === nom);
     if (!source) {
       const noms = sourcesDuProjet.map((s) => s.nom);
@@ -920,7 +920,7 @@ class Traduction {
     if (source.jeton?.genre === 'public') this.erreur(`la source « ${nom} » a un jeton public : le serveur ne l'envoie pas. Écrivez « jeton secret depuis l'environnement "NOM" ».`, ligne);
     const cle = source.jeton?.genre === 'secret' ? { variable: source.jeton.valeur, place: source.jeton.place } : undefined;
     if (cle) verifierNomEnvironnement(cle.variable, ligne, this.erreur);
-    return { adresse: source.adresse.replace(/\/+$/, '') + '/' + cheminSource(route), ...(cle ? { cle } : {}), entetes: source.entetes.map((e) => ({ nom: e.nom, valeur: e.valeur })), base: source.adresse.replace(/\/+$/, '') + '/' };
+    return { adresse: source.adresse.replace(/\/+$/, '') + '/' + cheminSource(route), ...(cle ? { cle } : {}), entetes: source.entetes.map((e) => ({ nom: e.nom, valeur: e.valeur })), base: source.adresse.replace(/\/+$/, '') + '/', creerSeulement: regleDeRoute(trouvee, 'creer') !== undefined && regleDeRoute(trouvee, 'lire') === undefined };
   }
 
   /** Un autre service du projet, nommé. */
@@ -1138,6 +1138,8 @@ class Traduction {
             ...(i.adresseEnvironnement !== undefined ? { adresseEnvironnement: i.adresseEnvironnement } : {}),
             ...(morceaux ? { morceaux } : {}),
             ...(viaSource ? { source: i.source, ...(viaSource.cle ? { cle: viaSource.cle } : {}), ...(viaSource.entetes.length ? { entetes: viaSource.entetes } : {}) } : {}),
+            // Une route qui ne sait que créer reçoit un envoi, même sans champ.
+            ...(viaSource?.creerSeulement && champs.length === 0 ? { envoiVide: true } : {}),
             champs, variable: i.dans, identifiant: this.lierValeur(i.dans, portee),
           };
         }

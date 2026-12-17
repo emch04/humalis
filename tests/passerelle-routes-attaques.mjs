@@ -36,6 +36,9 @@ try {
   r.supprimerConnecte = await essai('equipes/bleue/objets/7', membre, 'DELETE');
   r.livres = await essai('livres');
   r.livre = await essai('livres/3');
+  r.reglage = await essai('reglage');
+  r.clients = await essai('clients');
+  r.client = await essai('clients/3');
   r.deuxPoints = await essai('equipes/../objets', membre);
   r.deuxPointsEncodes = await essai('equipes/%2e%2e/objets', membre);
   r.barreEncodee = await essai('equipes/bleue%2Fprive/objets', membre);

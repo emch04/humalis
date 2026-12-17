@@ -306,7 +306,10 @@ export function verifierRequeteSource(
   requete: Requete,
   sources: Map<string, InfoSource>,
   parUnId: boolean,
+  /** La variable de la réponse est déjà une liste (« variable avis = [] »). */
+  attendUneListe: boolean,
   erreur: (message: string, ligne: number) => void,
+  avertissement: (message: string, ligne: number) => void,
 ): { type?: TypeValeur; regle?: RegleSource } | undefined {
   if (requete.source === undefined) {
     erreur('« filtrant par » demande la source visée : envoyer requete vers "…" de la source "nom" filtrant par …', requete.ligne);
@@ -331,10 +334,19 @@ export function verifierRequeteSource(
     );
     return undefined;
   }
-  const envoi = requete.donnees.length > 0 && !parUnId;
-  // « vers "projets/{numero}" » : la dernière valeur désigne l'élément, comme « avec id ».
+  // Sans champ, une route qui ne sait que créer reçoit quand même un envoi : « envoyer requete vers "deconnexion" ».
+  // Une variable qui attend une liste veut lire : la règle manque, et l'erreur le dit.
+  const sansChamp = requete.donnees.length === 0 && !requete.filtrant;
+  const saitLire = regleDeRoute(route, 'lire') !== undefined;
+  const saitCreer = regleDeRoute(route, 'creer') !== undefined;
+  const envoi = !parUnId && (requete.donnees.length > 0 || (sansChamp && saitCreer && !saitLire && !attendUneListe));
+  if (sansChamp && saitCreer && saitLire && requete.resultat === undefined) {
+    avertissement(`sans champ et sans « dans », cette requête lit « ${route.adresse} » et oublie la réponse : rien n'est envoyé. Écrivez « avec … » pour envoyer, ou « dans … » pour garder ce qui est lu.`, requete.ligne);
+  }
+  // « lire un bilan » : la route est un seul objet, et se lit sans identifiant. « vers "projets/{numero}" » : la
+  // dernière valeur désigne l'élément, comme « avec id ».
   const finitParUneValeur = partiesDe(route.adresse).at(-1)!.startsWith(':') && requete.morceaux !== undefined;
-  const regle = envoi ? regleDeRoute(route, 'creer') : parUnId ? regleDeRoute(route, 'lire', false) : regleDeRoute(route, 'lire', true) ?? (finitParUneValeur ? regleDeRoute(route, 'lire', false) : undefined);
+  const regle = envoi ? regleDeRoute(route, 'creer') : parUnId ? regleDeRoute(route, 'lire', false) : regleDeRoute(route, 'lire', true) ?? (finitParUneValeur || !attendUneListe ? regleDeRoute(route, 'lire', false) : undefined);
   if (!regle) {
     const attendu = envoi ? 'creer …' : parUnId ? 'lire un …' : 'lire une liste de …';
     erreur(`la route « ${route.adresse} » de la source « ${info.source.nom} » ne dit pas « ${attendu} » : la requête n'est pas permise.`, requete.ligne);

@@ -38,12 +38,18 @@ source "depot" :
     route "livres" :
         seul admin peut lire une liste de objet
         tout le monde peut lire un objet
+    route "reglage" :
+        tout le monde peut lire un objet
+    route "clients" :
+        tout le monde peut lire un objet
 
 page "accueil" avec parametre equipe :
     variable objets = []
+    variable reglage = rien
     titre "Objets"
     quand la page se charge :
         envoyer requete vers "equipes/{equipe}/objets" de la source "depot" dans objets
+        envoyer requete vers "reglage" de la source "depot" dans reglage
     pour chaque o dans objets :
         texte o.nom
 
@@ -83,6 +89,11 @@ describe('passerelle : les droits d’une route à trou', () => {
       expect(r[cas]!.statut, cas).toBeGreaterThanOrEqual(400);
     }
     expect(r.livre).toEqual({ statut: 200, chemin: '/v1/livres/3' });
+    // « lire un … » s'ouvre sans identifiant seulement si une page le lit ainsi ; sinon ce serait peut-être une liste.
+    expect(r.reglage).toEqual({ statut: 200, chemin: '/v1/reglage' });
+    expect(r.client).toEqual({ statut: 200, chemin: '/v1/clients/3' });
+    expect(r.clients!.chemin).toBeNull();
+    expect(r.clients!.statut).not.toBe(200);
   });
 
   it('une action du serveur appelle la source avec la valeur en un seul morceau, jamais une autre adresse', () => {
