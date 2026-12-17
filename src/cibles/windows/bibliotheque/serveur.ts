@@ -1,3 +1,5 @@
+import { ADRESSES_AVEC_VALEURS_CS } from '../../commun/adresses.js';
+
 /**
  * Le serveur Humalis et les API existantes, en C# : les mêmes règles que la cible Apple.
  * La session voyage par un jeton (gardé dans le coffre de Windows), renouvelé sur un refus 401 ;
@@ -16,6 +18,8 @@ namespace Humalis;
 
 /// <summary>Une API existante (« source "…" : »). Un jeton secret n'est jamais dans l'application.</summary>
 public sealed record Source(string Nom, string Adresse, bool Session = false, string? Enveloppe = null, string? ErreurDans = null, (string nom, string valeur)[]? Entetes = null, string? Jeton = null, string? PlaceJeton = null, int Essais = 0, double? Delai = null);
+
+${ADRESSES_AVEC_VALEURS_CS.trim()}
 
 public static class Serveur
 {
@@ -52,13 +56,8 @@ public static class Serveur
 
     private static Uri Adresse(string adresse, string? id, Source? source, IEnumerable<(string cle, object? valeur)>? filtres)
     {
-        var chemin = adresse.StartsWith('/') ? adresse : "/" + adresse;
-        if (id is not null)
-        {
-            if (id.Contains('\0') || id is "." or "..") throw new ErreurHumalis("Identifiant invalide.");
-            var propre = Uri.EscapeDataString(id);
-            chemin = chemin.Contains(":id") ? chemin.Replace(":id", propre) : chemin + "/" + propre;
-        }
+        var sure = AdresseHumalis.Sure(adresse, id);
+        var chemin = sure.StartsWith('/') ? sure : "/" + sure;
         var parametres = new List<string>();
         // Une valeur absente n'est pas envoyée : un filtre vide ne fait pas « ?categorie= ».
         foreach (var (cle, valeur) in filtres ?? Enumerable.Empty<(string, object?)>())
@@ -197,6 +196,12 @@ public static class Serveur
         try
         {
             var verbe = methode ?? (envoi is not null ? "POST" : "GET");
+            // Sans identifiant (une page pas encore remplie), il n'y a rien à lire : la valeur actuelle reste.
+            if (source is null && verbe == "GET" && id is "")
+            {
+                suivi?.Changer("introuvable");
+                return null;
+            }
             // Une valeur hors de ses limites n'est pas envoyée : la raison s'affiche comme un refus du serveur.
             if (source is null && envoi is not null && Limites.Faute(adresse, verbe, id, envoi) is string faute) throw new ErreurHumalis(faute);
             var uri = Adresse(adresse, id, source, filtres);

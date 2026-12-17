@@ -422,14 +422,14 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
     if (!enEnv && estLeMot(flux.actuel(), 'source') && flux.regarder(1).type === 'CHAINE') {
       flux.avancer();
       source = flux.avancer().valeur;
-      if (destination.parties?.some((p) => p.type === 'variable')) throw new ErreurSyntaxique(`la route d'une source s'écrit en entier : envoyer requete vers "translate" de la source "${source}" avec … dans reponse`, ligne);
     }
     // « vers "https://api.x.org/manga?title={titre}" » : des valeurs après l'hôte, chacune encodée ; l'hôte reste écrit en dur.
     let morceaux: ({ texte: string } | { valeur: Expression })[] | undefined;
-    if (!enEnv && source === undefined && destination.parties?.some((p) => p.type === 'variable')) {
+    if (!enEnv && destination.parties?.some((p) => p.type === 'variable')) {
       const parties = destination.parties;
       const avant = parties[0]?.type === 'texte' ? parties[0].valeur : '';
-      if (!/^https:\/\/[^\s/?#@]+[/?#]/i.test(avant)) throw new ErreurSyntaxique('une requête du serveur exige une adresse HTTPS complète ; les valeurs « {…} » viennent après l\'hôte : "https://api.exemple.org/manga?title={titre}".', ligne);
+      // Vers une source, la route de la source décide (vérifiée à l'analyse) ; l'hôte est le sien.
+      if (source === undefined && !/^https:\/\/[^\s/?#@]+[/?#]/i.test(avant)) throw new ErreurSyntaxique('une requête du serveur exige une adresse HTTPS complète ; les valeurs « {…} » viennent après l\'hôte : "https://api.exemple.org/manga?title={titre}".', ligne);
       morceaux = parties.map((p) => {
         if (p.type !== 'variable') return { texte: p.valeur };
         const [racine, ...champs] = p.valeur.split('.');

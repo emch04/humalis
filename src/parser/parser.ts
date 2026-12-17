@@ -47,6 +47,7 @@ import { estMot } from './miseEnPage.js';
 import { analyserStylePropre, estSurPlateforme, analyserSurPlateforme, estStylePlateforme, lireStylePlateforme, lirePlateforme, estSurAppareil, analyserSurAppareil, estDisposition, analyserDisposition, analyserSansDisposition } from './miseEnPage.js';
 import { estCarte, estMarqueur, analyserCarte, analyserMarqueur } from './carte.js';
 import { lireElementEcran, estFilAriane, GENRES_AVEC_TITRE } from './elements.js';
+import { lireAdresse } from './adresse.js';
 import { estChoixFichier, analyserChoixFichier, estEnvoiFichier, analyserEnvoiFichier, analyserTypeFichier } from './fichier.js';
 import { estGraphique, analyserGraphique, estSerieSeule, refuserSerieSeule } from './medias.js';
 import { estTheme, analyserTheme, estChangerTheme, analyserChangerTheme } from './theme.js';
@@ -4156,7 +4157,7 @@ function analyserRequete(flux: FluxTokens, ligne: number): Requete {
   flux.attendre('MOT_CLE', 'vers', "« vers » suivi de l'adresse");
   // « vers l'environnement "ERREURS_ADRESSE" » : l'adresse est lue dans le .env du serveur (capture des erreurs).
   const adresseEnvironnement = estLeMot(flux.actuel(), 'environnement') ? (flux.avancer(), flux.attendre('CHAINE', undefined, "le nom de la variable d'environnement entre guillemets").valeur) : undefined;
-  const adresse = adresseEnvironnement !== undefined ? '' : flux.attendre('CHAINE', undefined, "l'adresse entre guillemets").valeur;
+  const { adresse, morceaux } = adresseEnvironnement !== undefined ? { adresse: '' } : lireAdresse(flux, "l'adresse entre guillemets");
   const clauses = analyserClausesRequete(flux);
   // « par 20 » : la liste se lit par morceaux.
   const morceau = lireMorceau(flux);
@@ -4196,7 +4197,7 @@ function analyserRequete(flux: FluxTokens, ligne: number): Requete {
   }
   const enAttente = lireHorsLigne(flux);
 
-  const requete: Requete = { type: 'Requete', adresse, ...(adresseEnvironnement !== undefined ? { adresseEnvironnement } : {}), ...clauses, donnees, ...(direct ? { direct } : {}), ...(enAttente ? { enAttente } : {}), ...(parId ? { parId } : {}), ...(cles.some((c) => c !== undefined) ? { cles } : {}), resultat, ...(morceau !== undefined ? { morceau } : {}), ligne };
+  const requete: Requete = { type: 'Requete', adresse, ...(morceaux ? { morceaux } : {}), ...(adresseEnvironnement !== undefined ? { adresseEnvironnement } : {}), ...clauses, donnees, ...(direct ? { direct } : {}), ...(enAttente ? { enAttente } : {}), ...(parId ? { parId } : {}), ...(cles.some((c) => c !== undefined) ? { cles } : {}), resultat, ...(morceau !== undefined ? { morceau } : {}), ligne };
   if (morceau !== undefined) requeteParMorceaux(requete);
   return requete;
 }
@@ -4216,9 +4217,9 @@ function analyserOperationServeur(flux: FluxTokens): Suppression | Modification 
   const objet: Expression = { type: 'Reference', nom, ligne: debut.ligne };
   // « de » est un mot de liaison, déjà écarté ; « dans » est attendu après « modifier ».
   if (!suppression) flux.attendre('MOT_CLE', 'dans', `« dans » suivi de la route, après « modifier ${nom} »`);
-  const adresse = flux.attendre('CHAINE', undefined, 'la route entre guillemets').valeur;
+  const { adresse, morceaux } = lireAdresse(flux, 'la route entre guillemets');
   const source = analyserSourceSeule(flux);
-  if (suppression) return { type: 'Suppression', objet, adresse, ...(source !== undefined ? { source } : {}), ...(lireHorsLigne(flux) ? { enAttente: true } : {}), ligne: debut.ligne };
+  if (suppression) return { type: 'Suppression', objet, adresse, ...(morceaux ? { morceaux } : {}), ...(source !== undefined ? { source } : {}), ...(lireHorsLigne(flux) ? { enAttente: true } : {}), ligne: debut.ligne };
 
   flux.attendre('MOT_CLE', 'avec', '« avec » suivi des champs à changer (avec prix = 10)');
   const changements: Modification['changements'] = [];
@@ -4232,7 +4233,7 @@ function analyserOperationServeur(flux: FluxTokens): Suppression | Modification 
       changements.push({ champ, valeur: analyserExpression(flux) });
     }
   } while (flux.accepter('MOT_CLE', 'et'));
-  return { type: 'Modification', objet, adresse, ...(source !== undefined ? { source } : {}), changements, ...(lireHorsLigne(flux) ? { enAttente: true } : {}), ligne: debut.ligne };
+  return { type: 'Modification', objet, adresse, ...(morceaux ? { morceaux } : {}), ...(source !== undefined ? { source } : {}), changements, ...(lireHorsLigne(flux) ? { enAttente: true } : {}), ligne: debut.ligne };
 }
 
 /** « se connecter avec champ "email" et champ "mot de passe" » : l'email, puis le mot de passe. */

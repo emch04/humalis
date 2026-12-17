@@ -3,11 +3,12 @@
  * devient une méthode `async Task` ; une variable de la page s'écrit par son Signal,
  * et ce qui la lit se redessine seul.
  */
+import { decouperAdresse } from '../commun/adresses.js';
 import { ecrireNoyau } from '../commun/gpu.js';
 import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
 import { lieuNote } from '../commun/noter.js';
 import { lireCible } from '../../analyse/navigation.js';
-import type { Action, ArgumentsPage, Valeur } from '../../ri/types.js';
+import type { Action, ArgumentsPage, MorceauAdresseRI, Valeur } from '../../ri/types.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { chaineCs, cleJson, nomCs, commentaireCs } from './noms.js';
 import type { ExpressionsCs, Lieu } from './valeurs.js';
@@ -676,6 +677,13 @@ export class EcrivainActions {
     return `V.FicheDe(${paires.join(', ')})`;
   }
 
+  /** L'adresse d'un appel : un texte, ou ses morceaux et ses valeurs (« organisations/{organisation}/problemes »). */
+  private adresse(a: { adresse: string; morceaux?: MorceauAdresseRI[] }): string {
+    if (!a.morceaux) return chaineCs(a.adresse);
+    const { textes, valeurs } = decouperAdresse(a.morceaux);
+    return `AdresseHumalis.Avec(new[] { ${textes.map(chaineCs).join(', ')} }, ${valeurs.map((v) => this.x.expr(v)).join(', ')})`;
+  }
+
   private requete(e: Ecrivain, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
     if (!this.hote.dansUnePage) return this.hote.refuser('une requête dans une fonction');
     const options: string[] = [];
@@ -684,7 +692,7 @@ export class EcrivainActions {
     if (a.source !== undefined) options.push(`source: ${sourceCs(a.source)}`);
     if (a.filtrant?.length) options.push(`filtres: new (string, object?)[] { ${a.filtrant.map((f) => `(${chaineCs(f.cle)}, ${this.x.expr(f.valeur)})`).join(', ')} }`);
     if (a.dans !== undefined) options.push(`dans: ${chaineCs(a.dans)}`);
-    const adresse = chaineCs(a.adresse);
+    const adresse = this.adresse(a);
     const resultat = a.resultat !== undefined ? this.lieu(a.resultat) : undefined;
     if (a.resultat !== undefined && !resultat) return;
 
@@ -760,10 +768,10 @@ export class EcrivainActions {
     const source = a.source !== undefined ? `, source: ${sourceCs(a.source)}` : '';
     const id = `id: Serveur.Identifiant(${this.x.expr(a.objet)})`;
     let appel: string;
-    if (a.type === 'suppression') appel = `${chaineCs(a.adresse)}, "DELETE", ${id}${source}`;
+    if (a.type === 'suppression') appel = `${this.adresse(a)}, "DELETE", ${id}${source}`;
     else {
       const paires = a.changements.map((ch) => `(${chaineCs(a.source === undefined ? cleJson(ch.champ) : ch.champ)}, ${this.x.expr(ch.valeur)})`);
-      appel = `${chaineCs(a.adresse)}, ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi: V.FicheDe(${paires.join(', ')}), ${id}${source}`;
+      appel = `${this.adresse(a)}, ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi: V.FicheDe(${paires.join(', ')}), ${id}${source}`;
     }
     if (c.essai) e.ligne(`await Serveur.Appel(${appel});`);
     else if (c.formulaire) e.ligne(`if (!await Serveur.Reussi(${appel})) return;`);
@@ -785,7 +793,7 @@ export class EcrivainActions {
     const suivie = a.resultat !== undefined && this.hote.etatsRequetes.has(a.resultat);
     if (suivie) options.push(`etat: Etat(${chaineCs(a.resultat!)})`);
     const n = ++this.numero;
-    const appel = `await Fichiers.Envoyer(${fichier.lire}, ${chaineCs(a.adresse)}${options.length ? ', ' + options.join(', ') : ''})`;
+    const appel = `await Fichiers.Envoyer(${fichier.lire}, ${this.adresse(a)}${options.length ? ', ' + options.join(', ') : ''})`;
     const ecrire = resultat ? this.affecter(resultat, a.resultat!, `hFichier${n}`) : undefined;
     if (c.essai) {
       e.ligne(`var hFichier${n} = ${appel};`);

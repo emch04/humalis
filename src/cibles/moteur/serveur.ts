@@ -3,6 +3,7 @@ import { camel } from '../web/noms.js';
 import { codeAvantEnvoi, limitesDesRoutes } from '../serveur/bornes.js';
 import type { Application } from '../../ri/types.js';
 import { variableDAdresse } from '../web/sources.js';
+import { ADRESSES_JS } from '../commun/adresses.js';
 import { avecLocalesSynchro, avecSecuriteWeb } from '../commun/donnees-comptes-web.js';
 
 export function serveurJs(o: { application: Application; session: boolean; sessionDuServeur: boolean }): string {
@@ -28,6 +29,7 @@ import { signal, nettoyer } from './moteur.js';
 import { afficherMessage } from './outils.js';
 ${sessionDuServeur ? "import { createSessionClient, SessionExpiredError } from '@astratra/client';\n" : ''}${session && avecSecuriteWeb(application) ? "import { creerCompteSecurise } from './compte-securise.js';\n" : ''}
 ${BASE}
+${ADRESSES_JS}
 ${LECTURES}
 ${sources ? `const SOURCES = {\n${configuration}\n};\n${SOURCES}` : ''}
 ${sessionDuServeur ? RENOUVELLEMENT : ''}
@@ -249,7 +251,6 @@ const cacheDesSources = {
   },
   vider(base) { for (const cle of [...this.valeurs.keys()]) if (cle.split(' ')[1].startsWith(base)) this.valeurs.delete(cle); },
 };
-const avecId = (adresse, id) => adresse.includes(':id') ? adresse.replace(':id', encodeURIComponent(id)) : adresse + '/' + encodeURIComponent(id);
 const attendre = (ms) => new Promise((resoudre) => setTimeout(resoudre, ms));
 function suivre(valeur, chemin) {
   if (!chemin) return valeur;
@@ -286,6 +287,7 @@ function extraire(brut, source, appel, actuelle) {
   return Array.isArray(actuelle) && !Array.isArray(valeur) ? actuelle : valeur;
 }
 function messageDeLErreur(erreur) {
+  if (erreur instanceof AdresseRefusee) return erreur.message;
   if (erreur instanceof ErreurSource) {
     if (erreur.code === 429) return 'Trop de demandes en peu de temps. Patientez un moment, puis réessayez.';
     if (erreur.code === 401) return 'Connectez-vous pour continuer.';
@@ -301,8 +303,8 @@ async function appelerSource(adresse, options, actuelle, appel) {
     const parametres = new URLSearchParams();
     for (const [cle, valeur] of Object.entries(appel.filtres ?? {})) if (valeur !== null && valeur !== undefined && valeur !== '') parametres.set(cle, String(valeur));
     if (source.jeton?.place.genre === 'parametre') parametres.set(source.jeton.place.nom, source.jeton.valeur);
-    const chemin = adresse.replace(/^\/+/, '');
-    const url = source.base + '/' + chemin + (parametres.size > 0 ? '?' + parametres : '');
+    const chemin = adresseSure(adresse).replace(/^\/+/, '');
+    const url = source.base + '/' + chemin + (parametres.size > 0 ? (chemin.includes('?') ? '&' : '?') + parametres : '');
     const entetes = new Headers(options.headers);
     for (const [nom, valeur] of Object.entries(source.entetes)) entetes.set(nom, valeur);
     if (source.jeton?.place.genre === 'autorisation') entetes.set('Authorization', 'Bearer ' + source.jeton.valeur);
@@ -396,6 +398,7 @@ async function preparer(donnees) {
 }
 async function appeler(adresse, options, actuelle) {
   try {
+    adresseSure(adresse);
     // Une valeur hors de ses limites n'est pas envoyée : la raison s'affiche comme un refus du serveur.
     const fauteLocale = fauteAvantEnvoi(adresse, options);
     if (fauteLocale) throw new Error(fauteLocale);
@@ -428,7 +431,7 @@ async function appeler(adresse, options, actuelle) {
 }
 async function telecharger(adresse, id) {
   try {
-    const lancer = () => fetch(BASE + adresse + '/' + encodeURIComponent(id) + '/bon', { method: 'GET', credentials: 'same-origin' });
+    const lancer = () => fetch(BASE + adresseSure(avecId(adresse, id)) + '/bon', { method: 'GET', credentials: 'same-origin' });
     const reponse = await ${renouveler ? 'avecSession(lancer)' : 'lancer()'};
     ${renouveler ? '' : "if (reponse.status === 401) throw new Error('Connectez-vous pour continuer.');"}
     if (!reponse.ok) {
@@ -451,16 +454,17 @@ export const serveur = {
   echecs: () => echecs,
   taire: (oui) => { silence += oui ? 1 : -1; },
   lire: (adresse, actuelle, options) => ${sources ? "options?.source ? appelerSource(adresse, { method: 'GET' }, actuelle, options) : " : ''}appeler(adresse, { method: 'GET' }, actuelle),
-  lireUn: (adresse, id, actuelle, options) => ${sources ? "options?.source ? appelerSource(avecId(adresse, id), { method: 'GET' }, actuelle, options) : " : ''}appeler(adresse + '/' + encodeURIComponent(id), { method: 'GET' }, actuelle),
+  // Sans identifiant (une page pas encore remplie), il n'y a rien à lire : la valeur actuelle reste.
+  lireUn: (adresse, id, actuelle, options) => ${sources ? "options?.source ? appelerSource(avecId(adresse, id), { method: 'GET' }, actuelle, options) : " : ''}(id === null || id === undefined || id === '' ? Promise.resolve(actuelle) : appeler(avecId(adresse, id), { method: 'GET' }, actuelle)),
   envoyer: async (adresse, donnees, actuelle, options) => {
     // « options.entetes » : le jeton du contrôle anti-robots, vers une route « avec verification humaine ».
     const requete = { method: 'POST', headers: { 'Content-Type': 'application/json', ...(options?.entetes ?? {}) }, body: JSON.stringify(await preparer(donnees)) };
     return ${sources ? 'options?.source ? appelerSource(adresse, requete, actuelle, options) : ' : ''}appeler(adresse, requete, actuelle);
   },
-  supprimer: (adresse, id, options) => ${sources ? "options?.source ? appelerSource(avecId(adresse, id), { method: 'DELETE' }, undefined, options) : " : ''}appeler(adresse + '/' + encodeURIComponent(id), { method: 'DELETE' }, undefined),
+  supprimer: (adresse, id, options) => ${sources ? "options?.source ? appelerSource(avecId(adresse, id), { method: 'DELETE' }, undefined, options) : " : ''}appeler(avecId(adresse, id), { method: 'DELETE' }, undefined),
   modifier: async (adresse, id, donnees, options) => {
     const requete = { method: ${sources ? "options?.source && options.remplacement ? 'PUT' : 'PATCH'" : "'PATCH'"}, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(await preparer(donnees)) };
-    return ${sources ? 'options?.source ? appelerSource(avecId(adresse, id), requete, undefined, options) : ' : ''}appeler(adresse + '/' + encodeURIComponent(id), requete, undefined);
+    return ${sources ? 'options?.source ? appelerSource(avecId(adresse, id), requete, undefined, options) : ' : ''}appeler(avecId(adresse, id), requete, undefined);
   },
   telecharger,
   // « calcul proches = les 5 plus proches de … parmi article » : relu 300 ms après le dernier changement du texte ;
@@ -610,7 +614,7 @@ function inviter(email, role, dansUnEssai = false, groupes, champs) { return env
 function changerCompte(id, champs, dansUnEssai = false) { return envoyerAuCompte('/auth/comptes/' + encodeURIComponent(id) + '/champs', champs, dansUnEssai, "Ce compte n'a pas changé."); }
 async function payer(adresse, id, dansUnEssai = false) {
   let reponse;
-  try { reponse = await envoyerAvecJeton(BASE_AUTH + adresse + '/' + encodeURIComponent(id), { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ retour: location.pathname }) }); }
+  try { reponse = await envoyerAvecJeton(BASE_AUTH + adresseSure(avecId(adresse, id)), { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ retour: location.pathname }) }); }
   catch { return refuser(REESSAYER(), dansUnEssai); }
   const corps = await reponse.json().catch(() => null);
   if (!reponse.ok || !corps?.url) return refuser(corps?.erreur ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : "Le paiement n'a pas pu commencer.", dansUnEssai);
@@ -1056,7 +1060,7 @@ function envoyerUnFichier(fichier, adresse, options, avancer) {
   return new Promise((resoudre, rejeter) => {
     const parametres = new URLSearchParams();
     if (source.jeton?.place.genre === 'parametre') parametres.set(source.jeton.place.nom, source.jeton.valeur);
-    const url = source.base + '/' + adresse.replace(/^\/+/, '') + (parametres.size > 0 ? '?' + parametres : '');
+    const url = source.base + '/' + adresse.replace(/^\/+/, '') + (parametres.size > 0 ? (adresse.includes('?') ? '&' : '?') + parametres : '');
     const premier = source.session && !csrf();
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url); xhr.withCredentials = source.session; xhr.timeout = source.delai * 1000 * 6;
@@ -1107,6 +1111,7 @@ export async function televerser(choisi, adresse, options, actuelle) {
   options.suivi?.({ statut: 'chargement', message: '' }); options.progression?.(0);
   const reponses = [];
   try {
+    adresseSure(adresse);
     for (const [i, fichier] of fichiers.entries()) {
       const brut = await envoyerUnFichier(fichier, adresse, options, (fraction) => options.progression?.(Math.round(((i + fraction) / fichiers.length) * 100)));
       const valeur = suivre(brut, source.enveloppe);

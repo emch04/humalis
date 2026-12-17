@@ -11,11 +11,12 @@ import { verifierFuseaux } from './fuseaux.js';
 import { positionTuple } from './types.js';
 import { camel } from '../cibles/web/noms.js';
 import { enUniteDeBase, uniteDeMesure } from './unites.js';
-import type { ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, ResumeServeur, Serveur, Source, TachePlanifiee, Test, TypeChamp } from '../parser/ast.js';
+import type { ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, MorceauAdresse, ResumeServeur, Serveur, Source, TachePlanifiee, Test, TypeChamp } from '../parser/ast.js';
 import type { FiltreServeurRI, InstructionServeurRI, LigneDocumentRI, ResumeRI, TestServeurRI, ValeurServeurRI } from '../ri/types.js';
 import { simplifier } from './elements.js';
 import { LOCALE_JOUEURS_SALON, verifierNomEvenement } from './salons.js';
 import type { BlocSalon } from '../parser/salons.js';
+import { cheminSource, routeDeSource as routeDeLaSource, verifierNomsDansLAdresse } from './sources.js';
 import { proposerNom } from './suggestions.js';
 import { cheminTexte } from './physique.js';
 import { accepteUnSon } from '../cibles/commun/parole.js';
@@ -898,7 +899,7 @@ class Traduction {
   }
 
   /** « vers "translate" de la source "deepl" » : l'adresse complète de la route, et la clé de la source. */
-  private routeDeSource(nom: string, route: string, ligne: number): { adresse: string; cle?: { variable: string; place: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string } }; entetes: { nom: string; valeur: string }[] } | undefined {
+  private routeDeSource(nom: string, route: string, ligne: number, ecrits?: MorceauAdresse[]): { adresse: string; cle?: { variable: string; place: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string } }; entetes: { nom: string; valeur: string }[]; base: string } | undefined {
     const source = sourcesDuProjet.find((s) => s.nom === nom);
     if (!source) {
       const noms = sourcesDuProjet.map((s) => s.nom);
@@ -909,8 +910,8 @@ class Traduction {
       this.erreur(`la source « ${nom} » a besoin d'une adresse HTTPS pour être appelée par le serveur : adresse "https://…".`, ligne);
       return undefined;
     }
-    const normal = (a: string) => a.replace(/^\/+|\/+$/g, '');
-    const trouvee = source.routes.find((r) => normal(r.adresse) === normal(route));
+    if (!verifierNomsDansLAdresse(route, false, ligne, this.erreur)) return undefined;
+    const trouvee = routeDeLaSource(source, route, ecrits);
     if (!trouvee) {
       const routes = source.routes.map((r) => r.adresse);
       this.erreur(`la source « ${nom} » n'a pas de route « ${route} ». Routes : ${routes.join(', ') || 'aucune'}.${proposerNom(route, routes)}`, ligne);
@@ -919,7 +920,7 @@ class Traduction {
     if (source.jeton?.genre === 'public') this.erreur(`la source « ${nom} » a un jeton public : le serveur ne l'envoie pas. Écrivez « jeton secret depuis l'environnement "NOM" ».`, ligne);
     const cle = source.jeton?.genre === 'secret' ? { variable: source.jeton.valeur, place: source.jeton.place } : undefined;
     if (cle) verifierNomEnvironnement(cle.variable, ligne, this.erreur);
-    return { adresse: source.adresse.replace(/\/+$/, '') + '/' + normal(trouvee.adresse), ...(cle ? { cle } : {}), entetes: source.entetes.map((e) => ({ nom: e.nom, valeur: e.valeur })) };
+    return { adresse: source.adresse.replace(/\/+$/, '') + '/' + cheminSource(route), ...(cle ? { cle } : {}), entetes: source.entetes.map((e) => ({ nom: e.nom, valeur: e.valeur })), base: source.adresse.replace(/\/+$/, '') + '/' };
   }
 
   /** Un autre service du projet, nommé. */
@@ -1123,8 +1124,14 @@ class Traduction {
             vus.add(nom);
             return { nom, valeur: this.valeur(valeur, portee) };
           });
+          const viaSource = i.source !== undefined ? this.routeDeSource(i.source, i.adresse, i.ligne, i.morceaux?.map((m) => ('texte' in m ? m : { ...m, ecrit: '' }))) : undefined;
           const morceaux = i.morceaux?.map((m) => ('texte' in m ? m : { valeur: this.valeur(m.valeur, portee) }));
-          const viaSource = i.source !== undefined ? this.routeDeSource(i.source, i.adresse, i.ligne) : undefined;
+          // Vers une source : ses valeurs viennent après l'adresse de la source, écrite en dur.
+          if (viaSource && morceaux) {
+            const premier = morceaux[0]!;
+            const reste = 'texte' in premier ? [{ texte: premier.texte.replace(/^\/+/, '') }, ...morceaux.slice(1)] : morceaux;
+            morceaux.splice(0, morceaux.length, { texte: viaSource.base }, ...reste);
+          }
           return {
             type: 'requeteExterne',
             adresse: viaSource?.adresse ?? i.adresse,

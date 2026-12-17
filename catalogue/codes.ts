@@ -788,6 +788,13 @@ export const CODES: Record<string, string> = {
   "suite-sans-nom": "HUM-0681",
   "morceaux-hors-page": "HUM-0682",
   "morceau-hors-serveur": "HUM-0683",
+  "adresse-valeur-impossible": "HUM-3516",
+  "adresse-deux-points": "HUM-3517",
+  "route-accolades": "HUM-3518",
+  "route-nom-de-valeur": "HUM-3519",
+  "route-nom-en-double": "HUM-3520",
+  "source-adresse-accolades": "HUM-3521",
+  "adresse-identifiant-deux-fois": "HUM-3522",
   "capture-double-app": "HUM-1448",
   "capture-double-serveur": "HUM-1448",
   "capture-sans-vers": "HUM-0684",
@@ -962,7 +969,6 @@ export const CODES: Record<string, string> = {
   "valeur-serveur-dans-page": "HUM-0854",
   "adresse-valeur-avant-hote": "HUM-0855",
   "requete-attend-reponse": "HUM-0856",
-  "source-route-entiere": "HUM-0857",
   "source-inconnue": "HUM-0858",
   "source-sans-https": "HUM-0859",
   "source-route-inconnue": "HUM-0860",
@@ -2391,6 +2397,7 @@ export const CODES: Record<string, string> = {
 export const CODES_RETIRES: Record<string, string> = {
   "robot-commande-sujet": "HUM-3609",
   "ia-simulee-demande": "HUM-2508",
+  "source-route-entiere": "HUM-0857",
 };
 
 /**

@@ -147,6 +147,7 @@ public static class Fichiers
                 formulaire.Add(suiviContenu, champ, V.T(V.Champ(fichier, "nom")));
                 corps = formulaire;
             }
+            adresse = AdresseHumalis.Sure(adresse);
             var base_ = (source?.Adresse ?? Serveur.Base).TrimEnd('/');
             using var requete = new HttpRequestMessage(HttpMethod.Post, base_ + (adresse.StartsWith('/') ? adresse : "/" + adresse)) { Content = corps };
             requete.Headers.TryAddWithoutValidation("Accept", "application/json");

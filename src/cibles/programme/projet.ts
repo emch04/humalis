@@ -26,6 +26,7 @@ import { GenerateurPage, type ContexteSite } from '../statique/page.js';
 import { LISTES_JS } from '../statique/projet.js';
 import { expressionJs, nomJs } from '../statique/valeurs.js';
 import { adresseAvecParametres } from '../web/lectures.js';
+import { ADRESSES_JS, adresseJs } from '../commun/adresses.js';
 import { GENERALISTE_JS } from '../web/generaliste.js';
 import { FORMAT_JS, TAILLE_JS, DATES_JS, FORMES_TEXTE_JS } from '../format.js';
 import type { Ecrivain } from '../web/ecrivain.js';
@@ -115,7 +116,9 @@ async function ligneHumalis(erreur) {
 }
 
 /** « envoyer requete vers "https://…" » : la réponse en JSON (ou en texte), une erreur en français sinon. */
+${ADRESSES_JS.replace(/^export /gm, '')}
 async function requeteHumalis(methode, adresse, corps) {
+  adresseSure(adresse);
   if (!/^https?:\\/\\//.test(String(adresse))) throw new Error(\`« envoyer requete » : dans un programme, l'adresse est complète (https://…) ; « \${adresse} » ne l'est pas.\`);
   let reponse;
   try {
@@ -374,12 +377,12 @@ class GenerateurProgramme extends GenerateurPage {
         // « envoyer requete vers "https://…" » : fetch, la réponse dans la variable ; une erreur arrête (ou « essayer »).
         case 'requete': {
           e.repere(action.ligne);
-          const adresse = action.filtrant?.length ? adresseAvecParametres(action.adresse, action.filtrant, x) : JSON.stringify(action.adresse);
+          const adresse = action.filtrant?.length ? adresseAvecParametres(action.adresse, action.filtrant, x) : adresseJs(action, x, chaine);
           const appel =
             action.mode === 'envoyer'
               ? `await requeteHumalis('POST', ${adresse}, ${this.donnees(action.donnees, action.cles, true)})`
               : action.mode === 'lireUn'
-                ? `await requeteHumalis('GET', ${adresse} + '/' + encodeURIComponent(String(${x(action.donnees[0]!)})))`
+                ? `await requeteHumalis('GET', avecId(${adresse}, ${x(action.donnees[0]!)}))`
                 : `await requeteHumalis('GET', ${adresse})`;
           e.ligne(action.resultat !== undefined ? `${nomJs(action.resultat)} = ${appel};` : `${appel};`);
           break;

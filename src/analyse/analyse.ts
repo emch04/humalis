@@ -2866,6 +2866,7 @@ class AnalysePage {
 
   /** « envoyer fichier photo vers "…" de la source "…" » : voir `analyse/fichiers.ts`. */
   private envoiFichier(envoi: EnvoiFichier): void {
+    if (!this.valeursDansLAdresse(envoi)) return;
     const typeDe = (nom: string, ligne: number) => this.variable(nom, ligne)?.type;
     const serveurDuProjet = this.liens.routes.size > 0;
     verifierEnvoiFichier(envoi, { fichiers: this.fichiers, captures: this.captures, sources: this.liens.sources, typeDe, serveurDuProjet }, this.signaler());
@@ -5618,6 +5619,7 @@ class AnalysePage {
       requete.donnees.forEach((d) => this.typeDe(d));
       return;
     }
+    if (!this.valeursDansLAdresse(requete)) return;
     // « du serveur "catalogue" » : facultatif ; s'il est écrit, la route doit être celle de ce service.
     if (requete.serveur !== undefined) {
       const service = this.liens.servicesDesRoutes?.get(adresseNormalisee(requete.adresse));
@@ -5736,6 +5738,48 @@ class AnalysePage {
     });
 
     this.avertirDroits(route, envoi ? 'creer' : 'lire', requete.ligne);
+  }
+
+  /**
+   * « vers "organisations/{organisation}/problemes" » : chaque valeur est un texte ou un nombre. Là où elle ne peut pas
+   * partir (le serveur de ce fichier, l'hôte, une relecture en direct, un envoi gardé), c'est dit ici, jamais envoyé tel quel.
+   */
+  private valeursDansLAdresse(operation: Requete | Suppression | Modification | EnvoiFichier): boolean {
+    const { morceaux, adresse, ligne } = operation;
+    if (!morceaux) return true;
+    let juste = true;
+    const refuser = (message: string): void => {
+      juste = false;
+      this.erreur(message, ligne);
+    };
+    for (const morceau of morceaux) {
+      if ('texte' in morceau) continue;
+      const type = this.typeDe(morceau.valeur);
+      if (estConnu(type) && !['texte', 'nombre', 'booleen', 'sorte'].includes(type.genre)) refuser(`${decrire(morceau.valeur)} est ${decrireType(type)} : dans l'adresse « ${adresse} », une valeur est un texte ou un nombre (un identifiant, une page).`);
+    }
+    if (this.page.captureErreurs) {
+      refuser(`dans « quand une erreur arrive », l'adresse « ${adresse} » est fixe : retirez les {…}, et envoyez la valeur dans un champ (avec page = erreur.page).`);
+      return false;
+    }
+    if (operation.source !== undefined) return juste;
+    if (this.liens.routes.size > 0) {
+      const route = morceaux[0] && 'texte' in morceaux[0] ? adresseNormalisee(morceaux[0].texte).replace(/\/.*$/, '') : '';
+      const exemple = this.liens.routes.has(route) ? route : [...this.liens.routes.keys()][0] ?? 'notes';
+      refuser(
+        operation.type === 'Requete'
+          ? `« ${adresse} » vise le serveur de ce fichier, dont les routes n'ont pas de valeur au milieu. Pour une seule fiche, écrivez : envoyer requete vers "${exemple}" avec id valeur dans fiche. Pour une autre API, ajoutez « de la source "…" ».`
+          : `« ${adresse} » vise le serveur de ce fichier, dont les routes n'ont pas de valeur au milieu : écrivez la route seule ("${exemple}"), l'identifiant de la fiche est ajouté tout seul. Pour une autre API, ajoutez « de la source "…" ».`,
+      );
+      return false;
+    }
+    const ecrite = morceaux.map((m) => ('texte' in m ? m.texte : '{…}')).join('');
+    const debut = morceaux[0] && 'texte' in morceaux[0] ? morceaux[0].texte : '';
+    if (/^[^/?#]*:\/\/|^\/\//.test(ecrite) && !/^(?:[a-z][a-z0-9+.-]*:)?\/\/[^/?#]+[/?#]/i.test(debut)) {
+      refuser(`dans l'adresse « ${adresse} », une valeur choisirait l'hôte : écrivez l'hôte en entier, les {…} viennent après lui ("https://api.exemple.org/villes/{ville}").`);
+    }
+    if (operation.type === 'Requete' && operation.direct) refuser(`« en direct » se met sur une route du serveur de ce fichier, sans valeur au milieu : « ${adresse} » n'en est pas une.`);
+    if (operation.type !== 'EnvoiFichier' && operation.enAttente) refuser(`« hors ligne » garde un envoi vers une route du serveur de ce fichier, sans valeur au milieu : « ${adresse} » n'en est pas une.`);
+    return juste;
   }
 
   /** Un champ d'une création (« envoyer requete … avec », « envoyer fichier … avec ») : ni décidé par le serveur, ni d'un autre type. */
@@ -5890,6 +5934,7 @@ class AnalysePage {
   /** « supprimer p de "produits" », « modifier p dans "produits" avec … ». */
   private operationServeur(operation: Suppression | Modification): void {
     const verbe = operation.type === 'Suppression' ? 'supprimer' : 'modifier';
+    if (!this.valeursDansLAdresse(operation)) return;
     if (operation.enAttente && operation.source !== undefined) this.erreur(`« ${verbe} … hors ligne » ne marche qu’avec une route du serveur de ce fichier.`, operation.ligne);
     const typeObjet = this.typeDe(operation.objet);
     const types = operation.type === 'Modification' ? operation.changements.map((c) => this.typeDe(c.valeur)) : [];

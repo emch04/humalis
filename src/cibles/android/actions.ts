@@ -3,9 +3,10 @@
  * page, qui lit et change ses variables. Une requête attend sa réponse sans
  * bloquer l'écran.
  */
+import { decouperAdresse } from '../commun/adresses.js';
 import { ecrireNoyau } from '../commun/gpu.js';
 import { lireCible } from '../../analyse/navigation.js';
-import type { Action, ArgumentsPage, Valeur } from '../../ri/types.js';
+import type { Action, ArgumentsPage, MorceauAdresseRI, Valeur } from '../../ri/types.js';
 import type { EcrivainKotlin } from './ecrivain.js';
 import { lieuNote } from '../commun/noter.js';
 import { chaineKotlin, cleJson, nomKotlin } from './noms.js';
@@ -343,7 +344,7 @@ export class EcrivainActions {
         const resultat = a.resultat !== undefined ? this.variable(a.resultat) : undefined;
         // Sans source : le serveur Humalis lui-même, avec la session (les pièces jointes d'une discussion).
         const options = [...(a.source ? [`source = Sources.${nomKotlin(a.source)}`] : []), a.corpsBrut ? 'corpsBrut = true' : `champ = ${chaineKotlin(a.champ)}`, ...(suivi ? [`progression = { ${suivi} = it }`] : [])].join(', ');
-        const appel = `Serveur.${c.essai ? 'televerserOuEchouer' : 'televerser'}(${fichier}, ${chaineKotlin(a.adresse)}, ${options})`;
+        const appel = `Serveur.${c.essai ? 'televerserOuEchouer' : 'televerser'}(${fichier}, ${this.adresse(a)}, ${options})`;
         e.ligne(resultat ? `${appel}?.let { ${resultat} = it }` : appel);
         return;
       }
@@ -728,6 +729,13 @@ export class EcrivainActions {
     return `fiche(${paires.join(', ')})`;
   }
 
+  /** L'adresse d'un appel : un texte, ou ses morceaux et ses valeurs (« organisations/{organisation}/problemes »). */
+  private adresse(a: { adresse: string; morceaux?: MorceauAdresseRI[] }): string {
+    if (!a.morceaux) return chaineKotlin(a.adresse);
+    const { textes, valeurs } = decouperAdresse(a.morceaux);
+    return `adresseAvec(listOf(${textes.map(chaineKotlin).join(', ')}), ${valeurs.map((v) => this.v.x(v)).join(', ')})`;
+  }
+
   private requete(e: EcrivainKotlin, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
     const resultat = a.resultat !== undefined ? this.variable(a.resultat) : undefined;
     if (a.resultat !== undefined && !resultat) return this.hote.refuser(`« dans ${a.resultat} » : cette variable est inconnue ici`);
@@ -742,7 +750,7 @@ export class EcrivainActions {
     if (a.dans !== undefined) options.push(`dans = ${chaineKotlin(a.dans)}`);
     if (suivie) options.push(`suivi = { ${nomEtatRequete(a.resultat!)} = it }`);
     const fin = options.length ? `, ${options.join(', ')}` : '';
-    const adresse = chaineKotlin(a.adresse);
+    const adresse = this.adresse(a);
 
     // « … hors ligne » : sans réseau, l'envoi attend sur l'appareil et part quand la connexion revient.
     if (!resultat && a.enAttente) {
@@ -790,7 +798,7 @@ export class EcrivainActions {
   private ecriture(e: EcrivainKotlin, a: Extract<Action, { type: 'suppression' | 'modification' }>, c: Cadre): void {
     const source = a.source !== undefined ? `, source = Sources.${nomKotlin(a.source)}` : '';
     const id = `identifiant(${this.v.x(a.objet)})`;
-    const adresse = chaineKotlin(a.adresse);
+    const adresse = this.adresse(a);
     let options: string;
     if (a.type === 'suppression') options = `methode = "DELETE", id = ${id}${source}`;
     else {

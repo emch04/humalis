@@ -1542,11 +1542,16 @@ export interface Selon {
   ligne: number;
 }
 
+/** Un morceau d'une adresse à valeurs : du texte, ou une valeur (`ecrit` : ce qui est entre les accolades). */
+export type MorceauAdresse = { texte: string } | { valeur: Expression; ecrit: string };
+
 /** « supprimer p de "produits" » : la donnée est supprimée sur le serveur. */
 export interface Suppression {
   type: 'Suppression';
   objet: Expression;
   adresse: string;
+  /** « organisations/{organisation}/problemes » : les morceaux de l'adresse ; absent quand elle n'a pas de valeur. */
+  morceaux?: MorceauAdresse[];
   /** « de la source "boutique" » : l'API visée, au lieu du serveur du fichier. */
   source?: string;
   /** « … hors ligne » : sans réseau, gardée puis envoyée au retour de la connexion. */
@@ -1565,6 +1570,8 @@ export interface EnvoiFichier {
   variable: string;
   /** La route : celle de la source, ou celle du serveur du projet (sans « de la source »). */
   adresse: string;
+  /** « organisations/{organisation}/problemes » : les morceaux de l'adresse ; absent quand elle n'a pas de valeur. */
+  morceaux?: MorceauAdresse[];
   source?: string;
   /** « en corps brut » : le fichier seul, sans formulaire. */
   corpsBrut?: boolean;
@@ -1584,6 +1591,8 @@ export interface Modification {
   type: 'Modification';
   objet: Expression;
   adresse: string;
+  /** « organisations/{organisation}/problemes » : les morceaux de l'adresse ; absent quand elle n'a pas de valeur. */
+  morceaux?: MorceauAdresse[];
   source?: string;
   /** Chaque champ changé : « prix = p.prix - 1 », ou « champ "prix" » (la valeur d'un champ de la page). */
   changements: { champ: string; valeur: Expression }[];
@@ -1925,6 +1934,8 @@ export interface ModificationListe {
 export interface Requete {
   type: 'Requete';
   adresse: string;
+  /** « organisations/{organisation}/problemes » : les morceaux de l'adresse ; absent quand elle n'a pas de valeur. */
+  morceaux?: MorceauAdresse[];
   /** « vers l'environnement "ERREURS_ADRESSE" » (seulement dans « quand une erreur arrive ») : l'adresse lue dans le .env du serveur ; `adresse` est alors vide. */
   adresseEnvironnement?: string;
   /** « de la source "boutique" » : l'API visée, au lieu du serveur du fichier. */

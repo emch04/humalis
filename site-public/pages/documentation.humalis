@@ -6805,7 +6805,7 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
 
             page "accueil" :
                 titre "Catalogue"
-        texte "The key goes as is into the named header (`DEEPL_CLE=DeepL-Auth-Key …`); without it, the task stops and the log names the variable to set."
+        texte "The key goes as is into the named header (`DEEPL_CLE=DeepL-Auth-Key …`); without it, the task stops and the log names the variable to set. An action or a task can also put its values in the address (`vers "teams/{team}/items" de la source "store"`), linked to the route `teams/:team/items` of the source."
         texte "#### A PDF document"
         code humalis :
             serveur "commerce" :
@@ -8061,7 +8061,7 @@ page "documentation_21" dans "documentation" adresse "/documentation/serveur" :
 
             page "accueil" :
                 titre "Catalogue"
-        texte "La clé va telle quelle dans l'en-tête nommé (`DEEPL_CLE=DeepL-Auth-Key …`) ; sans elle, la tâche s'arrête et le journal dit quelle variable régler."
+        texte "La clé va telle quelle dans l'en-tête nommé (`DEEPL_CLE=DeepL-Auth-Key …`) ; sans elle, la tâche s'arrête et le journal dit quelle variable régler. Une action ou une tâche peut aussi mettre ses valeurs dans l'adresse (`vers "equipes/{equipe}/objets" de la source "depot"`), reliée à la route `equipes/:equipe/objets` de la source."
         texte "#### Un document PDF"
         code humalis :
             serveur "commerce" :
@@ -9750,6 +9750,46 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "`erreur dans "message"`: where the API writes its error messages."
             texte "`session astratra`: the API uses the Astratra packs' login."
             texte "A route can `lire` (read), `creer` (create), `modifier` (update, `par remplacement` for a PUT) and `supprimer` (delete). A secret token is never written in the file: Humalis refuses it."
+            texte "A source works on the web, desktop, Apple, Android and Windows. A static site refuses it."
+        soustitre "A value in the address"
+        texte "Many APIs arrange their routes by team, customer or project. The route names the value with a colon, and the request gives it between braces, as in a text:"
+        code humalis :
+            source "tracker" :
+                adresse "https://api.example.org"
+                donnee issue :
+                    id : texte
+                    title : texte
+                route "teams/:team/issues" :
+                    lire une liste de issue dans "issues"
+                    creer issue
+                    supprimer issue
+
+            page "accueil" :
+                titre "Teams"
+                lien "Blue team" vers "team_page" avec team "blue"
+
+            page "team_page" avec parametre team :
+                variable issues = []
+                titre "Team issues"
+                quand la page se charge :
+                    envoyer requete vers "teams/{team}/issues" de la source "tracker" dans issues
+                champ "Title" avec obligatoire
+                bouton "Add"
+                quand l'utilisateur clique sur "Add" :
+                    envoyer requete vers "teams/{team}/issues" de la source "tracker" avec title = champ "Title"
+                    recharger issues
+                pour chaque i dans issues :
+                    texte i.title
+                    bouton "Remove"
+                    quand l'utilisateur clique sur "Remove" :
+                        supprimer i de "teams/{team}/issues" de la source "tracker"
+                        recharger issues
+        liste :
+            texte "Humalis links the address to its route: it refuses a route that does not exist or an action it does not allow, and knows the fields of the answer."
+            texte "An address can hold several values. When the last one points to an item (`teams/{team}/issues/{number}` for the route `teams/:team/issues/:id`), the answer is that item."
+            texte "`supprimer … de` (delete) and `modifier … dans` (update) add the identifier at the end themselves."
+            texte "Each value travels as a single piece: \"a/b\" cannot add a part to the address. If the value is empty, `rien`, `.` or `..`, nothing is sent and the error says so."
+            texte "Braces also work in a full address, after the host: `"https://api.example.org/cities/{city}"`. For a route of the server in the same file, write `avec id` instead."
         soustitre "An API that needs a secret key"
         texte "A secret key must never reach the browser. You only write the name of the environment variable that holds it:"
         code humalis :
@@ -9780,7 +9820,7 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "Configure the final HTTPS address. HTTP is allowed for loopback testing. The gateway refuses redirects."
             texte "The API must return JSON or a response with no body. The gateway validates the JSON and serves it as `application/json`, including from the cache."
             texte "The project needs a `serveur` block: it makes the call."
-            texte "Each route of the source says who can call it: `tout le monde peut …`, `connecte peut …` or `seul admin peut …`. An action without a rule is refused."
+            texte "Each route of the source says who can call it: `tout le monde peut …`, `connecte peut …` or `seul admin peut …`. An action without a rule is refused. `lire une liste de …` opens only the list, `lire un …` a single item. When two routes match (`items/:item` and `items/private`), the more precise one decides."
             texte "The key travels in the `Authorization` header by default. `dans le parametre "key"` puts it in the address; `dans l'entete "X-Key"` in another header."
             texte "The value goes in the server's `.env` file. Its name is added to `.env.exemple`."
             texte "`en cache pendant 30 minutes`, in the source: the server keeps each answer, per route and per parameters, for everyone. The API is called only once in that time (a limited or paid API costs less). `cache 5 minutes`, for its part, keeps the answer in each person's page."
@@ -9827,6 +9867,46 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "`erreur dans "message"` : où l'API écrit ses messages d'erreur."
             texte "`session astratra` : l'API utilise la connexion des packs Astratra."
             texte "Une route peut `lire`, `creer`, `modifier` (`par remplacement` pour un PUT) et `supprimer`. Un jeton secret ne s'écrit jamais dans le fichier : Humalis le refuse."
+            texte "Une source marche sur le web, le bureau, Apple, Android et Windows. Un site statique la refuse."
+        soustitre "Une valeur dans l'adresse"
+        texte "Beaucoup d'API rangent leurs routes par équipe, par client, par projet. La route nomme la valeur avec deux-points, et la requête la donne entre accolades, comme dans un texte :"
+        code humalis :
+            source "suivi" :
+                adresse "https://api.exemple.org"
+                donnee probleme :
+                    id : texte
+                    titre : texte
+                route "equipes/:equipe/problemes" :
+                    lire une liste de probleme dans "problemes"
+                    creer probleme
+                    supprimer probleme
+
+            page "accueil" :
+                titre "Équipes"
+                lien "Équipe bleue" vers "equipe" avec equipe "bleue"
+
+            page "equipe" avec parametre equipe :
+                variable problemes = []
+                titre "Problèmes de l'équipe"
+                quand la page se charge :
+                    envoyer requete vers "equipes/{equipe}/problemes" de la source "suivi" dans problemes
+                champ "Titre" avec obligatoire
+                bouton "Ajouter"
+                quand l'utilisateur clique sur "Ajouter" :
+                    envoyer requete vers "equipes/{equipe}/problemes" de la source "suivi" avec titre = champ "Titre"
+                    recharger problemes
+                pour chaque p dans problemes :
+                    texte p.titre
+                    bouton "Retirer"
+                    quand l'utilisateur clique sur "Retirer" :
+                        supprimer p de "equipes/{equipe}/problemes" de la source "suivi"
+                        recharger problemes
+        liste :
+            texte "Humalis relie l'adresse à sa route : il refuse une route qui n'existe pas, une action qu'elle ne permet pas, et connaît les champs de la réponse."
+            texte "Une adresse peut avoir plusieurs valeurs. Si la dernière désigne un élément (`equipes/{equipe}/problemes/{numero}` pour la route `equipes/:equipe/problemes/:id`), la réponse est cet élément."
+            texte "`supprimer … de` et `modifier … dans` ajoutent eux-mêmes l'identifiant à la fin."
+            texte "Chaque valeur part en un seul morceau : « a/b » ne peut pas ajouter une partie à l'adresse. Si la valeur est vide, `rien`, `.` ou `..`, rien n'est envoyé et l'erreur le dit."
+            texte "Les accolades servent aussi dans une adresse complète, après l'hôte : `"https://api.exemple.org/villes/{ville}"`. Vers une route du serveur du même fichier, écris plutôt `avec id`."
         soustitre "Une API qui demande une clé secrète"
         texte "Une clé secrète ne doit jamais arriver dans le navigateur. On écrit seulement le nom de la variable d'environnement qui la porte :"
         code humalis :
@@ -9857,7 +9937,7 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "Configurez son adresse finale en HTTPS. Pour un essai sur la boucle locale, HTTP est accepté. La passerelle refuse les redirections."
             texte "L'API doit renvoyer du JSON ou une réponse sans corps. La passerelle vérifie le JSON et le sert avec le type `application/json`, y compris depuis le cache."
             texte "Le projet a besoin d'un bloc `serveur` : c'est lui qui fait l'appel."
-            texte "Chaque route de la source dit qui peut l'appeler : `tout le monde peut …`, `connecte peut …` ou `seul admin peut …`. Une action sans règle est refusée."
+            texte "Chaque route de la source dit qui peut l'appeler : `tout le monde peut …`, `connecte peut …` ou `seul admin peut …`. Une action sans règle est refusée. `lire une liste de …` n'ouvre que la liste, `lire un …` un seul élément. Quand deux routes conviennent (`objets/:objet` et `objets/prives`), la plus précise décide."
             texte "La clé voyage dans l'en-tête `Authorization` par défaut. `dans le parametre "key"` la met dans l'adresse ; `dans l'entete "X-Cle"` dans un autre en-tête."
             texte "La valeur se met dans le fichier `.env` du serveur. Son nom est ajouté à `.env.exemple`."
             texte "`en cache pendant 30 minutes`, dans la source : le serveur garde chaque réponse, par route et par paramètres, pour tout le monde. L'API n'est appelée qu'une fois pendant ce temps (une API limitée ou payante coûte moins). `cache 5 minutes`, lui, garde la réponse dans la page de chaque personne."

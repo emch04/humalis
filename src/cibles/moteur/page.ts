@@ -37,6 +37,7 @@ import { NOMS_CARTE } from '../commun/gpu-web.js';
 import { lieuNote } from '../commun/noter.js';
 import { lireCible } from '../../analyse/navigation.js';
 import { adresseAvecParametres, lecturesDuChargement } from '../web/lectures.js';
+import { adresseJs } from '../commun/adresses.js';
 import { attributsFrappe } from '../commun/mouvement.js';
 import { colorerCodeHumalis } from '../commun/colorerCode.js';
 import { chercherIcone } from '../../vocabulaire/icones.js';
@@ -534,7 +535,7 @@ export class GenerateurMoteur extends GenerateurPage {
         const filtre = action.mode === 'lire' && action.source === undefined && action.resultat !== undefined ? lecturesDuChargement(this.ecran).find((l) => l.variable === action.resultat)?.filtre : undefined;
         // « par 20 » : le morceau demandé, dans l'adresse.
         const morceau = action.source === undefined && action.filtrant?.length ? adresseAvecParametres(action.adresse, action.filtrant, x) : undefined;
-        const args = [morceau ?? (filtre ? `\`${action.adresse}?${encodeURIComponent(filtre.champ)}=\${encodeURIComponent(${this.lu(filtre.parametre)})}\`` : chaine(action.adresse))];
+        const args = [morceau ?? (filtre ? `\`${action.adresse}?${encodeURIComponent(filtre.champ)}=\${encodeURIComponent(${this.lu(filtre.parametre)})}\`` : adresseJs(action, x, chaine))];
         if (action.mode === 'envoyer') args.push(this.donnees(action.donnees, action.cles, action.source === undefined));
         if (action.mode === 'lireUn') args.push(x(action.donnees[0]));
         if (action.resultat !== undefined) args.push(this.lu(action.resultat));
@@ -587,8 +588,8 @@ export class GenerateurMoteur extends GenerateurPage {
           action.type === 'telechargementBon'
             ? `await serveur.telecharger(${chaine(action.adresse)}, ${x(action.objet)}.id);`
             : action.type === 'suppression'
-              ? `await serveur.supprimer(${chaine(action.adresse)}, ${x(action.objet)}.id${source});`
-              : `await serveur.modifier(${chaine(action.adresse)}, ${x(action.objet)}.id, { ${action.changements.map((c) => `${camel(c.champ)}: ${x(c.valeur)}`).join(', ')} }${source});`;
+              ? `await serveur.supprimer(${adresseJs(action, x, chaine)}, ${x(action.objet)}.id${source});`
+              : `await serveur.modifier(${adresseJs(action, x, chaine)}, ${x(action.objet)}.id, { ${action.changements.map((c) => `${camel(c.champ)}: ${x(c.valeur)}`).join(', ')} }${source});`;
         const facultatif = action.objet.type === 'variable' && this.contexte.facultatives?.has(action.objet.nom);
         if (facultatif) e.bloc(`if (${x(action.objet)} !== null) {`, () => e.ligne(appel));
         else e.ligne(appel);
@@ -608,7 +609,7 @@ export class GenerateurMoteur extends GenerateurPage {
           ...(action.suivi !== undefined ? [`progression: (valeur) => { ${this.lu(action.suivi)} = valeur; }`] : []),
           ...(suivie ? [`suivi: (etat) => { ${camel(action.resultat!)}Req.v = etat; }`, 'silencieux: true'] : ['message: afficherMessage']),
         ];
-        const appel = `await televerser(${this.lu(action.variable)}, ${chaine(action.adresse)}, { ${options.join(', ')} }, ${action.resultat !== undefined ? this.lu(action.resultat) : 'null'})`;
+        const appel = `await televerser(${this.lu(action.variable)}, ${adresseJs(action, x, chaine)}, { ${options.join(', ')} }, ${action.resultat !== undefined ? this.lu(action.resultat) : 'null'})`;
         if (action.resultat !== undefined) e.ligne(`${this.lu(action.resultat)} = ${appel};`);
         else e.ligne(`${appel};`);
         return true;
@@ -1784,7 +1785,7 @@ const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'net
 const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde'];
 const NOMS_ADAPT = ['monterModule'];
-const NOMS_SERVEUR = ['serveur', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche'];
+const NOMS_SERVEUR = ['serveur', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche'];
 /** Les tableaux de données (tableaux.js). */
 /** Ce que la page prend de tableaux.js : le moteur, et les fonctions qu'appellent les descripteurs de tableaux. */
 export const NOMS_TABLEAUX = ['tableauHumalis', 'calculAttenduHumalis', 'tableauDonneesHumalis', 'REPOS_TABLEAU', 'agregerHumalis', 'calculLigneHumalis', 'compareLigneHumalis', 'decalerLigneHumalis', 'fonctionLigneHumalis'];

@@ -8,6 +8,7 @@
  * TypeScript) : `kotlin()` les remet en `${…}`.
  */
 
+import { ADRESSES_KT } from '../commun/adresses.js';
 import { DECIMAUX_OCTETS_KT } from './decimaux-octets.js';
 import { MATHS_EXACTES_KT } from './maths-exactes.js';
 import { ALGEBRE_KT } from './algebre.js';
@@ -1731,6 +1732,8 @@ data class SourceHumalis(
 
 private class Reponse(val code: Int, val corps: String, val cookies: List<String>)
 
+${ADRESSES_KT.trim()}
+
 object Serveur {
     /** Le jeton CSRF posé par le serveur : un visiteur sans connexion le renvoie avec ses envois. */
     private var jetonCsrf: String? = null
@@ -1746,8 +1749,8 @@ object Serveur {
 
     private fun adresseComplete(adresse: String, id: String?, source: SourceHumalis?, filtres: List<Pair<String, String>>): String {
         val base = (source?.adresse ?: Configuration.SERVEUR).trimEnd('/')
-        var chemin = if (adresse.startsWith("/")) adresse else "/" + adresse
-        if (id != null) chemin = if (chemin.contains(":id")) chemin.replace(":id", encoder(id)) else chemin + "/" + encoder(id)
+        val sure = adresseSure(adresse, id)
+        val chemin = if (sure.startsWith("/")) sure else "/" + sure
         val parametres = filtres.filter { it.second.isNotEmpty() }.toMutableList()
         if (source?.jeton != null && source.placeJeton == "parametre") parametres.add(source.nomJeton to source.jeton)
         val requete = parametres.joinToString("&") { encoder(it.first) + "=" + encoder(it.second) }
@@ -2136,6 +2139,11 @@ object Serveur {
         suivi?.invoke(EtatRequete("chargement"))
         try {
             val verbe = methode ?: if (envoi != null) "POST" else "GET"
+            // Sans identifiant (une page pas encore remplie), il n'y a rien à lire : la valeur actuelle reste.
+            if (source == null && verbe == "GET" && id != null && id.isEmpty()) {
+                suivi?.invoke(EtatRequete("introuvable"))
+                return null
+            }
             // Une valeur hors de ses limites n'est pas envoyée : la raison s'affiche comme un refus du serveur.
             if (source == null && envoi != null) Limites.faute(adresse, verbe, id, envoi)?.let { throw ErreurHumalis(it) }
             val r = envoyerRequete(adresseComplete(adresse, id, source, filtres), verbe, envoi?.let { versJson(it) }, source, cleEnvoi)

@@ -978,8 +978,8 @@ page "catalogue" :
 - **Jetons.** `jeton public "pk_…"` part dans le code envoyé (refusé s'il
   ressemble à un secret : `sk_live_`, `ghp_`…). Un secret ne s'écrit jamais :
   `jeton secret "valeur"` est une erreur ; `jeton secret depuis
-  l'environnement "NOM"` demande un bloc serveur, et sa passerelle n'est pas
-  encore écrite : le programme est refusé, rien n'est produit.
+  l'environnement "NOM"` demande un bloc serveur, dont la passerelle fait
+  l'appel avec la clé.
 - L'adresse se change sans recompiler : `VITE_HUMALIS_SOURCE_BOUTIQUE` à la
   construction du site web.
 - `supprimer m de "api/admin/equipe" de la source "boutique"` (DELETE) et
@@ -995,8 +995,70 @@ page "catalogue" :
   n'en parle pas reçoit d'office un message avec un bouton « Réessayer » ;
   une page qui en parle prend la main, Humalis se tait. Pas encore pour les
   requêtes vers le serveur du fichier.
-- Web et bureau seulement pour l'instant ; le site statique refuse avec un
-  message.
+- **Cibles.** Web, bureau, Apple, Android et Windows. Une source à jeton secret
+  passe par la passerelle du serveur : Windows ne la prend pas encore, et le
+  dit. Le site statique refuse une source, avec un message.
+
+### Une valeur dans l'adresse
+
+Une route nomme la valeur avec deux-points ; la requête la donne entre
+accolades, comme dans un texte.
+
+```humalis
+source "suivi" :
+    adresse "https://api.exemple.org"
+    donnee probleme :
+        id : texte
+        titre : texte
+    donnee projet :
+        id : texte
+        nom : texte
+    route "equipes/:equipe/problemes" :
+        lire une liste de probleme dans "problemes"
+        creer probleme
+        modifier probleme
+        supprimer probleme
+    route "equipes/:equipe/projets/:id" :
+        lire un projet
+
+page "accueil" :
+    titre "Équipes"
+    lien "Équipe bleue" vers "equipe" avec equipe "bleue" et projet "p7"
+
+page "equipe" avec parametre equipe et parametre projet :
+    variable problemes = []
+    variable fiche_projet = rien
+    titre "Équipe"
+    quand la page se charge :
+        envoyer requete vers "equipes/{equipe}/problemes" de la source "suivi" filtrant par etat = "ouvert" dans problemes
+        envoyer requete vers "equipes/{equipe}/projets/{projet}" de la source "suivi" dans fiche_projet
+    si fiche_projet n'est pas rien :
+        texte fiche_projet.nom
+    pour chaque p dans problemes :
+        texte p.titre
+        bouton "Fermer"
+        quand l'utilisateur clique sur "Fermer" :
+            modifier p dans "equipes/{equipe}/problemes" de la source "suivi" avec titre = "Fermé"
+            recharger problemes
+        bouton "Retirer"
+        quand l'utilisateur clique sur "Retirer" :
+            supprimer p de "equipes/{equipe}/problemes" de la source "suivi"
+            recharger problemes
+```
+
+- Le compilateur relie l'adresse à sa route : `{equipe}` prend la place de
+  `:equipe`. Il vérifie que la route existe, qu'elle permet l'action, et il
+  connaît le type de la réponse. `equipes/{equipe}/projets/{projet}` lit un
+  seul projet, comme `avec id projet`.
+- `supprimer … de` et `modifier … dans` ajoutent l'identifiant de la fiche à la
+  fin (ou à la place de `:id`).
+- Chaque valeur part en **un seul morceau** : « a/b » devient `a%2Fb`, jamais
+  deux morceaux. Une valeur vide ou `rien`, `.` ou `..` n'envoie rien, et
+  l'erreur le dit (`erreur de problemes`, « si erreur », ou un message).
+- Une valeur est un texte ou un nombre, envoyé tel quel (1000, pas « 1 000 »).
+- Refusé à la compilation : `:equipe` dans une requête, `{equipe}` dans une
+  route, une valeur à la place de l'hôte, et les accolades vers une route du
+  serveur du même fichier (écrire `avec id`).
 
 ## Adresse choisie, page réservée, page introuvable
 
@@ -1036,8 +1098,7 @@ page "introuvable" :
   la page donnée.
 - La page nommée « introuvable » est la page 404 (une convention de nom,
   comme « accueil »).
-- Web et bureau seulement pour l'instant ; le site statique refuse avec un
-  message.
+- Le site statique refuse avec un message.
 
 ## Sous-pages, filtres d'adresse, ancres, retour, liens externes, menu
 
@@ -1137,8 +1198,7 @@ web) ; un `lien` vers la page affichée prend `aria-current="page"` et la
 classe `humalis-actif` (un lien vers une page à filtres n'est actif que si
 l'adresse a les mêmes filtres), pour que le CSS mette l'entrée en valeur.
 
-- Web et bureau seulement pour l'instant ; le site statique refuse avec un
-  message.
+- Le site statique refuse avec un message.
 - Pas encore : les sous-pages sur un site statique.
 
 ## Les interactions

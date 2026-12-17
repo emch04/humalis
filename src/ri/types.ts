@@ -482,7 +482,8 @@ export interface PasserelleRI {
   place: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string };
   entetes: { nom: string; valeur: string }[];
   /** Chaque route de la source et qui peut faire chaque action par la passerelle ; null : personne. */
-  routes: { adresse: string; droits: Record<'lire' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null>; remplacement: boolean }[];
+  /** `lire` : la liste (« lire une liste de … ») ; `lireUn` : un seul élément (« lire un … »). */
+  routes: { adresse: string; droits: Record<'lire' | 'lireUn' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null>; remplacement: boolean }[];
   /** « en cache pendant 30 minutes » : la passerelle garde les réponses des lectures, en secondes. */
   cache?: number;
 }
@@ -1186,6 +1187,9 @@ export interface Gestionnaire {
   ligne: number;
 }
 
+/** Un morceau d'une adresse à valeurs : du texte, ou une valeur encodée au moment de l'envoi. */
+export type MorceauAdresseRI = { texte: string } | { valeur: Valeur };
+
 /**
  * Une action, avec la ligne Humalis qui l'a écrite (ligne fusionnée du
  * projet, voir src/fichiers.ts) : les cibles s'en servent pour relier le code
@@ -1315,6 +1319,8 @@ type ActionSeule =
   | {
       type: 'requete';
       adresse: string;
+      /** « organisations/{organisation}/problemes » : les morceaux de l'adresse ; présent, il remplace `adresse` (voir cibles/commun/adresses.ts). */
+      morceaux?: MorceauAdresseRI[];
       /** « vers l'environnement "NOM" » (capture des erreurs) : l'adresse lue dans le .env du serveur ; `adresse` est vide. */
       adresseEnvironnement?: string;
       /** « … hors ligne » : sans réseau, l'envoi attend le retour de la connexion. */
@@ -1344,14 +1350,15 @@ type ActionSeule =
       dans?: string;
     }
   /** « supprimer p de "produits" » : sur le serveur, par l'identifiant de la donnée. */
-  | { type: 'suppression'; adresse: string; objet: Valeur; source?: string; enAttente?: boolean }
+  | { type: 'suppression'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; source?: string; enAttente?: boolean }
   /** « modifier p dans "produits" avec prix = … » : seuls les champs nommés changent. */
-  | { type: 'modification'; adresse: string; objet: Valeur; changements: { champ: string; valeur: Valeur }[]; source?: string; remplacement?: boolean; enAttente?: boolean }
+  | { type: 'modification'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; changements: { champ: string; valeur: Valeur }[]; source?: string; remplacement?: boolean; enAttente?: boolean }
   /** « envoyer fichier photo vers "…" de la source "…" » : le fichier choisi, avec sa progression. */
   | {
       type: 'envoiFichier';
       variable: string;
       adresse: string;
+      morceaux?: MorceauAdresseRI[];
       source: string;
       /** Le fichier seul comme corps ; sinon un formulaire (multipart) sous le nom `champ`. */
       corpsBrut: boolean;

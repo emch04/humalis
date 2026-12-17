@@ -43,6 +43,7 @@ import { chaine } from '../web/noms.js';
 import { echapperAttribut, echapperTexte } from './html.js';
 import { genererPageStatique, genererComposantStatique, genererFonctionsStatique, type ContexteSite } from './page.js';
 import { connaitreFonctions } from './valeurs.js';
+import { ADRESSES_JS } from '../commun/adresses.js';
 import { refusAgentsAppareil } from '../commun/agents-appareil.js';
 
 /** « lien … vers site » dans humalis.js : le fichier d'une page connue, sinon l'adresse telle quelle (ou nom.html). */
@@ -1352,8 +1353,10 @@ export const SERVEUR_JS = `
   /** La raison du dernier échec, que reçoit « si erreur » (« raison ») : la phrase du serveur quand il refuse. */
   let derniereRaison = PAS_DE_REPONSE;
 
+${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
   async function appeler(adresse, options, actuelle) {
     try {
+      adresseSure(adresse);
       // Une valeur hors de ses limites n'est pas envoyée : la raison s'affiche comme un refus du serveur.
       const fauteLocale = typeof fauteAvantEnvoi === 'function' ? fauteAvantEnvoi(adresse, options) : undefined;
       if (fauteLocale) throw new Error(fauteLocale);
@@ -1397,14 +1400,14 @@ export const SERVEUR_JS = `
     raison: () => derniereRaison,
     lire: (adresse, actuelle) => appeler(adresse, { method: 'GET' }, actuelle),
     // « avec id dans produit » : un seul élément, par son identifiant.
-    lireUn: (adresse, id, actuelle) => appeler(\`\${adresse}/\${encodeURIComponent(id)}\`, { method: 'GET' }, actuelle),
+    lireUn: async (adresse, id, actuelle) => (id === null || id === undefined || id === '' ? actuelle : appeler(avecId(adresse, id), { method: 'GET' }, actuelle)),
     // « options.entetes » : le jeton du contrôle anti-robots, vers une route « avec verification humaine ».
     envoyer: (adresse, donnees, actuelle, options) =>
       appeler(adresse, { method: 'POST', headers: entetes(options?.entetes), body: JSON.stringify(donnees) }, actuelle),
     // « supprimer p de … » et « modifier p dans … » : la donnée est désignée par son identifiant.
-    supprimer: (adresse, id) => appeler(\`\${adresse}/\${encodeURIComponent(id)}\`, { method: 'DELETE', headers: entetes() }, undefined),
+    supprimer: (adresse, id) => appeler(avecId(adresse, id), { method: 'DELETE', headers: entetes() }, undefined),
     modifier: (adresse, id, donnees) =>
-      appeler(\`\${adresse}/\${encodeURIComponent(id)}\`, { method: 'PATCH', headers: entetes(), body: JSON.stringify(donnees) }, undefined),
+      appeler(avecId(adresse, id), { method: 'PATCH', headers: entetes(), body: JSON.stringify(donnees) }, undefined),
   };
 `;
 

@@ -65,7 +65,7 @@ export function lecturesPermises(application: Application, reglage: ReglageLectu
     const filtrees = new Set(lecturesDuChargement(ecran).filter((l) => l.filtre).map((l) => l.variable));
     for (const g of ecran.gestionnaires.filter((x) => x.declencheur === 'chargement')) {
       for (const a of g.actions) {
-        if (a.type !== 'requete' || a.mode !== 'lire' || a.resultat === undefined || a.filtrant?.length || filtrees.has(a.resultat)) continue;
+        if (a.type !== 'requete' || a.morceaux || a.mode !== 'lire' || a.resultat === undefined || a.filtrant?.length || filtrees.has(a.resultat)) continue;
         const etat = ecran.etat.find((e) => e.nom === a.resultat);
         if (!etat || etat.memorisee) continue;
         const cle = `${ecran.nom}:${a.resultat}`;

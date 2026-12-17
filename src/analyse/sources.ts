@@ -3,7 +3,7 @@
  * les doublons, la session, les jetons (un secret ne part jamais dans le
  * navigateur), les données et les routes.
  */
-import type { ActionDonnee, Donnee, InstructionServeur, RegleSource, Requete, RouteSource, Serveur, Source } from '../parser/ast.js';
+import type { ActionDonnee, Donnee, InstructionServeur, MorceauAdresse, Modification, RegleSource, Requete, RouteSource, Serveur, Source, Suppression } from '../parser/ast.js';
 import { listeDe, type TypeValeur } from './types.js';
 import type { Diagnostic } from './erreurs.js';
 import { proposerNom } from './suggestions.js';
@@ -35,6 +35,34 @@ export const ressembleAUnSecret = (valeur: string): boolean => FORMES_DE_SECRET.
 /** Le chemin d'une route sans barre au début : « /api/shop » et « api/shop » sont la même. */
 export const cheminSource = (adresse: string): string => adresse.replace(/^\/+/, '').replace(/\/+$/, '');
 
+/** Une partie de route qui attend une valeur : « :organisation » dans « organisations/:organisation/problemes ». */
+const ATTEND_UNE_VALEUR = /^:[\p{L}_][\p{L}\p{N}_]*$/u;
+
+/** La place d'une valeur « {…} » dans la forme d'une adresse : un caractère qu'aucune adresse ne contient. */
+const VALEUR = '\u0001';
+
+/** L'adresse découpée entre ses barres, chaque « {…} » devenu VALEUR. */
+const partiesDe = (adresse: string, morceaux?: MorceauAdresse[]): string[] =>
+  cheminSource(morceaux ? morceaux.map((m) => ('texte' in m ? m.texte : VALEUR)).join('') : adresse).split('/');
+
+/** « a/:x » et « a/:y » sont la même route : le nom de la valeur ne change rien à l'adresse. */
+export const formeDeRoute = (adresse: string): string => partiesDe(adresse).map((p) => (p.startsWith(':') ? ':' : p)).join('/');
+
+/**
+ * Deux routes peuvent convenir à la même adresse (« projets/:id » et « projets/miens ») : celle qui est écrite en entier
+ * passe d'abord, en lisant de gauche à droite. Le compilateur et la passerelle du serveur suivent le même ordre. Les
+ * adresses de longueurs différentes ne se gênent jamais : elles sont rangées à part, pour que le tri soit sûr.
+ */
+export function comparerRoutes(a: string, b: string): number {
+  const [pa, pb] = [partiesDe(a), partiesDe(b)];
+  if (pa.length !== pb.length) return pa.length - pb.length;
+  for (let i = 0; i < pa.length; i++) {
+    const ecart = Number(pa[i]!.startsWith(':')) - Number(pb[i]!.startsWith(':'));
+    if (ecart !== 0) return ecart;
+  }
+  return 0;
+}
+
 export function analyserSources(sources: Source[], serveurs: Serveur[], diagnostics: Diagnostic[]): void {
   const erreur = (message: string, ligne: number) => diagnostics.push({ gravite: 'erreur', message, ligne });
   const avertissement = (message: string, ligne: number) => diagnostics.push({ gravite: 'avertissement', message, ligne });
@@ -47,6 +75,9 @@ export function analyserSources(sources: Source[], serveurs: Serveur[], diagnost
     vues.set(source.nom, source);
     if (source.session) quiDonneLaSession.push(source);
 
+    if (source.adresse !== undefined && /\{[^}]*\}/.test(source.adresse)) {
+      erreur(`l'adresse de la source « ${source.nom} » est fixe : ${/\{[^}]*\}/.exec(source.adresse)![0]} n'y serait pas remplacé. Mettez la valeur dans l'adresse de la requête : envoyer requete vers "…/{valeur}/…" de la source "${source.nom}".`, source.ligne);
+    }
     if (source.adresse === undefined) {
       erreur(`la source « ${source.nom} » n'a pas d'adresse. Écrivez adresse "https://…".`, source.ligne);
     }
@@ -114,9 +145,10 @@ export function analyserSources(sources: Source[], serveurs: Serveur[], diagnost
     // Les routes.
     const adresses = new Map<string, RouteSource>();
     for (const route of source.routes) {
-      const deja = adresses.get(cheminSource(route.adresse));
+      verifierAdresseDeRoute(source, route, erreur);
+      const deja = adresses.get(formeDeRoute(route.adresse));
       if (deja) erreur(`la route « ${route.adresse} » est déjà déclarée dans la source « ${source.nom} » (ligne ${deja.ligne}).`, route.ligne);
-      adresses.set(cheminSource(route.adresse), route);
+      adresses.set(formeDeRoute(route.adresse), route);
       for (const regle of route.regles) {
         if (!donnees.has(regle.donnee)) {
           erreur(
@@ -209,9 +241,51 @@ export function indexerSources(sources: Source[], donneesConnues: Map<string, Do
   return infos;
 }
 
-/** La route d'une source qui porte cette adresse. */
-export function routeDeSource(source: Source, adresse: string): RouteSource | undefined {
-  return source.routes.find((r) => cheminSource(r.adresse) === cheminSource(adresse));
+/** « route "projets/:projet/problemes" » : une valeur s'y nomme avec deux-points, chaque nom une seule fois. */
+function verifierAdresseDeRoute(source: Source, route: RouteSource, erreur: (message: string, ligne: number) => void): void {
+  const accolade = /\{\s*([^}]*?)\s*\}/.exec(route.adresse);
+  if (accolade) {
+    const nom = accolade[1]!.split('.')[0]!.replace(/[^\p{L}\p{N}_]/gu, '') || 'valeur';
+    erreur(`la route « ${route.adresse} » de la source « ${source.nom} » : dans une route, une valeur se nomme avec deux-points, entre deux barres. Écrivez :${nom} à la place de ${accolade[0]}.`, route.ligne);
+    return;
+  }
+  const noms = partiesDe(route.adresse).filter((p) => p.startsWith(':'));
+  for (const [i, nom] of noms.entries()) {
+    if (!ATTEND_UNE_VALEUR.test(nom)) erreur(`la route « ${route.adresse} » de la source « ${source.nom} » : « ${nom} » n'est pas un nom de valeur (une lettre, puis des lettres, des chiffres et _, comme :organisation).`, route.ligne);
+    else if (noms.indexOf(nom) !== i) erreur(`la route « ${route.adresse} » de la source « ${source.nom} » nomme deux fois « ${nom} » : donnez un autre nom à la seconde valeur.`, route.ligne);
+  }
+}
+
+/**
+ * La route d'une source qui porte cette adresse. « organisations/{organisation}/problemes » va avec la route
+ * « organisations/:organisation/problemes » : une valeur ne prend que la place d'une partie qui en attend une.
+ */
+export function routeDeSource(source: Source, adresse: string, morceaux?: MorceauAdresse[]): RouteSource | undefined {
+  const parties = partiesDe(adresse, morceaux);
+  const convient = (route: RouteSource): boolean => {
+    const attendues = partiesDe(route.adresse);
+    return attendues.length === parties.length && attendues.every((attendue, i) => {
+      const ecrite = parties[i]!;
+      return attendue === ecrite || (attendue.startsWith(':') && ecrite !== '' && !ecrite.startsWith(':'));
+    });
+  };
+  return source.routes.filter(convient).sort((a, b) => comparerRoutes(a.adresse, b.adresse))[0];
+}
+
+/** La route d'un élément : son identifiant est ajouté à la fin (« projets » puis /7), ou prend la place de « :id ». */
+const routeDUnElement = (source: Source, adresse: string, morceaux?: MorceauAdresse[]): RouteSource | undefined =>
+  routeDeSource(source, adresse, morceaux) ??
+  (partiesDe(adresse).includes(':id') ? undefined : routeDeSource(source, `${cheminSource(adresse)}/:id`, morceaux ? [...morceaux, { texte: '/:id' }] : undefined));
+
+/**
+ * « vers "organisations/:organisation/problemes" » : le nom partirait tel quel, aucune valeur ne le remplace. Seul
+ * « :id » est remplacé, par l'identifiant de l'élément lu, modifié ou supprimé (`avecId`).
+ */
+export function verifierNomsDansLAdresse(adresse: string, avecId: boolean, ligne: number, erreur: (message: string, ligne: number) => void): boolean {
+  const reste = partiesDe(adresse.split('?')[0]!).find((p) => ATTEND_UNE_VALEUR.test(p) && !(avecId && p === ':id'));
+  if (reste === undefined) return true;
+  erreur(`dans l'adresse « ${adresse} », « ${reste} » partirait tel quel : écrivez la valeur entre accolades, comme {${reste.slice(1)}}.`, ligne);
+  return false;
 }
 
 /** La règle d'une route pour une action (liste ou un seul élément). */
@@ -242,9 +316,10 @@ export function verifierRequeteSource(
   if (requete.filtrant && requete.donnees.length > 0) {
     erreur("une requête ne lit et n'envoie pas à la fois : « filtrant par » sert à lire, « avec » à envoyer.", requete.ligne);
   }
+  if (!verifierNomsDansLAdresse(requete.adresse, parUnId, requete.ligne, erreur)) return undefined;
   // Pas de route déclarée : tout reste permis, non vérifié.
   if (info.source.routes.length === 0) return undefined;
-  const route = routeDeSource(info.source, requete.adresse);
+  const route = parUnId ? routeDUnElement(info.source, requete.adresse, requete.morceaux) : routeDeSource(info.source, requete.adresse, requete.morceaux);
   if (!route) {
     erreur(
       `aucune route « ${requete.adresse} » dans la source « ${info.source.nom} ». Routes : ${info.source.routes.map((r) => r.adresse).join(', ')}.`,
@@ -253,7 +328,9 @@ export function verifierRequeteSource(
     return undefined;
   }
   const envoi = requete.donnees.length > 0 && !parUnId;
-  const regle = envoi ? regleDeRoute(route, 'creer') : parUnId ? regleDeRoute(route, 'lire', false) : regleDeRoute(route, 'lire', true);
+  // « vers "projets/{numero}" » : la dernière valeur désigne l'élément, comme « avec id ».
+  const finitParUneValeur = partiesDe(route.adresse).at(-1)!.startsWith(':') && requete.morceaux !== undefined;
+  const regle = envoi ? regleDeRoute(route, 'creer') : parUnId ? regleDeRoute(route, 'lire', false) : regleDeRoute(route, 'lire', true) ?? (finitParUneValeur ? regleDeRoute(route, 'lire', false) : undefined);
   if (!regle) {
     const attendu = envoi ? 'creer …' : parUnId ? 'lire un …' : 'lire une liste de …';
     erreur(`la route « ${route.adresse} » de la source « ${info.source.nom} » ne dit pas « ${attendu} » : la requête n'est pas permise.`, requete.ligne);
@@ -272,7 +349,7 @@ export function verifierRequeteSource(
  * une donnée de cette route. Rend la règle trouvée.
  */
 export function verifierOperationSource(
-  operation: { type: 'Suppression' | 'Modification'; source?: string; adresse: string; ligne: number },
+  operation: Pick<Suppression | Modification, 'type' | 'objet' | 'source' | 'adresse' | 'morceaux' | 'ligne'>,
   sources: Map<string, InfoSource>,
   typeObjet: TypeValeur,
   erreur: (message: string, ligne: number) => void,
@@ -283,8 +360,15 @@ export function verifierOperationSource(
     erreur(`aucune source « ${operation.source} ». Sources : ${[...sources.keys()].join(', ') || 'aucune'}.${proposerNom(operation.source ?? '', sources.keys())}`, operation.ligne);
     return undefined;
   }
+  if (!verifierNomsDansLAdresse(operation.adresse, true, operation.ligne, erreur)) return undefined;
+  // « supprimer p de "projets/{p.id}" » : l'identifiant partirait deux fois.
+  const derniere = operation.morceaux?.at(-1);
+  if (operation.objet.type === 'Reference' && derniere && 'valeur' in derniere && derniere.valeur.type === 'AccesChamp' && derniere.valeur.champ === 'id' && derniere.valeur.objet.type === 'Reference' && derniere.valeur.objet.nom === operation.objet.nom) {
+    erreur(`l'identifiant de « ${operation.objet.nom} » est ajouté tout seul à la fin de l'adresse : retirez /{${derniere.ecrit}} de « ${operation.adresse} ».`, operation.ligne);
+    return undefined;
+  }
   if (info.source.routes.length === 0) return undefined;
-  const route = routeDeSource(info.source, operation.adresse);
+  const route = routeDUnElement(info.source, operation.adresse, operation.morceaux);
   if (!route) {
     erreur(`aucune route « ${operation.adresse} » dans la source « ${info.source.nom} ». Routes : ${info.source.routes.map((r) => r.adresse).join(', ')}.`, operation.ligne);
     return undefined;

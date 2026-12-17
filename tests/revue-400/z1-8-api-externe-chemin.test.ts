@@ -31,6 +31,7 @@ source "depot" :
         nom : texte
     route "objets" :
         connecte peut lire une liste de objet
+        connecte peut lire un objet
 
 page "accueil" :
     variable objets = []

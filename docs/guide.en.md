@@ -5524,7 +5524,8 @@ page "accueil" :
 ```
 
 The key goes as is into the named header (`DEEPL_CLE=DeepL-Auth-Key …`); without it, the task stops
-and the log names the variable to set.
+and the log names the variable to set. An action or a task can also put its values in the address
+(`vers "teams/{team}/items" de la source "store"`), linked to the route `teams/:team/items` of the source.
 
 #### A PDF document
 
@@ -7536,6 +7537,59 @@ page "product_page" avec parametre id :
 - A route can `lire` (read), `creer` (create), `modifier` (update, `par
   remplacement` for a PUT) and `supprimer` (delete). A secret token is never
   written in the file: Humalis refuses it.
+- A source works on the web, desktop, Apple, Android and Windows. A static site refuses
+  it.
+
+### A value in the address
+
+Many APIs arrange their routes by team, customer or project. The route names the value
+with a colon, and the request gives it between braces, as in a text:
+
+```humalis
+source "tracker" :
+    adresse "https://api.example.org"
+    donnee issue :
+        id : texte
+        title : texte
+    route "teams/:team/issues" :
+        lire une liste de issue dans "issues"
+        creer issue
+        supprimer issue
+
+page "accueil" :
+    titre "Teams"
+    lien "Blue team" vers "team_page" avec team "blue"
+
+page "team_page" avec parametre team :
+    variable issues = []
+    titre "Team issues"
+    quand la page se charge :
+        envoyer requete vers "teams/{team}/issues" de la source "tracker" dans issues
+    champ "Title" avec obligatoire
+    bouton "Add"
+    quand l'utilisateur clique sur "Add" :
+        envoyer requete vers "teams/{team}/issues" de la source "tracker" avec title = champ "Title"
+        recharger issues
+    pour chaque i dans issues :
+        texte i.title
+        bouton "Remove"
+        quand l'utilisateur clique sur "Remove" :
+            supprimer i de "teams/{team}/issues" de la source "tracker"
+            recharger issues
+```
+
+- Humalis links the address to its route: it refuses a route that does not exist or an
+  action it does not allow, and knows the fields of the answer.
+- An address can hold several values. When the last one points to an item
+  (`teams/{team}/issues/{number}` for the route `teams/:team/issues/:id`), the answer is
+  that item.
+- `supprimer … de` (delete) and `modifier … dans` (update) add the identifier at the end
+  themselves.
+- Each value travels as a single piece: "a/b" cannot add a part to the address. If the
+  value is empty, `rien`, `.` or `..`, nothing is sent and the error says so.
+- Braces also work in a full address, after the host:
+  `"https://api.example.org/cities/{city}"`. For a route of the server in the same file,
+  write `avec id` instead.
 
 ### An API that needs a secret key
 
@@ -7578,6 +7632,8 @@ calls the API.
 - The project needs a `serveur` block: it makes the call.
 - Each route of the source says who can call it: `tout le monde peut …`,
   `connecte peut …` or `seul admin peut …`. An action without a rule is refused.
+  `lire une liste de …` opens only the list, `lire un …` a single item. When two routes
+  match (`items/:item` and `items/private`), the more precise one decides.
 - The key travels in the `Authorization` header by default. `dans le parametre
   "key"` puts it in the address; `dans l'entete "X-Key"` in another header.
 - The value goes in the server's `.env` file. Its name is added to

@@ -3,8 +3,9 @@
  * Une variable SwiftUI est à jour dès qu'on l'écrit :
  * les actions s'écrivent donc simplement, l'une après l'autre.
  */
+import { decouperAdresse } from '../commun/adresses.js';
 import { ecrireNoyau } from '../commun/gpu.js';
-import type { Action, ArgumentsPage, TypeValeur, Valeur } from '../../ri/types.js';
+import type { Action, ArgumentsPage, MorceauAdresseRI, TypeValeur, Valeur } from '../../ri/types.js';
 import { actionsQuiLevent, sousActions } from '../../ri/actions.js';
 import { lireCible } from '../../analyse/navigation.js';
 import { Ecrivain } from '../web/ecrivain.js';
@@ -913,6 +914,13 @@ export class EcrivainActions {
     return this.v.vers(this.v.lireChamp(this.x(objet), 'id'), TEXTE);
   }
 
+  /** L'adresse d'un appel : un texte, ou ses morceaux et ses valeurs (« organisations/{organisation}/problemes »). */
+  private adresse(a: { adresse: string; morceaux?: MorceauAdresseRI[] }): string {
+    if (!a.morceaux) return chaineSwift(a.adresse);
+    const { textes, valeurs } = decouperAdresse(a.morceaux);
+    return `adresseAvec([${textes.map(chaineSwift).join(', ')}], ${valeurs.map((v) => `morceauDe(${this.v.expr(v).code})`).join(', ')})`;
+  }
+
   private requete(e: Ecrivain, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
     const resultat = a.resultat !== undefined ? this.variable(a.resultat) : undefined;
     if (a.resultat !== undefined && !resultat) return this.hote.refuser(this.hote.ligne, `« dans ${a.resultat} » : cette variable est inconnue ici`);
@@ -930,7 +938,7 @@ export class EcrivainActions {
     if (a.dans !== undefined) options.push(`dans: ${chaineSwift(a.dans)}`);
     if (suivie) options.push(`suivi: { ${this.hote.nomEtatRequete(a.resultat!)} = $0 }`);
     const fin = options.length ? `, ${options.join(', ')}` : '';
-    const adresse = chaineSwift(a.adresse);
+    const adresse = this.adresse(a);
 
     if (!resultat && a.enAttente) {
       this.envoiGarde(e, `${adresse}${fin}`, c);
@@ -987,7 +995,7 @@ export class EcrivainActions {
     const objet = this.x(a.objet);
     const id = objet.opt ? `identifiant${++this.numero}` : this.identifiant(a.objet);
     const ecrire = () => {
-      const adresse = chaineSwift(a.adresse);
+      const adresse = this.adresse(a);
       let appel: string;
       if (a.type === 'suppression') appel = `methode: "DELETE", id: ${id}${source}`;
       else {
@@ -1045,7 +1053,7 @@ export class EcrivainActions {
       ...(suivi ? [`progression: { ${suivi.code} = $0 }`] : []),
     ].join(', ');
     const type = resultat ? this.v.types.swift(resultat.type) : 'ValeurHumalis';
-    const appel = `await Serveur.commun.televerser(${fichier.code}, vers: ${chaineSwift(a.source ? a.adresse : '/' + a.adresse.replace(/^\/+/, ''))}, comme: ${type}.self, ${options})`;
+    const appel = `await Serveur.commun.televerser(${fichier.code}, vers: ${a.morceaux ? this.adresse(a) : chaineSwift(a.source ? a.adresse : '/' + a.adresse.replace(/^\/+/, ''))}, comme: ${type}.self, ${options})`;
     if (c.essai) {
       const lu = `try ${appel.replace('televerser(', 'televerserOuEchouer(')}`;
       if (resultat) e.bloc(`if let reponse = ${lu} {`, () => e.ligne(`${resultat.code} = reponse`));

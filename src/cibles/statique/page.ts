@@ -34,6 +34,7 @@ import { pascal, camel, chaine } from '../web/noms.js';
 import { titreEtDescription } from '../web/titres.js';
 import { ficheAvec, typeDe } from '../web/valeurs.js';
 import { adresseAvecParametres } from '../web/lectures.js';
+import { adresseJs } from '../commun/adresses.js';
 import { echapperTexte, attributs } from './html.js';
 import { decrireTouches } from '../web/interactions.js';
 import {
@@ -1010,7 +1011,7 @@ ${prise}${code}}
           break;
         case 'requete': {
           // « par 20 » : le morceau demandé, dans l'adresse.
-          const args = [action.source === undefined && action.filtrant?.length ? adresseAvecParametres(action.adresse, action.filtrant, x) : chaine(action.adresse)];
+          const args = [action.source === undefined && action.filtrant?.length ? adresseAvecParametres(action.adresse, action.filtrant, x) : adresseJs(action, x, chaine)];
           if (action.mode === 'envoyer') args.push(this.donnees(action.donnees, action.cles, action.source === undefined));
           // « avec id » : l'identifiant de l'élément à lire.
           if (action.mode === 'lireUn') args.push(x(action.donnees[0]));

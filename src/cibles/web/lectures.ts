@@ -34,7 +34,7 @@ function* noeuds(objet: unknown): Generator<Record<string, unknown>> {
 }
 
 const lectureSimple = (a: Action): a is Extract<Action, { type: 'requete' }> =>
-  a.type === 'requete' && a.source === undefined && a.resultat !== undefined && (a.mode === 'lire' || a.mode === 'lireUn') && a.filtrant === undefined;
+  a.type === 'requete' && a.source === undefined && a.resultat !== undefined && (a.mode === 'lire' || a.mode === 'lireUn') && a.filtrant === undefined && a.morceaux === undefined;
 
 /**
  * « calcul ses_photos = photos dont produit est egal a id » juste après

@@ -12,6 +12,7 @@
 import type { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import type { ChoixFichier, Element, EnvoiFichier, Expression } from './ast.js';
+import { lireAdresse } from './adresse.js';
 import { analyserSourceSeule } from './source.js';
 import { estLeMot, estMot } from './miseEnPage.js';
 import { normaliser } from '../lexer/motsCles.js';
@@ -130,9 +131,9 @@ export function analyserEnvoiFichier(flux: FluxTokens, ligne: number, expression
   flux.avancer(); // fichier
   const variable = flux.attendreNom('le nom de la variable qui contient le fichier choisi').nom;
   flux.attendre('MOT_CLE', 'vers', '« vers » suivi de la route : envoyer fichier photo vers "api/photo" de la source "boutique"');
-  const adresse = flux.attendre('CHAINE', undefined, 'la route entre guillemets').valeur;
+  const { adresse, morceaux } = lireAdresse(flux, 'la route entre guillemets');
   const source = analyserSourceSeule(flux);
-  const envoi: EnvoiFichier = { type: 'EnvoiFichier', variable, adresse, ...(source !== undefined ? { source } : {}), ligne };
+  const envoi: EnvoiFichier = { type: 'EnvoiFichier', variable, adresse, ...(morceaux ? { morceaux } : {}), ...(source !== undefined ? { source } : {}), ligne };
 
   if (estLeMot(flux.actuel(), 'en') && estLeMot(flux.regarder(1), 'corps') && estLeMot(flux.regarder(2), 'brut')) {
     flux.avancer();

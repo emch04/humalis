@@ -5517,7 +5517,9 @@ page "accueil" :
 ```
 
 La clé va telle quelle dans l'en-tête nommé (`DEEPL_CLE=DeepL-Auth-Key …`) ; sans elle, la tâche
-s'arrête et le journal dit quelle variable régler.
+s'arrête et le journal dit quelle variable régler. Une action ou une tâche peut aussi mettre ses
+valeurs dans l'adresse (`vers "equipes/{equipe}/objets" de la source "depot"`), reliée à la route
+`equipes/:equipe/objets` de la source.
 
 #### Un document PDF
 
@@ -7554,6 +7556,60 @@ page "produit" avec parametre id :
 - Une route peut `lire`, `creer`, `modifier` (`par remplacement` pour un PUT) et
   `supprimer`. Un jeton secret ne s'écrit jamais dans le fichier : Humalis le
   refuse.
+- Une source marche sur le web, le bureau, Apple, Android et Windows. Un site statique
+  la refuse.
+
+### Une valeur dans l'adresse
+
+Beaucoup d'API rangent leurs routes par équipe, par client, par projet. La route nomme
+la valeur avec deux-points, et la requête la donne entre accolades, comme dans un
+texte :
+
+```humalis
+source "suivi" :
+    adresse "https://api.exemple.org"
+    donnee probleme :
+        id : texte
+        titre : texte
+    route "equipes/:equipe/problemes" :
+        lire une liste de probleme dans "problemes"
+        creer probleme
+        supprimer probleme
+
+page "accueil" :
+    titre "Équipes"
+    lien "Équipe bleue" vers "equipe" avec equipe "bleue"
+
+page "equipe" avec parametre equipe :
+    variable problemes = []
+    titre "Problèmes de l'équipe"
+    quand la page se charge :
+        envoyer requete vers "equipes/{equipe}/problemes" de la source "suivi" dans problemes
+    champ "Titre" avec obligatoire
+    bouton "Ajouter"
+    quand l'utilisateur clique sur "Ajouter" :
+        envoyer requete vers "equipes/{equipe}/problemes" de la source "suivi" avec titre = champ "Titre"
+        recharger problemes
+    pour chaque p dans problemes :
+        texte p.titre
+        bouton "Retirer"
+        quand l'utilisateur clique sur "Retirer" :
+            supprimer p de "equipes/{equipe}/problemes" de la source "suivi"
+            recharger problemes
+```
+
+- Humalis relie l'adresse à sa route : il refuse une route qui n'existe pas, une action
+  qu'elle ne permet pas, et connaît les champs de la réponse.
+- Une adresse peut avoir plusieurs valeurs. Si la dernière désigne un élément
+  (`equipes/{equipe}/problemes/{numero}` pour la route `equipes/:equipe/problemes/:id`),
+  la réponse est cet élément.
+- `supprimer … de` et `modifier … dans` ajoutent eux-mêmes l'identifiant à la fin.
+- Chaque valeur part en un seul morceau : « a/b » ne peut pas ajouter une partie à
+  l'adresse. Si la valeur est vide, `rien`, `.` ou `..`, rien n'est envoyé et l'erreur
+  le dit.
+- Les accolades servent aussi dans une adresse complète, après l'hôte :
+  `"https://api.exemple.org/villes/{ville}"`. Vers une route du serveur du même fichier,
+  écris plutôt `avec id`.
 
 ### Une API qui demande une clé secrète
 
@@ -7596,6 +7652,8 @@ appelle l'API.
 - Le projet a besoin d'un bloc `serveur` : c'est lui qui fait l'appel.
 - Chaque route de la source dit qui peut l'appeler : `tout le monde peut …`,
   `connecte peut …` ou `seul admin peut …`. Une action sans règle est refusée.
+  `lire une liste de …` n'ouvre que la liste, `lire un …` un seul élément. Quand deux
+  routes conviennent (`objets/:objet` et `objets/prives`), la plus précise décide.
 - La clé voyage dans l'en-tête `Authorization` par défaut. `dans le parametre
   "key"` la met dans l'adresse ; `dans l'entete "X-Cle"` dans un autre en-tête.
 - La valeur se met dans le fichier `.env` du serveur. Son nom est ajouté à

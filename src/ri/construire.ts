@@ -115,11 +115,11 @@ import { changerDansLaListe, changerDepuisLaVue } from './boucles.js';
 import { graphiqueDe } from './graphique.js';
 import { messageEnLangues } from '../i18n/messages.js';
 import type { PartieChaine } from '../lexer/types.js';
-import type { LitteralChaine, OperandeRegle, RegleChamp, Route } from '../parser/ast.js';
+import type { LitteralChaine, MorceauAdresse, OperandeRegle, RegleChamp, Route } from '../parser/ast.js';
 import { texteSource } from '../parser/langues.js';
 import { langueDuMot } from '../i18n/langues.js';
 import { espacerLesTextes } from './typographie.js';
-import type { TexteEnLangues, PartiesTexte, Reglages, GenreWidget, DispositionRI, ThemeRI, ServeurRI, OperandeRI, SourceRI, PasserelleRI, QuiPeut, Option, Etat, Application, Ecran, NoeudVue, Gestionnaire, Action, Valeur, Test, Saisie, MorceauEmail, EnvoiEmailRI, RegleChampRI, FormesRI } from './types.js';
+import type { TexteEnLangues, PartiesTexte, Reglages, GenreWidget, DispositionRI, ThemeRI, ServeurRI, OperandeRI, SourceRI, PasserelleRI, QuiPeut, Option, Etat, Application, Ecran, NoeudVue, Gestionnaire, Action, MorceauAdresseRI, Valeur, Test, Saisie, MorceauEmail, EnvoiEmailRI, RegleChampRI, FormesRI } from './types.js';
 import { lireTouches, millisecondesDe } from '../analyse/interactions.js';
 import { MILLISECONDES } from '../parser/interactions.js';
 
@@ -389,8 +389,8 @@ function passerelleDe(source: Source): PasserelleRI[] {
     place: source.jeton.place,
     entetes: source.entetes.map((e) => ({ nom: e.nom, valeur: e.valeur })),
     routes: source.routes.map((route) => {
-      const droits: Record<'lire' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null> = { lire: null, creer: null, modifier: null, supprimer: null };
-      for (const r of route.regles) if (r.qui !== undefined) droits[r.action] = r.qui as QuiPeut;
+      const droits: Record<'lire' | 'lireUn' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null> = { lire: null, lireUn: null, creer: null, modifier: null, supprimer: null };
+      for (const r of route.regles) if (r.qui !== undefined) droits[r.action === 'lire' && !r.liste ? 'lireUn' : r.action] = r.qui as QuiPeut;
       return { adresse: route.adresse, droits, remplacement: route.regles.some((r) => r.action === 'modifier' && r.remplacement) };
     }),
     ...(source.cacheServeur !== undefined ? { cache: source.cacheServeur } : {}),
@@ -1209,6 +1209,7 @@ class Construction {
             type: 'requete',
             // L'adresse réelle quand la requête vise une route du serveur du fichier.
             adresse: instruction.adresseEnvironnement !== undefined ? '' : this.analyse.adressesRequetes.get(instruction) ?? depuisLaRacine(instruction.adresse),
+            ...this.morceauxAdresse(instruction),
             ...(instruction.adresseEnvironnement !== undefined ? { adresseEnvironnement: instruction.adresseEnvironnement } : {}),
             mode: this.analyse.lecturesUn.has(instruction) ? 'lireUn' : instruction.donnees.length > 0 ? 'envoyer' : 'lire',
             donnees: instruction.donnees.map((d) => this.valeur(d)),
@@ -1248,6 +1249,7 @@ class Construction {
             type: 'envoiFichier',
             variable: instruction.variable,
             adresse: this.analyse.adressesRequetes.get(instruction) ?? instruction.adresse,
+            ...this.morceauxAdresse(instruction),
             source: instruction.source ?? '',
             corpsBrut: instruction.corpsBrut === true,
             champ: champFichier !== undefined ? camel(champFichier) : instruction.champ ?? 'fichier',
@@ -1263,6 +1265,7 @@ class Construction {
           actions.push({
             type: 'suppression',
             adresse: this.analyse.adressesRequetes.get(instruction) ?? instruction.adresse,
+            ...this.morceauxAdresse(instruction),
             objet: this.valeur(instruction.objet),
             ...(instruction.source !== undefined ? { source: instruction.source } : {}),
             ...(instruction.enAttente ? { enAttente: true } : {}),
@@ -1273,6 +1276,7 @@ class Construction {
           actions.push({
             type: 'modification',
             adresse: this.analyse.adressesRequetes.get(instruction) ?? instruction.adresse,
+            ...this.morceauxAdresse(instruction),
             objet: this.valeur(instruction.objet),
             changements: instruction.changements.map((c) => ({ champ: simplifier(c.champ), valeur: this.valeur(c.valeur) })),
             ...(instruction.source !== undefined ? { source: instruction.source } : {}),
@@ -1808,6 +1812,17 @@ class Construction {
     const liste = this.valeur(boucle.liste);
     if (!colonnes) return liste;
     return { type: 'lectureTableau', lecture: { genre: 'liste' }, tableau: { op: 'source', valeur: liste, colonnes, valeurs: [], ligne: boucle.ligne } };
+  }
+
+  /** « organisations/{organisation}/problemes » : les morceaux de l'adresse ; sans source, elle part de la racine du site. */
+  private morceauxAdresse(instruction: { morceaux?: MorceauAdresse[]; source?: string }): { morceaux?: MorceauAdresseRI[] } {
+    if (!instruction.morceaux) return {};
+    const morceaux = instruction.morceaux.map((m): MorceauAdresseRI => ('texte' in m ? { texte: m.texte } : { valeur: this.valeur(m.valeur) }));
+    if (instruction.source !== undefined) return { morceaux };
+    const premier = morceaux[0]!;
+    if ('texte' in premier) morceaux[0] = { texte: depuisLaRacine(premier.texte) };
+    else morceaux.unshift({ texte: '/' });
+    return { morceaux };
   }
 
   private valeur(expression: Expression): Valeur {

@@ -8,7 +8,7 @@
 import type { ChoixFichier, Element, EnvoiFichier, Instruction } from '../parser/ast.js';
 import { NOMBRE, TEXTE, estConnu, decrireType, listeDe, type TypeValeur } from './types.js';
 import { proposerNom } from './suggestions.js';
-import { cheminSource, regleDeRoute, routeDeSource, type InfoSource } from './sources.js';
+import { cheminSource, regleDeRoute, routeDeSource, verifierNomsDansLAdresse, type InfoSource } from './sources.js';
 import { texteSimple, type Signaler } from './ecran.js';
 
 /** Ce que « accepte … » permet : les types MIME écrits dans la page, et si on peut afficher un aperçu. */
@@ -188,10 +188,11 @@ export function verifierEnvoiFichier(envoi: EnvoiFichier, contexte: ContexteEnvo
           ligne,
         );
       }
+      if (!verifierNomsDansLAdresse(envoi.adresse, false, ligne, s.erreur)) return;
       if (info.source.routes.length === 0) {
         s.avertissement(`la source « ${info.source.nom} » ne décrit pas ses routes : « ${cheminSource(envoi.adresse)} » n'est pas vérifiée.`, ligne);
       } else {
-        const route = routeDeSource(info.source, envoi.adresse);
+        const route = routeDeSource(info.source, envoi.adresse, envoi.morceaux);
         if (!route) {
           s.erreur(`aucune route « ${envoi.adresse} » dans la source « ${info.source.nom} ». Routes : ${info.source.routes.map((r) => r.adresse).join(', ')}.`, ligne);
         } else if (!regleDeRoute(route, 'creer')) {

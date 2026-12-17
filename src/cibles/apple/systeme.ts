@@ -4,6 +4,7 @@
  * Keychain), le thème, les langues, le presse-papier et le partage.
  */
 
+import { ADRESSES_SWIFT } from '../commun/adresses.js';
 import { JOURS_ENVOIS_GARDES } from '../envois-gardes.js';
 
 export const MESSAGES_SWIFT = String.raw`// Produit par Humalis : les messages (« afficher ») et les questions (« confirmer »).
@@ -526,6 +527,8 @@ func debutDuFluxHumalis(_ flux: URLSession.AsyncBytes, octetsMax: Int = 1_048_57
     return corps
 }
 
+${ADRESSES_SWIFT.trim()}
+
 @MainActor final class Serveur {
     static let commun = Serveur()
 
@@ -566,11 +569,8 @@ func debutDuFluxHumalis(_ flux: URLSession.AsyncBytes, octetsMax: Int = 1_048_57
 
     private func url(_ adresse: String, id: String?, source: SourceHumalis?, filtres: [(String, String)]) throws -> URL {
         let base = source?.adresse ?? Serveur.base
-        var chemin = adresse.hasPrefix("/") ? adresse : "/" + adresse
-        if let id {
-            let propre = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? id
-            if chemin.contains(":id") { chemin = chemin.replacingOccurrences(of: ":id", with: propre) } else { chemin += "/" + propre }
-        }
+        let sure = try adresseSure(adresse, id: id)
+        let chemin = sure.hasPrefix("/") ? sure : "/" + sure
         let texte = base.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + chemin
         guard var composantes = URLComponents(string: texte) else { throw ErreurHumalis.refus(pasDeReponse) }
         var parametres = composantes.queryItems ?? []
@@ -686,6 +686,11 @@ func debutDuFluxHumalis(_ flux: URLSession.AsyncBytes, octetsMax: Int = 1_048_57
         suivi?(EtatRequete(statut: .chargement))
         do {
             let verbe = methode ?? (envoi != nil ? "POST" : "GET")
+            // Sans identifiant (une page pas encore remplie), il n'y a rien à lire : la valeur actuelle reste.
+            if source == nil, verbe == "GET", id?.isEmpty == true {
+                suivi?(EtatRequete(statut: .introuvable))
+                return nil
+            }
             // Une valeur hors de ses limites n'est pas envoyée : la raison s'affiche comme un refus du serveur.
             if source == nil, let envoi, let faute = Limites.faute(adresse, verbe, id, envoi) { throw ErreurHumalis.refus(faute) }
             var r = try requete(adresse, methode: verbe, id: id, envoi: envoi, source: source, filtres: filtres)

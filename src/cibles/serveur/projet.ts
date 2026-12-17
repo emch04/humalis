@@ -48,8 +48,9 @@ import { avecSynchro, codeAvantSynchro, codeCreationSynchro, codeSynchroRoute, E
 import { avecSecurite, codeAvantSecurite, codeCreationSecurite, codeRoutesSecurite, envSecurite, SECURITE, testsSecurite } from './securite.js';
 import { ligneLocale } from '../../fichiers.js';
 import { avecLiveKit, avecTempsReel, codeMontageTempsReel, ENV_TEMPS_REEL, IMPORT_TEMPS_REEL, serveurOrdinaire, tempsReelTs, VERSION_LIVEKIT_SERVEUR } from './temps-reel.js';
-import type { ServeurRI, TypeChamp, QuiPeut } from '../../ri/types.js';
+import type { PasserelleRI, ServeurRI, TypeChamp, QuiPeut } from '../../ri/types.js';
 import { simplifier } from '../../analyse/elements.js';
+import { comparerRoutes, formeDeRoute } from '../../analyse/sources.js';
 import { pascal, camel } from '../web/noms.js';
 import { codeCaptureErreurs, codeRelaisErreurs, variablesCapture } from './capture-erreurs.js';
 import { codeReglagesPostgres } from './connexion-postgres.js';
@@ -4414,6 +4415,56 @@ const ROUTE_GOOGLE = `
       app.use('/auth/google', routeGoogle);
 `;
 
+interface EntreeDePasserelle { chemin: string; methode: 'get' | 'post' | 'put' | 'patch' | 'delete' | 'all'; qui: QuiPeut | null; /** Déduite d'une route (« /:id » ajouté ou retiré), et non écrite telle quelle. */ deduite: boolean }
+
+/**
+ * Les routes Express d'une passerelle. Une adresse peut convenir à deux routes (« objets/:objet » et « objets/prives ») :
+ * la plus précise passe d'abord, et refuse ce qu'elle ne permet pas, au lieu de laisser la suivante répondre à sa place.
+ */
+function entreesDePasserelle(passerelle: PasserelleRI): { entrees: EntreeDePasserelle[]; ecrites: string[] } {
+  const ecrites = new Set<string>();
+  // Une partie écrite en entier : encodée comme dans une adresse, et sans les signes qui ont un sens pour Express.
+  const pourExpress = (partie: string): string => {
+    if (/^:[\p{L}_][\p{L}\p{N}_]*$/u.test(partie)) return partie;
+    const encodee = encodeURI(partie);
+    ecrites.add(partie.toLowerCase());
+    return encodee.replace(/[{}()[\]+?!*:\\]/g, '\\$&');
+  };
+  const entrees: EntreeDePasserelle[] = [];
+  for (const { adresse, droits, remplacement } of passerelle.routes) {
+    const parties = adresse.replace(/^\/+|\/+$/g, '').split('/');
+    const derniere = parties.at(-1)!;
+    const chemin = (liste: string[]) => `/${liste.map(pourExpress).join('/')}`;
+    const avecId = parties.includes(':id');
+    const route = chemin(parties);
+    const element = { chemin: avecId ? route : chemin([...parties, ':id']), deduite: !avecId };
+    const collection = { chemin: derniere === ':id' ? chemin(parties.slice(0, -1)) : route, deduite: derniere === ':id' };
+    const finitParUneValeur = derniere.startsWith(':') && derniere !== ':id';
+    entrees.push(
+      { ...collection, methode: 'get', qui: droits.lire ?? (finitParUneValeur ? droits.lireUn : null) },
+      { ...element, methode: 'get', qui: droits.lireUn },
+      { ...collection, methode: 'post', qui: droits.creer },
+      { ...element, methode: remplacement ? 'put' : 'patch', qui: droits.modifier },
+      { ...element, methode: 'delete', qui: droits.supprimer },
+      { chemin: route, deduite: false, methode: 'all', qui: null },
+    );
+  }
+  // Une seule entrée par adresse et par méthode : la règle écrite pour cette adresse, sinon celle qu'on en déduit.
+  const gardees = new Map<string, EntreeDePasserelle>();
+  for (const entree of entrees) {
+    const cle = `${entree.methode} ${formeDeRoute(entree.chemin)}`;
+    const deja = gardees.get(cle);
+    if (!deja || (entree.qui !== null && (deja.qui === null || (deja.deduite && !entree.deduite)))) gardees.set(cle, entree);
+  }
+  const rang = (e: EntreeDePasserelle) => Number(e.methode === 'all');
+  // Le « tout le reste est refusé » d'une adresse vient juste après ses règles : les adresses de même forme restent ensemble.
+  const forme = (e: EntreeDePasserelle) => formeDeRoute(e.chemin);
+  return {
+    entrees: [...gardees.values()].sort((a, b) => comparerRoutes(a.chemin, b.chemin) || (forme(a) < forme(b) ? -1 : forme(a) > forme(b) ? 1 : 0) || rang(a) - rang(b)),
+    ecrites: [...ecrites],
+  };
+}
+
 /**
  * Les passerelles des sources à jeton secret : le navigateur appelle « /api/passerelle/<source>/… »,
  * le serveur vérifie qui peut, ajoute le secret lu dans l'environnement, puis appelle l'API.
@@ -4427,25 +4478,37 @@ function codePasserelles(serveur: ServeurRI): string {
     const relais = `relais${pascal(p.source)}`;
     const base = `process.env.HUMALIS_SOURCE_${simplifier(p.source).toUpperCase()} ?? ${JSON.stringify(p.adresse.replace(/\/+$/, ''))}`;
     const garde = (qui: QuiPeut | null) => (qui === null ? 'refuse' : `...acces.${gardeDe(qui)}`);
-    const lignes = p.routes.flatMap((r) => {
-      const chemin = `/${r.adresse.replace(/^\/+/, '')}`;
-      const avecId = chemin.includes(':id') ? chemin : `${chemin.replace(/\/+$/, '')}/:id`;
-      const sansId = chemin.replace(/\/:id$/, '');
-      return [
-        `      ${variable}.get(${JSON.stringify(sansId)}, lecturePrivee, ${garde(r.droits.lire)}, ${relais});`,
-        `      ${variable}.get(${JSON.stringify(avecId)}, lecturePrivee, ${garde(r.droits.lire)}, ${relais});`,
-        `      ${variable}.post(${JSON.stringify(sansId)}, ${garde(r.droits.creer)}, csrfMiddleware, ${relais});`,
-        `      ${variable}.${r.remplacement ? 'put' : 'patch'}(${JSON.stringify(avecId)}, ${garde(r.droits.modifier)}, csrfMiddleware, ${relais});`,
-        `      ${variable}.delete(${JSON.stringify(avecId)}, ${garde(r.droits.supprimer)}, csrfMiddleware, ${relais});`,
-      ];
+    const { entrees, ecrites } = entreesDePasserelle(p);
+    const lignes = entrees.map((e) => {
+      const debut = `      ${variable}.${e.methode}(${JSON.stringify(e.chemin)}, `;
+      if (e.methode === 'all') return `${debut}refuse);`;
+      return e.methode === 'get' ? `${debut}lecturePrivee, ${garde(e.qui)}, ${relais});` : `${debut}${garde(e.qui)}, csrfMiddleware, ${relais});`;
     });
     return `      // La passerelle de la source « ${p.source} » : le secret ${p.variable} reste sur le serveur.
       const ${variable} = express.Router();
+      ${variable}.use(ecrireEnClair(${JSON.stringify(ecrites)}));
       const ${relais} = relayerVersSource({ base: ${base}, variable: ${JSON.stringify(p.variable)}, place: ${JSON.stringify(p.place)}, entetes: ${JSON.stringify(Object.fromEntries(p.entetes.map((e) => [e.nom, e.valeur])))}${p.cache !== undefined ? `, cache: { espace: ${JSON.stringify('source:' + p.source)}, secondes: ${p.cache} }` : ''} });
 ${lignes.join('\n')}
       app.use(${JSON.stringify(`/api/passerelle/${encodeURIComponent(p.source)}`)}, ${variable});`;
   });
   return `
+      // « %70rives » et « prives » sont la même adresse pour l'API : écrite autrement, une route réservée passerait pour la
+      // valeur d'une route ouverte (« objets/:objet »). Chaque partie connue reprend son écriture avant le choix de la route.
+      function ecrireEnClair(ecrites: string[]): RequestHandler {
+        const connues = new Set(ecrites);
+        return (req, _res, next) => {
+          const [chemin = '', ...reste] = req.url.split('?');
+          const parties = chemin.split('/').map((partie) => {
+            try {
+              const lue = decodeURIComponent(partie);
+              return connues.has(lue.toLowerCase()) ? encodeURI(lue) : partie;
+            } catch { return partie; }
+          });
+          req.url = [parties.join('/'), ...reste].join('?');
+          next();
+        };
+      }
+
       // Relaie un appel vers une API, avec le secret lu dans l'environnement du serveur.
       function relayerVersSource(config: { base: string; variable: string; place: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string }; entetes: Record<string, string>${passerelles.some((p) => p.cache !== undefined) ? '; cache?: { espace: string; secondes: number }' : ''} }): RequestHandler {
         function lireJson(texte: string): { valeur: unknown } | undefined {

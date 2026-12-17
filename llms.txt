@@ -1408,6 +1408,13 @@ serveur "boutique" :
 - HUM-0681 « charger la suite » sans dire de quelle liste : il manque le nom de la liste
 - HUM-0682 Une lecture par morceaux hors d’une page : s’écrit dans une page, pas dans un composant
 - HUM-0683 « par 20 » vers une adresse qui n’est pas une route du serveur : lit une route du serveur de ce fichier
+- HUM-3516 Une liste au milieu d’une adresse : une valeur est un texte ou un nombre
+- HUM-3517 Un « :nom » dans l’adresse d’une requête : partirait tel quel
+- HUM-3518 Des accolades dans la route d’une source : une valeur se nomme avec deux-points
+- HUM-3519 Un nom de valeur qui n’en est pas un : n'est pas un nom de valeur
+- HUM-3520 Deux valeurs du même nom dans une route : nomme deux fois
+- HUM-3521 Une valeur dans l’adresse d’une source : est fixe
+- HUM-3522 L’identifiant écrit deux fois : est ajouté tout seul
 - HUM-1448 Une capture déjà écrite dans l’application : est déjà écrit ligne
 - HUM-1448 Une capture déjà écrite dans le serveur : est déjà écrit ligne
 - HUM-0684 La destination de la requête manque : on écrit : envoyer requete vers
@@ -1582,7 +1589,6 @@ serveur "boutique" :
 - HUM-0854 Une valeur du serveur dans une page : s’écrit sur le serveur
 - HUM-0855 Une valeur dans l’hôte d’une adresse : viennent après l'hôte
 - HUM-0856 Une requête avec des valeurs sans « dans » : ajoutez « dans reponse »
-- HUM-0857 Une route de source avec une valeur : la route d'une source s'écrit en entier
 - HUM-0858 Une source qui n’existe pas : la source « deep » n'existe pas
 - HUM-0859 Une source sans adresse HTTPS : a besoin d'une adresse HTTPS
 - HUM-0860 Une route de source qui n’existe pas : n'a pas de route « traduire »

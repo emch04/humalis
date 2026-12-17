@@ -142,7 +142,7 @@ describe('modifier et supprimer — cibles', () => {
     const serveur = projet(gestion('supprimer p de "produits"')).get('src/humalis/serveur.js')!;
     expect(serveur).toContain("method: 'DELETE'");
     expect(serveur).toContain("method: 'PATCH'");
-    expect(serveur).toContain("adresse + '/' + encodeURIComponent(id)");
+    expect(serveur).toContain("appeler(avecId(adresse, id), { method: 'DELETE' }");
   });
 
 });
