@@ -699,7 +699,8 @@ export interface RouteAgentRI {
 }
 
 export interface ComposantHumalis extends Ecran {
-  parametres: { nom: string; type: TypeValeur }[];
+  /** `ouRien` : posé par la cible Apple (riens.ts), quand le composant compare ce qu'il reçoit à « rien ». */
+  parametres: { nom: string; type: TypeValeur; ouRien?: true }[];
 }
 
 export interface Ecran {

@@ -1,3 +1,4 @@
+import { avecRiens, origineParametre, originePartage, Riens } from './riens.js';
 import { MISE_EN_FORME_APPLE } from './mise-en-forme.js';
 import { NOM_TELECHARGEMENT_SWIFT, TELECHARGEMENT_BORNE_SWIFT } from './telechargement.js';
 import { parametresNoyau } from '../commun/calcul-natif.js';
@@ -352,7 +353,7 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
   for (const f of application.fonctions) {
     const info = app.fonctions.get(f.nom)!;
     portee.variables.clear();
-    for (const p of f.parametres) portee.variables.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: p.ouRien === true });
+    for (const p of f.parametres) portee.variables.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: p.ouRien === true, origine: origineParametre(`fonction ${f.nom}`, p.nom) });
     let ligne = f.ligne;
     const hote: HotePage = {
       valeurs: new Valeurs(app.types, portee, (quoi) => app.refuser(ligne, `${quoi} ne se traduit pas en Swift (fonction « ${f.nom} »).`)),
@@ -435,7 +436,7 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
 /** « en arriere plan : » : du code sans page ouverte, qui ne voit donc que les variables partagées. */
 function arrierePlanSwift(application: Application, app: ContexteApple, portee: Portee, identifiant: string, envois: boolean): string {
   portee.variables.clear();
-  for (const p of application.partages) portee.variables.set(p.nom, { code: `Partage.commun.${nomSwift(p.nom)}`, type: p.type, opt: p.facultatif ?? false });
+  for (const p of application.partages) portee.variables.set(p.nom, { code: `Partage.commun.${nomSwift(p.nom)}`, type: p.type, opt: p.facultatif ?? false, origine: originePartage(p.nom) });
   const corps = new Ecrivain();
   let ligne = 1;
   const precision = ' : « en arriere plan » ne voit que les variables partagées';
@@ -515,7 +516,7 @@ ${/\bjetons\./.test(texte) ? '  let jetons = JetonsRequetes()\n' : ''}${texte}${
 /** Les commandes des « menu de l'application » : du code sans page ouverte, comme le travail en arrière-plan. */
 function commandesSwift(application: Application, app: ContexteApple, portee: Portee): { code: string; menus: { menu: string; commandes: { titre: string; fonction: string; raccourci?: string }[] }[] } {
   portee.variables.clear();
-  for (const p of application.partages) portee.variables.set(p.nom, { code: `Partage.commun.${nomSwift(p.nom)}`, type: p.type, opt: p.facultatif ?? false });
+  for (const p of application.partages) portee.variables.set(p.nom, { code: `Partage.commun.${nomSwift(p.nom)}`, type: p.type, opt: p.facultatif ?? false, origine: originePartage(p.nom) });
   const e = new Ecrivain();
   e.ligne("// Produit par Humalis : les commandes des menus de l'application.");
   e.ligne('import SwiftUI');
@@ -1185,6 +1186,16 @@ function composantsAvecListe(application: Application): Set<string> {
 
 /** Les fichiers du projet, ou les refus : rien n'est écrit tant qu'une construction manque. */
 export function genererProjetApple(application: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
+  // Ce qui est comparé à « rien » se découvre en écrivant : on recommence tant qu'il s'en ajoute (riens.ts).
+  const riens = new Riens();
+  for (;;) {
+    const connus = riens.connus.size;
+    const produit = ecrireProjetApple(avecRiens(application, riens), options, riens);
+    if (riens.connus.size === connus) return produit;
+  }
+}
+
+function ecrireProjetApple(application: Application, options: OptionsApple, riens: Riens): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   const diagnostics = verifier(application);
   const nom = nomApplication(options.nom);
   const cle = `humalis:${simplifier(options.nom) || 'application'}`;
@@ -1193,7 +1204,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
     if (!diagnostics.some((d) => d.message === message)) diagnostics.push({ gravite: 'avertissement', ligne, message });
   };
 
-  const types = new Types(application, donneesDe);
+  const types = new Types(application, donneesDe, riens);
   identifierFichesLocales(application, types);
   const fonctions: Portee['fonctions'] = new Map();
   const pages: HotePage['pages'] = new Map(application.ecrans.map((e) => [e.nom, { parametres: e.parametresAdresse ?? [], filtres: e.filtres ?? [] }]));
@@ -1270,7 +1281,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
   for (const nom of levent) fonctions.get(nom)!.leve = true;
   for (const f of application.fonctions) {
     portee.variables.clear();
-    for (const p of f.parametres) portee.variables.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: p.ouRien === true });
+    for (const p of f.parametres) portee.variables.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: p.ouRien === true, origine: origineParametre(`fonction ${f.nom}`, p.nom) });
     const rendus: { valeur: Parameters<Valeurs['expr']>[0] }[] = [];
     const chercher = (actions: Action[]) => {
       for (const a of actions) {

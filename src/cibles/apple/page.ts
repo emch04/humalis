@@ -3,6 +3,7 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
+import { origineEtat, origineParametre, originePartage } from './riens.js';
 import { champsAffiches } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
 import { nomsChanges } from '../../ri/actions.js';
@@ -59,7 +60,7 @@ export interface ContexteApple {
   /** Le début des clés gardées sur l'appareil. */
   cle: string;
   /** Les paramètres de chaque composant écrit en Humalis. */
-  composants: Map<string, { nom: string; type: TypeValeur }[]>;
+  composants: Map<string, { nom: string; type: TypeValeur; ouRien?: true }[]>;
   /** Les vues Swift écrites à la main (« sur apple "Carte.swift" »). */
   natifs: Set<string>;
   /** Le numéro de chaque boucle et de chaque composant affiché (enumererHumalis) : le même pour le Mac et pour l'iPhone. */
@@ -161,7 +162,7 @@ export class GenerateurPage implements HotePage {
   constructor(
     ecran: Ecran,
     private readonly app: ContexteApple,
-    private readonly parametres?: { nom: string; type: TypeValeur }[],
+    private readonly parametres?: { nom: string; type: TypeValeur; ouRien?: true }[],
     /** Le nom du type, quand ce n'est pas celui de la page (l'en-tête, le pied). */
     private readonly nomForce?: string,
     /** L'en-tête : son premier menu passe dans la barre latérale, sur iPad et Mac. */
@@ -229,17 +230,17 @@ export class GenerateurPage implements HotePage {
   private declarerVariables(): void {
     const v = this.portee.variables;
     if (this.app.langues) v.set('langue', { code: 'Langues.commun.code', type: TEXTE, opt: false });
-    for (const e of this.app.partages) v.set(e.nom, { code: `Partage.commun.${nomSwift(e.nom)}`, type: e.type, opt: e.facultatif ?? false });
-    for (const p of this.parametres ?? []) v.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: false });
+    for (const e of this.app.partages) v.set(e.nom, { code: `Partage.commun.${nomSwift(e.nom)}`, type: e.type, opt: e.facultatif ?? false, origine: originePartage(e.nom) });
+    for (const p of this.parametres ?? []) v.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: p.ouRien === true, origine: origineParametre(`composant ${this.ecran.nom}`, p.nom) });
     for (const p of this.ecran.parametresAdresse ?? []) v.set(p, { code: nomSwift(p), type: TEXTE, opt: false });
     for (const f of this.ecran.filtres ?? []) v.set(f.nom, { code: nomSwift(f.nom), type: f.nombre ? NOMBRE : TEXTE, opt: true });
-    for (const e of this.ecran.etat) v.set(e.nom, { code: nomSwift(e.nom), type: e.type, opt: e.facultatif ?? false });
+    for (const e of this.ecran.etat) v.set(e.nom, { code: nomSwift(e.nom), type: e.type, opt: e.facultatif ?? false, origine: origineEtat(this.ecran.nom, e.nom) });
     // Un calcul peut lire ceux écrits plus haut : leur type se précise dans l'ordre.
     for (const c of this.ecran.calculs) {
       const e = this.valeurs.expr(c.valeur, c.type.genre === 'inconnu' ? undefined : c.type);
       // Un calcul de nombres dont la valeur est un Int (« puissance(53) + 1 ») le reste : il ne se change jamais.
       const entier = c.type.genre === 'nombre' && !c.type.entier && !c.type.unite && e.type.genre === 'nombre' && e.type.entier === true && !e.opt;
-      v.set(c.nom, { code: nomSwift(c.nom), type: entier && c.type.genre === 'nombre' ? { ...c.type, entier: true as const } : plusPrecis(c.type, e.type), opt: c.facultatif ?? e.opt, calcul: true });
+      v.set(c.nom, { code: nomSwift(c.nom), type: entier && c.type.genre === 'nombre' ? { ...c.type, entier: true as const } : plusPrecis(c.type, e.type), opt: c.facultatif ?? e.opt, calcul: true, ...(e.origine ? { origine: e.origine } : {}) });
     }
   }
 
@@ -277,7 +278,7 @@ export class GenerateurPage implements HotePage {
         }
         case 'locale': {
           const e = this.valeurs.expr(noeud.valeur, noeud.typeValeur.genre === 'inconnu' ? undefined : noeud.typeValeur);
-          this.portee.variables.set(noeud.nom, { code: nomSwift(noeud.nom), type: plusPrecis(noeud.typeValeur, e.type), opt: e.opt });
+          this.portee.variables.set(noeud.nom, { code: nomSwift(noeud.nom), type: plusPrecis(noeud.typeValeur, e.type), opt: e.opt, ...(e.origine ? { origine: e.origine } : {}) });
           break;
         }
         default:
@@ -561,7 +562,7 @@ export class GenerateurPage implements HotePage {
 
   private ecrireParametresVue(e: Ecrivain, tout: string): void {
     const types = this.app.types;
-    for (const p of this.parametres ?? []) e.ligne(`let ${nomSwift(p.nom)}: ${types.swift(p.type)}`);
+    for (const p of this.parametres ?? []) e.ligne(`let ${nomSwift(p.nom)}: ${types.swift(p.type, p.ouRien === true)}`);
     for (const p of this.ecran.parametresAdresse ?? []) e.ligne(`let ${nomSwift(p)}: String`);
     if (/\bsousPage\b/.test(tout)) e.ligne('var sousPage: AnyView? = nil');
     for (const f of this.ecran.filtres ?? []) e.ligne(`@State var ${nomSwift(f.nom)}: ${f.nombre ? 'Double?' : 'String?'}`);
@@ -1125,7 +1126,7 @@ export class GenerateurPage implements HotePage {
         const type = plusPrecis(noeud.typeValeur, v.type);
         const code = v.opt ? this.valeurs.versOpt(v, type) : this.valeurs.vers(v, type);
         e.ligne(`let ${nomSwift(noeud.nom)}: ${this.app.types.swift(type, v.opt)} = ${code}`);
-        this.portee.variables.set(noeud.nom, { code: nomSwift(noeud.nom), type, opt: v.opt });
+        this.portee.variables.set(noeud.nom, { code: nomSwift(noeud.nom), type, opt: v.opt, ...(v.origine ? { origine: v.origine } : {}) });
         return;
       }
       case 'composant':
@@ -1452,14 +1453,20 @@ export class GenerateurPage implements HotePage {
     e.bloc('Group {', () => {
       for (const p of composant.parametres) {
         const donne = noeud.proprietes.find((x) => cleJson(x.nom) === cleJson(p.nom));
-        const valeur = donne ? this.valeurs.vers(this.valeurs.expr(donne.valeur, p.type), p.type) : this.app.types.defaut(p.type);
-        e.ligne(`let ${nomSwift(p.nom)}: ${this.app.types.swift(p.type, false)} = ${valeur}`);
+        const valeur = donne ? this.argument(donne.valeur, p) : p.ouRien ? 'nil' : this.app.types.defaut(p.type);
+        e.ligne(`let ${nomSwift(p.nom)}: ${this.app.types.swift(p.type, p.ouRien === true)} = ${valeur}`);
       }
-      for (const p of composant.parametres) this.portee.variables.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: false });
+      for (const p of composant.parametres) this.portee.variables.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: p.ouRien === true, origine: origineParametre(`composant ${composant.nom}`, p.nom) });
       this.ecrireCorps(e, contenuDeLAppel(noeud, composant));
     });
     this.restaurer(avant);
     return true;
+  }
+
+  /** La valeur donnée à un paramètre ; s'il peut être rien, l'absence lui arrive telle quelle. */
+  private argument(valeur: Valeur, p: { type: TypeValeur; ouRien?: true }): string {
+    const lue = this.valeurs.expr(valeur, p.type);
+    return p.ouRien ? this.valeurs.versRien(lue, p.type) : this.valeurs.vers(lue, p.type);
   }
 
   private ecrireComposant(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'composant' }>): void {
@@ -1480,7 +1487,7 @@ export class GenerateurPage implements HotePage {
     // Les arguments dans l'ordre de la déclaration : c'est l'ordre des paramètres en Swift.
     const args = parametres.flatMap((p) => {
       const donne = noeud.proprietes.find((x) => cleJson(x.nom) === cleJson(p.nom));
-      return [`${nomSwift(p.nom)}: ${donne ? this.valeurs.vers(this.valeurs.expr(donne.valeur, p.type), p.type) : this.app.types.defaut(p.type)}`];
+      return [`${nomSwift(p.nom)}: ${donne ? this.argument(donne.valeur, p) : p.ouRien ? 'nil' : this.app.types.defaut(p.type)}`];
     });
     e.ligne(`${nomComposant(noeud.nom)}(${args.join(', ')})`);
     if (this.app.composantsAvecListe.has(noeud.nom)) {

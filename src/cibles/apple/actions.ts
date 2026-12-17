@@ -196,7 +196,7 @@ export class EcrivainActions {
         const code = valeur.opt ? this.v.versOpt(valeur, type) : this.v.vers(valeur, type);
         const nom = nomSwift(a.nom);
         e.ligne(`${vars.has(a.nom) ? 'var' : 'let'} ${nom}: ${this.v.types.swift(type, valeur.opt)} = ${code}`);
-        this.v.portee.variables.set(a.nom, { code: nom, type, opt: valeur.opt });
+        this.v.portee.variables.set(a.nom, { code: nom, type, opt: valeur.opt, ...(valeur.origine ? { origine: valeur.origine } : {}) });
         return;
       }
       case 'ajout': {
@@ -749,7 +749,9 @@ export class EcrivainActions {
 
   private retour(valeur: Valeur): string {
     const e = this.x(valeur);
-    return e.opt ? this.v.versOpt(e, e.type) : e.code;
+    // Une fonction qui rend toujours une valeur : l'absence y devient une valeur vide.
+    const facultative = this.hote.nomFonction === undefined || (this.v.portee.fonctions.get(this.hote.nomFonction)?.opt ?? true);
+    return !e.opt ? e.code : facultative ? this.v.versOpt(e, e.type) : this.v.vers(e, e.type);
   }
 
   private affectation(e: Ecrivain, a: Extract<Action, { type: 'affectation' }>): void {
@@ -776,7 +778,9 @@ export class EcrivainActions {
     }
     if (!a.champs?.length) {
       const valeur = this.x(a.valeur, cible.type);
-      e.ligne(`${cible.code} = ${cible.opt ? this.v.versOpt(valeur, cible.type) : this.v.vers(valeur, cible.type)}`);
+      // « changer note par rien » : la variable peut ne plus avoir de valeur.
+      if (valeur.code === 'nil') this.v.types.riens.noter(cible.origine);
+      e.ligne(`${cible.code} = ${cible.opt ? this.v.versRien(valeur, cible.type) : this.v.vers(valeur, cible.type)}`);
       return;
     }
     let lue: Expr = cible;
@@ -786,7 +790,9 @@ export class EcrivainActions {
       e.ligne(`${cible.code}${a.champs.map((c) => `[${chaineSwift(cleJson(c))}]`).join('')} = ${this.v.vers(valeur, { genre: 'inconnu' })}`);
       return;
     }
-    e.ligne(`${lue.code} = ${lue.opt && !cible.opt ? this.v.versOpt(valeur, lue.type) : this.v.vers(valeur, lue.type)}`);
+    // « changer accueil.phrase par rien » : le champ lui-même peut ne plus avoir de valeur (`chaine` : seul un maillon d'avant manque).
+    if (valeur.code === 'nil') this.v.types.riens.noter(lue.origine);
+    e.ligne(`${lue.code} = ${lue.opt && !lue.chaine ? this.v.versRien(valeur, lue.type) : this.v.vers(valeur, lue.type)}`);
   }
 
   private selon(e: Ecrivain, a: Extract<Action, { type: 'selon' }>, c: Cadre, vars: Set<string>): void {

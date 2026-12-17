@@ -1,3 +1,4 @@
+import { origineChamp, Riens } from './riens.js';
 import { contraireDe } from '../statique/valeurs.js';
 import { affecterSwift, fichierModeleSwift, optimiserSwift } from './optim.js';
 import { symboliqueSwift } from './symbolique.js';
@@ -45,6 +46,8 @@ export interface Expr {
    * (« ceTome?.fichier.pages »). Swift refuse « ?. » sur un champ qui n'est pas optionnel lui-même.
    */
   chaine?: boolean;
+  /** D'où vient cette valeur (riens.ts) : comparée à « rien », sa source devient facultative. */
+  origine?: string;
 }
 
 export interface ChampStruct {
@@ -70,7 +73,7 @@ export class Types {
   private readonly fiches = new Map<string, StructSwift>();
   private readonly identifiees = new Set<string>();
 
-  constructor(application: Application, donneesDesPages: (a: Application) => { nom: string; source: string; champs: { nom: string; type: TypeChamp }[] }[]) {
+  constructor(application: Application, donneesDesPages: (a: Application) => { nom: string; source: string; champs: { nom: string; type: TypeChamp }[] }[], readonly riens: Riens = new Riens()) {
     const liste = donneesDesPages(application);
     // Le nom d'abord : une donnée peut en citer une autre écrite plus bas.
     for (const d of liste) this.donnees.set(d.nom, { nom: nomType(d.nom), champs: [], commentaire: `La donnée « ${d.nom} » de « ${d.source} ».` });
@@ -81,7 +84,7 @@ export class Types {
     for (const d of liste) {
       const champs: ChampStruct[] = d.champs.map((c) => {
         const type = c.type.genre === 'donnee' && contient(c.type.nom, d.nom, new Set()) ? INCONNU : this.typeDeChamp(c.type);
-        return { nom: c.nom, swift: nomSwift(c.nom), cle: cleJson(c.nom), type, opt: false };
+        return { nom: c.nom, swift: nomSwift(c.nom), cle: cleJson(c.nom), type, opt: this.riens.est(origineChamp(d.nom, cleJson(c.nom))) };
       });
       // L'identifiant ajouté ici ne sert qu'à l'affichage : s'il n'a pas été reçu, il ne repart pas (`identifiee`).
       if (!champs.some((c) => c.cle === 'id')) {
@@ -295,6 +298,8 @@ export interface Lecture {
   opt: boolean;
   /** Un calcul de la page : une propriété Swift recalculée à chaque lecture. */
   calcul?: boolean;
+  /** D'où elle vient (riens.ts). */
+  origine?: string;
 }
 
 /** Ce que la page sait au moment d'écrire une expression. */
@@ -391,6 +396,12 @@ export class Valeurs {
     if (this.types.egaux(e.type, cible)) return e.code;
     // « lot?.suivant.map » s'applique au texte, lettre par lettre ; « (lot?.suivant).map », à la valeur facultative.
     return `${e.code.includes('?.') ? `(${e.code})` : e.code}.map { ${this.vers({ code: '$0', type: e.type, opt: false }, cible)} }`;
+  }
+
+  /** Ce qui reçoit une valeur facultative : sa source l'est aussi, l'absence passe de l'une à l'autre. */
+  versRien(e: Expr, cible: TypeValeur): string {
+    this.types.riens.noter(e.origine);
+    return this.versOpt(e, cible);
   }
 
   /** En texte, comme dans un « {…} » : un nombre au format français, une liste séparée par des virgules. */
@@ -1089,7 +1100,7 @@ export class Valeurs {
       return champ ? [{ champ, valeur: c.valeur }] : [];
     });
     donnes.sort((a, b) => struct.champs.indexOf(a.champ) - struct.champs.indexOf(b.champ));
-    return { code: `${struct.nom}(${donnes.map((d) => `${d.champ.swift}: ${this.vers(this.expr(d.valeur, d.champ.type), d.champ.type)}`).join(', ')})`, type, opt: false };
+    return { code: `${struct.nom}(${donnes.map((d) => `${d.champ.swift}: ${d.champ.opt ? this.versRien(this.expr(d.valeur, d.champ.type), d.champ.type) : this.vers(this.expr(d.valeur, d.champ.type), d.champ.type)}`).join(', ')})`, type, opt: false };
   }
 
   /**
@@ -1143,7 +1154,10 @@ export class Valeurs {
       return { code: 'FonctionHumalis()', type: { genre: 'fonction', retour: INCONNU }, opt: false };
     }
     const recues = `recues${++this.recues}`;
-    const args = fonction.parametres.map((p, i) => `${nomSwift(p.nom)}: ${this.vers({ code: `${recues}[${i}]`, type: INCONNU, opt: false }, p.type)}`);
+    const args = fonction.parametres.map((p, i) => {
+      const lue = this.vers({ code: `${recues}[${i}]`, type: INCONNU, opt: false }, p.type);
+      return `${nomSwift(p.nom)}: ${p.ouRien && !['inconnu', 'sorte'].includes(p.type.genre) ? `${recues}[${i}].estRien ? nil : ${lue}` : lue}`;
+    });
     const appel = `${fonction.leve ? 'try ' : ''}${nomSwift(nom)}(${args.join(', ')})`;
     const rendu = this.vers({ code: appel, type: fonction.retour, opt: fonction.opt }, INCONNU);
     return { code: `FonctionHumalis(nombre: ${fonction.parametres.length}) { ${recues} in ${rendu} }`, type: { genre: 'fonction', parametres: fonction.parametres.map((p) => p.type), retour: fonction.retour }, opt: false };
@@ -1257,13 +1271,19 @@ export class Valeurs {
     }
     const args = valeur.arguments.map((a, i) => {
       const parametre = fonction.parametres[i];
-      return parametre ? `${nomSwift(parametre.nom)}: ${this.vers(this.expr(a, parametre.type), parametre.type, `la fonction « ${valeur.nom} » (${parametre.nom})`)}` : '';
+      return parametre ? `${nomSwift(parametre.nom)}: ${this.donne(a, parametre, valeur.nom)}` : '';
     });
     // Une fonction qui attend : son appel est attendu, avec la tâche en cours en dernier.
     if (valeur.attend) args.push(this.tache ?? 'nil');
     const appel = `${nomSwift(valeur.nom)}(${args.filter(Boolean).join(', ')})`;
     const code = valeur.attend ? `await ${appel}` : appel;
     return { code: fonction.leve || valeur.attend ? this.leve(code) : code, type: fonction.retour, opt: fonction.opt };
+  }
+
+  /** La valeur donnée au paramètre d'une fonction ; s'il peut être rien, l'absence lui arrive telle quelle. */
+  private donne(a: Valeur, parametre: { nom: string; type: TypeValeur; ouRien?: true }, fonction: string): string {
+    const lue = this.expr(a, parametre.type);
+    return parametre.ouRien ? this.versRien(lue, parametre.type) : this.vers(lue, parametre.type, `la fonction « ${fonction} » (${parametre.nom})`);
   }
 
   /** Un canal : la valeur, lue comme un CanalHumalis. */
@@ -1282,7 +1302,7 @@ export class Valeurs {
     }
     const calculees = valeur.arguments.map((a, i) => {
       const parametre = fonction.parametres[i];
-      return parametre ? `let v${i}: ${this.types.swift(parametre.type, parametre.ouRien === true)} = ${this.vers(this.expr(a, parametre.type), parametre.type, `la fonction « ${valeur.fonction} » (${parametre.nom})`)}` : '';
+      return parametre ? `let v${i}: ${this.types.swift(parametre.type, parametre.ouRien === true)} = ${this.donne(a, parametre, valeur.fonction)}` : '';
     });
     const args = [...fonction.parametres.map((p, i) => `${nomSwift(p.nom)}: v${i}`), ...(fonction.attend ? ['tache'] : [])];
     return `{ () -> TacheHumalis in ${calculees.filter(Boolean).join('; ')}${calculees.length ? '; ' : ''}return lancerTacheHumalis(${chaineSwift(valeur.fonction)}, ${valeur.ligne}, ${valeur.relances}) { tache in _ = try await ${nomSwift(valeur.fonction)}(${args.join(', ')}) } }()`;
@@ -1516,7 +1536,9 @@ export class Valeurs {
       this.refuser(`le champ « ${nom} », inconnu sur cette valeur,`);
       return { code: 'ValeurHumalis.rien', type: INCONNU, opt: false };
     }
-    return { code: `${objet.code}${point}${champ.swift}`, type: champ.type, opt: objet.opt || champ.opt, chaine: objet.opt && !champ.opt };
+    // Un identifiant est toujours là ; une valeur souple sait déjà dire « rien ».
+    const notable = objet.type.genre === 'donnee' && champ.cle !== 'id' && champ.type.genre !== 'inconnu' && champ.type.genre !== 'sorte';
+    return { code: `${objet.code}${point}${champ.swift}`, type: champ.type, opt: objet.opt || champ.opt, chaine: objet.opt && !champ.opt, ...(notable ? { origine: origineChamp((objet.type as { nom: string }).nom, champ.cle) } : {}) };
   }
 
   // ─── Conditions ──────────────────────────────────────────────────────────
@@ -1590,6 +1612,7 @@ export class Valeurs {
       case 'faux':
         return gauche.type.genre === 'booleen' && !gauche.opt ? contraireDe(gauche.code) : `(${this.vers(gauche, BOOLEEN)} == false)`;
       case 'rien':
+        this.types.riens.noter(gauche.origine);
         if (gauche.type.genre === 'inconnu') return `${gauche.opt ? `(${gauche.code} ?? .rien)` : gauche.code}.estRien`;
         return gauche.opt ? `(${gauche.code} == nil)` : 'false';
       case 'contient': {
@@ -1622,6 +1645,7 @@ export class Valeurs {
     const op = symbole[operateur];
     // Comparer à « rien », ou deux valeurs qui peuvent manquer : l'absence compte.
     if (droite.code === 'nil') {
+      this.types.riens.noter(gauche.origine);
       if (gauche.type.genre === 'inconnu') return `${gauche.opt ? `(${gauche.code} ?? .rien)` : gauche.code}${operateur === 'egal' ? '.estRien' : '.estPresent'}`;
       return gauche.opt ? `(${gauche.code} ${op} nil)` : operateur === 'egal' ? 'false' : 'true';
     }
