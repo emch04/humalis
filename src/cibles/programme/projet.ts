@@ -31,8 +31,9 @@ import { GENERALISTE_JS } from '../web/generaliste.js';
 import { FORMAT_JS, TAILLE_JS, DATES_JS, FORMES_TEXTE_JS } from '../format.js';
 import type { Ecrivain } from '../web/ecrivain.js';
 import { APERCU_NOTE_JS, lieuNote } from '../commun/noter.js';
+import { NOMS_DE_CHAMPS_JS, nomsEcritsTraduits, type NomDeChamp } from '../commun/noms-de-champs.js';
 import { JOURNAL_PROGRAMME_JS } from '../commun/journal.js';
-import { chaine } from '../web/noms.js';
+import { camel, chaine } from '../web/noms.js';
 import { avecReseau, ecrireActionReseau, IMPORTS_RESEAU, RESEAU_JS } from './reseau.js';
 import { IMPORTS_PARALLELE, PARALLELE_JS, blocParalleleProgramme } from './parallele.js';
 import { CARTE_JS } from '../commun/gpu-web.js';
@@ -82,6 +83,11 @@ export function verifierPourLeProgramme(application: Application): Diagnostic[] 
 }
 
 /** Les outils des fichiers, des requêtes, du système et de « quitter » : ils disent l'erreur en français. */
+/** La réponse d'une API garde ses noms de champs : « creeLe » s'y lit comme il est écrit. */
+function programmeJs(noms: NomDeChamp[] = []): string {
+  return PROGRAMME_JS.replace('RECEVOIR_HUMALIS', () => (noms.length ? `${NOMS_DE_CHAMPS_JS}\nconst recevoirHumalis = nomsDeSource(${JSON.stringify(noms)}).recus;` : 'const recevoirHumalis = (valeur) => valeur;'));
+}
+
 const PROGRAMME_JS = `// ─── Le terminal, les fichiers, quitter ──────────────────────────────────
 
 ${APERCU_NOTE_JS}
@@ -117,6 +123,7 @@ async function ligneHumalis(erreur) {
 
 /** « envoyer requete vers "https://…" » : la réponse en JSON (ou en texte), une erreur en français sinon. */
 ${ADRESSES_JS.replace(/^export /gm, '')}
+RECEVOIR_HUMALIS
 async function requeteHumalis(methode, adresse, corps) {
   adresseSure(adresse);
   if (!/^https?:\\/\\//.test(String(adresse))) throw new Error(\`« envoyer requete » : dans un programme, l'adresse est complète (https://…) ; « \${adresse} » ne l'est pas.\`);
@@ -134,7 +141,7 @@ async function requeteHumalis(methode, adresse, corps) {
   if (!reponse.ok) throw new Error(\`« envoyer requete » : « \${adresse} » a répondu \${reponse.status}\${texte ? \` (\${texte.slice(0, 120)})\` : ''}.\`);
   if (texte === '') return null;
   try {
-    return JSON.parse(texte);
+    return recevoirHumalis(JSON.parse(texte));
   } catch {
     return texte;
   }
@@ -484,7 +491,7 @@ import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, m
 import { spawnSync } from 'node:child_process';
 ${avecParallele ? IMPORTS_PARALLELE : ''}${reseau ? IMPORTS_RESEAU : ''}${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}${avecTableaux ? IMPORTS_TABLEAUX : ''}${avecOptim ? IMPORTS_OPTIM : ''}${avecSymbolique ? IMPORTS_SYMBOLIQUE_NODE : ''}${avecVision ? IMPORTS_VISION_NODE : ''}
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
-${sansRetrait(LISTES_JS)}${generalisteProgramme}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${avecVision ? visionNodeJs(avecVisionDnn) : ''}${avecTableaux ? TABLEAUX_JS + TABLEAUX_NODE_JS : ''}${avecOptim ? OPTIM_NODE_JS : ''}${avecSymbolique ? SYMBOLIQUE_NODE_JS : ''}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
+${sansRetrait(LISTES_JS)}${generalisteProgramme}${programmeJs(/\brequeteHumalis\(/.test(fonctions + corps) ? nomsEcritsTraduits(application, camel) : [])}${PERSISTANCE_NODE_JS}${avecVision ? visionNodeJs(avecVisionDnn) : ''}${avecTableaux ? TABLEAUX_JS + TABLEAUX_NODE_JS : ''}${avecOptim ? OPTIM_NODE_JS : ''}${avecSymbolique ? SYMBOLIQUE_NODE_JS : ''}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
 // ─── Les fonctions du fichier ────────────────────────────────────────────
 
 ${fonctions}
@@ -549,7 +556,7 @@ export function genererCalculsServeur(fonctions: FonctionRI[], options: { nom: s
   const avecVision = utiliseVision(fonctions);
   return `// Produit par Humalis depuis ${options.source} : les calculs du serveur.
 ${avecVision ? `import { ${NOMS_VISION_JS.filter((n) => n !== 'initialiserVisionHumalis').join(', ')} } from './vision.js';\n` : ''}${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
-${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(corps) ? CARTE_JS : ''}
+${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${programmeJs()}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(corps) ? CARTE_JS : ''}
 ${corps}
 export { ${fonctions.map((f) => nomJs(f.nom)).join(', ')} };
 `;
@@ -576,7 +583,7 @@ import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, m
 import { spawnSync } from 'node:child_process';
 ${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}${avecOptim ? IMPORTS_OPTIM : ''}${avecSymbolique ? IMPORTS_SYMBOLIQUE_NODE : ''}
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
-${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${avecOptim ? OPTIM_NODE_JS : ''}${avecSymbolique ? SYMBOLIQUE_NODE_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions) ? CARTE_JS : ''}
+${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${programmeJs()}${avecOptim ? OPTIM_NODE_JS : ''}${avecSymbolique ? SYMBOLIQUE_NODE_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions) ? CARTE_JS : ''}
 ${fonctions}
 
 /** Une vérification : la valeur obtenue, comparée en JSON à l'attendue ; ou une erreur dont le message contient le refus. */

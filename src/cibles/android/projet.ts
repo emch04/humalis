@@ -40,6 +40,7 @@ import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_KT } from './taches.js';
 import { utiliseTaches } from '../web/taches.js';
 import { refusDesEnvoisAuServeur } from '../commun/envois-serveur.js';
+import { nomsDeLaSource } from '../commun/noms-de-champs.js';
 import { camel as camelJson } from '../web/noms.js';
 import { refusStyleConditionnel, stylesConditionnels } from '../commun/styles-conditionnels.js';
 import { limitesKotlin } from '../commun/limites-natives.js';
@@ -49,7 +50,7 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import { MESSAGES, versionDe } from '../../i18n/messages.js';
 import { simplifier } from '../../analyse/elements.js';
 import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
-import type { Action, Application, Ecran, SourceRI, ThemeRI } from '../../ri/types.js';
+import type { Action, Application, Ecran, ThemeRI } from '../../ri/types.js';
 import { finitToujours, listesChangeesSurPlace, nomsChanges, sousActions } from '../../ri/actions.js';
 import { contenuBinaire } from '../binaire.js';
 import { cheminsDesPages } from '../web/projet.js';
@@ -70,7 +71,7 @@ import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, traduireMessagesKo
 import { EcrivainKotlin } from './ecrivain.js';
 import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, PROPRIETES_GRADLE, EXTRACTION_DONNEES, SAUVEGARDE, SECURITE_RESEAU, TABLE_DEBOGUEUR, THEME_XML, VERSIONS, constructionApp, couleurIcone, iconeAdaptative, manifeste, reglagesGradle } from './gradle.js';
 import { iconesKotlin } from './icones.js';
-import { chaineKotlin, identifiantAndroid, nomApplication, nomComposant, nomKotlin, nomRoute } from './noms.js';
+import { chaineKotlin, cleJson, identifiantAndroid, nomApplication, nomComposant, nomKotlin, nomRoute } from './noms.js';
 import { GenerateurPage, type ContexteAndroid } from './page.js';
 import { Valeurs, type Portee } from './valeurs.js';
 import { dansLePaquet, lireVueNatifKt, stylesKotlinNommes, type VueNatifKt } from './natifs.js';
@@ -265,13 +266,15 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
   return e.texte();
 }
 
-function sourcesKotlin(paquet: string, sources: SourceRI[], serveur: string): string {
+function sourcesKotlin(paquet: string, application: Application, serveur: string): string {
+  const { sources } = application;
   const e = new EcrivainKotlin();
   e.ligne("// Produit par Humalis : les API que les pages appellent. Un jeton public part avec l'application ; un secret n'est jamais écrit ici.");
   e.ligne(`package ${paquet}`);
   e.ligne();
   e.bloc('object Sources {', () => {
     for (const s of sources) {
+      const noms = nomsDeLaSource(application, s, cleJson);
       const champs = [
         `nom = ${chaineKotlin(s.nom)}`,
         // Une source à jeton secret : l'application appelle la passerelle du serveur Humalis, avec sa session ; le secret n'est jamais ici.
@@ -285,6 +288,7 @@ function sourcesKotlin(paquet: string, sources: SourceRI[], serveur: string): st
         ...(s.session || s.passerelle ? ['session = true'] : []),
         `essais = ${s.essais ?? 2}`,
         `delai = ${(s.delai ?? 10) * 1000}`,
+        ...(noms.length ? [`noms = NomsDeSource(listOf(${noms.map(([api, interne]) => `${chaineKotlin(api)} to ${chaineKotlin(interne)}`).join(', ')}))`] : []),
       ];
       e.ligne(`val ${nomKotlin(s.nom)} = SourceHumalis(${champs.join(', ')})`);
     }
@@ -1062,7 +1066,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     e.ligne(`const val ADRESSE_DU_SITE = ${chaineKotlin((application.site?.adresse ?? '').replace(/\/+$/, ''))}`);
   });
   ecrireCode('Configuration.kt', e.texte());
-  if (application.sources.length > 0) ecrireCode('Sources.kt', sourcesKotlin(paquet, application.sources, serveur));
+  if (application.sources.length > 0) ecrireCode('Sources.kt', sourcesKotlin(paquet, application, serveur));
   if (/^http:\/\//.test(serveur) && !/^http:\/\/(10\.0\.2\.2|localhost|127\.0\.0\.1)([:/]|$)/.test(serveur)) {
     avertir(1, `l'application Android ne peut pas appeler « ${serveur} » : le système bloque http://. Utilisez https://.`);
   }

@@ -5,6 +5,7 @@
  */
 
 import { ADRESSES_SWIFT } from '../commun/adresses.js';
+import { NOMS_DE_CHAMPS_SWIFT } from '../commun/noms-de-champs.js';
 import { JOURS_ENVOIS_GARDES } from '../envois-gardes.js';
 
 export const MESSAGES_SWIFT = String.raw`// Produit par Humalis : les messages (« afficher ») et les questions (« confirmer »).
@@ -466,7 +467,10 @@ struct SourceHumalis: Sendable {
     var session: Bool = false
     var essais: Int = 2
     var delai: Double = 10_000
+    var noms = NomsDeSource()
 }
+
+${NOMS_DE_CHAMPS_SWIFT}
 
 /**
  * Une redirection n'est suivie que pour une lecture, vers https, et sans jamais porter un secret (jeton, session, en-tête
@@ -695,7 +699,7 @@ ${ADRESSES_SWIFT.trim()}
         }
         if let envoi {
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            r.httpBody = try? JSONEncoder().encode(envoi)
+            r.httpBody = try? JSONEncoder().encode(source?.noms.envoyes(envoi) ?? envoi)
         }
         return r
     }
@@ -753,7 +757,8 @@ ${ADRESSES_SWIFT.trim()}
             suivi?(EtatRequete(statut: .repos))
             if donnees.isEmpty { return nil }
             guard let lue = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { return nil }
-            let valeur = suivre(suivre(lue, source?.enveloppe), dans)
+            let recue = suivre(suivre(lue, source?.enveloppe), dans)
+            let valeur = source?.noms.recus(recue) ?? recue
             if valeur == .rien { return nil }
             // On attendait une liste et on reçoit autre chose : la valeur actuelle est gardée.
             guard let lue = Serveur.decoder(valeur, T.self) else { return nil }
@@ -1003,7 +1008,8 @@ ${ADRESSES_SWIFT.trim()}
         progression?(100)
         // Le serveur du projet répond la fiche créée ; une source, ce que son enveloppe désigne.
         guard let lue = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { return nil }
-        return Serveur.decoder(suivre(lue, source?.enveloppe), T.self)
+        let recue = suivre(lue, source?.enveloppe)
+        return Serveur.decoder(source?.noms.recus(recue) ?? recue, T.self)
     }
 
     /** Un envoi depuis un fichier, avec sa progression. */

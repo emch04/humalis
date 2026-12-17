@@ -4,6 +4,7 @@ import { codeAvantEnvoi, limitesDesRoutes } from '../serveur/bornes.js';
 import type { Application, SourceRI } from '../../ri/types.js';
 import { variableDAdresse } from '../web/sources.js';
 import { ADRESSES_JS } from '../commun/adresses.js';
+import { nomsDeLaSource, NOMS_DE_CHAMPS_JS } from '../commun/noms-de-champs.js';
 import { avecLocalesSynchro, avecSecuriteWeb } from '../commun/donnees-comptes-web.js';
 
 export function serveurJs(o: { application: Application; session: boolean; sessionDuServeur: boolean }): string {
@@ -15,7 +16,7 @@ export function serveurJs(o: { application: Application; session: boolean; sessi
     const nom = variableDAdresse(source, 'VITE');
     // Une source à jeton secret : la passerelle du serveur Humalis, avec sa session.
     const base = source.passerelle ? `(import.meta.env.VITE_HUMALIS_SERVEUR ?? '') + ${JSON.stringify(`/api/passerelle/${encodeURIComponent(source.nom)}`)}` : `import.meta.env.${nom} ?? ${JSON.stringify(source.adresse.replace(/\/+$/, ''))}`;
-    return `  ${JSON.stringify(source.nom)}: { base: ${base}, session: ${source.session || source.passerelle === true}, compte: ${source.session === true}, enveloppe: ${JSON.stringify(source.enveloppe)}, erreur: ${JSON.stringify(source.erreurDans)}, entetes: ${JSON.stringify(Object.fromEntries(source.entetes.map((e) => [e.nom, e.valeur])))}, jeton: ${JSON.stringify(source.jetonPublic)}, essais: ${source.essais ?? 2}, delai: ${source.delai ?? 10}, cache: ${source.cache ?? 0} }`;
+    return `  ${JSON.stringify(source.nom)}: { base: ${base}, session: ${source.session || source.passerelle === true}, compte: ${source.session === true}, enveloppe: ${JSON.stringify(source.enveloppe)}, erreur: ${JSON.stringify(source.erreurDans)}, entetes: ${JSON.stringify(Object.fromEntries(source.entetes.map((e) => [e.nom, e.valeur])))}, jeton: ${JSON.stringify(source.jetonPublic)}, essais: ${source.essais ?? 2}, delai: ${source.delai ?? 10}, cache: ${source.cache ?? 0}, noms: nomsDeSource(${JSON.stringify(nomsDeLaSource(application, source, camel))}) }`;
   }).join(',\n');
   const baseSession = sourceSession
     ? `import.meta.env.${variableDAdresse(sourceSession, 'VITE')} ?? ${JSON.stringify(sourceSession.adresse.replace(/\/+$/, ''))}`
@@ -31,7 +32,8 @@ ${sessionDuServeur ? "import { createSessionClient, SessionExpiredError } from '
 ${BASE}
 ${ADRESSES_JS}
 ${LECTURES}
-${sources ? `const SOURCES = {\n${configuration}\n};\n${SOURCES}` : ''}
+${sources ? `${NOMS_DE_CHAMPS_JS}
+const SOURCES = {\n${configuration}\n};\n${SOURCES}` : ''}
 ${sessionDuServeur ? RENOUVELLEMENT : ''}
 ${codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel))}
 ${sources || fichiers ? preuveJs(session && sourceSession !== undefined) : ''}${serveurTexte(sources, sessionDuServeur)}
@@ -293,8 +295,9 @@ function extraire(brut, source, appel, actuelle) {
   if (brut === undefined) return actuelle;
   const valeur = suivre(suivre(brut, source.enveloppe), appel.dans);
   if (valeur === undefined || valeur === null) return actuelle;
-  return Array.isArray(actuelle) && !Array.isArray(valeur) ? actuelle : valeur;
+  return Array.isArray(actuelle) && !Array.isArray(valeur) ? actuelle : source.noms.recus(valeur);
 }
+const versLaSource = (donnees, options) => (options?.source ? SOURCES[options.source].noms.envoyes(donnees) : donnees);
 function messageDeLErreur(erreur) {
   if (erreur instanceof AdresseRefusee) return erreur.message;
   if (erreur instanceof ErreurSource) {
@@ -467,12 +470,12 @@ export const serveur = {
   lireUn: (adresse, id, actuelle, options) => ${sources ? "options?.source ? appelerSource(avecId(adresse, id), { method: 'GET' }, actuelle, options) : " : ''}(id === null || id === undefined || id === '' ? Promise.resolve(actuelle) : appeler(avecId(adresse, id), { method: 'GET' }, actuelle)),
   envoyer: async (adresse, donnees, actuelle, options) => {
     // « options.entetes » : le jeton du contrôle anti-robots, vers une route « avec verification humaine ».
-    const requete = { method: 'POST', headers: { 'Content-Type': 'application/json', ...(options?.entetes ?? {}) }, body: JSON.stringify(await preparer(donnees)) };
+    const requete = { method: 'POST', headers: { 'Content-Type': 'application/json', ...(options?.entetes ?? {}) }, body: JSON.stringify(${sources ? 'versLaSource(await preparer(donnees), options)' : 'await preparer(donnees)'}) };
     return ${sources ? 'options?.source ? appelerSource(adresse, requete, actuelle, options) : ' : ''}appeler(adresse, requete, actuelle);
   },
   supprimer: (adresse, id, options) => ${sources ? "options?.source ? appelerSource(avecId(adresse, id), { method: 'DELETE' }, undefined, options) : " : ''}appeler(avecId(adresse, id), { method: 'DELETE' }, undefined),
   modifier: async (adresse, id, donnees, options) => {
-    const requete = { method: ${sources ? "options?.source && options.remplacement ? 'PUT' : 'PATCH'" : "'PATCH'"}, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(await preparer(donnees)) };
+    const requete = { method: ${sources ? "options?.source && options.remplacement ? 'PUT' : 'PATCH'" : "'PATCH'"}, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(${sources ? 'versLaSource(await preparer(donnees), options)' : 'await preparer(donnees)'}) };
     return ${sources ? 'options?.source ? appelerSource(avecId(adresse, id), requete, undefined, options) : ' : ''}appeler(avecId(adresse, id), requete, undefined);
   },
   telecharger,
@@ -1135,7 +1138,7 @@ export async function televerser(choisi, adresse, options, actuelle) {
         await preuve.assurer(depuis).catch((erreur) => { throw { code: 403, message: erreur.message }; });
         return envoyerUnFichier(fichier, adresse, options, avancer);
       });
-      const valeur = suivre(brut, source.enveloppe);
+      const recue = suivre(brut, source.enveloppe), valeur = source.noms ? source.noms.recus(recue) : recue;
       // Le serveur du projet répond la fiche créée, telle quelle (son champ peut s'appeler « fichier »).
       reponses.push(options.source !== undefined && valeur !== null && typeof valeur === 'object' && 'fichier' in valeur ? valeur.fichier : valeur);
     }

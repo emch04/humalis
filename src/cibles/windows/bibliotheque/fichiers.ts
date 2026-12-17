@@ -153,7 +153,8 @@ public static class Fichiers
             suivi?.Ecrire(100d);
             etat?.Changer("repos");
             var lue = V.LireJson(texte);
-            return source?.Enveloppe is { } enveloppe ? V.Champ(lue, enveloppe) ?? lue : lue;
+            var recue = source?.Enveloppe is { } enveloppe ? V.Champ(lue, enveloppe) ?? lue : lue;
+            return source?.Noms is { } noms ? noms.Recus(recue) : recue;
         }
         catch (ErreurHumalis e)
         {

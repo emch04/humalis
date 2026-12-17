@@ -29,6 +29,7 @@ import { VERSION_IOS, VERSION_MACOS } from './xcode.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { scriptPublier, reglagesExport } from './publier.js';
 import { cssElements } from '../web/css-elements.js';
+import { nomsDeLaSource } from '../commun/noms-de-champs.js';
 import { camel as camelJson } from '../web/noms.js';
 import { limitesSwift } from '../commun/limites-natives.js';
 import { limitesDesRoutes } from '../serveur/bornes.js';
@@ -41,7 +42,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { actionsQuiLevent, finitToujours, sousActions } from '../../ri/actions.js';
 import { suiteSansEffetVisible } from '../../ri/suites.js';
 import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
-import type { Action, Application, Ecran, Etat, NoeudVue, SourceRI, ThemeRI } from '../../ri/types.js';
+import type { Action, Application, Ecran, Etat, NoeudVue, ThemeRI } from '../../ri/types.js';
 import { contenuBinaire } from '../binaire.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { cheminsDesPages, donneesDesPages, styles as stylesDuSite } from '../web/projet.js';
@@ -56,7 +57,7 @@ import { emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
 import { besoinsCaptures } from './captures.js';
 import { SALONS_SWIFT } from './salons.js';
 import { nomIcone } from './icones.js';
-import { chaineSwift, nomApplication, nomComposant, nomPage, nomRoute, nomSwift } from './noms.js';
+import { chaineSwift, cleJson, nomApplication, nomComposant, nomPage, nomRoute, nomSwift } from './noms.js';
 import { GenerateurPage, type ContexteApple } from './page.js';
 import { CssApple } from './css.js';
 import { CssExact } from './css-exact.js';
@@ -547,13 +548,15 @@ function commandesSwift(application: Application, app: ContexteApple, portee: Po
   return { code: e.texte(), menus };
 }
 
-function sourcesSwift(sources: SourceRI[]): string {
+function sourcesSwift(application: Application): string {
+  const { sources } = application;
   const e = new Ecrivain();
   e.ligne("// Produit par Humalis : les API que les pages appellent. Un jeton public part avec l'application ; un secret n'est jamais écrit ici.");
   e.ligne('import Foundation');
   e.ligne();
   e.bloc('enum Sources {', () => {
     for (const s of sources) {
+      const noms = nomsDeLaSource(application, s, cleJson);
       const champs = [
         `nom: ${chaineSwift(s.nom)}`,
         `adresse: ${chaineSwift(s.adresse)}`,
@@ -564,6 +567,7 @@ function sourcesSwift(sources: SourceRI[]): string {
         ...(s.session ? ['session: true'] : []),
         `essais: ${s.essais ?? 2}`,
         `delai: ${(s.delai ?? 10) * 1000}`,
+        ...(noms.length ? [`noms: NomsDeSource([${noms.map(([api, interne]) => `(${chaineSwift(api)}, ${chaineSwift(interne)})`).join(', ')}])`] : []),
       ];
       e.ligne(`static let ${nomSwift(s.nom)} = SourceHumalis(${champs.join(', ')})`);
     }
@@ -1383,7 +1387,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
   if (disposition.menu?.length) ecrire('Humalis/Menu.swift', menuSwift(disposition.menu));
   for (const p of policesCopiees) ecrire(`Ressources/${nomFichierPlat(p.fichier)}`, contenuBinaire(options.polices!.get(p.fichier)!));
   ecrire('Humalis/Configuration.swift', configurationSwift(application, options));
-  if (application.sources.length > 0) ecrire('Humalis/Sources.swift', sourcesSwift(application.sources));
+  if (application.sources.length > 0) ecrire('Humalis/Sources.swift', sourcesSwift(application));
 
   // Les variables partagées peuvent citer des types de fiches : avant Donnees.swift.
   portee.variables.clear();

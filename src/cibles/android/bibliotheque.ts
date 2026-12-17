@@ -9,6 +9,7 @@
  */
 
 import { ADRESSES_KT } from '../commun/adresses.js';
+import { NOMS_DE_CHAMPS_KT } from '../commun/noms-de-champs.js';
 import { DECIMAUX_OCTETS_KT } from './decimaux-octets.js';
 import { MATHS_EXACTES_KT } from './maths-exactes.js';
 import { ALGEBRE_KT } from './algebre.js';
@@ -1728,7 +1729,10 @@ data class SourceHumalis(
     val session: Boolean = false,
     val essais: Int = 2,
     val delai: Int = 10000,
+    val noms: NomsDeSource = NomsDeSource(),
 )
+
+${NOMS_DE_CHAMPS_KT}
 
 private class Reponse(val code: Int, val corps: String, val cookies: List<String>)
 
@@ -1898,7 +1902,8 @@ object Serveur {
         }
         if (r.code !in 200..299) throw refus(r, source)
         progression?.invoke(100.0)
-        return suivre(lireJson(r.corps), source?.enveloppe)
+        val recue = suivre(lireJson(r.corps), source?.enveloppe)
+        return if (source == null) recue else source.noms.recus(recue)
     }
 
     /** Un nom de fichier dans un en-tête de formulaire : ses guillemets et ses fins de ligne n'y ajoutent rien (la règle du web). */
@@ -2190,10 +2195,11 @@ object Serveur {
             // Une valeur hors de ses limites n'est pas envoyée : la raison s'affiche comme un refus du serveur.
             if (source == null && envoi != null) Limites.faute(adresse, verbe, id, envoi)?.let { throw ErreurHumalis(it) }
             val depuis = PreuveRecente.combien
-            var r = envoyerRequete(adresseComplete(adresse, id, source, filtres), verbe, envoi?.let { versJson(it) }, source, cleEnvoi)
+            val corps = envoi?.let { versJson(source?.noms?.envoyes(it) ?: it) }
+            var r = envoyerRequete(adresseComplete(adresse, id, source, filtres), verbe, corps, source, cleEnvoi)
             if (PreuveRecente.demandee(r.code, r.corps, source)) {
                 PreuveRecente.assurer(depuis)
-                r = envoyerRequete(adresseComplete(adresse, id, source, filtres), verbe, envoi?.let { versJson(it) }, source, cleEnvoi)
+                r = envoyerRequete(adresseComplete(adresse, id, source, filtres), verbe, corps, source, cleEnvoi)
             }
             // Le premier essai de cet envoi tourne encore sur le serveur : on réessaiera.
             if (r.code == 409 && cleEnvoi != null) throw ErreurHumalis(PAS_DE_REPONSE, sansReseau = true)
@@ -2212,7 +2218,8 @@ object Serveur {
             }
             suivi?.invoke(EtatRequete())
             if (r.corps.isBlank()) return null
-            return suivre(suivre(lireJson(r.corps), source?.enveloppe), dans)
+            val recue = suivre(suivre(lireJson(r.corps), source?.enveloppe), dans)
+            return if (source == null) recue else source.noms.recus(recue)
         } catch (e: ErreurHumalis) {
             suivi?.invoke(EtatRequete("erreur", e.raison))
             throw e

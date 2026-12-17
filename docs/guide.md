@@ -7558,6 +7558,8 @@ page "produit" avec parametre id :
 - Une route peut `lire`, `creer`, `modifier` (`par remplacement` pour un PUT) et
   `supprimer`. Un jeton secret ne s'écrit jamais dans le fichier : Humalis le
   refuse.
+- Un champ s'écrit exactement comme l'API le nomme : `creeLe`, `product_id`, `URL`. Il se lit
+  (`ligne.creeLe`) et repart (`avec creeLe = …`) avec ce nom.
 - Une source marche sur le web, le bureau, Apple, Android et Windows. Un site statique
   la refuse.
 

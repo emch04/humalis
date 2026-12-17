@@ -7,6 +7,7 @@ import type { ActionDonnee, Donnee, InstructionServeur, MorceauAdresse, Modifica
 import { listeDe, type TypeValeur } from './types.js';
 import type { Diagnostic } from './erreurs.js';
 import { proposerNom } from './suggestions.js';
+import { camel } from '../cibles/web/noms.js';
 
 /** Ce que l'analyse retient de chaque source, pour vérifier les requêtes qui la visent. */
 export interface InfoSource {
@@ -96,6 +97,9 @@ export function analyserSources(sources: Source[], serveurs: Serveur[], diagnost
         }
         if (champs.has(champ.nom)) erreur(`le champ « ${champ.nom} » est déjà déclaré dans la donnée « ${donnee.nom} ».`, champ.ligne);
         champs.add(champ.nom);
+        // Dans une application, un champ perd ses majuscules : deux champs d'une même donnée doivent rester deux noms.
+        const pareil = [...champs].find((autre) => autre !== champ.nom && camel(autre) === camel(champ.nom));
+        if (pareil !== undefined) erreur(`dans la donnée « ${donnee.nom} », « ${pareil} » et « ${champ.nom} » ne se distinguent que par leurs majuscules : pour Humalis, c'est le même nom. Déclarez seulement celui que vos pages lisent.`, champ.ligne);
       }
     }
 

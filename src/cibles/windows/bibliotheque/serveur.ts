@@ -1,4 +1,5 @@
 import { ADRESSES_AVEC_VALEURS_CS } from '../../commun/adresses.js';
+import { NOMS_DE_CHAMPS_CS } from '../../commun/noms-de-champs.js';
 
 /**
  * Le serveur Humalis et les API existantes, en C# : les mêmes règles que la cible Apple.
@@ -17,7 +18,9 @@ using System.Threading.Tasks;
 namespace Humalis;
 
 /// <summary>Une API existante (« source "…" : »). Un jeton secret n'est jamais dans l'application.</summary>
-public sealed record Source(string Nom, string Adresse, bool Session = false, string? Enveloppe = null, string? ErreurDans = null, (string nom, string valeur)[]? Entetes = null, string? Jeton = null, string? PlaceJeton = null, int Essais = 0, double? Delai = null);
+public sealed record Source(string Nom, string Adresse, bool Session = false, string? Enveloppe = null, string? ErreurDans = null, (string nom, string valeur)[]? Entetes = null, string? Jeton = null, string? PlaceJeton = null, int Essais = 0, double? Delai = null, NomsDeSource? Noms = null);
+
+${NOMS_DE_CHAMPS_CS}
 
 ${ADRESSES_AVEC_VALEURS_CS.trim()}
 
@@ -125,7 +128,7 @@ public static class Serveur
             if (source.PlaceJeton == "autorisation") r.Headers.TryAddWithoutValidation("Authorization", "Bearer " + jeton);
             else if (source.PlaceJeton is { } place && place.StartsWith("entete:")) r.Headers.TryAddWithoutValidation(place[7..], jeton);
         }
-        if (envoi is not null) r.Content = new StringContent(V.EnJson(envoi), Encoding.UTF8, "application/json");
+        if (envoi is not null) r.Content = new StringContent(V.EnJson(source?.Noms?.Envoyes(envoi) ?? envoi), Encoding.UTF8, "application/json");
         return r;
     }
 
@@ -270,7 +273,8 @@ public static class Serveur
                 throw erreur;
             }
             suivi?.Changer("repos");
-            return Suivre(Suivre(V.LireJson(corps), source?.Enveloppe), dans);
+            var recue = Suivre(Suivre(V.LireJson(corps), source?.Enveloppe), dans);
+            return source?.Noms is { } noms ? noms.Recus(recue) : recue;
         }
         catch (ErreurHumalis e)
         {

@@ -1278,7 +1278,7 @@ class Construction {
             adresse: this.analyse.adressesRequetes.get(instruction) ?? instruction.adresse,
             ...this.morceauxAdresse(instruction),
             objet: this.valeur(instruction.objet),
-            changements: instruction.changements.map((c) => ({ champ: simplifier(c.champ), valeur: this.valeur(c.valeur) })),
+            changements: instruction.changements.map((c) => ({ champ: instruction.source === undefined ? simplifier(c.champ) : c.champ, valeur: this.valeur(c.valeur) })),
             ...(instruction.source !== undefined ? { source: instruction.source } : {}),
             ...(this.analyse.reglesOperations.get(instruction)?.remplacement ? { remplacement: true } : {}),
             ...(instruction.enAttente ? { enAttente: true } : {}),

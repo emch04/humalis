@@ -589,7 +589,7 @@ export class GenerateurMoteur extends GenerateurPage {
             ? `await serveur.telecharger(${chaine(action.adresse)}, ${x(action.objet)}.id);`
             : action.type === 'suppression'
               ? `await serveur.supprimer(${adresseJs(action, x, chaine)}, ${x(action.objet)}.id${source});`
-              : `await serveur.modifier(${adresseJs(action, x, chaine)}, ${x(action.objet)}.id, { ${action.changements.map((c) => `${camel(c.champ)}: ${x(c.valeur)}`).join(', ')} }${source});`;
+              : `await serveur.modifier(${adresseJs(action, x, chaine)}, ${x(action.objet)}.id, { ${action.changements.map((c) => `${action.source === undefined ? camel(c.champ) : chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }${source});`;
         const facultatif = action.objet.type === 'variable' && this.contexte.facultatives?.has(action.objet.nom);
         if (facultatif) e.bloc(`if (${x(action.objet)} !== null) {`, () => e.ligne(appel));
         else e.ligne(appel);

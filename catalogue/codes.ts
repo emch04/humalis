@@ -795,6 +795,7 @@ export const CODES: Record<string, string> = {
   "route-nom-en-double": "HUM-3520",
   "source-adresse-accolades": "HUM-3521",
   "adresse-identifiant-deux-fois": "HUM-3522",
+  "source-champs-majuscules": "HUM-3523",
   "capture-double-app": "HUM-1448",
   "capture-double-serveur": "HUM-1448",
   "capture-sans-vers": "HUM-0684",

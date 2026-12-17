@@ -7539,6 +7539,8 @@ page "product_page" avec parametre id :
 - A route can `lire` (read), `creer` (create), `modifier` (update, `par
   remplacement` for a PUT) and `supprimer` (delete). A secret token is never
   written in the file: Humalis refuses it.
+- A field is written exactly as the API names it: `creeLe`, `product_id`, `URL`. It is read
+  (`ligne.creeLe`) and sent back (`avec creeLe = …`) under that name.
 - A source works on the web, desktop, Apple, Android and Windows. A static site refuses
   it.
 
