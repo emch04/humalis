@@ -1589,6 +1589,13 @@ export interface EnvoiFichier {
 }
 
 /** « modifier p dans "produits" avec prix = … et nom = … » : sur le serveur. */
+/** « prix = 10 » : le champ, sous son nom exact ; « champ "Prix" » : le champ de la page, dont le libellé donne le nom (`libelle`). */
+export interface ChampEnvoye {
+  champ: string;
+  valeur: Expression;
+  libelle?: true;
+}
+
 export interface Modification {
   type: 'Modification';
   objet: Expression;
@@ -1597,7 +1604,7 @@ export interface Modification {
   morceaux?: MorceauAdresse[];
   source?: string;
   /** Chaque champ changé : « prix = p.prix - 1 », ou « champ "prix" » (la valeur d'un champ de la page). */
-  changements: { champ: string; valeur: Expression }[];
+  changements: ChampEnvoye[];
   /** « … hors ligne » : sans réseau, gardée puis envoyée au retour de la connexion. */
   enAttente?: boolean;
   ligne: number;

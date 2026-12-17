@@ -15,6 +15,7 @@ import { construireMicrologiciel, construirePilotes } from './embarque.js';
 import { simplifier } from '../analyse/elements.js';
 import { camel } from '../cibles/web/noms.js';
 import type { Test as TestAst,
+  ChampEnvoye,
   Programme,
   Page,
   Instruction,
@@ -649,6 +650,11 @@ class Construction {
   /** Les boucles réécrites jusqu'ici (boucles.ts) : leurs variables ajoutées portent ce numéro. */
   private bouclesChangees = 0;
   private aDesSequences = false;
+
+  /** Les champs d'une modification : vers une source, le nom écrit, ou celui du champ de la page comme pour un envoi. */
+  private champsEnvoyes(champs: ChampEnvoye[], source: string | undefined): { champ: string; valeur: Valeur }[] {
+    return champs.map((c) => ({ champ: source === undefined ? simplifier(c.champ) : c.libelle ? camel(c.champ) : c.champ, valeur: this.valeur(c.valeur) }));
+  }
 
   private initialeLocale(instruction: DeclarationVariable): Valeur {
     const depart = this.analyse.symbolique.expressionsFormules.has(instruction.valeur)
@@ -1285,7 +1291,7 @@ class Construction {
             adresse: this.analyse.adressesRequetes.get(instruction) ?? instruction.adresse,
             ...this.morceauxAdresse(instruction),
             objet: this.valeur(instruction.objet),
-            changements: instruction.changements.map((c) => ({ champ: instruction.source === undefined ? simplifier(c.champ) : c.champ, valeur: this.valeur(c.valeur) })),
+            changements: this.champsEnvoyes(instruction.changements, instruction.source),
             ...(instruction.source !== undefined ? { source: instruction.source } : {}),
             ...(this.analyse.reglesOperations.get(instruction)?.remplacement ? { remplacement: true } : {}),
             ...(instruction.enAttente ? { enAttente: true } : {}),

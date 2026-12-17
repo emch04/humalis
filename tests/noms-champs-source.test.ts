@@ -236,6 +236,19 @@ Console.WriteLine(V.EnJson(noms.Envoyes((Fiche)V.LireJson(${JSON.stringify(ENVOY
   }, 240_000);
 });
 
+describe('« avec champ "Prénom usuel" », sans nom écrit', () => {
+  it('la modification envoie le même nom que l’envoi, sur toutes les cibles', () => {
+    const c = compiler(programme('source "api" :', '>adresse "https://api.exemple.org"', '>donnee note :', '>>id : texte', '>route "notes" :', '>>lire une liste de note', '>>creer note', '>>modifier note', 'page "accueil" :', '>variable recues = []', '>titre "A"', '>champ "Prénom usuel"', '>pour chaque n dans recues :', '>>bouton "Changer"', '>>quand l\'utilisateur clique sur "Changer" :', '>>>modifier n dans "notes" de la source "api" avec champ "Prénom usuel" et creeLe = "x"', '>>>envoyer requete vers "notes" de la source "api" avec champ "Prénom usuel" et creeLe = "x"'));
+    const lignes = (f: Map<string, unknown>) => [...f].filter(([n, v]) => /ccueil\.(js|swift|kt|cs)$/.test(n) && typeof v === 'string').flatMap(([, v]) => (v as string).split('\n')).filter((l) => l.includes('creeLe'));
+    const a = () => c.application! as never;
+    for (const [cible, f] of [['web', genererProjetMoteur(a(), options)], ['Apple', genererProjetApple(a(), options).fichiers], ['Android', genererProjetAndroid(a(), options as never).fichiers], ['Windows', genererProjetWindows(a(), options as never).fichiers]] as const) {
+      const trouvees = lignes(f);
+      expect(trouvees, cible).toHaveLength(2);
+      for (const l of trouvees) expect([l.includes('prenomUsuel'), l.includes('Prénom usuel')], `${cible} : ${l}`).toEqual([true, false]);
+    }
+  });
+});
+
 describe('un programme en ligne de commande', () => {
   it('lit les champs d’une API avec leurs majuscules', async () => {
     const { createServer } = await import('node:http');

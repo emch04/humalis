@@ -4228,7 +4228,7 @@ function analyserOperationServeur(flux: FluxTokens): Suppression | Modification 
   do {
     if (flux.verifier('MOT_CLE', 'champ')) {
       const valeur = analyserOperande(flux);
-      changements.push({ champ: valeur.type === 'Champ' ? valeur.nom : '', valeur });
+      changements.push({ champ: valeur.type === 'Champ' ? valeur.nom : '', valeur, libelle: true });
     } else {
       const champ = flux.attendreNom('le nom du champ à changer').nom;
       flux.attendre('PONCTUATION', '=', `« = » suivi de la nouvelle valeur de « ${champ} »`);
