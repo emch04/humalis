@@ -261,6 +261,8 @@ export interface ResultatAnalyse {
   fonctions: Map<string, InfoFonction>;
   /** « type point : » : chaque type déclaré, en fiche, par nom. */
   typesDeclares: Map<string, TypeValeur>;
+  /** Les données des sources, par leur nom : « avec travail (mission) » les accepte comme un type. */
+  donneesDesSources: Map<string, TypeValeur>;
   /** « calcul proches = les 5 plus proches de … parmi article » d'une page : l'adresse de la route qui lit la donnée. */
   recherchesSens: Map<Expression, string>;
   /** Les outils IA du programme : les formes demandées et les listes d'étiquettes, dans l'ordre de lecture. */
@@ -527,6 +529,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     expressions: new Map(),
     fonctions: new Map(),
     typesDeclares: new Map(),
+    donneesDesSources: new Map(),
     recherchesSens: new Map(),
     methodes: programme.methodes ?? new Map(),
     bouclesDeSuite: new Set(),
@@ -683,6 +686,8 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   }
 
   liens.sources = indexerSources(programme.sources, liens.donnees);
+  // Un nom que deux sources (ou un serveur) se partagent ne désigne personne : il reste refusé comme type.
+  for (const { source } of liens.sources.values()) for (const d of source.donnees) if (d.cle === d.nom && programme.sources.filter((s) => s.donnees.some((x) => x.nom === d.nom)).length === 1) resultat.donneesDesSources.set(d.nom, { genre: 'donnee', nom: d.nom });
 
   const composants: Composants = {
     externes: new Set(programme.composantsExternes.map((c) => c.nom)),
@@ -712,7 +717,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   enregistrerTypes(programme.typesDeclares ?? [], resultat);
   resultat.outilsIa = outilsIaDuProgramme(programme);
   for (const info of fonctions.values()) {
-    const resoudre = (annote: TypeAnnote) => typeDeAnnote(annote, resultat.typesDeclares, resultat.diagnostics);
+    const resoudre = (annote: TypeAnnote) => typeDeAnnote(annote, typesEcrits(resultat), resultat.diagnostics);
     if (info.definition.parametres.some((p) => p.type)) info.types = info.definition.parametres.map((p) => (p.type ? resoudre(p.type) : undefined));
     if (info.definition.retour) info.retourDeclare = resoudre(info.definition.retour);
   }
@@ -721,7 +726,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   if (programme.pilotes?.length || programme.micrologiciel?.appareils.length) {
     resultat.pilotes = analyserPilotes(programme, {
       erreur: (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }),
-      resoudre: (annote) => typeDeAnnote(annote, resultat.typesDeclares, resultat.diagnostics),
+      resoudre: (annote) => typeDeAnnote(annote, typesEcrits(resultat), resultat.diagnostics),
       fonction: (info, champs) => {
         const page: Page = { type: 'Page', nom: `fonction ${info.definition.nom}`, parametres: [], corps: [], ligne: info.definition.ligne };
         new AnalysePage(page, nomsPages, resultat, classes, [], composants, [], liens, fonctions).analyserFonctionPilote(info, champs);
@@ -1274,7 +1279,7 @@ class AnalysePage {
           declaration.ligne,
         );
       }
-      const attendu = declaration.typeAnnote ? typeDeAnnote(declaration.typeAnnote, this.resultat.typesDeclares, this.resultat.diagnostics) : undefined;
+      const attendu = declaration.typeAnnote ? typeDeAnnote(declaration.typeAnnote, typesEcrits(this.resultat), this.resultat.diagnostics) : undefined;
       const ecrit = this.versLaCase(declaration.valeur, attendu, (e) => { declaration.valeur = e; });
       if (attendu && !compatibles(attendu, ecrit)) this.erreur(`dans cette déclaration partagée, « ${declaration.nom} » attend ${decrireType(attendu)}, mais reçoit ${decrireType(ecrit)}.`, declaration.ligne);
       const type = attendu ?? ecrit;
@@ -1525,7 +1530,7 @@ class AnalysePage {
           this.erreur('une variable partagée se déclare en haut du fichier, hors des pages.', instruction.ligne);
         }
         // « variable choses (liste de affichables) = […] » : le type écrit, vérifié comme celui d'un paramètre.
-        const declare = instruction.typeAnnote ? typeDeAnnote(instruction.typeAnnote, this.resultat.typesDeclares, this.resultat.diagnostics) : undefined;
+        const declare = instruction.typeAnnote ? typeDeAnnote(instruction.typeAnnote, typesEcrits(this.resultat), this.resultat.diagnostics) : undefined;
         // « calcul proches = les 5 plus proches de … parmi article » : la seule place d'une recherche par le sens dans une page.
         this.rechercheSensPermise = Boolean(instruction.calcul) && instruction.valeur.type === 'PlusProches';
         let ecrit = this.versLaCase(instruction.valeur, declare, (e) => {
@@ -5476,6 +5481,7 @@ class AnalysePage {
     if (type.genre === 'decimal') return DECIMAL;
     if (type.genre === 'octets') return OCTETS;
     if (type.genre === 'booleen') return BOOLEEN;
+    if (type.genre === 'dictionnaire') return INCONNU;
     return TEXTE;
   }
 
@@ -6514,6 +6520,9 @@ export function decrireAnnote(annote: TypeAnnote): string {
   return `${annote.genre}${'entier' in annote && annote.entier ? ' entier' : ''}${bornes}${rien}`;
 }
 
+/** Ce qu'un type écrit peut nommer : un type déclaré, sinon une donnée d'une source. */
+const typesEcrits = (resultat: ResultatAnalyse): Map<string, TypeValeur> => new Map([...resultat.donneesDesSources, ...resultat.typesDeclares]);
+
 /**
  * Un type écrit (« nombre », « liste de points »), en type de l'analyse. Une date est un texte qui s'affiche comme une
  * date ; un dictionnaire est une valeur souple ; « fonction » seul ne dit pas combien de valeurs elle reçoit.
@@ -6638,7 +6647,7 @@ function enregistrerTypes(declarations: DeclarationType[], resultat: ResultatAna
       if (nom && dansListe && enCours.includes(nom)) return { genre: 'fiche', champs: [], modele: nom, recursif: true };
       if (nom) return annote.arguments ? specialiser(resoudre(nom), annote, resultat.typesDeclares, resultat.diagnostics) : resoudre(nom);
     }
-    return typeDeAnnote(annote, resultat.typesDeclares, resultat.diagnostics);
+    return typeDeAnnote(annote, typesEcrits(resultat), resultat.diagnostics);
   };
   /** Un type à plusieurs formes : ses formes, et tous leurs champs réunis (plus « forme »). */
   const typeAFormes = (declaration: DeclarationType): TypeValeur => {

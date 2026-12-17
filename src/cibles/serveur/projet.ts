@@ -455,7 +455,8 @@ function typeTS(type: TypeChamp): string {
     case 'fiche':
       return `{ ${type.champs.map((champ) => `${camel(champ.nom)}: ${typeTS(champ.type)}`).join('; ')} }`;
     case 'donnee':
-      // Une donnée imbriquée n'existe que dans une source, jamais dans un serveur.
+    case 'dictionnaire':
+      // Une donnée imbriquée et un dictionnaire n'existent que dans une source, jamais dans un serveur.
       return 'unknown';
     case 'fichier':
       // La clé de rangement (disque ou seau) ne sort jamais : les réponses donnent l'adresse à la place.
@@ -483,6 +484,7 @@ function exempleChamp(type: TypeChamp): string {
     case 'fiche':
       return `{ ${type.champs.map((champ) => `${camel(champ.nom)}: ${exempleChamp(champ.type)}`).join(', ')} }`;
     case 'donnee':
+    case 'dictionnaire':
     case 'fichier':
       return 'null';
   }

@@ -29,7 +29,7 @@ import { VERSION_IOS, VERSION_MACOS } from './xcode.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { scriptPublier, reglagesExport } from './publier.js';
 import { cssElements } from '../web/css-elements.js';
-import { nomsDeLaSource } from '../commun/noms-de-champs.js';
+import { champsLibres, nomsDeLaSource } from '../commun/noms-de-champs.js';
 import { camel as camelJson } from '../web/noms.js';
 import { limitesSwift } from '../commun/limites-natives.js';
 import { limitesDesRoutes } from '../serveur/bornes.js';
@@ -557,6 +557,7 @@ function sourcesSwift(application: Application): string {
   e.bloc('enum Sources {', () => {
     for (const s of sources) {
       const noms = nomsDeLaSource(application, s, cleJson);
+      const libres = champsLibres(s);
       const champs = [
         `nom: ${chaineSwift(s.nom)}`,
         `adresse: ${chaineSwift(s.adresse)}`,
@@ -567,7 +568,7 @@ function sourcesSwift(application: Application): string {
         ...(s.session ? ['session: true'] : []),
         `essais: ${s.essais ?? 2}`,
         `delai: ${(s.delai ?? 10) * 1000}`,
-        ...(noms.length ? [`noms: NomsDeSource([${noms.map(([api, interne]) => `(${chaineSwift(api)}, ${chaineSwift(interne)})`).join(', ')}])`] : []),
+        ...(noms.length ? [`noms: NomsDeSource([${noms.map(([api, interne]) => `(${chaineSwift(api)}, ${chaineSwift(interne)})`).join(', ')}]${libres.length ? `, libres: [${libres.map(chaineSwift).join(', ')}]` : ''})`] : []),
       ];
       e.ligne(`static let ${nomSwift(s.nom)} = SourceHumalis(${champs.join(', ')})`);
     }

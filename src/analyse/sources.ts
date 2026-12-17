@@ -95,7 +95,7 @@ export function analyserSources(sources: Source[], serveurs: Serveur[], diagnost
         let t = champ.type;
         while (t.genre === 'liste') t = t.de;
         if (t.genre === 'donnee' && !source.donnees.some((d) => d.nom === t.nom || d.cle === t.nom)) {
-          erreur(`le champ « ${champ.nom} » parle de « ${t.nom} », qui n'est ni un type (texte, nombre, booleen, date) ni une donnée de la source « ${source.nom} ». Données : ${source.donnees.map((d) => d.nom).join(', ')}.`, champ.ligne);
+          erreur(`le champ « ${champ.nom} » parle de « ${t.nom} », qui n'est ni un type (texte, nombre, booleen, date, dictionnaire) ni une donnée de la source « ${source.nom} ». Données : ${source.donnees.map((d) => d.nom).join(', ')}.`, champ.ligne);
         }
         if (champs.has(champ.nom)) erreur(`le champ « ${champ.nom} » est déjà déclaré dans la donnée « ${donnee.nom} ».`, champ.ligne);
         champs.add(champ.nom);

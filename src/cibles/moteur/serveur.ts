@@ -4,7 +4,7 @@ import { codeAvantEnvoi, limitesDesRoutes } from '../serveur/bornes.js';
 import type { Application, SourceRI } from '../../ri/types.js';
 import { variableDAdresse } from '../web/sources.js';
 import { ADRESSES_JS } from '../commun/adresses.js';
-import { nomsDeLaSource, NOMS_DE_CHAMPS_JS } from '../commun/noms-de-champs.js';
+import { champsLibres, nomsDeLaSource, NOMS_DE_CHAMPS_JS } from '../commun/noms-de-champs.js';
 import { REPONSES_JS } from '../commun/reponses-source.js';
 import { avecLocalesSynchro, avecSecuriteWeb } from '../commun/donnees-comptes-web.js';
 
@@ -17,7 +17,7 @@ export function serveurJs(o: { application: Application; session: boolean; sessi
     const nom = variableDAdresse(source, 'VITE');
     // Une source à jeton secret : la passerelle du serveur Humalis, avec sa session.
     const base = source.passerelle ? `(import.meta.env.VITE_HUMALIS_SERVEUR ?? '') + ${JSON.stringify(`/api/passerelle/${encodeURIComponent(source.nom)}`)}` : `import.meta.env.${nom} ?? ${JSON.stringify(source.adresse.replace(/\/+$/, ''))}`;
-    return `  ${JSON.stringify(source.nom)}: { base: ${base}, session: ${source.session || source.passerelle === true}, compte: ${source.session === true}, enveloppe: ${JSON.stringify(source.enveloppe)}, erreur: ${JSON.stringify(source.erreurDans)}, entetes: ${JSON.stringify(Object.fromEntries(source.entetes.map((e) => [e.nom, e.valeur])))}, jeton: ${JSON.stringify(source.jetonPublic)}, essais: ${source.essais ?? 2}, delai: ${source.delai ?? 10}, cache: ${source.cache ?? 0}, noms: nomsDeSource(${JSON.stringify(nomsDeLaSource(application, source, camel))}) }`;
+    return `  ${JSON.stringify(source.nom)}: { base: ${base}, session: ${source.session || source.passerelle === true}, compte: ${source.session === true}, enveloppe: ${JSON.stringify(source.enveloppe)}, erreur: ${JSON.stringify(source.erreurDans)}, entetes: ${JSON.stringify(Object.fromEntries(source.entetes.map((e) => [e.nom, e.valeur])))}, jeton: ${JSON.stringify(source.jetonPublic)}, essais: ${source.essais ?? 2}, delai: ${source.delai ?? 10}, cache: ${source.cache ?? 0}, noms: nomsDeSource(${JSON.stringify(nomsDeLaSource(application, source, camel))}${champsLibres(source).length ? `, ${JSON.stringify(champsLibres(source))}` : ''}) }`;
   }).join(',\n');
   const baseSession = sourceSession
     ? `import.meta.env.${variableDAdresse(sourceSession, 'VITE')} ?? ${JSON.stringify(sourceSession.adresse.replace(/\/+$/, ''))}`
