@@ -19,7 +19,7 @@ export interface LanguesDuProgramme {
   langues: Langue[];
   /** Pour chaque texte de la langue de base, ses versions du bloc « traductions » (code → parties). */
   traductions: Map<string, Map<string, PartieChaine[]>>;
-  /** Les textes visibles sans un mot (« {debut depuis} », « {prix} ») : rien à traduire, mais leurs nombres, leurs dates et leurs durées suivent la langue. */
+  /** Les textes montrés, ou rendus par une fonction ou un calcul, sans un mot (« {debut depuis} », « {prix} ») : rien à traduire, mais leurs nombres, leurs dates et leurs durées suivent la langue. */
   suiventLaLangue: Set<LitteralChaine>;
 }
 
@@ -139,6 +139,24 @@ function tousLesTextes(noeud: unknown, vus: LitteralChaine[]): void {
   if (!noeud || typeof noeud !== 'object') return;
   if ((noeud as { type?: string }).type === 'Chaine') vus.push(noeud as LitteralChaine);
   for (const valeur of Object.values(noeud)) if (valeur && typeof valeur === 'object') tousLesTextes(valeur, vus);
+}
+
+/**
+ * Les textes qu'une page compose avant de les montrer : ceux des fonctions (« rendre "{jour en date longue}" ») et des
+ * calculs. Un texte envoyé au serveur n'en est pas : il ne change pas avec la langue.
+ */
+function textesCalcules(programme: Programme): LitteralChaine[] {
+  const vus: LitteralChaine[] = [];
+  tousLesTextes(programme.fonctions.map((f) => f.corps), vus);
+  const calculs = (noeud: unknown): void => {
+    if (Array.isArray(noeud)) return noeud.forEach(calculs);
+    if (!noeud || typeof noeud !== 'object') return;
+    const declaration = noeud as { type?: string; calcul?: boolean; valeur?: Expression };
+    if (declaration.type === 'Variable' && declaration.calcul) tousLesTextes(declaration.valeur, vus);
+    else for (const valeur of Object.values(noeud)) if (valeur && typeof valeur === 'object') calculs(valeur);
+  };
+  calculs([programme.pages, programme.composants, programme.entete, programme.pied, programme.barreDessinee, programme.partages]);
+  return vus;
 }
 
 /** Les valeurs d'un choix ou d'une liste déroulante (« parmi [...] ») : elles partent au serveur. */
@@ -343,5 +361,5 @@ export function analyserLangues(programme: Programme, diagnostics: Diagnostic[])
     avertir(`cette traduction ne sert à rien : aucun texte du programme ne s'écrit « ${cle} ».${proche ? ` Peut-être « ${proche} » ?` : ' Une faute de frappe ?'}`, entree.ligne);
   }
 
-  return { langues: declarees, traductions, suiventLaLangue: new Set(visibles.filter((t) => !aDesLettres(t.parties) && !t.sansTraduction)) };
+  return { langues: declarees, traductions, suiventLaLangue: new Set([...visibles, ...textesCalcules(programme)].filter((t) => !aDesLettres(t.parties) && !t.sansTraduction)) };
 }

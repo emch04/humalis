@@ -8333,7 +8333,9 @@ In each language, Humalis's own messages are translated, and numbers, dates,
 amounts and plurals follow its rules. So do `en date longue`, `en lettres`,
 `avec majuscule` and `initiales de`, and `{debut depuis}`: "il y a 5 minutes" becomes
 "5 minutes ago". A text made of a single value (`texte "{debut depuis}"`) has nothing to
-translate: it follows the language on its own. In Lingala, `en lettres` keeps the digits.
+translate: it follows the language on its own, in the page, a calculation or a function
+(`rendre "{jour en date longue}"`). A text sent to the server does not change with the
+language. In Lingala, `en lettres` keeps the digits.
 
 ### One address per language
 

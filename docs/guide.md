@@ -8349,7 +8349,9 @@ Dans chaque langue, les messages de Humalis sont traduits, et les nombres, les
 dates, les montants et les pluriels suivent ses règles. `en date longue`, `en
 lettres`, `avec majuscule` et `initiales de` aussi, et `{debut depuis}` : « il y a
 5 minutes » devient « 5 minutes ago ». Un texte fait d'une seule valeur
-(`texte "{debut depuis}"`) n'a rien à traduire : il suit la langue tout seul. En
+(`texte "{debut depuis}"`) n'a rien à traduire : il suit la langue tout seul, dans
+la page, un calcul ou une fonction (`rendre "{jour en date longue}"`). Un texte
+envoyé au serveur ne change pas avec la langue. En
 lingala, `en lettres` garde les chiffres.
 
 ### Une adresse par langue

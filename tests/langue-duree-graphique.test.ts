@@ -106,3 +106,31 @@ describe('les consignes d’un graphique suivent la langue', () => {
     expect(code).not.toContain('Left and right');
   });
 });
+
+describe('la langue suit dans une fonction et dans un calcul', () => {
+  const SOURCE = (...page: string[]) => programme(
+    'langues : francais, anglais',
+    'fonction jour_ecrit avec d :', '>rendre "{d en date longue}"',
+    'fonction etiquette avec d et n (nombre) rend texte :', '>si n est superieur a 1 :', '>>rendre "{d depuis}"', '>rendre "Le {d en date longue}" en anglais "On {d en date longue}"',
+    'page "accueil" :', '>variable jour = "2026-12-11"', '>variable jours_lus = [fiche avec quand_lu "2026-12-11" et total 3]', '>calcul resume = "{jour en date longue}"', '>titre "Essai" en anglais "Test"', '>texte "{jour_ecrit(jour)}"', '>texte etiquette(jour, 1)', '>texte resume', ...page,
+  );
+  const compile = (...page: string[]) => {
+    const c = compiler(SOURCE(...page));
+    expect(c.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    return c.application! as never;
+  };
+  it('sur chaque cible, la date écrite par une fonction est dans la langue de la page', () => {
+    const a = compile();
+    const web = tout(genererProjetMoteur(a, options) as never, /src\/(?!humalis\/outils)/);
+    expect(web.match(/formaterDateLongue\([^)]*, 'en'\)/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(web).toContain("formaterDepuis(d, 'en')");
+    expect(tout(genererProjetApple(a, options).fichiers, /Fonctions|PageAccueil/).match(/formaterDateLongue\([^)]*langue: "en"\)/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(tout(genererProjetAndroid(a, options).fichiers, /Fonctions|PageAccueil/).match(/formaterDateLongue\([^\n]*?"en"\)/g)?.length).toBeGreaterThanOrEqual(3);
+    // Windows lit la langue courante dans chaque format.
+    expect(tout(genererProjetWindows(a, options).fichiers, /Fonctions\.cs$/)).toContain('V.DateLongue(');
+  });
+  it('un texte envoyé au serveur, lui, ne change pas avec la langue', () => {
+    const c = compiler(programme('langues : francais, anglais', 'serveur "boutique" :', '>donnee note :', '>>ecrit : texte', '>route "notes" :', '>>tout le monde peut creer note', 'page "accueil" :', '>variable jour = "2026-12-11"', '>titre "Essai" en anglais "Test"', '>bouton "Ok" sans traduction', '>quand l\'utilisateur clique sur "Ok" :', '>>envoyer requete vers "notes" avec ecrit = "{jour en date longue}"'));
+    expect(tout(genererProjetMoteur(c.application! as never, options) as never, /couches\/accueil\.js$/)).toContain('ecrit: `${formaterDateLongue(jour.v)}`');
+  });
+});
