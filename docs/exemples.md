@@ -968,6 +968,14 @@ page "catalogue" :
 
 - `enveloppe "data"` : la valeur utile est sous `data` dans la réponse ;
   `dans "products"` (sur une ligne de route) : puis sous `products`.
+- Un champ garde le nom exact de l'API (`creeLe`, `product_id`), à la lecture
+  et à l'envoi. `etiquettes : dictionnaire` : des clés choisies par l'API. Une
+  donnée est aussi un type de fonction (`avec travail (mission)`).
+- `lire un bilan` se lit sans identifiant quand la route est un seul objet.
+  Sans champ, une requête vers une route qui dit seulement `creer` est un envoi.
+- Une variable attend la réponse, et celle-ci n'est pas du JSON ou n'a pas
+  l'enveloppe annoncée : c'est une erreur (`est en erreur`, `essayer`), et la
+  variable garde sa valeur.
 - `filtrant par k = v et …` ajoute `?k=v` à une lecture ; une valeur `rien`
   est omise. (`selon` sert au choix entre des cas.)
 - Les lectures sont réessayées deux fois (coupure, 502, 503, 504, 429),

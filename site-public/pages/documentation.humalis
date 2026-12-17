@@ -2909,6 +2909,7 @@ page "documentation_9" dans "documentation" adresse "/documentation/variables-et
                 quand l'utilisateur clique sur "Reset" :
                     changer clicks par 0
         texte "`changer clicks par …` means \"change clicks to …\"."
+        texte "A variable can also be declared in a block, a window or a form, next to what uses it. Inside a `pour chaque`, an event cannot change such a variable: the page would have only one for every row. Put the row in a component, where each copy keeps its own."
         soustitre "Calculations that update themselves"
         texte "`calcul` declares a value computed from others: it updates when they change."
         code humalis :
@@ -2993,6 +2994,7 @@ page "documentation_9" dans "documentation" adresse "/documentation/variables-et
                     changer clics par clics + 1
                 quand l'utilisateur clique sur "Remettre à zéro" :
                     changer clics par 0
+        texte "Une variable peut aussi se déclarer dans un bloc, une fenêtre ou un formulaire, près de ce qui s'en sert. Dans un `pour chaque`, un événement ne peut pas changer une telle variable : la page n'en aurait qu'une pour toutes les lignes. Mets la ligne dans un composant, où chaque exemplaire garde la sienne."
         soustitre "Les calculs qui se mettent à jour tout seuls"
         texte "`calcul` déclare une valeur calculée à partir d'autres : elle se met à jour quand elles changent."
         code humalis :
@@ -3588,7 +3590,9 @@ page "documentation_12" dans "documentation" adresse "/documentation/listes-et-l
                 variable series = [fiche avec title "Frieren" et japanese_title "フリーレン"]
                 calcul found = series dont minuscules de title contient q ou japanese_title contient q
                 titre "Search"
-                champ "Search" avec valeur q
+                champ "Search"
+                quand l'utilisateur ecrit dans "Search" :
+                    changer q par minuscules de champ "Search"
                 pour chaque s dans found :
                     texte s.title
         soustitre "Grouping"
@@ -3738,7 +3742,9 @@ page "documentation_12" dans "documentation" adresse "/documentation/listes-et-l
                 variable series = [fiche avec titre "Frieren" et titre_japonais "フリーレン"]
                 calcul trouvees = series dont minuscules de titre contient q ou titre_japonais contient q
                 titre "Recherche"
-                champ "Chercher" avec valeur q
+                champ "Chercher"
+                quand l'utilisateur ecrit dans "Chercher" :
+                    changer q par minuscules de champ "Chercher"
                 pour chaque s dans trouvees :
                     texte s.titre
         soustitre "Grouper"
@@ -9749,7 +9755,13 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "`enveloppe "data"`: the API wraps its data under `data`."
             texte "`erreur dans "message"`: where the API writes its error messages."
             texte "`session astratra`: the API uses the Astratra packs' login. Its answers are then expected under `data`, and its errors in `message`, like those of the packs. If the API answers without a wrapper, write `enveloppe ""`."
+            texte "An answer the page cannot read is an error, not an empty list: the declared wrapper is missing, or it is not JSON (an HTML page, a sound, an image). The variable keeps its value, `est en erreur` becomes true, and the message says what is missing. A request without `dans` does not read the answer."
             texte "A route can `lire` (read), `creer` (create), `modifier` (update, `par remplacement` for a PUT) and `supprimer` (delete). A secret token is never written in the file: Humalis refuses it."
+            texte "A field is written exactly as the API names it: `creeLe`, `product_id`, `URL`. It is read (`ligne.creeLe`) and sent back (`avec creeLe = …`) under that name."
+            texte "A field whose keys the API chooses (labels, translations) is a `dictionnaire` (`etiquettes : dictionnaire`). It is read like any other: `valeur de "ville" dans ligne.etiquettes`, `cles de ligne.etiquettes`. Its keys never change."
+            texte "A source's data can be a function's type: `fonction resume avec travail (mission) rend texte :`, or `(liste de missions)`."
+            texte "A route can be a single object (`route "sante" :` with `lire un bilan`): the request reads it without an identifier, into a variable that starts as `rien`."
+            texte "A request without fields, to a route that only says `creer`, is a submission (a sign-out, a code request). If the route can also read, the request reads."
             texte "A source works on the web, desktop, Apple, Android and Windows. A static site refuses it."
         soustitre "A value in the address"
         texte "Many APIs arrange their routes by team, customer or project. The route names the value with a colon, and the request gives it between braces, as in a text:"
@@ -9899,7 +9911,13 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "`enveloppe "data"` : la réponse de l'API range ses données sous `data`."
             texte "`erreur dans "message"` : où l'API écrit ses messages d'erreur."
             texte "`session astratra` : l'API utilise la connexion des packs Astratra. Ses réponses sont alors attendues sous `data`, et ses erreurs dans `message`, comme celles des packs. Si l'API répond sans enveloppe, écris `enveloppe ""`."
+            texte "Une réponse que la page ne sait pas lire est une erreur, pas une liste vide : l'enveloppe annoncée n'y est pas, ou ce n'est pas du JSON (une page HTML, un son, une image). La variable garde sa valeur, `est en erreur` devient vrai, et le message dit ce qui manque. Une requête sans `dans` ne lit pas la réponse."
             texte "Une route peut `lire`, `creer`, `modifier` (`par remplacement` pour un PUT) et `supprimer`. Un jeton secret ne s'écrit jamais dans le fichier : Humalis le refuse."
+            texte "Un champ s'écrit exactement comme l'API le nomme : `creeLe`, `product_id`, `URL`. Il se lit (`ligne.creeLe`) et repart (`avec creeLe = …`) avec ce nom."
+            texte "Un champ dont l'API choisit les clés (des étiquettes, des traductions) est un `dictionnaire` (`etiquettes : dictionnaire`). Il se lit comme un autre : `valeur de "ville" dans ligne.etiquettes`, `cles de ligne.etiquettes`. Ses clés ne changent jamais."
+            texte "Une donnée d'une source sert de type à une fonction : `fonction resume avec travail (mission) rend texte :`, ou `(liste de missions)`."
+            texte "Une route peut être un seul objet (`route "sante" :` avec `lire un bilan`) : la requête le lit sans identifiant, dans une variable qui vaut `rien` au départ."
+            texte "Une requête sans champ, vers une route qui dit seulement `creer`, est un envoi (une déconnexion, une demande de code). Si la route sait aussi lire, la requête lit."
             texte "Une source marche sur le web, le bureau, Apple, Android et Windows. Un site statique la refuse."
         soustitre "Une valeur dans l'adresse"
         texte "Beaucoup d'API rangent leurs routes par équipe, par client, par projet. La route nomme la valeur avec deux-points, et la requête la donne entre accolades, comme dans un texte :"
@@ -10712,7 +10730,7 @@ page "documentation_28" dans "documentation" adresse "/documentation/plusieurs-l
         liste :
             texte "`langues :` lists the languages (`francais`, `anglais`…), one per line or on the same line separated by commas: `langues : anglais, francais`."
             texte "`en francais "…"` gives another language's version of a text."
-            texte "`sans traduction` (\"without translation\") keeps the same text in every language, for a proper noun: `lien "GitHub" sans traduction vers "https://github.com"`."
+            texte "`sans traduction` (\"without translation\") keeps the same text in every language, for a proper noun: `lien "GitHub" sans traduction vers "https://github.com"`. The text stays as you write it, punctuation included: `texte "return total(somme);" sans traduction`."
             texte "`traductions francais :` translates a repeated text once."
             texte "`selecteur de langue` shows the language switcher; `changer langue par anglais` and `si langue est anglais :` are used in events."
             texte "The message of `copier` is translated like any other text: `copier code avec message "Copied" en francais "Copié"`."
@@ -10766,7 +10784,7 @@ page "documentation_28" dans "documentation" adresse "/documentation/plusieurs-l
         liste :
             texte "Les langues tiennent aussi sur une ligne, séparées par des virgules : `langues : francais, anglais` revient au même que le bloc."
             texte "`en anglais "…"` donne la version d'un texte."
-            texte "`sans traduction` garde le même texte dans toutes les langues, pour un nom propre : `lien "GitHub" sans traduction vers "https://github.com"`."
+            texte "`sans traduction` garde le même texte dans toutes les langues, pour un nom propre : `lien "GitHub" sans traduction vers "https://github.com"`. Le texte reste tel que tu l'écris, ponctuation comprise : `texte "return total(somme);" sans traduction`."
             texte "`traductions anglais :` traduit une seule fois un texte répété."
             texte "`selecteur de langue` affiche le choix de la langue ; `changer langue par anglais` et `si langue est anglais :` s'utilisent dans les événements."
             texte "Le message de `copier` se traduit comme les autres textes : `copier code avec message "Copié" en anglais "Copied"`."
@@ -11175,7 +11193,7 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
 
             page "home" :
                 titre "Home"
-        texte "Everything those files contain (pages, components, shared variables, functions) joins the project. `humalis nouveau` already organises files this way."
+        texte "Everything those files contain (pages, components, shared variables, functions) joins the project. `humalis nouveau` already organises files this way. A file can also live in the folder above: `utiliser fichier "../commun.humalis"`."
         texte "The server also splits into several files. Each one repeats its name, then writes its part:"
         code humalis :
             # File serveur/socle.humalis
@@ -11442,7 +11460,7 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
 
             page "accueil" :
                 titre "Accueil"
-        texte "Tout ce que contiennent ces fichiers (pages, composants, variables partagées, fonctions) rejoint le projet. `humalis nouveau` range déjà les fichiers ainsi."
+        texte "Tout ce que contiennent ces fichiers (pages, composants, variables partagées, fonctions) rejoint le projet. `humalis nouveau` range déjà les fichiers ainsi. Un fichier peut aussi être au-dessus : `utiliser fichier "../commun.humalis"`."
         texte "Le serveur se range aussi en plusieurs fichiers. Chacun redit son nom, puis écrit sa partie :"
         code humalis :
             # Fichier serveur/socle.humalis

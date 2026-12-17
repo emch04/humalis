@@ -864,7 +864,7 @@ serveur "boutique" :
 - HUM-0215 Supprimer ou modifier autre chose qu’une donnée de la route : attend un « membre » lu sur cette route
 - HUM-0077 Recharger en dehors d’un événement : « recharger » ne s'utilise que dans un événement
 - HUM-0216 L’état d’une variable qui ne reçoit pas de requête : ne reçoit aucune requête vers une source
-- HUM-0217 Un champ qui parle d’une donnée absente : n'est ni un type (texte, nombre, booleen, date) ni une donnée de la source
+- HUM-0217 Un champ qui parle d’une donnée absente : n'est ni un type (texte, nombre, booleen, date, dictionnaire) ni une donnée de la source
 - HUM-0218 Une page réservée à personne : n'est pas déclaré
 - HUM-0219 Une adresse de page qui ne commence pas par / : doit commencer par /
 - HUM-0220 Deux pages à la même adresse : est déjà celle de la page
@@ -1273,6 +1273,7 @@ serveur "boutique" :
 - HUM-0561 Une fenêtre créée dans un événement : une fenêtre ne se crée pas dans un événement
 - HUM-0562 Une fenêtre dans une fenêtre : une fenêtre dans une fenêtre
 - HUM-0563 Une fenêtre sans titre : une fenêtre a besoin d’un titre
+- HUM-3527 Une valeur dans le titre ou la description d’une fenêtre : d’une fenêtre ne lit pas de valeur
 - HUM-0564 Une fenêtre qui ne s’ouvre jamais : ne s’ouvre jamais
 - HUM-0565 Une fenêtre obligatoire sans issue : est obligatoire, et rien ne la ferme
 - HUM-0566 Deux fenêtres du même nom : deux fenêtres s’appellent
@@ -1415,6 +1416,10 @@ serveur "boutique" :
 - HUM-3520 Deux valeurs du même nom dans une route : nomme deux fois
 - HUM-3521 Une valeur dans l’adresse d’une source : est fixe
 - HUM-3522 L’identifiant écrit deux fois : est ajouté tout seul
+- HUM-3523 Deux champs que seules les majuscules distinguent : ne se distinguent que par leurs majuscules
+- HUM-3524 Une requête qui lit et oublie la réponse : rien n'est envoyé
+- HUM-3525 Une variable de ligne changée par un événement : est déclarée dans une boucle
+- HUM-3526 Une valeur de départ qui n’existe qu’ici : qui n'existe qu'ici
 - HUM-1448 Une capture déjà écrite dans l’application : est déjà écrit ligne
 - HUM-1448 Une capture déjà écrite dans le serveur : est déjà écrit ligne
 - HUM-0684 La destination de la requête manque : on écrit : envoyer requete vers
