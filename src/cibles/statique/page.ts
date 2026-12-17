@@ -1,3 +1,4 @@
+import { champsAffiches, type Affichage } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
 import { htmlMisEnForme } from '../commun/mise-en-forme.js';
 import { valeursQuiAttendent } from '../../ri/actions.js';
@@ -694,9 +695,14 @@ ${prise}${code}}
       // La soumission d'un formulaire, comme sur le web : ses champs sont
       // vérifiés, puis, si tout s'est bien passé, vidés. Une requête refusée
       // arrête l'événement : les champs restent remplis pour corriger.
+      const affiches = champsAffiches(this.ecran.vue);
+      const visible = new Map(formulaire.champs.map((id) => [id, this.champVisible(affiches.get(id))] as const));
+      // Un champ qui n'est pas à l'écran vaut vide, et n'est pas vérifié.
+      for (const [id, condition] of visible) if (condition) e.ligne(`if (!(${condition})) ${this.contexte.champs.get(id)} = ${this.contexte.sortes?.get(id) === 'case' ? 'false' : "''"};`);
       for (const id of formulaire.champs) {
         for (const [test, message] of this.verifications(id)) {
-          e.bloc(`if (${test}) {`, () => {
+          const condition = visible.get(id);
+          e.bloc(`if (${condition ? `(${condition}) && (${test})` : test}) {`, () => {
             e.ligne(`afficherMessage(${messageEnCode(message, chaine)}, 'erreur');`);
             e.ligne('return;');
           });
@@ -732,6 +738,18 @@ ${prise}${code}}
       }
     });
     this.dansEvenement = false;
+  }
+
+  /** Ce qui doit être vrai pour que ce champ soit à l'écran ; undefined : il y est toujours. */
+  private champVisible(affichage: Affichage | undefined): string | undefined {
+    if (!affichage) return undefined;
+    const blocs = affichage.blocs.filter((id) => this.montres.has(id) || this.caches.has(id)).map((id) => `${this.visibilites()}[${chaine(id)}]`);
+    return [...(affichage.test ? [`(${conditionJs(affichage.test, this.contexte)})`] : []), ...blocs].join(' && ') || undefined;
+  }
+
+  /** Où la page garde ce qui est montré ou caché. */
+  protected visibilites(): string {
+    return 'visibilite';
   }
 
   /** « avec valeur … » : la valeur de départ en JavaScript, convertie pour le champ (texte, date, vrai ou faux). */

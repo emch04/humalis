@@ -4647,6 +4647,9 @@ page "contact" :
 
 On lit la valeur d'un champ avec `champ "Nom"` (ou `le champ "Nom"`).
 
+Seuls les champs affichés sont vérifiés. Un champ écrit dans un `si` dont la condition est fausse, ou dans
+un bloc caché, vaut vide à l'envoi. S'il réapparaît, il est de nouveau vérifié.
+
 ### La valeur de départ d'un champ
 
 `avec valeur` remplit un champ dès l'ouverture de la page : avec une variable, un

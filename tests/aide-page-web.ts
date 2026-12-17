@@ -22,7 +22,7 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
   const page = (composant ? (fichiers.get('src/humalis/composants.js') as string).replaceAll("from './", "from '../humalis/") : fichiers.get(`src/couches/${nom}.js`)) as string;
   const noms = (module: string) => [...page.matchAll(new RegExp(`import \\{([^}]*)\\} from '\\.\\./humalis/${module}\\.js'`, 'g'))].flatMap((m) => m[1]!.split(',').map((x) => x.trim().split(' as ')[0]!)).filter(Boolean);
   const bouchons: Record<string, string> = {
-    signal: '(v) => { const s = { get v() { return v; }, set v(n) { if (Object.is(n, v)) return; v = n; globalThis.__page.rejouer(); }, get x() { return v; } }; return s; }', lecture: '(f) => ({ get v() { return f(); } })', calcul: '(f) => f', jourLocal: '(t) => t',
+    signal: '(v) => { const s = { get v() { return v; }, set v(n) { if (Object.is(n, v)) return; v = n; globalThis.__page.rejouer(); }, get x() { return v; } }; globalThis.__page?.boites?.push(s); return s; }', lecture: '(f) => ({ get v() { return f(); } })', calcul: '(f) => f', jourLocal: '(t) => t',
     ecouter: '(element, genre, f) => { globalThis.__page.evenements.push([genre, f]); }', soumettre: '(element, f) => { globalThis.__page.evenements.push(["soumission", f]); }', effet: '(f) => { globalThis.__page.effets.push(f); f(); }', modele: '(element, champ) => { globalThis.__page.champs.push(champ); }',
     afficherMessage: '(...a) => { globalThis.__page.messages.push([a[1] ?? "info", String(a[0])]); }', confirmer: 'async () => true',
     planificateur: '() => (f) => { globalThis.__page.planifiees.push(f); return () => {}; }',
@@ -43,7 +43,7 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
     rejoue = true;
     try { for (const f of etat.effets) f(); } finally { rejoue = false; }
   };
-  const etat = { rejouer, champs: [] as { v: unknown }[], messages: [] as [string, string][], evenements: [] as [string, (...a: unknown[]) => unknown][], effets: [] as (() => void)[], planifiees: [] as (() => unknown)[] };
+  const etat = { rejouer, boites: [] as { v: unknown }[], champs: [] as { v: unknown }[], messages: [] as [string, string][], evenements: [] as [string, (...a: unknown[]) => unknown][], effets: [] as (() => void)[], planifiees: [] as (() => unknown)[] };
   const recus: [string, string, unknown][] = [];
   vi.stubGlobal('__page', etat);
   vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
@@ -60,9 +60,11 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
   const importe = (await import(/* @vite-ignore */ pathToFileURL(join(dossier, 'page.js')).href)) as Record<string, (r: unknown, adresse: unknown) => { auChargement?: () => Promise<void> } | undefined>;
   const { signal } = (await import(/* @vite-ignore */ pathToFileURL(join(dossier, 'moteur.js')).href)) as { signal: (v: unknown) => { v: unknown } };
   const proprietes = Object.fromEntries(Object.entries(composant?.proprietes ?? {}).map(([n, v]) => [n, signal(v)]));
+  // Les boîtes des champs seulement, dans l'ordre où la page les écrit.
+  etat.boites.length = 0;
   const options = importe[composant?.nom ?? 'default']!(new Proxy({}, { get: () => ({}) }), composant ? proprietes : {});
   return {
-    ...etat, recus, page, fichiers, proprietes,
+    ...etat, recus, page, boites: etat.boites.filter((_, i) => /^champ/.test([...page.matchAll(/const (\w+) = signal\(/g)][i]?.[1] ?? '')), fichiers, proprietes,
     /** « quand la page se charge », que le moteur joue une fois la page posée. */
     charger: async () => options?.auChargement?.(),
     /** Joue l'événement d'un bouton ou d'un formulaire, par le nom de sa fonction (« quandCliqueCreer »). */

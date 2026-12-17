@@ -3,6 +3,7 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { champsAffiches } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
 import { styleSelon } from './css.js';
 import { refusStyleConditionnel, type ClassesSi } from '../commun/styles-conditionnels.js';
@@ -555,6 +556,17 @@ export class GenerateurPage implements HoteActions {
 
   /** Avant l'envoi : les messages du web, dans le même ordre. */
   private ecrireVerifications(e: EcrivainKotlin, formulaire: string): void {
+    const affiches = champsAffiches(this.ecran.vue);
+    const visible = new Map<string, string>();
+    for (const id of this.champsDuFormulaire.get(formulaire) ?? []) {
+      const { test, blocs } = affiches.get(id) ?? { blocs: [] };
+      const conditions = [...(test ? [`(${this.valeurs.b(test)})`] : []), ...blocs.filter((b) => this.visibilites.has(b) && !this.fenetres.has(b)).map((b) => this.visibilite(b))];
+      const champ = this.champs.find((c) => c.id === id);
+      if (!champ || conditions.length === 0) continue;
+      // Un champ qui n'est pas à l'écran vaut vide, et n'est pas vérifié.
+      visible.set(id, conditions.join(' && '));
+      e.ligne(`if (!(${conditions.join(' && ')})) ${champ.variable} = ${champ.sorte === 'case' ? 'false' : '""'}`);
+    }
     for (const id of this.champsDuFormulaire.get(formulaire) ?? []) {
       const champ = this.champs.find((c) => c.id === id);
       if (!champ) continue;
@@ -562,7 +574,7 @@ export class GenerateurPage implements HoteActions {
       const messages = verificationsDuChamp(champ.variable, champ.saisie, langues).map(([, m]) => (m.length === 1 ? chaineKotlin(m[0].texte) : `t(mapOf(${m.map((x) => `${chaineKotlin(x.code)} to ${chaineKotlin(x.texte)}`).join(', ')}))`));
       const tests = testsDuChamp(champ.variable, champ.saisie);
       messages.forEach((message, i) => {
-        if (tests[i]) e.ligne(`if (${tests[i]}) { Messages.afficher(${message}, "erreur"); return }`);
+        if (tests[i]) e.ligne(`if (${visible.has(id) ? `${visible.get(id)} && (${tests[i]})` : tests[i]}) { Messages.afficher(${message}, "erreur"); return }`);
       });
     }
   }

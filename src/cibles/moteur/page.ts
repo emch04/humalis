@@ -10,6 +10,7 @@
  * générateur en hérite, et ne change que la façon de lire et d'écrire une
  * variable (`compteur.v`) et la façon de dessiner.
  */
+
 import { htmlMisEnForme } from '../commun/mise-en-forme.js';
 import { sansTextes } from '../commun/sans-textes.js';
 import { chargerDuSiteJs, genreAdresse } from '../commun/bibliotheques-web.js';
@@ -322,6 +323,10 @@ export class GenerateurMoteur extends GenerateurPage {
   }
 
   // ─── Les actions ────────────────────────────────────────────────────────
+
+  protected override visibilites(): string {
+    return 'visibilite.v';
+  }
 
   protected override ecrireFonction(e: Ecrivain, fonction: Fonction): void {
     this.avecHors(fonction.parametres.map((p) => p.nom), () => super.ecrireFonction(e, fonction));

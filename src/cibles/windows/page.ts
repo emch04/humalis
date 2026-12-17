@@ -3,6 +3,7 @@
  * des Signal, les calculs des propriétés, les événements des méthodes `async Task`, et
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
+import { champsAffiches } from '../commun/champs-affiches.js';
 import type { ClassesSi } from '../commun/styles-conditionnels.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import type { FonctionsConnues } from '../commun/entiers-natifs.js';
@@ -279,6 +280,17 @@ export class GenerateurBloc implements HoteActions {
 
   /** Ce qui est vérifié avant d'envoyer un formulaire : un champ obligatoire vide, un email mal écrit… */
   private verifications(e: Ecrivain, formulaire: string): void {
+    const affiches = champsAffiches(this.ecran.vue);
+    const visible = new Map<string, string>();
+    for (const id of this.formulaires.get(formulaire) ?? []) {
+      const { test, blocs } = affiches.get(id) ?? { blocs: [] };
+      const conditions = [...(test ? [`(${this.x.condition(test)})`] : []), ...blocs.filter((b) => this.visibles.has(b)).map((b) => `EstVisible(${chaineCs(b)})`)];
+      const champ = this.portee.champs.get(id);
+      if (!champ || conditions.length === 0) continue;
+      // Un champ qui n'est pas à l'écran vaut vide, et n'est pas vérifié.
+      visible.set(id, conditions.join(' && '));
+      e.ligne(`if (!(${conditions.join(' && ')})) ${champ.signal}.Ecrire(${champ.sorte === 'case' ? 'false' : champ.sorte === 'nombre' ? 'null' : '""'});`);
+    }
     for (const id of this.formulaires.get(formulaire) ?? []) {
       const champ = this.portee.champs.get(id);
       if (!champ) continue;
@@ -289,7 +301,7 @@ export class GenerateurBloc implements HoteActions {
       const tests = testsDuChamp(`${champ.signal}.Valeur`, saisie);
       messages.forEach((message, i) => {
         if (tests[i] === undefined) return;
-        e.ligne(`if (${tests[i]}) { Messages.Afficher(${message}, "erreur"); return; }`);
+        e.ligne(`if (${visible.has(id) ? `${visible.get(id)} && (${tests[i]})` : tests[i]}) { Messages.Afficher(${message}, "erreur"); return; }`);
       });
     }
   }

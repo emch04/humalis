@@ -4654,6 +4654,9 @@ page "contact" :
 
 Read a field's value with `champ "Name"` (or `le champ "Name"`).
 
+Only the fields on screen are checked. A field written inside a `si` whose condition is false, or in a
+hidden block, is empty when the form is sent. If it comes back, it is checked again.
+
 ### A field's starting value
 
 `avec valeur` fills a field as soon as the page opens: with a variable, a text,

@@ -3,6 +3,7 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
+import { champsAffiches } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
 import { nomsChanges } from '../../ri/actions.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
@@ -501,6 +502,17 @@ export class GenerateurPage implements HotePage {
   }
 
   private ecrireVerifications(e: Ecrivain, formulaire: string): void {
+    const affiches = champsAffiches(this.ecran.vue);
+    const visible = new Map<string, string>();
+    for (const id of this.formulaires.get(formulaire)?.champs ?? []) {
+      const { test, blocs } = affiches.get(id) ?? { blocs: [] };
+      const conditions = [...(test ? [`(${this.valeurs.condition(test)})`] : []), ...blocs.filter((b) => this.montres.has(b) || this.caches.has(b)).map((b) => `visibilite[${chaineSwift(b)}] == true`)];
+      const champ = this.portee.champs.get(id);
+      if (!champ || conditions.length === 0) continue;
+      // Un champ qui n'est pas à l'écran vaut vide, et n'est pas vérifié.
+      visible.set(id, conditions.join(' && '));
+      e.ligne(`if !(${conditions.join(' && ')}) { ${champ.variable} = ${champ.sorte === 'case' ? 'false' : '""'} }`);
+    }
     for (const id of this.formulaires.get(formulaire)?.champs ?? []) {
       const champ = this.portee.champs.get(id);
       if (!champ) continue;
@@ -511,7 +523,7 @@ export class GenerateurPage implements HotePage {
       const tests = testsDuChamp(champ.variable, saisie);
       messages.forEach((message, i) => {
         const texte = message.length === 1 ? chaineSwift(message[0].texte) : `t([${message.map((m) => `${chaineSwift(m.code)}: ${chaineSwift(m.texte)}`).join(', ')}])`;
-        e.bloc(`if ${tests[i]} {`, () => {
+        e.bloc(`if ${visible.has(id) ? `${visible.get(id)} && (${tests[i]})` : tests[i]} {`, () => {
           e.ligne(`Messages.commun.afficher(${texte}, .erreur)`);
           e.ligne('return');
         });
