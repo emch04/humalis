@@ -1424,6 +1424,7 @@ serveur "boutique" :
 - HUM-3531 Un nom qui désigne deux champs de l’API : choisissez un autre nom pour l'un des deux
 - HUM-3532 « depuis » dans une donnée du serveur : donne le nom d’un champ dans une API
 - HUM-3533 « depuis » sans le nom du champ : écrivez le nom du champ dans l'API
+- HUM-3534 Une date d’une API comparée à un nombre : attend aussi une date de l'autre côté
 - HUM-3525 Une variable de ligne changée par un événement : est déclarée dans une boucle
 - HUM-3526 Une valeur de départ qui n’existe qu’ici : qui n'existe qu'ici
 - HUM-1448 Une capture déjà écrite dans l’application : est déjà écrit ligne

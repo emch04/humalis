@@ -6261,7 +6261,7 @@ page "documentation_20" dans "documentation" adresse "/documentation/navigation"
                 lien "Back to home" vers "home"
         liste :
             texte "`a l'adresse "/…"` chooses the page's address."
-            texte "`reservee a connecte` (or `reservee a admin`) closes it to visitors, who are sent to the login page (`sinon vers`). After logging in, `continuer vers` takes them back to the page they wanted."
+            texte "`reservee a connecte` (or `reservee a admin`) closes it to visitors, who are sent to the login page (`sinon vers`). The page and its components read nothing before it is known who is there. After logging in, `continuer vers` takes them back to the page they wanted."
             texte "A page named `introuvable` (\"not found\") replaces the 404 page."
     sinon :
         soustitre "Les liens et les paramètres"
@@ -6348,7 +6348,7 @@ page "documentation_20" dans "documentation" adresse "/documentation/navigation"
                 lien "Retour à l'accueil" vers "accueil"
         liste :
             texte "`a l'adresse "/…"` choisit l'adresse de la page."
-            texte "`reservee a connecte` (ou `reservee a admin`) la ferme aux visiteurs, renvoyés vers la page de connexion. Après la connexion, `continuer vers` les ramène à la page qu'ils voulaient."
+            texte "`reservee a connecte` (ou `reservee a admin`) la ferme aux visiteurs, renvoyés vers la page de connexion. La page et ses composants ne lisent rien avant de savoir qui est là. Après la connexion, `continuer vers` ramène le visiteur à la page qu'il voulait."
             texte "Une page nommée `introuvable` remplace la page « 404 »."
     ligne avec style "doc-suite" :
         lien "← 19. Partager et garder des valeurs" en anglais "← 19. Sharing and keeping values" vers "documentation_19"
@@ -8950,7 +8950,13 @@ page "documentation_22" dans "documentation" adresse "/documentation/relier-les-
                         afficher reussite "Order sent"
                     si erreur :
                         afficher erreur "The order was not sent: {raison}"
-        texte "`essayer` means \"try\"; inside `si erreur :` (\"if error\"), `raison` says what went wrong. In a form, the fields stay filled in."
+        texte "`essayer` means \"try\"; inside `si erreur :` (\"if error\"), `raison` says what went wrong. In a form, the fields stay filled in, whatever was tried; only a password is cleared, as soon as the sign-in starts."
+        texte "Without `essayer`, a refused request shows its reason and the rest of the event does not run: never \"Order sent\" after a refusal. This holds for `envoyer requete`, `modifier`, `supprimer`, `faire`, `envoyer fichier`, `payer` and the account actions, on every target."
+        liste :
+            texte "In a loop, the next rounds are not sent. In `en meme temps`, the other actions finish, then the event stops."
+            texte "One event never stops another: two `quand la page se charge` stay independent, and `apres 5 secondes` has its own course."
+            texte "A failed read stops nothing: the variable keeps its value and the event goes on."
+            texte "Is the refusal unimportant (a visit counter)? Put the request inside `essayer`: the event goes on."
         soustitre "Logging in with Apple"
         texte "With the line `connexion apple` in the server, an account the server {accent "already knows"} can log in with its Apple account: `se connecter avec apple` opens Apple's window on iPhone, iPad, Mac and on the site. The first login links the account to that Apple account. If the person hides their address, they are not recognized and a message says so. Set `APPLE_APP_ID` for the app and `APPLE_SERVICE_ID` for the site, and compile the app with `--equipe`."
         texte "On Android, Apple's page opens in a browser tab, then Apple sends the person back to the server, which sends them back into the application. You need `liens profonds "…"` in the program, `APPLE_RETOUR_ANDROID=magasin://connexion-apple` on the server (with the deep-link scheme), and the address `https://your-server/auth/apple/retour` among the return addresses of the services identifier, at Apple."
@@ -9363,7 +9369,13 @@ page "documentation_22" dans "documentation" adresse "/documentation/relier-les-
                         afficher reussite "Commande envoyée"
                     si erreur :
                         afficher erreur "La commande n'est pas partie : {raison}"
-        texte "Dans `si erreur :`, `raison` dit ce qui n'a pas marché. Dans un formulaire, les champs restent remplis."
+        texte "Dans `si erreur :`, `raison` dit ce qui n'a pas marché. Dans un formulaire, les champs restent remplis, quoi qu'on ait essayé ; seul un mot de passe s'efface, dès la connexion."
+        texte "Sans `essayer`, un envoi refusé affiche sa raison, et la suite de l'événement ne s'exécute pas : jamais « Commande envoyée » après un refus. C'est vrai de `envoyer requete`, `modifier`, `supprimer`, `faire`, `envoyer fichier`, `payer` et des actions de compte, sur toutes les cibles."
+        liste :
+            texte "Dans une boucle, les tours suivants ne partent pas. Dans `en meme temps`, les autres actions finissent, puis la suite s'arrête."
+            texte "Un événement n'arrête pas les autres : deux `quand la page se charge` restent indépendants, et `apres 5 secondes` a sa propre suite."
+            texte "Une lecture ratée n'arrête rien : la variable garde sa valeur, et la suite s'exécute."
+            texte "Un envoi dont le refus ne compte pas (une statistique de visite) ? Mets-le dans `essayer` : la suite s'exécute."
         soustitre "Se connecter avec Apple"
         texte "Avec la ligne `connexion apple` dans le serveur, un compte {accent "déjà connu"} du serveur peut se connecter avec son compte Apple : `se connecter avec apple` ouvre la fenêtre d'Apple, sur iPhone, iPad, Mac et sur le site. La première connexion lie le compte à ce compte Apple. Si la personne choisit de masquer son adresse, elle n'est pas reconnue et un message le lui dit. Il faut `APPLE_APP_ID` pour l'application, `APPLE_SERVICE_ID` pour le site, et compiler l'application avec `--equipe`."
         texte "Sur Android, la page d'Apple s'ouvre dans un onglet du navigateur, puis Apple renvoie la personne sur le serveur, qui la renvoie dans l'application. Il faut `liens profonds "…"` dans le programme, `APPLE_RETOUR_ANDROID=magasin://connexion-apple` sur le serveur (avec le schéma des liens profonds), et l'adresse `https://ton-serveur/auth/apple/retour` dans les adresses de retour de l'identifiant de services, chez Apple."
@@ -9745,13 +9757,20 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
                 variable product = rien
                 quand la page se charge :
                     envoyer requete vers "api/products" de la source "shop" avec id dans product
-                si product est rien :
+                si product est en chargement :
                     texte "Loading the product…"
-                sinon :
+                si product est introuvable :
+                    texte "This product does not exist."
+                    lien "Back to the catalogue" vers "catalogue"
+                si product est en erreur :
+                    texte erreur de product
+                si product n'est pas rien :
                     titre product.name
                     texte "{product.price en euros}"
         liste :
-            texte "`est en chargement` (is loading) and `est en erreur` (has failed) follow a request to a source; `recharger products` runs it again."
+            texte "`est en chargement` (is loading), `est en erreur` (has failed) and `est introuvable` (not found) follow a request to a source; `recharger products` runs it again."
+            texte "`est introuvable`: the API answers 404, the record does not exist. It is not an error: `est en erreur` stays false, and so does `est en chargement`. Without this case, the page would wait forever for a product that does not exist."
+            texte "A page that mentions the state of a variable shows the error itself: Humalis adds no message of its own."
             texte "`enveloppe "data"`: the API wraps its data under `data`."
             texte "`erreur dans "message"`: where the API writes its error messages."
             texte "`session astratra`: the API uses the Astratra packs' login. Its answers are then expected under `data`, and its errors in `message`, like those of the packs. If the API answers without a wrapper, write `enveloppe ""`."
@@ -9759,6 +9778,7 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "A route can `lire` (read), `creer` (create), `modifier` (update, `par remplacement` for a PUT) and `supprimer` (delete). A secret token is never written in the file: Humalis refuses it."
             texte "A field is written exactly as the API names it: `creeLe`, `product_id`, `URL`. It is read (`ligne.creeLe`) and sent back (`avec creeLe = …`) under that name."
             texte "Did the API pick a name Humalis reserves (`le`, `serveur`), or one that means nothing to you? Give your own: `horodatage : texte depuis "le"`. Your pages read `mesure.horodatage` and write `avec horodatage = …`; the API keeps `le`, even deep inside a record. Within a source, an API field has the same name everywhere."
+            texte "A `date` field compares as a date: `si ligne.vu_le est inferieur a maintenant`, `lignes dont vu_le est superieur a hier` (with `calcul hier = aujourd'hui moins 1 jour`). Time and time zone count: 10:00 in London comes after 10:30 in Paris. A missing date is neither before nor after. The same field works with `heure de ligne.vu_le` and `{ligne.vu_le depuis}`."
             texte "A field whose keys the API chooses (labels, translations) is a `dictionnaire` (`etiquettes : dictionnaire`). It is read like any other: `valeur de "ville" dans ligne.etiquettes`, `cles de ligne.etiquettes`. Its keys never change."
             texte "A source's data can be a function's type: `fonction resume avec travail (mission) rend texte :`, or `(liste de missions)`."
             texte "A route can be a single object (`route "sante" :` with `lire un bilan`): the request reads it without an identifier, into a variable that starts as `rien`."
@@ -9903,13 +9923,20 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
                 variable produit = rien
                 quand la page se charge :
                     envoyer requete vers "api/products" de la source "boutique" avec id dans produit
-                si produit est rien :
+                si produit est en chargement :
                     texte "Chargement du produit…"
-                sinon :
+                si produit est introuvable :
+                    texte "Ce produit n'existe pas."
+                    lien "Retour au catalogue" vers "catalogue"
+                si produit est en erreur :
+                    texte erreur de produit
+                si produit n'est pas rien :
                     titre produit.name
                     texte "{produit.price en euros}"
         liste :
-            texte "`est en chargement` et `est en erreur` suivent l'état d'une requête vers une source ; `recharger produits` la relance."
+            texte "`est en chargement`, `est en erreur` et `est introuvable` suivent l'état d'une requête vers une source ; `recharger produits` la relance."
+            texte "`est introuvable` : l'API répond 404, la fiche n'existe pas. Ce n'est pas une erreur : `est en erreur` reste faux, et `est en chargement` aussi. Sans ce cas, la page attendrait sans fin un produit qui n'existe pas."
+            texte "Une page qui parle de l'état d'une variable montre l'erreur elle-même : Humalis n'ajoute pas son message."
             texte "`enveloppe "data"` : la réponse de l'API range ses données sous `data`."
             texte "`erreur dans "message"` : où l'API écrit ses messages d'erreur."
             texte "`session astratra` : l'API utilise la connexion des packs Astratra. Ses réponses sont alors attendues sous `data`, et ses erreurs dans `message`, comme celles des packs. Si l'API répond sans enveloppe, écris `enveloppe ""`."
@@ -9917,6 +9944,7 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "Une route peut `lire`, `creer`, `modifier` (`par remplacement` pour un PUT) et `supprimer`. Un jeton secret ne s'écrit jamais dans le fichier : Humalis le refuse."
             texte "Un champ s'écrit exactement comme l'API le nomme : `creeLe`, `product_id`, `URL`. Il se lit (`ligne.creeLe`) et repart (`avec creeLe = …`) avec ce nom."
             texte "L'API a choisi un nom que Humalis réserve (`le`, `serveur`), ou qui ne te parle pas ? Donne le tien : `horodatage : texte depuis "le"`. Tes pages lisent `mesure.horodatage` et écrivent `avec horodatage = …` ; l'API garde `le`, même au fond d'une fiche. Dans une source, un champ de l'API porte le même nom partout."
+            texte "Un champ `date` se compare comme une date : `si ligne.vu_le est inferieur a maintenant`, `lignes dont vu_le est superieur a hier` (avec `calcul hier = aujourd'hui moins 1 jour`). L'heure et le fuseau comptent : 10 h à Londres vient après 10 h 30 à Paris. Une date absente n'est ni avant ni après. Le même champ sert avec `heure de ligne.vu_le` et `{ligne.vu_le depuis}`."
             texte "Un champ dont l'API choisit les clés (des étiquettes, des traductions) est un `dictionnaire` (`etiquettes : dictionnaire`). Il se lit comme un autre : `valeur de "ville" dans ligne.etiquettes`, `cles de ligne.etiquettes`. Ses clés ne changent jamais."
             texte "Une donnée d'une source sert de type à une fonction : `fonction resume avec travail (mission) rend texte :`, ou `(liste de missions)`."
             texte "Une route peut être un seul objet (`route "sante" :` avec `lire un bilan`) : la requête le lit sans identifiant, dans une variable qui vaut `rien` au départ."
@@ -10748,7 +10776,7 @@ page "documentation_28" dans "documentation" adresse "/documentation/plusieurs-l
                 selecteur de langue
                 titre "Welcome" en espagnol "Bienvenido" en portugais "Bem-vindo"
                 bouton "Book" en espagnol "Reservar" en portugais "Reservar"
-        texte "In each language, Humalis's own messages are translated, and numbers, dates, amounts and plurals follow its rules. So do `en date longue`, `en lettres`, `avec majuscule` and `initiales de`. In Lingala, `en lettres` keeps the digits."
+        texte "In each language, Humalis's own messages are translated, and numbers, dates, amounts and plurals follow its rules. So do `en date longue`, `en lettres`, `avec majuscule` and `initiales de`, and `{debut depuis}`: \"il y a 5 minutes\" becomes \"5 minutes ago\". A text made of a single value (`texte "{debut depuis}"`) has nothing to translate: it follows the language on its own. In Lingala, `en lettres` keeps the digits."
         soustitre "One address per language"
         texte "`avec adresse par langue` (with an address per language), at the end of the languages line, gives each language its own address. The first language keeps the plain addresses (`/menu`); the others get their prefix (`/fr/menu`)."
         code humalis :
@@ -10802,7 +10830,7 @@ page "documentation_28" dans "documentation" adresse "/documentation/plusieurs-l
                 selecteur de langue
                 titre "Bienvenue" en espagnol "Bienvenido" en portugais "Bem-vindo"
                 bouton "Réserver" en espagnol "Reservar" en portugais "Reservar"
-        texte "Dans chaque langue, les messages de Humalis sont traduits, et les nombres, les dates, les montants et les pluriels suivent ses règles. `en date longue`, `en lettres`, `avec majuscule` et `initiales de` aussi. En lingala, `en lettres` garde les chiffres."
+        texte "Dans chaque langue, les messages de Humalis sont traduits, et les nombres, les dates, les montants et les pluriels suivent ses règles. `en date longue`, `en lettres`, `avec majuscule` et `initiales de` aussi, et `{debut depuis}` : « il y a 5 minutes » devient « 5 minutes ago ». Un texte fait d'une seule valeur (`texte "{debut depuis}"`) n'a rien à traduire : il suit la langue tout seul. En lingala, `en lettres` garde les chiffres."
         soustitre "Une adresse par langue"
         texte "`avec adresse par langue`, à la fin de la ligne des langues, donne à chaque langue sa propre adresse. La première langue garde les adresses simples (`/menu`) ; les autres ont leur préfixe (`/en/menu`)."
         code humalis :
