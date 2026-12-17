@@ -98,4 +98,16 @@ describe('un champ qui n’est pas à l’écran ne bloque pas l’envoi', () =>
     const r = compiler(programme('page "accueil" :', '>titre "T"', '>variable l = ["a"]', '>formulaire "f" :', '>>pour chaque x dans l :', '>>>si x est egal a "a" :', '>>>>champ "Nom" avec obligatoire', '>>bouton "Ok"', '>quand le formulaire "f" est soumis :', '>>afficher "ok"'));
     if (r.application) expect(tout(genererProjetApple(r.application as never, options).fichiers, /PageAccueil\.swift$/)).not.toMatch(/if .*\bx ==.*champNom/);
   });
+  it('une condition qui lit une variable de bloc ou la ligne d’une boucle : relue à l’envoi, sans nom inconnu', async () => {
+    const source = programme(...SERVEUR, 'page "accueil" :', '>titre "T"', ...LIRE, '>variable compte = fiche avec sorte "a"', '>bouton "Autre"', '>quand l\'utilisateur clique sur "Autre" :', '>>changer compte par fiche avec sorte "b"',
+      '>bloc :', '>>variable c = compte.sorte', '>>variable d = c', '>>formulaire "f" :', '>>>champ "Nom"', '>>>si d est egal a "a" :', '>>>>champ "Code" avec obligatoire', '>>>bouton "Ok"', '>quand le formulaire "f" est soumis :', '>>afficher "[{champ "Code"}]"');
+    expect(compiler(source).diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const p = await pageJouable(source, () => ({}));
+    expect((await p.jouer('quandSoumisF'))[0]).toMatch(/^erreur .*Code/);
+    await p.jouer('quandCliqueAutre');
+    expect(await p.jouer('quandSoumisF')).toEqual(['info []']);
+    const boucle = programme('page "accueil" :', '>titre "T"', '>variable l = ["a", "b"]', '>pour chaque x dans l :', '>>formulaire "f" :', '>>>si x est egal a "a" :', '>>>>champ "Code" avec obligatoire', '>>>bouton "Ok"', '>>quand le formulaire "f" est soumis :', '>>>afficher "{x}"');
+    const r = compiler(boucle);
+    if (r.application) for (const cible of [genererProjetApple, genererProjetAndroid]) expect(tout(cible(r.application as never, options).fichiers, /PageAccueil/)).toMatch(/func? ?n? ?quandSoumis\w*\((_ )?x: /);
+  });
 });
