@@ -3,6 +3,7 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
+import { cite, contientAncre, montreToujours } from './ancres.js';
 import { origineEtat, origineParametre, originePartage } from './riens.js';
 import { champsAffiches } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
@@ -67,6 +68,10 @@ export interface ContexteApple {
   numeros: Map<NoeudVue, number>;
   /** Les composants qui affichent une liste, eux-mêmes ou par un autre composant. */
   composantsAvecListe: Set<string>;
+  /** Les composants qui peuvent n'avoir rien à montrer alors qu'ils ont à faire (ancres.ts). */
+  composantsAncres: Set<string>;
+  /** Eux, et les composants qui les montrent. */
+  porteursAncres: Set<string>;
   /**
    * Les styles écrits en SwiftUI (« utiliser style "./apple.swift" sur apple »), par nom (Carte pour le style
    * « carte ») : le ViewModifier, et l'appareil s'il ne vaut que pour iOS ou macOS.
@@ -796,14 +801,89 @@ export class GenerateurPage implements HotePage {
     return f.asynchrone ? `Task { await ${f.nom}(${args}) }` : `${f.nom}(${args})`;
   }
 
+  /** Ce qui est attaché à toute la page ou à tout le composant : chargements, minuteries, écoutes, raccourcis. */
+  private ecrireAttaches(chargements: string[], minuteries: ReturnType<GenerateurPage['corpsDesMinuteries']>): string {
+    const e = new Ecrivain();
+    e.indenter(() => {
+      for (const n of this.ecran.vue) if (n.type === 'bloc' && n.natif) this.modificateurNatif(e, n);
+      // Les calculs de tableau : relancés quand ce qu'ils lisent change.
+      for (const [nom, genre] of this.calculsDeTableaux()) {
+        if (genre === 'fond') e.ligne(`.task(id: cle${majuscule(nomSwift(nom))}) { await calculer${majuscule(nomSwift(nom))}() }`);
+      }
+      chargements.forEach((_, i) => {
+        const nom = `auChargement${chargements.length > 1 ? i + 1 : ''}`;
+        const parametres = (this.ecran.parametresAdresse ?? []).map(nomSwift);
+        if (this.ecran.nom === this.app.pageEntree && !this.parametres && !this.nomForce) {
+          // Sur Mac, la page d'entrée reste sous les autres : son chargement ne repart pas seul au retour.
+          e.ligne(`.task(id: Routeur.commun.chemin.isEmpty) { if Routeur.commun.chemin.isEmpty { await ${nom}() } }`);
+          return;
+        }
+        e.ligne(`.task${parametres.length ? `(id: ${parametres.length === 1 ? parametres[0] : `[${parametres.join(', ')}]`})` : ''} { await ${nom}() }`);
+      });
+      // « a chaque image » : 60 pas par seconde tant que la page est ouverte (Humalis/Jeux.swift).
+      const boucle = this.jeu.boucle;
+      if (boucle) {
+        e.bloc(`.task${this.jeu.garde ? `(id: ${this.jeu.garde})` : ''} {`, () => {
+          if (this.jeu.garde) e.ligne(`guard ${this.jeu.garde} else { return }`);
+          e.ligne(`await boucleDeJeu(actif: { ${this.jeu.garde ?? 'true'} }) { ${this.appel(boucle.fonction)} }`);
+        });
+      }
+      if (this.ecoutesSalon.length > 0) {
+        e.bloc('.task {', () => {
+          e.bloc('for await evenement in SalonHumalis.partage.evenements() {', () => {
+            e.ligne('SalonHumalis.partage.recevant(evenement)');
+            e.bloc('switch evenement.nom {', () => {
+              for (const { evenement, fonction } of this.ecoutesSalon) e.ligne(`case ${JSON.stringify(evenement)}: ${fonction.asynchrone ? 'await ' : ''}${fonction.nom}()`);
+              e.ligne('default: break');
+            });
+          });
+        });
+      }
+      for (const m of minuteries) {
+        e.bloc(`.task${m.id ? `(id: ${m.id})` : ''} {`, () => {
+          if (m.garde) e.ligne(`guard ${m.garde} else { return }`);
+          e.bloc(`await minuterie(${m.ms}, repete: ${m.repete}) { arreter in`, () => {
+            e.ligne('_ = arreter');
+            for (const l of m.corps.trimEnd().split('\n')) if (l !== '') e.ligne(l);
+          });
+        });
+      }
+      // « champ "Nom" avec valeur nom » : tant que la personne n'a rien changé au champ, il suit sa valeur de départ.
+      for (const champ of this.champsEtat) {
+        const saisie = this.saisies.get(champ.id);
+        if (!champ.depart || !saisie?.valeur) continue;
+        e.ligne(`.onChange(of: ${this.departSwift(saisie.valeur, saisie.sorte)}, initial: true) { _, nouvelle in if ${champ.depart} == nil || ${champ.variable} == ${champ.depart} { ${champ.variable} = nouvelle }; ${champ.depart} = nouvelle }`);
+      }
+      for (const { gestionnaire, fonction } of this.saisiesSuivies) {
+        const champ = this.portee.champs.get(gestionnaire.cibles[0] ?? '');
+        if (!champ) continue;
+        if (gestionnaire.declencheur === 'saisie') e.ligne(`.onChange(of: ${champ.variable}) { ${this.appel(fonction)} }`);
+        else e.ligne(`.task(id: ${champ.variable}) { try? await Task.sleep(for: .milliseconds(${gestionnaire.millisecondes ?? 300})); if !Task.isCancelled { ${fonction.asynchrone ? 'await ' : ''}${fonction.nom}() } }`);
+      }
+      // « calcul proches = les 5 plus proches de … parmi article » : relue 300 ms après le dernier changement
+      // du texte ; SwiftUI annule la lecture précédente quand le texte change.
+      for (const r of this.ecran.recherchesSens ?? []) {
+        const etat = this.ecran.etat.find((x) => x.nom === r.variable);
+        const texte = this.valeurs.texte(r.texte);
+        e.ligne(`.task(id: ${texte}) { try? await Task.sleep(for: .milliseconds(300)); if Task.isCancelled { return }; if let lus = await Serveur.commun.proches(${chaineSwift('/api/' + r.adresse)}, texte: ${texte}, nombre: ${r.nombre}, comme: ${this.app.types.swift(etat?.type ?? { genre: 'inconnu' } as never, false)}.self) { ${nomSwift(r.variable)} = lus } }`);
+      }
+      for (const { touches: t, fonction } of this.raccourcis) e.ligne(`.background { Button("") { ${this.appel(fonction)} }${touches(t)}.opacity(0).accessibilityHidden(true) }`);
+      const code = this.fonctions.map((f) => f.code).join('') + chargements.join('');
+      const fermer = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : [])];
+      if (fermer.length > 0) e.ligne(`.onDisappear { ${fermer.join('; ')} }`);
+    });
+    return e.texte();
+  }
+
   private ecrireBody(e: Ecrivain, corps: string, chargements: string[], minuteries: ReturnType<GenerateurPage['corpsDesMinuteries']>, corpsExact?: CorpsExact): void {
     const { titre } = titreEtDescription(this.ecran, this.app.langues);
     const titreCode = this.titreCode(titre);
+    const attaches = this.ecrireAttaches(chargements, minuteries);
     e.bloc('var body: some View {', () => {
       // Une ancre doit exister pour qu'on y aille : une page qui en a construit tout son contenu.
       // Un bloc « sur ios : » ne change pas la forme de la page : ses enfants comptent comme ceux de la page.
       const directs = this.noeudsDirects();
-      const paresseuse = directs.some((n) => n.type === 'repetition') && !JSON.stringify(this.ecran.vue).includes('"ancre"');
+      const paresseuse = directs.some((n) => n.type === 'repetition') && !contientAncre(directs, this.app.composantsAncres) && !JSON.stringify(this.ecran.vue).includes('"ancre"');
       const racine = this.ecran.vue.some((n) => n.type === 'formulaire' && n.reglages) ? ', racine: .reglages' : directs.some((n) => n.type === 'repetition' && n.corps.some((c) => c.type === 'bloc' && c.natif?.genre === 'glisser')) ? ', racine: .liste' : '';
       if (corpsExact !== undefined) {
         const d = this.ecran.dessin!;
@@ -830,78 +910,13 @@ export class GenerateurPage implements HotePage {
         }
         e.ligne('}');
       } else {
-        e.ligne(this.parametres || this.nomForce ? 'Group {' : `PageHumalis(titre: ${titreCode}${paresseuse ? ', paresseuse: true' : ''}${racine}${this.ecran.pleineFenetre ? ', pleineFenetre: true' : ''}) {`);
+        const groupe = this.parametres !== undefined || this.nomForce !== undefined;
+        e.ligne(groupe ? 'Group {' : `PageHumalis(titre: ${titreCode}${paresseuse ? ', paresseuse: true' : ''}${racine}${this.ecran.pleineFenetre ? ', pleineFenetre: true' : ''}) {`);
+        if (groupe && attaches.trim() !== '' && !montreToujours(this.ecran.vue, (id) => !this.montres.has(id) && !this.caches.has(id))) e.ligne(`  AncreHumalis()${this.app.cssExact ? '.itemHumalis(.absent)' : ''}`);
         for (const l of corps.trimEnd().split('\n')) if (l !== '') e.ligne(l.slice(2));
         e.ligne('}');
       }
-      e.indenter(() => {
-        for (const n of this.ecran.vue) if (n.type === 'bloc' && n.natif) this.modificateurNatif(e, n);
-        // Les calculs de tableau : relancés quand ce qu'ils lisent change.
-        for (const [nom, genre] of this.calculsDeTableaux()) {
-          if (genre === 'fond') e.ligne(`.task(id: cle${majuscule(nomSwift(nom))}) { await calculer${majuscule(nomSwift(nom))}() }`);
-        }
-        chargements.forEach((_, i) => {
-          const nom = `auChargement${chargements.length > 1 ? i + 1 : ''}`;
-          const parametres = (this.ecran.parametresAdresse ?? []).map(nomSwift);
-          if (this.ecran.nom === this.app.pageEntree && !this.parametres && !this.nomForce) {
-            // Sur Mac, la page d'entrée reste sous les autres : son chargement ne repart pas seul au retour.
-            e.ligne(`.task(id: Routeur.commun.chemin.isEmpty) { if Routeur.commun.chemin.isEmpty { await ${nom}() } }`);
-            return;
-          }
-          e.ligne(`.task${parametres.length ? `(id: ${parametres.length === 1 ? parametres[0] : `[${parametres.join(', ')}]`})` : ''} { await ${nom}() }`);
-        });
-        // « a chaque image » : 60 pas par seconde tant que la page est ouverte (Humalis/Jeux.swift).
-        const boucle = this.jeu.boucle;
-        if (boucle) {
-          e.bloc(`.task${this.jeu.garde ? `(id: ${this.jeu.garde})` : ''} {`, () => {
-            if (this.jeu.garde) e.ligne(`guard ${this.jeu.garde} else { return }`);
-            e.ligne(`await boucleDeJeu(actif: { ${this.jeu.garde ?? 'true'} }) { ${this.appel(boucle.fonction)} }`);
-          });
-        }
-        if (this.ecoutesSalon.length > 0) {
-          e.bloc('.task {', () => {
-            e.bloc('for await evenement in SalonHumalis.partage.evenements() {', () => {
-              e.ligne('SalonHumalis.partage.recevant(evenement)');
-              e.bloc('switch evenement.nom {', () => {
-                for (const { evenement, fonction } of this.ecoutesSalon) e.ligne(`case ${JSON.stringify(evenement)}: ${fonction.asynchrone ? 'await ' : ''}${fonction.nom}()`);
-                e.ligne('default: break');
-              });
-            });
-          });
-        }
-        for (const m of minuteries) {
-          e.bloc(`.task${m.id ? `(id: ${m.id})` : ''} {`, () => {
-            if (m.garde) e.ligne(`guard ${m.garde} else { return }`);
-            e.bloc(`await minuterie(${m.ms}, repete: ${m.repete}) { arreter in`, () => {
-              e.ligne('_ = arreter');
-              for (const l of m.corps.trimEnd().split('\n')) if (l !== '') e.ligne(l);
-            });
-          });
-        }
-        // « champ "Nom" avec valeur nom » : tant que la personne n'a rien changé au champ, il suit sa valeur de départ.
-        for (const champ of this.champsEtat) {
-          const saisie = this.saisies.get(champ.id);
-          if (!champ.depart || !saisie?.valeur) continue;
-          e.ligne(`.onChange(of: ${this.departSwift(saisie.valeur, saisie.sorte)}, initial: true) { _, nouvelle in if ${champ.depart} == nil || ${champ.variable} == ${champ.depart} { ${champ.variable} = nouvelle }; ${champ.depart} = nouvelle }`);
-        }
-        for (const { gestionnaire, fonction } of this.saisiesSuivies) {
-          const champ = this.portee.champs.get(gestionnaire.cibles[0] ?? '');
-          if (!champ) continue;
-          if (gestionnaire.declencheur === 'saisie') e.ligne(`.onChange(of: ${champ.variable}) { ${this.appel(fonction)} }`);
-          else e.ligne(`.task(id: ${champ.variable}) { try? await Task.sleep(for: .milliseconds(${gestionnaire.millisecondes ?? 300})); if !Task.isCancelled { ${fonction.asynchrone ? 'await ' : ''}${fonction.nom}() } }`);
-        }
-        // « calcul proches = les 5 plus proches de … parmi article » : relue 300 ms après le dernier changement
-        // du texte ; SwiftUI annule la lecture précédente quand le texte change.
-        for (const r of this.ecran.recherchesSens ?? []) {
-          const etat = this.ecran.etat.find((x) => x.nom === r.variable);
-          const texte = this.valeurs.texte(r.texte);
-          e.ligne(`.task(id: ${texte}) { try? await Task.sleep(for: .milliseconds(300)); if Task.isCancelled { return }; if let lus = await Serveur.commun.proches(${chaineSwift('/api/' + r.adresse)}, texte: ${texte}, nombre: ${r.nombre}, comme: ${this.app.types.swift(etat?.type ?? { genre: 'inconnu' } as never, false)}.self) { ${nomSwift(r.variable)} = lus } }`);
-        }
-        for (const { touches: t, fonction } of this.raccourcis) e.ligne(`.background { Button("") { ${this.appel(fonction)} }${touches(t)}.opacity(0).accessibilityHidden(true) }`);
-        const code = this.fonctions.map((f) => f.code).join('') + chargements.join('');
-        const fermer = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : [])];
-        if (fermer.length > 0) e.ligne(`.onDisappear { ${fermer.join('; ')} }`);
-      });
+      for (const l of attaches.trimEnd().split('\n')) if (l !== '') e.ligne(l);
     });
   }
 
@@ -1553,6 +1568,11 @@ export class GenerateurPage implements HotePage {
     return { traduites, natives };
   }
 
+  /** L'écart de cette pile, pour l'ancre d'un composant qu'elle contient : elle le reprend, et ne se voit pas. */
+  private ecart(corps: NoeudVue[], espace: number | string): string[] {
+    return cite(corps, this.app.porteursAncres) ? [`.environment(\\.ecartHumalis, ${espace})`] : [];
+  }
+
   private ecrireBloc(e: Ecrivain, noeudLu: Extract<NoeudVue, { type: 'bloc' }>): void {
     if (noeudLu.natif && this.ecrireNatif(e, noeudLu)) return;
     // « sur ios : », « sur macos : », « sur montre : », « sur tele : » : le projet Xcode est commun à tous.
@@ -1585,10 +1605,10 @@ export class GenerateurPage implements HotePage {
         this.dansLigne = false;
         // Une liste longue dans un bloc : seules les lignes visibles sont construites. Dans une ligne, la colonne prend la
         // largeur de son contenu : elle doit le connaître en entier, sinon elle se règle sur le premier élément.
-        const pile = noeud.corps.some((n) => n.type === 'repetition') && noeud.ancre === undefined && !defilement?.depuisLeBas && !dansLigneAvant ? 'LazyVStack' : 'VStack';
+        const pile = noeud.corps.some((n) => n.type === 'repetition') && noeud.ancre === undefined && !defilement?.depuisLeBas && !dansLigneAvant && !contientAncre(noeud.corps, this.app.composantsAncres) ? 'LazyVStack' : 'VStack';
         zone(() => e.bloc(`${pile}(alignment: ${alignement}, spacing: ${espace ?? 12}) {`, () => this.ecrireCorps(e, noeud.corps)));
         this.dansLigne = dansLigneAvant;
-        this.modifieurs(e, options, 'bloc', avecAncre, noeud.classesSi);
+        this.modifieurs(e, options, 'bloc', [...this.ecart(noeud.corps, espace ?? 12), ...avecAncre], noeud.classesSi);
         break;
       }
       case 'ligne':
@@ -1608,7 +1628,7 @@ export class GenerateurPage implements HotePage {
           zone(() => e.bloc(`LigneHumalis(espacement: ${espace ?? 12}, alignement: ${alignement}, repartition: .${repartition}) {`, () => this.ecrireCorps(e, noeud.corps)));
           this.dansLigne = dansLigneAvant;
         }
-        this.modifieurs(e, options, 'bloc', avecAncre, noeud.classesSi);
+        this.modifieurs(e, options, 'bloc', [...this.ecart(noeud.corps, espace ?? 12), ...avecAncre], noeud.classesSi);
         break;
       }
       case 'grille':

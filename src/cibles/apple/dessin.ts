@@ -85,6 +85,8 @@ struct StyleHumalis: Codable, Hashable {
         (try? JSONDecoder().decode(StyleHumalis.self, from: Data(json.utf8))) ?? StyleHumalis()
     }
     static let racine: StyleHumalis = { var s = StyleHumalis(); s.d = "block"; return s }()
+    /** Ce qui ne prend aucune place (AncreHumalis). */
+    static let absent: StyleHumalis = { var s = StyleHumalis(); s.d = "none"; return s }()
     /** Ce qui remplit sa boîte : une icône, une image. */
     static let plein = StyleHumalis.lire(#"{"d":"block","la":{"c":100},"ha":{"c":100}}"#)
 

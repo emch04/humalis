@@ -1947,6 +1947,8 @@ extension View {
 extension EnvironmentValues {
     /** Sur iPad et Mac, le menu de l'en-tête passe dans la barre latérale. */
     @Entry var menuLateral = false
+    /** L'écart de la pile où l'on est, pour AncreHumalis. */
+    @Entry var ecartHumalis: CGFloat = 12
 }
 
 extension View {
@@ -2136,6 +2138,20 @@ struct LigneHumalis: Layout {
             y += rangee.hauteur + espacement
         }
     }
+}
+
+/**
+ * Toujours là, jamais vue : elle porte les chargements d'un composant qui n'a rien à montrer. SwiftUI n'affiche pas un groupe
+ * vide, et sa tâche ne partirait pas. Sa taille négative rend à la pile l'écart qu'elle y ajoute.
+ */
+struct AncreHumalis: View {
+    @Environment(\.ecartHumalis) private var ecart
+    private struct Rien: Layout {
+        let ecart: CGFloat
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { CGSize(width: -ecart, height: -ecart) }
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {}
+    }
+    var body: some View { Rien(ecart: ecart) {}.accessibilityHidden(true) }
 }
 
 /** Une grille : une seule colonne sur un écran étroit. */

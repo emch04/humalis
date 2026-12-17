@@ -1,3 +1,4 @@
+import { composantsAncres, porteursAncres } from './ancres.js';
 import { avecRiens, origineParametre, originePartage, Riens } from './riens.js';
 import { MISE_EN_FORME_APPLE } from './mise-en-forme.js';
 import { NOM_TELECHARGEMENT_SWIFT, TELECHARGEMENT_BORNE_SWIFT } from './telechargement.js';
@@ -1232,6 +1233,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     ? new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set((application.theme?.polices ?? []).map((p) => p.nom)), baseDuSite(application))
     : undefined;
   for (const c of application.composants) if (cssExact && composantDessinable(c)) cssExact.composants.set(c.nom, c);
+  const ancres = composantsAncres(application);
   const app: ContexteApple = {
     css,
     ...(stylesNatifs.size ? { stylesNatifs } : {}),
@@ -1249,6 +1251,8 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     natifs: new Set(application.composantsExternes.filter((c) => c.apple !== undefined).map((c) => c.nom)),
     numeros: new Map(),
     composantsAvecListe: composantsAvecListe(application),
+    composantsAncres: ancres,
+    porteursAncres: porteursAncres(application, ancres),
     typesNatifs: typesDesNatifs(options.natifs),
     ressource(chemin) {
       const fichier = chemin.replace(/[^A-Za-z0-9._-]/g, '_');

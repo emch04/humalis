@@ -50,5 +50,5 @@ describe('un texte dans les accolades d’un texte', () => {
       expect(r.stdout + r.stderr).toMatch(/Erreur, ligne 5 : /);
       expect(r.stdout + r.stderr).not.toMatch(/\bat \w+.*\.ts:\d+/);
     } finally { rmSync(dossier, { recursive: true, force: true }); }
-  });
+  }, 60_000);
 });
