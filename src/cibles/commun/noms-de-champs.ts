@@ -61,13 +61,13 @@ export function champsLibres(source: SourceRI): string[] {
 export const nomsEcritsTraduits = (application: Application, interne: (nom: string) => string): NomDeChamp[] => traduits(tousLesNoms(application), interne);
 
 /** Une valeur reçue pendant la construction du site, avec les noms de l'application (comme « recus » ci-dessous). */
-export function recevoirLesNoms(valeur: unknown, noms: NomDeChamp[]): unknown {
+export function recevoirLesNoms(valeur: unknown, noms: NomDeChamp[], libres: string[] = []): unknown {
   const table = new Map(noms);
   const traduire = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(traduire);
     if (v === null || typeof v !== 'object') return v;
     const traduits = new Set(Object.keys(v).map((nom) => table.get(nom)));
-    return Object.fromEntries(Object.entries(v).filter(([nom]) => table.has(nom) || !traduits.has(nom)).map(([nom, x]) => [table.get(nom) ?? nom, traduire(x)]));
+    return Object.fromEntries(Object.entries(v).filter(([nom]) => table.has(nom) || !traduits.has(nom)).map(([nom, x]) => [table.get(nom) ?? nom, libres.includes(nom) ? x : traduire(x)]));
   };
   return traduire(valeur);
 }

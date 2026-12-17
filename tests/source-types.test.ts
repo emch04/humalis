@@ -4,6 +4,7 @@ import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
+import { lecturesPermises, lireLesDonnees } from '../src/cibles/moteur/lecture-construction.js';
 import { erreurs, programme } from './analyse/aide.js';
 import { apiSimple, avecDotnet, jouerCs, siteSimple } from './api-existante/api-simple.js';
 
@@ -47,6 +48,13 @@ describe('un champ « dictionnaire » d’une source', () => {
     expect(lue).toEqual({ id: '1', etatcourant: 'ouverte', contexte: MISSION.contexte, traces: MISSION.traces });
     await serveur.envoyer('missions', { contexte: lue.contexte, copie: lue }, undefined, { source: 'api' });
     expect(recus.at(-1)!.corps).toEqual({ contexte: MISSION.contexte, copie: MISSION });
+  });
+
+  it('lu pendant la construction du site, il garde aussi ses clés', async () => {
+    const { lectures } = lecturesPermises(application(), { sources: ['missions'] });
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify([MISSION])));
+    const [[lue]] = [...(await lireLesDonnees(lectures)).donnees.values()] as [Record<string, unknown>[]];
+    expect(lue).toEqual({ id: '1', etatcourant: 'ouverte', contexte: MISSION.contexte, traces: MISSION.traces });
   });
 
   it.skipIf(!avecDotnet)('C# aussi, par le code produit', async () => {

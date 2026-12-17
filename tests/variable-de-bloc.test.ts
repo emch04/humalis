@@ -69,6 +69,11 @@ describe('là où elle ne peut pas marcher, le compilateur le dit', () => {
     const source = dans('si produit n\'est pas rien :', ['variable nom_choisi = produit.nom', 'bouton "Voir"', 'quand l\'utilisateur clique sur "Voir" :', '>changer nom_choisi par "x"', 'texte nom_choisi'], ['variable produit = rien']);
     expect(erreurs(source).join('\n')).toMatch(/« nom_choisi ».*en haut de la page/);
   });
+  it('une fiche de départ ne lit rien : elle est permise sous une condition ; un texte qui lit une valeur, non', () => {
+    const avec = (depart: string) => dans('si produit n\'est pas rien :', [`variable brouillon = ${depart}`, 'bouton "Voir"', 'quand l\'utilisateur clique sur "Voir" :', `>changer brouillon par ${depart.replace('{produit}', '')}`], ['variable produit = rien']);
+    expect(erreurs(avec('fiche avec nom "Léo" et variable_lue 2'))).toEqual([]);
+    expect(erreurs(avec('"Sur {produit}"')).join('\n')).toMatch(/« brouillon ».*« produit »/);
+  });
   it('deux blocs qui donnent le même nom à deux variables', () => {
     const source = programme('page "accueil" :', '>titre "A"', ...['Un', 'Deux'].flatMap((n) => ['>bloc :', '>>variable saisie = ""', `>>champ "${n}"`, `>>quand l'utilisateur ecrit dans "${n}" :`, `>>>changer saisie par champ "${n}"`, '>>texte "{saisie}"']));
     expect(erreurs(source).join('\n')).toMatch(/« saisie ».*déjà/);

@@ -52,7 +52,11 @@ function changeesParUnEvenement(corps: Instruction[]): Set<string> {
 /** Les noms qu'une valeur lit. */
 function nomsLus(valeur: unknown): Set<string> {
   const noms = new Set<string>();
-  parcourir(valeur, (n) => { for (const cle of ['nom', 'variable']) if (typeof n[cle] === 'string') noms.add((n[cle] as string).split('.')[0]!); });
+  parcourir(valeur, (n) => {
+    if (n.type === 'Reference' && typeof n.nom === 'string') noms.add(n.nom);
+    // « {produit.nom} » dans un texte : la partie garde ce qui est écrit entre les accolades.
+    if (n.type === 'variable' && typeof n.valeur === 'string') noms.add(n.valeur.split(/[. ]/)[0]!);
+  });
   return noms;
 }
 
