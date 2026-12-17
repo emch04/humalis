@@ -77,6 +77,8 @@ export interface AideWidget {
   relais?: string;
   /** Un audio : sa source et ses textes (fixes, ou calculés par le script). */
   audio?: { source: Attr; description?: Attr; transcription?: { js: string; initial: string } };
+  /** Une description avec des {valeurs} : l'expression JS et le texte de départ. */
+  description?: { js: string; initial: string };
 }
 
 /** Les droits d'une vue web : ses scripts, sa session, ses formulaires et ses fenêtres ; rien d'autre (ni la page qui l'encadre). */
@@ -90,9 +92,9 @@ const lucide = (nom: string | undefined) => chercherIcone(nom ?? '')?.lucide ?? 
 
 export function arbreWidget(genre: GenreWidget, a: AideWidget): Enfant {
   // Avec des langues, la description suit la langue courante ; le HTML de départ est dans la langue de base.
-  const description: string | { js: string; initial: string } | undefined = a.reglages.descriptionLangues
+  const description: string | { js: string; initial: string } | undefined = a.description ?? (a.reglages.descriptionLangues
     ? { js: messageEnCode(a.reglages.descriptionLangues, chaine), initial: a.reglages.description! }
-    : a.reglages.description;
+    : a.reglages.description);
   switch (genre) {
     // L'image d'une réunion : un élément propre, rempli par src/humalis/reunion.js.
     case 'reunion':
@@ -284,6 +286,8 @@ export interface AideComposite {
   id: string;
   classes: string;
   reglages: Reglages;
+  /** Une description avec des {valeurs} : l'expression JS et le texte de départ. */
+  description?: { js: string; initial: string };
   /** Chaque partie : son titre (expression et texte de départ), son icône, son contenu. */
   parties: { titre: { js: string; initial: string }; icone?: string; corps: NoeudVue[] }[];
   /** L'état caché : son nom JavaScript et sa valeur de départ. */
@@ -356,7 +360,7 @@ export function arbreComposite(c: AideComposite): Noeud {
         [
           ['class', cls('humalis-carrousel', c.classes)],
           ['aria-roledescription', 'carrousel'],
-          ['aria-label', c.reglages.descriptionLangues ? { js: messageEnCode(c.reglages.descriptionLangues, chaine), initial: c.reglages.description! } : (c.reglages.description ?? 'Carrousel')],
+          ['aria-label', c.description ?? (c.reglages.descriptionLangues ? { js: messageEnCode(c.reglages.descriptionLangues, chaine), initial: c.reglages.description! } : (c.reglages.description ?? 'Carrousel'))],
           ['data-humalis-carrousel', c.id],
           ...(c.reglages.automatique ? ([['data-automatique', String(c.reglages.automatique)]] as [string, Attr][]) : []),
           ...(c.reglages.visibles ? ([['style', `--humalis-visibles: ${c.reglages.visibles}`]] as [string, Attr][]) : []),

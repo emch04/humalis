@@ -639,6 +639,9 @@ const WIDGETS = new Set(['reunion', 'icone', 'badge', 'avatar', 'progression', '
 /** Les options qui ne sont pas des styles (elles ne font pas de classe CSS). */
 const REGLAGES = new Set(['icone', 'seule', 'commandes', 'description', 'decoratif', 'photo', 'modifiable', 'ouvert', 'plusieurs', 'pourcentage', 'automatique', 'visibles', 'transcription', 'boucle', 'scripts']);
 
+/** Un texte qui a des {valeurs}, dans l'une de ses langues. */
+const avecDesValeurs = (texte: LitteralChaine): boolean => texte.parties.some((p) => p.type !== 'texte') || (texte.versions ?? []).some((v) => v.parties.some((p) => p.type !== 'texte'));
+
 class Construction {
   /** Les états cachés des onglets et des blocs dépliables, ajoutés à l'état de l'écran. */
   private readonly caches: Etat[] = [];
@@ -1625,8 +1628,10 @@ class Construction {
         else if (nom === 'icone') reglages.icone = chercherIcone(s.valeur)?.nom ?? s.valeur;
         else if (nom === 'description' || nom === 'transcription') {
           reglages[nom] = s.valeur;
-          const langues = nom === 'description' ? this.enLangues(s.texte ?? { type: 'Chaine', parties: s.parties ?? [{ type: 'texte', valeur: s.valeur }], ligne: 0 }) : undefined;
+          const texte: LitteralChaine = s.texte ?? { type: 'Chaine', parties: s.parties ?? [{ type: 'texte', valeur: s.valeur }], ligne: 0 };
+          const langues = nom === 'description' ? this.enLangues(texte) : undefined;
           if (langues) reglages.descriptionLangues = langues;
+          if (nom === 'description' && avecDesValeurs(texte)) reglages.descriptionValeur = this.valeur(texte);
         }
         else reglages[nom] = true;
         continue;

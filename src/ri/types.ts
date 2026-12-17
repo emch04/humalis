@@ -837,6 +837,8 @@ export interface Reglages {
   description?: string;
   /** Le même texte dans chaque langue du site, s'il en a plusieurs versions. */
   descriptionLangues?: TexteEnLangues;
+  /** « description "Redémarrer {nom}" » : le texte avec ses valeurs (et ses langues) ; il remplace les deux précédents. */
+  descriptionValeur?: Valeur;
   decoratif?: boolean;
   /** Le nom canonique d'une icône (`panier`). */
   icone?: string;

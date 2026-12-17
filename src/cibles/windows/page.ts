@@ -881,7 +881,7 @@ export class GenerateurBloc implements HoteActions {
         // « bouton "E" avec description "Ouvrir le profil" » : le Narrateur lit la description au lieu du texte.
         const r = n.reglages;
         if (r?.description !== undefined) {
-          args.push(`nom: () => ${r.descriptionLangues?.length ? `Langues.T(${r.descriptionLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs(r.description)}`);
+          args.push(`nom: () => ${r.descriptionValeur ? this.x.enTexte(r.descriptionValeur) : r.descriptionLangues?.length ? `Langues.T(${r.descriptionLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs(r.description)}`);
         }
         // « avec enfonce si … » : le Narrateur lit l'état, et le bouton prend le style d'accent quand il est enfoncé.
         if (n.enfonce !== undefined) {
@@ -923,7 +923,8 @@ export class GenerateurBloc implements HoteActions {
   private image(n: Extract<NoeudVue, { type: 'element' }>): string {
     const description = n.image?.description ? this.x.enTexte(n.image.description) : '""';
     const source = n.image?.locale !== undefined ? chaineCs(nomDeLaCopie(n.image.locale)) : this.x.enTexte(n.contenu);
-    const image = `UI.Image(() => ${source}, ${description}, ${chaineCs(n.id)})`;
+    const fixe = `UI.Image(() => ${source}, ${description}, ${chaineCs(n.id)})`;
+    const image = /^"(?:[^"\\]|\\.)*"$/.test(description) ? fixe : `UI.Nommer(${fixe}, () => ${description})`;
     return n.image?.zoom ? `UI.Zoom(${image})` : image;
   }
 
@@ -961,7 +962,7 @@ export class GenerateurBloc implements HoteActions {
         code = `UI.Badge(() => V.Initiales(${this.x.expr(n.contenu)}))`;
         break;
       case 'progression':
-        code = `UI.Progression(() => ${this.x.enNombre(n.contenu)}${n.maximumValeur ? `, () => ${this.x.enNombre(n.maximumValeur)}` : n.maximum !== undefined ? `, ${n.maximum}` : ''}${n.reglages.description ? `, nom: ${chaineCs(n.reglages.description)}` : ''})`;
+        code = `UI.Progression(() => ${this.x.enNombre(n.contenu)}${n.maximumValeur ? `, () => ${this.x.enNombre(n.maximumValeur)}` : n.maximum !== undefined ? `, ${n.maximum}` : ''}${n.reglages.description && !n.reglages.descriptionValeur ? `, nom: ${chaineCs(n.reglages.description)}` : ''})`;
         break;
       case 'chargement':
         code = 'UI.Chargement()';
@@ -985,8 +986,9 @@ export class GenerateurBloc implements HoteActions {
         return 'Reunion.Vue()';
       case 'qr': {
         const taille = { petite: 128, normale: 192, grande: 256, tres_grande: 320 }[n.options.find((o) => o.nom === 'taille')?.valeur ?? 'normale'] ?? 192;
-        const description = n.reglages.descriptionLangues?.length ? `Langues.T(${n.reglages.descriptionLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs(n.reglages.description ?? 'Code QR');
-        return `Qr.Element(() => ${this.x.enTexte(n.contenu)}, ${description}${taille !== 192 ? `, ${taille}` : ''})`;
+        const description = n.reglages.descriptionValeur ? this.x.enTexte(n.reglages.descriptionValeur) : n.reglages.descriptionLangues?.length ? `Langues.T(${n.reglages.descriptionLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs(n.reglages.description ?? 'Code QR');
+        const dessin = `Qr.Element(() => ${this.x.enTexte(n.contenu)}, ${description}${taille !== 192 ? `, ${taille}` : ''})`;
+        return n.reglages.descriptionValeur ? `UI.Nommer(${dessin}, () => ${description})` : dessin;
       }
       case 'fichier': {
         const f = n.fichier;
@@ -1007,6 +1009,9 @@ export class GenerateurBloc implements HoteActions {
       default:
         code = `UI.Texte(() => V.Nombre(${this.x.expr(n.contenu)}), ${chaineCs(n.id)})`;
     }
+    // Une description avec des {valeurs} les suit ; une icône n'a pas d'autre nom que sa description.
+    const r = n.reglages;
+    if (n.genre !== 'audio' && n.genre !== 'video' && (r.descriptionValeur || (n.genre === 'icone' && r.description))) code = `UI.Nommer(${code}, () => ${r.descriptionValeur ? this.x.enTexte(r.descriptionValeur) : chaineCs(r.description!)})`;
     // « quand l'utilisateur clique sur "…" » vise un avatar par son nom : un bouton que le Narrateur lit sous ce nom.
     const clics = n.genre === 'avatar' && n.nom !== undefined ? this.appelMethodes(this.clics.get(n.id)) : undefined;
     if (clics) return this.styler(`UI.BoutonAutour(${code}, ${clics}, ${chaineCs(n.nom!)}, ${chaineCs(n.id)})`, n.classes, n.options, 'bouton');

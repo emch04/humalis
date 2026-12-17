@@ -259,6 +259,9 @@ export function verifierFenetre(hote: Hote, fenetre: Fenetre, place: { dansUnEve
   if (place.dansUneFenetre) {
     hote.erreur('une fenêtre dans une fenêtre perd les personnes qui utilisent le clavier : placez-la à côté de l’autre, dans la page.', fenetre.ligne);
   }
+  for (const [quoi, texte] of [['le titre', fenetre.titre], ['la description', fenetre.description]] as const) {
+    if (/\{[^}]+\}/.test(texte ?? '')) hote.erreur(`${quoi} d’une fenêtre ne lit pas de valeur : ${/\{[^}]+\}/.exec(texte!)![0]} s’afficherait tel quel. Écrivez-le dans un texte de la fenêtre.`, fenetre.ligne);
+  }
   if (fenetre.titre.trim() === '') hote.erreur('une fenêtre a besoin d’un titre : fenetre "Détails" :', fenetre.ligne);
 }
 

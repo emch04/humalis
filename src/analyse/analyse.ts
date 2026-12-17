@@ -1871,6 +1871,7 @@ class AnalysePage {
       case 'Element':
         if (instruction.place) this.jeux.placeElement(instruction as Element & { place: NonNullable<Element['place']> });
         this.element(instruction, contexte);
+        if (!['image', 'audio', 'video'].includes(instruction.element)) this.valeursDeLaDescription(instruction.styles, instruction.ligne);
         return;
 
       case 'Graphique':
@@ -1953,6 +1954,7 @@ class AnalysePage {
         // Deux blocs « sur site » et « sur application » n'existent jamais ensemble, comme « si » et « sinon ».
         if (instruction.plateforme) this.branches.push(this.elements.elementsDe(instruction.corps));
         this.blocMiseEnPage(instruction, contexte, place);
+        this.valeursDeLaDescription(instruction.styles, instruction.ligne);
         if (instruction.plateforme) this.branches.pop();
         return;
 
@@ -5514,6 +5516,13 @@ class AnalysePage {
     const manquant = attendus.find((nom) => !donnes.some((a) => a.nom === nom));
     if (manquant !== undefined) {
       this.erreur(`la page « ${page} » attend le paramètre « ${manquant} » : écrivez ${ecrit} "${page}" avec ${manquant} …`, ligne);
+    }
+  }
+
+  /** « avec description "Redémarrer {nom}" » : ses valeurs existent, comme celles d'un texte. */
+  private valeursDeLaDescription(styles: Element['styles'], ligne: number): void {
+    for (const s of styles) {
+      if (simplifier(s.propriete) === 'description' && s.parties?.some((p) => p.type !== 'texte')) this.typeDe(s.texte ?? { type: 'Chaine', parties: s.parties, ligne });
     }
   }
 

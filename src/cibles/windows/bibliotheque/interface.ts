@@ -908,6 +908,13 @@ public static class UI
     /// <summary>Une barre de WPF refuse l'infini et « pas un nombre » (une division par zéro) : elle reste vide.</summary>
     private static double Fini(double v) => double.IsFinite(v) ? v : 0;
 
+    /// <summary>« avec description "Redémarrer {nom}" » : le nom que le Narrateur lit suit ses valeurs.</summary>
+    public static FrameworkElement Nommer(FrameworkElement element, Func<string> nom)
+    {
+        new Effet(() => AutomationProperties.SetName(element, nom()));
+        return element;
+    }
+
     public static FrameworkElement Progression(Func<double> valeur, double maximum = 100, string? nom = null)
     {
         var p = new ProgressBar { Maximum = maximum, Height = 6, MinWidth = 160 };

@@ -653,6 +653,7 @@ export const CODES: Record<string, string> = {
   "fenetre-dans-evenement": "HUM-0561",
   "fenetre-dans-fenetre": "HUM-0562",
   "fenetre-sans-titre": "HUM-0563",
+  "fenetre-valeur": "HUM-3527",
   "fenetre-jamais-ouverte": "HUM-0564",
   "fenetre-obligatoire-sans-issue": "HUM-0565",
   "fenetre-en-double": "HUM-0566",

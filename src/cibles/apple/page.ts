@@ -1757,7 +1757,7 @@ export class GenerateurPage implements HotePage {
     // « bouton "E" avec description "Ouvrir le profil" » : VoiceOver lit la description au lieu du texte.
     const r = noeud.reglages;
     const nomLu = r?.description !== undefined
-      ? [`.accessibilityLabel(Text(verbatim: ${r.descriptionLangues ? `t([${r.descriptionLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : chaineSwift(r.description)}))`]
+      ? [`.accessibilityLabel(Text(verbatim: ${r.descriptionValeur ? this.valeurs.enTexte(r.descriptionValeur) : r.descriptionLangues ? `t([${r.descriptionLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : chaineSwift(r.description)}))`]
       : [];
     // « avec enfonce si … » : VoiceOver annonce « sélectionné », et le bouton prend le fond de la marque.
     const enfonce = noeud.enfonce === undefined ? undefined : noeud.enfonce === true ? 'true' : this.valeurs.condition(noeud.enfonce);
@@ -1906,7 +1906,8 @@ export class GenerateurPage implements HotePage {
   private ecrireWidget(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'widget' }>): void {
     const id = `.identifiantHumalis(${chaineSwift(noeud.id)})`;
     const r = noeud.reglages;
-    const description = r.description !== undefined ? chaineSwift(r.description) : 'nil';
+    const decrite = r.descriptionValeur ? this.valeurs.enTexte(r.descriptionValeur) : r.description !== undefined ? chaineSwift(r.description) : undefined;
+    const description = decrite ?? 'nil';
     const lue = noeud.contenu.type === 'variable' ? this.portee.variables.get(noeud.contenu.nom) : undefined;
     const lien = (type: TypeValeur): string => {
       if (!lue) {
@@ -1921,7 +1922,7 @@ export class GenerateurPage implements HotePage {
         const lu = r.icone ?? (this.valeurs.enTexte(noeud.contenu).replace(/^"|"$/g, '') || 'info');
         const nom = nomIcone(lu);
         e.ligne(this.app.iconesDessinees?.has(lu) ? `IconeDessineeHumalis(nom: ${chaineSwift(lu)})` : `Image(systemName: ${chaineSwift(nom)})`);
-        this.modifieurs(e, noeud.options, 'texte', [r.description !== undefined ? `.accessibilityLabel(${chaineSwift(r.description)})` : '.accessibilityHidden(true)', id]);
+        this.modifieurs(e, noeud.options, 'texte', [decrite !== undefined ? `.accessibilityLabel(${decrite})` : '.accessibilityHidden(true)', id]);
         return;
       }
       case 'badge':
@@ -2002,14 +2003,14 @@ export class GenerateurPage implements HotePage {
         return this.refuser(noeud.ligne, '« verification humaine » n’existe pas dans une application Apple : le contrôle anti-robots est celui d’un site');
       case 'vueDocument':
         // WKWebView sans réseau ni stockage gardé (Humalis/VueWeb.swift) : le document écrit par le programme.
-        e.ligne(`VueDocumentHumalis(contenu: ${this.valeurs.enTexte(noeud.contenu)}, description: ${r.description !== undefined ? chaineSwift(r.description) : '"Aperçu"'}, scripts: ${r.scripts ? 'true' : 'false'})`);
+        e.ligne(`VueDocumentHumalis(contenu: ${this.valeurs.enTexte(noeud.contenu)}, description: ${decrite ?? '"Aperçu"'}, scripts: ${r.scripts ? 'true' : 'false'})`);
         this.modifieurs(e, noeud.options, 'bloc', [id]);
         return;
       case 'vueWeb': {
         // WKWebView, avec le magasin de données par défaut (Humalis/VueWeb.swift) ; la page reçoit les adresses visitées.
         const suivis = this.adressesVueWeb.get(noeud.id) ?? [];
         const suivi = suivis.length > 0 ? `, quandAdresseChange: { adresse in ${suivis.map((f) => this.appel(f)).join('; ')} }` : '';
-        e.ligne(`VueWebHumalis(adresse: ${this.valeurs.enTexte(noeud.contenu)}, description: ${r.description !== undefined ? chaineSwift(r.description) : '"Page web"'}${suivi})`);
+        e.ligne(`VueWebHumalis(adresse: ${this.valeurs.enTexte(noeud.contenu)}, description: ${decrite ?? '"Page web"'}${suivi})`);
         this.modifieurs(e, noeud.options, 'bloc', [id]);
         return;
       }

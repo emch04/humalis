@@ -26,7 +26,7 @@ import { arbreWidget, arbreComposite, initiales, type AideWidget, type AideCompo
 import { iconeHtml, etoilesHtml } from './html-elements.js';
 import { appelGraphique, htmlGraphique } from './graphique.js';
 import { chercherIcone } from '../../vocabulaire/icones.js';
-import type { Ecran, Etat, NoeudVue, Gestionnaire, Action, Valeur, TypeValeur, ComposantHumalis, Saisie, SorteSaisie, FonctionRI, ImageRI, LangueRI } from '../../ri/types.js';
+import type { Reglages, Ecran, Etat, NoeudVue, Gestionnaire, Action, Valeur, TypeValeur, ComposantHumalis, Saisie, SorteSaisie, FonctionRI, ImageRI, LangueRI } from '../../ri/types.js';
 import { nomDeLaCopie, estFichierLocal, type InfoMedia } from '../../ri/medias.js';
 import { simplifier } from '../../analyse/elements.js';
 import { Ecrivain } from '../web/ecrivain.js';
@@ -1431,7 +1431,7 @@ ${prise}${code}}
     const seule = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
     // « bouton "E" avec description "Ouvrir le profil" » : le nom lu, dans la langue courante ; sinon celui d'une icône seule.
     const nomLu = noeud.genre === 'bouton' && noeud.reglages?.description !== undefined
-      ? (noeud.reglages.descriptionLangues ? messageEnCode(noeud.reglages.descriptionLangues, chaine) : chaine(noeud.reglages.description))
+      ? (noeud.reglages.descriptionValeur ? contenuJs(noeud.reglages.descriptionValeur, this.contexte) : noeud.reglages.descriptionLangues ? messageEnCode(noeud.reglages.descriptionLangues, chaine) : chaine(noeud.reglages.description))
       : seule !== undefined ? chaine(seule) : undefined;
     const contenu = seule !== undefined && lucideIcone ? `icone(${chaine(lucideIcone)}, 'humalis-icone')` :
       (lucideIcone ? `icone(${chaine(lucideIcone)}, 'humalis-icone'), ` : '') +
@@ -1766,6 +1766,12 @@ ${prise}${code}}
     return [...noeud.options.map((o) => `humalis-${o.nom}-${o.valeur}`), ...noeud.classes].join(' ');
   }
 
+  /** « description "Redémarrer {nom}" » : l'expression qui suit ses valeurs, et le texte de départ. */
+  protected descriptionLue(reglages: Reglages | undefined, env: Environnement): { description?: { js: string; initial: string } } {
+    const valeur = reglages?.descriptionValeur;
+    return valeur ? { description: { js: contenuJs(valeur, this.contexte), initial: this.texteInitial(valeur, env) } } : {};
+  }
+
   protected aide(noeud: Extract<NoeudVue, { type: 'widget' }>, env: Environnement): AideWidget {
     const texte = texteLitteral(noeud.contenu);
     return {
@@ -1775,6 +1781,7 @@ ${prise}${code}}
       classes: this.classesDe(noeud),
       styles: noeud.options.map((o) => `${o.nom}_${o.valeur}`),
       reglages: noeud.reglages,
+      ...this.descriptionLue(noeud.reglages, env),
       ...(noeud.minimum !== undefined ? { minimum: noeud.minimum } : {}),
       ...(noeud.maximum !== undefined ? { maximum: noeud.maximum } : {}),
       ...(noeud.maximumValeur ? { maximumValeur: { js: expressionJs(noeud.maximumValeur, this.contexte), initial: this.initial(noeud.maximumValeur, env) } } : {}),
@@ -1813,6 +1820,7 @@ ${prise}${code}}
       id: `${noeud.genre}-${noeud.ligne % 1_000_000}`,
       classes: this.classesDe(noeud),
       reglages: noeud.reglages ?? {},
+      ...this.descriptionLue(noeud.reglages, env),
       parties:
         noeud.genre === 'onglets'
           ? enfants.map((o) => ({ titre: titre(o.titre), icone: o.reglages?.icone, corps: o.corps }))
@@ -2060,7 +2068,7 @@ ${prise}${code}}
       attributs([this.repereHtml(noeud.ligne), ...avant, ['data-humalis', noeud.id], ['class', classes], ...(noeud.annonce ? ([['aria-live', 'polite'], ['aria-atomic', 'true']] as [string, string][]) : []), ...attributsRaccourci(noeud)]);
     const lucideHtml = noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
     const seuleHtml = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
-    const nomLuHtml = noeud.genre === 'bouton' && noeud.reglages?.description !== undefined ? noeud.reglages.description : seuleHtml;
+    const nomLuHtml = noeud.genre === 'bouton' && noeud.reglages?.description !== undefined ? this.descriptionLue(noeud.reglages, env).description?.initial ?? noeud.reglages.description : seuleHtml;
     const contenu = (lucideHtml ? iconeHtml(lucideHtml, 'humalis-icone') : '') + (seuleHtml !== undefined && lucideHtml ? '' : this.contenuAccentHtml(noeud.contenu, noeud.genre, env));
     switch (noeud.genre) {
       case 'titre':

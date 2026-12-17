@@ -15,7 +15,7 @@ import { GENRES_3D } from '../../analyse/jeux3d.js';
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import { PLACES_ECRAN, type PlaceEcran } from '../../parser/ast-jeux.js';
 import { placeBandeauMesures } from '../commun/mesures-scene.js';
-import type { Action, ArgumentsPage, Ecran, Gestionnaire, NoeudVue, Option, Saisie, Valeur } from '../../ri/types.js';
+import type { Reglages, Action, ArgumentsPage, Ecran, Gestionnaire, NoeudVue, Option, Saisie, Valeur } from '../../ri/types.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
 import { sequencesKotlin } from './sequence.js';
 import { EcrivainKotlin } from './ecrivain.js';
@@ -1117,6 +1117,11 @@ export class GenerateurPage implements HoteActions {
     return versions ? `t(mapOf(${versions.map((v) => `${chaineKotlin(v.code)} to ${chaineKotlin(v.texte)}`).join(', ')}))` : chaineKotlin(fr);
   }
 
+  /** La description d'un élément : son texte avec ses valeurs, sinon le texte fixe dans la langue courante. */
+  private decrite(r: Reglages): string {
+    return r.descriptionValeur ? this.valeurs.t(r.descriptionValeur) : this.enLangues(r.description!, r.descriptionLangues);
+  }
+
   /** Un texte fixe, et ses versions dans les autres langues du site. */
   private enLangues(texte: string, versions?: { code: string; texte: string }[]): string {
     if (!versions || versions.length < 2) return chaineKotlin(texte);
@@ -1192,7 +1197,7 @@ export class GenerateurPage implements HoteActions {
     const genre = valeur('style') === 'secondaire' || valeur('variante') === 'secondaire' ? 'OutlinedButton' : 'Button';
     // « bouton "E" avec description "Ouvrir le profil" » : TalkBack lit la description au lieu du texte.
     const r = noeud.reglages;
-    const nomLu = (r?.description !== undefined ? `.semantics { contentDescription = ${this.enLangues(r.description, r.descriptionLangues)} }` : '')
+    const nomLu = (r?.description !== undefined ? `.semantics { contentDescription = ${this.decrite(r)} }` : '')
       // « avec enfonce si … » : TalkBack annonce « sélectionné ».
       + (noeud.enfonce !== undefined ? `.semantics { selected = ${noeud.enfonce === true ? 'true' : this.valeurs.b(noeud.enfonce)} }` : '');
     e.bloc(`${genre}(onClick = {${action ? ` ${action} ` : ''}}${parametre(desactive)}${parametre(couleurs)}${parametre(forme)}${parametre(bordure)}${parametre(modificateur(modificateurs(options, 'bouton', css) + nomLu))}) {`, () => {
@@ -1305,7 +1310,7 @@ export class GenerateurPage implements HoteActions {
 
   private ecrireWidget(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'widget' }>): void {
     const contenu = noeud.contenu;
-    const description = noeud.reglages.description ? this.enLangues(noeud.reglages.description, noeud.reglages.descriptionLangues) : 'null';
+    const description = noeud.reglages.description ? this.decrite(noeud.reglages) : 'null';
     const m = modificateurs(noeud.options, 'bloc', this.css(noeud.classes, 'autre'));
     switch (noeud.genre) {
       case 'icone': {
@@ -1383,7 +1388,7 @@ export class GenerateurPage implements HoteActions {
         // Le dernier paramètre de chaque fonction est l'adresse ; les autres sont les variables de la boucle.
         const appels = suivis.map((f) => `${f.nom}(${f.parametres.map((p, i) => (i === f.parametres.length - 1 ? 'nouvelleAdresse' : (this.portee.variables.get(p) ?? nomKotlin(p)))).join(', ')})`);
         const suivi = appels.length > 0 ? `, quandAdresseChange = { nouvelleAdresse -> portee.launch { ${appels.join('; ')} } }` : '';
-        const nom = noeud.reglages.description ? this.enLangues(noeud.reglages.description, noeud.reglages.descriptionLangues) : '"Page web"';
+        const nom = noeud.reglages.description ? this.decrite(noeud.reglages) : '"Page web"';
         e.ligne(`VueWebHumalis(adresse = ${this.valeurs.t(contenu)}, description = ${nom}, modifier = Modifier.fillMaxWidth()${taille}${autres}${suivi})`);
         return;
       }
@@ -1394,7 +1399,7 @@ export class GenerateurPage implements HoteActions {
         const ecranEntier = noeud.options.some((o) => o.nom === 'hauteur' && o.valeur === 'ecran');
         const autres = modificateurs(noeud.options.filter((o) => o.nom !== 'hauteur'), 'bloc', this.css(noeud.classes, 'autre'));
         const taille = ecranEntier ? '.height(LocalConfiguration.current.screenHeightDp.dp)' : '.height(480.dp)';
-        const nom = noeud.reglages.description ? this.enLangues(noeud.reglages.description, noeud.reglages.descriptionLangues) : '"Aperçu"';
+        const nom = noeud.reglages.description ? this.decrite(noeud.reglages) : '"Aperçu"';
         e.ligne(`VueDocumentHumalis(contenu = ${this.valeurs.t(contenu)}, description = ${nom}, scripts = ${noeud.reglages.scripts ? 'true' : 'false'}, modifier = Modifier.fillMaxWidth()${taille}${autres})`);
         return;
       }
