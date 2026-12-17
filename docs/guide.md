@@ -2772,6 +2772,11 @@ langue de la page (voir [plusieurs langues](#28-plusieurs-langues)).
 de l’appareil ou du serveur. Ajoutez `a "Europe/Paris"` pour lire le même
 instant dans un autre fuseau. `fuseau horaire` donne le nom IANA du fuseau local.
 
+Le jour d'un instant est lui aussi celui de l'appareil : `2026-12-10T23:00:00Z` s'affiche « 11 décembre 2026 » à Paris
+et « 10 décembre 2026 » à New York, partout où une date se lit (`{d}`, `en date longue`, `plus 3 jours`,
+`jours entre`, `jour du mois de`, un `champ date`). Un jour seul (`2026-12-10`) ne se décale jamais : garde cette
+forme pour un anniversaire ou un jour férié. Sur le serveur, les jours se comptent en temps universel.
+
 `date et heure` prend un texte `AAAA-MM-JJ HH:MM` et un fuseau IANA. Une
 date mal formée ou un fuseau inconnu écrit entre guillemets est signalé à la
 compilation. Si le texte est calculé, l’erreur est signalée à l’exécution.

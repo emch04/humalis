@@ -154,7 +154,7 @@ describe('« champ "…" avec valeur … » : le rendu', () => {
     const page = pageApple(CHAMPS);
     expect(page).toContain('@State private var champNomDepart: String? = nil');
     expect(page).toContain('.onChange(of: nom, initial: true) { _, nouvelle in if champNomDepart == nil || champNom == champNomDepart { champNom = nouvelle }; champNomDepart = nouvelle }');
-    expect(page).toContain('.onChange(of: String(jour.prefix(10)), initial: true)');
+    expect(page).toContain('.onChange(of: jourLocalHumalis(jour), initial: true)');
     expect(page).toContain('.onChange(of: actif, initial: true)');
     expect(page).toContain('champNom = champNomDepart ?? ""');
   });

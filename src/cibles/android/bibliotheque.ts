@@ -579,7 +579,7 @@ fun hasardGraineHumalis(minimum: Any?, maximum: Any?, graine: Any?): Double {
 
 /** L'année, le mois et le jour d'une date (AAAA-MM-JJ, une heure peut suivre). */
 private fun dateLueHumalis(mot: String, date: Any?): IntArray {
-    val m = Regex("^(\\d{4})-(\\d{2})-(\\d{2})").find(texte(date))
+    val m = Regex("^(\\d{4})-(\\d{2})-(\\d{2})").find(jourLocalHumalis(date))
         ?: throw IllegalArgumentException("« $mot » lit une date (AAAA-MM-JJ) ; #{extraitHumalis(date)} n'en est pas une.")
     return intArrayOf(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
 }

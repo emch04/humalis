@@ -13,6 +13,7 @@ import { estOperationVision, type OperationVisionNom } from '../../analyse/visio
 import { DECIMAUX_OCTETS_JS } from './decimaux-octets.js';
 import { ALGEBRE_JS } from './algebre.js';
 import { DATES_JS } from '../commun/dates.js';
+import { jourLocal } from '../format.js';
 import { STATISTIQUES_JS } from './statistiques.js';
 import { FOURIER_JS } from './fourier.js';
 import { EDO_JS } from './edo.js';
@@ -333,7 +334,10 @@ const FUSEAUX_JS = String.raw`
   }
 `;
 
-const GENERALISTE_BASE_JS = FUSEAUX_JS + DATES_JS + `  // ─── Le texte, le JSON et les dictionnaires ──────────────────────────────
+const JOUR_JS = `\n${`function jourLocalHumalis${jourLocal.toString().replace(/^function \w+/, '')}`.replace(/^/gm, '  ')}\n`;
+/** Sur le serveur, le jour est en temps universel, comme son « aujourd'hui » : il ne dépend pas de la machine qui l'héberge. */
+const JOUR_SERVEUR_JS = `\n  function jourLocalHumalis(valeur) {\n    return String(valeur).slice(0, 10);\n  }\n`;
+const GENERALISTE_BASE_JS = FUSEAUX_JS + DATES_JS + JOUR_JS + `  // ─── Le texte, le JSON et les dictionnaires ──────────────────────────────
 
   /** Un texte pour un message d'erreur : coupé s'il est long. */
   function extraitHumalis(valeur) {
@@ -544,7 +548,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + DATES_JS + `  // ─── Le texte, le
 
   /** L'année, le mois et le jour d'une date (AAAA-MM-JJ, une heure peut suivre), sinon l'erreur en français. */
   function dateLueHumalis(mot, date) {
-    const m = /^(\\d{4})-(\\d{2})-(\\d{2})/.exec(String(date ?? ''));
+    const m = /^(\\d{4})-(\\d{2})-(\\d{2})/.exec(jourLocalHumalis(date ?? ''));
     if (!m) throw new TypeError(\`« \${mot} » lit une date (AAAA-MM-JJ) ; \${extraitHumalis(date)} n'en est pas une.\`);
     return [Number(m[1]), Number(m[2]), Number(m[3])];
   }
@@ -1368,6 +1372,11 @@ export function arrondirNombre(n: number, chiffres: number): number {
 }
 
 /** La même opération, calculée tout de suite (le serveur en mémoire de « humalis lancer ») : une erreur est levée. */
+/** Les opérations sur le jour d'une date, dans le serveur en mémoire : en temps universel, comme le serveur produit. */
+const JOURS_DU_SERVEUR = new Set<Generaliste['operation']>(['annee', 'mois', 'jourDuMois', 'jourDeLaSemaine']);
+export const appliquerGeneralisteDuServeur = (operation: Generaliste['operation'], args: unknown[]): unknown =>
+  appliquerGeneraliste(operation, JOURS_DU_SERVEUR.has(operation) && typeof args[0] === 'string' ? [args[0].slice(0, 10), ...args.slice(1)] : args);
+
 export function appliquerGeneraliste(operation: Generaliste['operation'], args: unknown[]): unknown {
   return (OUTILS_EVALUES()[outilGeneraliste(operation)] as (...a: unknown[]) => unknown)(...args);
 }
@@ -1402,13 +1411,13 @@ function OUTILS_EVALUES(): Record<string, unknown> {
 
 /** Les mêmes outils, en TypeScript, pour le serveur produit : écrits seulement s'ils servent. */
 export function generalisteTs(cle = "humalis:application"): string {
-  return `${(DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + ALGEBRE_JS + STATISTIQUES_JS + FOURIER_JS + EDO_JS + PERSISTANCE_JS
+  return `${(DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS.replace(JOUR_JS, () => JOUR_SERVEUR_JS) + ALGEBRE_JS + STATISTIQUES_JS + FOURIER_JS + EDO_JS + PERSISTANCE_JS
     .replace("'humalis:jeu:'", JSON.stringify(cle + ':jeu:'))
     .replaceAll(/^    (lire|ecrire|supprimer)\(cle(, texte)?\)/gm, (_, nom: string, texte: string | undefined) => `    ${nom}(cle: string${texte ? ', texte: string' : ''})`)
     .replace('filter(cle => cle && cle.startsWith(prefixePartiesHumalis))', 'filter((cle): cle is string => cle !== null && cle.startsWith(prefixePartiesHumalis))')
   ).replace(/^ {2}/gm, '')
     .replace(/^function /gm, 'export function ')
-    .replace(/^export function (extraitHumalis|dictionnaireLuHumalis|trierClesHumalis|nombreLuHumalis|dateLueHumalis|motifLuHumalis|formatFuseauHumalis)\(/gm, 'function $1(')
+    .replace(/^export function (extraitHumalis|dictionnaireLuHumalis|trierClesHumalis|nombreLuHumalis|dateLueHumalis|jourLocalHumalis|motifLuHumalis|formatFuseauHumalis)\(/gm, 'function $1(')
     .replace(/^export function (estDecimalHumalis|ecritDecimalHumalis|decimalHumalis|alignerDecimauxHumalis|arrondirQuotientDecimalHumalis|afficherDecimalHumalis|octetsHumalis|parcoursHumalis)\(/m, 'function $1(')
     .replace(/function (\w+)\(([^)]*)\)/g, (_, nom: string, params: string) => `function ${nom}(${params.split(',').map((p) => p.trim()).filter(Boolean).map((p) => (p.startsWith('...') ? `${p}: any[]` : `${p}?: any`)).join(', ')}): any`)}${MATHS_EXACTES_TS}${XML_TS}`;
 }

@@ -9,6 +9,21 @@
 import { DEPUIS_JS } from './commun/depuis.js';
 export { formaterDepuis } from './commun/depuis.js';
 
+/**
+ * Le jour d'une date, « AAAA-MM-JJ » : un instant avec son fuseau (« 2026-12-10T23:00:00Z ») est le 11 à Paris, le jour de
+ * l'appareil comme « heure de ». Un jour seul, ou une heure sans fuseau, reste le jour écrit. Un texte qui n'est pas une date
+ * rend ses dix premiers caractères : à qui l'appelle de le refuser. Recopiée telle quelle dans les projets.
+ */
+export function jourLocal(valeur: unknown): string {
+  const texte = String(valeur);
+  const jour = texte.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})$/i.test(texte)) return jour;
+  const d = new Date(texte.replace(' ', 'T').replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
+  if (Number.isNaN(d.getTime())) return jour;
+  return `${String(d.getFullYear()).padStart(4, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+export const JOUR_LOCAL_JS = `  const jourLocal = ${jourLocal.toString()};\n`;
+
 /** Les mots des devises (« {prix en FC} », « valeur montant en euros ») et leur code. */
 export const DEVISES: Record<string, 'FC' | 'EUR' | 'USD'> = {
   fc: 'FC',
@@ -29,7 +44,7 @@ export function formaterNombre(valeur: number | null | undefined): string {
 export function formaterDate(valeur: string | null | undefined): string {
   if (!valeur) return '';
   // Le jour seul, à minuit sur l'appareil : pas de décalage de fuseau horaire.
-  const date = new Date(`${valeur.slice(0, 10)}T00:00:00`);
+  const date = new Date(`${jourLocal(valeur)}T00:00:00`);
   return Number.isNaN(date.getTime()) ? valeur : date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
@@ -74,7 +89,7 @@ export function maintenant(): string {
 /** « 2026-10-30 » plus 3 jours → « 2026-11-02 » ; un mois de trop court garde son dernier jour. */
 export function decalerDate(valeur: string | null | undefined, nombre: number, unite: 'jours' | 'semaines' | 'mois'): string {
   if (!valeur) return '';
-  const d = new Date(`${valeur.slice(0, 10)}T00:00:00`);
+  const d = new Date(`${jourLocal(valeur)}T00:00:00`);
   if (Number.isNaN(d.getTime())) return '';
   if (unite === 'mois') {
     const jour = d.getDate();
@@ -88,12 +103,13 @@ export function decalerDate(valeur: string | null | undefined, nombre: number, u
 /** Le nombre de jours de la première date à la seconde (négatif si elle est avant). */
 export function joursEntre(debut: string | null | undefined, fin: string | null | undefined): number {
   if (!debut || !fin) return 0;
-  const jour = (v: string) => Date.UTC(Number(v.slice(0, 4)), Number(v.slice(5, 7)) - 1, Number(v.slice(8, 10)));
+  const jour = (v: string) => Date.parse(`${jourLocal(v)}T00:00:00Z`);
   return Math.round((jour(fin) - jour(debut)) / 86400000);
 }
 
 /** Les fonctions de format, en JavaScript, pour humalis/humalis.js (site statique). */
-export const FORMAT_JS = `  /** 28000 → « 28 000 », 3.5 → « 3,5 » ; rien pour une valeur absente. */
+export const FORMAT_JS = `${JOUR_LOCAL_JS}
+  /** 28000 → « 28 000 », 3.5 → « 3,5 » ; rien pour une valeur absente. */
   function formaterNombre(valeur) {
     return typeof valeur === 'number' ? (Math.abs(valeur) < 0.0005 ? 0 : valeur).toLocaleString('fr-FR') : '';
   }
@@ -102,7 +118,7 @@ export const FORMAT_JS = `  /** 28000 → « 28 000 », 3.5 → « 3,5 » ; rien
   function formaterDate(valeur) {
     if (!valeur) return '';
     // Le jour seul, à minuit sur l'appareil : pas de décalage de fuseau horaire.
-    const date = new Date(\`\${valeur.slice(0, 10)}T00:00:00\`);
+    const date = new Date(\`\${jourLocal(valeur)}T00:00:00\`);
     return Number.isNaN(date.getTime()) ? valeur : date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
   }
 
@@ -153,7 +169,7 @@ export function formaterNombre(valeur: number | null | undefined, langue = 'fr')
 export function formaterDate(valeur: string | null | undefined, langue = 'fr'): string {
   if (!valeur) return '';
   // Le jour seul, à minuit sur l'appareil : pas de décalage de fuseau horaire.
-  const date = new Date(\`\${valeur.slice(0, 10)}T00:00:00\`);
+  const date = new Date(\`\${jourLocal(valeur)}T00:00:00\`);
   if (Number.isNaN(date.getTime())) return valeur;
   const mois = MOIS[langue];
   if (mois) return \`\${date.getDate()} \${mois[date.getMonth()]} \${date.getFullYear()}\`;
@@ -201,7 +217,7 @@ export function accorder(nombre: number | null | undefined, mot: string, langue 
 `;
 
 /** Les mêmes fonctions en JavaScript, pour humalis/humalis.js (site statique de plusieurs langues), décalées de deux espaces. */
-export const FORMAT_JS_LANGUES = FORMAT_TS_LANGUES.replace(/^export /gm, '')
+export const FORMAT_JS_LANGUES = JOUR_LOCAL_JS + '\n' + FORMAT_TS_LANGUES.replace(/^export /gm, '')
   .replace(/: Record<string, string(\[\])?>/g, '')
   .replace('(langue: string)', '(langue)')
   .replace("(valeur: number | null | undefined, langue = 'fr'): string", "(valeur, langue = 'fr')")
@@ -247,7 +263,7 @@ export function maintenant(): string {
 /** « 2026-10-30 » plus 3 jours → « 2026-11-02 » ; un mois de trop court garde son dernier jour. */
 export function decalerDate(valeur: string | null | undefined, nombre: number, unite: 'jours' | 'semaines' | 'mois'): string {
   if (!valeur) return '';
-  const d = new Date(\`\${valeur.slice(0, 10)}T00:00:00\`);
+  const d = new Date(\`\${jourLocal(valeur)}T00:00:00\`);
   if (Number.isNaN(d.getTime())) return '';
   if (unite === 'mois') {
     const jour = d.getDate();
@@ -261,7 +277,7 @@ export function decalerDate(valeur: string | null | undefined, nombre: number, u
 /** Le nombre de jours de la première date à la seconde (négatif si elle est avant). */
 export function joursEntre(debut: string | null | undefined, fin: string | null | undefined): number {
   if (!debut || !fin) return 0;
-  const jour = (v: string) => Date.UTC(Number(v.slice(0, 4)), Number(v.slice(5, 7)) - 1, Number(v.slice(8, 10)));
+  const jour = (v: string) => Date.parse(\`\${jourLocal(v)}T00:00:00Z\`);
   return Math.round((jour(fin) - jour(debut)) / 86400000);
 }
 `;
@@ -281,7 +297,7 @@ export const DATES_JS = DATES_TS.replace(/^export /gm, '')
  */
 export function formaterDateLongue(valeur: string | null | undefined, langue = 'fr'): string {
   if (!valeur) return '';
-  const date = new Date(`${valeur.slice(0, 10)}T00:00:00`);
+  const date = new Date(`${jourLocal(valeur)}T00:00:00`);
   if (Number.isNaN(date.getTime())) return valeur;
   const noms: Record<string, { jours: string[]; mois: string[]; virgule: boolean }> = {
     sw: {

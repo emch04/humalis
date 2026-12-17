@@ -2800,6 +2800,11 @@ page's language (see [several languages](#28-several-languages)).
 server’s time zone. Add `a "Europe/Paris"` to read the same instant in
 another zone. `fuseau horaire` returns the local IANA time zone name.
 
+The day of an instant is the device's day too: `2026-12-10T23:00:00Z` reads "11 December 2026" in Paris and
+"10 December 2026" in New York, wherever a date is read (`{d}`, `en date longue`, `plus 3 jours`, `jours entre`,
+`jour du mois de`, a `champ date`). A day on its own (`2026-12-10`) never shifts: keep that form for a birthday or a
+holiday. On the server, days are counted in UTC.
+
 `date et heure` takes `YYYY-MM-DD HH:MM` text and an IANA time zone. A
 malformed date or a quoted unknown zone is reported at compile time. Computed
 texts are checked at run time. When clocks change, a skipped minute is rejected

@@ -2249,6 +2249,7 @@ const OUTILS_PAGE = [
   'maintenant',
   'decalerDate',
   'joursEntre',
+  'jourLocal',
   'formaterDepuis',
   'formaterDateLongue',
   'formaterEnLettres',

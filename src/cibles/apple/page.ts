@@ -1783,7 +1783,7 @@ export class GenerateurPage implements HotePage {
   private departSwift(valeur: Valeur, sorte: string): string {
     if (sorte === 'case') return this.valeurs.vers(this.valeurs.expr(valeur, { genre: 'booleen' }), { genre: 'booleen' });
     const texte = this.valeurs.enTexte(valeur);
-    return sorte === 'date' ? `String(${texte}.prefix(10))` : texte;
+    return sorte === 'date' ? `jourLocalHumalis(${texte})` : texte;
   }
 
   private ecrireLien(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, id: string, ancre: string[], survol: string[]): void {

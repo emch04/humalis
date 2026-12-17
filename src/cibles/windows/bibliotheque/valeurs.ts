@@ -1391,7 +1391,7 @@ ${DECIMAUX_OCTETS_CS}
     /// L'année, le mois et le jour d'une date (AAAA-MM-JJ, une heure peut suivre).
     static (int, int, int) DateLue(string mot, object? date)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(T(date), "^(\\d{4})-(\\d{2})-(\\d{2})");
+        var m = System.Text.RegularExpressions.Regex.Match(JourLocal(T(date)), "^(\\d{4})-(\\d{2})-(\\d{2})");
         if (!m.Success) throw new ArgumentException($"« {mot} » lit une date (AAAA-MM-JJ) ; {Extrait(date)} n'en est pas une.");
         return (int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value));
     }
@@ -1659,7 +1659,7 @@ ${DECIMAUX_OCTETS_CS}
     private static DateTime? JourDe(string texte)
     {
         if (texte.Length < 10) return null;
-        return DateTime.TryParseExact(texte[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+        return DateTime.TryParseExact(JourLocal(texte), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
     }
 
     public static string Date(object? v)

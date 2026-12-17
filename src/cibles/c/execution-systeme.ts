@@ -33,6 +33,46 @@ static int64_t h_jours_du_mois(int64_t a, int64_t m) {
   return h_jours_depuis_1970(m == 12 ? a + 1 : a, m == 12 ? 1 : m + 1, 1) - h_jours_depuis_1970(a, m, 1);
 }
 
+/** Deux chiffres, ou -1. */
+static int h_paire(const char *s) {
+  return s[0] >= '0' && s[0] <= '9' && s[1] >= '0' && s[1] <= '9' ? (s[0] - '0') * 10 + s[1] - '0' : -1;
+}
+
+/**
+ * Un instant avec son fuseau (« 2026-12-10T23:00:00Z ») est le 11 décembre à Paris : son jour ici, comme « heure de ».
+ * Un jour seul, ou une heure sans fuseau, reste le jour écrit : faux. « AAAA-MM-JJ » est déjà vérifié.
+ */
+static bool h_jour_d_un_instant(const char *s, int64_t *jours) {
+  if (s[10] != 'T' && s[10] != 't' && s[10] != ' ') return false;
+  int a = atoi(s), m = h_paire(s + 5), j = h_paire(s + 8), h = h_paire(s + 11), mn = h < 0 || s[13] != ':' ? -1 : h_paire(s + 14), sec = 0;
+  if (m < 1 || m > 12 || j < 1 || j > 31 || h < 0 || h > 23 || mn < 0 || mn > 59) return false;
+  s += 16;
+  if (*s == ':') {
+    sec = h_paire(s + 1);
+    if (sec < 0 || sec > 59) return false;
+    s += 3;
+    if (*s == '.') for (s++; *s >= '0' && *s <= '9'; s++) { }
+  }
+  int64_t decalage = 0;
+  if (*s == '+' || *s == '-') {
+    int signe = *s == '-' ? -1 : 1, dh = h_paire(s + 1), dm = dh < 0 ? -1 : h_paire(s + (s[3] == ':' ? 4 : 3));
+    if (dh < 0 || dm < 0 || s[s[3] == ':' ? 6 : 5]) return false;
+    decalage = signe * (dh * 3600 + dm * 60);
+  } else if ((*s != 'Z' && *s != 'z') || s[1]) return false;
+  time_t horloge = (time_t)((h_jours_depuis_1970(a, m, 1) + j - 1) * 86400 + h * 3600 + mn * 60 + sec - decalage);
+  struct tm local;
+#ifdef _WIN32
+  if (localtime_s(&local, &horloge) != 0) return false;
+#else
+  h_verrouiller_fuseau();
+  bool ok = localtime_r(&horloge, &local) != NULL;
+  h_deverrouiller_fuseau();
+  if (!ok) return false;
+#endif
+  *jours = h_jours_depuis_1970(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
+  return true;
+}
+
 /** « AAAA-MM-JJ » au début du texte, lu comme new Date(…T00:00:00) : le jour peut déborder sur le mois suivant. */
 static bool h_lire_date(HValeur v, int64_t *jours) {
   if (v.genre != H_TEXTE || h_t(v)->octets < 10) return false;
@@ -41,6 +81,7 @@ static bool h_lire_date(HValeur v, int64_t *jours) {
     if (i == 4 || i == 7) { if (s[i] != '-') return false; }
     else if (s[i] < '0' || s[i] > '9') return false;
   }
+  if (h_jour_d_un_instant(s, jours)) return true;
   int64_t a = atoi(s), m = (s[5] - '0') * 10 + (s[6] - '0'), j = (s[8] - '0') * 10 + (s[9] - '0');
   if (m < 1 || m > 12 || j < 1 || j > 31) return false;
   *jours = h_jours_depuis_1970(a, m, 1) + j - 1;
@@ -315,6 +356,11 @@ static int64_t h_date_lue(const char *mot, HValeur date, int partie) {
   bool ok = h_t(t)->octets >= 10;
   for (int i = 0; ok && i < 10; i++) ok = (i == 4 || i == 7) ? s[i] == '-' : (s[i] >= '0' && s[i] <= '9');
   if (!ok) h_erreur("« %s » lit une date (AAAA-MM-JJ) ; %s n'en est pas une.", mot, h_extrait(date));
+  int64_t jours, parties[3];
+  if (h_jour_d_un_instant(s, &jours)) {
+    h_date_de_jours(jours, &parties[0], &parties[1], &parties[2]);
+    return parties[partie];
+  }
   if (partie == 0) return atoi(s);
   if (partie == 1) return (s[5] - '0') * 10 + (s[6] - '0');
   return (s[8] - '0') * 10 + (s[9] - '0');

@@ -77,14 +77,18 @@ export function departDuChampJs(valeur: Valeur, code: string, sorte: string | un
   if (valeur.type === 'nombre' || valeur.type === 'booleen') return JSON.stringify(departDuChamp(valeur.valeur, sorte));
   if (sorte === 'case') return `Boolean(${code})`;
   const texte = valeur.type === 'texte' ? code : JAMAIS_RIEN.has(valeur.type) ? `String(${code})` : `String(${code} ?? '')`;
-  return sorte === 'date' ? `${texte}.slice(0, 10)` : texte;
+  return sorte === 'date' ? `jourLocal(${texte})` : texte;
 }
 
-/** La même valeur, à la compilation (HTML de départ). */
+/**
+ * La même valeur, à la compilation (HTML de départ). Le jour d'un instant dépend de l'appareil, pas de la machine qui
+ * construit le site : il attend le script.
+ */
 export function departDuChamp(valeur: unknown, sorte: string | undefined): string | boolean {
   if (sorte === 'case') return Boolean(valeur);
   const texte = String(valeur ?? '');
-  return sorte === 'date' ? texte.slice(0, 10) : texte;
+  if (sorte !== 'date') return texte;
+  return /\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(texte) ? '' : texte.slice(0, 10);
 }
 
 /** « champ code » : le mode d'emploi du clavier, lu par les lecteurs d'écran (et en bulle au survol). */

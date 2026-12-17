@@ -4,7 +4,7 @@ import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { MESSAGES, verificationsDuChamp, versionDe } from '../src/i18n/messages.js';
 import { AUTRES_LANGUES } from '../src/i18n/messages-langues.js';
-import { FORMAT_JS_LANGUES, FORMES_TEXTE_JS, avecMajuscule, formaterDateLongue, formaterEnLettres, initialesDe } from '../src/cibles/format.js';
+import { FORMAT_JS_LANGUES, JOUR_LOCAL_JS, FORMES_TEXTE_JS, avecMajuscule, formaterDateLongue, formaterEnLettres, initialesDe } from '../src/cibles/format.js';
 import { programme } from './analyse/aide.js';
 
 const OPTIONS = { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' };
@@ -75,7 +75,7 @@ describe('« en date longue », « en lettres », « avec majuscule », « initi
     expect(avecMajuscule('lunes, 9 de noviembre', 'es')).toBe('Lunes, 9 de noviembre');
     expect(initialesDe('Direção geral', 'pt')).toBe('DG');
     // Les mêmes fonctions, recopiées dans les projets produits.
-    const f = new Function(`${FORMES_TEXTE_JS}; return { formaterEnLettres, formaterDateLongue };`)() as { formaterEnLettres: (n: number, l?: string) => string; formaterDateLongue: (d: string, l?: string) => string };
+    const f = new Function(`${JOUR_LOCAL_JS}${FORMES_TEXTE_JS}; return { formaterEnLettres, formaterDateLongue };`)() as { formaterEnLettres: (n: number, l?: string) => string; formaterDateLongue: (d: string, l?: string) => string };
     expect(f.formaterEnLettres(71, 'es')).toBe('setenta y uno');
     expect(f.formaterDateLongue('2026-11-09', 'sw')).toBe('Jumatatu, 9 Novemba');
     const o = new Function(`${FORMAT_JS_LANGUES}\nreturn { formaterDate, accorder };`)() as { formaterDate: (d: string, l?: string) => string; accorder: (n: number, m: string, l?: string) => string };

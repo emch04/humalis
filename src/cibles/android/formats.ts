@@ -132,7 +132,7 @@ fun formaterTaille(octets: Double?, unite: String, langue: String = "fr"): Strin
 
 /** « 2026-11-07 », lu comme un jour ; rien si ce n'en est pas un. */
 private fun jourDe(texte: String?): LocalDate? = try {
-    if (texte == null || texte.length < 10) null else LocalDate.parse(texte.take(10))
+    if (texte == null || texte.length < 10) null else LocalDate.parse(jourLocalHumalis(texte))
 } catch (e: Exception) {
     null
 }

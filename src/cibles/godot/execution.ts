@@ -2277,9 +2277,26 @@ static func _jours_du_mois(a: int, m: int) -> int:
 	return _jours_depuis_1970(a + 1 if m == 12 else a, 1 if m == 12 else m + 1, 1) - _jours_depuis_1970(a, m, 1)
 
 ## « AAAA-MM-JJ » au début du texte : le nombre de jours, ou null.
+## Un instant avec son fuseau (« 2026-12-10T23:00:00Z ») : son jour ici, « AAAA-MM-JJ ». Un jour seul, ou une heure sans
+## fuseau, reste le jour écrit. Godot ne connaît que le décalage d'aujourd'hui : près de minuit, un instant de l'autre
+## saison (heure d'été ou d'hiver) peut tomber la veille ou le lendemain.
+static func _jour_local(v: String) -> String:
+	var motif := RegEx.create_from_string("^([0-9]{4}-[0-9]{2}-[0-9]{2})[Tt ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\\.[0-9]+)?)?(?:[Zz]|([+-])([0-9]{2}):?([0-9]{2}))$")
+	var m := motif.search(v)
+	if m == null:
+		return v
+	var d = _lire_date(m.get_string(1))
+	if d == null:
+		return v
+	var minutes: int = d * 1440 + m.get_string(2).to_int() * 60 + m.get_string(3).to_int()
+	minutes -= (m.get_string(6).to_int() * 60 + m.get_string(7).to_int()) * (-1 if m.get_string(5) == "-" else 1)
+	return _date_texte(_div(minutes + int(Time.get_time_zone_from_system().bias), 1440))
+
 static func _lire_date(v):
 	if typeof(v) != TYPE_STRING or v.length() < 10:
 		return null
+	if v.length() > 10:
+		v = _jour_local(v)
 	for i in 10:
 		if i == 4 or i == 7:
 			if v[i] != "-":
@@ -2356,6 +2373,7 @@ static func _date_lue(mot: String, date):
 	if not ok:
 		erreur("« %s » lit une date (AAAA-MM-JJ) ; %s n'en est pas une." % [mot, extrait(date)])
 		return null
+	s = _jour_local(s)
 	return [s.substr(0, 4).to_int(), s.substr(5, 2).to_int(), s.substr(8, 2).to_int()]
 
 static func partie_date(date, partie: int):

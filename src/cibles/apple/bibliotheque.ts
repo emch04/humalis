@@ -595,7 +595,7 @@ func cosinusHumalis(_ n: Double) -> Double { cosinusExactHumalis(n) }
 
 /** L'année, le mois et le jour d'une date (AAAA-MM-JJ, une heure peut suivre). */
 func dateLueHumalis(_ mot: String, _ date: String) -> (Int, Int, Int) {
-    let morceaux = date.prefix(10).split(separator: "-")
+    let morceaux = jourLocalHumalis(date).split(separator: "-")
     guard date.count >= 10, morceaux.count == 3, morceaux[0].count == 4, let a = Int(morceaux[0]), let m = Int(morceaux[1]), let j = Int(morceaux[2]) else {
         fatalError("« \(mot) » lit une date (AAAA-MM-JJ) ; « \(extraitHumalis(date)) » n'en est pas une.")
     }
@@ -1526,7 +1526,7 @@ func formaterTaille(_ octets: Double?, _ unite: String, langue: String = "fr") -
 
 /** « 2026-11-07 », lu comme un jour de l'appareil. */
 private func jourDe(_ texte: String) -> Date? {
-    let morceaux = texte.prefix(10).split(separator: "-").compactMap { Int($0) }
+    let morceaux = jourLocalHumalis(texte).split(separator: "-").compactMap { Int($0) }
     guard morceaux.count == 3 else { return nil }
     return Calendar(identifier: .gregorian).date(from: DateComponents(year: morceaux[0], month: morceaux[1], day: morceaux[2]))
 }

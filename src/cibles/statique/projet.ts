@@ -763,6 +763,7 @@ function humalisJs(
     'maintenant',
     'decalerDate',
     'joursEntre',
+    'jourLocal',
     'formaterDepuis',
     'formaterDateLongue',
     'formaterEnLettres',

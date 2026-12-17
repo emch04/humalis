@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { decalerDate, joursEntre } from '../src/cibles/format.js';
 import { decalerDateHumalis, joursEntreHumalis, ordreHumalis } from '../src/cibles/serveur/valeurs-serveur.js';
@@ -191,11 +191,14 @@ describe('un calcul avec une date', () => {
 
 describe('les jours et les dates décalées du serveur', () => {
   const dates = ['2026-12-14', '2026-01-31', '2028-02-29', '2026-03-29', '2026-10-25', '1999-12-31', '2026-12-14T23:30:00.000Z', '', null, undefined];
-  it('donnent le même résultat que dans une page', () => {
+  // Le jour d'un instant est celui de l'appareil dans une page, celui du temps universel sur le serveur : les mêmes en UTC.
+  it('donnent le même résultat que dans une page, en temps universel', () => {
+    vi.stubEnv('TZ', 'UTC');
     for (const a of dates) {
       for (const b of dates) expect(joursEntreHumalis(a, b), `${a} → ${b}`).toBe(joursEntre(a, b));
       for (const unite of ['jours', 'semaines', 'mois'] as const) for (const n of [0, 1, -1, 13, -13, 400]) expect(decalerDateHumalis(a, n, unite), `${a} ${n} ${unite}`).toBe(decalerDate(a, n, unite));
     }
+    vi.unstubAllEnvs();
   });
   it('lisent une date écrite autrement, et ne rendent jamais une fausse date', () => {
     expect(joursEntreHumalis('Feb 5, 2027', '2027-02-08')).toBe(3);
