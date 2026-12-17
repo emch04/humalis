@@ -354,7 +354,7 @@ describe('cible statique — ce qui est refusé', () => {
       ),
     );
     expect(resultat).toEqual([
-      expect.stringMatching(/^erreur 1 : sur un site statique \(--cible web --statique\), le composant « Compteur » ne peut pas encore avoir ses propres variables ou événements/),
+      expect.stringMatching(/^erreur 1 : sur un site statique \(--cible web --statique\), le composant « Compteur » ne peut pas encore avoir ses propres variables, champs ou événements/),
     ]);
   });
 

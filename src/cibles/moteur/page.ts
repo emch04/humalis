@@ -1108,6 +1108,8 @@ ${this.gabarits.map((g) => `const ${g.nom} = /*#__PURE__*/ gabarit(${chaine(g.ht
       const arbre = this.groupe(this.ecran.vue, null);
       numeroter(arbre);
       this.liaisons(arbre, corps);
+      // « avec valeur … » : comme dans une page, le champ suit sa valeur de départ tant que la personne n'y a rien écrit.
+      this.ecrireDepartsMoteur(corps);
       if (memoire.length > 0) corps.ligne('relire();');
       if (this.chargements.length > 0) {
         corps.bloc('executer(async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '});');

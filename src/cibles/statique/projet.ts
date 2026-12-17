@@ -434,11 +434,11 @@ export function verifierPourLeStatique(application: Application): Diagnostic[] {
     });
   }
   for (const c of application.composants) {
-    if (c.etat.length > 0 || c.gestionnaires.length > 0 || gestionnairesDe(c.vue).length > 0) {
+    if (c.etat.length > 0 || c.gestionnaires.length > 0 || gestionnairesDe(c.vue).length > 0 || JSON.stringify(c.vue).includes('"genre":"champ"')) {
       diagnostics.push({
         gravite: 'erreur',
         ligne: c.ligne,
-        message: `sur un site statique (--cible web --statique), le composant « ${c.nom} » ne peut pas encore avoir ses propres variables ou événements : garde-les dans la page qui l'utilise, ou compile pour le web.`,
+        message: `sur un site statique (--cible web --statique), le composant « ${c.nom} » ne peut pas encore avoir ses propres variables, champs ou événements : garde-les dans la page qui l'utilise, ou compile pour le web.`,
       });
     }
   }

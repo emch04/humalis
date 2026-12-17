@@ -737,7 +737,9 @@ ${prise}${code}}
   /** « avec valeur … » : la valeur de départ en JavaScript, convertie pour le champ (texte, date, vrai ou faux). */
   protected departEnCode(id: string): string | undefined {
     const saisie = this.saisies.get(id);
-    return saisie?.valeur ? departDuChampJs(saisie.valeur, expressionJs(saisie.valeur, this.contexte), saisie.sorte) : undefined;
+    // « avec valeur compte.profil.prenom » : tant que le compte n'est pas lu, le champ attend, vide, sans arrêter la page.
+    const sure = (v: Valeur): string => (v.type === 'champDonnee' ? `${sure(v.objet)}?.${camel(v.champ)}` : expressionJs(v, this.contexte));
+    return saisie?.valeur ? departDuChampJs(saisie.valeur, sure(saisie.valeur), saisie.sorte) : undefined;
   }
 
   /**

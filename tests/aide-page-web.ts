@@ -12,16 +12,17 @@ export type Reponse = { statut?: number; corps?: unknown; coupure?: true; attent
  * Une page du site produit, jouée sans navigateur : ses événements et son vrai transport (src/humalis/serveur.js), devant
  * des réponses choisies. Le dessin est remplacé par le strict nécessaire ; les signaux, eux, gardent leur valeur.
  */
-export async function pageJouable(source: string, repondre: (methode: string, chemin: string, corps: unknown) => Reponse, nom = 'accueil') {
+export async function pageJouable(source: string, repondre: (methode: string, chemin: string, corps: unknown) => Reponse, nom = 'accueil', composant?: { nom: string; proprietes: Record<string, unknown> }) {
   const compilation = compiler(source);
   const fautes = compilation.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message);
   if (!compilation.application || fautes.length) throw new Error(fautes.join('\n'));
   const fichiers = genererProjetMoteur(compilation.application, { nom: 'essai', adresse: 'http://localhost', source: 'a.humalis' });
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-page-web-'));
-  const page = fichiers.get(`src/couches/${nom}.js`) as string;
+  // Un composant se joue comme une page : sa fonction reçoit ses propriétés, que l'essai peut changer.
+  const page = (composant ? (fichiers.get('src/humalis/composants.js') as string).replaceAll("from './", "from '../humalis/") : fichiers.get(`src/couches/${nom}.js`)) as string;
   const noms = (module: string) => [...page.matchAll(new RegExp(`import \\{([^}]*)\\} from '\\.\\./humalis/${module}\\.js'`, 'g'))].flatMap((m) => m[1]!.split(',').map((x) => x.trim().split(' as ')[0]!)).filter(Boolean);
   const bouchons: Record<string, string> = {
-    signal: '(v) => { const s = { get v() { return v; }, set v(n) { if (Object.is(n, v)) return; v = n; globalThis.__page.rejouer(); }, get x() { return v; } }; return s; }', lecture: '(f) => ({ get v() { return f(); } })',
+    signal: '(v) => { const s = { get v() { return v; }, set v(n) { if (Object.is(n, v)) return; v = n; globalThis.__page.rejouer(); }, get x() { return v; } }; return s; }', lecture: '(f) => ({ get v() { return f(); } })', calcul: '(f) => f', jourLocal: '(t) => t',
     ecouter: '(element, genre, f) => { globalThis.__page.evenements.push([genre, f]); }', soumettre: '(element, f) => { globalThis.__page.evenements.push(["soumission", f]); }', effet: '(f) => { globalThis.__page.effets.push(f); f(); }', modele: '(element, champ) => { globalThis.__page.champs.push(champ); }',
     afficherMessage: '(...a) => { globalThis.__page.messages.push([a[1] ?? "info", String(a[0])]); }', confirmer: 'async () => true',
     planificateur: '() => (f) => { globalThis.__page.planifiees.push(f); return () => {}; }',
@@ -56,10 +57,12 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
     if (r.coupure) throw new TypeError('Failed to fetch');
     return new Response(r.corps === undefined ? (r.statut ?? 200) < 400 ? '{}' : '{"erreur":"refusé"}' : JSON.stringify(r.corps), { status: r.statut ?? 200 });
   });
-  const { default: couche } = (await import(/* @vite-ignore */ pathToFileURL(join(dossier, 'page.js')).href)) as { default: (r: unknown, adresse: unknown) => { auChargement?: () => Promise<void> } | undefined };
-  const options = couche(new Proxy({}, { get: () => ({}) }), {});
+  const importe = (await import(/* @vite-ignore */ pathToFileURL(join(dossier, 'page.js')).href)) as Record<string, (r: unknown, adresse: unknown) => { auChargement?: () => Promise<void> } | undefined>;
+  const { signal } = (await import(/* @vite-ignore */ pathToFileURL(join(dossier, 'moteur.js')).href)) as { signal: (v: unknown) => { v: unknown } };
+  const proprietes = Object.fromEntries(Object.entries(composant?.proprietes ?? {}).map(([n, v]) => [n, signal(v)]));
+  const options = importe[composant?.nom ?? 'default']!(new Proxy({}, { get: () => ({}) }), composant ? proprietes : {});
   return {
-    ...etat, recus, page, fichiers,
+    ...etat, recus, page, fichiers, proprietes,
     /** « quand la page se charge », que le moteur joue une fois la page posée. */
     charger: async () => options?.auChargement?.(),
     /** Joue l'événement d'un bouton ou d'un formulaire, par le nom de sa fonction (« quandCliqueCreer »). */
