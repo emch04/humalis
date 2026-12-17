@@ -21,6 +21,7 @@ import { analyserBibliotheque } from './bibliotheque.js';
 import { estSite, analyserSite, estApercu, analyserApercu } from './site.js';
 import { estLangues, analyserLangues, estTraductions, analyserTraductions, lireVersions, estSelecteurLangue } from './langues.js';
 import { OPTIONS } from '../analyse/styles.js';
+import { ErreurLexicale } from '../lexer/types.js';
 import type { Token, PartieChaine } from '../lexer/types.js';
 import { analyser as analyserLexique } from '../lexer/lexer.js';
 import { FluxTokens } from './fluxTokens.js';
@@ -6111,7 +6112,15 @@ const OUTILS: OutilsParser = {
 /** `types` : les types et les formes du programme, pour lire « {abscisse(point avec x 3)} ». */
 export function lireExpressionDuTexte(source: string, ligne: number, types: string[] = []): Expression {
   return avecTypesDuProjet(types, () => {
-    const flux = new FluxTokens(analyserLexique(source).map((t) => ({ ...t, ligne })));
+    let tokens: Token[];
+    try {
+      tokens = analyserLexique(source);
+    } catch (erreur) {
+      // Lu à part, ce texte commence à sa propre ligne 1 : l'erreur se dit à la ligne du programme.
+      if (erreur instanceof ErreurLexicale) throw new ErreurSyntaxique(erreur.message.replace(/^Ligne \d+ : /, ''), ligne);
+      throw erreur;
+    }
+    const flux = new FluxTokens(tokens.map((t) => ({ ...t, ligne })));
     const expression = analyserExpression(flux);
     flux.sauterFinsDeLigne();
     if (!flux.estFini()) throw new ErreurSyntaxique(`« ${flux.actuel().valeur} » ne va pas dans ce calcul`, ligne);

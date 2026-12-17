@@ -55,6 +55,18 @@ function finDuMorceau(texte: string, debut: number): number {
   return texte.indexOf('"}', debut);
 }
 
+/** Où finit un « {…} » commencé avant `debut` : à l'accolade qui le ferme, ou à la fin si elle manque. */
+function finDuTrou(valeur: string, debut: number): number {
+  let ouvertes = 0;
+  for (let i = debut; i < valeur.length; i++) {
+    if (valeur[i] === '{') ouvertes++;
+    else if (valeur[i] === '}' && ouvertes-- === 0) return i;
+  }
+  // Une accolade seule entre guillemets (« {longueur de "{"} ») : la première fermante, comme un simple nom.
+  const premiere = valeur.indexOf('}', debut);
+  return premiere < 0 ? valeur.length : premiere;
+}
+
 /** « {saut de ligne} » ou « {a la ligne} » (« à la ligne ») : un retour à la ligne dans le texte. */
 const SAUT_DE_LIGNE = /^(?:saut\s+de\s+ligne|[aà]\s+la\s+ligne)$/;
 
@@ -93,10 +105,10 @@ function decouperChaine(
         nomVariable = valeur.slice(i, finMorceau + 1);
         i = finMorceau + 1;
       }
-      while (i < valeur.length && valeur[i] !== '}') {
-        nomVariable += valeur[i];
-        i++;
-      }
+      // « {nom("{p.cle}", langue)} » : un texte écrit dans les accolades a les siennes ; on va jusqu'à celle qui ferme.
+      const fin = finDuTrou(valeur, i);
+      nomVariable += valeur.slice(i, fin);
+      i = fin;
       if (i >= valeur.length) {
         throw new ErreurLexicale(
           'accolade non fermée dans la chaîne : il manque }',
