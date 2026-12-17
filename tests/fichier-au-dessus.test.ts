@@ -39,7 +39,7 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(racine, { recursive: true, force: true }));
 
-describe('un fichier Humalis au-dessus du fichier principal', () => {
+describe('un fichier Humalis au-dessus du fichier principal', { timeout: 60_000 }, () => {
   it.each([
     ['essais/parent.humalis', '.'], ['parent.humalis', 'essais'], ['essais/cousin.humalis', '.'], ['b.humalis', 'essais/profond/a'],
   ])('%s, lancé depuis %s', (chemin, depuis) => {

@@ -86,7 +86,8 @@ describe('chaque cible', () => {
     const { fichiers } = genererProjetWindows(application(), { nom: 'e', source: 'e.humalis' } as never);
     const code = tout(fichiers);
     expect(code).toMatch(/UI\.Glisser\(.*QuandOnGlisseGauche\w*, QuandOnGlisseDroite\w*, null, null\)/s);
-    expect(code).toContain('UI.Zoom(UI.Image(');
+    // La description de l'image lit une valeur : son nom la suit.
+    expect(code).toContain('UI.Zoom(UI.Nommer(UI.Image(');
     expect(code).toContain('public static FrameworkElement Glisser(');
   });
 });
