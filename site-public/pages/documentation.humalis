@@ -437,7 +437,7 @@ page "documentation_4" dans "documentation" adresse "/documentation/elements" :
                 titre "Order"
                 bouton "Order" avec desactive si blocked
         texte "A disabled button stays visible, paler. `desactive` applies to a button and to a field (see Field)."
-        texte "In the same way, `avec style "…" si …` applies a style only while the condition is true, and removes it as soon as it is false. The condition stops at the next `et`. It works on the web, the static site and the desktop app; Apple, Android and Windows apps still refuse it, with the line: write two elements instead, one in `si … :`, the other in `sinon :`."
+        texte "In the same way, `avec style "…" si …` applies a style only while the condition is true, and removes it as soon as it is false. The condition stops at the next `et`. It works everywhere: the web, the static site, the desktop app, iPhone, iPad, Mac, Android and Windows. One element can carry four of them."
         code humalis :
             style "lit" :
                 fond jaune
@@ -676,7 +676,7 @@ page "documentation_4" dans "documentation" adresse "/documentation/elements" :
                 quand l'utilisateur clique sur "G" :
                     changer gras par non gras
         texte "Sur le web, le site statique et le bureau, le bouton porte `aria-pressed` et un contour quand il est enfoncé (le CSS le règle avec `[aria-pressed="true"]`). Sur Apple, il porte le trait « sélectionné » et un fond léger ; sur Android, le trait « sélectionné » ; sur Windows, le Narrateur lit son état et le bouton prend le style d'accent."
-        texte "De la même façon, `avec style "…" si …` donne un style seulement quand la condition est vraie, et le retire dès qu'elle est fausse. La condition s'arrête au prochain `et`. Cela marche sur le web, le site statique et l'application de bureau ; les applications Apple, Android et Windows le refusent encore, avec la ligne : écrivez alors deux éléments, l'un dans `si … :`, l'autre dans `sinon :`."
+        texte "De la même façon, `avec style "…" si …` donne un style seulement quand la condition est vraie, et le retire dès qu'elle est fausse. La condition s'arrête au prochain `et`. Cela marche partout : le web, le site statique, l'application de bureau, iPhone, iPad, Mac, Android et Windows. Un même élément peut en porter quatre."
         code humalis :
             style "allume" :
                 fond jaune
@@ -1145,7 +1145,51 @@ page "documentation_6" dans "documentation" adresse "/documentation/mise-en-page
                         lien "Pages" vers "guide"
                     colonne avec defilement interne :
                         texte "A long chapter that scrolls on its own."
-        texte "On the static target, the scrollbar stays the window's. On a phone, `hauteur ecran` takes the visible height of the page (under the navigation bar or the header), and a `defilement interne` block scrolls on its own, under the finger."
+        texte "On the static target, the scrollbar stays the window's. On a phone, `hauteur ecran` takes the visible height of the page (under the navigation bar or the header), and a `defilement interne` block scrolls on its own, under the finger. So it does in the Windows application, with the wheel. On a phone, a tablet or Windows, an area placed outside a `hauteur ecran` block stops at the visible height of the page."
+        soustitre "A thread that follows its end"
+        texte "A conversation, a log: the most recent is at the bottom. `defilement interne depuis le bas` (inner scrolling from the bottom) opens the area on its end and follows what is added."
+        code humalis :
+            page "conversation" :
+                variable messages = ["Hello", "Hello, how can I help?"]
+                variable reponse = ""
+                titre "Conversation"
+                colonne avec hauteur ecran :
+                    colonne avec defilement interne depuis le bas :
+                        pour chaque m dans messages :
+                            texte m
+                        texte reponse
+                    formulaire "envoi" :
+                        champ "Message" avec obligatoire
+                        bouton "Send"
+                quand le formulaire "envoi" est soumis :
+                    ajouter champ "Message" a messages
+        liste :
+            texte "{accent "One more message, or a last message that grows"} (an AI answer written bit by bit): the thread stays at the bottom."
+            texte "{accent "The person scrolls up"} to read again: nothing moves any more, even if the answer goes on."
+            texte "{accent "They come back to the bottom"}: the thread follows again."
+        texte "Around the area, the block has a limited height (`hauteur ecran`): the other elements keep theirs, and the thread takes the room that is left. It is the same on the web, the desktop, iPhone, iPad, Mac, Android and Windows."
+        soustitre "A text formatted by an AI"
+        texte "An AI answer comes with its marks: `**bold**`, `- list`, code blocks. `avec mise en forme` (with formatting) reads them and shows the result."
+        code humalis :
+            page "reponse" :
+                variable reponse = "Here are **two** points:{saut de ligne}{saut de ligne}- read{saut de ligne}- write"
+                titre "Answer"
+                texte reponse avec mise en forme
+        tableau "What is written, What is shown" :
+            colonnes "What is written", "What is shown"
+            rangee "`text` or `__text__`", "in bold"
+            rangee "`*text*` or `_text_`", "in italics"
+            rangee "text between two backticks", "in a code font"
+            rangee "a passage between two lines of three backticks", "a code block, which scrolls sideways"
+            rangee "`- item`, `* item`, `1. item`", "a list, with its nested lists"
+            rangee "`# Title` to `###### Title`", "a heading, placed under those of the page"
+            rangee "`---`", "a separating line"
+            rangee "`the guide`, or the address alone", "a link"
+        liste :
+            texte "{accent "A text that is not finished yet can be read too."} While the answer is being written, an open bold or code block already applies, and no mark appears only to vanish afterwards."
+            texte "{accent "Nothing in this text is executed."} HTML is shown as text. A link only opens in `https`, `mailto` or `tel`; any other becomes text. Images are ignored: the text cannot tell another server that it has been read."
+            texte "Tables and quotes (`>`) stay as they are written."
+        texte "The option goes on a `texte`, with the others: `texte m.contenu avec mise en forme et style "bulle"`. The result is the same on the web, the desktop, iPhone, iPad, Mac, Android and Windows."
         soustitre "Depending on the device"
         code humalis :
             page "home" :
@@ -1271,7 +1315,51 @@ page "documentation_6" dans "documentation" adresse "/documentation/mise-en-page
                         lien "Les pages" vers "guide"
                     colonne avec defilement interne :
                         texte "Un long chapitre, qui défile seul."
-        texte "Sur le statique, la barre de défilement reste celle de la fenêtre. Sur le téléphone, `hauteur ecran` prend la hauteur visible de la page (sous la barre de navigation ou l'en-tête), et un bloc `defilement interne` défile seul, au doigt."
+        texte "Sur le statique, la barre de défilement reste celle de la fenêtre. Sur le téléphone, `hauteur ecran` prend la hauteur visible de la page (sous la barre de navigation ou l'en-tête), et un bloc `defilement interne` défile seul, au doigt. Dans l'application Windows aussi, à la molette. Sur un téléphone, une tablette ou Windows, une zone posée hors d'un bloc `hauteur ecran` s'arrête à la hauteur visible de la page."
+        soustitre "Un fil qui suit sa fin"
+        texte "Une conversation, un journal : le plus récent est en bas. `defilement interne depuis le bas` ouvre la zone sur sa fin et suit ce qui s'ajoute."
+        code humalis :
+            page "conversation" :
+                variable messages = ["Bonjour", "Bonjour, que puis-je faire ?"]
+                variable reponse = ""
+                titre "Conversation"
+                colonne avec hauteur ecran :
+                    colonne avec defilement interne depuis le bas :
+                        pour chaque m dans messages :
+                            texte m
+                        texte reponse
+                    formulaire "envoi" :
+                        champ "Message" avec obligatoire
+                        bouton "Envoyer"
+                quand le formulaire "envoi" est soumis :
+                    ajouter champ "Message" a messages
+        liste :
+            texte "{accent "Un message de plus, ou un dernier message qui grandit"} (une réponse d'IA écrite peu à peu) : le fil reste en bas."
+            texte "{accent "La personne remonte"} pour relire : plus rien ne bouge, même si la réponse continue."
+            texte "{accent "Elle revient en bas"} : le fil repart."
+        texte "Autour de la zone, le bloc a une hauteur limitée (`hauteur ecran`) : les autres éléments gardent la leur, et le fil prend la place qui reste. C'est pareil sur le web, le bureau, iPhone, iPad, Mac, Android et Windows."
+        soustitre "Un texte mis en forme par une IA"
+        texte "Une réponse d'IA arrive avec ses signes : `**gras**`, `- liste`, des blocs de code. `avec mise en forme` les lit et montre le résultat."
+        code humalis :
+            page "reponse" :
+                variable reponse = "Voici **deux** points :{saut de ligne}{saut de ligne}- lire{saut de ligne}- écrire"
+                titre "Réponse"
+                texte reponse avec mise en forme
+        tableau "Ce qui est écrit, Ce qui s'affiche" :
+            colonnes "Ce qui est écrit", "Ce qui s'affiche"
+            rangee "`texte` ou `__texte__`", "en gras"
+            rangee "`*texte*` ou `_texte_`", "en italique"
+            rangee "du texte entre deux accents graves", "en police de code"
+            rangee "un passage entre deux lignes de trois accents graves", "un bloc de code, qui défile de côté"
+            rangee "`- point`, `* point`, `1. point`", "une liste, avec ses sous-listes"
+            rangee "`# Titre` à `###### Titre`", "un titre, placé sous ceux de la page"
+            rangee "`---`", "un trait de séparation"
+            rangee "`le guide`, ou l'adresse seule", "un lien"
+        liste :
+            texte "{accent "Un texte pas encore fini se lit aussi."} Pendant que la réponse s'écrit, un gras ou un bloc de code ouvert s'applique déjà, et aucun signe n'apparaît pour disparaître ensuite."
+            texte "{accent "Rien de ce texte n'est exécuté."} Le HTML s'affiche comme du texte. Un lien ne s'ouvre qu'en `https`, `mailto` ou `tel` ; un autre devient du texte. Les images sont ignorées : le texte ne peut pas prévenir un autre serveur qu'il a été lu."
+            texte "Les tableaux et les citations (`>`) restent écrits tels quels."
+        texte "L'option se met sur un `texte`, avec les autres : `texte m.contenu avec mise en forme et style "bulle"`. Le résultat est le même sur le web, le bureau, iPhone, iPad, Mac, Android et Windows."
         soustitre "Selon l'appareil"
         code humalis :
             page "accueil" :
