@@ -3,6 +3,7 @@
  * avatar, étoiles, code QR, carrousel). Ils sont ajoutés à
  * `humalis/humalis.js` seulement quand une page s'en sert.
  */
+import { MISE_EN_FORME_JS } from '../commun/mise-en-forme.js';
 import { SUIVRE_LA_FIN_JS, SUIVRE_LES_FILS_JS } from '../commun/fil.js';
 import { FORMES_LUCIDE } from '../icones-donnees.js';
 import { VUE_DOCUMENT_JS, VUES_DOCUMENT_STATIQUE_JS } from '../commun/vue-document.js';
@@ -26,6 +27,8 @@ export interface UsageElements {
   verification?: boolean;
   /** « utiliser bibliotheque … depuis web » : le chargement et la vérification des valeurs. */
   bibliotheque?: boolean;
+  /** « avec mise en forme » : le texte d'une IA ou d'un serveur, mis en forme. */
+  miseEnForme?: boolean;
   /** « defilement interne depuis le bas » : un fil qui suit sa fin. */
   fil?: boolean;
 }
@@ -48,13 +51,14 @@ export function usageElements(textes: string[]): UsageElements {
     vueDocument: /data-humalis-vue-document/.test(tout),
     verification: /data-humalis-verification/.test(tout),
     bibliotheque: /\bbibliothequeHumalis\(/.test(tout),
+    miseEnForme: /\bmettreEnForme\(/.test(tout),
     fil: /humalis-defilement-bas/.test(tout),
   };
 }
 
 /** Les noms que `humalis.js` exporte en plus, selon l'usage. */
 export function exportsElements(u: UsageElements): string[] {
-  return [...(u.icones.length > 0 ? ['icone'] : []), ...(u.avatar ? ['avatar'] : []), ...(u.etoiles ? ['etoiles'] : []), ...(u.qr ? ['codeQr'] : []), ...(u.carte ? ['carteLieux'] : []), ...(u.verification ? ['jetonVerificationHumaine', 'verificationHumaineFaite', 'reinitialiserVerificationHumaine'] : []), ...(u.bibliotheque ? ['bibliothequeHumalis'] : [])];
+  return [...(u.miseEnForme ? ['mettreEnForme'] : []), ...(u.icones.length > 0 ? ['icone'] : []), ...(u.avatar ? ['avatar'] : []), ...(u.etoiles ? ['etoiles'] : []), ...(u.qr ? ['codeQr'] : []), ...(u.carte ? ['carteLieux'] : []), ...(u.verification ? ['jetonVerificationHumaine', 'verificationHumaineFaite', 'reinitialiserVerificationHumaine'] : []), ...(u.bibliotheque ? ['bibliothequeHumalis'] : [])];
 }
 
 /**
@@ -240,6 +244,7 @@ ${formes}
 `);
   }
 
+  if (u.miseEnForme) parties.push(MISE_EN_FORME_JS);
   if (u.fil) parties.push(SUIVRE_LA_FIN_JS, SUIVRE_LES_FILS_JS);
 
   if (u.carrousel) {

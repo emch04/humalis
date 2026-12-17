@@ -1,3 +1,4 @@
+import { MISE_EN_FORME_WPF } from './bibliotheque/mise-en-forme.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
 import { FICHIER_ICONE_WINDOWS } from './icone.js';
 import { utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
@@ -840,6 +841,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   if (avecWhisper) {
     for (const [chemin, contenu] of fichiersWhisperWindows('natif/whisper')) fichiers.set(chemin, contenu);
   }
+  if (/\bTexteMisEnForme\.Vue\(/.test(codePages)) fichiers.set('Humalis/MiseEnForme.cs', MISE_EN_FORME_WPF);
   if (/\bRecadrage\.Photo\(/.test(codePages)) fichiers.set('Humalis/Recadrage.cs', RECADRAGE_CS);
   // Les réunions et les appels : LiveKit natif (livekit_ffi.dll), la caméra par Windows.Media.Capture.
   const avecReunion = /\bReunion\.(Vue|Rejoindre|Quitter)\(/.test(codePages);

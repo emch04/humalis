@@ -107,6 +107,23 @@ button.humalis-etoile { cursor: pointer; }
 .humalis-tableau-donnees .humalis-nombre { text-align: right; }
 .humalis-tableau-donnees table[aria-busy="true"] { opacity: 0.5; }
 .humalis-tableau-etat:empty { display: none; }`,
+  // « avec mise en forme » : le texte d'une IA ou d'un serveur. Un mot très long passe à la ligne, un bloc de code défile de côté.
+  'mise-en-forme': `.humalis-mise-en-forme { overflow-wrap: anywhere; min-width: 0; }
+.humalis-mise-en-forme > * { margin: 0.6em 0; }
+.humalis-mise-en-forme > :first-child { margin-top: 0; }
+.humalis-mise-en-forme > :last-child { margin-bottom: 0; }
+.humalis-mise-en-forme p, .humalis-mise-en-forme li, .humalis-mise-en-forme [class^="humalis-mef-titre"] { white-space: pre-line; }
+.humalis-mise-en-forme [class^="humalis-mef-titre"] { font-size: 1em; font-weight: 600; line-height: 1.3; }
+.humalis-mise-en-forme .humalis-mef-titre-1 { font-size: 1.35em; }
+.humalis-mise-en-forme .humalis-mef-titre-2 { font-size: 1.2em; }
+.humalis-mise-en-forme .humalis-mef-titre-3 { font-size: 1.1em; }
+.humalis-mise-en-forme ul, .humalis-mise-en-forme ol { padding-inline-start: 1.5em; }
+.humalis-mise-en-forme li > ul, .humalis-mise-en-forme li > ol, .humalis-mise-en-forme li > p, .humalis-mise-en-forme li > pre { margin: 0.3em 0; }
+.humalis-mise-en-forme pre { max-width: 100%; box-sizing: border-box; overflow-x: auto; padding: 0.75em 1em; border-radius: 0.5em; background: rgb(127 127 127 / 0.14); white-space: pre; overflow-wrap: normal; tab-size: 4; }
+.humalis-mise-en-forme code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.92em; }
+.humalis-mise-en-forme :not(pre) > code { padding: 0.1em 0.3em; border-radius: 0.25em; background: rgb(127 127 127 / 0.14); }
+.humalis-mise-en-forme a { display: inline; margin: 0; text-decoration: underline; }
+.humalis-mise-en-forme hr { border: 0; border-top: 1px solid rgb(127 127 127 / 0.35); }`,
   fil: `.humalis-fil ol { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.75rem 0; padding: 0; list-style: none; }
 .humalis-fil li { display: flex; align-items: center; }
 .humalis-fil li + li::before { content: "/"; margin-right: 0.5rem; opacity: 0.6; }

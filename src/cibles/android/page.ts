@@ -1073,7 +1073,7 @@ export class GenerateurPage implements HoteActions {
         const m = modificateurs(options, sorte, css);
         const semantique = noeud.genre === 'texte' ? (noeud.annonce ? '.semantics { liveRegion = LiveRegionMode.Polite }' : '') : '.semantics { heading() }';
         const modificateur = m || semantique ? `modifier = Modifier${m}${semantique}` : '';
-        e.ligne(`Text(${this.texteDe(noeud)}, ${style}${modificateur}`.replace(/, $/, '') + ')');
+        e.ligne(`${noeud.miseEnForme ? 'TexteMisEnFormeHumalis' : 'Text'}(${this.texteDe(noeud)}, ${style}${modificateur}`.replace(/, $/, '') + ')');
         return;
       }
       case 'image':

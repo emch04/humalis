@@ -291,6 +291,17 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     exemple: PAGE('    variable n = 0\n    texte "{n} résultats" avec annonce'),
   }),
 
+  mot({
+    mot: 'mise en forme',
+    categorie: 'option',
+    concept: 'option.miseEnForme',
+    contextes: ['option'],
+    cibles: ecran('mettreEnForme(element, valeur) dans src/humalis/outils.js : des éléments créés un à un', 'mettreEnForme(element, valeur) dans humalis.js : des éléments créés un à un'),
+    couvre: [],
+    description: '« texte reponse avec mise en forme » : le gras (**…**), l’italique (*…*), le code (`…`), les blocs de code, les listes, les titres et les liens écrits dans une valeur, comme une réponse d’IA, même pas encore finie. Le HTML s’affiche comme du texte ; un lien ne s’ouvre qu’en https, mailto ou tel ; les images sont ignorées.',
+    exemple: PAGE('    variable reponse = "Voici **trois** points :"\n    texte reponse avec mise en forme'),
+  }),
+
   // ─── Les raccourcis clavier ──────────────────────────────────────────
   mot({
     mot: 'glisse',

@@ -645,6 +645,13 @@ const REGLAGES = new Set(['icone', 'seule', 'commandes', 'description', 'decorat
 /** Un texte qui a des {valeurs}, dans l'une de ses langues. */
 const avecDesValeurs = (texte: LitteralChaine): boolean => texte.parties.some((p) => p.type !== 'texte') || (texte.versions ?? []).some((v) => v.parties.some((p) => p.type !== 'texte'));
 
+/** Un texte écrit avec « avec mise en forme » : « `code` », déjà lu dans un texte écrit, redevient ce que la personne a tapé. */
+function aLireMisEnForme(valeur: Valeur): Valeur {
+  if (valeur.type !== 'texte') return valeur;
+  const parties = (liste: typeof valeur.parties): typeof valeur.parties => liste.map((p) => ('texte' in p ? { texte: p.code ? `\`${p.texte}\`` : p.texte } : p));
+  return { ...valeur, parties: parties(valeur.parties), ...(valeur.versions ? { versions: valeur.versions.map((v) => ({ ...v, parties: parties(v.parties) })) } : {}) };
+}
+
 class Construction {
   /** Les états cachés des onglets et des blocs dépliables, ajoutés à l'état de l'écran. */
   private readonly caches: Etat[] = [];
@@ -1028,7 +1035,7 @@ class Construction {
       id: this.analyse.elements.get(this.page)?.idDe(element) ?? `${element.element}_ligne_${ligneLocale(element.ligne)}`,
       genre: element.element as Extract<NoeudVue, { type: 'element' }>['genre'],
       ...(element.niveau !== undefined ? { niveau: element.niveau } : {}),
-      contenu: this.valeur(element.contenu),
+      contenu: element.miseEnForme ? aLireMisEnForme(this.valeur(element.contenu)) : this.valeur(element.contenu),
       options: styles,
       classes: element.classes,
       ...cibleDe(element.cible),
@@ -1040,6 +1047,7 @@ class Construction {
       ...(image ? { image } : {}),
       ...(element.raccourci !== undefined ? { raccourci: touchesDe(element.raccourci) } : {}),
       ...(element.annonce ? { annonce: true } : {}),
+      ...(element.miseEnForme ? { miseEnForme: true } : {}),
       ...(element.desactive ? { desactive: element.desactive === true ? true : testDe(element.desactive, this.analyse) } : {}),
       ...(element.enfonce ? { enfonce: element.enfonce === true ? true : testDe(element.enfonce, this.analyse) } : {}),
       ...(element.stylesSi?.length ? { classesSi: element.stylesSi.map((s) => ({ classes: s.classes, si: testDe(s.si, this.analyse) })) } : {}),

@@ -1,0 +1,82 @@
+import { MISE_EN_FORME_KT } from '../commun/mise-en-forme-kotlin.js';
+
+/** « texte m.contenu avec mise en forme » en Compose (MiseEnForme.kt, écrit seulement si une page s'en sert). */
+export const MISE_EN_FORME_ANDROID = String.raw`// Produit par Humalis : un texte venu d'une IA ou d'un serveur, mis en forme.
+package PAQUET
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+
+/** Chaque paragraphe est un seul Text, qui se replie ; les listes, les titres et les blocs de code sont de vrais éléments. */
+@Composable
+fun TexteMisEnFormeHumalis(
+    texte: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, color: Color = Color.Unspecified, textAlign: TextAlign? = null,
+    fontWeight: FontWeight? = null, fontSize: TextUnit = TextUnit.Unspecified, letterSpacing: TextUnit = TextUnit.Unspecified, lineHeight: TextUnit = TextUnit.Unspecified,
+) {
+    val blocs = remember(texte) { MiseEnForme.analyser(texte) }
+    val base = style.merge(TextStyle(color = color, textAlign = textAlign ?: TextAlign.Unspecified, fontWeight = fontWeight, fontSize = fontSize, letterSpacing = letterSpacing, lineHeight = lineHeight))
+    val lien = MaterialTheme.colorScheme.primary
+    val discret = MaterialTheme.colorScheme.surfaceVariant
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (bloc in blocs) {
+            val place = Modifier.padding(start = (bloc.retrait * 22).dp)
+            val contenu = remember(bloc, lien, discret) { enLigne(bloc.morceaux, lien, discret) }
+            when (bloc.genre) {
+                "titre" -> Text(contenu, place.semantics { heading() }, style = if (bloc.nombre == 1) MaterialTheme.typography.headlineSmall else if (bloc.nombre == 2) MaterialTheme.typography.titleLarge else base, color = base.color, fontWeight = FontWeight.Bold)
+                "point" -> Row(place, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (bloc.numerote) Text(bloc.nombre.toString() + ".", style = base) else Text("•", Modifier.clearAndSetSemantics { }, style = base)
+                    Text(contenu, style = base)
+                }
+                "code" -> Text(bloc.code, place.clip(RoundedCornerShape(8.dp)).background(discret).horizontalScroll(rememberScrollState()).padding(12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, softWrap = false)
+                "trait" -> HorizontalDivider(place)
+                else -> Text(contenu, place, style = base)
+            }
+        }
+    }
+}
+
+private fun enLigne(morceaux: List<MorceauMisEnForme>, couleur: Color, fondDuCode: Color): AnnotatedString = buildAnnotatedString {
+    for (m in morceaux) {
+        val ecrire = {
+            withStyle(SpanStyle(fontWeight = if (m.gras) FontWeight.Bold else null, fontStyle = if (m.italique) FontStyle.Italic else null, fontFamily = if (m.code) FontFamily.Monospace else null, background = if (m.code) fondDuCode else Color.Unspecified)) { append(m.texte) }
+        }
+        // L'adresse a été vérifiée : https, mailto ou tel, rien d'autre ne s'ouvre.
+        if (m.lien.isEmpty()) ecrire()
+        else withLink(LinkAnnotation.Url(m.lien, TextLinkStyles(SpanStyle(color = couleur, textDecoration = TextDecoration.Underline))) { ouvrirExterne(m.lien) }) { ecrire() }
+    }
+}
+
+${MISE_EN_FORME_KT}`;

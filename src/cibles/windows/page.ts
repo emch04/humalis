@@ -871,7 +871,7 @@ export class GenerateurBloc implements HoteActions {
         break;
       }
       case 'texte':
-        code = avecClic(this.styler(`UI.Texte(${this.texteDe(n)}, ${id})`, n.classes, n.options, 'texte'));
+        code = avecClic(this.styler(`${n.miseEnForme ? 'TexteMisEnForme.Vue' : 'UI.Texte'}(${this.texteDe(n)}, ${id})`, n.classes, n.options, 'texte'));
         break;
       case 'bouton': {
         const soumission = formulaire !== undefined ? this.soumissions.get(formulaire) : undefined;

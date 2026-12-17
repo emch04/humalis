@@ -1,3 +1,4 @@
+import { MISE_EN_FORME_APPLE } from './mise-en-forme.js';
 import { NOM_TELECHARGEMENT_SWIFT, TELECHARGEMENT_BORNE_SWIFT } from './telechargement.js';
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { emploieLaRefraction, emploieLesMatieresFines } from '../commun/rendu-r4.js';
@@ -1402,6 +1403,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
 
   const pagesCode = [...fichiers.values()].join('\n');
   ecrire('Humalis/Valeurs.swift', VALEURS_SWIFT + NOTES_SWIFT);
+  if (pagesCode.includes('TexteMisEnFormeHumalis(')) ecrire('Humalis/MiseEnForme.swift', MISE_EN_FORME_APPLE);
   if (pagesCode.includes('HumalisJournal.')) ecrire('Humalis/Journal.swift', JOURNAL_SWIFT);
   const avecMatrices = utiliseMatrices(application);
   if (avecMatrices) ecrire('Humalis/Matrices.swift', MATRICES_SWIFT);

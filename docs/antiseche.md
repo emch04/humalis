@@ -430,6 +430,12 @@ colonne avec hauteur ecran :
             texte m
 ```
 
+### Le texte d'une IA, avec son gras, ses listes et son code | An AI's text, with its bold, lists and code
+```humalis page
+variable reponse = "Voici **deux** points"
+texte reponse avec mise en forme
+```
+
 ### Une page dessinée pour une taille d'écran | A page drawn for a screen size
 ```humalis racine
 page "affiche" dessinee pour 1440 par 900 :

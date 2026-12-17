@@ -1020,6 +1020,39 @@ Autour de la zone, le bloc a une hauteur limitée (`hauteur ecran`) : les autres
 gardent la leur, et le fil prend la place qui reste. C'est pareil sur le web, le bureau,
 iPhone, iPad, Mac, Android et Windows.
 
+### Un texte mis en forme par une IA
+
+Une réponse d'IA arrive avec ses signes : `**gras**`, `- liste`, des blocs de code.
+`avec mise en forme` les lit et montre le résultat.
+
+```humalis
+page "reponse" :
+    variable reponse = "Voici **deux** points :{saut de ligne}{saut de ligne}- lire{saut de ligne}- écrire"
+    titre "Réponse"
+    texte reponse avec mise en forme
+```
+
+| Ce qui est écrit | Ce qui s'affiche |
+|---|---|
+| `**texte**` ou `__texte__` | en gras |
+| `*texte*` ou `_texte_` | en italique |
+| du texte entre deux accents graves | en police de code |
+| un passage entre deux lignes de trois accents graves | un bloc de code, qui défile de côté |
+| `- point`, `* point`, `1. point` | une liste, avec ses sous-listes |
+| `# Titre` à `###### Titre` | un titre, placé sous ceux de la page |
+| `---` | un trait de séparation |
+| `[le guide](https://exemple.org)`, ou l'adresse seule | un lien |
+
+- **Un texte pas encore fini se lit aussi.** Pendant que la réponse s'écrit, un gras ou un
+  bloc de code ouvert s'applique déjà, et aucun signe n'apparaît pour disparaître ensuite.
+- **Rien de ce texte n'est exécuté.** Le HTML s'affiche comme du texte. Un lien ne s'ouvre
+  qu'en `https`, `mailto` ou `tel` ; un autre devient du texte. Les images sont ignorées : le
+  texte ne peut pas prévenir un autre serveur qu'il a été lu.
+- Les tableaux et les citations (`>`) restent écrits tels quels.
+
+L'option se met sur un `texte`, avec les autres : `texte m.contenu avec mise en forme et style
+"bulle"`. Le résultat est le même sur le web, le bureau, iPhone, iPad, Mac, Android et Windows.
+
 ### Selon l'appareil
 
 ```humalis

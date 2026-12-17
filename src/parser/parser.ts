@@ -3832,7 +3832,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   let nom: string | undefined;
   let ancre: string | undefined;
   let nouvelOnglet = false;
-  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'maximumValeur' | 'raccourci' | 'annonce' | 'desactive' | 'enfonce' | 'stylesSi'> = {};
+  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'maximumValeur' | 'raccourci' | 'annonce' | 'miseEnForme' | 'desactive' | 'enfonce' | 'stylesSi'> = {};
   let niveau: number | undefined;
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
@@ -3911,6 +3911,14 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
         // « avec annonce » : un lecteur d'écran lit ce texte quand il change.
         flux.avancer();
         saisie.annonce = true;
+      } else if (option === 'mise') {
+        // « texte m.contenu avec mise en forme » : le gras, les listes, le code et les liens écrits dans la valeur.
+        const { ligne } = flux.avancer();
+        if (!estLeMot(flux.actuel(), 'en') || !estLeMot(flux.regarder(1), 'forme')) throw new ErreurSyntaxique('« avec mise » attend la suite : « avec mise en forme »', ligne);
+        flux.avancer();
+        flux.avancer();
+        if (debut.valeur !== 'texte') throw new ErreurSyntaxique(`« avec mise en forme » ne vaut que pour un texte (ici, ${'original' in debut && debut.original ? debut.original : debut.valeur}) : texte m.contenu avec mise en forme`, ligne);
+        saisie.miseEnForme = true;
       } else {
         styles.push(analyserStyle(flux));
       }
@@ -3919,6 +3927,8 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
 
   // « progression vie avec maximum 100 et description "Vie" en haut a droite » : la place peut aussi finir la ligne.
   if (!place) place = lirePlace(flux);
+
+  if (saisie.miseEnForme && place) throw new ErreurSyntaxique('un texte posé par-dessus une scène s’écrit sans « mise en forme » : il tient en quelques mots', debut.ligne);
 
   if (iconeSeule !== undefined) {
     if (nom === undefined) throw new ErreurSyntaxique(`un bouton qui n'a qu'une icône a besoin d'un nom, lu par le lecteur d'écran : bouton icone "${iconeSeule}" avec nom "Fermer la fenêtre"`, debut.ligne);
@@ -3951,7 +3961,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
 }
 
 /** Les options d'un élément (« couleur bleu », « nom "…" ») : tout autre nom est un paramètre de page. */
-const NOMS_OPTIONS = new Set([...Object.keys(OPTIONS), 'nom', 'desactive', 'enfonce', 'style', 'ancre', 'nouvel', 'obligatoire', 'obligatoires', 'indice', 'indices', 'minimum', 'maximum', 'raccourci', 'annonce']);
+const NOMS_OPTIONS = new Set([...Object.keys(OPTIONS), 'nom', 'desactive', 'enfonce', 'style', 'ancre', 'nouvel', 'obligatoire', 'obligatoires', 'indice', 'indices', 'minimum', 'maximum', 'raccourci', 'annonce', 'mise']);
 
 function estArgumentPage(flux: FluxTokens): boolean {
   const token = flux.actuel();

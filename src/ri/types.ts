@@ -976,6 +976,8 @@ export type NoeudVue =
       raccourci?: string;
       /** « avec annonce » : une région vivante (aria-live). */
       annonce?: boolean;
+      /** « avec mise en forme » : l'écriture courante des IA (gras, listes, code, liens) est lue dans le texte (commun/mise-en-forme.ts). */
+      miseEnForme?: boolean;
       /** « avec desactive [si …] » : visible, mais on ne peut pas cliquer ; `true` : toujours. */
       desactive?: Test | true;
       /** « avec enfonce [si …] » : un bouton à deux états (aria-pressed, trait « sélectionné ») ; `true` : toujours. */

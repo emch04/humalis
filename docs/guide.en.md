@@ -1038,6 +1038,40 @@ Around the area, the block has a limited height (`hauteur ecran`): the other ele
 theirs, and the thread takes the room that is left. It is the same on the web, the desktop,
 iPhone, iPad, Mac, Android and Windows.
 
+### A text formatted by an AI
+
+An AI answer comes with its marks: `**bold**`, `- list`, code blocks.
+`avec mise en forme` (with formatting) reads them and shows the result.
+
+```humalis
+page "reponse" :
+    variable reponse = "Here are **two** points:{saut de ligne}{saut de ligne}- read{saut de ligne}- write"
+    titre "Answer"
+    texte reponse avec mise en forme
+```
+
+| What is written | What is shown |
+|---|---|
+| `**text**` or `__text__` | in bold |
+| `*text*` or `_text_` | in italics |
+| text between two backticks | in a code font |
+| a passage between two lines of three backticks | a code block, which scrolls sideways |
+| `- item`, `* item`, `1. item` | a list, with its nested lists |
+| `# Title` to `###### Title` | a heading, placed under those of the page |
+| `---` | a separating line |
+| `[the guide](https://example.org)`, or the address alone | a link |
+
+- **A text that is not finished yet can be read too.** While the answer is being written, an
+  open bold or code block already applies, and no mark appears only to vanish afterwards.
+- **Nothing in this text is executed.** HTML is shown as text. A link only opens in `https`,
+  `mailto` or `tel`; any other becomes text. Images are ignored: the text cannot tell another
+  server that it has been read.
+- Tables and quotes (`>`) stay as they are written.
+
+The option goes on a `texte`, with the others: `texte m.contenu avec mise en forme et style
+"bulle"`. The result is the same on the web, the desktop, iPhone, iPad, Mac, Android and
+Windows.
+
 ### Depending on the device
 
 ```humalis

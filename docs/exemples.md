@@ -2474,6 +2474,19 @@ page "conversation" :
         ajouter champ "Message" a messages
 ```
 
+## Une réponse d'IA mise en forme
+
+`avec mise en forme` lit le gras, l'italique, le code, les listes, les titres et les liens écrits dans une
+valeur, même pendant que la réponse s'écrit. Le HTML s'affiche comme du texte, un lien ne s'ouvre qu'en
+`https`, `mailto` ou `tel`, et les images sont ignorées.
+
+```humalis
+page "reponse" :
+    variable reponse = "Voici **deux** points :{saut de ligne}{saut de ligne}- lire{saut de ligne}- écrire"
+    titre "Réponse"
+    texte reponse avec mise en forme
+```
+
 ## Calcul symbolique exact
 
 `symbole`, `lire formule`, `derivee de`, `derivee d'ordre n`, `gradient de`, `developper`, `simplifier`, `factoriser`, `substituer … par … dans …`, `evaluer … avec …`, `valeur numerique de`, `est equivalente a`, `resoudre equation`, `resoudre equations`, `primitive de`, `integrale de`, `serie de`, `limite de`, `en latex de` et `en fonction de` exécutent le même moteur **SymEngine 0.15.0** (`boostmp`, MIT, sans LGPL) et sa couche C++ MIT en programme Node/C, sur le web et le bureau (Web Worker), sur le serveur (`worker_threads`, file bornée), sur Apple (`XCFramework`), Android (NDK/JNI) et Windows (P/Invoke).

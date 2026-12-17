@@ -2178,6 +2178,8 @@ export interface Element {
   raccourci?: string;
   /** « avec annonce » : un lecteur d'écran lit ce texte quand il change. */
   annonce?: boolean;
+  /** « texte m.contenu avec mise en forme » : le gras, les listes, le code et les liens écrits dans la valeur. */
+  miseEnForme?: boolean;
   /** « avec desactive » (toujours) ou « avec desactive si panier est vide » : on voit le bouton, on ne peut pas cliquer. */
   desactive?: Test | true;
   /** « avec enfonce si gras » : un bouton à deux états, enfoncé quand la condition est vraie ; `true` : toujours. */

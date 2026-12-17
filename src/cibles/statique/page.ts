@@ -1,3 +1,4 @@
+import { htmlMisEnForme } from '../commun/mise-en-forme.js';
 import { valeursQuiAttendent } from '../../ri/actions.js';
 import { TEXTES_VERIFICATION, type ReglageVerification } from '../commun/verification-humaine.js';
 import { CHEMIN_RELAIS } from '../commun/vue-document.js';
@@ -1522,6 +1523,11 @@ ${prise}${code}}
       case 'soustitre':
         return `creer('h${this.niveaux.get(noeud) ?? 1}', ${objet(commun())}, ${contenu})`;
       case 'texte':
+        if (noeud.miseEnForme) {
+          const attributs = commun().map(([nom, v]): [string, string] => (nom === 'class' || nom === "'class'" ? [nom, `'humalis-mise-en-forme ' + (${v})`] : [nom, v]));
+          if (!attributs.some(([nom]) => nom === 'class' || nom === "'class'")) attributs.push(['class', "'humalis-mise-en-forme'"]);
+          return `mettreEnForme(creer('div', ${objet(attributs)}), ${this.textesChanges.has(noeud.id) ? `textes[${chaine(noeud.id)}] ?? ` : ''}${contenuJs(noeud.contenu, this.contexte)})`;
+        }
         return `creer('p', ${objet(commun())}, ${contenu})`;
       case 'bouton': {
         // Le bouton d'un formulaire l'envoie (Entrée aussi) ; un bouton qui a son propre clic garde son clic.
@@ -2155,6 +2161,7 @@ ${prise}${code}}
         return `<${h}${commun()}>${contenu}</${h}>`;
       }
       case 'texte':
+        if (noeud.miseEnForme) return `<div${attributs([this.repereHtml(noeud.ligne), ['data-humalis', noeud.id], ['class', ['humalis-mise-en-forme', classes].filter(Boolean).join(' ')], ...(noeud.annonce ? ([['aria-live', 'polite'], ['aria-atomic', 'true']] as [string, string][]) : [])])}>${htmlMisEnForme(texteDe(noeud.contenu, env, this.contexte.champs))}</div>`;
         return `<p${commun()}>${contenu}</p>`;
       case 'bouton': {
         const envoie = this.formulaireDe.has(noeud.id) && !this.evenements.has(noeud.id);
@@ -2200,6 +2207,7 @@ export function attributsRaccourci(noeud: Element): [string, string][] {
 }
 
 const OUTILS_PAGE = [
+  'mettreEnForme',
   'creer',
   'adresseDuLien',
   'imageDuSite',

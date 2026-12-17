@@ -10,6 +10,7 @@
  * générateur en hérite, et ne change que la façon de lire et d'écrire une
  * variable (`compteur.v`) et la façon de dessiner.
  */
+import { htmlMisEnForme } from '../commun/mise-en-forme.js';
 import { sansTextes } from '../commun/sans-textes.js';
 import { chargerDuSiteJs, genreAdresse } from '../commun/bibliotheques-web.js';
 import { CHEMIN_RELAIS } from '../commun/vue-document.js';
@@ -1528,6 +1529,11 @@ ${this.avecPlanificateur(corps.texte())}}
         return el(`h${niveau}`, this.communM(noeud, [], env), contenu, dyn || apercu ? [`titreDeLaPage(() => ${suivi});`] : undefined);
       }
       case 'texte':
+        // « avec mise en forme » : les éléments sont créés un à un par le script ; le HTML de départ est déjà mis en forme.
+        if (noeud.miseEnForme) {
+          const js = `${this.textesChanges.has(noeud.id) ? `textes.v[${chaine(noeud.id)}] ?? ` : ''}${contenuJs(noeud.contenu, this.contexte)}`;
+          return el('div', avecClasseMiseEnForme(this.communM(noeud, [], env)), [{ brut: env ? htmlMisEnForme(this.txt(noeud.contenu, env)) : '' }], [`effet(() => mettreEnForme(@, ${js}));`]);
+        }
         return el('p', this.communM(noeud, [], env), contenu);
       case 'bouton': {
         const envoie = this.formulaireDe.has(noeud.id) && !this.evenements.has(noeud.id);
@@ -1814,7 +1820,7 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
 
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
-const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'suivreLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
+const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'suivreLeBas', 'mettreEnForme', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde'];
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_SERVEUR = ['serveur', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche'];
@@ -1836,8 +1842,13 @@ export function nomsEmployes(code: string): Set<string> {
 /** Tous les noms que le code d'une page peut importer du moteur (tests/noms-dans-les-textes.test.ts). */
 export const NOMS_IMPORTES = (): string[] => [...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_MESURES_JS, ...NOMS_CARTE, ...NOMS_TABLEAUX, ...NOMS_IA_APPAREIL, ...NOMS_PAROLE, ...NOMS_AGENTS_APPAREIL, ...NOMS_SERVEUR];
 
+/** La classe « humalis-mise-en-forme », à côté de celles que le programme donne (qui peuvent suivre une condition). */
+function avecClasseMiseEnForme(attrs: [string, Attr | undefined][]): [string, Attr | undefined][] {
+  return attrs.map(([nom, v]) => (nom !== 'class' ? [nom, v] : [nom, v && typeof v === 'object' ? { js: `'humalis-mise-en-forme ' + ${v.js}`, initial: `humalis-mise-en-forme ${v.initial || ''}`.trim() } : `humalis-mise-en-forme ${v || ''}`.trim()]));
+}
+
 /** Les outils que `usageElements` cherche par leur appel (src/cibles/statique/elements-js.ts). */
-const ELEMENTS_APPELES = new Set(['icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux']);
+const ELEMENTS_APPELES = new Set(['mettreEnForme', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux']);
 
 function importsDe(codeEntier: string, dossier: string, moteur: ContexteMoteur, partages: string[]): string {
   // Les noms du code seulement : un mot d'un texte n'est pas un outil.

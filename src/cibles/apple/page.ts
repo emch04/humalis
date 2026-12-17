@@ -1195,6 +1195,10 @@ export class GenerateurPage implements HotePage {
     }
     // « bouton icone "…" avec nom "…" » : l'icône seule, comme sur le site ; le nom est donné à VoiceOver par le bouton.
     if (icone && noeud.reglages?.seule) return;
+    if (noeud.miseEnForme) {
+      e.ligne(`TexteMisEnFormeHumalis(texte: ${this.texteMisEnForme(noeud)}).foregroundStyle(couleurHumalis(${code}))`);
+      return;
+    }
     e.ligne(this.contenuTexte(noeud.contenu, noeud.id));
     e.indenter(() => e.ligne(`.modifier(StyleTexteHumalis(${code}))`));
   }
@@ -1682,6 +1686,12 @@ export class GenerateurPage implements HotePage {
 
   // ─── Les éléments ────────────────────────────────────────────────────────
 
+  /** Ce que lit « avec mise en forme » : la valeur de l'élément, ou le texte qu'une action lui a donné. */
+  private texteMisEnForme(noeud: Extract<NoeudVue, { type: 'element' }>): string {
+    const ecrit = this.valeurs.enTexte(noeud.contenu);
+    return this.textesChanges.has(noeud.id) ? `textes[${chaineSwift(noeud.id)}] ?? ${ecrit}` : ecrit;
+  }
+
   private contenuTexte(valeur: Valeur, id?: string): string {
     if (id !== undefined && this.textesChanges.has(id)) return `Text(verbatim: textes[${chaineSwift(id)}] ?? ${this.valeurs.enTexte(valeur)})`;
     if (valeur.type === 'texte' && !valeur.versions && valeur.parties.some((p) => 'texte' in p && (p.accent || p.code))) {
@@ -1720,7 +1730,7 @@ export class GenerateurPage implements HotePage {
         return;
       }
       case 'texte':
-        e.ligne(this.contenuTexte(noeud.contenu, noeud.id));
+        e.ligne(noeud.miseEnForme ? `TexteMisEnFormeHumalis(texte: ${this.texteMisEnForme(noeud)})` : this.contenuTexte(noeud.contenu, noeud.id));
         if (noeud.reglages?.decoratif) e.indenter(() => e.ligne('.accessibilityHidden(true)'));
         this.modifieurs(e, noeud.options, 'texte', [...this.toucher(clics), ...survol, ...annonce, id, ...ancre], noeud.classesSi);
         return;

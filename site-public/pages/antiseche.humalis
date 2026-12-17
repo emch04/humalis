@@ -395,6 +395,11 @@ page "antiseche" a l'adresse "/antiseche" :
                                 pour chaque m dans messages :
                                     texte m
                 bloc avec style "aide-entree" :
+                    texte "Le texte d'une IA, avec son gras, ses listes et son code" en anglais "An AI's text, with its bold, lists and code" avec style "aide-besoin"
+                    code humalis :
+                        variable reponse = "Voici **deux** points"
+                        texte reponse avec mise en forme
+                bloc avec style "aide-entree" :
                     texte "Une page dessinée pour une taille d'écran" en anglais "A page drawn for a screen size" avec style "aide-besoin"
                     code humalis :
                         page "affiche" dessinee pour 1440 par 900 :
