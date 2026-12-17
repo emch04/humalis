@@ -6984,6 +6984,17 @@ page "commande" :
 Dans `si erreur :`, `raison` dit ce qui n'a pas marché. Dans un formulaire, les
 champs restent remplis.
 
+Sans `essayer`, un envoi refusé affiche sa raison, et la suite de l'événement ne s'exécute pas : jamais
+« Commande envoyée » après un refus. C'est vrai de `envoyer requete`, `modifier`, `supprimer`, `faire`,
+`envoyer fichier`, `payer` et des actions de compte, sur toutes les cibles.
+
+- Dans une boucle, les tours suivants ne partent pas. Dans `en meme temps`, les autres actions finissent, puis
+  la suite s'arrête.
+- Un événement n'arrête pas les autres : deux `quand la page se charge` restent indépendants, et `apres 5 secondes`
+  a sa propre suite.
+- Une lecture ratée n'arrête rien : la variable garde sa valeur, et la suite s'exécute.
+- Un envoi dont le refus ne compte pas (une statistique de visite) ? Mets-le dans `essayer` : la suite s'exécute.
+
 
 ### Se connecter avec Apple
 

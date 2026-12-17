@@ -686,7 +686,7 @@ page "profil" :
   });
 
   it('l\'envoi suit sa progression et reçoit la réponse', () => {
-    expect(c).toContain('Serveur.televerser(photo, "api/photos", source = Sources.boutique, corpsBrut = true, attendue = true, progression = { envoi = it })?.let { adresse = it }');
+    expect(c).toMatch(/val (envoi\d+) = Serveur\.tenter \{ Serveur\.televerserOuEchouer\(photo, "api\/photos", source = Sources\.boutique, corpsBrut = true, attendue = true, progression = \{ envoi = it \}\) \}\s+if \(\1 == null\) return\s+\1\.valeur\?\.let \{ adresse = it \}/);
     expect(f.get(`${CODE}/Serveur.kt`)).toContain('connexion.setFixedLengthStreamingMode(total)');
     // Depuis l'émulateur, « localhost » d'une source est l'ordinateur.
     expect(f.get(`${CODE}/Sources.kt`)).toContain('adresse = "http://10.0.2.2:3000"');

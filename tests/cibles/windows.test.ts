@@ -367,7 +367,7 @@ page "accueil" :
             payer total pour r
 `);
     const page = f.get('Pages/PageAccueil.cs')!;
-    expect(page).toContain('await Serveur.Payer("/api/reservations/payer/total", Serveur.Identifiant(r));');
+    expect(page).toContain('if (!await Serveur.Payer("/api/reservations/payer/total", Serveur.Identifiant(r))) return;');
     expect(page).toContain('relances.TryAdd("reservations", async () =>');
     const serveur = f.get('Humalis/Serveur.cs')!;
     expect(serveur).toContain('await Appel(adresse, "POST", V.FicheDe(("retour", "/")), id);');

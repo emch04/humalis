@@ -134,8 +134,8 @@ describe('modifier et supprimer — cibles', () => {
 
   it('appelle le serveur avec l’identifiant de la donnée', () => {
     expect(page).toContain('async function quandCliqueChanger(p) {');
-    expect(page).toMatch(/await serveur\.modifier\('\/api\/produits', p(\.v)?\.id, \{ prix: p(\.v)?\.prix - 1 \}\);/);
-    expect(page).toMatch(/await serveur\.supprimer\('\/api\/produits', p(\.v)?\.id\);/);
+    expect(page).toMatch(/await serveur\.modifier\('\/api\/produits', p(\.v)?\.id, \{ prix: p(\.v)?\.prix - 1 \}, \{ temoin: \$envoi1 \}\);\s+if \(\$envoi1\.refuse\) return;/);
+    expect(page).toMatch(/await serveur\.supprimer\('\/api\/produits', p(\.v)?\.id, \{ temoin: \$envoi2 \}\);/);
   });
 
   it('le serveur produit envoie PATCH et DELETE, avec le jeton CSRF', () => {
@@ -154,7 +154,7 @@ describe('modifier et supprimer — cible statique', () => {
     const { application } = compiler(gestion('modifier p dans "produits" avec prix = p.prix - 1', 'supprimer p de "produits"'));
     const fichiers = genererProjetStatique(application!, { nom: 'boutique', source: 'boutique.humalis' });
     const scripts = [...fichiers.values()].join('\n');
-    expect(scripts).toContain("await serveur.modifier('/api/produits', p.id, { prix: p.prix - 1 });");
+    expect(scripts).toContain("await serveur.modifier('/api/produits', p.id, { prix: p.prix - 1 }, { temoin: $envoi1 });");
     expect(scripts).toContain("await serveur.supprimer('/api/produits', p.id);");
     expect(scripts).toContain("method: 'DELETE'");
   });

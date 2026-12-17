@@ -1952,13 +1952,6 @@ object Serveur {
         }
     }
 
-    suspend fun televerser(fichier: Any?, adresse: String, source: SourceHumalis? = null, corpsBrut: Boolean = false, champ: String = "fichier", attendue: Boolean = false, progression: ((Double) -> Unit)? = null): Any? = try {
-        televerserOuEchouer(fichier, adresse, source, corpsBrut, champ, attendue, progression)
-    } catch (e: ErreurHumalis) {
-        Messages.afficher(e.raison, "erreur")
-        null
-    }
-
     /** « payer total pour commande » : le serveur prépare le paiement, qui s'ouvre dans le navigateur. */
     suspend fun payerOuEchouer(adresse: String, id: String) {
         val reponse = appel(adresse, "POST", fiche("retour" to "/"), id)
@@ -1967,9 +1960,7 @@ object Serveur {
         ouvrirExterne(url)
     }
 
-    suspend fun payer(adresse: String, id: String) {
-        try { payerOuEchouer(adresse, id) } catch (e: ErreurHumalis) { Messages.afficher(e.raison, "erreur") }
-    }
+    suspend fun payer(adresse: String, id: String): Boolean = tenter { payerOuEchouer(adresse, id) } != null
 
     /** « demander a ia » : la réponse arrive morceau par morceau, et s'écrit au fur et à mesure ; « ia », une IA nommée du serveur. */
     suspend fun demanderIaOuEchouer(question: String, ia: String? = null, recevoir: (String) -> Unit) {
@@ -2158,9 +2149,7 @@ object Serveur {
         montrerFichier(fichier, "application/pdf")
     }
 
-    suspend fun telechargerBon(adresse: String, id: String) {
-        try { telechargerBonOuEchouer(adresse, id) } catch (e: ErreurHumalis) { Messages.afficher(e.raison, "erreur") }
-    }
+    suspend fun telechargerBon(adresse: String, id: String): Boolean = tenter { telechargerBonOuEchouer(adresse, id) } != null
 
     private fun suivre(depart: Any?, chemin: String?): Any? =
         (chemin ?: "").split('.').filter { it.isNotEmpty() }.fold(depart) { v, cle -> champ(v, cle) }
@@ -2264,6 +2253,15 @@ object Serveur {
         return r.code to lireJson(r.corps)
     }
 
+    /** Un envoi dont dépend la suite d'un événement : ce qu'il rend (rien pour une réponse vide), ou null après avoir dit le refus. */
+    suspend fun tenter(muet: Boolean = false, envoi: suspend () -> Any?): EnvoiReussi? = try {
+        EnvoiReussi(envoi())
+    } catch (e: ErreurHumalis) {
+        // L'état « en erreur » de la variable montre déjà le message.
+        if (!muet) Messages.afficher(e.raison, "erreur")
+        null
+    }
+
     /** Vrai si l'appel a réussi ; sinon, le message est affiché. */
     suspend fun appelReussi(
         adresse: String,
@@ -2282,6 +2280,9 @@ object Serveur {
         false
     }
 }
+
+/** La réponse d'un envoi accepté ; elle peut être vide. */
+class EnvoiReussi(val valeur: Any?)
 
 /** La personne connectée, lue sur /auth/me ; le jeton d'accès et son renouvellement sont gardés au coffre. */
 object Session {

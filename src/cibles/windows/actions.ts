@@ -32,8 +32,8 @@ export interface HoteActions {
 interface Cadre {
   /** Dans « essayer » : les appels au serveur lèvent leur erreur. */
   essai: boolean;
-  /** Dans la soumission d'un formulaire : un envoi refusé arrête la suite. */
-  formulaire: boolean;
+  /** Dans une branche de « en meme temps » : la variable où noter qu'un envoi a été refusé, pour arrêter la suite. */
+  ensemble?: string;
   /** Dans une minuterie, hors d'une boucle : « arreter » l'arrête pour de bon. */
   minuterie?: string;
   /** Dans une boucle : « arreter » en sort. */
@@ -41,6 +41,9 @@ interface Cadre {
   /** Dans un outil déplié d'un agent de l'appareil : « rendre » rend du JSON. */
   outil?: boolean;
 }
+
+/** Après un envoi refusé, la suite de l'événement ne s'exécute pas. */
+const sortie = (c: Cadre): string => (c.ensemble ? `{ ${c.ensemble} = true; return; }` : 'return;');
 
 /** Les sources (« source "boutique" ») en C# : Sources.Boutique. */
 export const sourceCs = (nom: string): string => `Sources.${nom.replace(/(^|[_-])(\w)/g, (_, __, c: string) => c.toUpperCase())}`;
@@ -54,8 +57,8 @@ export class EcrivainActions {
     return this.hote.x;
   }
 
-  ecrire(e: Ecrivain, actions: Action[], options: { formulaire?: boolean } = {}): void {
-    this.suite(e, actions, { essai: false, formulaire: options.formulaire ?? false, boucle: false });
+  ecrire(e: Ecrivain, actions: Action[]): void {
+    this.suite(e, actions, { essai: false, boucle: false });
   }
 
   private suite(e: Ecrivain, actions: Action[], c: Cadre): void {
@@ -258,19 +261,26 @@ export class EcrivainActions {
         e.ligne(a.operation === 'envoyer' ? `Taches.Envoyer(${this.x.expr(a.canal)}, ${this.x.expr(a.valeur!)}, ${this.x.tache ?? 'null'});` : `Taches.Fermer(${this.x.expr(a.canal)});`);
         return;
       // « en meme temps : » : une tâche par action ; « Task.WhenAll » attend la dernière (et transmet une erreur).
-      case 'enMemeTemps':
-        e.ligne('await Task.WhenAll(');
-        e.indenter(() => {
-          a.corps.forEach((sous, i) => {
-            e.ligne('((Func<Task>)(async () =>');
-            e.ligne('{');
-            this.branche(e, [sous], { ...c, formulaire: false, boucle: false });
-            e.indenter(() => e.ligne('await Task.CompletedTask;'));
-            e.ligne(`}))()${i < a.corps.length - 1 ? ',' : ''}`);
-          });
+      case 'enMemeTemps': {
+        const refuse = this.x.nouveauNom('Refuse');
+        const branches = new Ecrivain();
+        a.corps.forEach((sous, i) => {
+          branches.ligne('((Func<Task>)(async () =>');
+          branches.ligne('{');
+          this.branche(branches, [sous], { ...c, boucle: false, ensemble: refuse });
+          branches.indenter(() => branches.ligne('await Task.CompletedTask;'));
+          branches.ligne(`}))()${i < a.corps.length - 1 ? ',' : ''}`);
         });
+        const texte = branches.texte().trimEnd();
+        // Un envoi refusé dans une branche : les autres finissent, puis la suite de l'événement s'arrête.
+        const arrete = texte.includes(`${refuse} = true`);
+        if (arrete) e.ligne(`var ${refuse} = false;`);
+        e.ligne('await Task.WhenAll(');
+        e.indenter(() => texte.split('\n').forEach((l) => e.ligne(l)));
         e.ligne(');');
+        if (arrete) e.ligne(`if (${refuse}) ${sortie(c)}`);
         return;
+      }
       case 'reseau':
         return this.hote.refuser('« ecouter », « se connecter en tcp », « envoyer … a connexion » et les autres phrases du réseau s\'écrivent dans un programme (--cible programme)');
       case 'systeme':
@@ -286,7 +296,7 @@ export class EcrivainActions {
         if (a.action) {
           e.ligne(`Messages.Afficher(${args.join(', ')}, ${chaineCs(a.action.libelle)}, async () =>`);
           e.ligne('{');
-          this.branche(e, a.action.actions, { essai: false, formulaire: false, boucle: false });
+          this.branche(e, a.action.actions, { essai: false, boucle: false });
           e.indenter(() => e.ligne('await Task.CompletedTask;'));
           e.ligne('});');
         } else e.ligne(`Messages.Afficher(${args.join(', ')});`);
@@ -313,7 +323,7 @@ export class EcrivainActions {
         e.ligne(`Minuterie? ${nom} = null;`);
         e.ligne(`${nom} = Minuterie.${a.mode === 'apres' ? 'Apres' : 'Toutes'}(${this.x.enNombre(a.millisecondes)}, async () =>`);
         e.ligne('{');
-        this.branche(e, a.corps, { essai: false, formulaire: false, boucle: false, minuterie: nom });
+        this.branche(e, a.corps, { essai: false, boucle: false, minuterie: nom });
         e.indenter(() => e.ligne('await Task.CompletedTask;'));
         e.ligne(`}${tantQue});`);
         e.ligne(`Arreter(${nom});`);
@@ -521,8 +531,7 @@ export class EcrivainActions {
         if (!this.hote.dansUnePage) return this.hote.refuser('« payer » dans une fonction');
         const appel = `${chaineCs(a.adresse)}, Serveur.Identifiant(${this.x.expr(a.objet)})`;
         if (c.essai) e.ligne(`await Serveur.PayerOuEchouer(${appel});`);
-        else if (c.formulaire) e.ligne(`if (!await Serveur.Payer(${appel})) return;`);
-        else e.ligne(`await Serveur.Payer(${appel});`);
+        else e.ligne(`if (!await Serveur.Payer(${appel})) ${sortie(c)}`);
         return;
       }
       case 'optimiste':
@@ -662,7 +671,7 @@ export class EcrivainActions {
   /** Une action sur le compte : refusée, le message s'affiche et la suite ne s'exécute pas. */
   private compte(e: Ecrivain, c: Cadre, appel: string): void {
     if (c.essai) e.ligne(`await ${appel};`);
-    else e.ligne(`if (!await Session.AfficherSiRefus(() => ${appel})) return;`);
+    else e.ligne(`if (!await Session.AfficherSiRefus(() => ${appel})) ${sortie(c)}`);
   }
 
   // ─── Serveur ─────────────────────────────────────────────────────────────
@@ -699,7 +708,7 @@ export class EcrivainActions {
     if (!resultat) {
       const fin = options.length ? `, ${options.join(', ')}` : '';
       if (c.essai) e.ligne(`await Serveur.Appel(${adresse}${fin}, sansReponse: true);`);
-      else if (c.formulaire && a.mode === 'envoyer') e.ligne(`if (!await Serveur.Reussi(${adresse}${fin})) return;`);
+      else if (a.mode === 'envoyer') e.ligne(`if (!await Serveur.Reussi(${adresse}${fin})) ${sortie(c)}`);
       else e.ligne(`await Serveur.Reussi(${adresse}${fin});`);
       return;
     }
@@ -737,7 +746,7 @@ export class EcrivainActions {
           // « suite » : ce qui suit chaque lecture réussie (un message arrivé, un appel), relectures en direct comprises.
           e.ligne(`if (!hOk${n} || hValeur${n} is null) return;`);
           e.ligne(ecrire(`hValeur${n}`));
-          this.suite(e, a.suite, { ...c, essai: false, formulaire: false });
+          this.suite(e, a.suite, { ...c, essai: false, ensemble: undefined });
         }
       });
       e.ligne('};');
@@ -749,7 +758,7 @@ export class EcrivainActions {
     // Une réponse arrivée après celle d'une requête plus récente (une recherche tapée vite) ne remplace rien.
     e.ligne(`var hJeton${n} = Jeton(${chaineCs(a.resultat!)});`);
     e.ligne(`var (hOk${n}, hValeur${n}) = await Serveur.Lire(${adresse}${fin});`);
-    if (c.formulaire && !lecture) e.ligne(`if (!hOk${n}) return;`);
+    if (!lecture) e.ligne(`if (!hOk${n}) ${sortie(c)}`);
     e.ligne(`if (hOk${n} && hValeur${n} is not null && EstDernier(${chaineCs(a.resultat!)}, hJeton${n})) ${ecrire(`hValeur${n}`)}`);
     // La page sait aussi relire cette lecture : « recharger », et le retour d'un paiement (RelireTout).
     if (lecture) {
@@ -774,8 +783,7 @@ export class EcrivainActions {
       appel = `${this.adresse(a)}, ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi: V.FicheDe(${paires.join(', ')}), ${id}${source}`;
     }
     if (c.essai) e.ligne(`await Serveur.Appel(${appel}, sansReponse: true);`);
-    else if (c.formulaire) e.ligne(`if (!await Serveur.Reussi(${appel})) return;`);
-    else e.ligne(`await Serveur.Reussi(${appel});`);
+    else e.ligne(`if (!await Serveur.Reussi(${appel})) ${sortie(c)}`);
   }
 
   /** « envoyer fichier photo vers "…" » : le fichier choisi, avec sa progression ; la réponse dans « fichier dans … ». */
@@ -813,7 +821,7 @@ export class EcrivainActions {
     e.indenter(() => {
       // L'état « en erreur » de la page montre déjà le message.
       if (!suivie) e.ligne(`Messages.Afficher(hErreur${n}.Message, "erreur");`);
-      if (c.formulaire) e.ligne('return;');
+      e.ligne(sortie(c));
     });
     e.ligne('}');
   }
@@ -835,7 +843,7 @@ export class EcrivainActions {
       if (c.essai) e.ligne('throw;');
       else {
         e.ligne(`Messages.Afficher(${erreur}.Message, "erreur");`);
-        if (c.formulaire) e.ligne('return;');
+        e.ligne(sortie(c));
       }
     });
     e.ligne('}');

@@ -356,7 +356,9 @@ export class GenerateurMoteur extends GenerateurPage {
 
   protected override ecrireActions(e: Ecrivain, actions: Action[], locales: Set<string>, modif: Set<string>): void {
     const x = (v: Valeur) => expressionJs(v, this.contexte);
-    for (const action of actions) {
+    const resteApres = this.reste;
+    for (const [rang, action] of actions.entries()) {
+      this.reste = resteApres || rang < actions.length - 1;
       e.repere(action.ligne);
       if (action.type === 'note') {
         // « noter … » : Vite remplace import.meta.env.DEV par faux à la construction ; l'appel disparaît du site construit.
@@ -443,6 +445,15 @@ export class GenerateurMoteur extends GenerateurPage {
           super.ecrireActions(e, [action], locales, modif);
       }
     }
+    this.reste = resteApres;
+  }
+
+  protected override ecrireEnsemble(e: Ecrivain, corps: Action[], locales: Set<string>, modif: Set<string>): void {
+    super.ecrireEnsemble(e, corps, locales, modif, this.essai);
+  }
+
+  protected override suivreEnvoi(e: Ecrivain): string | undefined {
+    return this.essai || this.optimiste ? undefined : super.suivreEnvoi(e);
   }
 
   /** Ce qu'il faut pour réécrire une variable après un échec (« optimiste ») ; annulé après la première requête. */
@@ -464,11 +475,12 @@ export class GenerateurMoteur extends GenerateurPage {
     e.ligne(`${this.lu(variable)} = $reponse${n};`);
   }
 
-  /** Après un appel au serveur : un échec arrête « essayer », ou la soumission d'un formulaire. */
-  private apresAppel(e: Ecrivain, envoi: boolean): void {
+  /** Après un appel au serveur : un échec arrête « essayer » ; un envoi refusé, la suite de l'événement. */
+  private apresAppel(e: Ecrivain, envoi: boolean, suivi?: string): void {
     const opt = this.optimiste;
     if (this.essai) e.ligne(`if (serveur.echecs() > ${this.essai}) return serveur.raison();`);
     else if (this.echecs && envoi && !opt) e.ligne(`if (serveur.echecs() > ${this.echecs}) return;`);
+    else if (suivi) e.ligne(`if (${suivi}.refuse) ${this.arret}`);
     if (opt) {
       e.bloc(`if (serveur.echecs() > ${opt.echecs}) {`, () => {
         for (const nom of opt.variables) e.ligne(`${this.lu(nom)} = ${opt.avant}.${camel(nom)};`);
@@ -499,13 +511,20 @@ export class GenerateurMoteur extends GenerateurPage {
               this.hors().add(p.nom);
               this.contexte.types.set(p.nom, p.typeValeur);
             }
-            this.ecrireActions(e, outil.corps, dedans, new Set([...modif, ...modifiees(outil.corps)]));
+            this.aPart(() => this.ecrireActions(e, outil.corps, dedans, new Set([...modif, ...modifiees(outil.corps)])));
             if (!outil.rend) e.ligne('return undefined;');
           }, '},');
         }
       }, '};');
       e.ligne(`if (!(await parlerAgentAppareil(${chaine(action.agent)}, String(${x(action.message)}), (texte) => { ${this.lu(action.variable)} = texte; }, outilsAgent, ${this.dansEssai}))) return;`);
     }, '}');
+  }
+
+  /** Un envoi gardé sans réseau : la suite continue ; refusé par le serveur, elle s'arrête. */
+  private horsLigne(e: Ecrivain, appel: string): void {
+    if (this.dansEssai) e.ligne(`await appareil.envoyerHorsLigne(${appel}${appel.startsWith("'DELETE'") ? ', undefined' : ''}, true);`);
+    else if (this.reste || this.echecs) e.ligne(`if (!(await appareil.envoyerHorsLigne(${appel}))) ${this.arret}`);
+    else e.ligne(`await appareil.envoyerHorsLigne(${appel});`);
   }
 
   /** Les actions propres au moteur : rend vrai si l'action est écrite ici. */
@@ -528,7 +547,7 @@ export class GenerateurMoteur extends GenerateurPage {
       }
       case 'requete': {
         if (action.enAttente) {
-          e.ligne(`await appareil.envoyerHorsLigne('POST', ${chaine(action.adresse)}, ${this.donnees(action.donnees, action.cles, action.source === undefined)});`);
+          this.horsLigne(e, `'POST', ${chaine(action.adresse)}, ${this.donnees(action.donnees, action.cles, action.source === undefined)}`);
           return true;
         }
         // « calcul … = photos dont produit est egal a id » : seulement les photos de ce produit.
@@ -539,26 +558,27 @@ export class GenerateurMoteur extends GenerateurPage {
         if (action.mode === 'envoyer') args.push(this.donnees(action.donnees, action.cles, action.source === undefined));
         if (action.mode === 'lireUn') args.push(x(action.donnees[0]));
         if (action.resultat !== undefined) args.push(this.lu(action.resultat));
-        else if (action.source !== undefined) args.push('undefined');
+        const options: string[] = [];
         const suivie = action.resultat !== undefined && (this.ecran.etatsRequetes?.includes(action.resultat) ?? false);
         const lecture = (action.source !== undefined && action.mode !== 'envoyer') || action.direct === true;
         if (action.source !== undefined) {
           const filtres = (action.filtrant ?? []).map((f) => `${/^[A-Za-z_]\w*$/.test(f.cle) ? f.cle : chaine(f.cle)}: ${x(f.valeur)}`);
           const n = this.compteurs.chargeurs + 1;
-          const options = [
+          options.push(
             `source: ${chaine(action.source)}`,
             ...(filtres.length > 0 ? [`filtres: { ${filtres.join(', ')} }`] : []),
             ...(action.dans !== undefined ? [`dans: ${chaine(action.dans)}`] : []),
             ...(lecture && action.resultat !== undefined ? ['contourner', `relancer: () => $charger${n}(true)`] : []),
             ...(suivie ? [`suivi: (etat) => { ${camel(action.resultat!)}Req.v = etat; }`, 'silencieux: true'] : []),
-          ];
-          args.push(`{ ${options.join(', ')} }`);
+          );
         }
         // Vers une route « avec verification humaine » : le jeton du contrôle part dans l'en-tête que lit le serveur.
         if (action.verificationHumaine && action.source === undefined && action.mode === 'envoyer') {
-          if (action.resultat === undefined) args.push('undefined');
-          args.push("{ entetes: { 'x-human-token': jetonVerificationHumaine() } }");
+          options.push("entetes: { 'x-human-token': jetonVerificationHumaine() }");
         }
+        const suivi = action.mode === 'envoyer' ? this.suivreEnvoi(e) : undefined;
+        if (suivi) options.push(`temoin: ${suivi}`);
+        if (options.length > 0) args.push(...(action.resultat === undefined ? ['undefined'] : []), `{ ${options.join(', ')} }`);
         if (action.resultat !== undefined) {
           const appel = `await serveur.${action.mode}(${args.join(', ')})`;
           if (lecture) {
@@ -572,7 +592,7 @@ export class GenerateurMoteur extends GenerateurPage {
             if (action.direct) e.ligne(`enDirect(${chaine(action.adresse)}, () => $charger${n}(true));`);
           } else this.reponse(e, action.resultat, appel);
         } else e.ligne(`await serveur.${action.mode}(${args.join(', ')});`);
-        this.apresAppel(e, action.mode === 'envoyer');
+        this.apresAppel(e, action.mode === 'envoyer', suivi);
         return true;
       }
       case 'suppression':
@@ -580,20 +600,25 @@ export class GenerateurMoteur extends GenerateurPage {
       case 'telechargementBon': {
         if (action.type !== 'telechargementBon' && action.enAttente) {
           const fiche = `${chaine(action.adresse + '/')} + encodeURIComponent(String(${x(action.objet)}.id))`;
-          e.ligne(action.type === 'suppression' ? `await appareil.envoyerHorsLigne('DELETE', ${fiche});` : `await appareil.envoyerHorsLigne('PATCH', ${fiche}, { ${action.changements.map((c) => `${camel(c.champ)}: ${x(c.valeur)}`).join(', ')} });`);
+          this.horsLigne(e, action.type === 'suppression' ? `'DELETE', ${fiche}` : `'PATCH', ${fiche}, { ${action.changements.map((c) => `${camel(c.champ)}: ${x(c.valeur)}`).join(', ')} }`);
           return true;
         }
-        const source = action.type !== 'telechargementBon' && action.source !== undefined ? `, { source: ${chaine(action.source)}${action.type === 'modification' && action.remplacement ? ', remplacement: true' : ''} }` : '';
+        const suivi = this.suivreEnvoi(e);
+        const reglages = [
+          ...(action.type !== 'telechargementBon' && action.source !== undefined ? [`source: ${chaine(action.source)}`, ...(action.type === 'modification' && action.remplacement ? ['remplacement: true'] : [])] : []),
+          ...(suivi ? [`temoin: ${suivi}`] : []),
+        ];
+        const options = reglages.length > 0 ? `, { ${reglages.join(', ')} }` : '';
         const appel =
           action.type === 'telechargementBon'
-            ? `await serveur.telecharger(${chaine(action.adresse)}, ${x(action.objet)}.id);`
+            ? `await serveur.telecharger(${chaine(action.adresse)}, ${x(action.objet)}.id${options});`
             : action.type === 'suppression'
-              ? `await serveur.supprimer(${adresseJs(action, x, chaine)}, ${x(action.objet)}.id${source}${action.confirmations ? `, { ${action.confirmations.map((c) => `${chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }` : ''});`
-              : `await serveur.modifier(${adresseJs(action, x, chaine)}, ${x(action.objet)}.id, { ${action.changements.map((c) => `${action.source === undefined ? camel(c.champ) : chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }${source});`;
+              ? `await serveur.supprimer(${adresseJs(action, x, chaine)}, ${x(action.objet)}.id${options}${action.confirmations ? `, { ${action.confirmations.map((c) => `${chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }` : ''});`
+              : `await serveur.modifier(${adresseJs(action, x, chaine)}, ${x(action.objet)}.id, { ${action.changements.map((c) => `${action.source === undefined ? camel(c.champ) : chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }${options});`;
         const facultatif = action.objet.type === 'variable' && this.contexte.facultatives?.has(action.objet.nom);
         if (facultatif) e.bloc(`if (${x(action.objet)} !== null) {`, () => e.ligne(appel));
         else e.ligne(appel);
-        this.apresAppel(e, true);
+        this.apresAppel(e, true, suivi);
         return true;
       }
       case 'recharger':
@@ -601,17 +626,20 @@ export class GenerateurMoteur extends GenerateurPage {
         return true;
       case 'envoiFichier': {
         const suivie = action.resultat !== undefined && (this.ecran.etatsRequetes?.includes(action.resultat) ?? false);
+        const suivi = this.suivreEnvoi(e);
         const options = [
           ...(action.source ? [`source: ${chaine(action.source)}`, ...(action.resultat !== undefined ? ['attendue: true'] : [])] : []),
           action.corpsBrut ? 'corpsBrut: true' : `champ: ${chaine(action.champ)}`,
           // Le serveur du projet : les autres champs de la fiche partent dans le même formulaire.
           ...(action.champs?.length ? [`champs: { ${action.champs.map((c) => `${chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }`] : []),
           ...(action.suivi !== undefined ? [`progression: (valeur) => { ${this.lu(action.suivi)} = valeur; }`] : []),
-          ...(suivie ? [`suivi: (etat) => { ${camel(action.resultat!)}Req.v = etat; }`, 'silencieux: true'] : ['message: afficherMessage']),
+          ...(suivie ? [`suivi: (etat) => { ${camel(action.resultat!)}Req.v = etat; }`, 'silencieux: true'] : this.essai ? [] : ['message: afficherMessage']),
+          ...(suivi ? [`temoin: ${suivi}`] : []),
         ];
         const appel = `await televerser(${this.lu(action.variable)}, ${adresseJs(action, x, chaine)}, { ${options.join(', ')} }, ${action.resultat !== undefined ? this.lu(action.resultat) : 'null'})`;
         if (action.resultat !== undefined) e.ligne(`${this.lu(action.resultat)} = ${appel};`);
         else e.ligne(`${appel};`);
+        this.apresAppel(e, true, suivi);
         return true;
       }
       case 'connexion': {
@@ -989,7 +1017,7 @@ export class GenerateurMoteur extends GenerateurPage {
       for (const ecoute of this.ecoutesSalon ?? []) corps.ligne(`salonEcouter(${chaine(ecoute.evenement)}, ${ecoute.fonction});`);
       if (this.chargements.length > 0) {
         const asynchrone = contientRequete(this.chargements) ? 'async ' : '';
-        corps.bloc(`${asynchrone}function auChargement() {`, () => this.avecHors([], () => this.ecrireActions(corps, this.chargements, new Set(), modifiees(this.chargements))));
+        corps.bloc(`${asynchrone}function auChargement() {`, () => this.avecHors([], () => this.ecrireChargements(corps)));
         options.push('auChargement');
       }
       if (this.minuteries.length > 0) this.ecrireMinuteries(corps, options);
@@ -1083,7 +1111,7 @@ ${this.gabarits.map((g) => `const ${g.nom} = /*#__PURE__*/ gabarit(${chaine(g.ht
       this.liaisons(arbre, corps);
       if (memoire.length > 0) corps.ligne('relire();');
       if (this.chargements.length > 0) {
-        corps.bloc('executer(async () => {', () => this.avecHors([], () => this.ecrireActions(corps, this.chargements, new Set(), modifiees(this.chargements))), '});');
+        corps.bloc('executer(async () => {', () => this.avecHors([], () => this.ecrireChargements(corps)), '});');
       }
     });
     const arbre = this.groupe(this.ecran.vue, null);

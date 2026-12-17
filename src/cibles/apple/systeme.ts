@@ -173,6 +173,11 @@ import SwiftUI
     }
 }
 
+/** « en meme temps » : vrai dès qu'une branche a vu son envoi refusé ; la suite de l'événement ne s'exécute pas. */
+@MainActor final class EnsembleHumalis {
+    var refuse = false
+}
+
 /** « la dernière requête gagne » : une réponse arrivée après une requête plus récente ne remplace rien. */
 @MainActor final class JetonsRequetes {
     private var derniers: [String: Int] = [:]
@@ -812,6 +817,17 @@ ${ADRESSES_SWIFT.trim()}
         }
     }
 
+    /** Un envoi dont dépend la suite d'un événement : ce qu'il rend (nil pour une réponse vide), ou rien du tout après avoir dit le refus. */
+    func tenter<T>(muet: Bool = false, _ envoi: @MainActor () async throws -> T) async -> T? {
+        do {
+            return try await envoi()
+        } catch {
+            // La page a été quittée, ou montre l'erreur elle-même (l'état de sa variable) : il n'y a rien à dire.
+            if !muet && !Task.isCancelled { dire(error) }
+            return nil
+        }
+    }
+
     private func dire(_ erreur: Error) {
         let raison = raisonDe(erreur)
         Messages.commun.afficher(raison == pasDeReponse ? "Le serveur n'a pas répondu. Réessayez dans un instant." : raison, .erreur)
@@ -841,8 +857,8 @@ ${ADRESSES_SWIFT.trim()}
         ouvrirExterne(url)
     }
 
-    func payer(_ adresse: String, id: String) async {
-        do { try await payerOuEchouer(adresse, id: id) } catch { dire(error) }
+    func payer(_ adresse: String, id: String) async -> Bool {
+        await tenter { try await payerOuEchouer(adresse, id: id) } != nil
     }
 
     /** « demander a ia » : la réponse arrive morceau par morceau ; « ia », une IA nommée du serveur. */
@@ -970,8 +986,8 @@ ${ADRESSES_SWIFT.trim()}
         partagerFichier(url)
     }
 
-    func telechargerBon(_ adresse: String, id: String) async {
-        do { try await telechargerBonOuEchouer(adresse, id: id) } catch { dire(error) }
+    func telechargerBon(_ adresse: String, id: String) async -> Bool {
+        await tenter { try await telechargerBonOuEchouer(adresse, id: id) } != nil
     }
 
     /**
@@ -1056,11 +1072,6 @@ ${ADRESSES_SWIFT.trim()}
             throw ErreurHumalis.refus("Le fichier n'a pas pu être lu.")
         }
         return url
-    }
-
-    func televerser<T: Decodable>(_ fichier: FichierChoisi?, vers adresse: String, comme type: T.Type, source: SourceHumalis?, corpsBrut: Bool = false, champ: String = "fichier", champs: [String: ValeurHumalis] = [:], attendue: Bool = false, progression: (@MainActor (Double) -> Void)? = nil) async -> T? {
-        do { return try await televerserOuEchouer(fichier, vers: adresse, comme: type, source: source, corpsBrut: corpsBrut, champ: champ, champs: champs, attendue: attendue, progression: progression) }
-        catch { dire(error); return nil }
     }
 }
 

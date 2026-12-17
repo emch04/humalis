@@ -6969,6 +6969,16 @@ page "order_page" :
 `essayer` means "try"; inside `si erreur :` ("if error"), `raison` says what
 went wrong. In a form, the fields stay filled in.
 
+Without `essayer`, a refused request shows its reason and the rest of the event does not run: never "Order sent"
+after a refusal. This holds for `envoyer requete`, `modifier`, `supprimer`, `faire`, `envoyer fichier`, `payer` and the
+account actions, on every target.
+
+- In a loop, the next rounds are not sent. In `en meme temps`, the other actions finish, then the event stops.
+- One event never stops another: two `quand la page se charge` stay independent, and `apres 5 secondes` has its own
+  course.
+- A failed read stops nothing: the variable keeps its value and the event goes on.
+- Is the refusal unimportant (a visit counter)? Put the request inside `essayer`: the event goes on.
+
 
 ### Logging in with Apple
 

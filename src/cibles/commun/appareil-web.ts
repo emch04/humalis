@@ -407,7 +407,8 @@ async function viderFile() {
   }
 }
 
-async function envoyerHorsLigne(methode, adresse, corps) {
+/** Rend faux quand le serveur refuse : la suite de l'événement ne s'exécute pas (« lever » : « si erreur » reçoit la raison). Gardé sans réseau, l'envoi compte comme fait. */
+async function envoyerHorsLigne(methode, adresse, corps, lever = false) {
   const envoi = { id: crypto.randomUUID(), methode, adresse, corps, depuis: Date.now() };
   const garder = () => {
     if (ecrireFile([...lireFile(), envoi])) dire('Pas de réseau : ce sera envoyé au retour de la connexion.', 'info');
@@ -417,16 +418,21 @@ async function envoyerHorsLigne(methode, adresse, corps) {
   if (!navigator.onLine || lireFile().length > 0) {
     garder();
     void viderFile();
-    return;
+    return true;
   }
+  let refus;
   try {
     const reponse = await parti(envoi);
-    if (!reponse.ok && reponse.status < 500) dire(await raison(reponse));
+    if (!reponse.ok && reponse.status < 500) refus = await raison(reponse);
     else if (!reponse.ok) garder();
   } catch {
     // Parti ou pas, on ne sait pas : le même identifiant évite un doublon au renvoi.
     garder();
   }
+  if (refus === undefined) return true;
+  if (lever) throw new Error(refus);
+  dire(refus);
+  return false;
 }
 
 // Ce qui a été lu « hors ligne » appartient à ce compte : la personne suivante ne le verra pas.

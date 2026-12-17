@@ -349,6 +349,7 @@ async function appelerSource(adresse, options, actuelle, appel) {
   } catch (erreur) {
     const message = messageDeLErreur(erreur);
     derniereRaison = message; echecs++;
+    if (appel.temoin) appel.temoin.refuse = true;
     appel.suivi?.({ statut: erreur instanceof ErreurSource && erreur.code === 404 ? 'introuvable' : 'erreur', message });
     if (!appel.silencieux) dire(message, 'erreur', appel.relancer);
     return actuelle;
@@ -411,7 +412,7 @@ async function preparer(donnees) {
   }
   return pret;
 }
-async function appeler(adresse, options, actuelle) {
+async function appeler(adresse, options, actuelle, temoin) {
   try {
     adresseSure(adresse);
     // Une valeur hors de ses limites n'est pas envoyée : la raison s'affiche comme un refus du serveur.
@@ -439,12 +440,14 @@ async function appeler(adresse, options, actuelle) {
     return valeur;
   } catch (erreur) {
     echecs++; derniereRaison = raisonDe(erreur);
+    // L'envoi dont dépend la suite d'un événement : elle ne s'exécute pas s'il est refusé.
+    if (temoin) temoin.refuse = true;
     if (${renouveler ? 'erreur instanceof SessionFinie && erreur.dejaDite' : 'false'}) return actuelle;
     dire(derniereRaison === PAS_DE_REPONSE ? REESSAYER() : derniereRaison, 'erreur');
     return actuelle;
   }
 }
-async function telecharger(adresse, id) {
+async function telecharger(adresse, id, options) {
   try {
     const lancer = () => fetch(BASE + adresseSure(avecId(adresse, id)) + '/bon', { method: 'GET', credentials: 'same-origin' });
     const reponse = await ${renouveler ? 'avecSession(lancer)' : 'lancer()'};
@@ -460,6 +463,7 @@ async function telecharger(adresse, id) {
     setTimeout(() => URL.revokeObjectURL(adresseFichier), 10000);
   } catch (erreur) {
     echecs++; derniereRaison = raisonDe(erreur);
+    if (options?.temoin) options.temoin.refuse = true;
     if (${renouveler ? 'erreur instanceof SessionFinie && erreur.dejaDite' : 'false'}) return;
     dire(derniereRaison === PAS_DE_REPONSE ? REESSAYER() : derniereRaison, 'erreur');
   }
@@ -474,16 +478,16 @@ export const serveur = {
   envoyer: async (adresse, donnees, actuelle, options) => {
     // « options.entetes » : le jeton du contrôle anti-robots, vers une route « avec verification humaine ».
     const requete = { method: 'POST', headers: { 'Content-Type': 'application/json', ...(options?.entetes ?? {}) }, body: JSON.stringify(${sources ? 'versLaSource(await preparer(donnees), options)' : 'await preparer(donnees)'}) };
-    return ${sources ? 'options?.source ? appelerSource(adresse, requete, actuelle, options) : ' : ''}appeler(adresse, requete, actuelle);
+    return ${sources ? 'options?.source ? appelerSource(adresse, requete, actuelle, options) : ' : ''}appeler(adresse, requete, actuelle, options?.temoin);
   },
   ${sources ? `// « avec confirmation = … » : ce que l'API demande dans le corps de la suppression.
   supprimer: async (adresse, id, options, donnees) => {
     const requete = { method: 'DELETE', ...(donnees === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(versLaSource(await preparer(donnees), options)) }) };
-    return options?.source ? appelerSource(avecId(adresse, id), requete, undefined, options) : appeler(avecId(adresse, id), requete, undefined);
-  },` : "supprimer: (adresse, id) => appeler(avecId(adresse, id), { method: 'DELETE' }, undefined),"}
+    return options?.source ? appelerSource(avecId(adresse, id), requete, undefined, options) : appeler(avecId(adresse, id), requete, undefined, options?.temoin);
+  },` : "supprimer: (adresse, id, options) => appeler(avecId(adresse, id), { method: 'DELETE' }, undefined, options?.temoin),"}
   modifier: async (adresse, id, donnees, options) => {
     const requete = { method: ${sources ? "options?.source && options.remplacement ? 'PUT' : 'PATCH'" : "'PATCH'"}, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(${sources ? 'versLaSource(await preparer(donnees), options)' : 'await preparer(donnees)'}) };
-    return ${sources ? 'options?.source ? appelerSource(avecId(adresse, id), requete, undefined, options) : ' : ''}appeler(avecId(adresse, id), requete, undefined);
+    return ${sources ? 'options?.source ? appelerSource(avecId(adresse, id), requete, undefined, options) : ' : ''}appeler(avecId(adresse, id), requete, undefined, options?.temoin);
   },
   telecharger,
   // « calcul proches = les 5 plus proches de … parmi article » : relu 300 ms après le dernier changement du texte ;
@@ -1126,9 +1130,12 @@ function messageDuFichier(erreur) {
 }
 export async function televerser(choisi, adresse, options, actuelle) {
   const fichiers = Array.isArray(choisi) ? choisi : choisi ? [choisi] : [];
+  // Rien n'est parti : la suite de l'événement s'arrête, et « essayer » passe à « si erreur ».
+  const refuser = (message) => { echecs++; derniereRaison = message; if (options.temoin) options.temoin.refuse = true; };
   const source = options.source === undefined ? SERVEUR_PROPRE : SOURCES[options.source];
   if (fichiers.length === 0) {
     const message = "Choisissez d'abord un fichier.";
+    refuser(message);
     if (!options.silencieux) (options.message ?? dire)(message, 'erreur');
     options.suivi?.({ statut: 'erreur', message });
     return actuelle;
@@ -1154,6 +1161,7 @@ export async function televerser(choisi, adresse, options, actuelle) {
     return Array.isArray(choisi) ? reponses : reponses[0];
   } catch (erreur) {
     const message = messageDuFichier(erreur);
+    refuser(message);
     options.suivi?.({ statut: erreur.code === 404 ? 'introuvable' : 'erreur', message });
     if (!options.silencieux) (options.message ?? dire)(message, 'erreur');
     return actuelle;

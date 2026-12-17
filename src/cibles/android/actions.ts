@@ -7,7 +7,7 @@ import { decouperAdresse } from '../commun/adresses.js';
 import { ecrireNoyau } from '../commun/gpu.js';
 import { lireCible } from '../../analyse/navigation.js';
 import type { Action, ArgumentsPage, MorceauAdresseRI, Valeur } from '../../ri/types.js';
-import type { EcrivainKotlin } from './ecrivain.js';
+import { EcrivainKotlin } from './ecrivain.js';
 import { lieuNote } from '../commun/noter.js';
 import { chaineKotlin, cleJson, nomKotlin } from './noms.js';
 import { nomEtatRequete, type Valeurs } from './valeurs.js';
@@ -39,6 +39,8 @@ interface Cadre {
   fonction: boolean;
   /** L'envoi d'un formulaire : après une erreur, ses champs restent remplis. */
   formulaire?: boolean;
+  /** Dans une branche de « en meme temps » : la variable où noter qu'un envoi a été refusé, pour arrêter la suite. */
+  ensemble?: string;
   /** Dans une fonction anonyme (la suite d'une lecture) : on en sort par son étiquette. */
   etiquette?: string;
   /** Dans un outil d'agent de l'appareil, déplié dans la page : son étiquette ; « rendre » y donne le JSON au modèle. */
@@ -46,7 +48,10 @@ interface Cadre {
 }
 
 /** Ce qui arrête la suite des actions : une fonction écrite en haut rend « rien ». */
-const sortie = (c: Cadre): string => (c.etiquette ? `return@${c.etiquette}` : c.outil ? `return@${c.outil} null` : c.fonction ? 'return null' : 'return');
+const retour = (c: Cadre): string => (c.etiquette ? `return@${c.etiquette}` : c.outil ? `return@${c.outil} null` : c.fonction ? 'return null' : 'return');
+
+/** Après un envoi refusé, la suite de l'événement ne s'exécute pas. */
+const sortie = (c: Cadre): string => (c.ensemble ? `{ ${c.ensemble} = true; ${retour(c)} }` : retour(c));
 
 export class EcrivainActions {
   private numero = 0;
@@ -213,7 +218,7 @@ export class EcrivainActions {
           this.v.portee.variables.set('raison', `raisonErreur${this.numero}`);
           this.branche(e, a.siErreur, c);
           // Dans un formulaire, les champs restent remplis : la suite (qui les vide) ne s'exécute pas.
-          if (c.formulaire) e.ligne(sortie(c));
+          if (c.formulaire) e.ligne(retour(c));
           if (avant !== undefined) this.v.portee.variables.set('raison', avant);
           else this.v.portee.variables.delete('raison');
         });
@@ -344,12 +349,16 @@ export class EcrivainActions {
         const resultat = a.resultat !== undefined ? this.variable(a.resultat) : undefined;
         // Sans source : le serveur Humalis lui-même, avec la session (les pièces jointes d'une discussion).
         const options = [...(a.source ? [`source = Sources.${nomKotlin(a.source)}`] : []), a.corpsBrut ? 'corpsBrut = true' : `champ = ${chaineKotlin(a.champ)}`, ...(a.source && resultat ? ['attendue = true'] : []), ...(suivi ? [`progression = { ${suivi} = it }`] : [])].join(', ');
-        const appel = `Serveur.${c.essai ? 'televerserOuEchouer' : 'televerser'}(${fichier}, ${this.adresse(a)}, ${options})`;
-        e.ligne(resultat ? `${appel}?.let { ${resultat} = it }` : appel);
+        const appel = `Serveur.televerserOuEchouer(${fichier}, ${this.adresse(a)}, ${options})`;
+        if (c.essai) e.ligne(resultat ? `${appel}?.let { ${resultat} = it }` : appel);
+        else this.envoiSuivi(e, appel, resultat, c);
         return;
       }
       case 'telechargementBon':
-        e.ligne(`Serveur.${c.essai ? 'telechargerBonOuEchouer' : 'telechargerBon'}(${chaineKotlin(a.adresse)}, identifiant(${this.v.x(a.objet)}))`);
+        {
+          const arguments_ = `(${chaineKotlin(a.adresse)}, identifiant(${this.v.x(a.objet)}))`;
+          e.ligne(c.essai ? `Serveur.telechargerBonOuEchouer${arguments_}` : `if (!Serveur.telechargerBon${arguments_}) ${sortie(c)}`);
+        }
         return;
       case 'telechargementCsv':
         e.ligne(`telechargerCsv(${this.v.x(a.liste)}, ${chaineKotlin(a.fichier)})`);
@@ -423,7 +432,10 @@ export class EcrivainActions {
         return;
       }
       case 'paiement':
-        e.ligne(`Serveur.${c.essai ? 'payerOuEchouer' : 'payer'}(${chaineKotlin(a.adresse)}, identifiant(${this.v.x(a.objet)}))`);
+        {
+          const arguments_ = `(${chaineKotlin(a.adresse)}, identifiant(${this.v.x(a.objet)}))`;
+          e.ligne(c.essai ? `Serveur.payerOuEchouer${arguments_}` : `if (!Serveur.payer${arguments_}) ${sortie(c)}`);
+        }
         return;
       case 'demandeIa': {
         const reponse = this.variable(a.variable);
@@ -514,12 +526,20 @@ export class EcrivainActions {
         return;
       // « en meme temps : » : une coroutine par action ; « coroutineScope » attend la dernière (et transmet une erreur).
       case 'enMemeTemps':
-        e.bloc('kotlinx.coroutines.coroutineScope {', () => {
+        {
+          const refuse = `refuse${++this.numero}`;
+          const branches = new EcrivainKotlin();
           for (const sous of a.corps) {
             const etiquette = `ensemble${++this.numero}`;
-            e.bloc(`launch ${etiquette}@{`, () => this.branche(e, [sous], { ...c, formulaire: false, etiquette }));
+            branches.bloc(`launch ${etiquette}@{`, () => this.branche(branches, [sous], { ...c, formulaire: false, etiquette, ensemble: refuse }));
           }
-        });
+          const texte = branches.texte().trimEnd();
+          // Un envoi refusé dans une branche : les autres finissent, puis la suite de l'événement s'arrête.
+          const arrete = texte.includes(`${refuse} = true`);
+          if (arrete) e.ligne(`var ${refuse} = false`);
+          e.bloc('kotlinx.coroutines.coroutineScope {', () => texte.split('\n').forEach((l) => e.ligne(l)));
+          if (arrete) e.ligne(`if (${refuse}) ${sortie(c)}`);
+        }
         return;
       case 'broche':
       case 'bus':
@@ -779,7 +799,7 @@ export class EcrivainActions {
         if (!a.suite?.length) return e.ligne(`${appel}?.let { ${resultat} = it }`);
         e.ligne(`val lu${n} = ${appel} ?: return@charge${n}`);
         e.ligne(`${resultat} = lu${n}`);
-        this.branche(e, a.suite, { ...c, essai: false, formulaire: false, etiquette: `charge${n}` });
+        this.branche(e, a.suite, { ...c, essai: false, formulaire: false, ensemble: undefined, etiquette: `charge${n}` });
       });
       e.ligne(`relances[${chaineKotlin(a.resultat!)}] = charger${n}`);
       e.ligne(`charger${n}()`);
@@ -787,12 +807,22 @@ export class EcrivainActions {
       return;
     }
     if (c.essai) e.ligne(`${resultat} = ${appel}`);
-    else e.ligne(`${appel}?.let { ${resultat} = it }`);
+    else this.envoiSuivi(e, `Serveur.appel(${adresse}${fin})`, resultat!, c, suivie);
     if (c.essai && a.direct) {
       // Dans « essayer », la lecture lève son erreur ; la relecture, elle, se contente de la dire.
       e.bloc(`val relire${n}: suspend () -> Unit = {`, () => e.ligne(`Serveur.lire(${adresse}${fin})?.let { ${resultat} = it }`));
       ecouter(`relire${n}`);
     }
+  }
+
+  /** Un envoi dont la réponse se garde : refusé, il arrête la suite ; une réponse vide laisse la variable comme elle est. */
+  private envoiSuivi(e: EcrivainKotlin, appel: string, resultat: string | undefined, c: Cadre, muet = false): void {
+    const n = ++this.numero;
+    const tente = `Serveur.tenter${muet ? '(muet = true)' : ''} { ${appel} }`;
+    if (resultat === undefined) return void e.ligne(`if (${tente} == null) ${sortie(c)}`);
+    e.ligne(`val envoi${n} = ${tente}`);
+    e.ligne(`if (envoi${n} == null) ${sortie(c)}`);
+    e.ligne(`envoi${n}.valeur?.let { ${resultat} = it }`);
   }
 
   private ecriture(e: EcrivainKotlin, a: Extract<Action, { type: 'suppression' | 'modification' }>, c: Cadre): void {

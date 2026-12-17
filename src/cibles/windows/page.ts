@@ -263,7 +263,7 @@ export class GenerateurBloc implements HoteActions {
         if (g.declencheur === 'soumission') for (const id of g.cibles) this.verifications(e, id);
         // Une page qui lit la session attend de savoir qui est connecté.
         const corps = new Ecrivain();
-        this.actions.ecrire(corps, g.actions, { formulaire: g.declencheur === 'soumission' });
+        this.actions.ecrire(corps, g.actions);
         const texte = corps.texte();
         if (/\bSession\.(Connecte|Admin|ARole)\b/.test(texte)) e.ligne('await Session.Attendre();');
         if (g.tantQue) e.ligne(`if (!(${this.x.condition(g.tantQue)})) return;`);

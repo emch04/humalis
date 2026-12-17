@@ -53,8 +53,10 @@ export type ClesChamps = Map<string, string>;
 interface Cadre {
   /** Dans « essayer » : les appels au serveur lèvent leur erreur. */
   essai: boolean;
-  /** Dans la soumission d'un formulaire : un envoi refusé arrête la suite. */
+  /** Dans la soumission d'un formulaire : après « si erreur », ses champs restent remplis. */
   formulaire: boolean;
+  /** Dans une branche de « en meme temps » : où noter qu'un envoi a été refusé, pour arrêter la suite. */
+  ensemble?: string;
   /** Dans une minuterie, hors d'une boucle : « arreter » l'arrête pour de bon. */
   minuterie: boolean;
   /** Dans une fonction écrite en haut du fichier. */
@@ -62,6 +64,9 @@ interface Cadre {
   /** Dans un outil d'agent de l'appareil, déplié dans la page : « rendre » donne la valeur au modèle, en JSON. */
   outil?: boolean;
 }
+
+/** Après un envoi refusé, la suite de l'événement ne s'exécute pas. */
+const sortie = (c: Cadre): string => (c.ensemble ? `${c.ensemble}.refuse = true; return` : 'return');
 
 /** Vrai si l'action, ou une de ses sous-actions, est de ce genre. */
 export function contient(actions: Action[], genres: readonly Action['type'][]): boolean {
@@ -302,11 +307,15 @@ export class EcrivainActions {
         return;
       // « en meme temps : » : un groupe de tâches sur l'acteur principal ; la suite attend qu'elles soient toutes finies.
       case 'enMemeTemps': {
+        const ensemble = `ensemble${++this.numero}`;
         const taches = a.corps.map((sous) => {
           const corps = new Ecrivain();
-          corps.indenter(() => corps.indenter(() => this.dansBranche(corps, [sous], { ...c, formulaire: false }, vars)));
+          corps.indenter(() => corps.indenter(() => this.dansBranche(corps, [sous], { ...c, formulaire: false, ensemble }, vars)));
           return corps.texte();
         });
+        // Un envoi refusé dans une branche : les autres finissent, puis la suite de l'événement s'arrête.
+        const arrete = taches.some((t) => t.includes(`${ensemble}.refuse`));
+        if (arrete) e.ligne(`let ${ensemble} = EnsembleHumalis()`);
         const attend = (code: string) => /\btry\b(?![!?])|\bthrow\b/.test(code);
         const leve = taches.some(attend);
         // Chaque tâche a son nom avant d'entrer dans le groupe : écrite dans « addTask », Xcode 27.2 refuse de la
@@ -321,6 +330,7 @@ export class EcrivainActions {
         for (const [i, tache] of taches.entries()) e.indenter(() => e.ligne(`groupe.addTask { ${attend(tache) ? 'try ' : ''}await ${noms[i]}() }`));
         if (leve) e.indenter(() => e.ligne('try await groupe.waitForAll()'));
         e.ligne('}');
+        if (arrete) e.ligne(`if ${ensemble}.refuse { ${sortie(c)} }`);
         return;
       }
       case 'broche':
@@ -430,7 +440,7 @@ export class EcrivainActions {
         return this.envoiFichier(e, a, c);
       case 'telechargementBon': {
         const appel = `await Serveur.commun.telechargerBon(${chaineSwift(a.adresse)}, id: ${this.identifiant(a.objet)})`;
-        e.ligne(c.essai ? `try ${appel.replace('telechargerBon', 'telechargerBonOuEchouer')}` : appel);
+        e.ligne(c.essai ? `try ${appel.replace('telechargerBon', 'telechargerBonOuEchouer')}` : `guard ${appel} else { ${sortie(c)} }`);
         return;
       }
       case 'connexion':
@@ -459,7 +469,7 @@ export class EcrivainActions {
         return this.compte(e, c, `supprimerMonCompte(motDePasse: ${a.motDePasse ? this.v.texte(a.motDePasse) : 'nil'})`);
       case 'paiement': {
         const appel = `Serveur.commun.payer(${chaineSwift(a.adresse)}, id: ${this.identifiant(a.objet)})`;
-        e.ligne(c.essai ? `try await ${appel.replace('payer(', 'payerOuEchouer(')}` : `await ${appel}`);
+        e.ligne(c.essai ? `try await ${appel.replace('payer(', 'payerOuEchouer(')}` : `guard await ${appel} else { ${sortie(c)} }`);
         return;
       }
       case 'demandeIa': {
@@ -599,7 +609,7 @@ export class EcrivainActions {
         const appel = `CompteSecuriseHumalis.${a.quoi === 'connexionCle' ? 'seConnecterParCle' : a.quoi === 'ajoutCle' ? 'ajouterCle' : 'activer'}()`;
         // Une fenêtre fermée n'est pas une erreur : la suite ne s'exécute simplement pas.
         if (c.essai) e.ligne(`guard try await ${appel} else { return }`);
-        else e.ligne(`guard await CompteSecuriseHumalis.sinonDire({ try await ${appel} }) else { return }`);
+        else e.ligne(`guard await CompteSecuriseHumalis.sinonDire({ try await ${appel} }) else { ${sortie(c)} }`);
         return;
       }
       case 'note': {
@@ -729,7 +739,7 @@ export class EcrivainActions {
   /** Une action sur le compte : refusée, un message s'affiche (ou « si erreur » la reçoit) et la suite s'arrête. */
   private compte(e: Ecrivain, c: Cadre, appel: string): void {
     if (c.essai) e.ligne(`try await Session.commun.${appel}`);
-    else e.ligne(`guard await Session.commun.afficherSiRefus({ try await Session.commun.${appel} }) else { return }`);
+    else e.ligne(`guard await Session.commun.afficherSiRefus({ try await Session.commun.${appel} }) else { ${sortie(c)} }`);
   }
 
   /** Un outil qui peut échouer, seul sur sa ligne : « try …Essai » là où l'erreur est rattrapée ou transmise. */
@@ -841,7 +851,7 @@ export class EcrivainActions {
       return;
     }
     const bouton = a.action;
-    e.bloc(`${appel}${reglages.length ? `, ${reglages.join(', ')}` : ''}, action: ActionMessage(libelle: ${chaineSwift(bouton.libelle)}) {`, () => this.dansBranche(e, bouton.actions, { ...c, essai: false, formulaire: false, minuterie: false }, modifies(bouton.actions)), '})');
+    e.bloc(`${appel}${reglages.length ? `, ${reglages.join(', ')}` : ''}, action: ActionMessage(libelle: ${chaineSwift(bouton.libelle)}) {`, () => this.dansBranche(e, bouton.actions, { ...c, essai: false, formulaire: false, minuterie: false, ensemble: undefined }, modifies(bouton.actions)), '})');
   }
 
   private minuterie(e: Ecrivain, a: Extract<Action, { type: 'minuterie' }>, vars: Set<string>): void {
@@ -951,7 +961,7 @@ export class EcrivainActions {
     }
     if (!resultat) {
       if (c.essai) e.ligne(`try await Serveur.commun.appelSansReponse(${adresse}${fin})`);
-      else if (c.formulaire && a.mode === 'envoyer') e.ligne(`guard await Serveur.commun.appelReussi(${adresse}${fin}) else { return }`);
+      else if (a.mode === 'envoyer') e.ligne(`guard await Serveur.commun.appelReussi(${adresse}${fin}) else { ${sortie(c)} }`);
       else e.ligne(`_ = await Serveur.commun.appelReussi(${adresse}${fin})`);
       return;
     }
@@ -967,7 +977,7 @@ export class EcrivainActions {
         // « suite » : ce qui suit chaque lecture réussie (un message arrivé, un appel), relectures en direct comprises.
         e.bloc(`if let ${nom} = ${appel} {`, () => {
           e.ligne(`${resultat.code} = ${nom}`);
-          if (a.suite) this.suite(e, a.suite, { ...c, essai: false, formulaire: false }, modifies(a.suite));
+          if (a.suite) this.suite(e, a.suite, { ...c, essai: false, formulaire: false, ensemble: undefined }, modifies(a.suite));
         });
       });
       if (suivie) e.ligne(`relances[${chaineSwift(a.resultat!)}] = ${charge}`);
@@ -979,9 +989,11 @@ export class EcrivainActions {
     // Une réponse arrivée après celle d'une requête plus récente (une recherche tapée vite) ne remplace rien.
     const jeton = `jeton${this.numero}`;
     e.ligne(`let ${jeton} = jetons.nouveau(${chaineSwift(a.resultat!)})`);
-    if (c.formulaire && !lecture && !c.essai) {
-      e.ligne(`guard let ${nom} = ${appel} else { return }`);
-      e.ligne(`if jetons.estDernier(${chaineSwift(a.resultat!)}, ${jeton}) { ${resultat.code} = ${nom} }`);
+    if (!lecture && !c.essai) {
+      // Une réponse vide n'est pas un refus : la variable garde sa valeur, et la suite s'exécute.
+      const envoi = `try await Serveur.commun.appel(${adresse}, comme: ${type}.self${fin})`;
+      e.ligne(`guard let ${nom} = await Serveur.commun.tenter(${suivie ? 'muet: true, ' : ''}{ ${envoi} }) else { ${sortie(c)} }`);
+      e.ligne(`if let ${nom}, jetons.estDernier(${chaineSwift(a.resultat!)}, ${jeton}) { ${resultat.code} = ${nom} }`);
       return;
     }
     e.bloc(`if let ${nom} = ${appel}, jetons.estDernier(${chaineSwift(a.resultat!)}, ${jeton}) {`, () => e.ligne(`${resultat.code} = ${nom}`));
@@ -1009,8 +1021,7 @@ export class EcrivainActions {
       }
       if (a.enAttente) this.envoiGarde(e, `${adresse}, ${appel}`, c);
       else if (c.essai) e.ligne(`try await Serveur.commun.appelSansReponse(${adresse}, ${appel})`);
-      else if (c.formulaire) e.ligne(`guard await Serveur.commun.appelReussi(${adresse}, ${appel}) else { return }`);
-      else e.ligne(`_ = await Serveur.commun.appelReussi(${adresse}, ${appel})`);
+      else e.ligne(`guard await Serveur.commun.appelReussi(${adresse}, ${appel}) else { ${sortie(c)} }`);
     };
     if (objet.opt) {
       const lu = this.v.vers(this.v.lireChamp({ code: 'objet', type: objet.type, opt: false }, 'id'), TEXTE);
@@ -1024,8 +1035,7 @@ export class EcrivainActions {
   /** « … hors ligne » : sans réseau l'envoi attend et le geste continue ; un refus du serveur reste un refus. */
   private envoiGarde(e: Ecrivain, arguments_: string, c: Cadre): void {
     if (c.essai) e.ligne(`try await Serveur.commun.appelOuGarder(${arguments_})`);
-    else if (c.formulaire) e.ligne(`guard await Serveur.commun.appelReussiOuGarder(${arguments_}) else { return }`);
-    else e.ligne(`_ = await Serveur.commun.appelReussiOuGarder(${arguments_})`);
+    else e.ligne(`guard await Serveur.commun.appelReussiOuGarder(${arguments_}) else { ${sortie(c)} }`);
   }
 
   private optimiste(e: Ecrivain, a: Extract<Action, { type: 'optimiste' }>, c: Cadre, vars: Set<string>): void {
@@ -1039,7 +1049,7 @@ export class EcrivainActions {
     e.indenter(() => {
       for (const { nom, lue } of gardees) e.ligne(`${lue!.code} = avant${n}${nomSwift(nom).replace(/^./, (l) => l.toUpperCase())}`);
       e.ligne('Messages.commun.afficher("L\'action n\'a pas été prise en compte : on a remis les choses comme avant.", .erreur)');
-      e.ligne('return');
+      e.ligne(sortie(c));
     });
     e.ligne('}');
   }
@@ -1059,13 +1069,16 @@ export class EcrivainActions {
       ...(suivi ? [`progression: { ${suivi.code} = $0 }`] : []),
     ].join(', ');
     const type = resultat ? this.v.types.swift(resultat.type) : 'ValeurHumalis';
-    const appel = `await Serveur.commun.televerser(${fichier.code}, vers: ${a.morceaux ? this.adresse(a) : chaineSwift(a.source ? a.adresse : '/' + a.adresse.replace(/^\/+/, ''))}, comme: ${type}.self, ${options})`;
+    const appel = `try await Serveur.commun.televerserOuEchouer(${fichier.code}, vers: ${a.morceaux ? this.adresse(a) : chaineSwift(a.source ? a.adresse : '/' + a.adresse.replace(/^\/+/, ''))}, comme: ${type}.self, ${options})`;
+    const nom = `reponse${++this.numero}`;
     if (c.essai) {
-      const lu = `try ${appel.replace('televerser(', 'televerserOuEchouer(')}`;
-      if (resultat) e.bloc(`if let reponse = ${lu} {`, () => e.ligne(`${resultat.code} = reponse`));
-      else e.ligne(`_ = ${lu}`);
-    } else if (resultat) e.bloc(`if let reponse = ${appel} {`, () => e.ligne(`${resultat.code} = reponse`));
-    else e.ligne(`_ = ${appel}`);
+      if (resultat) e.bloc(`if let ${nom} = ${appel} {`, () => e.ligne(`${resultat.code} = ${nom}`));
+      else e.ligne(`_ = ${appel}`);
+      return;
+    }
+    // L'état « en erreur » d'une variable suivie montre déjà le message.
+    e.ligne(`guard ${resultat ? `let ${nom} = ` : ''}await Serveur.commun.tenter({ ${appel} })${resultat ? '' : ' != nil'} else { ${sortie(c)} }`);
+    if (resultat) e.ligne(`if let ${nom} { ${resultat.code} = ${nom} }`);
   }
 }
 

@@ -1354,7 +1354,7 @@ export const SERVEUR_JS = `
   let derniereRaison = PAS_DE_REPONSE;
 
 ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
-  async function appeler(adresse, options, actuelle) {
+  async function appeler(adresse, options, actuelle, temoin) {
     try {
       adresseSure(adresse);
       // Une valeur hors de ses limites n'est pas envoyée : la raison s'affiche comme un refus du serveur.
@@ -1373,6 +1373,8 @@ ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
       return Array.isArray(actuelle) && !Array.isArray(valeur) ? actuelle : valeur;
     } catch (erreur) {
       echecs += 1;
+      // L'envoi dont dépend la suite d'un événement : elle ne s'exécute pas s'il est refusé.
+      if (temoin) temoin.refuse = true;
       // Jamais le texte anglais du navigateur (« Failed to fetch ») ni celui d'une réponse illisible.
       derniereRaison = erreur instanceof Error && !(erreur instanceof TypeError) && !(erreur instanceof SyntaxError) ? erreur.message : PAS_DE_REPONSE;
       // Une raison précise (une limite dépassée, un refus du serveur) se lit telle quelle, comme sur le site web.
@@ -1403,11 +1405,11 @@ ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
     lireUn: async (adresse, id, actuelle) => (id === null || id === undefined || id === '' ? actuelle : appeler(avecId(adresse, id), { method: 'GET' }, actuelle)),
     // « options.entetes » : le jeton du contrôle anti-robots, vers une route « avec verification humaine ».
     envoyer: (adresse, donnees, actuelle, options) =>
-      appeler(adresse, { method: 'POST', headers: entetes(options?.entetes), body: JSON.stringify(donnees) }, actuelle),
+      appeler(adresse, { method: 'POST', headers: entetes(options?.entetes), body: JSON.stringify(donnees) }, actuelle, options?.temoin),
     // « supprimer p de … » et « modifier p dans … » : la donnée est désignée par son identifiant.
-    supprimer: (adresse, id) => appeler(avecId(adresse, id), { method: 'DELETE', headers: entetes() }, undefined),
-    modifier: (adresse, id, donnees) =>
-      appeler(avecId(adresse, id), { method: 'PATCH', headers: entetes(), body: JSON.stringify(donnees) }, undefined),
+    supprimer: (adresse, id, options) => appeler(avecId(adresse, id), { method: 'DELETE', headers: entetes() }, undefined, options?.temoin),
+    modifier: (adresse, id, donnees, options) =>
+      appeler(avecId(adresse, id), { method: 'PATCH', headers: entetes(), body: JSON.stringify(donnees) }, undefined, options?.temoin),
   };
 `;
 

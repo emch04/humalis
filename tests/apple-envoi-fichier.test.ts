@@ -80,14 +80,14 @@ describe('Apple : envoyer un fichier au serveur du projet', () => {
 
   it('l’appel part vers la route du projet, avec les champs, la progression et la fiche créée', () => {
     const { tout } = apple(IMPORT);
-    const appel = tout.split('\n').find((l) => l.includes('Serveur.commun.televerser('));
+    const appel = tout.split('\n').find((l) => l.includes('Serveur.commun.televerserOuEchouer('));
     expect(appel).toBeDefined();
-    expect(appel).toContain('televerser(tomeChoisi, vers: "/api/tomes"');
+    expect(appel).toContain('televerserOuEchouer(tomeChoisi, vers: "/api/tomes"');
     expect(appel).toContain('source: nil, champ: "fichier"');
     expect(appel).toMatch(/champs: \["serie": ValeurHumalis\(.+\), "numero": ValeurHumalis\(.+\)\]/);
     expect(appel).toContain('progression: { envoi = $0 }');
-    expect(appel).toMatch(/^\s*if let reponse = await Serveur\.commun\.televerser\(/);
-    expect(tout).toContain('dernierTome = reponse');
+    expect(appel).toMatch(/^\s*guard let reponse1 = await Serveur\.commun\.tenter\(\{ try await Serveur\.commun\.televerserOuEchouer\(/);
+    expect(tout).toContain('dernierTome = reponse1');
   });
 
   it('la fiche reçue se lit en Swift valide : « dernier_tome.fichier.nom » ne chaîne « ?. » qu’une fois', () => {
@@ -117,17 +117,17 @@ page "accueil" :
 `;
     const { erreurs, tout } = apple(source);
     expect(erreurs).toEqual([]);
-    expect(tout).toContain('Serveur.commun.televerser(photo, vers: "/envois", comme: ValeurHumalis.self, source: Sources.stockage, champ: "fichier")');
+    expect(tout).toContain('Serveur.commun.televerserOuEchouer(photo, vers: "/envois", comme: ValeurHumalis.self, source: Sources.stockage, champ: "fichier")');
   });
 });
 
 describe('Apple : le formulaire produit (Serveur.televerser)', () => {
   const { tout } = apple(IMPORT);
-  const fonction = tout.slice(tout.indexOf('func televerserOuEchouer'), tout.indexOf('func televerser<'));
+  const fonction = tout.slice(tout.indexOf('func televerserOuEchouer'), tout.indexOf('SuiviEnvoi: NSObject'));
 
   it('reçoit les autres champs de la fiche', () => {
     expect(fonction).toContain('champs: [String: ValeurHumalis] = [:]');
-    expect(tout).toMatch(/func televerser<T: Decodable>\([^)]*champs: \[String: ValeurHumalis\] = \[:\]/);
+    expect(tout).toMatch(/func televerserOuEchouer<T: Decodable>\([^)]*champs: \[String: ValeurHumalis\] = \[:\]/);
   });
 
   it('écrit les champs avant le fichier, un nombre pour une machine', () => {

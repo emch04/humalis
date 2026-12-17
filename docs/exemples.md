@@ -1013,6 +1013,11 @@ page "catalogue" :
   n'en parle pas reçoit d'office un message avec un bouton « Réessayer » ;
   une page qui en parle prend la main, Humalis se tait. Pas encore pour les
   requêtes vers le serveur du fichier.
+- **Un envoi refusé arrête l'événement.** Après `envoyer requete … avec …`,
+  `modifier`, `supprimer`, `faire`, `envoyer fichier` ou `payer`, la suite ne
+  s'exécute que si le serveur a accepté, source ou serveur du fichier ; un
+  `afficher reussite` n'a donc pas besoin d'`essayer`. Une lecture ratée
+  n'arrête rien. `essayer` garde la suite malgré un refus.
 - **Cibles.** Web, bureau, Apple, Android et Windows. Une source à jeton secret
   passe par la passerelle du serveur : Windows ne la prend pas encore, et le
   dit. Le site statique refuse une source, avec un message.

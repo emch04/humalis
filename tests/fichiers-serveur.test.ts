@@ -240,7 +240,7 @@ describe('les cibles', () => {
     const a = compile(MEDIAS);
     const produit = genererProjetApple(a, { nom: 'essai', source: 'essai.humalis' });
     expect(produit.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    expect([...produit.fichiers.values()].join('\n')).toContain('Serveur.commun.televerser(choisi, vers: "/api/tomes"');
+    expect([...produit.fichiers.values()].join('\n')).toContain('Serveur.commun.televerserOuEchouer(choisi, vers: "/api/tomes"');
   });
 
   it('Android et Windows refusent clairement, avec la ligne', () => {

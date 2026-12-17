@@ -168,6 +168,11 @@ export class GenerateurPage {
   protected readonly formulaireDe = new Map<string, string>();
   /** Pendant l'écriture d'une soumission qui envoie : la variable du compte des échecs du serveur. */
   protected echecs?: string;
+  /** D'autres actions suivent celle qu'on écrit : un envoi refusé doit les empêcher de s'exécuter. */
+  protected reste = false;
+  /** Ce qui arrête la suite : « return; », ou « return true; » dans une branche de « en meme temps ». */
+  protected arret = 'return;';
+  private envoisSuivis = 0;
   /** Dans le bloc d'un « essayer » : le compte des échecs pris avant le bloc ; un échec y rend sa raison. */
   protected essaiEnCours?: string;
   /** Vrai dans le bloc d'un « essayer » : une connexion refusée lève son erreur au lieu de l'afficher. */
@@ -176,6 +181,8 @@ export class GenerateurPage {
   protected essaisEcrits = 0;
   protected readonly fonctions: Fonction[] = [];
   protected readonly chargements: Action[] = [];
+  /** Où commence chaque « quand la page se charge » dans `chargements` : un refus dans l'un n'arrête pas les autres. */
+  private readonly debutsChargement: number[] = [];
   /** Les minuteries écrites dans la page : démarrées par humalis.demarrer. */
   protected readonly minuteries: Extract<Action, { type: 'minuterie' }>[] = [];
   /** Dans le bloc d'une minuterie (hors d'une boucle) : « arreter » arrête la minuterie. */
@@ -327,6 +334,7 @@ export class GenerateurPage {
   protected enregistrer(gestionnaire: Gestionnaire, parametres: Parametre[], champsBoucle: string[] = []): void {
     this.parcourirActions(gestionnaire.actions);
     if (gestionnaire.declencheur === 'chargement') {
+      this.debutsChargement.push(this.chargements.length);
       this.chargements.push(...gestionnaire.actions);
       return;
     }
@@ -474,7 +482,7 @@ export class GenerateurPage {
       fonctions.ligne('/** « quand la page se charge » : une fois, au démarrage. */');
       const asynchrone = contientRequete(this.chargements) ? 'async ' : '';
       fonctions.bloc(`${asynchrone}function auChargement() {`, () =>
-        this.ecrireActions(fonctions, this.chargements, new Set(), modifiees(this.chargements)),
+        this.ecrireChargements(fonctions),
       );
     }
     if (this.minuteries.length > 0) {
@@ -652,6 +660,21 @@ ${prise}${code}}
   }
 
   // ─── Les événements ─────────────────────────────────────────────────────
+
+  /** Les « quand la page se charge », l'un après l'autre ; celui qui peut s'arrêter en route a sa propre fonction. */
+  protected ecrireChargements(e: Ecrivain): void {
+    const modifs = modifiees(this.chargements);
+    const debuts = this.debutsChargement.length > 1 ? this.debutsChargement : [0];
+    debuts.forEach((debut, i) => {
+      const evenement = this.chargements.slice(debut, debuts[i + 1]);
+      const corps = new Ecrivain();
+      this.ecrireActions(corps, evenement, new Set(), modifs);
+      const lignes = corps.texte().split('\n').slice(0, -1);
+      const ecrire = () => lignes.forEach((l) => e.ligne(l));
+      if (i < debuts.length - 1 && /(?:^|[ )])return[ ;]/m.test(corps.texte())) e.bloc(contientRequete(evenement) ? 'await (async () => {' : '(() => {', ecrire, '})();');
+      else ecrire();
+    });
+  }
 
   protected ecrireFonction(e: Ecrivain, fonction: Fonction): void {
     const parametres = [...fonction.parametres.map((p) => nomJs(p.nom)), ...(fonction.champs ?? [])].join(', ');
@@ -832,7 +855,9 @@ ${prise}${code}}
 
   protected ecrireActions(e: Ecrivain, actions: Action[], locales: Set<string>, modifiees: Set<string>): void {
     const x = (v: Valeur) => expressionJs(v, this.contexte);
-    for (const action of actions) {
+    const resteApres = this.reste;
+    for (const [rang, action] of actions.entries()) {
+      this.reste = resteApres || rang < actions.length - 1;
       e.repere(action.ligne);
       switch (action.type) {
         case 'produire':
@@ -877,9 +902,7 @@ ${prise}${code}}
           break;
         // « en meme temps : » : chaque action dans sa fonction, lancées ensemble ; la suite attend la dernière.
         case 'enMemeTemps':
-          e.bloc('await Promise.all([', () => {
-            for (const sous of action.corps) e.bloc('(async () => {', () => this.ecrireActions(e, [sous], locales, modifiees), '})(),');
-          }, ']);');
+          this.ecrireEnsemble(e, action.corps, locales, modifiees);
           break;
         case 'message': {
           // « pendant 10 secondes », « sans disparaitre » ; « avec action "Annuler" : » est un bouton du message.
@@ -892,7 +915,7 @@ ${prise}${code}}
           const bouton = action.action;
           e.bloc(`${appel}, {`, () => {
             for (const r of reglages) e.ligne(`${r},`);
-            e.bloc(`action: { libelle: ${chaine(bouton.libelle)}, ${contientRequete(bouton.actions) ? 'async ' : ''}faire() {`, () => this.ecrireActions(e, bouton.actions, new Set(locales), modifiees), '} },');
+            e.bloc(`action: { libelle: ${chaine(bouton.libelle)}, ${contientRequete(bouton.actions) ? 'async ' : ''}faire() {`, () => this.aPart(() => this.ecrireActions(e, bouton.actions, new Set(locales), modifiees)), '} },');
           }, '});');
           break;
         }
@@ -938,7 +961,7 @@ ${prise}${code}}
           const options = [...(action.mode === 'toutes' ? ['repete: true'] : []), ...(action.tantQue ? [`tantQue: () => ${conditionJs(action.tantQue, this.contexte)}`] : [])];
           const avant = this.dansMinuterie;
           this.dansMinuterie = true;
-          e.bloc(`planifier(${contientRequete(action.corps) ? 'async ' : ''}(${arrete(action.corps) ? 'arreter' : ''}) => {`, () => this.ecrireActions(e, action.corps, new Set(locales), modifiees), `}, ${x(action.millisecondes)}${options.length > 0 ? `, { ${options.join(', ')} }` : ''});`);
+          e.bloc(`planifier(${contientRequete(action.corps) ? 'async ' : ''}(${arrete(action.corps) ? 'arreter' : ''}) => {`, () => this.aPart(() => this.ecrireActions(e, action.corps, new Set(locales), modifiees)), `}, ${x(action.millisecondes)}${options.length > 0 ? `, { ${options.join(', ')} }` : ''});`);
           this.dansMinuterie = avant;
           break;
         }
@@ -1016,7 +1039,12 @@ ${prise}${code}}
           // « avec id » : l'identifiant de l'élément à lire.
           if (action.mode === 'lireUn') args.push(x(action.donnees[0]));
           // Vers une route « avec verification humaine » : le jeton du contrôle part dans l'en-tête que lit le serveur.
-          const verification = action.verificationHumaine && action.mode === 'envoyer' ? ", { entetes: { 'x-human-token': jetonVerificationHumaine() } }" : '';
+          const suivi = action.mode === 'envoyer' && !this.essaiEnCours ? this.suivreEnvoi(e) : undefined;
+          const reglages = [
+            ...(action.verificationHumaine && action.mode === 'envoyer' ? ["entetes: { 'x-human-token': jetonVerificationHumaine() }"] : []),
+            ...(suivi ? [`temoin: ${suivi}`] : []),
+          ];
+          const verification = reglages.length > 0 ? `, { ${reglages.join(', ')} }` : '';
           const appel = `await serveur.${action.mode}(${args.join(', ')}`;
           // La valeur actuelle est gardée si le serveur ne répond pas.
           if (action.resultat !== undefined && this.dansEvenement) {
@@ -1032,22 +1060,26 @@ ${prise}${code}}
           // Dans « essayer », un échec arrête le bloc et passe à « si erreur ».
           if (this.essaiEnCours) e.ligne(`if (serveur.echecs() > ${this.essaiEnCours}) return serveur.raison();`);
           else if (this.echecs && action.mode === 'envoyer') e.ligne(`if (serveur.echecs() > ${this.echecs}) return;`);
+          else if (suivi) e.ligne(`if (${suivi}.refuse) ${this.arret}`);
           break;
         }
         case 'suppression':
         case 'modification': {
+          const suivi = this.essaiEnCours ? undefined : this.suivreEnvoi(e);
+          const options = suivi ? `, { temoin: ${suivi} }` : '';
           const appel =
             action.type === 'suppression'
-              ? `await serveur.supprimer(${chaine(action.adresse)}, ${x(action.objet)}.id);`
+              ? `await serveur.supprimer(${chaine(action.adresse)}, ${x(action.objet)}.id${options});`
               : `await serveur.modifier(${chaine(action.adresse)}, ${x(action.objet)}.id, { ${action.changements
                   .map((c) => (camel(c.champ) === x(c.valeur) ? x(c.valeur) : `${camel(c.champ)}: ${x(c.valeur)}`))
-                  .join(', ')} });`;
+                  .join(', ')} }${options});`;
           // Une variable « = rien » pas encore lue n'a pas d'identifiant : rien n'est envoyé.
           const facultatif = action.objet.type === 'variable' && this.contexte.facultatives?.has(action.objet.nom);
           if (facultatif) e.bloc(`if (${x(action.objet)} !== null) {`, () => e.ligne(appel));
           else e.ligne(appel);
           if (this.essaiEnCours) e.ligne(`if (serveur.echecs() > ${this.essaiEnCours}) return serveur.raison();`);
           else if (this.echecs) e.ligne(`if (serveur.echecs() > ${this.echecs}) return;`);
+          else if (suivi) e.ligne(`if (${suivi}.refuse) ${this.arret}`);
           break;
         }
         case 'connexion': {
@@ -1193,6 +1225,7 @@ ${prise}${code}}
         }
       }
     }
+    this.reste = resteApres;
   }
 
   /** Une valeur écrite en texte, comme dans « {…} » : un nombre au format français. */
@@ -1215,9 +1248,50 @@ ${prise}${code}}
   /** Le corps d'une boucle : « arreter » y sort de la boucle, pas de la minuterie qui l'entoure. */
   protected dansUneBoucle(ecrire: () => void): void {
     const avant = this.dansMinuterie;
+    const reste = this.reste;
     this.dansMinuterie = false;
+    // Le tour suivant est une suite : un envoi refusé arrête la boucle.
+    this.reste = true;
     ecrire();
     this.dansMinuterie = avant;
+    this.reste = reste;
+  }
+
+  /** Un bloc joué plus tard (une minuterie, le bouton d'un message) : sa suite est à lui, pas à l'événement. */
+  protected aPart(ecrire: () => void): void {
+    const { reste, arret, echecs } = this;
+    Object.assign(this, { reste: false, arret: 'return;', echecs: undefined });
+    ecrire();
+    Object.assign(this, { reste, arret, echecs });
+  }
+
+  /**
+   * Avant un envoi dont dépend la suite : l'objet que « serveur » marque si cet envoi-là est refusé. Compter tous les
+   * échecs de la page ne suffit pas : une lecture ratée au même moment n'arrête pas un événement qui a réussi.
+   */
+  protected suivreEnvoi(e: Ecrivain): string | undefined {
+    if (!this.reste || this.echecs) return undefined;
+    const nom = `$envoi${++this.envoisSuivis}`;
+    e.ligne(`const ${nom} = {};`);
+    return nom;
+  }
+
+  /** « en meme temps : » : chaque action dans sa branche ; si l'une est refusée, les autres finissent et la suite s'arrête. */
+  protected ecrireEnsemble(e: Ecrivain, corps: Action[], locales: Set<string>, modifiees: Set<string>, essai = this.essaiEnCours): void {
+    const { reste, arret, echecs } = this;
+    const suivis = this.envoisSuivis;
+    const branches = new Ecrivain();
+    // Dans un formulaire aussi, la suite (dont vider les champs) attend la réponse de toutes les branches.
+    Object.assign(this, { reste: reste || echecs !== undefined, arret: 'return true;', echecs: undefined });
+    for (const sous of corps) branches.bloc('(async () => {', () => this.ecrireActions(branches, [sous], locales, modifiees), '})(),');
+    Object.assign(this, { reste, arret, echecs });
+    const arretent = this.envoisSuivis > suivis;
+    const n = this.envoisSuivis;
+    e.bloc(`${arretent ? `const $ensemble${n} = ` : ''}await Promise.all([`, () => {
+      for (const ligne of branches.texte().trimEnd().split('\n')) e.ligne(ligne);
+    }, ']);');
+    if (essai) e.ligne(`if (serveur.echecs() > ${essai}) return serveur.raison();`);
+    else if (arretent) e.ligne(`if ($ensemble${n}.includes(true)) ${arret}`);
   }
 
   /** `{ email: champEmail, age }` : les données envoyées au serveur, comme sur le web. */
@@ -2229,6 +2303,7 @@ function contientEnvoi(actions: Action[]): boolean {
       (a.type === 'requete' && a.mode === 'envoyer') ||
       a.type === 'suppression' ||
       a.type === 'modification' ||
+      a.type === 'envoiFichier' ||
       sousActions(a).some((liste) => contientEnvoi(liste)),
   );
 }
