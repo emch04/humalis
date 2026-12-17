@@ -1176,6 +1176,158 @@ struct CadreEssaiHumalis: ViewModifier {
     }
 }
 
+/** Une boîte posée dans l'écran : sa largeur (« width: min(440px, 100vw - 32px) ») et sa place, sans le « fixed » qui la décrit. */
+private func boiteSeuleHumalis(_ s: StyleHumalis) -> StyleHumalis {
+    var t = s
+    for k in [\StyleHumalis.to, \.ri, \.bo, \.le, \.tx, \.ty] { t[keyPath: k] = nil }
+    t.ab = nil; t.fx = nil; t.ma = nil
+    return t
+}
+
+private struct VoileHumalis: View {
+    let fermer: (() -> Void)?
+    var body: some View {
+        // « ::backdrop » du site : rgb(0 0 0 / 0.45).
+        Color.black.opacity(0.45).ignoresSafeArea().contentShape(Rectangle()).onTapGesture { fermer?() }.accessibilityHidden(true)
+    }
+}
+
+/** « confirmer » dans une application dessinée : le <dialog class="humalis-confirmation"> du site, au-dessus de tout. */
+struct QuestionDessineeHumalis: View {
+    var body: some View {
+        let c = Confirmation.commun
+        let st = StylesSysteme.table
+        let _ = { Confirmation.dessinee = true }()
+        GeometryReader { g in
+            if let d = c.demande, let boite = st["question"] {
+                ZStack {
+                    VoileHumalis { c.repondre(false) }
+                    BoiteHumalis(boiteSeuleHumalis(boite)) {
+                        Text(verbatim: d.question).modifier(StyleTexteHumalis(st["question-texte"] ?? .racine)).itemHumalis(st["question-texte"] ?? .racine)
+                        BoiteHumalis(st["question-boutons"] ?? .racine) {
+                            Button { c.repondre(false) } label: { BoiteHumalis(st["question-non"] ?? .racine) { Text(verbatim: d.non).modifier(StyleTexteHumalis(st["question-non"] ?? .racine)) }.modifier(CibleTactileHumalis()) }
+                                .buttonStyle(.plain).itemHumalis(st["question-non"] ?? .racine)
+                            Button { c.repondre(true) } label: { BoiteHumalis(st["question-oui"] ?? .racine) { Text(verbatim: d.oui).modifier(StyleTexteHumalis(st["question-oui"] ?? .racine)) }.modifier(CibleTactileHumalis()) }
+                                .buttonStyle(.plain).itemHumalis(st["question-oui"] ?? .racine)
+                        }
+                        .itemHumalis(st["question-boutons"] ?? .racine)
+                    }
+                    .frame(width: boite.la?.en(g.size.width, ContexteDessin(z: 1, vue: g.size)))
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAddTraits(.isModal)
+                }
+                .frame(width: g.size.width, height: g.size.height)
+                .environment(\.vueHumalis, g.size)
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: c.demande == nil)
+    }
+}
+
+/** La pile des messages, « .humalis-messages » du site : en haut de l'écran, au milieu. */
+struct PileMessagesDessineeHumalis: View {
+    var body: some View {
+        let st = StylesSysteme.table
+        GeometryReader { g in
+            if let pile = st["messages"] {
+                let x = ContexteDessin(z: 1, vue: g.size)
+                BoiteHumalis(boiteSeuleHumalis(pile)) {
+                    ForEach(Messages.commun.liste) { m in
+                        let cle = "message-\(m.genre)"
+                        let boite = st[cle] ?? .racine
+                        BoiteHumalis(boite) {
+                            Text(verbatim: m.texte).modifier(StyleTexteHumalis(st["\(cle)-texte"] ?? .racine)).itemHumalis(st["\(cle)-texte"] ?? .racine)
+                            if let action = m.action {
+                                Button(action.libelle) { Messages.commun.fermer(m.id); Task { await action.faire() } }.buttonStyle(.plain).modifier(StyleTexteHumalis(boite))
+                            }
+                            Button { Messages.commun.fermer(m.id) } label: { BoiteHumalis(st["\(cle)-fermer"] ?? .racine) { Text(verbatim: "×").modifier(StyleTexteHumalis(st["\(cle)-fermer"] ?? .racine)) } }
+                                .buttonStyle(.plain).modifier(CibleTactileHumalis()).itemHumalis(st["\(cle)-fermer"] ?? .racine)
+                                .accessibilityLabel(Text(verbatim: "Fermer le message"))
+                        }
+                        .itemHumalis(boite)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .identifiantHumalis("message")
+                    }
+                }
+                .frame(width: pile.la?.en(g.size.width, x) ?? min(512, g.size.width - 32))
+                .padding(.top, pile.to?.en(g.size.height, x) ?? 16)
+                .frame(maxWidth: .infinity, alignment: .top)
+                .environment(\.vueHumalis, g.size)
+                .animation(.default, value: Messages.commun.liste.map(\.id))
+            }
+        }
+        .allowsHitTesting(!Messages.commun.liste.isEmpty)
+    }
+}
+
+/** Une fenêtre d'une page dessinée : le <dialog class="humalis-fenetre"> du site, centré sur le voile. */
+struct FenetreDessineeHumalis<Contenu: View>: View {
+    @Binding var ouverte: Bool
+    let titre: String
+    var description: String? = nil
+    var obligatoire = false
+    let boite: StyleHumalis
+    let styles: [String: StyleHumalis]
+    @ViewBuilder let contenu: () -> Contenu
+    @Environment(\.echelleHumalis) private var z
+    @Environment(\.vueHumalis) private var vue
+
+    private var dialogue: some View {
+        GeometryReader { g in
+            let x = ContexteDessin(z: z, vue: g.size)
+            ZStack {
+                VoileHumalis(fermer: obligatoire ? nil : { ouverte = false })
+                ScrollView {
+                    BoiteHumalis(boiteSeuleHumalis(boite)) {
+                        BoiteHumalis(styles["contenu"] ?? .racine) {
+                            Text(verbatim: titre).modifier(StyleTexteHumalis(styles["titre"] ?? .racine)).accessibilityAddTraits(.isHeader).itemHumalis(styles["titre"] ?? .racine)
+                            if let description { Text(verbatim: description).modifier(StyleTexteHumalis(styles["description"] ?? .racine)).itemHumalis(styles["description"] ?? .racine) }
+                            contenu()
+                            if !obligatoire {
+                                Button { ouverte = false } label: { BoiteHumalis(styles["fermer"] ?? .racine) { Text(verbatim: "×").modifier(StyleTexteHumalis(styles["fermer"] ?? .racine)) } }
+                                    .buttonStyle(.plain).modifier(CibleTactileHumalis()).itemHumalis(styles["fermer"] ?? .racine)
+                                    .accessibilityLabel(Text(verbatim: "Fermer"))
+                            }
+                        }
+                        .itemHumalis(styles["contenu"] ?? .racine)
+                    }
+                    .fixedSize(horizontal: true, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: g.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+            .environment(\.echelleHumalis, z)
+            .environment(\.vueHumalis, g.size)
+            .accessibilityAddTraits(.isModal)
+            .onExitCommandHumalis { if !obligatoire { ouverte = false } }
+            .id(x.z)
+        }
+    }
+
+    var body: some View {
+        Color.clear.frame(width: 0, height: 0)
+            #if os(iOS)
+            .fullScreenCover(isPresented: $ouverte) { dialogue.presentationBackground(.clear) }
+            .transaction { $0.disablesAnimations = true }
+            #else
+            .sheet(isPresented: $ouverte) { dialogue.frame(minWidth: 480, minHeight: 360) }
+            #endif
+    }
+}
+
+extension View {
+    /** Échap ferme, sur Mac et au clavier de l'iPad. */
+    @ViewBuilder func onExitCommandHumalis(_ faire: @escaping () -> Void) -> some View {
+        #if os(macOS)
+        onExitCommand(perform: faire)
+        #else
+        self
+        #endif
+    }
+}
+
+
 /** Le repère de l'essai : la taille de la vue et l'échelle du dessin. */
 private struct RepereEssaiHumalis: ViewModifier {
     let taille: CGSize

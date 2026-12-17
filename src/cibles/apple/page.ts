@@ -1309,6 +1309,15 @@ export class GenerateurPage implements HotePage {
 
   /** Vrai si le nœud est écrit ici ; sinon, il suit le chemin ordinaire. */
   private ecrireExact(e: Ecrivain, noeud: NoeudVue): boolean {
+    if (noeud.type === 'fenetre' && this.exact!.de(noeud) && this.exact!.partiesDe(noeud)) {
+      // Comme le <dialog> du site : la boîte, son titre, sa description, son bouton qui ferme, et le voile derrière.
+      const parties = [...this.exact!.partiesDe(noeud)!].map(([cle, code]) => `${chaineSwift(cle)}: ${code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1')}`);
+      const lien = `Binding(get: { visibilite[${chaineSwift(noeud.id)}] == true }, set: { visibilite[${chaineSwift(noeud.id)}] = $0 })`;
+      e.ligne(`FenetreDessineeHumalis(ouverte: ${lien}, titre: ${chaineSwift(noeud.titre)}${noeud.description !== undefined ? `, description: ${chaineSwift(noeud.description)}` : ''}${noeud.obligatoire ? ', obligatoire: true' : ''}, boite: ${this.codeExact(this.exact!.de(noeud)!)}, styles: [${parties.join(', ')}]) {`);
+      e.indenter(() => this.ecrireCorps(e, noeud.corps));
+      e.ligne('}');
+      return true;
+    }
     if (noeud.type === 'fenetre') {
       // Une fenêtre reste celle du système : ce qu'elle contient n'est pas à l'échelle de la page.
       const avant = this.exact;

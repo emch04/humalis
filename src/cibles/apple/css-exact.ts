@@ -161,6 +161,7 @@ button,select{box-sizing:border-box}
 fieldset{margin:0 2px;padding:.35em .75em .625em;border:2px solid #c0c0c0}
 legend{padding:0 2px}
 .humalis-case > input{box-sizing:border-box;width:13px;height:13px;margin:3px 3px 3px 4px;padding:0;border:none;background:transparent}
+dialog{display:block;padding:1em;border:2px solid #000000;background:#ffffff;color:#000000}
 svg{display:inline-block;width:1em;height:1em} button{display:inline-block;text-align:center} a,span,label{display:inline} img,input,textarea,select{display:inline-block}
 .humalis-ligne{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem}
 .humalis-colonne{display:flex;flex-direction:column;gap:.75rem}
@@ -346,7 +347,8 @@ function mesure(v0: string, ctx: Contexte): Mesure | undefined {
   if (f[1].toLowerCase() === 'calc') return calcul(f[2], ctx);
   const parties = parVirgules(f[2]).map((p) => mesure(p, ctx));
   if (parties.some((p) => !p)) return undefined;
-  const nombre = (m: Mesure) => (m.c !== undefined || m.zt !== undefined || m.zb !== undefined || m.mx || m.mn ? undefined : (m.p ?? 0) + ((m.v ?? 0) * ctx.dessin.hauteur) / 100 + ((m.w ?? 0) * ctx.dessin.largeur) / 100);
+  // Une largeur ou une hauteur d'écran n'est connue qu'à l'écran (un iPhone, un iPad tourné) : « min(520px, 100vw - 32px) » y est choisi.
+  const nombre = (m: Mesure) => (m.c !== undefined || m.zt !== undefined || m.zb !== undefined || m.mx || m.mn || m.v || m.w ? undefined : m.p ?? 0);
   const lus = parties as Mesure[];
   const valeurs = lus.map(nombre);
   if (valeurs.some((x) => x === undefined)) {
@@ -761,6 +763,43 @@ export class CssExact {
     return resolution;
   }
 
+  /**
+   * Ce que l'application dessine elle-même, hors des pages : la question oui ou non (« confirmer ») et la pile des messages,
+   * comme le site les écrit. Le style de chaque partie, pour chaque variante.
+   */
+  systeme(dessin: { largeur: number; hauteur: number }, os: 'ios' | 'macos'): Map<string, string> {
+    const variantes = this.variantes(os, dessin);
+    const lues = variantes.map((v) => {
+      this.courant = { largeur: v.largeur, sombre: v.sombre, os };
+      const html: Boite = { tag: 'html', classes: new Set(), enfants: [], branches: [] };
+      const body: Boite = { tag: 'body', classes: new Set(), parent: html, enfants: [], branches: [] };
+      const sous = (tag: string, classes: string[], parent: Boite): Boite => { const b: Boite = { tag, classes: new Set(classes), parent, enfants: [], branches: [] }; parent.enfants.push(b); return b; };
+      html.enfants.push(body);
+      const cles = new Map<string, Boite>();
+      const question = sous('dialog', ['humalis-fenetre', 'humalis-confirmation'], body);
+      cles.set('question', question);
+      cles.set('question-texte', sous('p', ['humalis-confirmation-question'], question));
+      const boutons = sous('div', ['humalis-confirmation-boutons'], question);
+      cles.set('question-boutons', boutons);
+      cles.set('question-non', sous('button', ['humalis-confirmation-non'], boutons));
+      cles.set('question-oui', sous('button', ['humalis-confirmation-oui'], boutons));
+      const liste = sous('ul', ['humalis-messages'], body);
+      cles.set('messages', liste);
+      for (const genre of ['info', 'reussite', 'avertissement', 'erreur']) {
+        const m = sous('li', ['humalis-message', `humalis-message-${genre}`], liste);
+        cles.set(`message-${genre}`, m);
+        cles.set(`message-${genre}-texte`, sous('span', ['humalis-message-texte'], m));
+        cles.set(`message-${genre}-fermer`, sous('button', ['humalis-message-fermer'], m));
+      }
+      const base: Herite = { t: 16, g: 400, c: [0, 0, 0, 1], vars: new Map() };
+      const heritages = new Map<Boite, Herite>([[html, this.calculer(html, DEDANS, base, dessin).herite]]);
+      const herite = (b: Boite): Herite => heritages.get(b) ?? (heritages.set(b, this.calculer(b, DEDANS, herite(b.parent!), dessin).herite), heritages.get(b)!);
+      return new Map([...cles].map(([cle, b]) => [cle, this.ref(this.calculer(b, DEDANS, herite(b.parent!), dessin).style)]));
+    });
+    const choisir = (codes: string[]) => (new Set(codes).size === 1 ? codes[0]! : `varianteHumalis(${codes.join(', ')})`);
+    return new Map([...lues[0]!.keys()].map((cle) => [cle, choisir(lues.map((l) => l.get(cle)!))]));
+  }
+
   /** Le code Swift d'un style déjà connu, ou tout juste enregistré. */
   private ref(style: StyleJ): string {
     const cle = JSON.stringify(style);
@@ -845,6 +884,21 @@ export class CssExact {
         case 'element': case 'widget':
           this.ajouter(n, parent, boucle, branches);
           break;
+        case 'fenetre': {
+          // Comme sur le site : <dialog class="humalis-fenetre"><div class="humalis-fenetre-contenu"><h2>…</h2><p>…</p>…<button>×</button>.
+          const d = this.ajouter(n, parent, boucle, branches);
+          const partie = (tag: string, classes: string[], dans: Boite, cle: string): Boite => {
+            const b: Boite = { partieDe: { noeud: n, cle }, tag, classes: new Set(classes), parent: dans, enfants: [], branches: [] };
+            dans.enfants.push(b);
+            return b;
+          };
+          const contenu = partie('div', ['humalis-fenetre-contenu'], d, 'contenu');
+          partie('h2', [], contenu, 'titre');
+          if (n.description !== undefined) partie('p', [], contenu, 'description');
+          this.construire(n.corps, contenu, undefined, []);
+          partie('button', ['humalis-fenetre-fermer'], contenu, 'fermer');
+          break;
+        }
         case 'graphique': {
           // Comme sur le site : <figure>, ses deux <svg> et leurs formes, la légende, et la table dépliable.
           const f = this.ajouter(n, parent, boucle, branches);
@@ -894,6 +948,9 @@ export class CssExact {
     } else if (n.type === 'formulaire') {
       tag = 'form';
       classes.add('humalis-formulaire');
+    } else if (n.type === 'fenetre') {
+      tag = 'dialog';
+      classes.add('humalis-fenetre');
     } else if (n.type === 'graphique') {
       tag = 'figure';
       classes.add('humalis-graphique');

@@ -106,6 +106,8 @@ struct PileMessagesHumalis: View {
         let reponse: CheckedContinuation<Bool, Never>
     }
     var demande: Demande?
+    /** Vrai quand une vue dessinée pose la question elle-même. */
+    static var dessinee = false
 
     func repondre(_ oui: Bool) {
         demande?.reponse.resume(returning: oui)
@@ -124,7 +126,8 @@ struct QuestionHumalis: ViewModifier {
         let confirmation = Confirmation.commun
         content.alert(
             confirmation.demande?.question ?? "",
-            isPresented: Binding(get: { confirmation.demande != nil }, set: { ouverte in if !ouverte, confirmation.demande != nil { confirmation.repondre(false) } })
+            // Dans une application dessinée, la question est dessinée comme sur le site (QuestionDessineeHumalis).
+            isPresented: Binding(get: { confirmation.demande != nil && !Confirmation.dessinee }, set: { ouverte in if !ouverte, confirmation.demande != nil { confirmation.repondre(false) } })
         ) {
             Button(confirmation.demande?.oui ?? "Oui") { confirmation.repondre(true) }
             Button(confirmation.demande?.non ?? "Non", role: .cancel) { confirmation.repondre(false) }

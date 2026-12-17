@@ -51,6 +51,7 @@ import { Ecrivain } from '../web/ecrivain.js';
 import { cheminsDesPages, donneesDesPages, styles as stylesDuSite } from '../web/projet.js';
 import { cssTheme } from '../web/theme.js';
 import { cssGraphique } from '../web/graphique.js';
+import { cssInteractions } from '../web/interactions.js';
 import { COULEURS_CSS } from '../web/styles.js';
 import { EcrivainActions, modifies, type HotePage } from './actions.js';
 import { FORMATS_SWIFT, INTERFACE_SWIFT, VALEURS_SWIFT } from './bibliotheque.js';
@@ -818,8 +819,10 @@ function baseDuSite(application: Application): string {
   // La base des éléments d'écran que la page utilise (icône, badge, avatar…), comme le site la pose.
   const elements = cssElements([vues.replace(/"genre":"([\w-]+)"/g, ' humalis-$1 '), /"icone":/.test(vues) ? 'humalis-icone' : '']);
   // Les graphiques, comme le site les pose (le dessin large, puis l'étroit dans un conteneur étroit).
+  // Les fenêtres et la question oui ou non, comme le site les pose.
+  const fenetres = cssInteractions(['humalis-fenetre confirmer(']);
   const graphiques = cssGraphique([vues.includes('"type":"graphique"') ? 'humalis-graphique' : ''], application.theme?.couleurs.map((c) => c.nom));
-  return stylesDuSite(formulaires, blocs) + elements + graphiques + cssTheme(theme as ThemeRI | undefined, false);
+  return stylesDuSite(formulaires, blocs) + elements + fenetres + graphiques + cssTheme(theme as ThemeRI | undefined, false);
 }
 
 function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: { titre: string; route: string; icone: string }[]; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number } = {}): string {
@@ -1050,8 +1053,8 @@ ${fonds.ouverture ? '        ZStack { Color.clear.ignoresSafeArea(); if racineVi
             #endif
         }` : contenu}${fonds.ouverture ? '\n        } }' : ''}
 ${fonds.ouverture ? `        .overlay { OuvertureHumalis(duree: ${fonds.ouverture}, racineVisible: $racineVisible) { OuvertureApp() } }
-` : ''}        .overlay(alignment: .top) { PileMessagesHumalis(${entete ? (menu && !disposition.enteteAvecAutreChose ? 'decalage: large ? 0 : 56' : 'decalage: 56') : ''}) }
-        .modifier(QuestionHumalis())
+` : ''}        ${fonds.dessin ? '.overlay { if StylesSysteme.actifs { PileMessagesDessineeHumalis() } }\n        .overlay(alignment: .top) { if !StylesSysteme.actifs { PileMessagesHumalis(' : '.overlay(alignment: .top) { PileMessagesHumalis('}${entete ? (menu && !disposition.enteteAvecAutreChose ? 'decalage: large ? 0 : 56' : 'decalage: 56') : ''})${fonds.dessin ? ' }' : ''} }
+        .modifier(QuestionHumalis())${fonds.dessin ? '\n        .overlay { if StylesSysteme.actifs { QuestionDessineeHumalis() } }' : ''}
         .preferredColorScheme(Apparence.commun.schema)${policeTexte ? `
         .font(.custom(PolicesHumalis.vrai(${chaineSwift(policeTexte)}), size: 17, relativeTo: .body))` : ''}
         #if os(macOS)
@@ -1182,6 +1185,28 @@ function fichiersDuCss(medias: OptionsApple['medias']): FichiersCss {
     svg: (url) => { const c = trouver(url); const contenu = c && /\.svg$/i.test(c) ? parChemin.get(c)!.contenu : undefined; return contenu === undefined ? undefined : Buffer.from(contenu, 'base64').toString('utf8'); },
     photo: (url) => { const c = trouver(url); return c && !/\.svg$/i.test(c) && parChemin.get(c)!.dossier ? c.replace(/[^A-Za-z0-9._-]/g, '_') : undefined; },
   };
+}
+
+/** La question et les messages des pages dessinées, par appareil (Humalis/Dessin.swift). */
+function stylesSysteme(css: CssExact, dessin: { largeur: number; hauteur: number }): string {
+  const table = (os: 'ios' | 'macos') => [...css.systeme(dessin, os)].map(([cle, code]) => `            ${chaineSwift(cle)}: ${code},`).join('\n');
+  return `
+/** La question oui ou non et les messages, dessinés comme sur le site. */
+@MainActor enum StylesSysteme {
+    static let actifs = true
+    static var table: [String: StyleHumalis] {
+        #if os(macOS)
+        [
+${table('macos')}
+        ]
+        #else
+        [
+${table('ios')}
+        ]
+        #endif
+    }
+}
+`;
 }
 
 function rapportDuDessin(nonRepris: ReadonlyMap<string, string>): string {
@@ -1387,7 +1412,8 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   for (const ecran of application.ecrans) ecrire(`Pages/${nomPage(ecran.nom)}.swift`, new GenerateurPage(ecran, app).generer());
   // Les styles ne sont connus qu'une fois toutes les pages écrites.
   if (cssExact || application.iconesDessinees?.length) {
-    ecrire('Humalis/Dessin.swift', DESSIN_SWIFT + tablesDessin(application.iconesDessinees ?? [], cssExact?.iconesDeMasque ?? [], (cssExact ?? new CssExact([], new Set())).swift()));
+    const systeme = cssExact && dessinPrincipal ? stylesSysteme(cssExact, dessinPrincipal) : 'enum StylesSysteme { static let actifs = false }\n';
+    ecrire('Humalis/Dessin.swift', DESSIN_SWIFT + systeme + tablesDessin(application.iconesDessinees ?? [], cssExact?.iconesDeMasque ?? [], (cssExact ?? new CssExact([], new Set())).swift()));
   }
   if (application.fonctions.length > 0) ecrire('Humalis/Fonctions.swift', fonctionsSwift(application, app, portee));
   const identifiantApp = options.identifiant ?? `local.humalis.${simplifier(options.nom).replace(/_/g, '-') || 'application'}`;

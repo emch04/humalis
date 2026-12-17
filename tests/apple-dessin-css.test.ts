@@ -125,3 +125,26 @@ describe('Apple, page dessinée : un graphique', () => {
     expect(table.get('large')!.d).not.toBe('none');
   });
 });
+
+describe('Apple, page dessinée : fenêtres, questions et messages', () => {
+  const CSS = '.humalis-fenetre-contenu{display:grid;gap:10px;width:min(520px,calc(100vw - 32px));padding:24px;border-radius:24px}.humalis-confirmation{width:min(440px,calc(100vw - 32px));border-radius:24px;padding:24px;font-size:17px}.humalis-confirmation-boutons .humalis-confirmation-oui{background:#1d1d1f;color:#ffffff}.humalis-message-erreur{background:#d11f26}';
+  it('une fenêtre est le <dialog> du site, avec son contenu dessiné', () => {
+    const { ios, styles } = dessiner(CSS, '>bouton "Ouvrir"', '>fenetre "Ajouter une clé" :', '>>champ "Nom"', '>>bouton "Enregistrer"', '>quand l\'utilisateur clique sur "Ouvrir" :', '>>montrer "Ajouter une clé"');
+    expect(ios).toContain('FenetreDessineeHumalis(ouverte:');
+    expect(ios).not.toContain('FenetreHumalis(');
+    expect(ios).toContain('SaisieDessineeHumalis(');
+    const table = new Map([...ios.matchAll(/"(contenu|titre|fermer)": (?:varianteHumalis\()?StylesDessines\.(s\d+)/g)].map((m) => [m[1]!, styles.get(m[2]!)!]));
+    expect(table.get('contenu')).toMatchObject({ d: 'grid', pa: [24, 24, 24, 24], ar: [24, 24, 24, 24] });
+    expect(table.get('titre')!.t).toBe(24);
+  });
+  it('la question et les messages suivent le CSS, au-dessus de toutes les pages', () => {
+    const { lire, styles } = dessiner(CSS, '>texte "x"');
+    const dessin = lire('Humalis/Dessin');
+    const de = (cle: string) => styles.get(new RegExp(`"${cle}": (?:varianteHumalis\\()?StylesDessines\\.(s\\d+)`).exec(dessin)![1]!)!;
+    expect(de('question')).toMatchObject({ ar: [24, 24, 24, 24], t: 17 });
+    expect(de('question-oui').fo).toEqual([{ c: [0.114, 0.114, 0.122, 1] }]);
+    expect(de('message-erreur').fo).toEqual([{ c: [0.82, 0.122, 0.149, 1] }]);
+    expect(de('messages')).toMatchObject({ fx: true });
+    expect(lire('EssaiApp')).toContain('QuestionDessineeHumalis()');
+  });
+});
