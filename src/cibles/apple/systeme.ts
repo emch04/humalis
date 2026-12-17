@@ -6,6 +6,7 @@
 
 import { ADRESSES_SWIFT } from '../commun/adresses.js';
 import { NOMS_DE_CHAMPS_SWIFT } from '../commun/noms-de-champs.js';
+import { REPONSES_SWIFT } from '../commun/reponses-source.js';
 import { JOURS_ENVOIS_GARDES } from '../envois-gardes.js';
 
 export const MESSAGES_SWIFT = String.raw`// Produit par Humalis : les messages (« afficher ») et les questions (« confirmer »).
@@ -472,6 +473,8 @@ struct SourceHumalis: Sendable {
 
 ${NOMS_DE_CHAMPS_SWIFT}
 
+${REPONSES_SWIFT}
+
 /**
  * Une redirection n'est suivie que pour une lecture, vers https, et sans jamais porter un secret (jeton, session, en-tête
  * d'une source) à un autre hôte : un envoi redirigé, ou un « http: », est refusé.
@@ -720,7 +723,7 @@ ${ADRESSES_SWIFT.trim()}
     }
 
     /** Un appel qui lève son erreur ; nil pour une réponse vide ou un élément qui n'existe plus. */
-    func appel<T: Decodable>(_ adresse: String, comme type: T.Type, methode: String? = nil, envoi: [String: ValeurHumalis]? = nil, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, cleEnvoi: String? = nil, suivi: (@MainActor (EtatRequete) -> Void)? = nil) async throws -> T? {
+    func appel<T: Decodable>(_ adresse: String, comme type: T.Type, methode: String? = nil, envoi: [String: ValeurHumalis]? = nil, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, cleEnvoi: String? = nil, suivi: (@MainActor (EtatRequete) -> Void)? = nil, sansReponse: Bool = false) async throws -> T? {
         suivi?(EtatRequete(statut: .chargement))
         do {
             let verbe = methode ?? (envoi != nil ? "POST" : "GET")
@@ -754,10 +757,15 @@ ${ADRESSES_SWIFT.trim()}
                 }
                 throw erreur
             }
+            // Une réponse qu'aucune variable n'attend n'est pas lue ; celle d'une API qui ne se lit pas est une erreur.
+            if donnees.isEmpty || sansReponse {
+                suivi?(EtatRequete(statut: .repos))
+                return nil
+            }
+            let json = source == nil ? try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) : try lireReponse(donnees, enveloppe: source?.enveloppe)
             suivi?(EtatRequete(statut: .repos))
-            if donnees.isEmpty { return nil }
-            guard let lue = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { return nil }
-            let recue = suivre(suivre(lue, source?.enveloppe), dans)
+            guard let json else { return nil }
+            let recue = suivre(json, dans)
             let valeur = source?.noms.recus(recue) ?? recue
             if valeur == .rien { return nil }
             // On attendait une liste et on reçoit autre chose : la valeur actuelle est gardée.
@@ -790,7 +798,7 @@ ${ADRESSES_SWIFT.trim()}
     }
 
     func appelSansReponse(_ adresse: String, methode: String? = nil, envoi: [String: ValeurHumalis]? = nil, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, cleEnvoi: String? = nil) async throws {
-        _ = try await appel(adresse, comme: ValeurHumalis.self, methode: methode, envoi: envoi, id: id, source: source, filtres: filtres, dans: dans, cleEnvoi: cleEnvoi)
+        _ = try await appel(adresse, comme: ValeurHumalis.self, methode: methode, envoi: envoi, id: id, source: source, filtres: filtres, dans: dans, cleEnvoi: cleEnvoi, sansReponse: true)
     }
 
     /** Vrai si l'appel a réussi ; sinon un message s'affiche. */
@@ -970,7 +978,7 @@ ${ADRESSES_SWIFT.trim()}
      * « envoyer fichier … » : le fichier seul, ou un formulaire (les autres champs de la fiche, puis le fichier) ;
      * la progression va de 0 à 100. Le corps part d'un fichier : un gros tome n'est jamais chargé en mémoire.
      */
-    func televerserOuEchouer<T: Decodable>(_ fichier: FichierChoisi?, vers adresse: String, comme type: T.Type, source: SourceHumalis?, corpsBrut: Bool = false, champ: String = "fichier", champs: [String: ValeurHumalis] = [:], progression: (@MainActor (Double) -> Void)? = nil) async throws -> T? {
+    func televerserOuEchouer<T: Decodable>(_ fichier: FichierChoisi?, vers adresse: String, comme type: T.Type, source: SourceHumalis?, corpsBrut: Bool = false, champ: String = "fichier", champs: [String: ValeurHumalis] = [:], attendue: Bool = false, progression: (@MainActor (Double) -> Void)? = nil) async throws -> T? {
         guard let fichier else { throw ErreurHumalis.refus("Choisissez d'abord un fichier.") }
         var r = try requete(adresse, methode: "POST", id: nil, envoi: nil, source: source, filtres: [])
         // Le serveur du projet, ou une source qui donne la session : l'envoi part avec elle (ou le jeton CSRF d'un visiteur).
@@ -1007,9 +1015,9 @@ ${ADRESSES_SWIFT.trim()}
         guard (200..<300).contains(http.statusCode) else { throw refus(donnees, code: http.statusCode, source: source) }
         progression?(100)
         // Le serveur du projet répond la fiche créée ; une source, ce que son enveloppe désigne.
-        guard let lue = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { return nil }
-        let recue = suivre(lue, source?.enveloppe)
-        return Serveur.decoder(source?.noms.recus(recue) ?? recue, T.self)
+        guard let source else { return (try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)).flatMap { Serveur.decoder($0, T.self) } }
+        guard attendue, !donnees.isEmpty else { return nil }
+        return Serveur.decoder(source.noms.recus(try lireReponse(donnees, enveloppe: source.enveloppe)), T.self)
     }
 
     /** Un envoi depuis un fichier, avec sa progression. */
@@ -1050,8 +1058,8 @@ ${ADRESSES_SWIFT.trim()}
         return url
     }
 
-    func televerser<T: Decodable>(_ fichier: FichierChoisi?, vers adresse: String, comme type: T.Type, source: SourceHumalis?, corpsBrut: Bool = false, champ: String = "fichier", champs: [String: ValeurHumalis] = [:], progression: (@MainActor (Double) -> Void)? = nil) async -> T? {
-        do { return try await televerserOuEchouer(fichier, vers: adresse, comme: type, source: source, corpsBrut: corpsBrut, champ: champ, champs: champs, progression: progression) }
+    func televerser<T: Decodable>(_ fichier: FichierChoisi?, vers adresse: String, comme type: T.Type, source: SourceHumalis?, corpsBrut: Bool = false, champ: String = "fichier", champs: [String: ValeurHumalis] = [:], attendue: Bool = false, progression: (@MainActor (Double) -> Void)? = nil) async -> T? {
+        do { return try await televerserOuEchouer(fichier, vers: adresse, comme: type, source: source, corpsBrut: corpsBrut, champ: champ, champs: champs, attendue: attendue, progression: progression) }
         catch { dire(error); return nil }
     }
 }

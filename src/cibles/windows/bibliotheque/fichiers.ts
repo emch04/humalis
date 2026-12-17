@@ -123,7 +123,7 @@ public static class Fichiers
     private static readonly HttpClient http = new() { Timeout = TimeSpan.FromMinutes(10) };
 
     /// <summary>« envoyer fichier … » : lève son erreur ; la réponse du serveur, ou null.</summary>
-    public static async Task<object?> Envoyer(object? fichier, string adresse, Source? source = null, bool corpsBrut = false, string champ = "fichier", Signal? suivi = null, EtatRequete? etat = null)
+    public static async Task<object?> Envoyer(object? fichier, string adresse, Source? source = null, bool corpsBrut = false, string champ = "fichier", Signal? suivi = null, EtatRequete? etat = null, bool attendue = false)
     {
         if (V.Champ(fichier, "chemin") is not string chemin) throw new ErreurHumalis("Choisissez d'abord un fichier.");
         byte[] octets;
@@ -151,9 +151,8 @@ public static class Fichiers
                 throw new ErreurHumalis(message.Length > 0 ? V.AvecMajuscule(message.TrimEnd('.')) + "." : Serveur.PasDeReponse);
             }
             suivi?.Ecrire(100d);
+            var recue = source is null ? V.LireJson(texte) : !attendue || string.IsNullOrWhiteSpace(texte) ? null : ReponseHumalis.Lire(texte, source.Enveloppe);
             etat?.Changer("repos");
-            var lue = V.LireJson(texte);
-            var recue = source?.Enveloppe is { } enveloppe ? V.Champ(lue, enveloppe) ?? lue : lue;
             return source?.Noms is { } noms ? noms.Recus(recue) : recue;
         }
         catch (ErreurHumalis e)

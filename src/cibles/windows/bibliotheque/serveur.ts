@@ -1,5 +1,6 @@
 import { ADRESSES_AVEC_VALEURS_CS } from '../../commun/adresses.js';
 import { NOMS_DE_CHAMPS_CS } from '../../commun/noms-de-champs.js';
+import { REPONSES_CS } from '../../commun/reponses-source.js';
 
 /**
  * Le serveur Humalis et les API existantes, en C# : les mêmes règles que la cible Apple.
@@ -21,6 +22,8 @@ namespace Humalis;
 public sealed record Source(string Nom, string Adresse, bool Session = false, string? Enveloppe = null, string? ErreurDans = null, (string nom, string valeur)[]? Entetes = null, string? Jeton = null, string? PlaceJeton = null, int Essais = 0, double? Delai = null, NomsDeSource? Noms = null);
 
 ${NOMS_DE_CHAMPS_CS}
+
+${REPONSES_CS}
 
 ${ADRESSES_AVEC_VALEURS_CS.trim()}
 
@@ -233,7 +236,7 @@ public static class Serveur
     }
 
     /// <summary>Un appel qui lève son erreur ; null pour une réponse vide ou un élément qui n'existe plus.</summary>
-    public static async Task<object?> Appel(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, EtatRequete? suivi = null)
+    public static async Task<object?> Appel(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, EtatRequete? suivi = null, bool sansReponse = false)
     {
         suivi?.Changer("chargement");
         try
@@ -272,8 +275,12 @@ public static class Serveur
                 }
                 throw erreur;
             }
+            // Une réponse qu'aucune variable n'attend n'est pas lue ; celle d'une API qui ne se lit pas est une erreur.
+            var vide = string.IsNullOrWhiteSpace(corps) || sansReponse;
+            var lue = vide ? null : source is null ? V.LireJson(corps) : ReponseHumalis.Lire(corps, source.Enveloppe);
             suivi?.Changer("repos");
-            var recue = Suivre(Suivre(V.LireJson(corps), source?.Enveloppe), dans);
+            if (vide) return null;
+            var recue = Suivre(lue, dans);
             return source?.Noms is { } noms ? noms.Recus(recue) : recue;
         }
         catch (ErreurHumalis e)
@@ -303,7 +310,7 @@ public static class Serveur
     {
         try
         {
-            await Appel(adresse, methode, envoi, id, source, filtres, dans);
+            await Appel(adresse, methode, envoi, id, source, filtres, dans, sansReponse: true);
             return true;
         }
         catch (ErreurHumalis e)

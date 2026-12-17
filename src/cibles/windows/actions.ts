@@ -698,7 +698,7 @@ export class EcrivainActions {
 
     if (!resultat) {
       const fin = options.length ? `, ${options.join(', ')}` : '';
-      if (c.essai) e.ligne(`await Serveur.Appel(${adresse}${fin});`);
+      if (c.essai) e.ligne(`await Serveur.Appel(${adresse}${fin}, sansReponse: true);`);
       else if (c.formulaire && a.mode === 'envoyer') e.ligne(`if (!await Serveur.Reussi(${adresse}${fin})) return;`);
       else e.ligne(`await Serveur.Reussi(${adresse}${fin});`);
       return;
@@ -773,7 +773,7 @@ export class EcrivainActions {
       const paires = a.changements.map((ch) => `(${chaineCs(a.source === undefined ? cleJson(ch.champ) : ch.champ)}, ${this.x.expr(ch.valeur)})`);
       appel = `${this.adresse(a)}, ${a.remplacement ? '"PUT"' : '"PATCH"'}, envoi: V.FicheDe(${paires.join(', ')}), ${id}${source}`;
     }
-    if (c.essai) e.ligne(`await Serveur.Appel(${appel});`);
+    if (c.essai) e.ligne(`await Serveur.Appel(${appel}, sansReponse: true);`);
     else if (c.formulaire) e.ligne(`if (!await Serveur.Reussi(${appel})) return;`);
     else e.ligne(`await Serveur.Reussi(${appel});`);
   }
@@ -792,6 +792,7 @@ export class EcrivainActions {
     const resultat = a.resultat !== undefined ? this.lieu(a.resultat) : undefined;
     const suivie = a.resultat !== undefined && this.hote.etatsRequetes.has(a.resultat);
     if (suivie) options.push(`etat: Etat(${chaineCs(a.resultat!)})`);
+    if (a.source && resultat) options.push('attendue: true');
     const n = ++this.numero;
     const appel = `await Fichiers.Envoyer(${fichier.lire}, ${this.adresse(a)}${options.length ? ', ' + options.join(', ') : ''})`;
     const ecrire = resultat ? this.affecter(resultat, a.resultat!, `hFichier${n}`) : undefined;

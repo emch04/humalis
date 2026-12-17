@@ -343,7 +343,7 @@ export class EcrivainActions {
         const suivi = a.suivi !== undefined ? this.variable(a.suivi) : undefined;
         const resultat = a.resultat !== undefined ? this.variable(a.resultat) : undefined;
         // Sans source : le serveur Humalis lui-même, avec la session (les pièces jointes d'une discussion).
-        const options = [...(a.source ? [`source = Sources.${nomKotlin(a.source)}`] : []), a.corpsBrut ? 'corpsBrut = true' : `champ = ${chaineKotlin(a.champ)}`, ...(suivi ? [`progression = { ${suivi} = it }`] : [])].join(', ');
+        const options = [...(a.source ? [`source = Sources.${nomKotlin(a.source)}`] : []), a.corpsBrut ? 'corpsBrut = true' : `champ = ${chaineKotlin(a.champ)}`, ...(a.source && resultat ? ['attendue = true'] : []), ...(suivi ? [`progression = { ${suivi} = it }`] : [])].join(', ');
         const appel = `Serveur.${c.essai ? 'televerserOuEchouer' : 'televerser'}(${fichier}, ${this.adresse(a)}, ${options})`;
         e.ligne(resultat ? `${appel}?.let { ${resultat} = it }` : appel);
         return;
@@ -759,9 +759,9 @@ export class EcrivainActions {
       return;
     }
     if (!resultat) {
-      if (c.essai) e.ligne(`Serveur.appel(${adresse}${fin})`);
+      if (c.essai) e.ligne(`Serveur.appel(${adresse}${fin}, sansReponse = true)`);
       else if (a.mode === 'envoyer') e.ligne(`if (!Serveur.appelReussi(${adresse}${fin})) ${sortie(c)}`);
-      else e.ligne(`Serveur.lire(${adresse}${fin})`);
+      else e.ligne(`Serveur.appelReussi(${adresse}${fin})`);
       return;
     }
     const n = ++this.numero;
@@ -811,7 +811,7 @@ export class EcrivainActions {
       e.ligne(c.essai ? `Serveur.appelOuGarder(${appel})` : `if (!Serveur.appelReussiOuGarder(${appel})) ${sortie(c)}`);
       return;
     }
-    if (c.essai) e.ligne(`Serveur.appel(${adresse}, ${options})`);
+    if (c.essai) e.ligne(`Serveur.appel(${adresse}, ${options}, sansReponse = true)`);
     else e.ligne(`if (!Serveur.appelReussi(${adresse}, ${options})) ${sortie(c)}`);
   }
 }

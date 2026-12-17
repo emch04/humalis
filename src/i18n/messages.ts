@@ -131,6 +131,8 @@ export const MESSAGES: Versions[] = [
   // Une valeur dans une adresse, les clés d'accès et la preuve récente.
   { fr: "Rien n'a été envoyé : il manque une valeur dans l'adresse", en: 'Nothing was sent: a value is missing in the address' },
   { fr: "Rien n'a été envoyé : une valeur ne convient pas dans l'adresse", en: 'Nothing was sent: a value does not fit in the address' },
+  { fr: "La réponse n'a pas pu être lue : elle n'est pas en JSON.", en: 'The answer could not be read: it is not JSON.' },
+  { fr: "La réponse n'a pas pu être lue : il y manque", en: 'The answer could not be read: it is missing' },
   { fr: 'Confirmez que c’est bien vous', en: 'Confirm that it is you' },
   { fr: "Cette action est sensible. Confirmez-la avec votre clé d'accès : Face ID, Touch ID ou Windows Hello.", en: 'This action is sensitive. Confirm it with your passkey: Face ID, Touch ID or Windows Hello.' },
   { fr: 'Confirmer', en: 'Confirm' },

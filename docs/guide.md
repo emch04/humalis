@@ -7555,6 +7555,10 @@ page "produit" avec parametre id :
 - `session astratra` : l'API utilise la connexion des packs Astratra. Ses réponses sont alors
   attendues sous `data`, et ses erreurs dans `message`, comme celles des packs. Si l'API répond
   sans enveloppe, écris `enveloppe ""`.
+- Une réponse que la page ne sait pas lire est une erreur, pas une liste vide : l'enveloppe
+  annoncée n'y est pas, ou ce n'est pas du JSON (une page HTML, un son, une image). La
+  variable garde sa valeur, `est en erreur` devient vrai, et le message dit ce qui manque.
+  Une requête sans `dans` ne lit pas la réponse.
 - Une route peut `lire`, `creer`, `modifier` (`par remplacement` pour un PUT) et
   `supprimer`. Un jeton secret ne s'écrit jamais dans le fichier : Humalis le
   refuse.

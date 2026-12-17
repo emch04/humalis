@@ -7,7 +7,6 @@ import type { ActionDonnee, Donnee, InstructionServeur, MorceauAdresse, Modifica
 import { listeDe, type TypeValeur } from './types.js';
 import type { Diagnostic } from './erreurs.js';
 import { proposerNom } from './suggestions.js';
-import { camel } from '../cibles/web/noms.js';
 
 /** Ce que l'analyse retient de chaque source, pour vérifier les requêtes qui la visent. */
 export interface InfoSource {
@@ -64,6 +63,9 @@ export function comparerRoutes(a: string, b: string): number {
   return 0;
 }
 
+/** Le nom d'un champ dans une application : ni majuscule ni accent (elements.ts, sans l'importer : il dépend du parser). */
+const sansMajuscules = (nom: string): string => nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 export function analyserSources(sources: Source[], serveurs: Serveur[], diagnostics: Diagnostic[]): void {
   const erreur = (message: string, ligne: number) => diagnostics.push({ gravite: 'erreur', message, ligne });
   const avertissement = (message: string, ligne: number) => diagnostics.push({ gravite: 'avertissement', message, ligne });
@@ -98,7 +100,7 @@ export function analyserSources(sources: Source[], serveurs: Serveur[], diagnost
         if (champs.has(champ.nom)) erreur(`le champ « ${champ.nom} » est déjà déclaré dans la donnée « ${donnee.nom} ».`, champ.ligne);
         champs.add(champ.nom);
         // Dans une application, un champ perd ses majuscules : deux champs d'une même donnée doivent rester deux noms.
-        const pareil = [...champs].find((autre) => autre !== champ.nom && camel(autre) === camel(champ.nom));
+        const pareil = [...champs].find((autre) => autre !== champ.nom && sansMajuscules(autre) === sansMajuscules(champ.nom));
         if (pareil !== undefined) erreur(`dans la donnée « ${donnee.nom} », « ${pareil} » et « ${champ.nom} » ne se distinguent que par leurs majuscules : pour Humalis, c'est le même nom. Déclarez seulement celui que vos pages lisent.`, champ.ligne);
       }
     }

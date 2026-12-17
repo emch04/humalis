@@ -5,6 +5,7 @@ import type { Application, SourceRI } from '../../ri/types.js';
 import { variableDAdresse } from '../web/sources.js';
 import { ADRESSES_JS } from '../commun/adresses.js';
 import { nomsDeLaSource, NOMS_DE_CHAMPS_JS } from '../commun/noms-de-champs.js';
+import { REPONSES_JS } from '../commun/reponses-source.js';
 import { avecLocalesSynchro, avecSecuriteWeb } from '../commun/donnees-comptes-web.js';
 
 export function serveurJs(o: { application: Application; session: boolean; sessionDuServeur: boolean }): string {
@@ -33,6 +34,7 @@ ${BASE}
 ${ADRESSES_JS}
 ${LECTURES}
 ${sources ? `${NOMS_DE_CHAMPS_JS}
+${REPONSES_JS}
 const SOURCES = {\n${configuration}\n};\n${SOURCES}` : ''}
 ${sessionDuServeur ? RENOUVELLEMENT : ''}
 ${codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel))}
@@ -267,7 +269,7 @@ async function executerSource(url, options, entetes, source, lecture) {
     try {
       const reponse = await (source.session && !lecture ? envoyerAvecJeton : fetch)(url, { ...options, headers: entetes, credentials: source.session ? 'include' : 'omit', redirect: 'follow', signal: controle.signal });
       const texte = await reponse.text();
-      const corps = texte === '' ? undefined : (() => { try { return JSON.parse(texte); } catch { return undefined; } })();
+      const corps = texte === '' ? undefined : (() => { try { return JSON.parse(texte); } catch { return ILLISIBLE; } })();
       if (reponse.ok) return corps;
       // Une action sensible : la personne confirme avec sa clé d'accès, puis la requête repart une seule fois.
       if (!prouvee && source.compte && preuveDemandee(reponse.status, corps)) {
@@ -293,13 +295,13 @@ async function executerSource(url, options, entetes, source, lecture) {
 }
 function extraire(brut, source, appel, actuelle) {
   if (brut === undefined) return actuelle;
-  const valeur = suivre(suivre(brut, source.enveloppe), appel.dans);
+  const valeur = suivre(lireReponse(brut, source.enveloppe, actuelle !== undefined), appel.dans);
   if (valeur === undefined || valeur === null) return actuelle;
   return Array.isArray(actuelle) && !Array.isArray(valeur) ? actuelle : source.noms.recus(valeur);
 }
 const versLaSource = (donnees, options) => (options?.source ? SOURCES[options.source].noms.envoyes(donnees) : donnees);
 function messageDeLErreur(erreur) {
-  if (erreur instanceof AdresseRefusee) return erreur.message;
+  if (erreur instanceof AdresseRefusee || erreur instanceof ReponseIllisible) return erreur.message;
   if (erreur instanceof ErreurSource) {
     if (erreur.code === 429) return 'Trop de demandes en peu de temps. Patientez un moment, puis réessayez.';
     if (erreur.code === 401) return 'Connectez-vous pour continuer.';
@@ -334,15 +336,16 @@ async function appelerSource(adresse, options, actuelle, appel) {
       if (lecture) {
         cacheDesSources.enCours.set(cle, attente);
         void attente.then(
-          (valeur) => { cacheDesSources.enCours.delete(cle); if (source.cache > 0 && (!source.session || epoque === epoqueLectures)) cacheDesSources.garder(cle, valeur, Date.now() + source.cache * 1000); },
+          (valeur) => { cacheDesSources.enCours.delete(cle); if (source.cache > 0 && valeur !== ILLISIBLE && (!source.session || epoque === epoqueLectures)) cacheDesSources.garder(cle, valeur, Date.now() + source.cache * 1000); },
           () => cacheDesSources.enCours.delete(cle),
         );
       }
     }
     const brut = await attente;
     if (!lecture) cacheDesSources.vider(source.base);
+    const lue = extraire(brut, source, appel, actuelle);
     appel.suivi?.(REPOS);
-    return extraire(brut, source, appel, actuelle);
+    return lue;
   } catch (erreur) {
     const message = messageDeLErreur(erreur);
     derniereRaison = message; echecs++;
@@ -1099,7 +1102,7 @@ function envoyerUnFichier(fichier, adresse, options, avancer) {
       // Le premier envoi d'une visite : le serveur vient de donner le jeton CSRF, le fichier repart une fois avec lui.
       if (xhr.status === 403 && premier && csrf()) return resoudre(envoyerUnFichier(fichier, adresse, options, avancer));
       let json;
-      try { json = xhr.responseText === '' ? undefined : JSON.parse(xhr.responseText); } catch { json = undefined; }
+      try { json = xhr.responseText === '' ? undefined : JSON.parse(xhr.responseText); } catch { json = options.source === undefined ? undefined : ILLISIBLE; }
       if (xhr.status >= 200 && xhr.status < 300) return resoudre(json);
       const message = suivre(json, source.erreur);
       rejeter({ code: xhr.status, message: typeof message === 'string' ? message : '', corps: json });
@@ -1110,6 +1113,7 @@ function envoyerUnFichier(fichier, adresse, options, avancer) {
   });
 }
 function messageDuFichier(erreur) {
+  if (erreur instanceof AdresseRefusee || (typeof ReponseIllisible === 'function' && erreur instanceof ReponseIllisible)) return erreur.message;
   if (erreur.code === 429) return 'Trop de demandes en peu de temps. Patientez un moment, puis réessayez.';
   if (erreur.code === 401) return 'Connectez-vous pour continuer.';
   if (erreur.code === 413) return erreur.message || 'Ce fichier est trop gros pour le serveur.';
@@ -1138,7 +1142,7 @@ export async function televerser(choisi, adresse, options, actuelle) {
         await preuve.assurer(depuis).catch((erreur) => { throw { code: 403, message: erreur.message }; });
         return envoyerUnFichier(fichier, adresse, options, avancer);
       });
-      const recue = suivre(brut, source.enveloppe), valeur = source.noms ? source.noms.recus(recue) : recue;
+      const recue = options.source === undefined ? brut : lireReponse(brut, source.enveloppe, options.attendue === true), valeur = source.noms ? source.noms.recus(recue) : recue;
       // Le serveur du projet répond la fiche créée, telle quelle (son champ peut s'appeler « fichier »).
       reponses.push(options.source !== undefined && valeur !== null && typeof valeur === 'object' && 'fichier' in valeur ? valeur.fichier : valeur);
     }

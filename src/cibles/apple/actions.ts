@@ -1055,6 +1055,7 @@ export class EcrivainActions {
       a.corpsBrut ? 'corpsBrut: true' : `champ: ${chaineSwift(a.champ)}`,
       // Les autres champs de la fiche, dans le même formulaire, nommés comme sur le web.
       ...(a.serveurDuProjet && a.champs?.length ? [`champs: [${a.champs.map((ch) => `${chaineSwift(ch.champ)}: ${enValeurSwift(this.x(ch.valeur).code)}`).join(', ')}]`] : []),
+      ...(a.source && resultat ? ['attendue: true'] : []),
       ...(suivi ? [`progression: { ${suivi.code} = $0 }`] : []),
     ].join(', ');
     const type = resultat ? this.v.types.swift(resultat.type) : 'ValeurHumalis';

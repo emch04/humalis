@@ -10,6 +10,7 @@
 
 import { ADRESSES_KT } from '../commun/adresses.js';
 import { NOMS_DE_CHAMPS_KT } from '../commun/noms-de-champs.js';
+import { REPONSES_KT } from '../commun/reponses-source.js';
 import { DECIMAUX_OCTETS_KT } from './decimaux-octets.js';
 import { MATHS_EXACTES_KT } from './maths-exactes.js';
 import { ALGEBRE_KT } from './algebre.js';
@@ -1734,6 +1735,8 @@ data class SourceHumalis(
 
 ${NOMS_DE_CHAMPS_KT}
 
+${REPONSES_KT}
+
 private class Reponse(val code: Int, val corps: String, val cookies: List<String>)
 
 ${ADRESSES_KT.trim()}
@@ -1881,7 +1884,7 @@ object Serveur {
     }
 
     /** « envoyer fichier … » : le fichier seul, ou un formulaire ; la progression va de 0 à 100. */
-    suspend fun televerserOuEchouer(fichier: Any?, adresse: String, source: SourceHumalis? = null, corpsBrut: Boolean = false, champ: String = "fichier", progression: ((Double) -> Unit)? = null): Any? {
+    suspend fun televerserOuEchouer(fichier: Any?, adresse: String, source: SourceHumalis? = null, corpsBrut: Boolean = false, champ: String = "fichier", attendue: Boolean = false, progression: ((Double) -> Unit)? = null): Any? {
         val chemin = texte(champ(fichier, "chemin"))
         if (chemin.isEmpty()) throw ErreurHumalis("Choisissez d'abord un fichier.")
         // Un fichier choisi ou gardé par l'application, jamais celui qu'une fiche venue d'ailleurs désignerait.
@@ -1902,8 +1905,8 @@ object Serveur {
         }
         if (r.code !in 200..299) throw refus(r, source)
         progression?.invoke(100.0)
-        val recue = suivre(lireJson(r.corps), source?.enveloppe)
-        return if (source == null) recue else source.noms.recus(recue)
+        if (source == null) return lireJson(r.corps)
+        return if (!attendue || r.corps.isBlank()) null else source.noms.recus(lireReponse(r.corps, source.enveloppe))
     }
 
     /** Un nom de fichier dans un en-tête de formulaire : ses guillemets et ses fins de ligne n'y ajoutent rien (la règle du web). */
@@ -1949,8 +1952,8 @@ object Serveur {
         }
     }
 
-    suspend fun televerser(fichier: Any?, adresse: String, source: SourceHumalis? = null, corpsBrut: Boolean = false, champ: String = "fichier", progression: ((Double) -> Unit)? = null): Any? = try {
-        televerserOuEchouer(fichier, adresse, source, corpsBrut, champ, progression)
+    suspend fun televerser(fichier: Any?, adresse: String, source: SourceHumalis? = null, corpsBrut: Boolean = false, champ: String = "fichier", attendue: Boolean = false, progression: ((Double) -> Unit)? = null): Any? = try {
+        televerserOuEchouer(fichier, adresse, source, corpsBrut, champ, attendue, progression)
     } catch (e: ErreurHumalis) {
         Messages.afficher(e.raison, "erreur")
         null
@@ -2183,6 +2186,7 @@ object Serveur {
         dans: String? = null,
         suivi: ((EtatRequete) -> Unit)? = null,
         cleEnvoi: String? = null,
+        sansReponse: Boolean = false,
     ): Any? {
         suivi?.invoke(EtatRequete("chargement"))
         try {
@@ -2216,9 +2220,12 @@ object Serveur {
                 }
                 throw erreur
             }
+            // Une réponse qu'aucune variable n'attend n'est pas lue ; celle d'une API qui ne se lit pas est une erreur.
+            val vide = r.corps.isBlank() || sansReponse
+            val lue = if (vide) null else if (source == null) lireJson(r.corps) else lireReponse(r.corps, source.enveloppe)
             suivi?.invoke(EtatRequete())
-            if (r.corps.isBlank()) return null
-            val recue = suivre(suivre(lireJson(r.corps), source?.enveloppe), dans)
+            if (vide) return null
+            val recue = suivre(lue, dans)
             return if (source == null) recue else source.noms.recus(recue)
         } catch (e: ErreurHumalis) {
             suivi?.invoke(EtatRequete("erreur", e.raison))
@@ -2268,7 +2275,7 @@ object Serveur {
         dans: String? = null,
         suivi: ((EtatRequete) -> Unit)? = null,
     ): Boolean = try {
-        appel(adresse, methode, envoi, id, source, filtres, dans, suivi)
+        appel(adresse, methode, envoi, id, source, filtres, dans, suivi, sansReponse = true)
         true
     } catch (e: ErreurHumalis) {
         Messages.afficher(e.raison, "erreur")

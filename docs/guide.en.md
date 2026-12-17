@@ -7536,6 +7536,10 @@ page "product_page" avec parametre id :
 - `session astratra`: the API uses the Astratra packs' login. Its answers are then expected under
   `data`, and its errors in `message`, like those of the packs. If the API answers without a
   wrapper, write `enveloppe ""`.
+- An answer the page cannot read is an error, not an empty list: the declared wrapper is
+  missing, or it is not JSON (an HTML page, a sound, an image). The variable keeps its value,
+  `est en erreur` becomes true, and the message says what is missing. A request without `dans`
+  does not read the answer.
 - A route can `lire` (read), `creer` (create), `modifier` (update, `par
   remplacement` for a PUT) and `supprimer` (delete). A secret token is never
   written in the file: Humalis refuses it.

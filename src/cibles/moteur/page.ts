@@ -602,7 +602,7 @@ export class GenerateurMoteur extends GenerateurPage {
       case 'envoiFichier': {
         const suivie = action.resultat !== undefined && (this.ecran.etatsRequetes?.includes(action.resultat) ?? false);
         const options = [
-          ...(action.source ? [`source: ${chaine(action.source)}`] : []),
+          ...(action.source ? [`source: ${chaine(action.source)}`, ...(action.resultat !== undefined ? ['attendue: true'] : [])] : []),
           action.corpsBrut ? 'corpsBrut: true' : `champ: ${chaine(action.champ)}`,
           // Le serveur du projet : les autres champs de la fiche partent dans le même formulaire.
           ...(action.champs?.length ? [`champs: { ${action.champs.map((c) => `${chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }`] : []),
