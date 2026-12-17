@@ -7566,6 +7566,10 @@ page "product_page" avec parametre id :
   Give your own: `horodatage : texte depuis "le"`. Your pages read `mesure.horodatage` and write
   `avec horodatage = …`; the API keeps `le`, even deep inside a record. Within a source, an API
   field has the same name everywhere.
+- A `date` field compares as a date: `si ligne.vu_le est inferieur a maintenant`, `lignes dont vu_le est
+  superieur a hier` (with `calcul hier = aujourd'hui moins 1 jour`). Time and time zone count: 10:00 in London comes
+  after 10:30 in Paris. A missing date is neither before nor after. The same field works with
+  `heure de ligne.vu_le` and `{ligne.vu_le depuis}`.
 - A field whose keys the API chooses (labels, translations) is a `dictionnaire`
   (`etiquettes : dictionnaire`). It is read like any other: `valeur de "ville" dans
   ligne.etiquettes`, `cles de ligne.etiquettes`. Its keys never change.

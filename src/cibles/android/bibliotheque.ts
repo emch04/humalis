@@ -8,6 +8,7 @@
  * TypeScript) : `kotlin()` les remet en `${…}`.
  */
 
+import { DATES_KOTLIN } from '../commun/dates.js';
 import { ADRESSES_KT } from '../commun/adresses.js';
 import { NOMS_DE_CHAMPS_KT } from '../commun/noms-de-champs.js';
 import { REPONSES_KT } from '../commun/reponses-source.js';
@@ -1115,6 +1116,8 @@ private fun heureLueHumalis(instant: Any?, fuseau: ZoneId): String {
     return date.atZoneSameInstant(fuseau).format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
 }
 
+${DATES_KOTLIN.trim()}
+
 fun heureLocaleHumalis(instant: Any?): String = heureLueHumalis(instant, ZoneId.systemDefault())
 
 fun heureDansFuseauHumalis(instant: Any?, nom: Any?): String = heureLueHumalis(instant, fuseauLuHumalis(nom))
@@ -1741,6 +1744,9 @@ private class Reponse(val code: Int, val corps: String, val cookies: List<String
 
 ${ADRESSES_KT.trim()}
 
+/** La réponse d'un envoi accepté ; elle peut être vide. */
+class EnvoiReussi(val valeur: Any?)
+
 /**
  * La preuve récente : avant une action sensible, une API existante répond 403 { code: "preuve_recente_requise" }. La
  * personne confirme avec sa clé d'accès, une seule fois pour toutes les requêtes refusées ensemble, puis chacune repart
@@ -2280,9 +2286,6 @@ object Serveur {
         false
     }
 }
-
-/** La réponse d'un envoi accepté ; elle peut être vide. */
-class EnvoiReussi(val valeur: Any?)
 
 /** La personne connectée, lue sur /auth/me ; le jeton d'accès et son renouvellement sont gardés au coffre. */
 object Session {

@@ -1002,6 +1002,8 @@ page "catalogue" :
   price = 10` (PATCH, ou PUT si la route dit `modifier produit par
   remplacement`). L'identifiant se met à la fin de la route, ou à la place
   de `:id`.
+- Un champ `date` se compare comme une date, fuseau compris : `postes dont
+  vu_le est inferieur a maintenant`. Avec un nombre, c'est une erreur.
 - Une API qui veut une confirmation : `supprimer projet de "projets" de la
   source "api" avec confirmation = nom_tape`. Les champs partent dans le corps
   du DELETE, sous leur nom exact ; une preuve récente les renvoie aussi.

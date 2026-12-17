@@ -657,7 +657,8 @@ export type TypeChamp =
   | { genre: 'octets' }
   | { genre: 'nombre' }
   | { genre: 'booleen' }
-  | { genre: 'date' }
+  /** `instant` : le champ d'une source ; l'API y met un jour ou un instant, dans le fuseau de son choix. */
+  | { genre: 'date'; instant?: true }
   /** « contexte : dictionnaire », dans une source : des clés choisies par l'API, gardées telles quelles. */
   | { genre: 'dictionnaire' }
   | { genre: 'liste'; de: TypeChamp }
@@ -2643,7 +2644,7 @@ export interface OperationGeneraliste {
 
 export type OperationGeneralisteNom =
   | 'enDecimal' | 'additionDecimale' | 'soustractionDecimale' | 'produitDecimal' | 'divisionDecimale' | 'comparerDecimaux'
-  | 'trierDecimaux' | 'agregatDecimal' | 'comparerOctets'
+  | 'trierDecimaux' | 'agregatDecimal' | 'comparerOctets' | 'comparerDates'
   | 'formaterDecimal' | 'decimalDuServeur' | 'octetsDuServeur' | 'octetsDe' | 'texteDesOctets' | 'compterOctets' | 'elementOctets'
   | import('./persistance.js').OperationPersistance
   | 'decouper' | 'joindre' | 'caracteres' | 'place' | 'sansEspaces' | 'enNombre'

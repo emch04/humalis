@@ -804,6 +804,7 @@ export const CODES: Record<string, string> = {
   "source-nom-deja-pris": "HUM-3531",
   "depuis-hors-source": "HUM-3532",
   "depuis-sans-nom": "HUM-3533",
+  "date-et-nombre": "HUM-3534",
   "variable-de-ligne-changee": "HUM-3525",
   "variable-de-bloc-depart": "HUM-3526",
   "capture-double-app": "HUM-1448",

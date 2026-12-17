@@ -5,6 +5,7 @@
  * Swift lisible, que l'on peut lire et changer.
  */
 
+import { DATES_SWIFT } from '../commun/dates.js';
 import { DECIMAUX_OCTETS_SWIFT } from './decimaux-octets.js';
 import { MATHS_EXACTES_SWIFT } from './maths-exactes.js';
 import { STATISTIQUES_SWIFT } from './statistiques.js';
@@ -672,6 +673,8 @@ func dateEtHeureHumalisEssai(_ texte: String, _ nom: String) throws -> String {
 func heureLocaleHumalis(_ instant: String) -> String {
     fuseauSansErreurHumalis { try heureLocaleHumalisEssai(instant) }
 }
+
+${DATES_SWIFT.trim()}
 
 func heureDansFuseauHumalis(_ instant: String, _ nom: String) -> String {
     fuseauSansErreurHumalis { try heureDansFuseauHumalisEssai(instant, nom) }

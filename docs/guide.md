@@ -7586,6 +7586,10 @@ page "produit" avec parametre id :
   le tien : `horodatage : texte depuis "le"`. Tes pages lisent `mesure.horodatage` et écrivent
   `avec horodatage = …` ; l'API garde `le`, même au fond d'une fiche. Dans une source, un champ
   de l'API porte le même nom partout.
+- Un champ `date` se compare comme une date : `si ligne.vu_le est inferieur a maintenant`, `lignes dont vu_le est
+  superieur a hier` (avec `calcul hier = aujourd'hui moins 1 jour`). L'heure et le fuseau comptent : 10 h à Londres
+  vient après 10 h 30 à Paris. Une date absente n'est ni avant ni après. Le même champ sert avec
+  `heure de ligne.vu_le` et `{ligne.vu_le depuis}`.
 - Un champ dont l'API choisit les clés (des étiquettes, des traductions) est un `dictionnaire`
   (`etiquettes : dictionnaire`). Il se lit comme un autre : `valeur de "ville" dans
   ligne.etiquettes`, `cles de ligne.etiquettes`. Ses clés ne changent jamais.

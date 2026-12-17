@@ -758,6 +758,8 @@ export class Valeurs {
       }
       case 'comparerOctets':
         return { code: `comparerOctetsHumalis(${octets(a[0])}, ${octets(a[1])})`, type: NOMBRE, opt: false };
+      case 'comparerDates':
+        return { code: `comparerDatesHumalis(${a.map((v) => this.versOpt(this.expr(v), TEXTE)).join(', ')})`, type: NOMBRE, opt: false };
       case 'formaterDecimal':
         return { code: `formaterDecimalHumalis(${decimal(a[0])}${a[1] ? `, ${this.texte(a[1])}` : ''})`, type: TEXTE, opt: false };
       case 'octetsDe':

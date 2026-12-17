@@ -1175,7 +1175,9 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     const cheminServeur = `app/src/main/java/${paquet.replace(/\./g, '/')}/Serveur.kt`;
     const contenuServeur = fichiers.get(cheminServeur);
     if (typeof contenuServeur === 'string') {
-      fichiers.set(cheminServeur, contenuServeur.replace('\n}\n\n/** La personne connectée', `\n${AGENTS_SERVEUR_KT}\n}\n\n/** La personne connectée`));
+      const complet = contenuServeur.replace('\n}\n\n/** La personne connectée', `\n${AGENTS_SERVEUR_KT}\n}\n\n/** La personne connectée`);
+      if (complet === contenuServeur) throw new Error('Serveur.kt : la place des agents est introuvable.');
+      fichiers.set(cheminServeur, complet);
     }
   }
   if (utiliseIaAppareilAndroid(application)) {

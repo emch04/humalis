@@ -12,6 +12,7 @@ import { estOperationVision, type OperationVisionNom } from '../../analyse/visio
  */
 import { DECIMAUX_OCTETS_JS } from './decimaux-octets.js';
 import { ALGEBRE_JS } from './algebre.js';
+import { DATES_JS } from '../commun/dates.js';
 import { STATISTIQUES_JS } from './statistiques.js';
 import { FOURIER_JS } from './fourier.js';
 import { EDO_JS } from './edo.js';
@@ -26,6 +27,7 @@ const OUTILS = {
   trierDecimaux: 'trierDecimauxHumalis',
   agregatDecimal: 'agregatDecimalHumalis',
   comparerOctets: 'comparerOctetsHumalis',
+  comparerDates: 'comparerDatesHumalis',
   enDecimal: 'enDecimalHumalis',
   decimalDuServeur: 'decimalDuServeurHumalis',
   octetsDuServeur: 'octetsDuServeurHumalis',
@@ -331,7 +333,7 @@ const FUSEAUX_JS = String.raw`
   }
 `;
 
-const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et les dictionnaires ──────────────────────────────
+const GENERALISTE_BASE_JS = FUSEAUX_JS + DATES_JS + `  // ─── Le texte, le JSON et les dictionnaires ──────────────────────────────
 
   /** Un texte pour un message d'erreur : coupé s'il est long. */
   function extraitHumalis(valeur) {

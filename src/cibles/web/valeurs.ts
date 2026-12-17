@@ -234,6 +234,7 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
           return { genre: 'octets' };
         case 'comparerDecimaux':
         case 'comparerOctets':
+        case 'comparerDates':
         case 'compterOctets':
         case 'elementOctets':
           return { genre: 'nombre' };

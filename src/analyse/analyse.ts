@@ -288,7 +288,7 @@ export interface ResultatAnalyse {
   ajoutsUniques: Set<Instruction>;
   /** « a + b », « a - b », « 2 * a » sur des matrices : l'opération de matrices qui remplace le calcul de nombres. */
   calculsDecimaux: Map<Expression, (typeof OPERATIONS_DECIMALES)[keyof typeof OPERATIONS_DECIMALES]>;
-  comparaisonsExactes: Map<Test, 'comparerDecimaux' | 'comparerOctets'>;
+  comparaisonsExactes: Map<Test, 'comparerDecimaux' | 'comparerOctets' | 'comparerDates'>;
   listesDecimales: Set<Expression>;
   lecturesOctets: Set<Expression>;
   nomsXml: Set<Expression>;
@@ -3565,8 +3565,17 @@ class AnalysePage {
 
       default: {
         // Deux dates (« 2026-11-01 ») se comparent comme leurs textes : « jour est superieur a debut ».
-        const datees = [test.gauche, test.droite].some((e) => e !== undefined && this.estExpressionDate(e));
-        if (datees && [gauche, droite].every((t) => !estConnu(t) || t.genre === 'texte')) return;
+        const dates = ([[test.gauche, gauche], [test.droite, droite]] as const).filter(([e, t]) => e !== undefined && (this.estExpressionDate(e) || (t.genre === 'texte' && t.date !== undefined)));
+        if (dates.length > 0 && [gauche, droite].every((t) => !estConnu(t) || t.genre === 'texte')) {
+          // Une date d'une source peut être un instant, dans n'importe quel fuseau : l'ordre se calcule, il ne se lit pas.
+          if (dates.some(([, t]) => t.genre === 'texte' && t.date === 'instant')) this.resultat.comparaisonsExactes.set(test, 'comparerDates');
+          return;
+        }
+        const instant = dates.find(([, t]) => t.genre === 'texte' && t.date === 'instant');
+        if (instant) {
+          this.erreur(`${decrire(instant[0]!)} est une date ; « ${NOMS_OPERATEURS[test.operateur]} » attend aussi une date de l'autre côté (« maintenant », « aujourd'hui », un autre champ date).`, test.ligne);
+          return;
+        }
         for (const [expression, type] of [
           [test.gauche, gauche],
           [test.droite, droite],
@@ -5490,6 +5499,7 @@ class AnalysePage {
     if (type.genre === 'octets') return OCTETS;
     if (type.genre === 'booleen') return BOOLEEN;
     if (type.genre === 'dictionnaire') return INCONNU;
+    if (type.genre === 'date') return { genre: 'texte', date: type.instant ? 'instant' : true };
     return TEXTE;
   }
 

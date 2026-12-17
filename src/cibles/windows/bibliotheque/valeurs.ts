@@ -4,6 +4,7 @@
  * une liste et une fiche. Les opérations du langage (additionner, comparer, filtrer,
  * écrire un nombre ou une date à la française) sont des fonctions de la classe V.
  */
+import { DATES_CS } from '../../commun/dates.js';
 import { DECIMAUX_OCTETS_CS } from './decimaux-octets.js';
 import { MATHS_EXACTES_CS } from './maths-exactes.js';
 import { ALGEBRE_CS } from './algebre.js';
@@ -1678,6 +1679,7 @@ ${DECIMAUX_OCTETS_CS}
         return Langues.Actuelle == "fr" ? $"{Jours[(int)d.Value.DayOfWeek]} {d.Value.Day} {Mois[d.Value.Month - 1]}" : d.Value.ToString(Langues.Actuelle == "en" ? "dddd d MMMM" : "dddd, d MMMM", Langues.Culture);
     }
 
+${DATES_CS.slice(1)}
     public static string Depuis(object? v)
     {
         var texte = T(v);

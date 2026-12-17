@@ -349,7 +349,7 @@ export class ExpressionsCs {
           comparerDecimaux: 'ComparerDecimaux', formaterDecimal: 'FormaterDecimal', octetsDe: 'OctetsDe', texteDesOctets: 'TexteDesOctets',
           compterOctets: 'CompterOctets', elementOctets: 'ElementOctets',
           decimalDuServeur: 'DecimalDuServeur', octetsDuServeur: 'OctetsDuServeur',
-          trierDecimaux: 'TrierDecimaux', agregatDecimal: 'AgregatDecimal', comparerOctets: 'ComparerOctets',
+          trierDecimaux: 'TrierDecimaux', agregatDecimal: 'AgregatDecimal', comparerOctets: 'ComparerOctets', comparerDates: 'ComparerDates',
           decouper: 'Decouper', joindre: 'Joindre', caracteres: 'Caracteres', place: 'Place', sansEspaces: 'SansEspaces', enNombre: 'EnNombre', lireJson: 'LireJson', enJson: 'EcrireJson', dictionnaireVide: 'Dictionnaire', valeurDans: 'ValeurDans', cles: 'Cles', aLaCle: 'ALaCle',
           puissance: 'Puissance', valeurAbsolue: 'ValeurAbsolue', arrondiInferieur: 'ArrondiInferieur', arrondiSuperieur: 'ArrondiSuperieur', sinus: 'Sinus', cosinus: 'Cosinus', pi: 'Pi', hasardGraine: 'HasardGraine',
           heureLocale: 'HeureLocale', heureDansFuseau: 'HeureDansFuseau', dateEtHeure: 'DateEtHeure', fuseauHoraire: 'FuseauHoraire',

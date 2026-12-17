@@ -103,6 +103,24 @@ const surServeur = (champ: string) => [
   '    titre "Notes"',
 ].join('\n');
 
+const dateLue = (test: string) => [
+  'source "suivi" :',
+  '    adresse "https://api.exemple.org"',
+  '    donnee visite :',
+  '        vu_le : date',
+  '    route "visite" :',
+  '        lire visite',
+  '',
+  'page "accueil" :',
+  '    variable a_lu = rien',
+  '    titre "Visite"',
+  '    quand la page se charge :',
+  '        envoyer requete vers "visite" de la source "suivi" dans a_lu',
+  `    si ${test} :`,
+  '        texte "Vu"',
+  '',
+].join('\n');
+
 export const ENTREES_ERREURS_SOURCES: EntreeErreur[] = [
   e('source-champs-majuscules', 'sens', 'Deux champs que seules les majuscules distinguent',
     'Une source garde les noms de son API, majuscules comprises. Mais dans tes pages, « creeLe » et « creele » sont le même nom : l’un des deux ne se lirait jamais.',
@@ -152,4 +170,10 @@ export const ENTREES_ERREURS_SOURCES: EntreeErreur[] = [
     renomme(['vu : texte depuis ""'], ['nom : texte']),
     renomme(['vu : texte depuis "le"'], ['nom : texte']),
     "écrivez le nom du champ dans l'API"),
+  e('date-et-nombre', 'sens', 'Une date d’une API comparée à un nombre',
+    'Un champ « date » d’une source se compare à une autre date : elle est avant, ou après. Un nombre n’est ni l’un ni l’autre.',
+    'Compare-la à « maintenant », à « aujourd’hui », à « aujourd’hui moins 7 jours » ou à un autre champ date.',
+    dateLue('a_lu.vu_le est superieur a 3'),
+    dateLue('a_lu.vu_le est superieur a aujourd\'hui'),
+    "attend aussi une date de l'autre côté"),
 ];

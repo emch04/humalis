@@ -7,7 +7,8 @@ import type { Expression } from '../parser/ast.js';
 import { type Dimension, decrireDimension, memesDimensions } from './unites.js';
 
 export type TypeValeur =
-  | { genre: 'texte' }
+  /** `date` : un champ « date » ; « instant » s'il vient d'une source (un jour ou un instant, dans un fuseau quelconque). */
+  | { genre: 'texte'; date?: true | 'instant' }
   | { genre: 'decimal' }
   | { genre: 'octets' }
   | { genre: 'elementXml' }
