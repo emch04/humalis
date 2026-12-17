@@ -3212,6 +3212,7 @@ page "documentation_10" dans "documentation" adresse "/documentation/fiches-le-t
                 texte "{day en date longue avec majuscule}"
         texte "`en date longue`, `en lettres`, `avec majuscule` and `initiales de` follow the page's language (see several languages)."
         texte "`heure de reunion` returns 24-hour text (“HH:MM”) in the device’s or server’s time zone. Add `a "Europe/Paris"` to read the same instant in another zone. `fuseau horaire` returns the local IANA time zone name."
+        texte "The day of an instant is the device's day too: `2026-12-10T23:00:00Z` reads \"11 December 2026\" in Paris and \"10 December 2026\" in New York, wherever a date is read (`{d}`, `en date longue`, `plus 3 jours`, `jours entre`, `jour du mois de`, a `champ date`). A day on its own (`2026-12-10`) never shifts: keep that form for a birthday or a holiday. On the server, days are counted in UTC."
         texte "`date et heure` takes `YYYY-MM-DD HH:MM` text and an IANA time zone. A malformed date or a quoted unknown zone is reported at compile time. Computed texts are checked at run time. When clocks change, a skipped minute is rejected and a repeated minute selects the earlier instant. The C target requires POSIX for these operations, which are unavailable in WebAssembly."
         code humalis :
             programme :
@@ -3366,6 +3367,7 @@ page "documentation_10" dans "documentation" adresse "/documentation/fiches-le-t
                 texte "{jour en date longue avec majuscule}"
         texte "`en date longue`, `en lettres`, `avec majuscule` et `initiales de` suivent la langue de la page (voir plusieurs langues)."
         texte "`heure de reunion` donne un texte sur 24 heures (« HH:MM »), dans le fuseau de l’appareil ou du serveur. Ajoutez `a "Europe/Paris"` pour lire le même instant dans un autre fuseau. `fuseau horaire` donne le nom IANA du fuseau local."
+        texte "Le jour d'un instant est lui aussi celui de l'appareil : `2026-12-10T23:00:00Z` s'affiche « 11 décembre 2026 » à Paris et « 10 décembre 2026 » à New York, partout où une date se lit (`{d}`, `en date longue`, `plus 3 jours`, `jours entre`, `jour du mois de`, un `champ date`). Un jour seul (`2026-12-10`) ne se décale jamais : garde cette forme pour un anniversaire ou un jour férié. Sur le serveur, les jours se comptent en temps universel."
         texte "`date et heure` prend un texte `AAAA-MM-JJ HH:MM` et un fuseau IANA. Une date mal formée ou un fuseau inconnu écrit entre guillemets est signalé à la compilation. Si le texte est calculé, l’erreur est signalée à l’exécution. Lors d’un changement d’heure, une minute sautée est refusée et une minute répétée désigne le premier des deux instants. En C, ces opérations demandent un système POSIX et sont indisponibles en WebAssembly."
         code humalis :
             programme :
@@ -9782,6 +9784,7 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "A field whose keys the API chooses (labels, translations) is a `dictionnaire` (`etiquettes : dictionnaire`). It is read like any other: `valeur de "ville" dans ligne.etiquettes`, `cles de ligne.etiquettes`. Its keys never change."
             texte "A source's data can be a function's type: `fonction resume avec travail (mission) rend texte :`, or `(liste de missions)`."
             texte "A route can be a single object (`route "sante" :` with `lire un bilan`): the request reads it without an identifier, into a variable that starts as `rien`."
+            texte "Does a response hold a list and what goes with it (a cursor, a total)? Write both: `lire un lot` and `lire une liste de signal dans "lignes"`. A variable that starts as `rien` receives the whole record (`lot_lu.suivant`, `lot_lu.lignes`); a variable that starts as `[]` receives only the list."
             texte "A request without fields, to a route that only says `creer`, is a submission (a sign-out, a code request). If the route can also read, the request reads."
             texte "A source works on the web, desktop, Apple, Android and Windows. A static site refuses it."
         soustitre "A value in the address"
@@ -9948,6 +9951,7 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "Un champ dont l'API choisit les clés (des étiquettes, des traductions) est un `dictionnaire` (`etiquettes : dictionnaire`). Il se lit comme un autre : `valeur de "ville" dans ligne.etiquettes`, `cles de ligne.etiquettes`. Ses clés ne changent jamais."
             texte "Une donnée d'une source sert de type à une fonction : `fonction resume avec travail (mission) rend texte :`, ou `(liste de missions)`."
             texte "Une route peut être un seul objet (`route "sante" :` avec `lire un bilan`) : la requête le lit sans identifiant, dans une variable qui vaut `rien` au départ."
+            texte "Une réponse contient une liste et ce qui l'accompagne (un curseur, un total) ? Écris les deux : `lire un lot` et `lire une liste de signal dans "lignes"`. Une variable qui vaut `rien` au départ reçoit le lot entier (`lot_lu.suivant`, `lot_lu.lignes`) ; une variable qui vaut `[]`, seulement la liste."
             texte "Une requête sans champ, vers une route qui dit seulement `creer`, est un envoi (une déconnexion, une demande de code). Si la route sait aussi lire, la requête lit."
             texte "Une source marche sur le web, le bureau, Apple, Android et Windows. Un site statique la refuse."
         soustitre "Une valeur dans l'adresse"
@@ -10776,7 +10780,7 @@ page "documentation_28" dans "documentation" adresse "/documentation/plusieurs-l
                 selecteur de langue
                 titre "Welcome" en espagnol "Bienvenido" en portugais "Bem-vindo"
                 bouton "Book" en espagnol "Reservar" en portugais "Reservar"
-        texte "In each language, Humalis's own messages are translated, and numbers, dates, amounts and plurals follow its rules. So do `en date longue`, `en lettres`, `avec majuscule` and `initiales de`, and `{debut depuis}`: \"il y a 5 minutes\" becomes \"5 minutes ago\". A text made of a single value (`texte "{debut depuis}"`) has nothing to translate: it follows the language on its own. In Lingala, `en lettres` keeps the digits."
+        texte "In each language, Humalis's own messages are translated, and numbers, dates, amounts and plurals follow its rules. So do `en date longue`, `en lettres`, `avec majuscule` and `initiales de`, and `{debut depuis}`: \"il y a 5 minutes\" becomes \"5 minutes ago\". A text made of a single value (`texte "{debut depuis}"`) has nothing to translate: it follows the language on its own, in the page, a calculation or a function (`rendre "{jour en date longue}"`). A text sent to the server does not change with the language. In Lingala, `en lettres` keeps the digits."
         soustitre "One address per language"
         texte "`avec adresse par langue` (with an address per language), at the end of the languages line, gives each language its own address. The first language keeps the plain addresses (`/menu`); the others get their prefix (`/fr/menu`)."
         code humalis :
@@ -10830,7 +10834,7 @@ page "documentation_28" dans "documentation" adresse "/documentation/plusieurs-l
                 selecteur de langue
                 titre "Bienvenue" en espagnol "Bienvenido" en portugais "Bem-vindo"
                 bouton "Réserver" en espagnol "Reservar" en portugais "Reservar"
-        texte "Dans chaque langue, les messages de Humalis sont traduits, et les nombres, les dates, les montants et les pluriels suivent ses règles. `en date longue`, `en lettres`, `avec majuscule` et `initiales de` aussi, et `{debut depuis}` : « il y a 5 minutes » devient « 5 minutes ago ». Un texte fait d'une seule valeur (`texte "{debut depuis}"`) n'a rien à traduire : il suit la langue tout seul. En lingala, `en lettres` garde les chiffres."
+        texte "Dans chaque langue, les messages de Humalis sont traduits, et les nombres, les dates, les montants et les pluriels suivent ses règles. `en date longue`, `en lettres`, `avec majuscule` et `initiales de` aussi, et `{debut depuis}` : « il y a 5 minutes » devient « 5 minutes ago ». Un texte fait d'une seule valeur (`texte "{debut depuis}"`) n'a rien à traduire : il suit la langue tout seul, dans la page, un calcul ou une fonction (`rendre "{jour en date longue}"`). Un texte envoyé au serveur ne change pas avec la langue. En lingala, `en lettres` garde les chiffres."
         soustitre "Une adresse par langue"
         texte "`avec adresse par langue`, à la fin de la ligne des langues, donne à chaque langue sa propre adresse. La première langue garde les adresses simples (`/menu`) ; les autres ont leur préfixe (`/en/menu`)."
         code humalis :
@@ -10995,7 +10999,7 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
                 titre "Shop"
                 Card avec name "Book" et price 12
                 Card avec name "Pen" et price 2
-        texte "`parametre` declares a value the component receives."
+        texte "`parametre` declares a value the component receives. It reads as it would in the page: a number is formatted (\"1,440\"), a `date` field shows as a date, and a list keeps its fields (`points dont memoire n'est pas rien`)."
         soustitre "A JavaScript module"
         texte "To use a JavaScript library (Three.js for 3D, GSAP…), write a module. It receives the element to draw in and its properties, and returns a function that cleans up when the page is left (web and desktop):"
         code humalis :
@@ -11225,7 +11229,7 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
 
             page "home" :
                 titre "Home"
-        texte "Everything those files contain (pages, components, shared variables, functions) joins the project. `humalis nouveau` already organises files this way. A file can also live in the folder above: `utiliser fichier "../commun.humalis"`."
+        texte "Everything those files contain (pages, components, shared variables, functions) joins the project. `humalis nouveau` already organises files this way. A file can also live in the folder above: `utiliser fichier "../commun.humalis"`. Functions are shared too, those that return a value and those that perform actions (`vider_panier()`)."
         texte "The server also splits into several files. Each one repeats its name, then writes its part:"
         code humalis :
             # File serveur/socle.humalis
@@ -11263,6 +11267,7 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
                 titre "Boutique"
                 Fiche avec nom "Livre" et prix 12
                 Fiche avec nom "Stylo" et prix 2
+        texte "Ce qu'il reçoit s'écrit comme dans la page : un nombre à la française (« 1 440 »), un champ `date` comme une date. Une liste garde ses champs : `points dont memoire n'est pas rien`."
         soustitre "Un module JavaScript"
         texte "Pour utiliser une bibliothèque JavaScript (Three.js pour la 3D, GSAP…), écris un module. Il reçoit l'élément où dessiner et ses propriétés, et rend une fonction qui nettoie quand on quitte la page (web et application de bureau) :"
         code humalis :
@@ -11492,7 +11497,7 @@ page "documentation_30" dans "documentation" adresse "/documentation/composants-
 
             page "accueil" :
                 titre "Accueil"
-        texte "Tout ce que contiennent ces fichiers (pages, composants, variables partagées, fonctions) rejoint le projet. `humalis nouveau` range déjà les fichiers ainsi. Un fichier peut aussi être au-dessus : `utiliser fichier "../commun.humalis"`."
+        texte "Tout ce que contiennent ces fichiers (pages, composants, variables partagées, fonctions) rejoint le projet. `humalis nouveau` range déjà les fichiers ainsi. Un fichier peut aussi être au-dessus : `utiliser fichier "../commun.humalis"`. Les fonctions se partagent aussi, celles qui rendent une valeur comme celles qui font des actions (`vider_panier()`)."
         texte "Le serveur se range aussi en plusieurs fichiers. Chacun redit son nom, puis écrit sa partie :"
         code humalis :
             # Fichier serveur/socle.humalis

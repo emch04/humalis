@@ -2798,6 +2798,7 @@ serveur "boutique" :
 - HUM-0743 Une constante qu’on essaie de changer : est une constante
 - HUM-0744 « grouper » sur une liste simple : range une liste de fiches
 - HUM-0745 Une fonction d’actions qui s’appelle elle-même : s'appelle elle-même
+- HUM-3535 Une fonction d’actions écrite dans deux fichiers : est définie dans deux fichiers
 - HUM-0746 Une fonction d’actions appelée avec trop ou trop peu de valeurs : attend 1 valeur
 - HUM-0747 Une fonction de calcul écrite dans une page : s'écrit en haut du fichier
 - HUM-0748 Une fonction d’actions employée comme une valeur : fait des actions sans rendre de valeur
