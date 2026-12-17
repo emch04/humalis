@@ -11,7 +11,7 @@ import { nomsChanges } from '../../ri/actions.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { simplifier } from '../../analyse/elements.js';
 import { verificationsDuChamp, libellesEnLangues } from '../../i18n/messages.js';
-import type { Ecran, Etat, Gestionnaire, LangueRI, NoeudVue, Saisie, Test, TypeValeur, Valeur } from '../../ri/types.js';
+import type { ComposantHumalis, Ecran, Etat, Gestionnaire, LangueRI, NoeudVue, Saisie, Test, TypeValeur, Valeur } from '../../ri/types.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
 import { GENRES_3D } from '../../analyse/jeux3d.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
@@ -29,7 +29,7 @@ import type { CssApple } from './css.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
 import type { CssExact, EntreeStyle, ResolutionPage } from './css-exact.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
-import { contenuDeLAppel } from './composants-dessines.js';
+import { composantDessinable, contenuDeLAppel } from './composants-dessines.js';
 import { refusStyleConditionnel } from '../commun/styles-conditionnels.js';
 
 /** « avec style "choisi" si … » : des classes et leur condition. */
@@ -62,6 +62,8 @@ export interface ContexteApple {
   cle: string;
   /** Les paramètres de chaque composant écrit en Humalis. */
   composants: Map<string, { nom: string; type: TypeValeur; ouRien?: true }[]>;
+  /** Page dessinée : la vue d'un composant à état, dessinée pour cet appel ; `place` si elle lit la place de sa ligne. */
+  vueDessinee?: (demande: DemandeDessin) => { nom: string; place: boolean };
   /** Les vues Swift écrites à la main (« sur apple "Carte.swift" »). */
   natifs: Set<string>;
   /** Le numéro de chaque boucle et de chaque composant affiché (enumererHumalis) : le même pour le Mac et pour l'iPhone. */
@@ -95,6 +97,14 @@ export interface ContexteApple {
 
 /** Une page dessinée écrite pour chaque appareil : son code et le style de son fond. */
 interface CorpsExact { mac: { corps: string; fond: string; page: string; pleinEcran?: boolean }; ios: { corps: string; fond: string; page: string; pleinEcran?: boolean } }
+
+/** L'appel d'un composant à état dans une page dessinée, et ses styles résolus à cet endroit, pour chaque appareil. */
+export interface DemandeDessin {
+  appel: Extract<NoeudVue, { type: 'composant' }>;
+  composant: ComposantHumalis;
+  macos?: ResolutionPage;
+  ios?: ResolutionPage;
+}
 
 interface Fonction {
   nom: string;
@@ -172,6 +182,8 @@ export class GenerateurPage implements HotePage {
     private readonly nomForce?: string,
     /** L'en-tête : son premier menu passe dans la barre latérale, sur iPad et Mac. */
     private menuAReplier = false,
+    /** Un composant à état d'une page dessinée : les styles de l'endroit où il est appelé. */
+    private readonly dessinAppel?: DemandeDessin,
   ) {
     // Une variable qui reçoit un fichier choisi : son type est celui du fichier, pas une fiche ordinaire.
     const choisis = variablesDeFichier(ecran.vue);
@@ -422,16 +434,15 @@ export class GenerateurPage implements HotePage {
     // « dessinee pour » : la même page au point près, sur Mac à l'échelle de la fenêtre, sur iPhone et iPad
     // à la largeur de l'écran ; chaque appareil avec ses feuilles et ses blocs « sur ios : » ou « sur macos : ».
     let corpsExact: CorpsExact | undefined;
-    if (this.ecran.dessin && this.app.cssExact) {
+    if (this.dessinAppel) corpsExact = this.corpsDeLAppel(this.dessinAppel, variablesDeLaPage);
+    else if (this.ecran.dessin && this.app.cssExact) {
       const ecrire = (os: 'ios' | 'macos') => {
         this.osExact = os;
         this.exact = this.app.cssExact!.resoudreVariantes(this.ecran.vue, this.ecran.dessin!, os, this.nomForce === 'BarreSite' ? 'barre' : 'page');
         const dessinee = new Ecrivain();
         this.restaurer(variablesDeLaPage);
         dessinee.indenter(() => dessinee.indenter(() => dessinee.indenter(() => this.ecrireVue(dessinee, this.ecran.vue))));
-        let texte = dessinee.texte();
-        // L'essai au point près : la place de chaque élément, sous le nom que le site lui donne.
-        if (this.app.cadres) texte = texte.replace(/\.(accessibilityIdentifier|identifiantHumalis)\(("[^"]*")\)/g, (tout, _f, id: string) => `${tout}.modifier(CadreEssaiHumalis(id: ${id}))`);
+        const texte = this.avecCadres(dessinee.texte());
         const lu = { corps: texte, fond: this.exact.fond, page: this.exact.page, ...(this.exact.pleinEcran ? { pleinEcran: true } : {}) };
         this.exact = undefined;
         this.osExact = 'macos';
@@ -458,7 +469,7 @@ export class GenerateurPage implements HotePage {
         for (const l of c.trimEnd().split('\n')) e.ligne(l);
       });
     });
-    const code = e.texte();
+    const code = this.nommerLesVues(e.texte());
     if (!/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|PhysiqueHumalis|Camera3dHumalis|boucleDeJeu)\b/.test(code)) return code;
     // Les routes et les composants gardent le même constructeur dans les cibles sans moteur de jeu.
     const remplacement = new Ecrivain();
@@ -468,6 +479,42 @@ export class GenerateurPage implements HotePage {
     });
     const debutVue = code.indexOf(`struct ${this.nomStruct}: View {`);
     return `${code.slice(0, debutVue)}#if !HUMALIS_AUTRE_CIBLE\n${code.slice(debutVue)}#else\n${remplacement.texte()}#endif\n`;
+  }
+
+  /** Le contenu d'un composant à état, avec les styles résolus à l'endroit de son appel. */
+  private corpsDeLAppel(demande: DemandeDessin, variables: Map<string, Lecture>): CorpsExact {
+    const ecrire = (os: 'ios' | 'macos') => {
+      this.osExact = os;
+      // Un appel qui n'existe que sur un appareil (« sur ios : ») n'est dessiné que pour lui ; l'autre ne le montre jamais.
+      this.exact = demande[os] ?? demande[os === 'ios' ? 'macos' : 'ios'];
+      const e = new Ecrivain();
+      this.restaurer(variables);
+      // La ligne de la boucle où il est appelé : sa place arrive avec l'appel.
+      this.rangsExacts.push('placeDessin.0, placeDessin.1');
+      e.indenter(() => e.indenter(() => e.indenter(() => this.ecrireVue(e, this.ecran.vue))));
+      this.rangsExacts.pop();
+      this.exact = undefined;
+      this.osExact = 'macos';
+      return { corps: this.avecCadres(e.texte()), fond: '', page: '' };
+    };
+    return { mac: ecrire('macos'), ios: ecrire('ios') };
+  }
+
+  /** L'essai au point près : la place de chaque élément, sous le nom que le site lui donne. */
+  private avecCadres(texte: string): string {
+    return this.app.cadres ? texte.replace(/\.(accessibilityIdentifier|identifiantHumalis)\(("[^"]*")\)/g, (tout, _f, id: string) => `${tout}.modifier(CadreEssaiHumalis(id: ${id}))`) : texte;
+  }
+
+  /** Les composants à état appelés ici, dans l'ordre : leur vue n'est nommée qu'une fois leur style connu pour chaque appareil. */
+  private readonly demandes = new Map<NoeudVue, { rang: number; demande: DemandeDessin }>();
+
+  /** « ⟦2|index, total⟧( » : le nom de la vue dessinée pour l'appel n° 2, et la place de sa ligne si elle la lit. */
+  private nommerLesVues(code: string): string {
+    const vues = [...this.demandes.values()].map(({ demande }) => this.app.vueDessinee!(demande));
+    return code.replace(/⟦(\d+)\|([^⟧]*)⟧\((\)?)/g, (_tout, rang: string, place: string, vide?: string) => {
+      const vue = vues[Number(rang)]!;
+      return `${vue.nom}(${vue.place ? `placeDessin: (${place})${vide ? '' : ', '}` : ''}${vide ?? ''}`;
+    });
   }
 
   private restaurer(variables: Map<string, Lecture>): void {
@@ -567,6 +614,7 @@ export class GenerateurPage implements HotePage {
 
   private ecrireParametresVue(e: Ecrivain, tout: string): void {
     const types = this.app.types;
+    if (/\bplaceDessin\b/.test(tout)) e.ligne('let placeDessin: (Int, Int)');
     for (const p of this.parametres ?? []) e.ligne(`let ${nomSwift(p.nom)}: ${types.swift(p.type, p.ouRien === true)}`);
     for (const p of this.ecran.parametresAdresse ?? []) e.ligne(`let ${nomSwift(p)}: String`);
     if (/\bsousPage\b/.test(tout)) e.ligne('var sousPage: AnyView? = nil');
@@ -801,6 +849,11 @@ export class GenerateurPage implements HotePage {
     return f.asynchrone ? `Task { await ${f.nom}(${args}) }` : `${f.nom}(${args})`;
   }
 
+  /** Ce qui est attaché ici a besoin d'une ancre : le contenu peut être vide (ancres.ts). */
+  private ancree(attaches: string): boolean {
+    return attaches.trim() !== '' && !montreToujours(this.ecran.vue, (id) => !this.montres.has(id) && !this.caches.has(id));
+  }
+
   /** Ce qui est attaché à toute la page ou à tout le composant : chargements, minuteries, écoutes, raccourcis. */
   private ecrireAttaches(chargements: string[], minuteries: ReturnType<GenerateurPage['corpsDesMinuteries']>): string {
     const e = new Ecrivain();
@@ -885,7 +938,20 @@ export class GenerateurPage implements HotePage {
       const directs = this.noeudsDirects();
       const paresseuse = directs.some((n) => n.type === 'repetition') && !contientAncre(directs, this.app.composantsAncres) && !JSON.stringify(this.ecran.vue).includes('"ancre"');
       const racine = this.ecran.vue.some((n) => n.type === 'formulaire' && n.reglages) ? ', racine: .reglages' : directs.some((n) => n.type === 'repetition' && n.corps.some((c) => c.type === 'bloc' && c.natif?.genre === 'glisser')) ? ', racine: .liste' : '';
-      if (corpsExact !== undefined) {
+      if (corpsExact !== undefined && this.dessinAppel) {
+        e.ligne('Group {');
+        if (this.ancree(attaches)) e.ligne('  AncreHumalis().itemHumalis(.absent)');
+        const lignes = (lu: { corps: string }) => { for (const l of lu.corps.trimEnd().split('\n')) if (l !== '') e.ligne(l.slice(2)); };
+        if (corpsExact.mac.corps === corpsExact.ios.corps) lignes(corpsExact.mac);
+        else {
+          e.ligne('#if os(macOS)');
+          lignes(corpsExact.mac);
+          e.ligne('#else');
+          lignes(corpsExact.ios);
+          e.ligne('#endif');
+        }
+        e.ligne('}');
+      } else if (corpsExact !== undefined) {
         const d = this.ecran.dessin!;
         const page = (lu: { corps: string; fond: string; page: string; pleinEcran?: boolean }, ios: boolean) => {
           const fond = ios && lu.fond !== 'StyleHumalis.racine' ? `, fond: ${lu.fond}` : '';
@@ -912,7 +978,7 @@ export class GenerateurPage implements HotePage {
       } else {
         const groupe = this.parametres !== undefined || this.nomForce !== undefined;
         e.ligne(groupe ? 'Group {' : `PageHumalis(titre: ${titreCode}${paresseuse ? ', paresseuse: true' : ''}${racine}${this.ecran.pleineFenetre ? ', pleineFenetre: true' : ''}) {`);
-        if (groupe && attaches.trim() !== '' && !montreToujours(this.ecran.vue, (id) => !this.montres.has(id) && !this.caches.has(id))) e.ligne(`  AncreHumalis()${this.app.cssExact ? '.itemHumalis(.absent)' : ''}`);
+        if (groupe && this.ancree(attaches)) e.ligne(`  AncreHumalis()${this.app.cssExact ? '.itemHumalis(.absent)' : ''}`);
         for (const l of corps.trimEnd().split('\n')) if (l !== '') e.ligne(l.slice(2));
         e.ligne('}');
       }
@@ -1395,8 +1461,11 @@ export class GenerateurPage implements HotePage {
     e.ligne('}');
   }
 
+  private readonly numerosAppel = new Map<NoeudVue, number>();
+
   private numeroDe(noeud: NoeudVue): number {
-    const { numeros } = this.app;
+    // Une vue dessinée compte pour elle seule : le même dessin, appelé ailleurs, reste le même code.
+    const numeros = this.dessinAppel ? this.numerosAppel : this.app.numeros;
     if (!numeros.has(noeud)) numeros.set(noeud, numeros.size + 1);
     return numeros.get(noeud)!;
   }
@@ -1464,6 +1533,18 @@ export class GenerateurPage implements HotePage {
   private composantExact(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'composant' }>): boolean {
     const composant = this.app.cssExact?.composants.get(noeud.nom);
     if (!composant) return false;
+    // Au-delà d'une certaine profondeur (un composant qui se contient), le style n'est plus résolu : la vue ordinaire, et on le dit.
+    if (this.exact!.de(noeud)) {
+      this.app.avertir(noeud.ligne, `page dessinée : le composant « ${noeud.nom} » se contient lui-même ; au-delà de huit niveaux, il garde l'allure ordinaire de l'application.`);
+      return false;
+    }
+    if (!composantDessinable(composant)) {
+      const lue = this.demandes.get(noeud) ?? { rang: this.demandes.size, demande: { appel: noeud, composant } };
+      lue.demande[this.osExact] = this.exact!;
+      this.demandes.set(noeud, lue);
+      this.appelerComposant(e, noeud, `⟦${lue.rang}|${this.rangsExacts.at(-1) ?? '0, 1'}⟧`, composant.parametres);
+      return true;
+    }
     const avant = new Map(this.portee.variables);
     e.bloc('Group {', () => {
       for (const p of composant.parametres) {
@@ -1499,12 +1580,16 @@ export class GenerateurPage implements HotePage {
     const parametres = this.app.composants.get(noeud.nom);
     // Un module JavaScript sans vue Swift : déjà refusé par la vérification du programme.
     if (!parametres) return;
+    this.appelerComposant(e, noeud, nomComposant(noeud.nom), parametres);
+  }
+
+  private appelerComposant(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'composant' }>, nom: string, parametres: { nom: string; type: TypeValeur; ouRien?: true }[]): void {
     // Les arguments dans l'ordre de la déclaration : c'est l'ordre des paramètres en Swift.
     const args = parametres.flatMap((p) => {
       const donne = noeud.proprietes.find((x) => cleJson(x.nom) === cleJson(p.nom));
       return [`${nomSwift(p.nom)}: ${donne ? this.argument(donne.valeur, p) : p.ouRien ? 'nil' : this.app.types.defaut(p.type)}`];
     });
-    e.ligne(`${nomComposant(noeud.nom)}(${args.join(', ')})`);
+    e.ligne(`${nom}(${args.join(', ')})`);
     if (this.app.composantsAvecListe.has(noeud.nom)) {
       const dans = this.placeIci();
       e.ligne(`  .environment(\\.cheminHumalis, "${dans ? `\\(${dans})` : ''}c${this.numeroDe(noeud)}/")`);

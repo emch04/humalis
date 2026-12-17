@@ -64,7 +64,7 @@ import { chaineSwift, cleJson, nomApplication, nomComposant, nomPage, nomRoute, 
 import { GenerateurPage, type ContexteApple } from './page.js';
 import { CssApple } from './css.js';
 import { CssExact } from './css-exact.js';
-import { composantDessinable } from './composants-dessines.js';
+import { contenuDeLAppel } from './composants-dessines.js';
 import { DESSIN_SWIFT, tablesDessin } from './dessin.js';
 import { touches } from './styles.js';
 import { langueDuStyle, stylesSwiftDu } from '../commun/styles-natifs.js';
@@ -1232,7 +1232,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   const cssExact = dessinPrincipal
     ? new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set((application.theme?.polices ?? []).map((p) => p.nom)), baseDuSite(application))
     : undefined;
-  for (const c of application.composants) if (cssExact && composantDessinable(c)) cssExact.composants.set(c.nom, c);
+  for (const c of application.composants) if (cssExact && !application.composantsExternes.some((x) => x.nom === c.nom)) cssExact.composants.set(c.nom, c);
   const ancres = composantsAncres(application);
   const app: ContexteApple = {
     css,
@@ -1316,6 +1316,19 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     fichiers.set(`${dossier}/${chemin}`, policeDuTheme && chemin.endsWith('.swift') && !chemin.startsWith('Natif/') ? avecPoliceDuTheme(contenu, policeDuTheme) : contenu);
 
   for (const f of fichiersSwift) ecrire(`Natif/Styles/${f.nom}`, f.contenu);
+  // Page dessinée : un composant à état a une vue par dessin ; deux appels qui donnent le même code partagent la même.
+  const vuesDessinees = new Map<string, { nom: string; place: boolean }>();
+  app.vueDessinee = (demande) => {
+    const base = `${nomComposant(demande.composant.nom)}Dessin`;
+    const code = new GenerateurPage({ ...demande.composant, vue: contenuDeLAppel(demande.appel, demande.composant) }, app, demande.composant.parametres, `${base}0`, false, demande).generer();
+    let vue = vuesDessinees.get(code);
+    if (!vue) {
+      vue = { nom: `${base}${[...vuesDessinees.values()].filter((v) => v.nom.startsWith(base) && /^\d+$/.test(v.nom.slice(base.length))).length + 1}`, place: code.includes('let placeDessin: ') };
+      vuesDessinees.set(code, vue);
+      ecrire(`Composants/${vue.nom}.swift`, code.replaceAll(`${base}0`, vue.nom));
+    }
+    return vue;
+  };
   for (const c of application.composants) ecrire(`Composants/${nomComposant(c.nom)}.swift`, new GenerateurPage(c, app, c.parametres).generer());
   const disposition: Disposition = {};
   for (const [genre, composant, d] of [['entete', 'EnteteSite', application.disposition?.entete], ['pied', 'PiedSite', application.disposition?.pied]] as const) {
@@ -1416,6 +1429,18 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   }
   if (avecCompteSecurise(application)) ecrire('Humalis/CompteSecurise.swift', COMPTE_SECURISE_SWIFT);
 
+  // La vue ordinaire d'un composant que seules des pages dessinées appellent ne servirait à rien.
+  if (cssExact) {
+    for (let retires = true; retires;) {
+      retires = false;
+      for (const c of application.composants) {
+        const chemin = `${dossier}/Composants/${nomComposant(c.nom)}.swift`;
+        if (!fichiers.has(chemin) || [...fichiers].some(([f, code]) => f !== chemin && typeof code === 'string' && new RegExp(`\\b${nomComposant(c.nom)}\\(`).test(code))) continue;
+        fichiers.delete(chemin);
+        retires = true;
+      }
+    }
+  }
   const pagesCode = [...fichiers.values()].join('\n');
   ecrire('Humalis/Valeurs.swift', VALEURS_SWIFT + NOTES_SWIFT);
   if (pagesCode.includes('TexteMisEnFormeHumalis(')) ecrire('Humalis/MiseEnForme.swift', MISE_EN_FORME_APPLE);

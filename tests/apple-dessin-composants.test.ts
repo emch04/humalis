@@ -26,6 +26,7 @@ const SOURCE = [
   '',
   'page "fiche" :',
   '    titre "Fiche"',
+  '    Legende avec nom "Seul" et etat "Tome 2"',
   '',
 ].join('\n');
 
