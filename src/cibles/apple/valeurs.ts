@@ -1334,10 +1334,17 @@ export class Valeurs {
   /** Une liste toujours présente ; une valeur souple est lue comme une liste de valeurs souples. */
   listePresente(valeur: Valeur): Expr {
     const e = this.expr(valeur);
-    if (e.type.genre === 'liste') return { code: e.opt ? `(${e.code} ?? [])` : e.code, type: e.type, opt: false };
+    if (e.type.genre === 'liste') return { code: e.opt ? `(${e.code} ?? [])` : this.listeDeDoubles(e), type: e.type, opt: false };
     if (e.type.genre === 'inconnu') return { code: `${e.opt ? `(${e.code} ?? .rien)` : e.code}.enListe`, type: { genre: 'liste', de: INCONNU }, opt: false };
     this.refuser('une liste attendue à cet endroit, qui n\'en est pas une,');
     return { code: '[ValeurHumalis]()', type: { genre: 'liste', de: INCONNU }, opt: false };
+  }
+
+  /** « [0, 3, 7] » écrit tel quel est une liste d'Int en Swift : « [0.0, 3, 7] » en fait les nombres que le reste du code attend. */
+  private listeDeDoubles(e: Expr): string {
+    let de = e.type;
+    while (de.genre === 'liste') de = de.de;
+    return de.genre === 'nombre' && !de.entier && /^\[[[\]\d\s,-]*\d[[\]\d\s,-]*\]$/.test(e.code) ? e.code.replace(/\d+/, '$&.0') : e.code;
   }
 
   elementDe(type: TypeValeur): TypeValeur {
