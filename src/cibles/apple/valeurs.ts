@@ -59,7 +59,7 @@ export interface StructSwift {
   nom: string;
   champs: ChampStruct[];
   commentaire: string;
-  /** Une fiche d'une donnée locale : son « id » n'est écrit dans le JSON que s'il existe. */
+  /** Son « id » n'est écrit dans le JSON que s'il existe : une donnée locale, ou une donnée qui ne le déclare pas. */
   identifiee?: boolean;
 }
 
@@ -82,7 +82,11 @@ export class Types {
         const type = c.type.genre === 'donnee' && contient(c.type.nom, d.nom, new Set()) ? INCONNU : this.typeDeChamp(c.type);
         return { nom: c.nom, swift: nomSwift(c.nom), cle: cleJson(c.nom), type, opt: false };
       });
-      if (!champs.some((c) => c.cle === 'id')) champs.unshift({ nom: 'id', swift: 'id', cle: 'id', type: TEXTE, opt: false });
+      // L'identifiant ajouté ici ne sert qu'à l'affichage : s'il n'a pas été reçu, il ne repart pas (`identifiee`).
+      if (!champs.some((c) => c.cle === 'id')) {
+        champs.unshift({ nom: 'id', swift: 'id', cle: 'id', type: TEXTE, opt: false });
+        this.donnees.get(d.nom)!.identifiee = true;
+      }
       this.donnees.get(d.nom)!.champs = champs;
     }
   }
