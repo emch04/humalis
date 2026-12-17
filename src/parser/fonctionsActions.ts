@@ -9,7 +9,7 @@
  * cibles voient donc des actions ordinaires d'un événement, avec leurs règles
  * et leur code produit habituels.
  */
-import type { DefinitionFonction, Expression, Instruction, OutilDeplie, ParlerAgent, Programme, TypeAnnote } from './ast.js';
+import type { DefinitionFonction, Execution, Expression, Instruction, OutilDeplie, ParlerAgent, Programme, TypeAnnote } from './ast.js';
 import { ErreurSyntaxique } from './erreurs.js';
 
 /** Vrai si un « rendre » apparaît quelque part dans ces instructions. */
@@ -21,10 +21,13 @@ export function contientRendre(instructions: Instruction[]): boolean {
 function enfants(instruction: Instruction): Instruction[][] {
   const listes: Instruction[][] = [];
   const objet = instruction as unknown as Record<string, unknown>;
-  for (const cle of ['corps', 'alors', 'sinon']) if (Array.isArray(objet[cle])) listes.push(objet[cle] as Instruction[]);
+  for (const cle of ['corps', 'alors', 'sinon', 'siErreur', 'suite', 'puis']) if (Array.isArray(objet[cle])) listes.push(objet[cle] as Instruction[]);
   if (Array.isArray(objet.cas)) for (const c of objet.cas as { corps: Instruction[] }[]) listes.push(c.corps);
-  const action = objet.action as { corps?: Instruction[] } | undefined;
-  if (action && typeof action === 'object' && Array.isArray(action.corps)) listes.push(action.corps);
+  // Le bouton d'un message (« afficher "…" avec action "Annuler" : ») : `action`, ou `message.action`.
+  for (const porteur of [objet, objet.message as Record<string, unknown> | undefined]) {
+    const action = porteur && typeof porteur === 'object' ? (porteur.action as { corps?: Instruction[] } | undefined) : undefined;
+    if (action && typeof action === 'object' && Array.isArray(action.corps)) listes.push(action.corps);
+  }
   return listes;
 }
 
@@ -67,6 +70,36 @@ export function nomsLances(noeud: unknown, noms = new Set<string>()): Set<string
 }
 
 /**
+ * Chaque appel de « trouver » remplacé par le corps de la fonction, ses propres appels compris. `utilises` compte les appels
+ * déjà dépliés : chacun a ses propres variables locales.
+ */
+function remplacerLesAppels(instructions: Instruction[], trouver: (appel: Execution) => DefinitionFonction | undefined, utilises: Map<string, number>, pile: string[]): Instruction[] {
+  const deplier = (liste: Instruction[], dedans: string[]): Instruction[] => remplacerLesAppels(liste, trouver, utilises, dedans);
+  return instructions.flatMap((instruction): Instruction[] => {
+    for (const liste of enfants(instruction)) liste.splice(0, liste.length, ...deplier(liste, pile));
+    if (instruction.type !== 'Execution') return [instruction];
+    const definition = trouver(instruction);
+    if (!definition) return [instruction];
+    if (pile.includes(instruction.nom)) {
+      throw new ErreurSyntaxique(`« ${instruction.nom} » s'appelle elle-même : une fonction d'actions ne peut pas se rappeler (elle ne s'arrêterait jamais).`, instruction.ligne);
+    }
+    if (instruction.arguments.length !== definition.parametres.length) {
+      const attendu = definition.parametres.length;
+      throw new ErreurSyntaxique(
+        `« ${instruction.nom} » attend ${attendu} valeur${attendu > 1 ? 's' : ''}${attendu ? ` (${definition.parametres.map((p) => p.nom).join(', ')})` : ''} ; ici, ${instruction.arguments.length}.`,
+        instruction.ligne,
+      );
+    }
+    // Chaque appel a ses propres variables locales : « nom_saluer », puis « nom_saluer_2 »…
+    const fois = (utilises.get(instruction.nom) ?? 0) + 1;
+    utilises.set(instruction.nom, fois);
+    const nouveaux = new Map(definition.parametres.map((p) => [p.nom, `${p.nom}_${instruction.nom}${fois > 1 ? `_${fois}` : ''}`]));
+    const locales: Instruction[] = definition.parametres.map((p, i) => ({ type: 'Variable', nom: nouveaux.get(p.nom)!, valeur: instruction.arguments[i], ligne: instruction.ligne }));
+    return [...locales, ...deplier(renommer(definition.corps, nouveaux), [...pile, instruction.nom])];
+  });
+}
+
+/**
  * Déplie les appels de fonctions d'actions dans tout le programme, et retire
  * ces fonctions de la liste des fonctions de calcul. Rend leurs noms, pour
  * que l'analyse explique un appel employé comme une valeur.
@@ -80,31 +113,11 @@ export function deplierFonctionsActions(programme: Programme): string[] {
   programme.definitionsActions = [...enHaut.values()];
   const noms = new Set(enHaut.keys());
   const utilises = new Map<string, number>();
+  programme.actionsEnHaut = { noms: [...noms], utilises };
   const outilsAgents = fonctionsOutilsAgents(programme);
 
   const deplier = (instructions: Instruction[], fonctions: Map<string, DefinitionFonction>, pile: string[]): Instruction[] =>
-    instructions.flatMap((instruction): Instruction[] => {
-      for (const liste of enfants(instruction)) liste.splice(0, liste.length, ...deplier(liste, fonctions, pile));
-      if (instruction.type !== 'Execution') return [instruction];
-      const definition = fonctions.get(instruction.nom);
-      if (!definition) return [instruction];
-      if (pile.includes(instruction.nom)) {
-        throw new ErreurSyntaxique(`« ${instruction.nom} » s'appelle elle-même : une fonction d'actions ne peut pas se rappeler (elle ne s'arrêterait jamais).`, instruction.ligne);
-      }
-      if (instruction.arguments.length !== definition.parametres.length) {
-        const attendu = definition.parametres.length;
-        throw new ErreurSyntaxique(
-          `« ${instruction.nom} » attend ${attendu} valeur${attendu > 1 ? 's' : ''}${attendu ? ` (${definition.parametres.map((p) => p.nom).join(', ')})` : ''} ; ici, ${instruction.arguments.length}.`,
-          instruction.ligne,
-        );
-      }
-      // Chaque appel a ses propres variables locales : « nom_saluer », puis « nom_saluer_2 »…
-      const fois = (utilises.get(instruction.nom) ?? 0) + 1;
-      utilises.set(instruction.nom, fois);
-      const nouveaux = new Map(definition.parametres.map((p) => [p.nom, `${p.nom}_${instruction.nom}${fois > 1 ? `_${fois}` : ''}`]));
-      const locales: Instruction[] = definition.parametres.map((p, i) => ({ type: 'Variable', nom: nouveaux.get(p.nom)!, valeur: instruction.arguments[i], ligne: instruction.ligne }));
-      return [...locales, ...deplier(renommer(definition.corps, nouveaux), fonctions, [...pile, instruction.nom])];
-    });
+    remplacerLesAppels(instructions, (appel) => fonctions.get(appel.nom), utilises, pile);
 
   // Les outils des agents de l'appareil : dépliés dans chaque « parler a agent » qui leur parle.
   if (outilsAgents.agents.size) {
@@ -146,6 +159,45 @@ export function deplierFonctionsActions(programme: Programme): string[] {
   // « programme : » appelle aussi les fonctions d'actions écrites en haut du fichier.
   if (programme.programme) programme.programme.corps = deplier(programme.programme.corps, enHaut, []);
   return [...noms];
+}
+
+/**
+ * Les appels d'une fonction d'actions écrite dans un autre fichier du projet (« utiliser fichier ») : chaque fichier a déjà
+ * déplié les siens, il reste ceux-là. La fonction du fichier où l'appel est écrit passe devant ; sinon elle doit être seule
+ * à porter ce nom. `fichierDe` dit le fichier d'une ligne du projet réuni.
+ */
+export function deplierEntreFichiers(programmes: Programme[], projet: Programme, fichierDe: (ligne: number) => string): ErreurSyntaxique[] {
+  const definitions = new Map<string, DefinitionFonction[]>();
+  const utilises = new Map<string, number>();
+  for (const p of programmes) {
+    const enHaut = new Set(p.actionsEnHaut?.noms ?? []);
+    for (const f of p.definitionsActions ?? []) if (enHaut.has(f.nom)) definitions.set(f.nom, [...(definitions.get(f.nom) ?? []), f]);
+    for (const [nom, fois] of p.actionsEnHaut?.utilises ?? []) utilises.set(nom, Math.max(utilises.get(nom) ?? 0, fois));
+  }
+  projet.fonctionsActions = [...new Set(programmes.flatMap((p) => p.fonctionsActions ?? []))];
+  // « lancer tache f(x) » d'un autre fichier : f travaille à côté, dans sa propre fonction.
+  for (const nom of nomsLances(projet)) {
+    const [f] = definitions.get(nom) ?? [];
+    if (f && !projet.fonctions.some((x) => x.nom === nom)) projet.fonctions.push(f);
+  }
+  const erreurs: ErreurSyntaxique[] = [];
+  const trouver = (appel: Execution): DefinitionFonction | undefined => {
+    const toutes = definitions.get(appel.nom) ?? [];
+    const ici = toutes.find((f) => fichierDe(f.ligne) === fichierDe(appel.ligne));
+    if (ici || toutes.length < 2) return ici ?? toutes[0];
+    throw new ErreurSyntaxique(`« ${appel.nom} » est définie dans deux fichiers (${toutes.map((f) => fichierDe(f.ligne)).join(', ')}) : donnez un autre nom à l'une des deux.`, appel.ligne);
+  };
+  const lieux = [...projet.pages, ...projet.composants, projet.entete, projet.pied, projet.barreDessinee, projet.ouverture, projet.programme];
+  for (const lieu of lieux) {
+    if (!lieu) continue;
+    try {
+      lieu.corps = remplacerLesAppels(lieu.corps, trouver, utilises, []);
+    } catch (erreur) {
+      if (!(erreur instanceof ErreurSyntaxique)) throw erreur;
+      erreurs.push(erreur);
+    }
+  }
+  return erreurs;
 }
 
 /** La valeur de départ d'un paramètre d'outil, du type écrit (un autre type est refusé par l'analyse). */

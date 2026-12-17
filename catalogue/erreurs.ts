@@ -5993,6 +5993,30 @@ page "a" :
         ranger()
 `),
     "s'appelle elle-même"),
+  e('fonction-actions-deux-fichiers', 'sens', 'Une fonction d’actions écrite dans deux fichiers',
+    'Deux fichiers du projet ont chacun une fonction de ce nom. Dans un troisième, Humalis ne sait pas laquelle appeler.',
+    'Donne un autre nom à l’une des deux.',
+    p(`
+utiliser fichier "caisse.humalis"
+utiliser fichier "stock.humalis"
+
+page "a" :
+    titre "A"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        ranger()
+`),
+    p(`
+utiliser fichier "caisse.humalis"
+utiliser fichier "stock.humalis"
+
+page "a" :
+    titre "A"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        ranger_le_stock()
+`),
+    'est définie dans deux fichiers', { fichiers: { 'caisse.humalis': 'fonction ranger :\n    afficher "Caisse"\n', 'stock.humalis': 'fonction ranger :\n    afficher "Stock"\n\nfonction ranger_le_stock :\n    afficher "Stock"\n' } }),
   e('fonction-actions-nombre', 'sens', 'Une fonction d’actions appelée avec trop ou trop peu de valeurs',
     'Une fonction reçoit autant de valeurs qu’elle a de noms après « avec », dans le même ordre, séparées par des virgules.',
     'Donne une valeur pour chaque nom de la fonction.',

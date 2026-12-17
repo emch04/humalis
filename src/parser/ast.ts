@@ -97,6 +97,8 @@ export interface Programme {
   fonctionsActions?: string[];
   /** Ces fonctions telles qu'elles sont écrites : leurs appels sont dépliés, l'éditeur lit encore leur corps. */
   definitionsActions?: DefinitionFonction[];
+  /** Celles du haut du fichier, que les autres fichiers du projet peuvent appeler, et combien de fois chacune est déjà dépliée ici. */
+  actionsEnHaut?: { noms: string[]; utilises: Map<string, number> };
   /** Les « test "…" de page "…" : » des fichiers *.test.humalis. */
   tests: CasTest[];
   /** Le bloc « theme : » : couleurs, polices, mode. */

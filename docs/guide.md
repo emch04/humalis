@@ -8906,6 +8906,7 @@ page "accueil" :
 Tout ce que contiennent ces fichiers (pages, composants, variables partagées,
 fonctions) rejoint le projet. `humalis nouveau` range déjà les fichiers ainsi. Un fichier
 peut aussi être au-dessus : `utiliser fichier "../commun.humalis"`.
+Les fonctions se partagent aussi, celles qui rendent une valeur comme celles qui font des actions (`vider_panier()`).
 
 Le serveur se range aussi en plusieurs fichiers. Chacun redit son nom, puis écrit sa partie :
 

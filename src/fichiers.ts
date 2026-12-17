@@ -11,6 +11,7 @@ import { ErreurLexicale } from './lexer/types.js';
 import { analyserSyntaxe, avecTypesDuProjet } from './parser/parser.js';
 import { lireIconesSvg } from './icones-svg.js';
 import { ErreurSyntaxique } from './parser/erreurs.js';
+import { deplierEntreFichiers } from './parser/fonctionsActions.js';
 import { ajouterAuServeur, finirServeurs } from './reunir-serveurs.js';
 import type { Programme, SourceC } from './parser/ast.js';
 import type { Expression, FichierTexte } from './parser/ast.js';
@@ -615,6 +616,9 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
       else tout.composants.push(composant);
     }
   }
+  for (const erreur of deplierEntreFichiers(programmes, tout, (ligne) => fichiers[Math.floor(ligne / DECALAGE)] ?? '')) {
+    diagnostics.push({ gravite: 'erreur', message: sansPrefixe(erreur.message), ligne: erreur.ligne });
+  }
   finirServeurs(tout.serveurs, diagnostics);
   return tout;
 }
@@ -699,7 +703,7 @@ function verifierInternes(programmes: Programme[], paquetDuFichier: string[], di
   programmes.forEach((p, k) => {
     const paquet = paquetDuFichier[k] ?? '';
     if (!paquet) return;
-    for (const f of p.fonctions) if (f.interne) internes.set(f.nom, paquet);
+    for (const f of [...p.fonctions, ...(p.definitionsActions ?? [])]) if (f.interne) internes.set(f.nom, paquet);
     for (const t of p.typesDeclares ?? []) if (t.interne) internes.set(t.nom, paquet);
     for (const r of p.roles ?? []) if (r.interne) internes.set(r.nom, paquet);
   });
@@ -711,7 +715,7 @@ function verifierInternes(programmes: Programme[], paquetDuFichier: string[], di
       if (Array.isArray(v)) return v.forEach(parcourir);
       if (!v || typeof v !== 'object') return;
       const o = v as Record<string, unknown>;
-      const nom = (o.type === 'Appel' || o.type === 'Reference') && typeof o.nom === 'string' ? o.nom : o.genre === 'nomme' && typeof o.nom === 'string' ? o.nom : typeof o.modele === 'string' ? o.modele : undefined;
+      const nom = (o.type === 'Appel' || o.type === 'Reference' || o.type === 'Execution') && typeof o.nom === 'string' ? o.nom : o.genre === 'nomme' && typeof o.nom === 'string' ? o.nom : typeof o.modele === 'string' ? o.modele : undefined;
       const paquet = nom !== undefined ? internes.get(nom) : undefined;
       if (nom !== undefined && paquet !== undefined && paquet !== ici && typeof o.ligne === 'number' && !vus.has(nom)) {
         vus.add(nom);

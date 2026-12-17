@@ -8877,6 +8877,7 @@ page "home" :
 Everything those files contain (pages, components, shared variables,
 functions) joins the project. `humalis nouveau` already organises files this
 way. A file can also live in the folder above: `utiliser fichier "../commun.humalis"`.
+Functions are shared too, those that return a value and those that perform actions (`vider_panier()`).
 
 The server also splits into several files. Each one repeats its name, then writes its part:
 

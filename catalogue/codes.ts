@@ -2178,6 +2178,7 @@ export const CODES: Record<string, string> = {
   "constante-changee": "HUM-0743",
   "grouper-sans-fiches": "HUM-0744",
   "fonction-actions-recursive": "HUM-0745",
+  "fonction-actions-deux-fichiers": "HUM-3535",
   "fonction-actions-nombre": "HUM-0746",
   "fonction-calcul-dans-page": "HUM-0747",
   "fonction-actions-comme-valeur": "HUM-0748",
