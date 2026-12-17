@@ -4865,8 +4865,9 @@ page "introuvable" :
 
 - `a l'adresse "/…"` choisit l'adresse de la page.
 - `reservee a connecte` (ou `reservee a admin`) la ferme aux visiteurs, renvoyés
-  vers la page de connexion. Après la connexion, `continuer vers` les ramène à
-  la page qu'ils voulaient.
+  vers la page de connexion. La page et ses composants ne lisent rien avant de savoir
+  qui est là. Après la connexion, `continuer vers` ramène le visiteur à la page
+  qu'il voulait.
 - Une page nommée `introuvable` remplace la page « 404 ».
 
 ---

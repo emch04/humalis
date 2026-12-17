@@ -4876,7 +4876,8 @@ page "introuvable" :
 
 - `a l'adresse "/…"` chooses the page's address.
 - `reservee a connecte` (or `reservee a admin`) closes it to visitors, who are
-  sent to the login page (`sinon vers`). After logging in, `continuer vers`
+  sent to the login page (`sinon vers`). The page and its components read nothing
+  before it is known who is there. After logging in, `continuer vers`
   takes them back to the page they wanted.
 - A page named `introuvable` ("not found") replaces the 404 page.
 

@@ -464,6 +464,8 @@ let actives = [];
 let optionsOuvertes = null;
 let demarre = false;
 let numero = 0;
+/** Les changements de page demandés : une page réservée encore en attente de la session ne s'ouvre plus après l'un d'eux. */
+let departs = 0;
 let positions = new Map();
 const MAX_POSITIONS = 200;
 /**
@@ -599,13 +601,24 @@ export function enregistrer(adresse, couches, options) {
   const trouve = trouverRoute(location.pathname.replace(/\\/+$/, '') || '/');
   const parametres = trouve?.parametres ?? {};
   const donnees = donneesDe(document);
-  actives = couches.map((c, i) => lancerCouche(i, c, parametres, donnees));
+  ${options.session ? `// Une page réservée ne s'ouvre qu'une fois la session connue : ses composants lisent le serveur dès leur ouverture.
+  const attend = options?.reservee ? couches.length - 1 : couches.length;
+  actives = couches.slice(0, attend).map((c, i) => lancerCouche(i, c, parametres, donnees));` : 'actives = couches.map((c, i) => lancerCouche(i, c, parametres, donnees));'}
   ${options.partages ? 'relirePartages();' : ''}
   ${options.langues ? 'relireLangue();' : ''}
-  ${options.session ? `relireSession().then(() => {
+  ${options.session ? `const ouverture = departs;
+  relireSession().then(() => {
+    // La personne est déjà partie vers une autre page : celle-ci ne s'ouvre plus.
+    if (options?.reservee && departs !== ouverture) return chargerLesDonnees(actives);
     optionsOuvertes = options;
     const vers = refuse(options);
     if (vers) return aller(vers, { remplacer: true, garde: location.pathname + location.search });
+    if (attend < couches.length) {
+      actives = [...actives, lancerCouche(attend, couches[attend], parametres, donnees)];
+      appliquer();
+      marquerLiens();
+      aLAncre();
+    }
     devoiler();
     chargerLesDonnees(actives);
   });` : 'optionsOuvertes = options;\n  devoiler();\n  chargerLesDonnees(actives);'}
@@ -652,6 +665,7 @@ async function aller(url, { historique = true, remplacer = false, garde } = {}) 
     return;
   }
   const jeton = ++numero;
+  departs++;
   try {
     const texte = await chargerDocument(BASE + trouve.route.f);
     const doc = new DOMParser().parseFromString(texte, 'text/html');
