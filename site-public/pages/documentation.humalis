@@ -6009,6 +6009,7 @@ page "documentation_18" dans "documentation" adresse "/documentation/formulaires
                     sinon :
                         afficher reussite "Message sent"
         texte "Read a field's value with `champ "Name"` (or `le champ "Name"`)."
+        texte "Only the fields on screen are checked. A field written inside a `si` whose condition is false, or in a hidden block, is empty when the form is sent. If it comes back, it is checked again."
         soustitre "A field's starting value"
         texte "`avec valeur` fills a field as soon as the page opens: with a variable, a text, or a field of a record."
         code humalis :
@@ -6104,6 +6105,7 @@ page "documentation_18" dans "documentation" adresse "/documentation/formulaires
                     sinon :
                         afficher reussite "Message envoyé"
         texte "On lit la valeur d'un champ avec `champ "Nom"` (ou `le champ "Nom"`)."
+        texte "Seuls les champs affichés sont vérifiés. Un champ écrit dans un `si` dont la condition est fausse, ou dans un bloc caché, vaut vide à l'envoi. S'il réapparaît, il est de nouveau vérifié."
         soustitre "La valeur de départ d'un champ"
         texte "`avec valeur` remplit un champ dès l'ouverture de la page : avec une variable, un texte, ou le champ d'une fiche."
         code humalis :
@@ -9040,7 +9042,7 @@ page "documentation_22" dans "documentation" adresse "/documentation/relier-les-
                         afficher reussite "Order sent"
                     si erreur :
                         afficher erreur "The order was not sent: {raison}"
-        texte "`essayer` means \"try\"; inside `si erreur :` (\"if error\"), `raison` says what went wrong. In a form, the fields stay filled in, whatever was tried; only a password is cleared, as soon as the sign-in starts."
+        texte "`essayer` means \"try\"; inside `si erreur :` (\"if error\"), `raison` says what went wrong. In a form, the fields stay filled in, whatever was tried; only a password is cleared, as soon as the sign-in starts. The error is handled: what follows `essayer` runs, for example `changer en_route par faux`."
         texte "Without `essayer`, a refused request shows its reason and the rest of the event does not run: never \"Order sent\" after a refusal. This holds for `envoyer requete`, `modifier`, `supprimer`, `faire`, `envoyer fichier`, `payer` and the account actions, on every target."
         liste :
             texte "In a loop, the next rounds are not sent. In `en meme temps`, the other actions finish, then the event stops."
@@ -9459,7 +9461,7 @@ page "documentation_22" dans "documentation" adresse "/documentation/relier-les-
                         afficher reussite "Commande envoyée"
                     si erreur :
                         afficher erreur "La commande n'est pas partie : {raison}"
-        texte "Dans `si erreur :`, `raison` dit ce qui n'a pas marché. Dans un formulaire, les champs restent remplis, quoi qu'on ait essayé ; seul un mot de passe s'efface, dès la connexion."
+        texte "Dans `si erreur :`, `raison` dit ce qui n'a pas marché. Dans un formulaire, les champs restent remplis, quoi qu'on ait essayé ; seul un mot de passe s'efface, dès la connexion. L'erreur est traitée : ce qui suit `essayer` s'exécute, par exemple `changer en_route par faux`."
         texte "Sans `essayer`, un envoi refusé affiche sa raison, et la suite de l'événement ne s'exécute pas : jamais « Commande envoyée » après un refus. C'est vrai de `envoyer requete`, `modifier`, `supprimer`, `faire`, `envoyer fichier`, `payer` et des actions de compte, sur toutes les cibles."
         liste :
             texte "Dans une boucle, les tours suivants ne partent pas. Dans `en meme temps`, les autres actions finissent, puis la suite s'arrête."
@@ -9911,10 +9913,77 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
         liste :
             texte "Humalis links the address to its route: it refuses a route that does not exist or an action it does not allow, and knows the fields of the answer."
             texte "An address can hold several values. When the last one points to an item (`teams/{team}/issues/{number}` for the route `teams/:team/issues/:id`), the answer is that item."
-            texte "`supprimer … de` (delete) and `modifier … dans` (update) add the identifier at the end themselves."
+            texte "`supprimer … de` (delete) and `modifier … dans` (update) always target the object. On a route that reads a list, they add its identifier at the end: the data therefore has an `id` field. For a single object, or an address that already ends with a value, nothing is added (see below)."
             texte "An API can ask for a confirmation before deleting: the name typed again, a password. Write it as for `modifier`, with one or more fields: `supprimer p de "projets" de la source "suivi" avec confirmation = champ "Project name"`."
             texte "Each value travels as a single piece: \"a/b\" cannot add a part to the address. If the value is empty, `rien`, `.` or `..`, nothing is sent and the error says so."
             texte "Braces also work in a full address, after the host: `"https://api.example.org/cities/{city}"`. For a route of the server in the same file, write `avec id` instead."
+        soustitre "Changing or deleting a single object"
+        texte "A profile, the rights of a project, the secret of an account: the address names one precise object, not a list. Write it the way the route names it."
+        code humalis :
+            source "suivi" :
+                adresse "https://api.exemple.org"
+                donnee projet :
+                    id : texte
+                    nom : texte
+                    droits : texte
+                donnee reglage :
+                    type : texte
+                    actif : booleen
+                donnee profil :
+                    id : texte
+                    prenom : texte
+                route "profil" :
+                    lire un profil
+                    modifier profil
+                route "projets" :
+                    lire une liste de projet
+                route "projets/:id/droits" :
+                    modifier projet
+                route "projets/:id/secret" :
+                    supprimer projet
+                route "reglages" :
+                    lire une liste de reglage
+                route "reglages/:type" :
+                    modifier reglage par remplacement
+
+            page "accueil" :
+                variable moi = rien
+                variable projets = []
+                variable reglages = []
+                titre "My account"
+                quand la page se charge :
+                    envoyer requete vers "profil" de la source "suivi" dans moi
+                    envoyer requete vers "projets" de la source "suivi" dans projets
+                    envoyer requete vers "reglages" de la source "suivi" dans reglages
+                champ "First name"
+                bouton "Save"
+                quand l'utilisateur clique sur "Save" :
+                    si moi n'est pas rien :
+                        modifier moi dans "profil" de la source "suivi" avec prenom = champ "First name"
+                pour chaque p dans projets :
+                    texte p.nom
+                    bouton "Read only"
+                    quand l'utilisateur clique sur "Read only" :
+                        modifier p dans "projets/:id/droits" de la source "suivi" avec droits = "read"
+                    bouton "Erase the secret"
+                    quand l'utilisateur clique sur "Erase the secret" :
+                        confirmer "Erase the secret of {p.nom}?" :
+                            supprimer p de "projets/:id/secret" de la source "suivi"
+                pour chaque r dans reglages :
+                    bouton "Turn off {r.type}"
+                    quand l'utilisateur clique sur "Turn off {r.type}" :
+                        modifier r dans "reglages/{r.type}" de la source "suivi" avec actif = faux
+        tableau "What is written, What is sent" :
+            colonnes "What is written", "What is sent"
+            rangee "`modifier p dans "projets"` (the route reads a list)", "`PATCH /projets/7`"
+            rangee "`modifier p dans "projets/:id/droits"`", "`PATCH /projets/7/droits`"
+            rangee "`supprimer p de "projets/:id/secret"`", "`DELETE /projets/7/secret`"
+            rangee "`modifier moi dans "profil"` (the route says `lire un profil`)", "`PATCH /profil`"
+            rangee "`modifier r dans "reglages/{r.type}"`", "`PUT /reglages/incident`"
+        liste :
+            texte "In the address, `:id` takes the identifier of the object being changed or deleted."
+            texte "A route that can only `modifier` or `supprimer`, with no reading, is also a single object. If a page reads it `avec id`, it holds several items, and the identifier is added."
+            texte "If two routes fit, Humalis says so with the line, and what to write."
         soustitre "Face ID and the sensitive actions of an existing API"
         texte "With `session astratra`, pages sign in to the API as they would to a Humalis server. Passkeys (Face ID, Touch ID, Windows Hello) are those of the packs:"
         code humalis :
@@ -10078,10 +10147,77 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
         liste :
             texte "Humalis relie l'adresse à sa route : il refuse une route qui n'existe pas, une action qu'elle ne permet pas, et connaît les champs de la réponse."
             texte "Une adresse peut avoir plusieurs valeurs. Si la dernière désigne un élément (`equipes/{equipe}/problemes/{numero}` pour la route `equipes/:equipe/problemes/:id`), la réponse est cet élément."
-            texte "`supprimer … de` et `modifier … dans` ajoutent eux-mêmes l'identifiant à la fin."
+            texte "`supprimer … de` et `modifier … dans` visent toujours l'objet. Sur une route qui lit une liste, ils ajoutent son identifiant à la fin : la donnée a donc un champ `id`. Pour un objet seul, ou une adresse qui finit déjà par une valeur, rien n'est ajouté (voir plus bas)."
             texte "Une API peut demander une confirmation avant de supprimer : le nom tapé, un mot de passe. Écris-la comme pour `modifier`, avec un ou plusieurs champs : `supprimer p de "projets" de la source "suivi" avec confirmation = champ "Nom du projet"`."
             texte "Chaque valeur part en un seul morceau : « a/b » ne peut pas ajouter une partie à l'adresse. Si la valeur est vide, `rien`, `.` ou `..`, rien n'est envoyé et l'erreur le dit."
             texte "Les accolades servent aussi dans une adresse complète, après l'hôte : `"https://api.exemple.org/villes/{ville}"`. Vers une route du serveur du même fichier, écris plutôt `avec id`."
+        soustitre "Modifier ou supprimer un seul objet"
+        texte "Un profil, les droits d'un projet, le secret d'un compte : l'adresse désigne un objet précis, pas une liste. Écris-la comme la route la nomme."
+        code humalis :
+            source "suivi" :
+                adresse "https://api.exemple.org"
+                donnee projet :
+                    id : texte
+                    nom : texte
+                    droits : texte
+                donnee reglage :
+                    type : texte
+                    actif : booleen
+                donnee profil :
+                    id : texte
+                    prenom : texte
+                route "profil" :
+                    lire un profil
+                    modifier profil
+                route "projets" :
+                    lire une liste de projet
+                route "projets/:id/droits" :
+                    modifier projet
+                route "projets/:id/secret" :
+                    supprimer projet
+                route "reglages" :
+                    lire une liste de reglage
+                route "reglages/:type" :
+                    modifier reglage par remplacement
+
+            page "accueil" :
+                variable moi = rien
+                variable projets = []
+                variable reglages = []
+                titre "Mon compte"
+                quand la page se charge :
+                    envoyer requete vers "profil" de la source "suivi" dans moi
+                    envoyer requete vers "projets" de la source "suivi" dans projets
+                    envoyer requete vers "reglages" de la source "suivi" dans reglages
+                champ "Prénom"
+                bouton "Enregistrer"
+                quand l'utilisateur clique sur "Enregistrer" :
+                    si moi n'est pas rien :
+                        modifier moi dans "profil" de la source "suivi" avec prenom = champ "Prénom"
+                pour chaque p dans projets :
+                    texte p.nom
+                    bouton "Lecture seule"
+                    quand l'utilisateur clique sur "Lecture seule" :
+                        modifier p dans "projets/:id/droits" de la source "suivi" avec droits = "lecture"
+                    bouton "Effacer le secret"
+                    quand l'utilisateur clique sur "Effacer le secret" :
+                        confirmer "Effacer le secret de {p.nom} ?" :
+                            supprimer p de "projets/:id/secret" de la source "suivi"
+                pour chaque r dans reglages :
+                    bouton "Couper {r.type}"
+                    quand l'utilisateur clique sur "Couper {r.type}" :
+                        modifier r dans "reglages/{r.type}" de la source "suivi" avec actif = faux
+        tableau "Ce qui est écrit, Ce qui part" :
+            colonnes "Ce qui est écrit", "Ce qui part"
+            rangee "`modifier p dans "projets"` (la route lit une liste)", "`PATCH /projets/7`"
+            rangee "`modifier p dans "projets/:id/droits"`", "`PATCH /projets/7/droits`"
+            rangee "`supprimer p de "projets/:id/secret"`", "`DELETE /projets/7/secret`"
+            rangee "`modifier moi dans "profil"` (la route dit `lire un profil`)", "`PATCH /profil`"
+            rangee "`modifier r dans "reglages/{r.type}"`", "`PUT /reglages/incident`"
+        liste :
+            texte "Dans l'adresse, `:id` prend l'identifiant de l'objet modifié ou supprimé."
+            texte "Une route qui ne sait que `modifier` ou `supprimer`, sans lecture, est aussi un seul objet. Si une page la lit `avec id`, elle porte plusieurs éléments, et l'identifiant s'ajoute."
+            texte "Si deux routes conviennent, Humalis le dit avec la ligne, et ce qu'il faut écrire."
         soustitre "Face ID et les actions sensibles d'une API existante"
         texte "Avec `session astratra`, les pages se connectent à l'API comme à un serveur Humalis. Les clés d'accès (Face ID, Touch ID, Windows Hello) sont celles des packs :"
         code humalis :

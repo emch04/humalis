@@ -862,6 +862,9 @@ serveur "boutique" :
 - HUM-0213 Une route que la source ne connaît pas : dans la source « boutique ». Routes
 - HUM-0214 Une action que la route ne permet pas : ne dit pas
 - HUM-0215 Supprimer ou modifier autre chose qu’une donnée de la route : attend un « membre » lu sur cette route
+- HUM-3541 Une adresse qui peut viser l’objet seul ou un élément : peut viser deux routes
+- HUM-3542 Une route lue avec et sans identifiant : est lue avec un identifiant et sans
+- HUM-3543 Supprimer ou modifier une donnée sans champ « id » : n'a pas de champ « id »
 - HUM-0077 Recharger en dehors d’un événement : « recharger » ne s'utilise que dans un événement
 - HUM-0216 L’état d’une variable qui ne reçoit pas de requête : ne reçoit aucune requête vers une source
 - HUM-0217 Un champ qui parle d’une donnée absente : n'est ni un type (texte, nombre, booleen, date, dictionnaire) ni une donnée de la source
