@@ -130,6 +130,18 @@ interface Boite {
 /** « avec style "lecture" si lecture » : l'élément qui reçoit les classes, les classes, et la condition. */
 interface ClassesSi { boite: Boite; classes: string[]; si: Test }
 
+/** Le contraire d'un test : « non (a et b) » vaut « non a ou non b ». */
+function nier(t: Test): Test {
+  if (t.operateur === 'et' || t.operateur === 'ou') {
+    const c = t as Extract<Test, { gauche: Test }>;
+    return { operateur: c.operateur === 'et' ? 'ou' : 'et', gauche: nier(c.gauche), droite: nier(c.droite) } as Test;
+  }
+  return { ...t, negation: !(t as { negation?: boolean }).negation } as Test;
+}
+
+/** La marque d'une branche présente (« si … » vrai, ou son « sinon ») : posée par une condition de style, lue par « :has ». */
+const MARQUE_PRESENCE = '§presente';
+
 /** Les conditions de style qui touchent un élément, et le calcul d'un de leurs cas (le cas n° k : les conditions dont le bit est à 1). */
 interface CasDeClasses { conds: ClassesSi[]; avec: <T>(k: number, faire: () => T) => T; hParent: (k: number) => Herite; milieux: { style: StyleJ; herite: Herite }[] }
 
@@ -970,7 +982,46 @@ export class CssExact {
       b.enfants.forEach(visiter);
     };
     visiter(racine);
+    // Un élément sous « si » que vise un « :has(…) » : sa branche devient une condition de style, qui pose sa marque de présence.
+    const aHas = this.classesVisees().aHas;
+    const viseDedans = (b: Boite): boolean => [...b.classes].some((cl) => aHas.has(cl)) || b.enfants.some(viseDedans);
+    const vues = new Set<string>();
+    const presences = (b: Boite) => {
+      if (b.branches.length && viseDedans(b)) {
+        for (const [condition, cote] of b.branches) {
+          // Une seule marque par branche dans chaque calcul (chaque variante : largeur, clair ou sombre).
+          const cle = `${this.numeroDe(condition)}:${cote}`;
+          if (vues.has(cle)) continue;
+          vues.add(cle);
+          const test = (condition as { test: Test }).test;
+          // Neuve à chaque calcul : elle se rattache aux boîtes de ce calcul-ci (sa portée, ses boucles).
+          const porteuse: Boite = { tag: '§', classes: new Set(), parent: b, enfants: [], branches: [] };
+          this.presences.set(cle, porteuse);
+          trouvees.push({ boite: porteuse, classes: [MARQUE_PRESENCE], si: cote === 0 ? test : nier(test) });
+        }
+      }
+      b.enfants.forEach(presences);
+    };
+    presences(racine);
     return trouvees;
+  }
+
+  /** Les marques de présence des branches, par condition et par côté (0 : « si », 1 : « sinon »). */
+  private readonly presences = new Map<string, Boite>();
+  private readonly numeros = new WeakMap<object, number>();
+  private numeroDe(o: object): number {
+    let n = this.numeros.get(o);
+    if (n === undefined) this.numeros.set(o, (n = ++this.compteurNumeros));
+    return n;
+  }
+  private compteurNumeros = 0;
+
+  /** Vrai si la boîte est montrée dans le cas en cours : chaque branche qui la porte a sa marque (sans marque, elle compte). */
+  private presente(b: Boite): boolean {
+    return b.branches.every(([condition, cote]) => {
+      const porteuse = this.presences.get(`${this.numeroDe(condition)}:${cote}`);
+      return !porteuse || porteuse.classes.has(MARQUE_PRESENCE);
+    });
   }
 
   /**
@@ -990,12 +1041,16 @@ export class CssExact {
     const ici = porteeDe(b);
     const lisible = (c: ClassesSi) => porteeDe(c.boite) === ici || this.neLitQueDesPartagees(c.si);
     const siennes: ClassesSi[] = [], plusHaut: ClassesSi[] = [], ailleurs: ClassesSi[] = [];
+    // Une règle à « :has(…) » peut viser cet élément : les marques de présence des branches comptent pour elle.
+    const regardeHas = [...nommees].some((cl) => visees.aHas.has(cl));
     for (const c of toutes) {
-      if (!c.classes.some((cl) => visees.toutes.has(cl)) || !lisible(c)) continue;
-      if (!duParent.has(c) && !c.classes.some((cl) => nommees.has(cl))) continue;
+      const marque = c.classes.includes(MARQUE_PRESENCE);
+      if (marque ? !regardeHas : !c.classes.some((cl) => visees.toutes.has(cl))) continue;
+      if (!lisible(c)) continue;
+      if (!marque && !duParent.has(c) && !c.classes.some((cl) => nommees.has(cl))) continue;
       if (c.boite === b) siennes.push(c);
       else if (ancetres.has(c.boite)) plusHaut.unshift(c);
-      else if (c.classes.some((cl) => visees.aHas.has(cl))) {
+      else if (marque || c.classes.some((cl) => visees.aHas.has(cl))) {
         // Dans une boucle qui ne contient pas l'élément, la condition lit la ligne : elle n'a pas de sens ici.
         let dansUneBoucle = false;
         for (let p: Boite | undefined = c.boite; p && !ancetres.has(p); p = p.parent) if (p.boucle) dansUneBoucle = true;
@@ -1280,7 +1335,7 @@ export class CssExact {
 
   /** Un enfant (« direct ») ou un descendant de b qui convient à c. */
   private contient(b: Boite, c: Compose, direct: boolean): boolean {
-    return b.enfants.some((e) => this.convient(c, e, DEDANS) || (!direct && this.contient(e, c, false)));
+    return b.enfants.some((e) => this.presente(e) && (this.convient(c, e, DEDANS) || (!direct && this.contient(e, c, false))));
   }
 
   private correspond(s: Selecteur, b: Boite, rang: Rang): boolean {
