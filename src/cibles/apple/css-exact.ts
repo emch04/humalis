@@ -38,6 +38,8 @@ export interface StyleJ {
   ic?: number;
   /** Le contenu centré en hauteur dans la boîte, comme celui d'un <button>. */
   cv?: boolean;
+  /** Un <button> dans une ligne flexible : il ne rétrécit pas sous sa largeur naturelle (« min-width: auto »), son mot reste entier. */
+  ins?: boolean;
   /** « -webkit-line-clamp » : le nombre de lignes au plus. */
   lc?: number;
   /** « object-fit » d'une image : « cover » ou « contain ». */
@@ -1463,6 +1465,9 @@ export class CssExact {
     // Dans Chrome et Safari, le contenu d'un <button> est centré en hauteur dans sa boîte, sauf en flex ou en grille.
     // Le texte d'une saisie d'une ligne aussi.
     if ((b.tag === 'button' || b.tag === 'input') && r.style.d !== 'flex' && r.style.d !== 'grid' && r.style.d !== 'none') r.style.cv = true;
+    // « min-width: auto » d'un élément flexible : le navigateur ne le rétrécit pas sous son contenu minimal. Le libellé d'un
+    // bouton (souvent un mot) ne se coupe pas ; SwiftUI, lui, couperait le mot. Une largeur minimale écrite garde la main.
+    if (b.tag === 'button' && r.style.d !== 'none' && r.style.lm === undefined) r.style.ins = true;
     return r;
   }
 

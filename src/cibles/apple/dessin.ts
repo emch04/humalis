@@ -79,12 +79,12 @@ struct StyleHumalis: Codable, Hashable {
     var fg: CGFloat?, fs: CGFloat?, fb: MesureHumalis?
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
-    var ic: Int?, fi: Int?, cv: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?
+    var ic: Int?, fi: Int?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?
     var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, st: [Double]?, sw: Double?, fl: [Double]?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, cv, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 
@@ -481,8 +481,23 @@ struct LayoutBoiteHumalis: Layout {
                     let g = l.reduce(0) { $0 + (items[$1].t?.fg ?? 0) }
                     if g > 0 { for k in l { items[k].taille += libre * (items[k].t?.fg ?? 0) / max(g, 1) } }
                 } else if libre < 0 {
-                    let g = l.reduce(0) { $0 + (items[$1].t?.fs ?? 1) * items[$1].base }
-                    if g > 0 { for k in l { items[k].taille = max(0, items[k].taille + libre * (items[k].t?.fs ?? 1) * items[k].base / g) } }
+                    // Comme en CSS : chacun rétrécit selon flex-shrink et sa base ; un élément qui atteint son plancher
+                    // (un bouton : sa largeur naturelle, « min-width: auto ») est figé, et le reste du manque va aux autres.
+                    let plancher: (Int) -> CGFloat = { k in !colonne && items[k].t?.ins == true ? items[k].base : 0 }
+                    var figes = Set<Int>()
+                    for _ in 0...l.count {
+                        let libres = l.filter { !figes.contains($0) }
+                        let pris = l.reduce(0) { $0 + items[$1].mp } + figes.reduce(0) { $0 + items[$1].taille } + libres.reduce(0) { $0 + items[$1].base }
+                        let manque = principal - ecarts - pris
+                        let g = libres.reduce(0) { $0 + (items[$1].t?.fs ?? 1) * items[$1].base }
+                        guard manque < 0, g > 0 else { for k in libres { items[k].taille = items[k].base }; break }
+                        var depasse = false
+                        for k in libres {
+                            let voulue = max(0, items[k].base + manque * (items[k].t?.fs ?? 1) * items[k].base / g)
+                            if voulue < plancher(k) { items[k].taille = plancher(k); figes.insert(k); depasse = true } else { items[k].taille = voulue }
+                        }
+                        if !depasse { break }
+                    }
                 }
                 for k in l {
                     let t = items[k].t
