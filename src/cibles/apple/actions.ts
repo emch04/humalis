@@ -366,7 +366,7 @@ export class EcrivainActions {
       case 'message':
         return this.message(e, a, c);
       case 'confirmation': {
-        const options = a.oui !== 'Oui' || a.non !== 'Non' ? `, oui: ${chaineSwift(a.oui)}, non: ${chaineSwift(a.non)}` : '';
+        const options = a.ouiEnLangues || a.nonEnLangues || a.oui !== 'Oui' || a.non !== 'Non' ? `, oui: ${a.ouiEnLangues ? this.v.texte(a.ouiEnLangues) : chaineSwift(a.oui)}, non: ${a.nonEnLangues ? this.v.texte(a.nonEnLangues) : chaineSwift(a.non)}` : '';
         e.ligne(`if await confirmer(${this.v.texte(a.question)}${options}) {`);
         e.indenter(() => this.dansBranche(e, a.alors, c, vars));
         if (a.sinon.length > 0) {

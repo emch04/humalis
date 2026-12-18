@@ -959,7 +959,8 @@ ${prise}${code}}
         }
         case 'confirmation':
           // Une question, Oui ou Non : la suite attend la réponse. Elle aide la personne, elle ne protège rien.
-          e.bloc(`if (await confirmer(${x(action.question)}${action.oui !== 'Oui' || action.non !== 'Non' ? `, { oui: ${chaine(action.oui)}, non: ${chaine(action.non)} }` : ''})) {`, () =>
+          // Les deux boutons dans la langue de la page, quand l'application en a plusieurs (« traductions »).
+          e.bloc(`if (await confirmer(${x(action.question)}${action.ouiEnLangues || action.nonEnLangues || action.oui !== 'Oui' || action.non !== 'Non' ? `, { oui: ${action.ouiEnLangues ? x(action.ouiEnLangues) : chaine(action.oui)}, non: ${action.nonEnLangues ? x(action.nonEnLangues) : chaine(action.non)} }` : ''})) {`, () =>
             this.ecrireActions(e, action.alors, locales, modifiees),
           action.sinon.length > 0 ? '} else {' : '}');
           if (action.sinon.length > 0) {

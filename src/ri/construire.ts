@@ -1633,6 +1633,8 @@ class Construction {
             question: this.valeur(instruction.question),
             oui: instruction.oui ?? 'Oui',
             non: instruction.non ?? 'Non',
+            ...boutonEnLangues('ouiEnLangues', instruction.oui ?? 'Oui', instruction.oui === undefined, this.analyse),
+            ...boutonEnLangues('nonEnLangues', instruction.non ?? 'Non', instruction.non === undefined, this.analyse),
             alors: this.actions(instruction.alors),
             sinon: this.actions(instruction.sinon),
           });
@@ -2182,6 +2184,24 @@ function millisecondes(duree: Duree): number {
 }
 
 /** Le texte en clair dans chaque langue du site (la langue de base en premier) ; rien s'il n'a qu'une langue. */
+/**
+ * Un bouton de « confirmer » dans chaque langue : ses mots pris au bloc « traductions » ; « Oui » et « Non » écrits par Humalis ont
+ * leurs versions. Rien pour une application d'une seule langue.
+ */
+function boutonEnLangues(cle: 'ouiEnLangues' | 'nonEnLangues', mot: string, deHumalis: boolean, analyse: ResultatAnalyse): Partial<Record<typeof cle, Valeur>> {
+  const [base, ...autres] = analyse.langues.langues;
+  if (!base || autres.length === 0) return {};
+  const duBloc = analyse.langues.traductions.get(mot);
+  const humalis = deHumalis ? messageEnLangues(mot, analyse.langues.langues.map((l) => l.code)) : undefined;
+  const versions = autres.flatMap((l) => {
+    const lu = duBloc?.get(l.code);
+    const texte = lu ? texteSource(lu) : humalis?.find((v) => v.code === l.code)?.texte;
+    return texte !== undefined ? [{ code: l.code, parties: [{ texte }] }] : [];
+  });
+  if (versions.length === 0) return {};
+  return { [cle]: { type: 'texte', parties: [{ texte: mot }], versions: [{ code: base.code, parties: [{ texte: mot }] }, ...versions] } };
+}
+
 function textesEnLangues(chaine: LitteralChaine, analyse: ResultatAnalyse): TexteEnLangues | undefined {
   return versionsDe(chaine, analyse)?.map((v) => ({ code: v.code, texte: texteSource(v.parties) }));
 }

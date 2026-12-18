@@ -303,7 +303,7 @@ export class EcrivainActions {
         return;
       }
       case 'confirmation': {
-        const options = a.oui !== 'Oui' || a.non !== 'Non' ? `, ${chaineCs(a.oui)}, ${chaineCs(a.non)}` : '';
+        const options = a.ouiEnLangues || a.nonEnLangues || a.oui !== 'Oui' || a.non !== 'Non' ? `, ${a.ouiEnLangues ? this.x.enTexte(a.ouiEnLangues) : chaineCs(a.oui)}, ${a.nonEnLangues ? this.x.enTexte(a.nonEnLangues) : chaineCs(a.non)}` : '';
         e.ligne(`if (await Messages.Confirmer(${this.x.enTexte(a.question)}${options}))`);
         e.ligne('{');
         this.branche(e, a.alors, c);

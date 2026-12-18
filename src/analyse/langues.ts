@@ -352,6 +352,26 @@ export function analyserLangues(programme: Programme, diagnostics: Diagnostic[])
     }
   }
 
+  // Les boutons de « confirmer … avec oui "Refuser" et non "Garder" » : leurs mots se traduisent par le bloc « traductions ».
+  const vus = new Set<unknown>();
+  const boutons: { texte: string; ligne: number }[] = [];
+  const chercher = (x: unknown): void => {
+    if (!x || typeof x !== 'object' || vus.has(x)) return;
+    vus.add(x);
+    if (Array.isArray(x)) return x.forEach(chercher);
+    const c = x as { type?: unknown; oui?: unknown; non?: unknown; ligne?: number };
+    if (c.type === 'Confirmer') for (const mot of [c.oui, c.non]) if (typeof mot === 'string') boutons.push({ texte: mot, ligne: c.ligne ?? 0 });
+    Object.values(x).forEach(chercher);
+  };
+  chercher([programme.pages, programme.composants, programme.fonctions, programme.entete, programme.pied, programme.barreDessinee]);
+  for (const { texte, ligne } of boutons) {
+    for (const langue of autres) {
+      const entree = entreesVues.get(`${langue.code}\u0000${texte}`);
+      if (entree) entree.utilisee = true;
+      else if (!traductions.get(texte)?.has(langue.code)) avertir(`le bouton « ${texte} » de « confirmer » n'a pas de version ${langue.adjectif} : ajoutez-le au bloc « traductions ${langue.mot} ».`, ligne);
+    }
+  }
+
   // Les entrées du bloc qui ne servent à rien.
   const ecrits = textes.map((t) => texteSource(t.parties));
   for (const [id, entree] of entreesVues) {

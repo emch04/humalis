@@ -1253,7 +1253,8 @@ type ActionSeule =
   /** « partager … » : la feuille de partage du système, sinon le lien copié. */
   | { type: 'partage'; texte: Valeur; titre?: Valeur; lien?: { externe: string } | { ecran: string; arguments?: ArgumentsPage } }
   /** « confirmer "…" : … sinon : … » : une question, Oui ou Non. */
-  | { type: 'confirmation'; question: Valeur; oui: string; non: string; alors: Action[]; sinon: Action[] }
+  /** `ouiEnLangues`, `nonEnLangues` : les deux boutons dans chaque langue de l'application (bloc « traductions », ou les mots de Humalis). */
+  | { type: 'confirmation'; question: Valeur; oui: string; non: string; ouiEnLangues?: Valeur; nonEnLangues?: Valeur; alors: Action[]; sinon: Action[] }
   | { type: 'visibilite'; ids: string[]; visible: boolean }
   /** `nouvelOnglet` : « bouton "Acheter" vers "https://…" » ouvre le site à côté (un nouvel onglet, le navigateur des apps). */
   | { type: 'navigation'; ecran: Valeur; arguments?: ArgumentsPage; continuer?: boolean; nouvelOnglet?: true }

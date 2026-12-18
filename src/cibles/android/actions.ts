@@ -255,7 +255,7 @@ export class EcrivainActions {
         return;
       }
       case 'confirmation':
-        e.ligne(`if (confirmer(${this.v.t(a.question)}, ${chaineKotlin(a.oui)}, ${chaineKotlin(a.non)})) {`);
+        e.ligne(`if (confirmer(${this.v.t(a.question)}, ${a.ouiEnLangues ? this.v.t(a.ouiEnLangues) : chaineKotlin(a.oui)}, ${a.nonEnLangues ? this.v.t(a.nonEnLangues) : chaineKotlin(a.non)})) {`);
         e.indenter(() => this.branche(e, a.alors, c));
         if (a.sinon.length) {
           e.ligne('} else {');
