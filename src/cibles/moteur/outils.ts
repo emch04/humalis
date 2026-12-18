@@ -222,8 +222,19 @@ function descriptionDeLaPage(f) {
 }
 
 /** Une fenêtre : le navigateur garde le focus dedans ; à la fermeture, il revient là où il était. */
+let exemplairesDeFenetre = 0;
 function fenetre(dialogue, ouverte, fermer, obligatoire) {
   let retour = null;
+  // Une fenêtre dans un composant répété : chaque exemplaire a ses propres identifiants, que aria-labelledby suit.
+  if (++exemplairesDeFenetre > 1) {
+    for (const attribut of ['aria-labelledby', 'aria-describedby']) {
+      const id = dialogue.getAttribute(attribut);
+      const cible = id && dialogue.querySelector('[id="' + id + '"]');
+      if (!cible) continue;
+      cible.id = id + '-' + exemplairesDeFenetre;
+      dialogue.setAttribute(attribut, cible.id);
+    }
+  }
   const compter = () => document.documentElement.classList.toggle('humalis-fenetre-ouverte', document.querySelector('dialog[open]') !== null);
   dialogue.addEventListener('cancel', (evenement) => {
     evenement.preventDefault();

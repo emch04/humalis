@@ -61,6 +61,8 @@ export interface ContexteSite {
   partages: Etat[];
   /** Les variables partagées remplies par une réponse du serveur : effacées à la fin de la session (commun/partages-serveur.ts). */
   privees?: Set<string>;
+  /** Les fenêtres écrites dans le HTML de départ de la page en cours : chaque exemplaire a ses identifiants. */
+  fenetresEcrites?: Map<string, number>;
   /** Le code de fonctions.js : chaque page prend aussi dans humalis.js les outils que ces fonctions appellent. */
   codeDesFonctions?: string;
   /** Le début des clés du stockage du navigateur (« humalis:boutique »), comme sur le web. */
@@ -129,6 +131,7 @@ const ETOILE_JS = "creer('span', { class: 'humalis-obligatoire', 'aria-hidden': 
 const ETOILE_HTML = '<span class="humalis-obligatoire" aria-hidden="true"> *</span>';
 
 export function genererPageStatique(ecran: Ecran, site: ContexteSite, source: string): PageStatique {
+  site.fenetresEcrites = new Map();
   return new GenerateurPage(ecran, site, source).generer();
 }
 
@@ -153,6 +156,11 @@ function htmlDuComposant(composant: ComposantHumalis, site: ContexteSite, propri
 }
 
 export class GenerateurPage {
+  /** Les fenêtres déjà écrites dans le HTML de départ, par identifiant : un composant répété en écrit plusieurs. */
+  private get fenetresEcrites(): Map<string, number> {
+    // Les composants d'une page s'écrivent par d'autres générateurs : le compte est celui de la page, rangé avec le site.
+    return (this.site.fenetresEcrites ??= new Map());
+  }
   protected readonly contexte: ContexteJs = { types: new Map(), champs: new Map(), calculs: new Set() };
   protected readonly montres = new Set<string>();
   protected readonly caches = new Set<string>();
@@ -1750,11 +1758,15 @@ ${prise}${code}}
           // Écrit par sa carte.
           break;
         case 'fenetre': {
-          // Écrite fermée (sans « open ») : le HTML de départ est celui d'une page sans fenêtre ouverte.
-          lignes.push(`<dialog${attributs([['data-humalis', noeud.id], ['class', ['humalis-fenetre', ...noeud.classes].join(' ')], ['aria-labelledby', `${noeud.id}-titre`], ['aria-describedby', noeud.description !== undefined ? `${noeud.id}-description` : undefined]])}>`);
+          // Écrite fermée (sans « open ») : le HTML de départ est celui d'une page sans fenêtre ouverte. Dans un composant répété,
+          // chaque exemplaire a ses identifiants (« -2 », « -3 »…), comme fenetre() les donne ensuite.
+          const rang = (this.fenetresEcrites.get(noeud.id) ?? 0) + 1;
+          this.fenetresEcrites.set(noeud.id, rang);
+          const unique = rang > 1 ? `${noeud.id}-${rang}` : noeud.id;
+          lignes.push(`<dialog${attributs([['data-humalis', noeud.id], ['class', ['humalis-fenetre', ...noeud.classes].join(' ')], ['aria-labelledby', `${unique}-titre`], ['aria-describedby', noeud.description !== undefined ? `${unique}-description` : undefined]])}>`);
           lignes.push('<div class="humalis-fenetre-contenu">');
-          lignes.push(`<h2${attributs([['id', `${noeud.id}-titre`]])}>${echapperTexte(noeud.titre)}</h2>`);
-          if (noeud.description !== undefined) lignes.push(`<p${attributs([['id', `${noeud.id}-description`]])}>${echapperTexte(noeud.description)}</p>`);
+          lignes.push(`<h2${attributs([['id', `${unique}-titre`]])}>${echapperTexte(noeud.titre)}</h2>`);
+          if (noeud.description !== undefined) lignes.push(`<p${attributs([['id', `${unique}-description`]])}>${echapperTexte(noeud.description)}</p>`);
           this.ecrireGroupeHtml(noeud.corps, env, lignes);
           lignes.push('<button type="button" class="humalis-fenetre-fermer" aria-label="Fermer">×</button>');
           lignes.push('</div>');

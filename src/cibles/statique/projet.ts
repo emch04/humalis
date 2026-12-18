@@ -1209,12 +1209,18 @@ const FENETRES_JS = `
    * le focus dedans et rend le reste de la page inerte. Échap, la croix ou un
    * clic à côté la ferment, sauf si elle est obligatoire (la croix reste).
    */
+  /** Chaque fenêtre dessinée pendant ce dessin : un composant répété a des identifiants uniques (« -2 », « -3 »…). */
+  const exemplairesDeFenetre = new Map();
   function fenetre(id, { titre, description, obligatoire, classes, ouverte, fermer }, ...enfants) {
     const croix = creer('button', { type: 'button', class: 'humalis-fenetre-fermer', 'aria-label': 'Fermer', onclick: fermer }, '×');
-    const entete = [creer('h2', { id: \`\${id}-titre\` }, titre), ...(description ? [creer('p', { id: \`\${id}-description\` }, description)] : [])];
+    if (exemplairesDeFenetre.size === 0) queueMicrotask(() => exemplairesDeFenetre.clear());
+    const rang = (exemplairesDeFenetre.get(id) ?? 0) + 1;
+    exemplairesDeFenetre.set(id, rang);
+    const unique = rang > 1 ? \`\${id}-\${rang}\` : id;
+    const entete = [creer('h2', { id: \`\${unique}-titre\` }, titre), ...(description ? [creer('p', { id: \`\${unique}-description\` }, description)] : [])];
     const dialogue = creer(
       'dialog',
-      { 'data-humalis': id, class: classes ? \`humalis-fenetre \${classes}\` : 'humalis-fenetre', 'aria-labelledby': \`\${id}-titre\`, 'aria-describedby': description ? \`\${id}-description\` : undefined },
+      { 'data-humalis': id, class: classes ? \`humalis-fenetre \${classes}\` : 'humalis-fenetre', 'aria-labelledby': \`\${unique}-titre\`, 'aria-describedby': description ? \`\${unique}-description\` : undefined },
       creer('div', { class: 'humalis-fenetre-contenu' }, ...entete, ...enfants, croix),
     );
     dialogue.humalisOuverte = ouverte;
