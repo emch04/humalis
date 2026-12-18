@@ -154,10 +154,24 @@ export function exempleDansLesBornes(type: TypeChamp, bornes: Bornes | undefined
 }
 
 /** Le même code sans ses types, pour les pages (JavaScript du navigateur). */
-export const BORNES_JS = BORNES_TS.replace(/\/\*\* Les limites d'un champ[\s\S]*?\n\}\n\n/, '').replace(
+export const BORNES_JS = [
+  // Dans la page, chaque phrase est un gabarit entier : sur un site en plusieurs langues, elle se traduit avec ses valeurs.
+  ["'doit être entre ' + min + ' et ' + max", '`doit être entre ${min} et ${max}`'],
+  ["'doit être au moins ' + min", '`doit être au moins ${min}`'],
+  ["'doit être au plus ' + max", '`doit être au plus ${max}`'],
+  ["'doit avoir entre ' + bas + ' et ' + haut + ' caractères'", '`doit avoir entre ${bas} et ${haut} caractères`'],
+  ["'doit avoir au moins ' + bas + ' caractères'", '`doit avoir au moins ${bas} caractères`'],
+  ["'doit avoir au plus ' + haut + ' caractères'", '`doit avoir au plus ${haut} caractères`'],
+  ["'doit être l’une de ces valeurs : ' + bornes.parmi.join(', ')", "`doit être l’une de ces valeurs : ${bornes.parmi.join(', ')}`"],
+  ["'doit avoir au plus ' + haut + ' éléments'", '`doit avoir au plus ${haut} éléments`'],
+  ["'a un élément qui ' + faute", '`a un élément qui ${faute}`'],
+].reduce((code, [avant, apres]) => {
+  if (!code.includes(avant!)) throw new Error(`bornes.ts : « ${avant} » a changé`);
+  return code.replace(avant!, apres!);
+}, BORNES_TS.replace(/\/\*\* Les limites d'un champ[\s\S]*?\n\}\n\n/, '').replace(
   'export function horsBornes(valeur: unknown, bornes: Bornes = {}): string | undefined {',
   'function horsBornes(valeur, bornes = {}) {',
-);
+));
 
 /** Les limites de chaque route de données, par adresse (« /api/produits ») ; une route sans limite écrite garde celles par défaut. */
 export function limitesDesRoutes(serveurs: { donnees: { nom: string; champs: { nom: string; bornes?: Bornes }[] }[]; routes: { adresse: string; donnee: string; interne?: string }[] }[], camel: (nom: string) => string): Record<string, Record<string, Bornes>> {
@@ -190,7 +204,7 @@ function fauteAvantEnvoi(adresse, options) {
   if (donnees === null || typeof donnees !== 'object' || Array.isArray(donnees)) return undefined;
   for (const [champ, valeur] of Object.entries(donnees)) {
     const faute = horsBornes(valeur, LIMITES[route][champ]);
-    if (faute) return 'Le champ « ' + champ + ' » ' + faute + '.';
+    if (faute) return \`Le champ « \${champ} » \${faute}.\`;
   }
   return undefined;
 }
