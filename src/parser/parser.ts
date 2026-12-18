@@ -3559,8 +3559,10 @@ export function analyserValeurOuTest(flux: FluxTokens, lire: (f: FluxTokens) => 
   const m = flux.marque();
   const valeur = lire(flux);
   const suite = flux.actuel();
-  // « calcul pret = actif et paye » : deux valeurs vrai ou faux jointes par « et » ou « ou ».
-  const jointe = (valeur.type === 'Reference' || valeur.type === 'AccesChamp') && suite.type === 'MOT_CLE' && (suite.valeur === 'et' || suite.valeur === 'ou');
+  // « calcul pret = actif et paye », « valide(n) et n est inferieur a 10 », « vrai ou x » : des valeurs vrai ou faux
+  // (un nom, un champ, un appel, vrai ou faux) jointes par « et » ou « ou ».
+  const VRAI_OU_FAUX = ['Reference', 'AccesChamp', 'Appel', 'AppelMethode', 'Booleen'];
+  const jointe = VRAI_OU_FAUX.includes(valeur.type) && suite.type === 'MOT_CLE' && (suite.valeur === 'et' || suite.valeur === 'ou');
   if (jointe || (suite.type === 'MOT_CLE' && suite.valeur === 'est') || estLeMot(suite, 'contient') || estLeMot(suite, 'commence') || estLeMot(suite, 'finit') || estLeMot(suite, 'correspond')) {
     flux.revenir(m);
     return { type: 'TestValeur', test: analyserTestCombine(flux), ligne };
