@@ -3253,6 +3253,10 @@ page "cart" :
         empty_cart()
 ```
 
+The variables it declares are its own: each call gets its own. A `variable depart` in the
+function clashes neither with a `variable depart` in the event that calls it nor with a `calcul`
+of the same name in the page, even when the function is written in another file.
+
 ### The types of a function
 
 A type declared at the top of the file gives a shape to a record: `type article :`, then its

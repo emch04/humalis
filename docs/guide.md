@@ -3208,6 +3208,10 @@ page "panier" :
         vider_panier()
 ```
 
+Les variables qu'elle déclare sont à elle : chaque appel a les siennes. Une `variable depart`
+dans la fonction ne gêne ni une `variable depart` de l'événement qui l'appelle, ni un `calcul` du
+même nom dans la page, même quand la fonction est écrite dans un autre fichier.
+
 ### Les types d'une fonction
 
 Un type déclaré en haut du fichier donne une forme à une fiche : `type article :`, puis ses

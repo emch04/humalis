@@ -31,6 +31,17 @@ function enfants(instruction: Instruction): Instruction[][] {
   return listes;
 }
 
+/** Les variables, calculs et variables de boucle que ces instructions déclarent, à toute profondeur. */
+function declarees(instructions: Instruction[], noms = new Set<string>()): Set<string> {
+  for (const i of instructions) {
+    const o = i as unknown as { type: string; nom?: unknown; variable?: unknown };
+    if ((o.type === 'Variable' || o.type === 'Calcul') && typeof o.nom === 'string') noms.add(o.nom);
+    if (o.type === 'Boucle' && typeof o.variable === 'string') noms.add(o.variable);
+    for (const liste of enfants(i)) declarees(liste, noms);
+  }
+  return noms;
+}
+
 /** Une copie du corps où chaque valeur reçue porte son nouveau nom (« nom » → « nom_saluer »). */
 function renommer<T>(valeur: T, noms: Map<string, string>): T {
   const copie = (v: unknown): unknown => {
@@ -40,8 +51,13 @@ function renommer<T>(valeur: T, noms: Map<string, string>): T {
     const resultat: Record<string, unknown> = {};
     for (const [cle, contenu] of Object.entries(objet)) resultat[cle] = copie(contenu);
     // « f(x) », f étant une valeur reçue, s'appelle par le nouveau nom aussi.
-    if ((objet.type === 'Reference' || objet.type === 'Affectation' || objet.type === 'Appel') && typeof objet.nom === 'string' && noms.has(objet.nom)) {
+    if ((objet.type === 'Reference' || objet.type === 'Affectation' || objet.type === 'Appel' || objet.type === 'Variable' || objet.type === 'Calcul') && typeof objet.nom === 'string' && noms.has(objet.nom)) {
       resultat.nom = noms.get(objet.nom);
+    }
+    // Les autres places où une instruction nomme une variable : « dans x », « ajouter … à x », « pour chaque x », « changer … dans x ».
+    for (const cle of ['variable', 'resultat', 'liste', 'destination']) {
+      const lu = objet[cle];
+      if (typeof lu === 'string' && objet.type !== 'variable') resultat[cle] = lu.replace(/^[^.\s]+/, (debut) => noms.get(debut) ?? debut);
     }
     // « (n donne …) » : une valeur reçue du même nom est renommée avec ses lectures ; l'analyse dira qu'il est déjà pris.
     if (objet.type === 'FonctionAnonyme' && Array.isArray(objet.parametres)) {
@@ -93,7 +109,9 @@ function remplacerLesAppels(instructions: Instruction[], trouver: (appel: Execut
     // Chaque appel a ses propres variables locales : « nom_saluer », puis « nom_saluer_2 »…
     const fois = (utilises.get(instruction.nom) ?? 0) + 1;
     utilises.set(instruction.nom, fois);
-    const nouveaux = new Map(definition.parametres.map((p) => [p.nom, `${p.nom}_${instruction.nom}${fois > 1 ? `_${fois}` : ''}`]));
+    const suffixe = `_${instruction.nom}${fois > 1 ? `_${fois}` : ''}`;
+    // Les valeurs reçues, et les variables que la fonction déclare : l'événement qui l'appelle peut avoir les mêmes noms.
+    const nouveaux = new Map([...definition.parametres.map((p) => p.nom), ...declarees(definition.corps)].map((nom) => [nom, `${nom}${suffixe}`]));
     const locales: Instruction[] = definition.parametres.map((p, i) => ({ type: 'Variable', nom: nouveaux.get(p.nom)!, valeur: instruction.arguments[i], ligne: instruction.ligne }));
     return [...locales, ...deplier(renommer(definition.corps, nouveaux), [...pile, instruction.nom])];
   });
