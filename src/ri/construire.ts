@@ -1364,6 +1364,17 @@ class Construction {
           });
           break;
 
+        case 'TelechargementSource':
+          actions.push({
+            type: 'telechargementSource',
+            adresse: this.analyse.adressesRequetes.get(instruction) ?? instruction.adresse,
+            ...this.morceauxAdresse(instruction),
+            source: instruction.source,
+            fichier: this.valeur(instruction.fichier),
+            ligne: instruction.ligne,
+          });
+          break;
+
         case 'TelechargementBon':
           actions.push({
             type: 'telechargementBon',

@@ -7911,6 +7911,47 @@ page "accueil" :
   Sur Apple, compile avec `--equipe`. Sur Android, l'API doit accepter l'origine de l'application
   (`android:apk-key-hash:…`).
 
+### Télécharger la réponse d'une route
+
+`telecharger "…" de la source "…" dans le fichier "…"` lit une route de la source
+et enregistre sa réponse telle quelle dans un fichier : un export, un PDF, une
+archive.
+
+```humalis
+source "centrale" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee export :
+        nom : texte
+    route "organisations/:organisation/export" :
+        lire un export
+
+page "reglages" :
+    variable organisation = "o1"
+    titre "Réglages"
+    bouton "Exporter"
+    quand l'utilisateur clique sur "Exporter" :
+        essayer :
+            telecharger "organisations/{organisation}/export" de la source "centrale" dans le fichier "export {organisation}.json"
+            afficher reussite "Exporté"
+        si erreur :
+            afficher erreur "Export impossible : {raison}"
+```
+
+- La route doit dire `lire …` ; la requête part avec la session de la source, et
+  une action sensible fait confirmer la personne (clé d'accès) puis repart une
+  seule fois, comme les autres requêtes.
+- Un refus ou une coupure va à `si erreur`, avec la raison ; aucun fichier n'est
+  enregistré.
+- Le nom proposé est nettoyé : ni dossier, ni caractère interdit (`/`, `\`, `:`,
+  `*`, `?`, `"`, `<`, `>`, `|`), 150 caractères au plus, `telechargement` s'il ne
+  reste rien.
+- Un gros fichier ne passe pas par la mémoire de la page : le navigateur le garde
+  sur le disque, les applications le recopient par morceaux.
+- Sur le web, le navigateur l'enregistre ; sur iPhone, iPad, Mac et Android, la
+  feuille de partage propose de l'enregistrer ou de l'ouvrir ; sur Windows, la
+  personne choisit où l'enregistrer. Le site statique refuse la phrase.
+
 ### Une API qui demande une clé secrète
 
 Une clé secrète ne doit jamais arriver dans le navigateur. On écrit seulement le

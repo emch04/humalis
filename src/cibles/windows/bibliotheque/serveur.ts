@@ -224,6 +224,71 @@ public static class Serveur
         return chemin.Split('.').Aggregate(depart, (v, cle) => V.Champ(v, cle));
     }
 
+    /// <summary>Un nom de fichier sûr : ni dossier, ni caractère qu'un système refuse, ni nom vide (comme sur le web).</summary>
+    public static string NomDeFichierSur(string nom)
+    {
+        var propre = new string(nom.Normalize(System.Text.NormalizationForm.FormC).Where(c => c >= 0x20 && c != 0x7f).ToArray());
+        propre = System.Text.RegularExpressions.Regex.Replace(propre, "[\\/:*?\"<>|]+", "-");
+        propre = System.Text.RegularExpressions.Regex.Replace(propre, "-{2,}", "-");
+        propre = System.Text.RegularExpressions.Regex.Replace(propre, "^[\\s.-]+|[\\s.-]+$", "");
+        if (propre.Length > 150) propre = propre[..150];
+        return propre.Length == 0 ? "telechargement" : propre;
+    }
+
+    /// <summary>
+    /// « telecharger "…" de la source "…" dans le fichier "…" » : la réponse est lue en flux vers le fichier que la personne
+    /// choisit, jamais en mémoire. Une preuve récente demandée fait confirmer la personne, puis repartir une seule fois ; un refus
+    /// n'ouvre pas de fenêtre, et une coupure en route efface le fichier commencé.
+    /// </summary>
+    public static async Task TelechargerDeLaSource(string adresse, Source source, string nom)
+    {
+        var uri = Adresse(adresse, null, source, null);
+        var depuis = PreuveRecente.Combien;
+        var reponse = await EnFlux(uri, source);
+        if (!reponse.IsSuccessStatusCode)
+        {
+            var corps = await reponse.Content.ReadAsStringAsync();
+            var code = (int)reponse.StatusCode;
+            reponse.Dispose();
+            if (!PreuveRecente.Demandee(code, corps, source)) throw Refus(corps, code, source);
+            await PreuveRecente.Assurer(depuis);
+            reponse = await EnFlux(uri, source);
+            if (!reponse.IsSuccessStatusCode)
+            {
+                corps = await reponse.Content.ReadAsStringAsync();
+                code = (int)reponse.StatusCode;
+                reponse.Dispose();
+                throw Refus(corps, code, source);
+            }
+        }
+        using (reponse)
+        {
+            var choix = new Microsoft.Win32.SaveFileDialog { FileName = NomDeFichierSur(nom) };
+            // La personne renonce : rien n'est écrit.
+            if (choix.ShowDialog() != true) return;
+            try
+            {
+                await using var entree = await reponse.Content.ReadAsStreamAsync();
+                await using var sortie = System.IO.File.Create(choix.FileName);
+                await entree.CopyToAsync(sortie);
+            }
+            catch (Exception)
+            {
+                try { System.IO.File.Delete(choix.FileName); } catch (Exception) { }
+                throw new ErreurHumalis(PasDeReponse, sansReseau: true);
+            }
+        }
+    }
+
+    /// <summary>La réponse dès ses en-têtes : le corps reste à lire, par morceaux.</summary>
+    private static async Task<HttpResponseMessage> EnFlux(Uri uri, Source source)
+    {
+        var requete = Requete(uri, "GET", null, source);
+        if (source.Session && Session.Jeton is { } jeton) requete.Headers.TryAddWithoutValidation("Authorization", "Bearer " + jeton);
+        try { return await http.SendAsync(requete, HttpCompletionOption.ResponseHeadersRead); }
+        catch (Exception) { throw new ErreurHumalis(PasDeReponse, sansReseau: true); }
+    }
+
     private static ErreurHumalis Refus(string corps, int code, Source? source)
     {
         if (source is not null && code == 429) return new ErreurHumalis("Trop de demandes en peu de temps. Patientez un moment, puis réessayez.");

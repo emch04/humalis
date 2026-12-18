@@ -647,6 +647,12 @@ export class GenerateurMoteur extends GenerateurPage {
         this.apresAppel(e, true, suivi);
         return true;
       }
+      case 'telechargementSource': {
+        const suivi = this.suivreEnvoi(e);
+        e.ligne(`await serveur.telechargerDeLaSource(${adresseJs(action, x, chaine)}, ${x(action.fichier)}, { source: ${chaine(action.source)}${suivi ? `, temoin: ${suivi}` : ''} });`);
+        this.apresAppel(e, true, suivi);
+        return true;
+      }
       case 'recharger':
         e.ligne(`await ${this.relances(action.variable)}.${camel(action.variable)}?.();`);
         return true;
@@ -845,7 +851,7 @@ export class GenerateurMoteur extends GenerateurPage {
         const n = ++this.compteurs.essais;
         const echecs = `$echecsEssai${n}`;
         const raison = `$raison${n}`;
-        const requetes = JSON.stringify(action.corps).match(/"type":"(requete|suppression|modification|envoiFichier)"/) !== null;
+        const requetes = JSON.stringify(action.corps).match(/"type":"(requete|suppression|modification|envoiFichier|telechargementSource)"/) !== null;
         // Dans une fonction (code sans « await ») : un « try » ordinaire, où « rendre », « arreter » et
         // « passer au suivant » gardent leur sens ; « si erreur » s'écrit dans le « catch ».
         if (this.dansFonctionGlobale && !requetes) {

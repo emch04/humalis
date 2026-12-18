@@ -357,6 +357,60 @@ async function appelerSource(adresse, options, actuelle, appel) {
     return actuelle;
   }
 }
+/** Un nom de fichier sûr : ni dossier, ni caractère qu'un système refuse, ni nom vide. */
+function nomDeFichierSur(nom) {
+  const propre = String(nom ?? '').normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, '').replace(/[\\/:*?"<>|]+/g, '-').replace(/-{2,}/g, '-').replace(/^[\s.-]+|[\s.-]+$/g, '').slice(0, 150);
+  return propre === '' ? 'telechargement' : propre;
+}
+/**
+ * « telecharger "…" de la source "…" dans le fichier "…" » : la réponse telle quelle, enregistrée par le navigateur. Le corps
+ * passe en Blob (gardé sur le disque par le navigateur), jamais en texte : un gros fichier ne bloque pas la page. Un refus ou une
+ * coupure ne laisse aucun fichier ; une preuve récente demandée fait confirmer la personne, puis repartir une seule fois.
+ */
+async function telechargerDeLaSource(adresse, nom, options) {
+  const source = SOURCES[options.source];
+  try {
+    const parametres = new URLSearchParams();
+    if (source.jeton?.place.genre === 'parametre') parametres.set(source.jeton.place.nom, source.jeton.valeur);
+    const chemin = adresseSure(adresse).replace(/^\/+/, '');
+    const url = source.base + '/' + chemin + (parametres.size > 0 ? (chemin.includes('?') ? '&' : '?') + parametres : '');
+    const entetes = new Headers();
+    for (const [cle, valeur] of Object.entries(source.entetes)) entetes.set(cle, valeur);
+    if (source.jeton?.place.genre === 'autorisation') entetes.set('Authorization', 'Bearer ' + source.jeton.valeur);
+    if (source.jeton?.place.genre === 'entete') entetes.set(source.jeton.place.nom, source.jeton.valeur);
+    const depuis = preuve?.combien() ?? 0;
+    for (let prouvee = false; ; prouvee = true) {
+      // Le délai vaut pour la réponse, pas pour le corps : un gros fichier prend le temps qu'il lui faut.
+      const controle = new AbortController();
+      const minuteur = setTimeout(() => controle.abort(), source.delai * 1000);
+      let reponse;
+      try { reponse = await fetch(url, { method: 'GET', headers: entetes, credentials: source.session ? 'include' : 'omit', redirect: 'follow', signal: controle.signal }); }
+      finally { clearTimeout(minuteur); }
+      if (reponse.ok) {
+        const contenu = await reponse.blob();
+        const adresseFichier = URL.createObjectURL(contenu), lien = document.createElement('a');
+        lien.href = adresseFichier; lien.download = nomDeFichierSur(nom); lien.rel = 'noopener';
+        document.body.append(lien); lien.click(); lien.remove();
+        setTimeout(() => URL.revokeObjectURL(adresseFichier), 60000);
+        return true;
+      }
+      const texte = await reponse.text().catch(() => '');
+      const corps = texte === '' ? undefined : (() => { try { return JSON.parse(texte); } catch { return undefined; } })();
+      if (!prouvee && source.compte && preuveDemandee(reponse.status, corps)) {
+        await preuve.assurer(depuis).catch((erreur) => { throw new ErreurSource(403, erreur.message); });
+        continue;
+      }
+      const message = suivre(corps, source.erreur);
+      throw new ErreurSource(reponse.status, typeof message === 'string' ? message : '');
+    }
+  } catch (erreur) {
+    const message = messageDeLErreur(erreur);
+    derniereRaison = message; echecs++;
+    if (options.temoin) options.temoin.refuse = true;
+    if (!options.silencieux) dire(message, 'erreur');
+    return false;
+  }
+}
 globalThis.addEventListener?.('humalis:cache-session-vide', () => {
   for (const cle of [...cacheDesSources.valeurs.keys()]) if (cle.startsWith('session ')) cacheDesSources.valeurs.delete(cle);
   for (const cle of [...cacheDesSources.enCours.keys()]) if (cle.startsWith('session ')) cacheDesSources.enCours.delete(cle);
@@ -492,7 +546,7 @@ export const serveur = {
     const requete = { method: ${sources ? "options?.source && options.remplacement ? 'PUT' : 'PATCH'" : "'PATCH'"}, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(${sources ? 'versLaSource(await preparer(donnees), options)' : 'await preparer(donnees)'}) };
     return ${sources ? 'options?.source ? appelerSource(options.seul ? adresse : avecId(adresse, id), requete, undefined, options) : ' : ''}appeler(avecId(adresse, id), requete, undefined, options?.temoin);
   },
-  telecharger,
+  telecharger,${sources ? '\n  telechargerDeLaSource,' : ''}
   // « calcul proches = les 5 plus proches de … parmi article » : relu 300 ms après le dernier changement du texte ;
   // seule la réponse de la dernière demande est posée.
   prochesHumalis: (cle, adresse, texte, nombre, poser) => {

@@ -9,7 +9,7 @@ import { analyserEnregistrerImage, analyserEtalonnerCamera, analyserExpressionVi
 import { analyserActionSalon, analyserBlocSalon, analyserLigneSalon, analyserTestSalon, analyserValeurSalon, commenceTestSalon, estLigneSalon, lireEvenementSalon } from './salons.js';
 import { analyserActionPersistance, analyserTestPersistance, analyserValeurPersistance, commenceTestPersistance } from './persistance.js';
 import { lireBornes } from './bornes.js';
-import type { BornesChamp, JetonSource, TableServeur } from './ast.js';
+import type { BornesChamp, JetonSource, TableServeur, TelechargementSource } from './ast.js';
 import { variableIa } from '../analyse/noms-ia.js';
 import { proposerNom } from '../analyse/suggestions.js';
 import { formesConnues } from '../vocabulaire/recherche.js';
@@ -3190,6 +3190,22 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     const debut = flux.avancer();
     flux.avancer();
     return { type: 'ActivationNotifications', ligne: debut.ligne };
+  }
+
+  // « telecharger "organisations/{o}/export" de la source "centrale" dans le fichier "export.json" » : la réponse d'une route.
+  if (estLeMot(flux.actuel(), 'telecharger') && flux.regarder(1).type === 'CHAINE') {
+    const debut = flux.avancer();
+    const { adresse, morceaux } = lireAdresse(flux, 'la route entre guillemets');
+    const source = analyserSourceSeule(flux);
+    if (source === undefined) {
+      throw new ErreurSyntaxique(`« telecharger "${adresse}" » lit la route d'une source : on écrit telecharger "${adresse}" de la source "…" dans le fichier "export.json".`, debut.ligne);
+    }
+    if (!flux.verifier('MOT_CLE', 'dans') || !estLeMot(flux.regarder(1), 'fichier')) {
+      throw new ErreurSyntaxique(`« telecharger » enregistre la réponse dans un fichier : on écrit telecharger "${adresse}" de la source "${source}" dans le fichier "export.json".`, debut.ligne);
+    }
+    flux.avancer();
+    flux.avancer();
+    return { type: 'TelechargementSource', adresse, ...(morceaux ? { morceaux } : {}), source, fichier: analyserExpression(flux), ligne: debut.ligne } satisfies TelechargementSource;
   }
 
   // « telecharger document "facture" de c » : le PDF écrit dans le serveur.

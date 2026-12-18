@@ -995,6 +995,74 @@ ${ADRESSES_SWIFT.trim()}
         await tenter { try await telechargerBonOuEchouer(adresse, id: id) } != nil
     }
 
+    /** Un nom de fichier sûr : ni dossier, ni caractère qu'un système refuse, ni nom vide (comme sur le web). */
+    static func nomDeFichierSur(_ nom: String) -> String {
+        var propre = String(String.UnicodeScalarView(nom.precomposedStringWithCanonicalMapping.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7f }))
+        propre = propre.replacingOccurrences(of: "[\\\\/:*?\"<>|]+", with: "-", options: .regularExpression)
+        propre = propre.replacingOccurrences(of: "-{2,}", with: "-", options: .regularExpression)
+        propre = propre.replacingOccurrences(of: "^[\\s.-]+|[\\s.-]+$", with: "", options: .regularExpression)
+        propre = String(propre.prefix(150))
+        return propre.isEmpty ? "telechargement" : propre
+    }
+
+    /**
+     * « telecharger "…" de la source "…" dans le fichier "…" » : la réponse arrive en flux dans un fichier (jamais en mémoire),
+     * puis la feuille de partage propose de l'enregistrer. Une preuve récente demandée fait confirmer la personne, puis repartir
+     * une seule fois ; un refus ou une coupure ne laisse aucun fichier.
+     */
+    func telechargerDeLaSourceOuEchouer(_ adresse: String, source: SourceHumalis, fichier nom: String) async throws {
+        var r = try requete(adresse, methode: "GET", id: nil, envoi: nil, source: source, filtres: [])
+        if source.session { r = await identifiee(r) }
+        let depuis = PreuveRecenteHumalis.commun.combien
+        var (recu, http) = try await telechargerVersFichier(r)
+        if http.statusCode == 401, source.session, await Session.commun.renouveler(), let jeton = Session.commun.jeton {
+            try? FileManager.default.removeItem(at: recu)
+            r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
+            (recu, http) = try await telechargerVersFichier(r)
+        }
+        if !(200..<300).contains(http.statusCode), PreuveRecenteHumalis.commun.demandee(Self.debutDe(recu), http, source: source) {
+            try? FileManager.default.removeItem(at: recu)
+            try await PreuveRecenteHumalis.commun.assurer(depuis: depuis)
+            (recu, http) = try await telechargerVersFichier(r)
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            let corps = Self.debutDe(recu)
+            try? FileManager.default.removeItem(at: recu)
+            throw refus(corps, code: http.statusCode, source: source)
+        }
+        // Un dossier à part : le nom reste celui demandé, sans écraser un autre téléchargement.
+        let dossier = FileManager.default.temporaryDirectory.appendingPathComponent("telechargement-\(UUID().uuidString)", isDirectory: true)
+        let destination = dossier.appendingPathComponent(Serveur.nomDeFichierSur(nom))
+        do {
+            try FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: recu, to: destination)
+        } catch {
+            try? FileManager.default.removeItem(at: recu)
+            throw ErreurHumalis.refus("Le fichier n'a pas pu être écrit.")
+        }
+        partagerFichier(destination)
+    }
+
+    func telechargerDeLaSource(_ adresse: String, source: SourceHumalis, fichier nom: String) async -> Bool {
+        await tenter { try await telechargerDeLaSourceOuEchouer(adresse, source: source, fichier: nom) } != nil
+    }
+
+    /** La réponse écrite par morceaux dans un fichier temporaire, que l'appelant déplace ou efface. */
+    private func telechargerVersFichier(_ r: URLRequest) async throws -> (URL, HTTPURLResponse) {
+        let url: URL, reponse: URLResponse
+        do { (url, reponse) = try await session.download(for: r) }
+        catch { throw ErreurHumalis.refus(pasDeReponse) }
+        guard let http = reponse as? HTTPURLResponse else { try? FileManager.default.removeItem(at: url); throw ErreurHumalis.refus(pasDeReponse) }
+        return (url, http)
+    }
+
+    /** Le début d'une réponse refusée (son message d'erreur), sans lire un gros fichier en entier. */
+    private static func debutDe(_ url: URL) -> Data {
+        guard let lecteur = try? FileHandle(forReadingFrom: url) else { return Data() }
+        defer { try? lecteur.close() }
+        return (try? lecteur.read(upToCount: 65_536)) ?? Data()
+    }
+
     /**
      * « envoyer fichier … » : le fichier seul, ou un formulaire (les autres champs de la fiche, puis le fichier) ;
      * la progression va de 0 à 100. Le corps part d'un fichier : un gros tome n'est jamais chargé en mémoire.

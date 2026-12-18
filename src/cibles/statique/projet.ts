@@ -377,6 +377,13 @@ export function verifierPourLeStatique(application: Application): Diagnostic[] {
         ligne: ecran.ligne,
       });
     }
+    if (JSON.stringify(ecran).includes('"type":"telechargementSource"')) {
+      diagnostics.push({
+        gravite: 'erreur',
+        message: `la page « ${ecran.nom} » utilise « telecharger … de la source », qui n'est pas encore produit pour le site statique. Compile-la pour le web.`,
+        ligne: ecran.ligne,
+      });
+    }
     if (JSON.stringify(ecran.gestionnaires).includes('"type":"changementMotDePasse"')) {
       diagnostics.push({
         gravite: 'erreur',

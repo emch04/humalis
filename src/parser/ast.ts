@@ -1291,6 +1291,7 @@ export type Instruction =
   | DemandeLienMotDePasse
   | ChoixMotDePasse
   | TelechargementBon
+  | TelechargementSource
   | TelechargementCsv
   | Deconnexion
   | SuppressionCompte
@@ -1811,6 +1812,21 @@ export interface TelechargementBon {
   /** La donnée citée (« commande ») : sa route donne l'adresse et les droits. */
   donnee: string;
   objet: Expression;
+  ligne: number;
+}
+
+/**
+ * « telecharger "organisations/{organisation}/export" de la source "centrale" dans le fichier "export.json" » : la réponse
+ * d'une route, enregistrée telle quelle dans un fichier de l'appareil (ou proposée au téléchargement sur le web).
+ */
+export interface TelechargementSource {
+  type: 'TelechargementSource';
+  adresse: string;
+  /** Les morceaux de l'adresse ; absent quand elle n'a pas de valeur. */
+  morceaux?: MorceauAdresse[];
+  source: string;
+  /** Le nom proposé pour le fichier : nettoyé à l'enregistrement (ni dossier, ni caractère interdit). */
+  fichier: Expression;
   ligne: number;
 }
 

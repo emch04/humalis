@@ -63,6 +63,7 @@ import type {
   EnvoiFichier,
   Modification,
   TelechargementBon,
+  TelechargementSource,
   Fidelite,
   Minuterie,
   Fenetre,
@@ -117,7 +118,7 @@ import { deplierRoles } from './roles-langage.js';
 import { simplifier } from './elements.js';
 import { analyserNavigation, lireCible } from './navigation.js';
 import { verifierRoles } from './roles.js';
-import { nomsDansLApi, analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, trancherLesOperations, type OperationDeSource, type InfoSource } from './sources.js';
+import { nomsDansLApi, analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, trancherLesOperations, routeDeSource, verifierNomsDansLAdresse, type OperationDeSource, type InfoSource } from './sources.js';
 import { avertirNomsDuLangage, refuserNomsSurPlusieursLignes } from './noms.js';
 import { Portees, type Symbole } from './portees.js';
 import { proposerNom } from './suggestions.js';
@@ -217,7 +218,7 @@ export interface ResultatAnalyse {
   champs: Map<Expression, string>;
   /** L'adresse réelle d'une requête vers une route du serveur (« /api/produits »). */
   /** L'adresse réelle (« /api/produits ») d'une requête, d'une modification ou d'une suppression. */
-  adressesRequetes: Map<Requete | Suppression | Modification | TelechargementBon | FaireAction | TelechargementDocument | Paiement | ParlerAgent | EnvoiFichier, string>;
+  adressesRequetes: Map<Requete | Suppression | Modification | TelechargementBon | FaireAction | TelechargementDocument | Paiement | ParlerAgent | EnvoiFichier | TelechargementSource, string>;
   /** « envoyer fichier … vers "tomes" » vers le serveur du projet : le nom du champ fichier de la donnée de la route. */
   champsDesEnvois: Map<EnvoiFichier, string>;
   /** L'envoi d'un fichier vers une route qui modifie : PATCH, ou PUT « par remplacement » (POST sinon). */
@@ -2076,6 +2077,12 @@ class AnalysePage {
         this.telechargementBon(instruction);
         return;
 
+      case 'TelechargementSource':
+        if (contexte === 'vue') this.horsEvenement('telecharger', instruction.ligne, " Un téléchargement part d'une action de la personne : placez-le dans un événement (quand … clique sur …).");
+        if (contexte === 'evenement') this.cadre.attente = true;
+        this.telechargementSource(instruction);
+        return;
+
       case 'TelechargementCsv': {
         if (contexte === 'vue') this.horsEvenement('telecharger … en csv', instruction.ligne, " Un téléchargement part d'une action de la personne : placez-le dans un événement (quand … clique sur …).");
         if (contexte === 'evenement') this.cadre.attente = true;
@@ -2928,6 +2935,29 @@ class AnalysePage {
     } else if (!compatibles(symbole.type, type)) {
       this.erreur(`« ${choix.variable} » est ${decrireType(symbole.type)} ; elle reçoit un fichier choisi. Déclarez variable ${choix.variable} = rien.`, element.ligne);
     }
+  }
+
+  /**
+   * « telecharger "…" de la source "…" dans le fichier "…" » : la source existe, la route (si la source les décrit) se lit
+   * (« lire … »), et le nom du fichier est un texte.
+   */
+  private telechargementSource(t: TelechargementSource): void {
+    const type = this.typeDe(t.fichier);
+    if (estConnu(type) && type.genre !== 'texte') this.erreur(`le nom du fichier est ${decrireType(type)} : écrivez un texte, comme dans le fichier "export.json".`, t.ligne);
+    if (!this.valeursDansLAdresse(t)) return;
+    const info = this.liens.sources.get(t.source);
+    if (!info) {
+      this.erreur(`aucune source « ${t.source} ». Sources : ${[...this.liens.sources.keys()].join(', ') || 'aucune'}.${proposerNom(t.source, this.liens.sources.keys())}`, t.ligne);
+      return;
+    }
+    if (!verifierNomsDansLAdresse(t.adresse, false, t.ligne, (m, l) => this.resultat.diagnostics.push({ gravite: 'erreur', message: m, ligne: l }))) return;
+    if (info.source.routes.length === 0) {
+      this.avertissement(`la source « ${info.source.nom} » ne décrit pas ses routes : « ${t.adresse} » n'est pas vérifiée.`, t.ligne);
+      return;
+    }
+    const route = routeDeSource(info.source, t.adresse, t.morceaux);
+    if (!route) this.erreur(`aucune route « ${t.adresse} » dans la source « ${info.source.nom} ». Routes : ${info.source.routes.map((r) => r.adresse).join(', ')}.`, t.ligne);
+    else if (!route.regles.some((r) => r.action === 'lire')) this.erreur(`la route « ${route.adresse} » de la source « ${info.source.nom} » ne dit pas « lire … » : elle ne se télécharge pas.`, t.ligne);
   }
 
   /** « envoyer fichier photo vers "…" de la source "…" » : voir `analyse/fichiers.ts`. */
@@ -5833,7 +5863,7 @@ class AnalysePage {
    * « vers "organisations/{organisation}/problemes" » : chaque valeur est un texte ou un nombre. Là où elle ne peut pas
    * partir (le serveur de ce fichier, l'hôte, une relecture en direct, un envoi gardé), c'est dit ici, jamais envoyé tel quel.
    */
-  private valeursDansLAdresse(operation: Requete | Suppression | Modification | EnvoiFichier): boolean {
+  private valeursDansLAdresse(operation: Requete | Suppression | Modification | EnvoiFichier | TelechargementSource): boolean {
     const { morceaux, adresse, ligne } = operation;
     if (!morceaux) return true;
     let juste = true;
@@ -5867,7 +5897,7 @@ class AnalysePage {
       refuser(`dans l'adresse « ${adresse} », une valeur choisirait l'hôte : écrivez l'hôte en entier, les {…} viennent après lui ("https://api.exemple.org/villes/{ville}").`);
     }
     if (operation.type === 'Requete' && operation.direct) refuser(`« en direct » se met sur une route du serveur de ce fichier, sans valeur au milieu : « ${adresse} » n'en est pas une.`);
-    if (operation.type !== 'EnvoiFichier' && operation.enAttente) refuser(`« hors ligne » garde un envoi vers une route du serveur de ce fichier, sans valeur au milieu : « ${adresse} » n'en est pas une.`);
+    if (operation.type !== 'EnvoiFichier' && operation.type !== 'TelechargementSource' && operation.enAttente) refuser(`« hors ligne » garde un envoi vers une route du serveur de ce fichier, sans valeur au milieu : « ${adresse} » n'en est pas une.`);
     return juste;
   }
 
@@ -6454,6 +6484,8 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return 'telecharger bon';
     case 'TelechargementCsv':
       return 'telecharger en csv';
+    case 'TelechargementSource':
+      return 'telecharger';
     case 'Deconnexion':
       return 'se deconnecter';
     case 'SuppressionCompte':

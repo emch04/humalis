@@ -361,6 +361,11 @@ export class EcrivainActions {
           e.ligne(c.essai ? `Serveur.telechargerBonOuEchouer${arguments_}` : `if (!Serveur.telechargerBon${arguments_}) ${sortie(c)}`);
         }
         return;
+      case 'telechargementSource': {
+        const args = `(${a.morceaux ? this.adresse(a) : chaineKotlin(a.adresse)}, Sources.${nomKotlin(a.source)}, ${this.v.t(a.fichier)})`;
+        e.ligne(c.essai ? `Serveur.telechargerDeLaSourceOuEchouer${args}` : `if (!Serveur.telechargerDeLaSource${args}) ${sortie(c)}`);
+        return;
+      }
       case 'telechargementCsv':
         e.ligne(`telechargerCsv(${this.v.x(a.liste)}, ${chaineKotlin(a.fichier)})`);
         return;

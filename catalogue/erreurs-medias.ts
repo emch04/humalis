@@ -69,6 +69,25 @@ page "profil" :
 ${corps}
 `);
 
+/** Une page qui télécharge la réponse d'une route : la ligne donnée est celle du téléchargement. */
+const telechargement = (ligne: string) => p(`
+source "centrale" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee export :
+        nom : texte
+    route "organisations/:organisation/export" :
+        lire un export
+    route "organisations/:organisation/membres" :
+        creer export
+
+page "reglages" :
+    titre "Réglages"
+    bouton "Exporter"
+    quand l'utilisateur clique sur "Exporter" :
+        ${ligne}
+`);
+
 export const ENTREES_ERREURS_MEDIAS: readonly EntreeErreur[] = [
   // --- Le mouvement ---
   e('animation-sans-nom', 'grammaire', 'Une animation sans nom',
@@ -654,6 +673,77 @@ page "profil" :
     quand l'utilisateur clique sur "Envoyer" :
         envoyer fichier photo vers "photos" de la source "boutique"`),
     'ne dit ni « creer … » ni « modifier … »'),
+  // --- « telecharger "…" de la source "…" dans le fichier "…" » ---
+  e('telecharger-sans-source', 'grammaire', 'Un téléchargement sans source',
+    'Cette phrase télécharge la réponse d’une route d’une API déclarée par « source » : il faut dire laquelle.',
+    'Ajoute « de la source "…" » après la route.',
+    telechargement('telecharger "organisations/o1/export" dans le fichier "export.json"'),
+    telechargement('telecharger "organisations/o1/export" de la source "centrale" dans le fichier "export.json"'),
+    'lit la route d\'une source'),
+  e('telecharger-sans-fichier', 'grammaire', 'Un téléchargement sans fichier',
+    'La réponse est enregistrée dans un fichier : la phrase dit le nom qu’on lui propose.',
+    'Ajoute « dans le fichier "nom" » à la fin.',
+    telechargement('telecharger "organisations/o1/export" de la source "centrale"'),
+    telechargement('telecharger "organisations/o1/export" de la source "centrale" dans le fichier "export.json"'),
+    'enregistre la réponse dans un fichier'),
+  e('telecharger-nom-pas-texte', 'sens', 'Un nom de fichier qui n’est pas un texte',
+    'Le nom proposé pour le fichier est un texte ; il peut contenir des {valeurs}.',
+    'Écris le nom entre guillemets.',
+    telechargement('telecharger "organisations/o1/export" de la source "centrale" dans le fichier 3'),
+    telechargement('telecharger "organisations/o1/export" de la source "centrale" dans le fichier "export-3.json"'),
+    'le nom du fichier est un nombre'),
+  e('telecharger-source-inconnue', 'sens', 'Télécharger depuis une source qui n’existe pas',
+    'Aucune source de ce nom n’est déclarée dans le projet.',
+    'Écris le nom d’une source déclarée.',
+    telechargement('telecharger "organisations/o1/export" de la source "centrales" dans le fichier "export.json"'),
+    telechargement('telecharger "organisations/o1/export" de la source "centrale" dans le fichier "export.json"'),
+    'aucune source « centrales »'),
+  e('telecharger-routes-non-decrites', 'avertissement', 'Une route de téléchargement qui n’est pas vérifiée',
+    'La source ne dit pas quelles routes elle a : Humalis ne peut pas savoir si celle-ci existe.',
+    'Décris la route dans la source : route "…" : lire un …',
+    p(`
+source "centrale" :
+    adresse "https://api.exemple.org"
+    session astratra
+
+page "reglages" :
+    titre "Réglages"
+    bouton "Exporter"
+    quand l'utilisateur clique sur "Exporter" :
+        telecharger "organisations/o1/export" de la source "centrale" dans le fichier "export.json"
+`),
+    telechargement('telecharger "organisations/o1/export" de la source "centrale" dans le fichier "export.json"'),
+    'ne décrit pas ses routes', { gravite: 'avertissement' }),
+  e('telecharger-route-inconnue', 'sens', 'Télécharger une route qui n’existe pas',
+    'La source décrit ses routes, et celle-ci n’en fait pas partie.',
+    'Écris le chemin d’une route de la source.',
+    telechargement('telecharger "organisations/o1/exports" de la source "centrale" dans le fichier "export.json"'),
+    telechargement('telecharger "organisations/o1/export" de la source "centrale" dans le fichier "export.json"'),
+    'aucune route « organisations/o1/exports »'),
+  e('telecharger-route-sans-lire', 'sens', 'Télécharger une route qui ne se lit pas',
+    'Télécharger, c’est lire la route : elle doit dire « lire … ».',
+    'Ajoute une ligne « lire … » à la route, ou choisis une autre route.',
+    telechargement('telecharger "organisations/o1/membres" de la source "centrale" dans le fichier "membres.json"'),
+    telechargement('telecharger "organisations/o1/export" de la source "centrale" dans le fichier "export.json"'),
+    'ne dit pas « lire … » : elle ne se télécharge pas'),
+  e('telecharger-hors-evenement', 'sens', 'Un téléchargement hors d’un événement',
+    'Un téléchargement part d’une action de la personne : il s’écrit dans un événement.',
+    'Place la phrase dans « quand l’utilisateur clique sur … ».',
+    p(`
+source "centrale" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee export :
+        nom : texte
+    route "organisations/:organisation/export" :
+        lire un export
+
+page "reglages" :
+    titre "Réglages"
+    telecharger "organisations/o1/export" de la source "centrale" dans le fichier "export.json"
+`),
+    telechargement('telecharger "organisations/o1/export" de la source "centrale" dans le fichier "export.json"'),
+    '« telecharger » ne s\'utilise que dans un événement'),
   e('envoi-fichier-route-creer-et-modifier', 'sens', 'Une route d’envoi qui crée et modifie à la fois',
     'La méthode de l’envoi suit la route : POST pour « creer », PATCH pour « modifier ». Une route qui dit les deux ne dit pas laquelle employer pour un fichier.',
     'Garde une seule des deux lignes pour cette route.',

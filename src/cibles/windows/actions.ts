@@ -367,6 +367,16 @@ export class EcrivainActions {
         e.ligne(`Messages.Copier(${this.x.enTexte(a.texte)}${lien}, "Copié : vous pouvez le coller où vous voulez.");`);
         return;
       }
+      case 'telechargementSource': {
+        const appel = `await Serveur.TelechargerDeLaSource(${this.adresse(a)}, ${sourceCs(a.source)}, ${this.x.enTexte(a.fichier)});`;
+        if (c.essai) { e.ligne(appel); return; }
+        const n = ++this.numero;
+        e.ligne('try');
+        e.bloc('{', () => e.ligne(appel), '}');
+        e.ligne(`catch (ErreurHumalis hErreur${n})`);
+        e.bloc('{', () => { e.ligne(`Messages.Afficher(hErreur${n}.Message, "erreur");`); e.ligne(sortie(c)); }, '}');
+        return;
+      }
       case 'telechargementCsv':
         e.ligne(`await Messages.TelechargerCsv(${this.x.expr(a.liste)}, ${chaineCs(a.fichier)});`);
         return;

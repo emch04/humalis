@@ -441,6 +441,12 @@ export class EcrivainActions {
         return this.optimiste(e, a, c, vars);
       case 'envoiFichier':
         return this.envoiFichier(e, a, c);
+      case 'telechargementSource': {
+        const adresse = a.morceaux ? this.adresse(a) : chaineSwift(a.adresse);
+        const args = `(${adresse}, source: Sources.${nomSwift(a.source)}, fichier: ${this.v.texte(a.fichier)})`;
+        e.ligne(c.essai ? `try await Serveur.commun.telechargerDeLaSourceOuEchouer${args}` : `guard await Serveur.commun.telechargerDeLaSource${args} else { ${sortie(c)} }`);
+        return;
+      }
       case 'telechargementBon': {
         const appel = `await Serveur.commun.telechargerBon(${chaineSwift(a.adresse)}, id: ${this.identifiant(a.objet)})`;
         e.ligne(c.essai ? `try ${appel.replace('telechargerBon', 'telechargerBonOuEchouer')}` : `guard ${appel} else { ${sortie(c)} }`);

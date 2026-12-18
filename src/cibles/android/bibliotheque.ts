@@ -2169,6 +2169,59 @@ object Serveur {
 
     suspend fun telechargerBon(adresse: String, id: String): Boolean = tenter { telechargerBonOuEchouer(adresse, id) } != null
 
+    /** Un nom de fichier sûr : ni dossier, ni caractère qu'un système refuse, ni nom vide (comme sur le web). */
+    fun nomDeFichierSur(nom: String): String {
+        val propre = java.text.Normalizer.normalize(nom, java.text.Normalizer.Form.NFC).filter { it.code >= 0x20 && it.code != 0x7f }
+            .replace(Regex("[\\\\/:*?\"<>|]+"), "-").replace(Regex("-{2,}"), "-").replace(Regex("^[\\s.-]+|[\\s.-]+$"), "").take(150)
+        return propre.ifEmpty { "telechargement" }
+    }
+
+    /**
+     * « telecharger "…" de la source "…" dans le fichier "…" » : la réponse est recopiée par morceaux dans un fichier (jamais en
+     * mémoire), puis le système propose de l'ouvrir ou de l'enregistrer. Une preuve récente demandée fait confirmer la personne,
+     * puis repartir une seule fois ; un refus ou une coupure ne laisse aucun fichier.
+     */
+    suspend fun telechargerDeLaSourceOuEchouer(adresse: String, source: SourceHumalis, nom: String) {
+        val url = adresseComplete(adresse, null, source, emptyList())
+        val depuis = PreuveRecente.combien
+        var lu = withContext(Dispatchers.IO) { telechargerVers(url, entetesDe(url, "GET", source), nomDeFichierSur(nom)) }
+        if (lu.second == null && PreuveRecente.demandee(lu.first.code, lu.first.corps, source)) {
+            PreuveRecente.assurer(depuis)
+            lu = withContext(Dispatchers.IO) { telechargerVers(url, entetesDe(url, "GET", source), nomDeFichierSur(nom)) }
+        }
+        val fichier = lu.second ?: throw refus(lu.first, source)
+        montrerFichier(fichier, lu.third)
+    }
+
+    suspend fun telechargerDeLaSource(adresse: String, source: SourceHumalis, nom: String): Boolean = tenter { telechargerDeLaSourceOuEchouer(adresse, source, nom) } != null
+
+    /** La réponse et, si elle est acceptée, le fichier écrit et son type ; une coupure en route efface le fichier commencé. */
+    private fun telechargerVers(url: String, entetes: Map<String, String>, nom: String): Triple<Reponse, java.io.File?, String> {
+        val connexion = try { URL(url).openConnection() as HttpURLConnection } catch (e: IOException) { throw ErreurHumalis(PAS_DE_REPONSE) }
+        try {
+            // La session ne part jamais vers une autre adresse.
+            connexion.instanceFollowRedirects = false
+            connexion.connectTimeout = 15000
+            connexion.readTimeout = 60000
+            entetes.forEach { (cle, valeur) -> connexion.setRequestProperty(cle, valeur) }
+            val code = connexion.responseCode
+            if (code !in 200..299) return Triple(Reponse(code, lireTexteBorne(connexion.errorStream), emptyList()), null, "")
+            val dossier = java.io.File(java.io.File(Appli.contexte.cacheDir, "humalis"), "telechargement-" + java.util.UUID.randomUUID()).apply { mkdirs() }
+            val sortie = java.io.File(dossier, nom)
+            try {
+                connexion.inputStream.use { entree -> sortie.outputStream().use { entree.copyTo(it) } }
+            } catch (e: IOException) {
+                dossier.deleteRecursively()
+                throw ErreurHumalis(PAS_DE_REPONSE)
+            }
+            return Triple(Reponse(code, "", emptyList()), sortie, connexion.contentType?.substringBefore(';')?.trim()?.ifEmpty { null } ?: "application/octet-stream")
+        } catch (e: IOException) {
+            throw ErreurHumalis(PAS_DE_REPONSE)
+        } finally {
+            connexion.disconnect()
+        }
+    }
+
     private fun suivre(depart: Any?, chemin: String?): Any? =
         (chemin ?: "").split('.').filter { it.isNotEmpty() }.fold(depart) { v, cle -> champ(v, cle) }
 

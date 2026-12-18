@@ -1462,6 +1462,8 @@ type ActionSeule =
   | { type: 'choixMotDePasse'; nouveau: Valeur }
   /** « telecharger bon de commande de c » : le PDF arrive avec la session, sans ouvrir de page. */
   | { type: 'telechargementBon'; adresse: string; objet: Valeur }
+  /** « telecharger "…" de la source "…" dans le fichier "export.json" » : la réponse d'une route, enregistrée dans un fichier. */
+  | { type: 'telechargementSource'; adresse: string; morceaux?: MorceauAdresseRI[]; source: string; fichier: Valeur; ligne: number }
   /** « telecharger commandes en csv » : le fichier se fait dans l'appareil. */
   | { type: 'telechargementCsv'; liste: Valeur; fichier: string }
   | { type: 'deconnexion' }

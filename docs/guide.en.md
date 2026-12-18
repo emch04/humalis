@@ -7890,6 +7890,45 @@ page "accueil" :
   compile with `--equipe`. On Android, the API must accept the app's origin
   (`android:apk-key-hash:…`).
 
+### Downloading a route's response
+
+`telecharger "…" de la source "…" dans le fichier "…"` reads a route of the source
+and saves its response as is in a file: an export, a PDF, an archive.
+
+```humalis
+source "centrale" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee export :
+        nom : texte
+    route "organisations/:organisation/export" :
+        lire un export
+
+page "reglages" :
+    variable organisation = "o1"
+    titre "Réglages"
+    bouton "Exporter"
+    quand l'utilisateur clique sur "Exporter" :
+        essayer :
+            telecharger "organisations/{organisation}/export" de la source "centrale" dans le fichier "export {organisation}.json"
+            afficher reussite "Exporté"
+        si erreur :
+            afficher erreur "Export impossible : {raison}"
+```
+
+- The route must say `lire …`; the request leaves with the source's session, and a
+  sensitive action asks the person to confirm (passkey) then retries once, like
+  other requests.
+- A refusal or a cut goes to `si erreur`, with the reason; no file is saved.
+- The proposed name is cleaned: no folder, no forbidden character (`/`, `\`, `:`,
+  `*`, `?`, `"`, `<`, `>`, `|`), 150 characters at most, `telechargement` if
+  nothing is left.
+- A large file never goes through the page's memory: the browser keeps it on disk,
+  the apps copy it piece by piece.
+- On the web, the browser saves it; on iPhone, iPad, Mac and Android, the share
+  sheet offers to save or open it; on Windows, the person chooses where to save
+  it. The static site refuses the sentence.
+
 ### An API that needs a secret key
 
 A secret key must never reach the browser. You only write the name of the
