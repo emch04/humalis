@@ -183,6 +183,8 @@ import SwiftUI
 
 /** « la dernière requête gagne » : une réponse arrivée après une requête plus récente ne remplace rien. */
 @MainActor final class JetonsRequetes {
+    /** Celui des variables partagées : une demande d'un composant rend dépassée celle d'un autre. */
+    static let partages = JetonsRequetes()
     private var derniers: [String: Int] = [:]
 
     func nouveau(_ variable: String) -> Int {

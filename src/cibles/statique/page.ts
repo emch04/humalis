@@ -1073,14 +1073,16 @@ ${prise}${code}}
           const verification = reglages.length > 0 ? `, { ${reglages.join(', ')} }` : '';
           const appel = `await serveur.${action.mode}(${args.join(', ')}`;
           // La valeur actuelle est gardée si le serveur ne répond pas.
-          if (action.resultat !== undefined && this.dansEvenement) {
-            // Dans un événement, « la dernière requête gagne » : une réponse lente ne remplace pas une plus récente.
+          if (action.resultat !== undefined) {
+            // « La dernière requête gagne » : une réponse lente ne remplace pas une plus récente. Dans un événement, elle arrête la suite.
             const n = ++this.dernieres;
             e.ligne(`const derniere${n} = derniereRequete(${chaine(action.resultat)});`);
             e.ligne(`const reponse${n} = ${appel}, ${nomJs(action.resultat)}${verification});`);
-            e.ligne(`if (!derniere${n}()) return;`);
-            e.ligne(`${nomJs(action.resultat)} = reponse${n};`);
-          } else if (action.resultat !== undefined) e.ligne(`${nomJs(action.resultat)} = ${appel}, ${nomJs(action.resultat)}${verification});`);
+            if (this.dansEvenement) {
+              e.ligne(`if (!derniere${n}()) return;`);
+              e.ligne(`${nomJs(action.resultat)} = reponse${n};`);
+            } else e.ligne(`if (derniere${n}()) ${nomJs(action.resultat)} = reponse${n};`);
+          }
           else e.ligne(`${appel}${verification ? `, undefined${verification}` : ''});`);
           // Un envoi refusé arrête la soumission d'un formulaire : ses champs restent remplis.
           // Dans « essayer », un échec arrête le bloc et passe à « si erreur ».

@@ -1585,6 +1585,17 @@ fun correspond(evenement: androidx.compose.ui.input.key.KeyEvent, touches: Strin
 /** « produits est en chargement », « erreur de produits ». */
 data class EtatRequete(val statut: String = "repos", val message: String = "")
 
+/** « La dernière requête gagne » : chaque demande reçoit un numéro ; seule la dernière partie écrit la valeur et son état. */
+class JetonsRequetes {
+    private val derniers = HashMap<String, Int>()
+    fun nouveau(variable: String): Int { val n = (derniers[variable] ?: 0) + 1; derniers[variable] = n; return n }
+    fun estDernier(variable: String, jeton: Int): Boolean = derniers[variable] == jeton
+    companion object {
+        /** Celui des variables partagées : une demande d'un composant rend dépassée celle d'un autre. */
+        val partages = JetonsRequetes()
+    }
+}
+
 /** Une variable « avec memorisee » : gardée sur l'appareil, relue au prochain lancement. */
 class EtatMemorise(private val cle: String, depart: Any?, private val secret: Boolean = false) : MutableState<Any?> {
     private val etat = mutableStateOf(Memoire.lire(cle, depart, secret))

@@ -714,14 +714,20 @@ export class EcrivainActions {
     }
 
     const suivie = this.hote.etatsRequetes.has(a.resultat!);
-    if (suivie) options.push(`suivi: Etat(${chaineCs(a.resultat!)})`);
-    const fin = options.length ? `, ${options.join(', ')}` : '';
     const n = ++this.numero;
+    // « La dernière requête gagne » : pour une même variable, seule la dernière demande partie écrit la valeur et son état. Une
+    // variable partagée a un seul registre pour toute l'application : la demande d'une autre page compte aussi.
+    const cle = chaineCs(resultat.signal?.startsWith('Partage.') ? `partage:${a.resultat}` : a.resultat!);
+    const derniere = `EstDernier(${cle}, hJeton${n})`;
+    const numeroter = () => e.ligne(`var hJeton${n} = Jeton(${cle});`);
+    if (suivie) options.push(`suivi: Etat(${chaineCs(a.resultat!)}).Si(() => ${derniere})`);
+    const fin = options.length ? `, ${options.join(', ')}` : '';
     const ecrire = (valeur: string) => this.affecter(resultat, a.resultat!, valeur) ?? '';
 
     if (c.essai) {
+      numeroter();
       e.ligne(`var hValeur${n} = await Serveur.Appel(${adresse}${fin});`);
-      e.ligne(`if (hValeur${n} is not null) ${ecrire(`hValeur${n}`)}`);
+      e.ligne(`if (hValeur${n} is not null && ${derniere}) ${ecrire(`hValeur${n}`)}`);
       // Dans « essayer », la lecture lève son erreur ; la relecture, elle, se contente de la dire.
       if (a.direct) {
         e.ligne(`EnDirect(${adresse}, async () =>`);
@@ -740,11 +746,12 @@ export class EcrivainActions {
       e.ligne(`relances[${chaineCs(a.resultat!)}] = async () =>`);
       e.ligne('{');
       e.indenter(() => {
+        numeroter();
         e.ligne(`var (hOk${n}, hValeur${n}) = await Serveur.Lire(${adresse}${fin});`);
-        if (!a.suite?.length) e.ligne(`if (hOk${n} && hValeur${n} is not null) ${ecrire(`hValeur${n}`)}`);
+        if (!a.suite?.length) e.ligne(`if (hOk${n} && hValeur${n} is not null && ${derniere}) ${ecrire(`hValeur${n}`)}`);
         else {
           // « suite » : ce qui suit chaque lecture réussie (un message arrivé, un appel), relectures en direct comprises.
-          e.ligne(`if (!hOk${n} || hValeur${n} is null) return;`);
+          e.ligne(`if (!hOk${n} || hValeur${n} is null || !${derniere}) return;`);
           e.ligne(ecrire(`hValeur${n}`));
           this.suite(e, a.suite, { ...c, essai: false, ensemble: undefined });
         }
@@ -756,17 +763,18 @@ export class EcrivainActions {
       return;
     }
     // Une réponse arrivée après celle d'une requête plus récente (une recherche tapée vite) ne remplace rien.
-    e.ligne(`var hJeton${n} = Jeton(${chaineCs(a.resultat!)});`);
+    numeroter();
     e.ligne(`var (hOk${n}, hValeur${n}) = await Serveur.Lire(${adresse}${fin});`);
     if (!lecture) e.ligne(`if (!hOk${n}) ${sortie(c)}`);
-    e.ligne(`if (hOk${n} && hValeur${n} is not null && EstDernier(${chaineCs(a.resultat!)}, hJeton${n})) ${ecrire(`hValeur${n}`)}`);
+    e.ligne(`if (hOk${n} && hValeur${n} is not null && ${derniere}) ${ecrire(`hValeur${n}`)}`);
     // La page sait aussi relire cette lecture : « recharger », et le retour d'un paiement (RelireTout).
     if (lecture) {
       e.ligne(`relances.TryAdd(${chaineCs(a.resultat!)}, async () =>`);
       e.ligne('{');
       e.indenter(() => {
-        e.ligne(`var (hOk, hRelue) = await Serveur.Lire(${adresse}${fin});`);
-        e.ligne(`if (hOk && hRelue is not null) ${ecrire('hRelue')}`);
+        e.ligne(`var hRelance = Jeton(${cle});`);
+        e.ligne(`var (hOk, hRelue) = await Serveur.Lire(${adresse}${fin.replace(`hJeton${n})`, 'hRelance)')});`);
+        e.ligne(`if (hOk && hRelue is not null && EstDernier(${cle}, hRelance)) ${ecrire('hRelue')}`);
       });
       e.ligne('});');
     }

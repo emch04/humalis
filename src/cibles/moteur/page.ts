@@ -469,16 +469,25 @@ export class GenerateurMoteur extends GenerateurPage {
   private compteurs = { chargeurs: 0, essais: 0, optimistes: 0 };
 
   /** La variable d'une réponse : une réponse lente ne remplace pas une plus récente, dans un événement. */
-  private reponse(e: Ecrivain, variable: string, appel: string): void {
-    if (!this.dansEvenement) {
-      e.ligne(`${this.lu(variable)} = ${appel};`);
-      return;
-    }
+  /**
+   * « La dernière requête gagne » : pour une même variable, seule la dernière demande partie écrit la valeur et son état ; une
+   * réponse dépassée est ignorée, même quand le composant qui l'a demandée n'est plus à l'écran. La clé est la boîte de la
+   * variable : la même pour une variable partagée, une par exemplaire pour celle d'un composant.
+   */
+  private derniere(e: Ecrivain, variable: string): string {
     const n = ++this.dernieres;
-    e.ligne(`const $derniere${n} = derniereRequete(${chaine(variable)});`);
+    e.ligne(`const $derniere${n} = derniereRequete(${this.hors().has(variable) ? chaine(variable) : nomJs(variable)});`);
+    return `$derniere${n}`;
+  }
+
+  private reponse(e: Ecrivain, variable: string, appel: string, derniere = this.derniere(e, variable)): void {
+    const n = this.dernieres;
     e.ligne(`const $reponse${n} = ${appel};`);
-    e.ligne(`if (!$derniere${n}()) return;`);
-    e.ligne(`${this.lu(variable)} = $reponse${n};`);
+    // Dans un événement, une réponse dépassée arrête la suite ; ailleurs, elle n'écrit simplement rien.
+    if (this.dansEvenement) {
+      e.ligne(`if (!${derniere}()) return;`);
+      e.ligne(`${this.lu(variable)} = $reponse${n};`);
+    } else e.ligne(`if (${derniere}()) ${this.lu(variable)} = $reponse${n};`);
   }
 
   /** Après un appel au serveur : un échec arrête « essayer » ; un envoi refusé, la suite de l'événement. */
@@ -574,7 +583,7 @@ export class GenerateurMoteur extends GenerateurPage {
             ...(filtres.length > 0 ? [`filtres: { ${filtres.join(', ')} }`] : []),
             ...(action.dans !== undefined ? [`dans: ${chaine(action.dans)}`] : []),
             ...(lecture && action.resultat !== undefined ? ['contourner', `relancer: () => $charger${n}(true)`] : []),
-            ...(suivie ? [`suivi: (etat) => { ${camel(action.resultat!)}Req.v = etat; }`, 'silencieux: true'] : []),
+            ...(suivie ? [`suivi: (etat) => { if ($derniere${this.dernieres + 1}()) ${camel(action.resultat!)}Req.v = etat; }`, 'silencieux: true'] : []),
           );
         }
         // Vers une route « avec verification humaine » : le jeton du contrôle part dans l'en-tête que lit le serveur.
@@ -589,7 +598,10 @@ export class GenerateurMoteur extends GenerateurPage {
           if (lecture) {
             const n = ++this.compteurs.chargeurs;
             e.bloc(`const $charger${n} = async (contourner = false) => {`, () => {
-              this.reponse(e, action.resultat!, appel);
+              const derniere = this.derniere(e, action.resultat!);
+              e.ligne(`const $reponse${this.dernieres} = ${appel};`);
+              e.ligne(`if (!${derniere}()) return;`);
+              e.ligne(`${this.lu(action.resultat!)} = $reponse${this.dernieres};`);
               if (action.suite) this.ecrireActions(e, action.suite, locales, modif);
             }, '};');
             if (suivie) e.ligne(`relances.${camel(action.resultat)} = $charger${n};`);

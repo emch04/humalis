@@ -1099,7 +1099,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       ligne = g.ligne;
       const corps = new EcrivainKotlin();
       corps.indenter(() => actions.ecrire(corps, g.actions));
-      const texte = corps.texte();
+      // Le registre des demandes, propre à cette commande (« la dernière requête gagne »).
+      const texte = (/\bjetons\./.test(corps.texte()) ? '    val jetons = JetonsRequetes()\n' : '') + corps.texte();
       if (/\b(portee|relances|confirmer)\b/.test(texte)) refuser(g.ligne, 'une commande de menu ne peut pas lancer de minuterie ni de lecture « en direct », ni poser une question');
       const fonction = `commandeMenu${++n}`;
       e.ligne('@Suppress("UNUSED_PARAMETER")');
@@ -1373,7 +1374,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       ligne = g.ligne;
       corps.indenter(() => actions.ecrire(corps, g.actions));
     }
-    const texte = corps.texte();
+    const texte = (/\bjetons\./.test(corps.texte()) ? '    val jetons = JetonsRequetes()\n' : '') + corps.texte();
     if (/\b(portee|relances|nav|confirmer)\b/.test(texte)) refuser(ligne, '« en arriere plan » : une minuterie, une lecture « en direct », une question ou un changement de page demandent une page ouverte');
     ecrireCode('ArrierePlan.kt', fondKotlin(paquet, texte, avecEnvois || /\bappel(Reussi)?OuGarder\(/.test(texte)));
   }

@@ -55,6 +55,7 @@ const sortie = (c: Cadre): string => (c.ensemble ? `{ ${c.ensemble} = true; ${re
 
 export class EcrivainActions {
   private numero = 0;
+  private jetonsEcrits = 0;
   private readonly v: Valeurs;
 
   constructor(private readonly hote: HoteActions) {
@@ -768,7 +769,13 @@ export class EcrivainActions {
     // Un nombre part écrit pour une machine (« 1000 », pas « 1 000 ») : parametre.
     if (a.filtrant?.length) options.push(`filtres = listOf(${a.filtrant.map((f) => `${chaineKotlin(f.cle)} to ${f.valeur.type === 'texte' ? this.v.t(f.valeur) : `parametre(${this.v.x(f.valeur)})`}`).join(', ')})`);
     if (a.dans !== undefined) options.push(`dans = ${chaineKotlin(a.dans)}`);
-    if (suivie) options.push(`suivi = { ${nomEtatRequete(a.resultat!)} = it }`);
+    // « La dernière requête gagne » : pour une même variable, seule la dernière demande partie écrit la valeur et son état. Une
+    // variable partagée a un seul registre pour toute l'application : la demande d'un autre composant compte aussi.
+    const registre = resultat?.startsWith('Partage.') ? 'JetonsRequetes.partages' : 'jetons';
+    const jeton = `jeton${++this.jetonsEcrits}`;
+    const derniere = `${registre}.estDernier(${chaineKotlin(a.resultat ?? '')}, ${jeton})`;
+    const numeroter = () => e.ligne(`val ${jeton} = ${registre}.nouveau(${chaineKotlin(a.resultat ?? '')})`);
+    if (suivie) options.push(`suivi = { if (${derniere}) ${nomEtatRequete(a.resultat!)} = it }`);
     const fin = options.length ? `, ${options.join(', ')}` : '';
     const adresse = this.adresse(a);
 
@@ -796,8 +803,10 @@ export class EcrivainActions {
     if (a.mode !== 'envoyer' && !c.essai) {
       // « suite » : ce qui suit chaque lecture réussie (un message arrivé, un appel), relectures en direct comprises.
       e.bloc(`val charger${n}: suspend () -> Unit = charge${n}@{`, () => {
-        if (!a.suite?.length) return e.ligne(`${appel}?.let { ${resultat} = it }`);
+        numeroter();
+        if (!a.suite?.length) return e.ligne(`${appel}?.let { if (${derniere}) ${resultat} = it }`);
         e.ligne(`val lu${n} = ${appel} ?: return@charge${n}`);
+        e.ligne(`if (!${derniere}) return@charge${n}`);
         e.ligne(`${resultat} = lu${n}`);
         this.branche(e, a.suite, { ...c, essai: false, formulaire: false, ensemble: undefined, etiquette: `charge${n}` });
       });
@@ -806,8 +815,11 @@ export class EcrivainActions {
       ecouter(`charger${n}`);
       return;
     }
-    if (c.essai) e.ligne(`${resultat} = ${appel}`);
-    else this.envoiSuivi(e, `Serveur.appel(${adresse}${fin})`, resultat!, c, suivie);
+    numeroter();
+    if (c.essai) {
+      e.ligne(`val lu${n} = ${appel}`);
+      e.ligne(`if (${derniere}) ${resultat} = lu${n}`);
+    } else this.envoiSuivi(e, `Serveur.appel(${adresse}${fin})`, resultat!, c, suivie, derniere);
     if (c.essai && a.direct) {
       // Dans « essayer », la lecture lève son erreur ; la relecture, elle, se contente de la dire.
       e.bloc(`val relire${n}: suspend () -> Unit = {`, () => e.ligne(`Serveur.lire(${adresse}${fin})?.let { ${resultat} = it }`));
@@ -816,13 +828,13 @@ export class EcrivainActions {
   }
 
   /** Un envoi dont la réponse se garde : refusé, il arrête la suite ; une réponse vide laisse la variable comme elle est. */
-  private envoiSuivi(e: EcrivainKotlin, appel: string, resultat: string | undefined, c: Cadre, muet = false): void {
+  private envoiSuivi(e: EcrivainKotlin, appel: string, resultat: string | undefined, c: Cadre, muet = false, derniere = 'true'): void {
     const n = ++this.numero;
     const tente = `Serveur.tenter${muet ? '(muet = true)' : ''} { ${appel} }`;
     if (resultat === undefined) return void e.ligne(`if (${tente} == null) ${sortie(c)}`);
     e.ligne(`val envoi${n} = ${tente}`);
     e.ligne(`if (envoi${n} == null) ${sortie(c)}`);
-    e.ligne(`envoi${n}.valeur?.let { ${resultat} = it }`);
+    e.ligne(`envoi${n}.valeur?.let { if (${derniere}) ${resultat} = it }`);
   }
 
   private ecriture(e: EcrivainKotlin, a: Extract<Action, { type: 'suppression' | 'modification' }>, c: Cadre): void {

@@ -92,6 +92,7 @@ export function modifies(actions: Action[]): Set<string> {
 
 export class EcrivainActions {
   private numero = 0;
+  private jetonsEcrits = 0;
 
   constructor(
     private readonly hote: HotePage,
@@ -958,7 +959,13 @@ export class EcrivainActions {
     };
     if (a.filtrant?.length) options.push(`filtres: [${a.filtrant.map((f) => `(${chaineSwift(f.cle)}, ${parametre(f.valeur)})`).join(', ')}]`);
     if (a.dans !== undefined) options.push(`dans: ${chaineSwift(a.dans)}`);
-    if (suivie) options.push(`suivi: { ${this.hote.nomEtatRequete(a.resultat!)} = $0 }`);
+    // « La dernière requête gagne » : pour une même variable, seule la dernière demande partie écrit la valeur et son état. Une
+    // variable partagée a un seul registre pour toute l'application : la demande d'un autre composant compte aussi.
+    const registre = resultat?.code.startsWith('Partage.commun.') ? 'JetonsRequetes.partages' : 'jetons';
+    const jeton = `jeton${++this.jetonsEcrits}`;
+    const cle = chaineSwift(a.resultat ?? '');
+    const derniere = `${registre}.estDernier(${cle}, ${jeton})`;
+    if (suivie) options.push(`suivi: { if ${derniere} { ${this.hote.nomEtatRequete(a.resultat!)} = $0 } }`);
     const fin = options.length ? `, ${options.join(', ')}` : '';
     const adresse = this.adresse(a);
 
@@ -981,8 +988,9 @@ export class EcrivainActions {
     if (lecture && (suivie || a.direct) && !c.essai) {
       const charge = `charger${this.numero}`;
       e.bloc(`let ${charge}: @MainActor () async -> Void = {`, () => {
+        e.ligne(`let ${jeton} = ${registre}.nouveau(${cle})`);
         // « suite » : ce qui suit chaque lecture réussie (un message arrivé, un appel), relectures en direct comprises.
-        e.bloc(`if let ${nom} = ${appel} {`, () => {
+        e.bloc(`if let ${nom} = ${appel}, ${derniere} {`, () => {
           e.ligne(`${resultat.code} = ${nom}`);
           if (a.suite) this.suite(e, a.suite, { ...c, essai: false, formulaire: false, ensemble: undefined }, modifies(a.suite));
         });
@@ -994,16 +1002,15 @@ export class EcrivainActions {
       return;
     }
     // Une réponse arrivée après celle d'une requête plus récente (une recherche tapée vite) ne remplace rien.
-    const jeton = `jeton${this.numero}`;
-    e.ligne(`let ${jeton} = jetons.nouveau(${chaineSwift(a.resultat!)})`);
+    e.ligne(`let ${jeton} = ${registre}.nouveau(${cle})`);
     if (!lecture && !c.essai) {
       // Une réponse vide n'est pas un refus : la variable garde sa valeur, et la suite s'exécute.
       const envoi = `try await Serveur.commun.appel(${adresse}, comme: ${type}.self${fin})`;
       e.ligne(`guard let ${nom} = await Serveur.commun.tenter(${suivie ? 'muet: true, ' : ''}{ ${envoi} }) else { ${sortie(c)} }`);
-      e.ligne(`if let ${nom}, jetons.estDernier(${chaineSwift(a.resultat!)}, ${jeton}) { ${resultat.code} = ${nom} }`);
+      e.ligne(`if let ${nom}, ${derniere} { ${resultat.code} = ${nom} }`);
       return;
     }
-    e.bloc(`if let ${nom} = ${appel}, jetons.estDernier(${chaineSwift(a.resultat!)}, ${jeton}) {`, () => e.ligne(`${resultat.code} = ${nom}`));
+    e.bloc(`if let ${nom} = ${appel}, ${derniere} {`, () => e.ligne(`${resultat.code} = ${nom}`));
     // Dans « essayer », la lecture lève son erreur ; la relecture, elle, se contente de la dire.
     if (a.direct && c.essai) {
       const relire = `relire${this.numero}`;

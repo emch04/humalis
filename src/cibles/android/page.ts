@@ -392,6 +392,7 @@ export class GenerateurPage implements HoteActions {
     e.bloc(`fun ${nom}(${signature.join(', ')}) {`, () => {
       e.ligne('val portee = rememberCoroutineScope()');
       e.ligne('val relances = remember { HashMap<String, suspend () -> Unit>() }');
+      e.ligne('val jetons = remember { JetonsRequetes() }');
       for (const f of this.ecran.filtres ?? []) {
         const depart = f.nombre ? `${nomKotlin(f.nom)}Lu.toDoubleOrNull()` : `${nomKotlin(f.nom)}Lu.ifEmpty { null }`;
         e.ligne(`var ${nomKotlin(f.nom)} by remember(${nomKotlin(f.nom)}Lu) { mutableStateOf<Any?>(${depart}) }`);

@@ -286,8 +286,17 @@ public sealed class EtatRequete
     public readonly Signal Message = new("");
     public bool Est(string statut) => (Statut.Lire() as string) == statut;
 
+    private readonly EtatRequete? cible;
+    private readonly Func<bool>? garde;
+    public EtatRequete() { }
+    private EtatRequete(EtatRequete cible, Func<bool> garde) { this.cible = cible; this.garde = garde; }
+
+    /// <summary>Le même état, que seule la dernière demande partie change (« la dernière requête gagne »).</summary>
+    public EtatRequete Si(Func<bool> dernier) => new(this, dernier);
+
     public void Changer(string statut, string message = "")
     {
+        if (cible is not null) { if (garde!()) cible.Changer(statut, message); return; }
         Effet.Lot(() =>
         {
             Statut.Ecrire(statut);
@@ -369,15 +378,19 @@ public abstract class BlocHumalis
     public virtual Task RelireTout() => Task.WhenAll(relances.Values.Select(relance => relance()));
 
     private readonly Dictionary<string, int> jetons = new();
+    /// <summary>Ceux des variables partagées (« partage:… ») : une demande d'une page rend dépassée celle d'une autre.</summary>
+    private static readonly Dictionary<string, int> jetonsPartages = new();
+    private Dictionary<string, int> JetonsDe(string variable) => variable.StartsWith("partage:") ? jetonsPartages : jetons;
 
     /// <summary>Chaque requête reçoit un numéro : une réponse arrivée après une plus récente ne remplace rien.</summary>
     protected int Jeton(string variable)
     {
-        jetons[variable] = jetons.GetValueOrDefault(variable) + 1;
-        return jetons[variable];
+        var d = JetonsDe(variable);
+        d[variable] = d.GetValueOrDefault(variable) + 1;
+        return d[variable];
     }
 
-    protected bool EstDernier(string variable, int jeton) => jetons.GetValueOrDefault(variable) == jeton;
+    protected bool EstDernier(string variable, int jeton) => JetonsDe(variable).GetValueOrDefault(variable) == jeton;
 
     /// <summary>Une fenêtre (« fenetre "Détails" : ») posée sur la page, ouverte par « montrer ».</summary>
     protected FrameworkElement Fenetre(string id, string titre, Func<UIElement?> corps, bool obligatoire = false, string? description = null)
