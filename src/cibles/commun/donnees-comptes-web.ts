@@ -575,23 +575,21 @@ const majuscule = (texte) => texte.charAt(0).toUpperCase() + texte.slice(1);
 function ouvrirFenetre(titre, surFermeture) {
   const dialogue = document.createElement('dialog');
   dialogue.className = 'humalis-securite';
-  dialogue.style.cssText = 'color-scheme:light dark;background:Canvas;color:CanvasText;border:1px solid color-mix(in srgb,CanvasText 18%,transparent);border-radius:12px;padding:24px;width:min(380px,calc(100vw - 32px));font:inherit;display:grid;gap:14px';
   const entete = document.createElement('div');
-  entete.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px';
+  entete.className = 'humalis-securite-entete';
   const h = document.createElement('h2');
   h.textContent = titre;
-  h.style.cssText = 'margin:0;font-size:1.15rem';
   const croix = document.createElement('button');
   croix.type = 'button';
   croix.textContent = '×';
   croix.setAttribute('aria-label', 'Fermer');
-  croix.style.cssText = 'border:0;background:none;color:inherit;font-size:1.4rem;line-height:1;cursor:pointer;padding:4px 8px';
+  croix.className = 'humalis-securite-fermer';
   entete.append(h, croix);
   const corps = document.createElement('div');
-  corps.style.cssText = 'display:grid;gap:12px';
+  corps.className = 'humalis-securite-corps';
   const alerte = document.createElement('p');
   alerte.setAttribute('role', 'alert');
-  alerte.style.cssText = 'margin:0;color:#c0392b;font-size:.92rem';
+  alerte.className = 'humalis-securite-alerte';
   alerte.hidden = true;
   dialogue.append(entete, corps, alerte);
   document.body.append(dialogue);
@@ -613,24 +611,22 @@ function ouvrirFenetre(titre, surFermeture) {
 function paragraphe(texte) {
   const p = document.createElement('p');
   p.textContent = texte;
-  p.style.cssText = 'margin:0;line-height:1.45';
   return p;
 }
 function bouton(texte, principal, action) {
   const b = document.createElement('button');
   b.type = 'button';
   b.textContent = texte;
-  b.style.cssText = 'padding:10px 14px;border-radius:8px;font:inherit;cursor:pointer;' + (principal ? 'border:0;background:CanvasText;color:Canvas' : 'border:1px solid color-mix(in srgb,CanvasText 25%,transparent);background:none;color:inherit');
+  b.className = principal ? 'humalis-securite-bouton humalis-securite-principal' : 'humalis-securite-bouton';
   b.onclick = action;
   return b;
 }
 function saisie(etiquette, reglages) {
   const label = document.createElement('label');
-  label.style.cssText = 'display:grid;gap:6px';
+  label.className = 'humalis-securite-champ';
   label.append(etiquette);
   const entree = document.createElement('input');
   Object.assign(entree, reglages);
-  entree.style.cssText = 'padding:10px;border-radius:8px;border:1px solid color-mix(in srgb,CanvasText 30%,transparent);background:none;color:inherit;font:inherit';
   label.append(entree);
   return { label, entree };
 }
@@ -647,7 +643,6 @@ function dessinerQr(cadre, texte) {
     svg.setAttribute('viewBox', '-2 -2 ' + (taille + 4) + ' ' + (taille + 4));
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', 'Code QR à scanner dans une application d\'authentification');
-    svg.style.cssText = 'width:210px;height:210px;background:#fff;border-radius:8px;justify-self:center';
     let chemin = '';
     for (let y = 0; y < taille; y++) for (let x = 0; x < taille; x++) if (code.isDark(y, x)) chemin += 'M' + x + ' ' + y + 'h1v1h-1z';
     const trace = document.createElementNS(espace, 'path');
@@ -694,7 +689,7 @@ export function creerCompteSecurise(o) {
         fenetre.vider();
         const { label, entree } = secours ? saisie('Code de secours', { autocomplete: 'off', maxLength: 9, required: true }) : saisieCode();
         const formulaire = document.createElement('form');
-        formulaire.style.cssText = 'display:grid;gap:12px';
+        formulaire.className = 'humalis-securite-formulaire';
         const envoi = bouton('Vérifier', true);
         envoi.type = 'submit';
         formulaire.append(label, envoi);
@@ -728,7 +723,7 @@ export function creerCompteSecurise(o) {
       const fenetre = ouvrirFenetre(titre, () => resoudre(null));
       const { label, entree } = saisie('Votre mot de passe', { type: 'password', autocomplete: 'current-password', required: true });
       const formulaire = document.createElement('form');
-      formulaire.style.cssText = 'display:grid;gap:12px';
+      formulaire.className = 'humalis-securite-formulaire';
       const envoi = bouton('Continuer', true);
       envoi.type = 'submit';
       formulaire.append(label, envoi);
@@ -742,7 +737,7 @@ export function creerCompteSecurise(o) {
     fenetre.vider();
     const liste = document.createElement('pre');
     liste.textContent = codes.join('\n');
-    liste.style.cssText = 'margin:0;padding:12px;border-radius:8px;background:color-mix(in srgb,CanvasText 8%,transparent);columns:2;font-size:1rem';
+    liste.className = 'humalis-securite-codes';
     const copier = bouton('Copier', false, async () => {
       await navigator.clipboard?.writeText(codes.join('\n')).catch(() => undefined);
       copier.textContent = 'Copié';
@@ -769,13 +764,13 @@ export function creerCompteSecurise(o) {
     return new Promise((resoudre) => {
       const fenetre = ouvrirFenetre('Double authentification', () => resoudre(false));
       const qr = document.createElement('div');
-      qr.style.cssText = 'display:grid;min-height:210px';
+      qr.className = 'humalis-securite-qr';
       dessinerQr(qr, reponse.corps.uri);
       const cle = paragraphe('Clé à saisir à la main : ' + reponse.corps.secret);
-      cle.style.cssText += ';font-size:.85rem;overflow-wrap:anywhere';
+      cle.className = 'humalis-securite-cle';
       const { label, entree } = saisieCode();
       const formulaire = document.createElement('form');
-      formulaire.style.cssText = 'display:grid;gap:12px';
+      formulaire.className = 'humalis-securite-formulaire';
       const envoi = bouton('Activer', true);
       envoi.type = 'submit';
       formulaire.append(label, envoi);

@@ -69,8 +69,30 @@ export function cssInteractions(codes: string[]): string {
   if (/humalis-deplacable/.test(tout)) parties.push(CSS_DEPLACER);
   if (/humalis-annonce-cachee/.test(tout)) parties.push(CSS_CACHE);
   if (/humalis-accords-agent/.test(tout)) parties.push(CSS_ACCORDS_AGENT);
+  if (/humalis-securite/.test(tout)) parties.push(CSS_SECURITE);
   return parties.length ? `\n/* Les interactions (fenêtres, « Voir plus », glisser-déposer). */\n${parties.join('\n')}\n` : '';
 }
+
+/**
+ * Les fenêtres de la sécurité du compte (clé d'accès, double authentification) : leurs règles sont ici, pas dans le code, pour que le
+ * CSS du projet les dessine (« .humalis-securite { … } »). Les couleurs suivent le thème, et le mode sombre du système sans thème.
+ */
+const CSS_SECURITE = `.humalis-securite { color-scheme: light dark; background: var(--humalis-page, Canvas); color: var(--humalis-encre, CanvasText); border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 12px; padding: 24px; width: min(380px, calc(100vw - 32px)); font: inherit; display: grid; gap: 14px; }
+.humalis-securite::backdrop { background: rgb(0 0 0 / 0.45); }
+.humalis-securite-entete { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.humalis-securite h2 { margin: 0; font-size: 1.15rem; }
+.humalis-securite-fermer { border: 0; background: none; color: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; padding: 4px 8px; }
+.humalis-securite-corps, .humalis-securite-formulaire { display: grid; gap: 12px; }
+.humalis-securite-alerte { margin: 0; color: #c0392b; font-size: 0.92rem; }
+.humalis-securite p { margin: 0; line-height: 1.45; }
+.humalis-securite-bouton { padding: 10px 14px; border-radius: 8px; font: inherit; cursor: pointer; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); background: none; color: inherit; }
+.humalis-securite-principal { border: 0; background: var(--humalis-encre, CanvasText); color: var(--humalis-page, Canvas); }
+.humalis-securite-champ { display: grid; gap: 6px; }
+.humalis-securite-champ input { padding: 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); background: none; color: inherit; font: inherit; }
+.humalis-securite-qr { display: grid; min-height: 210px; }
+.humalis-securite-qr svg { width: 210px; height: 210px; background: #fff; border-radius: 8px; justify-self: center; }
+.humalis-securite-cle { font-size: 0.85rem; overflow-wrap: anywhere; }
+.humalis-securite-codes { margin: 0; padding: 12px; border-radius: 8px; background: color-mix(in srgb, currentColor 8%, transparent); columns: 2; font-size: 1rem; }`;
 
 const CSS_CACHE = '.humalis-annonce-cachee { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }';
 

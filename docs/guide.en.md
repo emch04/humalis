@@ -7889,6 +7889,11 @@ page "accueil" :
   `se connecter par cle d'acces` somewhere: this is what links the app to the API's domain. On Apple,
   compile with `--equipe`. On Android, the API must accept the app's origin
   (`android:apk-key-hash:…`).
+- On the web, these windows (passkey, six-digit code, recovery codes) are a
+  `<dialog class="humalis-securite">` that the project's CSS draws: `.humalis-securite`,
+  `.humalis-securite-entete`, `.humalis-securite-bouton` (and `.humalis-securite-principal`),
+  `.humalis-securite-champ`, `.humalis-securite-alerte`, `.humalis-securite-codes`. Without a rule,
+  they follow the theme's colours.
 
 ### Downloading a route's response
 

@@ -7910,6 +7910,11 @@ page "accueil" :
   ou `se connecter par cle d'acces` quelque part : c'est ce qui relie l'application au domaine de l'API.
   Sur Apple, compile avec `--equipe`. Sur Android, l'API doit accepter l'origine de l'application
   (`android:apk-key-hash:…`).
+- Sur le web, ces fenêtres (clé d'accès, code à six chiffres, codes de secours) sont un
+  `<dialog class="humalis-securite">` que le CSS du projet dessine : `.humalis-securite`,
+  `.humalis-securite-entete`, `.humalis-securite-bouton` (et `.humalis-securite-principal`),
+  `.humalis-securite-champ`, `.humalis-securite-alerte`, `.humalis-securite-codes`. Sans règle,
+  elles suivent les couleurs du thème.
 
 ### Télécharger la réponse d'une route
 
