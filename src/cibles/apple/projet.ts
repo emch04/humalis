@@ -1,3 +1,4 @@
+import { entreesDuMenu as pagesEntrees } from '../commun/entrees.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { composantsAncres, porteursAncres } from './ancres.js';
 import { avecRiens, origineParametre, originePartage, Riens } from './riens.js';
@@ -683,6 +684,8 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
     e.ligne('var chemin: [Route] = []');
     e.ligne('var ancre: String?');
     e.ligne('private(set) var apresConnexion: Route?');
+    e.ligne('/** L\'entrée ouverte par un lien de la navigation commune : seule sur la pile, elle n\'a pas de bouton retour. */');
+    e.ligne('private(set) var entreeOuverte: Route?');
     e.ligne();
     e.bloc('func aller(_ route: Route, ancre: String? = nil) {', () => {
       if (ongletsApple(application).length) e.ligne('if enOnglets, let rang = racinesDesOnglets.firstIndex(of: route) { choisirOnglet(rang); self.ancre = ancre; return }');
@@ -692,6 +695,7 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
     e.ligne();
     e.bloc('/** Un lien du menu : la pile repart de cette page. */\n  func allerAuMenu(_ route: Route) {', () => {
       e.ligne('chemin = route == .accueilHumalis ? [] : [route]');
+      e.ligne('entreeOuverte = route');
     });
     e.ligne();
     if (ongletsApple(application).length) {
@@ -896,7 +900,7 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
         @Bindable var routeur = Routeur.commun
         NavigationStack(path: $routeur.chemin) {
             ${racine}
-                .navigationDestination(for: Route.self) { route in route.vue.navigationBarBackButtonHidden(routeur.apresConnexion != nil || route.sansRetour${menu ? ' || entreesDuMenu.contains { $0.route == route }' : ''}) }
+                .navigationDestination(for: Route.self) { route in route.vue.navigationBarBackButtonHidden(routeur.apresConnexion != nil || route.sansRetour || (routeur.chemin == [route] && routeur.entreeOuverte == route)${menu ? ' || entreesDuMenu.contains { $0.route == route }' : ''}) }
         }${insets}
     }
 `;
@@ -1310,6 +1314,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   const ancres = composantsAncres(application);
   const app: ContexteApple = {
     css,
+    entrees: pagesEntrees(application),
     ...(stylesNatifs.size ? { stylesNatifs } : {}),
     ...(options.mesurer ? { mesurer: true } : {}),
     ...(options.cadres ?? process.env.HUMALIS_ESSAI_CADRES === '1' ? { cadres: true } : {}),

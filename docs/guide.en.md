@@ -4909,6 +4909,14 @@ external link.
 `{saut de ligne}` writes a line break in a text, and `%0A` in an address:
 `texte "Hello{saut de ligne}Thanks"`.
 
+On iPhone, iPad, Mac and Android, a link to an item's detail (with values:
+`vers "produit" avec id "livre-1"`) opens the page on top: the system back button
+returns. A link without values to a page reached by a navigation present on several
+pages (a component called by several pages, the header, the footer, a `menu`)
+replaces the open page: moving from one entry to another through the bottom bar does
+not grow the stack, and no back arrow appears. The website and Windows keep their
+history, like a browser.
+
 ### Address filters
 
 A filter (`filtre`) is an optional value in the address

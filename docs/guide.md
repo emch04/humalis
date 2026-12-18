@@ -4899,6 +4899,14 @@ refusent encore un lien externe.
 `{saut de ligne}` écrit un retour à la ligne dans un texte, et `%0A` dans une
 adresse : `texte "Bonjour{saut de ligne}Merci"`.
 
+Sur iPhone, iPad, Mac et Android, un lien vers le détail d'un élément (avec des
+valeurs : `vers "produit" avec id "livre-1"`) ouvre la page par-dessus : le bouton
+retour du système y ramène. Un lien sans valeur vers une page où mène une
+navigation présente sur plusieurs pages (un composant appelé par plusieurs pages,
+l'en-tête, le pied, un `menu`) remplace la page ouverte : passer d'une entrée à
+l'autre par la barre du bas ne fait pas grandir la pile, et aucune flèche de retour
+n'apparaît. Le site et Windows gardent leur historique, comme un navigateur.
+
 ### Les filtres d'adresse
 
 Un filtre est une valeur facultative de l'adresse (`/catalogue?categorie=robes`) :

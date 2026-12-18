@@ -3,6 +3,7 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
+import { versUneEntree } from '../commun/entrees.js';
 import { cite, contientAncre, montreToujours } from './ancres.js';
 import { origineEtat, origineParametre, originePartage } from './riens.js';
 import { champsAffiches } from '../commun/champs-affiches.js';
@@ -42,6 +43,8 @@ const NOMBRE: TypeValeur = { genre: 'nombre' };
 const BOOLEEN: TypeValeur = { genre: 'booleen' };
 
 export interface ContexteApple {
+  /** Les pages où mène la navigation commune (entrees.ts) : un lien sans argument vers l'une d'elles remplace la page ouverte. */
+  entrees?: Set<string>;
   /** Le CSS du projet, traduit en modificateurs. */
   css: CssApple;
   /** Le CSS résolu élément par élément, pour les pages « dessinee pour ». */
@@ -1472,7 +1475,7 @@ export class GenerateurPage implements HotePage {
           if (soumission) faire = [this.appel(soumission)];
         } else if (noeud.cible !== undefined) {
           const route = this.actions.route(noeud.cible, noeud.arguments);
-          faire.push(this.nomForce === 'BarreSite' ? `Routeur.commun.allerAuMenu(${route})` : `Routeur.commun.aller(${route})`);
+          faire.push(this.nomForce === 'BarreSite' || versUneEntree(this.app.entrees ?? new Set(), noeud) ? `Routeur.commun.allerAuMenu(${route})` : `Routeur.commun.aller(${route})`);
           if (entree.actif) style = `(estOuverteHumalis(${route}) ? ${entree.actif} : ${code})`;
         } else if (noeud.adresseValeur !== undefined) faire.push(`Routeur.commun.allerVers(${this.valeurs.enTexte(noeud.adresseValeur)})`);
         else if (noeud.externeValeur !== undefined) faire.push(`ouvrirExterne(${this.valeurs.enTexte(noeud.externeValeur)})`);
@@ -2003,6 +2006,7 @@ export class GenerateurPage implements HotePage {
     if (noeud.adresseValeur !== undefined) aller = `Routeur.commun.allerVers(${this.valeurs.enTexte(noeud.adresseValeur)})`;
     else if (noeud.externeValeur !== undefined) aller = `ouvrirExterne(${this.valeurs.enTexte(noeud.externeValeur)})`;
     else if (noeud.externe !== undefined) aller = `ouvrirExterne(${chaineSwift(noeud.externe)})`;
+    else if (noeud.cible !== undefined && versUneEntree(this.app.entrees ?? new Set(), noeud)) aller = `Routeur.commun.allerAuMenu(${this.actions.route(noeud.cible, noeud.arguments)})`;
     else if (noeud.cible !== undefined) aller = `Routeur.commun.aller(${this.actions.route(noeud.cible, noeud.arguments)}${noeud.versAncre !== undefined ? `, ancre: ${chaineSwift(noeud.versAncre)}` : ''})`;
     else if (noeud.versAncre !== undefined) aller = `Routeur.commun.ancre = ${chaineSwift(noeud.versAncre)}`;
     else aller = 'Routeur.commun.aller(.accueilHumalis)';

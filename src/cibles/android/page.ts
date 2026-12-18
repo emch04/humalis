@@ -3,6 +3,7 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { versUneEntree } from '../commun/entrees.js';
 import { champsAffiches } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
 import { styleSelon } from './css.js';
@@ -34,6 +35,8 @@ import { nomStyleNatif } from '../commun/styles-natifs.js';
 
 /** Ce que toutes les pages partagent. */
 export interface ContexteAndroid {
+  /** Les pages où mène la navigation commune (entrees.ts) : un lien sans argument vers l'une d'elles remplace la page ouverte. */
+  entrees?: Set<string>;
   paquet: string;
   /** Pour chaque page : la fonction qui donne sa route, et ce qu'elle attend. */
   pages: Map<string, { parametres: string[]; filtres: { nom: string; nombre?: boolean }[] }>;
@@ -1257,7 +1260,7 @@ export class GenerateurPage implements HoteActions {
       const lue = lireCible(noeud.cible);
       const route = lue.page ? this.route(lue.page, noeud.arguments) : undefined;
       if (lue.page && !route) return this.refuser(`le lien vers « ${lue.page} », une page qui n'existe pas,`);
-      if (route) action = [action, `allerVers(nav, ${route})`].filter(Boolean).join('; ');
+      if (route) action = [action, `${versUneEntree(this.app.entrees ?? new Set(), noeud) ? 'allerAuMenu' : 'allerVers'}(nav, ${route})`].filter(Boolean).join('; ');
     }
     const icone = noeud.reglages?.icone;
     const css = this.css(noeud.classes, 'texte', noeud.classesSi);

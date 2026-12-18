@@ -1,3 +1,4 @@
+import { entreesDuMenu } from '../commun/entrees.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
@@ -316,6 +317,11 @@ object Routes {
 
 fun allerVers(nav: NavHostController, route: String) {
     nav.navigate(route) { launchSingleTop = true }
+}
+
+/** Un lien de la navigation commune vers une entrée : la page ouverte est remplacée ; la pile repart de la première page. */
+fun allerAuMenu(nav: NavHostController, route: String) {
+    nav.navigate(route) { popUpTo(nav.graph.startDestinationId); launchSingleTop = true }
 }
 
 /** « aller a "…" puis continuer » : la page qui attendait la connexion, sinon celle donnée. */
@@ -892,6 +898,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     fichiers.set('CSS-SUR-ANDROID.md', css.rapport());
   }
   const app: ContexteAndroid = {
+    entrees: entreesDuMenu(application),
     css,
     paquet,
     pages: new Map(application.ecrans.map((e) => [e.nom, { parametres: e.parametresAdresse ?? [], filtres: e.filtres ?? [] }])),
