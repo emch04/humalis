@@ -631,8 +631,8 @@ page "profil" :
         envoyer fichier photo vers "photos" de la source "boutique"`),
     'aucune route « images »'),
   e('envoi-fichier-route-sans-creer', 'sens', 'Envoyer un fichier vers une route qui ne l’accepte pas',
-    'Envoyer un fichier, c’est créer quelque chose. La route de la source doit dire « creer ».',
-    'Ajoute une ligne « creer … » à la route, ou choisis une autre route.',
+    'Envoyer un fichier crée quelque chose (POST) ou le modifie (PATCH, ou PUT « par remplacement ») : la route de la source dit « creer » ou « modifier ».',
+    'Ajoute une ligne « creer … » ou « modifier … » à la route, ou choisis une autre route.',
     p(`
 source "boutique" :
     adresse "http://localhost:3000"
@@ -653,7 +653,32 @@ page "profil" :
     envoiFichier(`    bouton "Envoyer"
     quand l'utilisateur clique sur "Envoyer" :
         envoyer fichier photo vers "photos" de la source "boutique"`),
-    'ne dit pas « creer … »'),
+    'ne dit ni « creer … » ni « modifier … »'),
+  e('envoi-fichier-route-creer-et-modifier', 'sens', 'Une route d’envoi qui crée et modifie à la fois',
+    'La méthode de l’envoi suit la route : POST pour « creer », PATCH pour « modifier ». Une route qui dit les deux ne dit pas laquelle employer pour un fichier.',
+    'Garde une seule des deux lignes pour cette route.',
+    p(`
+source "boutique" :
+    adresse "http://localhost:3000"
+    session astratra
+    route "photos" :
+        creer photo
+        modifier photo
+    donnee photo :
+        fichier : texte
+
+page "profil" :
+    titre "Mon profil"
+    variable photo = rien
+    fichier "Choisir une photo" dans photo accepte images
+    bouton "Envoyer"
+    quand l'utilisateur clique sur "Envoyer" :
+        envoyer fichier photo vers "photos" de la source "boutique"
+`),
+    envoiFichier(`    bouton "Envoyer"
+    quand l'utilisateur clique sur "Envoyer" :
+        envoyer fichier photo vers "photos" de la source "boutique"`),
+    'dit à la fois « creer » et « modifier »'),
   e('envoi-fichier-suivi-pas-nombre', 'sens', 'Une progression qui n’est pas un nombre',
     'La progression de l’envoi va de 0 à 100 : la variable qui la reçoit est un nombre.',
     'Déclare la variable avec 0 : variable envoi = 0.',

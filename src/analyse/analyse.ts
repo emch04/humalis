@@ -220,6 +220,8 @@ export interface ResultatAnalyse {
   adressesRequetes: Map<Requete | Suppression | Modification | TelechargementBon | FaireAction | TelechargementDocument | Paiement | ParlerAgent | EnvoiFichier, string>;
   /** « envoyer fichier … vers "tomes" » vers le serveur du projet : le nom du champ fichier de la donnée de la route. */
   champsDesEnvois: Map<EnvoiFichier, string>;
+  /** L'envoi d'un fichier vers une route qui modifie : PATCH, ou PUT « par remplacement » (POST sinon). */
+  methodesDesEnvois: Map<EnvoiFichier, 'PATCH' | 'PUT'>;
   /** Les « {…} » qui sont des calculs : « {nombre de panier} ». */
   expressions: Map<PartieChaine, Expression>;
   /** Les routes (adresse normalisée) dont une page télécharge le bon : le serveur produit ne sert que celles-là. */
@@ -556,6 +558,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     reglesOperations: new Map(),
     adressesRequetes: new Map(),
     champsDesEnvois: new Map(),
+    methodesDesEnvois: new Map(),
     formats: new Map(),
     majuscules: new Set(),
     booleensAffiches: new Set(),
@@ -2932,7 +2935,8 @@ class AnalysePage {
     if (!this.valeursDansLAdresse(envoi)) return;
     const typeDe = (nom: string, ligne: number) => this.variable(nom, ligne)?.type;
     const serveurDuProjet = this.liens.routes.size > 0;
-    verifierEnvoiFichier(envoi, { fichiers: this.fichiers, captures: this.captures, sources: this.liens.sources, typeDe, serveurDuProjet }, this.signaler());
+    const methode = verifierEnvoiFichier(envoi, { fichiers: this.fichiers, captures: this.captures, sources: this.liens.sources, typeDe, serveurDuProjet }, this.signaler());
+    if (methode) this.resultat.methodesDesEnvois.set(envoi, methode);
     if (envoi.source === undefined && serveurDuProjet && !estPieceDeDiscussion(envoi.adresse)) this.envoiFichierAuServeur(envoi);
     // La réponse peut être suivie comme celle d'une requête : « adresse est en chargement », « erreur de adresse ».
     if (envoi.resultat !== undefined) this.ciblesSources.add(envoi.resultat);

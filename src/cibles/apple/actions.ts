@@ -1082,6 +1082,7 @@ export class EcrivainActions {
       // Sans source : le serveur du projet, avec la session (une route dont la donnée a un champ fichier, les pièces jointes d'une discussion).
       a.source ? `source: Sources.${nomSwift(a.source)}` : 'source: nil',
       a.corpsBrut ? 'corpsBrut: true' : `champ: ${chaineSwift(a.champ)}`,
+      ...(a.methode ? [`methode: ${chaineSwift(a.methode)}`] : []),
       // Les autres champs de la fiche, dans le même formulaire, nommés comme sur le web.
       ...(a.serveurDuProjet && a.champs?.length ? [`champs: [${a.champs.map((ch) => `${chaineSwift(ch.champ)}: ${enValeurSwift(this.x(ch.valeur).code)}`).join(', ')}]`] : []),
       ...(a.source && resultat ? ['attendue: true'] : []),

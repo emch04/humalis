@@ -1374,6 +1374,8 @@ type ActionSeule =
       source: string;
       /** Le fichier seul comme corps ; sinon un formulaire (multipart) sous le nom `champ`. */
       corpsBrut: boolean;
+      /** La route modifie : PATCH, ou PUT « par remplacement ». Absente : POST. */
+      methode?: 'PATCH' | 'PUT';
       champ: string;
       /** La variable nombre qui reçoit 0 à 100. */
       suivi?: string;

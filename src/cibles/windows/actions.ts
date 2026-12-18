@@ -802,6 +802,7 @@ export class EcrivainActions {
     // Sans source : le serveur Humalis lui-même, avec la session (les pièces jointes d'une discussion).
     const options = a.source ? [`source: ${sourceCs(a.source)}`] : [];
     if (a.corpsBrut) options.push('corpsBrut: true');
+    if (a.methode) options.push(`methode: ${chaineCs(a.methode)}`);
     if (a.champ !== 'fichier') options.push(`champ: ${chaineCs(a.champ)}`);
     const suivi = a.suivi !== undefined ? this.lieu(a.suivi) : undefined;
     if (suivi?.signal) options.push(`suivi: ${suivi.signal}`);

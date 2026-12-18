@@ -656,6 +656,8 @@ export class GenerateurMoteur extends GenerateurPage {
         const options = [
           ...(action.source ? [`source: ${chaine(action.source)}`, ...(action.resultat !== undefined ? ['attendue: true'] : [])] : []),
           action.corpsBrut ? 'corpsBrut: true' : `champ: ${chaine(action.champ)}`,
+          // La route modifie : PATCH, ou PUT « par remplacement ».
+          ...(action.methode ? [`methode: ${chaine(action.methode)}`] : []),
           // Le serveur du projet : les autres champs de la fiche partent dans le même formulaire.
           ...(action.champs?.length ? [`champs: { ${action.champs.map((c) => `${chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }`] : []),
           ...(action.suivi !== undefined ? [`progression: (valeur) => { ${this.lu(action.suivi)} = valeur; }`] : []),

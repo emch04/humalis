@@ -85,7 +85,7 @@ describe('fichiers choisis — l’analyse', () => {
   });
   it('vérifie la route quand la source la décrit', () => {
     const decrite = (route: string) => PROFIL.replace('    session astratra\n', `    session astratra\n    route "${route}" :\n        lire une liste de photo\n    donnee photo :\n        fichier : texte\n`);
-    expect(erreurs(decrite('api/shop/moi/photo'))[0]).toContain('ne dit pas « creer … »');
+    expect(erreurs(decrite('api/shop/moi/photo'))[0]).toContain('ne dit ni « creer … » ni « modifier … »');
     expect(erreurs(decrite('autre'))[0]).toContain('aucune route « api/shop/moi/photo »');
   });
 });

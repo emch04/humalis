@@ -371,6 +371,7 @@ export const CODES: Record<string, string> = {
   "envoi-fichier-route-non-decrite": "HUM-0318",
   "envoi-fichier-route-inconnue": "HUM-0213",
   "envoi-fichier-route-sans-creer": "HUM-0319",
+  "envoi-fichier-route-creer-et-modifier": "HUM-3546",
   "envoi-fichier-suivi-pas-nombre": "HUM-0320",
   "carte-option-inconnue": "HUM-0321",
   "carte-valeur-manquante": "HUM-0322",

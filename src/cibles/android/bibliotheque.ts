@@ -1901,24 +1901,25 @@ object Serveur {
     }
 
     /** « envoyer fichier … » : le fichier seul, ou un formulaire ; la progression va de 0 à 100. */
-    suspend fun televerserOuEchouer(fichier: Any?, adresse: String, source: SourceHumalis? = null, corpsBrut: Boolean = false, champ: String = "fichier", attendue: Boolean = false, progression: ((Double) -> Unit)? = null): Any? {
+    suspend fun televerserOuEchouer(fichier: Any?, adresse: String, source: SourceHumalis? = null, corpsBrut: Boolean = false, champ: String = "fichier", attendue: Boolean = false, methode: String = "POST", progression: ((Double) -> Unit)? = null): Any? {
         val chemin = texte(champ(fichier, "chemin"))
         if (chemin.isEmpty()) throw ErreurHumalis("Choisissez d'abord un fichier.")
         // Un fichier choisi ou gardé par l'application, jamais celui qu'une fiche venue d'ailleurs désignerait.
         val contenu = FichiersGardes.ouvrir(chemin) ?: throw ErreurHumalis("Le fichier n'a pas pu être lu.")
         val mime = enTeteSur(texte(champ(fichier, "mime"))).ifEmpty { "application/octet-stream" }
         val url = adresseComplete(adresse, null, source, emptyList())
-        val entetes = entetesDe(url, "POST", source)
+        // La méthode de la route : POST pour « creer », PATCH ou PUT pour « modifier ».
+        val entetes = entetesDe(url, methode, source)
         val limite = "humalis-" + java.util.UUID.randomUUID()
         val debut = ("--#{limite}\r\nContent-Disposition: form-data; name=\"#{champ}\"; filename=\"" + enTeteSur(texte(champ(fichier, "nom"))) + "\"\r\nContent-Type: #{mime}\r\n\r\n").toByteArray()
         val fin = "\r\n--#{limite}--\r\n".toByteArray()
         progression?.invoke(0.0)
         val depuis = PreuveRecente.combien
-        var r = withContext(Dispatchers.IO) { envoyerOctets(url, entetes, contenu, mime, corpsBrut, limite, debut, fin, progression) }
+        var r = withContext(Dispatchers.IO) { envoyerOctets(url, entetes, contenu, mime, corpsBrut, limite, debut, fin, progression, methode) }
         if (PreuveRecente.demandee(r.code, r.corps, source)) {
             PreuveRecente.assurer(depuis)
             progression?.invoke(0.0)
-            r = withContext(Dispatchers.IO) { envoyerOctets(url, entetes, contenu, mime, corpsBrut, limite, debut, fin, progression) }
+            r = withContext(Dispatchers.IO) { envoyerOctets(url, entetes, contenu, mime, corpsBrut, limite, debut, fin, progression, methode) }
         }
         if (r.code !in 200..299) throw refus(r, source)
         progression?.invoke(100.0)
@@ -1930,12 +1931,12 @@ object Serveur {
     private fun enTeteSur(t: String) = t.replace("\r", "%0D").replace("\n", "%0A").replace("\"", "%22")
 
     /** L'envoi lui-même, hors du fil de l'écran ; la progression est donnée à l'écran au fil de l'envoi. */
-    private fun envoyerOctets(url: String, entetes: Map<String, String>, contenu: java.io.File, mime: String, corpsBrut: Boolean, limite: String, debut: ByteArray, fin: ByteArray, progression: ((Double) -> Unit)?): Reponse {
+    private fun envoyerOctets(url: String, entetes: Map<String, String>, contenu: java.io.File, mime: String, corpsBrut: Boolean, limite: String, debut: ByteArray, fin: ByteArray, progression: ((Double) -> Unit)?, methode: String): Reponse {
         val ecran = android.os.Handler(android.os.Looper.getMainLooper())
         val connexion: HttpURLConnection
         try {
             connexion = URL(url).openConnection() as HttpURLConnection
-            connexion.requestMethod = "POST"
+            connexion.requestMethod = methode
             connexion.doOutput = true
             connexion.connectTimeout = 15000
             connexion.readTimeout = 60000

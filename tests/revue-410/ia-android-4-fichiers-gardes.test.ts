@@ -63,7 +63,7 @@ object Serveur {
     private fun refus(r: Reponse, s: SourceHumalis?) = ErreurHumalis("refus")
     private fun suivre(v: Any?, c: String?) = v
     private fun lireJson(t: String): Any? = t
-    private fun envoyerOctets(url: String, entetes: Map<String, String>, contenu: File, mime: String, corpsBrut: Boolean, limite: String, debut: ByteArray, fin: ByteArray, progression: ((Double) -> Unit)?): Reponse {
+    private fun envoyerOctets(url: String, entetes: Map<String, String>, contenu: File, mime: String, corpsBrut: Boolean, limite: String, debut: ByteArray, fin: ByteArray, progression: ((Double) -> Unit)?, methode: String): Reponse {
         envois.add(contenu.readText() + "|" + String(debut).substringAfter("\\r\\n").trimEnd().replace("\\r\\n", "~"))
         return Reponse(200, "ok")
     }

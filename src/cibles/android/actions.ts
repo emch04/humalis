@@ -349,7 +349,7 @@ export class EcrivainActions {
         const suivi = a.suivi !== undefined ? this.variable(a.suivi) : undefined;
         const resultat = a.resultat !== undefined ? this.variable(a.resultat) : undefined;
         // Sans source : le serveur Humalis lui-même, avec la session (les pièces jointes d'une discussion).
-        const options = [...(a.source ? [`source = Sources.${nomKotlin(a.source)}`] : []), a.corpsBrut ? 'corpsBrut = true' : `champ = ${chaineKotlin(a.champ)}`, ...(a.source && resultat ? ['attendue = true'] : []), ...(suivi ? [`progression = { ${suivi} = it }`] : [])].join(', ');
+        const options = [...(a.source ? [`source = Sources.${nomKotlin(a.source)}`] : []), a.corpsBrut ? 'corpsBrut = true' : `champ = ${chaineKotlin(a.champ)}`, ...(a.source && resultat ? ['attendue = true'] : []), ...(a.methode ? [`methode = ${chaineKotlin(a.methode)}`] : []), ...(suivi ? [`progression = { ${suivi} = it }`] : [])].join(', ');
         const appel = `Serveur.televerserOuEchouer(${fichier}, ${this.adresse(a)}, ${options})`;
         if (c.essai) e.ligne(resultat ? `${appel}?.let { ${resultat} = it }` : appel);
         else this.envoiSuivi(e, appel, resultat, c);

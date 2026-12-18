@@ -123,7 +123,7 @@ public static class Fichiers
     private static readonly HttpClient http = new() { Timeout = TimeSpan.FromMinutes(10) };
 
     /// <summary>« envoyer fichier … » : lève son erreur ; la réponse du serveur, ou null.</summary>
-    public static async Task<object?> Envoyer(object? fichier, string adresse, Source? source = null, bool corpsBrut = false, string champ = "fichier", Signal? suivi = null, EtatRequete? etat = null, bool attendue = false)
+    public static async Task<object?> Envoyer(object? fichier, string adresse, Source? source = null, bool corpsBrut = false, string champ = "fichier", Signal? suivi = null, EtatRequete? etat = null, bool attendue = false, string methode = "POST")
     {
         if (V.Champ(fichier, "chemin") is not string chemin) throw new ErreurHumalis("Choisissez d'abord un fichier.");
         byte[] octets;
@@ -137,13 +137,13 @@ public static class Fichiers
         try
         {
             var depuis = PreuveRecente.Combien;
-            var (reponse, texte) = await Partir(octets, fichier, adresse, source, corpsBrut, champ, suivi);
+            var (reponse, texte) = await Partir(octets, fichier, adresse, source, corpsBrut, champ, suivi, methode);
             // Une action sensible : la personne confirme avec sa clé d'accès, puis le fichier repart une seule fois.
             if (PreuveRecente.Demandee((int)reponse.StatusCode, texte, source))
             {
                 await PreuveRecente.Assurer(depuis);
                 suivi?.Ecrire(0d);
-                (reponse, texte) = await Partir(octets, fichier, adresse, source, corpsBrut, champ, suivi);
+                (reponse, texte) = await Partir(octets, fichier, adresse, source, corpsBrut, champ, suivi, methode);
             }
             if (!reponse.IsSuccessStatusCode)
             {
@@ -163,7 +163,7 @@ public static class Fichiers
     }
 
     /// <summary>L'envoi lui-même : le fichier seul, ou un formulaire ; sa progression s'écrit au fil de l'envoi.</summary>
-    private static async Task<(HttpResponseMessage reponse, string texte)> Partir(byte[] octets, object? fichier, string adresse, Source? source, bool corpsBrut, string champ, Signal? suivi)
+    private static async Task<(HttpResponseMessage reponse, string texte)> Partir(byte[] octets, object? fichier, string adresse, Source? source, bool corpsBrut, string champ, Signal? suivi, string methode)
     {
         var mime = V.T(V.Champ(fichier, "mime"));
         HttpContent corps;
@@ -178,7 +178,7 @@ public static class Fichiers
         }
         adresse = AdresseHumalis.Sure(adresse);
         var base_ = (source?.Adresse ?? Serveur.Base).TrimEnd('/');
-        using var requete = new HttpRequestMessage(HttpMethod.Post, base_ + (adresse.StartsWith('/') ? adresse : "/" + adresse)) { Content = corps };
+        using var requete = new HttpRequestMessage(new HttpMethod(methode), base_ + (adresse.StartsWith('/') ? adresse : "/" + adresse)) { Content = corps };
         requete.Headers.TryAddWithoutValidation("Accept", "application/json");
         if (source is null || source.Session)
         {

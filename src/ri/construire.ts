@@ -1293,6 +1293,7 @@ class Construction {
             ...this.morceauxAdresse(instruction),
             source: instruction.source ?? '',
             corpsBrut: instruction.corpsBrut === true,
+            ...(this.analyse.methodesDesEnvois.has(instruction) ? { methode: this.analyse.methodesDesEnvois.get(instruction)! } : {}),
             champ: champFichier !== undefined ? camel(champFichier) : instruction.champ ?? 'fichier',
             ...(instruction.suivi !== undefined ? { suivi: instruction.suivi } : {}),
             ...(instruction.resultat !== undefined ? { resultat: instruction.resultat } : {}),

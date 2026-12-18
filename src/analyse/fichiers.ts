@@ -160,7 +160,12 @@ export const SANS_PACK_DE_TELEVERSEMENT =
   'ce fichier n’a pas de serveur pour recevoir l’envoi : déclarez un serveur dont une donnée a un champ fichier (fichier : fichier accepte pdf avec maximum 20 Mo) et sa route, ou envoyez le fichier à une source déclarée : envoyer fichier … vers "…" de la source "…".';
 
 /** « envoyer fichier photo vers "route" de la source "x" … », ou vers une route du serveur du projet. */
-export function verifierEnvoiFichier(envoi: EnvoiFichier, contexte: ContexteEnvoi, s: Signaler): void {
+/**
+ * Rend la méthode de l'envoi quand ce n'est pas POST : la route d'une source dit « modifier … » (PATCH) ou « modifier … par
+ * remplacement » (PUT). Une route qui dit « creer … » reçoit le fichier en POST.
+ */
+export function verifierEnvoiFichier(envoi: EnvoiFichier, contexte: ContexteEnvoi, s: Signaler): 'PATCH' | 'PUT' | undefined {
+  let methode: 'PATCH' | 'PUT' | undefined;
   const { ligne } = envoi;
   const choisi = contexte.fichiers.get(envoi.variable);
   if (!choisi && !contexte.captures.has(envoi.variable)) {
@@ -195,8 +200,12 @@ export function verifierEnvoiFichier(envoi: EnvoiFichier, contexte: ContexteEnvo
         const route = routeDeSource(info.source, envoi.adresse, envoi.morceaux);
         if (!route) {
           s.erreur(`aucune route « ${envoi.adresse} » dans la source « ${info.source.nom} ». Routes : ${info.source.routes.map((r) => r.adresse).join(', ')}.`, ligne);
-        } else if (!regleDeRoute(route, 'creer')) {
-          s.erreur(`la route « ${route.adresse} » de la source « ${info.source.nom} » ne dit pas « creer … » : l'envoi d'un fichier n'est pas permis.`, ligne);
+        } else {
+          const creer = regleDeRoute(route, 'creer'), modifier = regleDeRoute(route, 'modifier');
+          if (creer && modifier) {
+            s.erreur(`la route « ${route.adresse} » de la source « ${info.source.nom} » dit à la fois « creer » et « modifier » : l'envoi du fichier ne sait pas s'il crée (POST) ou modifie (PATCH). Gardez une seule des deux pour cette route.`, ligne);
+          } else if (modifier) methode = modifier.remplacement ? 'PUT' : 'PATCH';
+          else if (!creer) s.erreur(`la route « ${route.adresse} » de la source « ${info.source.nom} » ne dit ni « creer … » ni « modifier … » : l'envoi d'un fichier n'est pas permis.`, ligne);
         }
       }
     }
@@ -209,6 +218,7 @@ export function verifierEnvoiFichier(envoi: EnvoiFichier, contexte: ContexteEnvo
     }
   }
   if (envoi.resultat !== undefined) contexte.typeDe(envoi.resultat, ligne);
+  return methode;
 }
 
 /** Les variables qu'une capture remplit, où qu'elle soit écrite dans la page. */

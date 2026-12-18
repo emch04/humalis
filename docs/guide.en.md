@@ -8267,7 +8267,10 @@ page "profile" :
 images, `maximum 5 Mo` to 5 MB. The page checks type and size to help the
 person; the server receiving the file must always check again. Uploading goes
 through a `source`: `envoyer fichier photo vers "…" de la source "…"`, with a
-progress bar (`suivi dans upload`).
+progress bar (`suivi dans upload`). The file leaves in a form, or alone
+with `en corps brut`. The method follows the source's route: `creer photo` sends it
+with POST, `modifier photo` with PATCH, `modifier photo par remplacement` with PUT.
+A route that says both `creer` and `modifier` is refused: keep only one.
 
 `avec icone "photo"` shows the icon alone on the button; the label is still
 read by screen readers and shown on hover.

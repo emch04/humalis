@@ -999,9 +999,10 @@ ${ADRESSES_SWIFT.trim()}
      * « envoyer fichier … » : le fichier seul, ou un formulaire (les autres champs de la fiche, puis le fichier) ;
      * la progression va de 0 à 100. Le corps part d'un fichier : un gros tome n'est jamais chargé en mémoire.
      */
-    func televerserOuEchouer<T: Decodable>(_ fichier: FichierChoisi?, vers adresse: String, comme type: T.Type, source: SourceHumalis?, corpsBrut: Bool = false, champ: String = "fichier", champs: [String: ValeurHumalis] = [:], attendue: Bool = false, progression: (@MainActor (Double) -> Void)? = nil) async throws -> T? {
+    func televerserOuEchouer<T: Decodable>(_ fichier: FichierChoisi?, vers adresse: String, comme type: T.Type, source: SourceHumalis?, corpsBrut: Bool = false, champ: String = "fichier", methode: String = "POST", champs: [String: ValeurHumalis] = [:], attendue: Bool = false, progression: (@MainActor (Double) -> Void)? = nil) async throws -> T? {
         guard let fichier else { throw ErreurHumalis.refus("Choisissez d'abord un fichier.") }
-        var r = try requete(adresse, methode: "POST", id: nil, envoi: nil, source: source, filtres: [])
+        // La méthode de la route : POST pour « creer », PATCH ou PUT pour « modifier ».
+        var r = try requete(adresse, methode: methode, id: nil, envoi: nil, source: source, filtres: [])
         // Le serveur du projet, ou une source qui donne la session : l'envoi part avec elle (ou le jeton CSRF d'un visiteur).
         let avecSession = source == nil || source?.session == true
         if avecSession { r = await identifiee(r) }

@@ -1096,7 +1096,7 @@ function envoyerUnFichier(fichier, adresse, options, avancer) {
     const url = source.base + '/' + adresse.replace(/^\/+/, '') + (parametres.size > 0 ? (adresse.includes('?') ? '&' : '?') + parametres : '');
     const premier = source.session && !csrf();
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', url); xhr.withCredentials = source.session; xhr.timeout = source.delai * 1000 * 6;
+    xhr.open(options.methode ?? 'POST', url); xhr.withCredentials = source.session; xhr.timeout = source.delai * 1000 * 6;
     xhr.setRequestHeader('Accept', 'application/json');
     for (const [nom, valeur] of Object.entries(source.entetes)) xhr.setRequestHeader(nom, valeur);
     if (source.jeton?.place.genre === 'autorisation') xhr.setRequestHeader('Authorization', 'Bearer ' + source.jeton.valeur);

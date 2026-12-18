@@ -8288,7 +8288,11 @@ page "profil" :
 Le type et la taille sont vérifiés dans la page pour aider la personne ; le
 serveur qui reçoit le fichier doit toujours revérifier. L'envoi passe par une
 `source` : `envoyer fichier photo vers "…" de la source "…"`, avec une barre
-de progression (`suivi dans envoi`).
+de progression (`suivi dans envoi`). Le fichier part dans un formulaire, ou seul
+avec `en corps brut`. La méthode suit la route de la source : `creer photo`
+l'envoie en POST, `modifier photo` en PATCH, `modifier photo par remplacement` en
+PUT. Une route qui dit à la fois `creer` et `modifier` est refusée : gardez-en une
+seule.
 
 `avec icone "photo"` montre une icône seule sur le bouton ; le libellé reste
 lu par les lecteurs d'écran et s'affiche au survol.
