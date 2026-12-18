@@ -75,7 +75,7 @@ type Pseudo = 'before' | 'after' | 'placeholder';
  * « jamais » : elle ne convient à aucun élément d'un dessin, qui n'a ni attribut ni état (survol, focus…).
  * « a » : chaque « :has(…) », avec ses choix ; « direct » pour « :has(> x) ».
  */
-interface Compose { racine?: boolean; theme?: 'clair' | 'sombre'; seul?: boolean; places?: Place[]; tag?: string; id?: string; classes: string[]; premier?: boolean; dernier?: boolean; non: Compose[]; a: { c: Compose; direct: boolean }[][]; ou?: Compose[]; sansPoids?: boolean; impossible?: boolean; jamais?: boolean }
+interface Compose { /** « [data-humalis="bouton_pause"] » : l'élément de cet identifiant, comme sur le site. */ dataHumalis?: string; racine?: boolean; theme?: 'clair' | 'sombre'; seul?: boolean; places?: Place[]; tag?: string; id?: string; classes: string[]; premier?: boolean; dernier?: boolean; non: Compose[]; a: { c: Compose; direct: boolean }[][]; ou?: Compose[]; sansPoids?: boolean; impossible?: boolean; jamais?: boolean }
 /** « :nth-child(2n+1) » : a = 2, b = 1 ; `fin` compte depuis la fin, `memeBalise` ne compte que les éléments de même balise. */
 interface Place { a: number; b: number; fin?: boolean; memeBalise?: boolean; ecrit: string }
 /** Les conditions d'une règle : la largeur (« @media »), le mode sombre et l'appareil de sa feuille. */
@@ -332,7 +332,9 @@ function lireCompose(m: string): Compose | undefined {
       // « [data-theme="sombre"] » : le thème que la personne a choisi ; l'application le suit comme celui du système.
       const attribut = m.slice(debut, i - 1).trim();
       const theme = /^data-theme\s*=\s*["']?(clair|sombre|light|dark)["']?$/.exec(attribut)?.[1];
+      const identifiant = /^data-humalis\s*=\s*["']?([^"'\]]+)["']?$/.exec(attribut)?.[1];
       if (theme) c.theme = theme === 'sombre' || theme === 'dark' ? 'sombre' : 'clair';
+      else if (identifiant !== undefined) c.dataHumalis = identifiant;
       else if (attribut !== 'data-humalis') c.jamais = true;
     }
     else if (s === ':') {
@@ -393,7 +395,7 @@ function lirePlace(v: string): { a: number; b: number } | undefined {
 
 const specificiteDe = (s: Selecteur): number => s.parties.reduce((t, c) => t + poids(c), s.pseudo ? 1 : 0);
 function poids(c: Compose): number {
-  return (c.id ? 10000 : 0) + (c.classes.length + (c.racine ? 1 : 0) + (c.theme ? 1 : 0) + (c.seul ? 1 : 0) + (c.places?.length ?? 0) + (c.premier ? 1 : 0) + (c.dernier ? 1 : 0) + (c.a.length ? 1 : 0)) * 100 + (c.tag && !c.racine ? 1 : 0) + c.non.reduce((t, n) => t + poids(n), 0) + (c.ou && !c.sansPoids ? Math.max(0, ...c.ou.map(poids)) : 0);
+  return (c.id ? 10000 : 0) + (c.classes.length + (c.dataHumalis !== undefined ? 1 : 0) + (c.racine ? 1 : 0) + (c.theme ? 1 : 0) + (c.seul ? 1 : 0) + (c.places?.length ?? 0) + (c.premier ? 1 : 0) + (c.dernier ? 1 : 0) + (c.a.length ? 1 : 0)) * 100 + (c.tag && !c.racine ? 1 : 0) + c.non.reduce((t, n) => t + poids(n), 0) + (c.ou && !c.sansPoids ? Math.max(0, ...c.ou.map(poids)) : 0);
 }
 
 function couleur(valeur: string, courante?: CouleurJ): CouleurJ | undefined {
@@ -636,7 +638,7 @@ export class CssExact {
   /** Les variables partagées : une condition de style qui ne lit qu'elles vaut dans toutes les vues. */
   partagees = new Set<string>();
   private porteeCourante: object = {};
-  private visees?: { toutes: Set<string>; aHas: Set<string> };
+  private visees?: { toutes: Set<string>; aHas: Set<string>; idsHas: Set<string> };
   private readonly declareesParLeProjet = new Set<string>();
   private readonly regles: Regle[] = [];
   private readonly styles = new Map<string, number>();
@@ -983,8 +985,8 @@ export class CssExact {
     };
     visiter(racine);
     // Un élément sous « si » que vise un « :has(…) » : sa branche devient une condition de style, qui pose sa marque de présence.
-    const aHas = this.classesVisees().aHas;
-    const viseDedans = (b: Boite): boolean => [...b.classes].some((cl) => aHas.has(cl)) || b.enfants.some(viseDedans);
+    const { aHas, idsHas } = this.classesVisees();
+    const viseDedans = (b: Boite): boolean => [...b.classes].some((cl) => aHas.has(cl)) || (Boolean(b.noeud) && !b.partieDe && idsHas.has(String((b.noeud as { id?: string }).id))) || b.enfants.some(viseDedans);
     const vues = new Set<string>();
     const presences = (b: Boite) => {
       if (b.branches.length && viseDedans(b)) {
@@ -1016,6 +1018,56 @@ export class CssExact {
   }
   private compteurNumeros = 0;
 
+  /**
+   * Les porteuses des marques de présence utiles à b : pour chaque règle à « :has(…) » qui peut le viser, les branches des
+   * éléments qui répondent au « :has », sous un ancêtre de b qui en est le sujet. Les autres branches de la page ne changent
+   * rien pour lui : les compter multipliait les cas (seize par élément) et la compilation ne finissait plus.
+   */
+  private presencesUtiles(b: Boite, cles: string[]): Set<Boite> {
+    const utiles = new Set<Boite>();
+    const ancetres: Boite[] = [];
+    for (let p: Boite | undefined = b; p; p = p.parent) ancetres.push(p);
+    for (const cle of cles) {
+      for (const r of this.parFin.get(cle) ?? []) {
+        for (const compose of r.selecteur.parties) {
+          if (!compose.a.length) continue;
+          const sansHas: Compose = { ...compose, a: [] };
+          for (const sujet of ancetres) {
+            if (!this.convient(sansHas, sujet, DEDANS)) continue;
+            for (const p of this.marquesSous(sujet, compose)) utiles.add(p);
+          }
+        }
+      }
+    }
+    return utiles;
+  }
+
+  /** Sous ce sujet, les porteuses des branches qui mènent à un élément répondant au « :has » de ce composé (gardées par calcul). */
+  private marquesSous(sujet: Boite, compose: Compose): Set<Boite> {
+    let parCompose = this.marquesParSujet.get(sujet);
+    if (!parCompose) this.marquesParSujet.set(sujet, (parCompose = new Map()));
+    const deja = parCompose.get(compose);
+    if (deja) return deja;
+    const trouvees = new Set<Boite>();
+    const chercher = (ici: Boite, c: Compose, direct: boolean) => {
+      for (const e of ici.enfants) {
+        if (this.convient(c, e, DEDANS)) {
+          for (let p: Boite | undefined = e; p && p !== sujet; p = p.parent) {
+            for (const [condition, cote] of p.branches) {
+              const porteuse = this.presences.get(`${this.numeroDe(condition)}:${cote}`);
+              if (porteuse) trouvees.add(porteuse);
+            }
+          }
+        }
+        if (!direct) chercher(e, c, false);
+      }
+    };
+    for (const choix of compose.a) for (const { c, direct } of choix) chercher(sujet, c, direct);
+    parCompose.set(compose, trouvees);
+    return trouvees;
+  }
+  private marquesParSujet = new WeakMap<Boite, Map<Compose, Set<Boite>>>();
+
   /** Vrai si la boîte est montrée dans le cas en cours : chaque branche qui la porte a sa marque (sans marque, elle compte). */
   private presente(b: Boite): boolean {
     return b.branches.every(([condition, cote]) => {
@@ -1034,18 +1086,19 @@ export class CssExact {
     const nommees = new Set<string>();
     // Les classes qu'il peut recevoir lui-même comptent aussi : « .sombre { … } » le vise quand « sombre » lui est ajoutée.
     const siennesClasses = toutes.filter((c) => c.boite === b).flatMap((c) => c.classes);
-    for (const cle of ['*', b.tag, ...[...b.classes, ...siennesClasses].map((c) => `.${c}`)]) for (const r of this.parFin.get(cle) ?? []) for (const cl of this.classesDeRegle(r)) nommees.add(cl);
+    const cles = ['*', b.tag, ...[...b.classes, ...siennesClasses].map((c) => `.${c}`)];
+    for (const cle of cles) for (const r of this.parFin.get(cle) ?? []) for (const cl of this.classesDeRegle(r)) nommees.add(cl);
     const ancetres = new Set<Boite>();
     for (let p: Boite | undefined = b; p; p = p.parent) ancetres.add(p);
     const porteeDe = (x: Boite) => { for (let p: Boite | undefined = x; p; p = p.parent) if (p.portee) return p.portee; return undefined; };
     const ici = porteeDe(b);
     const lisible = (c: ClassesSi) => porteeDe(c.boite) === ici || this.neLitQueDesPartagees(c.si);
     const siennes: ClassesSi[] = [], plusHaut: ClassesSi[] = [], ailleurs: ClassesSi[] = [];
-    // Une règle à « :has(…) » peut viser cet élément : les marques de présence des branches comptent pour elle.
-    const regardeHas = [...nommees].some((cl) => visees.aHas.has(cl));
+    // Les marques de présence qui peuvent changer une règle à « :has(…) » visant cet élément, et elles seules.
+    const utiles = toutes.some((c) => c.classes.includes(MARQUE_PRESENCE)) ? this.presencesUtiles(b, cles) : new Set<Boite>();
     for (const c of toutes) {
       const marque = c.classes.includes(MARQUE_PRESENCE);
-      if (marque ? !regardeHas : !c.classes.some((cl) => visees.toutes.has(cl))) continue;
+      if (marque ? !utiles.has(c.boite) : !c.classes.some((cl) => visees.toutes.has(cl))) continue;
       if (!lisible(c)) continue;
       if (!marque && !duParent.has(c) && !c.classes.some((cl) => nommees.has(cl))) continue;
       if (c.boite === b) siennes.push(c);
@@ -1076,17 +1129,18 @@ export class CssExact {
   }
 
   /** Les classes que nomment les règles, et celles nommées dans un « :has(…) ». */
-  private classesVisees(): { toutes: Set<string>; aHas: Set<string> } {
+  private classesVisees(): { toutes: Set<string>; aHas: Set<string>; idsHas: Set<string> } {
     if (this.visees) return this.visees;
-    const toutes = new Set<string>(), aHas = new Set<string>();
+    const toutes = new Set<string>(), aHas = new Set<string>(), idsHas = new Set<string>();
     const lire = (c: Compose, dansHas: boolean) => {
       for (const cl of c.classes) { toutes.add(cl); if (dansHas) aHas.add(cl); }
+      if (dansHas && c.dataHumalis !== undefined) idsHas.add(c.dataHumalis);
       c.non.forEach((x) => lire(x, dansHas));
       c.ou?.forEach((x) => lire(x, dansHas));
       for (const choix of c.a) for (const { c: x } of choix) lire(x, true);
     };
     for (const r of this.regles) r.selecteur.parties.forEach((c) => lire(c, false));
-    this.visees = { toutes, aHas };
+    this.visees = { toutes, aHas, idsHas };
     return this.visees;
   }
 
@@ -1322,6 +1376,7 @@ export class CssExact {
     if (c.tag && c.tag !== b.tag) return false;
     if (c.id) return false;
     if (c.classes.some((x) => !b.classes.has(x))) return false;
+    if (c.dataHumalis !== undefined && (!b.noeud || b.partieDe || (b.noeud as { id?: string }).id !== c.dataHumalis)) return false;
     if (c.premier && !this.estPremier(b, rang)) return false;
     if (c.dernier && !this.estDernier(b, rang)) return false;
     if (c.seul && !(this.estPremier(b, rang) && this.estDernier(b, rang))) return false;

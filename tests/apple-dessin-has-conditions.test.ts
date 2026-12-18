@@ -41,3 +41,20 @@ describe('Apple, page dessinée : « :has(…) » suit les conditions de ce qu�
     for (const [, clair, sombre] of paires) expect(styles.get(sombre!)?.fo?.[0]?.c.join(',')).toBe(styles.get(clair!)?.fo?.[0]?.c.join(','));
   });
 });
+
+/** Comme la Centrale : le bouton « Reprendre » visé par son identifiant (« [data-humalis="…"] »), sous le « sinon ». */
+describe('« :has([data-humalis=\"…\"]) » : l’élément de cet identifiant, sous sa condition', () => {
+  const css = '.activite-direct h2::before { content:""; width:8px; height:8px; background:#00ff00; }\n.activite-direct:has([data-humalis="bouton_reprendre"]) h2::before { background:#808080; }';
+  const r = genererProjetApple(compiler(SOURCE).application!, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./page.css', css]]) }).fichiers;
+  const pageId = String(r.get('Essai/Pages/PageAccueil.swift'));
+  const dessinId = String(r.get('Essai/Humalis/Dessin.swift'));
+  const stylesId = new Map([...dessinId.matchAll(/static let (s\d+) = StyleHumalis\.lire\(#"(.*?)"#\)/g)].map((m) => [m[1]!, JSON.parse(m[2]!) as { fo?: { c: number[] }[] }]));
+  const ligne = pageId.split('\n')[pageId.split('\n').findIndex((l) => l.includes('Text(verbatim: "En direct")')) - 1]!;
+  it('le point dépend de « actif » : gris en pause, vert sinon', () => {
+    expect(pageId).toContain('accessibilityIdentifier("bouton_reprendre")');
+    expect(ligne).toContain('actif');
+    const fonds = [...ligne.matchAll(/StylesDessines\.(s\d+)/g)].map((m) => stylesId.get(m[1]!)?.fo?.[0]?.c.join(','));
+    expect(fonds).toContain('0,1,0,1');
+    expect(fonds).toContain('0.502,0.502,0.502,1');
+  });
+});
