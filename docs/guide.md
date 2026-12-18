@@ -2867,6 +2867,8 @@ forme pour un anniversaire ou un jour férié. Sur le serveur, les jours se comp
 `date et heure` prend un texte `AAAA-MM-JJ HH:MM` et un fuseau IANA. Une
 date mal formée ou un fuseau inconnu écrit entre guillemets est signalé à la
 compilation. Si le texte est calculé, l’erreur est signalée à l’exécution.
+Une valeur placée dans ce texte s’y écrit telle quelle : `date et heure
+"{demain} 00:00" a fuseau horaire` garde la date en `AAAA-MM-JJ`.
 Lors d’un changement d’heure, une minute sautée est refusée et une minute
 répétée désigne le premier des deux instants. En C, ces opérations demandent
 un système POSIX et sont indisponibles en WebAssembly.

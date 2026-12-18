@@ -1009,6 +1009,8 @@ class AnalysePage {
   private readonly evenementsOrdre: Evenement[] = [];
   /** « {choisie.jour} » d'une fiche dont le champ ne reçoit une date que plus loin (« changer choisie par fiche avec jour c.jour ») : revu à la fin. */
   private readonly datesEnAttente: { partie: PartieChaine; fiche: Extract<TypeValeur, { genre: 'fiche' }>; champ: string }[] = [];
+  /** Les « {…} » d'un texte lu par la machine (« date et heure "{demain} 00:00" ») : la valeur telle quelle, sans habillage. */
+  private readonly partiesBrutes = new Set<PartieChaine>();
 
   constructor(
     private readonly page: Page,
@@ -1275,7 +1277,7 @@ class AnalysePage {
     this.captures = recenserCaptures(this.page.corps);
     this.bloc(this.page.corps, 'vue', { genre: 'page' });
     for (const { partie, fiche, champ } of this.datesEnAttente) {
-      if (fiche.champs.some((c) => c.nom === champ && c.date)) this.resultat.formats.set(partie, 'date');
+      if (!this.partiesBrutes.has(partie) && fiche.champs.some((c) => c.nom === champ && c.date)) this.resultat.formats.set(partie, 'date');
     }
     // L'aperçu lit les variables de la page, comme un texte (« {produit.nom} | Boutique Démo »).
     for (const valeur of [this.page.apercu?.titre, this.page.apercu?.description, this.page.apercu?.image]) {
@@ -4914,6 +4916,16 @@ class AnalysePage {
         attendre(0, 'texte', expression.operation === 'dateEtHeure' ? 'une date écrite en texte' : 'un instant');
         attendre(1, 'texte', 'un nom de fuseau');
         verifierFuseaux(expression, this.erreur.bind(this));
+        // « date et heure "{demain} 00:00" » : le texte est lu par la machine. Une date y garde AAAA-MM-JJ, un nombre
+        // n'a pas d'espace de milliers ; l'habillage français reste pour ce qui s'affiche.
+        for (const argument of expression.arguments) {
+          if (argument?.type !== 'Chaine') continue;
+          for (const partie of argument.parties) {
+            this.partiesBrutes.add(partie);
+            this.resultat.formats.delete(partie);
+            this.resultat.unitesAffichees.delete(partie);
+          }
+        }
         return TEXTE;
       case 'fuseauHoraire':
         return TEXTE;

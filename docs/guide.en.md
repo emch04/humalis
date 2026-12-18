@@ -2895,7 +2895,9 @@ holiday. On the server, days are counted in UTC.
 
 `date et heure` takes `YYYY-MM-DD HH:MM` text and an IANA time zone. A
 malformed date or a quoted unknown zone is reported at compile time. Computed
-texts are checked at run time. When clocks change, a skipped minute is rejected
+texts are checked at run time. A value placed in this text is written as is:
+`date et heure "{demain} 00:00" a fuseau horaire` keeps the date as
+`YYYY-MM-DD`. When clocks change, a skipped minute is rejected
 and a repeated minute selects the earlier instant. The C target requires POSIX
 for these operations, which are unavailable in WebAssembly.
 
