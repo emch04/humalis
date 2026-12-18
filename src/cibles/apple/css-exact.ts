@@ -5,7 +5,7 @@
  * Le survol n'est pas repris : sur Mac, seul l'état réel d'un élément le change.
  */
 import type { ComposantHumalis, NoeudVue, Test } from '../../ri/types.js';
-import { contenuDeLAppel } from './composants-dessines.js';
+import { composantDessinable, contenuDeLAppel } from './composants-dessines.js';
 import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
 import { PARTIES_GRAPHIQUE } from './graphique-dessine.js';
 import { PALETTE_GRAPHIQUE } from '../commun/graphique/geometrie.js';
@@ -123,7 +123,18 @@ interface Boite {
   enfants: Boite[];
   boucle?: object;
   branches: [object, number][];
+  /** La vue Swift où l'élément est écrit : la page, ou l'appel d'un composant qui garde des données (sa vue à part). */
+  portee?: object;
 }
+
+/** « avec style "lecture" si lecture » : l'élément qui reçoit les classes, les classes, et la condition. */
+interface ClassesSi { boite: Boite; classes: string[]; si: Test }
+
+/** Les conditions de style qui touchent un élément, et le calcul d'un de leurs cas (le cas n° k : les conditions dont le bit est à 1). */
+interface CasDeClasses { conds: ClassesSi[]; avec: <T>(k: number, faire: () => T) => T; hParent: (k: number) => Herite; milieux: { style: StyleJ; herite: Herite }[] }
+
+/** Ce dont hérite le contenu, en un texte : deux héritages égaux ont le même. */
+const cleHerite = (h: Herite): string => JSON.stringify({ ...h, vars: [...h.vars] });
 
 /** Dans une boucle, une ligne peut être la première, la dernière, ou entre les deux. */
 interface Rang { premier: boolean; dernier: boolean; boucle?: object }
@@ -140,7 +151,7 @@ export interface EntreeStyle {
    * « avec style "choisi" si … » : les conditions, et le style de chaque cas. Le cas n° k a les classes de
    * chaque condition dont le bit est à 1 (bit 0 pour la première condition).
    */
-  selon?: { si: Test[]; cas: string[] };
+  selon?: { si: Test[]; cas: string[]; avant?: string[]; apres?: string[] };
   avant?: string;
   apres?: string;
   /** « object-fit » d'une image : remplir (cover) ou contenir (contain). */
@@ -541,6 +552,10 @@ const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-ga
 export class CssExact {
   /** Ce que les feuilles du projet demandent et que le dessin ne reprend pas : la règle, puis la raison. */
   readonly nonRepris = new Map<string, string>();
+  /** Les variables partagées : une condition de style qui ne lit qu'elles vaut dans toutes les vues. */
+  partagees = new Set<string>();
+  private porteeCourante: object = {};
+  private visees?: { toutes: Set<string>; aHas: Set<string> };
   private readonly declareesParLeProjet = new Set<string>();
   private readonly regles: Regle[] = [];
   private readonly styles = new Map<string, number>();
@@ -682,7 +697,12 @@ export class CssExact {
       const actif = choisir(entrees.map((x) => x.actif ?? x.code));
       if (actif !== code) entree.actif = actif;
       const selon = entrees.find((x) => x.selon)?.selon;
-      if (selon) entree.selon = { si: selon.si, cas: selon.cas.map((_, k) => choisir(entrees.map((x) => x.selon?.cas[k] ?? x.code))) };
+      if (selon) {
+        entree.selon = { si: selon.si, cas: selon.cas.map((_, k) => choisir(entrees.map((x) => x.selon?.cas[k] ?? x.code))) };
+        for (const cle of ['avant', 'apres'] as const) {
+          if (entrees.some((x) => x.selon?.[cle])) entree.selon[cle] = selon.cas.map((_, k) => choisir(entrees.map((x) => x.selon?.[cle]?.[k] ?? x[cle] ?? aucun)));
+        }
+      }
       const avant = choisir(entrees.map((x) => x.avant ?? aucun));
       if (avant !== aucun) entree.avant = avant;
       const apres = choisir(entrees.map((x) => x.apres ?? aucun));
@@ -702,6 +722,7 @@ export class CssExact {
    */
   resoudre(vue: NoeudVue[], dessin: { largeur: number; hauteur: number }, cadre: Cadre = 'page', os: 'ios' | 'macos' = 'macos', sombre = false): ResolutionPage {
     this.courant = { largeur: dessin.largeur, sombre, os };
+    this.porteeCourante = {};
     this.titreVu = false;
     this.zoneHautLue = false;
     const html: Boite = { tag: 'html', classes: new Set(), enfants: [], branches: [] };
@@ -724,10 +745,31 @@ export class CssExact {
     resolution.fond = this.ref({ d: 'block', la: { c: 100 }, ha: { c: 100 }, ...(fond ? { fo: fond } : {}) });
     // La boîte main.humalis-page elle-même : marges, largeur maximale, fond.
     if (cadre === 'page') resolution.page = this.ref(milieuPage.style);
+    // « avec style "lecture" si lecture » : la classe change aussi le style de ce qu'il y a dedans (« .lecture .liste »), et celui
+    // des éléments que vise un « :has(.lecture) ». Chaque cas est calculé avec l'héritage du même cas.
+    const toutesConds = this.classesSi(page);
+    const casDe = new Map<Boite, { conds: ClassesSi[]; herites: Herite[]; changent: Set<ClassesSi> }>([[page, { conds: [], herites: [hPage], changent: new Set() }]]);
     const parcourir = (b: Boite, h: Herite) => {
+      const duParent = casDe.get(b)!;
       for (const enfant of b.enfants) {
         const milieu = this.calculer(enfant, DEDANS, h, dessin);
-        if (enfant.noeud) resolution.ajouter(enfant.noeud, this.entree(enfant, h, milieu.style, dessin, milieu.herite));
+        const conds = toutesConds.length ? this.classesSiPour(enfant, toutesConds, duParent.changent) : [];
+        const cas: CasDeClasses = {
+          conds,
+          milieux: [milieu],
+          hParent: (k) => duParent.herites[duParent.conds.reduce((acc, c, j) => { const i = conds.indexOf(c); return i >= 0 && (k >> i) & 1 ? acc | (1 << j) : acc; }, 0)]!,
+          avec: (k, faire) => {
+            const ajoutees: [Boite, string][] = [];
+            conds.forEach((c, i) => { if ((k >> i) & 1) for (const cl of c.classes) if (!c.boite.classes.has(cl)) { c.boite.classes.add(cl); ajoutees.push([c.boite, cl]); } });
+            try { return faire(); } finally { for (const [bo, cl] of ajoutees) bo.classes.delete(cl); }
+          },
+        };
+        for (let k = 1; k < 2 ** conds.length; k++) cas.milieux.push(cas.avec(k, () => this.calculer(enfant, DEDANS, cas.hParent(k), dessin)));
+        // Les conditions qui changent ce dont hérite le contenu : il les suit aussi, même si aucune règle ne le vise.
+        const cles = cas.milieux.map((m) => cleHerite(m.herite));
+        const changent = new Set(conds.filter((_, i) => cles.some((c, k) => (k >> i) & 1 && c !== cles[k & ~(1 << i)])));
+        casDe.set(enfant, { conds, herites: cas.milieux.map((m) => m.herite), changent });
+        if (enfant.noeud) resolution.ajouter(enfant.noeud, this.entree(enfant, h, milieu.style, dessin, milieu.herite, cas));
         if (enfant.iconeDe) resolution.ajouterIcone(enfant.iconeDe, this.ref(milieu.style));
         if (enfant.boutonFichierDe) resolution.ajouterBoutonFichier(enfant.boutonFichierDe, this.ref(milieu.style));
         if (enfant.etoileDe) resolution.ajouterEtoile(enfant.etoileDe, this.ref(milieu.style));
@@ -807,7 +849,7 @@ export class CssExact {
     return `StylesDessines.s${this.styles.get(cle)}`;
   }
 
-  private entree(b: Boite, h: Herite, style: StyleJ, dessin: { largeur: number; hauteur: number }, herite: Herite): EntreeStyle {
+  private entree(b: Boite, h: Herite, style: StyleJ, dessin: { largeur: number; hauteur: number }, herite: Herite, cas?: CasDeClasses): EntreeStyle {
     const n = b.noeud!;
     const entree: EntreeStyle = { code: this.ref(style), masque: style.d === 'none' };
     if (style.of) entree.ajustement = style.of === 'cover' ? 'remplir' : 'contenir';
@@ -820,27 +862,111 @@ export class CssExact {
       const v = [code(true, true), code(true, false), code(false, true), code(false, false)];
       return new Set(v).size > 1 ? `rangHumalis(§, ${v.join(', ')})` : v[3];
     };
-    entree.code = selon((rang) => this.calculer(b, rang, h, dessin).style);
-    // « avec style "choisi" si … » : le style de chaque cas, avec ou sans les classes de chaque condition.
-    const si = (n.type === 'element' || n.type === 'bloc') && n.classesSi?.length && n.classesSi.length <= 4 ? n.classesSi : undefined;
-    if (si) {
-      const cas = Array.from({ length: 2 ** si.length }, (_, k) => {
-        if (k === 0) return entree.code;
-        const ajoutees = si.flatMap((c, i) => ((k >> i) & 1 ? c.classes : []));
-        return selon((rang) => this.calculer({ ...b, classes: new Set([...b.classes, ...ajoutees]) }, rang, h, dessin).style);
-      });
-      if (new Set(cas).size > 1) entree.selon = { si: si.map((c) => c.si), cas };
+    // Le cas n° k des conditions de style (« avec style "choisi" si … », ici ou plus haut) : les classes de chaque condition vraie.
+    const dans = <T>(k: number, faire: (h: Herite) => T): T => (k === 0 || !cas ? faire(h) : cas.avec(k, () => faire(cas.hParent(k))));
+    const nCas = 2 ** (cas?.conds.length ?? 0);
+    const codes = Array.from({ length: nCas }, (_, k) => (!boucle && cas ? this.ref(cas.milieux[k]!.style) : dans(k, (hk) => selon((rang) => this.calculer(b, rang, hk, dessin).style))));
+    entree.code = codes[0]!;
+    if (nCas > 1) {
+      if (new Set(codes).size > 1) entree.selon = { si: cas!.conds.map((c) => c.si), cas: codes };
+      // Caché seulement s'il l'est dans tous les cas : une classe peut aussi le montrer.
+      entree.masque = cas!.milieux.every((m) => m.style.d === 'none');
     }
     if (n.type === 'element' && n.genre === 'lien') {
       const actif = this.calculer({ ...b, classes: new Set([...b.classes, 'humalis-actif']) }, DEDANS, h, dessin).style;
       const code = this.ref(actif);
       if (code !== entree.code) entree.actif = code;
     }
+    const aucun = this.ref({ d: 'none' });
     for (const quoi of ['before', 'after'] as const) {
-      const code = selon((rang) => this.pseudo(b, quoi, herite, dessin, rang) ?? { d: 'none' });
-      if (code !== this.ref({ d: 'none' })) entree[quoi === 'before' ? 'avant' : 'apres'] = code;
+      const cle = quoi === 'before' ? 'avant' : 'apres';
+      const lus = Array.from({ length: nCas }, (_, k) => dans(k, (hk) => {
+        const sien = k === 0 || !cas ? herite : cas.milieux[k]!.herite;
+        return selon((rang) => this.pseudo(b, quoi, sien, dessin, rang) ?? { d: 'none' });
+      }));
+      if (lus[0] !== aucun) entree[cle] = lus[0];
+      if (new Set(lus).size > 1) entree.selon = { ...(entree.selon ?? { si: cas!.conds.map((c) => c.si), cas: codes }), [cle]: lus };
     }
     return entree;
+  }
+
+  /** Les classes ajoutées par une condition (« avec style "lecture" si lecture »), dans l'ordre de la page. */
+  private classesSi(racine: Boite): ClassesSi[] {
+    const trouvees: ClassesSi[] = [];
+    const visiter = (b: Boite) => {
+      const n = b.noeud;
+      if (n && (n.type === 'element' || n.type === 'bloc') && n.classesSi?.length && b.tag !== 'label') for (const c of n.classesSi) trouvees.push({ boite: b, classes: c.classes, si: c.si });
+      b.enfants.forEach(visiter);
+    };
+    visiter(racine);
+    return trouvees;
+  }
+
+  /**
+   * Celles qui touchent cet élément : les siennes, celles de ses ancêtres, et celles qu'un « :has(…) » regarde ailleurs dans la même
+   * vue. Seulement si une règle nomme une de leurs classes, et si leur condition se lit là où l'élément est écrit. Quatre au plus.
+   */
+  private classesSiPour(b: Boite, toutes: ClassesSi[], duParent: Set<ClassesSi>): ClassesSi[] {
+    const visees = this.classesVisees();
+    // Les classes que nomment les règles qui peuvent viser cet élément (lui ou son ::before, ::after).
+    const nommees = new Set<string>();
+    for (const cle of ['*', b.tag, ...[...b.classes].map((c) => `.${c}`)]) for (const r of this.parFin.get(cle) ?? []) for (const cl of this.classesDeRegle(r)) nommees.add(cl);
+    const ancetres = new Set<Boite>();
+    for (let p: Boite | undefined = b; p; p = p.parent) ancetres.add(p);
+    const porteeDe = (x: Boite) => { for (let p: Boite | undefined = x; p; p = p.parent) if (p.portee) return p.portee; return undefined; };
+    const ici = porteeDe(b);
+    const lisible = (c: ClassesSi) => porteeDe(c.boite) === ici || this.neLitQueDesPartagees(c.si);
+    const siennes: ClassesSi[] = [], plusHaut: ClassesSi[] = [], ailleurs: ClassesSi[] = [];
+    for (const c of toutes) {
+      if (!c.classes.some((cl) => visees.toutes.has(cl)) || !lisible(c)) continue;
+      if (!duParent.has(c) && !c.classes.some((cl) => nommees.has(cl))) continue;
+      if (c.boite === b) siennes.push(c);
+      else if (ancetres.has(c.boite)) plusHaut.unshift(c);
+      else if (c.classes.some((cl) => visees.aHas.has(cl))) {
+        // Dans une boucle qui ne contient pas l'élément, la condition lit la ligne : elle n'a pas de sens ici.
+        let dansUneBoucle = false;
+        for (let p: Boite | undefined = c.boite; p && !ancetres.has(p); p = p.parent) if (p.boucle) dansUneBoucle = true;
+        if (!dansUneBoucle) ailleurs.push(c);
+      }
+    }
+    const lues = [...siennes, ...plusHaut, ...ailleurs];
+    if (lues.length > 4) this.noter('avec style … si …', 'plus de quatre conditions de style touchent le même élément : au-delà de quatre, elles ne changent pas son style');
+    return lues.slice(0, 4);
+  }
+
+  private readonly classesParRegle = new WeakMap<Regle, Set<string>>();
+  /** Les classes que nomme une règle, à toutes ses places. */
+  private classesDeRegle(r: Regle): Set<string> {
+    let lu = this.classesParRegle.get(r);
+    if (!lu) {
+      const t = new Set<string>();
+      const lire = (c: Compose) => { c.classes.forEach((cl) => t.add(cl)); c.non.forEach(lire); c.ou?.forEach(lire); for (const choix of c.a) for (const { c: x } of choix) lire(x); };
+      r.selecteur.parties.forEach(lire);
+      this.classesParRegle.set(r, (lu = t));
+    }
+    return lu;
+  }
+
+  /** Les classes que nomment les règles, et celles nommées dans un « :has(…) ». */
+  private classesVisees(): { toutes: Set<string>; aHas: Set<string> } {
+    if (this.visees) return this.visees;
+    const toutes = new Set<string>(), aHas = new Set<string>();
+    const lire = (c: Compose, dansHas: boolean) => {
+      for (const cl of c.classes) { toutes.add(cl); if (dansHas) aHas.add(cl); }
+      c.non.forEach((x) => lire(x, dansHas));
+      c.ou?.forEach((x) => lire(x, dansHas));
+      for (const choix of c.a) for (const { c: x } of choix) lire(x, true);
+    };
+    for (const r of this.regles) r.selecteur.parties.forEach((c) => lire(c, false));
+    this.visees = { toutes, aHas };
+    return this.visees;
+  }
+
+  /** Vrai si la condition ne lit que des variables partagées : elle vaut alors dans toutes les vues. */
+  private neLitQueDesPartagees(si: Test): boolean {
+    const json = JSON.stringify(si);
+    const noms = [...json.matchAll(/"type":"variable","nom":"([^"]+)"/g), ...json.matchAll(/"variable":"([^"]+)"/g)].map((m) => m[1]!);
+    return noms.length > 0 && noms.every((nom) => this.partagees.has(nom)) && !/"type":"(champ|parametre|element)"/.test(json);
   }
 
   private construire(noeuds: NoeudVue[], parent: Boite, boucle: object | undefined, branches: [object, number][]): void {
@@ -876,7 +1002,11 @@ export class CssExact {
           const composant = this.composants.get(n.nom);
           if (composant && this.profondeurComposants < 8) {
             this.profondeurComposants++;
+            // Un composant qui garde des données a sa vue à part : les conditions de la page n'y sont pas lisibles.
+            const avant = this.porteeCourante;
+            if (!composantDessinable(composant)) this.porteeCourante = {};
             this.construire(contenuDeLAppel(n, composant), parent, boucle, branches);
+            this.porteeCourante = avant;
             this.profondeurComposants--;
           } else this.ajouter(n, parent, boucle, branches);
           break;
@@ -962,20 +1092,20 @@ export class CssExact {
     if (n.type === 'element' && n.genre === 'champ') {
       const sorte = n.saisie?.sorte ?? 'texte';
       if (sorte === 'choix') {
-        const f: Boite = { noeud: n, tag: 'fieldset', classes: new Set([...classes].filter((c) => c !== 'humalis-champ').concat('humalis-choix')), parent, enfants: [], ...(boucle ? { boucle } : {}), branches };
+        const f: Boite = { noeud: n, tag: 'fieldset', classes: new Set([...classes].filter((c) => c !== 'humalis-champ').concat('humalis-choix')), parent, enfants: [], ...(boucle ? { boucle } : {}), branches, portee: this.porteeCourante };
         parent.enfants.push(f);
         return f;
       }
       const label: Boite = { champDe: n, tag: 'label', classes: new Set([sorte === 'case' ? 'humalis-case' : 'humalis-champ']), parent, enfants: [], ...(boucle ? { boucle } : {}), branches };
       parent.enfants.push(label);
       if (n.saisie?.obligatoire) label.enfants.push({ etoileDe: n, tag: 'span', classes: new Set(['humalis-obligatoire']), parent: label, enfants: [], branches: [] });
-      const saisie: Boite = { noeud: n, tag: sorte === 'texteLong' || sorte === 'code' ? 'textarea' : sorte === 'liste' ? 'select' : 'input', classes: new Set([...classes].filter((c) => c !== 'humalis-champ')), parent: label, enfants: [], branches: [] };
+      const saisie: Boite = { noeud: n, tag: sorte === 'texteLong' || sorte === 'code' ? 'textarea' : sorte === 'liste' ? 'select' : 'input', classes: new Set([...classes].filter((c) => c !== 'humalis-champ')), parent: label, enfants: [], branches: [], portee: this.porteeCourante };
       label.enfants.push(saisie);
       return saisie;
     }
     // La barre latérale est l'en-tête du site : header.humalis-entete.humalis-barre-laterale.
     if (classes.has('humalis-barre-laterale')) { tag = 'header'; classes.add('humalis-entete'); }
-    const b: Boite = { noeud: n, tag, classes, parent, enfants: [], ...(boucle ? { boucle } : {}), branches };
+    const b: Boite = { noeud: n, tag, classes, parent, enfants: [], ...(boucle ? { boucle } : {}), branches, portee: this.porteeCourante };
     parent.enfants.push(b);
     if (n.type === 'element' && n.reglages?.icone) b.enfants.push({ iconeDe: n, tag: 'svg', classes: new Set(['humalis-icone']), parent: b, enfants: [], branches: [] });
     if (n.type === 'widget' && n.genre === 'fichier') {

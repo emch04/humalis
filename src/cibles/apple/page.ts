@@ -1278,6 +1278,12 @@ export class GenerateurPage implements HotePage {
     return choix(0, 0);
   }
 
+  /** ::before ou ::after, choisi comme le style de l'élément quand une condition de style le change. */
+  private pseudoDe(entree: EntreeStyle, cle: 'avant' | 'apres'): string | undefined {
+    const cas = entree.selon?.[cle];
+    return cas ? this.codeExact({ ...entree, selon: { si: entree.selon!.si, cas } }) : entree[cle];
+  }
+
   private pseudoExact(code: string): string {
     const lu = code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1');
     return `BoiteHumalis(${lu}) { EmptyView() }.itemHumalis(${lu})`;
@@ -1294,9 +1300,9 @@ export class GenerateurPage implements HotePage {
     if (entree?.masque) return;
     const style = code ?? (entree ? this.codeExact(entree) : 'StyleHumalis.racine');
     e.bloc(`BoiteHumalis(${style}) {`, () => {
-      if (entree?.avant) e.ligne(this.pseudoExact(entree.avant));
+      if (entree && this.pseudoDe(entree, 'avant')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'avant')!));
       interieur();
-      if (entree?.apres) e.ligne(this.pseudoExact(entree.apres));
+      if (entree && this.pseudoDe(entree, 'apres')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'apres')!));
     });
     e.indenter(() => [`.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.type === 'bloc' || noeud.type === 'element' ? noeud.classes : []).natives, ...extra].forEach((l) => e.ligne(l)));
   }
@@ -1475,9 +1481,9 @@ export class GenerateurPage implements HotePage {
           const enMenu = this.debutBouton(e, faire);
           e.indenter(() => {
             e.bloc(`BoiteHumalis(${style}) {`, () => {
-              if (entree.avant) e.ligne(this.pseudoExact(entree.avant));
+              if (this.pseudoDe(entree, 'avant')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'avant')!));
               this.texteExact(e, noeud, style);
-              if (entree.apres) e.ligne(this.pseudoExact(entree.apres));
+              if (this.pseudoDe(entree, 'apres')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'apres')!));
             });
             e.indenter(() => e.ligne('.modifier(CibleTactileHumalis())'));
           });

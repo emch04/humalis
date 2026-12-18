@@ -1306,6 +1306,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     ? new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set((application.theme?.polices ?? []).map((p) => p.nom)), baseDuSite(application), fichiersDuCss(options.medias))
     : undefined;
   for (const c of application.composants) if (cssExact && !application.composantsExternes.some((x) => x.nom === c.nom)) cssExact.composants.set(c.nom, c);
+  if (cssExact) cssExact.partagees = new Set(application.partages.map((p) => p.nom));
   const ancres = composantsAncres(application);
   const app: ContexteApple = {
     css,
