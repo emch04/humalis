@@ -678,76 +678,76 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (eof) ADVANCE(5);
       ADVANCE_MAP(
         '\n', 17,
-        '!', 1471,
+        '!', 1472,
         '"', 19,
         '#', 18,
-        '$', 1477,
-        '%', 1470,
-        '&', 1473,
+        '$', 1478,
+        '%', 1471,
+        '&', 1474,
         '\'', 15,
         '(', 9,
         ')', 11,
-        '*', 1466,
-        '+', 1464,
+        '*', 1467,
+        '+', 1465,
         ',', 7,
-        '-', 1465,
+        '-', 1466,
         '.', 8,
-        '/', 1467,
+        '/', 1468,
         ':', 6,
-        ';', 1475,
-        '<', 1468,
-        '=', 1463,
-        '>', 1469,
-        '?', 1472,
-        '@', 1476,
+        ';', 1476,
+        '<', 1469,
+        '=', 1464,
+        '>', 1470,
+        '?', 1473,
+        '@', 1477,
         '[', 10,
-        '\\', 1480,
+        '\\', 1481,
         ']', 12,
-        '^', 1478,
-        '`', 1481,
+        '^', 1479,
+        '`', 1482,
         '{', 13,
-        '|', 1474,
+        '|', 1475,
         '}', 14,
-        '~', 1479,
+        '~', 1480,
         0x2019, 16,
         'B', 295,
         'b', 295,
-        'D', 573,
-        'd', 573,
+        'D', 574,
+        'd', 574,
         'F', 309,
         'f', 309,
         'G', 306,
         'g', 306,
         'H', 98,
         'h', 98,
-        'J', 1087,
-        'j', 1087,
-        'K', 922,
-        'k', 922,
-        'L', 923,
-        'l', 923,
-        'M', 924,
-        'm', 924,
-        'N', 925,
-        'n', 925,
+        'J', 1088,
+        'j', 1088,
+        'K', 923,
+        'k', 923,
+        'L', 924,
+        'l', 924,
+        'M', 925,
+        'm', 925,
+        'N', 926,
+        'n', 926,
         'P', 265,
         'p', 265,
-        'Q', 1265,
-        'q', 1265,
-        'R', 926,
-        'r', 926,
-        'S', 517,
-        's', 517,
+        'Q', 1266,
+        'q', 1266,
+        'R', 927,
+        'r', 927,
+        'S', 518,
+        's', 518,
         'T', 264,
         't', 264,
-        'V', 559,
-        'v', 559,
-        'W', 928,
-        'w', 928,
+        'V', 560,
+        'v', 560,
+        'W', 929,
+        'w', 929,
         'X', 381,
         'x', 381,
-        'Z', 1088,
-        'z', 1088,
+        'Z', 1089,
+        'z', 1089,
         'C', 263,
         'c', 263,
         0xc7, 263,
@@ -778,13 +778,13 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(442);
+          lookahead == 0xfc) ADVANCE(443);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(199);
       if (('0' <= lookahead && lookahead <= '9')) ADVANCE(27);
-      if (set_contains(sym_nom_character_set_1, 678, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_1, 678, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1:
       ADVANCE_MAP(
@@ -813,62 +813,62 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (eof) ADVANCE(5);
       ADVANCE_MAP(
         '\n', 17,
-        '!', 1471,
+        '!', 1472,
         '"', 19,
         '#', 18,
-        '$', 1477,
-        '%', 1470,
-        '&', 1473,
+        '$', 1478,
+        '%', 1471,
+        '&', 1474,
         '\'', 15,
         '(', 9,
         ')', 11,
-        '*', 1466,
-        '+', 1464,
+        '*', 1467,
+        '+', 1465,
         ',', 7,
-        '-', 1465,
+        '-', 1466,
         '.', 8,
-        '/', 1467,
+        '/', 1468,
         ':', 6,
-        ';', 1475,
-        '<', 1468,
-        '=', 1463,
-        '>', 1469,
-        '?', 1472,
-        '@', 1476,
+        ';', 1476,
+        '<', 1469,
+        '=', 1464,
+        '>', 1470,
+        '?', 1473,
+        '@', 1477,
         '[', 10,
-        '\\', 1480,
+        '\\', 1481,
         ']', 12,
-        '^', 1478,
-        '`', 1481,
+        '^', 1479,
+        '`', 1482,
         '{', 13,
-        '|', 1474,
+        '|', 1475,
         '}', 14,
-        '~', 1479,
+        '~', 1480,
         0x2019, 16,
-        'B', 1142,
-        'b', 1142,
-        'D', 1214,
-        'd', 1214,
-        'F', 1144,
-        'f', 1144,
-        'L', 947,
-        'l', 947,
-        'M', 1168,
-        'm', 1168,
-        'N', 1098,
-        'n', 1098,
-        'P', 1157,
-        'p', 1157,
-        'Q', 1324,
-        'q', 1324,
-        'R', 927,
-        'r', 927,
-        'S', 751,
-        's', 751,
-        'T', 1081,
-        't', 1081,
-        'V', 560,
-        'v', 560,
+        'B', 1143,
+        'b', 1143,
+        'D', 1215,
+        'd', 1215,
+        'F', 1145,
+        'f', 1145,
+        'L', 948,
+        'l', 948,
+        'M', 1169,
+        'm', 1169,
+        'N', 1099,
+        'n', 1099,
+        'P', 1158,
+        'p', 1158,
+        'Q', 1325,
+        'q', 1325,
+        'R', 928,
+        'r', 928,
+        'S', 752,
+        's', 752,
+        'T', 1082,
+        't', 1082,
+        'V', 561,
+        'v', 561,
         'C', 276,
         'c', 276,
         0xc7, 276,
@@ -884,13 +884,13 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(419);
+          lookahead == 0xef) ADVANCE(420);
       if (lookahead == 'O' ||
           lookahead == 'o' ||
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(1269);
+          lookahead == 0xf6) ADVANCE(1270);
       if (set_contains(sym__mot_en_tete_character_set_94, 10, lookahead)) ADVANCE(212);
       if (lookahead == 'U' ||
           lookahead == 'u' ||
@@ -899,13 +899,13 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(790);
+          lookahead == 0xfc) ADVANCE(791);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(222);
       if (('0' <= lookahead && lookahead <= '9')) ADVANCE(27);
-      if (set_contains(sym_nom_character_set_1, 678, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_1, 678, lookahead)) ADVANCE(1463);
       END_STATE();
     case 5:
       ACCEPT_TOKEN(ts_builtin_sym_end);
@@ -1009,31 +1009,31 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       END_STATE();
     case 29:
       ACCEPT_TOKEN(sym_constante);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 30:
       ACCEPT_TOKEN(sym_mot_reserve);
       ADVANCE_MAP(
-        'G', 452,
-        'g', 452,
-        'M', 536,
-        'm', 536,
-        'N', 1107,
-        'n', 1107,
-        'T', 1338,
-        't', 1338,
+        'G', 453,
+        'g', 453,
+        'M', 537,
+        'm', 537,
+        'N', 1108,
+        'n', 1108,
+        'T', 1339,
+        't', 1339,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 31:
       ACCEPT_TOKEN(sym_mot_reserve);
       ADVANCE_MAP(
-        'L', 1396,
-        'l', 1396,
-        'M', 930,
-        'm', 930,
-        'T', 944,
-        't', 944,
+        'L', 1397,
+        'l', 1397,
+        'M', 931,
+        'm', 931,
+        'T', 945,
+        't', 945,
         'A', 372,
         'a', 372,
         0xc0, 372,
@@ -1043,13 +1043,13 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 372,
         0xe4, 372,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 32:
       ACCEPT_TOKEN(sym_mot_reserve);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1108);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(1109);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 33:
       ACCEPT_TOKEN(sym_mot_reserve);
@@ -1065,15 +1065,15 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xee, 115,
         0xef, 115,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 34:
       ACCEPT_TOKEN(sym_mot_reserve);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1443);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1444);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 35:
       ACCEPT_TOKEN(sym_mot_reserve);
@@ -1082,24 +1082,24 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1111);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1112);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 36:
       ACCEPT_TOKEN(sym_mot_reserve);
       ADVANCE_MAP(
-        'I', 553,
-        'i', 553,
-        0xce, 553,
-        0xcf, 553,
-        0xee, 553,
-        0xef, 553,
-        'O', 1057,
-        'o', 1057,
-        0xd4, 1057,
-        0xd6, 1057,
-        0xf4, 1057,
-        0xf6, 1057,
+        'I', 554,
+        'i', 554,
+        0xce, 554,
+        0xcf, 554,
+        0xee, 554,
+        0xef, 554,
+        'O', 1058,
+        'o', 1058,
+        0xd4, 1058,
+        0xd6, 1058,
+        0xf4, 1058,
+        0xf6, 1058,
         'A', 371,
         'a', 371,
         0xc0, 371,
@@ -1113,32 +1113,32 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(988);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 37:
       ACCEPT_TOKEN(sym_mot_reserve);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 38:
       ACCEPT_TOKEN(sym_mot_contextuel);
       if (lookahead == '_') ADVANCE(373);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1139);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1140);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 39:
       ACCEPT_TOKEN(sym_mot_contextuel);
       if (lookahead == '_') ADVANCE(195);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1412);
+          lookahead == 'd') ADVANCE(1413);
       if (lookahead == 'S' ||
           lookahead == 's') ADVANCE(51);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 40:
       ACCEPT_TOKEN(sym_mot_contextuel);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1433);
+          lookahead == 'm') ADVANCE(1434);
       if (lookahead == 'R' ||
           lookahead == 'S' ||
           lookahead == 'r' ||
@@ -1147,13 +1147,13 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 41:
       ACCEPT_TOKEN(sym_mot_contextuel);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(741);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(742);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 42:
       ACCEPT_TOKEN(sym_mot_contextuel);
@@ -1161,7 +1161,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'r') ADVANCE(115);
       if (lookahead == 'S' ||
           lookahead == 's') ADVANCE(51);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 43:
       ACCEPT_TOKEN(sym_mot_contextuel);
@@ -1175,13 +1175,13 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xf4, 80,
         0xf6, 80,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 44:
       ACCEPT_TOKEN(sym_mot_contextuel);
       if (lookahead == 'S' ||
           lookahead == 's') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 45:
       ACCEPT_TOKEN(sym_mot_contextuel);
@@ -1191,25 +1191,25 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(46);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 46:
       ACCEPT_TOKEN(sym_mot_contextuel);
       if (lookahead == 'S' ||
           lookahead == 's') ADVANCE(51);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 47:
       ACCEPT_TOKEN(sym_mot_contextuel);
       if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1167);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'v') ADVANCE(1168);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 48:
       ACCEPT_TOKEN(sym_mot_contextuel);
       if (lookahead == 'X' ||
           lookahead == 'x') ADVANCE(51);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 49:
       ACCEPT_TOKEN(sym_mot_contextuel);
@@ -1217,7 +1217,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 50:
       ACCEPT_TOKEN(sym_mot_contextuel);
@@ -1225,159 +1225,159 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(46);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 51:
       ACCEPT_TOKEN(sym_mot_contextuel);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 52:
       ACCEPT_TOKEN(sym__mot_en_tete);
-      if (lookahead == '_') ADVANCE(851);
+      if (lookahead == '_') ADVANCE(852);
       if (lookahead == 'W' ||
-          lookahead == 'w') ADVANCE(1378);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'w') ADVANCE(1379);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 53:
       ACCEPT_TOKEN(sym__mot_en_tete);
       ADVANCE_MAP(
-        '_', 1185,
+        '_', 1186,
         'S', 115,
         's', 115,
-        'A', 888,
-        'a', 888,
-        0xc0, 888,
-        0xc2, 888,
-        0xc4, 888,
-        0xe0, 888,
-        0xe2, 888,
-        0xe4, 888,
+        'A', 890,
+        'a', 890,
+        0xc0, 890,
+        0xc2, 890,
+        0xc4, 890,
+        0xe0, 890,
+        0xe2, 890,
+        0xe4, 890,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 54:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == '_') ADVANCE(185);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1380);
+          lookahead == 'd') ADVANCE(1381);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1296);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 55:
       ACCEPT_TOKEN(sym__mot_en_tete);
-      if (lookahead == '_') ADVANCE(532);
+      if (lookahead == '_') ADVANCE(533);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1078);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1079);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 56:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'B' ||
           lookahead == 'b') ADVANCE(629);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 57:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1156);
+          lookahead == 'd') ADVANCE(1157);
       if (lookahead == 'W' ||
-          lookahead == 'w') ADVANCE(1378);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'w') ADVANCE(1379);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 58:
       ACCEPT_TOKEN(sym__mot_en_tete);
       ADVANCE_MAP(
-        'F', 1172,
-        'f', 1172,
-        'R', 1384,
-        'r', 1384,
-        'S', 1383,
-        's', 1383,
-        'T', 623,
-        't', 623,
+        'F', 1173,
+        'f', 1173,
+        'R', 1385,
+        'r', 1385,
+        'S', 1384,
+        's', 1384,
+        'T', 624,
+        't', 624,
         'V', 1042,
         'v', 1042,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 59:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'G' ||
           lookahead == 'g') ADVANCE(366);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 60:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1165);
+          lookahead == 'l') ADVANCE(1166);
       if (lookahead == 'X' ||
-          lookahead == 'x') ADVANCE(1391);
+          lookahead == 'x') ADVANCE(1392);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(149);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 61:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1363);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1364);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 62:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'M' ||
           lookahead == 'm') ADVANCE(1039);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 63:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1433);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1434);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 64:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(739);
+          lookahead == 'n') ADVANCE(740);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 65:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(739);
+          lookahead == 'n') ADVANCE(740);
       if (lookahead == 'S' ||
           lookahead == 's') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 66:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(739);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(740);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 67:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(745);
+          lookahead == 'n') ADVANCE(746);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(903);
+          lookahead == 'r') ADVANCE(904);
       if (lookahead == 'T' ||
           lookahead == 't') ADVANCE(83);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 68:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1180);
+          lookahead == 'n') ADVANCE(1181);
       if (lookahead == 'S' ||
           lookahead == 's') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 69:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1387,43 +1387,43 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'c' ||
           lookahead == 0xc7 ||
           lookahead == 0xe7) ADVANCE(286);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 70:
       ACCEPT_TOKEN(sym__mot_en_tete);
       ADVANCE_MAP(
-        'Q', 564,
-        'q', 564,
+        'Q', 565,
+        'q', 565,
         'S', 115,
         's', 115,
-        'U', 564,
-        'u', 564,
-        0xd9, 564,
-        0xdb, 564,
-        0xdc, 564,
-        0xf9, 564,
-        0xfb, 564,
-        0xfc, 564,
+        'U', 565,
+        'u', 565,
+        0xd9, 565,
+        0xdb, 565,
+        0xdc, 565,
+        0xf9, 565,
+        0xfb, 565,
+        0xfc, 565,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 71:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 72:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(51);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 73:
       ACCEPT_TOKEN(sym__mot_en_tete);
       ADVANCE_MAP(
-        'R', 1338,
-        'r', 1338,
+        'R', 1339,
+        'r', 1339,
         'U', 115,
         'u', 115,
         0xd9, 115,
@@ -1433,13 +1433,13 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 115,
         0xfc, 115,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 74:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(969);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 75:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1455,7 +1455,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 227,
         0xe4, 227,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 76:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1471,7 +1471,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 591,
         0xfc, 591,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 77:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1481,7 +1481,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(64);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 78:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1491,7 +1491,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 79:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1500,32 +1500,32 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(421);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(422);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 80:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'S' ||
           lookahead == 's') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 81:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 82:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1258);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1259);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 83:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 84:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1545,47 +1545,47 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 85:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1180);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1181);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 86:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(793);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(794);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 87:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'W' ||
-          lookahead == 'w') ADVANCE(798);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'w') ADVANCE(799);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 88:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'X' ||
           lookahead == 'x') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 89:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(739);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(740);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 90:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1325);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1326);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 91:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1594,16 +1594,16 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         'S', 115,
         'r', 115,
         's', 115,
-        'U', 564,
-        'u', 564,
-        0xd9, 564,
-        0xdb, 564,
-        0xdc, 564,
-        0xf9, 564,
-        0xfb, 564,
-        0xfc, 564,
+        'U', 565,
+        'u', 565,
+        0xd9, 565,
+        0xdb, 565,
+        0xdc, 565,
+        0xf9, 565,
+        0xfb, 565,
+        0xfc, 565,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 92:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1611,7 +1611,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'S' ||
           lookahead == 'r' ||
           lookahead == 's') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 93:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1621,7 +1621,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(298);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 94:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1630,8 +1630,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1111);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1112);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 95:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1640,8 +1640,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 96:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1650,8 +1650,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1403);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1404);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 97:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1661,17 +1661,17 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(200);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 98:
       ACCEPT_TOKEN(sym__mot_en_tete);
       ADVANCE_MAP(
-        'O', 565,
-        'o', 565,
-        0xd4, 565,
-        0xd6, 565,
-        0xf4, 565,
-        0xf6, 565,
+        'O', 566,
+        'o', 566,
+        0xd4, 566,
+        0xd6, 566,
+        0xf4, 566,
+        0xf6, 566,
         'A', 322,
         'a', 322,
         0xc0, 322,
@@ -1685,49 +1685,49 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1315);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 99:
       ACCEPT_TOKEN(sym__mot_en_tete);
       ADVANCE_MAP(
-        'A', 1272,
-        'a', 1272,
-        0xc0, 1272,
-        0xc2, 1272,
-        0xc4, 1272,
-        0xe0, 1272,
-        0xe2, 1272,
-        0xe4, 1272,
+        'A', 1273,
+        'a', 1273,
+        0xc0, 1273,
+        0xc2, 1273,
+        0xc4, 1273,
+        0xe0, 1273,
+        0xe2, 1273,
+        0xe4, 1273,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 100:
       ACCEPT_TOKEN(sym__mot_en_tete);
       ADVANCE_MAP(
-        'A', 784,
-        'a', 784,
-        0xc0, 784,
-        0xc2, 784,
-        0xc4, 784,
-        0xe0, 784,
-        0xe2, 784,
-        0xe4, 784,
+        'A', 785,
+        'a', 785,
+        0xc0, 785,
+        0xc2, 785,
+        0xc4, 785,
+        0xe0, 785,
+        0xe2, 785,
+        0xe4, 785,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 101:
       ACCEPT_TOKEN(sym__mot_en_tete);
       ADVANCE_MAP(
-        'A', 789,
-        'a', 789,
-        0xc0, 789,
-        0xc2, 789,
-        0xc4, 789,
-        0xe0, 789,
-        0xe2, 789,
-        0xe4, 789,
+        'A', 790,
+        'a', 790,
+        0xc0, 790,
+        0xc2, 790,
+        0xc4, 790,
+        0xe0, 790,
+        0xe2, 790,
+        0xe4, 790,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 102:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1739,7 +1739,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 103:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1750,8 +1750,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 104:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1763,15 +1763,15 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(591);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 105:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(679);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(680);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 106:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1779,7 +1779,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 107:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1787,7 +1787,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(53);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 108:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1795,7 +1795,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 109:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1803,39 +1803,39 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(103);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 110:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 111:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1111);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1112);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 112:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 113:
       ACCEPT_TOKEN(sym__mot_en_tete);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(948);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(949);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 114:
       ACCEPT_TOKEN(sym__mot_en_tete);
@@ -1845,32 +1845,32 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'r' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 115:
       ACCEPT_TOKEN(sym__mot_en_tete);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 116:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        '2', 869,
-        'D', 1426,
-        'd', 1426,
-        'M', 1230,
-        'm', 1230,
+        '2', 870,
+        'D', 1427,
+        'd', 1427,
+        'M', 1231,
+        'm', 1231,
         'N', 161,
         'n', 161,
-        'C', 1099,
-        'c', 1099,
-        0xc7, 1099,
-        0xe7, 1099,
-        'O', 679,
-        'o', 679,
-        0xd4, 679,
-        0xd6, 679,
-        0xf4, 679,
-        0xf6, 679,
+        'C', 1100,
+        'c', 1100,
+        0xc7, 1100,
+        0xe7, 1100,
+        'O', 680,
+        'o', 680,
+        0xd4, 680,
+        0xd6, 680,
+        0xf4, 680,
+        0xf6, 680,
         'A', 115,
         'a', 115,
         0xc0, 115,
@@ -1880,43 +1880,43 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 115,
         0xe4, 115,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 117:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == '_') ADVANCE(528);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == '_') ADVANCE(530);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 118:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == '_') ADVANCE(888);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == '_') ADVANCE(890);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 119:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
           lookahead == 'b') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 120:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'B', 293,
         'b', 293,
-        'D', 1160,
-        'd', 1160,
+        'D', 1161,
+        'd', 1161,
         'M', 134,
         'm', 134,
         'N', 59,
         'n', 59,
-        'P', 768,
-        'p', 768,
+        'P', 769,
+        'p', 769,
         'R', 192,
         'r', 192,
-        'C', 794,
-        'c', 794,
-        0xc7, 794,
-        0xe7, 794,
+        'C', 795,
+        'c', 795,
+        0xc7, 795,
+        0xe7, 795,
         'U', 33,
         'u', 33,
         0xd9, 33,
@@ -1926,7 +1926,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 33,
         0xfc, 33,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 121:
       ACCEPT_TOKEN(sym_nom);
@@ -1937,86 +1937,86 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         'f', 981,
         'G', 582,
         'g', 582,
-        'L', 1200,
-        'l', 1200,
-        'M', 1177,
-        'm', 1177,
+        'L', 1201,
+        'l', 1201,
+        'M', 1178,
+        'm', 1178,
         'P', 328,
         'p', 328,
         'R', 639,
         'r', 639,
-        'S', 687,
-        's', 687,
-        'T', 1387,
-        't', 1387,
-        'V', 1421,
-        'v', 1421,
+        'S', 688,
+        's', 688,
+        'T', 1388,
+        't', 1388,
+        'V', 1422,
+        'v', 1422,
         'C', 610,
         'c', 610,
         0xc7, 610,
         0xe7, 610,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 122:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
           lookahead == 'b') ADVANCE(341);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1208);
+          lookahead == 'n') ADVANCE(1209);
       if (lookahead == 'T' ||
           lookahead == 't') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 123:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
-          lookahead == 'b') ADVANCE(1338);
+          lookahead == 'b') ADVANCE(1339);
       if (lookahead == 'M' ||
           lookahead == 'm') ADVANCE(1286);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 124:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
-          lookahead == 'b') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'b') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 125:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'B', 1146,
-        'b', 1146,
+        'B', 1147,
+        'b', 1147,
         'D', 394,
         'd', 394,
         'F', 203,
         'f', 203,
-        'G', 1433,
-        'g', 1433,
-        'J', 1116,
-        'j', 1116,
+        'G', 1434,
+        'g', 1434,
+        'J', 1117,
+        'j', 1117,
         'L', 331,
         'l', 331,
         'M', 145,
         'm', 145,
         'N', 165,
         'n', 165,
-        'P', 519,
-        'p', 519,
+        'P', 520,
+        'p', 520,
         'R', 261,
         'r', 261,
-        'S', 760,
-        's', 760,
-        'T', 752,
-        't', 752,
-        'V', 1186,
-        'v', 1186,
-        'X', 1338,
-        'x', 1338,
-        'C', 747,
-        'c', 747,
-        0xc7, 747,
-        0xe7, 747,
+        'S', 761,
+        's', 761,
+        'T', 753,
+        't', 753,
+        'V', 1187,
+        'v', 1187,
+        'X', 1339,
+        'x', 1339,
+        'C', 748,
+        'c', 748,
+        0xc7, 748,
+        0xe7, 748,
         'U', 179,
         'u', 179,
         0xd9, 179,
@@ -2026,89 +2026,89 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 179,
         0xfc, 179,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 126:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'B', 700,
-        'b', 700,
-        'P', 521,
-        'p', 521,
+        'B', 701,
+        'b', 701,
+        'P', 522,
+        'p', 522,
         'R', 47,
         'r', 47,
-        'C', 886,
-        'c', 886,
-        0xc7, 886,
-        0xe7, 886,
-        'I', 753,
-        'i', 753,
-        0xce, 753,
-        0xcf, 753,
-        0xee, 753,
-        0xef, 753,
+        'C', 887,
+        'c', 887,
+        0xc7, 887,
+        0xe7, 887,
+        'I', 754,
+        'i', 754,
+        0xce, 754,
+        0xcf, 754,
+        0xee, 754,
+        0xef, 754,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 127:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
-          lookahead == 'b') ADVANCE(704);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'b') ADVANCE(705);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 128:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'B', 1106,
-        'b', 1106,
-        'L', 1363,
-        'l', 1363,
+        'B', 1107,
+        'b', 1107,
+        'L', 1364,
+        'l', 1364,
         'S', 115,
         's', 115,
-        'T', 1250,
-        't', 1250,
-        'U', 755,
-        'u', 755,
-        0xd9, 755,
-        0xdb, 755,
-        0xdc, 755,
-        0xf9, 755,
-        0xfb, 755,
-        0xfc, 755,
+        'T', 1251,
+        't', 1251,
+        'U', 756,
+        'u', 756,
+        0xd9, 756,
+        0xdb, 756,
+        0xdc, 756,
+        0xf9, 756,
+        0xfb, 756,
+        0xfc, 756,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 129:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
-          lookahead == 'b') ADVANCE(1166);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'b') ADVANCE(1167);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 130:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
           lookahead == 'b') ADVANCE(1297);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 131:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
-          lookahead == 'b') ADVANCE(350);
+          lookahead == 'b') ADVANCE(351);
       if (lookahead == 'I' ||
           lookahead == 'i' ||
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(685);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(686);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 132:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'B', 352,
-        'b', 352,
-        'M', 531,
-        'm', 531,
+        'B', 353,
+        'b', 353,
+        'M', 532,
+        'm', 532,
         'N', 253,
         'n', 253,
         'C', 270,
@@ -2122,161 +2122,161 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xee, 369,
         0xef, 369,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 133:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'B', 1114,
-        'b', 1114,
+        'B', 1115,
+        'b', 1115,
         'D', 963,
         'd', 963,
         'F', 359,
         'f', 359,
         'G', 314,
         'g', 314,
-        'J', 1127,
-        'j', 1127,
-        'L', 1013,
-        'l', 1013,
-        'M', 527,
-        'm', 527,
+        'J', 1128,
+        'j', 1128,
+        'L', 1014,
+        'l', 1014,
+        'M', 528,
+        'm', 528,
         'N', 156,
         'n', 156,
         'P', 363,
         'p', 363,
-        'Q', 1301,
-        'q', 1301,
-        'S', 702,
-        's', 702,
-        'T', 1062,
-        't', 1062,
-        'V', 1073,
-        'v', 1073,
+        'Q', 1302,
+        'q', 1302,
+        'S', 703,
+        's', 703,
+        'T', 1063,
+        't', 1063,
+        'V', 1074,
+        'v', 1074,
         'C', 268,
         'c', 268,
         0xc7, 268,
         0xe7, 268,
-        'U', 490,
-        'u', 490,
-        0xd9, 490,
-        0xdb, 490,
-        0xdc, 490,
-        0xf9, 490,
-        0xfb, 490,
-        0xfc, 490,
+        'U', 491,
+        'u', 491,
+        0xd9, 491,
+        0xdb, 491,
+        0xdc, 491,
+        0xf9, 491,
+        0xfb, 491,
+        0xfc, 491,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 134:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
           lookahead == 'b') ADVANCE(605);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 135:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
           lookahead == 'b') ADVANCE(329);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 136:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
           lookahead == 'b') ADVANCE(626);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 137:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'B', 647,
         'b', 647,
-        'D', 1344,
-        'd', 1344,
+        'D', 1345,
+        'd', 1345,
         'R', 260,
         'r', 260,
-        'S', 938,
-        's', 938,
-        'T', 1389,
-        't', 1389,
+        'S', 939,
+        's', 939,
+        'T', 1390,
+        't', 1390,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 138:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
           lookahead == 'b') ADVANCE(320);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 139:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
           lookahead == 'b') ADVANCE(320);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 140:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'B', 339,
         'b', 339,
-        'O', 431,
-        'o', 431,
-        0xd4, 431,
-        0xd6, 431,
-        0xf4, 431,
-        0xf6, 431,
+        'O', 432,
+        'o', 432,
+        0xd4, 432,
+        0xd6, 432,
+        0xf4, 432,
+        0xf6, 432,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 141:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
-          lookahead == 'b') ADVANCE(1413);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'b') ADVANCE(1414);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 142:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
           lookahead == 'b') ADVANCE(333);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(878);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(879);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 143:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
           lookahead == 'b') ADVANCE(333);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 144:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
           lookahead == 'b') ADVANCE(365);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 145:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'B' ||
           lookahead == 'b') ADVANCE(1045);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(1442);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'p') ADVANCE(1443);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 146:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(679);
+          lookahead == 'd') ADVANCE(680);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(739);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(740);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 147:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(679);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'd') ADVANCE(680);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 148:
       ACCEPT_TOKEN(sym_nom);
@@ -2284,7 +2284,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'd') ADVANCE(115);
       if (lookahead == 'S' ||
           lookahead == 's') ADVANCE(975);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 149:
       ACCEPT_TOKEN(sym_nom);
@@ -2293,14 +2293,14 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1337);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1338);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 150:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 151:
       ACCEPT_TOKEN(sym_nom);
@@ -2309,48 +2309,48 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         'd', 964,
         'N', 163,
         'n', 163,
-        'R', 883,
-        'r', 883,
+        'R', 884,
+        'r', 884,
         'T', 54,
         't', 54,
-        'Y', 1447,
-        'y', 1447,
-        'I', 429,
-        'i', 429,
-        0xce, 429,
-        0xcf, 429,
-        0xee, 429,
-        0xef, 429,
-        'U', 849,
-        'u', 849,
-        0xd9, 849,
-        0xdb, 849,
-        0xdc, 849,
-        0xf9, 849,
-        0xfb, 849,
-        0xfc, 849,
+        'Y', 1448,
+        'y', 1448,
+        'I', 430,
+        'i', 430,
+        0xce, 430,
+        0xcf, 430,
+        0xee, 430,
+        0xef, 430,
+        'U', 850,
+        'u', 850,
+        0xd9, 850,
+        0xdb, 850,
+        0xdc, 850,
+        0xf9, 850,
+        0xfb, 850,
+        0xfc, 850,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 152:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(37);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1055);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1056);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 153:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(37);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 154:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(76);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 155:
       ACCEPT_TOKEN(sym_nom);
@@ -2359,14 +2359,14 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(789);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(790);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 156:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(73);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 157:
       ACCEPT_TOKEN(sym_nom);
@@ -2379,74 +2379,74 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         'r', 591,
         'S', 90,
         's', 90,
-        'T', 799,
-        't', 799,
+        'T', 800,
+        't', 800,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 158:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 159:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(968);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1338);
+          lookahead == 'n') ADVANCE(1339);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1432);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1433);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 160:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(95);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 161:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'D', 940,
-        'd', 940,
+        'D', 941,
+        'd', 941,
         'F', 995,
         'f', 995,
-        'S', 885,
-        's', 885,
+        'S', 886,
+        's', 886,
         'T', 655,
         't', 655,
         'V', 1003,
         'v', 1003,
-        'I', 777,
-        'i', 777,
-        0xce, 777,
-        0xcf, 777,
-        0xee, 777,
-        0xef, 777,
+        'I', 779,
+        'i', 779,
+        0xce, 779,
+        0xcf, 779,
+        0xee, 779,
+        0xef, 779,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 162:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1053);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'd') ADVANCE(1054);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 163:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1338);
+          lookahead == 'd') ADVANCE(1339);
       if (lookahead == 'T' ||
           lookahead == 't') ADVANCE(628);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 164:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'd') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 165:
       ACCEPT_TOKEN(sym_nom);
@@ -2455,8 +2455,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         'd', 644,
         'G', 368,
         'g', 368,
-        'N', 1153,
-        'n', 1153,
+        'N', 1154,
+        'n', 1154,
         'C', 605,
         'c', 605,
         0xc7, 605,
@@ -2476,55 +2476,55 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 343,
         0xe4, 343,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 166:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'D', 989,
         'd', 989,
-        'L', 1195,
-        'l', 1195,
-        'M', 1094,
-        'm', 1094,
-        'N', 1273,
-        'n', 1273,
-        'S', 697,
-        's', 697,
+        'L', 1196,
+        'l', 1196,
+        'M', 1095,
+        'm', 1095,
+        'N', 1274,
+        'n', 1274,
+        'S', 698,
+        's', 698,
         'T', 273,
         't', 273,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 167:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(111);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 168:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'D', 1431,
-        'd', 1431,
+        'D', 1432,
+        'd', 1432,
         'L', 84,
         'l', 84,
         'N', 968,
         'n', 968,
-        'X', 1338,
-        'x', 1338,
+        'X', 1339,
+        'x', 1339,
         'C', 269,
         'c', 269,
         0xc7, 269,
         0xe7, 269,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 169:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(278);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 170:
       ACCEPT_TOKEN(sym_nom);
@@ -2533,76 +2533,76 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         'd', 1021,
         'N', 224,
         'n', 224,
-        'Y', 1112,
-        'y', 1112,
-        'C', 871,
-        'c', 871,
-        0xc7, 871,
-        0xe7, 871,
+        'Y', 1113,
+        'y', 1113,
+        'C', 872,
+        'c', 872,
+        0xc7, 872,
+        0xe7, 872,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 171:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1363);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'd') ADVANCE(1364);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 172:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(930);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'd') ADVANCE(931);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 173:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'D', 1303,
-        'd', 1303,
-        'F', 1122,
-        'f', 1122,
+        'D', 1304,
+        'd', 1304,
+        'F', 1123,
+        'f', 1123,
         'G', 603,
         'g', 603,
-        'J', 1385,
-        'j', 1385,
-        'P', 1132,
-        'p', 1132,
+        'J', 1386,
+        'j', 1386,
+        'P', 1133,
+        'p', 1133,
         'C', 274,
         'c', 274,
         0xc7, 274,
         0xe7, 274,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 174:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1228);
+          lookahead == 'd') ADVANCE(1229);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 175:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1228);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'd') ADVANCE(1229);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 176:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1330);
+          lookahead == 'd') ADVANCE(1331);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(683);
+          lookahead == 'n') ADVANCE(684);
       if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1450);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'v') ADVANCE(1451);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 177:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'D', 1345,
-        'd', 1345,
+        'D', 1346,
+        'd', 1346,
         'L', 318,
         'l', 318,
         'M', 389,
@@ -2611,94 +2611,94 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         'n', 187,
         'P', 1036,
         'p', 1036,
-        'R', 516,
-        'r', 516,
+        'R', 517,
+        'r', 517,
         'S', 990,
         's', 990,
-        'V', 1256,
-        'v', 1256,
-        'U', 347,
-        'u', 347,
-        0xd9, 347,
-        0xdb, 347,
-        0xdc, 347,
-        0xf9, 347,
-        0xfb, 347,
-        0xfc, 347,
+        'V', 1257,
+        'v', 1257,
+        'U', 350,
+        'u', 350,
+        0xd9, 350,
+        0xdb, 350,
+        0xdc, 350,
+        0xf9, 350,
+        0xfb, 350,
+        0xfc, 350,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 178:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1204);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'd') ADVANCE(1205);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 179:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(973);
       if (lookahead == 'J' ||
-          lookahead == 'j') ADVANCE(1125);
+          lookahead == 'j') ADVANCE(1126);
       if (lookahead == 'T' ||
           lookahead == 't') ADVANCE(291);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 180:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1095);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'd') ADVANCE(1096);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 181:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1382);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'd') ADVANCE(1347);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 182:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'D' ||
+          lookahead == 'd') ADVANCE(1383);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 183:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'D', 1074,
-        'd', 1074,
+        'D', 1075,
+        'd', 1075,
         'M', 395,
         'm', 395,
         'P', 289,
         'p', 289,
         'S', 115,
         's', 115,
-        'V', 1053,
-        'v', 1053,
+        'V', 1054,
+        'v', 1054,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 183:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1347);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 184:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1351);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'd') ADVANCE(1349);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 185:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1352);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'd') ADVANCE(1353);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 186:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(1027);
       if (lookahead == 'Q' ||
-          lookahead == 'q') ADVANCE(1301);
+          lookahead == 'q') ADVANCE(1302);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1063);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1064);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 187:
       ACCEPT_TOKEN(sym_nom);
@@ -2707,128 +2707,128 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         'd', 1295,
         'F', 979,
         'f', 979,
-        'N', 1349,
-        'n', 1349,
-        'S', 797,
-        's', 797,
-        'T', 660,
-        't', 660,
-        'V', 1417,
-        'v', 1417,
+        'N', 1351,
+        'n', 1351,
+        'S', 798,
+        's', 798,
+        'T', 661,
+        't', 661,
+        'V', 1418,
+        'v', 1418,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 188:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(591);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 189:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(591);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1337);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1338);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 190:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(591);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 191:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'd') ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 192:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(605);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 193:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(240);
       if (lookahead == 'F' ||
-          lookahead == 'f') ADVANCE(930);
+          lookahead == 'f') ADVANCE(931);
       if (lookahead == 'N' ||
           lookahead == 'n') ADVANCE(180);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 194:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
           lookahead == 'd') ADVANCE(647);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 195:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1412);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'd') ADVANCE(1413);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 196:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1433);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'd') ADVANCE(1434);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 197:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'D' ||
-          lookahead == 'd') ADVANCE(1060);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'd') ADVANCE(1061);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 198:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
           lookahead == 'f') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 199:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'F', 205,
         'f', 205,
-        'G', 1183,
-        'g', 1183,
+        'G', 1184,
+        'g', 1184,
         'L', 319,
         'l', 319,
-        'M', 538,
-        'm', 538,
+        'M', 539,
+        'm', 539,
         'N', 58,
         'n', 58,
-        'Q', 1326,
-        'q', 1326,
+        'Q', 1327,
+        'q', 1327,
         'R', 620,
         'r', 620,
-        'S', 525,
-        's', 525,
+        'S', 526,
+        's', 526,
         'T', 36,
         't', 36,
-        'V', 1192,
-        'v', 1192,
-        'X', 523,
-        'x', 523,
+        'V', 1193,
+        'v', 1193,
+        'X', 524,
+        'x', 524,
         'C', 266,
         'c', 266,
         0xc7, 266,
         0xe7, 266,
-        'A', 1267,
-        'a', 1267,
-        0xc0, 1267,
-        0xc2, 1267,
-        0xc4, 1267,
-        0xe0, 1267,
-        0xe2, 1267,
-        0xe4, 1267,
+        'A', 1268,
+        'a', 1268,
+        0xc0, 1268,
+        0xc2, 1268,
+        0xc4, 1268,
+        0xe0, 1268,
+        0xe2, 1268,
+        0xe4, 1268,
         'U', 608,
         'u', 608,
         0xd9, 608,
@@ -2838,13 +2838,13 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 608,
         0xfc, 608,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 200:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
           lookahead == 'f') ADVANCE(1036);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 201:
       ACCEPT_TOKEN(sym_nom);
@@ -2853,204 +2853,204 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(431);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(432);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 202:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
-          lookahead == 'f') ADVANCE(739);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'f') ADVANCE(740);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 203:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
           lookahead == 'f') ADVANCE(982);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 204:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
           lookahead == 'f') ADVANCE(217);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 205:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
-          lookahead == 'f') ADVANCE(1376);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'f') ADVANCE(1377);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 206:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
           lookahead == 'f') ADVANCE(994);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 207:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
-          lookahead == 'f') ADVANCE(956);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'f') ADVANCE(957);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 208:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
           lookahead == 'f') ADVANCE(1001);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 209:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
           lookahead == 'f') ADVANCE(983);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 210:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'F', 218,
         'f', 218,
-        'R', 1362,
-        'r', 1362,
-        'S', 534,
-        's', 534,
-        'C', 772,
-        'c', 772,
-        0xc7, 772,
-        0xe7, 772,
+        'R', 1363,
+        'r', 1363,
+        'S', 535,
+        's', 535,
+        'C', 773,
+        'c', 773,
+        0xc7, 773,
+        0xe7, 773,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 211:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'F', 1143,
-        'f', 1143,
+        'F', 1144,
+        'f', 1144,
         'L', 1310,
         'l', 1310,
-        'P', 1164,
-        'p', 1164,
+        'P', 1165,
+        'p', 1165,
         'C', 630,
         'c', 630,
         0xc7, 630,
         0xe7, 630,
-        'I', 789,
-        'i', 789,
-        0xce, 789,
-        0xcf, 789,
-        0xee, 789,
-        0xef, 789,
+        'I', 790,
+        'i', 790,
+        0xce, 790,
+        0xcf, 790,
+        0xee, 790,
+        0xef, 790,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 212:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
           lookahead == 'f') ADVANCE(209);
       if (lookahead == 'J' ||
-          lookahead == 'j') ADVANCE(1117);
+          lookahead == 'j') ADVANCE(1118);
       if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1401);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'v') ADVANCE(1402);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 213:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
-          lookahead == 'f') ADVANCE(1014);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'f') ADVANCE(1012);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 214:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
           lookahead == 'f') ADVANCE(998);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 215:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
-          lookahead == 'f') ADVANCE(1402);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'f') ADVANCE(1403);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 216:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
           lookahead == 'f') ADVANCE(633);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 217:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
-          lookahead == 'f') ADVANCE(1433);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'f') ADVANCE(1434);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 218:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
-          lookahead == 'f') ADVANCE(1446);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'f') ADVANCE(1447);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 219:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'F' ||
-          lookahead == 'f') ADVANCE(1082);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'f') ADVANCE(1083);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 220:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
           lookahead == 'g') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 221:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'G', 1090,
-        'g', 1090,
+        'G', 1091,
+        'g', 1091,
         'N', 225,
         'n', 225,
-        'C', 1233,
-        'c', 1233,
-        0xc7, 1233,
-        0xe7, 1233,
-        'I', 467,
-        'i', 467,
-        0xce, 467,
-        0xcf, 467,
-        0xee, 467,
-        0xef, 467,
+        'C', 1234,
+        'c', 1234,
+        0xc7, 1234,
+        0xe7, 1234,
+        'I', 468,
+        'i', 468,
+        0xce, 468,
+        0xcf, 468,
+        0xee, 468,
+        0xef, 468,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 222:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'G', 1183,
-        'g', 1183,
-        'N', 838,
-        'n', 838,
-        'R', 675,
-        'r', 675,
-        'S', 740,
-        's', 740,
+        'G', 1184,
+        'g', 1184,
+        'N', 839,
+        'n', 839,
+        'R', 676,
+        'r', 676,
+        'S', 741,
+        's', 741,
         'T', 37,
         't', 37,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 223:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'G', 461,
-        'g', 461,
-        'M', 1053,
-        'm', 1053,
+        'G', 462,
+        'g', 462,
+        'M', 1054,
+        'm', 1054,
         'N', 233,
         'n', 233,
-        'R', 1338,
-        'r', 1338,
-        'S', 773,
-        's', 773,
+        'R', 1339,
+        'r', 1339,
+        'S', 776,
+        's', 776,
         'A', 1023,
         'a', 1023,
         0xc0, 1023,
@@ -3063,76 +3063,76 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(435);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(436);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 224:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
           lookahead == 'g') ADVANCE(110);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 225:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
           lookahead == 'g') ADVANCE(1024);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 226:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1338);
+          lookahead == 'g') ADVANCE(1339);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(756);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(757);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 227:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 228:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1250);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1251);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 229:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
           lookahead == 'g') ADVANCE(1029);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 230:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(515);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(516);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 231:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1363);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1364);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 232:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1155);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1156);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 233:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1219);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1220);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 234:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1229);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1230);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 235:
       ACCEPT_TOKEN(sym_nom);
@@ -3140,127 +3140,127 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'g') ADVANCE(581);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(159);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 236:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(744);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(745);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 237:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'G', 1339,
-        'g', 1339,
-        'N', 457,
-        'n', 457,
+        'G', 1340,
+        'g', 1340,
+        'N', 458,
+        'n', 458,
         'Q', 1294,
         'q', 1294,
         'R', 31,
         'r', 31,
         'S', 81,
         's', 81,
-        'Y', 1342,
-        'y', 1342,
-        'I', 1458,
-        'i', 1458,
-        0xce, 1458,
-        0xcf, 1458,
-        0xee, 1458,
-        0xef, 1458,
+        'Y', 1343,
+        'y', 1343,
+        'I', 1459,
+        'i', 1459,
+        0xce, 1459,
+        0xcf, 1459,
+        0xee, 1459,
+        0xef, 1459,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 238:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1339);
+          lookahead == 'g') ADVANCE(1340);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(37);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 239:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1337);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1338);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 240:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1376);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1377);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 241:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(484);
+          lookahead == 'g') ADVANCE(485);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1366);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1367);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 242:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1404);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1405);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 243:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1347);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1349);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 244:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1368);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1369);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 245:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1341);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1342);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 246:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
           lookahead == 'g') ADVANCE(999);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 247:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1353);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1354);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 248:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1371);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1372);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 249:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1357);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1358);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 250:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1244);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1245);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 251:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 252:
       ACCEPT_TOKEN(sym_nom);
@@ -3269,92 +3269,92 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 253:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1405);
+          lookahead == 'g') ADVANCE(1406);
       if (lookahead == 'T' ||
           lookahead == 't') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 254:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
           lookahead == 'g') ADVANCE(622);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1454);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1455);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 255:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1212);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1213);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 256:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(471);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(472);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 257:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
           lookahead == 'g') ADVANCE(320);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 258:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1411);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1412);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 259:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1085);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1086);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 260:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1321);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'g') ADVANCE(1322);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 261:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'G' ||
-          lookahead == 'g') ADVANCE(1335);
+          lookahead == 'g') ADVANCE(1336);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(941);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(942);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 262:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
           lookahead == 'h') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 263:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'H', 933,
-        'h', 933,
-        'L', 934,
-        'l', 934,
-        'R', 1428,
-        'r', 1428,
-        'S', 832,
-        's', 832,
-        'I', 1361,
-        'i', 1361,
-        0xce, 1361,
-        0xcf, 1361,
-        0xee, 1361,
-        0xef, 1361,
+        'H', 934,
+        'h', 934,
+        'L', 935,
+        'l', 935,
+        'R', 1429,
+        'r', 1429,
+        'S', 833,
+        's', 833,
+        'I', 1362,
+        'i', 1362,
+        0xce, 1362,
+        0xcf, 1362,
+        0xee, 1362,
+        0xef, 1362,
         'O', 177,
         'o', 177,
         0xd4, 177,
@@ -3382,31 +3382,31 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(67);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 264:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'H', 1423,
-        'h', 1423,
+        'H', 1424,
+        'h', 1424,
         'R', 1035,
         'r', 1035,
         'W', 980,
         'w', 980,
-        'Y', 524,
-        'y', 524,
+        'Y', 525,
+        'y', 525,
         'I', 580,
         'i', 580,
         0xce, 580,
         0xcf, 580,
         0xee, 580,
         0xef, 580,
-        'O', 1270,
-        'o', 1270,
-        0xd4, 1270,
-        0xd6, 1270,
-        0xf4, 1270,
-        0xf6, 1270,
+        'O', 1271,
+        'o', 1271,
+        0xd4, 1271,
+        0xd6, 1271,
+        0xf4, 1271,
+        0xf6, 1271,
         'A', 132,
         'a', 132,
         0xc0, 132,
@@ -3428,17 +3428,17 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(336);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 265:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'H', 1152,
-        'h', 1152,
-        'L', 1176,
-        'l', 1176,
-        'R', 931,
-        'r', 931,
+        'H', 1153,
+        'h', 1153,
+        'L', 1177,
+        'l', 1177,
+        'R', 932,
+        'r', 932,
         'I', 60,
         'i', 60,
         0xce, 60,
@@ -3471,22 +3471,22 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(440);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(441);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 266:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'H', 1128,
-        'h', 1128,
-        'R', 943,
-        'r', 943,
-        'O', 1329,
-        'o', 1329,
-        0xd4, 1329,
-        0xd6, 1329,
-        0xf4, 1329,
-        0xf6, 1329,
+        'H', 1129,
+        'h', 1129,
+        'R', 944,
+        'r', 944,
+        'O', 1330,
+        'o', 1330,
+        0xd4, 1330,
+        0xd6, 1330,
+        0xf4, 1330,
+        0xf6, 1330,
         'A', 585,
         'a', 585,
         0xc0, 585,
@@ -3496,27 +3496,27 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 585,
         0xe4, 585,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 267:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 268:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'H', 1210,
-        'h', 1210,
-        'T', 1203,
-        't', 1203,
-        'O', 417,
-        'o', 417,
-        0xd4, 417,
-        0xd6, 417,
-        0xf4, 417,
-        0xf6, 417,
+        'H', 1211,
+        'h', 1211,
+        'T', 1204,
+        't', 1204,
+        'O', 418,
+        'o', 418,
+        0xd4, 418,
+        0xd6, 418,
+        0xf4, 418,
+        0xf6, 418,
         'A', 194,
         'a', 194,
         0xc0, 194,
@@ -3529,43 +3529,43 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(846);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(847);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 269:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1058);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1059);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 270:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1363);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1364);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 271:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'H', 1020,
         'h', 1020,
-        'L', 1123,
-        'l', 1123,
-        'N', 738,
-        'n', 738,
+        'L', 1124,
+        'l', 1124,
+        'N', 739,
+        'n', 739,
         'R', 479,
         'r', 479,
-        'C', 780,
-        'c', 780,
-        0xc7, 780,
-        0xe7, 780,
+        'C', 783,
+        'c', 783,
+        0xc7, 783,
+        0xe7, 783,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 272:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1420);
+          lookahead == 'h') ADVANCE(1421);
       if (lookahead == 'I' ||
           lookahead == 'i' ||
           lookahead == 0xce ||
@@ -3575,16 +3575,16 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(913);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(914);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 273:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'H', 1161,
-        'h', 1161,
-        'R', 1363,
-        'r', 1363,
+        'H', 1162,
+        'h', 1162,
+        'R', 1364,
+        'r', 1364,
         'T', 591,
         't', 591,
         'A', 298,
@@ -3596,33 +3596,33 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 298,
         0xe4, 298,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 274:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1337);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1338);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 275:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1188);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1189);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 276:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'H', 1243,
-        'h', 1243,
-        'L', 1080,
-        'l', 1080,
-        'O', 402,
-        'o', 402,
-        0xd4, 402,
-        0xd6, 402,
-        0xf4, 402,
-        0xf6, 402,
+        'H', 1244,
+        'h', 1244,
+        'L', 1081,
+        'l', 1081,
+        'O', 403,
+        'o', 403,
+        0xd4, 403,
+        0xd6, 403,
+        0xf4, 403,
+        0xf6, 403,
         'A', 374,
         'a', 374,
         0xc0, 374,
@@ -3632,173 +3632,173 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 374,
         0xe4, 374,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 277:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1404);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1405);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 278:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
           lookahead == 'h') ADVANCE(1287);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 279:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1368);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1369);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 280:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1364);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1365);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 281:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1422);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1423);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 282:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1458);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1459);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 283:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1154);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1155);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 284:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
           lookahead == 'h') ADVANCE(386);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 285:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 286:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1211);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1212);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 287:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1411);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1412);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 288:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1054);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1055);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 289:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(1076);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(1077);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 290:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'H' ||
-          lookahead == 'h') ADVANCE(668);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'h') ADVANCE(669);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 291:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'H', 1452,
-        'h', 1452,
-        'R', 1338,
-        'r', 1338,
-        'O', 404,
-        'o', 404,
-        0xd4, 404,
-        0xd6, 404,
-        0xf4, 404,
-        0xf6, 404,
+        'H', 1453,
+        'h', 1453,
+        'R', 1339,
+        'r', 1339,
+        'O', 405,
+        'o', 405,
+        0xd4, 405,
+        0xd6, 405,
+        0xf4, 405,
+        0xf6, 405,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1285);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 292:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'J', 1283,
         'j', 1283,
-        'N', 549,
-        'n', 549,
-        'R', 551,
-        'r', 551,
-        'S', 691,
-        's', 691,
+        'N', 550,
+        'n', 550,
+        'R', 552,
+        'r', 552,
+        'S', 692,
+        's', 692,
         'T', 598,
         't', 598,
         'X', 972,
         'x', 972,
-        'C', 1086,
-        'c', 1086,
-        0xc7, 1086,
-        0xe7, 1086,
-        'I', 469,
-        'i', 469,
-        0xce, 469,
-        0xcf, 469,
-        0xee, 469,
-        0xef, 469,
+        'C', 1087,
+        'c', 1087,
+        0xc7, 1087,
+        0xe7, 1087,
+        'I', 470,
+        'i', 470,
+        0xce, 470,
+        0xcf, 470,
+        0xee, 470,
+        0xef, 470,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 293:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'J' ||
-          lookahead == 'j') ADVANCE(1390);
+          lookahead == 'j') ADVANCE(1391);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(977);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 294:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'K' ||
-          lookahead == 'k') ADVANCE(1376);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'k') ADVANCE(1377);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 295:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 1089,
-        'l', 1089,
-        'R', 1092,
-        'r', 1092,
+        'L', 1090,
+        'l', 1090,
+        'R', 1093,
+        'r', 1093,
         'I', 122,
         'i', 122,
         0xce, 122,
         0xcf, 122,
         0xee, 122,
         0xef, 122,
-        'O', 574,
-        'o', 574,
-        0xd4, 574,
-        0xd6, 574,
-        0xf4, 574,
-        0xf6, 574,
+        'O', 575,
+        'o', 575,
+        0xd4, 575,
+        0xd6, 575,
+        0xf4, 575,
+        0xf6, 575,
         'A', 157,
         'a', 157,
         0xc0, 157,
@@ -3807,100 +3807,100 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe0, 157,
         0xe2, 157,
         0xe4, 157,
-        'U', 679,
-        'u', 679,
-        0xd9, 679,
-        0xdb, 679,
-        0xdc, 679,
-        0xf9, 679,
-        0xfb, 679,
-        0xfc, 679,
+        'U', 680,
+        'u', 680,
+        0xd9, 680,
+        0xdb, 680,
+        0xdc, 680,
+        0xf9, 680,
+        0xfb, 680,
+        0xfc, 680,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 296:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(679);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(680);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 297:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'L', 115,
         'l', 115,
-        'U', 852,
-        'u', 852,
-        0xd9, 852,
-        0xdb, 852,
-        0xdc, 852,
-        0xf9, 852,
-        0xfb, 852,
-        0xfc, 852,
+        'U', 853,
+        'u', 853,
+        0xd9, 853,
+        0xdb, 853,
+        0xdc, 853,
+        0xf9, 853,
+        0xfb, 853,
+        0xfc, 853,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 298:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 299:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'L', 113,
         'l', 113,
-        'M', 397,
-        'm', 397,
+        'M', 398,
+        'm', 398,
         'N', 115,
         'n', 115,
-        'R', 796,
-        'r', 796,
-        'U', 411,
-        'u', 411,
-        0xd9, 411,
-        0xdb, 411,
-        0xdc, 411,
-        0xf9, 411,
-        0xfb, 411,
-        0xfc, 411,
+        'R', 797,
+        'r', 797,
+        'U', 412,
+        'u', 412,
+        0xd9, 412,
+        0xdb, 412,
+        0xdc, 412,
+        0xf9, 412,
+        0xfb, 412,
+        0xfc, 412,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 300:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'L', 317,
         'l', 317,
-        'N', 679,
-        'n', 679,
-        'U', 736,
-        'u', 736,
-        0xd9, 736,
-        0xdb, 736,
-        0xdc, 736,
-        0xf9, 736,
-        0xfb, 736,
-        0xfc, 736,
+        'N', 680,
+        'n', 680,
+        'U', 737,
+        'u', 737,
+        0xd9, 737,
+        0xdb, 737,
+        0xdc, 737,
+        0xf9, 737,
+        0xfb, 737,
+        0xfc, 737,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 301:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 1110,
-        'l', 1110,
-        'N', 679,
-        'n', 679,
-        'P', 1218,
-        'p', 1218,
+        'L', 1111,
+        'l', 1111,
+        'N', 680,
+        'n', 680,
+        'P', 1219,
+        'p', 1219,
         'Q', 1316,
         'q', 1316,
-        'R', 835,
-        'r', 835,
-        'S', 715,
-        's', 715,
+        'R', 836,
+        'r', 836,
+        'S', 716,
+        's', 716,
         'C', 617,
         'c', 617,
         0xc7, 617,
@@ -3914,53 +3914,53 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 303,
         0xfc, 303,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 302:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 734,
-        'l', 734,
-        'C', 1233,
-        'c', 1233,
-        0xc7, 1233,
-        0xe7, 1233,
-        'I', 820,
-        'i', 820,
-        0xce, 820,
-        0xcf, 820,
-        0xee, 820,
-        0xef, 820,
+        'L', 735,
+        'l', 735,
+        'C', 1234,
+        'c', 1234,
+        0xc7, 1234,
+        0xe7, 1234,
+        'I', 821,
+        'i', 821,
+        0xce, 821,
+        0xcf, 821,
+        0xee, 821,
+        0xef, 821,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 303:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(79);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 304:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'L', 50,
         'l', 50,
-        'U', 854,
-        'u', 854,
-        0xd9, 854,
-        0xdb, 854,
-        0xdc, 854,
-        0xf9, 854,
-        0xfb, 854,
-        0xfc, 854,
+        'U', 855,
+        'u', 855,
+        0xd9, 855,
+        0xdb, 855,
+        0xdc, 855,
+        0xf9, 855,
+        0xfb, 855,
+        0xfc, 855,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 305:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(51);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 306:
       ACCEPT_TOKEN(sym_nom);
@@ -3978,61 +3978,61 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 579,
         0xe4, 579,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 307:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 308:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(49);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 309:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 1105,
-        'l', 1105,
-        'R', 1147,
-        'r', 1147,
+        'L', 1106,
+        'l', 1106,
+        'R', 1148,
+        'r', 1148,
         'I', 168,
         'i', 168,
         0xce, 168,
         0xcf, 168,
         0xee, 168,
         0xef, 168,
-        'O', 432,
-        'o', 432,
-        0xd4, 432,
-        0xd6, 432,
-        0xf4, 432,
-        0xf6, 432,
-        'A', 894,
-        'a', 894,
-        0xc0, 894,
-        0xc2, 894,
-        0xc4, 894,
-        0xe0, 894,
-        0xe2, 894,
-        0xe4, 894,
-        'U', 694,
-        'u', 694,
-        0xd9, 694,
-        0xdb, 694,
-        0xdc, 694,
-        0xf9, 694,
-        0xfb, 694,
-        0xfc, 694,
+        'O', 433,
+        'o', 433,
+        0xd4, 433,
+        0xd6, 433,
+        0xf4, 433,
+        0xf6, 433,
+        'A', 895,
+        'a', 895,
+        0xc0, 895,
+        0xc2, 895,
+        0xc4, 895,
+        0xe0, 895,
+        0xe2, 895,
+        0xe4, 895,
+        'U', 695,
+        'u', 695,
+        0xd9, 695,
+        0xdb, 695,
+        0xdc, 695,
+        0xf9, 695,
+        0xfb, 695,
+        0xfc, 695,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(459);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(460);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 310:
       ACCEPT_TOKEN(sym_nom);
@@ -4041,40 +4041,40 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         'l', 1032,
         'R', 1004,
         'r', 1004,
-        'U', 739,
-        'u', 739,
-        0xd9, 739,
-        0xdb, 739,
-        0xdc, 739,
-        0xf9, 739,
-        0xfb, 739,
-        0xfc, 739,
+        'U', 740,
+        'u', 740,
+        0xd9, 740,
+        0xdb, 740,
+        0xdc, 740,
+        0xf9, 740,
+        0xfb, 740,
+        0xfc, 740,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 311:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(961);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 312:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1217);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1218);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 313:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 899,
-        'l', 899,
-        'M', 1427,
-        'm', 1427,
-        'N', 1189,
-        'n', 1189,
-        'P', 1251,
-        'p', 1251,
+        'L', 900,
+        'l', 900,
+        'M', 1428,
+        'm', 1428,
+        'N', 1190,
+        'n', 1190,
+        'P', 1252,
+        'p', 1252,
         'R', 650,
         'r', 650,
         'S', 107,
@@ -4084,21 +4084,21 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xc7, 279,
         0xe7, 279,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 314:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 1239,
-        'l', 1239,
-        'R', 1148,
-        'r', 1148,
-        'I', 726,
-        'i', 726,
-        0xce, 726,
-        0xcf, 726,
-        0xee, 726,
-        0xef, 726,
+        'L', 1240,
+        'l', 1240,
+        'R', 1149,
+        'r', 1149,
+        'I', 727,
+        'i', 727,
+        0xce, 727,
+        0xcf, 727,
+        0xee, 727,
+        0xef, 727,
         'A', 640,
         'a', 640,
         0xc0, 640,
@@ -4108,109 +4108,109 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 640,
         0xe4, 640,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 315:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1053);
+          lookahead == 'l') ADVANCE(1054);
       if (lookahead == 'N' ||
           lookahead == 'n') ADVANCE(152);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 316:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1053);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1054);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 317:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 1338,
-        'l', 1338,
-        'O', 431,
-        'o', 431,
-        0xd4, 431,
-        0xd6, 431,
-        0xf4, 431,
-        0xf6, 431,
+        'L', 1339,
+        'l', 1339,
+        'O', 432,
+        'o', 432,
+        0xd4, 432,
+        0xd6, 432,
+        0xf4, 432,
+        0xf6, 432,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 318:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 1338,
-        'l', 1338,
-        'O', 443,
-        'o', 443,
-        0xd4, 443,
-        0xd6, 443,
-        0xf4, 443,
-        0xf6, 443,
+        'L', 1339,
+        'l', 1339,
+        'O', 444,
+        'o', 444,
+        0xd4, 444,
+        0xd6, 444,
+        0xf4, 444,
+        0xf6, 444,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 319:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1338);
+          lookahead == 'l') ADVANCE(1339);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(422);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(423);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 320:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 321:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1250);
+          lookahead == 'l') ADVANCE(1251);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(541);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(542);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 322:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 1091,
-        'l', 1091,
-        'S', 1217,
-        's', 1217,
-        'U', 748,
-        'u', 748,
-        0xd9, 748,
-        0xdb, 748,
-        0xdc, 748,
-        0xf9, 748,
-        0xfb, 748,
-        0xfc, 748,
+        'L', 1092,
+        'l', 1092,
+        'S', 1218,
+        's', 1218,
+        'U', 749,
+        'u', 749,
+        0xd9, 749,
+        0xdb, 749,
+        0xdc, 749,
+        0xf9, 749,
+        0xfb, 749,
+        0xfc, 749,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 323:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(112);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 324:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1093);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1094);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 325:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 951,
-        'l', 951,
+        'L', 952,
+        'l', 952,
         'A', 632,
         'a', 632,
         0xc0, 632,
@@ -4219,232 +4219,252 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe0, 632,
         0xe2, 632,
         0xe4, 632,
-        'U', 860,
-        'u', 860,
-        0xd9, 860,
-        0xdb, 860,
-        0xdc, 860,
-        0xf9, 860,
-        0xfb, 860,
-        0xfc, 860,
+        'U', 861,
+        'u', 861,
+        0xd9, 861,
+        0xdb, 861,
+        0xdc, 861,
+        0xf9, 861,
+        0xfb, 861,
+        0xfc, 861,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(323);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 326:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'L', 1031,
         'l', 1031,
-        'R', 766,
-        'r', 766,
-        'S', 1068,
-        's', 1068,
+        'R', 767,
+        'r', 767,
+        'S', 1069,
+        's', 1069,
         'I', 146,
         'i', 146,
         0xce, 146,
         0xcf, 146,
         0xee, 146,
         0xef, 146,
-        'U', 569,
-        'u', 569,
-        0xd9, 569,
-        0xdb, 569,
-        0xdc, 569,
-        0xf9, 569,
-        0xfb, 569,
-        0xfc, 569,
+        'U', 570,
+        'u', 570,
+        0xd9, 570,
+        0xdb, 570,
+        0xdc, 570,
+        0xf9, 570,
+        0xfb, 570,
+        0xfc, 570,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 327:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1247);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1248);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 328:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 1222,
-        'l', 1222,
-        'O', 739,
-        'o', 739,
-        0xd4, 739,
-        0xd6, 739,
-        0xf4, 739,
-        0xf6, 739,
-        'A', 709,
-        'a', 709,
-        0xc0, 709,
-        0xc2, 709,
-        0xc4, 709,
-        0xe0, 709,
-        0xe2, 709,
-        0xe4, 709,
-        'U', 921,
-        'u', 921,
-        0xd9, 921,
-        0xdb, 921,
-        0xdc, 921,
-        0xf9, 921,
-        0xfb, 921,
-        0xfc, 921,
+        'L', 1223,
+        'l', 1223,
+        'O', 740,
+        'o', 740,
+        0xd4, 740,
+        0xd6, 740,
+        0xf4, 740,
+        0xf6, 740,
+        'A', 710,
+        'a', 710,
+        0xc0, 710,
+        0xc2, 710,
+        0xc4, 710,
+        0xe0, 710,
+        0xe2, 710,
+        0xe4, 710,
+        'U', 922,
+        'u', 922,
+        0xd9, 922,
+        0xdb, 922,
+        0xdc, 922,
+        0xf9, 922,
+        0xfb, 922,
+        0xfc, 922,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 329:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1363);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1364);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 330:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1249);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1250);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 331:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 1274,
-        'l', 1274,
+        'L', 1321,
+        'l', 1321,
         'I', 230,
         'i', 230,
         0xce, 230,
         0xcf, 230,
         0xee, 230,
         0xef, 230,
-        'O', 558,
-        'o', 558,
-        0xd4, 558,
-        0xd6, 558,
-        0xf4, 558,
-        0xf6, 558,
+        'O', 559,
+        'o', 559,
+        0xd4, 559,
+        0xd6, 559,
+        0xf4, 559,
+        0xf6, 559,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 332:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1254);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1255);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 333:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1339);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1340);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 334:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 1171,
-        'l', 1171,
-        'U', 739,
-        'u', 739,
-        0xd9, 739,
-        0xdb, 739,
-        0xdc, 739,
-        0xf9, 739,
-        0xfb, 739,
-        0xfc, 739,
+        'L', 1172,
+        'l', 1172,
+        'U', 740,
+        'u', 740,
+        0xd9, 740,
+        0xdb, 740,
+        0xdc, 740,
+        0xf9, 740,
+        0xfb, 740,
+        0xfc, 740,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 335:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(930);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(931);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 336:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 1343,
-        'l', 1343,
+        'L', 1344,
+        'l', 1344,
         'N', 148,
         'n', 148,
-        'R', 418,
-        'r', 418,
-        'S', 739,
-        's', 739,
-        'X', 779,
-        'x', 779,
+        'R', 419,
+        'r', 419,
+        'S', 740,
+        's', 740,
+        'X', 781,
+        'x', 781,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 337:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(360);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 338:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(312);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 339:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1337);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1338);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 340:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(1314);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 341:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(1011);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 342:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(1276);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 343:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1113);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1114);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 344:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1175);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1176);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 345:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1437);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1438);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 346:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1109);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1110);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 347:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'L' ||
+          lookahead == 'l') ADVANCE(1347);
+      if (lookahead == 'T' ||
+          lookahead == 't') ADVANCE(1312);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 348:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'L' ||
+          lookahead == 'l') ADVANCE(950);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 349:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'L' ||
+          lookahead == 'l') ADVANCE(1119);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 350:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 1404,
-        'l', 1404,
-        'P', 1351,
-        'p', 1351,
+        'L', 1405,
+        'l', 1405,
+        'P', 1347,
+        'p', 1347,
         'R', 124,
         'r', 124,
         'T', 80,
@@ -4454,265 +4474,245 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xc7, 267,
         0xe7, 267,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 348:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(949);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 349:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1118);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 350:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(945);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 351:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1347);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(946);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 352:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1367);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1349);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 353:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1044);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1368);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 354:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1351);
-      if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1312);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1044);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 355:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 1374,
-        'l', 1374,
-        'R', 1453,
-        'r', 1453,
-        'T', 1355,
-        't', 1355,
-        'O', 728,
-        'o', 728,
-        0xd4, 728,
-        0xd6, 728,
-        0xf4, 728,
-        0xf6, 728,
+        'L', 1375,
+        'l', 1375,
+        'R', 1454,
+        'r', 1454,
+        'T', 1356,
+        't', 1356,
+        'O', 729,
+        'o', 729,
+        0xd4, 729,
+        0xd6, 729,
+        0xf4, 729,
+        0xf6, 729,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 356:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1438);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1439);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 357:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1358);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1359);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 358:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'L', 348,
         'l', 348,
-        'N', 937,
-        'n', 937,
-        'S', 1363,
-        's', 1363,
+        'N', 938,
+        'n', 938,
+        'S', 1364,
+        's', 1364,
         'C', 612,
         'c', 612,
         0xc7, 612,
         0xe7, 612,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 359:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'L', 1390,
-        'l', 1390,
-        'R', 1223,
-        'r', 1223,
-        'U', 717,
-        'u', 717,
-        0xd9, 717,
-        0xdb, 717,
-        0xdc, 717,
-        0xf9, 717,
-        0xfb, 717,
-        0xfc, 717,
+        'L', 1391,
+        'l', 1391,
+        'R', 1224,
+        'r', 1224,
+        'U', 718,
+        'u', 718,
+        0xd9, 718,
+        0xdb, 718,
+        0xdc, 718,
+        0xf9, 718,
+        0xfb, 718,
+        0xfc, 718,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 360:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1182);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1183);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 361:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1149);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1150);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 362:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(547);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(548);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 363:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'L', 1008,
         'l', 1008,
-        'O', 512,
-        'o', 512,
-        0xd4, 512,
-        0xd6, 512,
-        0xf4, 512,
-        0xf6, 512,
-        'A', 670,
-        'a', 670,
-        0xc0, 670,
-        0xc2, 670,
-        0xc4, 670,
-        0xe0, 670,
-        0xe2, 670,
-        0xe4, 670,
+        'O', 513,
+        'o', 513,
+        0xd4, 513,
+        0xd6, 513,
+        0xf4, 513,
+        0xf6, 513,
+        'A', 671,
+        'a', 671,
+        0xc0, 671,
+        0xc2, 671,
+        0xc4, 671,
+        0xe0, 671,
+        0xe2, 671,
+        0xe4, 671,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(589);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 364:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 365:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1419);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1420);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 366:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1395);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1396);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 367:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1205);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1206);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 368:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1212);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1213);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 369:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(320);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 370:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(1005);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 371:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1151);
+          lookahead == 'l') ADVANCE(1152);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(1363);
+          lookahead == 'p') ADVANCE(1364);
       if (lookahead == 'T' ||
           lookahead == 't') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 372:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(356);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1449);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1450);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 373:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1139);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1140);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 374:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(904);
+          lookahead == 'l') ADVANCE(905);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
           lookahead == 0xe7) ADVANCE(287);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 375:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1234);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1235);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 376:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1255);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1256);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 377:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
           lookahead == 'l') ADVANCE(1040);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 378:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'L' ||
-          lookahead == 'l') ADVANCE(1459);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'l') ADVANCE(1460);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 379:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
           lookahead == 'm') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 380:
       ACCEPT_TOKEN(sym_nom);
@@ -4723,126 +4723,126 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         'n', 37,
         'T', 1019,
         't', 1019,
-        'U', 833,
-        'u', 833,
-        0xd9, 833,
-        0xdb, 833,
-        0xdc, 833,
-        0xf9, 833,
-        0xfb, 833,
-        0xfc, 833,
+        'U', 834,
+        'u', 834,
+        0xd9, 834,
+        0xdb, 834,
+        0xdc, 834,
+        0xf9, 834,
+        0xfb, 834,
+        0xfc, 834,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1280);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 381:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
           lookahead == 'm') ADVANCE(298);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 382:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
           lookahead == 'm') ADVANCE(129);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(874);
+          lookahead == 'n') ADVANCE(875);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(743);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(744);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 383:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
           lookahead == 'm') ADVANCE(1036);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(681);
+          lookahead == 'n') ADVANCE(682);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 384:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'M', 520,
-        'm', 520,
+        'M', 521,
+        'm', 521,
         'N', 244,
         'n', 244,
-        'Q', 1302,
-        'q', 1302,
+        'Q', 1303,
+        'q', 1303,
         'R', 247,
         'r', 247,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 385:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'M', 520,
-        'm', 520,
+        'M', 521,
+        'm', 521,
         'N', 258,
         'n', 258,
-        'Q', 1302,
-        'q', 1302,
+        'Q', 1303,
+        'q', 1303,
         'R', 243,
         'r', 243,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 386:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 387:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'M', 522,
-        'm', 522,
-        'N', 509,
-        'n', 509,
+        'M', 523,
+        'm', 523,
+        'N', 510,
+        'n', 510,
         'R', 100,
         'r', 100,
-        'U', 535,
-        'u', 535,
-        0xd9, 535,
-        0xdb, 535,
-        0xdc, 535,
-        0xf9, 535,
-        0xfb, 535,
-        0xfc, 535,
+        'U', 536,
+        'u', 536,
+        0xd9, 536,
+        0xdb, 536,
+        0xdc, 536,
+        0xf9, 536,
+        0xfb, 536,
+        0xfc, 536,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 388:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
           lookahead == 'm') ADVANCE(1039);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 389:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1197);
+          lookahead == 'm') ADVANCE(1198);
       if (lookahead == 'P' ||
           lookahead == 'p') ADVANCE(355);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 390:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1248);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1249);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 391:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'M', 1424,
-        'm', 1424,
+        'M', 1425,
+        'm', 1425,
         'A', 231,
         'a', 231,
         0xc0, 231,
@@ -4852,119 +4852,125 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 231,
         0xe4, 231,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 392:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1342);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1343);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 393:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
           lookahead == 'm') ADVANCE(978);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(882);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(883);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 394:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
           lookahead == 'm') ADVANCE(978);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1448);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1449);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 395:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1337);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1338);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 396:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
           lookahead == 'm') ADVANCE(993);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 397:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1369);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1347);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 398:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1327);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1370);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 399:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1010);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1328);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 400:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1416);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1010);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 401:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1189);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1417);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 402:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(529);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1190);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 403:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'M' ||
+          lookahead == 'm') ADVANCE(531);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 404:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
           lookahead == 'm') ADVANCE(997);
       if (lookahead == 'S' ||
           lookahead == 's') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 404:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'M', 1235,
-        'm', 1235,
-        'R', 1016,
-        'r', 1016,
-        'U', 564,
-        'u', 564,
-        0xd9, 564,
-        0xdb, 564,
-        0xdc, 564,
-        0xf9, 564,
-        0xfb, 564,
-        0xfc, 564,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 405:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'M', 1194,
-        'm', 1194,
-        'N', 476,
-        'n', 476,
+        'M', 1236,
+        'm', 1236,
+        'R', 1016,
+        'r', 1016,
+        'U', 565,
+        'u', 565,
+        0xd9, 565,
+        0xdb, 565,
+        0xdc, 565,
+        0xf9, 565,
+        0xfb, 565,
+        0xfc, 565,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 406:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'M', 1195,
+        'm', 1195,
+        'N', 477,
+        'n', 477,
         'R', 396,
         'r', 396,
-        'S', 686,
-        's', 686,
-        'C', 1334,
-        'c', 1334,
-        0xc7, 1334,
-        0xe7, 1334,
+        'S', 687,
+        's', 687,
+        'C', 1335,
+        'c', 1335,
+        0xc7, 1335,
+        0xe7, 1335,
         'I', 236,
         'i', 236,
         0xce, 236,
@@ -4980,19 +4986,19 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 139,
         0xfc, 139,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 406:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(386);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 407:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'M' ||
+          lookahead == 'm') ADVANCE(386);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 408:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'M', 1075,
-        'm', 1075,
+        'M', 1076,
+        'm', 1076,
         'O', 656,
         'o', 656,
         0xd4, 656,
@@ -5000,357 +5006,357 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xf4, 656,
         0xf6, 656,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 408:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 409:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'M' ||
+          lookahead == 'm') ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 410:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
           lookahead == 'm') ADVANCE(1289);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 410:
+    case 411:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
           lookahead == 'm') ADVANCE(395);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 411:
+    case 412:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'M', 1000,
         'm', 1000,
-        'R', 877,
-        'r', 877,
+        'R', 878,
+        'r', 878,
         'S', 55,
         's', 55,
-        'V', 1074,
-        'v', 1074,
+        'V', 1075,
+        'v', 1075,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 412:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1000);
-      if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(806);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 413:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1409);
-      if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1065);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1000);
+      if (lookahead == 'S' ||
+          lookahead == 's') ADVANCE(807);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 414:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'M' ||
+          lookahead == 'm') ADVANCE(1410);
+      if (lookahead == 'R' ||
+          lookahead == 'r') ADVANCE(1066);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 415:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
           lookahead == 'm') ADVANCE(136);
       if (lookahead == 'N' ||
           lookahead == 'n') ADVANCE(37);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 415:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(135);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 416:
       ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'M', 1059,
-        'm', 1059,
-        'S', 115,
-        's', 115,
-        'C', 1386,
-        'c', 1386,
-        0xc7, 1386,
-        0xe7, 1386,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'M' ||
+          lookahead == 'm') ADVANCE(135);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 417:
       ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'M', 1060,
+        'm', 1060,
+        'S', 115,
+        's', 115,
+        'C', 1387,
+        'c', 1387,
+        0xc7, 1387,
+        0xe7, 1387,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 418:
+      ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(428);
+          lookahead == 'm') ADVANCE(429);
       if (lookahead == 'I' ||
           lookahead == 'i' ||
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(739);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 418:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1041);
-      if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1202);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(740);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 419:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1242);
-      if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(215);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1041);
+      if (lookahead == 'R' ||
+          lookahead == 'r') ADVANCE(1203);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 420:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1433);
-      if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1243);
+      if (lookahead == 'N' ||
+          lookahead == 'n') ADVANCE(215);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 421:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1433);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1434);
+      if (lookahead == 'R' ||
+          lookahead == 'r') ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 422:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1439);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1434);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 423:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'M' ||
+          lookahead == 'm') ADVANCE(1440);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 424:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'M', 1040,
         'm', 1040,
-        'O', 441,
-        'o', 441,
-        0xd4, 441,
-        0xd6, 441,
-        0xf4, 441,
-        0xf6, 441,
+        'O', 442,
+        'o', 442,
+        0xd4, 442,
+        0xd6, 442,
+        0xf4, 442,
+        0xf6, 442,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 424:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1441);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 425:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1435);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1442);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 426:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1454);
-      if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1398);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1436);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 427:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1454);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1455);
+      if (lookahead == 'S' ||
+          lookahead == 's') ADVANCE(1399);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 428:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'M' ||
-          lookahead == 'm') ADVANCE(1456);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'm') ADVANCE(1455);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 429:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(679);
-      if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'M' ||
+          lookahead == 'm') ADVANCE(1457);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 430:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(679);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(680);
+      if (lookahead == 'S' ||
+          lookahead == 's') ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 431:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(680);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 432:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'N' ||
+          lookahead == 'n') ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 433:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'N', 155,
         'n', 155,
-        'R', 409,
-        'r', 409,
-        'C', 1233,
-        'c', 1233,
-        0xc7, 1233,
-        0xe7, 1233,
-        'I', 679,
-        'i', 679,
-        0xce, 679,
-        0xcf, 679,
-        0xee, 679,
-        0xef, 679,
+        'R', 410,
+        'r', 410,
+        'C', 1234,
+        'c', 1234,
+        0xc7, 1234,
+        0xe7, 1234,
+        'I', 680,
+        'i', 680,
+        0xce, 680,
+        0xcf, 680,
+        0xee, 680,
+        0xef, 680,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 433:
+    case 434:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'N', 252,
         'n', 252,
         'R', 242,
         'r', 242,
-        'S', 1394,
-        's', 1394,
+        'S', 1395,
+        's', 1395,
         'T', 1025,
         't', 1025,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 434:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(37);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 435:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(44);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(37);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 436:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'N' ||
+          lookahead == 'n') ADVANCE(44);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 437:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
           lookahead == 'n') ADVANCE(97);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 437:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(51);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 438:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(227);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(51);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 439:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(750);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(227);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 440:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'N' ||
+          lookahead == 'n') ADVANCE(751);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 441:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'N', 174,
         'n', 174,
-        'R', 722,
-        'r', 722,
-        'U', 737,
-        'u', 737,
-        0xd9, 737,
-        0xdb, 737,
-        0xdc, 737,
-        0xf9, 737,
-        0xfb, 737,
-        0xfc, 737,
+        'R', 723,
+        'r', 723,
+        'U', 738,
+        'u', 738,
+        0xd9, 738,
+        0xdb, 738,
+        0xdc, 738,
+        0xf9, 738,
+        0xfb, 738,
+        0xfc, 738,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 441:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 442:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(935);
-      if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(976);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(80);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 443:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(461);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(936);
+      if (lookahead == 'T' ||
+          lookahead == 't') ADVANCE(976);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 444:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(189);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 445:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(85);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(189);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 446:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(110);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(85);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 447:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(681);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(110);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 448:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(739);
-      if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1199);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(682);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 449:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(739);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(740);
+      if (lookahead == 'T' ||
+          lookahead == 't') ADVANCE(1200);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 450:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'N' ||
+          lookahead == 'n') ADVANCE(740);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 451:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'N', 1338,
-        'n', 1338,
+        'N', 1339,
+        'n', 1339,
         'O', 379,
         'o', 379,
         0xd4, 379,
@@ -5358,63 +5364,63 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xf4, 379,
         0xf6, 379,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 451:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 452:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1178);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 453:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(150);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(1179);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 454:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(902);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(150);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 455:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(515);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(903);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 456:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(160);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(516);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 457:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1393);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(160);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 458:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(172);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(1394);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 459:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'N' ||
+          lookahead == 'n') ADVANCE(172);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 460:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'N', 1397,
-        'n', 1397,
-        'R', 408,
-        'r', 408,
+        'N', 1398,
+        'n', 1398,
+        'R', 397,
+        'r', 397,
         'U', 984,
         'u', 984,
         0xd9, 984,
@@ -5424,135 +5430,129 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 984,
         0xfc, 984,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 460:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(735);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 461:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1363);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(736);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 462:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(257);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(1364);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 463:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(147);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(257);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 464:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(744);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(147);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 465:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(220);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(745);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 466:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(153);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(220);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 467:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(801);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(153);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 468:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(930);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(802);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 469:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(807);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(931);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 470:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1228);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(808);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 471:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1337);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(1229);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 472:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'N' ||
+          lookahead == 'n') ADVANCE(1338);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 473:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
           lookahead == 'n') ADVANCE(1314);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(449);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 473:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(819);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(450);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 474:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(489);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(820);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 475:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(742);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(490);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 476:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1375);
-      if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(743);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 477:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'N' ||
+          lookahead == 'n') ADVANCE(1376);
+      if (lookahead == 'T' ||
+          lookahead == 't') ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 478:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
           lookahead == 'n') ADVANCE(993);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(141);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 478:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1382);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 479:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'N', 921,
-        'n', 921,
+        'N', 922,
+        'n', 922,
         'S', 35,
         's', 35,
         'T', 985,
@@ -5564,243 +5564,249 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xee, 219,
         0xef, 219,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 480:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1264);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(1265);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 481:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(488);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(1383);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 482:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(740);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(489);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 483:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(510);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(741);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 484:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1096);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(511);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 485:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(959);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(1097);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 486:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(188);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(959);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 487:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(879);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(188);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 488:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1181);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(880);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 489:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
           lookahead == 'n') ADVANCE(1182);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 490:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(975);
-      if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(707);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(1183);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 491:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(884);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(975);
+      if (lookahead == 'S' ||
+          lookahead == 's') ADVANCE(708);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 492:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(451);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(885);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 493:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(452);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 494:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(164);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 495:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(493);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(164);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 496:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(781);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(494);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 497:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(878);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(782);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 498:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(184);
-      if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(643);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(879);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 499:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(714);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(181);
+      if (lookahead == 'R' ||
+          lookahead == 'r') ADVANCE(643);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 500:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(893);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(715);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 501:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(756);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(894);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 502:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(171);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(757);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 503:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(889);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(171);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 504:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(478);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(889);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 505:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(898);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(481);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 506:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(825);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(899);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 507:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(251);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(826);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 508:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(809);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(251);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 509:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1457);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(810);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 510:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1257);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(1458);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 511:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1051);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(1258);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 512:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(190);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(1051);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 513:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(814);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(190);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 514:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1444);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(815);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 515:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'N' ||
-          lookahead == 'n') ADVANCE(1459);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'n') ADVANCE(1445);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 516:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(679);
-      if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1350);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'N' ||
+          lookahead == 'n') ADVANCE(1460);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 517:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'P' ||
+          lookahead == 'p') ADVANCE(680);
+      if (lookahead == 'R' ||
+          lookahead == 'r') ADVANCE(1352);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 518:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'P', 272,
         'p', 272,
-        'T', 861,
-        't', 861,
+        'T', 862,
+        't', 862,
         'W', 960,
         'w', 960,
         'Y', 382,
@@ -5842,21 +5848,21 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(301);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 518:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(524);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 519:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'P' ||
+          lookahead == 'p') ADVANCE(525);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 520:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'P', 325,
         'p', 325,
-        'R', 1337,
-        'r', 1337,
+        'R', 1338,
+        'r', 1338,
         'I', 115,
         'i', 115,
         0xce, 115,
@@ -5868,35 +5874,35 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(600);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 520:
+    case 521:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
           lookahead == 'p') ADVANCE(51);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 521:
+    case 522:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
           lookahead == 'p') ADVANCE(601);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(576);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 522:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(674);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(577);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 523:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'P' ||
+          lookahead == 'p') ADVANCE(675);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 524:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'P', 1120,
-        'p', 1120,
+        'P', 1121,
+        'p', 1121,
         'T', 635,
         't', 635,
         'C', 342,
@@ -5909,106 +5915,106 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xcf, 226,
         0xee, 226,
         0xef, 226,
-        'A', 895,
-        'a', 895,
-        0xc0, 895,
-        0xc2, 895,
-        0xc4, 895,
-        0xe0, 895,
-        0xe2, 895,
-        0xe4, 895,
+        'A', 896,
+        'a', 896,
+        0xc0, 896,
+        0xc2, 896,
+        0xc4, 896,
+        0xe0, 896,
+        0xe2, 896,
+        0xe4, 896,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 524:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 525:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(1184);
-      if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1245);
-      if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(37);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'p') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 526:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(735);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'p') ADVANCE(1185);
+      if (lookahead == 'S' ||
+          lookahead == 's') ADVANCE(1246);
+      if (lookahead == 'T' ||
+          lookahead == 't') ADVANCE(37);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 527:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(311);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'p') ADVANCE(736);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 528:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(1196);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'p') ADVANCE(311);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 529:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(1170);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'p') ADVANCE(1347);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 530:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(1351);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'p') ADVANCE(1197);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 531:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(1112);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'p') ADVANCE(1171);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 532:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(1182);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'p') ADVANCE(1113);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 533:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(535);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'p') ADVANCE(1183);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 534:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'P' ||
+          lookahead == 'p') ADVANCE(536);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 535:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'P', 1206,
-        'p', 1206,
-        'T', 1220,
-        't', 1220,
+        'P', 1207,
+        'p', 1207,
+        'T', 1221,
+        't', 1221,
         'C', 618,
         'c', 618,
         0xc7, 618,
         0xe7, 618,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 535:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 536:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'P' ||
+          lookahead == 'p') ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 537:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'P', 353,
-        'p', 353,
+        'P', 354,
+        'p', 354,
         'U', 330,
         'u', 330,
         0xd9, 330,
@@ -6018,17 +6024,17 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 330,
         0xfc, 330,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 537:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(756);
-      if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 538:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'P' ||
+          lookahead == 'p') ADVANCE(757);
+      if (lookahead == 'S' ||
+          lookahead == 's') ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 539:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'P', 631,
@@ -6042,101 +6048,101 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 986,
         0xe4, 986,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 539:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(1402);
-      if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(47);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 540:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(1150);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'p') ADVANCE(1403);
+      if (lookahead == 'R' ||
+          lookahead == 'r') ADVANCE(47);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 541:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(1140);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'p') ADVANCE(1151);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 542:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(789);
-      if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'p') ADVANCE(1141);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 543:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(789);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'p') ADVANCE(790);
+      if (lookahead == 'R' ||
+          lookahead == 'r') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 544:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'P' ||
-          lookahead == 'p') ADVANCE(1231);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'p') ADVANCE(790);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 545:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'Q' ||
-          lookahead == 'q') ADVANCE(1267);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'P' ||
+          lookahead == 'p') ADVANCE(1232);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 546:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'Q' ||
+          lookahead == 'q') ADVANCE(1268);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 547:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'Q', 1279,
         'q', 1279,
-        'O', 431,
-        'o', 431,
-        0xd4, 431,
-        0xd6, 431,
-        0xf4, 431,
-        0xf6, 431,
+        'O', 432,
+        'o', 432,
+        0xd4, 432,
+        0xd6, 432,
+        0xf4, 432,
+        0xf6, 432,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 547:
+    case 548:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'Q' ||
           lookahead == 'q') ADVANCE(1279);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 548:
+    case 549:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'Q' ||
           lookahead == 'q') ADVANCE(1314);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1250);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 549:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'Q' ||
-          lookahead == 'q') ADVANCE(1328);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(805);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1251);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 550:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'Q' ||
-          lookahead == 'q') ADVANCE(1282);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'q') ADVANCE(1329);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(806);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 551:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'Q' ||
+          lookahead == 'q') ADVANCE(1282);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 552:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'Q' ||
           lookahead == 'q') ADVANCE(1311);
@@ -6144,9 +6150,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'c' ||
           lookahead == 0xc7 ||
           lookahead == 0xe7) ADVANCE(277);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 552:
+    case 553:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'Q' ||
           lookahead == 'q') ADVANCE(1306);
@@ -6157,52 +6163,52 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(449);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 553:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'Q' ||
-          lookahead == 'q') ADVANCE(1307);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(450);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 554:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'Q' ||
-          lookahead == 'q') ADVANCE(1305);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'q') ADVANCE(1307);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 555:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'Q' ||
-          lookahead == 'q') ADVANCE(1293);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'q') ADVANCE(1298);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 556:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'Q' ||
-          lookahead == 'q') ADVANCE(1308);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'q') ADVANCE(1293);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 557:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(679);
-      if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1029);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'Q' ||
+          lookahead == 'q') ADVANCE(1308);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 558:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(679);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(680);
+      if (lookahead == 'S' ||
+          lookahead == 's') ADVANCE(1029);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 559:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'R' ||
+          lookahead == 'r') ADVANCE(680);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 560:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'R', 1198,
-        'r', 1198,
+        'R', 1199,
+        'r', 1199,
         'I', 137,
         'i', 137,
         0xce, 137,
@@ -6223,56 +6229,56 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe0, 310,
         0xe2, 310,
         0xe4, 310,
-        'U', 1340,
-        'u', 1340,
-        0xd9, 1340,
-        0xdb, 1340,
-        0xdc, 1340,
-        0xf9, 1340,
-        0xfb, 1340,
-        0xfc, 1340,
+        'U', 1341,
+        'u', 1341,
+        0xd9, 1341,
+        0xdb, 1341,
+        0xdc, 1341,
+        0xf9, 1341,
+        0xfb, 1341,
+        0xfc, 1341,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(271);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 560:
+    case 561:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'R', 1198,
-        'r', 1198,
-        'I', 183,
-        'i', 183,
-        0xce, 183,
-        0xcf, 183,
-        0xee, 183,
-        0xef, 183,
-        'A', 672,
-        'a', 672,
-        0xc0, 672,
-        0xc2, 672,
-        0xc4, 672,
-        0xe0, 672,
-        0xe2, 672,
-        0xe4, 672,
+        'R', 1199,
+        'r', 1199,
+        'I', 184,
+        'i', 184,
+        0xce, 184,
+        0xcf, 184,
+        0xee, 184,
+        0xef, 184,
+        'A', 673,
+        'a', 673,
+        0xc0, 673,
+        0xc2, 673,
+        0xc4, 673,
+        0xe0, 673,
+        0xe2, 673,
+        0xe4, 673,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(583);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 561:
+    case 562:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(115);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(713);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(714);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 562:
+    case 563:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(115);
@@ -6284,101 +6290,101 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 563:
+    case 564:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'R', 115,
         'r', 115,
-        'U', 575,
-        'u', 575,
-        0xd9, 575,
-        0xdb, 575,
-        0xdc, 575,
-        0xf9, 575,
-        0xfb, 575,
-        0xfc, 575,
+        'U', 576,
+        'u', 576,
+        0xd9, 576,
+        0xdb, 576,
+        0xdc, 576,
+        0xf9, 576,
+        0xfb, 576,
+        0xfc, 576,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 564:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 565:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(678);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 566:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(37);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(679);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 567:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'R' ||
+          lookahead == 'r') ADVANCE(37);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 568:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(68);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(563);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 568:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(44);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(564);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 569:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(34);
-      if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(717);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(44);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 570:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(51);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(34);
+      if (lookahead == 'S' ||
+          lookahead == 's') ADVANCE(718);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 571:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(864);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(51);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 572:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(45);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(865);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 573:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'R' ||
+          lookahead == 'r') ADVANCE(45);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 574:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'R', 1102,
-        'r', 1102,
+        'R', 1103,
+        'r', 1103,
         'I', 210,
         'i', 210,
         0xce, 210,
         0xcf, 210,
         0xee, 210,
         0xef, 210,
-        'O', 405,
-        'o', 405,
-        0xd4, 405,
-        0xd6, 405,
-        0xf4, 405,
-        0xf6, 405,
+        'O', 406,
+        'o', 406,
+        0xd4, 406,
+        0xd6, 406,
+        0xf4, 406,
+        0xf6, 406,
         'A', 383,
         'a', 383,
         0xc0, 383,
@@ -6400,9 +6406,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(121);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 574:
+    case 575:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'R', 154,
@@ -6413,82 +6419,72 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xd6, 345,
         0xf4, 345,
         0xf6, 345,
-        'U', 765,
-        'u', 765,
-        0xd9, 765,
-        0xdb, 765,
-        0xdc, 765,
-        0xf9, 765,
-        0xfb, 765,
-        0xfc, 765,
+        'U', 766,
+        'u', 766,
+        0xd9, 766,
+        0xdb, 766,
+        0xdc, 766,
+        0xf9, 766,
+        0xfb, 766,
+        0xfc, 766,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 575:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 576:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(847);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(80);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 577:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(859);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(848);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 578:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(408);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(860);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 579:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(181);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(182);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 580:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1227);
+          lookahead == 'r') ADVANCE(1228);
       if (lookahead == 'T' ||
           lookahead == 't') ADVANCE(626);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 581:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1233);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1234);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 582:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1224);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1225);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 583:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(681);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(682);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 584:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'R', 739,
-        'r', 739,
+        'R', 740,
+        'r', 740,
         'U', 654,
         'u', 654,
         0xd9, 654,
@@ -6498,99 +6494,99 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 654,
         0xfc, 654,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 585:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(739);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(740);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 586:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'R', 1338,
-        'r', 1338,
+        'R', 1339,
+        'r', 1339,
         'S', 115,
         's', 115,
         'T', 104,
         't', 104,
-        'V', 1433,
-        'v', 1433,
+        'V', 1434,
+        'v', 1434,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 587:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1338);
+          lookahead == 'r') ADVANCE(1339);
       if (lookahead == 'S' ||
           lookahead == 's') ADVANCE(971);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 588:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1338);
+          lookahead == 'r') ADVANCE(1339);
       if (lookahead == 'T' ||
           lookahead == 't') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 589:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1338);
+          lookahead == 'r') ADVANCE(1339);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1067);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1068);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 590:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1338);
+          lookahead == 'r') ADVANCE(1339);
       if (lookahead == 'I' ||
           lookahead == 'i' ||
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(427);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(428);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 591:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 592:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1250);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1251);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 593:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1091);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1092);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 594:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(150);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 595:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(989);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 596:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1225);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1226);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 597:
       ACCEPT_TOKEN(sym_nom);
@@ -6600,7 +6596,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(615);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 598:
       ACCEPT_TOKEN(sym_nom);
@@ -6610,107 +6606,107 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(653);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 599:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(398);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(399);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 600:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(873);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(874);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 601:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'R', 957,
-        'r', 957,
-        'O', 699,
-        'o', 699,
-        0xd4, 699,
-        0xd6, 699,
-        0xf4, 699,
-        0xf6, 699,
+        'R', 1052,
+        'r', 1052,
+        'O', 700,
+        'o', 700,
+        0xd4, 700,
+        0xd6, 700,
+        0xf4, 700,
+        0xf6, 700,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 602:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(167);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 603:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1191);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1192);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 604:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(991);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 605:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1363);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1364);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 606:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'R', 962,
         'r', 962,
-        'A', 495,
-        'a', 495,
-        0xc0, 495,
-        0xc2, 495,
-        0xc4, 495,
-        0xe0, 495,
-        0xe2, 495,
-        0xe4, 495,
+        'A', 496,
+        'a', 496,
+        0xc0, 496,
+        0xc2, 496,
+        0xc4, 496,
+        0xe0, 496,
+        0xe2, 496,
+        0xe4, 496,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(451);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(452);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 607:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(169);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 608:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1097);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1098);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 609:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(890);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(891);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 610:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'R', 1100,
-        'r', 1100,
-        'I', 401,
-        'i', 401,
-        0xce, 401,
-        0xcf, 401,
-        0xee, 401,
-        0xef, 401,
+        'R', 1101,
+        'r', 1101,
+        'I', 402,
+        'i', 402,
+        0xce, 402,
+        0xcf, 402,
+        0xee, 402,
+        0xef, 402,
         'O', 387,
         'o', 387,
         0xd4, 387,
@@ -6726,115 +6722,105 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 320,
         0xe4, 320,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 611:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(696);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(697);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 612:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1162);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1163);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 613:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1246);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1247);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 614:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(733);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(734);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 615:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(749);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(750);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 616:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1337);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1338);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 617:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'R', 1376,
-        'r', 1376,
+        'R', 1377,
+        'r', 1377,
         'T', 975,
         't', 975,
-        'O', 502,
-        'o', 502,
-        0xd4, 502,
-        0xd6, 502,
-        0xf4, 502,
-        0xf6, 502,
+        'O', 503,
+        'o', 503,
+        0xd4, 503,
+        0xd6, 503,
+        0xf4, 503,
+        0xf6, 503,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 618:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'R', 1376,
-        'r', 1376,
-        'U', 711,
-        'u', 711,
-        0xd9, 711,
-        0xdb, 711,
-        0xdc, 711,
-        0xf9, 711,
-        0xfb, 711,
-        0xfc, 711,
+        'R', 1377,
+        'r', 1377,
+        'U', 712,
+        'u', 712,
+        0xd9, 712,
+        0xdb, 712,
+        0xdc, 712,
+        0xf9, 712,
+        0xfb, 712,
+        0xfc, 712,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 619:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1238);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1239);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 620:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1418);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1419);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 621:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1175);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1176);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 622:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1253);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1254);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 623:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1382);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(756);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 624:
-      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'R', 1169,
-        'r', 1169,
+        'R', 1170,
+        'r', 1170,
         'O', 1313,
         'o', 1313,
         0xd4, 1313,
@@ -6842,7 +6828,17 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xf4, 1313,
         0xf6, 1313,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 624:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'R' ||
+          lookahead == 'r') ADVANCE(1383);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(757);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 625:
       ACCEPT_TOKEN(sym_nom);
@@ -6851,106 +6847,106 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(486);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(487);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 626:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1347);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1349);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 627:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1065);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1066);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 628:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1368);
+          lookahead == 'r') ADVANCE(1369);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 629:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1341);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1342);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 630:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(955);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(956);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 631:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1415);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1416);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 632:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1445);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1446);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 633:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1359);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1360);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 634:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1365);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1366);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 635:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1208);
+          lookahead == 'r') ADVANCE(1209);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(646);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 636:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(399);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(400);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 637:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(691);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(692);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 638:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1392);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1393);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 639:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'R', 997,
         'r', 997,
-        'I', 842,
-        'i', 842,
-        0xce, 842,
-        0xcf, 842,
-        0xee, 842,
-        0xef, 842,
+        'I', 843,
+        'i', 843,
+        0xce, 843,
+        0xcf, 843,
+        0xee, 843,
+        0xef, 843,
         'O', 1288,
         'o', 1288,
         0xd4, 1288,
@@ -6958,13 +6954,13 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xf4, 1288,
         0xf6, 1288,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 640:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(175);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 641:
       ACCEPT_TOKEN(sym_nom);
@@ -6973,80 +6969,80 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(494);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(495);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 642:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(1018);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 643:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1182);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1183);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 644:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1145);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1146);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 645:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(191);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 646:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(451);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(452);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 647:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 648:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(842);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(843);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 649:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(717);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(718);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 650:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'R', 1135,
-        'r', 1135,
-        'T', 1338,
-        't', 1338,
-        'A', 917,
-        'a', 917,
-        0xc0, 917,
-        0xc2, 917,
-        0xc4, 917,
-        0xe0, 917,
-        0xe2, 917,
-        0xe4, 917,
+        'R', 1136,
+        'r', 1136,
+        'T', 1339,
+        't', 1339,
+        'A', 918,
+        'a', 918,
+        0xc0, 918,
+        0xc2, 918,
+        0xc4, 918,
+        0xe0, 918,
+        0xe2, 918,
+        0xe4, 918,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 651:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'R', 493,
-        'r', 493,
+        'R', 494,
+        'r', 494,
         'S', 115,
         's', 115,
         'T', 105,
@@ -7056,147 +7052,157 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xc7, 280,
         0xe7, 280,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 652:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(1007);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 653:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(987);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 654:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(878);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(879);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 655:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1137);
+          lookahead == 'r') ADVANCE(1138);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(235);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 656:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(1009);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 657:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1072);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1073);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 658:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1083);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1084);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 659:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1163);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(409);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 660:
       ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'R', 1216,
-        'r', 1216,
-        'I', 472,
-        'i', 472,
-        0xce, 472,
-        0xcf, 472,
-        0xee, 472,
-        0xef, 472,
-        'A', 876,
-        'a', 876,
-        0xc0, 876,
-        0xc2, 876,
-        0xc4, 876,
-        0xe0, 876,
-        0xe2, 876,
-        0xe4, 876,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'R' ||
+          lookahead == 'r') ADVANCE(1164);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 661:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(392);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      ADVANCE_MAP(
+        'R', 1217,
+        'r', 1217,
+        'I', 473,
+        'i', 473,
+        0xce, 473,
+        0xcf, 473,
+        0xee, 473,
+        0xef, 473,
+        'A', 877,
+        'a', 877,
+        0xc0, 877,
+        0xc2, 877,
+        0xc4, 877,
+        0xe0, 877,
+        0xe2, 877,
+        0xe4, 877,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 662:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(848);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(849);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 663:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1262);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1263);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 664:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1411);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(392);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 665:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1410);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1412);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 666:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1134);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1411);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 667:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(251);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1135);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 668:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1138);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(251);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 669:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(811);
-      if (lookahead == 'C' ||
-          lookahead == 'c' ||
-          lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(37);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1139);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 670:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(786);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(812);
+      if (lookahead == 'C' ||
+          lookahead == 'c' ||
+          lookahead == 0xc7 ||
+          lookahead == 0xe7) ADVANCE(37);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 671:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'R' ||
+          lookahead == 'r') ADVANCE(787);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 672:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
           lookahead == 'r') ADVANCE(1051);
@@ -7206,63 +7212,63 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(591);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 672:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1071);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 673:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(897);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1072);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 674:
       ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'R', 1453,
-        'r', 1453,
-        'O', 710,
-        'o', 710,
-        0xd4, 710,
-        0xd6, 710,
-        0xf4, 710,
-        0xf6, 710,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'R' ||
+          lookahead == 'r') ADVANCE(898);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 675:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1436);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      ADVANCE_MAP(
+        'R', 1454,
+        'r', 1454,
+        'O', 711,
+        'o', 711,
+        0xd4, 711,
+        0xd6, 711,
+        0xf4, 711,
+        0xf6, 711,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 676:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(1040);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1437);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 677:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'R' ||
-          lookahead == 'r') ADVANCE(824);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'r') ADVANCE(1040);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 678:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'R' ||
+          lookahead == 'r') ADVANCE(825);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 679:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'S', 115,
         's', 115,
-        'I', 867,
-        'i', 867,
-        0xce, 867,
-        0xcf, 867,
-        0xee, 867,
-        0xef, 867,
+        'I', 868,
+        'i', 868,
+        0xce, 868,
+        0xcf, 868,
+        0xee, 868,
+        0xef, 868,
         'O', 178,
         'o', 178,
         0xd4, 178,
@@ -7278,57 +7284,57 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 1028,
         0xe4, 1028,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 679:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 680:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(545);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 681:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(37);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(546);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 682:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(51);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(37);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 683:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(211);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(51);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 684:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(96);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(211);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 685:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(82);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(96);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 686:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1036);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(82);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 687:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'S' ||
+          lookahead == 's') ADVANCE(1036);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 688:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'S', 1002,
@@ -7337,76 +7343,76 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         'c', 641,
         0xc7, 641,
         0xe7, 641,
-        'A', 901,
-        'a', 901,
-        0xc0, 901,
-        0xc2, 901,
-        0xc4, 901,
-        0xe0, 901,
-        0xe2, 901,
-        0xe4, 901,
+        'A', 902,
+        'a', 902,
+        0xc0, 902,
+        0xc2, 902,
+        0xc4, 902,
+        0xe0, 902,
+        0xe2, 902,
+        0xe4, 902,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 688:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1361);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 689:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1053);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1362);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 690:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(739);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1054);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 691:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(740);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 692:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1111);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 693:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1226);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1112);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 694:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1393);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1227);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 695:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(693);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1394);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 696:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(900);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(694);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 697:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'S' ||
+          lookahead == 's') ADVANCE(901);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 698:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'S', 1237,
-        's', 1237,
+        'S', 1238,
+        's', 1238,
         'U', 616,
         'u', 616,
         0xd9, 616,
@@ -7416,45 +7422,45 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 616,
         0xfc, 616,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 698:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1241);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 699:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1228);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1242);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 700:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(808);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1229);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 701:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(699);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(809);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 702:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'S' ||
+          lookahead == 's') ADVANCE(700);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 703:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'S', 1101,
-        's', 1101,
-        'T', 1338,
-        't', 1338,
-        'O', 1332,
-        'o', 1332,
-        0xd4, 1332,
-        0xd6, 1332,
-        0xf4, 1332,
-        0xf6, 1332,
+        'S', 1102,
+        's', 1102,
+        'T', 1339,
+        't', 1339,
+        'O', 1333,
+        'o', 1333,
+        0xd4, 1333,
+        0xd6, 1333,
+        0xf4, 1333,
+        0xf6, 1333,
         'U', 386,
         'u', 386,
         0xd9, 386,
@@ -7468,213 +7474,213 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(648);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 703:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1337);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 704:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1338);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 705:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'S' ||
+          lookahead == 's') ADVANCE(1116);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 706:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
           lookahead == 's') ADVANCE(993);
       if (lookahead == 'X' ||
           lookahead == 'x') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 706:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(823);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 707:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(954);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(824);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 708:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1360);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(955);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 709:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(691);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1361);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 710:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1068);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(692);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 711:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(715);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1069);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 712:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(831);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(716);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 713:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1182);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(832);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 714:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1012);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1183);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 715:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(975);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1013);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 716:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1377);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(975);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 717:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1378);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 718:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(717);
-      if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1036);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 719:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(717);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(718);
+      if (lookahead == 'V' ||
+          lookahead == 'v') ADVANCE(1036);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 720:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(708);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(718);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 721:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(757);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(709);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 722:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1124);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(758);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 723:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(732);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1125);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 724:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(785);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(437);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(733);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 725:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(540);
-      if (lookahead == 'C' ||
-          lookahead == 'c' ||
-          lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1363);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(786);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(438);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 726:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(791);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(541);
+      if (lookahead == 'C' ||
+          lookahead == 'c' ||
+          lookahead == 0xc7 ||
+          lookahead == 0xe7) ADVANCE(1364);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 727:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(830);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(792);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 728:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1240);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(831);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 729:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(804);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1241);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 730:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(916);
-      if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1363);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(805);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 731:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(916);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(917);
+      if (lookahead == 'T' ||
+          lookahead == 't') ADVANCE(1364);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 732:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1459);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(917);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 733:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'S' ||
-          lookahead == 's') ADVANCE(1263);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 's') ADVANCE(1460);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 734:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'S' ||
+          lookahead == 's') ADVANCE(1264);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 735:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'T', 679,
-        't', 679,
+        'T', 680,
+        't', 680,
         'U', 386,
         'u', 386,
         0xd9, 386,
@@ -7684,103 +7690,103 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 386,
         0xfc, 386,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 735:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(679);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 736:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(115);
-      if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1425);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(680);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 737:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
           lookahead == 't') ADVANCE(115);
       if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1433);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'v') ADVANCE(1426);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 738:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'T' ||
+          lookahead == 't') ADVANCE(115);
+      if (lookahead == 'V' ||
+          lookahead == 'v') ADVANCE(1434);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 739:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'T', 115,
         't', 115,
-        'A', 449,
-        'a', 449,
-        0xc0, 449,
-        0xc2, 449,
-        0xc4, 449,
-        0xe0, 449,
-        0xe2, 449,
-        0xe4, 449,
+        'A', 450,
+        'a', 450,
+        0xc0, 450,
+        0xc2, 450,
+        0xc4, 450,
+        0xe0, 450,
+        0xe2, 450,
+        0xe4, 450,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 739:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 740:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(37);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 741:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(51);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(37);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 742:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(75);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(51);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 743:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1423);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(75);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 744:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1424);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 745:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(590);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(80);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 746:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(77);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(590);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 747:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'T' ||
+          lookahead == 't') ADVANCE(77);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 748:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'T', 942,
-        't', 942,
-        'C', 1159,
-        'c', 1159,
-        0xc7, 1159,
-        0xe7, 1159,
+        'T', 943,
+        't', 943,
+        'C', 1160,
+        'c', 1160,
+        0xc7, 1160,
+        0xe7, 1160,
         'O', 1284,
         'o', 1284,
         0xd4, 1284,
@@ -7788,35 +7794,35 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xf4, 1284,
         0xf6, 1284,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 748:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(109);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 749:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(104);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(109);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 750:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'T' ||
+          lookahead == 't') ADVANCE(104);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 751:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
           lookahead == 't') ADVANCE(78);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 751:
+    case 752:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'T', 862,
-        't', 862,
+        'T', 863,
+        't', 863,
         'I', 32,
         'i', 32,
         0xce, 32,
@@ -7829,456 +7835,456 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xd6, 1275,
         0xf4, 1275,
         0xf6, 1275,
-        'U', 539,
-        'u', 539,
-        0xd9, 539,
-        0xdb, 539,
-        0xdc, 539,
-        0xf9, 539,
-        0xfb, 539,
-        0xfc, 539,
+        'U', 540,
+        'u', 540,
+        0xd9, 540,
+        0xdb, 540,
+        0xdc, 540,
+        0xf9, 540,
+        0xfb, 540,
+        0xfc, 540,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(662);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 752:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(625);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 753:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(108);
-      if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(929);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(625);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 754:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(94);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(108);
+      if (lookahead == 'V' ||
+          lookahead == 'v') ADVANCE(930);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 755:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1338);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(94);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 756:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1339);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(80);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 757:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1029);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 758:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1091);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1029);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 759:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1111);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1092);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 760:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(613);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1112);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 761:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(284);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(613);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 762:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(262);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(284);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 763:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(735);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(262);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 764:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1363);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(736);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 765:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1103);
-      if (lookahead == 'C' ||
-          lookahead == 'c' ||
-          lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(320);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1364);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 766:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1281);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1104);
+      if (lookahead == 'C' ||
+          lookahead == 'c' ||
+          lookahead == 0xc7 ||
+          lookahead == 0xe7) ADVANCE(320);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 767:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1130);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1281);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 768:
       ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'T', 952,
-        't', 952,
-        'A', 875,
-        'a', 875,
-        0xc0, 875,
-        0xc2, 875,
-        0xc4, 875,
-        0xe0, 875,
-        0xe2, 875,
-        0xe4, 875,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'T' ||
+          lookahead == 't') ADVANCE(1131);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 769:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1314);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      ADVANCE_MAP(
+        'T', 953,
+        't', 953,
+        'A', 876,
+        'a', 876,
+        0xc0, 876,
+        0xc2, 876,
+        0xc4, 876,
+        0xe0, 876,
+        0xe2, 876,
+        0xe4, 876,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 770:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1317);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1314);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 771:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1136);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1317);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 772:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1061);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1137);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 773:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1346);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1062);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 774:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1074);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1347);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 775:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1404);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1075);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 776:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(577);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1348);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 777:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1066);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1405);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 778:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1347);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(578);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 779:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1348);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1067);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 780:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1403);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1349);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 781:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(946);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1350);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 782:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1351);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(947);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 783:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1050);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1404);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 784:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(971);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1050);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 785:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1365);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(971);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 786:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1068);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1366);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 787:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(831);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1069);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 788:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1182);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(832);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 789:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(975);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1183);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 790:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(976);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(975);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 791:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(591);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(976);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 792:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(621);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(591);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 793:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(621);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 794:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1395);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 795:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(605);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1396);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 796:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(969);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(605);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 797:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1205);
+          lookahead == 't') ADVANCE(969);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 798:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'T' ||
+          lookahead == 't') ADVANCE(1206);
       if (lookahead == 'I' ||
           lookahead == 'i' ||
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(256);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 798:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1121);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 799:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1406);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1122);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 800:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(626);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1407);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 801:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1202);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(626);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 802:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1084);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1203);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 803:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1174);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1085);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 804:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(647);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1175);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 805:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(756);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(647);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 806:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1078);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(757);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 807:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1407);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1079);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 808:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1037);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1408);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 809:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1015);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1037);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 810:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(616);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1015);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 811:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1077);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(616);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 812:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1411);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1078);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 813:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(281);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1412);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 814:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(664);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(281);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 815:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(764);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(665);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 816:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1414);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(765);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 817:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(634);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1415);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 818:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1141);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(634);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 819:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(101);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1142);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 820:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'T' ||
+          lookahead == 't') ADVANCE(101);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 821:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
           lookahead == 't') ADVANCE(1312);
@@ -8286,93 +8292,93 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'X' ||
           lookahead == 'r' ||
           lookahead == 'x') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 821:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1312);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 822:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1260);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1312);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 823:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1232);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1261);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 824:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1046);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1233);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 825:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1049);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1046);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 826:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1056);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1049);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 827:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1436);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1057);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 828:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1022);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1437);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 829:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1207);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1022);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 830:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1079);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1208);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 831:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'T' ||
-          lookahead == 't') ADVANCE(1459);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 't') ADVANCE(1080);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 832:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'T' ||
+          lookahead == 't') ADVANCE(1460);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 833:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1361);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'v') ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 834:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'v') ADVANCE(1362);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 835:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'V' ||
+          lookahead == 'v') ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 836:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'V' ||
           lookahead == 'v') ADVANCE(1048);
@@ -8381,92 +8387,92 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1363);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 836:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1017);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1364);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 837:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1188);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'v') ADVANCE(1017);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 838:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1104);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'v') ADVANCE(1189);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 839:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1356);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(591);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'v') ADVANCE(1105);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 840:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1370);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'v') ADVANCE(1357);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(591);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 841:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1400);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'v') ADVANCE(1371);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 842:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1377);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'v') ADVANCE(1401);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 843:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1396);
-      if (lookahead == 'C' ||
-          lookahead == 'c' ||
-          lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(821);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'v') ADVANCE(1378);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 844:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'v') ADVANCE(1397);
+      if (lookahead == 'C' ||
+          lookahead == 'c' ||
+          lookahead == 0xc7 ||
+          lookahead == 0xe7) ADVANCE(822);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 845:
       ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'V', 1052,
-        'v', 1052,
-        'O', 431,
-        'o', 431,
-        0xd4, 431,
-        0xd6, 431,
-        0xf4, 431,
-        0xf6, 431,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'V' ||
+          lookahead == 'v') ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 846:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1133);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      ADVANCE_MAP(
+        'V', 1053,
+        'v', 1053,
+        'O', 432,
+        'o', 432,
+        0xd4, 432,
+        0xd6, 432,
+        0xf4, 432,
+        0xf6, 432,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 847:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'V' ||
+          lookahead == 'v') ADVANCE(1134);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 848:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'V' ||
           lookahead == 'v') ADVANCE(1040);
@@ -8475,172 +8481,160 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1434);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 848:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1429);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1435);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 849:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'V' ||
-          lookahead == 'v') ADVANCE(1459);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'v') ADVANCE(1430);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 850:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'W' ||
-          lookahead == 'w') ADVANCE(679);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'V' ||
+          lookahead == 'v') ADVANCE(1460);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 851:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'W' ||
-          lookahead == 'w') ADVANCE(1378);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'w') ADVANCE(680);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 852:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'X' ||
-          lookahead == 'x') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'W' ||
+          lookahead == 'w') ADVANCE(1379);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 853:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'X' ||
-          lookahead == 'x') ADVANCE(29);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'x') ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 854:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'X' ||
-          lookahead == 'x') ADVANCE(51);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'x') ADVANCE(29);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 855:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'X' ||
-          lookahead == 'x') ADVANCE(1337);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'x') ADVANCE(51);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 856:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'X' ||
+          lookahead == 'x') ADVANCE(1338);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 857:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'X' ||
           lookahead == 'x') ADVANCE(975);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(782);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 857:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'X' ||
-          lookahead == 'x') ADVANCE(778);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(774);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 858:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'X' ||
-          lookahead == 'x') ADVANCE(101);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'x') ADVANCE(780);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 859:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'Y' ||
-          lookahead == 'y') ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'X' ||
+          lookahead == 'x') ADVANCE(101);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 860:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'Y' ||
-          lookahead == 'y') ADVANCE(1338);
+          lookahead == 'y') ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 861:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'Y' ||
+          lookahead == 'y') ADVANCE(1339);
       if (lookahead == 'I' ||
           lookahead == 'i' ||
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1364);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 861:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'Y', 351,
-        'y', 351,
-        'A', 802,
-        'a', 802,
-        0xc0, 802,
-        0xc2, 802,
-        0xc4, 802,
-        0xe0, 802,
-        0xe2, 802,
-        0xe4, 802,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1365);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 862:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'Y' ||
-          lookahead == 'y') ADVANCE(351);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      ADVANCE_MAP(
+        'Y', 352,
+        'y', 352,
+        'A', 803,
+        'a', 803,
+        0xc0, 803,
+        0xc2, 803,
+        0xc4, 803,
+        0xe0, 803,
+        0xe2, 803,
+        0xe4, 803,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 863:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'Y' ||
-          lookahead == 'y') ADVANCE(1396);
-      if (lookahead == 'I' ||
-          lookahead == 'i' ||
-          lookahead == 0xce ||
-          lookahead == 0xcf ||
-          lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'y') ADVANCE(352);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 864:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'Y' ||
-          lookahead == 'y') ADVANCE(706);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 865:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'Y' ||
-          lookahead == 'y') ADVANCE(1411);
+          lookahead == 'y') ADVANCE(1397);
       if (lookahead == 'I' ||
           lookahead == 'i' ||
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 865:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'Y' ||
+          lookahead == 'y') ADVANCE(707);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 866:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'Y' ||
-          lookahead == 'y') ADVANCE(1411);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 'y') ADVANCE(1412);
+      if (lookahead == 'I' ||
+          lookahead == 'i' ||
+          lookahead == 0xce ||
+          lookahead == 0xcf ||
+          lookahead == 0xee ||
+          lookahead == 0xef) ADVANCE(80);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 867:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'Z' ||
-          lookahead == 'z') ADVANCE(1129);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'Y' ||
+          lookahead == 'y') ADVANCE(1412);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 868:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'C' ||
-          lookahead == 'c' ||
-          lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(115);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'Z' ||
+          lookahead == 'z') ADVANCE(1130);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 869:
       ACCEPT_TOKEN(sym_nom);
@@ -8648,253 +8642,265 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'c' ||
           lookahead == 0xc7 ||
           lookahead == 0xe7) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 870:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(37);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 871:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'C', 624,
-        'c', 624,
-        0xc7, 624,
-        0xe7, 624,
-        'I', 451,
-        'i', 451,
-        0xce, 451,
-        0xcf, 451,
-        0xee, 451,
-        0xef, 451,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 872:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(294);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(37);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 872:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'C', 623,
+        'c', 623,
+        0xc7, 623,
+        0xe7, 623,
+        'I', 452,
+        'i', 452,
+        0xce, 452,
+        0xcf, 452,
+        0xee, 452,
+        0xef, 452,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 873:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1267);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(294);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 874:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(290);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1268);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 875:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1053);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(290);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 876:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(739);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1054);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 877:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'C', 1338,
-        'c', 1338,
-        0xc7, 1338,
-        0xe7, 1338,
-        'I', 679,
-        'i', 679,
-        0xce, 679,
-        0xcf, 679,
-        0xee, 679,
-        0xef, 679,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 878:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(740);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 878:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'C', 1339,
+        'c', 1339,
+        0xc7, 1339,
+        0xe7, 1339,
+        'I', 680,
+        'i', 680,
+        0xce, 680,
+        0xcf, 680,
+        0xee, 680,
+        0xef, 680,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 879:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(282);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 880:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1250);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(282);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 881:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1250);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1251);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 882:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(275);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1251);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 883:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1393);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(275);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 884:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1363);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1394);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 885:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(642);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1364);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 886:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1337);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(642);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 887:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1180);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1338);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 888:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1169);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1181);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 889:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1351);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1347);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 890:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(953);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1170);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 891:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1069);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(954);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 892:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1373);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1070);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 893:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1370);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1374);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 894:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'C' ||
+          lookahead == 'c' ||
+          lookahead == 0xc7 ||
+          lookahead == 0xe7) ADVANCE(1371);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 895:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'C', 767,
-        'c', 767,
-        0xc7, 767,
-        0xe7, 767,
+        'C', 768,
+        'c', 768,
+        0xc7, 768,
+        0xe7, 768,
         'I', 138,
         'i', 138,
         0xce, 138,
         0xcf, 138,
         0xee, 138,
         0xef, 138,
-        'U', 853,
-        'u', 853,
-        0xd9, 853,
-        0xdb, 853,
-        0xdc, 853,
-        0xf9, 853,
-        0xfb, 853,
-        0xfc, 853,
+        'U', 854,
+        'u', 854,
+        0xd9, 854,
+        0xdb, 854,
+        0xdc, 854,
+        0xf9, 854,
+        0xfb, 854,
+        0xfc, 854,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 895:
+    case 896:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(831);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(832);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 896:
+    case 897:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'C', 267,
@@ -8910,221 +8916,211 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 1026,
         0xfc, 1026,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 897:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'C' ||
-          lookahead == 'c' ||
-          lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(267);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 898:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(267);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 899:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1290);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 900:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1193);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1290);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 901:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(783);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1194);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 902:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1212);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(784);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 903:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(320);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1213);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 904:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1292);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(320);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 905:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(287);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1292);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 906:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(775);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(287);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 907:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'C' ||
+          lookahead == 'c' ||
+          lookahead == 0xc7 ||
+          lookahead == 0xe7) ADVANCE(777);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 908:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'C', 285,
         'c', 285,
         0xc7, 285,
         0xe7, 285,
-        'I', 701,
-        'i', 701,
-        0xce, 701,
-        0xcf, 701,
-        0xee, 701,
-        0xef, 701,
+        'I', 702,
+        'i', 702,
+        0xce, 702,
+        0xcf, 702,
+        0xee, 702,
+        0xef, 702,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 908:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'C' ||
-          lookahead == 'c' ||
-          lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(285);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 909:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(966);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(285);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 910:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1119);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(966);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 911:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1064);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1120);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 912:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(789);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1065);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 913:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(791);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(790);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 914:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(793);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(792);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 915:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1318);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(794);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 916:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1323);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1318);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 917:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(816);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1324);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 918:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(824);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(817);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 919:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1263);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(825);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 920:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'C' ||
           lookahead == 'c' ||
           lookahead == 0xc7 ||
-          lookahead == 0xe7) ADVANCE(1336);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xe7) ADVANCE(1264);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 921:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'I' ||
-          lookahead == 'i' ||
-          lookahead == 0xce ||
-          lookahead == 0xcf ||
-          lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(679);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'C' ||
+          lookahead == 'c' ||
+          lookahead == 0xc7 ||
+          lookahead == 0xe7) ADVANCE(1337);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 922:
       ACCEPT_TOKEN(sym_nom);
@@ -9133,10 +9129,20 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(324);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(680);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 923:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'I' ||
+          lookahead == 'i' ||
+          lookahead == 0xce ||
+          lookahead == 0xcf ||
+          lookahead == 0xee ||
+          lookahead == 0xef) ADVANCE(324);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 924:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'I', 223,
@@ -9151,30 +9157,30 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xd6, 221,
         0xf4, 221,
         0xf6, 221,
-        'A', 433,
-        'a', 433,
-        0xc0, 433,
-        0xc2, 433,
-        0xc4, 433,
-        0xe0, 433,
-        0xe2, 433,
-        0xe4, 433,
-        'U', 403,
-        'u', 403,
-        0xd9, 403,
-        0xdb, 403,
-        0xdc, 403,
-        0xf9, 403,
-        0xfb, 403,
-        0xfc, 403,
+        'A', 434,
+        'a', 434,
+        0xc0, 434,
+        0xc2, 434,
+        0xc4, 434,
+        0xe0, 434,
+        0xe2, 434,
+        0xe4, 434,
+        'U', 404,
+        'u', 404,
+        0xd9, 404,
+        0xdb, 404,
+        0xdc, 404,
+        0xf9, 404,
+        0xfb, 404,
+        0xfc, 404,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(843);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(844);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 924:
+    case 925:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'I', 358,
@@ -9197,44 +9203,44 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe0, 292,
         0xe2, 292,
         0xe4, 292,
-        'U', 557,
-        'u', 557,
-        0xd9, 557,
-        0xdb, 557,
-        0xdc, 557,
-        0xf9, 557,
-        0xfb, 557,
-        0xfc, 557,
+        'U', 558,
+        'u', 558,
+        0xd9, 558,
+        0xdb, 558,
+        0xdc, 558,
+        0xf9, 558,
+        0xfb, 558,
+        0xfc, 558,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(166);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 925:
+    case 926:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'I', 841,
-        'i', 841,
-        0xce, 841,
-        0xcf, 841,
-        0xee, 841,
-        0xef, 841,
+        'I', 842,
+        'i', 842,
+        0xce, 842,
+        0xcf, 842,
+        0xee, 842,
+        0xef, 842,
         'O', 380,
         'o', 380,
         0xd4, 380,
         0xd6, 380,
         0xf4, 380,
         0xf6, 380,
-        'A', 836,
-        'a', 836,
-        0xc0, 836,
-        0xc2, 836,
-        0xc4, 836,
-        0xe0, 836,
-        0xe2, 836,
-        0xe4, 836,
+        'A', 837,
+        'a', 837,
+        0xc0, 837,
+        0xc2, 837,
+        0xc4, 837,
+        0xe0, 837,
+        0xe2, 837,
+        0xe4, 837,
         'U', 391,
         'u', 391,
         0xd9, 391,
@@ -9248,17 +9254,17 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(87);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 926:
+    case 927:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'I', 1379,
-        'i', 1379,
-        0xce, 1379,
-        0xcf, 1379,
-        0xee, 1379,
-        0xef, 1379,
+        'I', 1380,
+        'i', 1380,
+        0xce, 1380,
+        0xcf, 1380,
+        0xee, 1380,
+        0xef, 1380,
         'O', 128,
         'o', 128,
         0xd4, 128,
@@ -9286,23 +9292,23 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(133);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 927:
+    case 928:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'I' ||
           lookahead == 'i' ||
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1379);
+          lookahead == 0xef) ADVANCE(1380);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(186);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 928:
+    case 929:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'I', 193,
@@ -9311,22 +9317,22 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xcf, 193,
         0xee, 193,
         0xef, 193,
-        'A', 763,
-        'a', 763,
-        0xc0, 763,
-        0xc2, 763,
-        0xc4, 763,
-        0xe0, 763,
-        0xe2, 763,
-        0xe4, 763,
+        'A', 764,
+        'a', 764,
+        0xc0, 764,
+        0xc2, 764,
+        0xc4, 764,
+        0xe0, 764,
+        0xe2, 764,
+        0xe4, 764,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(127);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 929:
+    case 930:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'I', 115,
@@ -9335,18 +9341,18 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xcf, 115,
         0xee, 115,
         0xef, 115,
-        'A', 449,
-        'a', 449,
-        0xc0, 449,
-        0xc2, 449,
-        0xc4, 449,
-        0xe0, 449,
-        0xe2, 449,
-        0xe4, 449,
+        'A', 450,
+        'a', 450,
+        0xc0, 450,
+        0xc2, 450,
+        0xc4, 450,
+        0xe0, 450,
+        0xe2, 450,
+        0xe4, 450,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 930:
+    case 931:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'I' ||
           lookahead == 'i' ||
@@ -9354,17 +9360,17 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 931:
+    case 932:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'I', 407,
-        'i', 407,
-        0xce, 407,
-        0xcf, 407,
-        0xee, 407,
-        0xef, 407,
+        'I', 408,
+        'i', 408,
+        0xce, 408,
+        0xcf, 408,
+        0xee, 408,
+        0xef, 408,
         'O', 173,
         'o', 173,
         0xd4, 173,
@@ -9375,10 +9381,10 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(416);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(417);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 932:
+    case 933:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'I', 86,
@@ -9387,12 +9393,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xcf, 86,
         0xee, 86,
         0xef, 86,
-        'O', 774,
-        'o', 774,
-        0xd4, 774,
-        0xd6, 774,
-        0xf4, 774,
-        0xf6, 774,
+        'O', 775,
+        'o', 775,
+        0xd4, 775,
+        0xd6, 775,
+        0xf4, 775,
+        0xf6, 775,
         'A', 315,
         'a', 315,
         0xc0, 315,
@@ -9406,9 +9412,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(362);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 933:
+    case 934:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'I', 201,
@@ -9417,12 +9423,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xcf, 201,
         0xee, 201,
         0xef, 201,
-        'O', 939,
-        'o', 939,
-        0xd4, 939,
-        0xd6, 939,
-        0xf4, 939,
-        0xf6, 939,
+        'O', 940,
+        'o', 940,
+        0xd4, 940,
+        0xd6, 940,
+        0xf4, 940,
+        0xf6, 940,
         'A', 384,
         'a', 384,
         0xc0, 384,
@@ -9436,41 +9442,31 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(393);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 934:
+    case 935:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'I', 552,
-        'i', 552,
-        0xce, 552,
-        0xcf, 552,
-        0xee, 552,
-        0xef, 552,
-        'A', 718,
-        'a', 718,
-        0xc0, 718,
-        0xc2, 718,
-        0xc4, 718,
-        0xe0, 718,
-        0xe2, 718,
-        0xe4, 718,
+        'I', 553,
+        'i', 553,
+        0xce, 553,
+        0xcf, 553,
+        0xee, 553,
+        0xef, 553,
+        'A', 719,
+        'a', 719,
+        0xc0, 719,
+        0xc2, 719,
+        0xc4, 719,
+        0xe0, 719,
+        0xe2, 719,
+        0xe4, 719,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 935:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'I' ||
-          lookahead == 'i' ||
-          lookahead == 0xce ||
-          lookahead == 0xcf ||
-          lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(546);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 936:
       ACCEPT_TOKEN(sym_nom);
@@ -9479,10 +9475,20 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(29);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(547);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 937:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'I' ||
+          lookahead == 'i' ||
+          lookahead == 0xce ||
+          lookahead == 0xcf ||
+          lookahead == 0xee ||
+          lookahead == 0xef) ADVANCE(29);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 938:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'I', 62,
@@ -9491,26 +9497,16 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xcf, 62,
         0xee, 62,
         0xef, 62,
-        'U', 730,
-        'u', 730,
-        0xd9, 730,
-        0xdb, 730,
-        0xdc, 730,
-        0xf9, 730,
-        0xfb, 730,
-        0xfc, 730,
+        'U', 731,
+        'u', 731,
+        0xd9, 731,
+        0xdb, 731,
+        0xdc, 731,
+        0xf9, 731,
+        0xfb, 731,
+        0xfc, 731,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 938:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'I' ||
-          lookahead == 'i' ||
-          lookahead == 0xce ||
-          lookahead == 0xcf ||
-          lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(140);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 939:
       ACCEPT_TOKEN(sym_nom);
@@ -9519,8 +9515,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(705);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(140);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 940:
       ACCEPT_TOKEN(sym_nom);
@@ -9529,56 +9525,66 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(725);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(858);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(706);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 941:
       ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'I', 839,
-        'i', 839,
-        0xce, 839,
-        0xcf, 839,
-        0xee, 839,
-        0xef, 839,
-        'O', 458,
-        'o', 458,
-        0xd4, 458,
-        0xd6, 458,
-        0xf4, 458,
-        0xf6, 458,
-      );
+      if (lookahead == 'I' ||
+          lookahead == 'i' ||
+          lookahead == 0xce ||
+          lookahead == 0xcf ||
+          lookahead == 0xee ||
+          lookahead == 0xef) ADVANCE(726);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(746);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(859);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 942:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'I', 845,
-        'i', 845,
-        0xce, 845,
-        0xcf, 845,
-        0xee, 845,
-        0xef, 845,
-        'U', 1252,
-        'u', 1252,
-        0xd9, 1252,
-        0xdb, 1252,
-        0xdc, 1252,
-        0xf9, 1252,
-        0xfb, 1252,
-        0xfc, 1252,
+        'I', 840,
+        'i', 840,
+        0xce, 840,
+        0xcf, 840,
+        0xee, 840,
+        0xef, 840,
+        'O', 459,
+        'o', 459,
+        0xd4, 459,
+        0xd6, 459,
+        0xf4, 459,
+        0xf6, 459,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(747);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 943:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'I', 846,
+        'i', 846,
+        0xce, 846,
+        0xcf, 846,
+        0xee, 846,
+        0xef, 846,
+        'U', 1253,
+        'u', 1253,
+        0xd9, 1253,
+        0xdb, 1253,
+        0xdc, 1253,
+        0xf9, 1253,
+        0xfb, 1253,
+        0xfc, 1253,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 944:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'I' ||
           lookahead == 'i' ||
@@ -9586,17 +9592,17 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(586);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 944:
+    case 945:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'I', 562,
-        'i', 562,
-        0xce, 562,
-        0xcf, 562,
-        0xee, 562,
-        0xef, 562,
+        'I', 563,
+        'i', 563,
+        0xce, 563,
+        0xcf, 563,
+        0xee, 563,
+        0xef, 563,
         'A', 249,
         'a', 249,
         0xc0, 249,
@@ -9606,17 +9612,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 249,
         0xe4, 249,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 945:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'I' ||
-          lookahead == 'i' ||
-          lookahead == 0xce ||
-          lookahead == 0xcf ||
-          lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(868);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 946:
       ACCEPT_TOKEN(sym_nom);
@@ -9625,8 +9621,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(214);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(869);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 947:
       ACCEPT_TOKEN(sym_nom);
@@ -9635,8 +9631,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(724);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(214);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 948:
       ACCEPT_TOKEN(sym_nom);
@@ -9645,8 +9641,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(298);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(725);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 949:
       ACCEPT_TOKEN(sym_nom);
@@ -9655,42 +9651,38 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(426);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(298);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 950:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'I', 444,
-        'i', 444,
-        0xce, 444,
-        0xcf, 444,
-        0xee, 444,
-        0xef, 444,
-        'U', 567,
-        'u', 567,
-        0xd9, 567,
-        0xdb, 567,
-        0xdc, 567,
-        0xf9, 567,
-        0xfb, 567,
-        0xfc, 567,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 951:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'I' ||
           lookahead == 'i' ||
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(548);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(427);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 951:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'I', 445,
+        'i', 445,
+        0xce, 445,
+        0xcf, 445,
+        0xee, 445,
+        0xef, 445,
+        'U', 568,
+        'u', 568,
+        0xd9, 568,
+        0xdb, 568,
+        0xdc, 568,
+        0xf9, 568,
+        0xfb, 568,
+        0xfc, 568,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 952:
       ACCEPT_TOKEN(sym_nom);
@@ -9699,8 +9691,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(423);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(549);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 953:
       ACCEPT_TOKEN(sym_nom);
@@ -9709,8 +9705,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(424);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 954:
       ACCEPT_TOKEN(sym_nom);
@@ -9719,8 +9715,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(83);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(80);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 955:
       ACCEPT_TOKEN(sym_nom);
@@ -9729,8 +9725,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(542);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(83);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 956:
       ACCEPT_TOKEN(sym_nom);
@@ -9739,8 +9735,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(919);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(543);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 957:
       ACCEPT_TOKEN(sym_nom);
@@ -9749,12 +9745,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(408);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(711);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(920);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 958:
       ACCEPT_TOKEN(sym_nom);
@@ -9764,7 +9756,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(588);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 959:
       ACCEPT_TOKEN(sym_nom);
@@ -9774,7 +9766,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(139);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 960:
       ACCEPT_TOKEN(sym_nom);
@@ -9794,27 +9786,27 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 288,
         0xe4, 288,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 961:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'I', 561,
-        'i', 561,
-        0xce, 561,
-        0xcf, 561,
-        0xee, 561,
-        0xef, 561,
-        'A', 892,
-        'a', 892,
-        0xc0, 892,
-        0xc2, 892,
-        0xc4, 892,
-        0xe0, 892,
-        0xe2, 892,
-        0xe4, 892,
+        'I', 562,
+        'i', 562,
+        0xce, 562,
+        0xcf, 562,
+        0xee, 562,
+        0xef, 562,
+        'A', 893,
+        'a', 893,
+        0xc0, 893,
+        0xc2, 893,
+        0xc4, 893,
+        0xe0, 893,
+        0xe2, 893,
+        0xe4, 893,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 962:
       ACCEPT_TOKEN(sym_nom);
@@ -9823,8 +9815,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(526);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(527);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 963:
       ACCEPT_TOKEN(sym_nom);
@@ -9833,8 +9825,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(413);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(414);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 964:
       ACCEPT_TOKEN(sym_nom);
@@ -9858,7 +9850,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(61);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 965:
       ACCEPT_TOKEN(sym_nom);
@@ -9875,16 +9867,16 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xd6, 1309,
         0xf4, 1309,
         0xf6, 1309,
-        'A', 182,
-        'a', 182,
-        0xc0, 182,
-        0xc2, 182,
-        0xc4, 182,
-        0xe0, 182,
-        0xe2, 182,
-        0xe4, 182,
+        'A', 183,
+        'a', 183,
+        0xc0, 183,
+        0xc2, 183,
+        0xc4, 183,
+        0xe0, 183,
+        0xe2, 183,
+        0xe4, 183,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 966:
       ACCEPT_TOKEN(sym_nom);
@@ -9893,8 +9885,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1361);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1362);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 967:
       ACCEPT_TOKEN(sym_nom);
@@ -9903,8 +9895,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(695);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(696);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 968:
       ACCEPT_TOKEN(sym_nom);
@@ -9913,8 +9905,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(739);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(740);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 969:
       ACCEPT_TOKEN(sym_nom);
@@ -9923,8 +9915,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 970:
       ACCEPT_TOKEN(sym_nom);
@@ -9934,7 +9926,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(130);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 971:
       ACCEPT_TOKEN(sym_nom);
@@ -9944,7 +9936,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(198);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 972:
       ACCEPT_TOKEN(sym_nom);
@@ -9954,7 +9946,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(388);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 973:
       ACCEPT_TOKEN(sym_nom);
@@ -9963,8 +9955,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1091);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1092);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 974:
       ACCEPT_TOKEN(sym_nom);
@@ -9974,7 +9966,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(150);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 975:
       ACCEPT_TOKEN(sym_nom);
@@ -9983,8 +9975,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1111);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1112);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 976:
       ACCEPT_TOKEN(sym_nom);
@@ -9994,7 +9986,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(370);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 977:
       ACCEPT_TOKEN(sym_nom);
@@ -10004,7 +9996,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(234);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 978:
       ACCEPT_TOKEN(sym_nom);
@@ -10013,8 +10005,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(431);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(432);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 979:
       ACCEPT_TOKEN(sym_nom);
@@ -10023,8 +10015,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(578);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(659);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 980:
       ACCEPT_TOKEN(sym_nom);
@@ -10033,8 +10025,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(690);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(691);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 981:
       ACCEPT_TOKEN(sym_nom);
@@ -10044,7 +10036,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(378);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 982:
       ACCEPT_TOKEN(sym_nom);
@@ -10053,12 +10045,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(905);
+          lookahead == 0xef) ADVANCE(906);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(914);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(915);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 983:
       ACCEPT_TOKEN(sym_nom);
@@ -10067,8 +10059,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(905);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(906);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 984:
       ACCEPT_TOKEN(sym_nom);
@@ -10078,7 +10070,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(337);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 985:
       ACCEPT_TOKEN(sym_nom);
@@ -10087,8 +10079,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(887);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(888);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 986:
       ACCEPT_TOKEN(sym_nom);
@@ -10098,7 +10090,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(307);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 987:
       ACCEPT_TOKEN(sym_nom);
@@ -10107,8 +10099,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1190);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1191);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 988:
       ACCEPT_TOKEN(sym_nom);
@@ -10117,8 +10109,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(512);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(513);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 989:
       ACCEPT_TOKEN(sym_nom);
@@ -10127,8 +10119,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1221);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1222);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 990:
       ACCEPT_TOKEN(sym_nom);
@@ -10138,7 +10130,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(480);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 991:
       ACCEPT_TOKEN(sym_nom);
@@ -10147,12 +10139,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(721);
+          lookahead == 0xef) ADVANCE(722);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 992:
       ACCEPT_TOKEN(sym_nom);
@@ -10161,12 +10153,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(564);
+          lookahead == 0xef) ADVANCE(565);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 993:
       ACCEPT_TOKEN(sym_nom);
@@ -10175,8 +10167,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 994:
       ACCEPT_TOKEN(sym_nom);
@@ -10185,8 +10177,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1187);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1188);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 995:
       ACCEPT_TOKEN(sym_nom);
@@ -10195,12 +10187,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(468);
+          lookahead == 0xef) ADVANCE(469);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(657);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 996:
       ACCEPT_TOKEN(sym_nom);
@@ -10210,7 +10202,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(296);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 997:
       ACCEPT_TOKEN(sym_nom);
@@ -10219,8 +10211,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1420);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1421);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 998:
       ACCEPT_TOKEN(sym_nom);
@@ -10229,8 +10221,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1228);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1229);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 999:
       ACCEPT_TOKEN(sym_nom);
@@ -10239,8 +10231,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(909);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(910);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1000:
       ACCEPT_TOKEN(sym_nom);
@@ -10249,8 +10241,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(682);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(683);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1001:
       ACCEPT_TOKEN(sym_nom);
@@ -10259,28 +10251,28 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(881);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(882);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1002:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'I', 446,
-        'i', 446,
-        0xce, 446,
-        0xcf, 446,
-        0xee, 446,
-        0xef, 446,
-        'U', 679,
-        'u', 679,
-        0xd9, 679,
-        0xdb, 679,
-        0xdc, 679,
-        0xf9, 679,
-        0xfb, 679,
-        0xfc, 679,
+        'I', 447,
+        'i', 447,
+        0xce, 447,
+        0xcf, 447,
+        0xee, 447,
+        0xef, 447,
+        'U', 680,
+        'u', 680,
+        0xd9, 680,
+        0xdb, 680,
+        0xdc, 680,
+        0xf9, 680,
+        0xfb, 680,
+        0xfc, 680,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1003:
       ACCEPT_TOKEN(sym_nom);
@@ -10289,12 +10281,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(822);
+          lookahead == 0xef) ADVANCE(823);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(637);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1004:
       ACCEPT_TOKEN(sym_nom);
@@ -10303,8 +10295,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1179);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1180);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1005:
       ACCEPT_TOKEN(sym_nom);
@@ -10313,8 +10305,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(698);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(699);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1006:
       ACCEPT_TOKEN(sym_nom);
@@ -10323,8 +10315,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(501);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(502);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1007:
       ACCEPT_TOKEN(sym_nom);
@@ -10333,8 +10325,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(761);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(762);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1008:
       ACCEPT_TOKEN(sym_nom);
@@ -10343,8 +10335,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1188);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1189);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1009:
       ACCEPT_TOKEN(sym_nom);
@@ -10353,8 +10345,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(829);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(830);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1010:
       ACCEPT_TOKEN(sym_nom);
@@ -10363,8 +10355,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(470);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(471);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1011:
       ACCEPT_TOKEN(sym_nom);
@@ -10373,8 +10365,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1126);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1127);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1012:
       ACCEPT_TOKEN(sym_nom);
@@ -10383,8 +10375,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1173);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1347);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1013:
       ACCEPT_TOKEN(sym_nom);
@@ -10393,8 +10385,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1381);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1174);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1014:
       ACCEPT_TOKEN(sym_nom);
@@ -10403,8 +10395,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1351);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1382);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1015:
       ACCEPT_TOKEN(sym_nom);
@@ -10413,8 +10405,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1372);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1373);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1016:
       ACCEPT_TOKEN(sym_nom);
@@ -10423,8 +10415,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(691);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(692);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1017:
       ACCEPT_TOKEN(sym_nom);
@@ -10434,7 +10426,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(228);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1018:
       ACCEPT_TOKEN(sym_nom);
@@ -10443,8 +10435,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(543);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(544);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1019:
       ACCEPT_TOKEN(sym_nom);
@@ -10457,8 +10449,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1020:
       ACCEPT_TOKEN(sym_nom);
@@ -10467,8 +10459,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(915);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(916);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1021:
       ACCEPT_TOKEN(sym_nom);
@@ -10477,8 +10469,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1201);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1202);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1022:
       ACCEPT_TOKEN(sym_nom);
@@ -10487,8 +10479,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1112);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1113);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1023:
       ACCEPT_TOKEN(sym_nom);
@@ -10497,28 +10489,28 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(692);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(693);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1024:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'I', 770,
-        'i', 770,
-        0xce, 770,
-        0xcf, 770,
-        0xee, 770,
-        0xef, 770,
-        'U', 1404,
-        'u', 1404,
-        0xd9, 1404,
-        0xdb, 1404,
-        0xdc, 1404,
-        0xf9, 1404,
-        0xfb, 1404,
-        0xfc, 1404,
+        'I', 771,
+        'i', 771,
+        0xce, 771,
+        0xcf, 771,
+        0xee, 771,
+        0xef, 771,
+        'U', 1405,
+        'u', 1405,
+        0xd9, 1405,
+        0xdb, 1405,
+        0xdc, 1405,
+        0xf9, 1405,
+        0xfb, 1405,
+        0xfc, 1405,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1025:
       ACCEPT_TOKEN(sym_nom);
@@ -10527,12 +10519,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(770);
+          lookahead == 0xef) ADVANCE(771);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(581);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1026:
       ACCEPT_TOKEN(sym_nom);
@@ -10542,7 +10534,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1027:
       ACCEPT_TOKEN(sym_nom);
@@ -10552,7 +10544,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(627);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1028:
       ACCEPT_TOKEN(sym_nom);
@@ -10562,7 +10554,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(591);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1029:
       ACCEPT_TOKEN(sym_nom);
@@ -10571,8 +10563,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(547);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(548);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1030:
       ACCEPT_TOKEN(sym_nom);
@@ -10581,8 +10573,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(703);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(704);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1031:
       ACCEPT_TOKEN(sym_nom);
@@ -10591,8 +10583,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(884);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(885);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1032:
       ACCEPT_TOKEN(sym_nom);
@@ -10606,7 +10598,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1296);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1033:
       ACCEPT_TOKEN(sym_nom);
@@ -10615,18 +10607,18 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(451);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(452);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1034:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'I', 544,
-        'i', 544,
-        0xce, 544,
-        0xcf, 544,
-        0xee, 544,
-        0xef, 544,
+        'I', 545,
+        'i', 545,
+        0xce, 545,
+        0xcf, 545,
+        0xee, 545,
+        0xef, 545,
         'U', 339,
         'u', 339,
         0xd9, 339,
@@ -10636,17 +10628,17 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 339,
         0xfc, 339,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1035:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'I', 1396,
-        'i', 1396,
-        0xce, 1396,
-        0xcf, 1396,
-        0xee, 1396,
-        0xef, 1396,
+        'I', 1397,
+        'i', 1397,
+        0xce, 1397,
+        0xcf, 1397,
+        0xee, 1397,
+        0xef, 1397,
         'O', 1319,
         'o', 1319,
         0xd4, 1319,
@@ -10662,7 +10654,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 176,
         0xe4, 176,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1036:
       ACCEPT_TOKEN(sym_nom);
@@ -10671,8 +10663,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1037:
       ACCEPT_TOKEN(sym_nom);
@@ -10681,8 +10673,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(769);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(770);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1038:
       ACCEPT_TOKEN(sym_nom);
@@ -10692,17 +10684,17 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(605);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1039:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'I', 717,
-        'i', 717,
-        0xce, 717,
-        0xcf, 717,
-        0xee, 717,
-        0xef, 717,
+        'I', 718,
+        'i', 718,
+        0xce, 718,
+        0xcf, 718,
+        0xee, 718,
+        0xef, 718,
         'U', 379,
         'u', 379,
         0xd9, 379,
@@ -10712,7 +10704,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 379,
         0xfc, 379,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1040:
       ACCEPT_TOKEN(sym_nom);
@@ -10721,8 +10713,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(717);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(718);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1041:
       ACCEPT_TOKEN(sym_nom);
@@ -10731,30 +10723,30 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(493);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(494);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1042:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'I', 666,
-        'i', 666,
-        0xce, 666,
-        0xcf, 666,
-        0xee, 666,
-        0xef, 666,
-        'O', 865,
-        'o', 865,
-        0xd4, 865,
-        0xd6, 865,
-        0xf4, 865,
-        0xf6, 865,
+        'I', 667,
+        'i', 667,
+        0xce, 667,
+        0xcf, 667,
+        0xee, 667,
+        0xef, 667,
+        'O', 866,
+        'o', 866,
+        0xd4, 866,
+        0xd6, 866,
+        0xf4, 866,
+        0xf6, 866,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(361);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1043:
       ACCEPT_TOKEN(sym_nom);
@@ -10764,7 +10756,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(329);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1044:
       ACCEPT_TOKEN(sym_nom);
@@ -10774,7 +10766,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(213);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1045:
       ACCEPT_TOKEN(sym_nom);
@@ -10783,8 +10775,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1205);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1206);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1046:
       ACCEPT_TOKEN(sym_nom);
@@ -10793,8 +10785,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1121);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1122);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1047:
       ACCEPT_TOKEN(sym_nom);
@@ -10804,7 +10796,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(626);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1048:
       ACCEPT_TOKEN(sym_nom);
@@ -10813,12 +10805,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(878);
+          lookahead == 0xef) ADVANCE(879);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1300);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1301);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1049:
       ACCEPT_TOKEN(sym_nom);
@@ -10828,7 +10820,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(208);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1050:
       ACCEPT_TOKEN(sym_nom);
@@ -10837,8 +10829,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(840);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(841);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1051:
       ACCEPT_TOKEN(sym_nom);
@@ -10847,8 +10839,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(716);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(717);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1052:
       ACCEPT_TOKEN(sym_nom);
@@ -10857,12 +10849,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(756);
+          lookahead == 0xef) ADVANCE(409);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(712);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1053:
       ACCEPT_TOKEN(sym_nom);
@@ -10871,8 +10863,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(756);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(757);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1054:
       ACCEPT_TOKEN(sym_nom);
@@ -10881,8 +10877,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(335);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(757);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1055:
       ACCEPT_TOKEN(sym_nom);
@@ -10891,8 +10887,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(320);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(335);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1056:
       ACCEPT_TOKEN(sym_nom);
@@ -10901,10 +10897,20 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(834);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(320);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1057:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'I' ||
+          lookahead == 'i' ||
+          lookahead == 0xce ||
+          lookahead == 0xcf ||
+          lookahead == 0xee ||
+          lookahead == 0xef) ADVANCE(835);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1058:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'I', 339,
@@ -10922,21 +10928,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 204,
         0xfc, 204,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1058:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'I' ||
-          lookahead == 'i' ||
-          lookahead == 0xce ||
-          lookahead == 0xcf ||
-          lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1408);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1059:
       ACCEPT_TOKEN(sym_nom);
@@ -10945,8 +10937,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1408);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1409);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1060:
       ACCEPT_TOKEN(sym_nom);
@@ -10955,8 +10951,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(775);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1409);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1061:
       ACCEPT_TOKEN(sym_nom);
@@ -10965,18 +10961,28 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1158);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(777);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1062:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'I' ||
+          lookahead == 'i' ||
+          lookahead == 0xce ||
+          lookahead == 0xcf ||
+          lookahead == 0xee ||
+          lookahead == 0xef) ADVANCE(1159);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1063:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'I', 664,
-        'i', 664,
-        0xce, 664,
-        0xcf, 664,
-        0xee, 664,
-        0xef, 664,
+        'I', 665,
+        'i', 665,
+        0xce, 665,
+        0xcf, 665,
+        0xee, 665,
+        0xef, 665,
         'A', 594,
         'a', 594,
         0xc0, 594,
@@ -10986,17 +10992,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 594,
         0xe4, 594,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1063:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'I' ||
-          lookahead == 'i' ||
-          lookahead == 0xce ||
-          lookahead == 0xcf ||
-          lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(664);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1064:
       ACCEPT_TOKEN(sym_nom);
@@ -11005,8 +11001,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(764);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(665);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1065:
       ACCEPT_TOKEN(sym_nom);
@@ -11015,8 +11011,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(258);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(765);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1066:
       ACCEPT_TOKEN(sym_nom);
@@ -11025,8 +11021,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1236);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(258);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1067:
       ACCEPT_TOKEN(sym_nom);
@@ -11035,12 +11031,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(789);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1237);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1068:
       ACCEPT_TOKEN(sym_nom);
@@ -11049,8 +11041,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(789);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(790);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1069:
       ACCEPT_TOKEN(sym_nom);
@@ -11059,8 +11055,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(162);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(790);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1070:
       ACCEPT_TOKEN(sym_nom);
@@ -11069,8 +11065,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(791);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(162);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1071:
       ACCEPT_TOKEN(sym_nom);
@@ -11079,8 +11075,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1259);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(792);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1072:
       ACCEPT_TOKEN(sym_nom);
@@ -11089,8 +11085,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1434);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1260);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1073:
       ACCEPT_TOKEN(sym_nom);
@@ -11099,12 +11095,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1433);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(477);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1435);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1074:
       ACCEPT_TOKEN(sym_nom);
@@ -11113,8 +11105,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1433);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1434);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(478);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1075:
       ACCEPT_TOKEN(sym_nom);
@@ -11123,8 +11119,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(826);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1434);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1076:
       ACCEPT_TOKEN(sym_nom);
@@ -11133,8 +11129,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(550);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(827);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1077:
       ACCEPT_TOKEN(sym_nom);
@@ -11143,8 +11139,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(723);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(551);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1078:
       ACCEPT_TOKEN(sym_nom);
@@ -11153,8 +11149,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(817);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(724);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1079:
       ACCEPT_TOKEN(sym_nom);
@@ -11163,8 +11159,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(555);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(818);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1080:
       ACCEPT_TOKEN(sym_nom);
@@ -11174,17 +11170,27 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xcf ||
           lookahead == 0xee ||
           lookahead == 0xef) ADVANCE(556);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1081:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'I' ||
+          lookahead == 'i' ||
+          lookahead == 0xce ||
+          lookahead == 0xcf ||
+          lookahead == 0xee ||
+          lookahead == 0xef) ADVANCE(557);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1082:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'I', 800,
-        'i', 800,
-        0xce, 800,
-        0xcf, 800,
-        0xee, 800,
-        0xef, 800,
+        'I', 801,
+        'i', 801,
+        0xce, 801,
+        0xcf, 801,
+        0xee, 801,
+        0xef, 801,
         'A', 144,
         'a', 144,
         0xc0, 144,
@@ -11197,18 +11203,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(857);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1082:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'I' ||
-          lookahead == 'i' ||
-          lookahead == 0xce ||
-          lookahead == 0xcf ||
-          lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(880);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(858);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1083:
       ACCEPT_TOKEN(sym_nom);
@@ -11217,8 +11213,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(1258);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(881);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1084:
       ACCEPT_TOKEN(sym_nom);
@@ -11227,8 +11223,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(727);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(1259);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1085:
       ACCEPT_TOKEN(sym_nom);
@@ -11237,74 +11233,84 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xce ||
           lookahead == 0xcf ||
           lookahead == 0xee ||
-          lookahead == 0xef) ADVANCE(729);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xef) ADVANCE(728);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1086:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'I' ||
+          lookahead == 'i' ||
+          lookahead == 0xce ||
+          lookahead == 0xcf ||
+          lookahead == 0xee ||
+          lookahead == 0xef) ADVANCE(730);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1087:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'O' ||
           lookahead == 'o' ||
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(679);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(680);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1087:
+    case 1088:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'O', 950,
-        'o', 950,
-        0xd4, 950,
-        0xd6, 950,
-        0xf4, 950,
-        0xf6, 950,
-        'U', 680,
-        'u', 680,
-        0xd9, 680,
-        0xdb, 680,
-        0xdc, 680,
-        0xf9, 680,
-        0xfb, 680,
-        0xfc, 680,
+        'O', 951,
+        'o', 951,
+        0xd4, 951,
+        0xd6, 951,
+        0xf4, 951,
+        0xf6, 951,
+        'U', 681,
+        'u', 681,
+        0xd9, 681,
+        0xdb, 681,
+        0xdc, 681,
+        0xf9, 681,
+        0xfb, 681,
+        0xfc, 681,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(759);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(760);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1088:
+    case 1089:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'O' ||
           lookahead == 'o' ||
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(450);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1089:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'O', 869,
-        'o', 869,
-        0xd4, 869,
-        0xd6, 869,
-        0xf4, 869,
-        0xf6, 869,
-        'U', 1430,
-        'u', 1430,
-        0xd9, 1430,
-        0xdb, 1430,
-        0xdc, 1430,
-        0xf9, 1430,
-        0xfb, 1430,
-        0xfc, 1430,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(451);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1090:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'O', 870,
+        'o', 870,
+        0xd4, 870,
+        0xd6, 870,
+        0xf4, 870,
+        0xf6, 870,
+        'U', 1431,
+        'u', 1431,
+        0xd9, 1431,
+        0xdb, 1431,
+        0xdc, 1431,
+        0xf9, 1431,
+        0xfb, 1431,
+        0xfc, 1431,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1091:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'O', 115,
@@ -11322,9 +11328,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 652,
         0xe4, 652,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1091:
+    case 1092:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'O' ||
           lookahead == 'o' ||
@@ -11332,45 +11338,35 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
           lookahead == 0xf6) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1092:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'O', 896,
-        'o', 896,
-        0xd4, 896,
-        0xd6, 896,
-        0xf4, 896,
-        0xf6, 896,
-        'A', 487,
-        'a', 487,
-        0xc0, 487,
-        0xc2, 487,
-        0xc4, 487,
-        0xe0, 487,
-        0xe2, 487,
-        0xe4, 487,
-        'U', 739,
-        'u', 739,
-        0xd9, 739,
-        0xdb, 739,
-        0xdc, 739,
-        0xf9, 739,
-        0xfb, 739,
-        0xfc, 739,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1093:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'O' ||
-          lookahead == 'o' ||
-          lookahead == 0xd4 ||
-          lookahead == 0xd6 ||
-          lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(254);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      ADVANCE_MAP(
+        'O', 897,
+        'o', 897,
+        0xd4, 897,
+        0xd6, 897,
+        0xf4, 897,
+        0xf6, 897,
+        'A', 488,
+        'a', 488,
+        0xc0, 488,
+        0xc2, 488,
+        0xc4, 488,
+        0xe0, 488,
+        0xe2, 488,
+        0xe4, 488,
+        'U', 740,
+        'u', 740,
+        0xd9, 740,
+        0xdb, 740,
+        0xdc, 740,
+        0xf9, 740,
+        0xfb, 740,
+        0xfc, 740,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1094:
       ACCEPT_TOKEN(sym_nom);
@@ -11379,8 +11375,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(671);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(254);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1095:
       ACCEPT_TOKEN(sym_nom);
@@ -11389,8 +11385,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(850);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(672);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1096:
       ACCEPT_TOKEN(sym_nom);
@@ -11399,8 +11395,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(298);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(851);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1097:
       ACCEPT_TOKEN(sym_nom);
@@ -11409,8 +11405,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(298);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1098:
       ACCEPT_TOKEN(sym_nom);
@@ -11419,8 +11415,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(414);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(80);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1099:
       ACCEPT_TOKEN(sym_nom);
@@ -11429,8 +11425,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(461);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(415);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1100:
       ACCEPT_TOKEN(sym_nom);
@@ -11439,8 +11435,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(907);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1101:
       ACCEPT_TOKEN(sym_nom);
@@ -11449,8 +11445,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(584);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(908);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1102:
       ACCEPT_TOKEN(sym_nom);
@@ -11459,8 +11455,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(968);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(584);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1103:
       ACCEPT_TOKEN(sym_nom);
@@ -11469,8 +11465,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(435);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(968);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1104:
       ACCEPT_TOKEN(sym_nom);
@@ -11479,8 +11475,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(866);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(436);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1105:
       ACCEPT_TOKEN(sym_nom);
@@ -11489,8 +11485,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(1267);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(867);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1106:
       ACCEPT_TOKEN(sym_nom);
@@ -11499,38 +11495,38 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(739);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(1268);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1107:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'O', 434,
-        'o', 434,
-        0xd4, 434,
-        0xd6, 434,
-        0xf4, 434,
-        0xf6, 434,
-        'U', 679,
-        'u', 679,
-        0xd9, 679,
-        0xdb, 679,
-        0xdc, 679,
-        0xf9, 679,
-        0xfb, 679,
-        0xfc, 679,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1108:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'O' ||
           lookahead == 'o' ||
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(434);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(740);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1108:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'O', 435,
+        'o', 435,
+        0xd4, 435,
+        0xd6, 435,
+        0xf4, 435,
+        0xf6, 435,
+        'U', 680,
+        'u', 680,
+        0xd9, 680,
+        0xdb, 680,
+        0xdc, 680,
+        0xf9, 680,
+        0xfb, 680,
+        0xfc, 680,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1109:
       ACCEPT_TOKEN(sym_nom);
@@ -11539,8 +11535,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(533);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(435);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1110:
       ACCEPT_TOKEN(sym_nom);
@@ -11549,12 +11545,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(431);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(906);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(534);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1111:
       ACCEPT_TOKEN(sym_nom);
@@ -11563,8 +11555,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(431);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(432);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(907);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1112:
       ACCEPT_TOKEN(sym_nom);
@@ -11573,8 +11569,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(441);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(432);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1113:
       ACCEPT_TOKEN(sym_nom);
@@ -11583,8 +11579,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(229);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(442);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1114:
       ACCEPT_TOKEN(sym_nom);
@@ -11593,8 +11589,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(456);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(229);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1115:
       ACCEPT_TOKEN(sym_nom);
@@ -11603,38 +11599,38 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(872);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(457);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1116:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'O', 1333,
-        'o', 1333,
-        0xd4, 1333,
-        0xd6, 1333,
-        0xf4, 1333,
-        0xf6, 1333,
-        'U', 712,
-        'u', 712,
-        0xd9, 712,
-        0xdb, 712,
-        0xdc, 712,
-        0xf9, 712,
-        0xfb, 712,
-        0xfc, 712,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1117:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'O' ||
           lookahead == 'o' ||
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(1333);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(873);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1117:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'O', 1334,
+        'o', 1334,
+        0xd4, 1334,
+        0xd6, 1334,
+        0xf4, 1334,
+        0xf6, 1334,
+        'U', 713,
+        'u', 713,
+        0xd9, 713,
+        0xdb, 713,
+        0xdc, 713,
+        0xf9, 713,
+        0xfb, 713,
+        0xfc, 713,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1118:
       ACCEPT_TOKEN(sym_nom);
@@ -11643,8 +11639,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(246);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(1334);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1119:
       ACCEPT_TOKEN(sym_nom);
@@ -11653,8 +11649,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(502);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(246);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1120:
       ACCEPT_TOKEN(sym_nom);
@@ -11663,12 +11659,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(514);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(197);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(503);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1121:
       ACCEPT_TOKEN(sym_nom);
@@ -11677,8 +11669,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(430);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(515);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(197);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1122:
       ACCEPT_TOKEN(sym_nom);
@@ -11687,8 +11683,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(463);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(431);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1123:
       ACCEPT_TOKEN(sym_nom);
@@ -11697,8 +11693,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(1278);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(464);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1124:
       ACCEPT_TOKEN(sym_nom);
@@ -11707,8 +11703,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(474);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(1278);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1125:
       ACCEPT_TOKEN(sym_nom);
@@ -11717,8 +11713,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(1320);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(475);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1126:
       ACCEPT_TOKEN(sym_nom);
@@ -11727,8 +11723,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(813);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(1320);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1127:
       ACCEPT_TOKEN(sym_nom);
@@ -11737,10 +11733,20 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(988);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(814);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1128:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'O' ||
+          lookahead == 'o' ||
+          lookahead == 0xd4 ||
+          lookahead == 0xd6 ||
+          lookahead == 0xf4 ||
+          lookahead == 0xf6) ADVANCE(988);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1129:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'O', 1279,
@@ -11749,26 +11755,16 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xd6, 1279,
         0xf4, 1279,
         0xf6, 1279,
-        'A', 507,
-        'a', 507,
-        0xc0, 507,
-        0xc2, 507,
-        0xc4, 507,
-        0xe0, 507,
-        0xe2, 507,
-        0xe4, 507,
+        'A', 508,
+        'a', 508,
+        0xc0, 508,
+        0xc2, 508,
+        0xc4, 508,
+        0xe0, 508,
+        0xe2, 508,
+        0xe4, 508,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1129:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'O' ||
-          lookahead == 'o' ||
-          lookahead == 0xd4 ||
-          lookahead == 0xd6 ||
-          lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(445);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1130:
       ACCEPT_TOKEN(sym_nom);
@@ -11777,8 +11773,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(676);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(446);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1131:
       ACCEPT_TOKEN(sym_nom);
@@ -11787,8 +11783,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(762);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(677);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1132:
       ACCEPT_TOKEN(sym_nom);
@@ -11797,8 +11793,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(677);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(763);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1133:
       ACCEPT_TOKEN(sym_nom);
@@ -11807,8 +11803,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(993);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(678);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1134:
       ACCEPT_TOKEN(sym_nom);
@@ -11817,8 +11813,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(455);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(993);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1135:
       ACCEPT_TOKEN(sym_nom);
@@ -11827,8 +11823,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(1322);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(456);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1136:
       ACCEPT_TOKEN(sym_nom);
@@ -11837,8 +11833,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(1131);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(1323);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1137:
       ACCEPT_TOKEN(sym_nom);
@@ -11847,8 +11843,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(1277);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(1132);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1138:
       ACCEPT_TOKEN(sym_nom);
@@ -11857,8 +11853,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(511);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(1277);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1139:
       ACCEPT_TOKEN(sym_nom);
@@ -11867,8 +11863,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(465);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(512);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1140:
       ACCEPT_TOKEN(sym_nom);
@@ -11877,8 +11873,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(453);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(466);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1141:
       ACCEPT_TOKEN(sym_nom);
@@ -11887,8 +11883,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(437);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(454);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1142:
       ACCEPT_TOKEN(sym_nom);
@@ -11897,8 +11893,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(1331);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(438);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1143:
       ACCEPT_TOKEN(sym_nom);
@@ -11907,10 +11903,20 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(661);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(1332);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1144:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'O' ||
+          lookahead == 'o' ||
+          lookahead == 0xd4 ||
+          lookahead == 0xd6 ||
+          lookahead == 0xf4 ||
+          lookahead == 0xf6) ADVANCE(664);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1145:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'O', 599,
@@ -11919,26 +11925,16 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xd6, 599,
         0xf4, 599,
         0xf6, 599,
-        'A', 1268,
-        'a', 1268,
-        0xc0, 1268,
-        0xc2, 1268,
-        0xc4, 1268,
-        0xe0, 1268,
-        0xe2, 1268,
-        0xe4, 1268,
+        'A', 1269,
+        'a', 1269,
+        0xc0, 1269,
+        0xc2, 1269,
+        0xc4, 1269,
+        0xe0, 1269,
+        0xe2, 1269,
+        0xe4, 1269,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1145:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'O' ||
-          lookahead == 'o' ||
-          lookahead == 0xd4 ||
-          lookahead == 0xd6 ||
-          lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(974);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1146:
       ACCEPT_TOKEN(sym_nom);
@@ -11947,42 +11943,38 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(594);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(974);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1147:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'O', 787,
-        'o', 787,
-        0xd4, 787,
-        0xd6, 787,
-        0xf4, 787,
-        0xf6, 787,
-        'A', 454,
-        'a', 454,
-        0xc0, 454,
-        0xc2, 454,
-        0xc4, 454,
-        0xe0, 454,
-        0xe2, 454,
-        0xe4, 454,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1148:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'O' ||
           lookahead == 'o' ||
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(1266);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(711);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(594);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1148:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'O', 788,
+        'o', 788,
+        0xd4, 788,
+        0xd6, 788,
+        0xf4, 788,
+        0xf6, 788,
+        'A', 455,
+        'a', 455,
+        0xc0, 455,
+        0xc2, 455,
+        0xc4, 455,
+        0xe0, 455,
+        0xe2, 455,
+        0xe4, 455,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1149:
       ACCEPT_TOKEN(sym_nom);
@@ -11991,8 +11983,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(518);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(1267);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(712);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1150:
       ACCEPT_TOKEN(sym_nom);
@@ -12001,8 +11997,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(485);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(519);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1151:
       ACCEPT_TOKEN(sym_nom);
@@ -12011,8 +12007,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(481);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(486);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1152:
       ACCEPT_TOKEN(sym_nom);
@@ -12021,8 +12017,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(758);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(482);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1153:
       ACCEPT_TOKEN(sym_nom);
@@ -12031,12 +12027,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(491);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(759);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1154:
       ACCEPT_TOKEN(sym_nom);
@@ -12045,8 +12037,12 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(451);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(492);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1155:
       ACCEPT_TOKEN(sym_nom);
@@ -12055,8 +12051,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(689);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(452);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1156:
       ACCEPT_TOKEN(sym_nom);
@@ -12065,18 +12061,28 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(920);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(690);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1157:
       ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'O' ||
+          lookahead == 'o' ||
+          lookahead == 0xd4 ||
+          lookahead == 0xd6 ||
+          lookahead == 0xf4 ||
+          lookahead == 0xf6) ADVANCE(921);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1158:
+      ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'O', 1300,
-        'o', 1300,
-        0xd4, 1300,
-        0xd6, 1300,
-        0xf4, 1300,
-        0xf6, 1300,
+        'O', 1301,
+        'o', 1301,
+        0xd4, 1301,
+        0xd6, 1301,
+        0xf4, 1301,
+        0xf6, 1301,
         'A', 238,
         'a', 238,
         0xc0, 238,
@@ -12086,19 +12092,19 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 238,
         0xe4, 238,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1158:
+    case 1159:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'O' ||
           lookahead == 'o' ||
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(483);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(484);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1159:
+    case 1160:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'O' ||
           lookahead == 'o' ||
@@ -12109,18 +12115,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(537);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1160:
-      ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'O' ||
-          lookahead == 'o' ||
-          lookahead == 0xd4 ||
-          lookahead == 0xd6 ||
-          lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(400);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(538);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1161:
       ACCEPT_TOKEN(sym_nom);
@@ -12129,8 +12125,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(164);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(401);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1162:
       ACCEPT_TOKEN(sym_nom);
@@ -12139,8 +12135,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(349);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(164);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1163:
       ACCEPT_TOKEN(sym_nom);
@@ -12149,8 +12145,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(1291);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(349);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1164:
       ACCEPT_TOKEN(sym_nom);
@@ -12159,8 +12155,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(716);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(1291);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1165:
       ACCEPT_TOKEN(sym_nom);
@@ -12169,8 +12165,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(756);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(717);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1166:
       ACCEPT_TOKEN(sym_nom);
@@ -12179,8 +12175,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(320);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(757);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1167:
       ACCEPT_TOKEN(sym_nom);
@@ -12189,8 +12185,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(357);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(320);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1168:
       ACCEPT_TOKEN(sym_nom);
@@ -12199,8 +12195,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(513);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(357);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1169:
       ACCEPT_TOKEN(sym_nom);
@@ -12209,8 +12205,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(908);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(514);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1170:
       ACCEPT_TOKEN(sym_nom);
@@ -12219,8 +12215,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(728);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(909);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1171:
       ACCEPT_TOKEN(sym_nom);
@@ -12229,38 +12225,38 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(554);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(729);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1172:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'O', 500,
-        'o', 500,
-        0xd4, 500,
-        0xd6, 500,
-        0xf4, 500,
-        0xf6, 500,
-        'A', 460,
-        'a', 460,
-        0xc0, 460,
-        0xc2, 460,
-        0xc4, 460,
-        0xe0, 460,
-        0xe2, 460,
-        0xe4, 460,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1173:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'O' ||
           lookahead == 'o' ||
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(504);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(555);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1173:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'O', 501,
+        'o', 501,
+        0xd4, 501,
+        0xd6, 501,
+        0xf4, 501,
+        0xf6, 501,
+        'A', 461,
+        'a', 461,
+        0xc0, 461,
+        0xc2, 461,
+        0xc4, 461,
+        0xe0, 461,
+        0xe2, 461,
+        0xe4, 461,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1174:
       ACCEPT_TOKEN(sym_nom);
@@ -12269,10 +12265,20 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xd4 ||
           lookahead == 0xd6 ||
           lookahead == 0xf4 ||
-          lookahead == 0xf6) ADVANCE(1038);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xf6) ADVANCE(505);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1175:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'O' ||
+          lookahead == 'o' ||
+          lookahead == 0xd4 ||
+          lookahead == 0xd6 ||
+          lookahead == 0xf4 ||
+          lookahead == 0xf6) ADVANCE(1038);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1176:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 115,
@@ -12284,67 +12290,67 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 115,
         0xe4, 115,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1176:
+    case 1177:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 436,
-        'a', 436,
-        0xc0, 436,
-        0xc2, 436,
-        0xc4, 436,
-        0xe0, 436,
-        0xe2, 436,
-        0xe4, 436,
-        'U', 684,
-        'u', 684,
-        0xd9, 684,
-        0xdb, 684,
-        0xdc, 684,
-        0xf9, 684,
-        0xfb, 684,
-        0xfc, 684,
+        'A', 437,
+        'a', 437,
+        0xc0, 437,
+        0xc2, 437,
+        0xc4, 437,
+        0xe0, 437,
+        0xe2, 437,
+        0xe4, 437,
+        'U', 685,
+        'u', 685,
+        0xd9, 685,
+        0xdb, 685,
+        0xdc, 685,
+        0xf9, 685,
+        0xfb, 685,
+        0xfc, 685,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1033);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1177:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 498,
-        'a', 498,
-        0xc0, 498,
-        0xc2, 498,
-        0xc4, 498,
-        0xe0, 498,
-        0xe2, 498,
-        0xe4, 498,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1178:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 354,
-        'a', 354,
-        0xc0, 354,
-        0xc2, 354,
-        0xc4, 354,
-        0xe0, 354,
-        0xe2, 354,
-        0xe4, 354,
+        'A', 499,
+        'a', 499,
+        0xc0, 499,
+        0xc2, 499,
+        0xc4, 499,
+        0xe0, 499,
+        0xe2, 499,
+        0xe4, 499,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1179:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 347,
+        'a', 347,
+        0xc0, 347,
+        0xc2, 347,
+        0xc4, 347,
+        0xe0, 347,
+        0xe2, 347,
+        0xe4, 347,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(71);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1179:
+    case 1180:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 142,
@@ -12356,9 +12362,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 142,
         0xe4, 142,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1180:
+    case 1181:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 298,
@@ -12370,25 +12376,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 298,
         0xe4, 298,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1181:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 227,
-        'a', 227,
-        0xc0, 227,
-        0xc2, 227,
-        0xc4, 227,
-        0xe0, 227,
-        0xe2, 227,
-        0xe4, 227,
-      );
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1182:
       ACCEPT_TOKEN(sym_nom);
@@ -12402,9 +12390,27 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 227,
         0xe4, 227,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1183:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 227,
+        'a', 227,
+        0xc0, 227,
+        0xc2, 227,
+        0xc4, 227,
+        0xe0, 227,
+        0xe2, 227,
+        0xe4, 227,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1184:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 304,
@@ -12416,9 +12422,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 304,
         0xe4, 304,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1184:
+    case 1185:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 241,
@@ -12430,9 +12436,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 241,
         0xe4, 241,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1185:
+    case 1186:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 118,
@@ -12444,27 +12450,27 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 118,
         0xe4, 118,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1186:
+    case 1187:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 448,
-        'a', 448,
-        0xc0, 448,
-        0xc2, 448,
-        0xc4, 448,
-        0xe0, 448,
-        0xe2, 448,
-        0xe4, 448,
+        'A', 449,
+        'a', 449,
+        0xc0, 449,
+        0xc2, 449,
+        0xc4, 449,
+        0xe0, 449,
+        0xe2, 449,
+        0xe4, 449,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(669);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(670);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1187:
+    case 1188:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 139,
@@ -12480,9 +12486,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(71);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1188:
+    case 1189:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 139,
@@ -12494,9 +12500,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 139,
         0xe4, 139,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1189:
+    case 1190:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 297,
@@ -12508,41 +12514,41 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 297,
         0xe4, 297,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1190:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 1267,
-        'a', 1267,
-        0xc0, 1267,
-        0xc2, 1267,
-        0xc4, 1267,
-        0xe0, 1267,
-        0xe2, 1267,
-        0xe4, 1267,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1191:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 406,
-        'a', 406,
-        0xc0, 406,
-        0xc2, 406,
-        0xc4, 406,
-        0xe0, 406,
-        0xe2, 406,
-        0xe4, 406,
+        'A', 1268,
+        'a', 1268,
+        0xc0, 1268,
+        0xc2, 1268,
+        0xc4, 1268,
+        0xe0, 1268,
+        0xe2, 1268,
+        0xe4, 1268,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1192:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 407,
+        'a', 407,
+        0xc0, 407,
+        0xc2, 407,
+        0xc4, 407,
+        0xe0, 407,
+        0xe2, 407,
+        0xe4, 407,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(711);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(712);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1192:
+    case 1193:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 340,
@@ -12557,24 +12563,24 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(515);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1193:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 431,
-        'a', 431,
-        0xc0, 431,
-        0xc2, 431,
-        0xc4, 431,
-        0xe0, 431,
-        0xe2, 431,
-        0xe4, 431,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(516);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1194:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 432,
+        'a', 432,
+        0xc0, 432,
+        0xc2, 432,
+        0xc4, 432,
+        0xe0, 432,
+        0xe2, 432,
+        0xe4, 432,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1195:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 1033,
@@ -12586,111 +12592,111 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 1033,
         0xe4, 1033,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1195:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 438,
-        'a', 438,
-        0xc0, 438,
-        0xc2, 438,
-        0xc4, 438,
-        0xe0, 438,
-        0xe2, 438,
-        0xe4, 438,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1196:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 709,
-        'a', 709,
-        0xc0, 709,
-        0xc2, 709,
-        0xc4, 709,
-        0xe0, 709,
-        0xe2, 709,
-        0xe4, 709,
+        'A', 439,
+        'a', 439,
+        0xc0, 439,
+        0xc2, 439,
+        0xc4, 439,
+        0xe0, 439,
+        0xe2, 439,
+        0xe4, 439,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1197:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 502,
-        'a', 502,
-        0xc0, 502,
-        0xc2, 502,
-        0xc4, 502,
-        0xe0, 502,
-        0xe2, 502,
-        0xe4, 502,
+        'A', 710,
+        'a', 710,
+        0xc0, 710,
+        0xc2, 710,
+        0xc4, 710,
+        0xe0, 710,
+        0xe2, 710,
+        0xe4, 710,
       );
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(503);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1198:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 936,
-        'a', 936,
-        0xc0, 936,
-        0xc2, 936,
-        0xc4, 936,
-        0xe0, 936,
-        0xe2, 936,
-        0xe4, 936,
+        'A', 503,
+        'a', 503,
+        0xc0, 503,
+        0xc2, 503,
+        0xc4, 503,
+        0xe0, 503,
+        0xe2, 503,
+        0xe4, 503,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(504);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1199:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 564,
-        'a', 564,
-        0xc0, 564,
-        0xc2, 564,
-        0xc4, 564,
-        0xe0, 564,
-        0xe2, 564,
-        0xe4, 564,
+        'A', 937,
+        'a', 937,
+        0xc0, 937,
+        0xc2, 937,
+        0xc4, 937,
+        0xe0, 937,
+        0xe2, 937,
+        0xe4, 937,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1200:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 930,
-        'a', 930,
-        0xc0, 930,
-        0xc2, 930,
-        0xc4, 930,
-        0xe0, 930,
-        0xe2, 930,
-        0xe4, 930,
+        'A', 565,
+        'a', 565,
+        0xc0, 565,
+        0xc2, 565,
+        0xc4, 565,
+        0xe0, 565,
+        0xe2, 565,
+        0xe4, 565,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1201:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 430,
-        'a', 430,
-        0xc0, 430,
-        0xc2, 430,
-        0xc4, 430,
-        0xe0, 430,
-        0xe2, 430,
-        0xe4, 430,
+        'A', 931,
+        'a', 931,
+        0xc0, 931,
+        0xc2, 931,
+        0xc4, 931,
+        0xe0, 931,
+        0xe2, 931,
+        0xe4, 931,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1202:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 431,
+        'a', 431,
+        0xc0, 431,
+        0xc2, 431,
+        0xc4, 431,
+        0xe0, 431,
+        0xe2, 431,
+        0xe4, 431,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1203:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 978,
@@ -12702,51 +12708,51 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 978,
         0xe4, 978,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1203:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 462,
-        'a', 462,
-        0xc0, 462,
-        0xc2, 462,
-        0xc4, 462,
-        0xe0, 462,
-        0xe2, 462,
-        0xe4, 462,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1204:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 788,
-        'a', 788,
-        0xc0, 788,
-        0xc2, 788,
-        0xc4, 788,
-        0xe0, 788,
-        0xe2, 788,
-        0xe4, 788,
+        'A', 463,
+        'a', 463,
+        0xc0, 463,
+        0xc2, 463,
+        0xc4, 463,
+        0xe0, 463,
+        0xe2, 463,
+        0xe4, 463,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1205:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 501,
-        'a', 501,
-        0xc0, 501,
-        0xc2, 501,
-        0xc4, 501,
-        0xe0, 501,
-        0xe2, 501,
-        0xe4, 501,
+        'A', 789,
+        'a', 789,
+        0xc0, 789,
+        0xc2, 789,
+        0xc4, 789,
+        0xe0, 789,
+        0xe2, 789,
+        0xe4, 789,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1206:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 502,
+        'a', 502,
+        0xc0, 502,
+        0xc2, 502,
+        0xc4, 502,
+        0xe0, 502,
+        0xe2, 502,
+        0xe4, 502,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1207:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 663,
@@ -12758,9 +12764,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 663,
         0xe4, 663,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1207:
+    case 1208:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 1028,
@@ -12776,9 +12782,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1208:
+    case 1209:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 1028,
@@ -12790,69 +12796,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 1028,
         0xe4, 1028,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1209:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 1271,
-        'a', 1271,
-        0xc0, 1271,
-        0xc2, 1271,
-        0xc4, 1271,
-        0xe0, 1271,
-        0xe2, 1271,
-        0xe4, 1271,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1210:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 667,
-        'a', 667,
-        0xc0, 667,
-        0xc2, 667,
-        0xc4, 667,
-        0xe0, 667,
-        0xe2, 667,
-        0xe4, 667,
-      );
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(673);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1211:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 667,
-        'a', 667,
-        0xc0, 667,
-        0xc2, 667,
-        0xc4, 667,
-        0xe0, 667,
-        0xe2, 667,
-        0xe4, 667,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1212:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 921,
-        'a', 921,
-        0xc0, 921,
-        0xc2, 921,
-        0xc4, 921,
-        0xe0, 921,
-        0xe2, 921,
-        0xe4, 921,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1213:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 1272,
@@ -12864,37 +12810,97 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 1272,
         0xe4, 1272,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1211:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 668,
+        'a', 668,
+        0xc0, 668,
+        0xc2, 668,
+        0xc4, 668,
+        0xe0, 668,
+        0xe2, 668,
+        0xe4, 668,
+      );
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(674);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1212:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 668,
+        'a', 668,
+        0xc0, 668,
+        0xc2, 668,
+        0xc4, 668,
+        0xe0, 668,
+        0xe2, 668,
+        0xe4, 668,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1213:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 922,
+        'a', 922,
+        0xc0, 922,
+        0xc2, 922,
+        0xc4, 922,
+        0xe0, 922,
+        0xe2, 922,
+        0xe4, 922,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1214:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 447,
-        'a', 447,
-        0xc0, 447,
-        0xc2, 447,
-        0xc4, 447,
-        0xe0, 447,
-        0xe2, 447,
-        0xe4, 447,
+        'A', 1273,
+        'a', 1273,
+        0xc0, 1273,
+        0xc2, 1273,
+        0xc4, 1273,
+        0xe0, 1273,
+        0xe2, 1273,
+        0xe4, 1273,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1215:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 466,
-        'a', 466,
-        0xc0, 466,
-        0xc2, 466,
-        0xc4, 466,
-        0xe0, 466,
-        0xe2, 466,
-        0xe4, 466,
+        'A', 448,
+        'a', 448,
+        0xc0, 448,
+        0xc2, 448,
+        0xc4, 448,
+        0xe0, 448,
+        0xe2, 448,
+        0xe4, 448,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1216:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 467,
+        'a', 467,
+        0xc0, 467,
+        0xc2, 467,
+        0xc4, 467,
+        0xe0, 467,
+        0xe2, 467,
+        0xe4, 467,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1217:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 1006,
@@ -12906,9 +12912,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 1006,
         0xe4, 1006,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1217:
+    case 1218:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 594,
@@ -12920,9 +12926,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 594,
         0xe4, 594,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1218:
+    case 1219:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 619,
@@ -12934,9 +12940,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 619,
         0xe4, 619,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1219:
+    case 1220:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 344,
@@ -12948,65 +12954,65 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 344,
         0xe4, 344,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1220:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 491,
-        'a', 491,
-        0xc0, 491,
-        0xc2, 491,
-        0xc4, 491,
-        0xe0, 491,
-        0xe2, 491,
-        0xe4, 491,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1221:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 451,
-        'a', 451,
-        0xc0, 451,
-        0xc2, 451,
-        0xc4, 451,
-        0xe0, 451,
-        0xe2, 451,
-        0xe4, 451,
+        'A', 492,
+        'a', 492,
+        0xc0, 492,
+        0xc2, 492,
+        0xc4, 492,
+        0xe0, 492,
+        0xe2, 492,
+        0xe4, 492,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1222:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 892,
-        'a', 892,
-        0xc0, 892,
-        0xc2, 892,
-        0xc4, 892,
-        0xe0, 892,
-        0xe2, 892,
-        0xe4, 892,
+        'A', 452,
+        'a', 452,
+        0xc0, 452,
+        0xc2, 452,
+        0xc4, 452,
+        0xe0, 452,
+        0xe2, 452,
+        0xe4, 452,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1223:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 912,
-        'a', 912,
-        0xc0, 912,
-        0xc2, 912,
-        0xc4, 912,
-        0xe0, 912,
-        0xe2, 912,
-        0xe4, 912,
+        'A', 893,
+        'a', 893,
+        0xc0, 893,
+        0xc2, 893,
+        0xc4, 893,
+        0xe0, 893,
+        0xe2, 893,
+        0xe4, 893,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1224:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 913,
+        'a', 913,
+        0xc0, 913,
+        0xc2, 913,
+        0xc4, 913,
+        0xe0, 913,
+        0xe2, 913,
+        0xe4, 913,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1225:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 164,
@@ -13021,96 +13027,96 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(679);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(680);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1225:
+    case 1226:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 449,
-        'a', 449,
-        0xc0, 449,
-        0xc2, 449,
-        0xc4, 449,
-        0xe0, 449,
-        0xe2, 449,
-        0xe4, 449,
+        'A', 450,
+        'a', 450,
+        0xc0, 450,
+        0xc2, 450,
+        0xc4, 450,
+        0xe0, 450,
+        0xe2, 450,
+        0xe4, 450,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(92);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1226:
+    case 1227:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 449,
-        'a', 449,
-        0xc0, 449,
-        0xc2, 449,
-        0xc4, 449,
-        0xe0, 449,
-        0xe2, 449,
-        0xe4, 449,
+        'A', 450,
+        'a', 450,
+        0xc0, 450,
+        0xc2, 450,
+        0xc4, 450,
+        0xe0, 450,
+        0xe2, 450,
+        0xe4, 450,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1227:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 449,
-        'a', 449,
-        0xc0, 449,
-        0xc2, 449,
-        0xc4, 449,
-        0xe0, 449,
-        0xe2, 449,
-        0xe4, 449,
-      );
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1228:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 449,
-        'a', 449,
-        0xc0, 449,
-        0xc2, 449,
-        0xc4, 449,
-        0xe0, 449,
-        0xe2, 449,
-        0xe4, 449,
+        'A', 450,
+        'a', 450,
+        0xc0, 450,
+        0xc2, 450,
+        0xc4, 450,
+        0xe0, 450,
+        0xe2, 450,
+        0xe4, 450,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1229:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 803,
-        'a', 803,
-        0xc0, 803,
-        0xc2, 803,
-        0xc4, 803,
-        0xe0, 803,
-        0xe2, 803,
-        0xe4, 803,
+        'A', 450,
+        'a', 450,
+        0xc0, 450,
+        0xc2, 450,
+        0xc4, 450,
+        0xe0, 450,
+        0xe2, 450,
+        0xe4, 450,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1230:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 804,
+        'a', 804,
+        0xc0, 804,
+        0xc2, 804,
+        0xc4, 804,
+        0xe0, 804,
+        0xe2, 804,
+        0xe4, 804,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1230:
+    case 1231:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 245,
@@ -13130,65 +13136,23 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xfb, 115,
         0xfc, 115,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1231:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 460,
-        'a', 460,
-        0xc0, 460,
-        0xc2, 460,
-        0xc4, 460,
-        0xe0, 460,
-        0xe2, 460,
-        0xe4, 460,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1232:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 756,
-        'a', 756,
-        0xc0, 756,
-        0xc2, 756,
-        0xc4, 756,
-        0xe0, 756,
-        0xe2, 756,
-        0xe4, 756,
+        'A', 461,
+        'a', 461,
+        0xc0, 461,
+        0xc2, 461,
+        0xc4, 461,
+        0xe0, 461,
+        0xe2, 461,
+        0xe4, 461,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1233:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 320,
-        'a', 320,
-        0xc0, 320,
-        0xc2, 320,
-        0xc4, 320,
-        0xe0, 320,
-        0xe2, 320,
-        0xe4, 320,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1234:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 464,
-        'a', 464,
-        0xc0, 464,
-        0xc2, 464,
-        0xc4, 464,
-        0xe0, 464,
-        0xe2, 464,
-        0xe4, 464,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1235:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 757,
@@ -13200,9 +13164,51 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 757,
         0xe4, 757,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1234:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 320,
+        'a', 320,
+        0xc0, 320,
+        0xc2, 320,
+        0xc4, 320,
+        0xe0, 320,
+        0xe2, 320,
+        0xe4, 320,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1235:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 465,
+        'a', 465,
+        0xc0, 465,
+        0xc2, 465,
+        0xc4, 465,
+        0xe0, 465,
+        0xe2, 465,
+        0xe4, 465,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1236:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 758,
+        'a', 758,
+        0xc0, 758,
+        0xc2, 758,
+        0xc4, 758,
+        0xe0, 758,
+        0xe2, 758,
+        0xe4, 758,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1237:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 339,
@@ -13214,9 +13220,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 339,
         0xe4, 339,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1237:
+    case 1238:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 248,
@@ -13228,23 +13234,23 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 248,
         0xe4, 248,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1238:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 775,
-        'a', 775,
-        0xc0, 775,
-        0xc2, 775,
-        0xc4, 775,
-        0xe0, 775,
-        0xe2, 775,
-        0xe4, 775,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1239:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 777,
+        'a', 777,
+        0xc0, 777,
+        0xc2, 777,
+        0xc4, 777,
+        0xe0, 777,
+        0xe2, 777,
+        0xe4, 777,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1240:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 239,
@@ -13259,42 +13265,42 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1240:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 482,
-        'a', 482,
-        0xc0, 482,
-        0xc2, 482,
-        0xc4, 482,
-        0xe0, 482,
-        0xe2, 482,
-        0xe4, 482,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1241:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 827,
-        'a', 827,
-        0xc0, 827,
-        0xc2, 827,
-        0xc4, 827,
-        0xe0, 827,
-        0xe2, 827,
-        0xe4, 827,
+        'A', 483,
+        'a', 483,
+        0xc0, 483,
+        0xc2, 483,
+        0xc4, 483,
+        0xe0, 483,
+        0xe2, 483,
+        0xe4, 483,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1242:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 828,
+        'a', 828,
+        0xc0, 828,
+        0xc2, 828,
+        0xc4, 828,
+        0xe0, 828,
+        0xe2, 828,
+        0xe4, 828,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(570);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(571);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1242:
+    case 1243:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 243,
@@ -13306,9 +13312,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 243,
         0xe4, 243,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1243:
+    case 1244:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 385,
@@ -13320,9 +13326,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 385,
         0xe4, 385,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1244:
+    case 1245:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 645,
@@ -13334,119 +13340,119 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 645,
         0xe4, 645,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1245:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 863,
-        'a', 863,
-        0xc0, 863,
-        0xc2, 863,
-        0xc4, 863,
-        0xe0, 863,
-        0xe2, 863,
-        0xe4, 863,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1246:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 792,
-        'a', 792,
-        0xc0, 792,
-        0xc2, 792,
-        0xc4, 792,
-        0xe0, 792,
-        0xe2, 792,
-        0xe4, 792,
+        'A', 864,
+        'a', 864,
+        0xc0, 864,
+        0xc2, 864,
+        0xc4, 864,
+        0xe0, 864,
+        0xe2, 864,
+        0xe4, 864,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1247:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 789,
-        'a', 789,
-        0xc0, 789,
-        0xc2, 789,
-        0xc4, 789,
-        0xe0, 789,
-        0xe2, 789,
-        0xe4, 789,
+        'A', 793,
+        'a', 793,
+        0xc0, 793,
+        0xc2, 793,
+        0xc4, 793,
+        0xe0, 793,
+        0xe2, 793,
+        0xe4, 793,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1248:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 790,
+        'a', 790,
+        0xc0, 790,
+        0xc2, 790,
+        0xc4, 790,
+        0xe0, 790,
+        0xe2, 790,
+        0xe4, 790,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1248:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 789,
-        'a', 789,
-        0xc0, 789,
-        0xc2, 789,
-        0xc4, 789,
-        0xe0, 789,
-        0xe2, 789,
-        0xe4, 789,
-      );
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1460);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1249:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 789,
-        'a', 789,
-        0xc0, 789,
-        0xc2, 789,
-        0xc4, 789,
-        0xe0, 789,
-        0xe2, 789,
-        0xe4, 789,
+        'A', 790,
+        'a', 790,
+        0xc0, 790,
+        0xc2, 790,
+        0xc4, 790,
+        0xe0, 790,
+        0xe2, 790,
+        0xe4, 790,
       );
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1461);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1250:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 789,
-        'a', 789,
-        0xc0, 789,
-        0xc2, 789,
-        0xc4, 789,
-        0xe0, 789,
-        0xe2, 789,
-        0xe4, 789,
+        'A', 790,
+        'a', 790,
+        0xc0, 790,
+        0xc2, 790,
+        0xc4, 790,
+        0xe0, 790,
+        0xe2, 790,
+        0xe4, 790,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1251:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 911,
-        'a', 911,
-        0xc0, 911,
-        0xc2, 911,
-        0xc4, 911,
-        0xe0, 911,
-        0xe2, 911,
-        0xe4, 911,
+        'A', 790,
+        'a', 790,
+        0xc0, 790,
+        0xc2, 790,
+        0xc4, 790,
+        0xe0, 790,
+        0xe2, 790,
+        0xe4, 790,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1252:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 912,
+        'a', 912,
+        0xc0, 912,
+        0xc2, 912,
+        0xc4, 912,
+        0xe0, 912,
+        0xe2, 912,
+        0xe4, 912,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1253:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 377,
@@ -13458,39 +13464,21 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 377,
         0xe4, 377,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1253:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 410,
-        'a', 410,
-        0xc0, 410,
-        0xc2, 410,
-        0xc4, 410,
-        0xe0, 410,
-        0xe2, 410,
-        0xe4, 410,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1254:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 1047,
-        'a', 1047,
-        0xc0, 1047,
-        0xc2, 1047,
-        0xc4, 1047,
-        0xe0, 1047,
-        0xe2, 1047,
-        0xe4, 1047,
+        'A', 411,
+        'a', 411,
+        0xc0, 411,
+        0xc2, 411,
+        0xc4, 411,
+        0xe0, 411,
+        0xe2, 411,
+        0xe4, 411,
       );
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1255:
       ACCEPT_TOKEN(sym_nom);
@@ -13504,9 +13492,27 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 1047,
         0xe4, 1047,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1256:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 1047,
+        'a', 1047,
+        0xc0, 1047,
+        0xc2, 1047,
+        0xc4, 1047,
+        0xe0, 1047,
+        0xe2, 1047,
+        0xe4, 1047,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1257:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 658,
@@ -13518,9 +13524,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 658,
         0xe4, 658,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1257:
+    case 1258:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 1038,
@@ -13532,23 +13538,23 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 1038,
         0xe4, 1038,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1258:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 497,
-        'a', 497,
-        0xc0, 497,
-        0xc2, 497,
-        0xc4, 497,
-        0xe0, 497,
-        0xe2, 497,
-        0xe4, 497,
-      );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1259:
+      ACCEPT_TOKEN(sym_nom);
+      ADVANCE_MAP(
+        'A', 498,
+        'a', 498,
+        0xc0, 498,
+        0xc2, 498,
+        0xc4, 498,
+        0xe0, 498,
+        0xe2, 498,
+        0xe4, 498,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1260:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
         'A', 143,
@@ -13560,79 +13566,67 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         0xe2, 143,
         0xe4, 143,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1260:
-      ACCEPT_TOKEN(sym_nom);
-      ADVANCE_MAP(
-        'A', 824,
-        'a', 824,
-        0xc0, 824,
-        0xc2, 824,
-        0xc4, 824,
-        0xe0, 824,
-        0xe2, 824,
-        0xe4, 824,
-      );
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1261:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 824,
-        'a', 824,
-        0xc0, 824,
-        0xc2, 824,
-        0xc4, 824,
-        0xe0, 824,
-        0xe2, 824,
-        0xe4, 824,
+        'A', 825,
+        'a', 825,
+        0xc0, 825,
+        0xc2, 825,
+        0xc4, 825,
+        0xe0, 825,
+        0xe2, 825,
+        0xe4, 825,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1262:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 1070,
-        'a', 1070,
-        0xc0, 1070,
-        0xc2, 1070,
-        0xc4, 1070,
-        0xe0, 1070,
-        0xe2, 1070,
-        0xe4, 1070,
+        'A', 825,
+        'a', 825,
+        0xc0, 825,
+        0xc2, 825,
+        0xc4, 825,
+        0xe0, 825,
+        0xe2, 825,
+        0xe4, 825,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1263:
       ACCEPT_TOKEN(sym_nom);
       ADVANCE_MAP(
-        'A', 828,
-        'a', 828,
-        0xc0, 828,
-        0xc2, 828,
-        0xc4, 828,
-        0xe0, 828,
-        0xe2, 828,
-        0xe4, 828,
+        'A', 1071,
+        'a', 1071,
+        0xc0, 1071,
+        0xc2, 1071,
+        0xc4, 1071,
+        0xe0, 1071,
+        0xe2, 1071,
+        0xe4, 1071,
       );
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1264:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'U' ||
-          lookahead == 'u' ||
-          lookahead == 0xd9 ||
-          lookahead == 0xdb ||
-          lookahead == 0xdc ||
-          lookahead == 0xf9 ||
-          lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(679);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      ADVANCE_MAP(
+        'A', 829,
+        'a', 829,
+        0xc0, 829,
+        0xc2, 829,
+        0xc4, 829,
+        0xe0, 829,
+        0xe2, 829,
+        0xe4, 829,
+      );
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1265:
       ACCEPT_TOKEN(sym_nom);
@@ -13643,8 +13637,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(932);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(680);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1266:
       ACCEPT_TOKEN(sym_nom);
@@ -13655,8 +13649,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(524);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(933);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1267:
       ACCEPT_TOKEN(sym_nom);
@@ -13667,8 +13661,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(525);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1268:
       ACCEPT_TOKEN(sym_nom);
@@ -13679,8 +13673,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(853);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1269:
       ACCEPT_TOKEN(sym_nom);
@@ -13691,8 +13685,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(37);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(854);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1270:
       ACCEPT_TOKEN(sym_nom);
@@ -13703,8 +13697,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(651);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(37);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1271:
       ACCEPT_TOKEN(sym_nom);
@@ -13715,8 +13709,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(88);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(651);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1272:
       ACCEPT_TOKEN(sym_nom);
@@ -13727,8 +13721,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(48);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(88);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1273:
       ACCEPT_TOKEN(sym_nom);
@@ -13739,8 +13733,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(48);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1274:
       ACCEPT_TOKEN(sym_nom);
@@ -13751,8 +13745,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(408);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(80);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1275:
       ACCEPT_TOKEN(sym_nom);
@@ -13763,8 +13757,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(412);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(413);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1276:
       ACCEPT_TOKEN(sym_nom);
@@ -13776,7 +13770,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(587);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1277:
       ACCEPT_TOKEN(sym_nom);
@@ -13787,8 +13781,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(837);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(838);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1278:
       ACCEPT_TOKEN(sym_nom);
@@ -13799,8 +13793,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(558);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(559);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1279:
       ACCEPT_TOKEN(sym_nom);
@@ -13811,8 +13805,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1280:
       ACCEPT_TOKEN(sym_nom);
@@ -13824,7 +13818,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(158);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1281:
       ACCEPT_TOKEN(sym_nom);
@@ -13836,7 +13830,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(255);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1282:
       ACCEPT_TOKEN(sym_nom);
@@ -13847,8 +13841,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1363);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1364);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1283:
       ACCEPT_TOKEN(sym_nom);
@@ -13859,8 +13853,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(731);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(732);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1284:
       ACCEPT_TOKEN(sym_nom);
@@ -13871,8 +13865,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(721);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(722);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1285:
       ACCEPT_TOKEN(sym_nom);
@@ -13883,8 +13877,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1286:
       ACCEPT_TOKEN(sym_nom);
@@ -13896,7 +13890,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(323);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1287:
       ACCEPT_TOKEN(sym_nom);
@@ -13907,8 +13901,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(930);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(931);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1288:
       ACCEPT_TOKEN(sym_nom);
@@ -13920,7 +13914,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(375);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1289:
       ACCEPT_TOKEN(sym_nom);
@@ -13932,7 +13926,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(332);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1290:
       ACCEPT_TOKEN(sym_nom);
@@ -13944,7 +13938,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(308);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1291:
       ACCEPT_TOKEN(sym_nom);
@@ -13956,7 +13950,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(367);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1292:
       ACCEPT_TOKEN(sym_nom);
@@ -13968,7 +13962,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(305);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1293:
       ACCEPT_TOKEN(sym_nom);
@@ -13979,8 +13973,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1337);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1338);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1294:
       ACCEPT_TOKEN(sym_nom);
@@ -13991,8 +13985,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1376);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1377);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1295:
       ACCEPT_TOKEN(sym_nom);
@@ -14004,7 +13998,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(1028);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1296:
       ACCEPT_TOKEN(sym_nom);
@@ -14015,8 +14009,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(575);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(576);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1297:
       ACCEPT_TOKEN(sym_nom);
@@ -14027,8 +14021,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(754);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(755);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1298:
       ACCEPT_TOKEN(sym_nom);
@@ -14039,8 +14033,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(568);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1347);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1299:
       ACCEPT_TOKEN(sym_nom);
@@ -14051,8 +14045,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(570);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(569);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1300:
       ACCEPT_TOKEN(sym_nom);
@@ -14063,8 +14057,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(566);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(571);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1301:
       ACCEPT_TOKEN(sym_nom);
@@ -14075,8 +14069,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1440);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(567);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1302:
       ACCEPT_TOKEN(sym_nom);
@@ -14087,8 +14081,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1347);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1441);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1303:
       ACCEPT_TOKEN(sym_nom);
@@ -14099,8 +14093,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(958);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1349);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1304:
       ACCEPT_TOKEN(sym_nom);
@@ -14111,8 +14105,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(572);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(958);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1305:
       ACCEPT_TOKEN(sym_nom);
@@ -14123,8 +14117,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1351);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(573);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1306:
       ACCEPT_TOKEN(sym_nom);
@@ -14135,8 +14129,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1354);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1355);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1307:
       ACCEPT_TOKEN(sym_nom);
@@ -14147,8 +14141,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1451);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1452);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1308:
       ACCEPT_TOKEN(sym_nom);
@@ -14159,8 +14153,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1365);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1366);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1309:
       ACCEPT_TOKEN(sym_nom);
@@ -14171,8 +14165,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(530);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(529);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1310:
       ACCEPT_TOKEN(sym_nom);
@@ -14183,8 +14177,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(891);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(892);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1311:
       ACCEPT_TOKEN(sym_nom);
@@ -14195,8 +14189,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1399);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1400);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1312:
       ACCEPT_TOKEN(sym_nom);
@@ -14208,7 +14202,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(591);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1313:
       ACCEPT_TOKEN(sym_nom);
@@ -14220,7 +14214,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(609);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1314:
       ACCEPT_TOKEN(sym_nom);
@@ -14231,8 +14225,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1315:
       ACCEPT_TOKEN(sym_nom);
@@ -14244,7 +14238,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(605);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1316:
       ACCEPT_TOKEN(sym_nom);
@@ -14255,8 +14249,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1455);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1456);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1317:
       ACCEPT_TOKEN(sym_nom);
@@ -14268,7 +14262,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(164);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1318:
       ACCEPT_TOKEN(sym_nom);
@@ -14280,7 +14274,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(329);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1319:
       ACCEPT_TOKEN(sym_nom);
@@ -14291,8 +14285,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(844);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(845);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1320:
       ACCEPT_TOKEN(sym_nom);
@@ -14304,7 +14298,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(607);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1321:
       ACCEPT_TOKEN(sym_nom);
@@ -14315,8 +14309,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(320);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(409);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1322:
       ACCEPT_TOKEN(sym_nom);
@@ -14327,8 +14321,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(688);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(320);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1323:
       ACCEPT_TOKEN(sym_nom);
@@ -14339,8 +14333,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(339);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(689);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1324:
       ACCEPT_TOKEN(sym_nom);
@@ -14351,8 +14345,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1215);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1325:
       ACCEPT_TOKEN(sym_nom);
@@ -14363,8 +14357,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(364);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1216);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1326:
       ACCEPT_TOKEN(sym_nom);
@@ -14375,8 +14369,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1261);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(364);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1327:
       ACCEPT_TOKEN(sym_nom);
@@ -14387,8 +14381,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(376);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1262);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1328:
       ACCEPT_TOKEN(sym_nom);
@@ -14399,8 +14393,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(1231);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(376);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1329:
       ACCEPT_TOKEN(sym_nom);
@@ -14411,8 +14405,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(793);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(1232);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1330:
       ACCEPT_TOKEN(sym_nom);
@@ -14423,8 +14417,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(918);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(794);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1331:
       ACCEPT_TOKEN(sym_nom);
@@ -14435,8 +14429,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(818);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(919);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1332:
       ACCEPT_TOKEN(sym_nom);
@@ -14447,8 +14441,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(190);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(819);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1333:
       ACCEPT_TOKEN(sym_nom);
@@ -14459,8 +14453,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(812);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(190);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1334:
       ACCEPT_TOKEN(sym_nom);
@@ -14471,8 +14465,8 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(424);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(813);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1335:
       ACCEPT_TOKEN(sym_nom);
@@ -14484,7 +14478,7 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
           lookahead == 0xfc) ADVANCE(425);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1336:
       ACCEPT_TOKEN(sym_nom);
@@ -14495,994 +14489,1006 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 0xdc ||
           lookahead == 0xf9 ||
           lookahead == 0xfb ||
-          lookahead == 0xfc) ADVANCE(421);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          lookahead == 0xfc) ADVANCE(426);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1337:
       ACCEPT_TOKEN(sym_nom);
-      if (lookahead == 'E' ||
-          lookahead == 'e' ||
-          (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(679);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (lookahead == 'U' ||
+          lookahead == 'u' ||
+          lookahead == 0xd9 ||
+          lookahead == 0xdb ||
+          lookahead == 0xdc ||
+          lookahead == 0xf9 ||
+          lookahead == 0xfb ||
+          lookahead == 0xfc) ADVANCE(422);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1338:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(680);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1339:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(37);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1340:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(57);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(37);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1341:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(44);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(57);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1342:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1460);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(44);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1343:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(69);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1461);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1344:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(43);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(69);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1345:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(70);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(43);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1346:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(39);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(70);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1347:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(51);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(71);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1348:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(38);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(39);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1349:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(856);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(51);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1350:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(321);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(38);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1351:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(71);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(857);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1352:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(117);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(321);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1353:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(40);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(117);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1354:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(42);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(40);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1355:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(91);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(42);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1356:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(66);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(91);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1357:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(114);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(66);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1358:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(41);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(114);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1359:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1461);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(41);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1360:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(52);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1361:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(298);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(52);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1362:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(89);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(298);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1363:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(80);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(89);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1364:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(65);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(80);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1365:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(46);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(65);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1366:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(63);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(46);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1367:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(99);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(63);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1368:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(72);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(99);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1369:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(93);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(72);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1370:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(78);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(93);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1371:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(74);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(78);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1372:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(369);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(74);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1373:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(420);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(369);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1374:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(855);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(421);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1375:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(108);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(856);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1376:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(739);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(108);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1377:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1338);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(740);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1378:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(119);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1339);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1379:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(434);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(119);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1380:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(528);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(435);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1381:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(198);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(530);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1382:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(106);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(198);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1383:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(415);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(106);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1384:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(259);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(416);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1385:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(906);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(259);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1386:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(196);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(907);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1387:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(636);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(196);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1388:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(441);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(636);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1389:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(709);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(442);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1390:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(735);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(710);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1391:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(307);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(736);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1392:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1363);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(307);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1393:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1190);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1364);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1394:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(611);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1191);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1395:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(744);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(611);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1396:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(564);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(745);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1397:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(795);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(565);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1398:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(910);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(796);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1399:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1296);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(911);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1400:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1209);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1296);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1401:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(870);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1210);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1402:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(657);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(871);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1403:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1278);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(657);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1404:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1285);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1278);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1405:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(501);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1285);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1406:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(571);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(502);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1407:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(470);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(572);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1408:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(575);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(471);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1409:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(499);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(576);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1410:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(439);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(500);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1411:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(570);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(440);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1412:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(659);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(571);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1413:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(592);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(660);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1414:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(604);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(592);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1415:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1006);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(604);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1416:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(776);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1006);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1417:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(614);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(778);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1418:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1298);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(614);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1419:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1213);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1299);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1420:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(591);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1214);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1421:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(346);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(591);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1422:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(547);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(346);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1423:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(386);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(548);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1424:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(593);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(386);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1425:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(250);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(593);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1426:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(496);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(250);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1427:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(621);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(497);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1428:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1396);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(621);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1429:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1300);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1397);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1430:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(771);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1301);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1431:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(316);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(772);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1432:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(912);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(316);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1433:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(449);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(913);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1434:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1304);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(450);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1435:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(460);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1305);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1436:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1299);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(461);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1437:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1388);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1300);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1438:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(320);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(1389);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1439:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(464);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(320);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1440:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(778);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(465);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1441:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(473);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(780);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1442:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(616);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(474);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1443:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(475);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(616);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1444:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(508);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(476);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1445:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(948);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(509);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1446:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(665);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(949);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1447:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(492);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(666);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1448:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(720);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(493);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1449:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(791);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(721);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1450:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(649);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(792);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1451:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(815);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(649);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1452:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(506);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(816);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1453:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(719);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(507);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1454:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(810);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(720);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1455:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(497);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(811);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1456:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(505);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(498);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1457:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(914);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(506);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1458:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(425);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(915);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1459:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'e' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
-          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(421);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(426);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1460:
+      ACCEPT_TOKEN(sym_nom);
+      if (lookahead == 'E' ||
+          lookahead == 'e' ||
+          (0xc8 <= lookahead && lookahead <= 0xcb) ||
+          (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(422);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
+      END_STATE();
+    case 1461:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'R' ||
@@ -15490,9 +15496,9 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 'r' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
-    case 1461:
+    case 1462:
       ACCEPT_TOKEN(sym_nom);
       if (lookahead == 'E' ||
           lookahead == 'S' ||
@@ -15500,67 +15506,67 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == 's' ||
           (0xc8 <= lookahead && lookahead <= 0xcb) ||
           (0xe8 <= lookahead && lookahead <= 0xeb)) ADVANCE(115);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
-      END_STATE();
-    case 1462:
-      ACCEPT_TOKEN(sym_nom);
-      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1462);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1463:
-      ACCEPT_TOKEN(anon_sym_EQ);
+      ACCEPT_TOKEN(sym_nom);
+      if (set_contains(sym_nom_character_set_2, 771, lookahead)) ADVANCE(1463);
       END_STATE();
     case 1464:
-      ACCEPT_TOKEN(anon_sym_PLUS);
+      ACCEPT_TOKEN(anon_sym_EQ);
       END_STATE();
     case 1465:
-      ACCEPT_TOKEN(anon_sym_DASH);
+      ACCEPT_TOKEN(anon_sym_PLUS);
       END_STATE();
     case 1466:
-      ACCEPT_TOKEN(anon_sym_STAR);
+      ACCEPT_TOKEN(anon_sym_DASH);
       END_STATE();
     case 1467:
-      ACCEPT_TOKEN(anon_sym_SLASH);
+      ACCEPT_TOKEN(anon_sym_STAR);
       END_STATE();
     case 1468:
-      ACCEPT_TOKEN(anon_sym_LT);
+      ACCEPT_TOKEN(anon_sym_SLASH);
       END_STATE();
     case 1469:
-      ACCEPT_TOKEN(anon_sym_GT);
+      ACCEPT_TOKEN(anon_sym_LT);
       END_STATE();
     case 1470:
-      ACCEPT_TOKEN(anon_sym_PERCENT);
+      ACCEPT_TOKEN(anon_sym_GT);
       END_STATE();
     case 1471:
-      ACCEPT_TOKEN(anon_sym_BANG);
+      ACCEPT_TOKEN(anon_sym_PERCENT);
       END_STATE();
     case 1472:
-      ACCEPT_TOKEN(anon_sym_QMARK);
+      ACCEPT_TOKEN(anon_sym_BANG);
       END_STATE();
     case 1473:
-      ACCEPT_TOKEN(anon_sym_AMP);
+      ACCEPT_TOKEN(anon_sym_QMARK);
       END_STATE();
     case 1474:
-      ACCEPT_TOKEN(anon_sym_PIPE);
+      ACCEPT_TOKEN(anon_sym_AMP);
       END_STATE();
     case 1475:
-      ACCEPT_TOKEN(anon_sym_SEMI);
+      ACCEPT_TOKEN(anon_sym_PIPE);
       END_STATE();
     case 1476:
-      ACCEPT_TOKEN(anon_sym_AT);
+      ACCEPT_TOKEN(anon_sym_SEMI);
       END_STATE();
     case 1477:
-      ACCEPT_TOKEN(anon_sym_DOLLAR);
+      ACCEPT_TOKEN(anon_sym_AT);
       END_STATE();
     case 1478:
-      ACCEPT_TOKEN(anon_sym_CARET);
+      ACCEPT_TOKEN(anon_sym_DOLLAR);
       END_STATE();
     case 1479:
-      ACCEPT_TOKEN(anon_sym_TILDE);
+      ACCEPT_TOKEN(anon_sym_CARET);
       END_STATE();
     case 1480:
-      ACCEPT_TOKEN(anon_sym_BSLASH);
+      ACCEPT_TOKEN(anon_sym_TILDE);
       END_STATE();
     case 1481:
+      ACCEPT_TOKEN(anon_sym_BSLASH);
+      END_STATE();
+    case 1482:
       ACCEPT_TOKEN(anon_sym_BQUOTE);
       END_STATE();
     default:
