@@ -6345,6 +6345,7 @@ page "documentation_20" dans "documentation" adresse "/documentation/navigation"
                     texte "All categories"
                 sinon :
                     texte "Category: {category}"
+        texte "A link to the same page with another filter is a navigation: `quand la page se charge` runs again, as with the history arrows. `changer category par …` changes the filter without reloading the page."
         soustitre "Sub-pages"
         code humalis :
             page "space" :
@@ -6433,6 +6434,7 @@ page "documentation_20" dans "documentation" adresse "/documentation/navigation"
                     texte "Toutes les catégories"
                 sinon :
                     texte "Catégorie : {categorie}"
+        texte "Un lien vers la même page avec un autre filtre est une navigation : `quand la page se charge` repart, comme les flèches de l'historique. `changer categorie par …` change le filtre sans recharger la page."
         soustitre "Les sous-pages"
         code humalis :
             page "espace" :

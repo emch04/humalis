@@ -4952,6 +4952,10 @@ page "catalogue" avec filtre categorie :
         texte "Catégorie : {categorie}"
 ```
 
+Un lien vers la même page avec un autre filtre est une navigation : `quand la page se
+charge` repart, comme les flèches de l'historique. `changer categorie par …` change le
+filtre sans recharger la page.
+
 ### Les sous-pages
 
 ```humalis

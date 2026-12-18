@@ -645,7 +645,9 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
       e.ligne(`case ${nomRoute(ecran.nom)}${valeurs.length ? `(${valeurs.join(', ')})` : ''}`);
     }
     e.ligne();
-    e.ligne(`static let accueilHumalis: Route = .${nomRoute(entree.nom)}`);
+    // Une page d'entrée à filtres : « .accueil() », ses filtres à rien (Swift refuse « .accueil » seul).
+    const entreeAFiltres = (app.pages.get(entree.nom)?.filtres.length ?? 0) > 0;
+    e.ligne(`static let accueilHumalis: Route = .${nomRoute(entree.nom)}${entreeAFiltres ? '()' : ''}`);
     e.ligne();
     // Revenir en arrière depuis une page de connexion ne ferait que renvoyer vers elle.
     // Une page sans entete et en pleine fenetre occupe aussi toute la fenêtre, sans barre latérale.
@@ -663,7 +665,10 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
           const noms = [...info.parametres, ...info.filtres.map((f) => f.nom)].map(nomSwift);
           e.ligne(`case .${nomRoute(ecran.nom)}${noms.length ? `(${noms.map((n) => `let ${n}`).join(', ')})` : ''}:`);
           e.indenter(() => {
-            const appel = `${nomPage(ecran.nom)}(${noms.map((n) => `${n}: ${n}`).join(', ')})`;
+            // La page d'entrée empilée par un lien avec un filtre (« lien … vers "accueil" avec fiche "f1" ») : son chargement part.
+            const filtres = ecran.nom === entree.nom ? info.filtres.map((f) => nomSwift(f.nom)) : [];
+            const empilee = filtres.length ? `.environment(\\.empileeHumalis, ${filtres.map((n) => `${n} != nil`).join(' || ')})` : '';
+            const appel = `${nomPage(ecran.nom)}(${noms.map((n) => `${n}: ${n}`).join(', ')})${empilee}`;
             const parent = ecran.parent !== undefined ? application.ecrans.find((p) => p.nom === ecran.parent) : undefined;
             const contenu = parent ? `${nomPage(parent.nom)}(sousPage: AnyView(${appel}))` : appel;
             if (ecran.reservee) {
@@ -676,6 +681,12 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
       });
     });
   });
+  if (app.pages.get(entree.nom)?.filtres.length) {
+    e.ligne();
+    e.ligne('/** Vrai pour la page d\'entrée empilée par un lien avec un filtre : elle n\'est pas la racine, son chargement part à l\'ouverture. */');
+    e.ligne('private struct EmpileeHumalisCle: EnvironmentKey { static let defaultValue = false }');
+    e.ligne('extension EnvironmentValues { var empileeHumalis: Bool { get { self[EmpileeHumalisCle.self] } set { self[EmpileeHumalisCle.self] = newValue } } }');
+  }
   e.ligne();
   e.ligne('/** Où en est la personne dans les pages. */');
   e.ligne('@MainActor @Observable final class Routeur {');

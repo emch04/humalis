@@ -145,7 +145,9 @@ function texteJs(parties: PartiesTexte, contexte: ContexteJs, langue?: string): 
     const type = contexte.types.get(p.variable);
     // Un vrai ou faux s'écrit en français, comme sur les autres cibles.
     if (type?.genre === 'booleen' || p.booleen) return `\${${chemin(p.variable, contexte)} ? 'vrai' : 'faux'}`;
-    return type?.genre === 'liste' ? `\${${chemin(p.variable, contexte)}.join(', ')}` : `\${${chemin(p.variable, contexte)}}`;
+    if (type?.genre === 'liste') return `\${${chemin(p.variable, contexte)}.join(', ')}`;
+    // Une valeur qui peut être rien (un filtre absent de l'adresse) : rien ne s'affiche, jamais « null ».
+    return contexte.facultatives?.has(premier) ? `\${${chemin(p.variable, contexte)} ?? ''}` : `\${${chemin(p.variable, contexte)}}`;
   });
   return `\`${morceaux.join('')}\``;
 }

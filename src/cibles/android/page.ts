@@ -470,7 +470,9 @@ export class GenerateurPage implements HoteActions {
         if (session) e.ligne('    Session.attendre()');
         for (const l of texte.trimEnd().split('\n')) e.ligne(l);
         e.ligne('}');
-        e.ligne(`LaunchedEffect(Unit) { ${f}() }`);
+        // Les filtres reçus par l'adresse : un lien vers la même page avec un autre filtre relance le chargement.
+        const recus = (this.ecran.filtres ?? []).map((filtre) => `${nomKotlin(filtre.nom)}Lu`);
+        e.ligne(`LaunchedEffect(${recus.length ? recus.join(', ') : 'Unit'}) { ${f}() }`);
       }
       // « quand la fenetre "…" se ferme » : chaque passage d'ouverte à fermée (son bouton, retour, toucher dehors, « cacher »).
       for (const [i, { id, fonction }] of this.fermetures.entries()) {

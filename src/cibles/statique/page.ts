@@ -245,7 +245,12 @@ export class GenerateurPage {
       this.contexte.types.set(p, { genre: 'texte' });
       this.nomsPris.add(nomJs(p));
     }
-    this.contexte.facultatives = new Set([...ecran.etat, ...ecran.calculs].filter((e) => e.facultatif).map((e) => e.nom));
+    // « page "accueil" avec filtre fiche » : lu dans l'adresse (index.html?fiche=…), rien s'il manque.
+    for (const f of ecran.filtres ?? []) {
+      this.contexte.types.set(f.nom, f.nombre ? { genre: 'nombre' } : { genre: 'texte' });
+      this.nomsPris.add(nomJs(f.nom));
+    }
+    this.contexte.facultatives = new Set([...[...ecran.etat, ...ecran.calculs].filter((e) => e.facultatif).map((e) => e.nom), ...(ecran.filtres ?? []).map((f) => f.nom)]);
     this.contexte.sortes = new Map();
     this.recenser(ecran.vue, []);
     for (const g of ecran.gestionnaires) this.enregistrer(g, []);
@@ -603,6 +608,18 @@ ${prise}${code}}
       for (const p of this.ecran.parametresAdresse) {
         e.ligne(`const ${nomJs(p)} = new URLSearchParams(location.search).get(${chaine(camel(p))}) ?? '';`);
       }
+    }
+    if (this.ecran.filtres?.length) {
+      e.ligne('// Les filtres de la page, lus dans son adresse (index.html?fiche=…) : rien s’ils manquent.');
+      for (const f of this.ecran.filtres) {
+        const lu = `new URLSearchParams(location.search).get(${chaine(f.nom)})`;
+        e.ligne(f.nombre
+          ? `let ${nomJs(f.nom)} = ((t) => (t === null || t === '' || Number.isNaN(Number(t)) ? null : Number(t)))(${lu});`
+          : `let ${nomJs(f.nom)} = ${lu} || null;`);
+      }
+      // Le retour arrière sur une adresse aux autres filtres : la page repart, comme sur le web.
+      e.ligne('let $rechercheFiltres = location.search;');
+      e.ligne("addEventListener('popstate', () => { if (location.search !== $rechercheFiltres) location.reload(); });");
     }
     if (this.ecran.etat.length > 0) {
       e.ligne('// L’état de la page.');
@@ -1032,6 +1049,13 @@ ${prise}${code}}
         case 'changerTexte':
           for (const id of action.ids) e.ligne(`textes = { ...textes, ${chaine(id)}: ${x(action.texte)} };`);
           break;
+        case 'filtre': {
+          // « changer fiche par … » : le filtre change dans la page et dans l'adresse (une entrée de l'historique), sans recharger.
+          const v = nomJs(action.nom);
+          e.ligne(`${v} = ${x(action.valeur)};`);
+          e.ligne(`{ const s = new URLSearchParams(location.search); if (${v} === null || ${v} === undefined || ${v} === '') s.delete(${chaine(action.nom)}); else s.set(${chaine(action.nom)}, String(${v})); $rechercheFiltres = s.toString() ? '?' + s : ''; history.pushState(null, '', location.pathname + $rechercheFiltres + location.hash); }`);
+          break;
+        }
         case 'viderChamp':
           e.ligne(`${this.contexte.champs.get(action.id)!} = ${this.contexte.sortes?.get(action.id) === 'case' ? 'false' : "''"};`);
           break;
@@ -1724,6 +1748,8 @@ ${prise}${code}}
     const env = new Environnement(this.contexte.types);
     // Un paramètre de l'adresse n'est connu qu'à l'ouverture de la page : vide au départ.
     for (const p of this.ecran.parametresAdresse ?? []) env.definir(p, '');
+    // Un filtre aussi : rien au départ.
+    for (const f of this.ecran.filtres ?? []) env.definir(f.nom, null);
     // Le HTML de départ est écrit dans la première langue du site.
     if (this.site.langues) env.definir('langue', this.site.langues[0].code);
     for (const e of [...this.site.partages, ...this.ecran.etat]) env.definir(e.nom, evaluer(e.initiale, env));

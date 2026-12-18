@@ -637,6 +637,12 @@ export class GenerateurPage implements HotePage {
     for (const p of this.ecran.parametresAdresse ?? []) e.ligne(`let ${nomSwift(p)}: String`);
     if (/\bsousPage\b/.test(tout)) e.ligne('var sousPage: AnyView? = nil');
     for (const f of this.ecran.filtres ?? []) e.ligne(`@State var ${nomSwift(f.nom)}: ${f.nombre ? 'Double?' : 'String?'}`);
+    if (this.entreeEmpilable()) e.ligne('@Environment(\\.empileeHumalis) private var empileeHumalis');
+  }
+
+  /** La page d'entrée qui a des filtres : un lien avec un filtre l'empile au-dessus d'elle-même. */
+  private entreeEmpilable(): boolean {
+    return this.ecran.nom === this.app.pageEntree && !this.parametres && !this.nomForce && Boolean(this.ecran.filtres?.length);
   }
 
   private ecrireProprietes(e: Ecrivain, tout: string, initialisation: ReadonlySet<string>): void {
@@ -886,7 +892,9 @@ export class GenerateurPage implements HotePage {
         const parametres = (this.ecran.parametresAdresse ?? []).map(nomSwift);
         if (this.ecran.nom === this.app.pageEntree && !this.parametres && !this.nomForce) {
           // Sur Mac, la page d'entrée reste sous les autres : son chargement ne repart pas seul au retour.
-          e.ligne(`.task(id: Routeur.commun.chemin.isEmpty) { if Routeur.commun.chemin.isEmpty { await ${nom}() } }`);
+          // Empilée par un lien avec un filtre, elle n'est pas la racine : son chargement part à l'ouverture.
+          const ici = this.entreeEmpilable() ? 'empileeHumalis || Routeur.commun.chemin.isEmpty' : 'Routeur.commun.chemin.isEmpty';
+          e.ligne(`.task(id: ${ici}) { if ${ici} { await ${nom}() } }`);
           return;
         }
         e.ligne(`.task${parametres.length ? `(id: ${parametres.length === 1 ? parametres[0] : `[${parametres.join(', ')}]`})` : ''} { await ${nom}() }`);

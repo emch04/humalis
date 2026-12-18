@@ -809,19 +809,13 @@ function installer() {
     if (!lien || lien.target || lien.hasAttribute('download')) return;
     const cible = new URL(lien.href, location.href);
     if (cible.origin !== location.origin || !trouverRoute(cible.pathname.replace(/\\/+$/, '') || '/')) return;
-    if (cible.pathname === location.pathname) {
-      if (cible.search === location.search) {
-        // Une ancre de la page : le navigateur défile lui-même.
-        if (cible.hash) return;
-        evenement.preventDefault();
-        return;
-      }
+    if (cible.pathname === location.pathname && cible.search === location.search) {
+      // Une ancre de la page : le navigateur défile lui-même.
+      if (cible.hash) return;
       evenement.preventDefault();
-      numero++;
-      pousser(cible.href, false);
-      avertirFiltres();
       return;
     }
+    // La même page avec d'autres filtres est une navigation : « quand la page se charge » repart, comme après un rechargement.
     evenement.preventDefault();
     aller(cible.href);
   });
@@ -830,7 +824,9 @@ function installer() {
     profondeur = history.state?.profondeur ?? 0;
     const adresseActuelle = location.pathname.replace(/\\/+$/, '') || '/';
     const route = trouverRoute(adresseActuelle);
-    if (route && actives.length && cheminOuvert === adresseActuelle) {
+    // La même entrée de chargement (« changer fiche par … », une ancre) : seuls les filtres changent. Une autre : la page repart.
+    const cle = history.state?.cle;
+    if (route && actives.length && cheminOuvert === adresseActuelle && (cle === undefined || cle === cleEntree)) {
       avertirFiltres();
       return;
     }

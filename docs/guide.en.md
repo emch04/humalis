@@ -4962,6 +4962,10 @@ page "catalogue" avec filtre category :
         texte "Category: {category}"
 ```
 
+A link to the same page with another filter is a navigation: `quand la page se charge`
+runs again, as with the history arrows. `changer category par …` changes the filter
+without reloading the page.
+
 ### Sub-pages
 
 ```humalis
