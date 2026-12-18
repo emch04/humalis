@@ -1045,7 +1045,7 @@ struct StyleTexteHumalis: ViewModifier {
 
 #if os(macOS)
 /** Comme une maquette : pas de titre, le contenu passe sous les trois boutons. */
-private struct FenetreDessineeHumalis: NSViewRepresentable {
+private struct FenetreMacDessineeHumalis: NSViewRepresentable {
     final class Vue: NSView {
         func regler() {
             guard let f = window else { return }
@@ -1117,7 +1117,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
                 .coordinateSpace(.named("vueHumalis"))
         }
         .ignoresSafeArea()
-        .background(FenetreDessineeHumalis())
+        .background(FenetreMacDessineeHumalis())
         .toolbarBackground(.hidden, for: .windowToolbar)
         .modifier(SansTitreHumalis())
         .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width, theme == .dark))) } }
@@ -1508,7 +1508,7 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
         }
         #if os(macOS)
         .ignoresSafeArea()
-        .background(FenetreDessineeHumalis())
+        .background(FenetreMacDessineeHumalis())
         .focusEffectDisabled()
         #endif
     }
