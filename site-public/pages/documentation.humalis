@@ -874,8 +874,8 @@ page "documentation_5" dans "documentation" adresse "/documentation/styles" :
             texte "{accent "On Mac"}, the page keeps the width of the drawing and grows with the window."
             texte "{accent "On iPhone and iPad"}, it renders as Safari would on the same device: one CSS pixel per screen point. `@media (min-width: …)` and `@media (max-width: …)` rules follow the real screen width, and change live when the device turns or the iPad screen is split. Content stays inside the safe area (notch, bottom bar) and the page background runs underneath. A page taller than the screen scrolls, and the keyboard never hides the field being typed in. A button or a link smaller than 44 points can still be tapped: its touch area grows, not its drawing."
             texte "{accent "Everywhere"}, `@media (prefers-color-scheme: dark)` follows the device's dark mode, live."
-        texte "The page starts from the same point as the website: the browser's default margins (paragraphs, headings), Humalis's base stylesheet and the theme, then the project's CSS. `box-sizing` is honoured. On iPhone, a page whose CSS reads `env(safe-area-inset-top)` goes under the status bar (time, battery), like a website with `viewport-fit=cover`, and `env(safe-area-inset-top)` is the height of that bar: the page uses it to keep its text below, and an image can reach the top of the screen. The other sides are 0, as in Safari. Each element sits in the same structure as on the website: `main.humalis-page` around the page, `header.humalis-entete` for the sidebar, `label.humalis-champ` around a field. Fields, drop-down lists, checkboxes and forms therefore follow their CSS. On the website, a sidebar fixed to the left leaves room through a margin on the page; in the app, the sidebar already sits beside it, and that margin loses its width."
-        texte "A component is drawn where it is called, as on the website, even when it keeps data (variables, computations, events, fields, forms): each call follows the CSS of its ancestors, and two calls with the same drawing share one view. Charts reuse the website's geometry, and each of their parts follows its CSS (`.humalis-graphique-courbe`, the grid, the legend). A window is the website's `<dialog class="humalis-fenetre">`; `confirmer` and messages also follow `.humalis-confirmation` and `.humalis-message`. CSS is read the way a browser reads it: `:nth-child`, `:has`, `:is`, `[data-theme="sombre"]` (the theme chosen with `changer theme`), `position: fixed` (placed on the screen) and `sticky`, `mask` icons and backgrounds taken from the project's files, `::before`, `::after` and `-webkit-line-clamp`. What is not carried over (hover, an attribute the app does not have) is listed with its reason in `DESSIN-SUR-APPLE.md`, and an element the CSS does not draw yet is reported by the compiler: nothing keeps the ordinary look silently."
+        texte "The page starts from the same point as the website: the browser's default margins (paragraphs, headings), Humalis's base stylesheet and the theme, then the project's CSS. `box-sizing` is honoured. On iPhone, a page whose CSS reads `env(safe-area-inset-top)` goes under the status bar (time, battery), like a website with `viewport-fit=cover`, and `env(safe-area-inset-top)` is the height of that bar: the page uses it to keep its text below, and an image can reach the top of the screen. Only a reading that serves the page (a padding, a margin, a height) takes it there: an element merely placed at the top of the screen (`top: max(24px, env(safe-area-inset-top))`) is not enough, and the value is then 0. The other sides are 0, as in Safari. Each element sits in the same structure as on the website: `main.humalis-page` around the page, `header.humalis-entete` for the sidebar, `label.humalis-champ` around a field. Fields, drop-down lists, checkboxes and forms therefore follow their CSS. On the website, a sidebar fixed to the left leaves room through a margin on the page; in the app, the sidebar already sits beside it, and that margin loses its width."
+        texte "A component is drawn where it is called, as on the website, even when it keeps data (variables, computations, events, fields, forms): each call follows the CSS of its ancestors, and two calls with the same drawing share one view. Charts reuse the website's geometry, and each of their parts follows its CSS (`.humalis-graphique-courbe`, the grid, the legend). A window is the website's `<dialog class="humalis-fenetre">`; `confirmer` and messages also follow `.humalis-confirmation` and `.humalis-message`. CSS is read the way a browser reads it: `:nth-child`, `:has`, `:is`, `[data-theme="sombre"]` (the theme chosen with `changer theme`), `position: fixed` (placed on the screen) and `sticky`, `mask` icons and backgrounds taken from the project's files, `::before`, `::after` and `-webkit-line-clamp`. A class added by a condition (`avec style "lecture" si lecture`) also changes the style of what the element contains (`.lecture .liste`) and of what a `:has(.lecture)` targets, even inside a component that keeps data when the condition only reads shared variables; an element hidden by CSS does not receive touches. What is not carried over (hover, an attribute the app does not have) is listed with its reason in `DESSIN-SUR-APPLE.md`, and an element the CSS does not draw yet is reported by the compiler: nothing keeps the ordinary look silently."
         texte "To check it, `node scripts/essai-apple-dessin.mjs page.humalis` measures the same page on the website (in Chrome) and in the app (`--appareil "…"` for a simulator, `--mac`, `--sombre`, `--web`), then compares where each element sits, to the point."
         texte "Each device has its own CSS: `utiliser style "./ios.css" sur ios` only applies on iPhone and iPad, `sur macos` only on Mac, and a shared CSS stays optional. The `sur ios :` and `sur macos :` blocks of a drawn page, and `sur ios style "…"` styles, follow the same rule. Pages that are not drawn keep their native look."
         code humalis :
@@ -1034,8 +1034,8 @@ page "documentation_5" dans "documentation" adresse "/documentation/styles" :
             texte "{accent "Sur Mac"}, la page garde la largeur du dessin et grandit avec la fenêtre."
             texte "{accent "Sur iPhone et iPad"}, elle se rend comme dans Safari sur le même appareil : un pixel du CSS pour un point de l'écran. Les règles `@media (min-width: …)` et `@media (max-width: …)` suivent la vraie largeur de l'écran, et changent en direct quand on tourne l'appareil ou qu'on partage l'écran de l'iPad. Le contenu reste dans la zone sûre (encoche, barre du bas) et le fond de la page passe dessous. Une page plus haute que l'écran défile, et le clavier ne cache pas le champ où l'on écrit. Un bouton ou un lien plus petit que 44 points se touche quand même : sa zone de toucher grandit, pas son dessin."
             texte "{accent "Partout"}, `@media (prefers-color-scheme: dark)` suit le mode sombre de l'appareil, en direct."
-        texte "La page part du même point que le site : les marges par défaut du navigateur (paragraphes, titres), la feuille de base de Humalis et le thème, puis le CSS du projet. `box-sizing` est respecté. Sur iPhone, une page dont le CSS lit `env(safe-area-inset-top)` passe sous la barre d'état (l'heure, la batterie), comme un site avec `viewport-fit=cover`, et `env(safe-area-inset-top)` vaut la hauteur de cette barre : la page s'en sert pour garder son texte dessous, et une image peut monter jusqu'en haut de l'écran. Les autres côtés valent 0, comme dans Safari. Chaque élément est à sa place dans la même structure que le site : `main.humalis-page` autour de la page, `header.humalis-entete` pour la barre latérale, `label.humalis-champ` autour d'un champ. Les champs, les listes déroulantes, les cases à cocher et les formulaires suivent donc leur CSS. Sur le site, une barre latérale fixée à gauche laisse sa place par une marge de la page ; dans l'application, la barre est déjà à côté, et cette marge perd sa largeur."
-        texte "Un composant est dessiné à l'endroit où il est appelé, comme sur le site, même quand il garde des données (variables, calculs, événements, champs, formulaires) : chaque appel suit le CSS de ses ancêtres, et deux appels de même dessin partagent la même vue. Les graphiques reprennent la géométrie du site, et chacune de leurs parties suit son CSS (`.humalis-graphique-courbe`, la grille, la légende). Une fenêtre est le `<dialog class="humalis-fenetre">` du site ; `confirmer` et les messages suivent aussi `.humalis-confirmation` et `.humalis-message`. Le CSS est lu comme un navigateur le lit : `:nth-child`, `:has`, `:is`, `[data-theme="sombre"]` (le thème choisi avec `changer theme`), `position: fixed` (posé dans l'écran) et `sticky`, les icônes en `mask` et les fonds pris dans les fichiers du projet, `::before`, `::after` et `-webkit-line-clamp`. Ce qui n'est pas repris (un survol, un attribut que l'application n'a pas) est listé avec sa raison dans `DESSIN-SUR-APPLE.md`, et un élément que le CSS ne dessine pas encore est dit par le compilateur : rien ne garde l'allure ordinaire en silence."
+        texte "La page part du même point que le site : les marges par défaut du navigateur (paragraphes, titres), la feuille de base de Humalis et le thème, puis le CSS du projet. `box-sizing` est respecté. Sur iPhone, une page dont le CSS lit `env(safe-area-inset-top)` passe sous la barre d'état (l'heure, la batterie), comme un site avec `viewport-fit=cover`, et `env(safe-area-inset-top)` vaut la hauteur de cette barre : la page s'en sert pour garder son texte dessous, et une image peut monter jusqu'en haut de l'écran. Seule une lecture qui sert à la page (un remplissage, une marge, une hauteur) la fait passer dessous : un élément seulement placé en haut de l'écran (`top: max(24px, env(safe-area-inset-top))`) n'y suffit pas, et la valeur vaut alors 0. Les autres côtés valent 0, comme dans Safari. Chaque élément est à sa place dans la même structure que le site : `main.humalis-page` autour de la page, `header.humalis-entete` pour la barre latérale, `label.humalis-champ` autour d'un champ. Les champs, les listes déroulantes, les cases à cocher et les formulaires suivent donc leur CSS. Sur le site, une barre latérale fixée à gauche laisse sa place par une marge de la page ; dans l'application, la barre est déjà à côté, et cette marge perd sa largeur."
+        texte "Un composant est dessiné à l'endroit où il est appelé, comme sur le site, même quand il garde des données (variables, calculs, événements, champs, formulaires) : chaque appel suit le CSS de ses ancêtres, et deux appels de même dessin partagent la même vue. Les graphiques reprennent la géométrie du site, et chacune de leurs parties suit son CSS (`.humalis-graphique-courbe`, la grille, la légende). Une fenêtre est le `<dialog class="humalis-fenetre">` du site ; `confirmer` et les messages suivent aussi `.humalis-confirmation` et `.humalis-message`. Le CSS est lu comme un navigateur le lit : `:nth-child`, `:has`, `:is`, `[data-theme="sombre"]` (le thème choisi avec `changer theme`), `position: fixed` (posé dans l'écran) et `sticky`, les icônes en `mask` et les fonds pris dans les fichiers du projet, `::before`, `::after` et `-webkit-line-clamp`. Une classe ajoutée par une condition (`avec style "lecture" si lecture`) change aussi le style de ce que contient l'élément (`.lecture .liste`) et de ce que vise un `:has(.lecture)`, jusque dans un composant qui garde des données quand la condition ne lit que des variables partagées ; un élément caché par le CSS ne reçoit pas le toucher. Ce qui n'est pas repris (un survol, un attribut que l'application n'a pas) est listé avec sa raison dans `DESSIN-SUR-APPLE.md`, et un élément que le CSS ne dessine pas encore est dit par le compilateur : rien ne garde l'allure ordinaire en silence."
         texte "Pour le vérifier, `node scripts/essai-apple-dessin.mjs page.humalis` mesure la même page sur le site (dans Chrome) et dans l'application (`--appareil "…"` pour un simulateur, `--mac`, `--sombre`, `--web`), puis compare la place de chaque élément, au point près."
         texte "Chaque appareil a son propre CSS : `utiliser style "./ios.css" sur ios` ne vaut que sur iPhone et iPad, `sur macos` que sur Mac, et un CSS commun reste facultatif. Les blocs `sur ios :` et `sur macos :` d'une page dessinée, et les styles `sur ios style "…"`, suivent la même règle. Les pages qui ne sont pas dessinées gardent leur rendu natif."
         code humalis :
@@ -3951,6 +3951,7 @@ page "documentation_13" dans "documentation" adresse "/documentation/fonctions" 
                 bouton "Empty"
                 quand l'utilisateur clique sur "Empty" :
                     empty_cart()
+        texte "The variables it declares are its own: each call gets its own. A `variable depart` in the function clashes neither with a `variable depart` in the event that calls it nor with a `calcul` of the same name in the page, even when the function is written in another file."
         soustitre "The types of a function"
         texte "A type declared at the top of the file gives a shape to a record: `type article :`, then its fields, indented, each with its type. `article avec nom "Livre" et prix 12` creates a value, and the compiler checks that every field is given, with the right type."
         texte "The type of a received value is written in parentheses after its name, and `rend` gives the type of the returned value. Both are optional; when written, the compiler checks every call and every `rendre`."
@@ -4723,6 +4724,7 @@ page "documentation_13" dans "documentation" adresse "/documentation/fonctions" 
                 bouton "Vider"
                 quand l'utilisateur clique sur "Vider" :
                     vider_panier()
+        texte "Les variables qu'elle déclare sont à elle : chaque appel a les siennes. Une `variable depart` dans la fonction ne gêne ni une `variable depart` de l'événement qui l'appelle, ni un `calcul` du même nom dans la page, même quand la fonction est écrite dans un autre fichier."
         soustitre "Les types d'une fonction"
         texte "Un type déclaré en haut du fichier donne une forme à une fiche : `type article :`, puis ses champs décalés, chacun avec son type. `article avec nom "Livre" et prix 12` en crée une valeur, et le compilateur vérifie que chaque champ est donné, avec le bon type."
         texte "Le type d'une valeur reçue s'écrit entre parenthèses après son nom, et `rend` donne le type de la valeur rendue. Les deux sont facultatifs ; écrits, le compilateur vérifie chaque appel et chaque `rendre`."
@@ -6215,6 +6217,7 @@ page "documentation_19" dans "documentation" adresse "/documentation/partager-et
                 pour chaque name dans cart :
                     texte name
                 lien "Back" vers "shop"
+        texte "A shared variable filled by a request (`envoyer requete … dans profil`) goes back to its starting value when the session ends: sign-out, expiry, account deletion or a change of account, in memory as on the device. Nothing private stays on the sign-in screen. What the person chose themselves (a theme, a filter) stays."
         soustitre "Keeping a value for next time"
         texte "`memorisee` (remembered) keeps the value on the person's device, even after they close the site:"
         code humalis :
@@ -6248,6 +6251,7 @@ page "documentation_19" dans "documentation" adresse "/documentation/partager-et
                 pour chaque nom dans panier :
                     texte nom
                 lien "Retour" vers "boutique"
+        texte "Une variable partagée remplie par une requête (`envoyer requete … dans profil`) reprend sa valeur de départ à la fin de la session : déconnexion, expiration, suppression ou changement de compte, en mémoire comme sur l'appareil. Rien de privé ne reste sur l'écran de connexion. Ce que la personne a choisi elle-même (un thème, un filtre) reste."
         soustitre "Garder une valeur au retour"
         texte "`memorisee` garde la valeur sur l'appareil de la personne, même après avoir fermé le site :"
         code humalis :
@@ -6298,6 +6302,7 @@ page "documentation_20" dans "documentation" adresse "/documentation/navigation"
                 lien "Order on WhatsApp" vers "https://wa.me/243000000000?text={message}" avec nouvel onglet
         texte "The whole address can come from a variable: `lien "Site" vers "{address}"`. Only addresses in `https:`, `http:`, `mailto:`, `tel:` or starting with `/` are followed. Web and desktop can do it; mobile and static sites still refuse an external link."
         texte "`{saut de ligne}` writes a line break in a text, and `%0A` in an address: `texte "Hello{saut de ligne}Thanks"`."
+        texte "On iPhone, iPad, Mac and Android, a link to an item's detail (with values: `vers "produit" avec id "livre-1"`) opens the page on top: the system back button returns. A link without values to a page reached by a navigation present on several pages (a component called by several pages, the header, the footer, a `menu`) replaces the open page: moving from one entry to another through the bottom bar does not grow the stack, and no back arrow appears. The website and Windows keep their history, like a browser."
         soustitre "Address filters"
         texte "A filter (`filtre`) is an optional value in the address (`/catalogue?category=dresses`):"
         code humalis :
@@ -6385,6 +6390,7 @@ page "documentation_20" dans "documentation" adresse "/documentation/navigation"
                 lien "Commander sur WhatsApp" vers "https://wa.me/243000000000?text={message}" avec nouvel onglet
         texte "Toute l'adresse peut venir d'une variable : `lien "Site" vers "{adresse}"`. Seules les adresses en `https:`, `http:`, `mailto:`, `tel:` ou commençant par `/` sont suivies. Le web et le bureau savent le faire ; le mobile et le site statique refusent encore un lien externe."
         texte "`{saut de ligne}` écrit un retour à la ligne dans un texte, et `%0A` dans une adresse : `texte "Bonjour{saut de ligne}Merci"`."
+        texte "Sur iPhone, iPad, Mac et Android, un lien vers le détail d'un élément (avec des valeurs : `vers "produit" avec id "livre-1"`) ouvre la page par-dessus : le bouton retour du système y ramène. Un lien sans valeur vers une page où mène une navigation présente sur plusieurs pages (un composant appelé par plusieurs pages, l'en-tête, le pied, un `menu`) remplace la page ouverte : passer d'une entrée à l'autre par la barre du bas ne fait pas grandir la pile, et aucune flèche de retour n'apparaît. Le site et Windows gardent leur historique, comme un navigateur."
         soustitre "Les filtres d'adresse"
         texte "Un filtre est une valeur facultative de l'adresse (`/catalogue?categorie=robes`) :"
         code humalis :
@@ -10019,6 +10025,34 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "{accent "A sensitive action."} The API can refuse a request with status 403 and `{ "code": "preuve_recente_requise" }`. The app then asks for the passkey, sends the signature to `/auth/preuve-recente`, and sends the request again, only once. Several requests refused together make a single prompt. If the person cancels, nothing is sent again and a message says so. There is nothing to write in the program."
             texte "`/auth/preuve-recente` receives `{ "assertionHex": "…" }`: the passkey's answer, as JSON then in hexadecimal. The challenge comes from `/auth/webauthn/authenticate/options`. The API checks the signature and chooses how long the proof lasts."
             texte "On iPhone, Mac, Android and in the desktop app, the program must have `ajouter cle d'acces` or `se connecter par cle d'acces` somewhere: this is what links the app to the API's domain. On Apple, compile with `--equipe`. On Android, the API must accept the app's origin (`android:apk-key-hash:…`)."
+            texte "On the web, these windows (passkey, six-digit code, recovery codes) are a `<dialog class="humalis-securite">` that the project's CSS draws: `.humalis-securite`, `.humalis-securite-entete`, `.humalis-securite-bouton` (and `.humalis-securite-principal`), `.humalis-securite-champ`, `.humalis-securite-alerte`, `.humalis-securite-codes`. Without a rule, they follow the theme's colours."
+        soustitre "Downloading a route's response"
+        texte "`telecharger "…" de la source "…" dans le fichier "…"` reads a route of the source and saves its response as is in a file: an export, a PDF, an archive."
+        code humalis :
+            source "centrale" :
+                adresse "https://api.exemple.org"
+                session astratra
+                donnee export :
+                    nom : texte
+                route "organisations/:organisation/export" :
+                    lire un export
+
+            page "reglages" :
+                variable organisation = "o1"
+                titre "Réglages"
+                bouton "Exporter"
+                quand l'utilisateur clique sur "Exporter" :
+                    essayer :
+                        telecharger "organisations/{organisation}/export" de la source "centrale" dans le fichier "export {organisation}.json"
+                        afficher reussite "Exporté"
+                    si erreur :
+                        afficher erreur "Export impossible : {raison}"
+        liste :
+            texte "The route must say `lire …`; the request leaves with the source's session, and a sensitive action asks the person to confirm (passkey) then retries once, like other requests."
+            texte "A refusal or a cut goes to `si erreur`, with the reason; no file is saved."
+            texte "The proposed name is cleaned: no folder, no forbidden character (`/`, `\`, `:`, `*`, `?`, `"`, `<`, `>`, `|`), 150 characters at most, `telechargement` if nothing is left."
+            texte "A large file never goes through the page's memory: the browser keeps it on disk, the apps copy it piece by piece."
+            texte "On the web, the browser saves it; on iPhone, iPad, Mac and Android, the share sheet offers to save or open it; on Windows, the person chooses where to save it. The static site refuses the sentence."
         soustitre "An API that needs a secret key"
         texte "A secret key must never reach the browser. You only write the name of the environment variable that holds it:"
         code humalis :
@@ -10253,6 +10287,34 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "{accent "Une action sensible."} L'API peut refuser une requête avec le statut 403 et `{ "code": "preuve_recente_requise" }`. L'application demande alors la clé d'accès, envoie la signature à `/auth/preuve-recente`, puis renvoie la requête, une seule fois. Plusieurs requêtes refusées ensemble ne font qu'une demande. Si la personne annule, rien n'est renvoyé et un message le dit. Il n'y a rien à écrire dans le programme."
             texte "`/auth/preuve-recente` reçoit `{ "assertionHex": "…" }` : la réponse de la clé, en JSON puis en hexadécimal. Le défi vient de `/auth/webauthn/authenticate/options`. C'est l'API qui vérifie la signature et qui choisit combien de temps la preuve vaut."
             texte "Sur iPhone, Mac, Android et dans l'application de bureau, le programme doit avoir `ajouter cle d'acces` ou `se connecter par cle d'acces` quelque part : c'est ce qui relie l'application au domaine de l'API. Sur Apple, compile avec `--equipe`. Sur Android, l'API doit accepter l'origine de l'application (`android:apk-key-hash:…`)."
+            texte "Sur le web, ces fenêtres (clé d'accès, code à six chiffres, codes de secours) sont un `<dialog class="humalis-securite">` que le CSS du projet dessine : `.humalis-securite`, `.humalis-securite-entete`, `.humalis-securite-bouton` (et `.humalis-securite-principal`), `.humalis-securite-champ`, `.humalis-securite-alerte`, `.humalis-securite-codes`. Sans règle, elles suivent les couleurs du thème."
+        soustitre "Télécharger la réponse d'une route"
+        texte "`telecharger "…" de la source "…" dans le fichier "…"` lit une route de la source et enregistre sa réponse telle quelle dans un fichier : un export, un PDF, une archive."
+        code humalis :
+            source "centrale" :
+                adresse "https://api.exemple.org"
+                session astratra
+                donnee export :
+                    nom : texte
+                route "organisations/:organisation/export" :
+                    lire un export
+
+            page "reglages" :
+                variable organisation = "o1"
+                titre "Réglages"
+                bouton "Exporter"
+                quand l'utilisateur clique sur "Exporter" :
+                    essayer :
+                        telecharger "organisations/{organisation}/export" de la source "centrale" dans le fichier "export {organisation}.json"
+                        afficher reussite "Exporté"
+                    si erreur :
+                        afficher erreur "Export impossible : {raison}"
+        liste :
+            texte "La route doit dire `lire …` ; la requête part avec la session de la source, et une action sensible fait confirmer la personne (clé d'accès) puis repart une seule fois, comme les autres requêtes."
+            texte "Un refus ou une coupure va à `si erreur`, avec la raison ; aucun fichier n'est enregistré."
+            texte "Le nom proposé est nettoyé : ni dossier, ni caractère interdit (`/`, `\`, `:`, `*`, `?`, `"`, `<`, `>`, `|`), 150 caractères au plus, `telechargement` s'il ne reste rien."
+            texte "Un gros fichier ne passe pas par la mémoire de la page : le navigateur le garde sur le disque, les applications le recopient par morceaux."
+            texte "Sur le web, le navigateur l'enregistre ; sur iPhone, iPad, Mac et Android, la feuille de partage propose de l'enregistrer ou de l'ouvrir ; sur Windows, la personne choisit où l'enregistrer. Le site statique refuse la phrase."
         soustitre "Une API qui demande une clé secrète"
         texte "Une clé secrète ne doit jamais arriver dans le navigateur. On écrit seulement le nom de la variable d'environnement qui la porte :"
         code humalis :
@@ -10704,7 +10766,7 @@ page "documentation_25" dans "documentation" adresse "/documentation/choisir-et-
                 si photo est different de rien :
                     image photo.apercu avec description "Preview of the chosen photo" et proportions 1 sur 1
                     texte photo.nom
-        texte "`fichier "…" dans photo` lets people pick a file; `accepte images` limits it to images, `maximum 5 Mo` to 5 MB. The page checks type and size to help the person; the server receiving the file must always check again. Uploading goes through a `source`: `envoyer fichier photo vers "…" de la source "…"`, with a progress bar (`suivi dans upload`)."
+        texte "`fichier "…" dans photo` lets people pick a file; `accepte images` limits it to images, `maximum 5 Mo` to 5 MB. The page checks type and size to help the person; the server receiving the file must always check again. Uploading goes through a `source`: `envoyer fichier photo vers "…" de la source "…"`, with a progress bar (`suivi dans upload`). The file leaves in a form, or alone with `en corps brut`. The method follows the source's route: `creer photo` sends it with POST, `modifier photo` with PATCH, `modifier photo par remplacement` with PUT. A route that says both `creer` and `modifier` is refused: keep only one."
         texte "`avec icone "photo"` shows the icon alone on the button; the label is still read by screen readers and shown on hover."
         texte "`accepte` knows `images`, `audio`, `videos`, `pdf` and `documents`. For other files, write their extensions in quotes, with their dot: the file is then recognised by its name, and `f.type` gives its extension (`cbz`). Both can be mixed: `accepte images ou ".heic"`. An extension that could carry script (`.svg`, `.html`, `.js`…) is refused."
         code humalis :
@@ -10802,7 +10864,7 @@ page "documentation_25" dans "documentation" adresse "/documentation/choisir-et-
                 si photo est different de rien :
                     image photo.apercu avec description "Aperçu de la photo choisie" et proportions 1 sur 1
                     texte photo.nom
-        texte "Le type et la taille sont vérifiés dans la page pour aider la personne ; le serveur qui reçoit le fichier doit toujours revérifier. L'envoi passe par une `source` : `envoyer fichier photo vers "…" de la source "…"`, avec une barre de progression (`suivi dans envoi`)."
+        texte "Le type et la taille sont vérifiés dans la page pour aider la personne ; le serveur qui reçoit le fichier doit toujours revérifier. L'envoi passe par une `source` : `envoyer fichier photo vers "…" de la source "…"`, avec une barre de progression (`suivi dans envoi`). Le fichier part dans un formulaire, ou seul avec `en corps brut`. La méthode suit la route de la source : `creer photo` l'envoie en POST, `modifier photo` en PATCH, `modifier photo par remplacement` en PUT. Une route qui dit à la fois `creer` et `modifier` est refusée : gardez-en une seule."
         texte "`avec icone "photo"` montre une icône seule sur le bouton ; le libellé reste lu par les lecteurs d'écran et s'affiche au survol."
         texte "`accepte` connaît `images`, `audio`, `videos`, `pdf` et `documents`. Pour d'autres fichiers, écrivez leurs extensions entre guillemets, avec leur point : le fichier se reconnaît alors à son nom, et `f.type` donne son extension (`cbz`). On peut mêler les deux : `accepte images ou ".heic"`. Une extension qui pourrait porter du script (`.svg`, `.html`, `.js`…) est refusée."
         code humalis :

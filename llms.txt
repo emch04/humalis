@@ -990,7 +990,16 @@ serveur "boutique" :
 - HUM-0317 Envoyer un fichier vers une source à jeton secret : a un jeton secret
 - HUM-0318 Une route d’envoi qui n’est pas vérifiée : ne décrit pas ses routes
 - HUM-0213 Envoyer un fichier vers une route qui n’existe pas : aucune route « images »
-- HUM-0319 Envoyer un fichier vers une route qui ne l’accepte pas : ne dit pas « creer … »
+- HUM-0319 Envoyer un fichier vers une route qui ne l’accepte pas : ne dit ni « creer … » ni « modifier … »
+- HUM-3547 Un téléchargement sans source : lit la route d'une source
+- HUM-3548 Un téléchargement sans fichier : enregistre la réponse dans un fichier
+- HUM-3549 Un nom de fichier qui n’est pas un texte : le nom du fichier est un nombre
+- HUM-0211 Télécharger depuis une source qui n’existe pas : aucune source « centrales »
+- HUM-0318 Une route de téléchargement qui n’est pas vérifiée : ne décrit pas ses routes
+- HUM-0213 Télécharger une route qui n’existe pas : aucune route « organisations/o1/exports »
+- HUM-3550 Télécharger une route qui ne se lit pas : ne dit pas « lire … » : elle ne se télécharge pas
+- HUM-0166 Un téléchargement hors d’un événement : « telecharger » ne s'utilise que dans un événement
+- HUM-3546 Une route d’envoi qui crée et modifie à la fois : dit à la fois « creer » et « modifier »
 - HUM-0320 Une progression qui n’est pas un nombre : la progression est un nombre
 - HUM-0321 Un réglage inconnu sur une carte : ne se règle pas sur une carte
 - HUM-0322 Un réglage de carte sans valeur : il manque la valeur après « latitude »
@@ -1338,6 +1347,7 @@ serveur "boutique" :
 - HUM-0612 Une version qui oublie une valeur : n'utilise pas {total}
 - HUM-0613 Une version dans les valeurs d’un choix : la valeur d'un choix est envoyée au serveur
 - HUM-0614 Un texte sans version : n'a pas de version anglaise
+- HUM-3545 Un bouton de « confirmer » sans version : de « confirmer » n'a pas de version
 - HUM-0615 Un bloc « traductions » sans bloc « langues » : le bloc « traductions » demande d'abord un bloc « langues : »
 - HUM-0616 Une traduction donnée deux fois : a déjà une version anglaise dans ce bloc
 - HUM-0617 Une traduction qui ne sert à rien : cette traduction ne sert à rien
