@@ -195,7 +195,9 @@ struct CleItemHumalis: LayoutValueKey { static let defaultValue: StyleHumalis? =
 extension View {
     /** Ce que la boîte parente doit savoir de cet élément. */
     func itemHumalis(_ s: StyleHumalis) -> some View {
+        // « display: none » : l'élément ne reçoit ni le toucher ni VoiceOver (sa zone tactile de 44 points resterait sinon).
         layoutValue(key: CleItemHumalis.self, value: s).zIndex(s.z ?? (s.fx == true || s.sk != nil ? 0.5 : 0))
+            .allowsHitTesting(s.d != "none").accessibilityHidden(s.d == "none")
     }
 }
 
@@ -215,9 +217,14 @@ struct LayoutBoiteHumalis: Layout {
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Memoire) {
         let r = resultat(ProposedViewSize(bounds.size), subviews, cache)
+        var places = Set<Int>()
         for (i, rect) in r.places {
+            places.insert(i)
             subviews[i].place(at: CGPoint(x: bounds.minX + rect.minX, y: bounds.minY + rect.minY), anchor: .topLeading, proposal: ProposedViewSize(rect.size))
         }
+        // Un élément sans place (« display: none ») : sans taille, dans le coin. SwiftUI le poserait sinon au milieu de la boîte,
+        // par-dessus ses voisins.
+        for i in subviews.indices where !places.contains(i) { subviews[i].place(at: bounds.origin, anchor: .topLeading, proposal: .zero) }
     }
     func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Memoire) -> CGFloat? {
         guard guide == .firstTextBaseline else { return nil }
