@@ -201,6 +201,75 @@ const quatre = <T>(p: T[]): [T, T, T, T] | undefined => (p.length === 1 ? [p[0],
 const arrondir = (n: number) => Number(n.toFixed(3));
 
 /** Le contenu d'un sélecteur « a b > c + d », découpé. */
+/** Vrai si le texte, hors parenthèses et crochets, contient un combinateur (« > », « + », « ~ » ou un espace entre deux composés). */
+function aUnCombinateur(texte: string): boolean {
+  let profondeur = 0;
+  const t = texte.trim();
+  for (const c of t) {
+    if (c === '(' || c === '[') profondeur++;
+    else if (c === ')' || c === ']') profondeur--;
+    else if (profondeur === 0 && (c === '>' || c === '+' || c === '~' || /\s/.test(c))) return true;
+  }
+  return false;
+}
+
+/**
+ * « X :is(A, B > C) Y » : quand un choix de « :is() » ou « :where() » a un combinateur, le sélecteur se déplie en un
+ * sélecteur par choix (« X A Y », « X B > C Y »), comme le navigateur les accepte. Le reste du composé (« .large:is(…) »)
+ * se rattache au dernier composé du choix. Sans choix complexe, rien ne change.
+ */
+function deplierIs(selecteur: string): string[] {
+  const m = /:(is|where)\(/.exec(selecteur);
+  if (!m) return [selecteur];
+  let profondeur = 1, fin = m.index + m[0].length;
+  while (fin < selecteur.length && profondeur > 0) { if (selecteur[fin] === '(') profondeur++; if (selecteur[fin] === ')') profondeur--; fin++; }
+  const argument = selecteur.slice(m.index + m[0].length, fin - 1);
+  const choix = parVirgules(argument).map((a) => a.trim()).filter(Boolean);
+  // Le reste du sélecteur, déplié lui aussi (un second « :is ») ; sans choix complexe, ce « :is » reste tel quel.
+  const suite = (avant: string, apres: string, milieu: string) => deplierIs(avant + milieu + apres);
+  if (!choix.some(aUnCombinateur)) {
+    const apres = deplierIs(selecteur.slice(fin));
+    return apres.map((a) => selecteur.slice(0, fin) + a);
+  }
+  // Les bornes du composé qui porte le « :is » : du dernier combinateur avant lui au premier après lui.
+  const borne = (i: number, pas: 1 | -1): number => {
+    let p = 0;
+    for (; pas === 1 ? i < selecteur.length : i >= 0; i += pas) {
+      const c = selecteur[i]!;
+      if (c === (pas === 1 ? '(' : ')') || c === (pas === 1 ? '[' : ']')) p++;
+      else if (c === (pas === 1 ? ')' : '(') || c === (pas === 1 ? ']' : '[')) p--;
+      else if (p === 0 && (c === '>' || c === '+' || c === '~' || /\s/.test(c))) return i;
+    }
+    return pas === 1 ? selecteur.length : -1;
+  };
+  const debutCompose = borne(m.index - 1, -1) + 1;
+  const finCompose = borne(fin, 1);
+  const avant = selecteur.slice(0, debutCompose);
+  const apres = selecteur.slice(finCompose);
+  const reste = selecteur.slice(debutCompose, m.index) + selecteur.slice(fin, finCompose);
+  const balise = /^[a-zA-Z][\w-]*/.exec(reste)?.[0];
+  const autres = balise ? reste.slice(balise.length) : reste.replace(/^\*/, '');
+  return choix.flatMap((a) => {
+    // Le dernier composé du choix reçoit le reste : sa balise en tête, ses classes et ses états à la suite.
+    const coupe = a;
+    let i = coupe.length - 1, p = 0;
+    for (; i >= 0; i--) {
+      const c = coupe[i]!;
+      if (c === ')' || c === ']') p++;
+      else if (c === '(' || c === '[') p--;
+      else if (p === 0 && (c === '>' || c === '+' || c === '~' || /\s/.test(c))) break;
+    }
+    const tete = coupe.slice(0, i + 1);
+    let dernier = coupe.slice(i + 1);
+    if (balise) {
+      const sienne = /^[a-zA-Z][\w-]*/.exec(dernier)?.[0];
+      if (sienne && sienne.toLowerCase() !== balise.toLowerCase()) return [];
+      dernier = balise + (sienne ? dernier.slice(sienne.length) : dernier.replace(/^\*/, ''));
+    }
+    return suite(avant, apres, tete + dernier + autres);
+  });
+}
+
 function lireSelecteur(brut: string): Selecteur | undefined {
   let texte = brut.trim();
   let pseudo: Selecteur['pseudo'];
@@ -596,10 +665,12 @@ export class CssExact {
           }
           return [[nom, v.replace(/\s*!important\s*$/, ''), important]];
         });
-        for (const s of parVirgules(selecteur)) {
-          const lu = lireSelecteur(s);
-          if (!lu && projet) this.noter(s.replace(/\s+/g, ' '), raisonDuSelecteur(s));
-          if (lu) this.ajouterRegle({ selecteur: lu, specificite: specificiteDe(lu), rang: rang++, declarations, condition });
+        for (const ecrit of parVirgules(selecteur)) {
+          // « :is(.liste > h2, .x) » : un choix avec un combinateur devient un sélecteur à part.
+          const deplies = deplierIs(ecrit);
+          const lus = deplies.map(lireSelecteur);
+          if (lus.every((lu) => !lu) && projet) this.noter(ecrit.replace(/\s+/g, ' '), raisonDuSelecteur(ecrit));
+          for (const lu of lus) if (lu) this.ajouterRegle({ selecteur: lu, specificite: specificiteDe(lu), rang: rang++, declarations, condition });
         }
       }
     }
