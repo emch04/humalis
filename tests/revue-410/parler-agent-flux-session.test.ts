@@ -506,7 +506,7 @@ object Coffre {
     fun ecrire(nom: String, valeur: String) { map.setProperty(nom, valeur); garder() }
     fun effacer(nom: String) { map.remove(nom); garder() }
 }
-object Configuration { const val SERVEUR = ${JSON.stringify(basePrincipal)} }
+object Configuration { const val SERVEUR = ${JSON.stringify(basePrincipal)}; const val LANGUE_ENVOYEE = "fr" }
 object Messages { fun afficher(t: String, g: String) {} }
 data class EtatRequete(val statut: String = "repos", val message: String = "")
 object Limites { fun faute(a: String, v: String, id: String?, e: Map<String, Any?>): String? = null }

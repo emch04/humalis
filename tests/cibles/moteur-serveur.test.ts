@@ -396,7 +396,10 @@ export function createSessionClient({ request, refresh }) {
     const lues = await Promise.all([serveur.lire('/api/a', []), serveur.lire('/api/b', []), serveur.lire('/api/c', [])]);
     expect(lues).toEqual([['/api/a'], ['/api/b'], ['/api/c']]);
     expect(fetch.mock.calls.filter(([adresse]) => adresse === '/auth/refresh')).toHaveLength(1);
-    expect(fetch.mock.calls.find(([adresse]) => adresse === '/auth/refresh')![1]).toEqual({ method: 'POST', credentials: 'same-origin' });
+    const renouvellement = fetch.mock.calls.find(([adresse]) => adresse === '/auth/refresh')![1] as RequestInit;
+    expect(renouvellement).toMatchObject({ method: 'POST', credentials: 'same-origin' });
+    // La langue de la page part avec chaque appel (Accept-Language).
+    expect(new Headers(renouvellement.headers).get('Accept-Language')).toBe('fr');
     expect(messages).toEqual([]);
   });
 
