@@ -910,7 +910,9 @@ export class CssExact {
     const visees = this.classesVisees();
     // Les classes que nomment les règles qui peuvent viser cet élément (lui ou son ::before, ::after).
     const nommees = new Set<string>();
-    for (const cle of ['*', b.tag, ...[...b.classes].map((c) => `.${c}`)]) for (const r of this.parFin.get(cle) ?? []) for (const cl of this.classesDeRegle(r)) nommees.add(cl);
+    // Les classes qu'il peut recevoir lui-même comptent aussi : « .sombre { … } » le vise quand « sombre » lui est ajoutée.
+    const siennesClasses = toutes.filter((c) => c.boite === b).flatMap((c) => c.classes);
+    for (const cle of ['*', b.tag, ...[...b.classes, ...siennesClasses].map((c) => `.${c}`)]) for (const r of this.parFin.get(cle) ?? []) for (const cl of this.classesDeRegle(r)) nommees.add(cl);
     const ancetres = new Set<Boite>();
     for (let p: Boite | undefined = b; p; p = p.parent) ancetres.add(p);
     const porteeDe = (x: Boite) => { for (let p: Boite | undefined = x; p; p = p.parent) if (p.portee) return p.portee; return undefined; };
