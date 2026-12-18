@@ -5738,10 +5738,10 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
   if (estLeMot(token, 'lire') && (estLeMot(flux.regarder(1), 'json') || estLeMot(flux.regarder(1), 'csv')) && commenceUneValeurOuParenthese(flux.regarder(2))) {
     return essayer(2, () => [analyserFacteurSeul(flux)], estLeMot(flux.regarder(1), 'json') ? 'lireJson' : 'lireCsv');
   }
-  // « en csv de l », « en base64 de t », « depuis base64 de t ».
-  if ((estLeMot(token, 'en') && (estLeMot(flux.regarder(1), 'csv') || estLeMot(flux.regarder(1), 'base64'))) || (estLeMot(token, 'depuis') && estLeMot(flux.regarder(1), 'base64'))) {
+  // « en csv de l », « en base64 de t », « depuis base64 de t », « en hexadecimal de t ».
+  if ((estLeMot(token, 'en') && (estLeMot(flux.regarder(1), 'csv') || estLeMot(flux.regarder(1), 'base64') || estLeMot(flux.regarder(1), 'hexadecimal'))) || (estLeMot(token, 'depuis') && estLeMot(flux.regarder(1), 'base64'))) {
     if (flux.liaisonA(2)?.valeur === 'de') {
-      const operation: OperationGeneralisteNom = estLeMot(token, 'depuis') ? 'depuisBase64' : estLeMot(flux.regarder(1), 'csv') ? 'enCsv' : 'enBase64';
+      const operation: OperationGeneralisteNom = estLeMot(token, 'depuis') ? 'depuisBase64' : estLeMot(flux.regarder(1), 'csv') ? 'enCsv' : estLeMot(flux.regarder(1), 'hexadecimal') ? 'enHexadecimal' : 'enBase64';
       return essayer(2, () => { const v = valeur(); return v && [v]; }, operation);
     }
   }

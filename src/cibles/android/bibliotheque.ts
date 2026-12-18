@@ -687,6 +687,7 @@ fun identifiantUniqueHumalis(): String = java.util.UUID.randomUUID().toString()
 
 /** « en base64 de t », « depuis base64 de t » : le texte en UTF-8. */
 fun enBase64Humalis(t: Any?): String = java.util.Base64.getEncoder().encodeToString(donneesOctetsHumalis(t))
+fun enHexadecimalHumalis(t: Any?): String = donneesOctetsHumalis(t).joinToString("") { "%02x".format(it) }
 fun depuisBase64Humalis(t: Any?): String = try {
     String(java.util.Base64.getDecoder().decode(texte(t).trim()), Charsets.UTF_8)
 } catch (_: IllegalArgumentException) {

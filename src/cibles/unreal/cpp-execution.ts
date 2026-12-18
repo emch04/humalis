@@ -189,6 +189,7 @@ Valeur en_nombre(const Valeur& texte);
 Valeur inverse(const Valeur& v);
 std::string empreinte(const Valeur& texte);
 std::string en_base64(const Valeur& texte);
+std::string en_hexadecimal(const Valeur& texte);
 std::string depuis_base64(const Valeur& texte);
 std::string identifiant_unique();
 
@@ -1213,6 +1214,14 @@ static std::string sha256_hex(const std::string& message) {
 std::string empreinte(const Valeur& texte) { return sha256_hex(ou_vide(texte)); }
 
 static const char* B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+std::string en_hexadecimal(const Valeur& texte) {
+	static const char* CHIFFRES = "0123456789abcdef";
+	std::string s = ou_vide(texte), r;
+	r.reserve(s.size() * 2);
+	for (unsigned char c : s) { r += CHIFFRES[c >> 4]; r += CHIFFRES[c & 15]; }
+	return r;
+}
 
 std::string en_base64(const Valeur& texte) {
 	std::string s = ou_vide(texte), r;

@@ -4642,7 +4642,7 @@ class AnalysePage {
       ensembleVide: 'ensemble vide', ensembleDe: 'ensemble de', union: 'union de … et', intersection: 'intersection de … et', difference: 'difference de … et',
       logarithme: 'logarithme de', exponentielle: 'exponentielle de', tangente: 'tangente de', mediane: 'mediane de', ecartType: 'ecart type de',
       inverse: 'inverse de', sansDoublons: 'sans doublons de', tranche: 'elements … a … de', empreinte: 'empreinte de',
-      identifiantUnique: 'identifiant unique', enBase64: 'en base64 de', depuisBase64: 'depuis base64 de', lireCsv: 'lire csv', enCsv: 'en csv de',
+      identifiantUnique: 'identifiant unique', enBase64: 'en base64 de', depuisBase64: 'depuis base64 de', enHexadecimal: 'en hexadecimal de', lireCsv: 'lire csv', enCsv: 'en csv de',
       matrice: 'matrice', produitMatrices: 'fois', additionMatrices: '+', soustractionMatrices: '-', echelleMatrice: '*', transposee: 'transposee de',
       determinant: 'determinant de', inverseMatrice: 'matrice inverse de', identite: 'identite de', produitScalaire: 'produit scalaire de … et', elementMatrice: 'element … , … de',
       resoudreSysteme: 'resoudre systeme', valeursPropres: 'valeurs propres de', vecteursPropres: 'vecteurs propres de',
@@ -5102,6 +5102,7 @@ class AnalysePage {
         return listeDe(collection(0));
       case 'empreinte':
       case 'enBase64':
+      case 'enHexadecimal':
         if (types[0]?.genre !== 'octets') attendre(0, 'texte', 'un texte ou des octets');
         return TEXTE;
       case 'depuisBase64':

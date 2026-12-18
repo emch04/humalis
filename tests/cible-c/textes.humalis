@@ -19,6 +19,7 @@ programme :
     afficher empreinte de "abc"
     afficher en base64 de "Bonjour é"
     afficher depuis base64 de "Qm9uam91ciDDqQ=="
+    afficher en hexadecimal de "Bonjour é"
     afficher longueur de identifiant unique
     si "bonjour" contient "jour" :
         afficher "contient"

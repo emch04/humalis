@@ -1272,6 +1272,7 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'empreinte': return `h_empreinte(${a[0]})`;
       case 'identifiantUnique': return 'h_identifiant_unique()';
       case 'enBase64': return `h_en_base64(${a[0]})`;
+      case 'enHexadecimal': return `h_en_hexadecimal(${a[0]})`;
       case 'depuisBase64': return `h_depuis_base64(${a[0]})`;
       // Les matrices.
       case 'matrice': return `h_matrice(${a[0]})`;

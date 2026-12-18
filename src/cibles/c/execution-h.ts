@@ -362,6 +362,7 @@ void h_debloquer_succes(HValeur nom);
 HValeur h_succes_est_debloque(HValeur nom);
 HValeur h_succes_debloques(void);
 HValeur h_en_base64(HValeur texte);
+HValeur h_en_hexadecimal(HValeur texte);
 HValeur h_depuis_base64(HValeur texte);
 HValeur h_identifiant_unique(void);
 

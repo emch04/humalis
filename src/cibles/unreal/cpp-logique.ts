@@ -192,6 +192,7 @@ const GENERALISTES: Record<string, { f: string; rend: 'valeur' | 'nombre' | 'tex
   tranche: { f: 'tranche', rend: 'valeur', arite: 3 },
   empreinte: { f: 'empreinte', rend: 'texte', arite: 1 },
   enBase64: { f: 'en_base64', rend: 'texte', arite: 1 },
+  enHexadecimal: { f: 'en_hexadecimal', rend: 'texte', arite: 1 },
   depuisBase64: { f: 'depuis_base64', rend: 'texte', arite: 1 },
   lirePartie: { f: 'lire_partie', rend: 'valeur', arite: 1 },
   supprimerPartie: { f: 'supprimer_partie', rend: 'valeur', arite: 1 },

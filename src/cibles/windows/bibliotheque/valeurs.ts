@@ -1315,6 +1315,7 @@ ${DECIMAUX_OCTETS_CS}
 
     /// <summary>« en base64 de t », « depuis base64 de t » : le texte en UTF-8.</summary>
     public static string EnBase64(object? t) => Convert.ToBase64String(DonneesOctets(t));
+    public static string EnHexadecimal(object? t) => Convert.ToHexString(DonneesOctets(t)).ToLowerInvariant();
     public static string DepuisBase64(object? t)
     {
         try { return Encoding.UTF8.GetString(Convert.FromBase64String(T(t).Trim())); }

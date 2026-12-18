@@ -3733,6 +3733,7 @@ rendent un ensemble. Dans un dictionnaire, `retirer la cle "a" de d` retire une 
 | `empreinte de t` | l'empreinte SHA-256 du texte, en hexadécimal |
 | `identifiant unique` | un identifiant tiré au hasard (UUID) |
 | `en base64 de t`, `depuis base64 de t` | le texte en base64, et retour |
+| `en hexadecimal de t` | les octets UTF-8 du texte, deux chiffres hexadécimaux minuscules chacun (`"Aé"` → `41c3a9`) |
 | `lire csv t` | une fiche de textes par ligne ; la première ligne nomme les champs (« ; » ou « , ») |
 | `en csv de l` | la liste de fiches en CSV, avec « ; » |
 
@@ -8023,6 +8024,28 @@ page "serveur" :
 - La phrase demande une session qui connaît les clés d'accès : une source `session astratra`,
   ou un serveur avec `connexion par cle d'acces`. Elle s'écrit dans un événement.
 - Web, iPhone, iPad, Mac, Android et Windows. Le site statique la refuse.
+- Un serveur dont le pare-feu lit mal le base64url (il y voit parfois `--`) reçoit la
+  réponse en JSON puis en hexadécimal :
+
+```humalis
+source "centrale" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee ordre :
+        action : texte
+    route "actions/signer" :
+        creer ordre
+
+page "serveur" :
+    variable defi = rien
+    variable signature = rien
+    titre "Serveur"
+    bouton "Signer"
+    quand l'utilisateur clique sur "Signer" :
+        signer defi avec cle d'acces dans signature
+        calcul reponse_hex = en hexadecimal de (en json de signature)
+        envoyer requete vers "actions/signer" de la source "centrale" avec reponseHex = reponse_hex
+```
 
 ### Télécharger la réponse d'une route
 
@@ -9578,7 +9601,7 @@ La lecture binaire et l’écriture dans un fichier s’utilisent dans un bloc `
 programme et C. `octets` est un type de variable, de paramètre, de retour ou de champ. Sur toutes
 les cibles, `octets de` encode en UTF-8 et `texte de` exige des octets UTF-8 valides. `nombre de`
 compte les octets. `element … de` lit un entier de 0 à 255, avec une position de 1 à la taille.
-`empreinte de` et `en base64 de` calculent directement sur les octets.
+`empreinte de`, `en base64 de` et `en hexadecimal de` calculent directement sur les octets.
 `est egal a` et `est different de` comparent le contenu. L’affichage suit celui d’une liste de nombres.
 En JSON, les octets s’écrivent comme une liste d’entiers de 0 à 255. Une case déclarée `octets` vérifie
 et convertit cette liste quand elle reçoit le résultat de `lire json`.

@@ -822,6 +822,12 @@ func identifiantUniqueHumalis() -> String { UUID().uuidString.lowercased() }
 /** « en base64 de t », « depuis base64 de t » : le texte en UTF-8. */
 func enBase64Humalis(_ texte: String) -> String { Data(texte.utf8).base64EncodedString() }
 func enBase64Humalis(_ octets: OctetsHumalis) -> String { octets.donnees.base64EncodedString() }
+func enHexadecimalHumalis(_ texte: String) -> String { Data(texte.utf8).map { String(format: "%02x", $0) }.joined() }
+func enHexadecimalHumalis(_ octets: OctetsHumalis) -> String { octets.donnees.map { String(format: "%02x", $0) }.joined() }
+func enHexadecimalHumalis(_ valeur: ValeurHumalis) -> String {
+    if case .octets(let octets) = valeur { return enHexadecimalHumalis(octets) }
+    return enHexadecimalHumalis(valeur.enTexte)
+}
 func enBase64Humalis(_ valeur: ValeurHumalis) -> String {
     if case .octets(let octets) = valeur { return enBase64Humalis(octets) }
     return enBase64Humalis(valeur.enTexte)

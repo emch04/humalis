@@ -950,6 +950,7 @@ export class Valeurs {
       }
       case 'empreinte':
       case 'enBase64':
+      case 'enHexadecimal':
         return { code: `${valeur.operation}Humalis(${souple(a[0])})`, type: TEXTE, opt: false };
       case 'depuisBase64':
         return { code: this.outil('depuisBase64Humalis', this.texte(a[0])), type: TEXTE, opt: false };

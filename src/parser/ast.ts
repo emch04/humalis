@@ -2698,7 +2698,7 @@ export type OperationGeneralisteNom =
   // « inverse de l », « sans doublons de l », « elements 2 a 4 de l », « empreinte de t »,
   // « identifiant unique », « en base64 de t », « depuis base64 de t », « lire csv t », « en csv de l ».
   | 'logarithme' | 'exponentielle' | 'tangente' | 'mediane' | 'ecartType' | 'inverse' | 'sansDoublons' | 'tranche'
-  | 'empreinte' | 'identifiantUnique' | 'enBase64' | 'depuisBase64' | 'lireCsv' | 'enCsv'
+  | 'empreinte' | 'identifiantUnique' | 'enBase64' | 'depuisBase64' | 'enHexadecimal' | 'lireCsv' | 'enCsv'
   // Les matrices : « matrice [[1, 2], [3, 4]] », « a fois b », « transposee de a », « determinant de a »,
   // « matrice inverse de a », « identite de 3 », « produit scalaire de u et v », « element 1, 2 de a » ; « a + b »,
   // « a - b » et « 2 * a » sur des matrices deviennent additionMatrices, soustractionMatrices et echelleMatrice.

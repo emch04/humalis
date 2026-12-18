@@ -500,6 +500,7 @@ export class GenerateurGd {
       case 'empreinte': return `H.empreinte(${a[0]})`;
       case 'identifiantUnique': return 'H.identifiant_unique()';
       case 'enBase64': return `H.en_base64(${a[0]})`;
+      case 'enHexadecimal': return `H.en_hexadecimal(${a[0]})`;
       case 'depuisBase64': return `H.depuis_base64(${a[0]})`;
       case 'matrice': return `H.matrice(${a[0]})`;
       case 'produitMatrices': return `H.produit_matrices(${a[0]}, ${a[1]})`;

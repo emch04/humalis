@@ -356,7 +356,7 @@ export class ExpressionsCs {
           annee: 'AnneeDe', mois: 'MoisDe', jourDuMois: 'JourDuMoisDe', jourDeLaSemaine: 'JourDeLaSemaine', correspond: 'Correspond', trouverMotif: 'TrouverMotif', remplacerMotif: 'RemplacerMotif',
           ensembleVide: 'EnsembleVide', ensembleDe: 'EnsembleDe', union: 'Union', intersection: 'Intersection', difference: 'Difference',
           logarithme: 'Logarithme', exponentielle: 'Exponentielle', tangente: 'Tangente', mediane: 'Mediane', ecartType: 'EcartType', inverse: 'Inverse', sansDoublons: 'SansDoublons',
-          tranche: 'Tranche', empreinte: 'Empreinte', identifiantUnique: 'IdentifiantUnique', enBase64: 'EnBase64', depuisBase64: 'DepuisBase64', lireCsv: 'LireCsv', enCsv: 'EnCsv',
+          tranche: 'Tranche', empreinte: 'Empreinte', identifiantUnique: 'IdentifiantUnique', enBase64: 'EnBase64', depuisBase64: 'DepuisBase64', enHexadecimal: 'EnHexadecimal', lireCsv: 'LireCsv', enCsv: 'EnCsv',
           matrice: 'Matrice', produitMatrices: 'ProduitMatrices', additionMatrices: 'AdditionMatrices', soustractionMatrices: 'SoustractionMatrices', echelleMatrice: 'EchelleMatrice',
           transposee: 'Transposee', determinant: 'Determinant', inverseMatrice: 'InverseMatrice', identite: 'Identite', produitScalaire: 'ProduitScalaire', elementMatrice: 'ElementMatrice',
           resoudreSysteme: 'ResoudreSysteme', valeursPropres: 'ValeursPropres', vecteursPropres: 'VecteursPropres',

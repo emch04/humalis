@@ -768,6 +768,7 @@ class Traduction {
         case 'texteDesOctets':
         case 'enJson':
         case 'enBase64':
+        case 'enHexadecimal':
         case 'empreinte': return 'texte';
         case 'enNombre': return 'nombre';
       }

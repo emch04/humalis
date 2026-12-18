@@ -110,6 +110,7 @@ const OUTILS = {
   empreinte: 'empreinteHumalis',
   identifiantUnique: 'identifiantUniqueHumalis',
   enBase64: 'enBase64Humalis',
+  enHexadecimal: 'enHexadecimalHumalis',
   depuisBase64: 'depuisBase64Humalis',
   lireCsv: 'lireCsvHumalis',
   enCsv: 'enCsvHumalis',
@@ -808,6 +809,12 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + DATES_JS + JOUR_JS + `  // ─── Le
     let binaire = '';
     for (const octet of (texte instanceof Uint8Array ? texte : new TextEncoder().encode(String(texte ?? '')))) binaire += String.fromCharCode(octet);
     return btoa(binaire);
+  }
+  /** « en hexadecimal de t » : les octets UTF-8 du texte, chacun en deux chiffres minuscules (« Aé » → 41c3a9). */
+  function enHexadecimalHumalis(texte) {
+    let x = '';
+    for (const octet of (texte instanceof Uint8Array ? texte : new TextEncoder().encode(String(texte ?? '')))) x += octet.toString(16).padStart(2, '0');
+    return x;
   }
   function depuisBase64Humalis(texte) {
     let binaire = '';

@@ -3739,6 +3739,7 @@ d` removes a key.
 | `empreinte de t` | the SHA-256 fingerprint of the text, in hexadecimal |
 | `identifiant unique` | a random identifier (UUID) |
 | `en base64 de t`, `depuis base64 de t` | the text in base64, and back |
+| `en hexadecimal de t` | the text's UTF-8 bytes, two lowercase hexadecimal digits each (`"Aé"` → `41c3a9`) |
 | `lire csv t` | one record of texts per line; the first line names the fields (« ; » or « , ») |
 | `en csv de l` | the list of records as CSV, with « ; » |
 
@@ -8001,6 +8002,28 @@ page "serveur" :
 - The sentence needs a session that knows passkeys: a source with `session astratra`, or a
   server with `connexion par cle d'acces`. It is written in an event.
 - Web, iPhone, iPad, Mac, Android and Windows. The static site refuses it.
+- A server whose firewall misreads base64url (it sometimes sees `--` in it) receives the
+  answer as JSON, then in hexadecimal:
+
+```humalis
+source "centrale" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee ordre :
+        action : texte
+    route "actions/signer" :
+        creer ordre
+
+page "serveur" :
+    variable defi = rien
+    variable signature = rien
+    titre "Server"
+    bouton "Signer"
+    quand l'utilisateur clique sur "Signer" :
+        signer defi avec cle d'acces dans signature
+        calcul reponse_hex = en hexadecimal de (en json de signature)
+        envoyer requete vers "actions/signer" de la source "centrale" avec reponseHex = reponse_hex
+```
 
 ### Downloading a route's response
 
@@ -9543,7 +9566,7 @@ Read and write binary files in a `programme :` block on the programme and C targ
 is a type for variables, parameters, return values, and fields. On all targets, `octets de` encodes
 text as UTF-8 and `texte de` requires valid UTF-8 bytes. `nombre de` counts the bytes.
 `element … de` reads an integer from 0 to 255 at a position from 1 to the length.
-`empreinte de` and `en base64 de` work directly on bytes. `est egal a` and `est different de`
+`empreinte de`, `en base64 de` and `en hexadecimal de` work directly on bytes. `est egal a` and `est different de`
 compare their contents. Bytes display like a list of numbers. JSON stores bytes as a list of
 integers from 0 to 255. A slot declared as `octets` checks and converts that list when it
 receives the result of `lire json`.

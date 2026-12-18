@@ -2229,6 +2229,9 @@ static func empreinte(texte) -> String:
 static func en_base64(texte) -> String:
 	return Marshalls.utf8_to_base64(_ou_vide(texte))
 
+static func en_hexadecimal(texte) -> String:
+	return _ou_vide(texte).to_utf8_buffer().hex_encode()
+
 static func depuis_base64(texte) -> String:
 	return Marshalls.base64_to_utf8(_ou_vide(texte))
 

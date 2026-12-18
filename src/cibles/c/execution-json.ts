@@ -1018,6 +1018,19 @@ HValeur h_en_base64(HValeur texte) {
   return h_ecrit_fin(&e);
 }
 
+HValeur h_en_hexadecimal(HValeur texte) {
+  size_t n;
+  const unsigned char *s = h_donnees_ou_texte(texte, &n);
+  static const char chiffres[] = "0123456789abcdef";
+  HEcrit e;
+  h_ecrit_debut(&e, n * 2 + 1);
+  for (size_t i = 0; i < n; i++) {
+    char q[2] = { chiffres[s[i] >> 4], chiffres[s[i] & 15] };
+    h_ecrit(&e, q, 2);
+  }
+  return h_ecrit_fin(&e);
+}
+
 HValeur h_depuis_base64(HValeur texte) {
   HValeur t = h_ou_vide(texte);
   size_t a, b;
