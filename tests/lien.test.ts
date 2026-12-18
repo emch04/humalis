@@ -113,7 +113,9 @@ describe('lien — le site du moteur', () => {
   it('lit les champs et appelle la vraie adresse du serveur', () => {
     expect(boutique).toContain('texte(r[0], () => p.v.nom);');
     expect(boutique).toContain('texte(r[1], () => `${formaterNombre(p.v.prix)} €`);');
-    expect(boutique).toContain("produits.v = await serveur.lire('/api/produits', produits.v);");
+    // La dernière requête gagne : une réponse en retard n'écrase pas la plus récente.
+    expect(boutique).toContain("const $reponse1 = await serveur.lire('/api/produits', produits.v);");
+    expect(boutique).toContain('if ($derniere1()) produits.v = $reponse1;');
   });
 
   it('relaie /api et /auth vers le serveur en développement', () => {

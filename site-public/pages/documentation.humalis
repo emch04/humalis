@@ -5727,6 +5727,20 @@ page "documentation_16" dans "documentation" adresse "/documentation/messages-le
                     quand l'utilisateur clique sur "Got it" :
                         cacher "Shortcuts"
         texte "`fenetre` is a dialog window."
+        texte "`quand la fenetre "…" se ferme :` acts after each closing of the window, however it happens: its button, the cross, Escape, a tap outside the window, or `cacher`. Never on opening. Useful to clear from the page what should be seen only once, such as a new token:"
+        code humalis :
+            page "keys" :
+                variable jeton = ""
+                titre "Keys"
+                bouton "Create a key"
+                quand l'utilisateur clique sur "Create a key" :
+                    changer jeton par "hm_7f3a9c"
+                    montrer "New key"
+                fenetre "New key" avec description "Copy it now: it will not be shown again." :
+                    texte "{jeton}"
+                quand la fenetre "New key" se ferme :
+                    changer jeton par ""
+        texte "Web, iPhone, iPad, Mac, Android and Windows; the static site refuses the event."
         soustitre "Asking a question"
         code humalis :
             page "cart" :
@@ -5770,6 +5784,20 @@ page "documentation_16" dans "documentation" adresse "/documentation/messages-le
                     bouton "Compris"
                     quand l'utilisateur clique sur "Compris" :
                         cacher "Raccourcis"
+        texte "`quand la fenetre "…" se ferme :` agit après chaque fermeture de la fenêtre, quelle qu'en soit la façon : son bouton, la croix, Échap, un toucher hors de la fenêtre, ou `cacher`. Jamais à l'ouverture. Utile pour effacer de la page ce qui ne devait être vu qu'une fois, comme un jeton neuf :"
+        code humalis :
+            page "cles" :
+                variable jeton = ""
+                titre "Clés"
+                bouton "Créer une clé"
+                quand l'utilisateur clique sur "Créer une clé" :
+                    changer jeton par "hm_7f3a9c"
+                    montrer "Nouvelle clé"
+                fenetre "Nouvelle clé" avec description "Copiez-la maintenant : elle ne sera plus montrée." :
+                    texte "{jeton}"
+                quand la fenetre "Nouvelle clé" se ferme :
+                    changer jeton par ""
+        texte "Web, iPhone, iPad, Mac, Android et Windows ; le site statique refuse l'événement."
         soustitre "Poser une question"
         code humalis :
             page "panier" :
@@ -9080,6 +9108,28 @@ page "documentation_22" dans "documentation" adresse "/documentation/relier-les-
                     si erreur :
                         afficher erreur "Login refused: {raison}"
         texte "You need a Google OAuth client ID (\"Web application\"), in the server's `GOOGLE_CLIENT_ID` variable, with the redirect address `https://your-site/auth-google.html`. On Android, the Google account is chosen in the system window: also create an \"Android\" client ID (the application's name and the SHA-1 fingerprint of its certificate); the server keeps the Web client ID."
+        soustitre "Google and Apple through an existing API"
+        texte "When Google or Apple sign-in is handled by an API that already exists (a `source` with `session astratra`), `par "…" de la source "…"` gives the prefix of its routes; `avec code …` optionally adds an invitation code."
+        code humalis :
+            source "centrale" :
+                adresse "https://api.exemple.org"
+                session astratra
+
+            page "connexion" :
+                titre "Connexion"
+                champ texte "Code d'invitation"
+                bouton "Continuer avec Google"
+                bouton "Continuer avec Apple"
+                quand l'utilisateur clique sur "Continuer avec Google" :
+                    se connecter avec google par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+                quand l'utilisateur clique sur "Continuer avec Apple" :
+                    se connecter avec apple par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+        texte "Under the prefix, the API answers three routes:"
+        liste :
+            texte "`GET fournisseurs`: `{ disponible, google: { web, ios, mac, android }, apple: { web, ios, mac } }`, the client identifiers per device (they are not secrets). Without the device's one, the person reads that sign-in is not set up yet, and nothing is sent."
+            texte "`POST nonce`: `{ nonce }`, issued by the server, single use."
+            texte "`POST google` or `POST apple`: `{ idToken, nonce, code }`; the answer opens the session like a password sign-in. A refusal (`403` with `message`, for example `non_invite`) is shown as the API writes it; a closed window sends nothing."
+        texte "Web, iPhone, iPad, Mac and Android (Google). These routes give no Apple identifier for Android: the app tells the person. Windows refuses the sentence, with its line. Without `par …`, the sentence is still the one for a Humalis server."
         soustitre "Inviting people and recovering a password"
         texte "The first account comes from the environment. The next ones arrive by invitation, or through open sign-up (next section). By invitation: an admin gives an address, the person receives a link, then chooses a password. With `connexion google`, they can also come in with Google, since their account is now known."
         code humalis :
@@ -9499,6 +9549,28 @@ page "documentation_22" dans "documentation" adresse "/documentation/relier-les-
                     si erreur :
                         afficher erreur "Connexion refusée : {raison}"
         texte "Il faut un ID client OAuth de Google (type « application Web »), dans la variable `GOOGLE_CLIENT_ID` du serveur, avec l'adresse de redirection `https://ton-site/auth-google.html`. Sur Android, le compte Google se choisit dans la fenêtre du système : crée aussi un ID client de type « Android » (le nom de l'application et l'empreinte SHA-1 de son certificat) ; le serveur garde l'ID client Web."
+        soustitre "Google et Apple par une API existante"
+        texte "Quand la connexion Google ou Apple est faite par une API qui existe déjà (une `source` avec `session astratra`), `par "…" de la source "…"` donne le préfixe de ses routes ; `avec code …` ajoute, si on veut, le code d'une invitation."
+        code humalis :
+            source "centrale" :
+                adresse "https://api.exemple.org"
+                session astratra
+
+            page "connexion" :
+                titre "Connexion"
+                champ texte "Code d'invitation"
+                bouton "Continuer avec Google"
+                bouton "Continuer avec Apple"
+                quand l'utilisateur clique sur "Continuer avec Google" :
+                    se connecter avec google par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+                quand l'utilisateur clique sur "Continuer avec Apple" :
+                    se connecter avec apple par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+        texte "Sous le préfixe, l'API répond à trois routes :"
+        liste :
+            texte "`GET fournisseurs` : `{ disponible, google: { web, ios, mac, android }, apple: { web, ios, mac } }`, les identifiants de client par appareil (ce ne sont pas des secrets). Sans celui de l'appareil, la personne lit que la connexion n'est pas encore réglée, et rien ne part."
+            texte "`POST nonce` : `{ nonce }`, émis par le serveur, à usage unique."
+            texte "`POST google` ou `POST apple` : `{ idToken, nonce, code }` ; la réponse ouvre la session comme une connexion par mot de passe. Un refus (`403` avec `message`, par exemple `non_invite`) est dit tel que l'API l'écrit ; une fenêtre fermée ne fait rien partir."
+        texte "Web, iPhone, iPad, Mac et Android (Google). Ces routes ne donnent pas d'identifiant Apple pour Android : l'application le dit à la personne. Windows refuse la phrase, avec sa ligne. Sans `par …`, la phrase reste celle d'un serveur Humalis."
         soustitre "Inviter des personnes et retrouver un mot de passe"
         texte "Le premier compte vient de l'environnement. Les suivants arrivent sur invitation, ou par l'inscription libre (section suivante). Sur invitation : un admin donne une adresse, la personne reçoit un lien, puis choisit son mot de passe. Avec `connexion google`, elle peut aussi entrer avec Google, puisque son compte est maintenant connu."
         code humalis :
@@ -9991,6 +10063,7 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
         liste :
             texte "In the address, `:id` takes the identifier of the object being changed or deleted."
             texte "A route that can only `modifier` or `supprimer`, with no reading, is also a single object. If a page reads it `avec id`, it holds several items, and the identifier is added."
+            texte "A route that can also `creer`, with no reading, and whose data has no `id` field, is a switch: `creer` turns it on, `supprimer` turns it off, on the address itself. Nothing of the object is sent: `supprimer` accepts any object."
             texte "If two routes fit, Humalis says so with the line, and what to write."
         soustitre "Face ID and the sensitive actions of an existing API"
         texte "With `session astratra`, pages sign in to the API as they would to a Humalis server. Passkeys (Face ID, Touch ID, Windows Hello) are those of the packs:"
@@ -10026,6 +10099,38 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "`/auth/preuve-recente` receives `{ "assertionHex": "…" }`: the passkey's answer, as JSON then in hexadecimal. The challenge comes from `/auth/webauthn/authenticate/options`. The API checks the signature and chooses how long the proof lasts."
             texte "On iPhone, Mac, Android and in the desktop app, the program must have `ajouter cle d'acces` or `se connecter par cle d'acces` somewhere: this is what links the app to the API's domain. On Apple, compile with `--equipe`. On Android, the API must accept the app's origin (`android:apk-key-hash:…`)."
             texte "On the web, these windows (passkey, six-digit code, recovery codes) are a `<dialog class="humalis-securite">` that the project's CSS draws: `.humalis-securite`, `.humalis-securite-entete`, `.humalis-securite-bouton` (and `.humalis-securite-principal`), `.humalis-securite-champ`, `.humalis-securite-alerte`, `.humalis-securite-codes`. Without a rule, they follow the theme's colours."
+        soustitre "Having a passkey sign a challenge"
+        texte "Some actions ask the person to sign, with their passkey (Face ID, Touch ID, Windows Hello, a security key), a challenge the server has just sent: restarting a server, approving a delivery. `signer … avec cle d'acces dans …` has these WebAuthn options signed and stores the answer in a variable, which goes back as is in a request."
+        code humalis :
+            source "centrale" :
+                adresse "https://api.exemple.org"
+                session astratra
+                donnee ordre :
+                    action : texte
+                    options : dictionnaire
+                route "actions/defi" :
+                    creer ordre
+                route "actions/signer" :
+                    creer ordre
+
+            page "serveur" :
+                variable defi = rien
+                variable signature = rien
+                titre "Serveur"
+                bouton "Redémarrer"
+                quand l'utilisateur clique sur "Redémarrer" :
+                    envoyer requete vers "actions/defi" de la source "centrale" avec action = "redemarrer" dans defi
+                    essayer :
+                        signer defi.options avec cle d'acces dans signature
+                        envoyer requete vers "actions/signer" de la source "centrale" avec reponse = signature
+                        afficher reussite "Redémarrage demandé"
+                    si erreur :
+                        afficher erreur "Rien n'est parti : {raison}"
+        liste :
+            texte "The challenge is the WebAuthn options object the server sends (`challenge`, `rpId`, `allowCredentials`, `userVerification`, `timeout`). The signature is the WebAuthn answer, in base64url: `id`, `rawId`, `type`, and `response` with `clientDataJSON`, `authenticatorData`, `signature` and `userHandle`."
+            texte "A cancellation or a refusal is an error: `essayer` catches it, with its reason; without `essayer`, a message says so and what follows does not run."
+            texte "The sentence needs a session that knows passkeys: a source with `session astratra`, or a server with `connexion par cle d'acces`. It is written in an event."
+            texte "Web, iPhone, iPad, Mac, Android and Windows. The static site refuses it."
         soustitre "Downloading a route's response"
         texte "`telecharger "…" de la source "…" dans le fichier "…"` reads a route of the source and saves its response as is in a file: an export, a PDF, an archive."
         code humalis :
@@ -10053,6 +10158,16 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "The proposed name is cleaned: no folder, no forbidden character (`/`, `\`, `:`, `*`, `?`, `"`, `<`, `>`, `|`), 150 characters at most, `telechargement` if nothing is left."
             texte "A large file never goes through the page's memory: the browser keeps it on disk, the apps copy it piece by piece."
             texte "On the web, the browser saves it; on iPhone, iPad, Mac and Android, the share sheet offers to save or open it; on Windows, the person chooses where to save it. The static site refuses the sentence."
+        soustitre "A source's address in a page"
+        texte "`adresse de la source "centrale"` is a text: the source's base address, as set for the build (on the web, `VITE_HUMALIS_SOURCE_…` replaces it), otherwise the one written in the file. Nothing secret: a token is never in it. Useful to show a command to copy:"
+        code humalis :
+            source "centrale" :
+                adresse "https://api.exemple.org"
+
+            page "aide" :
+                titre "Connect a server"
+                texte "curl -fsS {adresse de la source "centrale"}/collecteur/installer | sh"
+        texte "Web, iPhone, iPad, Mac, Android and Windows; the static site refuses the sentence."
         soustitre "An API that needs a secret key"
         texte "A secret key must never reach the browser. You only write the name of the environment variable that holds it:"
         code humalis :
@@ -10253,6 +10368,7 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
         liste :
             texte "Dans l'adresse, `:id` prend l'identifiant de l'objet modifié ou supprimé."
             texte "Une route qui ne sait que `modifier` ou `supprimer`, sans lecture, est aussi un seul objet. Si une page la lit `avec id`, elle porte plusieurs éléments, et l'identifiant s'ajoute."
+            texte "Une route qui sait aussi `creer`, sans lecture, et dont la donnée n'a pas de champ `id`, est un interrupteur : `creer` l'allume, `supprimer` l'éteint, sur l'adresse elle-même. Rien de l'objet ne part : `supprimer` accepte n'importe quel objet."
             texte "Si deux routes conviennent, Humalis le dit avec la ligne, et ce qu'il faut écrire."
         soustitre "Face ID et les actions sensibles d'une API existante"
         texte "Avec `session astratra`, les pages se connectent à l'API comme à un serveur Humalis. Les clés d'accès (Face ID, Touch ID, Windows Hello) sont celles des packs :"
@@ -10288,6 +10404,38 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "`/auth/preuve-recente` reçoit `{ "assertionHex": "…" }` : la réponse de la clé, en JSON puis en hexadécimal. Le défi vient de `/auth/webauthn/authenticate/options`. C'est l'API qui vérifie la signature et qui choisit combien de temps la preuve vaut."
             texte "Sur iPhone, Mac, Android et dans l'application de bureau, le programme doit avoir `ajouter cle d'acces` ou `se connecter par cle d'acces` quelque part : c'est ce qui relie l'application au domaine de l'API. Sur Apple, compile avec `--equipe`. Sur Android, l'API doit accepter l'origine de l'application (`android:apk-key-hash:…`)."
             texte "Sur le web, ces fenêtres (clé d'accès, code à six chiffres, codes de secours) sont un `<dialog class="humalis-securite">` que le CSS du projet dessine : `.humalis-securite`, `.humalis-securite-entete`, `.humalis-securite-bouton` (et `.humalis-securite-principal`), `.humalis-securite-champ`, `.humalis-securite-alerte`, `.humalis-securite-codes`. Sans règle, elles suivent les couleurs du thème."
+        soustitre "Faire signer un défi par une clé d'accès"
+        texte "Certaines actions demandent que la personne signe, avec sa clé d'accès (Face ID, Touch ID, Windows Hello, une clé physique), un défi que le serveur vient d'envoyer : redémarrer un serveur, valider une livraison. `signer … avec cle d'acces dans …` fait signer ces options WebAuthn et range la réponse dans une variable, qui repart telle quelle dans un envoi."
+        code humalis :
+            source "centrale" :
+                adresse "https://api.exemple.org"
+                session astratra
+                donnee ordre :
+                    action : texte
+                    options : dictionnaire
+                route "actions/defi" :
+                    creer ordre
+                route "actions/signer" :
+                    creer ordre
+
+            page "serveur" :
+                variable defi = rien
+                variable signature = rien
+                titre "Serveur"
+                bouton "Redémarrer"
+                quand l'utilisateur clique sur "Redémarrer" :
+                    envoyer requete vers "actions/defi" de la source "centrale" avec action = "redemarrer" dans defi
+                    essayer :
+                        signer defi.options avec cle d'acces dans signature
+                        envoyer requete vers "actions/signer" de la source "centrale" avec reponse = signature
+                        afficher reussite "Redémarrage demandé"
+                    si erreur :
+                        afficher erreur "Rien n'est parti : {raison}"
+        liste :
+            texte "Le défi est l'objet d'options WebAuthn que le serveur envoie (`challenge`, `rpId`, `allowCredentials`, `userVerification`, `timeout`). La signature est la réponse WebAuthn, en base64url : `id`, `rawId`, `type`, et `response` avec `clientDataJSON`, `authenticatorData`, `signature` et `userHandle`."
+            texte "Une annulation ou un refus est une erreur : `essayer` la rattrape, avec sa raison ; sans `essayer`, un message le dit et la suite ne s'exécute pas."
+            texte "La phrase demande une session qui connaît les clés d'accès : une source `session astratra`, ou un serveur avec `connexion par cle d'acces`. Elle s'écrit dans un événement."
+            texte "Web, iPhone, iPad, Mac, Android et Windows. Le site statique la refuse."
         soustitre "Télécharger la réponse d'une route"
         texte "`telecharger "…" de la source "…" dans le fichier "…"` lit une route de la source et enregistre sa réponse telle quelle dans un fichier : un export, un PDF, une archive."
         code humalis :
@@ -10315,6 +10463,16 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
             texte "Le nom proposé est nettoyé : ni dossier, ni caractère interdit (`/`, `\`, `:`, `*`, `?`, `"`, `<`, `>`, `|`), 150 caractères au plus, `telechargement` s'il ne reste rien."
             texte "Un gros fichier ne passe pas par la mémoire de la page : le navigateur le garde sur le disque, les applications le recopient par morceaux."
             texte "Sur le web, le navigateur l'enregistre ; sur iPhone, iPad, Mac et Android, la feuille de partage propose de l'enregistrer ou de l'ouvrir ; sur Windows, la personne choisit où l'enregistrer. Le site statique refuse la phrase."
+        soustitre "L'adresse d'une source dans une page"
+        texte "`adresse de la source "centrale"` est un texte : l'adresse de base de la source, telle qu'elle est réglée pour la construction (sur le web, `VITE_HUMALIS_SOURCE_…` la remplace), sinon celle écrite dans le fichier. Rien de secret : un jeton ne s'y trouve jamais. Utile pour montrer une commande à copier :"
+        code humalis :
+            source "centrale" :
+                adresse "https://api.exemple.org"
+
+            page "aide" :
+                titre "Brancher un serveur"
+                texte "curl -fsS {adresse de la source "centrale"}/collecteur/installer | sh"
+        texte "Web, iPhone, iPad, Mac, Android et Windows ; le site statique refuse la phrase."
         soustitre "Une API qui demande une clé secrète"
         texte "Une clé secrète ne doit jamais arriver dans le navigateur. On écrit seulement le nom de la variable d'environnement qui la porte :"
         code humalis :
