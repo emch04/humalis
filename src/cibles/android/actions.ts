@@ -834,7 +834,7 @@ export class EcrivainActions {
     if (resultat === undefined) return void e.ligne(`if (${tente} == null) ${sortie(c)}`);
     e.ligne(`val envoi${n} = ${tente}`);
     e.ligne(`if (envoi${n} == null) ${sortie(c)}`);
-    e.ligne(`envoi${n}.valeur?.let { if (${derniere}) ${resultat} = it }`);
+    e.ligne(`envoi${n}.valeur?.let { ${derniere === 'true' ? '' : `if (${derniere}) `}${resultat} = it }`);
   }
 
   private ecriture(e: EcrivainKotlin, a: Extract<Action, { type: 'suppression' | 'modification' }>, c: Cadre): void {

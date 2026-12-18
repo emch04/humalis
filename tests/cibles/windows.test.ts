@@ -254,7 +254,7 @@ page "catalogue" :
   it('écoute la route, la relit, et s\'arrête avec la page', () => {
     const fichiers = projet(programme('envoyer requete vers "produits" dans produits en direct'));
     const page = fichiers.get('Pages/PageCatalogue.cs')!;
-    expect(page).toContain('EnDirect("/api/produits", relances["produits"]);');
+    expect(page).toContain('EnDirect("/api/produits", Relances("produits")["produits"]);');
     const direct = fichiers.get('Humalis/Direct.cs')!;
     expect(direct).toContain('"/direct"');
     expect(direct).toContain('if (ligne == "data: change") Demander();');

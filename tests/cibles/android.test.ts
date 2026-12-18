@@ -254,7 +254,8 @@ page "catalogue" :
 
   it('« envoyer requete » lit le serveur sans bloquer l\'écran, et sait se relire', () => {
     expect(c).toContain('suspend fun auChargement() {');
-    expect(c).toContain('Serveur.lire("/api/produits")?.let { produits = it }');
+    // « la dernière requête gagne » : une réponse en retard n'écrase pas la plus récente.
+    expect(c).toContain('Serveur.lire("/api/produits")?.let { if (jetons.estDernier("produits", jeton1)) produits = it }');
     expect(c).toContain('relances["produits"] = charger');
     expect(c).toContain('LaunchedEffect(Unit) { auChargement() }');
   });
@@ -284,7 +285,7 @@ page "catalogue" :
     expect(g.get(`${CODE}/Sources.kt`)).toContain('val boutique = SourceHumalis(nom = "boutique", adresse = "https://api.exemple.fr", enveloppe = "data", erreurDans = "message"');
     expect(p).toContain('var etatProduits by remember { mutableStateOf(EtatRequete()) }');
     expect(p).toContain('if ((etatProduits.statut == "chargement")) {');
-    expect(p).toContain('Serveur.lire("/api/products", source = Sources.boutique, dans = "products", suivi = { etatProduits = it })');
+    expect(p).toContain('Serveur.lire("/api/products", source = Sources.boutique, dans = "products", suivi = { if (jetons.estDernier("produits", jeton1)) etatProduits = it })');
   });
 
   it('les champs d\'une donnée se lisent par leur clé JSON', () => {
