@@ -7207,7 +7207,8 @@ Under the prefix, the API answers three routes:
   writes it; a closed window sends nothing.
 
 Web, iPhone, iPad, Mac and Android (Google). These routes give no Apple identifier for Android: the
-app tells the person. Windows refuses the sentence, with its line. Without `par …`, the sentence is
+nor any Google or Apple identifier for Windows: the app tells the person, and the compiler warns.
+Without `par …`, the sentence is
 still the one for a Humalis server.
 
 ### Inviting people and recovering a password

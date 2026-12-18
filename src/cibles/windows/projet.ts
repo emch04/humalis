@@ -697,6 +697,12 @@ export function genererProjetWindows(application: Application, options: OptionsW
 
   // « sur ios » : un onglet propre à d'autres plateformes reste hors de la fenêtre Windows.
   const ongletsWindows = (application.ongletsApplication ?? []).filter((o) => !o.plateformes || o.plateformes.some((p) => p === 'windows' || p === 'application'));
+  // « se connecter avec google|apple par … » : ces routes n'ont pas d'identifiant de client pour Windows (actions.ts).
+  for (const [type, nom] of [['connexionGoogle', 'google'], ['connexionApple', 'apple']] as const) {
+    if (JSON.stringify([application.ecrans, application.composants]).includes(`"type":"${type}","externe"`)) {
+      diagnostics.push({ gravite: 'avertissement', ligne: 1, message: `« se connecter avec ${nom} par … » sur Windows : ces routes ne donnent pas d'identifiant de client pour Windows (seulement web, iOS, Mac) ; l'application dit à la personne que la connexion n'y est pas proposée.` });
+    }
+  }
   if (application.ouverture) diagnostics.push({ gravite: 'avertissement', ligne: application.ouverture.ecran.ligne, message: '« ouverture » n’est pas encore jouée sur Windows : l’application s’ouvre directement sur sa première page.' });
   if (application.barreSurOngletsSeulement) diagnostics.push({ gravite: 'avertissement', ligne: application.ongletsApplication?.[0]?.ligne ?? 1, message: '« avec barre seulement sur les onglets » est sans effet sur Windows : les onglets y restent dans la fenêtre.' });
   if (ctx.nonDessinees.size > 0) {

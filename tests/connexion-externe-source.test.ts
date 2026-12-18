@@ -114,8 +114,21 @@ describe('Apple, Android et Windows', () => {
     expect(kt).toContain('suspend fun seConnecterParAPI(fournisseur: String, prefixe: String, code: String?) {');
     expect(kt).toMatch(/seConnecterParAPI\("google", "auth\/externe", /);
   });
-  it('Windows : une erreur claire, avec la ligne', () => {
-    const d = genererProjetWindows(app(GOOGLE) as never, options).diagnostics.filter((x) => x.gravite === 'erreur');
-    expect(d.map((x) => x.message).join('\n')).toContain("« se connecter avec google » n'existe pas encore sur la cible Windows");
+  // Défaut 77 : la phrase ne bloque plus la compilation pour Windows. Ces routes ne donnent pas d'identifiant de client
+  // pour Windows (seulement web, iOS, Mac) : l'application le dit à la personne, et la compilation le signale.
+  it('Windows : la phrase se compile ; l’application dit que la connexion n’y est pas proposée', () => {
+    for (const [source, nom] of [[GOOGLE, 'Google'], [APPLE, 'Apple']] as const) {
+      const r = genererProjetWindows(app(source) as never, options);
+      expect(r.diagnostics.filter((x) => x.gravite === 'erreur').map((x) => x.message)).toEqual([]);
+      expect(r.diagnostics.some((x) => x.gravite === 'avertissement' && x.message.includes(`« se connecter avec ${nom.toLowerCase()} par … » sur Windows`))).toBe(true);
+      const cs = tout(r.fichiers, /\.cs$/);
+      expect(cs).toContain(`La connexion avec ${nom} n'est pas proposée sur Windows par ce serveur.`);
+    }
+  });
+  it('Windows : dans « essayer », le refus part comme une erreur, avec sa raison', () => {
+    const essai = programme(...SOURCE, 'page "connexion" :', '>titre "Connexion"', '>bouton "Entrer"', '>quand l\'utilisateur clique sur "Entrer" :',
+      '>>essayer :', '>>>se connecter avec google par "auth/externe" de la source "centrale"', '>>si erreur :', '>>>afficher erreur raison');
+    const cs = tout(genererProjetWindows(app(essai) as never, options).fichiers, /\.cs$/);
+    expect(cs).toContain('if (Messages.Refuser("La connexion avec Google n\'est pas proposée sur Windows par ce serveur.", true)) return;');
   });
 });

@@ -175,6 +175,14 @@ public static class Messages
 {
     internal static Panel? Zone;
 
+    /// <summary>Un refus : dans « essayer », il part comme une erreur ; sinon, il est dit. Vrai, pour arrêter la suite sans code inatteignable.</summary>
+    public static bool Refuser(string texte, bool dansUnEssai)
+    {
+        if (dansUnEssai) throw new ErreurHumalis(texte);
+        Afficher(texte, "erreur");
+        return true;
+    }
+
     public static void Afficher(string texte, string genre = "info", double millisecondes = 4000, bool persistant = false, string? libelle = null, Func<Task>? action = null)
     {
         if (Zone is null) { MessageBox.Show(texte, Configuration.Nom); return; }

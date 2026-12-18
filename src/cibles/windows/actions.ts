@@ -553,6 +553,15 @@ export class EcrivainActions {
         if (c.essai) e.ligne(`if (!await Session.SeConnecter(${this.x.enTexte(a.email)}, ${this.x.enTexte(a.motDePasse)})) return;`);
         else this.compte(e, c, `Session.SeConnecter(${this.x.enTexte(a.email)}, ${this.x.enTexte(a.motDePasse)})`);
         return;
+      case 'connexionGoogle':
+      case 'connexionApple': {
+        // « se connecter avec google par "auth/externe" de la source "…" » : ces routes donnent des identifiants de client
+        // pour le web, iOS et Mac, aucun pour Windows. L'application le dit, sans échange inventé (projet.ts l'avertit).
+        if (!a.externe) return this.hote.refuser(`« ${NOMS_ACTIONS[a.type]} »`);
+        const raison = chaineCs(`La connexion avec ${a.type === 'connexionGoogle' ? 'Google' : 'Apple'} n'est pas proposée sur Windows par ce serveur.`);
+        e.ligne(`if (Messages.Refuser(${raison}, ${c.essai ? 'true' : 'false'})) return;`);
+        return;
+      }
       case 'signatureDefi': {
         if (!this.hote.dansUnePage) return this.hote.refuser('une signature avec une clé d\'accès dans une fonction');
         const lieu = this.lieu(a.resultat);

@@ -9133,7 +9133,7 @@ page "documentation_22" dans "documentation" adresse "/documentation/relier-les-
             texte "`GET fournisseurs`: `{ disponible, google: { web, ios, mac, android }, apple: { web, ios, mac } }`, the client identifiers per device (they are not secrets). Without the device's one, the person reads that sign-in is not set up yet, and nothing is sent."
             texte "`POST nonce`: `{ nonce }`, issued by the server, single use."
             texte "`POST google` or `POST apple`: `{ idToken, nonce, code }`; the answer opens the session like a password sign-in. A refusal (`403` with `message`, for example `non_invite`) is shown as the API writes it; a closed window sends nothing."
-        texte "Web, iPhone, iPad, Mac and Android (Google). These routes give no Apple identifier for Android: the app tells the person. Windows refuses the sentence, with its line. Without `par …`, the sentence is still the one for a Humalis server."
+        texte "Web, iPhone, iPad, Mac and Android (Google). These routes give no Apple identifier for Android: the nor any Google or Apple identifier for Windows: the app tells the person, and the compiler warns. Without `par …`, the sentence is still the one for a Humalis server."
         soustitre "Inviting people and recovering a password"
         texte "The first account comes from the environment. The next ones arrive by invitation, or through open sign-up (next section). By invitation: an admin gives an address, the person receives a link, then chooses a password. With `connexion google`, they can also come in with Google, since their account is now known."
         code humalis :
@@ -9574,7 +9574,7 @@ page "documentation_22" dans "documentation" adresse "/documentation/relier-les-
             texte "`GET fournisseurs` : `{ disponible, google: { web, ios, mac, android }, apple: { web, ios, mac } }`, les identifiants de client par appareil (ce ne sont pas des secrets). Sans celui de l'appareil, la personne lit que la connexion n'est pas encore réglée, et rien ne part."
             texte "`POST nonce` : `{ nonce }`, émis par le serveur, à usage unique."
             texte "`POST google` ou `POST apple` : `{ idToken, nonce, code }` ; la réponse ouvre la session comme une connexion par mot de passe. Un refus (`403` avec `message`, par exemple `non_invite`) est dit tel que l'API l'écrit ; une fenêtre fermée ne fait rien partir."
-        texte "Web, iPhone, iPad, Mac et Android (Google). Ces routes ne donnent pas d'identifiant Apple pour Android : l'application le dit à la personne. Windows refuse la phrase, avec sa ligne. Sans `par …`, la phrase reste celle d'un serveur Humalis."
+        texte "Web, iPhone, iPad, Mac et Android (Google). Ces routes ne donnent pas d'identifiant Apple pour Android, ni d'identifiant Google ou Apple pour Windows : l'application le dit à la personne, et la compilation le signale. Sans `par …`, la phrase reste celle d'un serveur Humalis."
         soustitre "Inviter des personnes et retrouver un mot de passe"
         texte "Le premier compte vient de l'environnement. Les suivants arrivent sur invitation, ou par l'inscription libre (section suivante). Sur invitation : un admin donne une adresse, la personne reçoit un lien, puis choisit son mot de passe. Avec `connexion google`, elle peut aussi entrer avec Google, puisque son compte est maintenant connu."
         code humalis :

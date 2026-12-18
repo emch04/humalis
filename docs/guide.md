@@ -7223,7 +7223,8 @@ Sous le préfixe, l'API répond à trois routes :
   que l'API l'écrit ; une fenêtre fermée ne fait rien partir.
 
 Web, iPhone, iPad, Mac et Android (Google). Ces routes ne donnent pas d'identifiant Apple pour
-Android : l'application le dit à la personne. Windows refuse la phrase, avec sa ligne. Sans
+Android, ni d'identifiant Google ou Apple pour Windows : l'application le dit à la personne, et la
+compilation le signale. Sans
 `par …`, la phrase reste celle d'un serveur Humalis.
 
 ### Inviter des personnes et retrouver un mot de passe
