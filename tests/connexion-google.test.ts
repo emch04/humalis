@@ -42,7 +42,7 @@ describe('connexion avec Google', () => {
     expect(page).toContain('await utilisateur.seConnecterAvecGoogle(true)');
     expect(page).toContain('const raison = $raison1;');
     const serveur = fichiers.get('src/humalis/serveur.js')!;
-    expect(serveur).toContain('async function seConnecterAvecGoogle(dansUnEssai = false)');
+    expect(serveur).toContain('async function seConnecterAvecGoogle(dansUnEssai = false, externe)');
     expect(serveur).toContain("redirect_uri: window.location.origin + '/auth-google.html'");
     expect(serveur).toContain("new BroadcastChannel('humalis-google')");
     expect(fichiers.get('public/auth-google.html')).toContain("canal.postMessage({ idToken: reponse.get('id_token'), etat: reponse.get('state') })");
