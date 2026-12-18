@@ -2,6 +2,7 @@
  * Le projet produit par le moteur : une page HTML par adresse, écrite par le
  * compilateur, un petit script par couche, et Vite pour assembler le tout.
  */
+import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { SIMULATION_JS } from '../../robotique/simulation-js.js';
 import { MONDE_JS } from '../../robotique/monde-js.js';
 import { genreAdresse } from '../commun/bibliotheques-web.js';
@@ -737,13 +738,18 @@ function partagesJs(application: Application, contexte: ContexteMoteur): string 
   const synchro = avecLocalesSynchro(application);
   const lignes = application.partages.map((p) => `export const ${nomJs(p.nom)} = signal(${g.expression(p.initiale)});`);
   const cle = (nom: string) => chaine(`${contexte.cle}:partage:${nom}`);
+  const privees = application.partages.filter((p) => partagesDuServeur(application).has(p.nom));
   void expressionJs;
   return `// Produit par Humalis : les variables partagées entre les pages. Elles restent vivantes d'une page à l'autre.
 import { signal, effet, sansSuivi } from './moteur.js';
 import { lirePartage, garderPartage, lireMemoire, garderMemoire${secretes.length ? ', memoriserSecret' : ''}${locales.length ? ', afficherMessage' : ''} } from './outils.js';
 ${locales.length ? "import { creerDonneeLocale } from './donnees-locales.js';\n" : ''}${synchro ? "import { reseauLocal, utilisateur } from './serveur.js';\n" : ''}
 ${lignes.join('\n')}
-${locales.map((p) => `const locale${pascal(p.nom)} = creerDonneeLocale(${reglagesLocale(application, camel(p.nom), p.locale!, contexte.cle)}, { lire: () => ${nomJs(p.nom)}.x, ecrire: (liste) => { ${nomJs(p.nom)}.v = liste; }, dire: afficherMessage${synchro ? ', transport: reseauLocal' : ''} });`).join('\n')}
+${privees.length ? `// La session est finie : ce qui a été lu sur le serveur reprend sa valeur de départ, ici et dans le stockage du navigateur.
+globalThis.addEventListener?.('humalis:fin-de-session', () => {
+${privees.map((p) => `  ${nomJs(p.nom)}.v = ${g.expression(p.initiale)};`).join('\n')}
+});
+` : ''}${locales.map((p) => `const locale${pascal(p.nom)} = creerDonneeLocale(${reglagesLocale(application, camel(p.nom), p.locale!, contexte.cle)}, { lire: () => ${nomJs(p.nom)}.x, ecrire: (liste) => { ${nomJs(p.nom)}.v = liste; }, dire: afficherMessage${synchro ? ', transport: reseauLocal' : ''} });`).join('\n')}
 
 let surveille = false;
 

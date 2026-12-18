@@ -1,3 +1,4 @@
+import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
 import { utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
@@ -1049,6 +1050,12 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
           e.ligne(`var ${nomKotlin(p.nom)} by ${nomLocale(p.nom)}`);
         } else if (p.memorisee || p.secret || p.horsLigne) e.ligne(`var ${nomKotlin(p.nom)} by EtatMemorise(${chaineKotlin(`${app.cle}.${p.nom}`)}, ${depart}${p.secret ? ', secret = true' : ''})`);
         else e.ligne(`var ${nomKotlin(p.nom)} by mutableStateOf<Any?>(${depart})`);
+      }
+      // La session est finie : ce qui a été lu sur le serveur reprend sa valeur de départ (rien ne reste à l'écran de connexion).
+      const privees = application.partages.filter((p) => partagesDuServeur(application).has(p.nom));
+      if (privees.length) {
+        e.ligne('init { Session.quandSessionFermee += { oublierDonneesDuServeur() } }');
+        e.bloc('fun oublierDonneesDuServeur() {', () => { for (const p of privees) e.ligne(`${nomKotlin(p.nom)} = ${valeurs.x(p.initiale)}`); });
       }
     });
     ecrireCode('Partage.kt', e.texte());

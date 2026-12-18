@@ -59,6 +59,8 @@ export type Element = Extract<NoeudVue, { type: 'element' }>;
 /** Ce que les pages du site partagent. */
 export interface ContexteSite {
   partages: Etat[];
+  /** Les variables partagées remplies par une réponse du serveur : effacées à la fin de la session (commun/partages-serveur.ts). */
+  privees?: Set<string>;
   /** Le code de fonctions.js : chaque page prend aussi dans humalis.js les outils que ces fonctions appellent. */
   codeDesFonctions?: string;
   /** Le début des clés du stockage du navigateur (« humalis:boutique »), comme sur le web. */
@@ -659,6 +661,16 @@ ${prise}${code}}
     e.bloc('function garder() {', () => {
       for (const g of gardees) e.ligne(`${g.garder}(${chaine(g.cle)}, ${g.nom});`);
     });
+    const privees = partages.filter((p) => this.site.privees?.has(p.nom) && !p.lectureSeule);
+    if (privees.length) {
+      e.ligne();
+      e.ligne("// La session est finie : ce qui a été lu sur le serveur reprend sa valeur de départ, ici et dans le stockage du navigateur.");
+      e.bloc("addEventListener('humalis:deconnexion', () => {", () => {
+        for (const p of privees) e.ligne(`${nomJs(p.nom)} = ${expressionJs(p.initiale, this.contexte)};`);
+        e.ligne('garder();');
+        e.ligne('dessiner();');
+      }, '});');
+    }
     return ['relire', 'garder', 'dessiner'];
   }
 

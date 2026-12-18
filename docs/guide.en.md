@@ -4827,6 +4827,12 @@ page "cart_page" :
     lien "Back" vers "shop"
 ```
 
+A shared variable filled by a request (`envoyer requete … dans profil`) goes
+back to its starting value when the session ends: sign-out, expiry, account
+deletion or a change of account, in memory as on the device. Nothing private
+stays on the sign-in screen. What the person chose themselves (a theme, a filter)
+stays.
+
 ### Keeping a value for next time
 
 `memorisee` (remembered) keeps the value on the person's device, even after

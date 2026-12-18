@@ -4820,6 +4820,12 @@ page "panier" :
     lien "Retour" vers "boutique"
 ```
 
+Une variable partagée remplie par une requête (`envoyer requete … dans profil`)
+reprend sa valeur de départ à la fin de la session : déconnexion, expiration,
+suppression ou changement de compte, en mémoire comme sur l'appareil. Rien de
+privé ne reste sur l'écran de connexion. Ce que la personne a choisi elle-même
+(un thème, un filtre) reste.
+
 ### Garder une valeur au retour
 
 `memorisee` garde la valeur sur l'appareil de la personne, même après avoir

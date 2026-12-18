@@ -1,3 +1,4 @@
+import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { MISE_EN_FORME_WPF } from './bibliotheque/mise-en-forme.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
 import { FICHIER_ICONE_WINDOWS } from './icone.js';
@@ -350,6 +351,15 @@ function partagesCs(application: Application, partages: Map<string, Lieu>): stri
       const depart = p.facultatif ? '(object?)null' : x.expr(p.initiale);
       const signal = p.memorisee ? `Memoire.Garder(${chaineCs(`partage.${p.nom}`)}, ${depart}${p.secret ? ', secret: true' : ''})` : `new Signal(${depart})`;
       e.ligne(`public static readonly Signal ${nomCs(p.nom)} = ${signal};`);
+    }
+    // La session est finie : ce qui a été lu sur le serveur reprend sa valeur de départ (rien ne reste à l'écran de connexion).
+    const privees = application.partages.filter((p) => partagesDuServeur(application).has(p.nom));
+    if (privees.length) {
+      e.ligne('static Partage() { Session.SessionFermee += OublierDonneesDuServeur; }');
+      e.ligne('public static void OublierDonneesDuServeur()');
+      e.ligne('{');
+      e.indenter(() => { for (const p of privees) e.ligne(`${nomCs(p.nom)}.Ecrire(${p.facultatif ? '(object?)null' : x.expr(p.initiale)});`); });
+      e.ligne('}');
     }
   });
   e.ligne('}');

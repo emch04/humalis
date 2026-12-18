@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { compiler } from '../src/compilateur.js';
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
+import { genererProjetStatique } from '../src/cibles/statique/projet.js';
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
+import { programme } from './analyse/aide.js';
+
+/**
+ * À l'expiration de la session, les variables partagées gardaient le profil, les projets et les clés, en clair dans le
+ * navigateur, sur l'écran de connexion. À la fin de la session, ce qui a été lu sur le serveur reprend sa valeur de départ ; ce
+ * que la personne a choisi elle-même reste.
+ */
+const SOURCE = programme(
+  'variable profil = rien avec partagee', 'variable projets = [] avec partagee et memorisee', 'variable theme_choisi = "clair" avec partagee et memorisee', '',
+  'source "s" :', '>adresse "https://api.exemple.org"', '>session astratra', '>donnee fiche :', '>>nom : texte', '>route "profil" :', '>>lire une fiche', '>route "projets" :', '>>lire une liste de fiche', '',
+  'composant "Lecture" :', '>quand la page se charge :', '>>envoyer requete vers "profil" de la source "s" dans profil', '>>envoyer requete vers "projets" de la source "s" dans projets', '>texte "x"', '',
+  'page "accueil" reservee a connecte sinon vers "entree" :', '>titre "T"', '>Lecture', '>texte "{nombre de projets}"', '>si profil est different de rien :', '>>texte profil.nom', '>bouton "Sombre"', '>quand l\'utilisateur clique sur "Sombre" :', '>>changer theme_choisi par "sombre"', '',
+  'page "entree" :', '>titre "Entrée"', '>formulaire "connexion" :', '>>champ email "Adresse"', '>>champ mot de passe "Mot de passe"', '>>bouton "Entrer"', '>quand le formulaire "connexion" est soumis :', '>>se connecter avec champ "Adresse" et champ "Mot de passe"',
+);
+const r = compiler(SOURCE);
+const options = { nom: 'Essai', source: 'a.humalis' };
+const tout = (fichiers: Map<string, unknown>, motif: RegExp) => [...fichiers].filter(([n]) => motif.test(n)).map(([, c]) => String(c)).join('\n');
+
+describe('à la fin de la session, rien de privé ne reste', () => {
+  it('compile', () => expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]));
+  it('web : les variables lues sur le serveur reprennent leur valeur de départ, le choix de la personne reste', () => {
+    const f = genererProjetMoteur(r.application!, { nom: 'essai', adresse: 'http://localhost', source: 'a.humalis' });
+    const partages = tout(f, /partages\.js$/);
+    const fin = /addEventListener\?\.\('humalis:fin-de-session', \(\) => \{([\s\S]*?)\}\);/.exec(partages)![1]!;
+    expect(fin).toContain('profil.v = null;');
+    expect(fin).toContain('projets.v = [];');
+    expect(fin).not.toContain('themeChoisi');
+    const serveur = tout(f, /serveur\.js$/);
+    // Déconnexion, suppression du compte, expiration (401 sans renouvellement), changement de compte.
+    // Avec un serveur Humalis, l'expiration passe par finDeSession ; avec une source, par la relecture de la session.
+    if (serveur.includes('function finDeSession()')) expect(serveur).toMatch(/function finDeSession\(\) \{[\s\S]*?finirDonneesPrivees\(\);/);
+    expect(serveur).toContain("addEventListener?.('humalis:deconnexion', () => { oublierSessionLectures(); finirDonneesPrivees(); });");
+    expect(serveur).toContain('if (avant !== null && (personne.v?.id ?? null) !== avant) finirDonneesPrivees();');
+  });
+  it('site statique, Apple, Android et Windows', () => {
+    const statique = tout(genererProjetStatique(r.application as never, options) as never, /\.js$/);
+    expect(statique).toMatch(/addEventListener\('humalis:deconnexion', \(\) => \{\s*profil = null;\s*projets = \[\];\s*garder\(\);/);
+    const swift = tout(genererProjetApple(r.application as never, options).fichiers, /Partage\.swift$/);
+    expect(swift).toContain('Session.commun.quandSessionFermee.append { Partage.commun.oublierDonneesDuServeur() }');
+    expect(/func oublierDonneesDuServeur\(\) \{([\s\S]*?)\n  \}/.exec(swift)![1]).toMatch(/profil = nil\s+projets = \[\]\s*$/);
+    const kotlin = tout(genererProjetAndroid(r.application as never, options).fichiers, /Partage\.kt$/);
+    expect(kotlin).toContain('init { Session.quandSessionFermee += { oublierDonneesDuServeur() } }');
+    expect(kotlin).not.toMatch(/oublierDonneesDuServeur\(\) \{[^}]*themeChoisi/);
+    const cs = tout(genererProjetWindows(r.application as never, options).fichiers, /Partage\.cs$/);
+    expect(cs).toContain('static Partage() { Session.SessionFermee += OublierDonneesDuServeur; }');
+    expect(cs).toMatch(/OublierDonneesDuServeur\(\)\s*\{\s*profil\.Ecrire\(\(object\?\)null\);\s*projets\.Ecrire/);
+  });
+  it('une application sans requête qui remplit une variable partagée n’écrit rien de plus', () => {
+    const sans = compiler(programme('variable theme_choisi = "clair" avec partagee', '', 'page "accueil" :', '>titre "T"'));
+    expect(tout(genererProjetMoteur(sans.application!, { nom: 'essai', adresse: 'http://localhost', source: 'a.humalis' }), /partages\.js$/)).not.toContain('fin-de-session');
+    expect(tout(genererProjetApple(sans.application as never, options).fichiers, /Partage\.swift$/)).not.toContain('oublierDonneesDuServeur');
+  });
+});

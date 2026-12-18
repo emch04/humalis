@@ -426,11 +426,15 @@ public static class Session
         if (V.Champ(corps, "refreshToken") is string suite) Coffre.Ecrire(CleRenouvellement, suite);
     }
 
+    /// <summary>La session est finie (déconnexion, expiration) : les variables partagées lues sur le serveur s'effacent.</summary>
+    public static event Action? SessionFermee;
+
     private static void Oublier()
     {
         Coffre.Effacer(CleJeton);
         Coffre.Effacer(CleRenouvellement);
         Coffre.Effacer(ClePersonne);
+        SessionFermee?.Invoke();
     }
 
     /// <summary>Sans réseau, la session n'est pas finie : on reste le compte qu'on était, et ses données restent là.</summary>

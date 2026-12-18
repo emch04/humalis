@@ -99,8 +99,10 @@ function oublierSessionLectures() {
   try { sessionStorage.removeItem(CLE); } catch { /* Le stockage peut être interdit. */ }
   globalThis.dispatchEvent?.(new CustomEvent('humalis:cache-session-vide'));
 }
-globalThis.addEventListener?.('humalis:deconnexion', oublierSessionLectures);
-globalThis.addEventListener?.('humalis:compte-supprime', oublierSessionLectures);
+/** La session est finie : les variables partagées lues sur le serveur reprennent leur valeur de départ (partages.js). */
+function finirDonneesPrivees() { globalThis.dispatchEvent?.(new CustomEvent('humalis:fin-de-session')); }
+globalThis.addEventListener?.('humalis:deconnexion', () => { oublierSessionLectures(); finirDonneesPrivees(); });
+globalThis.addEventListener?.('humalis:compte-supprime', () => { oublierSessionLectures(); finirDonneesPrivees(); });
 try {
   const stockees = JSON.parse(sessionStorage.getItem(CLE) ?? '{}');
   for (const [adresse, texte] of Object.entries(stockees)) { gardees.set(adresse, JSON.parse(texte)); textes.set(adresse, texte); }
@@ -378,6 +380,7 @@ function finDeSession() {
   if (expiree) { tracer(false); derniereFin = Date.now(); }
   personne.v = null; pret.v = true;
   oublierSessionLectures();
+  finirDonneesPrivees();
   globalThis.dispatchEvent?.(new CustomEvent('humalis:session', { detail: null }));
   return new SessionFinie(expiree || dejaDite ? EXPIREE : DEMANDEE, expiree, dejaDite);
 }
@@ -538,6 +541,8 @@ export async function relireSession() {
     if (MESSAGE_EXPIRATION) dire(erreur.message, 'avertissement');
   }
   if ((personne.v?.id ?? null) !== avant) oublierSessionLectures();
+  // Un autre compte que celui d'avant (pas la première lecture) : ce qui était lu pour l'ancien s'efface.
+  if (avant !== null && (personne.v?.id ?? null) !== avant) finirDonneesPrivees();
   globalThis.dispatchEvent?.(new CustomEvent('humalis:session', { detail: personne.v?.id ?? null }));
   if (TRACER_SESSION && personne.v) tracer(true);
   pret.v = true;

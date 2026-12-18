@@ -1,3 +1,4 @@
+import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { CARTE_JS } from '../commun/gpu-web.js';
 import { emploiDeLaParole } from '../commun/parole.js';
 import { utiliseVision } from '../../ri/actions.js';
@@ -105,6 +106,7 @@ export function genererProjetStatique(application: Application, options: Options
   const pagesFichiers = fichiersDesPages(application);
   const site: ContexteSite = {
     partages: application.partages,
+    privees: partagesDuServeur(application),
     ...(options.verification ? { verification: options.verification } : {}),
     cle: `humalis:${simplifier(options.nom) || 'application'}`,
     fichiers: pagesFichiers,
