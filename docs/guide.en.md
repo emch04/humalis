@@ -7836,6 +7836,9 @@ page "accueil" :
 - In the address, `:id` takes the identifier of the object being changed or deleted.
 - A route that can only `modifier` or `supprimer`, with no reading, is also a single object. If a page reads
   it `avec id`, it holds several items, and the identifier is added.
+- A route that can also `creer`, with no reading, and whose data has no `id` field, is a switch:
+  `creer` turns it on, `supprimer` turns it off, on the address itself. Nothing of the object is
+  sent: `supprimer` accepts any object.
 - If two routes fit, Humalis says so with the line, and what to write.
 
 ### Face ID and the sensitive actions of an existing API

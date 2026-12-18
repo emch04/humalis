@@ -7857,6 +7857,9 @@ page "accueil" :
 - Dans l'adresse, `:id` prend l'identifiant de l'objet modifié ou supprimé.
 - Une route qui ne sait que `modifier` ou `supprimer`, sans lecture, est aussi un seul objet. Si une page
   la lit `avec id`, elle porte plusieurs éléments, et l'identifiant s'ajoute.
+- Une route qui sait aussi `creer`, sans lecture, et dont la donnée n'a pas de champ `id`, est un
+  interrupteur : `creer` l'allume, `supprimer` l'éteint, sur l'adresse elle-même. Rien de l'objet ne
+  part : `supprimer` accepte n'importe quel objet.
 - Si deux routes conviennent, Humalis le dit avec la ligne, et ce qu'il faut écrire.
 
 ### Face ID et les actions sensibles d'une API existante
