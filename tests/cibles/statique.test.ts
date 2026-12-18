@@ -269,7 +269,8 @@ describe('cible statique — serveur et connexion', () => {
   const outils = fichiers.get('humalis/humalis.js')!;
 
   it('lit et envoie avec fetch et le jeton CSRF du pack', () => {
-    expect(script).toContain("avis = await serveur.lire('/api/avis', avis);");
+    // « la dernière requête gagne » : une réponse en retard n'écrase pas la plus récente.
+    expect(script).toMatch(/const (reponse\d+) = await serveur\.lire\('\/api\/avis', avis\);\n\s+if \(!derniere\d+\(\)\) return;\n\s+avis = \1;/);
     expect(script).toContain("await serveur.envoyer('/api/avis', { commentaire: champCommentaire }, undefined, { temoin: $envoi1 });");
     expect(outils).toContain("astratra_csrf");
     expect(outils).toContain("'x-csrf-token'");
