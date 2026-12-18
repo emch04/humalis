@@ -1882,7 +1882,7 @@ object Serveur {
 
     /** Les en-têtes d'un appel : la session (ou le jeton CSRF d'un visiteur), et ceux de la source. */
     private suspend fun entetesDe(adresse: String, methode: String, source: SourceHumalis?): LinkedHashMap<String, String> {
-        val entetes = linkedMapOf("Accept" to "application/json")
+        val entetes = linkedMapOf("Accept" to "application/json", "Accept-Language" to Configuration.LANGUE_ENVOYEE)
         val avecSession = source == null || source.session
         if (avecSession) entetes["x-humalis-mobile"] = "1"
         source?.entetes?.forEach { (nom, valeur) -> entetes[nom] = valeur }
@@ -2415,6 +2415,7 @@ object Session {
             connexion.connectTimeout = 10000
             connexion.readTimeout = 15000
             connexion.setRequestProperty("Accept", "application/json")
+            connexion.setRequestProperty("Accept-Language", Configuration.LANGUE_ENVOYEE)
             connexion.setRequestProperty("x-humalis-mobile", "1")
             jeton?.let { connexion.setRequestProperty("Authorization", "Bearer " + it) }
             entetes.forEach { (nom, valeur) -> connexion.setRequestProperty(nom, valeur) }

@@ -8085,6 +8085,14 @@ page "aide" :
 
 Web, iPhone, iPad, Mac, Android and Windows; the static site refuses the sentence.
 
+### The language of the answers
+
+Every request to a source or to the project's server carries `Accept-Language`: the
+language the app displays (the one chosen in `langues`, otherwise the base language),
+never the phone's or the browser's. The server's error messages therefore arrive in
+the language on screen. A source that writes `entete "Accept-Language" vaut "…"` keeps
+its own.
+
 ### An API that needs a secret key
 
 A secret key must never reach the browser. You only write the name of the

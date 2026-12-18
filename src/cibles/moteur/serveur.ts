@@ -32,6 +32,14 @@ export function serveurJs(o: { application: Application; session: boolean; sessi
 import { signal, nettoyer } from './moteur.js';
 import { afficherMessage } from './outils.js';
 ${sessionDuServeur ? "import { createSessionClient, SessionExpiredError } from '@astratra/client';\n" : ''}${session && avecSecuriteWeb(application) ? "import { creerCompteSecurise } from './compte-securise.js';\n" : ''}
+/** La langue de la page, envoyée au serveur (Accept-Language) : ses messages arrivent dans la langue affichée, pas dans celle du navigateur. */
+const langueDesRequetes = () => globalThis.document?.documentElement?.lang || 'fr';
+/** Chaque appel de ce module porte la langue de la page, sauf si la source écrit elle-même cet en-tête. */
+const fetch = (url, options = {}) => {
+  const entetes = new Headers(options.headers);
+  if (!entetes.has('Accept-Language')) entetes.set('Accept-Language', langueDesRequetes());
+  return globalThis.fetch(url, { ...options, headers: entetes });
+};
 ${BASE}
 ${ADRESSES_JS}
 ${LECTURES}
@@ -580,7 +588,7 @@ export const utilisateur = {
   seConnecter, seConnecterAvecGoogle, seConnecterAvecApple, changerMotDePasse, inviter, changerRole, changerCompte, activerNotifications, demanderIa, demanderIaAvec, imageEnvoyee, payer,
   demanderLienMotDePasse, choisirMotDePasse, seDeconnecter, supprimerMonCompte, creerMonCompte, confirmerMonAdresse,
 };
-function entetesSession() { return ajouterCsrf(new Headers({ 'Content-Type': 'application/json' })); }
+function entetesSession() { return ajouterCsrf(new Headers({ 'Content-Type': 'application/json', 'Accept-Language': langueDesRequetes() })); }
 function refuser(texte, dansUnEssai) {
   if (dansUnEssai) throw new Error(texte);
   dire(texte, 'erreur'); return false;

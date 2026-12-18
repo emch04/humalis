@@ -126,6 +126,8 @@ public static class Serveur
         r.Headers.TryAddWithoutValidation("Accept", "application/json");
         if (source is null || source.Session) r.Headers.TryAddWithoutValidation("x-humalis-mobile", "1");
         foreach (var (nom, valeur) in source?.Entetes ?? Array.Empty<(string, string)>()) r.Headers.TryAddWithoutValidation(nom, valeur);
+        // Les messages du serveur dans la langue de l'application, pas dans celle de Windows (sauf en-tête écrit par la source).
+        if (!r.Headers.Contains("Accept-Language")) r.Headers.TryAddWithoutValidation("Accept-Language", Langues.Actuelle);
         if (source?.Jeton is { } jeton)
         {
             if (source.PlaceJeton == "autorisation") r.Headers.TryAddWithoutValidation("Authorization", "Bearer " + jeton);
@@ -479,6 +481,7 @@ public static class Session
         var r = new HttpRequestMessage(methode, Serveur.Base + chemin);
         r.Headers.TryAddWithoutValidation("x-humalis-mobile", "1");
         r.Headers.TryAddWithoutValidation("Accept", "application/json");
+        r.Headers.TryAddWithoutValidation("Accept-Language", Langues.Actuelle);
         if (Jeton is { } jeton) r.Headers.TryAddWithoutValidation("Authorization", "Bearer " + jeton);
         if (corps is not null) r.Content = new StringContent(V.EnJson(corps), Encoding.UTF8, "application/json");
         return r;

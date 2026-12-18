@@ -1086,6 +1086,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     e.ligne(`val ERREUR_DE_L_API: String? = ${session ? chaineKotlin(session.erreurDans ?? 'message') : 'null'}`);
     // L'adresse du site en ligne (bloc « site : ») : un lien vers « /images/logo.svg » y mène.
     e.ligne(`const val ADRESSE_DU_SITE = ${chaineKotlin((application.site?.adresse ?? '').replace(/\/+$/, ''))}`);
+    // La langue de l'application, envoyée au serveur (Accept-Language) : ses messages arrivent dans la langue affichée.
+    e.ligne(application.langues && application.langues.length > 1 ? 'val LANGUE_ENVOYEE: String get() = Langues.code' : `const val LANGUE_ENVOYEE = ${chaineKotlin(application.langues?.[0]?.code ?? 'fr')}`);
   });
   ecrireCode('Configuration.kt', e.texte());
   if (application.sources.length > 0) ecrireCode('Sources.kt', sourcesKotlin(paquet, application, serveur));

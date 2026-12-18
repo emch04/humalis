@@ -822,7 +822,13 @@ function humalisJs(
 'use strict';
 
 const humalis = (() => {
-${serveur || session ? `  /**
+${serveur || session ? `  /** Chaque appel porte la langue de la page (Accept-Language) : les messages du serveur arrivent dans la langue affichée. */
+  const fetch = (url, options = {}) => {
+    const entetes = new Headers(options.headers);
+    if (!entetes.has('Accept-Language')) entetes.set('Accept-Language', document.documentElement.lang || 'fr');
+    return globalThis.fetch(url, { ...options, headers: entetes });
+  };
+  /**
    * L'adresse du serveur Humalis (« --cible serveur ») : la même origine par
    * défaut. Si le serveur est ailleurs, écrivez-la ici ('https://api.exemple.cd').
    */

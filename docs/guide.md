@@ -8110,6 +8110,14 @@ page "aide" :
 
 Web, iPhone, iPad, Mac, Android et Windows ; le site statique refuse la phrase.
 
+### La langue des réponses
+
+Chaque requête vers une source ou vers le serveur du projet porte `Accept-Language` :
+la langue affichée par l'application (celle choisie dans `langues`, sinon la langue
+de base), jamais celle du téléphone ou du navigateur. Les messages d'erreur du serveur
+arrivent donc dans la langue de l'écran. Une source qui écrit `entete "Accept-Language"
+vaut "…"` garde le sien.
+
 ### Une API qui demande une clé secrète
 
 Une clé secrète ne doit jamais arriver dans le navigateur. On écrit seulement le

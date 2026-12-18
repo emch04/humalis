@@ -1144,7 +1144,14 @@ enum Configuration {
 ${avecCompteSecurise(application) ? `    /** Une API existante (« session astratra » sur une source) : où elle écrit ses messages d'erreur. Rien pour un serveur Humalis. */
     static let erreurDeLApi: String? = ${application.sources.some((s) => s.session) ? chaineSwift(application.sources.find((s) => s.session)!.erreurDans ?? 'message') : 'nil'}\n` : ''}    static let themeDeDepart: Apparence.Mode = .${mode}
     static let adresseDuSite = ${chaineSwift(adresse)}
-${application.langues ? `    static let langues: [(code: String, nom: String)] = [${application.langues.map((l) => `(${chaineSwift(l.code)}, ${chaineSwift(l.nom)})`).join(', ')}]\n` : ''}}
+${application.langues ? `    static let langues: [(code: String, nom: String)] = [${application.langues.map((l) => `(${chaineSwift(l.code)}, ${chaineSwift(l.nom)})`).join(', ')}]\n` : ''}    /** La langue de l'application, envoyée au serveur (Accept-Language) : ses messages arrivent dans la langue affichée, pas dans celle de l'appareil. */
+${application.langues?.length ? `    static var langueEnvoyee: String {
+        let codes = langues.map(\\.code)
+        let gardee = UserDefaults.standard.string(forKey: "humalis:langue")
+        let appareil = Locale.preferredLanguages.first.map { String($0.prefix(2)) }
+        return [gardee, appareil].compactMap { $0 }.first { codes.contains($0) } ?? codes[0]
+    }` : '    static let langueEnvoyee = "fr"'}
+}
 `;
 }
 

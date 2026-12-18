@@ -591,6 +591,8 @@ ${ADRESSES_SWIFT.trim()}
         // Pas de cache caché : après un envoi, une lecture doit voir la nouvelle réponse.
         reglages.urlCache = nil
         reglages.requestCachePolicy = .reloadIgnoringLocalCacheData
+        // Les messages du serveur dans la langue de l'application, pas dans celle de l'appareil.
+        reglages.httpAdditionalHeaders = ["Accept-Language": Configuration.langueEnvoyee]
         return URLSession(configuration: reglages, delegate: redirections, delegateQueue: nil)
     }()
     /** La session réseau de l'application, que la connexion emploie aussi : les mêmes redirections refusées. */
@@ -842,6 +844,8 @@ ${ADRESSES_SWIFT.trim()}
     private func identifiee(_ requete: URLRequest) async -> URLRequest {
         var r = requete
         r.setValue("1", forHTTPHeaderField: "x-humalis-mobile")
+        // La langue de l'application, sauf si la source écrit elle-même cet en-tête.
+        if r.value(forHTTPHeaderField: "Accept-Language") == nil { r.setValue(Configuration.langueEnvoyee, forHTTPHeaderField: "Accept-Language") }
         if let jeton = Session.commun.jeton {
             r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
         } else if r.httpMethod != "GET" {
@@ -1283,6 +1287,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         // Sur Apple, la session passe par le jeton du Keychain : un ancien cookie ne doit pas faire croire qu'on est connecté.
         r.httpShouldHandleCookies = false
         r.setValue("1", forHTTPHeaderField: "x-humalis-mobile")
+        r.setValue(Configuration.langueEnvoyee, forHTTPHeaderField: "Accept-Language")
         if let jeton { r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization") }
         if let corps {
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")

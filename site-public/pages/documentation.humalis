@@ -10191,6 +10191,8 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
                 titre "Connect a server"
                 texte "curl -fsS {adresse de la source "centrale"}/collecteur/installer | sh"
         texte "Web, iPhone, iPad, Mac, Android and Windows; the static site refuses the sentence."
+        soustitre "The language of the answers"
+        texte "Every request to a source or to the project's server carries `Accept-Language`: the language the app displays (the one chosen in `langues`, otherwise the base language), never the phone's or the browser's. The server's error messages therefore arrive in the language on screen. A source that writes `entete "Accept-Language" vaut "…"` keeps its own."
         soustitre "An API that needs a secret key"
         texte "A secret key must never reach the browser. You only write the name of the environment variable that holds it:"
         code humalis :
@@ -10515,6 +10517,8 @@ page "documentation_23" dans "documentation" adresse "/documentation/utiliser-un
                 titre "Brancher un serveur"
                 texte "curl -fsS {adresse de la source "centrale"}/collecteur/installer | sh"
         texte "Web, iPhone, iPad, Mac, Android et Windows ; le site statique refuse la phrase."
+        soustitre "La langue des réponses"
+        texte "Chaque requête vers une source ou vers le serveur du projet porte `Accept-Language` : la langue affichée par l'application (celle choisie dans `langues`, sinon la langue de base), jamais celle du téléphone ou du navigateur. Les messages d'erreur du serveur arrivent donc dans la langue de l'écran. Une source qui écrit `entete "Accept-Language" vaut "…"` garde le sien."
         soustitre "Une API qui demande une clé secrète"
         texte "Une clé secrète ne doit jamais arriver dans le navigateur. On écrit seulement le nom de la variable d'environnement qui la porte :"
         code humalis :
