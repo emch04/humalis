@@ -127,6 +127,8 @@ interface Boite {
   branches: [object, number][];
   /** La vue Swift où l'élément est écrit : la page, ou l'appel d'un composant qui garde des données (sa vue à part). */
   portee?: object;
+  /** Les « calcul » locaux déjà déclarés là où l'élément est écrit : une condition ne lit qu'eux, pas ceux d'après. */
+  locales?: ReadonlySet<string>;
 }
 
 /** « avec style "lecture" si lecture » : l'élément qui reçoit les classes, les classes, et la condition. */
@@ -839,8 +841,10 @@ export class CssExact {
     const parcourir = (b: Boite, h: Herite) => {
       const duParent = casDe.get(b)!;
       for (const enfant of b.enfants) {
+        const conds = toutesConds.length || this.presenceSi.size ? this.classesSiPour(enfant, toutesConds, duParent.changent) : [];
+        // Les branches suivies pour cet élément : leur présence se lit dans chaque cas (« :last-child », « :has »).
+        this.suivies = new Set(conds.filter((c) => c.classes.includes(MARQUE_PRESENCE)).map((c) => c.boite));
         const milieu = this.calculer(enfant, DEDANS, h, dessin);
-        const conds = toutesConds.length ? this.classesSiPour(enfant, toutesConds, duParent.changent) : [];
         const cas: CasDeClasses = {
           conds,
           milieux: [milieu],
@@ -875,6 +879,7 @@ export class CssExact {
           const texte: StyleJ = { d: 'block', t: t.t, g: t.g, c: t.c, ...(t.f ? { f: t.f } : {}), ...(t.li !== undefined ? { li: t.li } : {}), ...(t.lp !== undefined ? { lp: t.lp } : {}), ...(t.tr !== undefined ? { tr: t.tr } : {}), ...(t.ta ? { ta: t.ta } : {}), ...(t.cas ? { cas: t.cas } : {}), ...(t.it ? { it: true } : {}) };
           resolution.ajouterEnveloppe(enfant.champDe, { code: this.ref(t), texte: this.ref(texte), masque: t.d === 'none' });
         }
+        this.suivies = new Set();
         parcourir(enfant, milieu.herite);
       }
     };
@@ -990,8 +995,10 @@ export class CssExact {
     const { aHas, idsHas } = this.classesVisees();
     const viseDedans = (b: Boite): boolean => [...b.classes].some((cl) => aHas.has(cl)) || (Boolean(b.noeud) && !b.partieDe && idsHas.has(String((b.noeud as { id?: string }).id))) || b.enfants.some(viseDedans);
     const vues = new Set<string>();
+    this.presenceSi = new Map();
     const presences = (b: Boite) => {
-      if (b.branches.length && viseDedans(b)) {
+      // Toute branche : un « :has » peut la viser, un « :last-child » peut dépendre d'elle (ses marques ne sont suivies que là où elles servent).
+      if (b.branches.length) {
         for (const [condition, cote] of b.branches) {
           // Une seule marque par branche dans chaque calcul (chaque variante : largeur, clair ou sombre).
           const cle = `${this.numeroDe(condition)}:${cote}`;
@@ -1001,7 +1008,11 @@ export class CssExact {
           // Neuve à chaque calcul : elle se rattache aux boîtes de ce calcul-ci (sa portée, ses boucles).
           const porteuse: Boite = { tag: '§', classes: new Set(), parent: b, enfants: [], branches: [] };
           this.presences.set(cle, porteuse);
-          trouvees.push({ boite: porteuse, classes: [MARQUE_PRESENCE], si: cote === 0 ? test : nier(test) });
+          const deux = this.porteusesParCondition.get(condition) ?? [];
+          deux[cote] = porteuse;
+          this.porteusesParCondition.set(condition, deux);
+          // Hors de la liste commune : seuls les éléments pour qui elle compte la reçoivent (presencesUtiles).
+          this.presenceSi.set(porteuse, { boite: porteuse, classes: [MARQUE_PRESENCE], si: cote === 0 ? test : nier(test) });
         }
       }
       b.enfants.forEach(presences);
@@ -1010,6 +1021,13 @@ export class CssExact {
     return trouvees;
   }
 
+  /** La porteuse de la marque d'une branche (condition, côté), pour le calcul en cours ; sans clé texte. */
+  private porteuseDe(condition: object, cote: number): Boite | undefined { return this.porteusesParCondition.get(condition)?.[cote]; }
+  private porteusesParCondition = new WeakMap<object, (Boite | undefined)[]>();
+  /** La condition de style de chaque porteuse de marque, pour le calcul en cours. */
+  private presenceSi = new Map<Boite, ClassesSi>();
+  /** Les porteuses suivies pour l'élément en cours : la présence de leurs branches se lit dans chaque cas. */
+  private suivies = new Set<Boite>();
   /** Les marques de présence des branches, par condition et par côté (0 : « si », 1 : « sinon »). */
   private readonly presences = new Map<string, Boite>();
   private readonly numeros = new WeakMap<object, number>();
@@ -1031,12 +1049,42 @@ export class CssExact {
     for (let p: Boite | undefined = b; p; p = p.parent) ancetres.push(p);
     for (const cle of cles) {
       for (const r of this.parFin.get(cle) ?? []) {
-        for (const compose of r.selecteur.parties) {
+        // Le dernier composé vise l'élément lui-même, si le reste du sélecteur lui convient (« .mesures p:last-child » : un p
+        // dans .mesures) ; les autres composés visent ses ancêtres.
+        const dernierIndice = r.selecteur.parties.length - 1;
+        const candidats = (i: number, sans: Compose) => {
+          if (i !== dernierIndice) return ancetres.slice(1);
+          const reste: Selecteur = { ...r.selecteur, parties: [...r.selecteur.parties.slice(0, -1), sans] };
+          return this.correspond(reste, b, DEDANS) ? [b] : [];
+        };
+        for (const [i, compose] of r.selecteur.parties.entries()) {
           if (!compose.a.length) continue;
           const sansHas: Compose = { ...compose, a: [] };
-          for (const sujet of ancetres) {
+          for (const sujet of candidats(i, sansHas)) {
             if (!this.convient(sansHas, sujet, DEDANS)) continue;
             for (const p of this.marquesSous(sujet, compose)) utiles.add(p);
+          }
+        }
+        // « :first-child », « :last-child », « :only-child » : les frères sous une condition, avant ou après l'élément visé.
+        for (const [i, compose] of r.selecteur.parties.entries()) {
+          if (!compose.premier && !compose.dernier && !compose.seul) continue;
+          const sansPlace: Compose = { ...compose, premier: false, dernier: false, seul: false, a: [] };
+          for (const vise of candidats(i, sansPlace)) {
+            const freres = vise.parent?.enfants;
+            if (!freres || !this.convient(sansPlace, vise, DEDANS)) continue;
+            const i = freres.indexOf(vise);
+            // Un frère toujours là (sans condition à lui) décide seul : les frères conditionnels de ce côté ne changent rien.
+            const certain = (f: Boite) => !f.boucle && !this.exclus(f, vise) && f.branches.every(([c]) => vise.branches.some(([d]) => d === c));
+            const avant = freres.slice(0, i), apres = freres.slice(i + 1);
+            const cote = (liste: Boite[]) => (liste.some(certain) ? [] : liste);
+            const autour = [...(compose.premier || compose.seul ? cote(avant) : []), ...(compose.dernier || compose.seul ? cote(apres) : [])];
+            for (const f of autour) {
+              for (const [condition, cote] of f.branches) {
+                if (vise.branches.some(([d]) => d === condition)) continue;
+                const porteuse = this.porteuseDe(condition, cote);
+                if (porteuse) utiles.add(porteuse);
+              }
+            }
           }
         }
       }
@@ -1056,7 +1104,7 @@ export class CssExact {
         if (this.convient(c, e, DEDANS)) {
           for (let p: Boite | undefined = e; p && p !== sujet; p = p.parent) {
             for (const [condition, cote] of p.branches) {
-              const porteuse = this.presences.get(`${this.numeroDe(condition)}:${cote}`);
+              const porteuse = this.porteuseDe(condition, cote);
               if (porteuse) trouvees.add(porteuse);
             }
           }
@@ -1073,7 +1121,7 @@ export class CssExact {
   /** Vrai si la boîte est montrée dans le cas en cours : chaque branche qui la porte a sa marque (sans marque, elle compte). */
   private presente(b: Boite): boolean {
     return b.branches.every(([condition, cote]) => {
-      const porteuse = this.presences.get(`${this.numeroDe(condition)}:${cote}`);
+      const porteuse = this.porteuseDe(condition, cote);
       return !porteuse || porteuse.classes.has(MARQUE_PRESENCE);
     });
   }
@@ -1097,9 +1145,24 @@ export class CssExact {
     const lisible = (c: ClassesSi) => porteeDe(c.boite) === ici || this.neLitQueDesPartagees(c.si);
     const siennes: ClassesSi[] = [], plusHaut: ClassesSi[] = [], ailleurs: ClassesSi[] = [];
     // Les marques de présence qui peuvent changer une règle à « :has(…) » visant cet élément, et elles seules.
-    const utiles = toutes.some((c) => c.classes.includes(MARQUE_PRESENCE)) ? this.presencesUtiles(b, cles) : new Set<Boite>();
-    for (const c of toutes) {
+    const utiles = this.presenceSi.size ? this.presencesUtiles(b, cles) : new Set<Boite>();
+    const avecMarques = [...toutes, ...[...utiles].map((p) => this.presenceSi.get(p)!).filter(Boolean)];
+    // Une marque dont la condition lit un « calcul » local déclaré plus loin ne se lit pas ici (Swift le refuserait).
+    let localesIci: ReadonlySet<string> = new Set();
+    for (let p: Boite | undefined = b; p; p = p.parent) if (p.locales) { localesIci = p.locales; break; }
+    const nomsVus = (t: unknown, noms: string[] = []): string[] => {
+      if (Array.isArray(t)) t.forEach((x) => nomsVus(x, noms));
+      else if (t && typeof t === 'object') {
+        const o = t as { type?: unknown; nom?: unknown };
+        if (o.type === 'variable' && typeof o.nom === 'string') noms.push(o.nom);
+        Object.values(t).forEach((x) => nomsVus(x, noms));
+      }
+      return noms;
+    };
+    const lisibleIci = (c: ClassesSi) => nomsVus(c.si).every((n) => !this.nomsLocaux.has(n) || localesIci.has(n));
+    for (const c of avecMarques) {
       const marque = c.classes.includes(MARQUE_PRESENCE);
+      if (marque && !lisibleIci(c)) continue;
       if (marque ? !utiles.has(c.boite) : !c.classes.some((cl) => visees.toutes.has(cl))) continue;
       if (!lisible(c)) continue;
       if (!marque && !duParent.has(c) && !c.classes.some((cl) => nommees.has(cl))) continue;
@@ -1154,7 +1217,24 @@ export class CssExact {
   }
 
   private construire(noeuds: NoeudVue[], parent: Boite, boucle: object | undefined, branches: [object, number][]): void {
+    // Un « calcul » local vaut pour la suite de son bloc seulement.
+    const avant = this.localesVues;
+    try {
+      this.construireSuite(noeuds, parent, boucle, branches);
+    } finally {
+      this.localesVues = avant;
+    }
+  }
+  /** Les « calcul » locaux visibles à l'endroit en cours de la vue, et tous ceux de la page. */
+  private localesVues: ReadonlySet<string> = new Set();
+  private readonly nomsLocaux = new Set<string>();
+
+  private construireSuite(noeuds: NoeudVue[], parent: Boite, boucle: object | undefined, branches: [object, number][]): void {
     for (const n of noeuds) {
+      if (n.type === 'locale') {
+        this.localesVues = new Set([...this.localesVues, n.nom]);
+        this.nomsLocaux.add(n.nom);
+      }
       switch (n.type) {
         case 'bloc': {
           // « sur ios : », « sur macos : » : seul celui de l'appareil en cours compte.
@@ -1276,20 +1356,20 @@ export class CssExact {
     if (n.type === 'element' && n.genre === 'champ') {
       const sorte = n.saisie?.sorte ?? 'texte';
       if (sorte === 'choix') {
-        const f: Boite = { noeud: n, tag: 'fieldset', classes: new Set([...classes].filter((c) => c !== 'humalis-champ').concat('humalis-choix')), parent, enfants: [], ...(boucle ? { boucle } : {}), branches, portee: this.porteeCourante };
+        const f: Boite = { noeud: n, tag: 'fieldset', classes: new Set([...classes].filter((c) => c !== 'humalis-champ').concat('humalis-choix')), parent, enfants: [], ...(boucle ? { boucle } : {}), branches, portee: this.porteeCourante, locales: this.localesVues };
         parent.enfants.push(f);
         return f;
       }
-      const label: Boite = { champDe: n, tag: 'label', classes: new Set([sorte === 'case' ? 'humalis-case' : 'humalis-champ']), parent, enfants: [], ...(boucle ? { boucle } : {}), branches };
+      const label: Boite = { champDe: n, tag: 'label', classes: new Set([sorte === 'case' ? 'humalis-case' : 'humalis-champ']), parent, enfants: [], ...(boucle ? { boucle } : {}), branches, locales: this.localesVues };
       parent.enfants.push(label);
       if (n.saisie?.obligatoire) label.enfants.push({ etoileDe: n, tag: 'span', classes: new Set(['humalis-obligatoire']), parent: label, enfants: [], branches: [] });
-      const saisie: Boite = { noeud: n, tag: sorte === 'texteLong' || sorte === 'code' ? 'textarea' : sorte === 'liste' ? 'select' : 'input', classes: new Set([...classes].filter((c) => c !== 'humalis-champ')), parent: label, enfants: [], branches: [], portee: this.porteeCourante };
+      const saisie: Boite = { noeud: n, tag: sorte === 'texteLong' || sorte === 'code' ? 'textarea' : sorte === 'liste' ? 'select' : 'input', classes: new Set([...classes].filter((c) => c !== 'humalis-champ')), parent: label, enfants: [], branches: [], portee: this.porteeCourante, locales: this.localesVues };
       label.enfants.push(saisie);
       return saisie;
     }
     // La barre latérale est l'en-tête du site : header.humalis-entete.humalis-barre-laterale.
     if (classes.has('humalis-barre-laterale')) { tag = 'header'; classes.add('humalis-entete'); }
-    const b: Boite = { noeud: n, tag, classes, parent, enfants: [], ...(boucle ? { boucle } : {}), branches, portee: this.porteeCourante };
+    const b: Boite = { noeud: n, tag, classes, parent, enfants: [], ...(boucle ? { boucle } : {}), branches, portee: this.porteeCourante, locales: this.localesVues };
     parent.enfants.push(b);
     if (n.type === 'element' && n.reglages?.icone) b.enfants.push({ iconeDe: n, tag: 'svg', classes: new Set(['humalis-icone']), parent: b, enfants: [], branches: [] });
     if (n.type === 'widget' && n.genre === 'fichier') {
@@ -1331,7 +1411,15 @@ export class CssExact {
    * Combien de frères, au moins et au plus, sont avant (ou après) cet élément. Une condition compte comme sa branche la plus
    * courte et sa plus longue (un « si … sinon » qui montre toujours un élément en compte un) ; une boucle, de zéro à l'infini.
    */
-  private voisins(b: Boite, rang: Rang, apres: boolean, memeBalise = false): [number, number] {
+  private voisins(b: Boite, rang: Rang, apres: boolean, memeBalise = false, presence = false): [number, number] {
+    // Gardé par boîte : le compte ne dépend que des frères, sauf quand une marque de présence suivie entre en jeu.
+    // Avec des marques suivies (l'élément en cours a des branches à lire), rien n'est gardé ni relu.
+    const gardable = !(presence && this.suivies.size);
+    const cleMemo = `${+apres}${+memeBalise}${+presence}${+rang.premier}${+rang.dernier}`;
+    let memo = this.voisinsMemo.get(b);
+    const lu = gardable ? memo?.get(cleMemo) : undefined;
+    if (lu) return lu;
+    let suivi = false;
     const freres = b.parent?.enfants ?? [b];
     const i = this.rangParmi(b);
     let mini = 0, maxi = 0;
@@ -1342,6 +1430,16 @@ export class CssExact {
       if (this.exclus(f, b)) continue;
       const libre = f.branches.find(([c]) => !b.branches.some(([d]) => c === d));
       if (!libre) { mini++; maxi++; continue; }
+      // Ses branches sont suivies pour cet élément : dans le cas en cours, le frère est là ou non.
+      if (presence && this.suivies.size) {
+        const propres = f.branches.filter(([c]) => !b.branches.some(([d]) => c === d));
+        const porteuses = propres.map(([c, k]) => this.porteuseDe(c, k));
+        if (porteuses.every((p) => p && this.suivies.has(p))) {
+          suivi = true;
+          if (porteuses.every((p) => p!.classes.has(MARQUE_PRESENCE))) { mini++; maxi++; }
+          continue;
+        }
+      }
       const n = choix.get(libre[0]) ?? [0, 0];
       n[libre[1] === 0 ? 0 : 1]++;
       choix.set(libre[0], n);
@@ -1349,11 +1447,16 @@ export class CssExact {
     // Une condition sans « sinon » peut ne rien montrer : son autre branche compte zéro.
     for (const [c, [x, y]] of choix) { const sansSinon = (c as { sinon?: unknown[] }).sinon?.length === 0; mini += sansSinon ? 0 : Math.min(x, y); maxi += Math.max(x, y); }
     if (b.boucle && !(apres ? rang.dernier : rang.premier)) { mini++; maxi = Infinity; }
+    if (gardable && !suivi) {
+      if (!memo) this.voisinsMemo.set(b, (memo = new Map()));
+      memo.set(cleMemo, [mini, maxi]);
+    }
     return [mini, maxi];
   }
+  private voisinsMemo = new WeakMap<Boite, Map<string, [number, number]>>();
 
-  private estPremier(b: Boite, rang: Rang): boolean { return this.voisins(b, rang, false)[0] === 0; }
-  private estDernier(b: Boite, rang: Rang): boolean { return this.voisins(b, rang, true)[0] === 0; }
+  private estPremier(b: Boite, rang: Rang): boolean { return this.voisins(b, rang, false, false, true)[0] === 0; }
+  private estDernier(b: Boite, rang: Rang): boolean { return this.voisins(b, rang, true, false, true)[0] === 0; }
 
   /**
    * « :nth-child(3) » : une condition ou une boucle avant l'élément peut changer sa place. La règle vaut si toutes les places
