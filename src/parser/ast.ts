@@ -1279,6 +1279,7 @@ export type Instruction =
   | ConnexionCleAcces
   | AjoutCleAcces
   | ActivationDoubleAuthentification
+  | SignatureDefi
   | CommencerActivite
   | TerminerActivite
   | Dire
@@ -3049,6 +3050,17 @@ export interface ConnexionCleAcces {
 /** « ajouter cle d'acces » : au compte de la personne connectée. */
 export interface AjoutCleAcces {
   type: 'AjoutCleAcces';
+  ligne: number;
+}
+
+/**
+ * « signer defi.options avec cle d'acces dans signature » : le défi d'un serveur (des options WebAuthn) signé par une clé
+ * d'accès de l'appareil ; la réponse WebAuthn arrive dans la variable, pour repartir telle quelle dans un envoi.
+ */
+export interface SignatureDefi {
+  type: 'SignatureDefi';
+  options: Expression;
+  resultat: string;
   ligne: number;
 }
 

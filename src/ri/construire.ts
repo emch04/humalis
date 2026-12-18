@@ -1364,6 +1364,10 @@ class Construction {
           });
           break;
 
+        case 'SignatureDefi':
+          actions.push({ type: 'signatureDefi', options: this.valeur(instruction.options), resultat: instruction.resultat });
+          break;
+
         case 'TelechargementSource':
           actions.push({
             type: 'telechargementSource',

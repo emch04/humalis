@@ -847,7 +847,7 @@ const preuveJs = (attendue: boolean): string => attendue
 /** Les clés d'accès et le code à six chiffres : le module partagé, branché sur la session. */
 const securiteSession = (source: SourceRI | undefined): string => `
 const securite = creerCompteSecurise({ base: BASE_AUTH, credentials: CREDENTIALS_AUTH, entetes: entetesSession, relire: relireSession, dire${source ? `, existante: true, raison: (corps) => suivre(corps, ${JSON.stringify(source.erreurDans)})` : ''} });
-${source ? 'preuve = securite.preuve;\n' : ''}Object.assign(utilisateur, { seConnecterParCle: securite.seConnecterParCle, ajouterCle: securite.ajouterCle, activerDoubleAuthentification: securite.activer });
+${source ? 'preuve = securite.preuve;\n' : ''}Object.assign(utilisateur, { seConnecterParCle: securite.seConnecterParCle, ajouterCle: securite.ajouterCle, activerDoubleAuthentification: securite.activer, signerDefi: securite.signerDefi });
 `;
 
 /** Ce que la synchronisation d'une donnée locale envoie : la même session que le reste, jamais un second renouvellement. */

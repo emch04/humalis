@@ -18,7 +18,7 @@ export function reglagesLocale(application: Application, nom: string, locale: Do
 /** Une API existante qui donne la session (« session astratra ») : ses clés d'accès et sa preuve récente sont celles des packs. */
 export const sourceDeSession = (application: Application) => application.sources.find((s) => s.session);
 /** Le programme propose une clé d'accès dans une de ses pages (« ajouter cle d'acces », « se connecter par cle d'acces »). */
-export const proposeUneCle = (application: Application) => /"quoi":"(connexionCle|ajoutCle)"/.test(JSON.stringify([application.ecrans, application.composants]));
+export const proposeUneCle = (application: Application) => /"quoi":"(connexionCle|ajoutCle)"|"type":"signatureDefi"/.test(JSON.stringify([application.ecrans, application.composants]));
 /** Une application native sait signer pour une API existante quand une page propose une clé : c'est elle qui la relie au domaine. */
 export const avecClesDeLApi = (application: Application) => sourceDeSession(application) !== undefined && proposeUneCle(application);
 export const avecSecuriteWeb = (application: Application) => sourceDeSession(application) !== undefined || application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces);
@@ -861,6 +861,20 @@ export function creerCompteSecurise(o) {
     return { ...reponseClef(identite), response: { clientDataJSON: enTexte(r.clientDataJSON), authenticatorData: enTexte(r.authenticatorData), signature: enTexte(r.signature), ...(r.userHandle ? { userHandle: enTexte(r.userHandle) } : {}) } };
   }
 
+  /**
+   * « signer defi.options avec cle d'acces dans signature » : le défi d'un serveur (des options WebAuthn), signé par une clé de
+   * l'appareil ; la réponse WebAuthn telle que le serveur la vérifie. Faux après un refus dit ; dans « essayer », l'erreur part.
+   */
+  async function signerDefi(options, dansUnEssai) {
+    if (!options || typeof options.challenge !== 'string' || options.challenge === '') return refuser('Ce défi ne se signe pas : il lui manque « challenge ».', dansUnEssai);
+    if (!natif() && !(globalThis.PublicKeyCredential && globalThis.navigator?.credentials)) return refuser("Cet appareil ne gère pas les clés d'accès.", dansUnEssai);
+    try {
+      return await signerSurAppareil(options, Array.isArray(options.allowCredentials) ? options.allowCredentials : [], 'La signature a été annulée.');
+    } catch (erreur) {
+      return refuser(raisonDuReseau(erreur), dansUnEssai);
+    }
+  }
+
   // ─── Une API existante (« session astratra » sur une source) ──────────────
   // Ses clés d'accès sont les routes du pack : /auth/webauthn/register et /auth/webauthn/authenticate, dont les réponses
   // rangent leur valeur sous « data ». Un serveur Humalis derrière une source, lui, répond sur /auth/cle-acces.
@@ -1003,6 +1017,6 @@ export function creerCompteSecurise(o) {
     },
   };
 
-  return { demanderCode, activer, ajouterCle, seConnecterParCle, preuve };
+  return { demanderCode, activer, ajouterCle, seConnecterParCle, signerDefi, preuve };
 }
 `;

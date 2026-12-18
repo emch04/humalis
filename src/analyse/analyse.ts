@@ -64,6 +64,7 @@ import type {
   Modification,
   TelechargementBon,
   TelechargementSource,
+  SignatureDefi,
   Fidelite,
   Minuterie,
   Fenetre,
@@ -2433,6 +2434,23 @@ class AnalysePage {
       }
 
       // Les clés d'accès et la double authentification : le serveur doit les ouvrir.
+      case 'SignatureDefi': {
+        const nom = "signer … avec cle d'acces";
+        this.litLaSession = true;
+        if (contexte === 'vue') this.horsEvenement(nom, instruction.ligne);
+        if (contexte === 'evenement') this.cadre.attente = true;
+        this.demandeUnServeur(nom, instruction.ligne);
+        if (this.liens.serveur !== undefined && !this.liens.connexionCleAcces && ![...this.liens.sources.values()].some((i) => i.source.session)) {
+          this.erreur(`« ${nom} » demande la ligne « connexion par cle d'acces » dans le serveur "${this.liens.serveur}".`, instruction.ligne);
+        }
+        this.typeDe(instruction.options);
+        const recoit = this.variable(instruction.resultat, instruction.ligne);
+        if (recoit && estConnu(recoit.type) && ['texte', 'nombre', 'booleen', 'liste', 'date'].includes(recoit.type.genre)) {
+          this.erreur(`« ${instruction.resultat} » est ${decrireType(recoit.type)} ; elle reçoit la signature, un objet à renvoyer au serveur. Déclarez variable ${instruction.resultat} = rien.`, instruction.ligne);
+        }
+        return;
+      }
+
       case 'ConnexionCleAcces':
       case 'AjoutCleAcces':
       case 'ActivationDoubleAuthentification': {
@@ -6422,6 +6440,8 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return "se connecter par cle d'acces";
     case 'AjoutCleAcces':
       return "ajouter cle d'acces";
+    case 'SignatureDefi':
+      return "signer … avec cle d'acces";
     case 'ActivationDoubleAuthentification':
       return 'activer double authentification';
     case 'ChangementMotDePasse':

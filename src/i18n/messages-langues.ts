@@ -283,6 +283,8 @@ export const AUTRES_LANGUES: Record<string, AutresLangues> = {
   'Activer': { es: 'Activar', pt: 'Ativar', sw: 'Washa', ln: 'Kofungola' },
   'Désactiver': { es: 'Desactivar', pt: 'Desativar', sw: 'Zima', ln: 'Kokanga' },
   'Vérifier': { es: 'Verificar', pt: 'Verificar', sw: 'Kagua', ln: 'Kotala' },
+  'La signature a été annulée.': { es: 'Se ha cancelado la firma.', pt: 'A assinatura foi cancelada.', sw: 'Sahihi imeghairiwa.', ln: 'Bosigné etikami.' },
+  'Ce défi ne se signe pas : il lui manque « challenge ».': { es: 'Este desafío no se puede firmar: le falta «challenge».', pt: 'Este desafio não pode ser assinado: falta-lhe «challenge».', sw: 'Changamoto hii haiwezi kutiwa sahihi: inakosa “challenge”.', ln: 'Défi oyo ekoki kosignama te: “challenge” ezali te.' },
 };
 
 /** Les erreurs de champ avant l'envoi d'un formulaire (`l` : le libellé du champ ; `n` : la borne). */

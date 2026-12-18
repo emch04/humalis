@@ -1338,6 +1338,24 @@ private suspend fun signer(options: String, annulee: String): String {
     if (lue !is PublicKeyCredential) throw ErreurHumalis("Cette clé d'accès n'est pas reconnue.")
     return lue.authenticationResponseJson
 }
+
+/**
+ * « signer defi.options avec cle d'acces dans signature » : le défi d'un serveur (des options WebAuthn), signé par une clé de
+ * l'appareil ; la réponse WebAuthn telle que le serveur la vérifie.
+ */
+suspend fun signerDefi(options: Any?): Any? {
+    if (Build.VERSION.SDK_INT < 28) throw ErreurHumalis(NON_GEREE)
+    if (texte(champ(options, "challenge")).isEmpty()) throw ErreurHumalis("Ce défi ne se signe pas : il lui manque « challenge ».")
+    return lireJson(signer(versJson(options), "La signature a été annulée."))
+}
+
+/** Hors de « essayer » : un refus est dit, et rien n'est rendu. */
+suspend fun signerDefiOuDire(options: Any?): Any? = try {
+    signerDefi(options)
+} catch (e: ErreurHumalis) {
+    Messages.afficher(if (e.raison == PAS_DE_REPONSE) SANS_REPONSE else e.raison, "erreur")
+    null
+}
 `;
 
 /** Ce que les données et le compte ajoutent au projet. */
@@ -1375,7 +1393,7 @@ export function ecrireDonneesComptes(contexte: { application: Application; paque
     }
   }
 
-  const avecCle = /\b(seConnecterParCle|ajouterCleAcces)\(/.test(code);
+  const avecCle = /\b(seConnecterParCle|ajouterCleAcces|signerDefi|signerDefiOuDire)\(/.test(code);
   // Le code à six chiffres : demandé à la connexion dès que le serveur l'a, ou activé depuis une page.
   const avecDouble = /\bactiverDoubleAuthentification\(/.test(code) || (application.serveurs.some((s) => s.doubleAuthentification) && /\bseConnecter\(/.test(code));
   if (avecCle || avecDouble) {

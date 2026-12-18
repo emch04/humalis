@@ -7895,6 +7895,50 @@ page "accueil" :
   `.humalis-securite-champ`, `.humalis-securite-alerte`, `.humalis-securite-codes`. Without a rule,
   they follow the theme's colours.
 
+### Having a passkey sign a challenge
+
+Some actions ask the person to sign, with their passkey (Face ID, Touch ID, Windows Hello, a
+security key), a challenge the server has just sent: restarting a server, approving a
+delivery. `signer … avec cle d'acces dans …` has these WebAuthn options signed and stores the
+answer in a variable, which goes back as is in a request.
+
+```humalis
+source "centrale" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee ordre :
+        action : texte
+        options : dictionnaire
+    route "actions/defi" :
+        creer ordre
+    route "actions/signer" :
+        creer ordre
+
+page "serveur" :
+    variable defi = rien
+    variable signature = rien
+    titre "Serveur"
+    bouton "Redémarrer"
+    quand l'utilisateur clique sur "Redémarrer" :
+        envoyer requete vers "actions/defi" de la source "centrale" avec action = "redemarrer" dans defi
+        essayer :
+            signer defi.options avec cle d'acces dans signature
+            envoyer requete vers "actions/signer" de la source "centrale" avec reponse = signature
+            afficher reussite "Redémarrage demandé"
+        si erreur :
+            afficher erreur "Rien n'est parti : {raison}"
+```
+
+- The challenge is the WebAuthn options object the server sends (`challenge`, `rpId`,
+  `allowCredentials`, `userVerification`, `timeout`). The signature is the WebAuthn answer, in
+  base64url: `id`, `rawId`, `type`, and `response` with `clientDataJSON`,
+  `authenticatorData`, `signature` and `userHandle`.
+- A cancellation or a refusal is an error: `essayer` catches it, with its reason; without
+  `essayer`, a message says so and what follows does not run.
+- The sentence needs a session that knows passkeys: a source with `session astratra`, or a
+  server with `connexion par cle d'acces`. It is written in an event.
+- Web, iPhone, iPad, Mac, Android and Windows. The static site refuses it.
+
 ### Downloading a route's response
 
 `telecharger "…" de la source "…" dans le fichier "…"` reads a route of the source

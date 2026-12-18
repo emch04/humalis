@@ -961,6 +961,16 @@ private func enHexaHumalis(_ valeur: ValeurHumalis) -> ValeurHumalis {
     }
 
     /** Une action des pages : refusée, le message s'affiche ; vrai si elle a réussi. */
+    /** « signer … avec cle d'acces », hors de « essayer » : un refus est dit, et rien n'est rendu. */
+    static func signerDefiOuDire(_ options: ValeurHumalis) async -> ValeurHumalis? {
+        do {
+            return try await signerDefi(options)
+        } catch {
+            Messages.commun.afficher(raisonDe(error) == pasDeReponse ? sansReseauCompte : raisonDe(error), .erreur)
+            return nil
+        }
+    }
+
     static func sinonDire(_ action: @MainActor () async throws -> Bool) async -> Bool {
         do {
             return try await action()
@@ -984,6 +994,7 @@ private func enHexaHumalis(_ valeur: ValeurHumalis) -> ValeurHumalis {
     static func ajouterCle() async throws -> Bool { throw ErreurHumalis.refus("Cet appareil ne gère pas les clés d'accès.") }
     static func seConnecterParCle() async throws -> Bool { throw ErreurHumalis.refus("Cet appareil ne gère pas les clés d'accès.") }
     static func prouver() async throws { throw ErreurHumalis.refus("Cet appareil ne gère pas les clés d'accès.") }
+    static func signerDefi(_ options: ValeurHumalis) async throws -> ValeurHumalis { throw ErreurHumalis.refus("Cet appareil ne gère pas les clés d'accès.") }
     #else
 
     /** Après un mot de passe juste, quand le compte a le code : vrai si la session est ouverte. */
@@ -1201,6 +1212,15 @@ private func enHexaHumalis(_ valeur: ValeurHumalis) -> ValeurHumalis {
             "authenticatorAttachment": .texte("platform"),
             "response": .fiche(signature),
         ])
+    }
+
+    /**
+     * « signer defi.options avec cle d'acces dans signature » : le défi d'un serveur (des options WebAuthn), signé par une clé de
+     * l'appareil ; la réponse WebAuthn telle que le serveur la vérifie.
+     */
+    static func signerDefi(_ options: ValeurHumalis) async throws -> ValeurHumalis {
+        guard case .texte(let defi) = options["challenge"], !defi.isEmpty else { throw ErreurHumalis.refus("Ce défi ne se signe pas : il lui manque « challenge ».") }
+        return try await signer(options, annulee: "La signature a été annulée.", refusee: "Ce défi ne se signe pas : il lui manque « challenge ».")
     }
 
     private static func raisonCeremonie(_ erreur: Error, annulee: String) -> String {

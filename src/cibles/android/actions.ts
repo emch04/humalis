@@ -498,6 +498,17 @@ export class EcrivainActions {
         e.ligne(`Voix.dire(${this.v.t(a.texte)})`);
         return;
       // Les clés d'accès et la double authentification (ClesAcces.kt, DoubleAuthentification.kt) : annulées ou refusées, la suite s'arrête.
+      case 'signatureDefi': {
+        const cible = this.variable(a.resultat);
+        if (!cible) return this.hote.refuser(`« signer … dans ${a.resultat} » : cette variable est inconnue ici`);
+        if (c.essai) e.ligne(`${cible} = signerDefi(${this.v.x(a.options)})`);
+        else {
+          const n = `signee${++this.numero}`;
+          e.ligne(`val ${n} = signerDefiOuDire(${this.v.x(a.options)}) ?: ${sortie(c)}`);
+          e.ligne(`${cible} = ${n}`);
+        }
+        return;
+      }
       case 'compteSecurise': {
         const appel = { connexionCle: 'seConnecterParCle()', ajoutCle: 'ajouterCleAcces()', doubleAuthentification: 'activerDoubleAuthentification()' }[a.quoi];
         e.ligne(c.essai ? `if (!${appel}) ${sortie(c)}` : `if (!Session.gere { ${appel} }) ${sortie(c)}`);

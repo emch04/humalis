@@ -1260,6 +1260,19 @@ public static class CompteSecurise
         catch (RefusCleAcces) { throw new ErreurHumalis(annulee); }
     }
 
+    /// <summary>
+    /// « signer defi.options avec cle d'acces dans signature » : le défi d'un serveur (des options WebAuthn), signé par une clé de
+    /// l'appareil (Windows Hello, une clé physique) ; la réponse WebAuthn telle que le serveur la vérifie. Null après un refus dit ;
+    /// dans « essayer », l'erreur part.
+    /// </summary>
+    public static async Task<object?> SignerDefi(object? options, bool dansUnEssai = false)
+    {
+        if (V.T(V.Champ(options, "challenge")).Length == 0) { Refuser("Ce défi ne se signe pas : il lui manque « challenge ».", dansUnEssai); return null; }
+        if (!CleAcces.Disponible) { Refuser("Cet appareil ne gère pas les clés d'accès.", dansUnEssai); return null; }
+        try { return await CleAcces.Signer(options, Poignee()); }
+        catch (RefusCleAcces) { Refuser("La signature a été annulée.", dansUnEssai); return null; }
+    }
+
     /// <summary>La preuve récente, demandée par PreuveRecente : la clé d'accès signe, l'API ouvre sa fenêtre.</summary>
     public static async Task Prouver()
     {

@@ -29,7 +29,7 @@ export function donneesComptesWindows(application: Application, diagnostics: Dia
   const fichiers = new Map<string, string>();
   const locales = application.partages.filter((p) => p.locale);
   const texte = JSON.stringify([application.ecrans, application.composants]);
-  const securite = application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces) || /"type":"compteSecurise"/.test(texte);
+  const securite = application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces) || /"type":"(compteSecurise|signatureDefi)"/.test(texte);
   if (locales.length === 0 && !securite) return { fichiers, sqlite: false, actif: false };
 
   // Ces corps tournent dans un lancement sans fenêtre, où la base du compte n'est pas ouverte.

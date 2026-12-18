@@ -553,6 +553,16 @@ export class EcrivainActions {
         if (c.essai) e.ligne(`if (!await Session.SeConnecter(${this.x.enTexte(a.email)}, ${this.x.enTexte(a.motDePasse)})) return;`);
         else this.compte(e, c, `Session.SeConnecter(${this.x.enTexte(a.email)}, ${this.x.enTexte(a.motDePasse)})`);
         return;
+      case 'signatureDefi': {
+        if (!this.hote.dansUnePage) return this.hote.refuser('une signature avec une clé d\'accès dans une fonction');
+        const lieu = this.lieu(a.resultat);
+        if (!lieu) return;
+        const n = ++this.numero;
+        e.ligne(`var hSignee${n} = await CompteSecurise.SignerDefi(${this.x.expr(a.options)}, ${c.essai ? 'true' : 'false'});`);
+        e.ligne(`if (hSignee${n} is null) return;`);
+        e.ligne(this.affecter(lieu, a.resultat, `hSignee${n}`));
+        return;
+      }
       case 'compteSecurise': {
         if (!this.hote.dansUnePage) return this.hote.refuser('une action sur le compte dans une fonction');
         const methode = a.quoi === 'connexionCle' ? 'SeConnecterParCle' : a.quoi === 'ajoutCle' ? 'AjouterCle' : 'Activer';

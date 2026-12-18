@@ -466,7 +466,7 @@ export class GenerateurMoteur extends GenerateurPage {
   private optimiste?: { avant: string; echecs: string; variables: string[] };
   private essai?: string;
   private dansEssai = false;
-  private compteurs = { chargeurs: 0, essais: 0, optimistes: 0 };
+  private compteurs = { chargeurs: 0, essais: 0, optimistes: 0, signatures: 0 };
 
   /** La variable d'une réponse : une réponse lente ne remplace pas une plus récente, dans un événement. */
   /**
@@ -690,6 +690,13 @@ export class GenerateurMoteur extends GenerateurPage {
       case 'compteSecurise': {
         const methode = action.quoi === 'connexionCle' ? 'seConnecterParCle' : action.quoi === 'ajoutCle' ? 'ajouterCle' : 'activerDoubleAuthentification';
         e.ligne(`if (!(await utilisateur.${methode}(${this.dansEssai ? 'true' : ''}))) return;`);
+        return true;
+      }
+      case 'signatureDefi': {
+        const n = ++this.compteurs.signatures;
+        e.ligne(`const $signee${n} = await utilisateur.signerDefi(${x(action.options)}${this.dansEssai ? ', true' : ''});`);
+        if (!this.dansEssai) e.ligne(`if ($signee${n} === false) return;`);
+        e.ligne(`${this.lu(action.resultat)} = $signee${n};`);
         return true;
       }
       case 'connexionGoogle':

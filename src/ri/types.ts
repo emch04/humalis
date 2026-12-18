@@ -1416,6 +1416,8 @@ type ActionSeule =
   | { type: 'connexionApple' }
   /** « se connecter par cle d'acces », « ajouter cle d'acces », « activer double authentification ». */
   | { type: 'compteSecurise'; quoi: 'connexionCle' | 'ajoutCle' | 'doubleAuthentification' }
+  /** « signer defi.options avec cle d'acces dans signature » : la réponse WebAuthn d'une clé de l'appareil. */
+  | { type: 'signatureDefi'; options: Valeur; resultat: string }
   /** « changer le mot de passe avec … et … » : celui du compte connecté, vérifié par le serveur. */
   | { type: 'changementMotDePasse'; actuel: Valeur; nouveau: Valeur }
   /** « inviter champ "Adresse" comme admin » : un lien par e-mail. */

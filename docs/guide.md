@@ -7916,6 +7916,50 @@ page "accueil" :
   `.humalis-securite-champ`, `.humalis-securite-alerte`, `.humalis-securite-codes`. Sans règle,
   elles suivent les couleurs du thème.
 
+### Faire signer un défi par une clé d'accès
+
+Certaines actions demandent que la personne signe, avec sa clé d'accès (Face ID, Touch ID,
+Windows Hello, une clé physique), un défi que le serveur vient d'envoyer : redémarrer un
+serveur, valider une livraison. `signer … avec cle d'acces dans …` fait signer ces options
+WebAuthn et range la réponse dans une variable, qui repart telle quelle dans un envoi.
+
+```humalis
+source "centrale" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee ordre :
+        action : texte
+        options : dictionnaire
+    route "actions/defi" :
+        creer ordre
+    route "actions/signer" :
+        creer ordre
+
+page "serveur" :
+    variable defi = rien
+    variable signature = rien
+    titre "Serveur"
+    bouton "Redémarrer"
+    quand l'utilisateur clique sur "Redémarrer" :
+        envoyer requete vers "actions/defi" de la source "centrale" avec action = "redemarrer" dans defi
+        essayer :
+            signer defi.options avec cle d'acces dans signature
+            envoyer requete vers "actions/signer" de la source "centrale" avec reponse = signature
+            afficher reussite "Redémarrage demandé"
+        si erreur :
+            afficher erreur "Rien n'est parti : {raison}"
+```
+
+- Le défi est l'objet d'options WebAuthn que le serveur envoie (`challenge`, `rpId`,
+  `allowCredentials`, `userVerification`, `timeout`). La signature est la réponse WebAuthn,
+  en base64url : `id`, `rawId`, `type`, et `response` avec `clientDataJSON`,
+  `authenticatorData`, `signature` et `userHandle`.
+- Une annulation ou un refus est une erreur : `essayer` la rattrape, avec sa raison ; sans
+  `essayer`, un message le dit et la suite ne s'exécute pas.
+- La phrase demande une session qui connaît les clés d'accès : une source `session astratra`,
+  ou un serveur avec `connexion par cle d'acces`. Elle s'écrit dans un événement.
+- Web, iPhone, iPad, Mac, Android et Windows. Le site statique la refuse.
+
 ### Télécharger la réponse d'une route
 
 `telecharger "…" de la source "…" dans le fichier "…"` lit une route de la source

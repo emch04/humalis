@@ -614,6 +614,19 @@ export class EcrivainActions {
         e.ligne(`Voix.dire(${this.v.texte(a.texte)})`);
         return;
       // Les clés d'accès et la double authentification : voir donnees-comptes.ts.
+      case 'signatureDefi': {
+        const cible = this.variable(a.resultat);
+        if (!cible) return;
+        const options = `ValeurHumalis(${this.x(a.options).code})`;
+        const ecrire = (lu: string) => `${cible.code} = ${this.v.vers({ code: lu, type: INCONNU_SWIFT, opt: false }, cible.type)}`;
+        if (c.essai) e.ligne(ecrire(`try await CompteSecuriseHumalis.signerDefi(${options})`));
+        else {
+          const n = `signee${++this.numero}`;
+          e.ligne(`guard let ${n} = await CompteSecuriseHumalis.signerDefiOuDire(${options}) else { ${sortie(c)} }`);
+          e.ligne(ecrire(n));
+        }
+        return;
+      }
       case 'compteSecurise': {
         const appel = `CompteSecuriseHumalis.${a.quoi === 'connexionCle' ? 'seConnecterParCle' : a.quoi === 'ajoutCle' ? 'ajouterCle' : 'activer'}()`;
         // Une fenêtre fermée n'est pas une erreur : la suite ne s'exécute simplement pas.
