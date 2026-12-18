@@ -718,6 +718,7 @@ export const CODES: Record<string, string> = {
   "version-variable-oubliee": "HUM-0612",
   "version-dans-un-choix": "HUM-0613",
   "texte-sans-version": "HUM-0614",
+  "bouton-confirmer-sans-version": "HUM-3545",
   "traductions-sans-langues": "HUM-0615",
   "traduction-en-double": "HUM-0616",
   "traduction-inutilisee": "HUM-0617",

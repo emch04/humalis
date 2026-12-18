@@ -332,6 +332,35 @@ page "accueil" :
     titre "Bienvenue" en anglais "Welcome"
 `),
     'n\'a pas de version anglaise', { gravite: 'avertissement' }),
+  e('bouton-confirmer-sans-version', 'avertissement', 'Un bouton de « confirmer » sans version',
+    'Les deux boutons d’une question (« avec oui "…" et non "…" ») se traduisent par le bloc « traductions » : sans leur version, la personne qui lit dans une autre langue verrait la question traduite, mais des boutons en français.',
+    'Ajoute chaque mot des boutons au bloc « traductions anglais : ».',
+    p(`
+${LANGUES}
+traductions anglais :
+    "Effacer" : "Delete"
+
+page "accueil" :
+    titre "Bienvenue" en anglais "Welcome"
+    bouton "Effacer" en anglais "Delete"
+    quand l'utilisateur clique sur "Effacer" :
+        confirmer "Tout effacer ?" en anglais "Delete everything?" avec oui "Effacer" et non "Garder" :
+            afficher "Fait" en anglais "Done"
+`),
+    p(`
+${LANGUES}
+traductions anglais :
+    "Effacer" : "Delete"
+    "Garder" : "Keep"
+
+page "accueil" :
+    titre "Bienvenue" en anglais "Welcome"
+    bouton "Effacer" en anglais "Delete"
+    quand l'utilisateur clique sur "Effacer" :
+        confirmer "Tout effacer ?" en anglais "Delete everything?" avec oui "Effacer" et non "Garder" :
+            afficher "Fait" en anglais "Done"
+`),
+    'de « confirmer » n\'a pas de version', { gravite: 'avertissement' }),
 
   // --- Le bloc « traductions » ---
   e('traductions-sans-langues', 'sens', 'Un bloc « traductions » sans bloc « langues »',
