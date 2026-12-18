@@ -1364,6 +1364,8 @@ export class GenerateurPage implements HotePage {
       e.ligne(`FenetreDessineeHumalis(ouverte: ${lien}, titre: ${chaineSwift(noeud.titre)}${noeud.description !== undefined ? `, description: ${chaineSwift(noeud.description)}` : ''}${noeud.obligatoire ? ', obligatoire: true' : ''}, boite: ${this.codeExact(this.exact!.de(noeud)!)}, styles: [${parties.join(', ')}]) {`);
       e.indenter(() => this.ecrireCorps(e, noeud.corps));
       e.ligne('}');
+      // Comme un <dialog> fermé (« display:none ») : son ancre ne prend aucune place dans la ligne de son parent.
+      e.ligne('  .layoutValue(key: CleItemHumalis.self, value: StyleHumalis.absent)');
       return true;
     }
     if (noeud.type === 'fenetre') {
@@ -1372,6 +1374,7 @@ export class GenerateurPage implements HotePage {
       this.exact = undefined;
       this.ecrireFenetre(e, noeud);
       this.exact = avant;
+      e.ligne('  .layoutValue(key: CleItemHumalis.self, value: StyleHumalis.absent)');
       return true;
     }
     if (noeud.type === 'formulaire' && !noeud.reglages && this.exact!.de(noeud)) {
