@@ -4667,7 +4667,9 @@ page "catalogue" :
   découpé après les droits.
 - `par 20` ne va pas avec `en direct` : garde `en direct` pour une liste courte.
   Une source (une API d'ailleurs) se lit avec ses propres paramètres,
-  `filtrant par …`, comme dans l'exemple du défilement infini.
+  `filtrant par …`, comme dans l'exemple du défilement infini. Ces noms sont
+  ceux de l'API : `filtrant par page = 2 et date = jour` s'écrit tel quel,
+  même quand le nom est un mot du langage.
 
 ---
 

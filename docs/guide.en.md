@@ -4673,7 +4673,9 @@ page "catalogue" :
   the access rules.
 - `par 20` does not go with `en direct`: keep `en direct` for a short list. A
   source (someone else's API) is read with its own parameters, `filtrant par …`,
-  as in the infinite scroll example.
+  as in the infinite scroll example. These names are the API's own:
+  `filtrant par page = 2 et date = jour` is written as is, even when the name
+  is a word of the language.
 
 ---
 

@@ -255,7 +255,10 @@ export function analyserClausesRequete(flux: FluxTokens): { source?: string; ser
     flux.attendre('MOT_CLE', 'par', '« par » après « filtrant » (filtrant par categorie = "robes")');
     clauses.filtrant = [];
     do {
-      const cle = flux.attendreNom('le nom du paramètre').nom;
+      // Les noms de l'API : un mot réservé du langage (« page », « date », « mode »…) y est un nom comme un autre.
+      const jeton = flux.actuel();
+      const reserve = jeton.type === 'MOT_CLE' && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '=';
+      const cle = reserve ? (flux.avancer(), jeton.original ?? jeton.valeur) : flux.attendreNom('le nom du paramètre').nom;
       flux.attendre('PONCTUATION', '=', '« = » entre le paramètre et sa valeur (filtrant par categorie = "robes")');
       clauses.filtrant.push({ cle, valeur: analyserOperande(flux) });
     } while (flux.accepter('MOT_CLE', 'et'));
