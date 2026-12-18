@@ -436,15 +436,17 @@ export interface OperationDeSource {
 /**
  * La route est-elle un seul objet, quand l'adresse écrite lui correspond en entier ? Comme pour une lecture : oui si elle
  * finit par une valeur (« …/regles/:type ») ou en porte une pour « :id », si elle dit « lire un … », ou si elle ne sait que
- * modifier et supprimer. Une route qui lit une liste, ou qui crée, reçoit toujours l'identifiant.
+ * modifier et supprimer. Une route qui lit une liste reçoit toujours l'identifiant ; une route qui crée aussi, sauf si elle ne
+ * lit rien et que ses données n'ont pas de champ « id » (un interrupteur : « creer » allume, « supprimer » éteint).
  */
-function objetSeul(route: RouteSource): { seul: boolean; selonLecture?: RegleSource } {
+function objetSeul(route: RouteSource, aUnId: (donnee: string) => boolean): { seul: boolean; selonLecture?: RegleSource } {
   if (regleDeRoute(route, 'lire', true)) return { seul: false };
   const parties = partiesDe(route.adresse);
   if (parties.includes(':id') || parties.at(-1)!.startsWith(':')) return { seul: true };
   const lireUn = regleDeRoute(route, 'lire', false);
   if (lireUn) return regleDeRoute(route, 'creer') ? { seul: false } : { seul: true, selonLecture: lireUn };
-  return { seul: !regleDeRoute(route, 'creer') };
+  const creer = regleDeRoute(route, 'creer');
+  return { seul: !creer || (!regleDeRoute(route, 'lire') && route.regles.every((r) => !aUnId(r.donnee))) };
 }
 
 /** Une route « projets/:id/secret » permet l'action : l'écriture qui la vise, à la fin d'une erreur. */
@@ -486,7 +488,8 @@ export function verifierOperationSource(
   const objet = operation.objet.type === 'Reference' ? operation.objet.nom : 'x';
   // L'adresse écrite est-elle déjà celle de l'objet ?
   const exacte = partiesDe(operation.adresse).includes(':id') ? undefined : routeDeSource(info.source, operation.adresse, operation.morceaux);
-  const unique = exacte && regleDeRoute(exacte, verbe) ? objetSeul(exacte) : { seul: false };
+  const aUnId = (nom: string) => info.source.donnees.find((d) => d.nom === nom)?.champs.some((c) => c.nom === 'id') ?? true;
+  const unique = exacte && regleDeRoute(exacte, verbe) ? objetSeul(exacte, aUnId) : { seul: false };
   if (!unique.seul && identifiantEnDouble()) return undefined;
   if (unique.seul) {
     const element = routeDeSource(info.source, `${cheminSource(operation.adresse)}/:id`, operation.morceaux ? [...operation.morceaux, { texte: '/:id' }] : undefined);
@@ -507,7 +510,9 @@ export function verifierOperationSource(
     return undefined;
   }
   const cle = info.cles.get(regle.donnee);
-  if (cle !== undefined && typeObjet.genre !== 'inconnu' && !(typeObjet.genre === 'donnee' && typeObjet.nom === cle)) {
+  // Un objet seul qu'on supprime : rien de lui ne part (ni champ, ni identifiant), son type n'est pas exigé.
+  const sansObjet = unique.seul && verbe === 'supprimer';
+  if (!sansObjet && cle !== undefined && typeObjet.genre !== 'inconnu' && !(typeObjet.genre === 'donnee' && typeObjet.nom === cle)) {
     erreur(`« ${verbe} » attend un « ${regle.donnee} » lu sur cette route (par exemple la variable d'une boucle « pour chaque p dans … »).`, operation.ligne);
     return undefined;
   }
