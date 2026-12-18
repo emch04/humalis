@@ -162,6 +162,7 @@ export function genererFormesApple(c: ContexteFormes): FormesProduites {
       etatsRequetes: new Set(),
       estEtat: (n) => portee.variables.has(n),
       nomEtatRequete: (n) => n,
+    relancesDe: () => 'relances',
       estHorsLigne: (n) => application.partages.some((p) => p.nom === n && p.horsLigne),
     };
     const corps = new Ecrivain();

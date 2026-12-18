@@ -490,6 +490,15 @@ export class GenerateurMoteur extends GenerateurPage {
     } else e.ligne(`if (${derniere}()) ${this.lu(variable)} = $reponse${n};`);
   }
 
+  private estPartagee(nom: string): boolean {
+    return !this.ecran.etat.some((v) => v.nom === nom) && this.site.partages.some((p) => p.nom === nom);
+  }
+
+  /** Où se range la relecture d'une variable : la page, ou toute l'application pour une variable partagée (« recharger »). */
+  private relances(nom: string): string {
+    return this.estPartagee(nom) ? 'relancesPartagees' : 'relances';
+  }
+
   /** Après un appel au serveur : un échec arrête « essayer » ; un envoi refusé, la suite de l'événement. */
   private apresAppel(e: Ecrivain, envoi: boolean, suivi?: string): void {
     const opt = this.optimiste;
@@ -604,7 +613,7 @@ export class GenerateurMoteur extends GenerateurPage {
               e.ligne(`${this.lu(action.resultat!)} = $reponse${this.dernieres};`);
               if (action.suite) this.ecrireActions(e, action.suite, locales, modif);
             }, '};');
-            if (suivie) e.ligne(`relances.${camel(action.resultat)} = $charger${n};`);
+            if (suivie) e.ligne(`${this.relances(action.resultat)}.${camel(action.resultat)} = $charger${n};`);
             e.ligne(`await $charger${n}();`);
             if (action.direct) e.ligne(`enDirect(${chaine(action.adresse)}, () => $charger${n}(true));`);
           } else this.reponse(e, action.resultat, appel);
@@ -639,7 +648,7 @@ export class GenerateurMoteur extends GenerateurPage {
         return true;
       }
       case 'recharger':
-        e.ligne(`await relances.${camel(action.variable)}?.();`);
+        e.ligne(`await ${this.relances(action.variable)}.${camel(action.variable)}?.();`);
         return true;
       case 'envoiFichier': {
         const suivie = action.resultat !== undefined && (this.ecran.etatsRequetes?.includes(action.resultat) ?? false);
@@ -918,7 +927,8 @@ export class GenerateurMoteur extends GenerateurPage {
     if (this.textesChanges.size > 0) e.ligne('const textes = signal({});');
     const deTableaux = this.calculsDeTableaux();
     const suivies = (this.ecran.etatsRequetes ?? []).filter((nom) => !deTableaux.has(nom));
-    for (const nom of suivies) e.ligne(`const ${camel(nom)}Req = signal(REPOS);`);
+    // L'état d'une variable partagée est partagé aussi (partages.js) : un composant lit celui de la requête d'un autre.
+    for (const nom of suivies) if (!this.estPartagee(nom)) e.ligne(`const ${camel(nom)}Req = signal(REPOS);`);
     if (suivies.length > 0) e.ligne('const relances = {};');
   }
 
@@ -1905,7 +1915,7 @@ function importsDe(codeEntier: string, dossier: string, moteur: ContexteMoteur, 
     ligne(prendre([...NOMS_SYMBOLIQUE_JS]), `${dossier}/symbolique.js`) +
     ligne(prendre(NOMS_AGENTS_APPAREIL), `${dossier}/agents-appareil.js`) +
     ligne(prendre(NOMS_SERVEUR), `${dossier}/serveur.js`) +
-    ligne(partages.filter((n) => new RegExp(`(?<![.\\w$])${n}\\.v\\b`).test(code)), `${dossier}/partages.js`) +
+    ligne([...partages.filter((n) => new RegExp(`(?<![.\\w$])${n}\\.v\\b`).test(code)), ...partages.map((n) => `${n}Req`).filter((n) => new RegExp(`(?<![.\\w$])${n}\\.v\\b`).test(code)), ...(/\brelancesPartagees\./.test(code) ? ['relancesPartagees'] : [])], `${dossier}/partages.js`) +
     ligne(fonctions, `${dossier}/fonctions.js`) +
     ligne(composants, `${dossier}/composants.js`)
   ).trimEnd();

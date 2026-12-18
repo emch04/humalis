@@ -75,7 +75,7 @@ import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, P
 import { iconesKotlin } from './icones.js';
 import { chaineKotlin, cleJson, identifiantAndroid, nomApplication, nomComposant, nomKotlin, nomRoute } from './noms.js';
 import { GenerateurPage, type ContexteAndroid } from './page.js';
-import { Valeurs, type Portee } from './valeurs.js';
+import { etatsPartages, nomEtatRequete, Valeurs, type Portee } from './valeurs.js';
 import { dansLePaquet, lireVueNatifKt, stylesKotlinNommes, type VueNatifKt } from './natifs.js';
 import { ecrireFormes, lisezmoiFormes, VERSIONS_FORMES } from './formes.js';
 import { captureErreursKotlin } from './capture-erreurs.js';
@@ -832,6 +832,9 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   // Le téléphone n'a que ses pages ; celles de la montre et de la télévision vont dans leur module.
   const application = pourAppareil(complete, options.appareil);
   const diagnostics = verifier(application);
+  // Les variables partagées dont l'état de requête est suivi : leur état est dans Partage (nomEtatRequete).
+  etatsPartages.clear();
+  for (const p of application.partages) if ([...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(p.nom))) etatsPartages.add(p.nom);
   const refuser = (ligne: number, message: string) => {
     const texte = `${message.replace(/\.$/, '')} : ${PAS_ENCORE}.`;
     if (!diagnostics.some((d) => d.message === texte)) diagnostics.push({ gravite: 'erreur', ligne, message: texte });
@@ -1051,6 +1054,9 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
         } else if (p.memorisee || p.secret || p.horsLigne) e.ligne(`var ${nomKotlin(p.nom)} by EtatMemorise(${chaineKotlin(`${app.cle}.${p.nom}`)}, ${depart}${p.secret ? ', secret = true' : ''})`);
         else e.ligne(`var ${nomKotlin(p.nom)} by mutableStateOf<Any?>(${depart})`);
       }
+      // L'état des requêtes d'une variable partagée, et sa relecture (« recharger ») : les mêmes pour tous les composants.
+      for (const nom of etatsPartages) e.ligne(`var ${nomEtatRequete(nom)} by mutableStateOf(EtatRequete())`.replace('var Partage.', 'var '));
+      if (etatsPartages.size) e.ligne('val relances = HashMap<String, suspend () -> Unit>()');
       // La session est finie : ce qui a été lu sur le serveur reprend sa valeur de départ (rien ne reste à l'écran de connexion).
       const privees = application.partages.filter((p) => partagesDuServeur(application).has(p.nom));
       if (privees.length) {

@@ -259,7 +259,7 @@ function donneesSwift(types: Types): string {
   return e.texte();
 }
 
-function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, groupe = false, suivies: Set<string> = new Set(), privees: Set<string> = new Set()): string {
+function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, groupe = false, suivies: Set<string> = new Set(), privees: Set<string> = new Set(), etats: Set<string> = new Set()): string {
   const e = new Ecrivain();
   e.ligne('// Produit par Humalis : les variables partagées entre les pages.');
   e.ligne('import SwiftUI');
@@ -283,6 +283,9 @@ function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, g
       else e.ligne(`var ${nom}: ${types.swift(p.type, p.facultatif)} = ${valeur}`);
     }
     if (groupe) e.ligne('@ObservationIgnored private var relecture = false');
+    // L'état des requêtes d'une variable partagée, et sa relecture (« recharger ») : les mêmes pour tous les composants.
+    for (const nom of etats) e.ligne(`var etat${nomSwift(nom).charAt(0).toUpperCase()}${nomSwift(nom).slice(1)} = EtatRequete()`);
+    if (etats.size) e.ligne('@ObservationIgnored var relances: [String: @MainActor () async -> Void] = [:]');
     e.ligne();
     e.bloc('private init() {', () => {
       // La session est finie : ce qui a été lu sur le serveur reprend sa valeur de départ (rien ne reste à l'écran de connexion).
@@ -379,6 +382,7 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
       etatsRequetes: new Set(),
       estEtat: () => false,
       nomEtatRequete: (n) => n,
+    relancesDe: () => 'relances',
       estHorsLigne: () => false,
       retourSouple: info.retour.genre === 'inconnu',
       nomFonction: f.nom,
@@ -464,6 +468,7 @@ function arrierePlanSwift(application: Application, app: ContexteApple, portee: 
     etatsRequetes: new Set(),
     estEtat: () => false,
     nomEtatRequete: (n) => n,
+    relancesDe: () => 'relances',
     estHorsLigne: (nom) => application.partages.some((p) => p.nom === nom && p.horsLigne),
   };
   const ecrivain = new EcrivainActions(hote, new Map());
@@ -547,6 +552,7 @@ function commandesSwift(application: Application, app: ContexteApple, portee: Po
       etatsRequetes: new Set(),
       estEtat: () => false,
       nomEtatRequete: (x) => x,
+      relancesDe: () => 'relances',
       estHorsLigne: () => false,
     };
     const corps = new Ecrivain();
@@ -1489,7 +1495,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
 
   // Les variables partagées peuvent citer des types de fiches : avant Donnees.swift.
   portee.variables.clear();
-  ecrire('Humalis/Partage.swift', partageSwift(application.partages, types, cle, valeurs, formes?.groupe !== undefined, formes?.suivies, partagesDuServeur(application)));
+  ecrire('Humalis/Partage.swift', partageSwift(application.partages, types, cle, valeurs, formes?.groupe !== undefined, formes?.suivies, partagesDuServeur(application), new Set(application.partages.map((p) => p.nom).filter((nom) => [...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(nom))))));
 
   if (avecDonneesLocales(application)) {
     ecrire('Humalis/DonneesLocales.swift', DONNEES_LOCALES_SWIFT);

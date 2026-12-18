@@ -366,13 +366,20 @@ public abstract class BlocHumalis
         s.Ecrire(texte);
     }
 
+    /// <summary>Ceux des variables partagées (« partage:… ») : un bloc lit l'état de la requête d'un autre, et la relance.</summary>
+    private static readonly Dictionary<string, EtatRequete> etatsPartages = new();
+    private static readonly Dictionary<string, Func<Task>> relancesPartagees = new();
+
     protected EtatRequete Etat(string variable)
     {
-        if (!etats.TryGetValue(variable, out var e)) etats[variable] = e = new EtatRequete();
+        var d = variable.StartsWith("partage:") ? etatsPartages : etats;
+        if (!d.TryGetValue(variable, out var e)) d[variable] = e = new EtatRequete();
         return e;
     }
 
-    protected Task Recharger(string variable) => relances.TryGetValue(variable, out var relance) ? relance() : Task.CompletedTask;
+    protected Dictionary<string, Func<Task>> Relances(string variable) => variable.StartsWith("partage:") ? relancesPartagees : relances;
+
+    protected Task Recharger(string variable) => Relances(variable).TryGetValue(variable, out var relance) ? relance() : Task.CompletedTask;
 
     /// <summary>Relit tout ce que la page a lu sur le serveur (au retour d'un paiement), sans rejouer ses autres actions.</summary>
     public virtual Task RelireTout() => Task.WhenAll(relances.Values.Select(relance => relance()));

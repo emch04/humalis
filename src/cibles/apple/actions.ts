@@ -41,6 +41,8 @@ export interface HotePage {
   estEtat(nom: string): boolean;
   /** Le nom Swift de l'état de requête d'une variable. */
   nomEtatRequete(nom: string): string;
+  /** « relances » de la vue, ou « Partage.commun.relances » pour une variable partagée. */
+  relancesDe(nom: string): string;
   /** Vrai pour une variable « avec hors ligne » : sans réseau, pas de message d'erreur. */
   estHorsLigne(nom: string): boolean;
   /** Un son d'un jeu, recopié dans l'application : son nom de ressource. */
@@ -430,7 +432,7 @@ export class EcrivainActions {
       case 'requete':
         return this.requete(e, a, c);
       case 'recharger':
-        e.ligne(`await relances[${chaineSwift(a.variable)}]?()`);
+        e.ligne(`await ${this.hote.relancesDe(a.variable)}[${chaineSwift(a.variable)}]?()`);
         return;
       case 'suppression':
       case 'modification':
@@ -995,7 +997,7 @@ export class EcrivainActions {
           if (a.suite) this.suite(e, a.suite, { ...c, essai: false, formulaire: false, ensemble: undefined }, modifies(a.suite));
         });
       });
-      if (suivie) e.ligne(`relances[${chaineSwift(a.resultat!)}] = ${charge}`);
+      if (suivie) e.ligne(`${this.hote.relancesDe(a.resultat!)}[${chaineSwift(a.resultat!)}] = ${charge}`);
       e.ligne(`await ${charge}()`);
       // « en direct » : le serveur annonce un changement, la page relit la route avec ses droits.
       if (a.direct) e.ligne(`directs.ecouter(${adresse}, relire: ${charge})`);

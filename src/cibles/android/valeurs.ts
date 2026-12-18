@@ -36,7 +36,11 @@ export interface Portee {
   enPlace?: Set<string>;
 }
 
-export const nomEtatRequete = (variable: string): string => `etat${nomKotlin(variable).replace(/^./, (c) => c.toUpperCase())}`;
+/** Les variables partagées dont l'état de requête est suivi : leur état est dans Partage, le même pour tous les composants. */
+export const etatsPartages = new Set<string>();
+export const nomEtatRequete = (variable: string): string => `${etatsPartages.has(variable) ? 'Partage.' : ''}etat${nomKotlin(variable).replace(/^./, (c) => c.toUpperCase())}`;
+/** Où se range la relecture d'une variable (« recharger ») : la page, ou Partage pour une variable partagée. */
+export const relancesDe = (variable: string): string => (etatsPartages.has(variable) ? 'Partage.relances' : 'relances');
 
 const nombreKotlin = (n: number): string => (Number.isInteger(n) ? `${n}.0` : String(n));
 

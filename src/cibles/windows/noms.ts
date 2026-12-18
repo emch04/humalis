@@ -79,3 +79,8 @@ export function nombreCs(n: number): string {
 /** Un message de Humalis en C#, dans chaque langue de l'application. */
 export const messageCs = (fr: string, application: Application): string =>
   messageNatif(fr, application, { chaine: chaineCs, langues: (v) => `Langues.T(${v.map((m) => `(${chaineCs(m.code)}, ${chaineCs(m.texte)})`).join(', ')})` });
+
+/** Les variables partagées dont l'état de requête est suivi : leur état et leur relecture sont les mêmes pour tous les blocs. */
+export const etatsPartagesCs = new Set<string>();
+/** La clé de l'état d'une variable (Etat, Recharger) : « partage:… » pour une variable partagée. */
+export const cleEtatCs = (nom: string): string => chaineCs(etatsPartagesCs.has(nom) ? `partage:${nom}` : nom);

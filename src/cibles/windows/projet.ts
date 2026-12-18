@@ -1,3 +1,4 @@
+import { etatsPartagesCs } from './noms.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { MISE_EN_FORME_WPF } from './bibliotheque/mise-en-forme.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
@@ -628,6 +629,8 @@ ${nomApplication(nom)}.exe --desinstaller
 
 export function genererProjetWindows(application: Application, options: OptionsWindows): { fichiers: Map<string, string>; diagnostics: Diagnostic[]; moteurs: MoteurWindows[] } {
   const { diagnostics, natifs } = verifier(application, options);
+  etatsPartagesCs.clear();
+  for (const p of application.partages) if ([...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(p.nom))) etatsPartagesCs.add(p.nom);
   const fichiers = new Map<string, string>();
   const app = nomApplication(options.nom);
   // « utiliser style "./windows.xaml" sur windows » : des styles WPF écrits à la main, dans un ResourceDictionary.

@@ -10,7 +10,7 @@ import { lieuNote } from '../commun/noter.js';
 import { lireCible } from '../../analyse/navigation.js';
 import type { Action, ArgumentsPage, MorceauAdresseRI, Valeur } from '../../ri/types.js';
 import { Ecrivain } from '../web/ecrivain.js';
-import { chaineCs, cleJson, nomCs, commentaireCs } from './noms.js';
+import { chaineCs, cleEtatCs, cleJson, nomCs, commentaireCs } from './noms.js';
 import type { ExpressionsCs, Lieu } from './valeurs.js';
 
 /** Ce que les actions demandent au code qui les écrit (une page, un composant, une fonction). */
@@ -522,7 +522,7 @@ export class EcrivainActions {
       case 'requete':
         return this.requete(e, a, c);
       case 'recharger':
-        e.ligne(`await Recharger(${chaineCs(a.variable)});`);
+        e.ligne(`await Recharger(${cleEtatCs(a.variable)});`);
         return;
       case 'suppression':
       case 'modification':
@@ -720,7 +720,7 @@ export class EcrivainActions {
     const cle = chaineCs(resultat.signal?.startsWith('Partage.') ? `partage:${a.resultat}` : a.resultat!);
     const derniere = `EstDernier(${cle}, hJeton${n})`;
     const numeroter = () => e.ligne(`var hJeton${n} = Jeton(${cle});`);
-    if (suivie) options.push(`suivi: Etat(${chaineCs(a.resultat!)}).Si(() => ${derniere})`);
+    if (suivie) options.push(`suivi: Etat(${cleEtatCs(a.resultat!)}).Si(() => ${derniere})`);
     const fin = options.length ? `, ${options.join(', ')}` : '';
     const ecrire = (valeur: string) => this.affecter(resultat, a.resultat!, valeur) ?? '';
 
@@ -743,7 +743,7 @@ export class EcrivainActions {
     const lecture = a.mode !== 'envoyer';
     // Une lecture sait se rejouer : « recharger » et la page s'en servent.
     if (lecture && (suivie || a.direct)) {
-      e.ligne(`relances[${chaineCs(a.resultat!)}] = async () =>`);
+      e.ligne(`Relances(${cleEtatCs(a.resultat!)})[${cleEtatCs(a.resultat!)}] = async () =>`);
       e.ligne('{');
       e.indenter(() => {
         numeroter();
@@ -757,9 +757,9 @@ export class EcrivainActions {
         }
       });
       e.ligne('};');
-      e.ligne(`await relances[${chaineCs(a.resultat!)}]();`);
+      e.ligne(`await Relances(${cleEtatCs(a.resultat!)})[${cleEtatCs(a.resultat!)}]();`);
       // « en direct » : le serveur annonce un changement, la page relit la route avec ses droits.
-      if (a.direct) e.ligne(`EnDirect(${adresse}, relances[${chaineCs(a.resultat!)}]);`);
+      if (a.direct) e.ligne(`EnDirect(${adresse}, Relances(${cleEtatCs(a.resultat!)})[${cleEtatCs(a.resultat!)}]);`);
       return;
     }
     // Une réponse arrivée après celle d'une requête plus récente (une recherche tapée vite) ne remplace rien.
@@ -807,7 +807,7 @@ export class EcrivainActions {
     if (suivi?.signal) options.push(`suivi: ${suivi.signal}`);
     const resultat = a.resultat !== undefined ? this.lieu(a.resultat) : undefined;
     const suivie = a.resultat !== undefined && this.hote.etatsRequetes.has(a.resultat);
-    if (suivie) options.push(`etat: Etat(${chaineCs(a.resultat!)})`);
+    if (suivie) options.push(`etat: Etat(${cleEtatCs(a.resultat!)})`);
     if (a.source && resultat) options.push('attendue: true');
     const n = ++this.numero;
     const appel = `await Fichiers.Envoyer(${fichier.lire}, ${this.adresse(a)}${options.length ? ', ' + options.join(', ') : ''})`;

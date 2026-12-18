@@ -244,6 +244,8 @@ export interface ResultatAnalyse {
   reglesSources: Map<Requete, RegleSource>;
   /** Pour chaque page : les variables dont elle lit l'état de requête (en chargement, erreur…) ou qu'elle recharge. */
   etatsLus: Map<Page, Set<string>>;
+  /** Les variables partagées qu'une requête vers une source remplit quelque part : leur état se lit dans tous les composants. */
+  ciblesSourcesPartagees: Set<string>;
   /** La règle de la route de source qui permet un « supprimer » ou un « modifier ». */
   reglesOperations: Map<Suppression | Modification, OperationDeSource>;
   /** Les requêtes qui lisent un seul élément par son identifiant (« avec id » d'une page à paramètre). */
@@ -550,6 +552,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     directs: new Set(),
     reglesSources: new Map(),
     etatsLus: new Map(),
+    ciblesSourcesPartagees: new Set(),
     reglesOperations: new Map(),
     adressesRequetes: new Map(),
     champsDesEnvois: new Map(),
@@ -641,6 +644,20 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     classes,
   );
   const partages = globale.declarerPartages(programme.partages, Boolean(programme.micrologiciel));
+  // « si projets est en chargement » dans un composant, « envoyer requete … dans projets » dans un autre : la variable est partagée.
+  {
+    const noms = new Set(programme.partages.map((p) => p.nom));
+    const vus = new Set<unknown>();
+    const chercher = (x: unknown): void => {
+      if (!x || typeof x !== 'object' || vus.has(x)) return;
+      vus.add(x);
+      if (Array.isArray(x)) return x.forEach(chercher);
+      const o = x as { type?: unknown; source?: unknown; resultat?: unknown };
+      if ((o.type === 'Requete' || o.type === 'EnvoiFichier') && o.source !== undefined && typeof o.resultat === 'string' && noms.has(o.resultat)) resultat.ciblesSourcesPartagees.add(o.resultat);
+      Object.values(x).forEach(chercher);
+    };
+    chercher([programme.pages, programme.composants, programme.entete, programme.pied, programme.barreDessinee]);
+  }
 
   // Les comptes : ceux du service qui les garde (le seul serveur, ou celui sans « comptes du serveur »).
   const comptesDuProjet = serviceDesComptes(programme.serveurs) ?? programme.serveurs[0];
@@ -5971,7 +5988,7 @@ class AnalysePage {
     const lus = new Set<string>();
     for (const usage of this.usagesEtat) {
       lus.add(usage.nom);
-      if (this.ciblesSources.has(usage.nom) || this.calculsDeTableaux.has(usage.nom)) continue;
+      if (this.ciblesSources.has(usage.nom) || this.calculsDeTableaux.has(usage.nom) || this.resultat.ciblesSourcesPartagees.has(usage.nom)) continue;
       this.resultat.diagnostics.push({
         gravite: 'erreur',
         ligne: usage.ligne,

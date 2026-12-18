@@ -228,7 +228,17 @@ export class GenerateurPage implements HotePage {
   }
 
   nomEtatRequete(nom: string): string {
-    return `etat${majuscule(nomSwift(nom))}`;
+    // L'état d'une variable partagée est partagé aussi : un composant lit celui de la requête d'un autre.
+    return this.estPartagee(nom) ? `Partage.commun.etat${majuscule(nomSwift(nom))}` : `etat${majuscule(nomSwift(nom))}`;
+  }
+
+  estPartagee(nom: string): boolean {
+    return !this.ecran.etat.some((v) => v.nom === nom) && this.app.partages.some((p) => p.nom === nom);
+  }
+
+  /** Où se range la relecture d'une variable (« recharger ») : la vue, ou toute l'application pour une variable partagée. */
+  relancesDe(nom: string): string {
+    return this.estPartagee(nom) ? 'Partage.commun.relances' : 'relances';
   }
 
   private nomUnique(base: string): string {
@@ -637,8 +647,8 @@ export class GenerateurPage implements HotePage {
     }
     if (this.textesChanges.size > 0) e.ligne('@State private var textes: [String: String] = [:]');
     // Les calculs de tableau ont leur propre état (EtatCalculHumalis, écrit avec eux).
-    for (const nom of this.etatsRequetes) if (!this.calculsDeTableaux().has(nom)) e.ligne(`@State private var ${this.nomEtatRequete(nom)} = EtatRequete()`);
-    if (/\brelances\[/.test(tout)) e.ligne('@State private var relances: [String: @MainActor () async -> Void] = [:]');
+    for (const nom of this.etatsRequetes) if (!this.calculsDeTableaux().has(nom) && !this.estPartagee(nom)) e.ligne(`@State private var ${this.nomEtatRequete(nom)} = EtatRequete()`);
+    if (/(?<!\.)\brelances\[/.test(tout)) e.ligne('@State private var relances: [String: @MainActor () async -> Void] = [:]');
     if (/\bjetons\./.test(tout)) e.ligne('@State private var jetons = JetonsRequetes()');
     if (this.tablesTriees.length > 0) {
       e.ligne('#if os(macOS)');

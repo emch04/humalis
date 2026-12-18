@@ -10,7 +10,7 @@ import type { Action, ArgumentsPage, MorceauAdresseRI, Valeur } from '../../ri/t
 import { EcrivainKotlin } from './ecrivain.js';
 import { lieuNote } from '../commun/noter.js';
 import { chaineKotlin, cleJson, nomKotlin } from './noms.js';
-import { nomEtatRequete, type Valeurs } from './valeurs.js';
+import { nomEtatRequete, relancesDe, type Valeurs } from './valeurs.js';
 
 /** Ce que les actions demandent à la page qui les contient. */
 export interface HoteActions {
@@ -373,7 +373,7 @@ export class EcrivainActions {
       case 'requete':
         return this.requete(e, a, c);
       case 'recharger':
-        e.ligne(`relances[${chaineKotlin(a.variable)}]?.invoke()`);
+        e.ligne(`${relancesDe(a.variable)}[${chaineKotlin(a.variable)}]?.invoke()`);
         return;
       case 'suppression':
       case 'modification':
@@ -810,7 +810,7 @@ export class EcrivainActions {
         e.ligne(`${resultat} = lu${n}`);
         this.branche(e, a.suite, { ...c, essai: false, formulaire: false, ensemble: undefined, etiquette: `charge${n}` });
       });
-      e.ligne(`relances[${chaineKotlin(a.resultat!)}] = charger${n}`);
+      e.ligne(`${relancesDe(a.resultat!)}[${chaineKotlin(a.resultat!)}] = charger${n}`);
       e.ligne(`charger${n}()`);
       ecouter(`charger${n}`);
       return;

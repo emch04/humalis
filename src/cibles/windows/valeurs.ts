@@ -13,7 +13,7 @@ import type { PartieVariable, PartiesTexte, Test, Valeur } from '../../ri/types.
 import { estCombine } from '../../ri/types.js';
 import type { NoeudTableau } from '../../ri/tableaux.js';
 import { planStatique } from '../commun/tableaux-plan.js';
-import { chaineCs, cleJson, nomCs, nomMethode, nombreCs } from './noms.js';
+import { chaineCs, cleEtatCs, cleJson, nomCs, nomMethode, nombreCs } from './noms.js';
 import { repereNonLu } from '../../ri/jeux.js';
 import { estEntierEcrit, estEntierNatif, genreEntier, ouParametre, signatureNative, type FonctionsConnues } from '../commun/entiers-natifs.js';
 
@@ -381,9 +381,9 @@ export class ExpressionsCs {
         if (v.etat === 'admin') return 'Session.Admin';
         return `Session.ARole(${v.etat.slice(5).split(',').map((r) => chaineCs(r.trim())).join(', ')})`;
       case 'etatRequete':
-        return `Etat(${chaineCs(v.variable)}).Est(${chaineCs(v.etat)})`;
+        return `Etat(${cleEtatCs(v.variable)}).Est(${chaineCs(v.etat)})`;
       case 'erreurRequete':
-        return `V.T(Etat(${chaineCs(v.variable)}).Message.Lire())`;
+        return `V.T(Etat(${cleEtatCs(v.variable)}).Message.Lire())`;
       case 'mouvementReduit':
         return '!SystemParameters.ClientAreaAnimation';
       // « verification humaine » : refusée sur Windows avec sa ligne (le contrôle d'un site) ; un texte vide ici.

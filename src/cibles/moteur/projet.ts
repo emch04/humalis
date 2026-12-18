@@ -737,11 +737,15 @@ function partagesJs(application: Application, contexte: ContexteMoteur): string 
   const locales = application.partages.filter((p) => p.locale);
   const synchro = avecLocalesSynchro(application);
   const lignes = application.partages.map((p) => `export const ${nomJs(p.nom)} = signal(${g.expression(p.initiale)});`);
+  // L'état des requêtes d'une variable partagée, et sa relecture : les mêmes pour tous les composants.
+  const suivies = application.partages.filter((p) => [...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(p.nom)));
+  lignes.push(...suivies.map((p) => `export const ${nomJs(p.nom)}Req = signal(REPOS);`), 'export const relancesPartagees = {};');
   const cle = (nom: string) => chaine(`${contexte.cle}:partage:${nom}`);
   const privees = application.partages.filter((p) => partagesDuServeur(application).has(p.nom));
   void expressionJs;
   return `// Produit par Humalis : les variables partagées entre les pages. Elles restent vivantes d'une page à l'autre.
 import { signal, effet, sansSuivi } from './moteur.js';
+${suivies.length ? "import { REPOS } from './serveur.js';\n" : ''}
 import { lirePartage, garderPartage, lireMemoire, garderMemoire${secretes.length ? ', memoriserSecret' : ''}${locales.length ? ', afficherMessage' : ''} } from './outils.js';
 ${locales.length ? "import { creerDonneeLocale } from './donnees-locales.js';\n" : ''}${synchro ? "import { reseauLocal, utilisateur } from './serveur.js';\n" : ''}
 ${lignes.join('\n')}

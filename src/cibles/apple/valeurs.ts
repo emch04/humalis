@@ -1039,7 +1039,9 @@ export class Valeurs {
   }
 
   private etatRequete(variable: string): string {
-    return `etat${nomSwift(variable).replace(/^./, (c) => c.toUpperCase())}`;
+    // L'état d'une variable partagée est dans Partage, le même pour tous les composants.
+    const partagee = this.portee.variables.get(variable)?.code.startsWith('Partage.commun.') ?? false;
+    return `${partagee ? 'Partage.commun.' : ''}etat${nomSwift(variable).replace(/^./, (c) => c.toUpperCase())}`;
   }
 
   private variable(nom: string): Expr {

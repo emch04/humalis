@@ -27,7 +27,7 @@ import { EcrivainKotlin } from './ecrivain.js';
 import { chaineKotlin, cleJson, nomComposant, nomKotlin } from './noms.js';
 import type { CssAndroid, StyleCompose } from './css.js';
 import { modificateurs, styleTexte, type SorteVue } from './styles.js';
-import { nomEtatRequete, Valeurs, type Portee } from './valeurs.js';
+import { etatsPartages, nomEtatRequete, Valeurs, type Portee } from './valeurs.js';
 import { utiliseTableaux } from '../commun/tableaux-js.js';
 import { convertirKt, parametreKt, type VueNatifKt } from './natifs.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
@@ -403,7 +403,7 @@ export class GenerateurPage implements HoteActions {
         else e.ligne(`var ${nomKotlin(etat.nom)} by remember { mutableStateOf<Any?>(${depart}) }`);
       }
       const tableaux = this.calculsDeTableaux();
-      for (const v of this.portee.etatsRequetes) if (!tableaux.has(v)) e.ligne(`var ${nomEtatRequete(v)} by remember { mutableStateOf(EtatRequete()) }`);
+      for (const v of this.portee.etatsRequetes) if (!tableaux.has(v) && !etatsPartages.has(v)) e.ligne(`var ${nomEtatRequete(v)} by remember { mutableStateOf(EtatRequete()) }`);
       // Les calculs qui rendent un tableau : le tableau et son état (TableauxPages.kt).
       for (const [nom, genre] of tableaux) {
         if (genre !== 'fond') continue;

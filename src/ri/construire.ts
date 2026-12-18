@@ -756,7 +756,7 @@ class Construction {
       ...(this.page.parent !== undefined ? { parent: this.page.parent } : {}),
       ...(this.page.filtres?.length ? { filtres: this.page.filtres.map((f) => ({ nom: f.nom, ...(f.nombre ? { nombre: true } : {}) })) } : {}),
       ...(this.page.reservee ? { reservee: { qui: this.page.reservee.qui, sinon: this.page.reservee.sinon ?? 'connexion' } } : {}),
-      ...(this.analyse.etatsLus.get(this.page)?.size ? { etatsRequetes: [...this.analyse.etatsLus.get(this.page)!] } : {}),
+      ...etatsRequetesDe(this.page, this.analyse),
       ...(this.page.reglages ? { reglages: true } : {}),
       ...(this.page.pleineFenetre ? { pleineFenetre: true } : {}),
       ...(this.page.barreSysteme ? { barreSysteme: this.page.barreSysteme } : {}),
@@ -2184,6 +2184,16 @@ function millisecondes(duree: Duree): number {
 }
 
 /** Le texte en clair dans chaque langue du site (la langue de base en premier) ; rien s'il n'a qu'une langue. */
+/**
+ * Les variables dont une page suit l'état de requête : celles qu'elle lit, et chaque variable partagée dont l'état est lu ailleurs
+ * (la page qui envoie la requête tient l'état que lit un autre composant).
+ */
+function etatsRequetesDe(page: Page, analyse: ResultatAnalyse): { etatsRequetes?: string[] } {
+  const lus = new Set(analyse.etatsLus.get(page) ?? []);
+  for (const ailleurs of analyse.etatsLus.values()) for (const nom of ailleurs) if (analyse.ciblesSourcesPartagees.has(nom)) lus.add(nom);
+  return lus.size ? { etatsRequetes: [...lus] } : {};
+}
+
 /**
  * Un bouton de « confirmer » dans chaque langue : ses mots pris au bloc « traductions » ; « Oui » et « Non » écrits par Humalis ont
  * leurs versions. Rien pour une application d'une seule langue.
