@@ -1050,6 +1050,16 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     exemple: 'serveur "s" :\n    connexion par cle d\'acces\n    double authentification\n    donnee n :\n        t : texte\n    route "n" :\n        connecte peut lire n\npage "p" :\n    titre "P"\n    bouton "Go"\n    quand l\'utilisateur clique sur "Go" :\n        se connecter par cle d\'acces',
   }),
   mot({
+    mot: 'signer',
+    categorie: 'action',
+    concept: 'compte.signerDefi',
+    contextes: ['tournure'],
+    cibles: { ...ecran('navigator.credentials.get (web, bureau), et la clé d’accès du système sur Apple, Android et Windows', null) },
+    couvre: ['dom:CredentialsContainer.get'],
+    description: '« signer defi.options avec cle d’acces dans signature » : le défi d’un serveur (options WebAuthn) signé par une clé d’accès de l’appareil ; la réponse WebAuthn arrive dans la variable. Une annulation est une erreur qu’« essayer » rattrape.',
+    exemple: 'serveur "s" :\n    connexion par cle d\'acces\n    donnee n :\n        t : texte\n    route "n" :\n        connecte peut lire n\npage "p" :\n    variable defi = rien\n    variable signature = rien\n    titre "P"\n    bouton "Go"\n    quand l\'utilisateur clique sur "Go" :\n        signer defi avec cle d\'acces dans signature',
+  }),
+  mot({
     mot: 'acces',
     categorie: 'action',
     concept: 'compte.cleAccesMot',
