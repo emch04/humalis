@@ -168,6 +168,26 @@ private struct BalayageRetourHumalis: UIViewControllerRepresentable {
 }
 #endif
 
+/**
+ * Les colonnes « auto » d'une grille trop étroite, comme en CSS : chacune part de son contenu minimal, puis la place
+ * restante se partage à parts égales, sans dépasser son contenu écrit sur une seule ligne.
+ */
+func pistesAutoHumalis(minis: [CGFloat], maxis: [CGFloat], place: CGFloat) -> [CGFloat] {
+    var tailles = zip(minis, maxis).map { min($0, $1) }
+    var reste = place - tailles.reduce(0, +)
+    var ouvertes = tailles.indices.filter { tailles[$0] < max(minis[$0], maxis[$0]) }
+    while reste > 0.5, !ouvertes.isEmpty {
+        let part = reste / CGFloat(ouvertes.count)
+        for k in ouvertes {
+            let ajout = min(part, max(minis[k], maxis[k]) - tailles[k])
+            tailles[k] += ajout
+            reste -= ajout
+        }
+        ouvertes = ouvertes.filter { tailles[$0] < max(minis[$0], maxis[$0]) - 0.5 }
+    }
+    return tailles
+}
+
 /** Confirme la variante quand la largeur ou le mode sombre change. */
 private struct SuiviVarianteHumalis: ViewModifier {
     let index: Int
@@ -588,6 +608,8 @@ struct LayoutBoiteHumalis: Layout {
             else if let fr = p.fr { totalFr += fr }
         }
         func auto(_ k: Int) -> CGFloat { cases.filter { $0.c == k && $0.nc == 1 }.map { $0.t?.la?.en(nil, x) ?? sub[$0.i].sizeThatFits(.unspecified).width }.max() ?? 0 }
+        /** Le contenu le plus étroit d'une colonne (le mot le plus long) : une piste « auto » ne descend pas en dessous. */
+        func minAuto(_ k: Int) -> CGFloat { cases.filter { $0.c == k && $0.nc == 1 }.map { $0.t?.la?.en(nil, x) ?? sub[$0.i].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width }.max() ?? 0 }
         for (k, p) in pistes.enumerated() where p.m == nil && p.fr == nil { largeurs[k] = auto(k) }
         let ecartsC = CGFloat(nc - 1) * ecartC
         if let w {
@@ -597,6 +619,11 @@ struct LayoutBoiteHumalis: Layout {
             } else if libre > 0 {
                 let autos = pistes.indices.filter { pistes[$0].m == nil }
                 for k in autos { largeurs[k] += libre / CGFloat(autos.count) }
+            } else if libre < 0 {
+                // Trop large : comme en CSS, une piste « auto » se resserre vers son contenu minimal pour tenir dans la place.
+                let autos = pistes.indices.filter { pistes[$0].m == nil }
+                let place = max(0, w - ecartsC - pistes.indices.filter { pistes[$0].m != nil }.reduce(0) { $0 + largeurs[$1] })
+                for (k, t) in zip(autos, pistesAutoHumalis(minis: autos.map(minAuto), maxis: autos.map { largeurs[$0] }, place: place)) { largeurs[k] = t }
             }
         } else if totalFr > 0 {
             for (k, p) in pistes.enumerated() where p.fr != nil { largeurs[k] = auto(k) }

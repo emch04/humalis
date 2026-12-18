@@ -1,26 +1,48 @@
-import { describe, it, expect } from 'vitest';
-import { CssExact } from '../src/cibles/apple/css-exact.js';
-import { DESSIN_SWIFT } from '../src/cibles/apple/dessin.js';
-import type { NoeudVue } from '../src/ri/types.js';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { compiler } from '../src/compilateur.js';
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
 
-/** « grid-auto-rows » et « grid-auto-flow: dense » dans une page dessinée. */
-const bloc = (classes: string[]): NoeudVue => ({ type: 'bloc', genre: 'bloc', options: [], classes, corps: [], ligne: 1 }) as NoeudVue;
+/**
+ * Défaut 71 : une grille CSS sans « grid-template-columns » (une colonne « auto ») prenait sur iPhone la largeur de son
+ * contenu écrit sur une seule ligne ; un long message ou une carte débordait à droite de l'écran. En CSS, une piste
+ * « auto » part de son contenu minimal et grandit dans la place libre, jusqu'à son contenu sur une ligne : elle tient.
+ */
+const source = ['page "accueil" dessinee pour 1440 par 900 :', '    bloc avec style "saisie" :', '        texte "Un très long message qui ne tient pas sur une ligne de téléphone" avec style "avis"', ''].join('\n');
+const css = new Map([['./site.css', '.saisie{display:grid;gap:10px;width:100%}.avis{padding:12px}']]);
+const dessin = () => {
+  const { application } = compiler(`utiliser style "./site.css"\n\n${source}`);
+  return genererProjetApple(application!, { nom: 'essai', source: 'essai.humalis', fichiersStyle: css }).fichiers.get('Essai/Humalis/Dessin.swift')!;
+};
 
-describe('la grille : rangées implicites et placement serré', () => {
-  const g = bloc(['g']);
-  const exact = new CssExact([{ css: '.g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:74px;grid-auto-flow:row dense}' }], new Set());
-  const code = exact.resoudre([g], { largeur: 402, hauteur: 874 }).de(g)!.code;
-  const table = new Map([...exact.swift().matchAll(/static let (s\d+) = StyleHumalis\.lire\(#"(.*?)"#\)/g)].map((m) => [m[1], JSON.parse(m[2])]));
-  const style = table.get(/StylesDessines\.(s\d+)/.exec(code)![1]);
+describe('une colonne auto de grille tient dans la place', () => {
+  it('la grille emploie le calcul des pistes auto', () => {
+    expect(dessin()).toContain('pistesAutoHumalis(minis: autos.map(minAuto), maxis: autos.map { largeurs[$0] }, place: place)');
+  });
 
-  it('lit la hauteur des rangées implicites', () => {
-    expect(style.ra).toEqual([{ m: { p: 74 } }]);
-  });
-  it('lit le placement serré', () => {
-    expect(style.dn).toBe(true);
-  });
-  it('le moteur s’en sert', () => {
-    expect(DESSIN_SWIFT).toContain('s.ra');
-    expect(DESSIN_SWIFT).toContain('s.dn == true');
-  });
+  it.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)('le calcul, exécuté (Swift)', () => {
+    const corps = /func pistesAutoHumalis\(minis: \[CGFloat\], maxis: \[CGFloat\], place: CGFloat\) -> \[CGFloat\] \{[\s\S]*?\n\}\n/.exec(dessin())![0];
+    const d = mkdtempSync(join(tmpdir(), 'humalis-grille-'));
+    try {
+      writeFileSync(join(d, 'main.swift'), `import Foundation\n${corps}\nfunc dire(_ t: [CGFloat]) { print(t.map { String(Int($0.rounded())) }.joined(separator: ",")) }
+// Une colonne : un texte de 900 points (sur une ligne), 120 au plus étroit, dans 358 points : 358.
+dire(pistesAutoHumalis(minis: [120], maxis: [900], place: 358))
+// Le contenu minimal gagne sur la place (un mot plus large que l'écran) : 400.
+dire(pistesAutoHumalis(minis: [400], maxis: [900], place: 358))
+// Deux colonnes : chacune part de son minimum, la place restante va à parts égales sans dépasser le maximum.
+dire(pistesAutoHumalis(minis: [50, 100], maxis: [80, 900], place: 300))
+dire(pistesAutoHumalis(minis: [50, 100], maxis: [300, 900], place: 300))
+// Assez de place : chacune garde son contenu sur une ligne.
+dire(pistesAutoHumalis(minis: [50, 100], maxis: [80, 120], place: 300))
+`);
+      const r = spawnSync('swiftc', ['-module-cache-path', join(d, 'cache'), join(d, 'main.swift'), '-o', join(d, 'programme')], { encoding: 'utf8', timeout: 300_000 });
+      expect(r.status, r.stderr).toBe(0);
+      expect(spawnSync(join(d, 'programme'), { encoding: 'utf8' }).stdout.trim().split('\n')).toEqual(['358', '400', '80,220', '125,175', '80,120']);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  }, 400_000);
 });
