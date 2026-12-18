@@ -116,7 +116,12 @@ func rangHumalis(_ i: Int, _ n: Int, _ pp: StyleHumalis, _ pd: StyleHumalis, _ d
  */
 @MainActor @Observable final class VarianteDessinHumalis {
     static let commune = VarianteDessinHumalis()
-    private(set) var index = 0
+    /**
+     * Écrit pendant le calcul de la page (la première image a la bonne variante) : jamais observé, car une écriture observée
+     * pendant une mise à jour (le passage en sombre avec une page poussée) arrête l'application. Les vues se réveillent par
+     * « tour », incrémenté après la mise à jour.
+     */
+    @ObservationIgnored private(set) var index = 0
     /** Change après chaque nouvelle variante : réveille les vues déjà écrites pendant le changement. */
     private(set) var tour = 0
     @ObservationIgnored private var posee = 0

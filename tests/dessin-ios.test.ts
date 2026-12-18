@@ -121,6 +121,15 @@ describe('le projet Apple d’une page dessinée', () => {
     expect(page).toContain('BoitePageHumalis(');
   });
 
+  // Défaut 69 : la page écrit la variante pendant son « body » ; une écriture observée là, pendant une mise à jour (le
+  // passage en sombre avec une page poussée), arrêtait l'application (AttributeGraph « value_set »). L'index n'est plus
+  // observé : les vues se réveillent par « tour », incrémenté après la mise à jour (SuiviVarianteHumalis).
+  it('écrit la variante sans la faire observer pendant le calcul de la page', () => {
+    expect(dessin).toContain('@ObservationIgnored private(set) var index = 0');
+    expect(dessin).toContain('content.onChange(of: index) { VarianteDessinHumalis.commune.confirmer() }');
+    expect(dessin).toMatch(/_ = v\.tour\n\s*return s\[min\(s\.count - 1, v\.index\)\]/);
+  });
+
   it('agrandit la zone de toucher des boutons', () => {
     expect(page).toContain('.modifier(CibleTactileHumalis())');
   });
