@@ -22,6 +22,8 @@ export class Riens {
 }
 
 export const origineChamp = (donnee: string, cle: string): string => `champ:${donnee}.${cle}`;
+/** « page.curseurSuivant » lu dans une valeur souple : le champ de ce nom, dans chaque donnée qui l'a, peut être rien. */
+export const origineChampLibre = (cle: string): string => `champ-libre:${cle}`;
 export const origineEtat = (ecran: string, nom: string): string => `etat:${ecran}.${simplifier(nom)}`;
 export const originePartage = (nom: string): string => `partage:${simplifier(nom)}`;
 export const origineParametre = (proprietaire: string, nom: string): string => `parametre:${proprietaire}.${simplifier(nom)}`;

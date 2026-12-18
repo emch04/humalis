@@ -1,4 +1,4 @@
-import { origineChamp, Riens } from './riens.js';
+import { origineChamp, origineChampLibre, Riens } from './riens.js';
 import { contraireDe } from '../statique/valeurs.js';
 import { affecterSwift, fichierModeleSwift, optimiserSwift } from './optim.js';
 import { symboliqueSwift } from './symbolique.js';
@@ -84,7 +84,9 @@ export class Types {
     for (const d of liste) {
       const champs: ChampStruct[] = d.champs.map((c) => {
         const type = c.type.genre === 'donnee' && contient(c.type.nom, d.nom, new Set()) ? INCONNU : this.typeDeChamp(c.type);
-        return { nom: c.nom, swift: nomSwift(c.nom), cle: cleJson(c.nom), type, opt: this.riens.est(origineChamp(d.nom, cleJson(c.nom))) };
+        // Comparé à « rien » dans sa donnée, ou sous ce nom dans une valeur souple (où la donnée peut avoir été rangée) : un « null »
+        // reçu reste rien, au lieu de devenir un texte vide.
+        return { nom: c.nom, swift: nomSwift(c.nom), cle: cleJson(c.nom), type, opt: this.riens.est(origineChamp(d.nom, cleJson(c.nom))) || this.riens.est(origineChampLibre(cleJson(c.nom))) };
       });
       // L'identifiant ajouté ici ne sert qu'à l'affichage : s'il n'a pas été reçu, il ne repart pas (`identifiee`).
       if (!champs.some((c) => c.cle === 'id')) {
@@ -1533,7 +1535,7 @@ export class Valeurs {
   lireChamp(objet: Expr, nom: string): Expr {
     const point = objet.opt && !objet.chaine ? '?.' : '.';
     if (objet.type.genre === 'inconnu') {
-      return { code: `${objet.opt ? `(${objet.code} ?? .rien)` : objet.code}[${chaineSwift(cleJson(nom))}]`, type: INCONNU, opt: false };
+      return { code: `${objet.opt ? `(${objet.code} ?? .rien)` : objet.code}[${chaineSwift(cleJson(nom))}]`, type: INCONNU, opt: false, origine: origineChampLibre(cleJson(nom)) };
     }
     if (estFichierChoisi(objet.type)) {
       const type = objet.type.genre === 'fiche' ? (objet.type.champs.find((c) => c.nom === nom)?.type ?? TEXTE) : TEXTE;
