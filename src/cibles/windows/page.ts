@@ -125,6 +125,10 @@ export class GenerateurBloc implements HoteActions {
     this.ligne = ligne;
   }
 
+  avertir(message: string, ligne = this.ligne): void {
+    if (!this.ctx.diagnostics.some((d) => d.ligne === ligne && d.message === message)) this.ctx.diagnostics.push({ gravite: 'avertissement', ligne, message });
+  }
+
   refuser(quoi: string): void {
     const message = quoi.startsWith('«') || quoi.startsWith('une ') || quoi.startsWith('un ')
       ? `${quoi} n'existe pas encore sur la cible Windows : compilez avec une autre cible, ou retirez cette ligne.`

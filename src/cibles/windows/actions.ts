@@ -19,6 +19,8 @@ export interface HoteActions {
   /** Dans une fonction qui rend un nombre entier : « rendre » donne un long (src/cibles/commun/entiers-natifs.ts). */
   retourEntier?: { ou: string; ouRien: boolean };
   refuser(quoi: string): void;
+  /** Un avertissement à la ligne de l'action en cours (son fichier et sa ligne dans le message de la compilation). */
+  avertir?(message: string, ligne?: number): void;
   /** La ligne de l'action, quand elle la connaît (« transcrire ») : le refus la nomme. */
   situer?(ligne: number): void;
   /** Les variables dont la page montre l'état de requête (« produits est en chargement »). */
@@ -562,7 +564,8 @@ export class EcrivainActions {
           this.compte(e, c, `ConnexionGoogleHumalis.SeConnecterParAPI(${chaineCs(a.externe.prefixe)}, ${code})`);
           return;
         }
-        // Apple : l'échange demande une adresse de retour en https, que ces routes n'ont pas pour Windows (projet.ts l'avertit).
+        // Apple : l'échange demande une adresse de retour en https, que ces routes n'ont pas pour Windows.
+        this.hote.avertir?.("« se connecter avec apple par … » sur Windows : l'échange d'Apple demande une adresse de retour en https, que ces routes n'ont pas pour Windows ; l'application dit à la personne que la connexion n'y est pas proposée.", a.ligne);
         const raison = chaineCs(`La connexion avec Apple n'est pas proposée sur Windows par ce serveur.`);
         e.ligne(`if (Messages.Refuser(${raison}, ${c.essai ? 'true' : 'false'})) return;`);
         return;

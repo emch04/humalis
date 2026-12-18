@@ -282,7 +282,8 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
       const x = new ExpressionsCs({ variables, champs: new Map(), fonctions, enPlace, entiers: entiersDuCorps(natifs) }, (quoi) => refuser(quoi));
       // Une fonction qui attend : « async Task<object?> », et la tâche en cours en dernier paramètre.
       x.tache = f.attend ? 'tacheHumalis' : undefined;
-      const actions = new EcrivainActions({ x, refuser, etatsRequetes: new Set(), fenetres: new Set(), dansUnePage: false, retourEntier: retourEntier(f) });
+      const avertir = (message: string, ici = ligne) => { if (!diagnostics.some((d) => d.ligne === ici && d.message === message)) diagnostics.push({ gravite: 'avertissement', ligne: ici, message }); };
+      const actions = new EcrivainActions({ x, refuser, avertir, etatsRequetes: new Set(), fenetres: new Set(), dansUnePage: false, retourEntier: retourEntier(f) });
       e.ligne(`/// <summary>« fonction ${commentaireCs(f.nom)} » (ligne ${f.ligne}).</summary>`);
       const rendLong = rendEntierNatif(f);
       const retourCs = f.suite ? 'IEnumerable<object?>' : f.attend ? 'async Task<object?>' : rendLong ? 'long' : 'object?';
@@ -698,10 +699,6 @@ export function genererProjetWindows(application: Application, options: OptionsW
 
   // « sur ios » : un onglet propre à d'autres plateformes reste hors de la fenêtre Windows.
   const ongletsWindows = (application.ongletsApplication ?? []).filter((o) => !o.plateformes || o.plateformes.some((p) => p === 'windows' || p === 'application'));
-  // « se connecter avec google|apple par … » : ces routes n'ont pas d'identifiant de client pour Windows (actions.ts).
-  if (JSON.stringify([application.ecrans, application.composants]).includes('"type":"connexionApple","externe"')) {
-    diagnostics.push({ gravite: 'avertissement', ligne: 1, message: "« se connecter avec apple par … » sur Windows : l'échange d'Apple demande une adresse de retour en https, que ces routes n'ont pas pour Windows ; l'application dit à la personne que la connexion n'y est pas proposée." });
-  }
   if (application.ouverture) diagnostics.push({ gravite: 'avertissement', ligne: application.ouverture.ecran.ligne, message: '« ouverture » n’est pas encore jouée sur Windows : l’application s’ouvre directement sur sa première page.' });
   if (application.barreSurOngletsSeulement) diagnostics.push({ gravite: 'avertissement', ligne: application.ongletsApplication?.[0]?.ligne ?? 1, message: '« avec barre seulement sur les onglets » est sans effet sur Windows : les onglets y restent dans la fenêtre.' });
   if (ctx.nonDessinees.size > 0) {

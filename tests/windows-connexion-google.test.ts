@@ -30,10 +30,12 @@ describe('Windows : se connecter avec Google par une API', () => {
     expect(projet(APPLE).fichiers.has('Humalis/ConnexionGoogle.cs')).toBe(false);
   });
 
-  it('Apple garde son refus clair et son avertissement', () => {
+  it('Apple garde son refus clair, et son avertissement porte la ligne de la phrase (défaut 78)', () => {
     const r = projet(APPLE);
     expect(tout(r.fichiers)).toContain("La connexion avec Apple n'est pas proposée sur Windows par ce serveur.");
-    expect(r.diagnostics.some((d) => d.gravite === 'avertissement' && d.message.includes('« se connecter avec apple par … » sur Windows'))).toBe(true);
+    const ligne = APPLE.split('\n').findIndex((l) => l.includes('se connecter avec apple')) + 1;
+    const avertissements = r.diagnostics.filter((d) => d.gravite === 'avertissement' && d.message.includes('« se connecter avec apple par … » sur Windows'));
+    expect(avertissements.map((d) => d.ligne)).toEqual([ligne]);
   });
 
   const dotnet = process.env.HUMALIS_DOTNET || 'dotnet';
