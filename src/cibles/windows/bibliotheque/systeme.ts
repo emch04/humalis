@@ -241,6 +241,13 @@ public static class Messages
     }
 
     /// <summary>« telecharger … en csv » : la personne choisit où enregistrer le fichier.</summary>
+    /// <summary>La fenêtre « Enregistrer sous » de Windows, avec un nom proposé : le chemin choisi, ou null si la personne renonce.</summary>
+    public static string? CheminPourEnregistrer(string nom)
+    {
+        var choix = new Microsoft.Win32.SaveFileDialog { FileName = nom };
+        return choix.ShowDialog() == true ? choix.FileName : null;
+    }
+
     public static Task TelechargerCsv(object? liste, string fichier)
     {
         var choix = new Microsoft.Win32.SaveFileDialog { FileName = fichier, Filter = "Fichier CSV|*.csv" };

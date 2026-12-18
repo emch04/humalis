@@ -368,7 +368,7 @@ export class EcrivainActions {
         return;
       }
       case 'telechargementSource': {
-        const appel = `await Serveur.TelechargerDeLaSource(${this.adresse(a)}, ${sourceCs(a.source)}, ${this.x.enTexte(a.fichier)});`;
+        const appel = `await Serveur.TelechargerDeLaSource(${this.adresse(a)}, ${sourceCs(a.source)}, ${this.x.enTexte(a.fichier)}, Messages.CheminPourEnregistrer);`;
         if (c.essai) { e.ligne(appel); return; }
         const n = ++this.numero;
         e.ligne('try');
