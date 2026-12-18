@@ -1292,8 +1292,10 @@ export class CssExact {
       let x = v;
       for (let i = 0; i < 8 && x.includes('var('); i++) x = x.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\))?[^()]*))?\)/g, (tout, nom: string, repli?: string) => vars.get(nom) ?? repli?.trim() ?? '');
       // « env(safe-area-inset-top) » : comme le web avec « viewport-fit=cover », la page passe sous la barre
-      // d'état de l'iPhone et la valeur est lue à l'écran. Les autres côtés restent dans la zone sûre (0).
-      x = x.replace(/env\(\s*safe-area-inset-top\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, () => { this.zoneHautLue = true; return '1szt'; });
+      // d'état de l'iPhone et la valeur est lue à l'écran. Les autres côtés restent dans la zone sûre (0). Lue seulement
+      // pour placer un élément (« top », « inset », un bouton posé en haut de l'écran), elle ne fait pas passer la page
+      // dessous : sans plein écran, elle vaut 0 et l'élément reste sous la barre, comme dans Safari ; les titres aussi.
+      x = x.replace(/env\(\s*safe-area-inset-top\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, () => { if (p !== 'top' && p !== 'inset') this.zoneHautLue = true; return '1szt'; });
       // Le bas ne compte que pour un élément posé sur le bas de l'écran (« position: fixed ») ; la page, elle, s'arrête avant.
       if (p === 'bottom' || p === 'inset') x = x.replace(/env\(\s*safe-area-inset-bottom\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '1szb');
       return x.replace(/env\(\s*safe-area-inset-(?:right|bottom|left)\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '0px');

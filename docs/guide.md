@@ -803,7 +803,10 @@ projet. `box-sizing` est respecté. Sur iPhone, une page dont le CSS lit
 `env(safe-area-inset-top)` passe sous la barre d'état (l'heure, la batterie), comme
 un site avec `viewport-fit=cover`, et `env(safe-area-inset-top)` vaut la hauteur de
 cette barre : la page s'en sert pour garder son texte dessous, et une image peut
-monter jusqu'en haut de l'écran. Les autres côtés valent 0, comme dans Safari.
+monter jusqu'en haut de l'écran. Seule une lecture qui sert à la page (un
+remplissage, une marge, une hauteur) la fait passer dessous : un élément seulement
+placé en haut de l'écran (`top: max(24px, env(safe-area-inset-top))`) n'y suffit
+pas, et la valeur vaut alors 0. Les autres côtés valent 0, comme dans Safari.
 Chaque élément est à sa place dans la même structure que le site :
 `main.humalis-page` autour de la page, `header.humalis-entete` pour la barre
 latérale, `label.humalis-champ` autour d'un champ. Les champs, les listes

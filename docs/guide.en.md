@@ -817,7 +817,10 @@ project's CSS. `box-sizing` is honoured. On iPhone, a page whose CSS reads
 `env(safe-area-inset-top)` goes under the status bar (time, battery), like a
 website with `viewport-fit=cover`, and `env(safe-area-inset-top)` is the height of
 that bar: the page uses it to keep its text below, and an image can reach the top
-of the screen. The other sides are 0, as in Safari. Each element sits in the same structure as on the website:
+of the screen. Only a reading that serves the page (a padding, a margin, a height)
+takes it there: an element merely placed at the top of the screen
+(`top: max(24px, env(safe-area-inset-top))`) is not enough, and the value is then 0.
+The other sides are 0, as in Safari. Each element sits in the same structure as on the website:
 `main.humalis-page` around the page, `header.humalis-entete` for the sidebar,
 `label.humalis-champ` around a field. Fields, drop-down lists, checkboxes and
 forms therefore follow their CSS. On the website, a sidebar fixed to the left
