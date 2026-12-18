@@ -319,6 +319,9 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'jetonVerification':
       // « verification humaine » : le jeton du contrôle anti-robots (commun/verification-humaine.ts).
       return 'jetonVerificationHumaine()';
+    case 'adresseSource':
+      // « adresse de la source "…" » : réglée à la construction (serveur.js), jamais son jeton.
+      return `ADRESSES_DES_SOURCES[${JSON.stringify(valeur.source)}]`;
     case 'jeu':
       // Les touches, la manette, le doigt et les collisions (humalis/jeux.js du moteur).
       return valeurJeuJs(valeur, (v) => expressionJs(v, contexte));
@@ -723,6 +726,7 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
       return false;
     case 'erreurRequete':
     case 'jetonVerification':
+    case 'adresseSource':
       return '';
     case 'rien':
       return null;

@@ -582,6 +582,9 @@ export class Valeurs {
       // « verification humaine » : refusée sur Apple avec sa ligne (le contrôle d'un site) ; un texte vide ici.
       case 'jetonVerification':
         return { code: '""', type: TEXTE, opt: false };
+      // « adresse de la source "…" » : celle de la configuration de la source (Sources.swift).
+      case 'adresseSource':
+        return { code: `Sources.${nomSwift(valeur.source)}.adresse`, type: TEXTE, opt: false };
       case 'mouvementReduit':
         this.portee.besoins.add('mouvementReduit');
         return { code: 'mouvementReduit', type: BOOLEEN, opt: false };

@@ -6037,6 +6037,13 @@ function analyserValeur(flux: FluxTokens): Expression {
     return { type: 'Rien', ligne: token.ligne };
   }
 
+  // « adresse de la source "centrale" » : l'adresse de base de la source (« de la » sont des petits mots, déjà sautés).
+  if (estLeMot(token, 'adresse') && estLeMot(flux.regarder(1), 'source') && flux.regarder(2).type === 'CHAINE') {
+    flux.avancer();
+    flux.avancer();
+    return { type: 'AdresseSource', source: flux.avancer().valeur, ligne: token.ligne };
+  }
+
   // « jeton = verification humaine » : le jeton du contrôle anti-robots de la page (« verification » seul reste un nom).
   if (estLeMot(token, 'verification') && estLeMot(flux.regarder(1), 'humaine')) {
     flux.avancer();

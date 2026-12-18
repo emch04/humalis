@@ -8061,6 +8061,24 @@ page "reglages" :
   feuille de partage propose de l'enregistrer ou de l'ouvrir ; sur Windows, la
   personne choisit où l'enregistrer. Le site statique refuse la phrase.
 
+### L'adresse d'une source dans une page
+
+`adresse de la source "centrale"` est un texte : l'adresse de base de la source, telle
+qu'elle est réglée pour la construction (sur le web, `VITE_HUMALIS_SOURCE_…` la remplace),
+sinon celle écrite dans le fichier. Rien de secret : un jeton ne s'y trouve jamais. Utile
+pour montrer une commande à copier :
+
+```humalis
+source "centrale" :
+    adresse "https://api.exemple.org"
+
+page "aide" :
+    titre "Brancher un serveur"
+    texte "curl -fsS {adresse de la source "centrale"}/collecteur/installer | sh"
+```
+
+Web, iPhone, iPad, Mac, Android et Windows ; le site statique refuse la phrase.
+
 ### Une API qui demande une clé secrète
 
 Une clé secrète ne doit jamais arriver dans le navigateur. On écrit seulement le

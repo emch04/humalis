@@ -19,6 +19,8 @@ export function serveurJs(o: { application: Application; session: boolean; sessi
     const base = source.passerelle ? `(import.meta.env.VITE_HUMALIS_SERVEUR ?? '') + ${JSON.stringify(`/api/passerelle/${encodeURIComponent(source.nom)}`)}` : `import.meta.env.${nom} ?? ${JSON.stringify(source.adresse.replace(/\/+$/, ''))}`;
     return `  ${JSON.stringify(source.nom)}: { base: ${base}, session: ${source.session || source.passerelle === true}, compte: ${source.session === true}, enveloppe: ${JSON.stringify(source.enveloppe)}, erreur: ${JSON.stringify(source.erreurDans)}, entetes: ${JSON.stringify(Object.fromEntries(source.entetes.map((e) => [e.nom, e.valeur])))}, jeton: ${JSON.stringify(source.jetonPublic)}, essais: ${source.essais ?? 2}, delai: ${source.delai ?? 10}, cache: ${source.cache ?? 0}, noms: nomsDeSource(${JSON.stringify(nomsDeLaSource(application, source, camel))}${champsLibres(source).length ? `, ${JSON.stringify(champsLibres(source))}` : ''}) }`;
   }).join(',\n');
+  // « adresse de la source "…" » : l'adresse réglée à la construction, sinon celle du fichier ; jamais son jeton.
+  const adresses = `export const ADRESSES_DES_SOURCES = { ${application.sources.map((s) => `${JSON.stringify(s.nom)}: import.meta.env.${variableDAdresse(s, 'VITE')} ?? ${JSON.stringify(s.adresse.replace(/\/+$/, ''))}`).join(', ')} };`;
   const baseSession = sourceSession
     ? `import.meta.env.${variableDAdresse(sourceSession, 'VITE')} ?? ${JSON.stringify(sourceSession.adresse.replace(/\/+$/, ''))}`
     : 'import.meta.env.VITE_HUMALIS_SERVEUR ?? \'\'';
@@ -35,7 +37,7 @@ ${ADRESSES_JS}
 ${LECTURES}
 ${sources ? `${NOMS_DE_CHAMPS_JS}
 ${REPONSES_JS}
-const SOURCES = {\n${configuration}\n};\n${SOURCES}` : ''}
+const SOURCES = {\n${configuration}\n};\n${adresses}\n${SOURCES}` : ''}
 ${sessionDuServeur ? RENOUVELLEMENT : ''}
 ${codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel))}
 ${sources || fichiers ? preuveJs(session && sourceSession !== undefined) : ''}${serveurTexte(sources, sessionDuServeur)}

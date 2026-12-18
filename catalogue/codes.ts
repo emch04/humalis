@@ -773,6 +773,7 @@ export const CODES: Record<string, string> = {
   "donnee-locale-champ-manquant": "HUM-0655",
   "cle-acces-sans-serveur": "HUM-1439",
   "cle-acces-hors-evenement": "HUM-0077",
+  "adresse-source-inconnue": "HUM-0211",
   "fenetre-se-ferme-mal-ecrit": "HUM-3557",
   "fenetre-se-ferme-inconnue": "HUM-3558",
   "connexion-externe-sans-source": "HUM-3553",

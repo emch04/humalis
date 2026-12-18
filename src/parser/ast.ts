@@ -2479,6 +2479,7 @@ export type Expression =
   | Remplacement
   | MouvementReduit
   | JetonVerification
+  | AdresseSource
   | ThemeSombre
   | ThemeAutomatique
   | Rien
@@ -2793,6 +2794,13 @@ export interface Rien {
 }
 
 /** « jeton = verification humaine » : le jeton que le contrôle anti-robots de la page a donné (vide sans contrôle fait). */
+/** « adresse de la source "centrale" » : l'adresse de base de la source, telle que réglée pour la construction. */
+export interface AdresseSource {
+  type: 'AdresseSource';
+  source: string;
+  ligne: number;
+}
+
 export interface JetonVerification {
   type: 'JetonVerification';
   ligne: number;

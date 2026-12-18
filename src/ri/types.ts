@@ -1607,6 +1607,8 @@ export type Valeur =
   | { type: 'mouvementReduit' }
   /** « verification humaine » dans une action : le jeton du contrôle anti-robots de la page. */
   | { type: 'jetonVerification' }
+  /** « adresse de la source "centrale" » : l'adresse de base de la source, telle que réglée pour la construction. */
+  | { type: 'adresseSource'; source: string }
   | { type: 'themeSombre' }
   /** « theme est automatique » : le thème suit celui du système. */
   | { type: 'themeAutomatique' }

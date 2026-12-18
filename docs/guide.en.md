@@ -8037,6 +8037,23 @@ page "reglages" :
   sheet offers to save or open it; on Windows, the person chooses where to save
   it. The static site refuses the sentence.
 
+### A source's address in a page
+
+`adresse de la source "centrale"` is a text: the source's base address, as set for the
+build (on the web, `VITE_HUMALIS_SOURCE_…` replaces it), otherwise the one written in the
+file. Nothing secret: a token is never in it. Useful to show a command to copy:
+
+```humalis
+source "centrale" :
+    adresse "https://api.exemple.org"
+
+page "aide" :
+    titre "Connect a server"
+    texte "curl -fsS {adresse de la source "centrale"}/collecteur/installer | sh"
+```
+
+Web, iPhone, iPad, Mac, Android and Windows; the static site refuses the sentence.
+
 ### An API that needs a secret key
 
 A secret key must never reach the browser. You only write the name of the

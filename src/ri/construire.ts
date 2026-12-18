@@ -2186,6 +2186,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'mouvementReduit' };
     case 'JetonVerification':
       return { type: 'jetonVerification' };
+    case 'AdresseSource':
+      return { type: 'adresseSource', source: expression.source };
     case 'ThemeSombre':
       return { type: 'themeSombre' };
     case 'ThemeAutomatique':

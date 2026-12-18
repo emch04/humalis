@@ -255,6 +255,13 @@ export const ENTREES_ERREURS_FORMES: EntreeErreur[] = [
     `serveur "boutique" :\n    connexion par cle d'acces\n    donnee note :\n        titre : texte\n    route "notes" :\n        connecte peut lire note\n        connecte peut creer note\n        connecte peut modifier note\n        connecte peut supprimer note\n\n${PAGE}\n    se connecter par cle d'acces`,
     COMPTES('    connexion par cle d\'acces\n', 'se connecter par cle d\'acces'),
     '« se connecter par cle d\'acces » ne s\'utilise que dans un événement'),
+  // --- « adresse de la source "…" » ---
+  e('adresse-source-inconnue', 'sens', 'L’adresse d’une source qui n’existe pas',
+    'Aucune source de ce nom n’est déclarée.',
+    'Écris le nom d’une source déclarée.',
+    `source "centrale" :\n    adresse "https://api.exemple.org"\n\n${PAGE}\n    texte "curl {adresse de la source "centrales"}/sante"`,
+    `source "centrale" :\n    adresse "https://api.exemple.org"\n\n${PAGE}\n    texte "curl {adresse de la source "centrale"}/sante"`,
+    'aucune source « centrales »'),
   // --- « quand la fenetre "…" se ferme » ---
   e('fenetre-se-ferme-mal-ecrit', 'grammaire', 'Une fermeture de fenêtre mal écrite',
     'Après le titre de la fenêtre, l’événement dit ce qui arrive : elle se ferme.',

@@ -4055,6 +4055,9 @@ class AnalysePage {
       case 'JetonVerification':
         this.jetonsVerification.push(expression.ligne);
         return TEXTE;
+      case 'AdresseSource':
+        if (!this.liens.sources.has(expression.source)) this.erreur(`aucune source « ${expression.source} ». Sources : ${[...this.liens.sources.keys()].join(', ') || 'aucune'}.${proposerNom(expression.source, this.liens.sources.keys())}`, expression.ligne);
+        return TEXTE;
       case 'ValeurSalon':
         return this.valeurSalon(expression);
       case 'ValeurJeu':

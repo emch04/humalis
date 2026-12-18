@@ -328,6 +328,8 @@ export class Valeurs {
       // « verification humaine » : refusée sur Android avec sa ligne (le contrôle d'un site) ; un texte vide ici.
       case 'jetonVerification':
         return '""';
+      case 'adresseSource':
+        return `Sources.${nomKotlin(v.source)}.adresse`;
       case 'jeu':
         return this.valeurJeu(v);
       // Le multijoueur (Salons.kt).

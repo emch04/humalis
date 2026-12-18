@@ -377,6 +377,13 @@ export function verifierPourLeStatique(application: Application): Diagnostic[] {
         ligne: ecran.ligne,
       });
     }
+    if (JSON.stringify(ecran).includes('"type":"adresseSource"')) {
+      diagnostics.push({
+        gravite: 'erreur',
+        message: `la page « ${ecran.nom} » utilise « adresse de la source », qui n'est pas encore produit pour le site statique. Compile-la pour le web.`,
+        ligne: ecran.ligne,
+      });
+    }
     if (ecran.gestionnaires.some((g) => g.declencheur === 'fermetureFenetre')) {
       diagnostics.push({
         gravite: 'erreur',
