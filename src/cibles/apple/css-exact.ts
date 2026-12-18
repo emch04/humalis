@@ -38,7 +38,7 @@ export interface StyleJ {
   ic?: number;
   /** Le contenu centré en hauteur dans la boîte, comme celui d'un <button>. */
   cv?: boolean;
-  /** Un <button> dans une ligne flexible : il ne rétrécit pas sous sa largeur naturelle (« min-width: auto »), son mot reste entier. */
+  /** Un <button> dans une ligne flexible : il ne rétrécit pas sous sa largeur naturelle, son mot reste entier (une largeur minimale plus grande garde la main). */
   ins?: boolean;
   /** « -webkit-line-clamp » : le nombre de lignes au plus. */
   lc?: number;
@@ -1006,7 +1006,9 @@ export class CssExact {
           vues.add(cle);
           const test = (condition as { test: Test }).test;
           // Neuve à chaque calcul : elle se rattache aux boîtes de ce calcul-ci (sa portée, ses boucles).
-          const porteuse: Boite = { tag: '§', classes: new Set(), parent: b, enfants: [], branches: [] };
+          const boucleIci = this.boucleDesConditions.get(condition);
+          const porteeIci = this.porteeDesConditions.get(condition);
+          const porteuse: Boite = { tag: '§', classes: new Set(), parent: this.boiteDesConditions.get(condition) ?? b, enfants: [], branches: [], ...(boucleIci ? { boucle: boucleIci } : {}), ...(porteeIci ? { portee: porteeIci } : {}) };
           this.presences.set(cle, porteuse);
           const deux = this.porteusesParCondition.get(condition) ?? [];
           deux[cote] = porteuse;
@@ -1076,7 +1078,22 @@ export class CssExact {
             // Un frère toujours là (sans condition à lui) décide seul : les frères conditionnels de ce côté ne changent rien.
             const certain = (f: Boite) => !f.boucle && !this.exclus(f, vise) && f.branches.every(([c]) => vise.branches.some(([d]) => d === c));
             const avant = freres.slice(0, i), apres = freres.slice(i + 1);
-            const cote = (liste: Boite[]) => (liste.some(certain) ? [] : liste);
+            // Un « si » et son « sinon » qui ont chacun un frère de ce côté : l'un des deux est toujours là.
+            const paireComplete = (liste: Boite[]) => {
+              const vus = new Map<object, Set<number>>();
+              for (const f of liste) {
+                if (f.boucle || this.exclus(f, vise)) continue;
+                const propres = f.branches.filter(([c]) => !vise.branches.some(([d]) => d === c));
+                if (propres.length !== 1) continue;
+                const [c, k] = propres[0]!;
+                const cotes = vus.get(c) ?? new Set<number>();
+                cotes.add(k);
+                vus.set(c, cotes);
+                if (cotes.size === 2) return true;
+              }
+              return false;
+            };
+            const cote = (liste: Boite[]) => (liste.some(certain) || paireComplete(liste) ? [] : liste);
             const autour = [...(compose.premier || compose.seul ? cote(avant) : []), ...(compose.dernier || compose.seul ? cote(apres) : [])];
             for (const f of autour) {
               for (const [condition, cote] of f.branches) {
@@ -1171,7 +1188,10 @@ export class CssExact {
       else if (marque || c.classes.some((cl) => visees.aHas.has(cl))) {
         // Dans une boucle qui ne contient pas l'élément, la condition lit la ligne : elle n'a pas de sens ici.
         let dansUneBoucle = false;
-        for (let p: Boite | undefined = c.boite; p && !ancetres.has(p); p = p.parent) if (p.boucle) dansUneBoucle = true;
+        // Une marque lit la ligne de la boucle où sa condition est écrite : seulement pour un élément de cette ligne.
+        const bouclesIci = new Set<object>();
+        for (const p of ancetres) if (p.boucle) bouclesIci.add(p.boucle);
+        for (let p: Boite | undefined = c.boite; p && !ancetres.has(p); p = p.parent) if (p.boucle && !(marque && bouclesIci.has(p.boucle))) dansUneBoucle = true;
         if (!dansUneBoucle) ailleurs.push(c);
       }
     }
@@ -1225,6 +1245,12 @@ export class CssExact {
       this.localesVues = avant;
     }
   }
+  /** La boîte où chaque condition de la vue est écrite. */
+  private readonly boiteDesConditions = new WeakMap<object, Boite>();
+  /** La boucle (« pour chaque … ») où chaque condition est écrite : elle lit sa ligne. */
+  private readonly boucleDesConditions = new WeakMap<object, object>();
+  /** La portée où chaque condition est écrite : dans un composant à vue propre, elle ne se lit pas depuis la page. */
+  private readonly porteeDesConditions = new WeakMap<object, object>();
   /** Les « calcul » locaux visibles à l'endroit en cours de la vue, et tous ceux de la page. */
   private localesVues: ReadonlySet<string> = new Set();
   private readonly nomsLocaux = new Set<string>();
@@ -1255,6 +1281,11 @@ export class CssExact {
           break;
         }
         case 'condition':
+          // Là où la condition est écrite : sa portée et ses boucles sont celles de cette boîte, même si sa branche
+          // appelle un composant à vue propre.
+          this.boiteDesConditions.set(n, parent);
+          if (boucle) this.boucleDesConditions.set(n, boucle);
+          if (this.porteeCourante) this.porteeDesConditions.set(n, this.porteeCourante);
           this.construire(n.alors, parent, boucle, [...branches, [n, 0]]);
           this.construire(n.sinon, parent, boucle, [...branches, [n, 1]]);
           break;
@@ -1570,7 +1601,9 @@ export class CssExact {
     if ((b.tag === 'button' || b.tag === 'input') && r.style.d !== 'flex' && r.style.d !== 'grid' && r.style.d !== 'none') r.style.cv = true;
     // « min-width: auto » d'un élément flexible : le navigateur ne le rétrécit pas sous son contenu minimal. Le libellé d'un
     // bouton (souvent un mot) ne se coupe pas ; SwiftUI, lui, couperait le mot. Une largeur minimale écrite garde la main.
-    if (b.tag === 'button' && r.style.d !== 'none' && r.style.lm === undefined) r.style.ins = true;
+    // Même avec « min-width:0 » (une remise à zéro courante, « button { min-width:0 } ») : le navigateur rétrécit alors la
+    // boîte, mais le mot déborde dans la marge intérieure sans se couper ; garder la boîte entière en donne l'allure.
+    if (b.tag === 'button' && r.style.d !== 'none') r.style.ins = true;
     return r;
   }
 
