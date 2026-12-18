@@ -510,7 +510,9 @@ export class GenerateurPage implements HoteActions {
       if (actualiser !== undefined) e.bloc(`ActualiserHumalis({ ${actualiser} }) {`, corpsRacine);
       else corpsRacine();
     });
-    return e.texte();
+    // Les jetons de requête (« la dernière requête gagne ») : seulement dans une page qui envoie des requêtes.
+    const texte = e.texte();
+    return /\bjetons\./.test(texte) ? texte : texte.replace(/^ *val jetons = remember \{ JetonsRequetes\(\) \}\n/m, '');
   }
 
   private champVariable(id: string): string | undefined {
