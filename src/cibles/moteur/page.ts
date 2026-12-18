@@ -223,6 +223,9 @@ export class GenerateurMoteur extends GenerateurPage {
   /** « quand un evenement "…" arrive » : chaque fonction et l'événement qu'elle écoute (humalis/salons.js). */
   declare private ecoutesSalon?: { evenement: string; fonction: string }[];
 
+  /** « quand la fenetre "…" se ferme » : l'identifiant de la fenêtre, et la fonction appelée à chaque fermeture. */
+  declare private fermetures?: { id: string; fonction: string }[];
+
   private jeuDe(): NonNullable<typeof this.jeu> {
     return (this.jeu ??= { touches: new Map() });
   }
@@ -236,6 +239,14 @@ export class GenerateurMoteur extends GenerateurPage {
       const fonction = this.nomUnique(`quandEvenement${pascal(evenement.replace(/-/g, '_'))}`, false);
       this.fonctions.push({ nom: fonction, parametres, actions: gestionnaire.actions, ligne: gestionnaire.ligne });
       (this.ecoutesSalon ??= []).push({ evenement, fonction });
+      return;
+    }
+    if (gestionnaire.declencheur === 'fermetureFenetre') {
+      this.parcourirActions(gestionnaire.actions);
+      const id = gestionnaire.cibles[0] ?? '';
+      const fonction = this.nomUnique(`quandFermeFenetre${pascal(id.replace(/^fenetre_/, ''))}`, false);
+      this.fonctions.push({ nom: fonction, parametres, actions: gestionnaire.actions, ligne: gestionnaire.ligne });
+      (this.fermetures ??= []).push({ id, fonction });
       return;
     }
     if (gestionnaire.declencheur === 'image' || gestionnaire.declencheur === 'toucheScene') {
@@ -1058,6 +1069,12 @@ export class GenerateurMoteur extends GenerateurPage {
       const boucle = this.jeu?.boucle;
       if (boucle) corps.ligne(`boucleDeJeu({ pas: ${boucle.fonction}${boucle.tantQue ? `, actif: () => ${conditionJs(boucle.tantQue, this.contexte)}` : ''} });`);
       for (const ecoute of this.ecoutesSalon ?? []) corps.ligne(`salonEcouter(${chaine(ecoute.evenement)}, ${ecoute.fonction});`);
+      // « quand la fenetre "…" se ferme » : chaque passage d'ouverte à fermée (son bouton, la croix, Échap, un toucher dehors,
+      // « cacher ») ; l'événement part hors de l'effet, qui ne fait que regarder.
+      for (const [i, f] of (this.fermetures ?? []).entries()) {
+        corps.ligne(`let $ouverte${i + 1} = false;`);
+        corps.ligne(`effet(() => { const lue = visibilite.v[${chaine(f.id)}] === true; if ($ouverte${i + 1} && !lue) queueMicrotask(${f.fonction}); $ouverte${i + 1} = lue; });`);
+      }
       if (this.chargements.length > 0) {
         const asynchrone = contientRequete(this.chargements) ? 'async ' : '';
         corps.bloc(`${asynchrone}function auChargement() {`, () => this.avecHors([], () => this.ecrireChargements(corps)));

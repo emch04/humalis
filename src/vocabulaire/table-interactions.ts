@@ -384,6 +384,21 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     exemple: PAGE('    variable produits = ["Robe"]\n    section "Nos produits" avec nom "catalogue" :\n        pour chaque p dans produits :\n            texte p\n    quand l\'utilisateur arrive en bas de "catalogue" :\n        ajouter "Pagne" a produits'),
   }),
 
+  // ─── La fermeture d'une fenêtre ─────────────────
+  mot({
+    mot: 'ferme',
+    accentue: 'se ferme',
+    categorie: 'evenement',
+    concept: 'evenement.fermetureFenetre',
+    cibles: {
+      ...ecran('effet sur l’état de la fenêtre, de ouverte à fermée', null),
+    },
+    couvre: ['dom:HTMLDialogElement.close'],
+    description:
+      '« quand la fenetre "Ajouter une clé" se ferme : » : après chaque fermeture de la fenêtre, quelle qu’en soit la façon (son bouton, la croix, Échap, un toucher hors de la fenêtre, « cacher »), jamais à l’ouverture. Le site statique refuse l’événement.',
+    exemple: PAGE('    titre "Clés"\n    variable jeton = ""\n    bouton "Ajouter"\n    quand l\'utilisateur clique sur "Ajouter" :\n        changer jeton par "abc"\n        montrer "Ajouter une clé"\n    fenetre "Ajouter une clé" :\n        texte "{jeton}"\n    quand la fenetre "Ajouter une clé" se ferme :\n        changer jeton par ""'),
+  }),
+
   // ─── La vue web ─────────────────────────────────
   mot({
     mot: 'change adresse',

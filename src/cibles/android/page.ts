@@ -117,6 +117,8 @@ export class GenerateurPage implements HoteActions {
   /** « a chaque image » (sa fonction, sa condition), et une fonction par scène qu'on touche. */
   /** « quand un evenement "…" arrive » : l'événement et sa fonction (Salons.kt). */
   private readonly ecoutesSalon: { evenement: string; fonction: Fonction }[] = [];
+  /** « quand la fenetre "…" se ferme » : l'identifiant de la fenêtre, et la fonction appelée à chaque fermeture. */
+  private readonly fermetures: { id: string; fonction: Fonction }[] = [];
   private readonly jeu: { boucle?: { fonction: Fonction; tantQue?: import('../../ri/types.js').Test }; touches: Map<string, Fonction> } = { touches: new Map() };
   private readonly champs: Champ[] = [];
   private readonly formulaireDe = new Map<string, string>();
@@ -313,6 +315,9 @@ export class GenerateurPage implements HoteActions {
       case 'arrierePlan':
         // « en arriere plan : » s'écrit dans tacheArrierePlan(), hors de toute page (ArrierePlan.kt).
         return;
+      case 'fermetureFenetre':
+        this.fermetures.push({ id: cible, fonction: this.fonction(`quandFermeFenetre${majuscule(nomKotlin(cible.replace(/^fenetre_/, '')) || 'fenetre')}`, boucles, g) });
+        return;
       case 'adresseVueWeb': {
         // La fonction reçoit la nouvelle adresse (« adresse »), après les variables de sa boucle.
         const f = this.fonction(`quandAdresseChange${nomCible}`, [...boucles, 'adresse'], g);
@@ -466,6 +471,12 @@ export class GenerateurPage implements HoteActions {
         for (const l of texte.trimEnd().split('\n')) e.ligne(l);
         e.ligne('}');
         e.ligne(`LaunchedEffect(Unit) { ${f}() }`);
+      }
+      // « quand la fenetre "…" se ferme » : chaque passage d'ouverte à fermée (son bouton, retour, toucher dehors, « cacher »).
+      for (const [i, { id, fonction }] of this.fermetures.entries()) {
+        e.ligne(`val ouverteFenetre${i + 1} = ${this.visibilite(id)}`);
+        e.ligne(`var etaitOuverte${i + 1} by remember { mutableStateOf(false) }`);
+        e.ligne(`LaunchedEffect(ouverteFenetre${i + 1}) { if (etaitOuverte${i + 1} && !ouverteFenetre${i + 1}) ${this.appelFonction(fonction)}; etaitOuverte${i + 1} = ouverteFenetre${i + 1} }`);
       }
       if (this.ecoutesSalon.length > 0) {
         e.ligne(`LaunchedEffect(Unit) { SalonHumalis.evenements.collect { evenement -> SalonHumalis.recevant(evenement); when (evenement.nom) { ${this.ecoutesSalon.map(({ evenement, fonction }) => `${chaineKotlin(evenement)} -> ${this.appelFonction(fonction)}`).join('; ')} } } }`);

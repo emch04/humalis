@@ -3436,6 +3436,10 @@ class AnalysePage {
       this.soumission(evenement, place);
     } else if (evenement.genre === 'adresseVueWeb') {
       this.vueWebVisee(evenement, place);
+    } else if (evenement.genre === 'fermetureFenetre') {
+      const fenetre = this.fenetres.find((f) => f.nom === evenement.cible);
+      if (!fenetre) this.erreur(`aucune fenêtre « ${evenement.cible} » dans cette page. Fenêtres : ${this.fenetres.map((f) => f.nom).join(', ') || 'aucune'}.`, evenement.ligne);
+      else this.resultat.cibles.set(evenement, [fenetre.id]);
     } else if (evenement.genre === 'evenementSalon') {
       this.demandeUnServeur(`quand un evenement "${evenement.cible}" arrive`, evenement.ligne);
       if (place.genre === 'boucle' || this.pileBlocs.length > 0) this.erreur('« quand un evenement … arrive » s’écrit directement dans la page, hors de tout bloc et de toute boucle.', evenement.ligne);

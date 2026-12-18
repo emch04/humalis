@@ -2394,7 +2394,9 @@ export type GenreEvenement =
   /** « quand l'utilisateur touche "terrain" : » : un doigt (ou la souris) se pose sur la scène. */
   | 'toucheScene'
   /** « quand un evenement "tour" arrive : » : un événement du salon (salons.ts) ; `cible` est son nom. */
-  | 'evenementSalon';
+  | 'evenementSalon'
+  /** « quand la fenetre "Ajouter une clé" se ferme : » : après chaque fermeture, quelle qu'en soit la façon ; `cible` est son titre. */
+  | 'fermetureFenetre';
 
 export interface Evenement {
   type: 'Evenement';

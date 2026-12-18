@@ -17,6 +17,8 @@ const LISTE = 'variable produits = [fiche avec nom "Livre"] avec partagee';
 const NOTIFIE = (fin: string) => ['serveur "boutique" :', '    roles gerant', '    donnee commande :', '        total : nombre', '    route "commandes" :', '        seul gerant peut lire commande', '        seul gerant peut modifier commande', '        seul gerant peut faire "valider" sur commande :', `            envoyer notification aux gerant avec titre "Nouvelle" et texte "Commande"${fin}`, '', PAGE].join('\n');
 /** Un serveur (avec ses lignes en plus) et une page qui fait `action` au clic. */
 const COMPTES = (lignes: string, action: string) => `serveur "boutique" :\n${lignes}    donnee note :\n        titre : texte\n    route "notes" :\n        connecte peut lire note\n        connecte peut creer note\n        connecte peut modifier note\n        connecte peut supprimer note\n\n${CLIC(action)}`;
+/** Une page avec une fenêtre « Détail » qui s'ouvre au clic ; `evenement` : la ligne de l'événement de fermeture. */
+const FERME = (evenement: string) => `${PAGE}\n    bouton "Ouvrir"\n    quand l'utilisateur clique sur "Ouvrir" :\n        montrer "Détail"\n    fenetre "Détail" :\n        texte "Contenu"\n    ${evenement}\n        afficher "Fermée"`;
 /** Une source à session et une page qui se connecte par ses routes ; `session` : la ligne de session de la source. */
 const EXTERNE = (ligne: string, session = '    session astratra\n') => `source "centrale" :\n    adresse "https://api.exemple.org"\n${session}\n${PAGE}\n    champ texte "Code"\n    bouton "Go"\n    quand l'utilisateur clique sur "Go" :\n        ${ligne}`;
 /** Une page qui signe le défi « d » dans « s » au clic ; `lignes` : celles du serveur, `depart` : la valeur de départ de « s ». */
@@ -253,6 +255,19 @@ export const ENTREES_ERREURS_FORMES: EntreeErreur[] = [
     `serveur "boutique" :\n    connexion par cle d'acces\n    donnee note :\n        titre : texte\n    route "notes" :\n        connecte peut lire note\n        connecte peut creer note\n        connecte peut modifier note\n        connecte peut supprimer note\n\n${PAGE}\n    se connecter par cle d'acces`,
     COMPTES('    connexion par cle d\'acces\n', 'se connecter par cle d\'acces'),
     '« se connecter par cle d\'acces » ne s\'utilise que dans un événement'),
+  // --- « quand la fenetre "…" se ferme » ---
+  e('fenetre-se-ferme-mal-ecrit', 'grammaire', 'Une fermeture de fenêtre mal écrite',
+    'Après le titre de la fenêtre, l’événement dit ce qui arrive : elle se ferme.',
+    'Écris : quand la fenetre "…" se ferme :',
+    FERME('quand la fenetre "Détail" :'),
+    FERME('quand la fenetre "Détail" se ferme :'),
+    'écrivez « se ferme » : quand la fenetre "Détail" se ferme :'),
+  e('fenetre-se-ferme-inconnue', 'sens', 'La fermeture d’une fenêtre qui n’existe pas',
+    'La page n’a pas de fenêtre de ce titre.',
+    'Écris le titre d’une fenêtre de la page.',
+    FERME('quand la fenetre "Details" se ferme :'),
+    FERME('quand la fenetre "Détail" se ferme :'),
+    'aucune fenêtre « Details » dans cette page'),
   // --- « se connecter avec google par "…" de la source "…" » ---
   e('connexion-externe-sans-source', 'grammaire', 'Une connexion par une API sans sa source',
     'Les routes de la connexion appartiennent à une API déclarée par « source » : il faut dire laquelle.',

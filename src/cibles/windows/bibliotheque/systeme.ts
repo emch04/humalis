@@ -360,6 +360,21 @@ public abstract class BlocHumalis
 
     protected bool EstVisible(string id, bool depart = true) => V.B(Visibilite(id, depart).Lire());
 
+    /// <summary>
+    /// « quand la fenetre "…" se ferme » : après chaque passage d'ouverte à fermée, quelle qu'en soit la façon (son bouton, la croix,
+    /// Échap, « cacher ») ; jamais à l'ouverture. Arrêté avec la page.
+    /// </summary>
+    protected void SurFermeture(string id, Func<Task> action)
+    {
+        var ouverte = false;
+        Arreter(new Effet(() =>
+        {
+            var lue = V.B(Visibilite(id, false).Lire());
+            if (ouverte && !lue) UI.Lancer(action);
+            ouverte = lue;
+        }));
+    }
+
     /// <summary>« changer texte de "x" par … » : le texte écrit remplace celui de la page.</summary>
     protected string TexteDe(string id, Func<string> original)
     {

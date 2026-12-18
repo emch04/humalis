@@ -155,6 +155,7 @@ const DECLENCHEURS: Record<GenreEvenement, Gestionnaire['declencheur']> = {
   image: 'image',
   toucheScene: 'toucheScene',
   evenementSalon: 'evenementSalon',
+  fermetureFenetre: 'fermetureFenetre',
 };
 
 /** Les touches sous leur forme canonique (l'analyse a déjà refusé celles qui n'existent pas). */

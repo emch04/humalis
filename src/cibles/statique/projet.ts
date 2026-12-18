@@ -377,6 +377,13 @@ export function verifierPourLeStatique(application: Application): Diagnostic[] {
         ligne: ecran.ligne,
       });
     }
+    if (ecran.gestionnaires.some((g) => g.declencheur === 'fermetureFenetre')) {
+      diagnostics.push({
+        gravite: 'erreur',
+        message: `la page « ${ecran.nom} » utilise « quand la fenetre … se ferme », qui n'est pas encore produit pour le site statique. Compile-la pour le web.`,
+        ligne: ecran.ligne,
+      });
+    }
     if (JSON.stringify(ecran).includes('"type":"signatureDefi"')) {
       diagnostics.push({
         gravite: 'erreur',

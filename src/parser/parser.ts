@@ -56,7 +56,7 @@ import { analyserAUneSuite, analyserPhraseMorceaux, apresInstruction, lireMorcea
 import { uniteDeMesure, uniteEnDeuxMots } from '../analyse/unites.js';
 import { analyserInstructionJeu, analyserValeurJeu, analyserSuiteJeu, analyserComparaisonJeu, analyserCollision, analyserSurCarteGraphique, remonterCarteGraphique } from './jeux.js';
 import { analyserDessin3d } from './jeux3d.js';
-import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, uniteDe, MILLISECONDES, estUneDuree, type OutilsParser } from './interactions.js';
+import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, estEvenementFenetre, lireEvenementFenetre, uniteDe, MILLISECONDES, estUneDuree, type OutilsParser } from './interactions.js';
 import { analyserJournal, estJournal } from './journal.js';
 import type {
   ChampEnvoye,
@@ -5046,6 +5046,12 @@ function analyserEvenement(flux: FluxTokens): Evenement {
   // « quand l'ordre de taches change » : après un déplacement dans la liste.
   if (estEvenementOrdre(flux)) {
     const suite = lireEvenementOrdre(flux);
+    flux.attendre('PONCTUATION', ':', "deux-points à la fin de l'événement");
+    return { type: 'Evenement', ...suite, corps: analyserBloc(flux), ligne: debut.ligne };
+  }
+  // « quand la fenetre "…" se ferme » : après chaque fermeture de la fenêtre.
+  if (estEvenementFenetre(flux)) {
+    const suite = lireEvenementFenetre(flux);
     flux.attendre('PONCTUATION', ':', "deux-points à la fin de l'événement");
     return { type: 'Evenement', ...suite, corps: analyserBloc(flux), ligne: debut.ligne };
   }

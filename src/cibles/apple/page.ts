@@ -151,6 +151,8 @@ export class GenerateurPage implements HotePage {
   /** « a chaque image » (sa fonction, sa condition), et une fonction par scène qu'on touche. */
   /** « quand un evenement "…" arrive » : l'événement et sa fonction (Humalis/Salons.swift). */
   private readonly ecoutesSalon: { evenement: string; fonction: Fonction }[] = [];
+  /** « quand la fenetre "…" se ferme » : l'identifiant de la fenêtre, et la fonction appelée à chaque fermeture. */
+  private readonly fermetures: { id: string; fonction: Fonction }[] = [];
   private readonly jeu: { boucle?: { fonction: Fonction; tantQue?: import('../../ri/types.js').Test }; garde?: string; touches: Map<string, Fonction> } = { touches: new Map() };
   private readonly saisiesSuivies: { gestionnaire: Gestionnaire; fonction: Fonction }[] = [];
   private readonly raccourcis: { touches: string; fonction: Fonction }[] = [];
@@ -381,6 +383,9 @@ export class GenerateurPage implements HotePage {
       // « quand un evenement "tour" arrive » : appelée dans l'ordre d'arrivée, tant que la page est ouverte (Humalis/Salons.swift).
       case 'evenementSalon':
         this.ecoutesSalon.push({ evenement: cible, fonction: this.fonction(`quandEvenement${majuscule(nomSwift(cible.replace(/-/g, '_')))}`, parametres, g) });
+        return;
+      case 'fermetureFenetre':
+        this.fermetures.push({ id: cible, fonction: this.fonction(`quandFermeFenetre${majuscule(nomSwift(cible.replace(/^fenetre_/, '')) || 'fenetre')}`, parametres, g) });
         return;
       case 'adresseVueWeb': {
         // La fonction reçoit la nouvelle adresse (« adresse »), en plus des variables de sa boucle.
@@ -920,6 +925,8 @@ export class GenerateurPage implements HotePage {
         if (!champ.depart || !saisie?.valeur) continue;
         e.ligne(`.onChange(of: ${this.departSwift(saisie.valeur, saisie.sorte)}, initial: true) { _, nouvelle in if ${champ.depart} == nil || ${champ.variable} == ${champ.depart} { ${champ.variable} = nouvelle }; ${champ.depart} = nouvelle }`);
       }
+      // « quand la fenetre "…" se ferme » : chaque passage d'ouverte à fermée (son bouton, glisser vers le bas, Échap, « cacher »).
+      for (const { id, fonction } of this.fermetures) e.ligne(`.onChange(of: visibilite[${chaineSwift(id)}] ?? false) { avant, apres in if avant && !apres { ${this.appel(fonction)} } }`);
       for (const { gestionnaire, fonction } of this.saisiesSuivies) {
         const champ = this.portee.champs.get(gestionnaire.cibles[0] ?? '');
         if (!champ) continue;

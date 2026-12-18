@@ -4504,6 +4504,26 @@ page "help" :
 
 `fenetre` is a dialog window.
 
+`quand la fenetre "…" se ferme :` acts after each closing of the window, however it
+happens: its button, the cross, Escape, a tap outside the window, or `cacher`. Never on
+opening. Useful to clear from the page what should be seen only once, such as a new token:
+
+```humalis
+page "keys" :
+    variable jeton = ""
+    titre "Keys"
+    bouton "Create a key"
+    quand l'utilisateur clique sur "Create a key" :
+        changer jeton par "hm_7f3a9c"
+        montrer "New key"
+    fenetre "New key" avec description "Copy it now: it will not be shown again." :
+        texte "{jeton}"
+    quand la fenetre "New key" se ferme :
+        changer jeton par ""
+```
+
+Web, iPhone, iPad, Mac, Android and Windows; the static site refuses the event.
+
 ### Asking a question
 
 ```humalis

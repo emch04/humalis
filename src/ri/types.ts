@@ -1177,7 +1177,9 @@ export interface Gestionnaire {
     /** « quand l'utilisateur touche "terrain" » : `cibles` est la scène ; ses actions commencent par la locale « point ». */
     | 'toucheScene'
     /** « quand un evenement "tour" arrive » : `cibles` est le nom de l'événement ; ses actions lisent « evenement » et « expediteur ». */
-    | 'evenementSalon';
+    | 'evenementSalon'
+    /** « quand la fenetre "…" se ferme » : `cibles` est l'identifiant de la fenêtre ; après chaque passage d'ouverte à fermée. */
+    | 'fermetureFenetre';
   /** Pour une commande de menu : le menu et son titre. */
   menu?: string;
   titreCommande?: string;

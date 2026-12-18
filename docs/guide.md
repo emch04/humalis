@@ -4499,6 +4499,27 @@ page "aide" :
             cacher "Raccourcis"
 ```
 
+`quand la fenetre "…" se ferme :` agit après chaque fermeture de la fenêtre, quelle
+qu'en soit la façon : son bouton, la croix, Échap, un toucher hors de la fenêtre, ou
+`cacher`. Jamais à l'ouverture. Utile pour effacer de la page ce qui ne devait être
+vu qu'une fois, comme un jeton neuf :
+
+```humalis
+page "cles" :
+    variable jeton = ""
+    titre "Clés"
+    bouton "Créer une clé"
+    quand l'utilisateur clique sur "Créer une clé" :
+        changer jeton par "hm_7f3a9c"
+        montrer "Nouvelle clé"
+    fenetre "Nouvelle clé" avec description "Copiez-la maintenant : elle ne sera plus montrée." :
+        texte "{jeton}"
+    quand la fenetre "Nouvelle clé" se ferme :
+        changer jeton par ""
+```
+
+Web, iPhone, iPad, Mac, Android et Windows ; le site statique refuse l'événement.
+
 ### Poser une question
 
 ```humalis

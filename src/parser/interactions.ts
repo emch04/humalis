@@ -380,6 +380,19 @@ export function lireEvenementUtilisateur(flux: FluxTokens, outils: OutilsParser)
   return undefined;
 }
 
+/** « quand la fenetre "Ajouter une clé" se ferme » (« la » et « se » sont des petits mots, déjà sautés). */
+export function estEvenementFenetre(flux: FluxTokens): boolean {
+  return estLeMot(flux.actuel(), 'fenetre') && flux.regarder(1).type === 'CHAINE';
+}
+
+export function lireEvenementFenetre(flux: FluxTokens): SuiteEvenement {
+  flux.avancer();
+  const cible = flux.avancer().valeur;
+  if (!estLeMot(flux.actuel(), 'ferme')) throw new ErreurSyntaxique(`après le titre de la fenêtre, écrivez « se ferme » : quand la fenetre "${cible}" se ferme :`, flux.actuel().ligne);
+  flux.avancer();
+  return { genre: 'fermetureFenetre', cible };
+}
+
 /** « quand la vue web "service" change d'adresse » (« la » et « d' » sont des petits mots, déjà sautés). */
 export function estEvenementVueWeb(flux: FluxTokens): boolean {
   return estLeMot(flux.actuel(), 'vue') && estLeMot(flux.regarder(1), 'web') && flux.regarder(2).type === 'CHAINE';
