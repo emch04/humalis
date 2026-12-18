@@ -1,4 +1,5 @@
 import { etatsPartagesCs } from './noms.js';
+import { CONNEXION_GOOGLE_CS } from './bibliotheque/connexion-google.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { MISE_EN_FORME_WPF } from './bibliotheque/mise-en-forme.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
@@ -698,10 +699,8 @@ export function genererProjetWindows(application: Application, options: OptionsW
   // « sur ios » : un onglet propre à d'autres plateformes reste hors de la fenêtre Windows.
   const ongletsWindows = (application.ongletsApplication ?? []).filter((o) => !o.plateformes || o.plateformes.some((p) => p === 'windows' || p === 'application'));
   // « se connecter avec google|apple par … » : ces routes n'ont pas d'identifiant de client pour Windows (actions.ts).
-  for (const [type, nom] of [['connexionGoogle', 'google'], ['connexionApple', 'apple']] as const) {
-    if (JSON.stringify([application.ecrans, application.composants]).includes(`"type":"${type}","externe"`)) {
-      diagnostics.push({ gravite: 'avertissement', ligne: 1, message: `« se connecter avec ${nom} par … » sur Windows : ces routes ne donnent pas d'identifiant de client pour Windows (seulement web, iOS, Mac) ; l'application dit à la personne que la connexion n'y est pas proposée.` });
-    }
+  if (JSON.stringify([application.ecrans, application.composants]).includes('"type":"connexionApple","externe"')) {
+    diagnostics.push({ gravite: 'avertissement', ligne: 1, message: "« se connecter avec apple par … » sur Windows : l'échange d'Apple demande une adresse de retour en https, que ces routes n'ont pas pour Windows ; l'application dit à la personne que la connexion n'y est pas proposée." });
   }
   if (application.ouverture) diagnostics.push({ gravite: 'avertissement', ligne: application.ouverture.ecran.ligne, message: '« ouverture » n’est pas encore jouée sur Windows : l’application s’ouvre directement sur sa première page.' });
   if (application.barreSurOngletsSeulement) diagnostics.push({ gravite: 'avertissement', ligne: application.ongletsApplication?.[0]?.ligne ?? 1, message: '« avec barre seulement sur les onglets » est sans effet sur Windows : les onglets y restent dans la fenêtre.' });
@@ -865,6 +864,8 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   if (avecReunion) fichiers.set('Humalis/Reunion.cs', REUNION_CS);
   if (application.formes?.erreurArrive) fichiers.set('Humalis/CaptureErreurs.cs', captureErreursCs(captureClient(application.formes)));
   fichiers.set('Humalis/HumalisLignes.cs', HUMALIS_LIGNES_CS);
+  // « se connecter avec google par … » : navigateur du système, retour local, PKCE et « state » (RFC 8252).
+  if (/\bConnexionGoogleHumalis\.SeConnecterParAPI\(/.test(codePages)) fichiers.set('Humalis/ConnexionGoogle.cs', CONNEXION_GOOGLE_CS);
   // Les bibliothèques natives : System32 ou le dossier de l'application, jamais une DLL posée ailleurs.
   fichiers.set('Humalis/ChargementNatif.cs', CHARGEMENT_NATIF_CS);
   if ([...fichiers.values()].some((code) => code.includes('HumalisJournal.Ecrire('))) fichiers.set('Humalis/HumalisJournal.cs', JOURNAL_CS);

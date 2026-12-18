@@ -555,10 +555,15 @@ export class EcrivainActions {
         return;
       case 'connexionGoogle':
       case 'connexionApple': {
-        // « se connecter avec google par "auth/externe" de la source "…" » : ces routes donnent des identifiants de client
-        // pour le web, iOS et Mac, aucun pour Windows. L'application le dit, sans échange inventé (projet.ts l'avertit).
         if (!a.externe) return this.hote.refuser(`« ${NOMS_ACTIONS[a.type]} »`);
-        const raison = chaineCs(`La connexion avec ${a.type === 'connexionGoogle' ? 'Google' : 'Apple'} n'est pas proposée sur Windows par ce serveur.`);
+        // Google : la connexion d'une application installée, navigateur du système et retour local (ConnexionGoogle.cs).
+        if (a.type === 'connexionGoogle') {
+          const code = a.externe.code ? this.x.enTexte(a.externe.code) : 'null';
+          this.compte(e, c, `ConnexionGoogleHumalis.SeConnecterParAPI(${chaineCs(a.externe.prefixe)}, ${code})`);
+          return;
+        }
+        // Apple : l'échange demande une adresse de retour en https, que ces routes n'ont pas pour Windows (projet.ts l'avertit).
+        const raison = chaineCs(`La connexion avec Apple n'est pas proposée sur Windows par ce serveur.`);
         e.ligne(`if (Messages.Refuser(${raison}, ${c.essai ? 'true' : 'false'})) return;`);
         return;
       }

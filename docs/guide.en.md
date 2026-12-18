@@ -7198,17 +7198,22 @@ page "connexion" :
 
 Under the prefix, the API answers three routes:
 
-- `GET fournisseurs`: `{ disponible, google: { web, ios, mac, android }, apple: { web, ios, mac } }`,
-  the client identifiers per device (they are not secrets). Without the device's one, the person
-  reads that sign-in is not set up yet, and nothing is sent.
-- `POST nonce`: `{ nonce }`, issued by the server, single use.
+- `GET fournisseurs`: `{ disponible, google: { web, ios, mac, android, windows, windowsSecret }, apple: { web, ios, mac } }`,
+  the client identifiers per device (they are not secrets; `windowsSecret`, the one of the Google
+  "desktop app" client, is not a secret for Google either). Without the device's one, the person
+  reads that sign-in is not offered, and nothing is sent.
+- `POST nonce`: `{ nonce }`, issued by the server, single use; for Windows, also
+  `pkce: { verificateur, defi, methode: "S256" }`.
 - `POST google` or `POST apple`: `{ idToken, nonce, code }`; the answer opens the session like a
   password sign-in. A refusal (`403` with `message`, for example `non_invite`) is shown as the API
   writes it; a closed window sends nothing.
 
-Web, iPhone, iPad, Mac and Android (Google). These routes give no Apple identifier for Android: the
-nor any Google or Apple identifier for Windows: the app tells the person, and the compiler warns.
-Without `par …`, the sentence is
+Web, iPhone, iPad, Mac, Android (Google) and Windows (Google). On Windows, the system browser opens
+Google's page, which sends a code back to a local listener (127.0.0.1) with the API's PKCE challenge
+and a checked `state`; the app exchanges that code for the token and sends it to the API, which
+verifies it. Without an answer within three minutes (a closed window), nothing is sent. Apple is
+offered neither on Android nor on Windows: these routes have no identifier or no https return
+address there; the app tells the person, and the compiler warns. Without `par …`, the sentence is
 still the one for a Humalis server.
 
 ### Inviting people and recovering a password

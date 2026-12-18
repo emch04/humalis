@@ -7214,18 +7214,23 @@ page "connexion" :
 
 Sous le préfixe, l'API répond à trois routes :
 
-- `GET fournisseurs` : `{ disponible, google: { web, ios, mac, android }, apple: { web, ios, mac } }`,
-  les identifiants de client par appareil (ce ne sont pas des secrets). Sans celui de l'appareil,
-  la personne lit que la connexion n'est pas encore réglée, et rien ne part.
-- `POST nonce` : `{ nonce }`, émis par le serveur, à usage unique.
+- `GET fournisseurs` : `{ disponible, google: { web, ios, mac, android, windows, windowsSecret }, apple: { web, ios, mac } }`,
+  les identifiants de client par appareil (ce ne sont pas des secrets ; `windowsSecret`, celui du
+  client Google « application de bureau », n'est pas secret non plus pour Google). Sans celui de
+  l'appareil, la personne lit que la connexion n'est pas proposée, et rien ne part.
+- `POST nonce` : `{ nonce }`, émis par le serveur, à usage unique ; pour Windows, aussi
+  `pkce: { verificateur, defi, methode: "S256" }`.
 - `POST google` ou `POST apple` : `{ idToken, nonce, code }` ; la réponse ouvre la session comme une
   connexion par mot de passe. Un refus (`403` avec `message`, par exemple `non_invite`) est dit tel
   que l'API l'écrit ; une fenêtre fermée ne fait rien partir.
 
-Web, iPhone, iPad, Mac et Android (Google). Ces routes ne donnent pas d'identifiant Apple pour
-Android, ni d'identifiant Google ou Apple pour Windows : l'application le dit à la personne, et la
-compilation le signale. Sans
-`par …`, la phrase reste celle d'un serveur Humalis.
+Web, iPhone, iPad, Mac, Android (Google) et Windows (Google). Sur Windows, le navigateur du système
+s'ouvre sur la page de Google, qui renvoie un code sur une écoute locale (127.0.0.1) avec le défi
+PKCE de l'API et un `state` vérifié ; l'application échange ce code contre le jeton et l'envoie à
+l'API, qui le vérifie. Sans réponse dans les trois minutes (une fenêtre fermée), rien ne part.
+Apple n'est proposé ni sur Android ni sur Windows : ces routes n'y ont pas d'identifiant ou pas
+d'adresse de retour en https ; l'application le dit à la personne, et la compilation le signale.
+Sans `par …`, la phrase reste celle d'un serveur Humalis.
 
 ### Inviter des personnes et retrouver un mot de passe
 
