@@ -144,6 +144,30 @@ func rangHumalis(_ i: Int, _ n: Int, _ pp: StyleHumalis, _ pd: StyleHumalis, _ d
     return s[min(s.count - 1, v.index)]
 }
 
+#if os(iOS)
+/** Sans barre de navigation, SwiftUI coupe le balayage depuis le bord gauche : il ramène quand même à la page d'avant. */
+@MainActor private final class RetourParBalayageHumalis: NSObject, UIGestureRecognizerDelegate {
+    static let commun = RetourParBalayageHumalis()
+    weak var pile: UINavigationController?
+    /** Seulement s'il y a une page d'avant : à la racine, le geste figerait l'écran. */
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { (pile?.viewControllers.count ?? 0) > 1 }
+}
+
+/** Posé derrière la page dessinée : rend le balayage à la pile de navigation qui la montre. */
+private struct BalayageRetourHumalis: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController { Controleur() }
+    func updateUIViewController(_ controleur: UIViewController, context: Context) {}
+    final class Controleur: UIViewController {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard let pile = navigationController else { return }
+            RetourParBalayageHumalis.commun.pile = pile
+            pile.interactivePopGestureRecognizer?.delegate = RetourParBalayageHumalis.commun
+        }
+    }
+}
+#endif
+
 /** Confirme la variante quand la largeur ou le mode sombre change. */
 private struct SuiviVarianteHumalis: ViewModifier {
     let index: Int
@@ -1157,10 +1181,11 @@ struct PageDessineeHumalis<Contenu: View>: View {
         }
         .background { BoiteHumalis(fond) { EmptyView() }.ignoresSafeArea() }
         .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width, theme == .dark))) } }
-        // La barre reste, transparente et sans titre : une page ouverte par-dessus une autre garde le bouton
-        // retour du système (l'icône seule) et le geste de balayage pour revenir.
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
+        // Comme le site au téléphone : pas de barre du système. La page dessinée a sa propre navigation (son lien retour) ;
+        // la barre, même transparente, ajoutait un bouton retour et comptait dans la zone sûre (un grand vide en haut).
+        // Le balayage depuis le bord gauche ramène toujours à la page d'avant.
+        .toolbar(.hidden, for: .navigationBar)
+        .background(BalayageRetourHumalis())
     }
     #endif
 }
