@@ -300,6 +300,8 @@ struct FenetreHumalis<Contenu: View>: View {
 
     var body: some View {
         Color.clear.frame(width: 0, height: 0)
+            // Un lien de la fenêtre ouvre une autre page : comme sur le web, la fenêtre ne reste pas par-dessus.
+            .onChange(of: Routeur.commun.chemin) { _, _ in if ouverte { ouverte = false } }
             .sheet(isPresented: $ouverte) {
                 NavigationStack {
                     ScrollView {

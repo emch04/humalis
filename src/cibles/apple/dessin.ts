@@ -1377,6 +1377,8 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
             #else
             .sheet(isPresented: $ouverte) { dialogue.frame(minWidth: 480, minHeight: 360) }
             #endif
+            // Un lien de la fenêtre ouvre une autre page : comme sur le web, la fenêtre ne reste pas par-dessus.
+            .onChange(of: Routeur.commun.chemin) { _, _ in if ouverte { ouverte = false } }
     }
 }
 
