@@ -17,6 +17,8 @@ const LISTE = 'variable produits = [fiche avec nom "Livre"] avec partagee';
 const NOTIFIE = (fin: string) => ['serveur "boutique" :', '    roles gerant', '    donnee commande :', '        total : nombre', '    route "commandes" :', '        seul gerant peut lire commande', '        seul gerant peut modifier commande', '        seul gerant peut faire "valider" sur commande :', `            envoyer notification aux gerant avec titre "Nouvelle" et texte "Commande"${fin}`, '', PAGE].join('\n');
 /** Un serveur (avec ses lignes en plus) et une page qui fait `action` au clic. */
 const COMPTES = (lignes: string, action: string) => `serveur "boutique" :\n${lignes}    donnee note :\n        titre : texte\n    route "notes" :\n        connecte peut lire note\n        connecte peut creer note\n        connecte peut modifier note\n        connecte peut supprimer note\n\n${CLIC(action)}`;
+/** Une source à session et une page qui se connecte par ses routes ; `session` : la ligne de session de la source. */
+const EXTERNE = (ligne: string, session = '    session astratra\n') => `source "centrale" :\n    adresse "https://api.exemple.org"\n${session}\n${PAGE}\n    champ texte "Code"\n    bouton "Go"\n    quand l'utilisateur clique sur "Go" :\n        ${ligne}`;
 /** Une page qui signe le défi « d » dans « s » au clic ; `lignes` : celles du serveur, `depart` : la valeur de départ de « s ». */
 const SIGNE = (ligne: string, lignes = '    connexion par cle d\'acces\n', depart = 'rien') => `serveur "boutique" :\n${lignes}    donnee note :\n        titre : texte\n    route "notes" :\n        connecte peut lire note\n        connecte peut creer note\n        connecte peut modifier note\n        connecte peut supprimer note\n\n${PAGE}\n    variable d = rien\n    variable s = ${depart}\n    bouton "Go"\n    quand l'utilisateur clique sur "Go" :\n        ${ligne}`;
 const CLIC = (ligne: string) => `${PAGE}\n    bouton "Go"\n    quand l'utilisateur clique sur "Go" :\n        ${ligne}`;
@@ -251,6 +253,37 @@ export const ENTREES_ERREURS_FORMES: EntreeErreur[] = [
     `serveur "boutique" :\n    connexion par cle d'acces\n    donnee note :\n        titre : texte\n    route "notes" :\n        connecte peut lire note\n        connecte peut creer note\n        connecte peut modifier note\n        connecte peut supprimer note\n\n${PAGE}\n    se connecter par cle d'acces`,
     COMPTES('    connexion par cle d\'acces\n', 'se connecter par cle d\'acces'),
     '« se connecter par cle d\'acces » ne s\'utilise que dans un événement'),
+  // --- « se connecter avec google par "…" de la source "…" » ---
+  e('connexion-externe-sans-source', 'grammaire', 'Une connexion par une API sans sa source',
+    'Les routes de la connexion appartiennent à une API déclarée par « source » : il faut dire laquelle.',
+    'Ajoute « de la source "…" » après le préfixe.',
+    EXTERNE('se connecter avec google par "auth/externe"'),
+    EXTERNE('se connecter avec google par "auth/externe" de la source "centrale"'),
+    'on écrit : se connecter avec google par "auth/externe" de la source "…"'),
+  e('connexion-externe-avec-sans-code', 'grammaire', 'Une connexion par une API, et autre chose que le code',
+    'Après « avec », la phrase attend le code d’une invitation.',
+    'Écris : avec code champ "Code d’invitation".',
+    EXTERNE('se connecter avec google par "auth/externe" de la source "centrale" avec champ "Code"'),
+    EXTERNE('se connecter avec google par "auth/externe" de la source "centrale" avec code champ "Code"'),
+    'après « avec », le code d\'une invitation'),
+  e('connexion-externe-source-inconnue', 'sens', 'Une connexion par une source qui n’existe pas',
+    'Aucune source de ce nom n’est déclarée.',
+    'Écris le nom d’une source déclarée.',
+    EXTERNE('se connecter avec google par "auth/externe" de la source "centrales"'),
+    EXTERNE('se connecter avec google par "auth/externe" de la source "centrale"'),
+    'aucune source « centrales »'),
+  e('connexion-externe-sans-session', 'sens', 'Une connexion par une source qui ne donne pas de session',
+    'La connexion ouvre la session de la source : la source doit en donner une.',
+    'Ajoute « session astratra » à la source.',
+    EXTERNE('se connecter avec google par "auth/externe" de la source "centrale"', ''),
+    EXTERNE('se connecter avec google par "auth/externe" de la source "centrale"'),
+    'ne donne pas de session'),
+  e('connexion-externe-code-nombre', 'sens', 'Un code d’invitation qui n’est pas un texte',
+    'Le code d’une invitation est un texte, souvent lu dans un champ.',
+    'Donne un texte : avec code champ "Code d’invitation".',
+    EXTERNE('se connecter avec google par "auth/externe" de la source "centrale" avec code 3'),
+    EXTERNE('se connecter avec google par "auth/externe" de la source "centrale" avec code champ "Code"'),
+    'le code d\'invitation est un nombre'),
   // --- « signer defi.options avec cle d'acces dans signature » ---
   e('signer-defi-mal-ecrit', 'grammaire', 'Une signature mal écrite',
     'La phrase dit ce qui est signé (le défi du serveur), avec quoi (une clé d’accès) et où ranger la signature.',

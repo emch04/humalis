@@ -1631,12 +1631,23 @@ export interface Connexion {
 /** « se connecter avec google » : la fenêtre de Google, puis la session d'un compte déjà connu du serveur. */
 export interface ConnexionGoogle {
   type: 'ConnexionGoogle';
+  /** « par "auth/externe" de la source "centrale" [avec code …] » : les routes d'une API existante. */
+  externe?: ConnexionExterne;
   ligne: number;
+}
+
+/** Sous le préfixe : fournisseurs (GET), nonce (POST), puis google ou apple (POST { idToken, nonce, code? }). */
+export interface ConnexionExterne {
+  prefixe: string;
+  source: string;
+  /** « avec code champ "Code d’invitation" » : le code d'une invitation, facultatif. */
+  code?: Expression;
 }
 
 /** « se connecter avec apple » : la fenêtre d'Apple, puis la session d'un compte déjà connu du serveur. */
 export interface ConnexionApple {
   type: 'ConnexionApple';
+  externe?: ConnexionExterne;
   ligne: number;
 }
 

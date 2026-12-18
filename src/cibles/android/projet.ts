@@ -1441,7 +1441,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     fichiers.set(activite, fichiers.get(activite)!.replace('        setContent { ApplicationHumalis() }', '        NotificationsHumalis.configurer(applicationContext)\n        setContent { ApplicationHumalis() }'));
     if (!options.firebase) avertir(1, "« activer notifications » : sans --firebase, l'application demande la permission mais ne peut pas recevoir de notification. Compilez avec --firebase google-services.json (téléchargé depuis la console Firebase), et réglez HUMALIS_FCM_COMPTE sur le serveur.");
   }
-  const connexions = { google: /\bseConnecterAvecGoogle\(/.test(codePages), apple: /\bseConnecterAvecApple\(/.test(codePages) };
+  const connexions = { google: /\bseConnecter(AvecGoogle|ParAPI)\(/.test(codePages), apple: /\bseConnecterAvecApple\(/.test(codePages) };
+  if (/\bseConnecterParAPI\("apple"/.test(codePages)) avertir(1, "« se connecter avec apple par … » sur Android : ces routes ne donnent pas d'identifiant Apple pour Android ; l'application le dit à la personne. Google, lui, y marche.");
   if (connexions.google) {
     ecrireCode('ConnexionGoogle.kt', kotlin(paquet, GOOGLE_KT));
     avertir(1, `« se connecter avec google » sur Android : créez aussi, dans la Google Cloud Console, un ID client de type « Android » pour ${identifiant} (avec l'empreinte SHA-1 du certificat). Le serveur garde l'ID client Web dans GOOGLE_CLIENT_ID.`);

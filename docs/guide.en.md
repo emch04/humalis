@@ -7145,6 +7145,42 @@ You need a Google OAuth client ID ("Web application"), in the server's
 system window: also create an "Android" client ID (the application's name and the SHA-1
 fingerprint of its certificate); the server keeps the Web client ID.
 
+### Google and Apple through an existing API
+
+When Google or Apple sign-in is handled by an API that already exists (a `source` with
+`session astratra`), `par "…" de la source "…"` gives the prefix of its routes; `avec code …`
+optionally adds an invitation code.
+
+```humalis
+source "centrale" :
+    adresse "https://api.exemple.org"
+    session astratra
+
+page "connexion" :
+    titre "Connexion"
+    champ texte "Code d'invitation"
+    bouton "Continuer avec Google"
+    bouton "Continuer avec Apple"
+    quand l'utilisateur clique sur "Continuer avec Google" :
+        se connecter avec google par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+    quand l'utilisateur clique sur "Continuer avec Apple" :
+        se connecter avec apple par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+```
+
+Under the prefix, the API answers three routes:
+
+- `GET fournisseurs`: `{ disponible, google: { web, ios, mac, android }, apple: { web, ios, mac } }`,
+  the client identifiers per device (they are not secrets). Without the device's one, the person
+  reads that sign-in is not set up yet, and nothing is sent.
+- `POST nonce`: `{ nonce }`, issued by the server, single use.
+- `POST google` or `POST apple`: `{ idToken, nonce, code }`; the answer opens the session like a
+  password sign-in. A refusal (`403` with `message`, for example `non_invite`) is shown as the API
+  writes it; a closed window sends nothing.
+
+Web, iPhone, iPad, Mac and Android (Google). These routes give no Apple identifier for Android: the
+app tells the person. Windows refuses the sentence, with its line. Without `par …`, the sentence is
+still the one for a Humalis server.
+
 ### Inviting people and recovering a password
 
 The first account comes from the environment. The next ones arrive by invitation,

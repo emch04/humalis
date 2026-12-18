@@ -411,9 +411,11 @@ export class EcrivainActions {
         // Réussie, la session se ferme comme avec « se deconnecter » ; refusée, le message du serveur.
         return this.compte(e, c, `supprimerMonCompte(${a.motDePasse ? this.v.t(a.motDePasse) : 'null'})`);
       case 'connexionGoogle':
-        return this.compte(e, c, 'seConnecterAvecGoogle()', '');
-      case 'connexionApple':
-        return this.compte(e, c, 'seConnecterAvecApple()', '');
+      case 'connexionApple': {
+        // « par "auth/externe" de la source "…" » : les routes d'une API existante, et le code d'une invitation.
+        if (a.externe) return this.compte(e, c, `seConnecterParAPI(${chaineKotlin(a.type === 'connexionGoogle' ? 'google' : 'apple')}, ${chaineKotlin(a.externe.prefixe)}, ${a.externe.code ? this.v.t(a.externe.code) : 'null'})`, '');
+        return this.compte(e, c, a.type === 'connexionGoogle' ? 'seConnecterAvecGoogle()' : 'seConnecterAvecApple()', '');
+      }
       case 'choixMotDePasse':
         return this.compte(e, c, `choisirMotDePasse(${this.v.t(a.nouveau)})`);
       case 'creationCompte': {

@@ -1206,6 +1206,13 @@ export type MorceauAdresseRI = { texte: string } | { valeur: Valeur };
  * projet, voir src/fichiers.ts) : les cibles s'en servent pour relier le code
  * produit au fichier Humalis (cartes de sources, tables de lignes).
  */
+/** « se connecter avec google par "auth/externe" de la source "centrale" avec code … » : les routes d'une API existante. */
+export interface ConnexionExterneRI {
+  prefixe: string;
+  source: string;
+  code?: Valeur;
+}
+
 export type Action = ActionSeule & { ligne?: number };
 
 type ActionSeule =
@@ -1411,9 +1418,9 @@ type ActionSeule =
    */
   | { type: 'connexion'; email: Valeur; motDePasse: Valeur }
   /** « se connecter avec google » : la fenêtre de Google, puis la session d'un compte déjà connu. */
-  | { type: 'connexionGoogle' }
+  | { type: 'connexionGoogle'; externe?: ConnexionExterneRI }
   /** « se connecter avec apple ». */
-  | { type: 'connexionApple' }
+  | { type: 'connexionApple'; externe?: ConnexionExterneRI }
   /** « se connecter par cle d'acces », « ajouter cle d'acces », « activer double authentification ». */
   | { type: 'compteSecurise'; quoi: 'connexionCle' | 'ajoutCle' | 'doubleAuthentification' }
   /** « signer defi.options avec cle d'acces dans signature » : la réponse WebAuthn d'une clé de l'appareil. */

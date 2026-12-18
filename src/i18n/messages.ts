@@ -231,6 +231,7 @@ export const MESSAGES: Versions[] = [
   { fr: 'Vérifier', en: 'Check' },
   { fr: 'La signature a été annulée.', en: 'The signature was cancelled.' },
   { fr: 'Ce défi ne se signe pas : il lui manque « challenge ».', en: 'This challenge cannot be signed: it has no “challenge”.' },
+  { fr: "La connexion avec Apple n'est pas proposée sur Android par ce serveur.", en: 'Apple sign-in is not offered on Android by this server.' },
 ];
 
 /** Le texte d'un message dans une langue : sa version, sinon le français. */

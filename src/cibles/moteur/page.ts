@@ -700,11 +700,13 @@ export class GenerateurMoteur extends GenerateurPage {
         return true;
       }
       case 'connexionGoogle':
-        e.ligne(`if (!(await utilisateur.seConnecterAvecGoogle(${this.dansEssai ? 'true' : ''}))) return;`);
+      case 'connexionApple': {
+        const methode = action.type === 'connexionGoogle' ? 'seConnecterAvecGoogle' : 'seConnecterAvecApple';
+        // « par "auth/externe" de la source "…" » : les routes d'une API existante, et le code d'une invitation.
+        const externe = action.externe ? `${this.dansEssai ? 'true' : 'false'}, { prefixe: ${chaine(action.externe.prefixe)}${action.externe.code ? `, code: ${x(action.externe.code)}` : ''} }` : this.dansEssai ? 'true' : '';
+        e.ligne(`if (!(await utilisateur.${methode}(${externe}))) return;`);
         return true;
-      case 'connexionApple':
-        e.ligne(`if (!(await utilisateur.seConnecterAvecApple(${this.dansEssai ? 'true' : ''}))) return;`);
-        return true;
+      }
       case 'changementMotDePasse':
         e.ligne(`if (!(await utilisateur.changerMotDePasse(${lit(action.actuel)}, ${lit(action.nouveau)}${this.dansEssai ? ', true' : ''}))) return;`);
         return true;

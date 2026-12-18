@@ -2422,8 +2422,21 @@ class AnalysePage {
         const nom = instruction.type === 'Deconnexion' ? 'se deconnecter' : instruction.type === 'ConnexionGoogle' ? 'se connecter avec google' : instruction.type === 'ConnexionApple' ? 'se connecter avec apple' : 'se connecter';
         this.litLaSession = true;
         if (contexte === 'vue') this.horsEvenement(nom, instruction.ligne);
-        this.demandeUnServeur(nom, instruction.ligne);
+        // Par les routes d'une API (« par "…" de la source "…" »), c'est sa source qui doit donner la session : dit plus bas.
+        if (!((instruction.type === 'ConnexionGoogle' || instruction.type === 'ConnexionApple') && instruction.externe)) this.demandeUnServeur(nom, instruction.ligne);
         if (instruction.type === 'Connexion') this.connexion(instruction);
+        if ((instruction.type === 'ConnexionGoogle' || instruction.type === 'ConnexionApple') && instruction.externe) {
+          // Les routes d'une API existante : sa source donne la session que la connexion ouvre.
+          const { source, code } = instruction.externe;
+          const info = this.liens.sources.get(source);
+          if (!info) this.erreur(`aucune source « ${source} ». Sources : ${[...this.liens.sources.keys()].join(', ') || 'aucune'}.${proposerNom(source, this.liens.sources.keys())}`, instruction.ligne);
+          else if (!info.source.session) this.erreur(`« ${nom} par … » ouvre la session de la source, et la source « ${source} » ne donne pas de session : ajoutez « session astratra » à la source.`, instruction.ligne);
+          if (code) {
+            const type = this.typeDe(code);
+            if (estConnu(type) && type.genre !== 'texte') this.erreur(`le code d'invitation est ${decrireType(type)} : donnez un texte, par exemple avec code champ "Code d'invitation".`, instruction.ligne);
+          }
+          return;
+        }
         if (instruction.type === 'ConnexionGoogle' && this.liens.serveur !== undefined && !this.liens.connexionGoogle) {
           this.erreur(`« se connecter avec google » demande la ligne « connexion google » dans le serveur "${this.liens.serveur}".`, instruction.ligne);
         }

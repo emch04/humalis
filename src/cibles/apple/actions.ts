@@ -455,9 +455,12 @@ export class EcrivainActions {
       case 'connexion':
         return this.compte(e, c, `seConnecter(email: ${this.v.texte(a.email)}, motDePasse: ${this.motDePasse(e, a.motDePasse)})`);
       case 'connexionGoogle':
-        return this.compte(e, c, 'seConnecterAvecGoogle()');
-      case 'connexionApple':
-        return this.compte(e, c, 'seConnecterAvecApple()');
+      case 'connexionApple': {
+        const fournisseur = a.type === 'connexionGoogle' ? 'google' : 'apple';
+        // « par "auth/externe" de la source "…" » : les routes d'une API existante, et le code d'une invitation.
+        if (a.externe) return this.compte(e, c, `seConnecterParAPI(${chaineSwift(fournisseur)}, prefixe: ${chaineSwift(a.externe.prefixe)}, code: ${a.externe.code ? this.v.texte(a.externe.code) : 'nil'})`);
+        return this.compte(e, c, a.type === 'connexionGoogle' ? 'seConnecterAvecGoogle()' : 'seConnecterAvecApple()');
+      }
       case 'changementMotDePasse':
         return this.compte(e, c, `changerMotDePasse(actuel: ${this.v.texte(a.actuel)}, nouveau: ${this.v.texte(a.nouveau)})`);
       case 'invitation':

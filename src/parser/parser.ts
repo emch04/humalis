@@ -9,7 +9,7 @@ import { analyserEnregistrerImage, analyserEtalonnerCamera, analyserExpressionVi
 import { analyserActionSalon, analyserBlocSalon, analyserLigneSalon, analyserTestSalon, analyserValeurSalon, commenceTestSalon, estLigneSalon, lireEvenementSalon } from './salons.js';
 import { analyserActionPersistance, analyserTestPersistance, analyserValeurPersistance, commenceTestPersistance } from './persistance.js';
 import { lireBornes } from './bornes.js';
-import type { BornesChamp, JetonSource, SignatureDefi, TableServeur, TelechargementSource } from './ast.js';
+import type { BornesChamp, ConnexionExterne, JetonSource, SignatureDefi, TableServeur, TelechargementSource } from './ast.js';
 import { variableIa } from '../analyse/noms-ia.js';
 import { proposerNom } from '../analyse/suggestions.js';
 import { formesConnues } from '../vocabulaire/recherche.js';
@@ -4298,15 +4298,27 @@ function analyserOperationServeur(flux: FluxTokens): Suppression | Modification 
 function analyserConnexion(flux: FluxTokens): Connexion | ConnexionGoogle | ConnexionApple {
   const debut = flux.avancer();
   flux.attendre('MOT_CLE', 'avec', '« avec champ "email" et champ "mot de passe" » (ou « avec google ») après « se connecter »');
-  // « se connecter avec google » : la fenêtre de Google.
+  // « se connecter avec google » : la fenêtre de Google ; « par "auth/externe" de la source "x" » : les routes d'une API existante.
+  const externe = (fournisseur: string): { externe?: ConnexionExterne } => {
+    if (!estLeMot(flux.actuel(), 'par')) return {};
+    flux.avancer();
+    const prefixe = flux.attendre('CHAINE', undefined, `le préfixe des routes : se connecter avec ${fournisseur} par "auth/externe" de la source "…"`).valeur;
+    const source = analyserSourceSeule(flux);
+    if (source === undefined) throw new ErreurSyntaxique(`on écrit : se connecter avec ${fournisseur} par "${prefixe}" de la source "…"`, debut.ligne);
+    if (!flux.verifier('MOT_CLE', 'avec')) return { externe: { prefixe, source } };
+    flux.avancer();
+    if (!estLeMot(flux.actuel(), 'code')) throw new ErreurSyntaxique(`après « avec », le code d'une invitation : se connecter avec ${fournisseur} par "${prefixe}" de la source "${source}" avec code champ "Code d’invitation"`, debut.ligne);
+    flux.avancer();
+    return { externe: { prefixe, source, code: analyserOperande(flux) } };
+  };
   if (motDe(flux.actuel()) === 'google') {
     flux.avancer();
-    return { type: 'ConnexionGoogle', ligne: debut.ligne };
+    return { type: 'ConnexionGoogle', ...externe('google'), ligne: debut.ligne };
   }
   // « se connecter avec apple » : la fenêtre d'Apple.
   if (motDe(flux.actuel()) === 'apple') {
     flux.avancer();
-    return { type: 'ConnexionApple', ligne: debut.ligne };
+    return { type: 'ConnexionApple', ...externe('apple'), ligne: debut.ligne };
   }
   const email = analyserOperande(flux);
   flux.attendre('MOT_CLE', 'et', '« et » suivi du champ du mot de passe');

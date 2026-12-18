@@ -1640,7 +1640,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   }
   // Une vue Swift écrite à la main peut aussi appeler la connexion Apple ou Google.
   const codeAvecNatifs = [pagesCode, ...[...(options.natifs ?? [])].map(([, natif]) => natif.contenu)].join('\n');
-  if (/\bseConnecterAvec(Apple|Google)\(/.test(codeAvecNatifs)) ecrire('Humalis/Connexions.swift', CONNEXIONS_SWIFT);
+  if (/\bseConnecter(Avec(Apple|Google)|ParAPI)\(/.test(codeAvecNatifs)) ecrire('Humalis/Connexions.swift', CONNEXIONS_SWIFT);
   if (application.langues) ecrire('Humalis/Langues.swift', LANGUES_SWIFT);
   const tout = [...fichiers.values()].join('\n');
   const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
@@ -1793,7 +1793,7 @@ import TexturesHumalis
   const avecPosition = /\blirePosition\(/.test(tout);
   // Sans équipe, l'application ne peut pas être signée avec ce droit : elle ne se construirait plus.
   const domaineLiens = options.equipe ? application.liensProfonds?.domaine : undefined;
-  const avecConnexionApple = /\bseConnecterAvecApple\(/.test(codeAvecNatifs);
+  const avecConnexionApple = /\bseConnecterAvecApple\(|\bseConnecterParAPI\("apple"/.test(codeAvecNatifs);
   if (avecConnexionApple && !options.equipe) avertir(1, "« se connecter avec apple » : sans --equipe, la fenêtre d'Apple ne peut pas s'ouvrir, et l'application le dit à la personne. Compilez avec --equipe.");
   const droitConnexionApple = avecConnexionApple && options.equipe !== undefined;
   // Les clés d'accès : le système ne les accorde qu'à un domaine https associé à l'application.

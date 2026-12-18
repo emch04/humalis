@@ -285,6 +285,7 @@ export const AUTRES_LANGUES: Record<string, AutresLangues> = {
   'Vérifier': { es: 'Verificar', pt: 'Verificar', sw: 'Kagua', ln: 'Kotala' },
   'La signature a été annulée.': { es: 'Se ha cancelado la firma.', pt: 'A assinatura foi cancelada.', sw: 'Sahihi imeghairiwa.', ln: 'Bosigné etikami.' },
   'Ce défi ne se signe pas : il lui manque « challenge ».': { es: 'Este desafío no se puede firmar: le falta «challenge».', pt: 'Este desafio não pode ser assinado: falta-lhe «challenge».', sw: 'Changamoto hii haiwezi kutiwa sahihi: inakosa “challenge”.', ln: 'Défi oyo ekoki kosignama te: “challenge” ezali te.' },
+  "La connexion avec Apple n'est pas proposée sur Android par ce serveur.": { es: 'Este servidor no ofrece el inicio de sesión con Apple en Android.', pt: 'Este servidor não oferece o início de sessão com a Apple no Android.', sw: 'Seva hii haitoi kuingia kwa Apple kwenye Android.', ln: 'Serveur oyo epesaka te kokota na Apple na Android.' },
 };
 
 /** Les erreurs de champ avant l'envoi d'un formulaire (`l` : le libellé du champ ; `n` : la borne). */

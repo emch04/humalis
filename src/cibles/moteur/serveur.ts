@@ -611,14 +611,42 @@ async function seConnecter(email, motDePasse, dansUnEssai = false) {
   ETAPE_CODE
   await relireSession(); return true;
 }
-async function seConnecterAvecGoogle(dansUnEssai = false) {
+/**
+ * « se connecter avec google par "auth/externe" de la source "…" » : les routes d'une API existante, sous ce préfixe. Les identifiants
+ * de client (GET fournisseurs), le nonce émis par le serveur (POST nonce, à usage unique) ; le jeton repart avec le code d'invitation.
+ */
+const prefixeExterne = (externe) => BASE_AUTH + '/' + String(externe.prefixe).replace(/^\/+|\/+$/g, '');
+async function clientExterne(externe, fournisseur) {
+  const reponse = await fetch(prefixeExterne(externe) + '/fournisseurs', { credentials: CREDENTIALS_AUTH });
+  const lu = reponse.ok ? await reponse.json().catch(() => null) : null;
+  return lu?.disponible ? lu[fournisseur]?.web ?? null : null;
+}
+async function nonceExterne(externe, nonRegle, dansUnEssai) {
+  let reponse;
+  try { reponse = await fetch(prefixeExterne(externe) + '/nonce', { method: 'POST', credentials: CREDENTIALS_AUTH }); }
+  catch { return refuser(REESSAYER(), dansUnEssai); }
+  const corps = await reponse.json().catch(() => null);
+  if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai);
+  if (!reponse.ok || typeof corps?.nonce !== 'string') return refuser(typeof corps?.message === 'string' && corps.message !== '' ? corps.message : nonRegle, dansUnEssai);
+  return corps.nonce;
+}
+/** La raison d'un refus, telle que le serveur l'écrit (« erreur », ou « message » d'une API), en phrase. */
+function raisonDuRefus(corps, sinon) {
+  const lue = typeof corps?.erreur === 'string' && corps.erreur !== '' ? corps.erreur : typeof corps?.message === 'string' && corps.message !== '' ? corps.message : sinon;
+  return lue.charAt(0).toUpperCase() + lue.slice(1).replace(/\.$/, '') + '.';
+}
+async function seConnecterAvecGoogle(dansUnEssai = false, externe) {
   let clientId = null;
   try {
-    const reponse = await fetch(BASE_AUTH + '/auth/google', { credentials: CREDENTIALS_AUTH });
-    clientId = reponse.ok ? (await reponse.json()).clientId ?? null : null;
+    if (externe) clientId = await clientExterne(externe, 'google');
+    else {
+      const reponse = await fetch(BASE_AUTH + '/auth/google', { credentials: CREDENTIALS_AUTH });
+      clientId = reponse.ok ? (await reponse.json()).clientId ?? null : null;
+    }
   } catch { return refuser(REESSAYER(), dansUnEssai); }
   if (!clientId) return refuser("La connexion avec Google n'est pas encore réglée sur le serveur.", dansUnEssai);
-  const nonce = crypto.randomUUID(), etat = crypto.randomUUID();
+  const nonce = externe ? await nonceExterne(externe, "La connexion avec Google n'est pas encore réglée sur le serveur.", dansUnEssai) : crypto.randomUUID(), etat = crypto.randomUUID();
+  if (nonce === false) return false;
   const parametres = new URLSearchParams({ client_id: clientId, redirect_uri: window.location.origin + '/auth-google.html', response_type: 'id_token', scope: 'openid email', nonce, state: etat, prompt: 'select_account' });
   const canal = new BroadcastChannel('humalis-google');
   const fenetre = window.open('https://accounts.google.com/o/oauth2/v2/auth?' + parametres, 'humalis-google', 'width=480,height=640');
@@ -634,13 +662,10 @@ async function seConnecterAvecGoogle(dansUnEssai = false) {
   if (!jeton) return refuser('La connexion avec Google a été annulée.', dansUnEssai);
   let reponse;
   try {
-    reponse = await envoyerAvecJeton(BASE_AUTH + '/auth/google', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ idToken: jeton, nonce }) });
+    reponse = await envoyerAvecJeton(externe ? prefixeExterne(externe) + '/google' : BASE_AUTH + '/auth/google', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ idToken: jeton, nonce, ...(externe?.code ? { code: String(externe.code) } : {}) }) });
   } catch { return refuser(REESSAYER(), dansUnEssai); }
-  if (!reponse.ok) {
-    const corps = await reponse.json().catch(() => null);
-    const raison = corps?.erreur ?? 'la connexion avec Google a été refusée';
-    return refuser(raison.charAt(0).toUpperCase() + raison.slice(1) + '.', dansUnEssai);
-  }
+  if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai);
+  if (!reponse.ok) return refuser(raisonDuRefus(await reponse.json().catch(() => null), 'la connexion avec Google a été refusée'), dansUnEssai);
   await relireSession(); return true;
 }
 function chargerApple() {
@@ -653,15 +678,19 @@ function chargerApple() {
     document.head.appendChild(script);
   });
 }
-async function seConnecterAvecApple(dansUnEssai = false) {
+async function seConnecterAvecApple(dansUnEssai = false, externe) {
   let clientId = null;
   try {
-    const reponse = await fetch(BASE_AUTH + '/auth/apple', { credentials: CREDENTIALS_AUTH });
-    clientId = reponse.ok ? (await reponse.json()).clientId ?? null : null;
+    if (externe) clientId = await clientExterne(externe, 'apple');
+    else {
+      const reponse = await fetch(BASE_AUTH + '/auth/apple', { credentials: CREDENTIALS_AUTH });
+      clientId = reponse.ok ? (await reponse.json()).clientId ?? null : null;
+    }
   } catch { return refuser(REESSAYER(), dansUnEssai); }
   if (!clientId) return refuser("La connexion avec Apple n'est pas encore réglée sur le serveur.", dansUnEssai);
   if (!(await chargerApple())) return refuser("La fenêtre d'Apple n'a pas pu s'ouvrir. Réessayez dans un instant.", dansUnEssai);
-  const nonce = crypto.randomUUID(), etat = crypto.randomUUID();
+  const nonce = externe ? await nonceExterne(externe, "La connexion avec Apple n'est pas encore réglée sur le serveur.", dansUnEssai) : crypto.randomUUID(), etat = crypto.randomUUID();
+  if (nonce === false) return false;
   let jeton = null;
   try {
     window.AppleID.auth.init({ clientId, scope: 'email', redirectURI: window.location.origin + '/', state: etat, nonce, usePopup: true });
@@ -671,13 +700,10 @@ async function seConnecterAvecApple(dansUnEssai = false) {
   if (!jeton) return refuser('La connexion avec Apple a été annulée.', dansUnEssai);
   let reponse;
   try {
-    reponse = await envoyerAvecJeton(BASE_AUTH + '/auth/apple', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ idToken: jeton, nonce }) });
+    reponse = await envoyerAvecJeton(externe ? prefixeExterne(externe) + '/apple' : BASE_AUTH + '/auth/apple', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ idToken: jeton, nonce, ...(externe?.code ? { code: String(externe.code) } : {}) }) });
   } catch { return refuser(REESSAYER(), dansUnEssai); }
-  if (!reponse.ok) {
-    const corps = await reponse.json().catch(() => null);
-    const raison = corps?.erreur ?? 'la connexion avec Apple a été refusée';
-    return refuser(raison.charAt(0).toUpperCase() + raison.slice(1) + '.', dansUnEssai);
-  }
+  if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai);
+  if (!reponse.ok) return refuser(raisonDuRefus(await reponse.json().catch(() => null), 'la connexion avec Apple a été refusée'), dansUnEssai);
   await relireSession(); return true;
 }
 async function envoyerAuCompte(chemin, donnees, dansUnEssai, sansRaison) {

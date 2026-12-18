@@ -46,7 +46,7 @@ import { champsDeLaPersonne, choixSuppressionCompte } from '../analyse/suppressi
 import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket } from '../analyse/logique.js';
 import { enServices, serviceDesComptes } from '../analyse/services.js';
 import type { ProjetServicesRI } from './types.js';
-import type { InstructionServeurRI, JetonRI } from './types.js';
+import type { ConnexionExterneRI, InstructionServeurRI, JetonRI } from './types.js';
 
 /** Les blocs d'instructions d'un service (créations, actions, paiements, tâches, messages reçus), traduits. */
 function blocsDuService(serveur: Serveur): InstructionServeurRI[][] {
@@ -119,7 +119,7 @@ import { changerDansLaListe, changerDepuisLaVue } from './boucles.js';
 import { graphiqueDe } from './graphique.js';
 import { messageEnLangues } from '../i18n/messages.js';
 import type { PartieChaine } from '../lexer/types.js';
-import type { LitteralChaine, MorceauAdresse, OperandeRegle, RegleChamp, Route } from '../parser/ast.js';
+import type { ConnexionExterne, LitteralChaine, MorceauAdresse, OperandeRegle, RegleChamp, Route } from '../parser/ast.js';
 import { texteSource } from '../parser/langues.js';
 import { langueDuMot } from '../i18n/langues.js';
 import { espacerLesTextes } from './typographie.js';
@@ -1339,11 +1339,11 @@ class Construction {
           break;
 
         case 'ConnexionGoogle':
-          actions.push({ type: 'connexionGoogle' });
+          actions.push({ type: 'connexionGoogle', ...(instruction.externe ? { externe: this.externe(instruction.externe) } : {}) });
           break;
 
         case 'ConnexionApple':
-          actions.push({ type: 'connexionApple' });
+          actions.push({ type: 'connexionApple', ...(instruction.externe ? { externe: this.externe(instruction.externe) } : {}) });
           break;
 
         case 'ConnexionCleAcces':
@@ -1879,6 +1879,10 @@ class Construction {
   }
 
   /** « organisations/{organisation}/problemes » : les morceaux de l'adresse ; sans source, elle part de la racine du site. */
+  private externe(e: ConnexionExterne): ConnexionExterneRI {
+    return { prefixe: e.prefixe.replace(/^\/+|\/+$/g, ''), source: e.source, ...(e.code ? { code: this.valeur(e.code) } : {}) };
+  }
+
   private morceauxAdresse(instruction: { morceaux?: MorceauAdresse[]; source?: string }): { morceaux?: MorceauAdresseRI[] } {
     if (!instruction.morceaux) return {};
     const morceaux = instruction.morceaux.map((m): MorceauAdresseRI => ('texte' in m ? { texte: m.texte } : { valeur: this.valeur(m.valeur) }));

@@ -1394,8 +1394,10 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     }
 
     /** Un jeton d'identité (Apple, Google) : le serveur le vérifie et ouvre la session d'un compte déjà connu. */
-    func ouvrirAvecJeton(_ chemin: String, jeton: String, nonce: String, fournisseur: String) async throws {
-        guard var demande = requete(chemin, methode: "POST", corps: ["idToken": jeton, "nonce": nonce]) else { throw ErreurHumalis.refus(pasDeReponse) }
+    func ouvrirAvecJeton(_ chemin: String, jeton: String, nonce: String, fournisseur: String, code: String? = nil) async throws {
+        var envoi = ["idToken": jeton, "nonce": nonce]
+        if let code, !code.isEmpty { envoi["code"] = code }
+        guard var demande = requete(chemin, methode: "POST", corps: envoi) else { throw ErreurHumalis.refus(pasDeReponse) }
         // Un visiteur : le serveur demande le jeton CSRF qu'il pose à la première lecture.
         if let amorce = requete(chemin, methode: "GET"), let (_, lue) = try? await ReponseBorneeHumalis.lire(amorce, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let cookies = (lue as? HTTPURLResponse)?.value(forHTTPHeaderField: "Set-Cookie"), let debut = cookies.range(of: "astratra_csrf=") {
             let valeur = String(cookies[debut.upperBound...].prefix { $0 != ";" && $0 != "," })
@@ -1407,8 +1409,11 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         if http.statusCode == 429 { throw ErreurHumalis.refus("Trop de tentatives de connexion. Réessayez dans quelques minutes.") }
         let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)
         guard (200..<300).contains(http.statusCode) else {
+            // La raison du serveur : « erreur », ou « message » pour une API existante (un refus d'invitation, tel quel).
             var raison = corps?["erreur"].enTexte ?? ""
+            if raison.isEmpty { raison = corps?["message"].enTexte ?? "" }
             if raison.isEmpty { raison = "la connexion avec \(fournisseur) a été refusée" }
+            if raison.hasSuffix(".") { raison.removeLast() }
             throw ErreurHumalis.refus(raison.prefix(1).uppercased() + raison.dropFirst() + ".")
         }
         // Tant que la personne n'est pas reconnue, rien de ce qui attendait ne part avec sa session.
@@ -1781,6 +1786,33 @@ extension Session {
             jeton = try await ConnexionApple().jeton(nonce: nonce)
         }
         try await ouvrirAvecJeton("/auth/apple", jeton: jeton, nonce: nonce, fournisseur: "Apple")
+    }
+
+    /**
+     * « se connecter avec google par "auth/externe" de la source "…" » (ou apple) : les routes d'une API existante, sous ce préfixe.
+     * Les identifiants de client de cet appareil (GET fournisseurs), le nonce émis par le serveur (POST nonce), la fenêtre du
+     * système, puis le jeton avec le code d'une invitation : la réponse ouvre la session comme un mot de passe.
+     */
+    func seConnecterParAPI(_ fournisseur: String, prefixe: String, code: String?) async throws {
+        let nom = fournisseur == "google" ? "Google" : "Apple"
+        let nonRegle = fournisseur == "google" ? "La connexion avec Google n'est pas encore réglée sur le serveur." : "La connexion avec Apple n'est pas encore réglée sur le serveur."
+        let base = "/" + prefixe.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let lecture = requete(base + "/fournisseurs", methode: "GET"), let (donnees, _) = try? await ReponseBorneeHumalis.lire(lecture, Serveur.commun.sessionReseau, octetsMax: 1_048_576), let lu = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { throw ErreurHumalis.refus(pasDeReponse) }
+        #if os(macOS)
+        let identifiant = lu[fournisseur]["mac"].enTexte
+        #else
+        let identifiant = lu[fournisseur]["ios"].enTexte
+        #endif
+        guard lu["disponible"] == .booleen(true), !identifiant.isEmpty else { throw ErreurHumalis.refus(nonRegle) }
+        guard let demande = requete(base + "/nonce", methode: "POST"), let (lus, reponse) = try? await ReponseBorneeHumalis.lire(demande, Serveur.commun.sessionReseau, octetsMax: 65_536), let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
+        let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: lus)
+        if http.statusCode == 429 { throw ErreurHumalis.refus("Trop de tentatives de connexion. Réessayez dans quelques minutes.") }
+        guard (200..<300).contains(http.statusCode), let nonce = corps?["nonce"].enTexte, !nonce.isEmpty else {
+            let message = corps?["message"].enTexte ?? ""
+            throw ErreurHumalis.refus(message.isEmpty ? nonRegle : message)
+        }
+        let jeton = fournisseur == "google" ? try await ConnexionGoogle().jeton(identifiant: identifiant, nonce: nonce) : try await ConnexionApple().jeton(nonce: nonce)
+        try await ouvrirAvecJeton(base + "/" + fournisseur, jeton: jeton, nonce: nonce, fournisseur: nom, code: code)
     }
 
     /** « se connecter avec google » : la page de Google, puis la session d'un compte déjà connu du serveur. */

@@ -660,7 +660,7 @@ document.title = ${traduit('Page introuvable')};
   // « utiliser dossier "./images" » : tout le dossier, au même chemin depuis la racine du site.
   for (const [c, contenu] of copiesDesDossiers(options.medias, 'public/')) fichiers.set(c, contenu);
 
-  if (application.serveurs.some((x) => x.connexionGoogle)) fichiers.set('public/auth-google.html', PAGE_RETOUR_GOOGLE);
+  if (application.serveurs.some((x) => x.connexionGoogle) || /"type":"connexionGoogle","externe"/.test(JSON.stringify([application.ecrans, application.composants]))) fichiers.set('public/auth-google.html', PAGE_RETOUR_GOOGLE);
   const dynamiques = routes.filter((r) => r.chemin.includes(':'));
   if (dynamiques.length > 0) fichiers.set('public/_redirects', dynamiques.map((r) => `${r.chemin.replace(/:[A-Za-z0-9_]+/g, '*')} ${r.fichier} 200`).join('\n') + '\n');
 

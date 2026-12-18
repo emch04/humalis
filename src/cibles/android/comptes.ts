@@ -25,8 +25,42 @@ suspend fun seConnecterAvecGoogle() {
     val reglage = Serveur.appel("/auth/google")
     val identifiant = texte(champ(reglage, "clientId"))
     if (identifiant.isEmpty()) throw ErreurHumalis("La connexion avec Google n'est pas encore réglée sur le serveur (GOOGLE_CLIENT_ID).")
-    val activite = Activite.courante ?: throw ErreurHumalis("La fenêtre de Google n'a pas pu s'ouvrir. Réessayez dans un instant.")
     val nonce = UUID.randomUUID().toString()
+    Session.ouvrirAvecJeton("/auth/google", jetonGoogle(identifiant, nonce), nonce)
+}
+
+/**
+ * « se connecter avec google par "auth/externe" de la source "…" » : les routes d'une API existante, sous ce préfixe. L'ID client
+ * Web (GET fournisseurs), le nonce émis par le serveur (POST nonce, à usage unique), le compte choisi, puis le jeton avec le code
+ * d'une invitation : la réponse ouvre la session comme un mot de passe. Apple n'a pas d'identifiant Android dans ces routes.
+ */
+suspend fun seConnecterParAPI(fournisseur: String, prefixe: String, code: String?) {
+    if (fournisseur != "google") throw ErreurHumalis("La connexion avec Apple n'est pas proposée sur Android par ce serveur.")
+    val base = "/" + prefixe.trim('/')
+    val nonRegle = "La connexion avec Google n'est pas encore réglée sur le serveur."
+    val reglage = Session.brut(base + "/fournisseurs", "GET") ?: throw ErreurHumalis(PAS_DE_REPONSE)
+    val google = champ(reglage.second, "google")
+    val identifiant = texte(champ(google, "web")).ifEmpty { texte(champ(google, "android")) }
+    if (reglage.first !in 200..299 || !vrai(champ(reglage.second, "disponible")) || identifiant.isEmpty()) throw ErreurHumalis(nonRegle)
+    val lu = Session.brut(base + "/nonce", "POST", fiche()) ?: throw ErreurHumalis(PAS_DE_REPONSE)
+    if (lu.first == 429) throw ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.")
+    val nonce = texte(champ(lu.second, "nonce"))
+    if (lu.first !in 200..299 || nonce.isEmpty()) throw ErreurHumalis(texte(champ(lu.second, "message")).ifEmpty { nonRegle })
+    val jeton = jetonGoogle(identifiant, nonce)
+    val envoi = if (code.isNullOrEmpty()) fiche("idToken" to jeton, "nonce" to nonce) else fiche("idToken" to jeton, "nonce" to nonce, "code" to code)
+    val r = Session.brut(base + "/google", "POST", envoi) ?: throw ErreurHumalis(PAS_DE_REPONSE)
+    if (r.first == 429) throw ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.")
+    if (r.first !in 200..299) {
+        // Un refus de l'API (« non_invite », « autre_adresse ») est dit tel qu'elle l'écrit.
+        val raison = texte(champ(r.second, "message")).ifEmpty { texte(champ(r.second, "erreur")) }.ifEmpty { "la connexion avec Google a été refusée" }
+        throw ErreurHumalis(raison.substring(0, 1).uppercase() + raison.substring(1).removeSuffix(".") + ".")
+    }
+    Session.ouvrir(champ(r.second, "data"))
+}
+
+/** Le jeton d'identité Google du compte que la personne choisit, pour cet ID client Web (l'audience) et ce nonce. */
+private suspend fun jetonGoogle(identifiant: String, nonce: String): String {
+    val activite = Activite.courante ?: throw ErreurHumalis("La fenêtre de Google n'a pas pu s'ouvrir. Réessayez dans un instant.")
     val option = GetGoogleIdOption.Builder().setServerClientId(identifiant).setFilterByAuthorizedAccounts(false).setNonce(nonce).build()
     val demande = GetCredentialRequest.Builder().addCredentialOption(option).build()
     val reponse = try {
@@ -40,7 +74,7 @@ suspend fun seConnecterAvecGoogle() {
     }
     val lu = reponse.credential
     if (lu !is CustomCredential || lu.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) throw ErreurHumalis("Google n'a pas confirmé votre compte.")
-    Session.ouvrirAvecJeton("/auth/google", GoogleIdTokenCredential.createFrom(lu.data).idToken, nonce)
+    return GoogleIdTokenCredential.createFrom(lu.data).idToken
 }
 `;
 

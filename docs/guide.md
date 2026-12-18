@@ -7160,6 +7160,42 @@ variable `GOOGLE_CLIENT_ID` du serveur, avec l'adresse de redirection
 fenêtre du système : crée aussi un ID client de type « Android » (le nom de l'application
 et l'empreinte SHA-1 de son certificat) ; le serveur garde l'ID client Web.
 
+### Google et Apple par une API existante
+
+Quand la connexion Google ou Apple est faite par une API qui existe déjà (une
+`source` avec `session astratra`), `par "…" de la source "…"` donne le préfixe de
+ses routes ; `avec code …` ajoute, si on veut, le code d'une invitation.
+
+```humalis
+source "centrale" :
+    adresse "https://api.exemple.org"
+    session astratra
+
+page "connexion" :
+    titre "Connexion"
+    champ texte "Code d'invitation"
+    bouton "Continuer avec Google"
+    bouton "Continuer avec Apple"
+    quand l'utilisateur clique sur "Continuer avec Google" :
+        se connecter avec google par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+    quand l'utilisateur clique sur "Continuer avec Apple" :
+        se connecter avec apple par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+```
+
+Sous le préfixe, l'API répond à trois routes :
+
+- `GET fournisseurs` : `{ disponible, google: { web, ios, mac, android }, apple: { web, ios, mac } }`,
+  les identifiants de client par appareil (ce ne sont pas des secrets). Sans celui de l'appareil,
+  la personne lit que la connexion n'est pas encore réglée, et rien ne part.
+- `POST nonce` : `{ nonce }`, émis par le serveur, à usage unique.
+- `POST google` ou `POST apple` : `{ idToken, nonce, code }` ; la réponse ouvre la session comme une
+  connexion par mot de passe. Un refus (`403` avec `message`, par exemple `non_invite`) est dit tel
+  que l'API l'écrit ; une fenêtre fermée ne fait rien partir.
+
+Web, iPhone, iPad, Mac et Android (Google). Ces routes ne donnent pas d'identifiant Apple pour
+Android : l'application le dit à la personne. Windows refuse la phrase, avec sa ligne. Sans
+`par …`, la phrase reste celle d'un serveur Humalis.
+
 ### Inviter des personnes et retrouver un mot de passe
 
 Le premier compte vient de l'environnement. Les suivants arrivent sur invitation,
