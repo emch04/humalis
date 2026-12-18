@@ -1274,7 +1274,8 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         for fermee in quandSessionFermee { fermee() }
     }
 
-    private func requete(_ chemin: String, methode: String, corps: [String: String]? = nil) -> URLRequest? {
+    /** Une requête vers le serveur de la session (aussi pour Connexions.swift). */
+    func requete(_ chemin: String, methode: String, corps: [String: String]? = nil) -> URLRequest? {
         guard let url = URL(string: Serveur.base + chemin) else { return nil }
         var r = URLRequest(url: url)
         r.httpMethod = methode
@@ -1803,7 +1804,7 @@ extension Session {
         #else
         let identifiant = lu[fournisseur]["ios"].enTexte
         #endif
-        guard lu["disponible"] == .booleen(true), !identifiant.isEmpty else { throw ErreurHumalis.refus(nonRegle) }
+        guard lu["disponible"].enBooleen, !identifiant.isEmpty else { throw ErreurHumalis.refus(nonRegle) }
         guard let demande = requete(base + "/nonce", methode: "POST"), let (lus, reponse) = try? await ReponseBorneeHumalis.lire(demande, Serveur.commun.sessionReseau, octetsMax: 65_536), let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
         let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: lus)
         if http.statusCode == 429 { throw ErreurHumalis.refus("Trop de tentatives de connexion. Réessayez dans quelques minutes.") }
