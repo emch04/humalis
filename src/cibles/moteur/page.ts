@@ -1330,9 +1330,11 @@ ${this.avecPlanificateur(corps.texte())}}
         break;
       case 'fenetre': {
         const fermer = `() => { visibilite.v = { ...visibilite.v, ${chaine(noeud.id)}: false }; }`;
+        const texteTraduit = (texte: string, langues?: { code: string; texte: string }[]): M =>
+          langues ? { js: messageEnCode(langues, chaine), initial: env ? texte : '' } : { texte };
         const contenu: M[] = [
-          el('h2', [['id', `${noeud.id}-titre`]], [{ texte: noeud.titre }]),
-          ...(noeud.description !== undefined ? [el('p', [['id', `${noeud.id}-description`]], [{ texte: noeud.description }])] : []),
+          el('h2', [['id', `${noeud.id}-titre`]], [texteTraduit(noeud.titre, noeud.titreLangues)]),
+          ...(noeud.description !== undefined ? [el('p', [['id', `${noeud.id}-description`]], [texteTraduit(noeud.description, noeud.descriptionLangues)])] : []),
           ...this.groupe(noeud.corps, env),
           el('button', [['type', 'button'], ['class', 'humalis-fenetre-fermer'], ['aria-label', this.messageAttr('Fermer', env)], ['onclick', fermer]], [{ texte: '×' }]),
         ];

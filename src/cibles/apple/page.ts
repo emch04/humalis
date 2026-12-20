@@ -1671,7 +1671,9 @@ export class GenerateurPage implements HotePage {
 
   private ecrireFenetre(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'fenetre' }>): void {
     const lien = `Binding(get: { visibilite[${chaineSwift(noeud.id)}] == true }, set: { visibilite[${chaineSwift(noeud.id)}] = $0 })`;
-    e.ligne(`FenetreHumalis(ouverte: ${lien}, titre: ${chaineSwift(noeud.titre)}${noeud.description !== undefined ? `, description: ${chaineSwift(noeud.description)}` : ''}${noeud.obligatoire ? ', obligatoire: true' : ''}) {`);
+    const enLangues = (texte: string, langues?: { code: string; texte: string }[]) =>
+      langues?.length ? `t([${langues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : chaineSwift(texte);
+    e.ligne(`FenetreHumalis(ouverte: ${lien}, titre: ${enLangues(noeud.titre, noeud.titreLangues)}${noeud.description !== undefined ? `, description: ${enLangues(noeud.description, noeud.descriptionLangues)}` : ''}${noeud.obligatoire ? ', obligatoire: true' : ''}) {`);
     e.indenter(() => this.ecrireCorps(e, noeud.corps));
     e.ligne('}');
   }

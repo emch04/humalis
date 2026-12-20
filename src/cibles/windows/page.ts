@@ -539,8 +539,9 @@ export class GenerateurBloc implements HoteActions {
       case 'composant':
         return this.composant(n);
       case 'fenetre': {
+        const enLangues = (texte: string, langues?: { code: string; texte: string }[]) => (langues?.length ? `Langues.T(${langues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs(texte));
         const corps = this.vue(n.corps, boucles, formulaire);
-        return `Fenetre(${chaineCs(n.id)}, ${chaineCs(n.titre)}, () => ${decaler(corps)}${n.obligatoire ? ', obligatoire: true' : ''}${n.description !== undefined ? `, description: ${chaineCs(n.description)}` : ''})`;
+        return `Fenetre(${chaineCs(n.id)}, ${enLangues(n.titre, n.titreLangues)}, () => ${decaler(corps)}${n.obligatoire ? ', obligatoire: true' : ''}${n.description !== undefined ? `, description: ${enLangues(n.description, n.descriptionLangues)}` : ''})`;
       }
       case 'codeDocumentation':
         return `UI.Code(${chaineCs(n.code)})`;

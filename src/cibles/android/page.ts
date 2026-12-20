@@ -1739,8 +1739,8 @@ export class GenerateurPage implements HoteActions {
       e.bloc(`Dialog(onDismissRequest = { ${noeud.obligatoire ? '' : `${visible} = false`} }) {`, () => {
         e.bloc('Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {', () => {
           e.bloc('ColonneHumalis(Modifier.padding(24.dp).verticalScroll(rememberScrollState())) {', () => {
-            e.ligne(`Text(${chaineKotlin(noeud.titre)}, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })`);
-            if (noeud.description) e.ligne(`Text(${chaineKotlin(noeud.description)}, color = MaterialTheme.colorScheme.onSurfaceVariant)`);
+            e.ligne(`Text(${this.enLangues(noeud.titre, noeud.titreLangues)}, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })`);
+            if (noeud.description) e.ligne(`Text(${this.enLangues(noeud.description, noeud.descriptionLangues)}, color = MaterialTheme.colorScheme.onSurfaceVariant)`);
             this.ecrireCorps(e, noeud.corps);
             if (!noeud.obligatoire) e.ligne(`TextButton(onClick = { ${visible} = false }, modifier = Modifier.align(Alignment.End)) { Text(${this.fixe('Fermer')}) }`);
           });

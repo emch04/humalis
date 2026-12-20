@@ -911,18 +911,23 @@ class Construction {
           noeuds.push({ type: 'sousPage', ligne: instruction.ligne });
           break;
 
-        case 'Fenetre':
+        case 'Fenetre': {
+          const titreLangues = traductionsDuTexte(instruction.titre, this.analyse);
+          const descriptionLangues = instruction.description !== undefined ? traductionsDuTexte(instruction.description, this.analyse) : undefined;
           noeuds.push({
             type: 'fenetre',
             id: this.analyse.fenetres.get(instruction) ?? `fenetre_ligne_${ligneLocale(instruction.ligne)}`,
             titre: instruction.titre,
+            ...(titreLangues ? { titreLangues } : {}),
             ...(instruction.description !== undefined ? { description: instruction.description } : {}),
+            ...(descriptionLangues ? { descriptionLangues } : {}),
             ...(instruction.obligatoire ? { obligatoire: true } : {}),
             classes: instruction.classes,
             corps: this.vue(instruction.corps, gestionnaires),
             ligne: instruction.ligne,
           });
           break;
+        }
 
         case 'Bloc':
           noeuds.push(instruction.genre === 'carte' ? this.carte(instruction, gestionnaires) : { ...this.bloc(instruction, gestionnaires), ...(instruction.plateforme ? { plateforme: instruction.plateforme } : {}), ...(instruction.natif ? { natif: instruction.natif } : {}) } as NoeudVue);
@@ -2233,6 +2238,19 @@ function boutonEnLangues(cle: 'ouiEnLangues' | 'nonEnLangues', mot: string, deHu
   });
   if (versions.length === 0) return {};
   return { [cle]: { type: 'texte', parties: [{ texte: mot }], versions: [{ code: base.code, parties: [{ texte: mot }] }, ...versions] } };
+}
+
+/** Les versions d'un texte fixe (titre de fenêtre, description) prises au bloc « traductions ». */
+function traductionsDuTexte(texte: string, analyse: ResultatAnalyse): TexteEnLangues | undefined {
+  const [base, ...autres] = analyse.langues.langues;
+  if (!base || autres.length === 0) return undefined;
+  const duBloc = analyse.langues.traductions.get(texte);
+  if (!duBloc) return undefined;
+  const versions = autres.flatMap((l) => {
+    const lu = duBloc.get(l.code);
+    return lu ? [{ code: l.code, texte: texteSource(lu) }] : [];
+  });
+  return versions.length > 0 ? [{ code: base.code, texte }, ...versions] : undefined;
 }
 
 function textesEnLangues(chaine: LitteralChaine, analyse: ResultatAnalyse): TexteEnLangues | undefined {

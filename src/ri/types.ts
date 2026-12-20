@@ -1083,7 +1083,7 @@ export type NoeudVue =
    * « fenetre "Détails" : » : fermée au départ ; « montrer » l'ouvre et
    * « cacher » la ferme, par l'état de visibilité de son `id`.
    */
-  | { type: 'fenetre'; id: string; titre: string; description?: string; obligatoire?: boolean; classes: string[]; corps: NoeudVue[]; ligne: number }
+  | { type: 'fenetre'; id: string; titre: string; titreLangues?: TexteEnLangues; description?: string; descriptionLangues?: TexteEnLangues; obligatoire?: boolean; classes: string[]; corps: NoeudVue[]; ligne: number }
   | { type: 'condition'; test: Test; alors: NoeudVue[]; sinon: NoeudVue[]; ligne: number }
   | {
       type: 'repetition';
