@@ -580,6 +580,78 @@ ${ADRESSES_SWIFT.trim()}
     }
 }
 
+#if canImport(AVFoundation)
+import AVFoundation
+#endif
+
+/** Les réponses binaires d'une source (« et rend un son / une image / un fichier ») : vérifiées, gardées avec leur type, jouables. */
+enum LecteurMediaSource {
+    private static var donneesParAdresse: [String: (donnees: Data, type: String)] = [:]
+    #if canImport(AVFoundation) && !os(watchOS)
+    private static var lecteur: AVAudioPlayer?
+    #endif
+
+    static func estBinaire(_ type: String) -> Bool {
+        type.hasPrefix("audio/") || type.hasPrefix("image/") || type.hasPrefix("video/")
+            || type == "application/octet-stream" || type == "application/pdf"
+    }
+
+    static func typeImage(_ donnees: Data) -> String? {
+        let o = [UInt8](donnees.prefix(12))
+        guard o.count >= 12 else { return nil }
+        if o[0] == 0x89 && o[1] == 0x50 && o[2] == 0x4E && o[3] == 0x47 { return "image/png" }
+        if o[0] == 0xFF && o[1] == 0xD8 && o[2] == 0xFF { return "image/jpeg" }
+        if o[0] == 0x47 && o[1] == 0x49 && o[2] == 0x46 { return "image/gif" }
+        if o[0] == 0x52 && o[1] == 0x49 && o[2] == 0x46 && o[3] == 0x46
+            && o[8] == 0x57 && o[9] == 0x45 && o[10] == 0x42 && o[11] == 0x50 { return "image/webp" }
+        return nil
+    }
+
+    private static func extensionPour(_ type: String, rend: String) -> String {
+        switch type {
+        case "image/png": return "png"
+        case "image/jpeg": return "jpg"
+        case "image/gif": return "gif"
+        case "image/webp": return "webp"
+        case "audio/wav", "audio/x-wav", "audio/wave": return "wav"
+        case "audio/mpeg", "audio/mp3": return "mp3"
+        case "audio/mp4", "audio/m4a", "audio/aac": return "m4a"
+        case "audio/ogg": return "ogg"
+        case "application/pdf": return "pdf"
+        default: return rend == "son" ? "wav" : "bin"
+        }
+    }
+
+    static func enregistrer(_ donnees: Data, typeContenu: String, rend: String) throws -> String {
+        let image = typeImage(donnees)
+        if rend == "image" && image == nil {
+            throw ErreurHumalis.refus("La réponse n'est pas une image (JPEG, PNG, WebP ou GIF attendu).")
+        }
+        let type = image ?? (typeContenu.isEmpty ? (rend == "son" ? "audio/wav" : "application/octet-stream") : typeContenu)
+        let ext = extensionPour(type, rend: rend)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("humalis-media-\(UUID().uuidString).\(ext)")
+        try donnees.write(to: url, options: .atomic)
+        let cle = url.absoluteString
+        donneesParAdresse[cle] = (donnees: donnees, type: type)
+        return cle
+    }
+
+    @MainActor static func jouer(_ adresse: String, volume: Double? = nil) {
+        #if canImport(AVFoundation) && !os(watchOS)
+        guard !adresse.isEmpty, let url = URL(string: adresse) else { return }
+        do {
+            let p = try AVAudioPlayer(contentsOf: url)
+            if let volume { p.volume = Float(max(0, min(1, volume))) }
+            p.prepareToPlay()
+            p.play()
+            lecteur = p
+        } catch {
+            // Lecture impossible : ignorée silencieusement comme sur le web.
+        }
+        #endif
+    }
+}
+
 @MainActor final class Serveur {
     static let commun = Serveur()
 
@@ -735,7 +807,7 @@ ${ADRESSES_SWIFT.trim()}
     }
 
     /** Un appel qui lève son erreur ; nil pour une réponse vide ou un élément qui n'existe plus. */
-    func appel<T: Decodable>(_ adresse: String, comme type: T.Type, methode: String? = nil, envoi: [String: ValeurHumalis]? = nil, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, cleEnvoi: String? = nil, suivi: (@MainActor (EtatRequete) -> Void)? = nil, sansReponse: Bool = false) async throws -> T? {
+    func appel<T: Decodable>(_ adresse: String, comme type: T.Type, methode: String? = nil, envoi: [String: ValeurHumalis]? = nil, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, rend: String? = nil, cleEnvoi: String? = nil, suivi: (@MainActor (EtatRequete) -> Void)? = nil, sansReponse: Bool = false) async throws -> T? {
         suivi?(EtatRequete(statut: .chargement))
         do {
             let verbe = methode ?? (envoi != nil ? "POST" : "GET")
@@ -774,6 +846,16 @@ ${ADRESSES_SWIFT.trim()}
                 suivi?(EtatRequete(statut: .repos))
                 return nil
             }
+            let typeContenu = (reponse.value(forHTTPHeaderField: "Content-Type") ?? "").split(separator: ";").first.map { String($0).trimmingCharacters(in: .whitespaces).lowercased() } ?? ""
+            if let rend {
+                let urlMedia = try LecteurMediaSource.enregistrer(donnees, typeContenu: typeContenu, rend: rend)
+                suivi?(EtatRequete(statut: .repos))
+                if let directe = urlMedia as? T { return directe }
+                return Serveur.decoder(.texte(urlMedia), T.self)
+            }
+            if source != nil && LecteurMediaSource.estBinaire(typeContenu) {
+                throw ErreurHumalis.refus("La route a renvoyé un contenu binaire (\(typeContenu)) mais n’annonce pas ce qu’elle rend. Ajoutez « et rend un son », « et rend une image » ou « et rend un fichier » sur la route.")
+            }
             let json = source == nil ? try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) : try lireReponse(donnees, enveloppe: source?.enveloppe)
             suivi?(EtatRequete(statut: .repos))
             guard let json else { return nil }
@@ -795,9 +877,9 @@ ${ADRESSES_SWIFT.trim()}
     }
 
     /** Une lecture ou un envoi : en cas d'échec, un message s'affiche et la valeur actuelle est gardée. */
-    func lire<T: Decodable>(_ adresse: String, comme type: T.Type, envoi: [String: ValeurHumalis]? = nil, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, suivi: (@MainActor (EtatRequete) -> Void)? = nil, horsLigne: Bool = false) async -> T? {
+    func lire<T: Decodable>(_ adresse: String, comme type: T.Type, envoi: [String: ValeurHumalis]? = nil, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, rend: String? = nil, suivi: (@MainActor (EtatRequete) -> Void)? = nil, horsLigne: Bool = false) async -> T? {
         do {
-            return try await appel(adresse, comme: type, envoi: envoi, id: id, source: source, filtres: filtres, dans: dans, suivi: suivi)
+            return try await appel(adresse, comme: type, envoi: envoi, id: id, source: source, filtres: filtres, dans: dans, rend: rend, suivi: suivi)
         } catch {
             // Sans réseau, une variable « hors ligne » montre simplement ce qu'elle a gardé.
             if horsLigne && raisonDe(error) == pasDeReponse { return nil }
@@ -809,14 +891,14 @@ ${ADRESSES_SWIFT.trim()}
         }
     }
 
-    func appelSansReponse(_ adresse: String, methode: String? = nil, envoi: [String: ValeurHumalis]? = nil, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, cleEnvoi: String? = nil) async throws {
-        _ = try await appel(adresse, comme: ValeurHumalis.self, methode: methode, envoi: envoi, id: id, source: source, filtres: filtres, dans: dans, cleEnvoi: cleEnvoi, sansReponse: true)
+    func appelSansReponse(_ adresse: String, methode: String? = nil, envoi: [String: ValeurHumalis]? = nil, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, rend: String? = nil, cleEnvoi: String? = nil) async throws {
+        _ = try await appel(adresse, comme: ValeurHumalis.self, methode: methode, envoi: envoi, id: id, source: source, filtres: filtres, dans: dans, rend: rend, cleEnvoi: cleEnvoi, sansReponse: true)
     }
 
     /** Vrai si l'appel a réussi ; sinon un message s'affiche. */
-    func appelReussi(_ adresse: String, methode: String? = nil, envoi: [String: ValeurHumalis]? = nil, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil) async -> Bool {
+    func appelReussi(_ adresse: String, methode: String? = nil, envoi: [String: ValeurHumalis]? = nil, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil, rend: String? = nil) async -> Bool {
         do {
-            try await appelSansReponse(adresse, methode: methode, envoi: envoi, id: id, source: source, filtres: filtres, dans: dans)
+            try await appelSansReponse(adresse, methode: methode, envoi: envoi, id: id, source: source, filtres: filtres, dans: dans, rend: rend)
             return true
         } catch {
             dire(error)

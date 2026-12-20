@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import { compiler } from '../src/compilateur.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
+import { analyse, erreurs, programme } from './analyse/aide.js';
+
+const options = { nom: 'e', source: 'e.humalis', adresse: 'https://e.exemple.org' };
+const tout = (f: Map<string, unknown>) => [...f.values()].filter((v): v is string => typeof v === 'string').join('\n');
+
+const CURIE = programme(
+  'source "centrale" :',
+  '>adresse "https://api.exemple.org"',
+  '>donnee demande :',
+  '>>texte : texte',
+  '>route "voix" :',
+  '>>creer demande et rend un son',
+  'page "curie" :',
+  '>variable reponse_voix = rien',
+  '>titre "Curie"',
+  '>bouton "Écouter"',
+  '>quand l\'utilisateur clique sur "Écouter" :',
+  '>>envoyer requete vers "voix" de la source "centrale" avec texte = "Bonjour" dans reponse_voix',
+  '>>jouer le son reponse_voix',
+  '>audio reponse_voix avec description "Réponse de Curie"',
+);
+
+const IMAGE = programme(
+  'source "centrale" :',
+  '>adresse "https://api.exemple.org"',
+  '>donnee demande :',
+  '>>texte : texte',
+  '>route "photo" :',
+  '>>creer demande et rend une image',
+  'page "galerie" :',
+  '>variable apercu = rien',
+  '>titre "Galerie"',
+  '>bouton "Générer"',
+  '>quand l\'utilisateur clique sur "Générer" :',
+  '>>envoyer requete vers "photo" de la source "centrale" avec texte = "Chat" dans apercu',
+  '>image apercu avec description "Image générée"',
+);
+
+const FICHIER = programme(
+  'source "centrale" :',
+  '>adresse "https://api.exemple.org"',
+  '>donnee demande :',
+  '>>texte : texte',
+  '>route "rapport" :',
+  '>>creer demande et rend un fichier',
+  'page "rapports" :',
+  '>variable doc = rien',
+  '>titre "Rapports"',
+  '>bouton "Produire"',
+  '>quand l\'utilisateur clique sur "Produire" :',
+  '>>envoyer requete vers "rapport" de la source "centrale" avec texte = "2026" dans doc',
+);
+
+describe('défaut 11 : une route qui rend un son, une image ou un fichier', () => {
+  it('accepte l’exemple exact de Curie (son) à l’analyse et sur toutes les cibles', () => {
+    expect(erreurs(CURIE)).toEqual([]);
+    const app = compiler(CURIE).application;
+
+    const web = genererProjetMoteur(app, options);
+    const pageWeb = String(web.get('src/couches/curie.js'));
+    const serveurWeb = String(web.get('src/humalis/serveur.js'));
+    expect(pageWeb).toContain("rend: 'son'");
+    expect(pageWeb).toContain('new Audio(');
+    expect(serveurWeb).toContain('URL.createObjectURL');
+    expect(serveurWeb).toContain('TYPE_IMAGE_OCTETS');
+    expect(serveurWeb).toContain('Ajoutez « et rend un son », « et rend une image » ou « et rend un fichier »');
+
+    const apple = tout(genererProjetApple(app, options).fichiers);
+    expect(apple).toContain('rend: "son"');
+    expect(apple).toContain('LecteurMediaSource.jouer');
+    expect(apple).toContain('AVAudioPlayer');
+    expect(apple).toContain('Ajoutez « et rend un son »');
+
+    const android = tout(genererProjetAndroid(app, options as never).fichiers);
+    expect(android).toContain('rend = "son"');
+    expect(android).toContain('MediasSources.jouer');
+    expect(android).toContain('MediaPlayer');
+    expect(android).toContain('Ajoutez « et rend un son »');
+
+    const windows = tout(genererProjetWindows(app, options as never).fichiers);
+    expect(windows).toContain('rend: "son"');
+    expect(windows).toContain('MediasSources.Jouer');
+    expect(windows).toContain('MediaPlayer');
+    expect(windows).toContain('Ajoutez « et rend un son »');
+  });
+
+  it('accepte rend une image et rend un fichier', () => {
+    expect(erreurs(IMAGE)).toEqual([]);
+    expect(erreurs(FICHIER)).toEqual([]);
+    const pageImg = String(genererProjetMoteur(compiler(IMAGE).application, options).get('src/couches/galerie.js'));
+    expect(pageImg).toContain("rend: 'image'");
+    const pageDoc = String(genererProjetMoteur(compiler(FICHIER).application, options).get('src/couches/rapports.js'));
+    expect(pageDoc).toContain("rend: 'fichier'");
+  });
+
+  it('refuse un mot inconnu après rend avec la ligne', () => {
+    const code = programme(
+      'source "centrale" :',
+      '>adresse "https://api.exemple.org"',
+      '>donnee demande :',
+      '>>texte : texte',
+      '>route "voix" :',
+      '>>creer demande et rend un ballon',
+    );
+    expect(() => analyse(code)).toThrow(/Ligne 6 : après « rend », écrivez « un son », « une image » ou « un fichier »/);
+  });
+
+  it('Web : vérifie à l’exécution les octets WAV, PNG, une fausse image et une réponse binaire sans rend', () => {
+    const serveurWeb = String(genererProjetMoteur(compiler(CURIE).application, options).get('src/humalis/serveur.js'));
+    expect(serveurWeb).toContain("if (o[0] === 0x89 && texte(1, 4) === 'PNG') return 'image/png';");
+    expect(serveurWeb).toContain("if (o[0] === 0xff && o[1] === 0xd8 && o[2] === 0xff) return 'image/jpeg';");
+    expect(serveurWeb).toContain("if (texte(0, 3) === 'GIF') return 'image/gif';");
+    expect(serveurWeb).toContain("if (texte(0, 4) === 'RIFF' && texte(8, 12) === 'WEBP') return 'image/webp';");
+    expect(serveurWeb).toContain("La réponse n'est pas une image (JPEG, PNG, WebP ou GIF attendu).");
+  });
+});

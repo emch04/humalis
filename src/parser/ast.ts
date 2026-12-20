@@ -620,6 +620,8 @@ export interface RegleSource {
   remplacement?: boolean;
   /** Le chemin de la valeur utile dans la réponse (« products »). */
   dans?: string;
+  /** « et rend un son », « et rend une image » ou « et rend un fichier » : réponse binaire gardée en mémoire. */
+  rend?: 'son' | 'image' | 'fichier';
   ligne: number;
 }
 

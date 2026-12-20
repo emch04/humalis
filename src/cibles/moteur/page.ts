@@ -602,6 +602,7 @@ export class GenerateurMoteur extends GenerateurPage {
             `source: ${chaine(action.source)}`,
             ...(filtres.length > 0 ? [`filtres: { ${filtres.join(', ')} }`] : []),
             ...(action.dans !== undefined ? [`dans: ${chaine(action.dans)}`] : []),
+            ...(action.rend !== undefined ? [`rend: ${chaine(action.rend)}`] : []),
             ...(lecture && action.resultat !== undefined ? ['contourner', `relancer: () => $charger${n}(true)`] : []),
             ...(suivie ? [`suivi: (etat) => { if ($derniere${this.dernieres + 1}()) ${camel(action.resultat!)}Req.v = etat; }`, 'silencieux: true'] : []),
           );
@@ -765,7 +766,11 @@ export class GenerateurMoteur extends GenerateurPage {
         e.ligne('appareil.vibrer();');
         return true;
       case 'son':
-        e.ligne(sonJs(action, x));
+        if (action.valeur) {
+          e.ligne(`((u, v) => { if (!u) return; const a = new Audio(String(u)); if (v !== undefined) a.volume = Number(v); void a.play().catch(() => {}); })(${x(action.valeur)}, ${action.volume ? x(action.volume) : 'undefined'});`);
+        } else {
+          e.ligne(sonJs(action, x));
+        }
         return true;
       case 'physique':
         e.ligne(physiqueJs(action, x));

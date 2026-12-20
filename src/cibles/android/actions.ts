@@ -629,6 +629,10 @@ export class EcrivainActions {
           e.ligne(`JeuHumalis.vibrer(${a.duree ? `nombre(${this.hote.valeurs.x(a.duree)})` : '0.2'}, ${a.manette ?? 1})`);
           return;
         }
+        if (a.valeur) {
+          e.ligne(`MediasSources.jouer(${this.v.t(a.valeur)}${a.volume ? `, ${this.v.x(a.volume)}` : ''})`);
+          return;
+        }
         const fichier = a.fichier ?? '';
         const local = !/^([a-z][a-z0-9+.-]*:|\/)/i.test(fichier.trim());
         const source = chaineKotlin(local && this.hote.ressource ? this.hote.ressource(fichier) : fichier);
@@ -787,6 +791,7 @@ export class EcrivainActions {
     // Un nombre part écrit pour une machine (« 1000 », pas « 1 000 ») : parametre.
     if (a.filtrant?.length) options.push(`filtres = listOf(${a.filtrant.map((f) => `${chaineKotlin(f.cle)} to ${f.valeur.type === 'texte' ? this.v.t(f.valeur) : `parametre(${this.v.x(f.valeur)})`}`).join(', ')})`);
     if (a.dans !== undefined) options.push(`dans = ${chaineKotlin(a.dans)}`);
+    if (a.rend !== undefined) options.push(`rend = ${chaineKotlin(a.rend)}`);
     // « La dernière requête gagne » : pour une même variable, seule la dernière demande partie écrit la valeur et son état. Une
     // variable partagée a un seul registre pour toute l'application : la demande d'un autre composant compte aussi.
     const registre = resultat?.startsWith('Partage.') ? 'JetonsRequetes.partages' : 'jetons';

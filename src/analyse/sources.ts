@@ -502,6 +502,8 @@ export function verifierRequeteSource(
     erreur(`${nommerRoutes(routes, info.source.nom, attendu)} : la requête n'est pas permise.`, requete.ligne);
     return undefined;
   }
+  // « et rend un son / une image / un fichier » : la réponse est binaire (octets et type gardés), pas une fiche JSON.
+  if (regle.rend) return { regle };
   const cle = info.cles.get(regle.donnee);
   if (cle === undefined) return { regle };
   const donnee: TypeValeur = { genre: 'donnee', nom: cle };

@@ -106,7 +106,7 @@ export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): In
   if (estLeMot(token, 'tourner') && estLeMot(flux.regarder(1), 'camera')) return analyserTourner(flux, outils3d(outils));
   // « a chaque image : » (« a » est un petit mot, écarté).
   if (estLeMot(token, 'chaque') && flux.liaisonAvant()?.valeur === 'a' && estLeMot(flux.regarder(1), 'image')) return analyserChaqueImage(flux, outils);
-  if (estLeMot(token, 'jouer') && (estLeMot(flux.regarder(1), 'son') || estLeMot(flux.regarder(1), 'musique')) && flux.regarder(2).type === 'CHAINE') return analyserJouer(flux, outils);
+  if (estLeMot(token, 'jouer') && (estLeMot(flux.regarder(1), 'son') || estLeMot(flux.regarder(1), 'musique')) && (flux.regarder(2).type === 'CHAINE' || flux.regarder(2).type === 'IDENTIFIANT' || (flux.regarder(2).type === 'MOT_CLE' && !flux.regarder(2).reserve))) return analyserJouer(flux, outils);
   if (estLeMot(token, 'arreter') && estLeMot(flux.regarder(1), 'musique') && finDeLigne(flux.regarder(2))) {
     flux.avancer();
     flux.avancer();
@@ -311,8 +311,9 @@ function analyserChaqueImage(flux: FluxTokens, outils: OutilsJeux): Evenement {
 function analyserJouer(flux: FluxTokens, outils: OutilsJeux): SonJeu {
   const debut = flux.avancer();
   const musique = estLeMot(flux.avancer(), 'musique');
-  const fichier = flux.avancer().valeur;
-  const son: SonJeu = { type: 'SonJeu', operation: musique ? 'musique' : 'son', fichier, ligne: debut.ligne };
+  const son: SonJeu = flux.actuel().type === 'CHAINE'
+    ? { type: 'SonJeu', operation: musique ? 'musique' : 'son', fichier: flux.avancer().valeur, ligne: debut.ligne }
+    : { type: 'SonJeu', operation: musique ? 'musique' : 'son', valeur: outils.expression(flux), ligne: debut.ligne };
   for (;;) {
     if (estLeMot(flux.actuel(), 'en') && estLeMot(flux.regarder(1), 'boucle')) {
       if (!musique) throw new ErreurSyntaxique('« en boucle » va avec une musique : jouer la musique "theme.mp3" en boucle. Un son court se joue une fois.', debut.ligne);

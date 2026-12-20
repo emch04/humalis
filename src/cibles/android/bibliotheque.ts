@@ -1752,7 +1752,70 @@ ${NOMS_DE_CHAMPS_KT}
 
 ${REPONSES_KT}
 
-private class Reponse(val code: Int, val corps: String, val cookies: List<String>)
+private class Reponse(val code: Int, val corps: String, val cookies: List<String>, val octets: ByteArray? = null, val typeContenu: String = "")
+
+/** Les réponses binaires d'une source (« et rend un son / une image / un fichier ») : vérifiées, gardées avec leur type, jouables. */
+object MediasSources {
+    private val donneesParAdresse = java.util.concurrent.ConcurrentHashMap<String, Pair<ByteArray, String>>()
+    private var lecteur: android.media.MediaPlayer? = null
+
+    fun estBinaire(type: String): Boolean =
+        type.startsWith("audio/") || type.startsWith("image/") || type.startsWith("video/")
+            || type == "application/octet-stream" || type == "application/pdf"
+
+    fun typeImage(octets: ByteArray): String? {
+        if (octets.size < 12) return null
+        val b = { i: Int -> octets[i].toInt() and 0xFF }
+        if (b(0) == 0x89 && b(1) == 0x50 && b(2) == 0x4E && b(3) == 0x47) return "image/png"
+        if (b(0) == 0xFF && b(1) == 0xD8 && b(2) == 0xFF) return "image/jpeg"
+        if (b(0) == 0x47 && b(1) == 0x49 && b(2) == 0x46) return "image/gif"
+        if (b(0) == 0x52 && b(1) == 0x49 && b(2) == 0x46 && b(3) == 0x46
+            && b(8) == 0x57 && b(9) == 0x45 && b(10) == 0x42 && b(11) == 0x50) return "image/webp"
+        return null
+    }
+
+    private fun extensionPour(type: String, rend: String): String = when (type) {
+        "image/png" -> "png"
+        "image/jpeg" -> "jpg"
+        "image/gif" -> "gif"
+        "image/webp" -> "webp"
+        "audio/wav", "audio/x-wav", "audio/wave" -> "wav"
+        "audio/mpeg", "audio/mp3" -> "mp3"
+        "audio/mp4", "audio/m4a", "audio/aac" -> "m4a"
+        "audio/ogg" -> "ogg"
+        "application/pdf" -> "pdf"
+        else -> if (rend == "son") "wav" else "bin"
+    }
+
+    fun enregistrer(octets: ByteArray, typeContenu: String, rend: String): String {
+        val image = typeImage(octets)
+        if (rend == "image" && image == null) {
+            throw ErreurHumalis("La réponse n'est pas une image (JPEG, PNG, WebP ou GIF attendu).")
+        }
+        val type = image ?: typeContenu.ifBlank { if (rend == "son") "audio/wav" else "application/octet-stream" }
+        val ext = extensionPour(type, rend)
+        val fichier = java.io.File.createTempFile("humalis-media-", ".$ext")
+        fichier.writeBytes(octets)
+        val uri = fichier.toURI().toString()
+        donneesParAdresse[uri] = octets to type
+        return uri
+    }
+
+    fun jouer(adresse: String, volume: Double? = null) {
+        if (adresse.isBlank()) return
+        try {
+            lecteur?.release()
+            lecteur = android.media.MediaPlayer().apply {
+                setDataSource(adresse)
+                val v = (volume ?: 1.0).coerceIn(0.0, 1.0).toFloat()
+                setVolume(v, v)
+                prepare()
+                start()
+            }
+        } catch (_: Exception) {
+        }
+    }
+}
 
 ${ADRESSES_KT.trim()}
 
@@ -1836,8 +1899,10 @@ object Serveur {
             }
             val code = connexion.responseCode
             val flux = if (code >= 400) connexion.errorStream else connexion.inputStream
-            val texte = flux?.use { String(octetsBornes(it), Charsets.UTF_8) } ?: ""
-            Reponse(code, texte, connexion.headerFields["Set-Cookie"] ?: emptyList())
+            val raw = flux?.use { octetsBornes(it) } ?: ByteArray(0)
+            val texte = String(raw, Charsets.UTF_8)
+            val typeContenu = (connexion.contentType ?: "").substringBefore(';').trim().lowercase()
+            Reponse(code, texte, connexion.headerFields["Set-Cookie"] ?: emptyList(), raw, typeContenu)
         } finally {
             connexion.disconnect()
         }
@@ -2245,6 +2310,7 @@ object Serveur {
         source: SourceHumalis? = null,
         filtres: List<Pair<String, String>> = emptyList(),
         dans: String? = null,
+        rend: String? = null,
         suivi: ((EtatRequete) -> Unit)? = null,
         cleEnvoi: String? = null,
         sansReponse: Boolean = false,
@@ -2282,6 +2348,14 @@ object Serveur {
                 throw erreur
             }
             // Une réponse qu'aucune variable n'attend n'est pas lue ; celle d'une API qui ne se lit pas est une erreur.
+            if (rend != null && !sansReponse) {
+                val urlMedia = MediasSources.enregistrer(r.octets ?: ByteArray(0), r.typeContenu, rend)
+                suivi?.invoke(EtatRequete())
+                return urlMedia
+            }
+            if (source != null && !sansReponse && MediasSources.estBinaire(r.typeContenu)) {
+                throw ErreurHumalis("La route a renvoyé un contenu binaire (\${r.typeContenu}) mais n’annonce pas ce qu’elle rend. Ajoutez « et rend un son », « et rend une image » ou « et rend un fichier » sur la route.")
+            }
             val vide = r.corps.isBlank() || sansReponse
             val lue = if (vide) null else if (source == null) lireJson(r.corps) else lireReponse(r.corps, source.enveloppe)
             suivi?.invoke(EtatRequete())
@@ -2303,10 +2377,11 @@ object Serveur {
         source: SourceHumalis? = null,
         filtres: List<Pair<String, String>> = emptyList(),
         dans: String? = null,
+        rend: String? = null,
         suivi: ((EtatRequete) -> Unit)? = null,
         horsLigne: Boolean = false,
     ): Any? = try {
-        appel(adresse, methode, envoi, id, source, filtres, dans, suivi)
+        appel(adresse, methode, envoi, id, source, filtres, dans, rend, suivi)
     } catch (e: ErreurHumalis) {
         // Sans réseau, une variable « hors ligne » montre simplement ce qu'elle a gardé.
         // La page parle de l'état de la variable : elle montre l'erreur elle-même.
@@ -2343,9 +2418,10 @@ object Serveur {
         source: SourceHumalis? = null,
         filtres: List<Pair<String, String>> = emptyList(),
         dans: String? = null,
+        rend: String? = null,
         suivi: ((EtatRequete) -> Unit)? = null,
     ): Boolean = try {
-        appel(adresse, methode, envoi, id, source, filtres, dans, suivi, sansReponse = true)
+        appel(adresse, methode, envoi, id, source, filtres, dans, rend, suivi, sansReponse = true)
         true
     } catch (e: ErreurHumalis) {
         Messages.afficher(e.raison, "erreur")

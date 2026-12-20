@@ -1369,6 +1369,8 @@ type ActionSeule =
       filtrant?: { cle: string; valeur: Valeur }[];
       /** Le chemin de la valeur utile dans la réponse de la source (« products »). */
       dans?: string;
+      /** « et rend un son / une image / un fichier » : réponse binaire gardée en mémoire. */
+      rend?: 'son' | 'image' | 'fichier';
     }
   /** « supprimer p de "produits" » : sur le serveur, par l'identifiant de la donnée. */
   | { type: 'suppression'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; source?: string; /** Le corps que demande l'API : « avec confirmation = nom_tape ». */ confirmations?: { champ: string; valeur: Valeur }[]; /** L'adresse désigne déjà l'objet : son identifiant ne s'y ajoute pas. */ seul?: true; enAttente?: boolean }

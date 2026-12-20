@@ -697,6 +697,10 @@ export class EcrivainActions {
           e.ligne(`Camera3dHumalis.tourner(${a.angle ? this.hote.valeurs.nombre(a.angle) : '0'})`);
           return;
         }
+        if (a.valeur) {
+          e.ligne(`LecteurMediaSource.jouer(${this.hote.valeurs.enTexte(a.valeur)}${a.volume ? `, volume: ${this.hote.valeurs.nombre(a.volume)}` : ''})`);
+          return;
+        }
         const fichier = a.fichier ?? '';
         const local = !/^([a-z][a-z0-9+.-]*:|\/)/i.test(fichier.trim());
         const source = local && this.hote.ressource ? `.locale(${chaineSwift(this.hote.ressource(fichier))})` : `.adresse(${chaineSwift(fichier)})`;
@@ -983,6 +987,7 @@ export class EcrivainActions {
     };
     if (a.filtrant?.length) options.push(`filtres: [${a.filtrant.map((f) => `(${chaineSwift(f.cle)}, ${parametre(f.valeur)})`).join(', ')}]`);
     if (a.dans !== undefined) options.push(`dans: ${chaineSwift(a.dans)}`);
+    if (a.rend !== undefined) options.push(`rend: ${chaineSwift(a.rend)}`);
     // « La dernière requête gagne » : pour une même variable, seule la dernière demande partie écrit la valeur et son état. Une
     // variable partagée a un seul registre pour toute l'application : la demande d'un autre composant compte aussi.
     const registre = resultat?.code.startsWith('Partage.commun.') ? 'JetonsRequetes.partages' : 'jetons';

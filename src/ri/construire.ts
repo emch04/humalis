@@ -1280,6 +1280,7 @@ class Construction {
                   source: instruction.source,
                   filtrant: instruction.filtrant?.map((f) => ({ cle: f.cle, valeur: this.valeur(f.valeur) })),
                   dans: this.analyse.reglesSources.get(instruction)?.dans,
+                  ...(this.analyse.reglesSources.get(instruction)?.rend ? { rend: this.analyse.reglesSources.get(instruction)!.rend } : {}),
                 }
               : {}),
           });

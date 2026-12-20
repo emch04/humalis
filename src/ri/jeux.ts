@@ -244,6 +244,8 @@ export interface ActionSonRI {
   type: 'son';
   operation: SonJeu['operation'];
   fichier?: string;
+  /** « jouer le son reponse_voix » : un son reçu en mémoire (route « rend un son ») ou une adresse. */
+  valeur?: Valeur;
   volume?: Valeur;
   boucle?: boolean;
   /** Vibrer : en secondes ; la manette 1 à 4. */
@@ -601,6 +603,7 @@ export function sonDe(son: SonJeu, t: Pick<Traduire, 'valeur'>): ActionSonRI {
     type: 'son',
     operation: son.operation,
     ...(son.fichier !== undefined ? { fichier: son.fichier } : {}),
+    ...(son.valeur ? { valeur: t.valeur(son.valeur) } : {}),
     ...(son.volume ? { volume: t.valeur(son.volume) } : {}),
     ...(son.boucle ? { boucle: true } : {}),
     ...(son.duree ? { duree: t.valeur(son.duree) } : {}),

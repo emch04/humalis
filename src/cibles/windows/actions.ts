@@ -672,6 +672,10 @@ export class EcrivainActions {
           e.ligne(`JeuHumalis.Vibrer(${a.duree ? this.x.enNombre(a.duree) : '0.2'}, ${a.manette ?? 1});`);
           return;
         }
+        if (a.valeur) {
+          e.ligne(`MediasSources.Jouer(${this.x.enTexte(a.valeur)}${a.volume ? `, ${this.x.enNombre(a.volume)}` : ''});`);
+          return;
+        }
         const fichier = a.fichier ?? '';
         const source = chaineCs(estFichierLocal(fichier) ? nomDeLaCopie(fichier) : fichier);
         const volume = a.volume ? `, ${this.x.enNombre(a.volume)}` : '';
@@ -738,6 +742,7 @@ export class EcrivainActions {
     if (a.source !== undefined) options.push(`source: ${sourceCs(a.source)}`);
     if (a.filtrant?.length) options.push(`filtres: new (string, object?)[] { ${a.filtrant.map((f) => `(${chaineCs(f.cle)}, ${this.x.expr(f.valeur)})`).join(', ')} }`);
     if (a.dans !== undefined) options.push(`dans: ${chaineCs(a.dans)}`);
+    if (a.rend !== undefined) options.push(`rend: ${chaineCs(a.rend)}`);
     const adresse = this.adresse(a);
     const resultat = a.resultat !== undefined ? this.lieu(a.resultat) : undefined;
     if (a.resultat !== undefined && !resultat) return;

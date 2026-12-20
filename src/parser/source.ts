@@ -224,7 +224,22 @@ function analyserRegleSource(flux: FluxTokens): RegleSource {
   }
   let dans: string | undefined;
   if (flux.accepter('MOT_CLE', 'dans')) dans = flux.attendre('CHAINE', undefined, 'le chemin de la valeur dans la réponse, entre guillemets').valeur;
-  return { type: 'RegleSource', qui, action, liste, donnee, ...(remplacement ? { remplacement } : {}), dans, ligne: debut.ligne };
+  // « et rend un son », « et rend une image » ou « et rend un fichier » : réponse binaire (les octets et leur type sont gardés).
+  let rend: 'son' | 'image' | 'fichier' | undefined;
+  if (estLeMot(flux.actuel(), 'et') && estLeMot(flux.regarder(1), 'rend')) flux.avancer();
+  if (estLeMot(flux.actuel(), 'rend')) {
+    const tokenRend = flux.avancer();
+    const sorte = mot(flux.actuel());
+    if (sorte !== 'son' && sorte !== 'image' && sorte !== 'fichier') {
+      throw new ErreurSyntaxique(
+        `après « rend », écrivez « un son », « une image » ou « un fichier » ; « ${ecrit(flux.actuel())} » a été trouvé`,
+        tokenRend.ligne,
+      );
+    }
+    flux.avancer();
+    rend = sorte;
+  }
+  return { type: 'RegleSource', qui, action, liste, donnee, ...(remplacement ? { remplacement } : {}), dans, ...(rend ? { rend } : {}), ligne: debut.ligne };
 }
 
 /**

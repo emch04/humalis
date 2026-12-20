@@ -368,6 +368,8 @@ export interface SonJeu {
   type: 'SonJeu';
   operation: 'son' | 'musique' | 'arreterMusique' | 'vibrer' | 'tourner';
   fichier?: string;
+  /** « jouer le son reponse_voix » : un son reçu en mémoire (route « rend un son ») ou une adresse. */
+  valeur?: Expression;
   volume?: Expression;
   boucle?: boolean;
   /** Vibrer : la durée en secondes et la manette (1 sans numéro). */
