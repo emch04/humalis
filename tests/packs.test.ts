@@ -21,6 +21,9 @@ describe('les packs Astratra du compilateur', () => {
       '@astratra/mcp',
       '@astratra/resilience',
       '@astratra/client',
+      // Les expériences : le tirage dans les pages (1.1.1, qui tourne dans un navigateur) et la vérification des mesures au serveur.
+      '@astratra/flags',
+      '@astratra/flags',
     ]);
     for (const pack of PACKS) expect(pack.version).toMatch(/^\d+\.\d+\.\d+$/);
   });

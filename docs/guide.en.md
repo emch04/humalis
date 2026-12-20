@@ -4895,6 +4895,107 @@ page "shop" :
 In the Apple, Android, Windows and desktop apps, `memorisee en secret` stores the value in the
 device's encrypted vault (the Keychain on a Mac, for example).
 
+### Two versions of a page: experiments
+
+An experiment shows one variant to some people and another to the others, then counts which one
+works best. Each person always lands on the same variant:
+
+```humalis
+experience "connexion" :
+    variante "nuit" pour 50 %
+    variante "rouge" pour 50 %
+
+serveur "app" :
+    donnee note :
+        texte : texte
+    route "notes" :
+        tout le monde peut lire note
+
+page "connexion" :
+    selon l'experience "connexion" :
+        cas "nuit" :
+            titre "Welcome back"
+        cas "rouge" :
+            titre "Good to see you"
+    si l'experience "connexion" est "nuit" :
+        texte "Good evening"
+    formulaire "acces" :
+        champ email "Email address" avec obligatoire
+        champ mot de passe "Password" avec obligatoire
+        bouton "Sign in"
+    quand le formulaire "acces" est soumis :
+        se connecter avec champ "Email address" et champ "Password"
+        compter la reussite de l'experience "connexion"
+```
+
+- `experience "connexion" entre "nuit" et "rouge"` splits evenly, on a single line.
+- The weights add up to 100 %. The first variant is the default.
+- `l'experience "connexion"` is the name of the variant: `selon … : cas "…" :` and `si … est "…"` read it like
+  any other value, in a page or in an action.
+- The variant is drawn on the device, with the same calculation as the `@astratra/flags` pack (on the web, the pack
+  itself). The page shows at once, even offline, and never switches variant in front of the person.
+- A random anonymous key is kept on the device. The person keeps their variant when they sign in.
+- The first time a person sees the variant, the view is counted; `compter la reussite` counts the success. Each
+  person counts once for each.
+- Measurements go to the project's server. With neither server nor source, nothing is sent.
+- An admin reads the results at `GET /api/experiences/resultats`: for each variant, the people who saw it, those who
+  succeeded after seeing it, the rate, and the 95 % confidence interval (`bas`, `haut`). As long as two variants'
+  intervals overlap, the difference is not settled yet.
+
+To end the test, `gagnante "nuit"` in the block: everyone sees that variant, with no other change, and nothing is
+counted any more.
+
+```humalis
+experience "connexion" :
+    variante "nuit" pour 50 %
+    variante "rouge" pour 50 %
+    gagnante "nuit"
+
+page "connexion" :
+    selon l'experience "connexion" :
+        cas "nuit" :
+            titre "Welcome back"
+        cas "rouge" :
+            titre "Good to see you"
+```
+
+With an API written elsewhere, `depuis la source` hands it the weights and the measurements:
+
+```humalis
+source "comptes" :
+    adresse "https://api.example.com"
+    donnee profil :
+        nom : texte
+    route "profil" :
+        lire un profil dans "profil"
+
+experience "connexion" depuis la source "comptes" :
+    variante "nuit" pour 50 %
+    variante "rouge" pour 50 %
+
+page "connexion" :
+    si l'experience "connexion" est "rouge" :
+        titre "Good to see you"
+    sinon :
+        titre "Welcome back"
+```
+
+- The source serves its rules at `GET experiences/regles`, in the `@astratra/flags` format
+  (`{ "flags": { "connexion": { "type": "string", "variants": [{ "name": "nuit", "value": "nuit", "weight": 70 }, …] } } }`).
+  Weights change without republishing: the app keeps the last valid copy and uses it at the next launch. The written
+  weights apply until a copy arrives.
+- Measurements are sent as `POST experiences/mesures`:
+  `{ "experience": "connexion", "variante": "nuit", "cle": "…", "evenement": "affichage" }` (or `"reussite"`).
+- A source with a secret token does not fit: its calls go through the server, which only opens its declared routes.
+
+The project's server recomputes the variant of each measurement itself, and the measurement route goes through the
+security pack's rate limiter. A measurement stays anonymous: someone who invents keys can skew it, and the limiter
+slows that down without preventing it. An experiment protects nothing: never hide behind it what a person must not
+see. Depending on the country, keeping a key on the device for measurement may require the person's consent: whoever
+publishes has to check.
+
+The static site (`--statique`) and the command-line program draw the variant without sending measurements.
+
 ---
 
 ## 20. Navigation

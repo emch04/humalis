@@ -27,6 +27,9 @@ export const PACKS: readonly { nom: string; version: string; cible: string }[] =
   { nom: '@astratra/mcp', version: VERSIONS_SERVEUR.mcp, cible: 'serveur' },
   { nom: '@astratra/resilience', version: VERSIONS_SERVEUR.resilience, cible: 'serveur' },
   { nom: '@astratra/client', version: VERSIONS.client, cible: 'web' },
+  // Seulement dans un programme qui déclare une expérience : le tirage dans les pages, la vérification des mesures au serveur.
+  { nom: '@astratra/flags', version: VERSIONS.flags, cible: 'web' },
+  { nom: '@astratra/flags', version: VERSIONS_SERVEUR.flags, cible: 'serveur' },
 ];
 
 export type GenreDeChangement = 'a_jour' | 'correctif' | 'nouveautes' | 'grand_changement' | 'plus_ancienne' | 'illisible';

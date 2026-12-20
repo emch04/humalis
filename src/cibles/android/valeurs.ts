@@ -367,6 +367,9 @@ export class Valeurs {
         return 'Apparence.sombre()';
       case 'themeAutomatique':
         return 'Apparence.automatique()';
+      case 'experience':
+        // La variante tirée pour cette personne (Experiences.kt) ; la première lecture compte l'affichage.
+        return `ExperiencesHumalis.variante(${chaineKotlin(v.nom)})`;
     }
   }
 

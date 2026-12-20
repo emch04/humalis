@@ -356,6 +356,9 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'themeSombre':
       // Le thème affiché (humalis.js), relu à chaque dessin.
       return 'themeSombre()';
+    case 'experience':
+      // La variante tirée pour cette personne (experiences.js) ; la première lecture compte l'affichage.
+      return `varianteExperience(${JSON.stringify(valeur.nom)})`;
     case 'themeAutomatique':
       // Le thème suit celui du système (humalis.js), relu à chaque dessin.
       return 'themeAutomatique()';
@@ -726,6 +729,9 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
     case 'themeSombre':
     case 'themeAutomatique':
       return false;
+    // La variante dépend de la personne : le HTML de départ ne la connaît pas (la place reste vide).
+    case 'experience':
+      return undefined;
     case 'erreurRequete':
     case 'jetonVerification':
     case 'adresseSource':

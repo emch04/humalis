@@ -1,4 +1,5 @@
 import { remonterVariablesDesBlocs } from './variables-des-blocs.js';
+import { analyserExperiences } from './experiences.js';
 import { analyserRobots } from './robots.js';
 import { schemaConnu, analyserAgregatDeColonne, analyserColonneDeTableau, analyserLectureDeTableau, analyserListeDeTableau, analyserOperationTableau, infoTableauxVide, typeDeColonne, type ColonneTableau, type HoteTableaux, type InfoTableaux, analyserTableauMontre } from './tableaux.js';
 import { analyserOperationOptim, infoOptimVide, type HoteOptim, type InfoOptim } from './optim.js';
@@ -909,6 +910,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   verifierEvenementsSalons(programme.pages, programme.serveurs, (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }));
   verifierRoles(programme, resultat.diagnostics);
   analyserSources(programme.sources, programme.serveurs, resultat.diagnostics);
+  analyserExperiences(programme, resultat.diagnostics);
   analyserNavigation(programme, resultat.diagnostics);
   analyserPublication(programme, resultat.diagnostics);
 
@@ -2410,6 +2412,11 @@ class AnalysePage {
         for (const valeur of [instruction.actuel, instruction.nouveau]) this.typeDe(valeur);
         return;
       }
+
+      // « compter la reussite de l'experience "…" » : l'expérience est vérifiée par analyserExperiences (experiences.ts).
+      case 'CompterReussite':
+        if (contexte === 'vue') this.horsEvenement('compter la reussite', instruction.ligne);
+        return;
 
       case 'CreationCompte':
       case 'ConfirmationAdresse': {
@@ -4082,6 +4089,9 @@ class AnalysePage {
       case 'ThemeSombre':
       case 'ThemeAutomatique':
         return BOOLEEN;
+      // « l'experience "connexion" » : le nom de la variante tirée.
+      case 'VarianteExperience':
+        return TEXTE;
       case 'JetonVerification':
         this.jetonsVerification.push(expression.ligne);
         return TEXTE;
@@ -6575,6 +6585,8 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return 'creer mon compte';
     case 'ConfirmationAdresse':
       return 'confirmer mon adresse';
+    case 'CompterReussite':
+      return 'compter la reussite';
     case 'Suppression':
       return 'supprimer';
     case 'Modification':

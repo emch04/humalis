@@ -686,6 +686,9 @@ export class EcrivainActions {
       case 'jouerSequence':
         e.ligne(`Sequence3dHumalis.Jouer(${chaineCs(a.nom)});`);
         return;
+      case 'reussiteExperience':
+        e.ligne(`ExperiencesHumalis.Reussite(${chaineCs(a.nom)});`);
+        return;
       default:
         return this.hote.refuser(`« ${NOMS_ACTIONS[a.type] ?? a.type} »`);
     }

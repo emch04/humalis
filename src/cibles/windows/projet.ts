@@ -2,6 +2,7 @@ import { etatsPartagesCs } from './noms.js';
 import { CONNEXION_GOOGLE_CS } from './bibliotheque/connexion-google.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { MISE_EN_FORME_WPF } from './bibliotheque/mise-en-forme.js';
+import { experiencesCs } from '../commun/experiences-natif.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
 import { FICHIER_ICONE_WINDOWS } from './icone.js';
 import { utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
@@ -894,6 +895,8 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/AdresseExterne.cs', ADRESSE_EXTERNE_CS);
   fichiers.set('Humalis/Systeme.cs', SYSTEME_CS);
   fichiers.set('Humalis/Serveur.cs', serveurCs(application));
+  // Les expériences : le seau recopié, la clé dans la mémoire de l'appareil, les mesures par le client réseau (experiences-natif.ts).
+  if (application.experiences?.length) fichiers.set('Humalis/Experiences.cs', experiencesCs(application));
   // Les limites des données, vérifiées avant l'envoi comme sur le serveur.
   fichiers.set('Humalis/Limites.cs', limitesCsharp(limitesDesRoutes(application.serveurs, camelJson)));
   fichiers.set('Humalis/Direct.cs', DIRECT_CS);

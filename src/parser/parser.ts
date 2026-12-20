@@ -52,6 +52,7 @@ import { lireAdresse } from './adresse.js';
 import { estChoixFichier, analyserChoixFichier, estEnvoiFichier, analyserEnvoiFichier, analyserTypeFichier } from './fichier.js';
 import { estGraphique, analyserGraphique, estSerieSeule, refuserSerieSeule } from './medias.js';
 import { estTheme, analyserTheme, estChangerTheme, analyserChangerTheme } from './theme.js';
+import { estExperience, analyserExperience, analyserValeurExperience, estCompterReussite, analyserCompterReussite } from './experiences.js';
 import { analyserAUneSuite, analyserPhraseMorceaux, apresInstruction, lireMorceau, requeteParMorceaux } from './morceaux.js';
 import { uniteDeMesure, uniteEnDeuxMots } from '../analyse/unites.js';
 import { analyserInstructionJeu, analyserValeurJeu, analyserSuiteJeu, analyserComparaisonJeu, analyserCollision, analyserSurCarteGraphique, remonterCarteGraphique } from './jeux.js';
@@ -74,6 +75,7 @@ import type {
   DefinitionComposant,
   Serveur,
   Source,
+  Experience,
   Donnee,
   TypeChamp,
   Route,
@@ -210,6 +212,7 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
   const iasAppareil: DeclarationIaAppareil[] = [];
   const agentsAppareil: AgentAppareil[] = [];
   const sources: Source[] = [];
+  const experiences: Experience[] = [];
   const fonctions: DefinitionFonction[] = [];
   const typesDeclares: DeclarationType[] = [];
   const roles: DeclarationRole[] = [];
@@ -430,6 +433,13 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
 
     if (estLeMot(flux.actuel(), 'source') && flux.regarder(1).type === 'CHAINE') {
       sources.push(analyserSource(flux));
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
+    // « experience "connexion" : », « experience "connexion" entre "a" et "b" » (experiences.ts).
+    if (estExperience(flux)) {
+      experiences.push(analyserExperience(flux));
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -837,7 +847,7 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(paquetsCarte ? { paquetsCarte } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages: [...partages, ...declarationsRos()], composantsExternes, composants, serveurs, ...(iasAppareil.length ? { iasAppareil } : {}), ...(agentsAppareil.length ? { agentsAppareil } : {}), sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), ...(pilotesLus().length ? { pilotes: pilotesLus() } : {}), ...(robots.length ? { robots } : {}), ...(mondes.length ? { mondes } : {}), ...(dessins3d.length ? { dessins3d } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(paquetsCarte ? { paquetsCarte } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages: [...partages, ...declarationsRos()], composantsExternes, composants, serveurs, ...(iasAppareil.length ? { iasAppareil } : {}), ...(agentsAppareil.length ? { agentsAppareil } : {}), sources, ...(experiences.length ? { experiences } : {}), fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), ...(pilotesLus().length ? { pilotes: pilotesLus() } : {}), ...(robots.length ? { robots } : {}), ...(mondes.length ? { mondes } : {}), ...(dessins3d.length ? { dessins3d } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
   // Les méthodes des types deviennent des fonctions du haut du fichier (src/parser/methodes.ts), avant le dépliage des actions.
   if (!garderLesMethodes) deplierMethodes(programme);
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).
@@ -3017,6 +3027,8 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   if (estLeMot(flux.actuel(), 'selon') && !(flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '=')) {
     return analyserSelon(flux);
   }
+  // « compter la reussite de l'experience "connexion" » (experiences.ts).
+  if (estCompterReussite(flux)) return analyserCompterReussite(flux);
 
   // « rendre prix * 2 » : la valeur d'une fonction ; « rendre » seul reste un nom possible.
   const apresRendre = flux.regarder(1);
@@ -5338,6 +5350,9 @@ export function analyserFacteurSeul(flux: FluxTokens): Expression {
 
   const tempsReel = analyserValeurTempsReel(flux);
   if (tempsReel) return tempsReel;
+  // « l'experience "connexion" » : la variante tirée (experiences.ts).
+  const experience = analyserValeurExperience(flux);
+  if (experience) return experience;
   const persistance = analyserValeurPersistance(flux);
   if (persistance) return persistance;
   const salon = analyserValeurSalon(flux);

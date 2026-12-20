@@ -131,6 +131,8 @@ export interface Application {
   schemasIaAppareil?: Record<string, SchemaIa>;
   /** Les API existantes que les pages appellent (« source "…" : »). */
   sources: SourceRI[];
+  /** Les « experience "…" » du fichier (src/ri/experiences.ts) ; absent sans expérience. */
+  experiences?: ExperienceRI[];
   /** Les fonctions écrites en haut du fichier : des calculs réutilisables. */
   fonctions: FonctionRI[];
   /** « programme : » : ce que fait le programme en ligne de commande (cible « programme »). « arguments » y est une variable. */
@@ -514,6 +516,8 @@ export interface ProjetServicesRI {
 
 export interface ServeurRI {
   calculsNatifs?: FonctionRI[];
+  /** Les expériences dont ce serveur reçoit les mesures (POST /api/experiences/mesures) et donne les résultats. */
+  experiences?: ExperienceRI[];
   /**
    * « websocket "partie" pour joueur : » : l'adresse /ws/partie ; « pour » : tous, connecte ou des rôles. Chaque événement
    * voit « client » (id, compte) et, à l'arrivée d'un message, « message » (texte).
@@ -1488,6 +1492,8 @@ type ActionSeule =
   | { type: 'creationCompte'; email: Valeur; motDePasse: Valeur; champs?: { champ: string; valeur: Valeur }[] }
   /** « confirmer mon adresse » : POST /auth/confirmation avec le jeton lu dans l'adresse (#jeton=…). */
   | { type: 'confirmationAdresse' }
+  /** « compter la reussite de l'experience "connexion" » : une fois par personne, vers le serveur ou la source. */
+  | { type: 'reussiteExperience'; nom: string }
   | {
       type: 'repetition';
       variable: string;
@@ -1616,6 +1622,8 @@ export type Valeur =
   | { type: 'themeSombre' }
   /** « theme est automatique » : le thème suit celui du système. */
   | { type: 'themeAutomatique' }
+  /** « l'experience "connexion" » : le nom de la variante tirée pour cette personne (src/ri/experiences.ts). */
+  | { type: 'experience'; nom: string }
   /** « rien » : pas encore de valeur. */
   | { type: 'rien' }
   /** Une valeur lue pendant une partie : touches, manette, doigt, collisions (jeux.ts). */
@@ -1812,5 +1820,17 @@ export interface PiloteRI {
   adresse?: number;
   champs: { nom: string; typeValeur: TypeValeur }[];
   fonctions: FonctionRI[];
+  ligne: number;
+}
+
+/**
+ * Une expérience : ses variantes et leurs poids en pourcentage (total 100), sa gagnante (le test est fini : tout le
+ * monde la voit, plus aucune mesure), et la source d'où viennent les poids et où vont les mesures.
+ */
+export interface ExperienceRI {
+  nom: string;
+  variantes: { nom: string; poids: number }[];
+  gagnante?: string;
+  source?: string;
   ligne: number;
 }

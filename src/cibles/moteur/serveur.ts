@@ -53,7 +53,7 @@ ${codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel))}
 ${sources || fichiers ? preuveJs(session && sourceSession !== undefined) : ''}${serveurTexte(sources, sessionDuServeur)}
 ${session ? sessionTexte(baseSession, sourceSession, sessionDuServeur, avecSecuriteWeb(application), avecParlerAgent, [...routesAgents]) : ''}
 ${avecLocalesSynchro(application) ? reseauLocal(sessionDuServeur) : ''}
-${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}`;
+${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}${application.experiences?.length ? experiencesServeurJs(sources) : ''}`;
 }
 
 function sessionTexte(base: string, source: SourceRI | undefined, renouveler: boolean, securite: boolean, avecAgents = false, routesAgents: [string, string][] = []): string {
@@ -1328,3 +1328,56 @@ export async function televerser(choisi, adresse, options, actuelle) {
   }
 }
 `;
+
+/**
+ * Les mesures et les règles des expériences (experiences.js) : vers le serveur Humalis (POST /api/experiences/mesures,
+ * avec le jeton CSRF des envois), ou vers la source (« experience … depuis la source … » : GET experiences/regles et
+ * POST experiences/mesures, avec ses en-têtes et sa session). Une mesure ne montre jamais de message : elle se retente
+ * au lancement suivant.
+ */
+function experiencesServeurJs(sources: boolean): string {
+  return `
+// Les expériences : une mesure part sans retenir la page (keepalive : même si la personne change de page tout de suite).
+export async function envoyerMesureExperience(destination, corps) {
+  try {
+    const entetes = new Headers({ 'Content-Type': 'application/json' });
+    if (destination === 'serveur') {
+      ajouterCsrf(entetes);
+      const reponse = await envoyerAvecJeton(BASE + '/api/experiences/mesures', { method: 'POST', headers: entetes, credentials: 'same-origin', body: JSON.stringify(corps), keepalive: true });
+      return reponse.ok;
+    }${sources ? `
+    const source = SOURCES[destination.source];
+    if (!source) return false;
+    for (const [nom, valeur] of Object.entries(source.entetes)) entetes.set(nom, valeur);
+    if (source.session) ajouterCsrf(entetes);
+    const envoi = { method: 'POST', headers: entetes, credentials: source.session ? 'include' : 'omit', body: JSON.stringify(corps), keepalive: true };
+    const reponse = await (source.session ? envoyerAvecJeton : fetch)(source.base + '/experiences/mesures', envoi);
+    return reponse.ok;` : `
+    return false;`}
+  } catch {
+    return false;
+  }
+}
+/** Les règles d'une source (le format de @astratra/flags), ou null ; elles servent au lancement suivant. */
+export async function lireReglesExperiences(nom) {${sources ? `
+  const source = SOURCES[nom];
+  if (!source) return null;
+  const controle = new AbortController();
+  const minuteur = setTimeout(() => controle.abort(), 5000);
+  try {
+    const entetes = new Headers({ Accept: 'application/json' });
+    for (const [cle, valeur] of Object.entries(source.entetes)) entetes.set(cle, valeur);
+    const reponse = await fetch(source.base + '/experiences/regles', { headers: entetes, credentials: source.session ? 'include' : 'omit', signal: controle.signal });
+    if (!reponse.ok) return null;
+    const corps = await reponse.json();
+    // Une source qui range ses réponses (« enveloppe "data" ») range aussi ses règles.
+    return corps && typeof corps === 'object' && !corps.flags && source.enveloppe ? suivre(corps, source.enveloppe) : corps;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(minuteur);
+  }` : `
+  return null;`}
+}
+`;
+}
