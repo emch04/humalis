@@ -80,12 +80,12 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var fg: CGFloat?, fs: CGFloat?, fb: MesureHumalis?
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
-    var ic: Int?, fi: Int?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?
+    var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?
     var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, st: [Double]?, sw: Double?, fl: [Double]?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 }
@@ -160,6 +160,7 @@ struct StyleHumalis: Codable, Hashable {
     var cach: Bool? { get { stockage.v.cach } set { ecrire { $0.cach = newValue } } }
     var ic: Int? { get { stockage.v.ic } set { ecrire { $0.ic = newValue } } }
     var fi: Int? { get { stockage.v.fi } set { ecrire { $0.fi = newValue } } }
+    var fip: ImageFondHumalis? { get { stockage.v.fip } set { ecrire { $0.fip = newValue } } }
     var cv: Bool? { get { stockage.v.cv } set { ecrire { $0.cv = newValue } } }
     var ins: Bool? { get { stockage.v.ins } set { ecrire { $0.ins = newValue } } }
     var lc: Int? { get { stockage.v.lc } set { ecrire { $0.lc = newValue } } }
@@ -854,15 +855,85 @@ struct DegradeJSON: Codable {
     struct Arret: Codable { var p: Double; var c: [Double] }
     var de: [Double]; var a: [Double]; var arrets: [Arret]
 }
+/** Un dégradé radial, en proportions de la forme. */
+struct RadialJSON: Codable { var cx: Double; var cy: Double; var r: Double; var fx: Double?; var fy: Double?; var arrets: [DegradeJSON.Arret] }
+/** Les @keyframes d'un tracé : durée et délai en secondes, boucles (0 : sans fin), images de 0 à 1. */
+struct AnimJSON: Codable {
+    struct Image: Codable { var p: Double; var decalage: Double?; var opacite: Double?; var echelle: [Double]?; var rotation: Double?; var translation: [Double]?; var courbe: [Double]? }
+    var duree: Double; var delai: Double?; var boucles: Double; var sens: String?; var courbe: [Double]?; var origine: [Double]?; var images: [Image]
+}
 struct TraceJSON: Codable {
-    struct R: Codable { var opacite: Double; var couleur: [Double]?; var degrade: DegradeJSON? }
-    struct E: Codable { var epaisseur: Double; var opacite: Double; var couleur: [Double]?; var fixe: Bool? }
+    struct R: Codable { var opacite: Double; var couleur: [Double]?; var degrade: DegradeJSON?; var radial: RadialJSON? }
+    struct E: Codable { var epaisseur: Double; var opacite: Double; var couleur: [Double]?; var fixe: Bool?; var tirets: [Double]?; var decalage: Double?; var bout: String?; var jointure: String? }
     var commandes: String
     var valeurs: [Double]
     var remplissage: R?
     var trait: E?
+    var op: Double?
+    var flou: Double?
+    var echelle: [Double]?
+    var rotation: Double?
+    var translation: [Double]?
+    var anim: AnimJSON?
 }
-struct IconeJSON: Codable { var largeur: Double; var hauteur: Double; var traces: [TraceJSON]; var cadrage: String? }
+struct IconeJSON: Codable { var largeur: Double; var hauteur: Double; var traces: [TraceJSON]; var cadrage: String?; var alignement: [Double]?; var reduit: [TraceJSON]? }
+
+/** Une courbe de temps CSS (cubic-bezier) : la part du chemin parcourue à la part u du temps. */
+nonisolated func courbeHumalis(_ c: [Double]?, _ u: Double) -> Double {
+    guard let c, c.count == 4 else { return u }
+    let (x1, y1, x2, y2) = (c[0], c[1], c[2], c[3])
+    func bx(_ t: Double) -> Double { 3 * (1 - t) * (1 - t) * t * x1 + 3 * (1 - t) * t * t * x2 + t * t * t }
+    func by(_ t: Double) -> Double { 3 * (1 - t) * (1 - t) * t * y1 + 3 * (1 - t) * t * t * y2 + t * t * t }
+    var a = 0.0, b = 1.0, t = u
+    for _ in 0..<30 { t = (a + b) / 2; if bx(t) < u { a = t } else { b = t } }
+    return by(t)
+}
+
+/** Ce qui change dans un tracé animé, à un instant : le décalage des tirets, l'opacité, la transformation. */
+struct EtatTraceHumalis { var decalage: Double?; var op: Double; var forme: CGAffineTransform? }
+
+extension TraceJSON {
+    private func matrice(_ s: [Double], _ r: Double, _ d: [Double], _ o: [Double]) -> CGAffineTransform {
+        CGAffineTransform(translationX: o[0], y: o[1]).translatedBy(x: d[0], y: d[1]).rotated(by: r * .pi / 180).scaledBy(x: s[0], y: s[1]).translatedBy(x: -o[0], y: -o[1])
+    }
+
+    /** Ses valeurs à l'instant t (secondes depuis l'apparition), comme un navigateur joue ses @keyframes ; sans t : au repos. */
+    func etat(_ t: Double?) -> EtatTraceHumalis {
+        let o = anim?.origine ?? [0, 0]
+        let base = (echelle ?? [1, 1], rotation ?? 0, translation ?? [0, 0])
+        let fixe = echelle != nil || rotation != nil || translation != nil ? matrice(base.0, base.1, base.2, o) : nil
+        var e = EtatTraceHumalis(decalage: trait?.decalage, op: op ?? 1, forme: fixe)
+        guard let a = anim, let t, a.duree > 0 else { return e }
+        let x = (t - (a.delai ?? 0)) / a.duree
+        // Avant son délai, ou ses boucles finies : la valeur de repos (« animation-fill-mode: none »).
+        if x < 0 || (a.boucles > 0 && x >= a.boucles) { return e }
+        let tour = floor(x)
+        var p = x - tour
+        let impair = Int(tour) % 2 == 1
+        if a.sens == "reverse" || (a.sens == "alternate" && impair) || (a.sens == "alternate-reverse" && !impair) { p = 1 - p }
+        func valeur<T>(_ lire: (AnimJSON.Image) -> T?, _ repos: T, _ melange: (T, T, Double) -> T) -> T {
+            var images = a.images.compactMap { im in lire(im).map { (im.p, $0, im.courbe ?? a.courbe) } }
+            if images.isEmpty { return repos }
+            if images[0].0 > 0 { images.insert((0, repos, a.courbe), at: 0) }
+            if images[images.count - 1].0 < 1 { images.append((1, repos, a.courbe)) }
+            var i = 0
+            while i + 2 < images.count && p >= images[i + 1].0 { i += 1 }
+            let (p0, v0, c) = images[i], (p1, v1, _) = images[i + 1]
+            let u = p1 > p0 ? min(1, max(0, (p - p0) / (p1 - p0))) : 1
+            return melange(v0, v1, courbeHumalis(c, u))
+        }
+        let ligne = { (a: Double, b: Double, u: Double) in a + (b - a) * u }
+        if trait?.decalage != nil || a.images.contains(where: { $0.decalage != nil }) { e.decalage = valeur({ $0.decalage }, trait?.decalage ?? 0, ligne) }
+        e.op = valeur({ $0.opacite }, op ?? 1, ligne)
+        if a.images.contains(where: { $0.echelle != nil }) {
+            let v = valeur({ im in im.echelle.map { ($0, im.rotation ?? 0, im.translation ?? [0, 0]) } }, base) { a, b, u in
+                ([ligne(a.0[0], b.0[0], u), ligne(a.0[1], b.0[1], u)], ligne(a.1, b.1, u), [ligne(a.2[0], b.2[0], u), ligne(a.2[1], b.2[1], u)])
+            }
+            e.forme = matrice(v.0, v.1, v.2, o)
+        }
+        return e
+    }
+}
 
 private func chemin(_ t: TraceJSON, _ e: CGFloat, _ ey: CGFloat? = nil) -> Path {
     var p = Path(), i = 0
@@ -878,23 +949,50 @@ private func chemin(_ t: TraceJSON, _ e: CGFloat, _ ey: CGFloat? = nil) -> Path 
     return p
 }
 
-/** Une icône tracée : elle suit la couleur du texte, ou celle qu'on lui donne. */
+/**
+ * Une icône tracée : elle suit la couleur du texte, ou celle qu'on lui donne. Ses @keyframes se jouent à l'écran ; quand
+ * la personne demande moins d'animations, ce sont les tracés de « prefers-reduced-motion: reduce » qui sont dessinés.
+ */
 struct IconeTraceeHumalis: View {
     let icone: IconeJSON
     var couleur: Color?
+    @Environment(\.accessibilityReduceMotion) private var moinsDAnimations
+    @State private var debut = Date()
+
     var body: some View {
+        let traces = moinsDAnimations ? (icone.reduit ?? icone.traces) : icone.traces
+        if !moinsDAnimations && traces.contains(where: { $0.anim != nil }) {
+            TimelineView(.animation) { temps in dessin(traces, temps.date.timeIntervalSince(debut)) }
+        } else {
+            dessin(traces, nil)
+        }
+    }
+
+    private func dessin(_ traces: [TraceJSON], _ instant: Double?) -> some View {
         Canvas { ctx, taille in
-            // Comme « preserveAspectRatio » : tout voir (meet), couvrir (slice) ou étirer (none).
+            // Comme « preserveAspectRatio » : tout voir (meet), couvrir (slice) ou étirer (none), rangé selon « xMidYMax ».
             let ex = taille.width / icone.largeur, ey = taille.height / icone.hauteur
             let e = icone.cadrage == "couvre" ? max(ex, ey) : min(ex, ey)
             let etire = icone.cadrage == "etire"
-            if !etire { ctx.translateBy(x: (taille.width - icone.largeur * e) / 2, y: (taille.height - icone.hauteur * e) / 2) }
+            let al = icone.alignement ?? [0.5, 0.5]
+            if !etire { ctx.translateBy(x: (taille.width - icone.largeur * e) * al[0], y: (taille.height - icone.hauteur * e) * al[1]) }
             let encre: GraphicsContext.Shading = couleur.map { .color($0) } ?? .foreground
-            for t in icone.traces {
-                let p = etire ? chemin(t, ex, ey) : chemin(t, e)
+            for t in traces {
+                let etat = t.etat(instant)
+                if etat.op <= 0 { continue }
+                var p = etire ? chemin(t, ex, ey) : chemin(t, e)
+                if let forme = etat.forme { p = chemin(t, 1).applying(forme.concatenating(CGAffineTransform(scaleX: etire ? ex : e, y: etire ? ey : e))) }
+                var g = ctx
+                g.opacity = etat.op
+                if let flou = t.flou { g.addFilter(.blur(radius: flou * (etire ? min(ex, ey) : e))) }
                 if let r = t.remplissage {
-                    var c = ctx; c.opacity = r.opacite
-                    if let g = r.degrade {
+                    var c = g; c.opacity = etat.op * r.opacite
+                    if let d = r.radial {
+                        // Le dégradé radial se lit dans la boîte de la forme : son centre et son rayon en proportions.
+                        let b = p.boundingRect
+                        let arrets = d.arrets.map { Gradient.Stop(color: $0.c.couleurHumalis, location: $0.p) }
+                        c.fill(p, with: .radialGradient(Gradient(stops: arrets), center: CGPoint(x: b.minX + d.cx * b.width, y: b.minY + d.cy * b.height), startRadius: 0, endRadius: d.r * (b.width + b.height) / 2))
+                    } else if let g = r.degrade {
                         // Les proportions du dégradé se lisent dans la boîte de la forme.
                         let b = p.boundingRect
                         let arrets = g.arrets.map { Gradient.Stop(color: $0.c.couleurHumalis, location: $0.p) }
@@ -904,9 +1002,12 @@ struct IconeTraceeHumalis: View {
                     }
                 }
                 if let s = t.trait {
-                    var c = ctx; c.opacity = s.opacite
-                    let largeur = s.fixe == true ? s.epaisseur : s.epaisseur * (etire ? min(ex, ey) : e)
-                    c.stroke(p, with: s.couleur.map { .color($0.couleurHumalis) } ?? encre, style: StrokeStyle(lineWidth: largeur, lineCap: .round, lineJoin: .round))
+                    var c = g; c.opacity = etat.op * s.opacite
+                    let k = s.fixe == true ? 1 : (etire ? min(ex, ey) : e)
+                    // Les bouts et les angles du SVG ; sans eux, arrondis (le dessin des icônes de Humalis).
+                    let bout: CGLineCap = s.bout == "butt" ? .butt : s.bout == "square" ? .square : .round
+                    let angle: CGLineJoin = s.jointure == "miter" ? .miter : s.jointure == "bevel" ? .bevel : .round
+                    c.stroke(p, with: s.couleur.map { .color($0.couleurHumalis) } ?? encre, style: StrokeStyle(lineWidth: s.epaisseur * k, lineCap: bout, lineJoin: angle, dash: (s.tirets ?? []).map { $0 * k }, dashPhase: (etat.decalage ?? 0) * k))
                 }
             }
         }
@@ -947,7 +1048,17 @@ private struct DecorHumalis: View {
             }
             // Une image de fond SVG : par-dessus la couleur, sous le contenu, avec ses propres couleurs.
             if let fi = s.fi, fi < IconesDessinees.masques.count {
-                IconeTraceeHumalis(icone: IconesDessinees.masques[fi]).clipShape(forme())
+                let icone = IconesDessinees.masques[fi]
+                if let place = s.fip {
+                    // « background-size » et « background-position » donnés : l'icône à sa taille, à sa place (« 0 50% / 22px 22px »).
+                    GeometryReader { g in
+                        let r = place.cadre(CGSize(width: icone.largeur, height: icone.hauteur), dans: g.size, x)
+                        IconeTraceeHumalis(icone: icone).frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)
+                    }
+                    .clipShape(forme())
+                } else {
+                    IconeTraceeHumalis(icone: icone).clipShape(forme())
+                }
             }
             ForEach(Array((s.om ?? []).enumerated()).filter { $0.element.i == true && $0.element.f == 0 }, id: \.offset) { _, o in
                 forme().strokeBorder(o.c.couleurHumalis, lineWidth: o.e * x.z)
@@ -1432,7 +1543,9 @@ struct PileMessagesDessineeHumalis: View {
                         .identifiantHumalis("message")
                     }
                 }
-                .frame(width: pile.la?.en(g.size.width, x) ?? min(512, g.size.width - 32))
+                .frame(width: pile.la?.en(g.size.width, x) ?? min(512, g.size.width - 32), height: hauteurPileHumalis(pile, g.size.height, x))
+                // Sans hauteur ni « bottom » (la feuille de base), la liste a la hauteur de ses messages, comme sur le site.
+                .fixedSize(horizontal: false, vertical: hauteurPileHumalis(pile, g.size.height, x) == nil)
                 .padding(.top, pile.to?.en(g.size.height, x) ?? 16)
                 .frame(maxWidth: .infinity, alignment: .top)
                 .environment(\.vueHumalis, g.size)
@@ -1441,6 +1554,13 @@ struct PileMessagesDessineeHumalis: View {
         }
         .allowsHitTesting(!Messages.commun.liste.isEmpty)
     }
+}
+
+/** La hauteur de la pile des messages : la sienne (« height »), ou celle que laissent « top » et « bottom » ensemble ; sinon aucune. */
+private func hauteurPileHumalis(_ pile: StyleHumalis, _ ecran: CGFloat, _ x: ContexteDessin) -> CGFloat? {
+    if let h = pile.ha?.en(ecran, x) { return h }
+    guard let haut = pile.to?.en(ecran, x), let bas = pile.bo?.en(ecran, x) else { return nil }
+    return max(0, ecran - haut - bas)
 }
 
 /** Une fenêtre d'une page dessinée : le <dialog class="humalis-fenetre"> du site, centré sur le voile. */
@@ -1546,6 +1666,8 @@ struct SaisieDessineeHumalis: View {
     var secret = false
     var nouveau = false
     var code = false
+    /** Le nom lu par VoiceOver quand la page cache le libellé (« .humalis-champ > span:first-child »). */
+    var nom: String? = nil
 
     /** Le gris du texte indicatif d'un navigateur. */
     private var invite: Text? { indice.map { Text(verbatim: $0).foregroundStyle(s.ph?.couleurHumalis ?? Color(white: 0.46)) } }
@@ -1571,6 +1693,7 @@ struct SaisieDessineeHumalis: View {
         BoiteHumalis(s) {
             // Comme une saisie du navigateur : exactement ses lignes de « line-height », pas la hauteur du système.
             saisie
+                .modifier(NomDeSaisieHumalis(nom: nom))
                 .textFieldStyle(.plain)
                 .focused($actif)
                 .modifier(StyleTexteHumalis(s))
@@ -1582,6 +1705,12 @@ struct SaisieDessineeHumalis: View {
         .simultaneousGesture(TapGesture().onEnded { actif = true })
         .itemHumalis(s)
     }
+}
+
+/** Le nom d'une saisie dont le libellé est caché à l'œil : VoiceOver le lit à sa place. */
+private struct NomDeSaisieHumalis: ViewModifier {
+    let nom: String?
+    func body(content: Content) -> some View { if let nom { content.accessibilityLabel(Text(verbatim: nom)) } else { content } }
 }
 
 /** Une case à cocher dessinée par son CSS : la boîte de l'<input>, cochée ou non. */
@@ -1701,7 +1830,7 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
 
 /** Les tables propres au projet : les icônes, puis les styles rencontrés. */
 export function tablesDessin(icones: IconeDessinee[], masques: IconeDessinee[], styles: string): string {
-  const json = (i: IconeDessinee) => JSON.stringify({ largeur: i.largeur, hauteur: i.hauteur, traces: i.traces, ...(i.cadrage ? { cadrage: i.cadrage } : {}) });
+  const json = (i: IconeDessinee) => JSON.stringify({ largeur: i.largeur, hauteur: i.hauteur, traces: i.traces, ...(i.cadrage ? { cadrage: i.cadrage } : {}), ...(i.alignement ? { alignement: i.alignement } : {}), ...(i.reduit ? { reduit: i.reduit } : {}) });
   const lire = (i: IconeDessinee) => `lire(#"${json(i)}"#)`;
   return `
 enum IconesDessinees {

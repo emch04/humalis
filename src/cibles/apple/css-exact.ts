@@ -56,6 +56,8 @@ export interface StyleJ {
   pz?: number;
   /** Une image de fond SVG (data:), tracée sous le contenu : son rang dans la table des masques. */
   fi?: number;
+  /** Sa taille et sa place, quand le CSS les donne (« 0 50% / 22px 22px ») ; sans elles, elle couvre la boîte. Le nom ne sert pas. */
+  fip?: ImageFond;
   /** « position: fixed » : placé dans l'écran, il n'avance pas avec la page. */
   fx?: boolean;
   /** « position: sticky » : le haut où il s'arrête. */
@@ -113,8 +115,10 @@ interface Boite {
   iconeDe?: NoeudVue;
   /** Le bouton d'un choix de fichier : <label class="humalis-fichier-bouton">, comme sur le web. */
   boutonFichierDe?: NoeudVue;
-  /** L'étoile d'un champ obligatoire : <span class="humalis-obligatoire"> *</span> dans son <label>. */
+  /** L'étoile d'un champ obligatoire : <span class="humalis-obligatoire"> *</span> dans le <span> du libellé. */
   etoileDe?: NoeudVue;
+  /** Le libellé d'un champ obligatoire : le <span> qui entoure son texte et son étoile, comme sur le web. */
+  libelleDe?: NoeudVue;
   /** Une partie d'un graphique (son dessin, une forme, la légende, la table) : le graphique, et la clé de la partie. */
   partieDe?: { noeud: NoeudVue; cle: string };
   /** Le <label> (ou le <fieldset>) qui entoure un champ, comme sur le web. */
@@ -535,6 +539,14 @@ function placeFond(v: string, ctx: Contexte): Pick<ImageFond, 'x' | 'y'> {
   return { x: cote(a, 'x') ?? { c: 0 }, y: cote(b, 'y') ?? { c: 0 } };
 }
 
+/** La place et la taille écrites dans une couche de « background » (« 0 50% / 22px 22px »), sans l'image, la couleur ni la répétition. */
+function placeEtTaille(couche: string, ctx: Contexte): { place?: string; taille?: string } {
+  const sans = couche.replace(/url\(\s*(["']?).*?\1\s*\)/i, ' ').replace(/(?:-webkit-)?(?:linear|radial)-gradient\((?:[^()]|\([^()]*\))*\)/gi, ' ').replace(/\s*\/\s*/g, '/');
+  const mots = parEspaces(sans).filter((m) => !/^(no-repeat|repeat(-[xy])?|space|round|scroll|fixed|local|border-box|padding-box|content-box)$/.test(m) && (m.includes('/') || !couleur(m, ctx.courante)));
+  const [place, taille] = mots.join(' ').split('/');
+  return { ...(place?.trim() ? { place: place.trim() } : {}), ...(taille?.trim() ? { taille: taille.trim() } : {}) };
+}
+
 function lireFond(valeur: string, ctx: Contexte, image: (url: string) => string | undefined = () => undefined): Fond[] | undefined {
   if (valeur === 'none' || valeur === 'transparent') return [];
   const couches: Fond[] = [];
@@ -544,8 +556,8 @@ function lireFond(valeur: string, ctx: Contexte, image: (url: string) => string 
     const url = /url\(\s*(["']?)(.*?)\1\s*\)/i.exec(couche);
     const nom = url && !/^data:/i.test(url[2]!) ? image(url[2]!) : undefined;
     if (url && nom) {
-      const reste = parEspaces(couche.replace(url[0], ' ').replace(/\s*\/\s*/g, '/')).filter((m) => !/^(no-repeat|repeat(-[xy])?|space|round|scroll|fixed|local|border-box|padding-box|content-box)$/.test(m)).join(' ');
-      const [place, taille] = reste.split('/');
+      // « transparent url(…) 0 50% / 22px 22px no-repeat » : la couleur et la répétition ne sont ni la place ni la taille.
+      const { place, taille } = placeEtTaille(couche, ctx);
       // « center/auto 100% » : la taille garde son second mot.
       couches.push({ im: { n: nom, ...(taille ? tailleFond(taille, ctx) : {}), ...(place?.trim() ? placeFond(place, ctx) : { x: { c: 0 }, y: { c: 0 } }) } });
     } else if (l) {
@@ -775,7 +787,11 @@ export class CssExact {
     if (lues.some((l) => l.pleinEcran)) resolution.pleinEcran = true;
     for (const [noeud] of lues[0].toutesLesEnveloppes()) {
       const de = (l: ResolutionPage) => l.enveloppe(noeud)!;
-      resolution.ajouterEnveloppe(noeud, { code: choisir(lues.map((l) => de(l).code)), texte: choisir(lues.map((l) => de(l).texte)), masque: lues.every((l) => de(l).masque) });
+      const pseudos = Object.fromEntries((['avant', 'apres'] as const).flatMap((cle) => {
+        const code = choisir(lues.map((l) => de(l)[cle] ?? aucun));
+        return code === aucun ? [] : [[cle, code]];
+      }));
+      resolution.ajouterEnveloppe(noeud, { code: choisir(lues.map((l) => de(l).code)), texte: choisir(lues.map((l) => de(l).texte)), masque: lues.every((l) => de(l).masque), ...pseudos });
     }
     for (const [noeud] of lues[0].toutes()) {
       const entrees = lues.map((l) => l.de(noeud)!);
@@ -801,6 +817,7 @@ export class CssExact {
     for (const [noeud] of lues[0].toutesLesIcones()) resolution.ajouterIcone(noeud, choisir(lues.map((l) => l.icone(noeud)!)));
     for (const [noeud, parties] of lues[0].toutesLesParties()) for (const cle of parties.keys()) resolution.ajouterPartie(noeud, cle, choisir(lues.map((l) => l.partiesDe(noeud)?.get(cle) ?? aucun)));
     for (const [noeud] of lues[0].toutesLesEtoiles()) resolution.ajouterEtoile(noeud, choisir(lues.map((l) => l.etoile(noeud)!)));
+    for (const [noeud] of lues[0].tousLesLibelles()) resolution.ajouterLibelle(noeud, { texte: choisir(lues.map((l) => l.libelle(noeud)!.texte)), masque: lues.every((l) => l.libelle(noeud)!.masque) });
     for (const [noeud] of lues[0].tousLesBoutonsFichier()) resolution.ajouterBoutonFichier(noeud, choisir(lues.map((l) => l.boutonFichier(noeud)!)));
     return resolution;
   }
@@ -864,6 +881,7 @@ export class CssExact {
         if (enfant.iconeDe) resolution.ajouterIcone(enfant.iconeDe, this.ref(milieu.style));
         if (enfant.boutonFichierDe) resolution.ajouterBoutonFichier(enfant.boutonFichierDe, this.ref(milieu.style));
         if (enfant.etoileDe) resolution.ajouterEtoile(enfant.etoileDe, this.ref(milieu.style));
+        if (enfant.libelleDe) resolution.ajouterLibelle(enfant.libelleDe, { texte: this.ref(styleDuTexte(milieu.style)), masque: invisible(milieu.style) });
         if (enfant.partieDe) {
           resolution.ajouterPartie(enfant.partieDe.noeud, enfant.partieDe.cle, this.ref(milieu.style));
           // Les deux dessins d'un graphique : aussi dans un conteneur étroit, où le site passe au dessin étroit.
@@ -876,8 +894,12 @@ export class CssExact {
         if (enfant.champDe) {
           // Le texte du libellé : le texte du <label>, sans sa boîte.
           const t = milieu.style;
-          const texte: StyleJ = { d: 'block', t: t.t, g: t.g, c: t.c, ...(t.f ? { f: t.f } : {}), ...(t.li !== undefined ? { li: t.li } : {}), ...(t.lp !== undefined ? { lp: t.lp } : {}), ...(t.tr !== undefined ? { tr: t.tr } : {}), ...(t.ta ? { ta: t.ta } : {}), ...(t.cas ? { cas: t.cas } : {}), ...(t.it ? { it: true } : {}) };
-          resolution.ajouterEnveloppe(enfant.champDe, { code: this.ref(t), texte: this.ref(texte), masque: t.d === 'none' });
+          // Ses éléments ::before et ::after (une icône posée sur le <label>), comme pour tout autre élément.
+          const pseudos = Object.fromEntries((['before', 'after'] as const).flatMap((quoi) => {
+            const p = this.pseudo(enfant, quoi, milieu.herite, dessin, DEDANS);
+            return p ? [[quoi === 'before' ? 'avant' : 'apres', this.ref(p)]] : [];
+          }));
+          resolution.ajouterEnveloppe(enfant.champDe, { code: this.ref(t), texte: this.ref(styleDuTexte(t)), masque: t.d === 'none', ...pseudos });
         }
         this.suivies = new Set();
         parcourir(enfant, milieu.herite);
@@ -1393,9 +1415,13 @@ export class CssExact {
       }
       const label: Boite = { champDe: n, tag: 'label', classes: new Set([sorte === 'case' ? 'humalis-case' : 'humalis-champ']), parent, enfants: [], ...(boucle ? { boucle } : {}), branches, locales: this.localesVues };
       parent.enfants.push(label);
-      if (n.saisie?.obligatoire) label.enfants.push({ etoileDe: n, tag: 'span', classes: new Set(['humalis-obligatoire']), parent: label, enfants: [], branches: [] });
+      // Obligatoire : le libellé et son étoile sont dans un <span> (avant la saisie, après la case), comme sur le web.
+      const libelle: Boite | undefined = n.saisie?.obligatoire ? { libelleDe: n, tag: 'span', classes: new Set(), parent: label, enfants: [], branches: [] } : undefined;
+      if (libelle) libelle.enfants.push({ etoileDe: n, tag: 'span', classes: new Set(['humalis-obligatoire']), parent: libelle, enfants: [], branches: [] });
       const saisie: Boite = { noeud: n, tag: sorte === 'texteLong' || sorte === 'code' ? 'textarea' : sorte === 'liste' ? 'select' : 'input', classes: new Set([...classes].filter((c) => c !== 'humalis-champ')), parent: label, enfants: [], branches: [], portee: this.porteeCourante, locales: this.localesVues };
+      if (libelle && sorte !== 'case') label.enfants.push(libelle);
       label.enfants.push(saisie);
+      if (libelle && sorte === 'case') label.enfants.push(libelle);
       return saisie;
     }
     // La barre latérale est l'en-tête du site : header.humalis-entete.humalis-barre-laterale.
@@ -1548,7 +1574,9 @@ export class CssExact {
     const nom = /url\(\s*(["']?)(?!data:)([^)]*?)\1\s*\)/i.exec(valeur)?.[2];
     if (!icone && nom && !this.fichiers?.photo(nom)) this.noter(`url("${nom}")`, "cette image n'est pas dans l'application : « utiliser dossier \"./images\" » l'y met");
     if (!icone) return undefined;
-    const cle = JSON.stringify([icone.traces, icone.cadrage]);
+    // Ce que le SVG demande et que le dessin ne reprend pas (un texte, un filtre d'ombre…) : dit dans le rapport.
+    for (const manque of icone.nonLus ?? []) this.noter(`url("${nom ?? 'data:'}") : ${manque}`, "cette partie du SVG n'est pas dessinée dans l'application");
+    const cle = JSON.stringify([icone.traces, icone.cadrage, icone.alignement, icone.reduit]);
     if (!this.indexIcones.has(cle)) { this.indexIcones.set(cle, this.iconesDeMasque.length); this.iconesDeMasque.push(icone); }
     return this.indexIcones.get(cle)!;
   }
@@ -1709,6 +1737,9 @@ export class CssExact {
       return [e?.p ?? 3, c ?? h.c];
     };
     let tailles: string[] | undefined, places: string[] | undefined;
+    // La couche de l'image de fond SVG (« fi ») : sa taille et sa place s'y lisent.
+    let rangIcone: number | undefined;
+    const rangUrl = (v: string) => Math.max(0, parVirgules(v).findIndex((c) => /url\(/i.test(c)));
     const photo = (url: string) => this.fichiers?.photo(url);
     for (const [p, v] of decl) {
       propriete = p;
@@ -1838,9 +1869,18 @@ export class CssExact {
         case 'flex-grow': s.fg = Number(v); break;
         case 'flex-shrink': s.fs = Number(v); break;
         case 'flex-basis': if (v === 'auto') delete s.fb; else { const b = lg(v); if (b) s.fb = b; } break;
-        case 'background': { tailles = places = undefined; const f = lireFond(v, ctx, photo); if (f) s.fo = f; const i = this.imageDeFond(v); if (i !== undefined) s.fi = i; else delete s.fi; break; }
+        case 'background': {
+          // Le raccourci donne aussi la taille et la place de chaque couche : une règle plus loin qui ne change que
+          // l'image (« background-image ») les garde, comme dans un navigateur.
+          const lues = parVirgules(v).map((c) => placeEtTaille(c, ctx));
+          tailles = lues.map((l) => l.taille ?? 'auto');
+          places = lues.map((l) => l.place ?? '0% 0%');
+          const f = lireFond(v, ctx, photo); if (f) s.fo = f;
+          const i = this.imageDeFond(v); if (i !== undefined) { s.fi = i; rangIcone = rangUrl(v); } else { delete s.fi; rangIcone = undefined; }
+          break;
+        }
         case 'background-color': { const c = couleur(v, h.c); if (c) s.fo = c[3] === 0 ? [] : [...(s.fo ?? []).filter((x) => !x.c), { c }].sort((a, b) => (a.c ? 0 : 1) - (b.c ? 0 : 1)); break; }
-        case 'background-image': { const f = lireFond(v, ctx, photo); if (f) s.fo = [...(s.fo ?? []).filter((x) => x.c), ...f]; const i = this.imageDeFond(v); if (i !== undefined) s.fi = i; else delete s.fi; break; }
+        case 'background-image': { const f = lireFond(v, ctx, photo); if (f) s.fo = [...(s.fo ?? []).filter((x) => x.c), ...f]; const i = this.imageDeFond(v); if (i !== undefined) { s.fi = i; rangIcone = rangUrl(v); } else { delete s.fi; rangIcone = undefined; } break; }
         case 'border-radius': {
           const q = quatre(parEspaces(v.split('/')[0]).map(lg));
           if (q) s.ar = q.map((m) => (m?.c !== undefined ? (m.c >= 50 ? 99999 : m.c) : (m?.p ?? 0))) as [number, number, number, number];
@@ -1935,6 +1975,16 @@ export class CssExact {
       if (taille) { delete f.im.s; delete f.im.w; delete f.im.h; Object.assign(f.im, tailleFond(taille, ctx)); }
       if (place) Object.assign(f.im, placeFond(place, ctx));
     });
+    // L'image de fond SVG : sa taille et sa place, si le CSS en donne. Sans taille, elle tient entière dans la boîte (« contain »).
+    delete s.fip;
+    if (s.fi !== undefined && rangIcone !== undefined) {
+      const taille = tailles?.[rangIcone % tailles.length], place = places?.[rangIcone % places.length];
+      const donnee = (taille !== undefined && taille !== 'auto') || (place !== undefined && place !== '0% 0%');
+      if (donnee) {
+        const t = taille && taille !== 'auto' ? tailleFond(taille, ctx) : {};
+        s.fip = { n: '', ...(t.s || t.w || t.h ? t : { s: 'contain' as const }), ...(place ? placeFond(place, ctx) : { x: { c: 0 }, y: { c: 0 } }) };
+      }
+    }
     // « sticky » sans haut donné ne s'arrête nulle part : c'est un élément ordinaire.
     if (s.sk) { if (s.to) { s.sk = s.to; for (const k of ['to', 'ri', 'bo', 'le'] as const) delete s[k]; } else delete s.sk; }
     if (bords.some((b) => b && b[0] > 0)) s.bd = bords.map((b) => (b && b[0] > 0 ? [b[0], b[1]] : null));
@@ -1992,7 +2042,23 @@ function raisonDuSelecteur(s: string): string {
 export type Cadre = 'page' | 'barre';
 
 /** Le <label> d'un champ : sa boîte, et le style de son libellé. */
-export interface EnveloppeChamp { code: string; texte: string; masque: boolean }
+export interface EnveloppeChamp { code: string; texte: string; masque: boolean; avant?: string; apres?: string }
+/** Le <span> du libellé d'un champ obligatoire : le style de son texte, et s'il est caché à l'œil (« display: none », masquage accessible). */
+export interface LibelleChamp { texte: string; masque: boolean }
+
+/** Le style du texte d'une boîte, sans la boîte : le libellé d'un champ. */
+function styleDuTexte(t: StyleJ): StyleJ {
+  return { d: 'block', t: t.t, g: t.g, c: t.c, ...(t.f ? { f: t.f } : {}), ...(t.li !== undefined ? { li: t.li } : {}), ...(t.lp !== undefined ? { lp: t.lp } : {}), ...(t.tr !== undefined ? { tr: t.tr } : {}), ...(t.ta ? { ta: t.ta } : {}), ...(t.cas ? { cas: t.cas } : {}), ...(t.it ? { it: true } : {}) };
+}
+
+/**
+ * Une boîte que l'œil ne voit pas, mais qu'un lecteur d'écran lit : « display: none », « visibility: hidden », « opacity: 0 »,
+ * ou le masquage accessible (« position: absolute » dans 1 px sur 1 px, « overflow: hidden »).
+ */
+function invisible(t: StyleJ): boolean {
+  const minuscule = (m: Mesure | undefined) => m?.p !== undefined && m.p <= 1 && m.c === undefined && m.v === undefined && m.w === undefined && !m.mx && !m.mn;
+  return t.d === 'none' || t.cach === true || t.op === 0 || (t.ab === true && t.oh === true && minuscule(t.la) && minuscule(t.ha));
+}
 
 export class ResolutionPage {
   /** Le style du fond du site (html, body), dessiné sous la zone sûre sur iPhone. */
@@ -2021,6 +2087,10 @@ export class ResolutionPage {
   ajouterEtoile(noeud: NoeudVue, code: string): void { this.etoiles.set(noeud, code); }
   etoile(noeud: NoeudVue): string | undefined { return this.etoiles.get(noeud); }
   toutesLesEtoiles(): IterableIterator<[NoeudVue, string]> { return this.etoiles.entries(); }
+  private readonly libelles = new Map<NoeudVue, LibelleChamp>();
+  ajouterLibelle(noeud: NoeudVue, l: LibelleChamp): void { this.libelles.set(noeud, l); }
+  libelle(noeud: NoeudVue): LibelleChamp | undefined { return this.libelles.get(noeud); }
+  tousLesLibelles(): IterableIterator<[NoeudVue, LibelleChamp]> { return this.libelles.entries(); }
   private readonly boutonsFichier = new Map<NoeudVue, string>();
   ajouterBoutonFichier(noeud: NoeudVue, code: string): void { this.boutonsFichier.set(noeud, code); }
   boutonFichier(noeud: NoeudVue): string | undefined { return this.boutonsFichier.get(noeud); }
