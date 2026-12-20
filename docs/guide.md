@@ -832,7 +832,10 @@ composant qui garde des données quand la condition ne lit que des variables
 partagées ; un élément caché par le CSS ne reçoit pas le toucher. Le libellé d'un
 champ obligatoire est le `<span>` du site, premier enfant du `<label>` :
 `.humalis-champ > span:first-child` le cache, et VoiceOver lit alors ce nom sur la
-saisie. Ce qui n'est pas repris (un survol,
+saisie. Un SVG (icône, fond, masque) est lu comme un navigateur le lit : ses groupes
+transmettent couleur, trait et place, son `<style>` compte, ses dégradés, son flou
+et ses tirets sont dessinés, et ses `@keyframes` (`stroke-dashoffset`, `opacity`,
+`transform`) se jouent, sauf si la personne demande moins d'animations. Ce qui n'est pas repris (un survol,
 un attribut que l'application n'a pas) est listé avec sa raison dans
 `DESSIN-SUR-APPLE.md`, et un élément que le CSS ne dessine pas encore est dit par
 le compilateur : rien ne garde l'allure ordinaire en silence.
