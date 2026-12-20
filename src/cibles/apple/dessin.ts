@@ -70,7 +70,8 @@ extension Array where Element == Double {
     var couleurHumalis: Color { Color(.sRGB, red: self[0], green: self[1], blue: self[2], opacity: self[3]) }
 }
 
-struct StyleHumalis: Codable, Hashable {
+/** Les valeurs d'un style, telles que le JSON les écrit. */
+struct DonneesStyleHumalis: Codable, Hashable {
     var d: String?, ix: Bool?, col: Bool?, wr: Bool?, jc: String?, ai: String?, ji: String?, ac: String?, as_: String?, js: String?
     var gl: CGFloat?, gc: CGFloat?, co: [PisteHumalis]?, ro: [PisteHumalis]?, gcs: Int?, gce: Int?, grs: Int?, gre: Int?
     var pa: [CGFloat]?, ma: [MargeHumalis]?
@@ -87,6 +88,108 @@ struct StyleHumalis: Codable, Hashable {
         case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
+}
+
+/**
+ * Un style de la page dessinée. Ses valeurs vivent sur le tas, partagées entre les copies et recopiées seulement à la
+ * première écriture : une copie ne coûte qu'une référence. Les mises en page (flex, grille) copient beaucoup de styles ;
+ * à 2 Ko chacun sur la pile, en Debug, la pile du fil principal d'un iPhone (1 Mo) débordait.
+ */
+struct StyleHumalis: Codable, Hashable {
+    private final class Stockage: @unchecked Sendable { var v: DonneesStyleHumalis; init(_ v: DonneesStyleHumalis) { self.v = v } }
+    private var stockage: Stockage
+
+    init() { stockage = Stockage(DonneesStyleHumalis()) }
+    init(from decoder: Decoder) throws { stockage = Stockage(try DonneesStyleHumalis(from: decoder)) }
+    func encode(to encoder: Encoder) throws { try stockage.v.encode(to: encoder) }
+    static func == (a: StyleHumalis, b: StyleHumalis) -> Bool { a.stockage === b.stockage || a.stockage.v == b.stockage.v }
+    func hash(into hacheur: inout Hasher) { stockage.v.hash(into: &hacheur) }
+
+    /** Une écriture : sur des valeurs à soi seul (recopiées d'abord si une autre copie les partage). */
+    private mutating func ecrire(_ faire: (inout DonneesStyleHumalis) -> Void) {
+        if !isKnownUniquelyReferenced(&stockage) { stockage = Stockage(stockage.v) }
+        faire(&stockage.v)
+    }
+
+    var d: String? { get { stockage.v.d } set { ecrire { $0.d = newValue } } }
+    var ix: Bool? { get { stockage.v.ix } set { ecrire { $0.ix = newValue } } }
+    var col: Bool? { get { stockage.v.col } set { ecrire { $0.col = newValue } } }
+    var wr: Bool? { get { stockage.v.wr } set { ecrire { $0.wr = newValue } } }
+    var jc: String? { get { stockage.v.jc } set { ecrire { $0.jc = newValue } } }
+    var ai: String? { get { stockage.v.ai } set { ecrire { $0.ai = newValue } } }
+    var ji: String? { get { stockage.v.ji } set { ecrire { $0.ji = newValue } } }
+    var ac: String? { get { stockage.v.ac } set { ecrire { $0.ac = newValue } } }
+    var as_: String? { get { stockage.v.as_ } set { ecrire { $0.as_ = newValue } } }
+    var js: String? { get { stockage.v.js } set { ecrire { $0.js = newValue } } }
+    var gl: CGFloat? { get { stockage.v.gl } set { ecrire { $0.gl = newValue } } }
+    var gc: CGFloat? { get { stockage.v.gc } set { ecrire { $0.gc = newValue } } }
+    var co: [PisteHumalis]? { get { stockage.v.co } set { ecrire { $0.co = newValue } } }
+    var ro: [PisteHumalis]? { get { stockage.v.ro } set { ecrire { $0.ro = newValue } } }
+    var gcs: Int? { get { stockage.v.gcs } set { ecrire { $0.gcs = newValue } } }
+    var gce: Int? { get { stockage.v.gce } set { ecrire { $0.gce = newValue } } }
+    var grs: Int? { get { stockage.v.grs } set { ecrire { $0.grs = newValue } } }
+    var gre: Int? { get { stockage.v.gre } set { ecrire { $0.gre = newValue } } }
+    var pa: [CGFloat]? { get { stockage.v.pa } set { ecrire { $0.pa = newValue } } }
+    var ma: [MargeHumalis]? { get { stockage.v.ma } set { ecrire { $0.ma = newValue } } }
+    var la: MesureHumalis? { get { stockage.v.la } set { ecrire { $0.la = newValue } } }
+    var ha: MesureHumalis? { get { stockage.v.ha } set { ecrire { $0.ha = newValue } } }
+    var lm: MesureHumalis? { get { stockage.v.lm } set { ecrire { $0.lm = newValue } } }
+    var hm: MesureHumalis? { get { stockage.v.hm } set { ecrire { $0.hm = newValue } } }
+    var lM: MesureHumalis? { get { stockage.v.lM } set { ecrire { $0.lM = newValue } } }
+    var hM: MesureHumalis? { get { stockage.v.hM } set { ecrire { $0.hM = newValue } } }
+    var ab: Bool? { get { stockage.v.ab } set { ecrire { $0.ab = newValue } } }
+    var to: MesureHumalis? { get { stockage.v.to } set { ecrire { $0.to = newValue } } }
+    var ri: MesureHumalis? { get { stockage.v.ri } set { ecrire { $0.ri = newValue } } }
+    var bo: MesureHumalis? { get { stockage.v.bo } set { ecrire { $0.bo = newValue } } }
+    var le: MesureHumalis? { get { stockage.v.le } set { ecrire { $0.le = newValue } } }
+    var z: Double? { get { stockage.v.z } set { ecrire { $0.z = newValue } } }
+    var fg: CGFloat? { get { stockage.v.fg } set { ecrire { $0.fg = newValue } } }
+    var fs: CGFloat? { get { stockage.v.fs } set { ecrire { $0.fs = newValue } } }
+    var fb: MesureHumalis? { get { stockage.v.fb } set { ecrire { $0.fb = newValue } } }
+    var tx: MesureHumalis? { get { stockage.v.tx } set { ecrire { $0.tx = newValue } } }
+    var ty: MesureHumalis? { get { stockage.v.ty } set { ecrire { $0.ty = newValue } } }
+    var ro2: Double? { get { stockage.v.ro2 } set { ecrire { $0.ro2 = newValue } } }
+    var fo: [FondHumalis]? { get { stockage.v.fo } set { ecrire { $0.fo = newValue } } }
+    var ar: [CGFloat]? { get { stockage.v.ar } set { ecrire { $0.ar = newValue } } }
+    var bd: [BordHumalis?]? { get { stockage.v.bd } set { ecrire { $0.bd = newValue } } }
+    var om: [OmbreHumalis]? { get { stockage.v.om } set { ecrire { $0.om = newValue } } }
+    var po: [[MesureHumalis]]? { get { stockage.v.po } set { ecrire { $0.po = newValue } } }
+    var op: Double? { get { stockage.v.op } set { ecrire { $0.op = newValue } } }
+    var oh: Bool? { get { stockage.v.oh } set { ecrire { $0.oh = newValue } } }
+    var sc: Bool? { get { stockage.v.sc } set { ecrire { $0.sc = newValue } } }
+    var cach: Bool? { get { stockage.v.cach } set { ecrire { $0.cach = newValue } } }
+    var ic: Int? { get { stockage.v.ic } set { ecrire { $0.ic = newValue } } }
+    var fi: Int? { get { stockage.v.fi } set { ecrire { $0.fi = newValue } } }
+    var cv: Bool? { get { stockage.v.cv } set { ecrire { $0.cv = newValue } } }
+    var ins: Bool? { get { stockage.v.ins } set { ecrire { $0.ins = newValue } } }
+    var lc: Int? { get { stockage.v.lc } set { ecrire { $0.lc = newValue } } }
+    var ra: [PisteHumalis]? { get { stockage.v.ra } set { ecrire { $0.ra = newValue } } }
+    var dn: Bool? { get { stockage.v.dn } set { ecrire { $0.dn = newValue } } }
+    var pz: CGFloat? { get { stockage.v.pz } set { ecrire { $0.pz = newValue } } }
+    var rt: CGFloat? { get { stockage.v.rt } set { ecrire { $0.rt = newValue } } }
+    var sx: Bool? { get { stockage.v.sx } set { ecrire { $0.sx = newValue } } }
+    var fx: Bool? { get { stockage.v.fx } set { ecrire { $0.fx = newValue } } }
+    var sk: MesureHumalis? { get { stockage.v.sk } set { ecrire { $0.sk = newValue } } }
+    var or: Int? { get { stockage.v.or } set { ecrire { $0.or = newValue } } }
+    var td: String? { get { stockage.v.td } set { ecrire { $0.td = newValue } } }
+    var pe: Bool? { get { stockage.v.pe } set { ecrire { $0.pe = newValue } } }
+    var ph: [Double]? { get { stockage.v.ph } set { ecrire { $0.ph = newValue } } }
+    var st: [Double]? { get { stockage.v.st } set { ecrire { $0.st = newValue } } }
+    var sw: Double? { get { stockage.v.sw } set { ecrire { $0.sw = newValue } } }
+    var fl: [Double]? { get { stockage.v.fl } set { ecrire { $0.fl = newValue } } }
+    var t: CGFloat? { get { stockage.v.t } set { ecrire { $0.t = newValue } } }
+    var g: Double? { get { stockage.v.g } set { ecrire { $0.g = newValue } } }
+    var f: String? { get { stockage.v.f } set { ecrire { $0.f = newValue } } }
+    var c: [Double]? { get { stockage.v.c } set { ecrire { $0.c = newValue } } }
+    var li: CGFloat? { get { stockage.v.li } set { ecrire { $0.li = newValue } } }
+    var lp: CGFloat? { get { stockage.v.lp } set { ecrire { $0.lp = newValue } } }
+    var tr: CGFloat? { get { stockage.v.tr } set { ecrire { $0.tr = newValue } } }
+    var ta: String? { get { stockage.v.ta } set { ecrire { $0.ta = newValue } } }
+    var cas: String? { get { stockage.v.cas } set { ecrire { $0.cas = newValue } } }
+    var nw: Bool? { get { stockage.v.nw } set { ecrire { $0.nw = newValue } } }
+    var el: Bool? { get { stockage.v.el } set { ecrire { $0.el = newValue } } }
+    var it: Bool? { get { stockage.v.it } set { ecrire { $0.it = newValue } } }
+    var nb: Bool? { get { stockage.v.nb } set { ecrire { $0.nb = newValue } } }
 
     static func lire(_ json: String) -> StyleHumalis {
         (try? JSONDecoder().decode(StyleHumalis.self, from: Data(json.utf8))) ?? StyleHumalis()
