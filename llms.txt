@@ -1487,27 +1487,27 @@ serveur "boutique" :
 - HUM-0798 « vider le cache » d’un nom inconnu : aucune route ni source ne s'appelle
 - HUM-0799 « vider le cache » d’une source qui n’est pas en cache : n'est pas en cache : écrivez « en cache pendant 30 minutes » dans la source
 - HUM-0800 « vider le cache » d’une route qui n’est pas en cache : n'est pas en cache : écrivez « en cache pendant 5 minutes » dans la route
-- HUM-4625 Le poids d’une variante sans « pour … % » : s'écrit en pourcentage
-- HUM-4626 Un mot de trop après une expérience : est de trop après
-- HUM-4627 « depuis » sans « la source » : après « depuis », on attend la source
-- HUM-4628 Deux gagnantes : a déjà sa gagnante
-- HUM-4629 Une ligne inconnue dans une expérience : chaque ligne est « variante
-- HUM-4630 Une expérience déclarée deux fois : est déjà déclarée ligne
-- HUM-4631 Un nom d’expérience avec des espaces ou des accents : le nom d'une expérience ne prend que
-- HUM-4632 Un nom d’expérience trop long : est trop long : 100 caractères au plus
-- HUM-4633 Une expérience reliée à une source inconnue : il n'y a pas de source
-- HUM-4634 Une expérience reliée à une source à clé secrète : dont la clé est secrète
-- HUM-4635 Une expérience à une seule variante : a une seule variante
-- HUM-4636 Une variante écrite deux fois : est déjà dans l'expérience
-- HUM-4637 Une variante sans nom : a un nom vide
-- HUM-4638 Un poids hors de 0 à 100 % : va de 0 à 100 %
-- HUM-4639 Des poids qui ne font pas 100 % : il faut 100 %
-- HUM-4640 Une gagnante qui n’est pas une variante : n'est pas une variante de l'expérience
-- HUM-4641 Une variante à 0 % : personne ne la voit
-- HUM-4642 Une route « experiences » dans le serveur : est prise par les expériences du programme
-- HUM-4643 Une expérience inconnue, presque bien écrite : Voulais-tu dire
-- HUM-4644 Une expérience jamais déclarée : Déclare-la en haut du fichier
-- HUM-4640 Une variante inconnue dans un cas : n'est pas une variante de l'expérience
+- HUM-3563 Le poids d’une variante sans « pour … % » : s'écrit en pourcentage
+- HUM-3564 Un mot de trop après une expérience : est de trop après
+- HUM-3565 « depuis » sans « la source » : après « depuis », on attend la source
+- HUM-3566 Deux gagnantes : a déjà sa gagnante
+- HUM-3567 Une ligne inconnue dans une expérience : chaque ligne est « variante
+- HUM-3568 Une expérience déclarée deux fois : est déjà déclarée ligne
+- HUM-3569 Un nom d’expérience avec des espaces ou des accents : le nom d'une expérience ne prend que
+- HUM-3570 Un nom d’expérience trop long : est trop long : 100 caractères au plus
+- HUM-3571 Une expérience reliée à une source inconnue : il n'y a pas de source
+- HUM-3572 Une expérience reliée à une source à clé secrète : dont la clé est secrète
+- HUM-3573 Une expérience à une seule variante : a une seule variante
+- HUM-3574 Une variante écrite deux fois : est déjà dans l'expérience
+- HUM-3575 Une variante sans nom : a un nom vide
+- HUM-3576 Un poids hors de 0 à 100 % : va de 0 à 100 %
+- HUM-3577 Des poids qui ne font pas 100 % : il faut 100 %
+- HUM-3578 Une gagnante qui n’est pas une variante : n'est pas une variante de l'expérience
+- HUM-3579 Une variante à 0 % : personne ne la voit
+- HUM-3580 Une route « experiences » dans le serveur : est prise par les expériences du programme
+- HUM-3581 Une expérience inconnue, presque bien écrite : Voulais-tu dire
+- HUM-3582 Une expérience jamais déclarée : Déclare-la en haut du fichier
+- HUM-3578 Une variante inconnue dans un cas : n'est pas une variante de l'expérience
 - HUM-0077 « compter la reussite » hors d’un événement : « compter la reussite » ne s'utilise que dans un événement
 - HUM-1449 « comptes du serveur » écrit deux fois : « comptes du serveur » est déjà écrit
 - HUM-0693 Un message reçu sans « signale » : on écrit : quand le serveur
