@@ -41,9 +41,9 @@ const ATTEND_UNE_VALEUR = /^:[\p{L}_][\p{L}\p{N}_]*$/u;
 /** La place d'une valeur « {…} » dans la forme d'une adresse : un caractère qu'aucune adresse ne contient. */
 const VALEUR = '\u0001';
 
-/** L'adresse découpée entre ses barres, chaque « {…} » devenu VALEUR. */
+/** L'adresse découpée entre ses barres, sans les paramètres après « ? », chaque « {…} » devenu VALEUR. */
 const partiesDe = (adresse: string, morceaux?: MorceauAdresse[]): string[] =>
-  cheminSource(morceaux ? morceaux.map((m) => ('texte' in m ? m.texte : VALEUR)).join('') : adresse).split('/');
+  cheminSource((morceaux ? morceaux.map((m) => ('texte' in m ? m.texte : VALEUR)).join('') : adresse).split('?')[0]!).split('/');
 
 /** « a/:x » et « a/:y » sont la même route : le nom de la valeur ne change rien à l'adresse. */
 export const formeDeRoute = (adresse: string): string => partiesDe(adresse).map((p) => (p.startsWith(':') ? ':' : p)).join('/');
