@@ -30,9 +30,15 @@ describe('source : vérifications du bloc', () => {
     ]);
   });
 
-  it('refuse deux sources du même nom et deux sources à session', () => {
-    const doublon = programme('source "m" :', '>adresse "/a"', 'source "m" :', '>adresse "/b"', 'page "a" :', '>texte "x"');
-    expect(erreurs(doublon).join('\n')).toMatch(/déjà déclarée/);
+  it('accepte deux blocs de la même source, refuse deux adresses différentes et refuse deux sources à session', () => {
+    const deuxBlocs = programme(
+      'source "m" :', '>adresse "/a"', '>donnee produit :', '>>id : texte', '>route "produits" :', '>>lire une liste de produit',
+      'source "m" :', '>donnee commande :', '>>id : texte', '>route "commandes" :', '>>lire une liste de commande',
+      'page "a" :', '>texte "x"',
+    );
+    expect(erreurs(deuxBlocs)).toEqual([]);
+    const conflit = programme('source "m" :', '>adresse "/a"', 'source "m" :', '>adresse "/b"', 'page "a" :', '>texte "x"');
+    expect(erreurs(conflit).join('\n')).toMatch(/la source « m » définit « adresse » deux fois avec des valeurs différentes \(ligne 1 et ligne 3\)/);
     const sessions = programme('source "a" :', '>adresse "/a"', '>session astratra', 'source "b" :', '>adresse "/b"', '>session astratra', 'page "a" :', '>texte "x"');
     expect(erreurs(sessions).join('\n')).toMatch(/une seule source peut donner la session/);
   });

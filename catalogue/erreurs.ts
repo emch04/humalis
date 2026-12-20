@@ -2518,6 +2518,26 @@ page "accueil" :
 `),
     'n\'est pas donné',
     { gravite: 'avertissement' }),
+  e('composant-parametre-type', 'sens', 'Un paramètre de composant du mauvais type',
+    'Le composant annonce le type attendu pour ce paramètre (« parametre total (nombre) »), mais la valeur passée est d’un autre type.',
+    'Passe une valeur du type annoncé par le paramètre du composant.',
+    p(`
+composant "Compteur" :
+    parametre total (nombre)
+    texte "{total}"
+
+page "accueil" :
+    Compteur avec total "trois"
+`),
+    p(`
+composant "Compteur" :
+    parametre total (nombre)
+    texte "{total}"
+
+page "accueil" :
+    Compteur avec total 3
+`),
+    'attend un nombre pour « total »'),
   e('serveur-ligne-inconnue', 'grammaire', 'Une ligne inconnue dans un serveur',
     'Un bloc serveur ne contient que des données (« donnee … : ») et des routes (« route "…" : »).',
     'Range la ligne dans une donnée ou une route, ou retire-la.',
@@ -3891,9 +3911,9 @@ page "accueil" :
     texte "Bonjour"
 `),
     "n'a pas d'adresse"),
-  e('source-doublon', 'sens', 'Un nom pris deux fois dans les sources',
-    'Une source, une donnée, un champ ou une route ne se déclare qu’une fois : sinon Humalis ne saurait pas laquelle tu veux.',
-    'Retire la seconde déclaration, ou change son nom.',
+  e('source-doublon', 'sens', 'Un réglage de source écrit deux fois avec des valeurs différentes',
+    'Une source peut être répartie sur plusieurs blocs, mais chacun de ses réglages uniques (adresse, enveloppe, erreur dans, jeton, cache, delai, essais) doit garder une seule valeur.',
+    'Garde une seule valeur pour ce réglage entre les blocs de la source.',
     p(`
 source "boutique" :
     adresse "https://api.exemple.cd"
@@ -3906,13 +3926,13 @@ page "accueil" :
     p(`
 source "boutique" :
     adresse "https://api.exemple.cd"
-source "autre" :
-    adresse "https://autre.exemple.cd"
+source "boutique" :
+    delai 10 secondes
 
 page "accueil" :
     texte "Bonjour"
 `),
-    'est déjà déclarée', { sites: 4 }),
+    'deux fois avec des valeurs différentes'),
   e('source-entete-identification', 'sens', 'Un en-tête d’identification écrit dans le fichier',
     'Un en-tête fixe est public : sa valeur part dans le code envoyé au navigateur. Les en-têtes qui identifient (Authorization, Cookie, X-Api-Key…) doivent passer par « jeton », pour que le secret soit traité comme tel.',
     'Remplace la ligne « entete » par « jeton public "…" » ou « jeton secret depuis l’environnement "NOM" ».',

@@ -72,7 +72,8 @@ import { contenuDeLAppel } from './composants-dessines.js';
 import { DESSIN_SWIFT, tablesDessin } from './dessin.js';
 import { touches } from './styles.js';
 import { langueDuStyle, stylesSwiftDu } from '../commun/styles-natifs.js';
-import { AGENTS_SERVEUR_SWIFT, AGENTS_SWIFT, CONNEXIONS_SWIFT, ENVOIS_SWIFT, LANGUES_SWIFT, MEMOIRE_SWIFT, MESSAGES_SWIFT, MINUTERIES_SWIFT, NOTIFICATIONS_SWIFT, SERVEUR_SWIFT, SYSTEME_SWIFT } from './systeme.js';
+import { AGENTS_SERVEUR_SWIFT, AGENTS_SWIFT, CONNEXIONS_SWIFT, ENVOIS_SWIFT, LANGUES_SWIFT, lecteurMediaSourceSwift, MEMOIRE_SWIFT, MESSAGES_SWIFT, MINUTERIES_SWIFT, NOTIFICATIONS_SWIFT, serveurSwift, SYSTEME_SWIFT } from './systeme.js';
+import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
 import { Types, Valeurs, plusPrecis, type Portee } from './valeurs.js';
 import { genererFormesApple, aDesFormes, type FormesProduites } from './formes.js';
 import { captureClient } from '../capture-erreurs.js';
@@ -1577,12 +1578,16 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   // La session est lue par le serveur : les deux vont ensemble.
   const avecParlerAgent = /\bparlerAgent(?:OuEchouer)?\(/.test(pagesCode);
   if (reseau || application.sources.length > 0) {
+    const codeServeur = serveurSwift(application);
     ecrire(
       'Humalis/Serveur.swift',
-      avecParlerAgent ? SERVEUR_SWIFT.replace('\n}\n\n/** Un champ du formulaire est du texte', `\n${AGENTS_SERVEUR_SWIFT}\n}\n\n/** Un champ du formulaire est du texte`) : SERVEUR_SWIFT,
+      avecParlerAgent ? codeServeur.replace('\n}\n\n/** Un champ du formulaire est du texte', `\n${AGENTS_SERVEUR_SWIFT}\n}\n\n/** Un champ du formulaire est du texte`) : codeServeur,
     );
     // Les limites des données, vérifiées avant l'envoi comme sur le serveur.
     ecrire('Humalis/Limites.swift', limitesSwift(limitesDesRoutes(application.serveurs, camelJson)));
+  }
+  if (emploieSonValeur(application)) {
+    ecrire('Humalis/LecteurMedia.swift', lecteurMediaSourceSwift((reseau || application.sources.length > 0) && emploieRendSource(application)));
   }
   if (avecParlerAgent) {
     // Les routes d'agents que les pages appellent : leurs demandes encore en attente reviennent à l'ouverture.

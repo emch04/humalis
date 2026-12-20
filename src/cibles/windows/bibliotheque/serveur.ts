@@ -1,6 +1,9 @@
 import { ADRESSES_AVEC_VALEURS_CS } from '../../commun/adresses.js';
 import { NOMS_DE_CHAMPS_CS } from '../../commun/noms-de-champs.js';
 import { REPONSES_CS } from '../../commun/reponses-source.js';
+import { BINAIRE_SANS_REND_DEBUT, BINAIRE_SANS_REND_FIN, PAS_UNE_IMAGE, emploieRendSource } from '../../commun/medias-sources.js';
+import type { Application } from '../../../ri/types.js';
+import { messageCs } from '../noms.js';
 
 /**
  * Le serveur Humalis et les API existantes, en C# : les mêmes règles que la cible Apple.
@@ -64,71 +67,6 @@ public static class PreuveRecente
             await Demander!();
             System.Threading.Interlocked.Increment(ref combien);
         }
-    }
-}
-
-/// <summary>Les réponses binaires d'une source (« et rend un son / une image / un fichier ») : vérifiées, gardées avec leur type, jouables.</summary>
-public static class MediasSources
-{
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (byte[] octets, string type)> donneesParAdresse = new();
-    private static System.Windows.Media.MediaPlayer? lecteur;
-
-    public static bool EstBinaire(string type) =>
-        type.StartsWith("audio/", StringComparison.Ordinal)
-        || type.StartsWith("image/", StringComparison.Ordinal)
-        || type.StartsWith("video/", StringComparison.Ordinal)
-        || type is "application/octet-stream" or "application/pdf";
-
-    public static string? TypeImage(byte[] o)
-    {
-        if (o.Length < 12) return null;
-        if (o[0] == 0x89 && o[1] == 0x50 && o[2] == 0x4E && o[3] == 0x47) return "image/png";
-        if (o[0] == 0xFF && o[1] == 0xD8 && o[2] == 0xFF) return "image/jpeg";
-        if (o[0] == 0x47 && o[1] == 0x49 && o[2] == 0x46) return "image/gif";
-        if (o[0] == 0x52 && o[1] == 0x49 && o[2] == 0x46 && o[3] == 0x46
-            && o[8] == 0x57 && o[9] == 0x45 && o[10] == 0x42 && o[11] == 0x50) return "image/webp";
-        return null;
-    }
-
-    private static string ExtensionPour(string type, string rend) => type switch
-    {
-        "image/png" => "png",
-        "image/jpeg" => "jpg",
-        "image/gif" => "gif",
-        "image/webp" => "webp",
-        "audio/wav" or "audio/x-wav" or "audio/wave" => "wav",
-        "audio/mpeg" or "audio/mp3" => "mp3",
-        "audio/mp4" or "audio/m4a" or "audio/aac" => "m4a",
-        "audio/ogg" => "ogg",
-        "application/pdf" => "pdf",
-        _ => rend == "son" ? "wav" : "bin",
-    };
-
-    public static string Enregistrer(byte[] octets, string typeContenu, string rend)
-    {
-        var image = TypeImage(octets);
-        if (rend == "image" && image is null)
-            throw new ErreurHumalis("La réponse n'est pas une image (JPEG, PNG, WebP ou GIF attendu).");
-        var type = image ?? (string.IsNullOrWhiteSpace(typeContenu) ? (rend == "son" ? "audio/wav" : "application/octet-stream") : typeContenu);
-        var ext = ExtensionPour(type, rend);
-        var chemin = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"humalis-media-{Guid.NewGuid():N}.{ext}");
-        System.IO.File.WriteAllBytes(chemin, octets);
-        var uri = new Uri(chemin).AbsoluteUri;
-        donneesParAdresse[uri] = (octets, type);
-        return uri;
-    }
-
-    public static void Jouer(string adresse, double? volume = null)
-    {
-        if (string.IsNullOrWhiteSpace(adresse) || !Uri.TryCreate(adresse, UriKind.Absolute, out var uri)) return;
-        try
-        {
-            lecteur ??= new System.Windows.Media.MediaPlayer();
-            lecteur.Open(uri);
-            if (volume is double v) lecteur.Volume = Math.Clamp(v, 0.0, 1.0);
-            lecteur.Play();
-        }
-        catch (Exception) { }
     }
 }
 
@@ -367,7 +305,7 @@ public static class Serveur
     }
 
     /// <summary>Un appel qui lève son erreur ; null pour une réponse vide ou un élément qui n'existe plus.</summary>
-    public static async Task<object?> Appel(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, string? rend = null, EtatRequete? suivi = null, bool sansReponse = false)
+    public static async Task<object?> Appel(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, EtatRequete? suivi = null, bool sansReponse = false)
     {
         suivi?.Changer("chargement");
         try
@@ -407,18 +345,6 @@ public static class Serveur
                 throw erreur;
             }
             // Une réponse qu'aucune variable n'attend n'est pas lue ; celle d'une API qui ne se lit pas est une erreur.
-            var typeContenu = reponse.Content.Headers.ContentType?.MediaType?.ToLowerInvariant() ?? "";
-            if (rend is not null && !sansReponse)
-            {
-                var octets = await reponse.Content.ReadAsByteArrayAsync();
-                var urlMedia = MediasSources.Enregistrer(octets, typeContenu, rend);
-                suivi?.Changer("repos");
-                return urlMedia;
-            }
-            if (source is not null && !sansReponse && MediasSources.EstBinaire(typeContenu))
-            {
-                throw new ErreurHumalis($"La route a renvoyé un contenu binaire ({typeContenu}) mais n’annonce pas ce qu’elle rend. Ajoutez « et rend un son », « et rend une image » ou « et rend un fichier » sur la route.");
-            }
             var vide = string.IsNullOrWhiteSpace(corps) || sansReponse;
             var lue = vide ? null : source is null ? V.LireJson(corps) : ReponseHumalis.Lire(corps, source.Enveloppe);
             suivi?.Changer("repos");
@@ -434,11 +360,11 @@ public static class Serveur
     }
 
     /// <summary>Une lecture : refusée, le message s'affiche (sauf si la page montre elle-même l'erreur) ; « ok » dit si la valeur est arrivée.</summary>
-    public static async Task<(bool ok, object? valeur)> Lire(string adresse, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, string? rend = null, EtatRequete? suivi = null, bool horsLigne = false)
+    public static async Task<(bool ok, object? valeur)> Lire(string adresse, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, EtatRequete? suivi = null, bool horsLigne = false)
     {
         try
         {
-            var valeur = await Appel(adresse, null, envoi, id, source, filtres, dans, rend, suivi);
+            var valeur = await Appel(adresse, null, envoi, id, source, filtres, dans, suivi);
             return (true, valeur);
         }
         catch (ErreurHumalis e)
@@ -449,11 +375,11 @@ public static class Serveur
     }
 
     /// <summary>Un envoi : refusé, le message s'affiche ; vrai s'il a réussi.</summary>
-    public static async Task<bool> Reussi(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, string? rend = null)
+    public static async Task<bool> Reussi(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null)
     {
         try
         {
-            await Appel(adresse, methode, envoi, id, source, filtres, dans, rend, sansReponse: true);
+            await Appel(adresse, methode, envoi, id, source, filtres, dans, sansReponse: true);
             return true;
         }
         catch (ErreurHumalis e)
@@ -792,3 +718,107 @@ public static class Session
     }
 }
 `;
+
+export function serveurCs(application: Application): string {
+  if (!emploieRendSource(application)) return SERVEUR_CS;
+  const pasUneImage = messageCs(PAS_UNE_IMAGE, application);
+  const binaireDebut = messageCs(BINAIRE_SANS_REND_DEBUT, application);
+  const binaireFin = messageCs(BINAIRE_SANS_REND_FIN, application);
+  const blocMedias = `/// <summary>Les réponses binaires d'une source (« et rend un son / une image / un fichier ») : vérifiées et gardées avec leur type, sans dépendre de WPF.</summary>
+public static partial class MediasSources
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (byte[] octets, string type)> donneesParAdresse = new();
+    private static readonly System.Collections.Concurrent.ConcurrentQueue<string> ordre = new();
+    private const int Limite = 32;
+
+    public static bool EstBinaire(string type) =>
+        type.StartsWith("audio/", StringComparison.Ordinal)
+        || type.StartsWith("image/", StringComparison.Ordinal)
+        || type.StartsWith("video/", StringComparison.Ordinal)
+        || type is "application/octet-stream" or "application/pdf";
+
+    public static string? TypeImage(byte[] o)
+    {
+        if (o.Length < 12) return null;
+        if (o[0] == 0x89 && o[1] == 0x50 && o[2] == 0x4E && o[3] == 0x47) return "image/png";
+        if (o[0] == 0xFF && o[1] == 0xD8 && o[2] == 0xFF) return "image/jpeg";
+        if (o[0] == 0x47 && o[1] == 0x49 && o[2] == 0x46) return "image/gif";
+        if (o[0] == 0x52 && o[1] == 0x49 && o[2] == 0x46 && o[3] == 0x46
+            && o[8] == 0x57 && o[9] == 0x45 && o[10] == 0x42 && o[11] == 0x50) return "image/webp";
+        return null;
+    }
+
+    private static string ExtensionPour(string type, string rend) => type switch
+    {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "audio/wav" or "audio/x-wav" or "audio/wave" => "wav",
+        "audio/mpeg" or "audio/mp3" => "mp3",
+        "audio/mp4" or "audio/m4a" or "audio/aac" => "m4a",
+        "audio/ogg" => "ogg",
+        "application/pdf" => "pdf",
+        _ => rend == "son" ? "wav" : "bin",
+    };
+
+    public static void Liberer(string adresse)
+    {
+        donneesParAdresse.TryRemove(adresse, out _);
+        if (Uri.TryCreate(adresse, UriKind.Absolute, out var uri) && uri.IsFile)
+        {
+            try { System.IO.File.Delete(uri.LocalPath); } catch (Exception) { }
+        }
+    }
+
+    public static string Enregistrer(byte[] octets, string typeContenu, string rend)
+    {
+        var image = TypeImage(octets);
+        if (rend == "image" && image is null)
+            throw new ErreurHumalis(${pasUneImage});
+        var type = image ?? (string.IsNullOrWhiteSpace(typeContenu) ? (rend == "son" ? "audio/wav" : "application/octet-stream") : typeContenu);
+        var ext = ExtensionPour(type, rend);
+        var chemin = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"humalis-media-{Guid.NewGuid():N}.{ext}");
+        System.IO.File.WriteAllBytes(chemin, octets);
+        var uri = new Uri(chemin).AbsoluteUri;
+        donneesParAdresse[uri] = (octets, type);
+        ordre.Enqueue(uri);
+        while (ordre.Count > Limite && ordre.TryDequeue(out var ancienne)) Liberer(ancienne);
+        return uri;
+    }
+}
+
+public static class Serveur`;
+
+  return SERVEUR_CS
+    .replace('public static class Serveur', () => blocMedias)
+    .replace(
+      'public static async Task<object?> Appel(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, EtatRequete? suivi = null, bool sansReponse = false)',
+      'public static async Task<object?> Appel(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, string? rend = null, EtatRequete? suivi = null, bool sansReponse = false)',
+    )
+    .replace(
+      '            // Une réponse qu\'aucune variable n\'attend n\'est pas lue ; celle d\'une API qui ne se lit pas est une erreur.\n            var vide = string.IsNullOrWhiteSpace(corps) || sansReponse;',
+      () => `            // Une réponse qu'aucune variable n'attend n'est pas lue ; celle d'une API qui ne se lit pas est une erreur.
+            var typeContenu = reponse.Content.Headers.ContentType?.MediaType?.ToLowerInvariant() ?? "";
+            if (rend is not null && !sansReponse)
+            {
+                var octets = await reponse.Content.ReadAsByteArrayAsync();
+                var urlMedia = MediasSources.Enregistrer(octets, typeContenu, rend);
+                suivi?.Changer("repos");
+                return urlMedia;
+            }
+            if (source is not null && !sansReponse && dans is null && MediasSources.EstBinaire(typeContenu))
+            {
+                throw new ErreurHumalis(${binaireDebut} + typeContenu + ${binaireFin});
+            }
+            var vide = string.IsNullOrWhiteSpace(corps) || sansReponse;`,
+    )
+    .replace(
+      '    public static async Task<(bool ok, object? valeur)> Lire(string adresse, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, EtatRequete? suivi = null, bool horsLigne = false)\n    {\n        try\n        {\n            var valeur = await Appel(adresse, null, envoi, id, source, filtres, dans, suivi);',
+      '    public static async Task<(bool ok, object? valeur)> Lire(string adresse, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, string? rend = null, EtatRequete? suivi = null, bool horsLigne = false)\n    {\n        try\n        {\n            var valeur = await Appel(adresse, null, envoi, id, source, filtres, dans, rend, suivi);',
+    )
+    .replace(
+      '    public static async Task<bool> Reussi(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null)\n    {\n        try\n        {\n            await Appel(adresse, methode, envoi, id, source, filtres, dans, sansReponse: true);',
+      '    public static async Task<bool> Reussi(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, string? rend = null)\n    {\n        try\n        {\n            await Appel(adresse, methode, envoi, id, source, filtres, dans, rend, sansReponse: true);',
+    );
+}

@@ -7,10 +7,12 @@ import { ADRESSES_JS } from '../commun/adresses.js';
 import { champsLibres, nomsDeLaSource, NOMS_DE_CHAMPS_JS } from '../commun/noms-de-champs.js';
 import { REPONSES_JS } from '../commun/reponses-source.js';
 import { avecLocalesSynchro, avecSecuriteWeb } from '../commun/donnees-comptes-web.js';
+import { emploieRendSource } from '../commun/medias-sources.js';
 
 export function serveurJs(o: { application: Application; session: boolean; sessionDuServeur: boolean }): string {
   const { application, session, sessionDuServeur } = o;
   const sources = application.sources.length > 0;
+  const avecRend = sources && emploieRendSource(application);
   const fichiers = JSON.stringify(application).includes('"type":"envoiFichier"');
   const sourceSession = application.sources.find((source) => source.session);
   const configuration = application.sources.map((source) => {
@@ -45,7 +47,7 @@ ${ADRESSES_JS}
 ${LECTURES}
 ${sources ? `${NOMS_DE_CHAMPS_JS}
 ${REPONSES_JS}
-const SOURCES = {\n${configuration}\n};\n${adresses}\n${SOURCES}` : ''}
+const SOURCES = {\n${configuration}\n};\n${adresses}\n${avecRend ? SOURCES_AVEC_REND : SOURCES}` : ''}
 ${sessionDuServeur ? RENOUVELLEMENT : ''}
 ${codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel))}
 ${sources || fichiers ? preuveJs(session && sourceSession !== undefined) : ''}${serveurTexte(sources, sessionDuServeur)}
@@ -272,18 +274,7 @@ function suivre(valeur, chemin) {
   if (!chemin) return valeur;
   return chemin.split('.').reduce((courant, cle) => courant !== null && typeof courant === 'object' ? courant[cle] : undefined, valeur);
 }
-const TYPE_IMAGE_OCTETS = (o) => {
-  if (!o || o.length < 12) return '';
-  const texte = (debut, fin) => String.fromCharCode(...o.slice(debut, fin));
-  if (o[0] === 0x89 && texte(1, 4) === 'PNG') return 'image/png';
-  if (o[0] === 0xff && o[1] === 0xd8 && o[2] === 0xff) return 'image/jpeg';
-  if (texte(0, 3) === 'GIF') return 'image/gif';
-  if (texte(0, 4) === 'RIFF' && texte(8, 12) === 'WEBP') return 'image/webp';
-  return '';
-};
-const EST_BINAIRE_CT = (ct) => /^(audio|image|video)\//.test(ct) || ct === 'application/octet-stream' || ct === 'application/pdf';
-const mediasSources = new Map();
-async function executerSource(url, options, entetes, source, lecture, rend) {
+async function executerSource(url, options, entetes, source, lecture) {
   const essais = lecture ? source.essais : 0, depuis = preuve?.combien() ?? 0;
   let prouvee = false;
   for (let tentative = 0; ; tentative++) {
@@ -291,21 +282,6 @@ async function executerSource(url, options, entetes, source, lecture, rend) {
     const minuteur = setTimeout(() => controle.abort(), source.delai * 1000);
     try {
       const reponse = await (source.session && !lecture ? envoyerAvecJeton : fetch)(url, { ...options, headers: entetes, credentials: source.session ? 'include' : 'omit', redirect: 'follow', signal: controle.signal });
-      const ct = (reponse.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
-      if (rend && reponse.ok) {
-        const octets = new Uint8Array(await reponse.arrayBuffer());
-        const image = TYPE_IMAGE_OCTETS(octets);
-        if (rend === 'image' && !image) {
-          throw new ErreurSource(422, "La réponse n'est pas une image (JPEG, PNG, WebP ou GIF attendu).");
-        }
-        const type = image || ct || (rend === 'son' ? 'audio/wav' : 'application/octet-stream');
-        const urlBlob = URL.createObjectURL(new Blob([octets], { type }));
-        mediasSources.set(urlBlob, { octets, type, url: urlBlob });
-        return urlBlob;
-      }
-      if (!rend && reponse.ok && EST_BINAIRE_CT(ct)) {
-        throw new ErreurSource(422, 'La route a renvoyé un contenu binaire (' + ct + ') mais n’annonce pas ce qu’elle rend. Ajoutez « et rend un son », « et rend une image » ou « et rend un fichier » sur la route.');
-      }
       const texte = await reponse.text();
       const corps = texte === '' ? undefined : (() => { try { return JSON.parse(texte); } catch { return ILLISIBLE; } })();
       if (reponse.ok) return corps;
@@ -332,13 +308,6 @@ async function executerSource(url, options, entetes, source, lecture, rend) {
   }
 }
 function extraire(brut, source, appel, actuelle) {
-  if (appel.rend) {
-    if (typeof actuelle === 'string' && actuelle !== brut && mediasSources.has(actuelle)) {
-      URL.revokeObjectURL(actuelle);
-      mediasSources.delete(actuelle);
-    }
-    return brut;
-  }
   if (brut === undefined) return actuelle;
   const valeur = suivre(lireReponse(brut, source.enveloppe, actuelle !== undefined), appel.dans);
   if (valeur === undefined || valeur === null) return actuelle;
@@ -377,7 +346,7 @@ async function appelerSource(adresse, options, actuelle, appel) {
     const epoque = epoqueLectures;
     let attente = lecture && !appel.contourner ? cacheDesSources.enCours.get(cle) : undefined;
     if (!attente) {
-      attente = executerSource(url, options, entetes, source, lecture, appel.rend);
+      attente = executerSource(url, options, entetes, source, lecture);
       if (lecture) {
         cacheDesSources.enCours.set(cle, attente);
         void attente.then(
@@ -459,6 +428,69 @@ globalThis.addEventListener?.('humalis:cache-session-vide', () => {
   for (const cle of [...cacheDesSources.enCours.keys()]) if (cle.startsWith('session ')) cacheDesSources.enCours.delete(cle);
 });
 `;
+
+const SOURCES_AVEC_REND = SOURCES
+  .replace(
+    'async function executerSource(url, options, entetes, source, lecture) {',
+    String.raw`const TYPE_IMAGE_OCTETS = (o) => {
+  if (!o || o.length < 12) return '';
+  const texte = (debut, fin) => String.fromCharCode(...o.slice(debut, fin));
+  if (o[0] === 0x89 && texte(1, 4) === 'PNG') return 'image/png';
+  if (o[0] === 0xff && o[1] === 0xd8 && o[2] === 0xff) return 'image/jpeg';
+  if (texte(0, 3) === 'GIF') return 'image/gif';
+  if (texte(0, 4) === 'RIFF' && texte(8, 12) === 'WEBP') return 'image/webp';
+  return '';
+};
+const EST_BINAIRE_CT = (ct) => /^(audio|image|video)\//.test(ct) || ct === 'application/octet-stream' || ct === 'application/pdf';
+const BINAIRE_SANS_REND = Symbol('binaire');
+const mediasSources = new Map();
+async function executerSource(url, options, entetes, source, lecture, rend) {`,
+  )
+  .replace(
+    '      const texte = await reponse.text();',
+    String.raw`      const ct = (reponse.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+      if (rend && reponse.ok) {
+        const octets = new Uint8Array(await reponse.arrayBuffer());
+        const image = TYPE_IMAGE_OCTETS(octets);
+        if (rend === 'image' && !image) {
+          throw new ErreurSource(422, "La réponse n'est pas une image (JPEG, PNG, WebP ou GIF attendu).");
+        }
+        const type = image || ct || (rend === 'son' ? 'audio/wav' : 'application/octet-stream');
+        const urlBlob = URL.createObjectURL(new Blob([octets], { type }));
+        mediasSources.set(urlBlob, { octets, type, url: urlBlob });
+        return urlBlob;
+      }
+      if (!rend && reponse.ok && EST_BINAIRE_CT(ct)) {
+        return { [BINAIRE_SANS_REND]: ct };
+      }
+      const texte = await reponse.text();`,
+  )
+  .replace(
+    'function extraire(brut, source, appel, actuelle) {',
+    String.raw`function extraire(brut, source, appel, actuelle) {
+  if (appel.rend) {
+    if (typeof actuelle === 'string' && actuelle !== brut && mediasSources.has(actuelle)) {
+      URL.revokeObjectURL(actuelle);
+      mediasSources.delete(actuelle);
+    }
+    return brut;
+  }
+  if (brut && typeof brut === 'object' && BINAIRE_SANS_REND in brut) {
+    if (actuelle === undefined) return actuelle;
+    if (!Array.isArray(actuelle) && !appel.dans) {
+      throw new ReponseIllisible('La route a renvoyé un contenu binaire (' + brut[BINAIRE_SANS_REND] + ') mais n’annonce pas ce qu’elle rend. Ajoutez « et rend un son », « et rend une image » ou « et rend un fichier » sur la route.');
+    }
+    brut = ILLISIBLE;
+  }`,
+  )
+  .replace(
+    '      attente = executerSource(url, options, entetes, source, lecture);',
+    '      attente = executerSource(url, options, entetes, source, lecture, appel.rend);',
+  )
+  .replace(
+    'valeur !== ILLISIBLE',
+    'valeur !== ILLISIBLE && !(valeur && typeof valeur === \'object\' && BINAIRE_SANS_REND in valeur)',
+  );
 
 const RENOUVELLEMENT = String.raw`
 const EXPIREE = 'Votre session a expiré. Connectez-vous de nouveau.';

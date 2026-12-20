@@ -187,6 +187,8 @@ export interface SourceRI {
   delai?: number;
   /** Les formes de réponse déclarées (comme les données d'un serveur). */
   donnees: { nom: string; champs: { nom: string; type: TypeChamp; /** Son nom dans l'API, quand ce n'est pas le même (« depuis "le" »). */ depuis?: string }[] }[];
+  /** Vrai quand au moins une route de cette source annonce « et rend un son / une image / un fichier ». */
+  avecRend?: true;
 }
 
 /** Un « {…} » d'un texte : la valeur lue, et comment l'écrire en français. */

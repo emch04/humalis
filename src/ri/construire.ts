@@ -385,6 +385,7 @@ function sourceRI(source: Source): SourceRI {
     essais: source.essais,
     delai: source.delai,
     donnees: source.donnees.map((d) => ({ nom: d.cle ?? d.nom, champs: d.champs.map((c) => ({ nom: c.nom, type: c.type, ...(c.depuis !== undefined ? { depuis: c.depuis } : {}) })) })),
+    ...(source.routes.some((r) => r.regles.some((regle) => regle.rend !== undefined)) ? { avecRend: true as const } : {}),
   };
 }
 

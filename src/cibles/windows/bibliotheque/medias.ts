@@ -282,3 +282,29 @@ public sealed class CarteHumalis : Grid
     }
 }
 `;
+
+/** Lecture d'un son reçu en mémoire ou par adresse (« jouer le son … »), côté interface WPF. */
+export const LECTEUR_MEDIA_SOURCE_CS = String.raw`// Produit par Humalis : lecture d'un son reçu en mémoire ou par adresse (« jouer le son … »).
+using System;
+using System.Windows.Media;
+
+namespace Humalis;
+
+public static partial class MediasSources
+{
+    private static MediaPlayer? lecteur;
+
+    public static void Jouer(string adresse, double? volume = null)
+    {
+        if (Medias.Adresse(adresse) is not { } uri) return;
+        try
+        {
+            lecteur ??= new MediaPlayer();
+            lecteur.Open(uri);
+            if (volume is double v) lecteur.Volume = Math.Clamp(v, 0.0, 1.0);
+            lecteur.Play();
+        }
+        catch (Exception) { }
+    }
+}
+`;

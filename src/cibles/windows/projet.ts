@@ -66,7 +66,8 @@ import { INTERFACE_CS } from './bibliotheque/interface.js';
 import { ADRESSE_EXTERNE_CS } from './bibliotheque/adresses.js';
 import { REACTIF_CS } from './bibliotheque/reactif.js';
 import { sourceDeSession } from '../commun/donnees-comptes-web.js';
-import { SERVEUR_CS } from './bibliotheque/serveur.js';
+import { SERVEUR_CS, serveurCs } from './bibliotheque/serveur.js';
+import { emploieSonValeur } from '../commun/medias-sources.js';
 import { DIRECT_CS } from './bibliotheque/temps-reel.js';
 import { SYSTEME_CS } from './bibliotheque/systeme.js';
 import { VALEURS_CS } from './bibliotheque/valeurs.js';
@@ -86,7 +87,7 @@ import { fichiersLlamaWindows, fichiersOnnxWindows, iaAppareilCs, licencesTierce
 import { agentsAppareilCs, conversationsIaCs, utiliseAgentsAppareilWindows } from './agents-appareil.js';
 import { FLUX_BORNES_CS, NOM_FLUX_BORNES_CS } from './flux-bornes.js';
 import { QR_CS } from './bibliotheque/qr.js';
-import { MEDIAS_CS } from './bibliotheque/medias.js';
+import { LECTEUR_MEDIA_SOURCE_CS, MEDIAS_CS } from './bibliotheque/medias.js';
 import { FORMES_CS, TOASTS_CS, ZONE_CS } from './bibliotheque/formes.js';
 import { captureErreursCs } from './capture-erreurs.js';
 import { captureClient } from '../capture-erreurs.js';
@@ -892,7 +893,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/Interface.cs', INTERFACE_CS);
   fichiers.set('Humalis/AdresseExterne.cs', ADRESSE_EXTERNE_CS);
   fichiers.set('Humalis/Systeme.cs', SYSTEME_CS);
-  fichiers.set('Humalis/Serveur.cs', SERVEUR_CS);
+  fichiers.set('Humalis/Serveur.cs', serveurCs(application));
   // Les limites des données, vérifiées avant l'envoi comme sur le serveur.
   fichiers.set('Humalis/Limites.cs', limitesCsharp(limitesDesRoutes(application.serveurs, camelJson)));
   fichiers.set('Humalis/Direct.cs', DIRECT_CS);
@@ -901,6 +902,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/Fichiers.cs', FICHIERS_CS);
   fichiers.set('Humalis/Qr.cs', QR_CS);
   fichiers.set('Humalis/Medias.cs', MEDIAS_CS);
+  if (emploieSonValeur(application)) fichiers.set('Humalis/LecteurMedia.cs', LECTEUR_MEDIA_SOURCE_CS);
   // Le multijoueur : les salons du serveur Humalis (salons.ts).
   if ([...fichiers.values()].some((c) => /\bSalonHumalis\./.test(c))) fichiers.set('Humalis/Salons.cs', SALONS_CS);
   // Les jeux : scènes, « a chaque image », clavier, manettes, souris et sons (jeux.ts). Une scène 3d s'en sert aussi

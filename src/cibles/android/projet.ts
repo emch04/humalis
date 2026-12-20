@@ -70,7 +70,8 @@ import { DEPENDANCE_SALONS, SALONS_KT } from './salons.js';
 import { sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { FIL_KT } from './fil.js';
 import { MISE_EN_FORME_ANDROID } from './mise-en-forme.js';
-import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, SERVEUR_KT, VALEURS_KT, kotlin } from './bibliotheque.js';
+import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, lecteurMediaSourceKotlin, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, serveurKotlin, VALEURS_KT, kotlin } from './bibliotheque.js';
+import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
 import { EcrivainKotlin } from './ecrivain.js';
 import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, PROPRIETES_GRADLE, EXTRACTION_DONNEES, SAUVEGARDE, SECURITE_RESEAU, TABLE_DEBOGUEUR, THEME_XML, VERSIONS, constructionApp, couleurIcone, iconeAdaptative, manifeste, reglagesGradle } from './gradle.js';
 import { iconesKotlin } from './icones.js';
@@ -1181,7 +1182,9 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   ecrireCode('Formats.kt', kotlin(paquet, FORMATS_KT));
   ecrireCode('Interface.kt', kotlin(paquet, INTERFACE_KT));
   ecrireCode('Memoire.kt', kotlin(paquet, MEMOIRE_KT));
-  ecrireCode('Serveur.kt', kotlin(paquet, SERVEUR_KT));
+  const avecRendSource = emploieRendSource(application);
+  ecrireCode('Serveur.kt', kotlin(paquet, serveurKotlin(avecRendSource)));
+  if (emploieSonValeur(application)) ecrireCode('LecteurMedia.kt', kotlin(paquet, lecteurMediaSourceKotlin(avecRendSource)));
   // Les limites des données, vérifiées avant l'envoi comme sur le serveur.
   ecrireCode('Limites.kt', kotlin(paquet, limitesKotlin(limitesDesRoutes(application.serveurs, camelJson))));
   ecrireCode('Icones.kt', iconesKotlin(paquet, icones));

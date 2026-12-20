@@ -194,12 +194,8 @@ export function analyserSources(sources: Source[], serveurs: Serveur[], diagnost
   const erreur = (message: string, ligne: number) => diagnostics.push({ gravite: 'erreur', message, ligne });
   const avertissement = (message: string, ligne: number) => diagnostics.push({ gravite: 'avertissement', message, ligne });
 
-  const vues = new Map<string, Source>();
   const quiDonneLaSession: Source[] = [];
   for (const source of sources) {
-    const deja = vues.get(source.nom);
-    if (deja) erreur(`la source « ${source.nom} » est déjà déclarée à la ligne ${deja.ligne}.`, source.ligne);
-    vues.set(source.nom, source);
     if (source.session) quiDonneLaSession.push(source);
 
     if (source.adresse !== undefined && /\{[^}]*\}/.test(source.adresse)) {
