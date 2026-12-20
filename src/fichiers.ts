@@ -528,12 +528,8 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
         diagnostics.push({ gravite: 'erreur', message: `l’IA sur l’appareil « ${ia.nom} » est déjà déclarée (ligne ${deja.ligne}).`, ligne: ia.ligne });
       } else (tout.iasAppareil ??= []).push(ia);
     }
-    for (const source of p.sources) {
-      const deja = tout.sources.find((x) => x.nom === source.nom);
-      if (deja) {
-        diagnostics.push({ gravite: 'erreur', message: `la source « ${source.nom} » est déjà déclarée (ligne ${deja.ligne}).`, ligne: source.ligne });
-      } else tout.sources.push(source);
-    }
+    // Plusieurs blocs « source » portant le même nom sont fusionnés par l'analyse (défaut 9).
+    tout.sources.push(...p.sources);
     for (const fonction of p.fonctions) {
       const deja = tout.fonctions.find((x) => x.nom === fonction.nom);
       if (deja) {

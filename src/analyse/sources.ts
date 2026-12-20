@@ -103,6 +103,93 @@ const sansMajuscules = (nom: string): string => nom.normalize('NFD').replace(/[\
 /** Le même, sans soulignés ni espaces : « machine_visee » → machineVisee, comme `camel` (noms.ts, qui dépend du parser). */
 export const nomDansLaPage = (nom: string): string => sansMajuscules(nom).split(/[^a-z0-9]+/).filter(Boolean).map((m, i) => (i === 0 ? m : m.charAt(0).toUpperCase() + m.slice(1))).join('');
 
+/**
+ * Fusionne les blocs « source » portant le même nom (dans un fichier ou répartis dans plusieurs fichiers).
+ * Les réglages uniques s'écrivent une fois (ou deux fois avec exactement la même valeur) ; deux valeurs
+ * différentes donnent une erreur citant les deux lignes. Les données, les routes et les en-têtes s'ajoutent.
+ */
+export function fusionnerSources(sources: Source[], diagnostics: Diagnostic[]): Source[] {
+  const erreur = (message: string, ligne: number) => diagnostics.push({ gravite: 'erreur', message, ligne });
+  const fusionnees: Source[] = [];
+  const parNom = new Map<string, { source: Source; lignes: Map<string, number> }>();
+  const memeJeton = (a: NonNullable<Source['jeton']>, b: NonNullable<Source['jeton']>) =>
+    a.genre === b.genre
+    && a.valeur === b.valeur
+    && a.place.genre === b.place.genre
+    && (a.place.genre === 'autorisation' || (b.place.genre !== 'autorisation' && a.place.nom === b.place.nom));
+
+  for (const source of sources) {
+    const deja = parNom.get(source.nom);
+    if (!deja) {
+      const copie: Source = {
+        ...source,
+        entetes: [...source.entetes],
+        donnees: [...source.donnees],
+        routes: [...source.routes],
+      };
+      const lignes = new Map<string, number>();
+      if (copie.adresse !== undefined) lignes.set('adresse', source.ligne);
+      if (copie.enveloppe !== undefined) lignes.set('enveloppe', source.ligne);
+      if (copie.erreurDans !== undefined) lignes.set('erreur dans', source.ligne);
+      if (copie.jeton !== undefined) lignes.set('jeton', source.ligne);
+      if (copie.cache !== undefined) lignes.set('cache', source.ligne);
+      if (copie.cacheServeur !== undefined) lignes.set('en cache pendant', source.ligne);
+      if (copie.delai !== undefined) lignes.set('delai', source.ligne);
+      if (copie.essais !== undefined) lignes.set('essais', source.ligne);
+      parNom.set(source.nom, { source: copie, lignes });
+      fusionnees.push(copie);
+      continue;
+    }
+
+    const cible = deja.source;
+    const { lignes } = deja;
+    const regler = <K extends 'adresse' | 'enveloppe' | 'erreurDans' | 'jeton' | 'cache' | 'cacheServeur' | 'delai' | 'essais'>(
+      cle: K,
+      libelle: string,
+      egal: (a: NonNullable<Source[K]>, b: NonNullable<Source[K]>) => boolean = (a, b) => a === b,
+    ) => {
+      const nouveau = source[cle];
+      if (nouveau === undefined) return;
+      const ancien = cible[cle];
+      if (ancien === undefined) {
+        cible[cle] = nouveau;
+        lignes.set(libelle, source.ligne);
+      } else if (!egal(ancien as NonNullable<Source[K]>, nouveau as NonNullable<Source[K]>)) {
+        const l1 = lignes.get(libelle) ?? cible.ligne;
+        erreur(
+          `la source « ${source.nom} » définit « ${libelle} » deux fois avec des valeurs différentes (ligne ${l1} et ligne ${source.ligne}). Gardez une seule valeur.`,
+          source.ligne,
+        );
+      }
+    };
+
+    regler('adresse', 'adresse');
+    regler('enveloppe', 'enveloppe');
+    regler('erreurDans', 'erreur dans');
+    regler('jeton', 'jeton', memeJeton);
+    regler('cache', 'cache');
+    regler('cacheServeur', 'en cache pendant');
+    regler('delai', 'delai');
+    regler('essais', 'essais');
+    if (source.session) cible.session = true;
+
+    for (const entete of source.entetes) {
+      const existant = cible.entetes.find((e) => e.nom.toLowerCase() === entete.nom.toLowerCase());
+      if (!existant) {
+        cible.entetes.push(entete);
+      } else if (existant.valeur !== entete.valeur) {
+        erreur(
+          `la source « ${source.nom} » définit l’en-tête « ${entete.nom} » deux fois avec des valeurs différentes (ligne ${existant.ligne} et ligne ${entete.ligne}). Gardez une seule valeur.`,
+          entete.ligne,
+        );
+      }
+    }
+    cible.donnees.push(...source.donnees);
+    cible.routes.push(...source.routes);
+  }
+  return fusionnees;
+}
+
 export function analyserSources(sources: Source[], serveurs: Serveur[], diagnostics: Diagnostic[]): void {
   const erreur = (message: string, ligne: number) => diagnostics.push({ gravite: 'erreur', message, ligne });
   const avertissement = (message: string, ligne: number) => diagnostics.push({ gravite: 'avertissement', message, ligne });

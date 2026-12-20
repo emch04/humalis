@@ -119,7 +119,7 @@ import { deplierRoles } from './roles-langage.js';
 import { simplifier } from './elements.js';
 import { analyserNavigation, lireCible } from './navigation.js';
 import { verifierRoles } from './roles.js';
-import { nomsDansLApi, analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, trancherLesOperations, routeDeSource, verifierNomsDansLAdresse, type OperationDeSource, type InfoSource } from './sources.js';
+import { nomsDansLApi, fusionnerSources, analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, trancherLesOperations, routeDeSource, verifierNomsDansLAdresse, type OperationDeSource, type InfoSource } from './sources.js';
 import { avertirNomsDuLangage, refuserNomsSurPlusieursLignes } from './noms.js';
 import { Portees, type Symbole } from './portees.js';
 import { proposerNom } from './suggestions.js';
@@ -542,6 +542,11 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   const diagnosticsDesBlocs = remonterVariablesDesBlocs(programme);
   // « … sur la carte graphique » enveloppe son opération entière (gpu.ts).
   normaliserCarteGraphique(programme);
+  // Une source peut être répartie sur plusieurs blocs (ou fichiers) : on les fusionne avant l'analyse.
+  const diagnosticsFusionSources: Diagnostic[] = [];
+  if (programme.sources.length > 1) {
+    programme.sources = fusionnerSources(programme.sources, diagnosticsFusionSources);
+  }
   const resultat: ResultatAnalyse = {
     diagnostics: [],
     elements: new Map(),
@@ -752,7 +757,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     dessins3d: new Set((programme.dessins3d ?? []).map((d) => d.nom)),
   };
 
-  resultat.diagnostics.push(...diagnosticsDesRoles, ...diagnosticsDesBlocs);
+  resultat.diagnostics.push(...diagnosticsFusionSources, ...diagnosticsDesRoles, ...diagnosticsDesBlocs);
   resultat.diagnostics.push(...refuserNomsSurPlusieursLignes(programme));
   resultat.avecPages = programme.pages.length > 0;
   resultat.fonctionsLancees = nomsLances(programme);
