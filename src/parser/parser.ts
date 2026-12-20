@@ -3482,10 +3482,16 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     return analyserElement(flux);
   }
 
-  // « parametre nom », au début d'un composant écrit en Humalis.
+  // « parametre nom » ou « parametre total (nombre) », au début d'un composant écrit en Humalis.
   if (estLeMot(flux.actuel(), 'parametre') && estUnNom(flux.regarder(1))) {
     const debut = flux.avancer();
-    return { type: 'Parametre', nom: flux.attendreNom('le nom du paramètre').nom, ligne: debut.ligne };
+    const parametre = flux.attendreNom('le nom du paramètre');
+    let typeAnnote: TypeAnnote | undefined;
+    if (flux.accepter('PONCTUATION', '(')) {
+      typeAnnote = analyserTypeAnnote(flux, `le type de « ${parametre.nom} » (texte, nombre, booleen, date, liste de nombres, dictionnaire, fonction, ou un type déclaré)`);
+      flux.attendre('PONCTUATION', ')', `une parenthèse fermante ) après le type de « ${parametre.nom} »`);
+    }
+    return { type: 'Parametre', nom: parametre.nom, ...(typeAnnote ? { typeAnnote } : {}), ligne: debut.ligne };
   }
 
   // « Carte avec titre "…" » : un nom avec une majuscule est un composant.

@@ -435,6 +435,8 @@ interface Composants {
   externes: Set<string>;
   /** Nom du composant Humalis → ses paramètres. */
   humalis: Map<string, string[]>;
+  /** Nom du composant Humalis → types déclarés de ses paramètres (s'il y en a). */
+  typesParametres?: Map<string, Map<string, { annote: TypeAnnote; type: TypeValeur }>>;
   /** Les dessins 3d écrits à la main (« utiliser dessin 3d "Ocean" … »). */
   dessins3d?: Set<string>;
 }
@@ -776,6 +778,16 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     if (info.definition.parametres.some((p) => p.type)) info.types = info.definition.parametres.map((p) => (p.type ? resoudre(p.type) : undefined));
     if (info.definition.retour) info.retourDeclare = resoudre(info.definition.retour);
   }
+  const typesComposants = new Map<string, Map<string, { annote: TypeAnnote; type: TypeValeur }>>();
+  for (const definition of programme.composants) {
+    if (!definition.parametres.some((p) => p.typeAnnote)) continue;
+    const carte = new Map<string, { annote: TypeAnnote; type: TypeValeur }>();
+    for (const p of definition.parametres) {
+      if (p.typeAnnote) carte.set(p.nom, { annote: p.typeAnnote, type: typeDeAnnote(p.typeAnnote, typesEcrits(resultat), resultat.diagnostics) });
+    }
+    typesComposants.set(definition.nom, carte);
+  }
+  if (typesComposants.size > 0) composants.typesParametres = typesComposants;
   // Les pilotes (« pilote bme280 sur i2c … », src/analyse/embarque.ts) : avant les fonctions et le micrologiciel qui s'en servent.
   restaurerBranchements(programme.micrologiciel);
   if (programme.pilotes?.length || programme.micrologiciel?.appareils.length) {
@@ -1249,7 +1261,13 @@ class AnalysePage {
     // appris par un ajout dans une page, vaut aussi pour les autres.
     for (const symbole of this.partages) this.portees.declarerSymbole(symbole);
     this.portees.ouvrir();
-    for (const p of this.parametres) this.declarer(p.nom, p.ligne, typeRecu(this.resultat.typesParametres.get(`${this.page.nom}.${p.nom}`) ?? []));
+    for (const p of this.parametres) {
+      const declare = this.composants.typesParametres?.get(this.page.nom)?.get(p.nom);
+      const type = declare ? declare.type : typeRecu(this.resultat.typesParametres.get(`${this.page.nom}.${p.nom}`) ?? []);
+      this.declarer(p.nom, p.ligne, type);
+      const symbole = this.portees.chercher(p.nom);
+      if (p.typeAnnote?.ouRien && symbole) this.facultatifs.add(symbole);
+    }
     // Les paramètres de la page sont lus dans son adresse : du texte.
     for (const p of this.page.parametres) {
       // « lien … vers "produit" avec nom … » lirait l'option « nom » : ce nom ne peut pas servir.
@@ -3345,6 +3363,11 @@ class AnalysePage {
             `« ${p.nom} » n'est pas un paramètre du composant « ${usage.nom} ». Paramètres : ${parametres.join(', ')}.`,
             usage.ligne,
           );
+          return;
+        }
+        const declare = this.composants.typesParametres?.get(usage.nom)?.get(p.nom);
+        if (declare && !compatibles(declare.type, types[i]!)) {
+          this.erreur(`le composant « ${usage.nom} » attend ${decrireType(declare.type)} pour « ${p.nom} » (${p.nom} (${decrireAnnote(declare.annote)})) ; ${decrire(p.valeur)} est ${decrireType(types[i]!)}.${manquesDeFiche(declare.type, types[i]!)}`, usage.ligne);
           return;
         }
         const cle = `${usage.nom}.${p.nom}`;

@@ -1139,10 +1139,11 @@ export interface DefinitionComposant {
   ligne: number;
 }
 
-/** « parametre nom », au début d'un composant. */
+/** « parametre nom » ou « parametre total (nombre) », au début d'un composant. */
 export interface Parametre {
   type: 'Parametre';
   nom: string;
+  typeAnnote?: TypeAnnote;
   ligne: number;
 }
 
