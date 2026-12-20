@@ -4745,6 +4745,108 @@ page "boutique" :
 Sur les applications Apple, Android, Windows et de bureau, `memorisee en secret`
 range la valeur dans le coffre chiffré de l'appareil (le trousseau sur un Mac, par exemple).
 
+### Deux versions d'une page : les expériences
+
+Une expérience montre une variante à certaines personnes et une autre aux autres, puis compte
+laquelle réussit le mieux. Chaque personne tombe toujours sur la même variante :
+
+```humalis
+experience "connexion" :
+    variante "nuit" pour 50 %
+    variante "rouge" pour 50 %
+
+serveur "app" :
+    donnee note :
+        texte : texte
+    route "notes" :
+        tout le monde peut lire note
+
+page "connexion" :
+    selon l'experience "connexion" :
+        cas "nuit" :
+            titre "Content de te revoir"
+        cas "rouge" :
+            titre "Bon retour"
+    si l'experience "connexion" est "nuit" :
+        texte "Bonne soirée"
+    formulaire "acces" :
+        champ email "Adresse e-mail" avec obligatoire
+        champ mot de passe "Mot de passe" avec obligatoire
+        bouton "Se connecter"
+    quand le formulaire "acces" est soumis :
+        se connecter avec champ "Adresse e-mail" et champ "Mot de passe"
+        compter la reussite de l'experience "connexion"
+```
+
+- `experience "connexion" entre "nuit" et "rouge"` partage à parts égales, sur une seule ligne.
+- Les poids font 100 % en tout. La première variante sert par défaut.
+- `l'experience "connexion"` vaut le nom de la variante : `selon … : cas "…" :` et `si … est "…"` la lisent
+  comme une autre valeur, dans une page ou dans une action.
+- La variante est tirée sur l'appareil, avec le même calcul que le pack `@astratra/flags` (sur le web, c'est le
+  pack lui-même). La page s'affiche tout de suite, même sans réseau, et ne passe jamais d'une variante à l'autre
+  sous les yeux de la personne.
+- Une clé anonyme, tirée au hasard, est gardée sur l'appareil. La personne garde sa variante quand elle se connecte.
+- La première fois qu'une personne voit la variante, l'affichage est compté ; `compter la reussite` compte la
+  réussite. Chaque personne compte une fois pour chacun.
+- Les mesures vont au serveur du projet. Sans serveur ni source, rien n'est envoyé.
+- Un admin lit les résultats sur `GET /api/experiences/resultats` : pour chaque variante, les personnes qui l'ont
+  vue, celles qui ont réussi après l'avoir vue, le taux, et l'intervalle de confiance à 95 % (`bas`, `haut`). Tant
+  que les intervalles de deux variantes se chevauchent, l'écart n'est pas encore sûr.
+
+Pour finir le test, `gagnante "nuit"` dans le bloc : tout le monde voit cette variante, sans autre changement, et
+plus rien n'est compté.
+
+```humalis
+experience "connexion" :
+    variante "nuit" pour 50 %
+    variante "rouge" pour 50 %
+    gagnante "nuit"
+
+page "connexion" :
+    selon l'experience "connexion" :
+        cas "nuit" :
+            titre "Content de te revoir"
+        cas "rouge" :
+            titre "Bon retour"
+```
+
+Avec une API écrite ailleurs, `depuis la source` lui confie les poids et les mesures :
+
+```humalis
+source "comptes" :
+    adresse "https://api.exemple.fr"
+    donnee profil :
+        nom : texte
+    route "profil" :
+        lire un profil dans "profil"
+
+experience "connexion" depuis la source "comptes" :
+    variante "nuit" pour 50 %
+    variante "rouge" pour 50 %
+
+page "connexion" :
+    si l'experience "connexion" est "rouge" :
+        titre "Bon retour"
+    sinon :
+        titre "Content de te revoir"
+```
+
+- La source sert ses règles sur `GET experiences/regles`, au format de `@astratra/flags`
+  (`{ "flags": { "connexion": { "type": "string", "variants": [{ "name": "nuit", "value": "nuit", "weight": 70 }, …] } } }`).
+  On change les poids sans republier : l'application garde la dernière copie valide et la prend au lancement
+  suivant. Les poids écrits servent tant qu'aucune copie n'est arrivée.
+- Les mesures partent en `POST experiences/mesures` :
+  `{ "experience": "connexion", "variante": "nuit", "cle": "…", "evenement": "affichage" }` (ou `"reussite"`).
+- Une source à jeton secret ne convient pas : ses appels passent par le serveur, qui n'ouvre que ses routes déclarées.
+
+Le serveur du projet recalcule lui-même la variante de chaque mesure, et la route des mesures passe par le limiteur
+du pack de sécurité. Une mesure reste anonyme : quelqu'un qui invente des clés peut la fausser, le limiteur le freine
+sans l'empêcher. Une expérience ne protège rien : ne cachez jamais derrière elle ce qu'une personne ne doit pas voir.
+Selon le pays, garder une clé sur l'appareil pour mesurer peut demander le consentement de la personne : c'est à
+celui qui publie de le vérifier.
+
+Le site statique (`--statique`) et le programme en ligne de commande tirent la variante sans envoyer de mesures.
+
 ---
 
 ## 20. La navigation

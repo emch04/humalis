@@ -998,6 +998,47 @@ page "catalogue" :
 - Web et bureau seulement pour l'instant ; le site statique refuse avec un
   message.
 
+## Les expériences : deux versions d'une page
+
+Un bloc `experience "nom" :` partage les personnes entre des variantes, avec leurs poids
+(100 % en tout) ; `experience "nom" entre "a" et "b"` partage à parts égales. Chaque
+personne tombe toujours sur la même variante, tirée sur l'appareil avec le seau de
+`@astratra/flags`. `l'experience "nom"` vaut le nom de la variante, lu par `selon` ou
+`si … est …` ; `compter la reussite de l'experience "nom"` compte une réussite.
+`gagnante "a"` finit le test ; `depuis la source "nom"` prend les poids de la source et
+lui envoie les mesures. Le compilateur refuse des poids qui ne font pas 100 %, une
+variante, une gagnante ou une expérience inconnues, avec la ligne.
+
+```humalis
+experience "connexion" :
+    variante "nuit" pour 50 %
+    variante "rouge" pour 50 %
+
+experience "accueil" entre "cartes" et "liste"
+
+serveur "app" :
+    donnee note :
+        texte : texte
+    route "notes" :
+        tout le monde peut lire note
+
+page "connexion" :
+    selon l'experience "connexion" :
+        cas "nuit" :
+            titre "Content de te revoir"
+        cas "rouge" :
+            titre "Bon retour"
+    si l'experience "accueil" est "cartes" :
+        texte "Vos projets en cartes"
+    formulaire "acces" :
+        champ email "Adresse e-mail" avec obligatoire
+        champ mot de passe "Mot de passe" avec obligatoire
+        bouton "Se connecter"
+    quand le formulaire "acces" est soumis :
+        se connecter avec champ "Adresse e-mail" et champ "Mot de passe"
+        compter la reussite de l'experience "connexion"
+```
+
 ## Adresse choisie, page réservée, page introuvable
 
 L'en-tête d'une page s'étend, dans cet ordre : `adresse "/…"`,

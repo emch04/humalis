@@ -89,12 +89,8 @@ export function analyserExperiences(programme: Programme, diagnostics: Diagnosti
 
   const inconnue = (nom: string, ligne: number) => {
     const proche = nomProche(nom, connues.keys());
-    erreur(
-      proche
-        ? `il n'y a pas d'expérience « ${nom} ». Voulais-tu dire « ${proche} » ?`
-        : `il n'y a pas d'expérience « ${nom} ». Déclare-la en haut du fichier : experience "${nom}" entre "a" et "b".`,
-      ligne,
-    );
+    if (proche) erreur(`il n'y a pas d'expérience « ${nom} ». Voulais-tu dire « ${proche} » ?`, ligne);
+    else erreur(`il n'y a pas d'expérience « ${nom} ». Déclare-la en haut du fichier : experience "${nom}" entre "a" et "b".`, ligne);
   };
   const variante = (nom: string, valeur: unknown, ligne: number) => {
     const experience = connues.get(nom);

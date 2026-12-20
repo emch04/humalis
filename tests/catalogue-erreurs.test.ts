@@ -142,7 +142,9 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/parser/simulation.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/robots.ts'), /\berreur\(\s*[`'"]/g) +
       compter(lire('src/parser/sequences.ts'), /new ErreurSyntaxique\(/g) +
-      compter(lire('src/analyse/sequences.ts'), /\bhote\.(erreur|avertissement)\(/g);
+      compter(lire('src/analyse/sequences.ts'), /\bhote\.(erreur|avertissement)\(/g) +
+      compter(lire('src/parser/experiences.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/analyse/experiences.ts'), /\berreur\(\s*[`'"]|gravite: 'avertissement'/g);
     const sitesQualite = compter(lire('src/analyse/accessibilite.ts'), /\bsignaler\('(?:erreur|avertissement)'/g);
     const expliques = ENTREES_ERREURS.reduce((n, x) => n + x.sites, 0);
     // Si le compilateur gagne ou perd un message, ce test échoue : ajoute ou retire une entrée.
