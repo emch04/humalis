@@ -992,6 +992,14 @@ page "catalogue" :
   pack (`/auth/webauthn/…`). Un refus 403 `preuve_recente_requise` demande la
   clé d'accès une fois, puis la requête repart une seule fois ; annuler ne
   renvoie rien.
+- Une même `source` peut être répartie sur plusieurs blocs ou fichiers réunis
+  par `utiliser fichier` : les `donnee` et les `route` s'additionnent, les
+  réglages uniques (`adresse`, `session`, `delai`…) ne peuvent pas être en
+  conflit.
+- `et rend un son`, `et rend une image` ou `et rend un fichier` à la fin d'une
+  règle de route garde les octets et leur type dans la variable (utilisable avec
+  `audio …`, `image …` et `jouer le son …`) ; `et rend une image` vérifie les
+  premiers octets (JPEG, PNG, WebP, GIF).
 - **Jetons.** `jeton public "pk_…"` part dans le code envoyé (refusé s'il
   ressemble à un secret : `sk_live_`, `ghp_`…). Un secret ne s'écrit jamais :
   `jeton secret "valeur"` est une erreur ; `jeton secret depuis

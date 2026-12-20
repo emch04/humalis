@@ -8094,6 +8094,61 @@ page "reglages" :
   reste rien.
 - Un gros fichier ne passe pas par la mémoire de la page : le navigateur le garde
   sur le disque, les applications le recopient par morceaux.
+
+### Répartir une source sur plusieurs blocs
+
+Une même `source` peut être répartie sur plusieurs blocs (dans un même fichier ou
+dans plusieurs fichiers réunis par `utiliser fichier`). Les réglages uniques
+(`adresse`, `session`, `enveloppe`, `delai`, `essais`, `jeton`…) s'écrivent une
+seule fois (ou deux fois à l'identique) ; deux valeurs différentes donnent une
+erreur citant les deux lignes. Les `donnee` et les `route` s'additionnent :
+
+```humalis
+source "centrale" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee probleme :
+        id : texte
+    route "problemes" :
+        lire une liste de probleme
+
+source "centrale" :
+    donnee machine :
+        id : texte
+    route "serveurs" :
+        lire une liste de machine
+```
+
+### Recevoir un son, une image ou un fichier dans une variable
+
+Quand une route renvoie des octets plutôt que du JSON, annoncez-le à la fin de
+sa ligne avec `et rend un son`, `et rend une image` ou `et rend un fichier`. La
+variable reçue garde les octets et leur type (`audio/wav`, `image/png`…) et
+s'emploie directement avec `audio …`, `image …` ou `jouer le son …` :
+
+```humalis
+source "centrale" :
+    adresse "https://api.exemple.org"
+    donnee demande :
+        texte : texte
+    route "voix" :
+        creer demande et rend un son
+
+page "curie" :
+    variable reponse_voix = rien
+    titre "Curie"
+    bouton "Écouter"
+    quand l'utilisateur clique sur "Écouter" :
+        envoyer requete vers "voix" de la source "centrale" avec texte = "Bonjour" dans reponse_voix
+        jouer le son reponse_voix
+    audio reponse_voix avec description "Réponse de Curie"
+```
+
+- `et rend une image` vérifie que la réponse est bien une image (JPEG, PNG, WebP
+  ou GIF, reconnue à ses premiers octets) ; sinon, une erreur s'affiche.
+- Si une route renvoie un contenu binaire dans une variable sans `rend un …`,
+  une erreur claire propose d'ajouter `et rend un son`, `et rend une image` ou
+  `et rend un fichier` sur la route.
 - Sur le web, le navigateur l'enregistre ; sur iPhone, iPad, Mac et Android, la
   feuille de partage propose de l'enregistrer ou de l'ouvrir ; sur Windows, la
   personne choisit où l'enregistrer. Le site statique refuse la phrase.

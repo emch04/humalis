@@ -8070,6 +8070,62 @@ page "reglages" :
   nothing is left.
 - A large file never goes through the page's memory: the browser keeps it on disk,
   the apps copy it piece by piece.
+
+### Splitting a source across several blocks
+
+A single `source` can be split across several blocks (in one file or across
+multiple files combined with `utiliser fichier`). Single settings (`adresse`,
+`session`, `enveloppe`, `delai`, `essais`, `jeton`…) are written once (or
+repeated with the exact same value); conflicting values raise an error citing
+both lines. `donnee` and `route` entries are merged together:
+
+```humalis
+source "centrale" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee probleme :
+        id : texte
+    route "problemes" :
+        lire une liste de probleme
+
+source "centrale" :
+    donnee machine :
+        id : texte
+    route "serveurs" :
+        lire une liste de machine
+```
+
+### Receiving audio, an image or a file in a variable
+
+When a route returns binary bytes instead of JSON, declare it at the end of the
+route line with `et rend un son`, `et rend une image` or `et rend un fichier`.
+The variable keeps both the bytes and their MIME type (`audio/wav`, `image/png`…)
+and works directly with `audio …`, `image …` or `jouer le son …`:
+
+```humalis
+source "centrale" :
+    adresse "https://api.exemple.org"
+    donnee demande :
+        texte : texte
+    route "voix" :
+        creer demande et rend un son
+
+page "curie" :
+    variable reponse_voix = rien
+    titre "Curie"
+    bouton "Écouter"
+    quand l'utilisateur clique sur "Écouter" :
+        envoyer requete vers "voix" de la source "centrale" avec texte = "Bonjour" dans reponse_voix
+        jouer le son reponse_voix
+    audio reponse_voix avec description "Réponse de Curie"
+```
+
+- `et rend une image` checks that the response is actually an image (JPEG, PNG,
+  WebP or GIF, detected from its magic bytes); otherwise, a clear error is
+  shown.
+- If a route returns binary content into a variable without `rend un …`, a
+  clear error suggests adding `et rend un son`, `et rend une image` or
+  `et rend un fichier` to the route.
 - On the web, the browser saves it; on iPhone, iPad, Mac and Android, the share
   sheet offers to save or open it; on Windows, the person chooses where to save
   it. The static site refuses the sentence.
