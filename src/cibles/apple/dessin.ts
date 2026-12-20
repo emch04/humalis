@@ -1432,7 +1432,9 @@ struct PileMessagesDessineeHumalis: View {
                         .identifiantHumalis("message")
                     }
                 }
-                .frame(width: pile.la?.en(g.size.width, x) ?? min(512, g.size.width - 32))
+                .frame(width: pile.la?.en(g.size.width, x) ?? min(512, g.size.width - 32), height: hauteurPileHumalis(pile, g.size.height, x))
+                // Sans hauteur ni « bottom » (la feuille de base), la liste a la hauteur de ses messages, comme sur le site.
+                .fixedSize(horizontal: false, vertical: hauteurPileHumalis(pile, g.size.height, x) == nil)
                 .padding(.top, pile.to?.en(g.size.height, x) ?? 16)
                 .frame(maxWidth: .infinity, alignment: .top)
                 .environment(\.vueHumalis, g.size)
@@ -1441,6 +1443,13 @@ struct PileMessagesDessineeHumalis: View {
         }
         .allowsHitTesting(!Messages.commun.liste.isEmpty)
     }
+}
+
+/** La hauteur de la pile des messages : la sienne (« height »), ou celle que laissent « top » et « bottom » ensemble ; sinon aucune. */
+private func hauteurPileHumalis(_ pile: StyleHumalis, _ ecran: CGFloat, _ x: ContexteDessin) -> CGFloat? {
+    if let h = pile.ha?.en(ecran, x) { return h }
+    guard let haut = pile.to?.en(ecran, x), let bas = pile.bo?.en(ecran, x) else { return nil }
+    return max(0, ecran - haut - bas)
 }
 
 /** Une fenêtre d'une page dessinée : le <dialog class="humalis-fenetre"> du site, centré sur le voile. */
