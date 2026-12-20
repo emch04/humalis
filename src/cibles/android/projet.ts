@@ -1,3 +1,4 @@
+import { experiencesKotlin } from '../commun/experiences-natif.js';
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
 import { utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
@@ -1149,6 +1150,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   ecrireCode('Interface.kt', kotlin(paquet, INTERFACE_KT));
   ecrireCode('Memoire.kt', kotlin(paquet, MEMOIRE_KT));
   ecrireCode('Serveur.kt', kotlin(paquet, SERVEUR_KT));
+  // Les expériences : le seau recopié, la clé dans les préférences, les mesures par le client réseau (experiences-natif.ts).
+  if (application.experiences?.length) ecrireCode('Experiences.kt', experiencesKotlin(application, paquet));
   // Les limites des données, vérifiées avant l'envoi comme sur le serveur.
   ecrireCode('Limites.kt', kotlin(paquet, limitesKotlin(limitesDesRoutes(application.serveurs, camelJson))));
   ecrireCode('Icones.kt', iconesKotlin(paquet, icones));

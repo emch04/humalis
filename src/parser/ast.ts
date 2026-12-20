@@ -68,6 +68,8 @@ export interface Programme {
   definitionsOutils?: DefinitionFonction[];
   /** Les « source "…" : » : des API existantes (adresse, jeton, forme des réponses). */
   sources: Source[];
+  /** Les « experience "…" : » : des variantes tirées de façon stable pour chaque personne (src/parser/experiences.ts). */
+  experiences?: Experience[];
   /** Les « utiliser fichier "./panier.humalis" » : les autres fichiers du projet. */
   fichiersHumalis: { chemin: string; ligne: number }[];
   /** Les « fonction prix_ttc avec montant : » écrites en haut du fichier. */
@@ -1291,6 +1293,7 @@ export type Instruction =
   | SuppressionCompte
   | CreationCompte
   | ConfirmationAdresse
+  | CompterReussite
   | Suppression
   | Modification
   | EnvoiFichier
@@ -2424,6 +2427,7 @@ export type Expression =
   | JetonVerification
   | ThemeSombre
   | ThemeAutomatique
+  | VarianteExperience
   | Rien
   | ValeurAuChoix
   | ValeurDeSecours
@@ -2750,6 +2754,33 @@ export interface MouvementReduit {
 /** « theme est sombre » : le thème affiché (choix du visiteur ou du projet, sinon le système) est sombre. */
 export interface ThemeSombre {
   type: 'ThemeSombre';
+  ligne: number;
+}
+
+/** « l'experience "connexion" » : le nom de la variante tirée pour cette personne (src/parser/experiences.ts). */
+export interface VarianteExperience {
+  type: 'VarianteExperience';
+  nom: string;
+  ligne: number;
+}
+
+/** « compter la reussite de l'experience "connexion" » : la personne a réussi (une fois par personne). */
+export interface CompterReussite {
+  type: 'CompterReussite';
+  nom: string;
+  ligne: number;
+}
+
+/**
+ * « experience "connexion" : » et ses variantes, ou « experience "connexion" entre "a" et "b" ». Les poids sont en
+ * pourcentage ; `gagnante` finit le test ; `source` relie l'expérience à une API écrite ailleurs.
+ */
+export interface Experience {
+  type: 'Experience';
+  nom: string;
+  variantes: { nom: string; poids: number; ligne: number }[];
+  gagnante?: { nom: string; ligne: number };
+  source?: { nom: string; ligne: number };
   ligne: number;
 }
 

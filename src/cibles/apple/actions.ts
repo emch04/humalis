@@ -445,6 +445,9 @@ export class EcrivainActions {
         return this.compte(e, c, `creerMonCompte(email: ${this.v.texte(a.email)}, motDePasse: ${this.v.texte(a.motDePasse)}${a.champs?.length ? `, champs: [${a.champs.map((ch) => `${chaineSwift(cleJson(ch.champ))}: ValeurHumalis(${this.x(ch.valeur).code})`).join(', ')}]` : ''})`);
       case 'confirmationAdresse':
         return this.compte(e, c, 'confirmerMonAdresse()');
+      case 'reussiteExperience':
+        e.ligne(`ExperiencesHumalis.reussite(${chaineSwift(a.nom)})`);
+        return;
       case 'deconnexion':
         e.ligne('await Session.commun.seDeconnecter()');
         return;

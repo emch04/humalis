@@ -45,6 +45,8 @@ import { simplifier } from '../../analyse/elements.js';
 import { adresseDuLien, departDuChamp, departDuChampJs, imageDuSite, AIDE_ZONE_DE_CODE } from '../commun/liens-et-champs.js';
 import type { Action, ComposantHumalis, Ecran, Gestionnaire, NoeudVue, Valeur, ImageRI, ArgumentsPage, Etat } from '../../ri/types.js';
 import { utiliseTableaux } from '../commun/tableaux-js.js';
+import { litUneExperience } from '../../ri/experiences.js';
+import { NOMS_EXPERIENCES } from '../commun/experiences-js.js';
 import { NOMS_IA_APPAREIL } from './ia-appareil.js';
 import { NOMS_PAROLE } from './parole.js';
 import { NOMS_VISION_JS } from '../commun/vision-js.js';
@@ -1185,6 +1187,9 @@ ${this.avecPlanificateur(corps.texte())}}
       case 'condition': {
         const js = `${conditionJs(noeud.test, this.contexte)} ? 0 : ${noeud.sinon.length > 0 ? 1 : -1}`;
         if (!env) sortie.push({ si: js, branches: [this.groupe(noeud.alors, null), this.groupe(noeud.sinon, null)] });
+        // « selon l'experience … » : la variante dépend de la personne, le HTML de départ laisse la place vide ; la page
+        // la remplit au démarrage, sans jamais montrer une variante puis l'autre.
+        else if (litUneExperience(noeud.test)) sortie.push({ si: js, choix: -1 });
         else {
           const vrai = verifier(noeud.test, env, this.contexte.champs);
           const choix = vrai ? 0 : noeud.sinon.length > 0 ? 1 : -1;
@@ -1778,12 +1783,13 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 };
 
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
-export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
+export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
 
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
 const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde'];
 const NOMS_ADAPT = ['monterModule'];
+const NOMS_EXPERIENCES_JS = NOMS_EXPERIENCES;
 const NOMS_SERVEUR = ['serveur', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche'];
 /** Les tableaux de données (tableaux.js). */
 /** Ce que la page prend de tableaux.js : le moteur, et les fonctions qu'appellent les descripteurs de tableaux. */
@@ -1801,7 +1807,7 @@ export function nomsEmployes(code: string): Set<string> {
 }
 
 /** Tous les noms que le code d'une page peut importer du moteur (tests/noms-dans-les-textes.test.ts). */
-export const NOMS_IMPORTES = (): string[] => [...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_MESURES_JS, ...NOMS_CARTE, ...NOMS_TABLEAUX, ...NOMS_IA_APPAREIL, ...NOMS_PAROLE, ...NOMS_AGENTS_APPAREIL, ...NOMS_SERVEUR];
+export const NOMS_IMPORTES = (): string[] => [...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_MESURES_JS, ...NOMS_CARTE, ...NOMS_TABLEAUX, ...NOMS_IA_APPAREIL, ...NOMS_PAROLE, ...NOMS_AGENTS_APPAREIL, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS];
 
 /** Les outils que `usageElements` cherche par leur appel (src/cibles/statique/elements-js.ts). */
 const ELEMENTS_APPELES = new Set(['icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux']);
@@ -1844,6 +1850,7 @@ function importsDe(codeEntier: string, dossier: string, moteur: ContexteMoteur, 
     ligne(prendre([...NOMS_SYMBOLIQUE_JS]), `${dossier}/symbolique.js`) +
     ligne(prendre(NOMS_AGENTS_APPAREIL), `${dossier}/agents-appareil.js`) +
     ligne(prendre(NOMS_SERVEUR), `${dossier}/serveur.js`) +
+    ligne(prendre(NOMS_EXPERIENCES_JS), `${dossier}/experiences.js`) +
     ligne(partages.filter((n) => new RegExp(`(?<![.\\w$])${n}\\.v\\b`).test(code)), `${dossier}/partages.js`) +
     ligne(fonctions, `${dossier}/fonctions.js`) +
     ligne(composants, `${dossier}/composants.js`)

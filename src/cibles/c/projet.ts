@@ -66,6 +66,7 @@ interface Refus {
 
 const NOMS_ACTIONS: Partial<Record<Action['type'], string>> = {
   requete: '« envoyer requete »',
+  reussiteExperience: '« compter la reussite »',
   enMemeTemps: '« en meme temps »',
   minuterie: 'une minuterie',
   navigation: '« aller a »',
@@ -85,6 +86,7 @@ const NOMS_VALEURS: Partial<Record<Valeur['type'], string>> = {
   mouvementReduit: '« mouvement est reduit »',
   themeSombre: '« theme est sombre »',
   themeAutomatique: '« theme est automatique »',
+  experience: '« l\'experience … » (la cible « programme » sans --natif la tire)',
 };
 
 const NOMS_GENERALISTE_REFUSES: Record<string, string> = {

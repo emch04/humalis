@@ -2,6 +2,7 @@
  * Le projet produit par le moteur : une page HTML par adresse, écrite par le
  * compilateur, un petit script par couche, et Vite pour assembler le tout.
  */
+import { experiencesNavigateurJs } from '../commun/experiences-js.js';
 import { SIMULATION_JS } from '../../robotique/simulation-js.js';
 import { MONDE_JS } from '../../robotique/monde-js.js';
 import { genreAdresse } from '../commun/bibliotheques-web.js';
@@ -460,6 +461,8 @@ document.title = ${traduit('Page introuvable')};
   if (session && avecSecuriteWeb(application)) fichiers.set('src/humalis/compte-securise.js', COMPTE_SECURISE_JS);
   if (session && avecDoubleWeb(application)) fichiers.set('public/humalis/qrcode.js', QRCODE_GENERATOR);
   if (application.partages.some((p) => p.locale)) fichiers.set('src/humalis/donnees-locales.js', DONNEES_LOCALES_JS);
+  // Les expériences : le tirage avec @astratra/flags, la clé de la personne, les mesures (src/cibles/commun/experiences-js.ts).
+  if (application.experiences?.length) fichiers.set('src/humalis/experiences.js', experiencesNavigateurJs(application));
   const parleAuServeur = [...fichiers.entries()].some(([n, c]) => n.endsWith('.js') && /from '[^']*serveur\.js'/.test(c));
   const sessionDuServeur = session && application.serveurs.length > 0 && !application.sources.some((x) => x.session);
   if (parleAuServeur || session) fichiers.set('src/humalis/serveur.js', serveurJs({ application, session, sessionDuServeur }));
@@ -691,6 +694,7 @@ document.title = ${traduit('Page introuvable')};
     ...paquets.dependances,
     ...(utiliseReunion(application) ? { 'livekit-client': VERSION_LIVEKIT_WEB } : {}),
     ...(sessionDuServeur ? { '@astratra/client': VERSIONS.client } : {}),
+    ...(application.experiences?.length ? { '@astratra/flags': VERSIONS.flags } : {}),
     ...(physique ? { 'jolt-physics': VERSION_JOLT_JS } : {}),
     ...(avecDuckdbWasm ? PAQUET_DUCKDB_WASM : {}),
     ...(moteursIa.gguf ? { '@wllama/wllama': VERSIONS_IA_APPAREIL.wllama } : {}),

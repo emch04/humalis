@@ -1,3 +1,4 @@
+import { litUneExperience } from '../../ri/experiences.js';
 import { valeursQuiAttendent } from '../../ri/actions.js';
 import { TEXTES_VERIFICATION, type ReglageVerification } from '../commun/verification-humaine.js';
 import { CHEMIN_RELAIS } from '../commun/vue-document.js';
@@ -1134,6 +1135,10 @@ ${prise}${code}}
         case 'confirmationAdresse':
           e.ligne(`if (!(await utilisateur.confirmerMonAdresse(${this.dansUnEssai ? 'true' : ''}))) return;`);
           break;
+        case 'reussiteExperience':
+          // Une fois par personne ; l'envoi ne retient jamais la page (experiences.js).
+          e.ligne(`reussiteExperience(${JSON.stringify(action.nom)});`);
+          break;
         case 'suppressionCompte':
           // Refusée (mot de passe faux, dernier admin) : un message s'affiche (ou « si erreur » le reçoit) et la suite ne s'exécute pas.
           e.ligne(`if (!(await utilisateur.supprimerMonCompte(${action.motDePasse ? `String(${x(action.motDePasse)})` : 'undefined'}${this.dansUnEssai ? ', true' : ''}))) return;`);
@@ -1613,6 +1618,8 @@ ${prise}${code}}
           if (!this.montres.has(noeud.id)) lignes.push(this.elementHtml(noeud, env));
           break;
         case 'condition':
+          // « selon l'experience … » : la variante dépend de la personne, le HTML de départ laisse la place vide.
+          if (litUneExperience(noeud.test)) break;
           this.ecrireGroupeHtml(verifier(noeud.test, env, this.contexte.champs) ? noeud.alors : noeud.sinon, env, lignes);
           break;
         case 'repetition': {
@@ -1851,7 +1858,7 @@ ${prise}${code}}
           longitude: Number(this.initial(noeud.longitude, env)),
         }];
       }
-      if (noeud.type === 'condition') return this.lieuxInitiaux(verifier(noeud.test, env, this.contexte.champs) ? noeud.alors : noeud.sinon, env);
+      if (noeud.type === 'condition') return litUneExperience(noeud.test) ? [] : this.lieuxInitiaux(verifier(noeud.test, env, this.contexte.champs) ? noeud.alors : noeud.sinon, env);
       if (noeud.type === 'repetition') {
         const liste = evaluer(noeud.liste, env);
         return (Array.isArray(liste) ? liste : []).flatMap((element) => this.lieuxInitiaux(noeud.corps, env.enfant().definir(noeud.variable, element)));

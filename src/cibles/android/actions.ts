@@ -406,6 +406,9 @@ export class EcrivainActions {
       }
       case 'confirmationAdresse':
         return this.compte(e, c, 'confirmerMonAdresse()');
+      case 'reussiteExperience':
+        e.ligne(`ExperiencesHumalis.reussite(${chaineKotlin(a.nom)})`);
+        return;
       case 'invitation': {
         const groupes = a.groupe ? `, groupes = fiche(${chaineKotlin(cleJson(a.groupe.champ))} to ${this.v.t(a.groupe.valeur)})` : '';
         const champs = a.champs?.length ? `, champs = fiche(${a.champs.map((ch) => `${chaineKotlin(cleJson(ch.champ))} to ${this.v.x(ch.valeur)}`).join(', ')})` : '';

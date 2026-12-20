@@ -34,6 +34,8 @@ export const VERSIONS = {
   vite: '8.4.2',
   typescript: '7.0.2',
   client: '1.2.0',
+  // @astratra/flags : le tirage des expériences, dans les pages comme dans le serveur.
+  flags: '1.1.1',
   playwright: '1.66.0',
 };
 

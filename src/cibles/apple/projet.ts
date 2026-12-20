@@ -1,3 +1,4 @@
+import { experiencesParlentAuReseau, experiencesSwift } from '../commun/experiences-natif.js';
 import { NOM_TELECHARGEMENT_SWIFT, TELECHARGEMENT_BORNE_SWIFT } from './telechargement.js';
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { emploieLaRefraction, emploieLesMatieresFines } from '../commun/rendu-r4.js';
@@ -1425,7 +1426,9 @@ export function genererProjetApple(application: Application, options: OptionsApp
   if (/\bSalonHumalis\b/.test(pagesCode)) ecrire('Humalis/Salons.swift', SALONS_SWIFT);
   // La session est lue par le serveur : les deux vont ensemble.
   const avecParlerAgent = /\bparlerAgent(?:OuEchouer)?\(/.test(pagesCode);
-  if (reseau || application.sources.length > 0) {
+  // Les expériences : le seau recopié, la clé dans UserDefaults, les mesures par le client réseau (experiences-natif.ts).
+  if (application.experiences?.length) ecrire('Humalis/Experiences.swift', experiencesSwift(application));
+  if (reseau || application.sources.length > 0 || experiencesParlentAuReseau(application)) {
     ecrire(
       'Humalis/Serveur.swift',
       avecParlerAgent ? SERVEUR_SWIFT.replace('\n}\n\n/** Un champ du formulaire est du texte', `\n${AGENTS_SERVEUR_SWIFT}\n}\n\n/** Un champ du formulaire est du texte`) : SERVEUR_SWIFT,

@@ -1,3 +1,4 @@
+import { experiencesProgrammeJs } from '../commun/experiences-js.js';
 import { IMPORTS_TABLEAUX, TABLEAUX_JS, TABLEAUX_NODE_JS, avecPlansDeTableaux, utiliseTableaux } from '../commun/tableaux-js.js';
 import { IMPORTS_OPTIM, OPTIM_NODE_JS } from '../commun/optim-js.js';
 import { IMPORTS_SYMBOLIQUE_NODE, SYMBOLIQUE_NODE_JS } from '../commun/symbolique-js.js';
@@ -37,7 +38,7 @@ import { IMPORTS_PARALLELE, PARALLELE_JS, blocParalleleProgramme } from './paral
 import { CARTE_JS } from '../commun/gpu-web.js';
 
 /** Les actions qu'un programme sait faire aujourd'hui ; les autres (pages, serveur, appareil) sont refusées avec leur ligne. */
-const PERMISES = new Set<Action['type']>(['produire', 'persistance', 'xml', 'archive', 'parallele', 'lancementTache', 'finDeTache', 'canal', 'locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'enregistrerImage', 'etalonnerCamera', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note', 'reseau']);
+const PERMISES = new Set<Action['type']>(['reussiteExperience', 'produire', 'persistance', 'xml', 'archive', 'parallele', 'lancementTache', 'finDeTache', 'canal', 'locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'enregistrerImage', 'etalonnerCamera', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note', 'reseau']);
 
 /** Le nom du programme lui-même, en Humalis (« programme_humalis ») ; dans le code produit, nomJs l'écrit programmeHumalis. */
 const PRINCIPAL = 'programme_humalis';
@@ -48,6 +49,10 @@ export function verifierPourLeProgramme(application: Application): Diagnostic[] 
     return [...refusAgentsAppareil(application, 'dans un programme en ligne de commande'), { gravite: 'erreur', ligne: 1, message: 'ce fichier n\'a pas de bloc « programme : » : la cible « programme » produit un programme en ligne de commande depuis ce bloc (programme : puis ses actions, décalées).' }];
   }
   const diagnostics: Diagnostic[] = [...refusAgentsAppareil(application, 'dans un programme en ligne de commande')];
+  // Un programme n'a ni serveur ni source : il tire avec les poids écrits, et n'envoie aucune mesure.
+  for (const e of application.experiences ?? []) {
+    if (e.source !== undefined) diagnostics.push({ gravite: 'avertissement', ligne: e.ligne, message: `l'expérience « ${e.nom} » est reliée à la source « ${e.source} » : un programme en ligne de commande tire avec les poids écrits dans le fichier, sans lire la source ni lui envoyer de mesures.` });
+  }
   for (const ia of application.iasAppareil ?? []) {
     diagnostics.push({
       gravite: 'erreur',
@@ -481,7 +486,7 @@ import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, m
 import { spawnSync } from 'node:child_process';
 ${avecParallele ? IMPORTS_PARALLELE : ''}${reseau ? IMPORTS_RESEAU : ''}${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}${avecTableaux ? IMPORTS_TABLEAUX : ''}${avecOptim ? IMPORTS_OPTIM : ''}${avecSymbolique ? IMPORTS_SYMBOLIQUE_NODE : ''}${avecVision ? IMPORTS_VISION_NODE : ''}
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
-${sansRetrait(LISTES_JS)}${generalisteProgramme}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${avecVision ? visionNodeJs(avecVisionDnn) : ''}${avecTableaux ? TABLEAUX_JS + TABLEAUX_NODE_JS : ''}${avecOptim ? OPTIM_NODE_JS : ''}${avecSymbolique ? SYMBOLIQUE_NODE_JS : ''}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
+${sansRetrait(LISTES_JS)}${generalisteProgramme}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${application.experiences?.length ? experiencesProgrammeJs(application.experiences) : ''}${avecVision ? visionNodeJs(avecVisionDnn) : ''}${avecTableaux ? TABLEAUX_JS + TABLEAUX_NODE_JS : ''}${avecOptim ? OPTIM_NODE_JS : ''}${avecSymbolique ? SYMBOLIQUE_NODE_JS : ''}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
 // ─── Les fonctions du fichier ────────────────────────────────────────────
 
 ${fonctions}

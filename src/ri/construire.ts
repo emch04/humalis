@@ -1,3 +1,4 @@
+import { experienceRI } from './experiences.js';
 import { ConstructeurTableaux } from './tableaux.js';
 import { traduireOperationOptim } from './optim.js';
 import { traduireEnFormuleExacte, traduireOperationSymbolique } from './symbolique.js';
@@ -202,6 +203,7 @@ export function construireRepresentation(
         })()
       : {}),
     sources: programme.sources.map(sourceRI),
+    ...(programme.experiences?.length ? { experiences: programme.experiences.map(experienceRI) } : {}),
     ...(programme.theme ? { theme: themeRI(programme.theme) } : {}),
     ...(analyse.langues.langues.length > 1 ? { langues: analyse.langues.langues.map((l) => ({ code: l.code, nom: l.nomPropre })) } : {}),
     ...(analyse.langues.langues.length > 1 && programme.langues?.adresseParLangue ? { adresseParLangue: true, ligneAdresseParLangue: programme.langues.ligne } : {}),
@@ -332,6 +334,9 @@ export function construireRepresentation(
     visiter(serveur);
     if (noms.size) serveur.calculsNatifs = application.fonctions.filter((f) => noms.has(f.nom));
   }
+  // Les expériences sans source : le serveur reçoit leurs mesures et donne leurs résultats (src/cibles/serveur/experiences.ts).
+  const experiencesDuServeur = (application.experiences ?? []).filter((e) => e.source === undefined);
+  if (experiencesDuServeur.length) for (const serveur of application.serveurs) serveur.experiences = experiencesDuServeur;
   return application;
 }
 
@@ -1462,6 +1467,9 @@ class Construction {
         case 'ConfirmationAdresse':
           actions.push({ type: 'confirmationAdresse' });
           break;
+        case 'CompterReussite':
+          actions.push({ type: 'reussiteExperience', nom: instruction.nom });
+          break;
         case 'SuppressionCompte':
           actions.push(instruction.motDePasse ? { type: 'suppressionCompte', motDePasse: this.valeur(instruction.motDePasse) } : { type: 'suppressionCompte' });
           break;
@@ -2104,6 +2112,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'jetonVerification' };
     case 'ThemeSombre':
       return { type: 'themeSombre' };
+    case 'VarianteExperience':
+      return { type: 'experience', nom: expression.nom };
     case 'ThemeAutomatique':
       return { type: 'themeAutomatique' };
     case 'ValeurSalon':
