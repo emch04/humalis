@@ -2091,7 +2091,12 @@ export class GenerateurPage implements HotePage {
       const s = this.codeExact(saisieLue);
       // L'étoile d'un champ obligatoire a sa propre couleur (« .humalis-obligatoire »), comme sur le site.
       const etoile = this.exact.etoile(origine);
-      const libelleLu = `${etoile ? `(Text(verbatim: ${libelle}) + Text(verbatim: " *").foregroundStyle(couleurHumalis(${etoile})))` : `Text(verbatim: ${libelle}${saisie?.obligatoire ? ' + " *"' : ''})`}.modifier(StyleTexteHumalis(${lu!.texte}))`;
+      // Le <span> du libellé d'un champ obligatoire : son style ; caché à l'œil, il reste le nom lu par VoiceOver.
+      const span = this.exact.libelle(origine);
+      const libelleLu = span?.masque ? undefined : `${etoile ? `(Text(verbatim: ${libelle}) + Text(verbatim: " *").foregroundStyle(couleurHumalis(${etoile})))` : `Text(verbatim: ${libelle}${saisie?.obligatoire ? ' + " *"' : ''})`}.modifier(StyleTexteHumalis(${span?.texte ?? lu!.texte}))`;
+      const nom = span?.masque ? `, nom: ${libelle}` : '';
+      // La case et la liste portent ce nom elles-mêmes ; la date le porte déjà (« libelle »).
+      if (span?.masque && (sorte === 'case' || sorte === 'liste')) apres.unshift(`.accessibilityLabel(Text(verbatim: ${libelle}))`);
       const indiceLu = saisie?.indice !== undefined || saisie?.indiceValeur || saisie?.indiceLangues ? indice.replace(/^, indice: /, '') : 'nil';
       const saisieCode = sorte === 'case'
         ? `CaseDessineeHumalis(s: ${s}, coche: ${lien})`
@@ -2099,13 +2104,13 @@ export class GenerateurPage implements HotePage {
           ? `ListeDessineeHumalis(s: ${s}, valeurs: ${valeurs}, choisi: ${lien}, indice: ${saisie?.indice !== undefined ? chaineSwift(saisie.indice) : '"Choisissez…"'})`
           : sorte === 'date' || sorte === 'heure'
             ? `BoiteHumalis(${s}) { ChampDateHumalis(libelle: ${libelle}, texte: ${lien}, genre: .${sorte}).labelsHidden().itemHumalis(StyleHumalis.plein) }.itemHumalis(${s})`
-            : `SaisieDessineeHumalis(s: ${s}, texte: ${lien}, indice: ${indiceLu}${sorte === 'texteLong' ? ', lignes: 4' : sorte === 'code' ? ', lignes: 12, code: true' : `, clavier: .${clavier(sorte, this.champsEmail.has(noeud.id))}`}${estMotDePasse ? `, secret: true, nouveau: ${!this.champsMotDePasse.has(noeud.id)}` : ''})`;
+            : `SaisieDessineeHumalis(s: ${s}, texte: ${lien}, indice: ${indiceLu}${sorte === 'texteLong' ? ', lignes: 4' : sorte === 'code' ? ', lignes: 12, code: true' : `, clavier: .${clavier(sorte, this.champsEmail.has(noeud.id))}`}${estMotDePasse ? `, secret: true, nouveau: ${!this.champsMotDePasse.has(noeud.id)}` : ''}${nom})`;
       e.bloc(`BoiteHumalis(${lu!.code}) {`, () => {
         // Sur le web, la case vient avant son libellé, la saisie après.
-        if (sorte !== 'case') e.ligne(libelleLu);
+        if (sorte !== 'case' && libelleLu) e.ligne(libelleLu);
         e.ligne(saisieCode);
         e.indenter(() => apres.forEach((l) => e.ligne(l)));
-        if (sorte === 'case') e.ligne(libelleLu);
+        if (sorte === 'case' && libelleLu) e.ligne(libelleLu);
       });
       e.indenter(() => e.ligne(`.itemHumalis(${lu!.code})`));
       return;

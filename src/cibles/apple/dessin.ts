@@ -1555,6 +1555,8 @@ struct SaisieDessineeHumalis: View {
     var secret = false
     var nouveau = false
     var code = false
+    /** Le nom lu par VoiceOver quand la page cache le libellé (« .humalis-champ > span:first-child »). */
+    var nom: String? = nil
 
     /** Le gris du texte indicatif d'un navigateur. */
     private var invite: Text? { indice.map { Text(verbatim: $0).foregroundStyle(s.ph?.couleurHumalis ?? Color(white: 0.46)) } }
@@ -1580,6 +1582,7 @@ struct SaisieDessineeHumalis: View {
         BoiteHumalis(s) {
             // Comme une saisie du navigateur : exactement ses lignes de « line-height », pas la hauteur du système.
             saisie
+                .modifier(NomDeSaisieHumalis(nom: nom))
                 .textFieldStyle(.plain)
                 .focused($actif)
                 .modifier(StyleTexteHumalis(s))
@@ -1591,6 +1594,12 @@ struct SaisieDessineeHumalis: View {
         .simultaneousGesture(TapGesture().onEnded { actif = true })
         .itemHumalis(s)
     }
+}
+
+/** Le nom d'une saisie dont le libellé est caché à l'œil : VoiceOver le lit à sa place. */
+private struct NomDeSaisieHumalis: ViewModifier {
+    let nom: String?
+    func body(content: Content) -> some View { if let nom { content.accessibilityLabel(Text(verbatim: nom)) } else { content } }
 }
 
 /** Une case à cocher dessinée par son CSS : la boîte de l'<input>, cochée ou non. */

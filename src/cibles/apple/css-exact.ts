@@ -113,8 +113,10 @@ interface Boite {
   iconeDe?: NoeudVue;
   /** Le bouton d'un choix de fichier : <label class="humalis-fichier-bouton">, comme sur le web. */
   boutonFichierDe?: NoeudVue;
-  /** L'étoile d'un champ obligatoire : <span class="humalis-obligatoire"> *</span> dans son <label>. */
+  /** L'étoile d'un champ obligatoire : <span class="humalis-obligatoire"> *</span> dans le <span> du libellé. */
   etoileDe?: NoeudVue;
+  /** Le libellé d'un champ obligatoire : le <span> qui entoure son texte et son étoile, comme sur le web. */
+  libelleDe?: NoeudVue;
   /** Une partie d'un graphique (son dessin, une forme, la légende, la table) : le graphique, et la clé de la partie. */
   partieDe?: { noeud: NoeudVue; cle: string };
   /** Le <label> (ou le <fieldset>) qui entoure un champ, comme sur le web. */
@@ -801,6 +803,7 @@ export class CssExact {
     for (const [noeud] of lues[0].toutesLesIcones()) resolution.ajouterIcone(noeud, choisir(lues.map((l) => l.icone(noeud)!)));
     for (const [noeud, parties] of lues[0].toutesLesParties()) for (const cle of parties.keys()) resolution.ajouterPartie(noeud, cle, choisir(lues.map((l) => l.partiesDe(noeud)?.get(cle) ?? aucun)));
     for (const [noeud] of lues[0].toutesLesEtoiles()) resolution.ajouterEtoile(noeud, choisir(lues.map((l) => l.etoile(noeud)!)));
+    for (const [noeud] of lues[0].tousLesLibelles()) resolution.ajouterLibelle(noeud, { texte: choisir(lues.map((l) => l.libelle(noeud)!.texte)), masque: lues.every((l) => l.libelle(noeud)!.masque) });
     for (const [noeud] of lues[0].tousLesBoutonsFichier()) resolution.ajouterBoutonFichier(noeud, choisir(lues.map((l) => l.boutonFichier(noeud)!)));
     return resolution;
   }
@@ -864,6 +867,7 @@ export class CssExact {
         if (enfant.iconeDe) resolution.ajouterIcone(enfant.iconeDe, this.ref(milieu.style));
         if (enfant.boutonFichierDe) resolution.ajouterBoutonFichier(enfant.boutonFichierDe, this.ref(milieu.style));
         if (enfant.etoileDe) resolution.ajouterEtoile(enfant.etoileDe, this.ref(milieu.style));
+        if (enfant.libelleDe) resolution.ajouterLibelle(enfant.libelleDe, { texte: this.ref(styleDuTexte(milieu.style)), masque: invisible(milieu.style) });
         if (enfant.partieDe) {
           resolution.ajouterPartie(enfant.partieDe.noeud, enfant.partieDe.cle, this.ref(milieu.style));
           // Les deux dessins d'un graphique : aussi dans un conteneur étroit, où le site passe au dessin étroit.
@@ -876,8 +880,7 @@ export class CssExact {
         if (enfant.champDe) {
           // Le texte du libellé : le texte du <label>, sans sa boîte.
           const t = milieu.style;
-          const texte: StyleJ = { d: 'block', t: t.t, g: t.g, c: t.c, ...(t.f ? { f: t.f } : {}), ...(t.li !== undefined ? { li: t.li } : {}), ...(t.lp !== undefined ? { lp: t.lp } : {}), ...(t.tr !== undefined ? { tr: t.tr } : {}), ...(t.ta ? { ta: t.ta } : {}), ...(t.cas ? { cas: t.cas } : {}), ...(t.it ? { it: true } : {}) };
-          resolution.ajouterEnveloppe(enfant.champDe, { code: this.ref(t), texte: this.ref(texte), masque: t.d === 'none' });
+          resolution.ajouterEnveloppe(enfant.champDe, { code: this.ref(t), texte: this.ref(styleDuTexte(t)), masque: t.d === 'none' });
         }
         this.suivies = new Set();
         parcourir(enfant, milieu.herite);
@@ -1393,9 +1396,13 @@ export class CssExact {
       }
       const label: Boite = { champDe: n, tag: 'label', classes: new Set([sorte === 'case' ? 'humalis-case' : 'humalis-champ']), parent, enfants: [], ...(boucle ? { boucle } : {}), branches, locales: this.localesVues };
       parent.enfants.push(label);
-      if (n.saisie?.obligatoire) label.enfants.push({ etoileDe: n, tag: 'span', classes: new Set(['humalis-obligatoire']), parent: label, enfants: [], branches: [] });
+      // Obligatoire : le libellé et son étoile sont dans un <span> (avant la saisie, après la case), comme sur le web.
+      const libelle: Boite | undefined = n.saisie?.obligatoire ? { libelleDe: n, tag: 'span', classes: new Set(), parent: label, enfants: [], branches: [] } : undefined;
+      if (libelle) libelle.enfants.push({ etoileDe: n, tag: 'span', classes: new Set(['humalis-obligatoire']), parent: libelle, enfants: [], branches: [] });
       const saisie: Boite = { noeud: n, tag: sorte === 'texteLong' || sorte === 'code' ? 'textarea' : sorte === 'liste' ? 'select' : 'input', classes: new Set([...classes].filter((c) => c !== 'humalis-champ')), parent: label, enfants: [], branches: [], portee: this.porteeCourante, locales: this.localesVues };
+      if (libelle && sorte !== 'case') label.enfants.push(libelle);
       label.enfants.push(saisie);
+      if (libelle && sorte === 'case') label.enfants.push(libelle);
       return saisie;
     }
     // La barre latérale est l'en-tête du site : header.humalis-entete.humalis-barre-laterale.
@@ -1993,6 +2000,22 @@ export type Cadre = 'page' | 'barre';
 
 /** Le <label> d'un champ : sa boîte, et le style de son libellé. */
 export interface EnveloppeChamp { code: string; texte: string; masque: boolean }
+/** Le <span> du libellé d'un champ obligatoire : le style de son texte, et s'il est caché à l'œil (« display: none », masquage accessible). */
+export interface LibelleChamp { texte: string; masque: boolean }
+
+/** Le style du texte d'une boîte, sans la boîte : le libellé d'un champ. */
+function styleDuTexte(t: StyleJ): StyleJ {
+  return { d: 'block', t: t.t, g: t.g, c: t.c, ...(t.f ? { f: t.f } : {}), ...(t.li !== undefined ? { li: t.li } : {}), ...(t.lp !== undefined ? { lp: t.lp } : {}), ...(t.tr !== undefined ? { tr: t.tr } : {}), ...(t.ta ? { ta: t.ta } : {}), ...(t.cas ? { cas: t.cas } : {}), ...(t.it ? { it: true } : {}) };
+}
+
+/**
+ * Une boîte que l'œil ne voit pas, mais qu'un lecteur d'écran lit : « display: none », « visibility: hidden », « opacity: 0 »,
+ * ou le masquage accessible (« position: absolute » dans 1 px sur 1 px, « overflow: hidden »).
+ */
+function invisible(t: StyleJ): boolean {
+  const minuscule = (m: Mesure | undefined) => m?.p !== undefined && m.p <= 1 && m.c === undefined && m.v === undefined && m.w === undefined && !m.mx && !m.mn;
+  return t.d === 'none' || t.cach === true || t.op === 0 || (t.ab === true && t.oh === true && minuscule(t.la) && minuscule(t.ha));
+}
 
 export class ResolutionPage {
   /** Le style du fond du site (html, body), dessiné sous la zone sûre sur iPhone. */
@@ -2021,6 +2044,10 @@ export class ResolutionPage {
   ajouterEtoile(noeud: NoeudVue, code: string): void { this.etoiles.set(noeud, code); }
   etoile(noeud: NoeudVue): string | undefined { return this.etoiles.get(noeud); }
   toutesLesEtoiles(): IterableIterator<[NoeudVue, string]> { return this.etoiles.entries(); }
+  private readonly libelles = new Map<NoeudVue, LibelleChamp>();
+  ajouterLibelle(noeud: NoeudVue, l: LibelleChamp): void { this.libelles.set(noeud, l); }
+  libelle(noeud: NoeudVue): LibelleChamp | undefined { return this.libelles.get(noeud); }
+  tousLesLibelles(): IterableIterator<[NoeudVue, LibelleChamp]> { return this.libelles.entries(); }
   private readonly boutonsFichier = new Map<NoeudVue, string>();
   ajouterBoutonFichier(noeud: NoeudVue, code: string): void { this.boutonsFichier.set(noeud, code); }
   boutonFichier(noeud: NoeudVue): string | undefined { return this.boutonsFichier.get(noeud); }
