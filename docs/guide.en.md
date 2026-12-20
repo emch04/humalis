@@ -836,12 +836,14 @@ the website's geometry, and each of their parts follows its CSS
 `.humalis-confirmation` and `.humalis-message`. CSS is read the way a browser reads
 it: `:nth-child`, `:has`, `:is`, `[data-theme="sombre"]` (the theme chosen with
 `changer theme`), `position: fixed` (placed on the screen) and `sticky`, `mask`
-icons and backgrounds taken from the project's files, `::before`, `::after` and
-`-webkit-line-clamp`. A class added by a condition (`avec style "lecture" si
+icons and backgrounds taken from the project's files (at their size and place:
+`0 50% / 22px 22px`), `::before`, `::after` and `-webkit-line-clamp`. A class added by a condition (`avec style "lecture" si
 lecture`) also changes the style of what the element contains (`.lecture .liste`)
 and of what a `:has(.lecture)` targets, even inside a component that keeps data
 when the condition only reads shared variables; an element hidden by CSS does not
-receive touches. What is not carried over (hover, an attribute the app does
+receive touches. The label of a required field is the website's `<span>`, the first
+child of the `<label>`: `.humalis-champ > span:first-child` hides it, and VoiceOver
+then reads that name on the input. What is not carried over (hover, an attribute the app does
 not have) is listed with its reason in `DESSIN-SUR-APPLE.md`, and an element the
 CSS does not draw yet is reported by the compiler: nothing keeps the ordinary look
 silently.

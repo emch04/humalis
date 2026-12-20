@@ -823,12 +823,16 @@ fenêtre est le `<dialog class="humalis-fenetre">` du site ; `confirmer` et les
 messages suivent aussi `.humalis-confirmation` et `.humalis-message`. Le CSS est lu
 comme un navigateur le lit : `:nth-child`, `:has`, `:is`, `[data-theme="sombre"]`
 (le thème choisi avec `changer theme`), `position: fixed` (posé dans l'écran) et
-`sticky`, les icônes en `mask` et les fonds pris dans les fichiers du projet,
-`::before`, `::after` et `-webkit-line-clamp`. Une classe ajoutée par une condition
+`sticky`, les icônes en `mask` et les fonds pris dans les fichiers du projet
+(à leur taille et à leur place : `0 50% / 22px 22px`), `::before`, `::after` et
+`-webkit-line-clamp`. Une classe ajoutée par une condition
 (`avec style "lecture" si lecture`) change aussi le style de ce que contient
 l'élément (`.lecture .liste`) et de ce que vise un `:has(.lecture)`, jusque dans un
 composant qui garde des données quand la condition ne lit que des variables
-partagées ; un élément caché par le CSS ne reçoit pas le toucher. Ce qui n'est pas repris (un survol,
+partagées ; un élément caché par le CSS ne reçoit pas le toucher. Le libellé d'un
+champ obligatoire est le `<span>` du site, premier enfant du `<label>` :
+`.humalis-champ > span:first-child` le cache, et VoiceOver lit alors ce nom sur la
+saisie. Ce qui n'est pas repris (un survol,
 un attribut que l'application n'a pas) est listé avec sa raison dans
 `DESSIN-SUR-APPLE.md`, et un élément que le CSS ne dessine pas encore est dit par
 le compilateur : rien ne garde l'allure ordinaire en silence.
