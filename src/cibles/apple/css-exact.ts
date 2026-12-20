@@ -1574,7 +1574,9 @@ export class CssExact {
     const nom = /url\(\s*(["']?)(?!data:)([^)]*?)\1\s*\)/i.exec(valeur)?.[2];
     if (!icone && nom && !this.fichiers?.photo(nom)) this.noter(`url("${nom}")`, "cette image n'est pas dans l'application : « utiliser dossier \"./images\" » l'y met");
     if (!icone) return undefined;
-    const cle = JSON.stringify([icone.traces, icone.cadrage]);
+    // Ce que le SVG demande et que le dessin ne reprend pas (un texte, un filtre d'ombre…) : dit dans le rapport.
+    for (const manque of icone.nonLus ?? []) this.noter(`url("${nom ?? 'data:'}") : ${manque}`, "cette partie du SVG n'est pas dessinée dans l'application");
+    const cle = JSON.stringify([icone.traces, icone.cadrage, icone.alignement, icone.reduit]);
     if (!this.indexIcones.has(cle)) { this.indexIcones.set(cle, this.iconesDeMasque.length); this.iconesDeMasque.push(icone); }
     return this.indexIcones.get(cle)!;
   }
