@@ -434,12 +434,16 @@ export function experiencesCs(application: Application): string {
     `        [${chaineCs(e.nom)}] = new(new[] { ${e.variantes.map(chaineCs).join(', ')} }, ${chaineCs(e.defaut)}, new(${chaineCs(e.nom)}, new (string, double)[] { ${e.poids.map((p) => `(${chaineCs(p.nom)}, ${double(p.poids)})`).join(', ')} }), ${source(e.source)}, ${mesures(e.mesures)}),`;
   return `// Produit par Humalis : les expériences. Chaque personne tombe, de façon stable, sur une variante.
 // Le tirage se fait sur l'appareil, avec le seau de @astratra/flags : la fenêtre s'affiche tout de suite, même hors ligne.
-namespace Humalis;
-
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 
-[System.Diagnostics.DebuggerNonUserCode]
+namespace Humalis;
+
+// L'attribut DebuggerNonUserCode est ajouté par le projet Windows, comme pour les autres fichiers de Humalis/.
 public static class ExperiencesHumalis
 {
     public sealed record Regle(string Graine, (string Nom, double Poids)[] Variantes);
