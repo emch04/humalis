@@ -787,7 +787,11 @@ export class CssExact {
     if (lues.some((l) => l.pleinEcran)) resolution.pleinEcran = true;
     for (const [noeud] of lues[0].toutesLesEnveloppes()) {
       const de = (l: ResolutionPage) => l.enveloppe(noeud)!;
-      resolution.ajouterEnveloppe(noeud, { code: choisir(lues.map((l) => de(l).code)), texte: choisir(lues.map((l) => de(l).texte)), masque: lues.every((l) => de(l).masque) });
+      const pseudos = Object.fromEntries((['avant', 'apres'] as const).flatMap((cle) => {
+        const code = choisir(lues.map((l) => de(l)[cle] ?? aucun));
+        return code === aucun ? [] : [[cle, code]];
+      }));
+      resolution.ajouterEnveloppe(noeud, { code: choisir(lues.map((l) => de(l).code)), texte: choisir(lues.map((l) => de(l).texte)), masque: lues.every((l) => de(l).masque), ...pseudos });
     }
     for (const [noeud] of lues[0].toutes()) {
       const entrees = lues.map((l) => l.de(noeud)!);
@@ -890,7 +894,12 @@ export class CssExact {
         if (enfant.champDe) {
           // Le texte du libellé : le texte du <label>, sans sa boîte.
           const t = milieu.style;
-          resolution.ajouterEnveloppe(enfant.champDe, { code: this.ref(t), texte: this.ref(styleDuTexte(t)), masque: t.d === 'none' });
+          // Ses éléments ::before et ::after (une icône posée sur le <label>), comme pour tout autre élément.
+          const pseudos = Object.fromEntries((['before', 'after'] as const).flatMap((quoi) => {
+            const p = this.pseudo(enfant, quoi, milieu.herite, dessin, DEDANS);
+            return p ? [[quoi === 'before' ? 'avant' : 'apres', this.ref(p)]] : [];
+          }));
+          resolution.ajouterEnveloppe(enfant.champDe, { code: this.ref(t), texte: this.ref(styleDuTexte(t)), masque: t.d === 'none', ...pseudos });
         }
         this.suivies = new Set();
         parcourir(enfant, milieu.herite);
@@ -2031,7 +2040,7 @@ function raisonDuSelecteur(s: string): string {
 export type Cadre = 'page' | 'barre';
 
 /** Le <label> d'un champ : sa boîte, et le style de son libellé. */
-export interface EnveloppeChamp { code: string; texte: string; masque: boolean }
+export interface EnveloppeChamp { code: string; texte: string; masque: boolean; avant?: string; apres?: string }
 /** Le <span> du libellé d'un champ obligatoire : le style de son texte, et s'il est caché à l'œil (« display: none », masquage accessible). */
 export interface LibelleChamp { texte: string; masque: boolean }
 

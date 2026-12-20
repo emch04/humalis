@@ -41,6 +41,14 @@ describe('le libellé d’un champ dessiné se cache comme sur le site', () => {
     expect(ios).toMatch(/SaisieDessineeHumalis\([^\n]*nom: "Adresse e-mail"/);
   });
 
+  it('un ::before posé sur le <label> est dessiné dans sa boîte (avant : rien, sans un mot)', () => {
+    const swift = page('.connexion .humalis-champ { position: relative; } .connexion .humalis-champ::before { content: ""; position: absolute; left: 12px; top: 14px; width: 20px; height: 20px; background: #ff0000; }');
+    const ios = swift.split('#else')[1] ?? swift;
+    // Dans la boîte du <label>, avant le libellé : l'élément ::before, comme pour tout autre élément.
+    const bloc = ios.slice(ios.lastIndexOf('BoiteHumalis(', ios.indexOf(LIBELLE)), ios.indexOf(LIBELLE));
+    expect(bloc).toMatch(/BoiteHumalis\((varianteHumalis\()?StylesDessines\.s\d+[^{]*\{ EmptyView\(\) \}/);
+  });
+
   it('le style du <span> s’applique au libellé, pas seulement à l’étoile', () => {
     const avec = page('.connexion .humalis-champ > span:first-child { font-size: 30px; }');
     const sans = page();

@@ -2106,11 +2106,13 @@ export class GenerateurPage implements HotePage {
             ? `BoiteHumalis(${s}) { ChampDateHumalis(libelle: ${libelle}, texte: ${lien}, genre: .${sorte}).labelsHidden().itemHumalis(StyleHumalis.plein) }.itemHumalis(${s})`
             : `SaisieDessineeHumalis(s: ${s}, texte: ${lien}, indice: ${indiceLu}${sorte === 'texteLong' ? ', lignes: 4' : sorte === 'code' ? ', lignes: 12, code: true' : `, clavier: .${clavier(sorte, this.champsEmail.has(noeud.id))}`}${estMotDePasse ? `, secret: true, nouveau: ${!this.champsMotDePasse.has(noeud.id)}` : ''}${nom})`;
       e.bloc(`BoiteHumalis(${lu!.code}) {`, () => {
+        if (lu!.avant) e.ligne(this.pseudoExact(lu!.avant));
         // Sur le web, la case vient avant son libellé, la saisie après.
         if (sorte !== 'case' && libelleLu) e.ligne(libelleLu);
         e.ligne(saisieCode);
         e.indenter(() => apres.forEach((l) => e.ligne(l)));
         if (sorte === 'case' && libelleLu) e.ligne(libelleLu);
+        if (lu!.apres) e.ligne(this.pseudoExact(lu!.apres));
       });
       e.indenter(() => e.ligne(`.itemHumalis(${lu!.code})`));
       return;
