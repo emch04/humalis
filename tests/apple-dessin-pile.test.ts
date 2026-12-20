@@ -29,7 +29,7 @@ describe('la mise en page dessinée tient dans une petite pile', () => {
     expect(dessin).toContain('private var stockage: Stockage');
   });
 
-  it.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)('construite en Debug avec une pile de 512 Ko : la page s’affiche sans déborder', () => {
+  for (const [mode, drapeau] of [['Debug', '-Onone'], ['Release', '-O']] as const) it.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)(`construite en ${mode} avec une pile de 512 Ko : la page s’affiche sans déborder`, () => {
     const d = mkdtempSync(join(tmpdir(), 'humalis-pile-'));
     try {
       const sources: string[] = [];
@@ -42,8 +42,8 @@ describe('la mise en page dessinée tient dans une petite pile', () => {
         sources.push(chemin);
       }
       writeFileSync(join(d, 'main.swift'), `import SwiftUI\nimport AppKit\nMainActor.assumeIsolated {\n    NSApplication.shared.setActivationPolicy(.prohibited)\n    let fenetre = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 402, height: 900), styleMask: [.titled], backing: .buffered, defer: false)\n    fenetre.contentView = NSHostingView(rootView: PageAccueil())\n    fenetre.orderFront(nil)\n    RunLoop.main.run(until: Date().addingTimeInterval(1.5))\n    print("fini")\n}\n`);
-      // -Onone : comme une construction Debug ; la pile du fil principal limitée à 512 Ko (la moitié de celle d'un iPhone).
-      const r = spawnSync('swiftc', ['-Onone', '-swift-version', '6', '-module-cache-path', join(d, 'cache'), ...sources, join(d, 'main.swift'), '-Xlinker', '-stack_size', '-Xlinker', '0x80000', '-o', join(d, 'programme')], { encoding: 'utf8', timeout: 600_000 });
+      // -Onone ou -O : comme une construction Debug ou Release ; la pile du fil principal limitée à 512 Ko (la moitié de celle d'un iPhone).
+      const r = spawnSync('swiftc', [drapeau, '-swift-version', '6', '-module-cache-path', join(d, 'cache'), ...sources, join(d, 'main.swift'), '-Xlinker', '-stack_size', '-Xlinker', '0x80000', '-o', join(d, 'programme')], { encoding: 'utf8', timeout: 600_000 });
       expect(r.status, r.stderr.split('\n').filter((l) => l.includes('error')).slice(0, 5).join('\n')).toBe(0);
       const lance = spawnSync(join(d, 'programme'), { encoding: 'utf8', timeout: 60_000 });
       expect(lance.signal).toBeNull();
