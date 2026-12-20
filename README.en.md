@@ -156,7 +156,7 @@ Erreur, ligne 3 : le texte utilise {totl}, mais la variable « totl » n'est pas
 
 ## For AI assistants
 
-The [`llms.txt`](llms.txt) file, shipped with the package, sums up the grammar, the pitfalls and the error messages, so that an assistant writes correct Humalis.
+The [`llms.txt`](llms.txt) file, shipped with the package, sums up the grammar, the pitfalls and the error messages, so that an assistant writes correct Humalis. The [`competences/humalis`](competences/humalis/SKILL.md) skill, in the agent skills format, adds the way to work: check after every change, read the errors, build and run each target, and never weaken a contract to make compilation pass. Copy this folder into your tool's skills folder.
 
 ## Licence
 

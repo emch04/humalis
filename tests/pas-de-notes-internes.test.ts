@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
  * documentation, le site, les exemples, les messages, le compilateur et le code qu'il produit.
  */
 const racine = fileURLToPath(new URL('..', import.meta.url));
-const SUIVIS = ['docs', 'site-public', 'exemples', 'catalogue', 'src', 'scripts', 'editeur', 'paquets', 'README.md', 'README.en.md', 'CONTRIBUER.md', 'llms.txt'];
+const SUIVIS = ['docs', 'site-public', 'exemples', 'catalogue', 'src', 'scripts', 'editeur', 'paquets', 'README.md', 'README.en.md', 'CONTRIBUER.md', 'llms.txt', 'competences'];
 const INTERDITS: [string, RegExp][] = [
   ['une étape numérotée', /\b(?:[ée]tapes?|[ÉE]tapes?|[pP]aliers?|[dD]écisions?|[tT]rous?|[cC]hoix|[pP]hrases?|[sS]teps?) [A-Z]{1,2}\d{1,2}\b/],
   ['une zone numérotée', /\b[zZ]ones? \d\b(?! \w*[(=])/],

@@ -154,7 +154,7 @@ Erreur, ligne 3 : le texte utilise {totl}, mais la variable « totl » n'est pas
 
 ## Pour les assistants (IA)
 
-Le fichier [`llms.txt`](llms.txt), livré avec le paquet, résume la grammaire, les pièges et les messages d'erreur, pour qu'un assistant écrive du Humalis juste.
+Le fichier [`llms.txt`](llms.txt), livré avec le paquet, résume la grammaire, les pièges et les messages d'erreur, pour qu'un assistant écrive du Humalis juste. La compétence [`competences/humalis`](competences/humalis/SKILL.md), au format des compétences d'agents, lui donne en plus la façon de travailler : vérifier après chaque modification, lire les erreurs, construire et lancer chaque cible, et ne jamais affaiblir un contrat pour faire passer la compilation. Copie ce dossier dans celui des compétences de ton outil.
 
 ## Licence
 
