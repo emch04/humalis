@@ -68,11 +68,18 @@ describe('défaut 11 : une route qui rend un son, une image ou un fichier', () =
     expect(pageWeb).toContain("rend: 'son'");
     expect(pageWeb).toContain('new Audio(');
     expect(serveurWeb).toContain('URL.createObjectURL');
+    expect(serveurWeb).toContain('URL.revokeObjectURL');
+    expect(serveurWeb).toContain('mediasSources.delete');
     expect(serveurWeb).toContain('TYPE_IMAGE_OCTETS');
     expect(serveurWeb).toContain('Ajoutez « et rend un son », « et rend une image » ou « et rend un fichier »');
 
-    const apple = tout(genererProjetApple(app, options).fichiers);
+    const appleFichiers = genererProjetApple(app, options).fichiers;
+    const apple = tout(appleFichiers);
+    const serveurSwift = String([...appleFichiers.entries()].find(([k]) => k.endsWith('Humalis/Serveur.swift'))?.[1] ?? '');
     expect(apple).toContain('rend: "son"');
+    expect(serveurSwift).toContain('@MainActor enum LecteurMediaSource');
+    expect(serveurSwift.slice(serveurSwift.indexOf('@MainActor enum LecteurMediaSource'), serveurSwift.indexOf('@MainActor final class Serveur'))).not.toContain('nonisolated(unsafe)');
+    expect(serveurSwift).toContain('static func liberer(');
     expect(apple).toContain('LecteurMediaSource.jouer');
     expect(apple).toContain('AVAudioPlayer');
     expect(apple).toContain('Ajoutez « et rend un son »');

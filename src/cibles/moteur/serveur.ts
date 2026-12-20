@@ -332,7 +332,13 @@ async function executerSource(url, options, entetes, source, lecture, rend) {
   }
 }
 function extraire(brut, source, appel, actuelle) {
-  if (appel.rend) return brut;
+  if (appel.rend) {
+    if (typeof actuelle === 'string' && actuelle !== brut && mediasSources.has(actuelle)) {
+      URL.revokeObjectURL(actuelle);
+      mediasSources.delete(actuelle);
+    }
+    return brut;
+  }
   if (brut === undefined) return actuelle;
   const valeur = suivre(lireReponse(brut, source.enveloppe, actuelle !== undefined), appel.dans);
   if (valeur === undefined || valeur === null) return actuelle;

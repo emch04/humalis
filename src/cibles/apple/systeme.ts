@@ -585,8 +585,10 @@ import AVFoundation
 #endif
 
 /** Les réponses binaires d'une source (« et rend un son / une image / un fichier ») : vérifiées, gardées avec leur type, jouables. */
-enum LecteurMediaSource {
+@MainActor enum LecteurMediaSource {
     private static var donneesParAdresse: [String: (donnees: Data, type: String)] = [:]
+    private static var ordre: [String] = []
+    private static let limite = 32
     #if canImport(AVFoundation) && !os(watchOS)
     private static var lecteur: AVAudioPlayer?
     #endif
@@ -622,6 +624,14 @@ enum LecteurMediaSource {
         }
     }
 
+    static func liberer(_ adresse: String) {
+        donneesParAdresse.removeValue(forKey: adresse)
+        ordre.removeAll { $0 == adresse }
+        if let url = URL(string: adresse), url.isFileURL {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
     static func enregistrer(_ donnees: Data, typeContenu: String, rend: String) throws -> String {
         let image = typeImage(donnees)
         if rend == "image" && image == nil {
@@ -633,10 +643,14 @@ enum LecteurMediaSource {
         try donnees.write(to: url, options: .atomic)
         let cle = url.absoluteString
         donneesParAdresse[cle] = (donnees: donnees, type: type)
+        ordre.append(cle)
+        while ordre.count > limite, let ancienne = ordre.first {
+            liberer(ancienne)
+        }
         return cle
     }
 
-    @MainActor static func jouer(_ adresse: String, volume: Double? = nil) {
+    static func jouer(_ adresse: String, volume: Double? = nil) {
         #if canImport(AVFoundation) && !os(watchOS)
         guard !adresse.isEmpty, let url = URL(string: adresse) else { return }
         do {
