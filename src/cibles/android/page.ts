@@ -418,15 +418,16 @@ export class GenerateurPage implements HoteActions {
         e.ligne(`var ${nomKotlin(nom)} by remember { mutableStateOf<DonneesTableauHumalis?>(null) }`);
         e.ligne(`var ${nomEtatRequete(nom)} by remember { mutableStateOf(EtatRequete()) }`);
       }
+      // « avec valeur … » : écrites après les calculs, qu'elles peuvent lire (une fonction locale se déclare avant d'être appelée).
+      const departs: string[] = [];
       for (const c of this.champs) {
         const depart = c.sorte === 'case' ? 'false' : '""';
         e.ligne(`var ${c.variable} by remember { mutableStateOf(${depart}) }`);
         if (c.saisie?.valeur) {
-          // « avec valeur … » : la valeur de départ, suivie tant que la personne n'y a rien changé.
+          // La valeur de départ, suivie tant que la personne n'y a rien changé.
           const valeur = c.sorte === 'case' ? `vrai(${this.valeurs.x(c.saisie.valeur)})` : this.valeurs.t(c.saisie.valeur);
           e.ligne(`var ${c.variable}Touche by remember { mutableStateOf(false) }`);
-          e.ligne(`val ${c.variable}Depart = ${valeur}`);
-          e.ligne(`LaunchedEffect(${c.variable}Depart) { if (!${c.variable}Touche) ${c.variable} = ${c.variable}Depart }`);
+          departs.push(`val ${c.variable}Depart = ${valeur}`, `LaunchedEffect(${c.variable}Depart) { if (!${c.variable}Touche) ${c.variable} = ${c.variable}Depart }`);
         }
       }
       for (const id of this.saisiesSuivies.keys()) {
@@ -457,6 +458,7 @@ export class GenerateurPage implements HoteActions {
         // « total est en chargement » : l'état des calculs de tableau qu'il lit.
         if (tableaux.get(c.nom) === 'lecture') e.ligne(`val ${nomEtatRequete(c.nom)} = reunirEtatsHumalis(listOf(${this.etatsLusPar(c.valeur).join(', ')}))`);
       }
+      for (const ligne of departs) e.ligne(ligne);
       for (const ligne of evenements) e.ligne(ligne);
       for (const [i, g] of this.chargements.entries()) {
         const corps = new EcrivainKotlin();
