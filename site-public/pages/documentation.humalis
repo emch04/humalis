@@ -6091,6 +6091,7 @@ page "documentation_18" dans "documentation" adresse "/documentation/formulaires
             texte "Until the check is done, the form is not sent: a message says so."
             texte "In an action, `verification humaine` gives the token to send. After each submission, successful or not, the check is reset: a token is used once."
             texte "The check follows the page language. A page has only one."
+            texte "The check carries its state, for the site's CSS: `data-etat=\"faite\"` (done) once passed, removed when the token expires and after each submission; `data-etat=\"indisponible\"` (unavailable) if the provider's script could not load. `.humalis-verification[data-etat=\"faite\"] { display: none; }` hides it once done: it comes back by itself when it must be done again."
         texte "The provider is set at compile time, in the command's environment:"
         code :
             HUMALIS_VERIFICATION_SCRIPT=https://…   # the address of the provider's script
@@ -6187,6 +6188,7 @@ page "documentation_18" dans "documentation" adresse "/documentation/formulaires
             texte "Tant que le contrôle n'est pas fait, le formulaire ne part pas : un message le dit."
             texte "Dans une action, `verification humaine` donne le jeton à envoyer. Après chaque envoi, réussi ou non, le contrôle est remis à zéro : un jeton ne sert qu'une fois."
             texte "Le contrôle suit la langue de la page. Une page en a un seul."
+            texte "Le contrôle porte son état, pour le CSS du site : `data-etat=\"faite\"` une fois réussi, retiré quand le jeton expire et après chaque envoi ; `data-etat=\"indisponible\"` si le script du fournisseur n'a pas pu se charger. `.humalis-verification[data-etat=\"faite\"] { display: none; }` le cache une fois fait : il revient de lui-même quand il est à refaire."
         texte "Le fournisseur se règle au moment de compiler, dans l'environnement de la commande :"
         code :
             HUMALIS_VERIFICATION_SCRIPT=https://…   # l'adresse du script du fournisseur

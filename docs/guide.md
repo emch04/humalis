@@ -4776,6 +4776,11 @@ page "contact" :
 - Dans une action, `verification humaine` donne le jeton à envoyer. Après chaque
   envoi, réussi ou non, le contrôle est remis à zéro : un jeton ne sert qu'une fois.
 - Le contrôle suit la langue de la page. Une page en a un seul.
+- Le contrôle porte son état, pour le CSS du site : `data-etat="faite"` une fois
+  réussi, retiré quand le jeton expire et après chaque envoi ;
+  `data-etat="indisponible"` si le script du fournisseur n'a pas pu se charger.
+  `.humalis-verification[data-etat="faite"] { display: none; }` le cache une
+  fois fait : il revient de lui-même quand il est à refaire.
 
 Le fournisseur se règle au moment de compiler, dans l'environnement de la
 commande :

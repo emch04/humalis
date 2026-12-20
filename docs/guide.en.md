@@ -4782,6 +4782,11 @@ page "contact" :
 - In an action, `verification humaine` gives the token to send. After each
   submission, successful or not, the check is reset: a token is used once.
 - The check follows the page language. A page has only one.
+- The check carries its state, for the site's CSS: `data-etat="faite"` (done)
+  once passed, removed when the token expires and after each submission;
+  `data-etat="indisponible"` (unavailable) if the provider's script could not
+  load. `.humalis-verification[data-etat="faite"] { display: none; }` hides it
+  once done: it comes back by itself when it must be done again.
 
 The provider is set at compile time, in the command's environment:
 
