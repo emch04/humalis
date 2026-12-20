@@ -784,6 +784,7 @@ serveur "boutique" :
 - HUM-0143 Une propriété qui n’est pas un paramètre du composant : n'est pas un paramètre du composant
 - HUM-0144 « parametre » en dehors d’un composant : ne s'utilise qu'au début d'un composant
 - HUM-0145 Un paramètre de composant oublié : n'est pas donné
+- HUM-3559 Un paramètre de composant du mauvais type : attend un nombre pour « total »
 - HUM-0146 Une ligne inconnue dans un serveur : dans un serveur, on écrit
 - HUM-0147 Une connexion sans fournisseur : écrivez le fournisseur : connexion google
 - HUM-0148 Se connecter avec Google sans le permettre au serveur : demande la ligne « connexion google »
@@ -848,7 +849,7 @@ serveur "boutique" :
 - HUM-0200 Un jeton ni public ni secret : après « jeton », écrivez
 - HUM-0172 Une règle de route qui n’en est pas une : n'est pas une action
 - HUM-0201 Une source sans adresse : n'a pas d'adresse
-- HUM-0202 Un nom pris deux fois dans les sources : est déjà déclarée
+- HUM-0202 Un réglage de source écrit deux fois avec des valeurs différentes : deux fois avec des valeurs différentes
 - HUM-0203 Un en-tête d’identification écrit dans le fichier : voyagerait jusqu'au navigateur
 - HUM-0204 Une valeur qui ressemble à un secret : ressemble à un secret
 - HUM-0205 Un jeton secret sans serveur pour le garder : ne peut pas partir dans le navigateur
@@ -1450,6 +1451,9 @@ serveur "boutique" :
 - HUM-3532 « depuis » dans une donnée du serveur : donne le nom d’un champ dans une API
 - HUM-3533 « depuis » sans le nom du champ : écrivez le nom du champ dans l'API
 - HUM-3534 Une date d’une API comparée à un nombre : attend aussi une date de l'autre côté
+- HUM-3560 Une donnée, un champ ou une route déclaré deux fois dans une source : est déjà déclarée dans la source
+- HUM-3561 Un en-tête de source écrit deux fois avec des valeurs différentes : définit l’en-tête
+- HUM-3562 Un type de réponse binaire inconnu après « rend » : après « rend », écrivez « un son », « une image » ou « un fichier »
 - HUM-3525 Une variable de ligne changée par un événement : est déclarée dans une boucle
 - HUM-3526 Une valeur de départ qui n’existe qu’ici : qui n'existe qu'ici
 - HUM-1448 Une capture déjà écrite dans l’application : est déjà écrit ligne
