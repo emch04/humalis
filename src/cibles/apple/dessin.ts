@@ -80,12 +80,12 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var fg: CGFloat?, fs: CGFloat?, fb: MesureHumalis?
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
-    var ic: Int?, fi: Int?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?
+    var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?
     var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, st: [Double]?, sw: Double?, fl: [Double]?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 }
@@ -160,6 +160,7 @@ struct StyleHumalis: Codable, Hashable {
     var cach: Bool? { get { stockage.v.cach } set { ecrire { $0.cach = newValue } } }
     var ic: Int? { get { stockage.v.ic } set { ecrire { $0.ic = newValue } } }
     var fi: Int? { get { stockage.v.fi } set { ecrire { $0.fi = newValue } } }
+    var fip: ImageFondHumalis? { get { stockage.v.fip } set { ecrire { $0.fip = newValue } } }
     var cv: Bool? { get { stockage.v.cv } set { ecrire { $0.cv = newValue } } }
     var ins: Bool? { get { stockage.v.ins } set { ecrire { $0.ins = newValue } } }
     var lc: Int? { get { stockage.v.lc } set { ecrire { $0.lc = newValue } } }
@@ -947,7 +948,17 @@ private struct DecorHumalis: View {
             }
             // Une image de fond SVG : par-dessus la couleur, sous le contenu, avec ses propres couleurs.
             if let fi = s.fi, fi < IconesDessinees.masques.count {
-                IconeTraceeHumalis(icone: IconesDessinees.masques[fi]).clipShape(forme())
+                let icone = IconesDessinees.masques[fi]
+                if let place = s.fip {
+                    // « background-size » et « background-position » donnés : l'icône à sa taille, à sa place (« 0 50% / 22px 22px »).
+                    GeometryReader { g in
+                        let r = place.cadre(CGSize(width: icone.largeur, height: icone.hauteur), dans: g.size, x)
+                        IconeTraceeHumalis(icone: icone).frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)
+                    }
+                    .clipShape(forme())
+                } else {
+                    IconeTraceeHumalis(icone: icone).clipShape(forme())
+                }
             }
             ForEach(Array((s.om ?? []).enumerated()).filter { $0.element.i == true && $0.element.f == 0 }, id: \.offset) { _, o in
                 forme().strokeBorder(o.c.couleurHumalis, lineWidth: o.e * x.z)

@@ -56,6 +56,8 @@ export interface StyleJ {
   pz?: number;
   /** Une image de fond SVG (data:), tracée sous le contenu : son rang dans la table des masques. */
   fi?: number;
+  /** Sa taille et sa place, quand le CSS les donne (« 0 50% / 22px 22px ») ; sans elles, elle couvre la boîte. Le nom ne sert pas. */
+  fip?: ImageFond;
   /** « position: fixed » : placé dans l'écran, il n'avance pas avec la page. */
   fx?: boolean;
   /** « position: sticky » : le haut où il s'arrête. */
@@ -537,6 +539,14 @@ function placeFond(v: string, ctx: Contexte): Pick<ImageFond, 'x' | 'y'> {
   return { x: cote(a, 'x') ?? { c: 0 }, y: cote(b, 'y') ?? { c: 0 } };
 }
 
+/** La place et la taille écrites dans une couche de « background » (« 0 50% / 22px 22px »), sans l'image, la couleur ni la répétition. */
+function placeEtTaille(couche: string, ctx: Contexte): { place?: string; taille?: string } {
+  const sans = couche.replace(/url\(\s*(["']?).*?\1\s*\)/i, ' ').replace(/(?:-webkit-)?(?:linear|radial)-gradient\((?:[^()]|\([^()]*\))*\)/gi, ' ').replace(/\s*\/\s*/g, '/');
+  const mots = parEspaces(sans).filter((m) => !/^(no-repeat|repeat(-[xy])?|space|round|scroll|fixed|local|border-box|padding-box|content-box)$/.test(m) && (m.includes('/') || !couleur(m, ctx.courante)));
+  const [place, taille] = mots.join(' ').split('/');
+  return { ...(place?.trim() ? { place: place.trim() } : {}), ...(taille?.trim() ? { taille: taille.trim() } : {}) };
+}
+
 function lireFond(valeur: string, ctx: Contexte, image: (url: string) => string | undefined = () => undefined): Fond[] | undefined {
   if (valeur === 'none' || valeur === 'transparent') return [];
   const couches: Fond[] = [];
@@ -546,8 +556,8 @@ function lireFond(valeur: string, ctx: Contexte, image: (url: string) => string 
     const url = /url\(\s*(["']?)(.*?)\1\s*\)/i.exec(couche);
     const nom = url && !/^data:/i.test(url[2]!) ? image(url[2]!) : undefined;
     if (url && nom) {
-      const reste = parEspaces(couche.replace(url[0], ' ').replace(/\s*\/\s*/g, '/')).filter((m) => !/^(no-repeat|repeat(-[xy])?|space|round|scroll|fixed|local|border-box|padding-box|content-box)$/.test(m)).join(' ');
-      const [place, taille] = reste.split('/');
+      // « transparent url(…) 0 50% / 22px 22px no-repeat » : la couleur et la répétition ne sont ni la place ni la taille.
+      const { place, taille } = placeEtTaille(couche, ctx);
       // « center/auto 100% » : la taille garde son second mot.
       couches.push({ im: { n: nom, ...(taille ? tailleFond(taille, ctx) : {}), ...(place?.trim() ? placeFond(place, ctx) : { x: { c: 0 }, y: { c: 0 } }) } });
     } else if (l) {
@@ -1716,6 +1726,9 @@ export class CssExact {
       return [e?.p ?? 3, c ?? h.c];
     };
     let tailles: string[] | undefined, places: string[] | undefined;
+    // La couche de l'image de fond SVG (« fi ») : sa taille et sa place s'y lisent.
+    let rangIcone: number | undefined;
+    const rangUrl = (v: string) => Math.max(0, parVirgules(v).findIndex((c) => /url\(/i.test(c)));
     const photo = (url: string) => this.fichiers?.photo(url);
     for (const [p, v] of decl) {
       propriete = p;
@@ -1845,9 +1858,18 @@ export class CssExact {
         case 'flex-grow': s.fg = Number(v); break;
         case 'flex-shrink': s.fs = Number(v); break;
         case 'flex-basis': if (v === 'auto') delete s.fb; else { const b = lg(v); if (b) s.fb = b; } break;
-        case 'background': { tailles = places = undefined; const f = lireFond(v, ctx, photo); if (f) s.fo = f; const i = this.imageDeFond(v); if (i !== undefined) s.fi = i; else delete s.fi; break; }
+        case 'background': {
+          // Le raccourci donne aussi la taille et la place de chaque couche : une règle plus loin qui ne change que
+          // l'image (« background-image ») les garde, comme dans un navigateur.
+          const lues = parVirgules(v).map((c) => placeEtTaille(c, ctx));
+          tailles = lues.map((l) => l.taille ?? 'auto');
+          places = lues.map((l) => l.place ?? '0% 0%');
+          const f = lireFond(v, ctx, photo); if (f) s.fo = f;
+          const i = this.imageDeFond(v); if (i !== undefined) { s.fi = i; rangIcone = rangUrl(v); } else { delete s.fi; rangIcone = undefined; }
+          break;
+        }
         case 'background-color': { const c = couleur(v, h.c); if (c) s.fo = c[3] === 0 ? [] : [...(s.fo ?? []).filter((x) => !x.c), { c }].sort((a, b) => (a.c ? 0 : 1) - (b.c ? 0 : 1)); break; }
-        case 'background-image': { const f = lireFond(v, ctx, photo); if (f) s.fo = [...(s.fo ?? []).filter((x) => x.c), ...f]; const i = this.imageDeFond(v); if (i !== undefined) s.fi = i; else delete s.fi; break; }
+        case 'background-image': { const f = lireFond(v, ctx, photo); if (f) s.fo = [...(s.fo ?? []).filter((x) => x.c), ...f]; const i = this.imageDeFond(v); if (i !== undefined) { s.fi = i; rangIcone = rangUrl(v); } else { delete s.fi; rangIcone = undefined; } break; }
         case 'border-radius': {
           const q = quatre(parEspaces(v.split('/')[0]).map(lg));
           if (q) s.ar = q.map((m) => (m?.c !== undefined ? (m.c >= 50 ? 99999 : m.c) : (m?.p ?? 0))) as [number, number, number, number];
@@ -1942,6 +1964,16 @@ export class CssExact {
       if (taille) { delete f.im.s; delete f.im.w; delete f.im.h; Object.assign(f.im, tailleFond(taille, ctx)); }
       if (place) Object.assign(f.im, placeFond(place, ctx));
     });
+    // L'image de fond SVG : sa taille et sa place, si le CSS en donne. Sans taille, elle tient entière dans la boîte (« contain »).
+    delete s.fip;
+    if (s.fi !== undefined && rangIcone !== undefined) {
+      const taille = tailles?.[rangIcone % tailles.length], place = places?.[rangIcone % places.length];
+      const donnee = (taille !== undefined && taille !== 'auto') || (place !== undefined && place !== '0% 0%');
+      if (donnee) {
+        const t = taille && taille !== 'auto' ? tailleFond(taille, ctx) : {};
+        s.fip = { n: '', ...(t.s || t.w || t.h ? t : { s: 'contain' as const }), ...(place ? placeFond(place, ctx) : { x: { c: 0 }, y: { c: 0 } }) };
+      }
+    }
     // « sticky » sans haut donné ne s'arrête nulle part : c'est un élément ordinaire.
     if (s.sk) { if (s.to) { s.sk = s.to; for (const k of ['to', 'ri', 'bo', 'le'] as const) delete s[k]; } else delete s.sk; }
     if (bords.some((b) => b && b[0] > 0)) s.bd = bords.map((b) => (b && b[0] > 0 ? [b[0], b[1]] : null));
