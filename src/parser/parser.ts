@@ -1064,11 +1064,41 @@ function analyserTypeAnnoteSeul(flux: FluxTokens, description: string): TypeAnno
  * « p.prix » : un champ d'une donnée du serveur. Après le point, un mot du langage reste un nom (« erreur.page »).
  * « mien.deposer(5) » : un nom collé à une parenthèse après le point appelle une méthode.
  */
+/** Vrai quand « .le » suit immédiatement le curseur (à `decalage`), même si « le » est un mot de liaison. */
+function liaisonChampLe(flux: FluxTokens, decalage = 0): Token | undefined {
+  const point = flux.regarder(decalage);
+  const liaison = flux.liaisonA(decalage + 1);
+  return point.type === 'PONCTUATION' && point.valeur === '.' && liaison?.valeur === 'le' && liaison.ligne === point.ligne
+    ? liaison
+    : undefined;
+}
+
+/** Lit le nom d'un champ de donnée ; « le » et « serveur » y sont acceptés sans changer leur sens ailleurs. */
+function lireNomChampDonnee(flux: FluxTokens): { nom: string; ligne: number } {
+  const liaison = flux.liaisonAvant();
+  if (flux.verifier('PONCTUATION', ':') && liaison?.valeur === 'le' && liaison.ligne === flux.actuel().ligne) {
+    flux.accepterLiaison('le');
+    return { nom: liaison.original ?? liaison.valeur, ligne: liaison.ligne };
+  }
+  if (flux.verifier('MOT_CLE', 'serveur') && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === ':') {
+    const token = flux.avancer();
+    return { nom: token.original ?? token.valeur, ligne: token.ligne };
+  }
+  return flux.attendreNom('le nom du champ');
+}
+
 function suiteDePoints(flux: FluxTokens, depart: Expression, ligne: number): Expression {
   let valeur = depart;
-  while (flux.verifier('PONCTUATION', '.') && estMot(flux.regarder(1))) {
+  while (flux.verifier('PONCTUATION', '.') && (liaisonChampLe(flux) || estMot(flux.regarder(1)))) {
+    const liaisonLe = liaisonChampLe(flux);
     flux.avancer();
-    const champ = flux.avancer();
+    let champ: Token;
+    if (liaisonLe) {
+      flux.accepterLiaison('le');
+      champ = liaisonLe;
+    } else {
+      champ = flux.avancer();
+    }
     let nom = champ.original ?? champ.valeur;
     if (estLeMot(champ, 'taille') && estLeMot(flux.actuel(), 'compressee')) {
       flux.avancer();
@@ -1720,7 +1750,7 @@ export function analyserDonnee(flux: FluxTokens, ouverte = false): Donnee {
       suppressionCompte = { choix, ligne };
       return;
     }
-    const champ = flux.attendreNom('le nom du champ');
+    const champ = lireNomChampDonnee(flux);
     flux.attendre('PONCTUATION', ':', 'deux-points entre le nom du champ et son type');
     const type = analyserTypeChamp(flux, ouverte);
     // « horodatage : texte depuis "le" » : les pages lisent « horodatage », l'API garde « le ».
@@ -5202,7 +5232,11 @@ function finDeLaQuantite(flux: FluxTokens): number {
   };
   if (est(1, '(')) return apresParenthese(1);
   let i = 2;
-  while (est(i, '.') && estMot(flux.regarder(i + 1))) i += 2;
+  while (est(i, '.')) {
+    if (liaisonChampLe(flux, i)) i += 1;
+    else if (estMot(flux.regarder(i + 1))) i += 2;
+    else break;
+  }
   return estMot(flux.regarder(1)) && est(i, '(') ? apresParenthese(i) : i;
 }
 
@@ -5355,7 +5389,7 @@ export function analyserFacteurSeul(flux: FluxTokens): Expression {
           .map((valeur, i) => ({ nom: `element_${i + 1}`, valeur, ligne: valeur.ligne })), ligne: token.ligne }
       : (flux.attendre('PONCTUATION', ')', 'une parenthèse fermante )'), premier);
     // « (element 1 de comptes).deposer(5) », « (element 1 de comptes).solde » : une méthode ou un champ de la valeur entre parenthèses.
-    if (flux.verifier('PONCTUATION', '.') && estMot(flux.regarder(1))) return suiteDePoints(flux, expression, token.ligne);
+    if (flux.verifier('PONCTUATION', '.') && (liaisonChampLe(flux) || estMot(flux.regarder(1)))) return suiteDePoints(flux, expression, token.ligne);
     // « (ventes dont …) avec colonne total = … », « (…) sans manquants » : les phrases qui suivent un tableau (tableaux.ts).
     let suivie = expression;
     for (let suite = suiteTableau(flux, suivie, OUTILS_TABLEAU); suite; suite = suiteTableau(flux, suivie, OUTILS_TABLEAU)) suivie = suite;
