@@ -60,28 +60,32 @@ ${r.entetes.map(([n, v]) => `                demande.setValue(${chaineSwift(v)},
 import Foundation
 import Darwin
 
-private let fichierCapture = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("humalis-erreur.json")
+private let dossierCapture = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    .appendingPathComponent(Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName, isDirectory: true)
+private let fichierCapture = dossierCapture.appendingPathComponent("humalis-erreur.json")
 nonisolated(unsafe) private var cheminSignal: UnsafeMutablePointer<CChar>?
 /** Préparés à l'installation : un signal ne doit rien allouer. */
 nonisolated(unsafe) private var debutSignal: UnsafeMutablePointer<CChar>?
 nonisolated(unsafe) private var dateSignal: UnsafeMutablePointer<CChar>?
 nonisolated(unsafe) private var ligneSignal: UnsafeMutablePointer<CChar>?
 nonisolated(unsafe) private var finSignal: UnsafeMutablePointer<CChar>?
-nonisolated(unsafe) private var chiffresSignal = UnsafeMutablePointer<CChar>.allocate(capacity: 24)
 /** Une exception déjà écrite finit par un signal (SIGABRT) : il ne doit pas remplacer son rapport. */
 nonisolated(unsafe) private var exceptionEcrite = false
 
-/** Un nombre écrit chiffre par chiffre, sans rien allouer. */
+/** Un nombre écrit chiffre par chiffre dans un tampon sur la pile, sans rien allouer ni partager entre fils. */
 private func ecrireNombre(_ fd: Int32, _ nombre: Int) {
-    var reste = Swift.max(0, nombre)
-    var n = 0
-    repeat { chiffresSignal[23 - n] = CChar(48 + reste % 10); reste /= 10; n += 1 } while reste > 0 && n < 23
-    _ = write(fd, chiffresSignal + (24 - n), n)
+    var tampon: (CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar) = (0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)
+    withUnsafeMutableBytes(of: &tampon) { octets in
+        var reste = Swift.max(0, nombre)
+        var n = 0
+        repeat { octets[23 - n] = UInt8(48 + reste % 10); reste /= 10; n += 1 } while reste > 0 && n < 23
+        if let base = octets.baseAddress { _ = write(fd, base.advanced(by: 24 - n), n) }
+    }
 }
 
 private func signalFatal(_ numero: Int32) {
     if !exceptionEcrite, let cheminSignal, let debutSignal, let dateSignal, let ligneSignal, let finSignal {
-        let fd = open(cheminSignal, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
+        let fd = open(cheminSignal, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0o600)
         if fd >= 0 {
             // Le signal, l'instant, puis la dernière ligne Humalis commencée : le reste est remis au lancement suivant.
             _ = write(fd, debutSignal, strlen(debutSignal))
@@ -156,7 +160,15 @@ private func exceptionFatale(_ exception: NSException) {
         "pile": nettoyer(pile), "appels": appelsDe(exception.callStackSymbols, ligne), "ligne": ligne,
         "page": nettoyer(CaptureErreurs.page), "version": versionApplication, "date": instant(Date()),
     ]
-    if let donnees = try? JSONSerialization.data(withJSONObject: rapport), (try? donnees.write(to: fichierCapture, options: .atomic)) != nil { exceptionEcrite = true }
+    #if os(macOS)
+    let optionsEcriture: Data.WritingOptions = .atomic
+    #else
+    let optionsEcriture: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+    #endif
+    if let donnees = try? JSONSerialization.data(withJSONObject: rapport), (try? donnees.write(to: fichierCapture, options: optionsEcriture)) != nil {
+        chmod(fichierCapture.path, 0o600)
+        exceptionEcrite = true
+    }
 }
 
 /** La dernière ligne Humalis commencée (ligne fusionnée du projet), tenue à jour par le code des actions. */
@@ -180,9 +192,13 @@ private func enClair(_ ligne: String) -> String {
 
 private let versionApplication = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 
-/** Le rapport gardé, complété : un signal fatal n'écrit que son numéro, son instant et la ligne Humalis en cours. */
-private func rapportGarde() -> [String: Any]? {
-    guard let donnees = try? Data(contentsOf: fichierCapture), var rapport = (try? JSONSerialization.jsonObject(with: donnees)) as? [String: Any] else { return nil }
+/** Le rapport gardé, lu hors du fil principal, borné en taille et re-nettoyé. */
+private func rapportGarde(_ donnees: Data) -> [String: Any]? {
+    guard donnees.count <= 262_144, var rapport = (try? JSONSerialization.jsonObject(with: donnees)) as? [String: Any] else { return nil }
+    for cle in ["message", "pile", "ligne", "page", "version"] {
+        if let v = rapport[cle] as? String { rapport[cle] = nettoyer(v) }
+    }
+    if let v = rapport["type"] as? String { rapport["type"] = nettoyer(v, ${LIMITES_RAPPORT.type}) }
     if (rapport["version"] as? String ?? "").isEmpty { rapport["version"] = versionApplication }
     if let brute = rapport.removeValue(forKey: "ligneBrute") as? String, let n = Int(brute) {
         let ligne = HumalisLignes.situer(n)
@@ -203,14 +219,20 @@ private func rapportGarde() -> [String: Any]? {
 }
 
 ${outils(calculs + envois)}enum CaptureErreurs {
+    private static var installe = false
     /** La page affichée, tenue à jour par le routeur. */
     nonisolated(unsafe) static var page = ""
 
     /** Appelée au lancement, sur le fil principal (là où se lit l'adresse du serveur). */
     @MainActor static func installer() {
-${capture.relais ? '        // Le rapport qui porte un secret part vers le serveur Humalis, qui ajoute la clé.\n        let adresseServeur = Serveur.base\n' : ''}        try? FileManager.default.createDirectory(at: fichierCapture.deletingLastPathComponent(), withIntermediateDirectories: true)
-        // Lu avant de poser les signaux : un nouvel arrêt n'écrase pas le rapport avant sa lecture.
-        let garde = rapportGarde()
+        guard !installe else { return }
+        installe = true
+${capture.relais ? '        // Le rapport qui porte un secret part vers le serveur Humalis, qui ajoute la clé.\n        let adresseServeur = Serveur.base\n' : ''}        try? FileManager.default.createDirectory(at: dossierCapture, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        _ = HumalisLignes.ici
+        // Fichier déplacé avant de poser les signaux : un nouvel arrêt n'écrase pas le rapport avant sa lecture.
+        let fichierEnCours = dossierCapture.appendingPathComponent("humalis-erreur-en-cours.json")
+        try? FileManager.default.removeItem(at: fichierEnCours)
+        let aLire = FileManager.default.fileExists(atPath: fichierCapture.path) && ((try? FileManager.default.moveItem(at: fichierCapture, to: fichierEnCours)) != nil)
         cheminSignal = strdup(fichierCapture.path)
         debutSignal = strdup("{\\"message\\":\\"Signal fatal\\",\\"pile\\":\\"\\",\\"page\\":\\"\\",\\"version\\":\\"\\",\\"signalBrut\\":\\"")
         dateSignal = strdup("\\",\\"dateBrute\\":\\"")
@@ -222,17 +244,24 @@ ${capture.relais ? '        // Le rapport qui porte un secret part vers le serve
         DispatchQueue.main.async { NSSetUncaughtExceptionHandler(exceptionFatale) }
         #endif
         // SIGTRAP : un arrêt du langage Swift (conversion impossible, dépassement) sur une puce Apple.
-        for numero in [SIGABRT, SIGILL, SIGSEGV, SIGBUS, SIGFPE, SIGTRAP] { Darwin.signal(numero, signalFatal) }
-        guard let garde else { return }
-        nonisolated(unsafe) let rapport = garde
+        var action = sigaction()
+        action.__sigaction_u.__sa_handler = signalFatal
+        action.sa_flags = SA_RESETHAND
+        sigemptyset(&action.sa_mask)
+        for numero in [SIGABRT, SIGILL, SIGSEGV, SIGBUS, SIGFPE, SIGTRAP] { sigaction(numero, &action, nil) }
+        guard aLire else { return }
         Task.detached {
+            defer { try? FileManager.default.removeItem(at: fichierEnCours) }
+            guard let attributs = try? FileManager.default.attributesOfItem(atPath: fichierEnCours.path),
+                  let taille = (attributs[.size] as? NSNumber)?.intValue, taille <= 262_144,
+                  let donnees = try? Data(contentsOf: fichierEnCours),
+                  let rapport = rapportGarde(donnees) else { return }
             let cle = (rapport["message"] as? String ?? "") + "|" + (rapport["pile"] as? String ?? "")
             let defauts = UserDefaults.standard
             let date = defauts.double(forKey: "humalis.erreur.minute")
             let compte = defauts.string(forKey: "humalis.erreur.cle") == cle && Date().timeIntervalSince1970 - date < 60 ? defauts.integer(forKey: "humalis.erreur.compte") : 0
             guard compte < 3 else { return }
 ${calculs}${envois}
-            try? FileManager.default.removeItem(at: fichierCapture)
             defauts.set(cle, forKey: "humalis.erreur.cle")
             defauts.set(compte + 1, forKey: "humalis.erreur.compte")
             defauts.set(Date().timeIntervalSince1970, forKey: "humalis.erreur.minute")

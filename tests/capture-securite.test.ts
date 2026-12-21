@@ -309,3 +309,31 @@ describe('origine, déduplication, plafond global et exclusion 4xx (défaut 6)',
     expect(contexte).toContain('>= 500');
   });
 });
+
+describe('plantages natifs différés Apple et Android (défaut 7)', () => {
+  it('sécurise le gestionnaire de signal, le dossier et la relecture Apple', () => {
+    const r = compiler(`quand une erreur arrive :\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message\n${API}${PAGE}`);
+    const swift = captureErreursSwift(captureClient(r.application!.formes));
+    expect(swift).not.toContain('chiffresSignal');
+    expect(swift).toContain('O_NOFOLLOW');
+    expect(swift).toContain('O_CLOEXEC');
+    expect(swift).toContain('SA_RESETHAND');
+    expect(swift).toContain('sigaction(');
+    expect(swift).toContain('0o700');
+    expect(swift).toContain('0o600');
+    expect(swift).toContain('private static var installe = false');
+    expect(swift).toContain('262_144');
+    expect(swift).toContain('Bundle.main.bundleIdentifier');
+  });
+
+  it('sécurise l’installation unique, la relecture et les sauvegardes Android', async () => {
+    const r = compiler(`quand une erreur arrive :\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message\n${API}${PAGE}`);
+    const kt = captureErreursKotlin(captureClient(r.application!.formes));
+    expect(kt).toContain('@Volatile private var installe = false');
+    expect(kt).toContain('synchronized(this)');
+    expect(kt).toContain('262_144');
+    const { SAUVEGARDE, EXTRACTION_DONNEES } = await import('../src/cibles/android/gradle.js');
+    expect(SAUVEGARDE).toContain('humalis_capture_erreurs.xml');
+    expect(EXTRACTION_DONNEES).toContain('humalis_capture_erreurs.xml');
+  });
+});

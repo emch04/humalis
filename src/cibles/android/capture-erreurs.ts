@@ -74,6 +74,7 @@ ${(calculs + envois).includes('UUID.') ? 'import java.util.UUID\n' : ''}import k
 
 object CaptureErreurs {
     private const val fichier = "humalis_capture_erreurs"
+    @Volatile private var installe = false
     /** La page affichée, tenue à jour par la navigation. */
     @Volatile var page: String = ""
 
@@ -102,6 +103,10 @@ ${MASQUES.map(([motif, remplacement, casse]) => `        .replace(Regex(${chaine
 
 ${outils(calculs + envois)}
     fun installer(contexte: Context) {
+        synchronized(this) {
+            if (installe) return
+            installe = true
+        }
         val preferences = contexte.getSharedPreferences(fichier, Context.MODE_PRIVATE)
         val ancien = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { fil, exception ->
@@ -121,9 +126,18 @@ ${outils(calculs + envois)}
             ancien?.uncaughtException(fil, exception)
         }
         thread(name = "humalis-capture-erreurs") {
-            val brut = preferences.getString("en_attente", null) ?: return@thread
+            val brut = synchronized(this) {
+                val lu = preferences.getString("en_attente", null)
+                if (lu != null) preferences.edit().remove("en_attente").apply()
+                lu
+            } ?: return@thread
+            if (brut.length > 262_144) return@thread
             try {
                 val rapport = JSONObject(brut)
+                for (champ in listOf("message", "pile", "ligne", "page", "version")) {
+                    if (rapport.has(champ)) rapport.put(champ, nettoyer(rapport.optString(champ)))
+                }
+                if (rapport.has("type")) rapport.put("type", nettoyer(rapport.optString("type"), ${LIMITES_RAPPORT.type}))
                 // Un rapport gardé par une version d'avant n'a ni type ni date.
                 if (rapport.optString("type").isEmpty()) rapport.put("type", "Erreur")
                 if (rapport.optString("date").isEmpty()) rapport.put("date", instant())
@@ -135,7 +149,7 @@ ${outils(calculs + envois)}
                 val compte = if (precedent == cle && maintenant - debut < 60_000) preferences.getInt("compte", 0) else 0
                 if (compte >= 3) return@thread
 ${calculs}${envois}
-                preferences.edit().remove("en_attente").putString("cle", cle).putLong("minute", if (compte == 0) maintenant else debut).putInt("compte", compte + 1).apply()
+                preferences.edit().putString("cle", cle).putLong("minute", if (compte == 0) maintenant else debut).putInt("compte", compte + 1).apply()
             } catch (_: Exception) { /* La capture ne doit pas faire tomber l'application. */ }
         }
     }
