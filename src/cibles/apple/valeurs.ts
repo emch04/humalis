@@ -427,6 +427,11 @@ export class Valeurs {
     switch (valeur.type) {
       case 'test':
         return { code: `(${this.condition(valeur.test)})`, type: BOOLEEN, opt: false };
+      case 'choix': {
+        const alors = this.expr(valeur.alors, attendu);
+        const sinon = this.expr(valeur.sinon, attendu ?? alors.type);
+        return { code: `(${this.condition(valeur.test)} ? ${alors.code} : ${sinon.code})`, type: alors.type, opt: alors.opt || sinon.opt };
+      }
       case 'texte':
         return { code: this.texteLitteral(valeur), type: TEXTE, opt: false };
       case 'nombre':

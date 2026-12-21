@@ -67,6 +67,21 @@ export function cssEcran(codes: string[]): string {
       '@media (max-width: 720px) { .humalis-menu-repliable { flex-direction: column; align-items: stretch; } .humalis-menu-bouton { display: inline-flex; align-self: flex-start; } .humalis-menu-repliable:not([data-ouvert]) > :not(.humalis-menu-bouton) { display: none; } }',
     );
   }
+  // Un « deroulant » dans un « menu » : un sous-menu. En ligne, un panneau sous l'entrée, par-dessus la page ; dans un
+  // menu vertical, ou replié sur un petit écran, une section dépliée sur place.
+  if (codes.some((c) => c.includes('humalis-sous-menu'))) {
+    regles.push('.humalis-sous-menu { position: relative; }');
+    regles.push('.humalis-sous-menu-bouton { display: inline-flex; align-items: center; gap: 0.4em; margin: 0; padding: 0; border: none; border-radius: 0; background: none; color: inherit; font: inherit; cursor: pointer; }');
+    regles.push('.humalis-sous-menu-bouton::after { content: ""; width: 0.4em; height: 0.4em; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-0.15em) rotate(45deg); }');
+    regles.push('.humalis-sous-menu-bouton[aria-expanded="true"]::after { transform: translateY(0.1em) rotate(-135deg); }');
+    regles.push('.humalis-sous-menu-liste { position: absolute; top: calc(100% + 0.5rem); left: 0; z-index: 100; display: flex; flex-direction: column; gap: 0.15rem; min-width: 13rem; margin: 0; padding: 0.4rem; background: var(--humalis-page, Canvas); color: var(--humalis-encre, CanvasText); border: 1px solid rgb(138 138 144 / 0.35); border-radius: 0.6rem; box-shadow: 0 10px 30px rgb(0 0 0 / 0.14); }');
+    regles.push('.humalis-sous-menu-liste[hidden] { display: none; }');
+    regles.push('.humalis-sous-menu-liste > a { padding: 0.45rem 0.75rem; border-radius: 0.4rem; }');
+    regles.push('.humalis-sous-menu-liste > a:hover, .humalis-sous-menu-liste > a:focus-visible { background: rgb(138 138 144 / 0.15); }');
+    regles.push('.humalis-menu-vertical .humalis-sous-menu-liste { position: static; min-width: 0; margin: 0.25rem 0 0; padding: 0 0 0 1rem; border: none; border-radius: 0; box-shadow: none; background: none; }');
+    regles.push('@media (max-width: 720px) { .humalis-menu-repliable .humalis-sous-menu-liste { position: static; min-width: 0; margin: 0.25rem 0 0; padding: 0 0 0 1rem; border: none; border-radius: 0; box-shadow: none; background: none; } }');
+    regles.push('@media (prefers-reduced-motion: no-preference) { .humalis-sous-menu-bouton::after { transition: transform 0.15s; } }');
+  }
   if (codes.some((c) => /humalis-pied\b/.test(c))) {
     regles.push('.humalis-pied { padding: 1.5rem 1rem; margin-top: 2rem; border-top: 1px solid rgb(138 138 144 / 0.4); }');
     // Une page courte : le pied reste en bas de l'écran, sans bande vide en dessous (le « pied collant »).

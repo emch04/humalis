@@ -3,6 +3,7 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
+import { codeDuChoix } from '../commun/icone-choix.js';
 import { versUneEntree } from '../commun/entrees.js';
 import { cite, contientAncre, montreToujours } from './ancres.js';
 import { origineEtat, origineParametre, originePartage } from './riens.js';
@@ -1814,6 +1815,10 @@ export class GenerateurPage implements HotePage {
         break;
       }
       case 'deroulant': {
+        if (noeud.sousMenu === 'ligne') {
+          this.ecrireSousMenu(e, noeud);
+          break;
+        }
         const lue = noeud.etat ? this.portee.variables.get(noeud.etat)!.code : '';
         const groupe = noeud.index !== undefined;
         const ouvert = groupe ? `Binding(get: { ${lue} == ${noeud.index} }, set: { ${lue} = $0 ? ${noeud.index} : -1 })` : `$${lue}`;
@@ -1962,11 +1967,14 @@ export class GenerateurPage implements HotePage {
 
   /** Le libellé d'un bouton ou d'un lien, avec son icône ; une icône seule garde son nom pour le lecteur d'écran. */
   private ecrireLibelle(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>): void {
-    const icone = this.icone(noeud.reglages?.icone);
+    // « icone ("soleil" si theme est sombre sinon "lune") » : la même Image, dont le symbole suit le choix.
+    const choix = noeud.reglages?.iconeValeur;
+    const symbole = choix ? codeDuChoix(choix, (t) => this.valeurs.condition(t), (nom) => chaineSwift(nomIcone(nom)), (c, a, b) => `(${c} ? ${a} : ${b})`) : undefined;
+    const icone = symbole ? `Image(systemName: ${symbole}).accessibilityHidden(true)` : this.icone(noeud.reglages?.icone);
     const texte = this.contenuTexte(noeud.contenu, noeud.id);
     // « bouton icone "…" avec nom "…" » : l'icône seule, et son nom pour VoiceOver.
     if (noeud.reglages?.seule && noeud.reglages.icone) {
-      e.ligne(`Image(systemName: ${chaineSwift(nomIcone(noeud.reglages.icone))}).accessibilityLabel(${texte})`);
+      e.ligne(`Image(systemName: ${symbole ?? chaineSwift(nomIcone(noeud.reglages.icone))}).accessibilityLabel(${texte})`);
       return;
     }
     if (icone) {
@@ -2020,6 +2028,15 @@ export class GenerateurPage implements HotePage {
   }
 
   private ecrireLien(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, id: string, ancre: string[], survol: string[]): void {
+    e.ligne(`Button { ${this.actionDuLien(noeud)} } label: {`);
+    e.indenter(() => this.ecrireLibelle(e, noeud));
+    e.ligne('}');
+    const couleur = noeud.options.some((o) => o.nom === 'couleur' || o.nom === 'texte');
+    this.modifieurs(e, noeud.options, 'lien', ['.buttonStyle(.plain)', ...(couleur ? [] : ['.foregroundStyle(Couleurs.accent)']), '.accessibilityAddTraits(.isLink)', ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...survol, id, ...ancre], noeud.classesSi);
+  }
+
+  /** Ce que fait un lien : ses événements, puis la page, l'adresse externe ou l'ancre où il mène. */
+  private actionDuLien(noeud: Extract<NoeudVue, { type: 'element' }>): string {
     const clics = (this.clics.get(noeud.id) ?? []).map((f) => this.appel(f));
     let aller: string;
     // « lien … vers site » : une page du programme, ou une adresse externe permise (https, http, mailto, tel).
@@ -2030,11 +2047,33 @@ export class GenerateurPage implements HotePage {
     else if (noeud.cible !== undefined) aller = `Routeur.commun.aller(${this.actions.route(noeud.cible, noeud.arguments)}${noeud.versAncre !== undefined ? `, ancre: ${chaineSwift(noeud.versAncre)}` : ''})`;
     else if (noeud.versAncre !== undefined) aller = `Routeur.commun.ancre = ${chaineSwift(noeud.versAncre)}`;
     else aller = 'Routeur.commun.aller(.accueilHumalis)';
-    e.ligne(`Button { ${[...clics, aller].join('; ')} } label: {`);
-    e.indenter(() => this.ecrireLibelle(e, noeud));
+    return [...clics, aller].join('; ');
+  }
+
+  /**
+   * « menu : … deroulant "Ressources" : » : un vrai Menu (un bouton qui ouvre la liste du système), une entrée par lien ;
+   * le lien de la page montrée porte une coche.
+   */
+  private ecrireSousMenu(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'bloc' }>): void {
+    const titre = noeud.titre ? this.valeurs.enTexte(noeud.titre) : '""';
+    e.ligne('Menu {');
+    e.indenter(() => {
+      for (const lien of noeud.corps) {
+        if (lien.type !== 'element' || lien.genre !== 'lien') continue;
+        const texte = this.valeurs.enTexte(lien.contenu);
+        const route = lien.cible !== undefined && !lien.arguments && lien.versAncre === undefined && lien.adresseValeur === undefined && lien.externeValeur === undefined && lien.externe === undefined ? this.actions.route(lien.cible, lien.arguments) : undefined;
+        e.ligne(`Button { ${this.actionDuLien(lien)} } label: {`);
+        e.indenter(() => e.ligne(route ? `if (Routeur.commun.chemin.last ?? .accueilHumalis) == ${route} { Label { Text(verbatim: ${texte}) } icon: { Image(systemName: "checkmark") } } else { Text(verbatim: ${texte}) }` : `Text(verbatim: ${texte})`));
+        e.ligne('}');
+      }
+    });
+    e.ligne('} label: {');
+    e.indenter(() => e.bloc('HStack(spacing: 4) {', () => {
+      e.ligne(`Text(verbatim: ${titre})`);
+      e.ligne('Image(systemName: "chevron.down").imageScale(.small).accessibilityHidden(true)');
+    }));
     e.ligne('}');
-    const couleur = noeud.options.some((o) => o.nom === 'couleur' || o.nom === 'texte');
-    this.modifieurs(e, noeud.options, 'lien', ['.buttonStyle(.plain)', ...(couleur ? [] : ['.foregroundStyle(Couleurs.accent)']), '.accessibilityAddTraits(.isLink)', ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...survol, id, ...ancre], noeud.classesSi);
+    e.ligne('.fixedSize()');
   }
 
   private ecrireImage(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, id: string, ancre: string[], clics: Fonction[], survol: string[]): void {

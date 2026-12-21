@@ -104,7 +104,7 @@ import { optionCanonique, erreurSurElement, OPTIONS } from './styles.js';
 import { contraste, FOND_PAGE } from './couleurs.js';
 import { verifierAccessibilite, verifierContrasteDuTheme } from './accessibilite.js';
 import { niveauxDesSousTitres } from './niveaux.js';
-import { verifierElementEcran, verifierBlocEcran, type Signaler } from './ecran.js';
+import { verifierElementEcran, verifierBlocEcran, texteSimple, type Signaler } from './ecran.js';
 import { connaitreIconesDessinees } from '../vocabulaire/icones.js';
 import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, TYPE_FICHIER_DU_SERVEUR, type FichiersDeLaPage } from './fichiers.js';
 import { verifierCarte, verifierMarqueur } from './carte.js';
@@ -2039,6 +2039,7 @@ class AnalysePage {
         // Deux blocs « sur site » et « sur application » n'existent jamais ensemble, comme « si » et « sinon ».
         if (instruction.plateforme) this.branches.push(this.elements.elementsDe(instruction.corps));
         this.blocMiseEnPage(instruction, contexte, place);
+        if (instruction.genre === 'menu') this.verifierSousMenus(instruction);
         this.valeursDeLaDescription(instruction.styles, instruction.ligne);
         if (instruction.plateforme) this.branches.pop();
         return;
@@ -2904,6 +2905,8 @@ class AnalysePage {
       }
     }
     verifierElementEcran(element, this.signaler());
+    // « description ("Pause" si lecture sinon "Lire") », « icone (… si … sinon …) » : la valeur est vérifiée comme les autres.
+    for (const style of element.styles) if (style.expression) this.typeDe(style.expression);
     if (verifierMouvement(element.styles, element.element, this.formulaireOuvert !== undefined, element.ligne, this.signaler())) this.defilements.push(element.ligne);
     if (element.element === 'image' && verifierImage(element, this.signaler())) this.prioritaires.push(element.ligne);
     if (element.element === 'fichier') this.choixFichier(element);
@@ -3235,6 +3238,21 @@ class AnalysePage {
   }
 
   /** « section », « bloc », « ligne », « colonne », « grille » : un groupe de la vue, mis en forme par le CSS. */
+  /** « deroulant "Ressources" : » dans un menu : un sous-menu, fait de liens, sur un seul niveau, qui s'ouvre au clic. */
+  private verifierSousMenus(menu: Bloc): void {
+    const enfants = menu.corps.flatMap((i) => (i.type === 'Bloc' && i.plateforme ? i.corps : [i]));
+    for (const sous of enfants) {
+      if (sous.type !== 'Bloc' || sous.genre !== 'deroulant') continue;
+      if (sous.styles.some((s) => s.propriete.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() === 'ouvert')) this.erreur('un sous-menu s’ouvre au clic : « avec ouvert » ne s’y écrit pas.', sous.ligne);
+      for (const i of sous.corps) {
+        if (i.type === 'Element' && i.element === 'lien') continue;
+        if (i.type === 'Bloc' && i.genre === 'deroulant') this.erreur('un sous-menu ne s’ouvre pas dans un autre : un seul niveau, pour que le clavier et le téléphone s’y retrouvent.', i.ligne);
+        else this.erreur(`un sous-menu (un deroulant dans un menu) ne contient que des liens : « ${i.type === 'Element' ? i.element : i.type === 'Bloc' ? i.genre : i.type === 'Condition' ? 'si' : 'cette ligne'} » n’y va pas.`, 'ligne' in i && typeof i.ligne === 'number' ? i.ligne : sous.ligne);
+      }
+      if (sous.corps.length === 0) this.erreur(`le sous-menu « ${(sous.titre && texteSimple(sous.titre)) ?? ''} » n’a aucun lien.`, sous.ligne);
+    }
+  }
+
   private blocMiseEnPage(bloc: Bloc, contexte: Contexte, place: Place): void {
     if (contexte === 'evenement') {
       this.erreur(
@@ -3900,8 +3918,22 @@ class AnalysePage {
       case 'Rien':
         // « rien » : pas encore de valeur. Le type viendra de ce que la variable reçoit (une requête).
         return INCONNU;
+      // « "Lecture" si lecture sinon "Pause" » : la condition est vérifiée, et les deux valeurs ont le même type.
+      case 'ValeurAuChoix': {
+        this.comparaison(expression.test);
+        const alors = this.typeDe(expression.alors);
+        const sinon = this.typeDe(expression.sinon);
+        if (estConnu(alors) && estConnu(sinon) && alors.genre !== sinon.genre) {
+          const montrer = (e: Expression): string => {
+            if (e.type === 'Chaine' && e.parties.every((p) => p.type === 'texte')) return `« "${e.parties.map((p) => (p as { valeur: string }).valeur).join('')}" »`;
+            if (e.type === 'Nombre') return `« ${String(e.valeur).replace('.', ',')} »`;
+            return decrire(e);
+          };
+          this.erreur(`les deux valeurs d’un choix ont le même type : ${montrer(expression.alors)} est ${decrireType(alors)}, ${montrer(expression.sinon)} ${decrireType(sinon)}.`, expression.ligne);
+        }
+        return estConnu(alors) ? alors : sinon;
+      }
       // Ces valeurs ne s'écrivent que sur le serveur (une tâche, une action, un message reçu).
-      case 'ValeurAuChoix':
       case 'ValeurDeSecours':
       case 'TableLue':
       case 'TexteServeur':

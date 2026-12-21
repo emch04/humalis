@@ -2967,10 +2967,10 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   }
 
   // « vider_panier() » seul sur une ligne : l'appel d'une fonction d'actions (« rendre (a + b) / 2 » n'en est pas un).
-  // « afficher (x).solde », avec un espace, est une action suivie d'une valeur entre parenthèses ; « ajouter(3) », collé,
-  // appelle la fonction « ajouter ».
+  // « afficher (x).solde », avec un espace, est une action suivie d'une valeur entre parenthèses (« texte ("Nuit" si … sinon
+  // "Jour") », un élément) ; « ajouter(3) », collé, appelle la fonction « ajouter ».
   const espaceAvantParenthese = flux.regarder(1).colonne > flux.actuel().colonne + (flux.actuel().original ?? flux.actuel().valeur).length;
-  if (estUnNom(flux.actuel()) && !(estAction(flux) && espaceAvantParenthese) && !estLeMot(flux.actuel(), 'rendre') && !estLeMot(flux.actuel(), 'refuser') && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '(') {
+  if (estUnNom(flux.actuel()) && !((estAction(flux) || estElement(flux)) && espaceAvantParenthese) && !estLeMot(flux.actuel(), 'rendre') && !estLeMot(flux.actuel(), 'refuser') && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '(') {
     const appel = analyserExpression(flux);
     if (appel.type === 'Appel') return { type: 'Execution', nom: appel.nom, arguments: appel.arguments, ligne: appel.ligne };
   }
@@ -3605,7 +3605,9 @@ export function analyserValeurOuTest(flux: FluxTokens, lire: (f: FluxTokens) => 
   const ligne = flux.actuel().ligne;
   if (estLeMot(flux.actuel(), 'non')) return { type: 'TestValeur', test: analyserTestCombine(flux), ligne };
   const m = flux.marque();
-  const valeur = lire(flux);
+  const lue = lire(flux);
+  // « calcul etat = "Lecture" si lecture sinon "Pause" » : en bout de ligne, la valeur au choix s'écrit sans parenthèses.
+  const valeur = choixSurLaLigne(flux) ? lireValeurAuChoix(flux, lue) : lue;
   const suite = flux.actuel();
   // « calcul pret = actif et paye », « valide(n) et n est inferieur a 10 », « vrai ou x » : des valeurs vrai ou faux
   // (un nom, un champ, un appel, vrai ou faux) jointes par « et » ou « ou ».
@@ -3616,6 +3618,23 @@ export function analyserValeurOuTest(flux: FluxTokens, lire: (f: FluxTokens) => 
     return { type: 'TestValeur', test: analyserTestCombine(flux), ligne };
   }
   return valeur;
+}
+
+/** Un « si » qui suit la valeur sur la même ligne (après un bloc, la ligne suivante qui commence par « si » est une condition). */
+const choixSurLaLigne = (flux: FluxTokens): boolean => flux.verifier('MOT_CLE', 'si') && !['FIN_LIGNE', 'DEDENT', 'INDENT'].includes(flux.regarder(-1).type);
+
+/**
+ * « … si <condition> sinon … » : la valeur au choix, déjà lue jusqu'à « si ». L'autre valeur peut choisir à son tour
+ * (« "bien" si n est superieur a 14 sinon "assez bien" si n est superieur a 10 sinon "passable" »).
+ */
+export function lireValeurAuChoix(flux: FluxTokens, alors: Expression): Expression {
+  const debut = flux.attendre('MOT_CLE', 'si', '« si » et la condition du choix');
+  const test = analyserTestCombine(flux, () => !estLeMot(flux.actuel(), 'sinon'));
+  if (!estLeMot(flux.actuel(), 'sinon')) throw new ErreurSyntaxique('une valeur au choix dit aussi l’autre valeur : calcul etat = "Lecture" si lecture sinon "Pause"', debut.ligne);
+  flux.avancer();
+  const autre = analyserExpression(flux);
+  const sinon = choixSurLaLigne(flux) ? lireValeurAuChoix(flux, autre) : autre;
+  return { type: 'ValeurAuChoix', alors, test, sinon, ligne: debut.ligne };
 }
 
 /** Lit au moins deux valeurs après la parenthèse ouvrante d'un tuple. */
@@ -3864,15 +3883,30 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   const sorte = enTete?.sorte ?? (debut.valeur === 'champ' ? lireTournure(flux, SORTES_CHAMP) : undefined);
   // « bouton icone "fermer" avec nom "Fermer la fenêtre" » : l'icône seule ; le nom est lu par le lecteur d'écran.
   let iconeSeule: string | undefined;
+  // « bouton icone ("soleil" si theme est sombre sinon "lune") avec nom "Thème" » : le même bouton change d'icône.
+  let iconeChoisie: Expression | undefined;
   if (debut.valeur === 'bouton' && estLeMot(flux.actuel(), 'icone') && flux.regarder(1).type === 'CHAINE') {
     flux.avancer();
     iconeSeule = flux.avancer().valeur;
+  } else if (debut.valeur === 'bouton' && estLeMot(flux.actuel(), 'icone') && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '(') {
+    flux.avancer();
+    iconeChoisie = analyserFacteurSeul(flux);
+    iconeSeule = '';
+  } else if (debut.valeur === 'bouton' && estLeMot(flux.actuel(), 'icone') && estUnNom(flux.regarder(1))) {
+    throw new ErreurSyntaxique('une icône s’écrit par son nom, pour que le compilateur la vérifie et l’embarque. Pour la changer, écrivez un choix : bouton icone ("soleil" si theme est sombre sinon "lune")', debut.ligne);
   }
   // « chargement » seul est un indicateur sans texte.
   let contenu: Expression = iconeSeule !== undefined ? { type: 'Chaine', parties: [], ligne: debut.ligne } :
     (debut.valeur === 'chargement' && !commenceUneValeur(flux.actuel())) || debut.valeur === 'selecteurLangue' || debut.valeur === 'verificationHumaine'
       ? { type: 'Chaine', parties: [], ligne: debut.ligne }
       : analyserExpression(flux);
+  // « texte "Nuit" si sombre sinon "Jour" » : dans une ligne d'élément, le choix s'écrit entre parenthèses, pour qu'on
+  // voie où il finit (les options suivent souvent).
+  if (flux.verifier('MOT_CLE', 'si')) {
+    let i = 1;
+    while (!['FIN_LIGNE', 'FIN_FICHIER', 'INDENT', 'DEDENT'].includes(flux.regarder(i).type) && !estLeMot(flux.regarder(i), 'sinon')) i++;
+    if (estLeMot(flux.regarder(i), 'sinon')) throw new ErreurSyntaxique(`mettez le choix entre parenthèses : ${debut.valeur} ("…" si … sinon "…")`, debut.ligne);
+  }
 
   // « choix "Taille" parmi ["S", "M", "L"] » : les valeurs possibles.
   let parmi: Expression | undefined;
@@ -4008,10 +4042,10 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   if (saisie.miseEnForme && place) throw new ErreurSyntaxique('un texte posé par-dessus une scène s’écrit sans « mise en forme » : il tient en quelques mots', debut.ligne);
 
   if (iconeSeule !== undefined) {
-    if (nom === undefined) throw new ErreurSyntaxique(`un bouton qui n'a qu'une icône a besoin d'un nom, lu par le lecteur d'écran : bouton icone "${iconeSeule}" avec nom "Fermer la fenêtre"`, debut.ligne);
+    if (nom === undefined) throw new ErreurSyntaxique(`un bouton qui n'a qu'une icône a besoin d'un nom, lu par le lecteur d'écran : bouton icone "${iconeSeule || 'fermer'}" avec nom "Fermer la fenêtre"`, debut.ligne);
     // Le nom devient le texte du bouton : caché à l'écran, lu à voix haute, et visé par « quand l'utilisateur clique sur ».
     contenu = { type: 'Chaine', parties: [{ type: 'texte', valeur: nom }], ligne: debut.ligne };
-    styles.push({ propriete: 'icone', valeur: iconeSeule }, { propriete: 'seule', valeur: 'oui' });
+    styles.push({ propriete: 'icone', valeur: iconeSeule, ...(iconeChoisie ? { expression: iconeChoisie } : {}) }, { propriete: 'seule', valeur: 'oui' });
   }
 
   // La sorte et les options ne vont dans l'arbre que si le programme les écrit.
@@ -4063,6 +4097,12 @@ function analyserStyle(flux: FluxTokens): Style {
   // Les options à tournure propre : « colle », « colle en bas », « degrade bleu vers violet vertical ».
   const propre = analyserStylePropre(flux, propriete);
   if (propre) return propre;
+
+  // « description ("Mettre en pause" si lecture sinon "Lire") », « icone ("micro_coupe" si coupe sinon "micro") » :
+  // une valeur entre parenthèses, la valeur au choix le plus souvent.
+  if (['description', 'transcription', 'icone'].includes(normaliser(propriete.original ?? propriete.valeur)) && flux.verifier('PONCTUATION', '(')) {
+    return { propriete: propriete.valeur, valeur: '', expression: analyserFacteurSeul(flux) };
+  }
 
   const valeur = flux.avancer();
   if (
@@ -4526,7 +4566,8 @@ function lectureComparee(flux: FluxTokens, decalage: number): boolean {
 function finDeCondition(token: Token): boolean {
   if (token.type === 'FIN_LIGNE' || token.type === 'FIN_FICHIER' || token.type === 'DEDENT') return true;
   if (token.type === 'PONCTUATION') return token.valeur === ':' || token.valeur === ')' || token.valeur === ',';
-  return (token.type === 'MOT_CLE' && (token.valeur === 'et' || token.valeur === 'ou' || token.valeur === 'avec')) || estLeMot(token, 'sans');
+  // « "Lecture" si lecture sinon "Pause" » : la condition d'une valeur au choix finit à « sinon ».
+  return (token.type === 'MOT_CLE' && (token.valeur === 'et' || token.valeur === 'ou' || token.valeur === 'avec')) || estLeMot(token, 'sans') || estLeMot(token, 'sinon');
 }
 
 /** Un mot qui compare : « est », « contient », « commence », « finit ». */
@@ -5404,7 +5445,9 @@ export function analyserFacteurSeul(flux: FluxTokens): Expression {
   if (anonyme) return analyserSurCarteGraphique(flux, anonyme);
 
   if (flux.accepter('PONCTUATION', '(')) {
-    const premier = analyserExpression(flux);
+    const lu = analyserExpression(flux);
+    // « ("soleil" si theme est sombre sinon "lune") » : la valeur au choix, entre parenthèses partout où va une valeur.
+    const premier = flux.verifier('MOT_CLE', 'si') ? lireValeurAuChoix(flux, lu) : lu;
     const expression: Expression = flux.verifier('PONCTUATION', ',')
       ? { type: 'Fiche', tuple: true, champs: lireVirgules(flux, () => analyserExpression(flux), premier)
           .map((valeur, i) => ({ nom: `element_${i + 1}`, valeur, ligne: valeur.ligne })), ligne: token.ligne }

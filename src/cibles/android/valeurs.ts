@@ -272,6 +272,8 @@ export class Valeurs {
         return `liste(${this.lue(v.liste)}).filter { element -> ${this.dansElement(v.champs, () => this.b(v.test))} }`;
       case 'test':
         return this.b(v.test);
+      case 'choix':
+        return `(if (${this.b(v.test)}) ${this.x(v.alors)} else ${this.x(v.sinon)})`;
       case 'tri':
         return `trier(${this.lue(v.liste)}, ${v.champ ? chaineKotlin(cleJson(v.champ)) : 'null'}, ${v.decroissant}, ${v.genre === 'nombre'})`;
       case 'groupement':

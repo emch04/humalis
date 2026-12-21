@@ -151,7 +151,8 @@ export function genererProjetStatique(application: Application, options: Options
   fichiers.set(MARQUE_STATIQUE, `Site produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
   // Les styles des formulaires, seulement si une page en a (comme sur le web).
   const formulaires = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue)).match(/"type":"formulaire"|"saisie":/) !== null;
-  const blocs = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue)).includes('"type":"bloc"');
+  // L'en-tête, le pied et la barre comptent aussi : un menu posé seulement dans l'en-tête reste en ligne.
+  const blocs = JSON.stringify([...application.ecrans, ...application.composants, ...[application.disposition?.entete, application.disposition?.pied, application.disposition?.barre].filter((x) => x).map((x) => x!.ecran)].map((e) => e.vue)).includes('"type":"bloc"');
   fichiers.set('humalis/styles.css', styles(formulaires, blocs));
   if (codeDesFonctions !== undefined) fichiers.set('fonctions.js', application.fonctions.some((f) => f.calculNatif?.web) ? CARTE_JS + codeDesFonctions : codeDesFonctions);
   if (application.composants.length > 0) {
@@ -205,6 +206,10 @@ ${fonctions.join('\n')}`,
   // « menu repliable » : un seul écouteur pour tous les menus, ceux du HTML de départ comme ceux redessinés.
   if ([...fichiers.values()].some((contenu) => contenu.includes('humalis-menu-bouton'))) {
     fichiers.set('humalis/humalis.js', `${fichiers.get('humalis/humalis.js')!}\n${MENU_REPLIABLE_JS}`);
+  }
+  // Les sous-menus : un seul script pour tous, ceux du HTML de départ comme ceux redessinés.
+  if ([...fichiers.values()].some((contenu) => contenu.includes('humalis-sous-menu-bouton'))) {
+    fichiers.set('humalis/humalis.js', `${fichiers.get('humalis/humalis.js')!}\n${SOUS_MENUS_JS}`);
   }
   // « entete avec fixe », « hauteur ecran » : la hauteur de l'en-tête, suivie par un petit script.
   if (suitLEntete([...fichiers.values()])) {
@@ -543,28 +548,44 @@ export const MESSAGES_JS = `  // ─── Les messages (« afficher ») ──�
    * « Fermer » et ne disparaît pas tant que la souris ou le focus sont dessus.
    * options : { duree, persistant, action: { libelle, faire } } ; une fonction
    * seule est le bouton « Réessayer » d'une requête.
+   * Le même message déjà à l'écran (même texte, même genre, même bouton) ne
+   * s'empile pas : son délai repart de zéro, il porte un instant la classe
+   * « humalis-message-repete » (que le CSS peut animer), et son texte est posé
+   * à neuf pour que les lecteurs d'écran l'annoncent de nouveau.
    */
   function afficherMessage(texte, genre = 'info', options = {}) {
     const reglages = typeof options === 'function' ? { action: { libelle: 'Réessayer', faire: options }, duree: 12000 } : options;
     // Un message qui propose un bouton reste le temps de le lire et de cliquer (6 s) ; « pendant … » choisit la durée.
     const duree = reglages.persistant ? null : reglages.duree ?? (reglages.action ? 6000 : DUREES[genre]);
     const zone = placerLesMessages();
+    const contenu = Array.isArray(texte) || texte instanceof Uint8Array ? texte.join(', ') : String(texte);
+    const cle = \`\${genre}\n\${reglages.action ? reglages.action.libelle : ''}\n\${contenu}\`;
+    const deja = zone && [...zone.children].find((m) => m.repeterHumalis && m.cleHumalis === cle);
+    if (deja) return deja.repeterHumalis(duree, reglages.action);
     const message = document.createElement('li');
     message.className = \`humalis-message humalis-message-\${genre}\`;
-    const lu = document.createElement('span');
-    lu.className = 'humalis-message-texte';
-    lu.setAttribute('role', genre === 'erreur' ? 'alert' : 'status');
-    const contenu = Array.isArray(texte) || texte instanceof Uint8Array ? texte.join(', ') : texte;
-    lu.textContent = contenu;
+    const ecrire = () => {
+      const lu = document.createElement('span');
+      lu.className = 'humalis-message-texte';
+      lu.setAttribute('role', genre === 'erreur' ? 'alert' : 'status');
+      lu.textContent = contenu;
+      return lu;
+    };
+    let lu = ecrire();
     message.append(lu);
     let minuterie;
+    let delai = duree;
+    let action = reglages.action;
+    let garde = false;
+    let finRepete;
     const fermer = () => {
       clearTimeout(minuterie);
+      clearTimeout(finRepete);
       message.remove();
     };
     const attendre = () => {
       clearTimeout(minuterie);
-      if (duree !== null) minuterie = setTimeout(fermer, duree);
+      if (delai !== null && !garde) minuterie = setTimeout(fermer, delai);
     };
     const bouton = (libelle, classe, faire) => {
       const element = document.createElement('button');
@@ -575,19 +596,42 @@ export const MESSAGES_JS = `  // ─── Les messages (« afficher ») ──�
       message.append(element);
       return element;
     };
-    if (reglages.action) {
-      bouton(reglages.action.libelle, 'humalis-message-action', () => {
+    if (action) {
+      bouton(action.libelle, 'humalis-message-action', () => {
         fermer();
-        executer(reglages.action.faire);
+        executer(action.faire);
       });
     }
     bouton('×', 'humalis-message-fermer', fermer).setAttribute('aria-label', 'Fermer le message');
+    const finirRepete = () => {
+      clearTimeout(finRepete);
+      message.classList.remove('humalis-message-repete');
+    };
+    message.cleHumalis = cle;
+    message.repeterHumalis = (nouveauDelai, nouvelleAction) => {
+      delai = nouveauDelai;
+      if (nouvelleAction) action = nouvelleAction;
+      // Un nouveau nœud lu : « alert » et la zone « polite » l'annoncent, là où le même texte remis ne dirait rien.
+      const neuf = ecrire();
+      lu.replaceWith(neuf);
+      lu = neuf;
+      // La classe est retirée puis reposée : l'animation du CSS repart à chaque répétition. Elle reste une seconde
+      // (une fin d'animation ne suffirait pas : celle de l'entrée du message, propre au site, la retirerait trop tôt).
+      message.classList.remove('humalis-message-repete');
+      void message.offsetWidth;
+      message.classList.add('humalis-message-repete');
+      clearTimeout(finRepete);
+      finRepete = setTimeout(finirRepete, 1000);
+      attendre();
+    };
     // La souris ou le focus sur le message le gardent ; Échap le ferme. Un doigt ne « sort » jamais :
     // le toucher ne met pas en pause, sinon le message resterait affiché pour toujours.
-    message.addEventListener('pointerenter', (evenement) => evenement.pointerType !== 'touch' && clearTimeout(minuterie));
-    message.addEventListener('pointerleave', (evenement) => evenement.pointerType !== 'touch' && attendre());
-    message.addEventListener('focusin', () => clearTimeout(minuterie));
-    message.addEventListener('focusout', attendre);
+    const garder = () => { garde = true; clearTimeout(minuterie); };
+    const relacher = () => { garde = false; attendre(); };
+    message.addEventListener('pointerenter', (evenement) => evenement.pointerType !== 'touch' && garder());
+    message.addEventListener('pointerleave', (evenement) => evenement.pointerType !== 'touch' && relacher());
+    message.addEventListener('focusin', garder);
+    message.addEventListener('focusout', relacher);
     message.addEventListener('keydown', (evenement) => evenement.key === 'Escape' && fermer());
     zone.append(message);
     while (zone.children.length > 3) zone.firstElementChild.remove();
@@ -1725,6 +1769,104 @@ const themeJs = (defaut: string) => `
     // « theme est sombre » est relu : la page est redessinée.
     actualiser();
   }
+`;
+
+/**
+ * Les sous-menus (« deroulant » dans un « menu ») : le bouton ouvre et ferme sa liste, par l'état du déroulant ; ce
+ * script ajoute le clavier (flèches, Début, Fin, Échap qui rend le focus à l'entrée), le clic à côté et le focus qui
+ * sort, un seul sous-menu ouvert à la fois, et la page active jusque dans le sous-menu. Le motif est celui de la
+ * navigation à déroulants (un bouton aria-expanded et ses liens), pas le rôle « menu » des menus d'application.
+ */
+export const SOUS_MENUS_JS = `// Les sous-menus : « deroulant » dans un « menu ».
+(() => {
+  const ouverts = () => [...document.querySelectorAll('.humalis-sous-menu-bouton[aria-expanded="true"]')];
+  const zoneDe = (bouton) => document.getElementById(bouton.getAttribute('aria-controls'));
+  const liensDe = (bouton) => [...(zoneDe(bouton)?.querySelectorAll('a[href]') ?? [])];
+  // Le bouton bascule l'état du déroulant : la page le redessine ; on le relit par son identifiant.
+  const relire = (bouton) => document.getElementById(bouton.id) ?? bouton;
+  // Le focus se pose aussitôt ; si la page se redessine plus tard, une seconde fois au tour suivant.
+  const poser = (faire, arrive) => {
+    faire();
+    if (!arrive()) setTimeout(faire, 0);
+  };
+  const fermer = (bouton, rendreLeFocus) => {
+    if (bouton.getAttribute('aria-expanded') === 'true') bouton.click();
+    if (rendreLeFocus) poser(() => relire(bouton).focus(), () => document.activeElement === relire(bouton));
+  };
+  const ouvrir = (bouton, puis) => {
+    for (const autre of ouverts()) if (autre !== bouton) fermer(autre, false);
+    if (bouton.getAttribute('aria-expanded') !== 'true') bouton.click();
+    poser(() => puis(liensDe(relire(bouton))), () => zoneDe(relire(bouton))?.contains(document.activeElement) ?? false);
+  };
+  // Un clic à côté referme ; un clic sur un lien du sous-menu le referme aussi (la page change).
+  document.addEventListener('click', (evenement) => {
+    const cible = evenement.target instanceof Element ? evenement.target : null;
+    for (const bouton of ouverts()) {
+      const sous = bouton.closest('.humalis-sous-menu');
+      if (!sous?.contains(cible) || (cible?.closest('a') && zoneDe(bouton)?.contains(cible))) fermer(bouton, false);
+    }
+  }, true);
+  // Le focus qui sort d'un sous-menu au clavier (Tab) le referme. Pendant un appui de la souris, c'est le clic qui
+  // décide : refermer dès l'appui redessinerait la page avant le relâchement, et le clic se perdrait.
+  let appui = false;
+  document.addEventListener('pointerdown', () => { appui = true; }, true);
+  document.addEventListener('pointerup', () => setTimeout(() => { appui = false; }, 0), true);
+  document.addEventListener('focusin', (evenement) => {
+    if (appui) return;
+    for (const bouton of ouverts()) if (!bouton.closest('.humalis-sous-menu')?.contains(evenement.target)) fermer(bouton, false);
+  });
+  document.addEventListener('keydown', (evenement) => {
+    const cible = evenement.target instanceof Element ? evenement.target : null;
+    const sous = cible?.closest('.humalis-sous-menu');
+    const bouton = sous?.querySelector('.humalis-sous-menu-bouton');
+    if (!bouton) return;
+    const touche = evenement.key;
+    if (cible === bouton) {
+      if (touche === 'ArrowDown' || touche === 'ArrowUp') {
+        evenement.preventDefault();
+        ouvrir(bouton, (liens) => (touche === 'ArrowDown' ? liens[0] : liens[liens.length - 1])?.focus());
+      } else if (touche === 'Escape' && bouton.getAttribute('aria-expanded') === 'true') {
+        evenement.preventDefault();
+        evenement.stopPropagation();
+        fermer(bouton, true);
+      }
+      return;
+    }
+    const liens = liensDe(bouton);
+    const rang = liens.indexOf(cible.closest('a'));
+    if (rang < 0) return;
+    const aller = { ArrowDown: (rang + 1) % liens.length, ArrowUp: (rang - 1 + liens.length) % liens.length, Home: 0, End: liens.length - 1 }[touche];
+    if (aller !== undefined) {
+      evenement.preventDefault();
+      liens[aller].focus();
+    } else if (touche === 'Escape') {
+      evenement.preventDefault();
+      evenement.stopPropagation();
+      fermer(bouton, true);
+    }
+  }, true);
+  // La page active : son lien porte aria-current (le site le pose ; le site statique, ici), et l'entrée du sous-menu
+  // qui le contient porte la classe humalis-actif.
+  const ici = (a) => {
+    const vers = new URL(a.href, location.href);
+    const sans = (chemin) => chemin.replace(/(?:\\/index)?(?:\\.html)?\\/*$/, '');
+    return !vers.hash && vers.origin === location.origin && sans(vers.pathname) === sans(location.pathname);
+  };
+  const marquer = () => {
+    for (const menu of document.querySelectorAll('.humalis-menu')) {
+      const liens = [...menu.querySelectorAll('a[href]')];
+      if (!liens.some((a) => a.hasAttribute('aria-current'))) for (const a of liens) if (ici(a)) a.setAttribute('aria-current', 'page');
+    }
+    for (const sous of document.querySelectorAll('.humalis-sous-menu')) sous.classList.toggle('humalis-actif', sous.querySelector('a[aria-current="page"]') !== null);
+  };
+  let prevu = false;
+  new MutationObserver(() => {
+    if (prevu) return;
+    prevu = true;
+    requestAnimationFrame(() => { prevu = false; marquer(); });
+  }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-current'] });
+  marquer();
+})();
 `;
 
 /** « menu repliable » : le bouton « Menu » ouvre et ferme les liens ; un lien choisi referme le menu. */

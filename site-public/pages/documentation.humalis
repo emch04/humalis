@@ -397,7 +397,7 @@ page "documentation_4" dans "documentation" adresse "/documentation/elements" :
             page "contact" :
                 titre "Contact"
         texte "The address is read when the page is shown: if the variable changes, the link follows. An address starting with `https://`, `http://`, `mailto:` or `tel:` leaves the site; any other one (`"contact"`) is an address of the site. Any other kind of address, such as `javascript:`, is dropped: the text stays, without a link. The variable must hold a text."
-        texte "A button can show only an icon: `bouton icone "fermer"`. It then needs a `nom` (name). That is what a screen reader reads, and what the event targets."
+        texte "A button can show only an icon: `bouton icone "fermer"`. It then needs a `nom` (name). That is what a screen reader reads, and what the event targets. The icon can change with a condition, without replacing the button: `bouton icone ("pause" si lecture sinon "lecture_media") avec nom "Play"` (see the value by choice)."
         code humalis :
             page "calendar" :
                 variable open = vrai
@@ -645,7 +645,7 @@ page "documentation_4" dans "documentation" adresse "/documentation/elements" :
             page "contact" :
                 titre "Contact"
         texte "L'adresse est lue au moment d'afficher : si la variable change, le lien suit. Une adresse qui commence par `https://`, `http://`, `mailto:` ou `tel:` sort du site ; une autre (`"contact"`) est une adresse du site. Une adresse d'un autre genre, comme `javascript:`, est écartée : le texte reste, sans lien. La variable doit contenir un texte."
-        texte "Un bouton peut ne montrer qu'une icône : `bouton icone "fermer"`. Il lui faut alors un `nom`. C'est ce que lit un lecteur d'écran, et c'est lui que vise l'événement."
+        texte "Un bouton peut ne montrer qu'une icône : `bouton icone "fermer"`. Il lui faut alors un `nom`. C'est ce que lit un lecteur d'écran, et c'est lui que vise l'événement. L'icône peut changer selon une condition, sans remplacer le bouton : `bouton icone ("pause" si lecture sinon "lecture_media") avec nom "Lecture"` (voir la valeur au choix)."
         code humalis :
             page "agenda" :
                 variable ouvert = vrai
@@ -1245,6 +1245,18 @@ page "documentation_6" dans "documentation" adresse "/documentation/mise-en-page
                     texte "Good evening"
                 sinon :
                     texte "Good day"
+        texte "The button that switches themes can show the sun or the moon: it is the same button, whose icon and spoken name follow the theme."
+        code humalis :
+            theme :
+                mode automatique
+
+            entete :
+                bouton icone ("soleil" si theme est sombre sinon "lune") avec nom "Theme" et description ("Switch to light" si theme est sombre sinon "Switch to dark")
+                quand l'utilisateur clique sur "Theme" :
+                    basculer theme
+
+            page "home" :
+                titre "Home"
         texte "`si theme est automatique :` tells whether the theme still follows the device's: neither the visitor (`changer theme par clair`) nor the project (`mode clair`) has set one. Handy to show the current choice in settings:"
         code humalis :
             theme :
@@ -1414,6 +1426,18 @@ page "documentation_6" dans "documentation" adresse "/documentation/mise-en-page
                     texte "Bonne soirée"
                 sinon :
                     texte "Bonne journée"
+        texte "Le bouton qui change de thème peut montrer le soleil ou la lune : c'est le même bouton, dont l'icône et le nom lu suivent le thème."
+        code humalis :
+            theme :
+                mode automatique
+
+            entete :
+                bouton icone ("soleil" si theme est sombre sinon "lune") avec nom "Thème" et description ("Passer en clair" si theme est sombre sinon "Passer en sombre")
+                quand l'utilisateur clique sur "Thème" :
+                    basculer theme
+
+            page "accueil" :
+                titre "Accueil"
         texte "`si theme est automatique :` dit si le thème suit encore celui de l'appareil : ni le visiteur (`changer theme par clair`) ni le projet (`mode clair`) n'en a fixé un. Pratique pour montrer le choix en cours dans des réglages :"
         code humalis :
             theme :
@@ -1571,6 +1595,33 @@ page "documentation_7" dans "documentation" adresse "/documentation/elements-d-e
                     lien "The menu" vers "home"
                     lien "Book" vers "home"
                 titre "Home"
+        texte "A `deroulant` (drop-down) placed in a menu becomes a submenu: its title opens a list of links."
+        code humalis :
+            entete :
+                menu repliable :
+                    lien "Home" vers "home"
+                    deroulant "Resources" :
+                        lien "Documentation" vers "documentation"
+                        lien "Help" vers "help"
+                        lien "Service status" vers "https://status.example.com"
+                    lien "Contact" vers "contact"
+
+            page "home" :
+                titre "Home"
+
+            page "documentation" :
+                titre "Documentation"
+
+            page "help" :
+                titre "Help"
+
+            page "contact" :
+                titre "Contact"
+        liste :
+            texte "On the website, the list opens under the title, on click or from the keyboard: the down arrow goes to the first link, the arrows move from link to link, Escape closes it and gives focus back to the title. A click outside closes it, and only one submenu is open at a time. In a `menu vertical`, or in a folded menu on a small screen, it unfolds in place."
+            texte "The link of the current page carries `aria-current`, and the submenu that holds it the `humalis-actif` class. The site's CSS sets the look: `.humalis-sous-menu`, `.humalis-sous-menu-bouton`, `.humalis-sous-menu-liste`."
+            texte "On iPhone, iPad and Mac it is a real system menu, with the current page checked, and a collapsible section in the sidebar. On Android, a drop-down menu; on Windows, a menu opened by an arrow button. In a `menu vertical`, a collapsible section."
+            texte "A submenu holds only links, on a single level, and opens on click."
         soustitre "Another site's page: `vue web`"
         texte "`vue web` (web view) shows another site's real page inside the app: a service's sign-in page, an online reader. The app never sees what is typed there (a password stays between the person and the site) and adds no script to the page. The site keeps its session from one opening to the next, as in a browser."
         code humalis :
@@ -1726,6 +1777,33 @@ page "documentation_7" dans "documentation" adresse "/documentation/elements-d-e
                     lien "La carte" vers "accueil"
                     lien "Réserver" vers "accueil"
                 titre "Accueil"
+        texte "Un `deroulant` placé dans un menu devient un sous-menu : son titre ouvre une liste de liens."
+        code humalis :
+            entete :
+                menu repliable :
+                    lien "Accueil" vers "accueil"
+                    deroulant "Ressources" :
+                        lien "Documentation" vers "documentation"
+                        lien "Aide" vers "aide"
+                        lien "État du service" vers "https://etat.exemple.fr"
+                    lien "Contact" vers "contact"
+
+            page "accueil" :
+                titre "Accueil"
+
+            page "documentation" :
+                titre "Documentation"
+
+            page "aide" :
+                titre "Aide"
+
+            page "contact" :
+                titre "Contact"
+        liste :
+            texte "Sur le site, la liste s'ouvre sous le titre, au clic ou au clavier : la flèche du bas va au premier lien, les flèches passent d'un lien à l'autre, Échap referme et rend le focus au titre. Un clic à côté la referme, et un seul sous-menu est ouvert à la fois. Dans un `menu vertical`, ou dans un menu replié sur un petit écran, elle se déplie sur place."
+            texte "Le lien de la page où l'on est porte `aria-current`, et le sous-menu qui le contient la classe `humalis-actif`. Le CSS du site règle l'allure : `.humalis-sous-menu`, `.humalis-sous-menu-bouton`, `.humalis-sous-menu-liste`."
+            texte "Sur iPhone, iPad et Mac, c'est un vrai menu du système, où la page montrée est cochée, et une section dépliable dans la barre latérale. Sur Android, un menu déroulant ; sur Windows, un menu ouvert par un bouton à flèche. Dans un `menu vertical`, une section dépliable."
+            texte "Un sous-menu ne contient que des liens, sur un seul niveau, et s'ouvre au clic."
         soustitre "La page d'un autre site : `vue web`"
         texte "`vue web` montre la vraie page d'un autre site dans l'application : la page de connexion d'un service, un lecteur en ligne. L'application ne voit jamais ce qu'on y écrit (un mot de passe reste entre la personne et le site) et n'ajoute aucun script à la page. Le site garde sa session d'une ouverture à l'autre, comme dans un navigateur."
         code humalis :
@@ -3013,6 +3091,27 @@ page "documentation_9" dans "documentation" adresse "/documentation/variables-et
                 quand l'utilisateur clique sur "One more" :
                     changer quantity par quantity + 1
         texte "Operations: `+`, `-`, `*`, `/` and parentheses. Numbers are displayed the French way: `14 000`, `4,5`."
+        soustitre "The value by choice"
+        texte "`… si … sinon …` (\"… if … else …\") picks a value from a condition. Alone at the end of a line (a `calcul`, a `variable`, `rendre`, `changer … par`), it is written as is; elsewhere (a text, an option, a button's icon), in parentheses."
+        code humalis :
+            theme :
+                mode automatique
+
+            page "player" :
+                variable playing = faux
+                variable mark = 12
+                calcul state = "Playing" si playing sinon "Paused"
+                calcul grade = "good" si mark est superieur a 14 sinon "fair" si mark est superieur a 10 sinon "pass"
+                titre "Player"
+                texte ("Good evening" si theme est sombre sinon "Good day")
+                texte "{state}, {grade}"
+                bouton icone ("pause" si playing sinon "lecture_media") avec nom "Play" et description ("Pause" si playing sinon "Play the episode")
+                quand l'utilisateur clique sur "Play" :
+                    changer playing par non playing
+        liste :
+            texte "Both values have the same type: a text and a number do not mix."
+            texte "A choice can follow another: `"a" si x sinon "b" si y sinon "c"`."
+            texte "The button stays the same: only its icon and the name read aloud change, so keyboard focus and screen readers keep their place. Each icon of the choice is written by its name; an icon taken from a variable is refused."
         soustitre "Constants"
         texte "A `constante` never changes. Written at the top of the file, it serves every page, every function and the `programme :`."
         code humalis :
@@ -3098,6 +3197,27 @@ page "documentation_9" dans "documentation" adresse "/documentation/variables-et
                 quand l'utilisateur clique sur "Un de plus" :
                     changer quantite par quantite + 1
         texte "Les opérations : `+`, `-`, `*`, `/` et les parenthèses. Les nombres s'affichent à la française : `14 000`, `4,5`."
+        soustitre "La valeur au choix"
+        texte "`… si … sinon …` choisit une valeur selon une condition. Seule en bout de ligne (un `calcul`, une `variable`, `rendre`, `changer … par`), elle s'écrit telle quelle ; ailleurs (un texte, une option, l'icône d'un bouton), entre parenthèses."
+        code humalis :
+            theme :
+                mode automatique
+
+            page "lecteur" :
+                variable lecture = faux
+                variable note = 12
+                calcul etat = "Lecture" si lecture sinon "Pause"
+                calcul mention = "bien" si note est superieur a 14 sinon "assez bien" si note est superieur a 10 sinon "passable"
+                titre "Lecteur"
+                texte ("Bonsoir" si theme est sombre sinon "Bonjour")
+                texte "{etat}, {mention}"
+                bouton icone ("pause" si lecture sinon "lecture_media") avec nom "Lecture" et description ("Mettre en pause" si lecture sinon "Lire")
+                quand l'utilisateur clique sur "Lecture" :
+                    changer lecture par non lecture
+        liste :
+            texte "Les deux valeurs ont le même type : un texte et un nombre ne se mélangent pas."
+            texte "Un choix peut en suivre un autre : `"a" si x sinon "b" si y sinon "c"`."
+            texte "Le bouton reste le même : seuls son icône et le nom lu changent, si bien que le focus du clavier et le lecteur d'écran gardent leur place. Chaque icône du choix s'écrit par son nom ; une icône prise dans une variable est refusée."
         soustitre "Les constantes"
         texte "Une `constante` ne change jamais. Écrite en haut du fichier, elle sert à toutes les pages, aux fonctions et au `programme :`."
         code humalis :
@@ -5716,6 +5836,7 @@ page "documentation_16" dans "documentation" adresse "/documentation/messages-le
                         ajouter "Book" a cart
         texte "The kinds: `afficher`, `afficher reussite` (success), `afficher avertissement` (warning), `afficher erreur` (error). `pendant 10 secondes` sets how long it stays; `sans disparaitre` keeps it on screen; `avec action "…" :` adds a button."
         texte "An error stays 8 seconds. Humalis also shows some by itself, for example when a read fails: « Le serveur n'a pas répondu. Réessayez dans un instant. » To change how long all the site's errors stay, write `erreurs pendant 5 secondes` in the `site :` block."
+        texte "On the website and on iPhone, iPad and Mac, the same message asked for again while it is on screen (same text, same kind) does not stack: its timer starts over, it shakes, and screen readers announce it again. On the website it carries the `humalis-message-repete` class for one second, which CSS can animate its own way; the default shake does not move for people who ask for less motion."
         soustitre "Dialogs"
         code humalis :
             page "help" :
@@ -5774,6 +5895,7 @@ page "documentation_16" dans "documentation" adresse "/documentation/messages-le
                         ajouter "Livre" a panier
         texte "Les genres : `afficher`, `afficher reussite`, `afficher avertissement`, `afficher erreur`. `pendant 10 secondes` règle la durée ; `sans disparaitre` le garde affiché ; `avec action "…" :` ajoute un bouton."
         texte "Une erreur reste 8 secondes. Humalis en affiche aussi de lui-même, par exemple quand une lecture échoue : « Le serveur n'a pas répondu. Réessayez dans un instant. » Pour changer la durée de toutes les erreurs du site, écris `erreurs pendant 5 secondes` dans le bloc `site :`."
+        texte "Sur le site, sur iPhone, iPad et Mac, le même message redemandé pendant qu'il est à l'écran (même texte, même genre) ne s'empile pas : son délai repart de zéro, il tressaille, et les lecteurs d'écran l'annoncent de nouveau. Sur le site, il porte une seconde la classe `humalis-message-repete`, que le CSS peut animer à sa façon ; la secousse par défaut ne bouge pas pour qui demande moins d'animations."
         soustitre "Les fenêtres"
         code humalis :
             page "aide" :
@@ -6091,6 +6213,7 @@ page "documentation_18" dans "documentation" adresse "/documentation/formulaires
             texte "Until the check is done, the form is not sent: a message says so."
             texte "In an action, `verification humaine` gives the token to send. After each submission, successful or not, the check is reset: a token is used once."
             texte "The check follows the page language. A page has only one."
+            texte "The check carries its state, for the site's CSS: `data-etat=\"faite\"` (done) once passed, removed when the token expires and after each submission; `data-etat=\"indisponible\"` (unavailable) if the provider's script could not load. `.humalis-verification[data-etat=\"faite\"] { display: none; }` hides it once done: it comes back by itself when it must be done again."
         texte "The provider is set at compile time, in the command's environment:"
         code :
             HUMALIS_VERIFICATION_SCRIPT=https://…   # the address of the provider's script
@@ -6187,6 +6310,7 @@ page "documentation_18" dans "documentation" adresse "/documentation/formulaires
             texte "Tant que le contrôle n'est pas fait, le formulaire ne part pas : un message le dit."
             texte "Dans une action, `verification humaine` donne le jeton à envoyer. Après chaque envoi, réussi ou non, le contrôle est remis à zéro : un jeton ne sert qu'une fois."
             texte "Le contrôle suit la langue de la page. Une page en a un seul."
+            texte "Le contrôle porte son état, pour le CSS du site : `data-etat=\"faite\"` une fois réussi, retiré quand le jeton expire et après chaque envoi ; `data-etat=\"indisponible\"` si le script du fournisseur n'a pas pu se charger. `.humalis-verification[data-etat=\"faite\"] { display: none; }` le cache une fois fait : il revient de lui-même quand il est à refaire."
         texte "Le fournisseur se règle au moment de compiler, dans l'environnement de la commande :"
         code :
             HUMALIS_VERIFICATION_SCRIPT=https://…   # l'adresse du script du fournisseur

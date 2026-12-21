@@ -297,6 +297,8 @@ export interface AideComposite {
   basculer?: string;
   /** Le contenu du bloc (carrousel, accordéon). */
   corps: NoeudVue[];
+  /** Un deroulant posé dans un menu : un sous-menu (src/ri/construire.ts). */
+  sousMenu?: 'ligne' | 'colonne';
 }
 
 export function arbreComposite(c: AideComposite): Noeud {
@@ -340,6 +342,21 @@ export function arbreComposite(c: AideComposite): Noeud {
     }
     case 'deroulant': {
       const ouvert = c.ouvert!;
+      // « menu : … deroulant "Ressources" : » : un sous-menu. Le bouton ouvre et ferme sa liste (le même état que le
+      // déroulant) ; le clavier, Échap, le clic à côté et la page active viennent du script des sous-menus.
+      if (c.sousMenu) {
+        return n(
+          'div',
+          [['class', cls('humalis-sous-menu', c.classes)]],
+          n(
+            'button',
+            [['type', 'button'], ['id', `${c.id}-titre`], ['data-humalis', `${c.id}-titre`], ['aria-expanded', { js: `String(${ouvert.js})`, initial: String(ouvert.initial) }], ['aria-controls', `${c.id}-zone`], ['class', 'humalis-sous-menu-bouton'], ['onclick', `() => { ${c.basculer}; }`]],
+            ...(c.parties[0].icone ? [{ icone: lucide(c.parties[0].icone), classe: 'humalis-icone' }] : []),
+            n('span', [], c.parties[0].titre),
+          ),
+          n('div', [['id', `${c.id}-zone`], ['aria-labelledby', `${c.id}-titre`], ['class', 'humalis-sous-menu-liste'], ['hidden', { js: `!(${ouvert.js})`, initial: !ouvert.initial }]], { vue: c.corps }),
+        );
+      }
       return n(
         'div',
         [['class', cls('humalis-deroulant', c.classes)]],

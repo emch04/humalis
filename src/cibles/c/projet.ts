@@ -1072,6 +1072,8 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
         return `h_premier(${x(v.liste)})`;
       case 'test':
         return `h_booleen(${this.test(v.test, p)})`;
+      case 'choix':
+        return `(${this.test(v.test, p)} ? ${x(v.alors)} : ${x(v.sinon)})`;
       case 'tri':
         if (v.champ !== undefined) return `h_trier_par(${x(v.liste)}, ${chaineC(camel(v.champ))}, ${v.genre === 'texte'}, ${v.decroissant})`;
         return v.genre === 'nombre' ? `h_trier_nombres(${x(v.liste)}, ${v.decroissant})` : `h_trier_textes(${x(v.liste)}, ${v.decroissant})`;

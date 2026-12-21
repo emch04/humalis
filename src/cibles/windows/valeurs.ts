@@ -309,6 +309,8 @@ export class ExpressionsCs {
       }
       case 'test':
         return `(${this.condition(v.test)})`;
+      case 'choix':
+        return `(${this.condition(v.test)} ? (object?)(${this.expr(v.alors)}) : (object?)(${this.expr(v.sinon)}))`;
       case 'tri':
         return `V.Trier(${this.lue(v.liste)}, ${v.champ !== undefined ? chaineCs(cleJson(v.champ)) : 'null'}, ${v.decroissant})`;
       case 'groupement':

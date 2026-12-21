@@ -1,3 +1,4 @@
+import { iconesDuChoix } from '../cibles/commun/icone-choix.js';
 import { experienceRI } from './experiences.js';
 import { ConstructeurTableaux } from './tableaux.js';
 import { traduireOperationOptim } from './optim.js';
@@ -1696,7 +1697,17 @@ class Construction {
       if (REGLAGES.has(nom)) {
         if (nom === 'photo') reglages.photo = this.valeur({ type: 'Chaine', parties: s.parties ?? [{ type: 'texte', valeur: s.valeur }], ligne: 0 });
         else if (nom === 'automatique' || nom === 'visibles') reglages[nom] = Number(s.valeur);
+        else if (nom === 'icone' && s.expression) {
+          // « icone ("soleil" si theme est sombre sinon "lune") » : le même élément change de dessin.
+          reglages.iconeValeur = this.valeur(s.expression);
+          reglages.icone = iconesDuChoix(reglages.iconeValeur as Valeur)[0] ?? 'aide';
+        }
         else if (nom === 'icone') reglages.icone = chercherIcone(s.valeur)?.nom ?? s.valeur;
+        else if ((nom === 'description' || nom === 'transcription') && s.expression) {
+          // « description ("Pause" si lecture sinon "Lire") » : une valeur suivie pendant que la page vit.
+          reglages[nom] = '';
+          if (nom === 'description') reglages.descriptionValeur = this.valeur(s.expression);
+        }
         else if (nom === 'description' || nom === 'transcription') {
           reglages[nom] = s.valeur;
           const texte: LitteralChaine = s.texte ?? { type: 'Chaine', parties: s.parties ?? [{ type: 'texte', valeur: s.valeur }], ligne: 0 };
@@ -1781,6 +1792,18 @@ class Construction {
       noeud.index = groupe.index;
     }
     noeud.corps = this.vue(instruction.corps, gestionnaires);
+    // « menu : … deroulant "Ressources" : » : le deroulant devient un sous-menu (aussi sous « sur site : »).
+    if (instruction.genre === 'menu') {
+      const sorte = instruction.vertical ? 'colonne' : 'ligne';
+      const marquer = (enfants: NoeudVue[]): void => {
+        for (const enfant of enfants) {
+          if (enfant.type !== 'bloc') continue;
+          if (enfant.genre === 'deroulant') enfant.sousMenu = sorte;
+          else if (enfant.plateforme) marquer(enfant.corps);
+        }
+      };
+      marquer(noeud.corps);
+    }
     return noeud;
   }
 
@@ -2024,8 +2047,9 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'booleen', valeur: expression.valeur };
     case 'Rien':
       return { type: 'rien' };
-    // Propres au serveur : l'analyse les refuse dans une page.
     case 'ValeurAuChoix':
+      return { type: 'choix', test: testDe(expression.test, analyse), alors: valeur(expression.alors), sinon: valeur(expression.sinon) };
+    // Propres au serveur : l'analyse les refuse dans une page.
     case 'ValeurDeSecours':
     case 'TableLue':
     case 'TexteServeur':

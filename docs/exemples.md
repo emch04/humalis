@@ -329,6 +329,21 @@ si panier_vide est vrai :
     afficher "Votre panier est vide"
 ```
 
+**La valeur au choix.** `… si … sinon …` choisit une valeur : seule en bout de
+ligne, ou entre parenthèses dans une ligne d'élément. Le bouton garde sa place :
+seuls son icône et son nom lu changent.
+
+```humalis
+page "lecteur" :
+    variable lecture = faux
+    calcul etat = "Lecture" si lecture sinon "Pause"
+    titre "Lecteur"
+    texte "{etat}"
+    bouton icone ("pause" si lecture sinon "lecture_media") avec nom "Lecture" et description ("Mettre en pause" si lecture sinon "Lire")
+    quand l'utilisateur clique sur "Lecture" :
+        changer lecture par non lecture
+```
+
 ## Listes et boucles
 
 ```humalis
@@ -1276,6 +1291,32 @@ page "commande" :
 web) ; un `lien` vers la page affichée prend `aria-current="page"` et la
 classe `humalis-actif` (un lien vers une page à filtres n'est actif que si
 l'adresse a les mêmes filtres), pour que le CSS mette l'entrée en valeur.
+
+**Sous-menu.** Un `deroulant` dans un `menu` ouvre une liste de liens, au clic ou
+au clavier ; Échap la referme, un clic à côté aussi. L'entrée qui contient la page
+affichée prend la classe `humalis-actif`.
+
+```humalis
+entete :
+    menu repliable :
+        lien "Accueil" vers "accueil"
+        deroulant "Ressources" :
+            lien "Documentation" vers "documentation"
+            lien "Aide" vers "aide"
+        lien "Contact" vers "contact"
+
+page "accueil" :
+    titre "Accueil"
+
+page "documentation" :
+    titre "Documentation"
+
+page "aide" :
+    titre "Aide"
+
+page "contact" :
+    titre "Contact"
+```
 
 - Le site statique refuse avec un message.
 - Pas encore : les sous-pages sur un site statique.

@@ -139,6 +139,14 @@ page "antiseche" a l'adresse "/antiseche" :
                         pied :
                             texte "Ouvert du lundi au samedi"
                 bloc avec style "aide-entree" :
+                    texte "Un sous-menu dans le menu" en anglais "A submenu in the menu" avec style "aide-besoin"
+                    code humalis :
+                        entete :
+                            menu repliable :
+                                lien "Accueil" vers "essai"
+                                deroulant "Ressources" :
+                                    lien "Aide" vers "essai"
+                bloc avec style "aide-entree" :
                     texte "Ranger les onglets de l'application en groupes" en anglais "Group the app's tabs" avec style "aide-besoin"
                     code humalis :
                         onglets de l'application :
@@ -178,6 +186,13 @@ page "antiseche" a l'adresse "/antiseche" :
                     texte "Bouton à icône seule : son nom est lu par le lecteur d'écran" en anglais "Icon-only button: its name is read by the screen reader" avec style "aide-besoin"
                     code humalis :
                         bouton icone "fermer" avec nom "Fermer la fenêtre"
+                bloc avec style "aide-entree" :
+                    texte "Un bouton dont l'icône change, sans changer de bouton" en anglais "A button whose icon changes, staying the same button" avec style "aide-besoin"
+                    code humalis :
+                        variable lecture = faux
+                        bouton icone ("pause" si lecture sinon "lecture_media") avec nom "Lecture" et description ("Mettre en pause" si lecture sinon "Lire")
+                        quand l'utilisateur clique sur "Lecture" :
+                            changer lecture par non lecture
                 bloc avec style "aide-entree" :
                     texte "Avatar qui se clique : il lui faut un nom" en anglais "Clickable avatar: it needs a name" avec style "aide-besoin"
                     code humalis :
@@ -629,6 +644,12 @@ page "antiseche" a l'adresse "/antiseche" :
                     code humalis :
                         variable compte = 0
                         calcul double = compte * 2
+                bloc avec style "aide-entree" :
+                    texte "Choisir une valeur selon une condition" en anglais "Pick a value from a condition" avec style "aide-besoin"
+                    code humalis :
+                        variable compte = 0
+                        calcul etat = "Vide" si compte est egal a 0 sinon "Rempli"
+                        texte "{etat}"
                 bloc avec style "aide-entree" :
                     texte "Une valeur fixe pour tout le site" en anglais "A fixed value for the whole site" avec style "aide-besoin"
                     code humalis :
