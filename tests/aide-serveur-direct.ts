@@ -14,7 +14,7 @@ function trame(code: number, corps: Buffer): Buffer {
 }
 
 /** `accueil` : ce que le serveur fait dès l'ouverture (dire « ready », refuser, ne rien faire). */
-export function serveurDirect(accueil: (c: Conversation) => void): Promise<ServeurDirect> {
+export function serveurDirect(accueil: (c: Conversation) => void, port = 0): Promise<ServeurDirect> {
   const conversations: Conversation[] = [];
   const prises = new Set<Socket>();
   const serveur = createServer((_q, r) => { r.writeHead(426); r.end(); });
@@ -52,7 +52,7 @@ export function serveurDirect(accueil: (c: Conversation) => void): Promise<Serve
     });
     accueil(c);
   });
-  return new Promise((ok) => serveur.listen(0, '127.0.0.1', () => ok({
+  return new Promise((ok) => serveur.listen(port, '127.0.0.1', () => ok({
     port: (serveur.address() as { port: number }).port, conversations,
     arreter: () => new Promise((fini) => { for (const p of prises) p.destroy(); serveur.close(() => fini()); }),
   })));

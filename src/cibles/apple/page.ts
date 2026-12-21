@@ -54,6 +54,8 @@ export interface ContexteApple {
   mesurer?: boolean;
   /** Pour l'essai au point près : chaque élément d'une page dessinée écrit sa place. */
   cadres?: boolean;
+  /** « "fil" est remonte », « aller en bas de "fil" » : chaque fil nommé dit où en est la personne. */
+  filsSuivis?: boolean;
   /** Les noms des icônes apportées par le projet. */
   iconesDessinees?: Set<string>;
   types: Types;
@@ -951,7 +953,7 @@ export class GenerateurPage implements HotePage {
       }
       for (const { touches: t, fonction } of this.raccourcis) e.ligne(`.background { Button("") { ${this.appel(fonction)} }${touches(t)}.opacity(0).accessibilityHidden(true) }`);
       const code = this.fonctions.map((f) => f.code).join('') + chargements.join('');
-      const fermer = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : [])];
+      const fermer = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : []), ...(/\bConversationHumalis\.commune\.parler\(/.test(code) ? ['ConversationHumalis.commune.raccrocher()'] : [])];
       if (fermer.length > 0) e.ligne(`.onDisappear { ${fermer.join('; ')} }`);
     });
     return e.texte();
@@ -1752,7 +1754,7 @@ export class GenerateurPage implements HotePage {
     const defilement = defilementDe(options);
     const borne = contientZoneDefilante(noeudLu);
     if (borne) for (const o of options) if (o.nom === 'hauteur' && o.valeur === 'ecran') options[options.indexOf(o)] = { nom: 'hauteur', valeur: 'ecran_exact' };
-    const zone = (ecrire: () => void) => (defilement ? e.bloc(`ZoneDefilanteHumalis${defilement.depuisLeBas ? '(depuisLeBas: true)' : ''} {`, ecrire) : ecrire());
+    const zone = (ecrire: () => void) => (defilement ? e.bloc(`ZoneDefilanteHumalis${defilement.depuisLeBas ? `(depuisLeBas: true${noeud.id !== undefined && this.app.filsSuivis ? `, suiviPar: FilsHumalis.communs.fil(${chaineSwift(noeud.id)})` : ''})` : ''} {`, ecrire) : ecrire());
     const avecAncre = [...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id), ...(borne ? ['.layoutValue(key: BorneeHumalis.self, value: true)'] : [])];
     const dansLigneAvant = this.dansLigne;
     switch (noeud.genre) {
