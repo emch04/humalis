@@ -163,7 +163,7 @@ export const LIGNES_NAVIGATEUR_JS = `// Produit par Humalis : les erreurs rendue
 (() => {
   if (window.humalisLignes) return;
   const tables = new Map();
-  const motif = /((?:https?|humalis|file|app):\\/\\/[^\\s()]+?):(\\d+):(\\d+)/g;
+  const motif = /((?:https?|humalis|file|app):\\/\\/[^\\s():]{1,1000}):(\\d{1,8}):(\\d{1,8})/g;
   const cheminDe = (adresse) => { try { return new URL(adresse).pathname; } catch { return adresse; } };
 
   async function charger(chemins) {
@@ -174,7 +174,13 @@ export const LIGNES_NAVIGATEUR_JS = `// Produit par Humalis : les erreurs rendue
       const reponse = await fetch('/humalis-lignes.json?fichiers=' + encodeURIComponent(manquants.join(',')), { credentials: 'omit' });
       if (reponse.ok && (reponse.headers.get('content-type') || '').includes('json')) lu = await reponse.json();
     } catch { /* Sans table, la pile reste telle quelle. */ }
-    for (const c of manquants) tables.set(c, lu && lu.tables && lu.tables[c] ? { fichiers: lu.fichiers, t: lu.tables[c] } : null);
+    for (const c of manquants) {
+      if (!tables.has(c) && tables.size >= 200) {
+        const ancien = tables.keys().next().value;
+        if (ancien !== undefined) tables.delete(ancien);
+      }
+      tables.set(c, lu && lu.tables && lu.tables[c] ? { fichiers: lu.fichiers, t: lu.tables[c] } : null);
+    }
   }
 
   /** La dernière entrée avant (ligne, colonne) : son fichier et sa ligne Humalis, ou rien. */
@@ -195,7 +201,7 @@ export const LIGNES_NAVIGATEUR_JS = `// Produit par Humalis : les erreurs rendue
 
   /** La pile, chaque ligne du code produit remplacée par « ligne N de fichier.humalis » quand elle en vient. */
   async function traduire(pile) {
-    const texte = String(pile || '');
+    const texte = String(pile || '').split('\\n', 150).map((l) => l.slice(0, 2000)).join('\\n');
     const chemins = [...new Set([...texte.matchAll(motif)].map((m) => cheminDe(m[1])))];
     await charger(chemins);
     let ligne = '';

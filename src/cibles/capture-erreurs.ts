@@ -235,10 +235,11 @@ function appelsDe(pile${t(': string')})${t(': Appel[]')} {
     const humalis = /^ligne (\\d+) de (.+\\.humalis)$/.exec(lieu);
     const place = humalis ? null : /^(.+?):(\\d+)(?::\\d+)?$/.exec(lieu);
     if (!humalis && !place) continue;
+    const numeroLigne = Number(humalis ? humalis[1] : place${types ? '!' : ''}[2]);
     appels.push({
       fichier: nettoyer(humalis ? humalis[2] : fichierDe(place${types ? '!' : ''}[1]${types ? '!' : ''})).slice(0, ${LIMITES_RAPPORT.fichier}),
       fonction: nettoyer(fonction).slice(0, ${LIMITES_RAPPORT.fonction}),
-      ligne: Number(humalis ? humalis[1] : place${types ? '!' : ''}[2]),
+      ligne: Number.isInteger(numeroLigne) && numeroLigne >= 0 && numeroLigne <= 10_000_000 ? numeroLigne : 0,
       du_projet: humalis !== null${types ? '' : ' || duProjet(place[1])'},
     });
   }
@@ -331,16 +332,15 @@ ${codeAppelsJs(false)}
 ${outilsJs(envois, capture)}async function rapporter(inconnue) {
   if (captureEnCours) return;
   const date = new Date().toISOString();
-  // La pile rendue à ses lignes Humalis (« ligne 9 de boutique.humalis ») quand le site en a la table.
-  let pile = inconnue?.stack;
-  let suite = sansMessage(inconnue?.message, pile);
+  // La pile rendue à ses lignes Humalis (« ligne 9 de boutique.humalis ») quand le site en a la table (un seul appel, borné).
+  let pile = typeof inconnue?.stack === 'string' ? inconnue.stack.split('\\n', 150).map((l) => l.slice(0, 2000)).join('\\n') : '';
   let ligne = '';
-  if (window.humalisLignes) {
+  if (window.humalisLignes && pile) {
     try {
       ({ pile, ligne } = await window.humalisLignes.traduire(pile));
-      ({ pile: suite } = await window.humalisLignes.traduire(suite));
     } catch { /* La pile reste celle du navigateur. */ }
   }
+  const suite = sansMessage(inconnue?.message, pile);
   const erreur = { message: nettoyer(inconnue?.message ?? 'Erreur inconnue'), type: typeDe(inconnue), pile: nettoyer(pile), appels: appelsDe(suite), ligne: nettoyer(ligne), page: nettoyer(location.pathname), version: ${q(version)}, date, plateforme: ${q(plateforme)} };
   const cle = erreur.message + '|' + erreur.pile.split('\\n')[1];
   const maintenant = Date.now();

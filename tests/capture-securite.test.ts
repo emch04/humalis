@@ -200,3 +200,49 @@ describe('limiteur O(1), IPv6 /64, ordre des middlewares et HUMALIS_RELAIS (déf
     expect(captureErreursCs(capture)).toContain('Passages.Count > 500');
   });
 });
+
+describe('lecture linéaire des piles et numéro de ligne borné (défaut 5)', () => {
+  it('pileHumalis et ligneHumalis restent rapides sur 40 000 caractères sans espace ni .humalis', async () => {
+    const { LIGNES_SERVEUR_TS } = await import('../src/cibles/serveur/lignes.js');
+    const code = stripTypeScriptTypes(
+      LIGNES_SERVEUR_TS
+        .replace(/import .*;\n/g, '')
+        .replace(/export function /g, 'function ')
+    ).replace('resolve(import.meta.dirname', '(() => "/srv/app")(')
+      .replace(/, '\.\.', '\.\.', '\.\.', ".*"\)/, ')');
+    const mod = new Function('basename', 'relative', 'resolve', 'sep', 'fileURLToPath', `${code}\nreturn { pileHumalis, ligneHumalis };`)(
+      (p: string) => p.split('/').pop() ?? p,
+      (_a: string, b: string) => b,
+      (p: string) => p,
+      '/',
+      (p: string) => p.replace(/^file:\/\//, ''),
+    ) as { pileHumalis: (p: string) => string; ligneHumalis: (e: unknown) => string };
+    const hostile = 'a'.repeat(40_000);
+    const debut = performance.now();
+    mod.pileHumalis(hostile);
+    mod.ligneHumalis(Object.assign(new Error('x'), { stack: hostile }));
+    expect(performance.now() - debut).toBeLessThan(200);
+  });
+
+  it('MOTIF_WEB borne le chemin, plafonne tables et le navigateur n’appelle traduire qu’une fois', async () => {
+    const { LIGNES_NAVIGATEUR_JS } = await import('../src/cibles/commun/lignes-web.js');
+    expect(LIGNES_NAVIGATEUR_JS).toContain('tables.size >= 200');
+    const m = /const motif = (\/.*\/g);/.exec(LIGNES_NAVIGATEUR_JS);
+    expect(m).not.toBeNull();
+    const re = new RegExp(m![1]!.slice(1, -2), 'g');
+    const hostile = 'https://'.repeat(8_000);
+    const debut = performance.now();
+    [...hostile.matchAll(re)];
+    expect(performance.now() - debut).toBeLessThan(200);
+
+    const r = compiler(`quand une erreur arrive :\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message\n${API}${PAGE}`);
+    const nav = codeCaptureNavigateur(captureClient(r.application!.formes));
+    expect((nav.match(/humalisLignes\.traduire\(/g) ?? []).length).toBe(1);
+  });
+
+  it('appelsDe borne le numéro de ligne (jamais Infinity ni null en JSON)', () => {
+    const r = compiler(`quand une erreur arrive :\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message\n${API}${PAGE}`);
+    const nav = codeCaptureNavigateur(captureClient(r.application!.formes));
+    expect(nav).toContain('<= 10_000_000');
+  });
+});

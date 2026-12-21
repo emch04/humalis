@@ -15,7 +15,10 @@ import { fileURLToPath } from 'node:url';
 
 /** Le dossier des fichiers Humalis : ce fichier est dans dist/src/humalis, la racine du projet trois dossiers plus haut. */
 const SOURCES = resolve(import.meta.dirname, '..', '..', '..', ${JSON.stringify(REPERE_SOURCES)});
-const MOTIF = /(?:file:\\/\\/)?((?:[A-Za-z]:)?[^\\s()]*\\.humalis):(\\d+)(?::\\d+)?/g;
+const MOTIF = /(^|[\\s(])(?:file:\\/\\/)?((?:[A-Za-z]:)?[^\\s()]{1,1000}\\.humalis):(\\d{1,8})(?::\\d{1,8})?/gm;
+
+/** Coupe une pile en 150 lignes de 2 000 caractères max pour éviter toute lenteur quadratique. */
+const bornerPile = (pile: string): string => pile.split('\\n', 150).map((l) => l.slice(0, 2000)).join('\\n');
 
 function nomDe(chemin: string): string {
   const absolu = chemin.startsWith('file:') ? fileURLToPath(chemin) : resolve(chemin);
@@ -25,16 +28,16 @@ function nomDe(chemin: string): string {
 
 /** La pile, chaque position dans un fichier Humalis écrite « ligne 12 de boutique.humalis ». */
 export function pileHumalis(pile: string): string {
-  return pile.replace(MOTIF, (_tout, chemin: string, ligne: string) => \`ligne \${ligne} de \${nomDe(chemin)}\`);
+  return bornerPile(pile).replace(MOTIF, (_tout, avant: string, chemin: string, ligne: string) => \`\${avant}ligne \${ligne} de \${nomDe(chemin)}\`);
 }
 
 /** « boutique.humalis:12 » : la première ligne Humalis de la pile, ou "" si aucune. */
 export function ligneHumalis(erreur: unknown): string {
-  const pile = erreur instanceof Error ? String(erreur.stack ?? '') : '';
+  const pile = erreur instanceof Error ? bornerPile(String(erreur.stack ?? '')) : '';
   MOTIF.lastIndex = 0;
   const trouve = MOTIF.exec(pile);
   MOTIF.lastIndex = 0;
-  return trouve ? \`\${nomDe(trouve[1]!)}:\${trouve[2]}\` : '';
+  return trouve ? \`\${nomDe(trouve[2]!)}:\${trouve[3]}\` : '';
 }
 
 /**
