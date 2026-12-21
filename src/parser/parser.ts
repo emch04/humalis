@@ -41,7 +41,8 @@ import type { Monde, Robot } from './ast-robots.js';
 import { normaliser } from '../lexer/motsCles.js';
 import { langueDuStyle, PLATEFORMES_DU_STYLE } from '../cibles/commun/styles-natifs.js';
 import { analyserForme, estUneForme, formesVides, variableDeDonneeLocale } from './formes.js';
-import { analyserEnLigne, analyserEtatReunion, analyserEvenementTempsReel, analyserPhraseServeurTempsReel, analyserPhraseTempsReel, analyserValeurTempsReel, commencerPage, estPhraseServeurTempsReel, finirPage, lireProgramme } from './temps-reel.js';
+import { analyserActionVoix, analyserTestVoix, commenceTestVoix } from './voix.js';
+import { analyserEnLigne, analyserEtatReunion, analyserEvenementTempsReel, analyserPhraseServeurTempsReel, analyserPhraseTempsReel, analyserValeurTempsReel, commencerPage, estPhraseServeurTempsReel, finirPage, lireProgramme, phrasesDeLaPersonne } from './temps-reel.js';
 import { entreePrevue } from '../vocabulaire/recherche.js';
 import { langueDuMot } from '../i18n/langues.js';
 import { estMot } from './miseEnPage.js';
@@ -2771,7 +2772,7 @@ export function analyserBloc(flux: FluxTokens, intercepter?: (flux: FluxTokens) 
       }
       const plusieurs = estDecomposition(flux)
         ? analyserDecomposition(flux)
-        : flux.verifier('MOT_CLE', 'quand') ? analyserEvenementTempsReel(flux) : (analyserPhraseTempsReel(flux) ?? analyserPhraseMorceaux(flux));
+        : flux.verifier('MOT_CLE', 'quand') ? analyserEvenementTempsReel(flux) : (phraseVoix(flux) ?? analyserPhraseTempsReel(flux) ?? analyserPhraseMorceaux(flux));
       if (plusieurs) instructions.push(...plusieurs);
       else {
         const instruction = analyserInstruction(flux);
@@ -2789,6 +2790,12 @@ export function analyserBloc(flux: FluxTokens, intercepter?: (flux: FluxTokens) 
 
   flux.accepter('DEDENT');
   return instructions;
+}
+
+/** Une phrase de conversation, de son ou de fil (voix.ts), avant les appels entre personnes qui partagent des mots. */
+function phraseVoix(flux: FluxTokens): Instruction[] | undefined {
+  const voix = analyserActionVoix(flux, { expression: analyserExpression, adresse: lireAdresse }, phrasesDeLaPersonne());
+  return voix ? [voix] : undefined;
 }
 
 export function analyserInstruction(flux: FluxTokens): Instruction {
@@ -3801,6 +3808,9 @@ function estUnNombreSeul(flux: FluxTokens, decalage: number): boolean {
 /** « minimum 1 », « maximum -5 » : un nombre entier, peut-être négatif. */
 const GENRES_BLOC: GenreBloc[] = ['section', 'bloc', 'ligne', 'colonne', 'grille', 'onglets', 'onglet', 'deroulant', 'accordeon', 'carrousel', 'menu'];
 
+/** « colonne "fil" avec … » : le nom se met juste après, comme « avec nom "fil" ». */
+const GENRES_NOMMES: GenreBloc[] = ['bloc', 'ligne', 'colonne'];
+
 function estBlocMiseEnPage(flux: FluxTokens): boolean {
   if (estFilAriane(flux)) return true;
   const genre = GENRES_BLOC.find((g) => estLeMot(flux.actuel(), g));
@@ -3810,7 +3820,9 @@ function estBlocMiseEnPage(flux: FluxTokens): boolean {
     (suivant.type === 'PONCTUATION' && suivant.valeur === ':') ||
     (suivant.type === 'MOT_CLE' && suivant.valeur === 'avec') ||
     (genre === 'menu' && (estLeMot(suivant, 'repliable') || estLeMot(suivant, 'vertical'))) ||
-    ((genre === 'section' || GENRES_AVEC_TITRE.includes(genre)) && suivant.type === 'CHAINE')
+    ((genre === 'section' || GENRES_AVEC_TITRE.includes(genre)) && suivant.type === 'CHAINE') ||
+    // « colonne "fil" avec defilement interne depuis le bas : » : le nom du bloc.
+    (GENRES_NOMMES.includes(genre) && suivant.type === 'CHAINE' && (estLeMot(flux.regarder(2), 'avec') || flux.regarder(2).valeur === ':'))
   );
 }
 
@@ -3840,6 +3852,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
   const stylesSi: { classes: string[]; si: Test }[] = [];
   let ancre: string | undefined;
   let nom: string | undefined;
+  if (GENRES_NOMMES.includes(genre) && flux.verifier('CHAINE')) nom = flux.avancer().valeur;
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
       if (estStylePlateforme(flux)) {
@@ -4597,7 +4610,7 @@ function comparaisonSuit(flux: FluxTokens, decalage: number): boolean {
 /** « d a la cle "x" », « t correspond au motif "…" » : des comparaisons sans « est » (les petits mots sont sautés). */
 function comparaisonDeMots(flux: FluxTokens, i: number): boolean {
   const token = flux.regarder(i);
-  return commenceTestPersistance(flux, i) || commenceTestSalon(flux, i) || (estLeMot(token, 'cle') && ['la', 'a'].includes(flux.liaisonA(i)?.valeur ?? '')) || (estLeMot(token, 'correspond') && estLeMot(flux.regarder(i + 1), 'motif')) || estLeMot(token, 'touche');
+  return commenceTestPersistance(flux, i) || commenceTestSalon(flux, i) || commenceTestVoix(flux, i) || (estLeMot(token, 'cle') && ['la', 'a'].includes(flux.liaisonA(i)?.valeur ?? '')) || (estLeMot(token, 'correspond') && estLeMot(flux.regarder(i + 1), 'motif')) || estLeMot(token, 'touche');
 }
 
 /**
@@ -4664,6 +4677,8 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
   if (persistance) return persistance;
   const salon = analyserTestSalon(flux);
   if (salon) return salon;
+  const voix = analyserTestVoix(flux, phrasesDeLaPersonne());
+  if (voix) return voix;
   const etatReunion = analyserEtatReunion(flux);
   if (etatReunion) return etatReunion;
   const etatJeu = analyserComparaisonJeu(flux, analyserOperande);

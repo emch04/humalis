@@ -9,6 +9,8 @@ import { ETALONNAGE_VISION, IMAGE, analyserEnregistrerImage, analyserEtalonnerCa
 import { MELANGE_DECIMAL, OPERATIONS_DECIMALES, comparaisonsDecimales, estCalculEcrit, nombreEcritEnDecimal } from './decimaux-octets.js';
 import { analyserPersistance, DESTINATIONS_PARTIES, estOperationPersistance } from './persistance.js';
 import { actionsSalon, nomPartage, salonDeLaPage, TYPES_JOUEURS, typeDesJoueurs, verifierEvenementsSalons, verifierNomEvenement } from './salons.js';
+import { parleEnDirect, TYPE_APPEL_DIRECT, verifierParler } from './voix.js';
+import type { ActionVoix, ValeurVoix } from '../parser/voix.js';
 import type { ActionSalon, ValeurSalon } from '../parser/salons.js';
 import { estChargement, estEssaiPersistance } from '../parser/persistance.js';
 import { verifierFuseaux } from './fuseaux.js';
@@ -388,6 +390,8 @@ interface Liens {
   salons?: Map<string, string>;
   /** Les sources (API existantes) du programme. */
   sources: Map<string, InfoSource>;
+  /** Une page du programme ouvre une conversation (« parler en direct »). */
+  parleEnDirect?: boolean;
   serveur?: string;
   /** « connexion google » dans le serveur du fichier. */
   connexionGoogle?: boolean;
@@ -674,7 +678,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
 
   // Les comptes : ceux du service qui les garde (le seul serveur, ou celui sans « comptes du serveur »).
   const comptesDuProjet = serviceDesComptes(programme.serveurs) ?? programme.serveurs[0];
-  const liens: Liens = { actionsParametres: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, (a.parametres ?? []).map((p) => p.nom)] as [string, string[]])))), resumes: new Set(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.resumes ?? []).map((x) => `${adresseNormalisee(r.adresse)}/${simplifier(x.nom).replace(/_/g, '-')}`)))), champsCompte: programme.serveurs.flatMap((s) => (s.champsCompte ?? []).map((c) => c.nom)), payees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.apresPaiement ? [[r.apresPaiement.donnee, r.adresse] as [string, string]] : [])))), ia: ((s) => (s ? { noms: [...(s.ia ? [''] : []), ...(s.iasNommees ?? []).map((n) => n.nom)], serveur: s.nom, droit: s.droitIa !== undefined, donnees: s.donnees } : undefined))(programme.serveurs.find((s) => s.ia || s.iasNommees?.length)), agents: (() => { const noms: string[] = []; const routes = new Map<string, string>(); let serveur = ''; for (const s of programme.serveurs) { if (s.agents?.length) { if (!serveur) serveur = s.nom; for (const a of s.agents) noms.push(a.nom); } for (const r of s.routes) if (r.droitAgent) routes.set(r.droitAgent.agent, adresseRouteAgent(r.adresse)); } return noms.length ? { noms, routes, serveur } : undefined; })(), typesIa: programme.typesDeclares ?? [], serveursSens: programme.serveurs, actionsDonnees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, a.donnee] as [string, string])))), documentsDonnees: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).map((d) => [d.nom, d.donnee] as [string, string]))), documents: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).flatMap((d) => { const route = s.routes.find((r) => r.regles.some((x) => x.donnee === d.donnee && x.actions.includes('lire'))); return route ? [[d.nom, route.adresse] as [string, string]] : []; }))), actions: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, r.adresse] as [string, string])))), sources: new Map(), serveur: programme.serveurs[0]?.nom, connexionGoogle: comptesDuProjet?.connexionGoogle !== undefined, connexionApple: comptesDuProjet?.connexionApple !== undefined, connexionCleAcces: comptesDuProjet?.connexionCleAcces !== undefined, doubleAuthentification: comptesDuProjet?.doubleAuthentification !== undefined, suppressionCompte: (comptesDuProjet?.routes ?? []).some((r) => r.regles.some((x) => x.soi && x.actions.includes('supprimer'))), comptes: { invitations: comptesDuProjet?.invitations !== undefined, oublie: comptesDuProjet?.motDePasseOublie !== undefined, inscription: comptesDuProjet?.inscriptionLibre !== undefined }, fidelite: programme.serveurs[0]?.fidelite, routes: new Map(), donnees: new Map() };
+  const liens: Liens = { actionsParametres: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, (a.parametres ?? []).map((p) => p.nom)] as [string, string[]])))), resumes: new Set(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.resumes ?? []).map((x) => `${adresseNormalisee(r.adresse)}/${simplifier(x.nom).replace(/_/g, '-')}`)))), champsCompte: programme.serveurs.flatMap((s) => (s.champsCompte ?? []).map((c) => c.nom)), payees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.apresPaiement ? [[r.apresPaiement.donnee, r.adresse] as [string, string]] : [])))), ia: ((s) => (s ? { noms: [...(s.ia ? [''] : []), ...(s.iasNommees ?? []).map((n) => n.nom)], serveur: s.nom, droit: s.droitIa !== undefined, donnees: s.donnees } : undefined))(programme.serveurs.find((s) => s.ia || s.iasNommees?.length)), agents: (() => { const noms: string[] = []; const routes = new Map<string, string>(); let serveur = ''; for (const s of programme.serveurs) { if (s.agents?.length) { if (!serveur) serveur = s.nom; for (const a of s.agents) noms.push(a.nom); } for (const r of s.routes) if (r.droitAgent) routes.set(r.droitAgent.agent, adresseRouteAgent(r.adresse)); } return noms.length ? { noms, routes, serveur } : undefined; })(), typesIa: programme.typesDeclares ?? [], serveursSens: programme.serveurs, actionsDonnees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, a.donnee] as [string, string])))), documentsDonnees: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).map((d) => [d.nom, d.donnee] as [string, string]))), documents: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).flatMap((d) => { const route = s.routes.find((r) => r.regles.some((x) => x.donnee === d.donnee && x.actions.includes('lire'))); return route ? [[d.nom, route.adresse] as [string, string]] : []; }))), actions: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, r.adresse] as [string, string])))), sources: new Map(), parleEnDirect: parleEnDirect(programme), serveur: programme.serveurs[0]?.nom, connexionGoogle: comptesDuProjet?.connexionGoogle !== undefined, connexionApple: comptesDuProjet?.connexionApple !== undefined, connexionCleAcces: comptesDuProjet?.connexionCleAcces !== undefined, doubleAuthentification: comptesDuProjet?.doubleAuthentification !== undefined, suppressionCompte: (comptesDuProjet?.routes ?? []).some((r) => r.regles.some((x) => x.soi && x.actions.includes('supprimer'))), comptes: { invitations: comptesDuProjet?.invitations !== undefined, oublie: comptesDuProjet?.motDePasseOublie !== undefined, inscription: comptesDuProjet?.inscriptionLibre !== undefined }, fidelite: programme.serveurs[0]?.fidelite, routes: new Map(), donnees: new Map() };
   liens.services = programme.serveurs.map((s) => s.nom);
   liens.salons = new Map(programme.serveurs.flatMap((s) => (s.salons ?? []).map((x) => [x.nom, s.nom] as [string, string])));
   liens.servicesDesRoutes = new Map(programme.serveurs.flatMap((s) => s.routes.map((r) => [adresseNormalisee(r.adresse), s.nom] as [string, string])));
@@ -1017,7 +1021,7 @@ class AnalysePage {
   /** Les fenêtres de la page, recensées d'avance : « montrer "…" » peut venir avant elles. */
   private readonly fenetres: { noeud: Fenetre; id: string; nom: string; ouverte: boolean; fermee: boolean }[] = [];
   /** Les blocs nommés (« section … avec nom "catalogue" »), et la ligne de leur « arrive en bas de ». */
-  private readonly blocsNommes = new Map<string, { id: string; ligne: number; bas?: number }>();
+  private readonly blocsNommes = new Map<string, { id: string; ligne: number; bas?: number; fil?: true }>();
   /** « glisse vers … sur "x" » : le bloc et le sens de chaque geste déjà écrit, et sa ligne. */
   private readonly gestes = new Map<string, number>();
   /** Les listes déplaçables (« pour chaque … dans taches avec deplacement »), avec la ligne de leur boucle. */
@@ -1663,6 +1667,11 @@ class AnalysePage {
       // Le multijoueur (salons.ts) : creer, rejoindre, quitter, partager, envoyer evenement.
       case 'ActionSalon':
         this.actionSalon(instruction, contexte);
+        return;
+
+      // Parler en direct avec une IA, arrêter un son, revenir en bas d'un fil (voix.ts).
+      case 'ActionVoix':
+        this.actionVoix(instruction, contexte);
         return;
 
       case 'Affectation': {
@@ -2713,7 +2722,7 @@ class AnalysePage {
         if (i.nom !== undefined) {
           const deja = this.blocsNommes.get(i.nom);
           if (deja) blocEnDouble(this.hote(), i.nom, deja.ligne, i.ligne);
-          else this.blocsNommes.set(i.nom, { id: `bloc_${simplifier(i.nom) || i.ligne}`, ligne: i.ligne });
+          else this.blocsNommes.set(i.nom, { id: `bloc_${simplifier(i.nom) || i.ligne}`, ligne: i.ligne, ...(i.styles.some((s) => s.propriete === 'defilement' && s.valeur === 'bas') ? { fil: true as const } : {}) });
         }
         this.recenserInteractions(i.corps);
       } else if (i.type === 'Condition') {
@@ -4132,6 +4141,9 @@ class AnalysePage {
         return TEXTE;
       case 'ValeurSalon':
         return this.valeurSalon(expression);
+      case 'ValeurVoix':
+        this.valeurVoix(expression);
+        return BOOLEEN;
       case 'ValeurJeu':
         return this.jeux.valeur(expression, { contexte: this.contexteActuel, dansFonction: this.fonctionOuverte !== undefined });
       case 'SurCarteGraphique':
@@ -6434,6 +6446,66 @@ class AnalysePage {
     }
   }
 
+  /** Une phrase de conversation, de son ou de fil (voix.ts). */
+  private actionVoix(action: ActionVoix, contexte: Contexte): void {
+    const phrase = PHRASES_VOIX[action.operation];
+    if (this.fonctionOuverte !== undefined) this.erreur(`une fonction calcule une valeur : « ${phrase} » s’écrit dans un événement.`, action.ligne);
+    else if (contexte === 'vue') this.horsEvenement(phrase, action.ligne);
+    if (action.operation === 'basDuFil') {
+      this.fil(action);
+      return;
+    }
+    if (action.operation === 'arreterSons') return;
+    if (action.operation !== 'parler') {
+      this.conversationAttendue(phrase, action.ligne);
+      return;
+    }
+    // Le micro ne s'ouvre jamais seul : il faut un geste, et les navigateurs l'exigent aussi.
+    const { sansGeste } = this.placeGeste(contexte);
+    if (sansGeste) this.erreur(`« parler en direct » ouvre le micro : il lui faut le geste de la personne (un clic), pas ${sansGeste === 'chargement' ? 'l’ouverture de la page' : 'une minuterie'}.`, action.ligne);
+    for (const morceau of action.morceaux ?? []) {
+      if ('texte' in morceau) continue;
+      const type = this.typeDe(morceau.valeur);
+      if (estConnu(type) && !['texte', 'nombre', 'booleen', 'sorte'].includes(type.genre)) this.erreur(`${decrire(morceau.valeur)} est ${decrireType(type)} : dans l'adresse « ${action.adresse} », une valeur est un texte ou un nombre (un identifiant, une page).`, action.ligne);
+    }
+    for (const { cle, valeur } of action.parametres ?? []) {
+      const type = this.typeDe(valeur);
+      if (estConnu(type) && !['texte', 'nombre', 'booleen', 'sorte'].includes(type.genre)) this.erreur(`« ${cle} = … » est ${decrireType(type)} : à l'ouverture d'une conversation, une valeur est un texte, un nombre, vrai ou faux.`, action.ligne);
+    }
+    verifierParler(action, this.liens.sources, (m, l) => this.erreur(m, l));
+    const symbole = this.variable(action.variable!, action.ligne);
+    if (!symbole) return;
+    if (!estConnu(symbole.type)) {
+      symbole.type = TYPE_APPEL_DIRECT;
+      if (symbole.origine) this.resultat.types.set(symbole.origine, TYPE_APPEL_DIRECT);
+    } else if (!compatibles(symbole.type, TYPE_APPEL_DIRECT)) {
+      this.erreur(`« ${action.variable} » est ${decrireType(symbole.type)} ; elle suit l'appel (etat, entendu, dit, niveau, fin). Déclarez variable ${action.variable} = rien.`, action.ligne);
+    }
+  }
+
+  /** « micro est coupe », « un son joue », « "fil" est remonte ». */
+  private valeurVoix(valeur: ValeurVoix): void {
+    if (valeur.etat === 'microCoupe') this.conversationAttendue('micro est coupe', valeur.ligne);
+    if (valeur.etat === 'filRemonte') this.fil(valeur);
+  }
+
+  private conversationAttendue(phrase: string, ligne: number): void {
+    if (this.liens.parleEnDirect) return;
+    this.erreur(`« ${phrase} » agit sur une conversation, et aucune page n'en ouvre : écrivez d'abord parler en direct avec "…" de la source "…" dans appel. Pour un appel entre personnes, il faut un bloc serveur "…" dans ce fichier.`, ligne);
+  }
+
+  /** Le bloc nommé par « "fil" est remonte » ou « aller en bas de "fil" » : il suit sa fin. */
+  private fil(phrase: { fil?: string; bloc?: string; ligne: number }): void {
+    const nom = phrase.fil!;
+    const bloc = this.blocsNommes.get(nom);
+    if (!bloc) {
+      this.erreur(`aucun fil « ${nom} » dans cette page : écrivez colonne "${nom}" avec defilement interne depuis le bas :${proposerNom(nom, this.blocsNommes.keys())}`, phrase.ligne);
+      return;
+    }
+    if (!bloc.fil) this.erreur(`« ${nom} » ne suit pas sa fin : écrivez colonne "${nom}" avec defilement interne depuis le bas :`, phrase.ligne);
+    phrase.bloc = bloc.id;
+  }
+
   /** Une phrase de salon dans une page (salons.ts). */
   private actionSalon(action: ActionSalon, contexte: Contexte): void {
     const phrase = { creer: 'creer un salon', rejoindre: 'rejoindre le salon', quitter: 'quitter le salon', partager: 'partager … avec le salon', evenement: 'envoyer evenement … au salon' }[action.operation];
@@ -6521,6 +6593,11 @@ const TYPE_FIDELITE: TypeValeur = {
   ],
 };
 
+const PHRASES_VOIX: Record<ActionVoix['operation'], string> = {
+  parler: 'parler en direct', raccrocher: 'raccrocher', couperMicro: 'couper micro', activerMicro: 'activer micro',
+  couperParole: 'couper la parole', arreterSons: 'arreter le son', basDuFil: 'aller en bas de',
+};
+
 /** Ce qu'une fonction ne peut pas faire (elle calcule une valeur) : le nom de l'action, ou rien. */
 function actionInterditeDansUneFonction(instruction: Instruction): string | undefined {
   switch (instruction.type) {
@@ -6574,6 +6651,8 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return 'verifier identite';
     case 'Vibration':
       return 'vibrer';
+    case 'ActionVoix':
+      return PHRASES_VOIX[instruction.operation];
     case 'GesteReunion':
       return 'geste de réunion';
     case 'CommencerActivite':

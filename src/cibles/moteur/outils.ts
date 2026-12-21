@@ -265,8 +265,8 @@ function fenetre(dialogue, ouverte, fermer, obligatoire) {
 }
 
 ${SUIVRE_LA_FIN_JS.replace(/^ {2}/gm, '')}/** Le fil s'arrête avec ce qui l'a dessiné (la page, un « si », une fenêtre). */
-function suivreLeBas(zone) {
-  nettoyer(suivreLaFin(zone));
+function suivreLeBas(zone, garder) {
+  nettoyer(suivreLaFin(zone, undefined, garder));
 }
 
 /** « arrive en bas de » : la suite se charge quand le bas du bloc approche ; trois chargements sans effet arrêtent l'observation. */

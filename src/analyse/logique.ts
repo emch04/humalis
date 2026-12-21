@@ -390,6 +390,9 @@ class Traduction {
         if (e.operation !== 'joueurs') this.erreur('« le salon est connecte » se lit dans une page : le serveur, lui, est toujours là.', e.ligne);
         else if (!this.dansSalon) this.erreur(`« joueurs du salon » s'écrit dans un bloc d'un salon du serveur (quand un joueur rejoint, quand un joueur quitte, quand un evenement … arrive dans, a chaque pas de).`, e.ligne);
         return { genre: 'local', nom: LOCALE_JOUEURS_SALON };
+      case 'ValeurVoix':
+        this.erreur('« micro est coupe », « un son joue » et « … est remonte » se lisent dans une page, pas dans le serveur.', e.ligne);
+        return { genre: 'valeur', valeur: false };
       case 'Nombre':
       case 'Booleen':
         return { genre: 'valeur', valeur: e.valeur as number | boolean };

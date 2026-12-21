@@ -477,6 +477,10 @@ export function verifierRequeteSource(
     );
     return undefined;
   }
+  if (route.direct) {
+    erreur(`la route « ${route.adresse} » de la source « ${info.source.nom} » ouvre une conversation : écrivez parler en direct avec "${route.adresse}" de la source "${info.source.nom}" dans appel.`, requete.ligne);
+    return undefined;
+  }
   // Sans champ, une route qui ne sait que créer reçoit quand même un envoi : « envoyer requete vers "deconnexion" ».
   // Une variable qui attend une liste veut lire : la règle manque, et l'erreur le dit.
   const sansChamp = requete.donnees.length === 0 && !requete.filtrant;

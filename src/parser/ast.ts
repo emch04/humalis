@@ -631,6 +631,8 @@ export interface RouteSource {
   type: 'RouteSource';
   adresse: string;
   regles: RegleSource[];
+  /** « parler en direct » : la route ouvre une conversation vocale. */
+  direct?: true;
   ligne: number;
 }
 
@@ -1222,6 +1224,7 @@ export type Instruction =
   | import('./ast-robots.js').SimulationPage
   | import('./ast-robots.js').RecommencerSimulation
   | import('./salons.js').ActionSalon
+  | import('./voix.js').ActionVoix
   | Production
   | OptionProgramme
   | import('./persistance.js').ActionPersistance
@@ -2438,6 +2441,7 @@ export interface TestValeur {
 
 export type Expression =
   | import('./salons.js').ValeurSalon
+  | import('./voix.js').ValeurVoix
   | AppelMethode
   | CetteFiche
   | EmballageRole

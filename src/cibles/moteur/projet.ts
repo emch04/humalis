@@ -50,6 +50,7 @@ import { realisteJs } from '../commun/rendu-realiste-web.js';
 import { emploieLaRefraction, emploieLeVent, emploieLesMatieresFines } from '../commun/rendu-r4.js';
 import { emploieLaLumiereIndirecte, emploieLEau, emploieLesRayons, emploieLesReflets, emploieLeSuiviDuSoleil, emploieLeR3 } from '../commun/lumiere-indirecte.js';
 import { emploieLesLumieresStudio } from '../commun/lumieres-studio.js';
+import { DIRECT_JS, SONS_JS, suitLesFils, suitLesSons } from '../commun/voix-web.js';
 import { SALONS_JS } from '../commun/salons-js.js';
 import { CHEMINS_JS } from '../commun/navigation3d.js';
 import { TEXTURES_WEB_JS, emploieDesTexturesKtx2 } from '../commun/textures-ktx2.js';
@@ -183,6 +184,8 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
     filtresDesPages: new Map(application.ecrans.filter((e) => e.filtres?.length).map((e) => [e.nom, e.filtres!.map((f) => f.nom)])),
     composants: new Map(application.composants.map((c) => [c.nom, c])),
     externes,
+    sonsSuivis: suitLesSons([application.ecrans, application.composants, application.disposition]),
+    filsSuivis: suitLesFils([application.ecrans, application.composants, application.disposition]),
     medias: options.medias,
     fonctionsGlobales: application.fonctions.map((f) => nomJs(f.nom)),
     ...(application.langues ? { langues: application.langues } : {}),
@@ -464,6 +467,8 @@ document.title = ${traduit('Page introuvable')};
   if (application.partages.some((p) => p.locale)) fichiers.set('src/humalis/donnees-locales.js', DONNEES_LOCALES_JS);
   // Les expériences : le tirage avec @astratra/flags, la clé de la personne, les mesures (src/cibles/commun/experiences-js.ts).
   if (application.experiences?.length) fichiers.set('src/humalis/experiences.js', experiencesNavigateurJs(application));
+  // Parler en direct avec une IA : la conversation (commun/voix-web.ts), qui demande son adresse à serveur.js.
+  if ([...fichiers.values()].some((c) => typeof c === 'string' && /from '\.\.?\/(?:humalis\/)?direct\.js'/.test(c))) fichiers.set('src/humalis/direct.js', DIRECT_JS);
   const parleAuServeur = [...fichiers.entries()].some(([n, c]) => n.endsWith('.js') && /from '[^']*serveur\.js'/.test(c));
   const sessionDuServeur = session && application.serveurs.length > 0 && !application.sources.some((x) => x.session);
   if (parleAuServeur || session) fichiers.set('src/humalis/serveur.js', serveurJs({ application, session, sessionDuServeur }));
@@ -578,9 +583,11 @@ document.title = ${traduit('Page introuvable')};
   const avecRealiste = emploieLeRenduRealiste(application);
   if (avecMesures && aDesJeux) fichiers.set('src/humalis/mesures.js', filtrerEffetsMesures(MESURES_JS, avecRealiste, emploieLeR3(application)));
   if (textes.some((c) => /from '\.\.\/humalis\/jeux\.js'|from '\.\/jeux\.js'/.test(c))) {
-    fichiers.set('src/humalis/jeux.js', jeuxJs(avecMesures));
+    fichiers.set('src/humalis/jeux.js', jeuxJs(avecMesures, contexte.sonsSuivis));
     fichiers.set('src/humalis/cartes.js', cartesJs(application.cartesTuiles));
   }
+  // Les sons suivis et les fils remontés (commun/voix-web.ts).
+  if (textes.some((c) => /from '\.\.?\/(?:humalis\/)?sons\.js'/.test(c)) || (contexte.sonsSuivis && fichiers.has('src/humalis/jeux.js'))) fichiers.set('src/humalis/sons.js', SONS_JS);
   // Le multijoueur : les salons du serveur Humalis (commun/salons-js.ts).
   if (textes.some((c) => /from '\.\.\/humalis\/salons\.js'|from '\.\/salons\.js'/.test(c))) fichiers.set('src/humalis/salons.js', SALONS_JS);
   // La 3D : notre moteur de rendu sur WebGL 2 (commun/jeux3d-web.ts) ; il importe jeux.js.
@@ -604,7 +611,7 @@ document.title = ${traduit('Page introuvable')};
     fichiers.set('src/humalis/dessins3d.js', dessins.registre);
     for (const [c, contenu] of dessins.fichiers) fichiers.set(c, contenu);
     if (!fichiers.has('src/humalis/jeux.js')) {
-      fichiers.set('src/humalis/jeux.js', jeuxJs(avecMesures));
+      fichiers.set('src/humalis/jeux.js', jeuxJs(avecMesures, contexte.sonsSuivis));
       fichiers.set('src/humalis/cartes.js', cartesJs(application.cartesTuiles));
     }
   }

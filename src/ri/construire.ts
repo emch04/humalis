@@ -1138,6 +1138,15 @@ class Construction {
         case 'ActionSalon':
           actions.push(...actionsDuSalon(instruction, (e) => this.valeur(e)));
           break;
+        case 'ActionVoix':
+          if (instruction.operation === 'parler') {
+            actions.push({
+              type: 'voix', operation: 'parler', source: instruction.source!, adresse: instruction.adresse!, ...this.morceauxAdresse(instruction),
+              parametres: (instruction.parametres ?? []).map((p) => ({ cle: p.cle, valeur: this.valeur(p.valeur) })), variable: instruction.variable!,
+            });
+          } else if (instruction.operation === 'basDuFil') actions.push({ type: 'voix', operation: 'basDuFil', fil: instruction.bloc ?? '' });
+          else actions.push({ type: 'voix', operation: instruction.operation });
+          break;
         case 'ActionPersistance':
           actions.push({ type: 'persistance', valeur: { type: 'generaliste', operation: instruction.valeur.operation, arguments: instruction.valeur.arguments.map((argument) => this.valeur(argument)) } });
           break;
@@ -2238,6 +2247,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'themeAutomatique' };
     case 'ValeurSalon':
       return valeurDuSalon(expression);
+    case 'ValeurVoix':
+      return { type: 'voix', etat: expression.etat, ...(expression.bloc !== undefined ? { fil: expression.bloc } : {}) };
     case 'ValeurJeu':
       return valeurJeuDe(expression, { valeur });
     case 'SurCarteGraphique':

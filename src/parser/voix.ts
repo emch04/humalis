@@ -1,0 +1,166 @@
+/**
+ * Parler en direct avec une IA, arrêter un son, revenir en bas d'un fil.
+ *
+ * Dans une source :
+ *     route "assistant/direct" :
+ *         parler en direct
+ *
+ * Dans une page :
+ *     parler en direct avec "assistant/direct" de la source "api" dans appel [avec conversation = c.id]
+ *     raccrocher      couper micro      activer micro      couper la parole      si micro est coupe :
+ *     si un son joue :      arreter le son
+ *     si "fil" est remonte :      aller en bas de "fil"
+ *
+ * Les petits mots (« un », « le », « la », « de ») sont écartés par le lexer.
+ */
+import type { Comparaison, Expression, MorceauAdresse } from './ast.js';
+import type { Token } from '../lexer/types.js';
+import { ErreurSyntaxique } from './erreurs.js';
+import type { FluxTokens } from './fluxTokens.js';
+import { estLeMot } from './parser.js';
+
+export type OperationVoix = 'parler' | 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'basDuFil';
+
+export interface ActionVoix {
+  type: 'ActionVoix';
+  operation: OperationVoix;
+  /** « parler en direct avec "assistant/direct" de la source "api" dans appel ». */
+  source?: string;
+  adresse?: string;
+  morceaux?: MorceauAdresse[];
+  parametres?: { cle: string; valeur: Expression }[];
+  variable?: string;
+  /** « aller en bas de "fil" » : le nom écrit, puis (posé par l'analyse) l'identifiant du bloc. */
+  fil?: string;
+  bloc?: string;
+  ligne: number;
+}
+
+/** « micro est coupe » (d'une conversation), « un son joue », « "fil" est remonte » : vrai ou faux. */
+export interface ValeurVoix {
+  type: 'ValeurVoix';
+  etat: 'microCoupe' | 'sonJoue' | 'filRemonte';
+  fil?: string;
+  bloc?: string;
+  ligne: number;
+}
+
+const EXEMPLE = 'parler en direct avec "assistant/direct" de la source "api" dans appel';
+
+const finDeLigne = (t: Token) => ['FIN_LIGNE', 'FIN_FICHIER', 'INDENT', 'DEDENT'].includes(t.type);
+const suite = (flux: FluxTokens, ...mots: string[]) => mots.every((m, i) => estLeMot(flux.regarder(i), m));
+const estAvec = (flux: FluxTokens) => flux.verifier('MOT_CLE', 'avec') || estLeMot(flux.actuel(), 'avec');
+
+/** « parler en direct », seule sur sa ligne, dans une route de source. */
+export function lireRouteEnDirect(flux: FluxTokens): boolean {
+  if (!suite(flux, 'parler', 'en', 'direct')) return false;
+  const ligne = flux.actuel().ligne;
+  for (let i = 0; i < 3; i++) flux.avancer();
+  if (!finDeLigne(flux.actuel())) throw new ErreurSyntaxique('dans une route de source, « parler en direct » est seul sur sa ligne.', ligne);
+  return true;
+}
+
+interface Outils {
+  expression: (flux: FluxTokens) => Expression;
+  adresse: (flux: FluxTokens, attendu: string) => { adresse: string; morceaux?: MorceauAdresse[] };
+}
+
+function analyserParler(flux: FluxTokens, outils: Outils): ActionVoix {
+  const { ligne } = flux.actuel();
+  for (let i = 0; i < 3; i++) flux.avancer();
+  if (!estAvec(flux)) throw new ErreurSyntaxique(`il manque la route de la conversation : ${EXEMPLE}`, ligne);
+  flux.avancer();
+  const { adresse, morceaux } = outils.adresse(flux, `la route de la conversation entre guillemets : ${EXEMPLE}`);
+  if (!estLeMot(flux.actuel(), 'source') || flux.regarder(1).type !== 'CHAINE') {
+    throw new ErreurSyntaxique(`une conversation passe par une API déclarée : ajoutez « de la source "…" » (${EXEMPLE})`, ligne);
+  }
+  flux.avancer();
+  const source = flux.avancer().valeur;
+  const parametres: { cle: string; valeur: Expression }[] = [];
+  let variable: string | undefined;
+  while (!finDeLigne(flux.actuel())) {
+    if (variable === undefined && flux.accepter('MOT_CLE', 'dans')) {
+      variable = flux.attendreNom('le nom de la variable qui suit l\'appel').nom;
+    } else if (parametres.length === 0 && estAvec(flux)) {
+      flux.avancer();
+      do {
+        const cle = flux.attendreNom('le nom de la valeur envoyée à l\'ouverture (avec conversation = c.id)').nom;
+        flux.attendre('PONCTUATION', '=', `« = » suivi de la valeur de « ${cle} »`);
+        parametres.push({ cle, valeur: outils.expression(flux) });
+      } while (flux.accepter('MOT_CLE', 'et'));
+    } else {
+      const lu = flux.actuel();
+      throw new ErreurSyntaxique(`« ${lu.original ?? lu.valeur} » est de trop ; on écrit : ${EXEMPLE}`, lu.ligne);
+    }
+  }
+  if (variable === undefined) throw new ErreurSyntaxique(`il manque « dans » et la variable qui suit l'appel : ${EXEMPLE}`, ligne);
+  return { type: 'ActionVoix', operation: 'parler', source, adresse, ...(morceaux ? { morceaux } : {}), parametres, variable, ligne };
+}
+
+/** Les phrases qui font un appel entre personnes ou une réunion. */
+const PHRASES_ENTRE_PERSONNES = [['appeler', 'en'], ['decrocher'], ['refuser', 'appel'], ['appel', 'arrive'], ['reunion', '""'], ['salle', '""']];
+
+/**
+ * « raccrocher », « couper micro »… servent aux deux sortes d'appel. Dans la page (ou le composant) qui parle en
+ * direct, ils visent la conversation. Ailleurs, l'appel entre personnes ; et la conversation encore dans un fichier
+ * qui n'a ni appel, ni réunion, ni serveur (le composant d'une page, rangé à part).
+ */
+function viseLaConversation(flux: FluxTokens): boolean {
+  if (flux.contient(['parler', 'en', 'direct'], 'bloc')) return true;
+  if (PHRASES_ENTRE_PERSONNES.some((mots) => flux.contient(mots, 'tout'))) return false;
+  return flux.contient(['parler', 'en', 'direct'], 'tout') || !flux.contient(['serveur', '""'], 'tout');
+}
+
+const GESTES: [string[], OperationVoix][] = [
+  [['raccrocher'], 'raccrocher'],
+  [['couper', 'micro'], 'couperMicro'],
+  [['activer', 'micro'], 'activerMicro'],
+];
+
+/** `deLaPersonne` : la phrase vient de son programme, pas de la barre d'une réunion que Humalis écrit lui-même. */
+export function analyserActionVoix(flux: FluxTokens, outils: Outils, deLaPersonne: boolean): ActionVoix | undefined {
+  const { ligne } = flux.actuel();
+  if (suite(flux, 'parler', 'en', 'direct')) return analyserParler(flux, outils);
+  const seule = (operation: OperationVoix, ...mots: string[]): ActionVoix | undefined => {
+    if (!suite(flux, ...mots) || !finDeLigne(flux.regarder(mots.length))) return undefined;
+    for (let i = 0; i < mots.length; i++) flux.avancer();
+    return { type: 'ActionVoix', operation, ligne };
+  };
+  const neuve = seule('couperParole', 'couper', 'parole') ?? seule('arreterSons', 'arreter', 'son');
+  if (neuve) return neuve;
+  if (suite(flux, 'aller', 'en', 'bas') && flux.regarder(3).type === 'CHAINE') {
+    for (let i = 0; i < 3; i++) flux.avancer();
+    return { type: 'ActionVoix', operation: 'basDuFil', fil: flux.avancer().valeur, ligne };
+  }
+  if (!deLaPersonne) return undefined;
+  for (const [mots, operation] of GESTES) {
+    if (suite(flux, ...mots) && finDeLigne(flux.regarder(mots.length)) && viseLaConversation(flux)) return seule(operation, ...mots);
+  }
+  return undefined;
+}
+
+/** « son joue », « "fil" est remonte » (« n'est pas remonte ») commencent ici. */
+export function commenceTestVoix(flux: FluxTokens, i: number): boolean {
+  if (estLeMot(flux.regarder(i), 'son') && estLeMot(flux.regarder(i + 1), 'joue')) return true;
+  if (flux.regarder(i).type !== 'CHAINE' || !estLeMot(flux.regarder(i + 1), 'est')) return false;
+  return estLeMot(flux.regarder(i + 2), 'remonte') || (estLeMot(flux.regarder(i + 2), 'pas') && estLeMot(flux.regarder(i + 3), 'remonte'));
+}
+
+export function analyserTestVoix(flux: FluxTokens, deLaPersonne: boolean): Comparaison | undefined {
+  const { ligne } = flux.actuel();
+  const test = (gauche: ValeurVoix, pas = false): Comparaison => ({ type: 'Comparaison', gauche, operateur: pas ? 'faux' : 'vrai', seule: true, ligne });
+  if (commenceTestVoix(flux, 0)) {
+    const debut = flux.avancer();
+    flux.avancer();
+    if (debut.type !== 'CHAINE') return test({ type: 'ValeurVoix', etat: 'sonJoue', ligne });
+    const pas = estLeMot(flux.actuel(), 'pas');
+    if (pas) flux.avancer();
+    flux.avancer();
+    return test({ type: 'ValeurVoix', etat: 'filRemonte', fil: debut.valeur, ligne }, pas);
+  }
+  if (!deLaPersonne || !suite(flux, 'micro', 'est')) return undefined;
+  const pas = estLeMot(flux.regarder(2), 'pas');
+  if (!estLeMot(flux.regarder(pas ? 3 : 2), 'coupe') || !viseLaConversation(flux)) return undefined;
+  for (let i = 0; i < (pas ? 4 : 3); i++) flux.avancer();
+  return test({ type: 'ValeurVoix', etat: 'microCoupe', ligne }, pas);
+}

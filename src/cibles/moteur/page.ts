@@ -30,6 +30,7 @@ import { ficheAvec } from '../web/valeurs.js';
 import { changementDeCle, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { positionSure } from '../../ri/positions.js';
 import { NOMS_SALONS } from '../commun/salons-js.js';
+import { actionVoixJs, NOMS_DIRECT, NOMS_SONS, parleEnDirect } from '../commun/voix-web.js';
 import { NOMS_JEUX, physiqueJs, reglagesSceneJs, sonJs, variablesDesFormes } from '../commun/jeux-web.js';
 import { NOMS_PHYSIQUE } from '../commun/physique-web.js';
 import { NOMS_CHEMINS } from '../commun/navigation3d.js';
@@ -177,6 +178,10 @@ function html(liste: M[]): string {
 
 /** Ce que le moteur ajoute au contexte du site. */
 export interface ContexteMoteur extends ContexteSite {
+  /** « un son joue », « arreter le son » : chaque son joué est suivi (humalis/sons.js). */
+  sonsSuivis?: boolean;
+  /** « "fil" est remonte », « aller en bas de "fil" » : chaque fil nommé dit où en est la personne. */
+  filsSuivis?: boolean;
   /** Les modules JavaScript et les composants d'autres frameworks : nom → chemin d'import depuis src/couches. */
   externes: Map<string, { chemin: string }>;
   /** « utiliser bibliotheque … depuis web "./x.js" » : l'adresse écrite → chemin d'import depuis src/humalis. */
@@ -765,11 +770,17 @@ export class GenerateurMoteur extends GenerateurPage {
       case 'gesteReunion':
         e.ligne(action.valeur ? `await reunion.rejoindre(${x(action.valeur)});` : `await reunion.${action.geste}();`);
         return true;
+      case 'voix':
+        if (action.operation === 'parler') this.besoins.serveur = true;
+        e.ligne(actionVoixJs(action, x, (a) => adresseJs(a, x, chaine), (nom) => this.lu(nom)));
+        return true;
       case 'vibration':
         e.ligne('appareil.vibrer();');
         return true;
       case 'son':
-        if (action.valeur) {
+        if (action.valeur && this.moteur.sonsSuivis) {
+          e.ligne(`jouerSonSuivi(${x(action.valeur)}${action.volume ? `, ${x(action.volume)}` : ''});`);
+        } else if (action.valeur) {
           e.ligne(`((u, v) => { if (!u) return; const a = new Audio(String(u)); if (v !== undefined) a.volume = Number(v); void a.play().catch(() => {}); })(${x(action.valeur)}, ${action.volume ? x(action.volume) : 'undefined'});`);
         } else {
           e.ligne(sonJs(action, x));
@@ -1073,6 +1084,8 @@ export class GenerateurMoteur extends GenerateurPage {
       this.ecrireDepartsMoteur(corps);
       this.ecrireInspection(corps);
       for (const fonction of this.fonctions) this.ecrireFonction(corps, fonction);
+      // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
+      if (parleEnDirect([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('finirAvecLaPage();');
       // « a chaque image » : 60 pas par seconde tant que la page est ouverte (humalis/jeux.js).
       const boucle = this.jeu?.boucle;
       if (boucle) corps.ligne(`boucleDeJeu({ pas: ${boucle.fonction}${boucle.tantQue ? `, actif: () => ${conditionJs(boucle.tantQue, this.contexte)}` : ''} });`);
@@ -1169,6 +1182,8 @@ ${this.gabarits.map((g) => `const ${g.nom} = /*#__PURE__*/ gabarit(${chaine(g.ht
       this.ecrireEtatMoteur(corps);
       for (const calcul of this.ecran.calculs) this.ecrireCalcul(corps.repere(calcul.ligne), calcul.nom, calcul.valeur);
       for (const fonction of this.fonctions) this.ecrireFonction(corps, fonction);
+      // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
+      if (parleEnDirect([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('finirAvecLaPage();');
       const options: string[] = [];
       if (this.minuteries.length > 0) this.ecrireMinuteries(corps, options);
       if (options.length > 0) corps.ligne('minuteriesDeCouche(minuteries);');
@@ -1487,7 +1502,7 @@ ${this.avecPlanificateur(corps.texte())}}
     const gestes = noeud.id !== undefined ? this.gestesDesBlocs.get(noeud.id) : undefined;
     const liaisonGestes = gestes ? [`glisserHumalis(@, { ${Object.entries(gestes).map(([s, f]) => `${s}: ${f}`).join(', ')} });`] : [];
     // « defilement interne depuis le bas » : le fil suit sa fin (commun/fil.ts) ; il s'arrête avec ce qui l'a dessiné.
-    const liaisonFil = noeud.options.some((o) => o.nom === 'defilement' && o.valeur === 'bas') ? ['suivreLeBas(@);'] : [];
+    const liaisonFil = noeud.options.some((o) => o.nom === 'defilement' && o.valeur === 'bas') ? [noeud.id !== undefined && this.moteur.filsSuivis ? `suivreLeBas(@, signalerFil(${chaine(noeud.id)}, @));` : 'suivreLeBas(@);'] : [];
     const noeudBloc = el(BALISES_BLOC[noeud.genre] ?? 'div', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['class', this.classesDuBlocM(noeud, env)], ['id', noeud.ancre]], enfants, [...liaisonGestes, ...liaisonFil]);
     if (noeud.id !== undefined) this.enVisibilite(noeud.id, [noeudBloc], env, sortie);
     else sortie.push(noeudBloc);
@@ -1899,7 +1914,7 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 };
 
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
-export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
+export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_DIRECT, ...NOMS_SONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
 
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
 const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'suivreLeBas', 'mettreEnForme', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
@@ -1924,7 +1939,7 @@ export function nomsEmployes(code: string): Set<string> {
 }
 
 /** Tous les noms que le code d'une page peut importer du moteur (tests/noms-dans-les-textes.test.ts). */
-export const NOMS_IMPORTES = (): string[] => [...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_MESURES_JS, ...NOMS_CARTE, ...NOMS_TABLEAUX, ...NOMS_IA_APPAREIL, ...NOMS_PAROLE, ...NOMS_AGENTS_APPAREIL, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS];
+export const NOMS_IMPORTES = (): string[] => [...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_DIRECT, ...NOMS_SONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_MESURES_JS, ...NOMS_CARTE, ...NOMS_TABLEAUX, ...NOMS_IA_APPAREIL, ...NOMS_PAROLE, ...NOMS_AGENTS_APPAREIL, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS];
 
 /** La classe « humalis-mise-en-forme », à côté de celles que le programme donne (qui peuvent suivre une condition). */
 function avecClasseMiseEnForme(attrs: [string, Attr | undefined][]): [string, Attr | undefined][] {
@@ -1954,6 +1969,8 @@ function importsDe(codeEntier: string, dossier: string, moteur: ContexteMoteur, 
     ligne(/\bhumalisGraphique\./.test(code) ? ['humalisGraphique'] : [], `${dossier}/graphique.js`) +
     ligne(prendre(NOMS_JEUX), `${dossier}/jeux.js`) +
     ligne(prendre(NOMS_SALONS), `${dossier}/salons.js`) +
+    ligne(prendre(NOMS_DIRECT), `${dossier}/direct.js`) +
+    ligne(prendre(NOMS_SONS), `${dossier}/sons.js`) +
     ligne(prendre(NOMS_JEUX3D), `${dossier}/jeux3d.js`) +
     ligne(prendre(NOMS_SEQUENCE), `${dossier}/sequence.js`) +
     ligne(prendre(['simulationHumalis', 'recommencerSimulationHumalis']), `${dossier}/simulation.js`) +

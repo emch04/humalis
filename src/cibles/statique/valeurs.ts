@@ -9,6 +9,7 @@
  * Les deux suivent les mêmes règles que JavaScript (`===`, `+`, gabarits),
  * pour que le HTML de départ et le premier dessin soient identiques.
  */
+import { valeurVoixJs } from '../commun/voix-web.js';
 import { lectureTableauJs, tableauJs } from '../commun/tableaux-js.js';
 import { affecterJs, emploiDuTempsJs, fichierModeleJs, optimiserJs, tourneesJs } from '../commun/optim-js.js';
 import { symboliqueJs } from '../commun/symbolique-js.js';
@@ -306,6 +307,9 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     // Le multijoueur (humalis/salons.js du moteur).
     case 'salon':
       return valeurSalonJs(valeur);
+    // Une conversation, un son, un fil (humalis/direct.js et humalis/sons.js du moteur).
+    case 'voix':
+      return valeurVoixJs(valeur);
     case 'generaliste':
       return operationGeneraliste(valeur, (v) => listeLue(v, contexte));
     case 'champDonnee': {
@@ -726,6 +730,7 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
       const objet = evaluer(valeur.objet, env) as Record<string, unknown> | null | undefined;
       return objet == null ? undefined : objet[camel(valeur.champ)];
     }
+    case 'voix':
     case 'utilisateur':
     case 'etatRequete':
     // Le HTML de départ n'écrit aucun mouvement, et ne connaît pas le thème du visiteur.
