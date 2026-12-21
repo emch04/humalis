@@ -16,7 +16,7 @@ import type { Application, ComposantHumalis, DispositionRI, Ecran, NoeudVue } fr
 import { captureClient, codeCaptureNavigateur } from '../capture-erreurs.js';
 import { copiesDesDossiers, copiesDesMedias, type InfoMedia } from '../../ri/medias.js';
 import { simplifier } from '../../analyse/elements.js';
-import { MENU_REPLIABLE_JS, enTetePublication, planDuSite } from '../statique/projet.js';
+import { MENU_REPLIABLE_JS, SOUS_MENUS_JS, enTetePublication, planDuSite } from '../statique/projet.js';
 import { usageElements } from '../statique/elements-js.js';
 import { QRCODE_GENERATOR } from '../statique/qrcode-donnees.js';
 import { avecDoubleWeb, avecLocalesSynchro, avecSecuriteWeb, COMPTE_SECURISE_JS, DONNEES_LOCALES_JS, reglagesLocale } from '../commun/donnees-comptes-web.js';
@@ -528,6 +528,7 @@ document.title = ${traduit('Page introuvable')};
   const site: string[] = [];
   const pagesTable = new Map(application.ecrans.map((e) => [e.nom, chemins.get(e.nom)!]));
   if (textes.some((c) => c.includes('humalis-menu-bouton'))) site.push(MENU_REPLIABLE_JS);
+  if (textes.some((c) => c.includes('humalis-sous-menu-bouton'))) site.push(SOUS_MENUS_JS);
   if (suitLEntete(textes)) site.push(`${SUIVI_ENTETE}\nsuivreLaHauteurDeLEntete();`);
   if (animeAuDefilement(textes)) site.push(`${OBSERVATEUR_DEFILEMENT}\nobserverLeDefilement();`);
   const codes = [...fichiers.entries()].filter(([n]) => n.endsWith('.js')).map(([, c]) => c);
@@ -636,7 +637,8 @@ document.title = ${traduit('Page introuvable')};
 
   const tout = [...fichiers.values()];
   const formulaires = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue)).match(/"type":"formulaire"|"saisie":/) !== null;
-  const blocs = JSON.stringify([...application.ecrans, ...application.composants].map((e: { vue: NoeudVue[] }) => e.vue)).includes('"type":"bloc"');
+  // L'en-tête, le pied et la barre comptent aussi : un menu posé seulement dans l'en-tête reste en ligne.
+  const blocs = JSON.stringify([...application.ecrans, ...application.composants, ...[application.disposition?.entete, application.disposition?.pied, application.disposition?.barre].filter((x) => x).map((x) => x!.ecran)].map((e: { vue: NoeudVue[] }) => e.vue)).includes('"type":"bloc"');
   fichiers.set('src/humalis/styles.css', styles(formulaires, blocs) + cssEcran(tout) + cssElements(tout) + cssSautsDeLigne(application) + cssMouvement(tout) + cssInteractions(tout) + cssGraphique(tout, application.theme?.couleurs.map((c) => c.nom)) + (tout.some((c) => c.includes('humalis-scene')) ? JEUX_CSS + (avecMesures ? MESURES_CSS : '') : '') + cssTheme(application.theme, bascule, options.polices) + (application.ouverture ? OUVERTURE_CSS : '') + '\n@media (prefers-reduced-motion: no-preference) { ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.15s; } }\n');
 
   if (application.site) {

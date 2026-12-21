@@ -1792,6 +1792,18 @@ class Construction {
       noeud.index = groupe.index;
     }
     noeud.corps = this.vue(instruction.corps, gestionnaires);
+    // « menu : … deroulant "Ressources" : » : le deroulant devient un sous-menu (aussi sous « sur site : »).
+    if (instruction.genre === 'menu') {
+      const sorte = instruction.vertical ? 'colonne' : 'ligne';
+      const marquer = (enfants: NoeudVue[]): void => {
+        for (const enfant of enfants) {
+          if (enfant.type !== 'bloc') continue;
+          if (enfant.genre === 'deroulant') enfant.sousMenu = sorte;
+          else if (enfant.plateforme) marquer(enfant.corps);
+        }
+      };
+      marquer(noeud.corps);
+    }
     return noeud;
   }
 

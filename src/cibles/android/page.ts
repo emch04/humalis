@@ -1267,22 +1267,9 @@ export class GenerateurPage implements HoteActions {
   }
 
   private ecrireLien(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'element' }>): void {
-    let action: string | undefined = this.auClic(noeud.id);
-    // Une adresse à trous porte aussi son texte brut (« …/{m.id} ») : la valeur passe devant.
-    if (noeud.externeValeur) action = `ouvrirExterne(${this.valeurs.t(noeud.externeValeur)})`;
-    else if (noeud.externe) action = `ouvrirExterne(${chaineKotlin(noeud.externe)})`;
-    else if (noeud.adresseValeur) action = `ouvrirLien(nav, ${this.valeurs.t(noeud.adresseValeur)})`;
-    else if (noeud.versAncre !== undefined || (noeud.cible && lireCible(noeud.cible).ancre !== undefined)) {
-      const lue = noeud.cible ? lireCible(noeud.cible) : {};
-      const ancre = noeud.versAncre?.replace(/^.*#/, '') ?? (lue as { ancre?: string }).ancre ?? '';
-      const page = noeud.versAncre?.includes('#') && !noeud.versAncre.startsWith('#') ? noeud.versAncre.split('#')[0] : (lue as { page?: string }).page ?? noeud.cible;
-      action = [action, this.allerAncre(page === '' ? undefined : page, ancre, noeud.arguments)].filter(Boolean).join('; ') || undefined;
-    } else if (noeud.cible) {
-      const lue = lireCible(noeud.cible);
-      const route = lue.page ? this.route(lue.page, noeud.arguments) : undefined;
-      if (lue.page && !route) return this.refuser(`le lien vers « ${lue.page} », une page qui n'existe pas,`);
-      if (route) action = [action, `${versUneEntree(this.app.entrees ?? new Set(), noeud) ? 'allerAuMenu' : 'allerVers'}(nav, ${route})`].filter(Boolean).join('; ');
-    }
+    const lu = this.actionDuLien(noeud);
+    if (lu === null) return;
+    const action = lu;
     const icone = noeud.reglages?.icone;
     const css = this.css(noeud.classes, 'texte', noeud.classesSi);
     const m = modificateurs(noeud.options, 'lien', css);
@@ -1296,6 +1283,30 @@ export class GenerateurPage implements HoteActions {
       e.ligne(this.icone(icone, 'null', 20, 'MaterialTheme.colorScheme.primary'));
       e.ligne(contenu);
     });
+  }
+
+  /** Ce que fait un lien (ses événements, puis la page, l'ancre ou l'adresse où il mène) ; null s'il est refusé. */
+  private actionDuLien(noeud: Extract<NoeudVue, { type: 'element' }>): string | undefined | null {
+    let action: string | undefined = this.auClic(noeud.id);
+    // Une adresse à trous porte aussi son texte brut (« …/{m.id} ») : la valeur passe devant.
+    if (noeud.externeValeur) action = `ouvrirExterne(${this.valeurs.t(noeud.externeValeur)})`;
+    else if (noeud.externe) action = `ouvrirExterne(${chaineKotlin(noeud.externe)})`;
+    else if (noeud.adresseValeur) action = `ouvrirLien(nav, ${this.valeurs.t(noeud.adresseValeur)})`;
+    else if (noeud.versAncre !== undefined || (noeud.cible && lireCible(noeud.cible).ancre !== undefined)) {
+      const lue = noeud.cible ? lireCible(noeud.cible) : {};
+      const ancre = noeud.versAncre?.replace(/^.*#/, '') ?? (lue as { ancre?: string }).ancre ?? '';
+      const page = noeud.versAncre?.includes('#') && !noeud.versAncre.startsWith('#') ? noeud.versAncre.split('#')[0] : (lue as { page?: string }).page ?? noeud.cible;
+      action = [action, this.allerAncre(page === '' ? undefined : page, ancre, noeud.arguments)].filter(Boolean).join('; ') || undefined;
+    } else if (noeud.cible) {
+      const lue = lireCible(noeud.cible);
+      const route = lue.page ? this.route(lue.page, noeud.arguments) : undefined;
+      if (lue.page && !route) {
+        this.refuser(`le lien vers « ${lue.page} », une page qui n'existe pas,`);
+        return null;
+      }
+      if (route) action = [action, `${versUneEntree(this.app.entrees ?? new Set(), noeud) ? 'allerAuMenu' : 'allerVers'}(nav, ${route})`].filter(Boolean).join('; ');
+    }
+    return action;
   }
 
   private ecrireChamp(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'element' }>): void {
@@ -1553,6 +1564,28 @@ export class GenerateurPage implements HoteActions {
         const lue = noeud.etat ? this.portee.variables.get(noeud.etat) : undefined;
         const ouvert = lue ? (noeud.index !== undefined ? `egal(${lue}, ${nombreKt(noeud.index)})` : `vrai(${lue})`) : 'false';
         const basculer = lue ? (noeud.index !== undefined ? `${lue} = if (${ouvert}) -1.0 else ${nombreKt(noeud.index)}` : `${lue} = !vrai(${lue})`) : '';
+        // « menu : … deroulant "Ressources" : » : un bouton qui ouvre un DropdownMenu, une entrée par lien ; la page
+        // montrée porte une coche. Son état est celui du déroulant.
+        if (noeud.sousMenu === 'ligne' && lue) {
+          e.bloc(`Box(Modifier${m}) {`, () => {
+            e.bloc(`TextButton(onClick = { ${basculer} }, modifier = Modifier.semantics { stateDescription = if (${ouvert}) "déplié" else "replié" }) {`, () => {
+              e.ligne(`Text(${noeud.titre ? this.valeurs.t(noeud.titre) : '""'})`);
+              e.ligne(`Text(if (${ouvert}) " ▴" else " ▾", modifier = Modifier.clearAndSetSemantics { })`);
+            });
+            e.bloc(`DropdownMenu(expanded = ${ouvert}, onDismissRequest = { ${lue} = false }) {`, () => {
+              for (const lien of noeud.corps) {
+                if (lien.type !== 'element' || lien.genre !== 'lien') continue;
+                const action = this.actionDuLien(lien);
+                if (action === null) continue;
+                const page = lien.cible !== undefined && !lien.arguments && lien.versAncre === undefined && !lien.externe && !lien.externeValeur && !lien.adresseValeur ? lireCible(lien.cible).page : undefined;
+                const route = page ? this.route(page, undefined) : undefined;
+                const coche = route ? `, leadingIcon = if (nav.currentBackStackEntry?.destination?.route == ${route}) { { ${this.icone('coche', 'null', 18)} } } else null` : '';
+                e.ligne(`DropdownMenuItem(text = { Text(${this.texteDe(lien)}) }, onClick = { ${lue} = false; ${action ?? ''} }${coche})`);
+              }
+            });
+          });
+          break;
+        }
         e.bloc(`Column(Modifier.fillMaxWidth()${m}) {`, () => {
           e.bloc(`Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { ${basculer} }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {`, () => {
             e.ligne(`Text(${noeud.titre ? this.valeurs.t(noeud.titre) : '""'}, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))`);

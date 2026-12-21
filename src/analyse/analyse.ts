@@ -104,7 +104,7 @@ import { optionCanonique, erreurSurElement, OPTIONS } from './styles.js';
 import { contraste, FOND_PAGE } from './couleurs.js';
 import { verifierAccessibilite, verifierContrasteDuTheme } from './accessibilite.js';
 import { niveauxDesSousTitres } from './niveaux.js';
-import { verifierElementEcran, verifierBlocEcran, type Signaler } from './ecran.js';
+import { verifierElementEcran, verifierBlocEcran, texteSimple, type Signaler } from './ecran.js';
 import { connaitreIconesDessinees } from '../vocabulaire/icones.js';
 import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, TYPE_FICHIER_DU_SERVEUR, type FichiersDeLaPage } from './fichiers.js';
 import { verifierCarte, verifierMarqueur } from './carte.js';
@@ -2039,6 +2039,7 @@ class AnalysePage {
         // Deux blocs « sur site » et « sur application » n'existent jamais ensemble, comme « si » et « sinon ».
         if (instruction.plateforme) this.branches.push(this.elements.elementsDe(instruction.corps));
         this.blocMiseEnPage(instruction, contexte, place);
+        if (instruction.genre === 'menu') this.verifierSousMenus(instruction);
         this.valeursDeLaDescription(instruction.styles, instruction.ligne);
         if (instruction.plateforme) this.branches.pop();
         return;
@@ -3237,6 +3238,21 @@ class AnalysePage {
   }
 
   /** « section », « bloc », « ligne », « colonne », « grille » : un groupe de la vue, mis en forme par le CSS. */
+  /** « deroulant "Ressources" : » dans un menu : un sous-menu, fait de liens, sur un seul niveau, qui s'ouvre au clic. */
+  private verifierSousMenus(menu: Bloc): void {
+    const enfants = menu.corps.flatMap((i) => (i.type === 'Bloc' && i.plateforme ? i.corps : [i]));
+    for (const sous of enfants) {
+      if (sous.type !== 'Bloc' || sous.genre !== 'deroulant') continue;
+      if (sous.styles.some((s) => s.propriete.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() === 'ouvert')) this.erreur('un sous-menu s’ouvre au clic : « avec ouvert » ne s’y écrit pas.', sous.ligne);
+      for (const i of sous.corps) {
+        if (i.type === 'Element' && i.element === 'lien') continue;
+        if (i.type === 'Bloc' && i.genre === 'deroulant') this.erreur('un sous-menu ne s’ouvre pas dans un autre : un seul niveau, pour que le clavier et le téléphone s’y retrouvent.', i.ligne);
+        else this.erreur(`un sous-menu (un deroulant dans un menu) ne contient que des liens : « ${i.type === 'Element' ? i.element : i.type === 'Bloc' ? i.genre : i.type === 'Condition' ? 'si' : 'cette ligne'} » n’y va pas.`, 'ligne' in i && typeof i.ligne === 'number' ? i.ligne : sous.ligne);
+      }
+      if (sous.corps.length === 0) this.erreur(`le sous-menu « ${(sous.titre && texteSimple(sous.titre)) ?? ''} » n’a aucun lien.`, sous.ligne);
+    }
+  }
+
   private blocMiseEnPage(bloc: Bloc, contexte: Contexte, place: Place): void {
     if (contexte === 'evenement') {
       this.erreur(

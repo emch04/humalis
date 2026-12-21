@@ -1815,6 +1815,10 @@ export class GenerateurPage implements HotePage {
         break;
       }
       case 'deroulant': {
+        if (noeud.sousMenu === 'ligne') {
+          this.ecrireSousMenu(e, noeud);
+          break;
+        }
         const lue = noeud.etat ? this.portee.variables.get(noeud.etat)!.code : '';
         const groupe = noeud.index !== undefined;
         const ouvert = groupe ? `Binding(get: { ${lue} == ${noeud.index} }, set: { ${lue} = $0 ? ${noeud.index} : -1 })` : `$${lue}`;
@@ -2024,6 +2028,15 @@ export class GenerateurPage implements HotePage {
   }
 
   private ecrireLien(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, id: string, ancre: string[], survol: string[]): void {
+    e.ligne(`Button { ${this.actionDuLien(noeud)} } label: {`);
+    e.indenter(() => this.ecrireLibelle(e, noeud));
+    e.ligne('}');
+    const couleur = noeud.options.some((o) => o.nom === 'couleur' || o.nom === 'texte');
+    this.modifieurs(e, noeud.options, 'lien', ['.buttonStyle(.plain)', ...(couleur ? [] : ['.foregroundStyle(Couleurs.accent)']), '.accessibilityAddTraits(.isLink)', ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...survol, id, ...ancre], noeud.classesSi);
+  }
+
+  /** Ce que fait un lien : ses événements, puis la page, l'adresse externe ou l'ancre où il mène. */
+  private actionDuLien(noeud: Extract<NoeudVue, { type: 'element' }>): string {
     const clics = (this.clics.get(noeud.id) ?? []).map((f) => this.appel(f));
     let aller: string;
     // « lien … vers site » : une page du programme, ou une adresse externe permise (https, http, mailto, tel).
@@ -2034,11 +2047,33 @@ export class GenerateurPage implements HotePage {
     else if (noeud.cible !== undefined) aller = `Routeur.commun.aller(${this.actions.route(noeud.cible, noeud.arguments)}${noeud.versAncre !== undefined ? `, ancre: ${chaineSwift(noeud.versAncre)}` : ''})`;
     else if (noeud.versAncre !== undefined) aller = `Routeur.commun.ancre = ${chaineSwift(noeud.versAncre)}`;
     else aller = 'Routeur.commun.aller(.accueilHumalis)';
-    e.ligne(`Button { ${[...clics, aller].join('; ')} } label: {`);
-    e.indenter(() => this.ecrireLibelle(e, noeud));
+    return [...clics, aller].join('; ');
+  }
+
+  /**
+   * « menu : … deroulant "Ressources" : » : un vrai Menu (un bouton qui ouvre la liste du système), une entrée par lien ;
+   * le lien de la page montrée porte une coche.
+   */
+  private ecrireSousMenu(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'bloc' }>): void {
+    const titre = noeud.titre ? this.valeurs.enTexte(noeud.titre) : '""';
+    e.ligne('Menu {');
+    e.indenter(() => {
+      for (const lien of noeud.corps) {
+        if (lien.type !== 'element' || lien.genre !== 'lien') continue;
+        const texte = this.valeurs.enTexte(lien.contenu);
+        const route = lien.cible !== undefined && !lien.arguments && lien.versAncre === undefined && lien.adresseValeur === undefined && lien.externeValeur === undefined && lien.externe === undefined ? this.actions.route(lien.cible, lien.arguments) : undefined;
+        e.ligne(`Button { ${this.actionDuLien(lien)} } label: {`);
+        e.indenter(() => e.ligne(route ? `if (Routeur.commun.chemin.last ?? .accueilHumalis) == ${route} { Label { Text(verbatim: ${texte}) } icon: { Image(systemName: "checkmark") } } else { Text(verbatim: ${texte}) }` : `Text(verbatim: ${texte})`));
+        e.ligne('}');
+      }
+    });
+    e.ligne('} label: {');
+    e.indenter(() => e.bloc('HStack(spacing: 4) {', () => {
+      e.ligne(`Text(verbatim: ${titre})`);
+      e.ligne('Image(systemName: "chevron.down").imageScale(.small).accessibilityHidden(true)');
+    }));
     e.ligne('}');
-    const couleur = noeud.options.some((o) => o.nom === 'couleur' || o.nom === 'texte');
-    this.modifieurs(e, noeud.options, 'lien', ['.buttonStyle(.plain)', ...(couleur ? [] : ['.foregroundStyle(Couleurs.accent)']), '.accessibilityAddTraits(.isLink)', ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...survol, id, ...ancre], noeud.classesSi);
+    e.ligne('.fixedSize()');
   }
 
   private ecrireImage(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, id: string, ancre: string[], clics: Fonction[], survol: string[]): void {

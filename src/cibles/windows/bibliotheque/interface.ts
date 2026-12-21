@@ -1051,6 +1051,37 @@ public static class UI
 
     // ─── Blocs qui s'ouvrent ─────────────────────────────────────────────
 
+    /// <summary>
+    /// « menu : … deroulant "Ressources" : » : un bouton à flèche qui ouvre un menu, une entrée par lien. La page montrée
+    /// est cochée ; le clavier est celui de WPF (flèches, Entrée, Échap) ; le focus revient au bouton à la fermeture.
+    /// </summary>
+    public static FrameworkElement SousMenu(Func<string> titre, string? id, params (Func<string> texte, Func<Task>? aller, string? page)[] entrees)
+    {
+        var libelle = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        new Effet(() => libelle.Text = titre());
+        var fleche = new TextBlock { Text = "\uE70D", FontFamily = Icones.Police, FontSize = 10, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var contenu = new StackPanel { Orientation = Orientation.Horizontal };
+        contenu.Children.Add(libelle);
+        contenu.Children.Add(fleche);
+        var b = new Button { Content = contenu, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(10, 4, 10, 4) };
+        if (id is not null) AutomationProperties.SetAutomationId(b, id);
+        new Effet(() => AutomationProperties.SetName(b, titre()));
+        AutomationProperties.SetItemStatus(b, "replié");
+        var menu = new ContextMenu { PlacementTarget = b, Placement = PlacementMode.Bottom };
+        foreach (var (texte, aller, page) in entrees)
+        {
+            var item = new MenuItem();
+            new Effet(() => item.Header = texte());
+            item.Click += (_, _) => Lancer(aller);
+            if (page is not null) menu.Opened += (_, _) => item.IsChecked = Routeur.Page?.Nom == page;
+            menu.Items.Add(item);
+        }
+        menu.Opened += (_, _) => AutomationProperties.SetItemStatus(b, "déplié");
+        menu.Closed += (_, _) => { AutomationProperties.SetItemStatus(b, "replié"); b.Focus(); };
+        b.Click += (_, _) => menu.IsOpen = true;
+        return b;
+    }
+
     public static FrameworkElement Deroulant(Func<string> titre, UIElement corps)
     {
         var e = new Expander { Content = corps, HorizontalAlignment = HorizontalAlignment.Stretch };

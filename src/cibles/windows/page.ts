@@ -1095,6 +1095,15 @@ export class GenerateurBloc implements HoteActions {
         break;
       }
       case 'deroulant':
+        // « menu : … deroulant "Ressources" : » : un bouton à flèche qui ouvre un menu, une entrée par lien.
+        if (n.sousMenu === 'ligne') {
+          const entrees = n.corps.filter((l): l is Extract<NoeudVue, { type: 'element' }> => l.type === 'element' && l.genre === 'lien').map((l) => {
+            const page = l.cible !== undefined && !l.arguments && l.versAncre === undefined && l.externe === undefined && l.externeValeur === undefined && l.adresseValeur === undefined ? l.cible : undefined;
+            return `(${this.texteDe(l)}, ${this.appelMethodes(this.clics.get(l.id), this.allerDuLien(l)) ?? 'null'}, ${page !== undefined ? chaineCs(page) : 'null'})`;
+          });
+          code = `UI.SousMenu(${titre}, ${chaineCs(`sous-menu-${n.ligne}`)}${entrees.map((x) => `, ${x}`).join('')})`;
+          break;
+        }
         code = `UI.Deroulant(${titre}, ${decaler(this.vue(n.corps, boucles, formulaire, 'UI.Pile'))})`;
         break;
       case 'accordeon':

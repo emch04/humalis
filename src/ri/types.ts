@@ -1036,6 +1036,8 @@ export type NoeudVue =
       natif?: { genre: 'outils' | 'vide' | 'recherche' | 'glisser' | 'options' | 'actualiser' | 'groupe' | 'table'; icone?: string; variable?: string; indice?: string; colonnes?: string[] };
       /** « sur application : », « sur site : ». */
       plateforme?: string;
+      /** Un « deroulant » posé dans un « menu » : un sous-menu ; « colonne » dans un « menu vertical », « ligne » sinon. */
+      sousMenu?: 'ligne' | 'colonne';
       options: Option[];
       classes: string[];
       /** « ligne avec style "nuit" si nuit : » : des classes qui suivent une condition. */

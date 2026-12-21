@@ -1997,6 +1997,7 @@ ${prise}${code}}
               : [],
       ...(etat ? { etat } : {}),
       corps: noeud.corps,
+      ...(noeud.sousMenu ? { sousMenu: noeud.sousMenu } : {}),
     };
     if (noeud.genre === 'deroulant' && etat) {
       const groupe = noeud.index !== undefined;

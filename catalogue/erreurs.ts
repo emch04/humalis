@@ -31,6 +31,7 @@ import { ENTREES_ERREURS_CAPTURE } from './erreurs-capture';
 import { ENTREES_ERREURS_CACHE } from './erreurs-cache';
 import { ENTREES_ERREURS_EXPERIENCES } from './erreurs-experiences';
 import { ENTREES_ERREURS_VALEUR_AU_CHOIX } from './erreurs-valeur-au-choix';
+import { ENTREES_ERREURS_SOUS_MENU } from './erreurs-sous-menu';
 import { ENTREES_ERREURS_SERVICES } from './erreurs-services';
 import { ENTREES_ERREURS_COMMANDE } from './erreurs-commande';
 import { ENTREES_ERREURS_FICHIERS_SERVEUR } from './erreurs-fichiers-serveur';
@@ -5845,6 +5846,7 @@ page "compte" reservee a connecte sinon vers "accueil" :
   ...ENTREES_ERREURS_CACHE,
   ...ENTREES_ERREURS_EXPERIENCES,
   ...ENTREES_ERREURS_VALEUR_AU_CHOIX,
+  ...ENTREES_ERREURS_SOUS_MENU,
   ...ENTREES_ERREURS_SERVICES,
   ...ENTREES_ERREURS_COMMANDE,
   ...ENTREES_ERREURS_FICHIERS_SERVEUR,
