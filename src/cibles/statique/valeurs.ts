@@ -172,6 +172,8 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
   switch (valeur.type) {
     case 'test':
       return `(${conditionJs(valeur.test, contexte)})`;
+    case 'choix':
+      return `((${conditionJs(valeur.test, contexte)}) ? ${expressionJs(valeur.alors, contexte)} : ${expressionJs(valeur.sinon, contexte)})`;
     case 'texte':
       // Un texte en plusieurs langues : t({ fr: '…', en: '…' }) choisit selon la langue de la personne.
       if (valeur.versions && !contexte.uneLangue) {
@@ -528,6 +530,8 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
   switch (valeur.type) {
     case 'test':
       return verifier(valeur.test, env, new Map());
+    case 'choix':
+      return verifier(valeur.test, env, new Map()) ? evaluer(valeur.alors, env) : evaluer(valeur.sinon, env);
     case 'texte':
       return ((langueDeRendu !== undefined && valeur.versions?.find((v) => v.code === langueDeRendu)?.parties) || valeur.parties)
         .map((p) => {

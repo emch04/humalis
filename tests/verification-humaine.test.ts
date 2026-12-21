@@ -135,8 +135,8 @@ describe('verification humaine : le web et le site statique', () => {
 
 describe('verification humaine : dans la page', () => {
   /** Un faux navigateur : le conteneur, le script ajouté, et l'objet commun que pose le fournisseur. */
-  function navigateur(reglage = true, objet = 'verificateur') {
-    const ajoutes: { src: string; charge?: () => void }[] = [];
+  function navigateur(reglage = true, objet = 'verificateur', script = VERIFICATION_HUMAINE_JS) {
+    const ajoutes: { src: string; charge?: () => void; erreur?: () => void }[] = [];
     const rendus: { element: unknown; options: Record<string, (j?: string) => void> & { sitekey: string } }[] = [];
     const remises: unknown[] = [];
     const fenetre: Record<string, unknown> = {};
@@ -147,6 +147,7 @@ describe('verification humaine : dans la page', () => {
       getAttribute(nom: string) { return this.attributs[nom] ?? null; },
       hasAttribute(nom: string) { return nom in this.attributs; },
       setAttribute(nom: string, valeur: string) { this.attributs[nom] = valeur; },
+      removeAttribute(nom: string) { delete this.attributs[nom]; },
       replaceChildren(...enfants: unknown[]) { this.enfants = enfants; },
       append(e: unknown) { this.enfants.push(e); },
       focus() {},
@@ -156,9 +157,9 @@ describe('verification humaine : dans la page', () => {
         const e = { balise, src: '', async: false, textContent: '', attributs: {} as Record<string, string>, ecoutes: {} as Record<string, () => void>, setAttribute(n: string, v: string) { this.attributs[n] = v; }, addEventListener(t: string, f: () => void) { this.ecoutes[t] = f; } };
         return e;
       },
-      head: { append: (s: { src: string; ecoutes: Record<string, () => void> }) => ajoutes.push({ src: s.src, charge: s.ecoutes.load }) },
+      head: { append: (s: { src: string; ecoutes: Record<string, () => void> }) => ajoutes.push({ src: s.src, charge: s.ecoutes.load, erreur: s.ecoutes.error }) },
     };
-    const outils = new Function('window', 'document', `${VERIFICATION_HUMAINE_JS}\nreturn { activerVerificationHumaine, jetonVerificationHumaine, verificationHumaineFaite, reinitialiserVerificationHumaine };`)(fenetre, document) as Record<string, (...a: unknown[]) => unknown>;
+    const outils = new Function('window', 'document', `${script}\nreturn { activerVerificationHumaine, jetonVerificationHumaine, verificationHumaineFaite, reinitialiserVerificationHumaine };`)(fenetre, document) as Record<string, (...a: unknown[]) => unknown>;
     const fournisseur = () => {
       fenetre.verificateur = { render: (element: unknown, o: typeof rendus[number]['options']) => { rendus.push({ element, options: o }); return 7; }, reset: (id: unknown) => remises.push(id) };
     };
@@ -186,6 +187,50 @@ describe('verification humaine : dans la page', () => {
     expect(n.outils.jetonVerificationHumaine()).toBe('');
     expect(n.remises).toEqual([7]);
   });
+
+  /** Le script tel qu'une cible l'écrit dans ses fichiers, de l'objet du contrôle à sa remise à zéro. */
+  function scriptEcrit(fichiers: Map<string, unknown>): string {
+    const tout = [...fichiers.values()].filter((v): v is string => typeof v === 'string').join('\n');
+    const bloc = /const verificationHumaine = \{[\s\S]*?function reinitialiserVerificationHumaine\(\) \{[\s\S]*?\n\s*\}\n\s*\}/.exec(tout);
+    expect(bloc, 'le script du contrôle est dans les fichiers').not.toBeNull();
+    return bloc![0];
+  }
+
+  const projets: [string, () => Map<string, unknown>][] = [
+    ['le web', () => genererProjetMoteur(compiler(CONTACT).application!, { ...options, verification: REGLAGE })],
+    ['le site statique', () => genererProjetStatique(compiler(`page "accueil" :\n    titre "Accueil"\n\n${CONTACT}`).application!, { ...options, verification: REGLAGE })],
+  ];
+  for (const [nom, projet] of projets) {
+    it(`${nom} : le conteneur dit que le contrôle est fait (data-etat="faite"), et ne le dit plus après expiration ou remise à zéro`, async () => {
+      const n = navigateur(true, 'verificateur', scriptEcrit(projet()));
+      n.outils.activerVerificationHumaine(n.conteneur);
+      n.fournisseur();
+      n.ajoutes[0].charge!();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(n.conteneur.attributs['data-etat']).toBeUndefined();
+      n.rendus[0].options.callback('jeton-1');
+      expect(n.conteneur.attributs['data-etat']).toBe('faite');
+      n.rendus[0].options['expired-callback']();
+      expect(n.conteneur.attributs['data-etat']).toBeUndefined();
+      n.rendus[0].options.callback('jeton-2');
+      expect(n.conteneur.attributs['data-etat']).toBe('faite');
+      n.rendus[0].options['error-callback']();
+      expect(n.conteneur.attributs['data-etat']).toBeUndefined();
+      n.rendus[0].options.callback('jeton-3');
+      n.outils.reinitialiserVerificationHumaine();
+      expect(n.conteneur.attributs['data-etat']).toBeUndefined();
+      expect(n.outils.verificationHumaineFaite()).toBe(false);
+    });
+
+    it(`${nom} : un contrôle qui n'a pas pu se charger le dit aussi (data-etat="indisponible")`, async () => {
+      const n = navigateur(true, 'verificateur', scriptEcrit(projet()));
+      n.outils.activerVerificationHumaine(n.conteneur);
+      n.ajoutes[0].erreur!();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(n.conteneur.attributs['data-etat']).toBe('indisponible');
+      expect(n.outils.verificationHumaineFaite()).toBe(false);
+    });
+  }
 
   it('sans réglage, rien ne se charge et le formulaire reste bloqué', () => {
     const n = navigateur(false);

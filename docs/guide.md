@@ -430,7 +430,9 @@ doit contenir un texte.
 
 Un bouton peut ne montrer qu'une icône : `bouton icone "fermer"`. Il lui faut
 alors un `nom`. C'est ce que lit un lecteur d'écran, et c'est lui que vise
-l'événement.
+l'événement. L'icône peut changer selon une condition, sans remplacer le bouton :
+`bouton icone ("pause" si lecture sinon "lecture_media") avec nom "Lecture"`
+(voir [la valeur au choix](#la-valeur-au-choix)).
 
 ```humalis
 page "agenda" :
@@ -1163,6 +1165,22 @@ page "accueil" :
         texte "Bonne journée"
 ```
 
+Le bouton qui change de thème peut montrer le soleil ou la lune : c'est le même
+bouton, dont l'icône et le nom lu suivent le thème.
+
+```humalis
+theme :
+    mode automatique
+
+entete :
+    bouton icone ("soleil" si theme est sombre sinon "lune") avec nom "Thème" et description ("Passer en clair" si theme est sombre sinon "Passer en sombre")
+    quand l'utilisateur clique sur "Thème" :
+        basculer theme
+
+page "accueil" :
+    titre "Accueil"
+```
+
 `si theme est automatique :` dit si le thème suit encore celui de l'appareil :
 ni le visiteur (`changer theme par clair`) ni le projet (`mode clair`) n'en a
 fixé un. Pratique pour montrer le choix en cours dans des réglages :
@@ -1362,6 +1380,46 @@ page "accueil" :
         lien "Réserver" vers "accueil"
     titre "Accueil"
 ```
+
+Un `deroulant` placé dans un menu devient un sous-menu : son titre ouvre une
+liste de liens.
+
+```humalis
+entete :
+    menu repliable :
+        lien "Accueil" vers "accueil"
+        deroulant "Ressources" :
+            lien "Documentation" vers "documentation"
+            lien "Aide" vers "aide"
+            lien "État du service" vers "https://etat.exemple.fr"
+        lien "Contact" vers "contact"
+
+page "accueil" :
+    titre "Accueil"
+
+page "documentation" :
+    titre "Documentation"
+
+page "aide" :
+    titre "Aide"
+
+page "contact" :
+    titre "Contact"
+```
+
+- Sur le site, la liste s'ouvre sous le titre, au clic ou au clavier : la flèche
+  du bas va au premier lien, les flèches passent d'un lien à l'autre, Échap
+  referme et rend le focus au titre. Un clic à côté la referme, et un seul
+  sous-menu est ouvert à la fois. Dans un `menu vertical`, ou dans un menu replié
+  sur un petit écran, elle se déplie sur place.
+- Le lien de la page où l'on est porte `aria-current`, et le sous-menu qui le
+  contient la classe `humalis-actif`. Le CSS du site règle l'allure :
+  `.humalis-sous-menu`, `.humalis-sous-menu-bouton`, `.humalis-sous-menu-liste`.
+- Sur iPhone, iPad et Mac, c'est un vrai menu du système, où la page montrée est
+  cochée, et une section dépliable dans la barre latérale. Sur Android, un menu
+  déroulant ; sur Windows, un menu ouvert par un bouton à flèche. Dans un `menu
+  vertical`, une section dépliable.
+- Un sous-menu ne contient que des liens, sur un seul niveau, et s'ouvre au clic.
 
 ### La page d'un autre site : `vue web`
 
@@ -2564,6 +2622,35 @@ page "panier" :
 
 Les opérations : `+`, `-`, `*`, `/` et les parenthèses. Les nombres
 s'affichent à la française : `14 000`, `4,5`.
+
+### La valeur au choix
+
+`… si … sinon …` choisit une valeur selon une condition. Seule en bout de ligne
+(un `calcul`, une `variable`, `rendre`, `changer … par`), elle s'écrit telle
+quelle ; ailleurs (un texte, une option, l'icône d'un bouton), entre parenthèses.
+
+```humalis
+theme :
+    mode automatique
+
+page "lecteur" :
+    variable lecture = faux
+    variable note = 12
+    calcul etat = "Lecture" si lecture sinon "Pause"
+    calcul mention = "bien" si note est superieur a 14 sinon "assez bien" si note est superieur a 10 sinon "passable"
+    titre "Lecteur"
+    texte ("Bonsoir" si theme est sombre sinon "Bonjour")
+    texte "{etat}, {mention}"
+    bouton icone ("pause" si lecture sinon "lecture_media") avec nom "Lecture" et description ("Mettre en pause" si lecture sinon "Lire")
+    quand l'utilisateur clique sur "Lecture" :
+        changer lecture par non lecture
+```
+
+- Les deux valeurs ont le même type : un texte et un nombre ne se mélangent pas.
+- Un choix peut en suivre un autre : `"a" si x sinon "b" si y sinon "c"`.
+- Le bouton reste le même : seuls son icône et le nom lu changent, si bien que le
+  focus du clavier et le lecteur d'écran gardent leur place. Chaque icône du
+  choix s'écrit par son nom ; une icône prise dans une variable est refusée.
 
 ### Les constantes
 
@@ -4494,6 +4581,13 @@ quand une lecture échoue : « Le serveur n'a pas répondu. Réessayez dans un
 instant. » Pour changer la durée de toutes les erreurs du site, écris
 `erreurs pendant 5 secondes` dans le [bloc `site :`](#29-publier-un-site).
 
+Sur le site, sur iPhone, iPad et Mac, le même message redemandé pendant qu'il
+est à l'écran (même texte, même genre) ne s'empile pas : son délai repart de
+zéro, il tressaille, et les lecteurs d'écran l'annoncent de nouveau. Sur le
+site, il porte une seconde la classe `humalis-message-repete`, que le CSS peut
+animer à sa façon ; la secousse par défaut ne bouge pas pour qui demande moins
+d'animations.
+
 ### Les fenêtres
 
 ```humalis
@@ -4776,6 +4870,11 @@ page "contact" :
 - Dans une action, `verification humaine` donne le jeton à envoyer. Après chaque
   envoi, réussi ou non, le contrôle est remis à zéro : un jeton ne sert qu'une fois.
 - Le contrôle suit la langue de la page. Une page en a un seul.
+- Le contrôle porte son état, pour le CSS du site : `data-etat="faite"` une fois
+  réussi, retiré quand le jeton expire et après chaque envoi ;
+  `data-etat="indisponible"` si le script du fournisseur n'a pas pu se charger.
+  `.humalis-verification[data-etat="faite"] { display: none; }` le cache une
+  fois fait : il revient de lui-même quand il est à refaire.
 
 Le fournisseur se règle au moment de compiler, dans l'environnement de la
 commande :

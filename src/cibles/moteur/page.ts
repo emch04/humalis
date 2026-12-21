@@ -11,6 +11,7 @@
  * variable (`compteur.v`) et la façon de dessiner.
  */
 
+import { codeDuChoix, lucideDe } from '../commun/icone-choix.js';
 import { htmlMisEnForme } from '../commun/mise-en-forme.js';
 import { sansTextes } from '../commun/sans-textes.js';
 import { chargerDuSiteJs, genreAdresse } from '../commun/bibliotheques-web.js';
@@ -1589,7 +1590,15 @@ ${this.avecPlanificateur(corps.texte())}}
     const lucideIcone = noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
     // « bouton icone "…" avec nom "…" » : l'icône seule ; le nom va dans aria-label.
     const seule = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
-    const contenu: M[] = [...(lucideIcone ? [{ brut: iconeHtml(lucideIcone, 'humalis-icone') } as M] : []), ...(seule !== undefined ? [] : this.contenuM(noeud.contenu, noeud.genre, env, noeud.id))];
+    // « icone ("soleil" si theme est sombre sinon "lune") » : une zone suivie dans le même élément ; seul le dessin change.
+    const choix = noeud.reglages?.iconeValeur;
+    const icone: M | undefined = choix
+      ? {
+          zone: `[${codeDuChoix(choix, (t) => conditionJs(t, this.contexte), (nom) => `icone(${chaine(lucideDe(nom))}, 'humalis-icone')`)}]`,
+          initial: env ? iconeHtml(lucideDe(String(evaluer(choix, env))), 'humalis-icone') : '',
+        }
+      : lucideIcone ? { brut: iconeHtml(lucideIcone, 'humalis-icone') } : undefined;
+    const contenu: M[] = [...(icone ? [icone] : []), ...(seule !== undefined ? [] : this.contenuM(noeud.contenu, noeud.genre, env, noeud.id))];
     switch (noeud.genre) {
       case 'titre':
       case 'soustitre': {

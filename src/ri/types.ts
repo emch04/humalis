@@ -878,6 +878,8 @@ export interface Reglages {
   decoratif?: boolean;
   /** Le nom canonique d'une icône (`panier`). */
   icone?: string;
+  /** « bouton icone ("soleil" si theme est sombre sinon "lune") » : l'icône au choix (feuilles : des noms d'icônes) ; `icone` est la première. */
+  iconeValeur?: Valeur;
   /** « video … avec commandes » : lecture, pause et son. */
   commandes?: boolean;
   /** « bouton icone "fermer" avec nom "…" » : seule l'icône se voit ; le texte reste pour le lecteur d'écran. */
@@ -1061,6 +1063,8 @@ export type NoeudVue =
       natif?: { genre: 'outils' | 'vide' | 'recherche' | 'glisser' | 'options' | 'actualiser' | 'groupe' | 'table'; icone?: string; variable?: string; indice?: string; colonnes?: string[] };
       /** « sur application : », « sur site : ». */
       plateforme?: string;
+      /** Un « deroulant » posé dans un « menu » : un sous-menu ; « colonne » dans un « menu vertical », « ligne » sinon. */
+      sousMenu?: 'ligne' | 'colonne';
       options: Option[];
       classes: string[];
       /** « ligne avec style "nuit" si nuit : » : des classes qui suivent une condition. */
@@ -1610,6 +1614,8 @@ export type Valeur =
   | { type: 'filtre'; liste: Valeur; champs: string[]; test: Test }
   /** « non ouvert », « role est dans [...] » : une condition qui vaut vrai ou faux. */
   | { type: 'test'; test: Test }
+  /** « "Lecture" si lecture sinon "Pause" » : la valeur au choix ; les deux valeurs ont le même type. */
+  | { type: 'choix'; test: Test; alors: Valeur; sinon: Valeur }
   /** « trier … [par champ] [decroissant] » : des nombres ou des textes. */
   | { type: 'tri'; liste: Valeur; champ?: string; decroissant: boolean; genre: 'nombre' | 'texte' }
   /** « grouper produits par categorie » : des fiches { nom, elements }, dans l'ordre d'apparition. */

@@ -388,6 +388,7 @@ export class GenerateurGd {
         if (v.liste.type === 'filtre') return `H.premier_dont(${x(v.liste.liste)}, ${this.dont(v.liste.test, v.liste.champs, p)})`;
         return `H.premier(${x(v.liste)})`;
       case 'test': return `(${this.test(v.test, p)})`;
+      case 'choix': return `(${x(v.alors)} if ${this.test(v.test, p)} else ${x(v.sinon)})`;
       case 'tri':
         if (v.champ !== undefined) return `H.trier_par(${x(v.liste)}, ${chaineGd(camel(v.champ))}, ${v.genre === 'texte'}, ${v.decroissant})`;
         return v.genre === 'nombre' ? `H.trier_nombres(${x(v.liste)}, ${v.decroissant})` : `H.trier_textes(${x(v.liste)}, ${v.decroissant})`;

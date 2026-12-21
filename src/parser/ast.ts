@@ -2266,6 +2266,8 @@ export interface ArgumentPage {
 export interface Style {
   propriete: string;
   valeur: string;
+  /** « description ("Pause" si lecture sinon "Lire") », « icone ("soleil" si … sinon "lune") » : la valeur entre parenthèses. */
+  expression?: Expression;
   /** Un texte avec des {variables} (`photo "{p.photo}"`) : ses parties. */
   parties?: PartieChaine[];
   /**

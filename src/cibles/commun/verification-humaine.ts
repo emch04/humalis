@@ -10,7 +10,9 @@
  *
  * Le formulaire ne part pas tant que le contrôle n'a pas donné son jeton ; après chaque envoi (réussi ou non), le
  * contrôle est remis à zéro : un jeton ne sert qu'une fois. La politique de contenu n'accepte le script du fournisseur
- * que sur les pages qui ont le contrôle.
+ * que sur les pages qui ont le contrôle. Le conteneur dit où en est le contrôle, pour le CSS du site : `data-etat="faite"`
+ * tant qu'un jeton est gardé (retiré à son expiration, à une erreur et après chaque envoi), `data-etat="indisponible"`
+ * quand le script du fournisseur n'a pas pu se charger.
  */
 import type { Application } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
@@ -132,7 +134,7 @@ export function verificationDesEntetes(fichiers: Map<string, unknown>, reglage: 
 }
 
 /** L'outil des pages : charge le script du fournisseur une fois, rend le contrôle, garde le jeton, le remet à zéro. */
-export const VERIFICATION_HUMAINE_JS = `const verificationHumaine = { jeton: '', widget: undefined, objet: '' };
+export const VERIFICATION_HUMAINE_JS = `const verificationHumaine = { jeton: '', widget: undefined, objet: '', conteneur: undefined };
 const scriptsVerification = new Map();
 
 function chargerScriptVerification(adresse) {
@@ -164,10 +166,20 @@ function attendreVerification(nom, faire, essais = 50) {
   setTimeout(() => attendreVerification(nom, faire, essais - 1), 100);
 }
 
+/** Le jeton gardé (ou vide), et l'état que le conteneur montre au CSS du site : « faite » tant qu'un jeton est gardé. */
+function garderJetonVerification(jeton) {
+  verificationHumaine.jeton = typeof jeton === 'string' ? jeton : '';
+  const conteneur = verificationHumaine.conteneur;
+  if (!conteneur) return;
+  if (verificationHumaine.jeton) conteneur.setAttribute('data-etat', 'faite');
+  else if (conteneur.getAttribute('data-etat') === 'faite') conteneur.removeAttribute('data-etat');
+}
+
 function activerVerificationHumaine(conteneur) {
   if (conteneur.hasAttribute('data-humalis-verification-actif')) return;
   conteneur.setAttribute('data-humalis-verification-actif', '');
-  verificationHumaine.jeton = '';
+  verificationHumaine.conteneur = conteneur;
+  garderJetonVerification('');
   verificationHumaine.widget = undefined;
   const script = conteneur.getAttribute('data-script');
   const cle = conteneur.getAttribute('data-cle');
@@ -181,6 +193,7 @@ function activerVerificationHumaine(conteneur) {
     message.setAttribute('role', 'alert');
     message.textContent = conteneur.getAttribute('data-indisponible') || '';
     conteneur.replaceChildren(message);
+    conteneur.setAttribute('data-etat', 'indisponible');
   };
   const zone = document.createElement('div');
   conteneur.replaceChildren(zone);
@@ -190,9 +203,9 @@ function activerVerificationHumaine(conteneur) {
     try {
       verificationHumaine.widget = api.render(zone, {
         sitekey: cle,
-        callback: (jeton) => { verificationHumaine.jeton = typeof jeton === 'string' ? jeton : ''; },
-        'expired-callback': () => { verificationHumaine.jeton = ''; },
-        'error-callback': () => { verificationHumaine.jeton = ''; },
+        callback: (jeton) => garderJetonVerification(jeton),
+        'expired-callback': () => garderJetonVerification(''),
+        'error-callback': () => garderJetonVerification(''),
         ...(langue ? { hl: langue } : {}),
       });
     } catch {
@@ -212,7 +225,7 @@ function verificationHumaineFaite() {
 
 /** Après un envoi : un jeton ne sert qu'une fois ; le contrôle est à refaire. */
 function reinitialiserVerificationHumaine() {
-  verificationHumaine.jeton = '';
+  garderJetonVerification('');
   const api = objetVerification(verificationHumaine.objet);
   if (verificationHumaine.widget !== undefined && api && typeof api.reset === 'function') {
     try { api.reset(verificationHumaine.widget); } catch {}

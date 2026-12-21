@@ -607,6 +607,8 @@ interface EntreeMenu {
   titre: string;
   icone?: string;
   route: string;
+  /** Le titre du sous-menu qui la range (« deroulant "Ressources" : » dans le menu), en Swift. */
+  groupe?: string;
 }
 
 interface Disposition {
@@ -828,6 +830,26 @@ function menuSwift(entrees: EntreeMenu[]): string {
     e.indenter(() => entrees.forEach((m, i) => e.ligne(`EntreeMenu(id: ${i}, titre: ${m.titre}, icone: ${m.icone ? chaineSwift(m.icone) : 'nil'}, route: ${m.route}),`)));
     e.ligne(']');
   });
+  // Les entrées à la suite, et celles d'un sous-menu sous son titre (une section dépliable de la barre latérale).
+  const groupes: { titre?: string; rangs: number[] }[] = [];
+  entrees.forEach((m, i) => {
+    const dernier = groupes[groupes.length - 1];
+    if (dernier && dernier.titre === m.groupe) dernier.rangs.push(i);
+    else groupes.push({ ...(m.groupe ? { titre: m.groupe } : {}), rangs: [i] });
+  });
+  e.ligne();
+  e.bloc('struct GroupeMenu: Identifiable {', () => {
+    e.ligne('let id: Int');
+    e.ligne('let titre: String?');
+    e.ligne('let entrees: [EntreeMenu]');
+  });
+  e.ligne();
+  e.bloc('@MainActor var groupesDuMenu: [GroupeMenu] {', () => {
+    e.ligne('let toutes = entreesDuMenu');
+    e.ligne('return [');
+    e.indenter(() => groupes.forEach((g, i) => e.ligne(`GroupeMenu(id: ${i}, titre: ${g.titre ?? 'nil'}, entrees: [${g.rangs.map((r) => `toutes[${r}]`).join(', ')}]),`)));
+    e.ligne(']');
+  });
   return e.texte();
 }
 
@@ -907,6 +929,27 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
         return entreesDuMenu.first { $0.route == ici }?.id
     }
 
+    /** Les sous-menus refermés dans la barre latérale (ils sont ouverts au départ). */
+    @State private var groupesFermes: Set<Int> = []
+
+    /** Une entrée de la barre latérale. */
+    @ViewBuilder private func ligneDuMenu(_ entree: EntreeMenu) -> some View {
+        Button { Routeur.commun.allerAuMenu(entree.route) } label: {
+            Label {
+                Text(verbatim: entree.titre)${policeTexte ? `.font(.custom(PolicesHumalis.vrai(${chaineSwift(policeTexte)}), size: 13))` : ''}
+            } icon: {
+                if let icone = entree.icone { Image(systemName: icone) }
+            }
+            // Toute la ligne se clique, pas seulement son texte.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(entree.id == entreeActive ? Color.accentColor.opacity(0.18) : Color.clear)
+        .accessibilityAddTraits(entree.id == entreeActive ? .isSelected : [])
+        .accessibilityIdentifier("menu_\\(entree.id)")
+    }
+
 `
     : '';
   const pile = `${active}    @ViewBuilder private var pile: some View {
@@ -969,21 +1012,19 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
                 ${fonds.barreLaterale} { pile }
                 #else` : ''}
                 NavigationSplitView {
-                    List(entreesDuMenu) { entree in
-                        Button { Routeur.commun.allerAuMenu(entree.route) } label: {
-                            Label {
-                                Text(verbatim: entree.titre)${policeTexte ? `.font(.custom(PolicesHumalis.vrai(${chaineSwift(policeTexte)}), size: 13))` : ''}
-                            } icon: {
-                                if let icone = entree.icone { Image(systemName: icone) }
+                    List {
+                        ForEach(groupesDuMenu) { groupe in
+                            // « deroulant "Ressources" : » dans le menu : une section dépliable, ouverte au départ.
+                            if let titre = groupe.titre {
+                                DisclosureGroup(isExpanded: Binding(get: { !groupesFermes.contains(groupe.id) }, set: { ouvert in if ouvert { groupesFermes.remove(groupe.id) } else { groupesFermes.insert(groupe.id) } })) {
+                                    ForEach(groupe.entrees) { entree in ligneDuMenu(entree) }
+                                } label: {
+                                    Text(verbatim: titre)
+                                }
+                            } else {
+                                ForEach(groupe.entrees) { entree in ligneDuMenu(entree) }
                             }
-                            // Toute la ligne se clique, pas seulement son texte.
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .listRowBackground(entree.id == entreeActive ? Color.accentColor.opacity(0.18) : Color.clear)
-                        .accessibilityAddTraits(entree.id == entreeActive ? .isSelected : [])
-                        .accessibilityIdentifier("menu_\\(entree.id)")
                     }
                     .navigationTitle(${chaineSwift(nomAffiche)})
                 } detail: {
@@ -1121,15 +1162,21 @@ function entreesDuMenu(menu: Extract<NoeudVue, { type: 'bloc' }>, app: ContexteA
   const entrees: EntreeMenu[] = [];
   // Un lien réservé à certaines plateformes (« sur site et macos : ») compte si la barre latérale (iPad, Mac) en est.
   const liens = menu.corps.flatMap((n) => (n.type === 'bloc' && n.plateforme && n.plateforme.split('+').some((p) => ['macos', 'apple', 'application'].includes(p)) ? n.corps : [n]));
-  for (const n of liens) {
-    if (n.type !== 'element' || n.genre !== 'lien' || n.cible === undefined) continue;
+  const ajouter = (n: NoeudVue, groupe?: string): void => {
+    if (n.type !== 'element' || n.genre !== 'lien' || n.cible === undefined) return;
     const info = app.pages.get(n.cible);
-    if (!info || info.parametres.length > 0) continue;
+    if (!info || info.parametres.length > 0) return;
     entrees.push({
       titre: valeurs.enTexte(n.contenu),
       ...(n.reglages?.icone ? { icone: nomIcone(n.reglages.icone) } : {}),
       route: `.${nomRoute(n.cible)}${info.filtres.length ? '()' : ''}`,
+      ...(groupe ? { groupe } : {}),
     });
+  };
+  for (const n of liens) {
+    // « deroulant "Ressources" : » : ses liens, rangés sous son titre dans la barre latérale.
+    if (n.type === 'bloc' && n.sousMenu) n.corps.forEach((l) => ajouter(l, n.titre ? valeurs.enTexte(n.titre) : '""'));
+    else ajouter(n);
   }
   return entrees;
 }

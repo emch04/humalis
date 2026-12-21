@@ -1486,6 +1486,13 @@ serveur "boutique" :
 - HUM-0787 Une adresse du .env sans serveur : une adresse lue dans le .env l
 - HUM-0788 Une adresse du .env hors capture : s'écrit seulement dans « quand une erreur arrive » : ailleurs
 - HUM-0789 Un nom de variable d’environnement mal formé : n'est pas un nom de variable d'environnement
+- HUM-3700 Une variable réservée au serveur : est réservée au serveur et ne peut pas être lue
+- HUM-3701 Un mot de passe dans l’adresse : refuse les identifiants intégrés dans l’adresse
+- HUM-3702 Une transformation lue dans une autre : ne peut pas être lu dans un autre « transformer »
+- HUM-3703 Une transformation écrite dans une autre : ne peut pas être écrit dans un autre « transformer »
+- HUM-3704 Un secret écrit comme un jeton public : ce jeton public ressemble à un secret
+- HUM-3705 Un nom d’en-tête non autorisé : n'est pas autorisé dans « quand une erreur arrive »
+- HUM-3706 Un paramètre d’adresse sans nom : le nom du paramètre d'adresse ne peut pas être vide
 - HUM-0790 Le cache déjà écrit pour cette route : est déjà écrit pour cette route
 - HUM-0196 Une ligne inconnue dans une source : n'est pas une ligne d'une source
 - HUM-0791 Le cache déjà écrit pour cette source : est déjà écrit pour cette source
@@ -1520,6 +1527,14 @@ serveur "boutique" :
 - HUM-3582 Une expérience jamais déclarée : Déclare-la en haut du fichier
 - HUM-3578 Une variante inconnue dans un cas : n'est pas une variante de l'expérience
 - HUM-0077 « compter la reussite » hors d’un événement : « compter la reussite » ne s'utilise que dans un événement
+- HUM-3583 Une valeur au choix sans l’autre valeur : une valeur au choix dit aussi l’autre valeur
+- HUM-3584 Un choix sans parenthèses dans une ligne d’élément : mettez le choix entre parenthèses
+- HUM-3585 Une icône prise dans une variable : une icône s’écrit par son nom
+- HUM-3586 Les deux valeurs d’un choix de types différents : les deux valeurs d’un choix ont le même type
+- HUM-3587 « avec ouvert » sur un sous-menu : un sous-menu s’ouvre au clic
+- HUM-3588 Un sous-menu dans un sous-menu : un sous-menu ne s’ouvre pas dans un autre
+- HUM-3589 Autre chose qu’un lien dans un sous-menu : ne contient que des liens
+- HUM-3590 Un sous-menu sans lien : n’a aucun lien
 - HUM-1449 « comptes du serveur » écrit deux fois : « comptes du serveur » est déjà écrit
 - HUM-0693 Un message reçu sans « signale » : on écrit : quand le serveur
 - HUM-0694 Un message reçu sans le nom de sa fiche : « avec » et le nom de la fiche reçue
