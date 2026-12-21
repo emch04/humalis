@@ -437,7 +437,10 @@ other kind of address, such as `javascript:`, is dropped: the text stays,
 without a link. The variable must hold a text.
 
 A button can show only an icon: `bouton icone "fermer"`. It then needs a `nom`
-(name). That is what a screen reader reads, and what the event targets.
+(name). That is what a screen reader reads, and what the event targets. The icon
+can change with a condition, without replacing the button:
+`bouton icone ("pause" si lecture sinon "lecture_media") avec nom "Play"` (see
+[the value by choice](#the-value-by-choice)).
 
 ```humalis
 page "calendar" :
@@ -1184,6 +1187,22 @@ page "home" :
         texte "Good day"
 ```
 
+The button that switches themes can show the sun or the moon: it is the same
+button, whose icon and spoken name follow the theme.
+
+```humalis
+theme :
+    mode automatique
+
+entete :
+    bouton icone ("soleil" si theme est sombre sinon "lune") avec nom "Theme" et description ("Switch to light" si theme est sombre sinon "Switch to dark")
+    quand l'utilisateur clique sur "Theme" :
+        basculer theme
+
+page "home" :
+    titre "Home"
+```
+
 `si theme est automatique :` tells whether the theme still follows the
 device's: neither the visitor (`changer theme par clair`) nor the project
 (`mode clair`) has set one. Handy to show the current choice in settings:
@@ -1393,6 +1412,46 @@ page "home" :
         lien "Book" vers "home"
     titre "Home"
 ```
+
+A `deroulant` (drop-down) placed in a menu becomes a submenu: its title opens a
+list of links.
+
+```humalis
+entete :
+    menu repliable :
+        lien "Home" vers "home"
+        deroulant "Resources" :
+            lien "Documentation" vers "documentation"
+            lien "Help" vers "help"
+            lien "Service status" vers "https://status.example.com"
+        lien "Contact" vers "contact"
+
+page "home" :
+    titre "Home"
+
+page "documentation" :
+    titre "Documentation"
+
+page "help" :
+    titre "Help"
+
+page "contact" :
+    titre "Contact"
+```
+
+- On the website, the list opens under the title, on click or from the keyboard:
+  the down arrow goes to the first link, the arrows move from link to link,
+  Escape closes it and gives focus back to the title. A click outside closes it,
+  and only one submenu is open at a time. In a `menu vertical`, or in a folded
+  menu on a small screen, it unfolds in place.
+- The link of the current page carries `aria-current`, and the submenu that holds
+  it the `humalis-actif` class. The site's CSS sets the look:
+  `.humalis-sous-menu`, `.humalis-sous-menu-bouton`, `.humalis-sous-menu-liste`.
+- On iPhone, iPad and Mac it is a real system menu, with the current page
+  checked, and a collapsible section in the sidebar. On Android, a drop-down
+  menu; on Windows, a menu opened by an arrow button. In a `menu vertical`, a
+  collapsible section.
+- A submenu holds only links, on a single level, and opens on click.
 
 ### Another site's page: `vue web`
 
@@ -2583,6 +2642,35 @@ page "cart" :
 
 Operations: `+`, `-`, `*`, `/` and parentheses. Numbers are displayed the
 French way: `14 000`, `4,5`.
+
+### The value by choice
+
+`… si … sinon …` ("… if … else …") picks a value from a condition. Alone at the
+end of a line (a `calcul`, a `variable`, `rendre`, `changer … par`), it is written
+as is; elsewhere (a text, an option, a button's icon), in parentheses.
+
+```humalis
+theme :
+    mode automatique
+
+page "player" :
+    variable playing = faux
+    variable mark = 12
+    calcul state = "Playing" si playing sinon "Paused"
+    calcul grade = "good" si mark est superieur a 14 sinon "fair" si mark est superieur a 10 sinon "pass"
+    titre "Player"
+    texte ("Good evening" si theme est sombre sinon "Good day")
+    texte "{state}, {grade}"
+    bouton icone ("pause" si playing sinon "lecture_media") avec nom "Play" et description ("Pause" si playing sinon "Play the episode")
+    quand l'utilisateur clique sur "Play" :
+        changer playing par non playing
+```
+
+- Both values have the same type: a text and a number do not mix.
+- A choice can follow another: `"a" si x sinon "b" si y sinon "c"`.
+- The button stays the same: only its icon and the name read aloud change, so
+  keyboard focus and screen readers keep their place. Each icon of the choice is
+  written by its name; an icon taken from a variable is refused.
 
 ### Constants
 

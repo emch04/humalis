@@ -132,6 +132,15 @@ pied :
     texte "Ouvert du lundi au samedi"
 ```
 
+### Un sous-menu dans le menu | A submenu in the menu
+```humalis racine
+entete :
+    menu repliable :
+        lien "Accueil" vers "essai"
+        deroulant "Ressources" :
+            lien "Aide" vers "essai"
+```
+
 ### Ranger les onglets de l'application en groupes | Group the app's tabs
 ```humalis racine
 onglets de l'application :
@@ -177,6 +186,14 @@ bouton "Ajouter" avec icone "panier"
 ### Bouton à icône seule : son nom est lu par le lecteur d'écran | Icon-only button: its name is read by the screen reader
 ```humalis page
 bouton icone "fermer" avec nom "Fermer la fenêtre"
+```
+
+### Un bouton dont l'icône change, sans changer de bouton | A button whose icon changes, staying the same button
+```humalis page
+variable lecture = faux
+bouton icone ("pause" si lecture sinon "lecture_media") avec nom "Lecture" et description ("Mettre en pause" si lecture sinon "Lire")
+quand l'utilisateur clique sur "Lecture" :
+    changer lecture par non lecture
 ```
 
 ### Avatar qui se clique : il lui faut un nom | Clickable avatar: it needs a name
@@ -682,6 +699,13 @@ page "accueil" :
 ```humalis page
 variable compte = 0
 calcul double = compte * 2
+```
+
+### Choisir une valeur selon une condition | Pick a value from a condition
+```humalis page
+variable compte = 0
+calcul etat = "Vide" si compte est egal a 0 sinon "Rempli"
+texte "{etat}"
 ```
 
 ### Une valeur fixe pour tout le site | A fixed value for the whole site
