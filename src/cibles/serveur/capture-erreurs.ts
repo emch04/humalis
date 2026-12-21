@@ -168,21 +168,43 @@ ${textes.map((c) => `  ${c}: texteDe(lu.${c}),`).join('\n')}
 });
 
 const parAdresse = new Map<string, number[]>();
+let dernierMenage = 0;
+
+/** Regroupe IPv6 par préfixe /64 et retire le préfixe IPv4 mappé (::ffff:). */
+function normaliserIp(brut: string): string {
+  const ip = brut.trim().toLowerCase().replace(/^::ffff:/, '');
+  if (!ip.includes(':')) return ip;
+  const [gauche = '', droite] = ip.split('::');
+  const g = gauche ? gauche.split(':') : [];
+  const d = droite ? droite.split(':') : [];
+  const milieu = droite !== undefined ? Array(Math.max(0, 8 - g.length - d.length)).fill('0') : [];
+  return [...g, ...milieu, ...d].slice(0, 4).map((p) => p.replace(/^0+/, '') || '0').join(':');
+}
 
 /** Texte brut ou JSON : une page l'envoie en texte, sans requête préalable du navigateur. */
 export const relaisErreurs: RequestHandler[] = [
-  express.text({ type: () => true, limit: '16kb' }),
-  (req, res) => {
-    const adresseIp = req.ip ?? '';
+  (req, res, next) => {
+    const adresseIp = normaliserIp(req.ip ?? '');
     const maintenant = Date.now();
+    if (maintenant - dernierMenage > 30_000) {
+      dernierMenage = maintenant;
+      for (const [nom, anciennes] of parAdresse) if (anciennes.every((instant) => maintenant - instant >= 60_000)) parAdresse.delete(nom);
+    }
     const dates = (parAdresse.get(adresseIp) ?? []).filter((instant) => maintenant - instant < 60_000);
     if (dates.length >= 30) {
       res.status(429).end();
       return;
     }
+    if (!parAdresse.has(adresseIp) && parAdresse.size >= 10_000) {
+      const plusAncienne = parAdresse.keys().next().value;
+      if (plusAncienne !== undefined) parAdresse.delete(plusAncienne);
+    }
     dates.push(maintenant);
     parAdresse.set(adresseIp, dates);
-    if (parAdresse.size > 5000) for (const [nom, anciennes] of parAdresse) if (anciennes.every((instant) => maintenant - instant >= 60_000)) parAdresse.delete(nom);
+    next();
+  },
+  express.text({ type: () => true, limit: '16kb' }),
+  (req, res) => {
     let recu: unknown;
     try { recu = typeof req.body === 'string' ? JSON.parse(req.body) : undefined; } catch { recu = undefined; }
     if (!recu || typeof recu !== 'object' || Array.isArray(recu)) {

@@ -2928,7 +2928,8 @@ ${serveur.captureErreurs ? "      app.use((erreur: unknown, req: express.Request
   // Les réponses JSON courtes partent d'un seul envoi (le même ETag qu'Express, calculé sur le texte).
   jsonDUnSeulEnvoi(avant);
   // Derrière un relais, ce qui est monté ici (le relais des rapports d'erreur) compte aussi chaque visiteur, pas le relais.
-  if (process.env.HUMALIS_RELAIS) avant.set('trust proxy', Number(process.env.HUMALIS_RELAIS));
+  const nRelais = process.env.HUMALIS_RELAIS === 'true' ? 1 : Number(process.env.HUMALIS_RELAIS);
+  if (Number.isInteger(nRelais) && nRelais > 0) avant.set('trust proxy', nRelais);
   // Toute réponse, routes de tête comprises (/sante, paiements, relais) : le navigateur ne devine pas le type, et une
   // page d'une autre origine ne charge pas une réponse sans passer par CORS (fetch, téléchargements restent permis).
   avant.use((_req, res, next) => {

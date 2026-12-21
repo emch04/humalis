@@ -128,6 +128,10 @@ ${outils(calculs + envois)}    public static void Installer(Application applicat
             dates.RemoveAll(date => maintenant - date >= TimeSpan.FromMinutes(1));
             if (dates.Count >= 3) return;
             dates.Add(maintenant);
+            if (Passages.Count > 500) {
+                foreach (var k in Passages.Where(p => p.Value.All(d => maintenant - d >= TimeSpan.FromMinutes(1))).Select(p => p.Key).ToList()) Passages.Remove(k);
+                if (Passages.Count > 500) Passages.Remove(Passages.Keys.First());
+            }
             enCours = true;
         }
         try {

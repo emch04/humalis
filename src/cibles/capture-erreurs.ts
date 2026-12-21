@@ -390,6 +390,10 @@ ${outilsJs(envois, capture)}export async function rapporterErreur(inconnue, page
   const dates = (passages.get(cle) ?? []).filter((date) => maintenant - date < 60000);
   if (dates.length >= 3) return;
   dates.push(maintenant); passages.set(cle, dates);
+  if (passages.size > 500) {
+    for (const [nom, anciennes] of passages) if (anciennes.every((d) => maintenant - d >= 60000)) passages.delete(nom);
+    if (passages.size > 500) { const plusAncienne = passages.keys().next().value; if (plusAncienne !== undefined) passages.delete(plusAncienne); }
+  }
   enCours = true;
   try {
 ${envois}

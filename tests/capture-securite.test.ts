@@ -145,3 +145,58 @@ describe('amplification bornée sur le relais (défaut 3)', () => {
     expect(envois).toEqual([]);
   });
 });
+
+describe('limiteur O(1), IPv6 /64, ordre des middlewares et HUMALIS_RELAIS (défaut 4)', () => {
+  it('place le limiteur avant express.text, normalise IPv6 /64 et borne parAdresse en O(1)', async () => {
+    const r = compiler(`quand une erreur arrive :\n    jeton secret depuis l'environnement "ERREURS_CLE"\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message\n${API}${PAGE}`);
+    const produit = codeRelaisErreurs(r.application!.serveurs[0]!.relaisErreurs!);
+    expect(produit).toContain('parAdresse.size >= 10_000');
+    // Le limiteur doit être avant express.text dans relaisErreurs.
+    const idxTableau = produit.indexOf('export const relaisErreurs');
+    const idxText = produit.indexOf('express.text(', idxTableau);
+    const idxLimite = produit.indexOf('parAdresse', idxTableau);
+    expect(idxLimite).toBeGreaterThan(-1);
+    expect(idxLimite).toBeLessThan(idxText);
+
+    // Normalisation IPv6 /64 : deux adresses dans le même /64 partagent le quota de 30.
+    const code = stripTypeScriptTypes(
+      produit.replace("import express, { type RequestHandler } from 'express';", 'const express = { text: () => (_a: unknown, _b: unknown, suite: () => void) => suite() };')
+    ).replace('export const relaisErreurs', 'module.exports.relaisErreurs');
+    const mod = { exports: {} as { relaisErreurs: ((req: unknown, res: unknown, next?: () => void) => void)[] } };
+    new Function('module', 'process', 'fetch', 'console', code)(
+      mod,
+      { env: { ERREURS_CLE: 'cle-test' } },
+      async () => ({ ok: true }),
+      { warn: () => undefined },
+    );
+    const appeler = (ip: string) => {
+      let codeHttp = 0;
+      let suivant = false;
+      const res = { status: (s: number) => { codeHttp = s; return res; }, end: () => res };
+      mod.exports.relaisErreurs[0]!({ ip, headers: {} }, res, () => { suivant = true; });
+      return suivant ? 200 : codeHttp;
+    };
+    for (let i = 0; i < 30; i++) {
+      expect(appeler(`2001:db8:abcd:0001::${i + 1}`)).toBe(200);
+    }
+    expect(appeler('2001:db8:abcd:0001::999')).toBe(429);
+
+    // 15 000 IPv6 /64 distinctes restent rapides (pas de O(N^2)).
+    const debut = performance.now();
+    for (let i = 0; i < 15_000; i++) {
+      appeler(`2001:db8:${(i >> 8).toString(16)}:${(i & 0xff).toString(16)}::1`);
+    }
+    expect(performance.now() - debut).toBeLessThan(1000);
+  });
+
+  it('gère HUMALIS_RELAIS=true et purge passages sur Electron main et Windows', async () => {
+    const { readFileSync } = await import('node:fs');
+    const projetServeur = readFileSync(new URL('../src/cibles/serveur/projet.ts', import.meta.url), 'utf8');
+    expect(projetServeur).toContain("process.env.HUMALIS_RELAIS === 'true' ? 1");
+    const r = compiler(`quand une erreur arrive :\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message\n${API}${PAGE}`);
+    const capture = captureClient(r.application!.formes);
+    const { codeCaptureNode } = await import('../src/cibles/capture-erreurs.js');
+    expect(codeCaptureNode(capture)).toContain('passages.size > 500');
+    expect(captureErreursCs(capture)).toContain('Passages.Count > 500');
+  });
+});
