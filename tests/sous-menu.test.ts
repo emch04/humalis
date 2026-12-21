@@ -138,6 +138,13 @@ describe('un sous-menu : le web', () => {
       await page.keyboard.press('Escape');
       expect((await etat())[0].ouvert).toBe('false');
       expect(await focus()).toBe('Ressources');
+      // Comme Safari, qui ne donne pas le focus à un bouton cliqué : Échap referme quand même après un clic de souris.
+      await page.evaluate("document.activeElement.blur(); addEventListener('mousedown', (e) => e.preventDefault(), { capture: true, once: true })");
+      await page.click('.humalis-sous-menu-bouton');
+      expect((await etat())[0].ouvert).toBe('true');
+      await page.keyboard.press('Escape');
+      expect((await etat())[0].ouvert).toBe('false');
+      expect(await focus()).toBe('Ressources');
       // Entrée ouvre ; Tab qui sort du sous-menu le referme.
       await page.keyboard.press('Enter');
       expect((await etat())[0].ouvert).toBe('true');

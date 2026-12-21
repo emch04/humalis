@@ -1805,6 +1805,9 @@ export const SOUS_MENUS_JS = `// Les sous-menus : « deroulant » dans un « men
       const sous = bouton.closest('.humalis-sous-menu');
       if (!sous?.contains(cible) || (cible?.closest('a') && zoneDe(bouton)?.contains(cible))) fermer(bouton, false);
     }
+    // Safari ne donne pas le focus à un bouton cliqué à la souris : sans lui, ni Échap ni les flèches ne répondraient.
+    const entree = cible?.closest('.humalis-sous-menu-bouton');
+    if (entree && evenement.isTrusted) poser(() => relire(entree).focus({ preventScroll: true }), () => document.activeElement === relire(entree));
   }, true);
   // Le focus qui sort d'un sous-menu au clavier (Tab) le referme. Pendant un appui de la souris, c'est le clic qui
   // décide : refermer dès l'appui redessinerait la page avant le relâchement, et le clic se perdrait.
