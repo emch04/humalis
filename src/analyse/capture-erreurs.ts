@@ -24,9 +24,16 @@ const CHAMPS_ERREUR: Record<ChampErreurRI, TypeCapture> = {
 const SENSIBLES = /mot.?de.?passe|password|passwd|secret|token|jeton|formulaire/i;
 const SENSIBLES_PAGE = /authorization|contenu/i;
 
+/** Variables internes réservées au serveur : jamais lisibles par la capture des erreurs. */
+const VARIABLES_RESERVEES = new Set([
+  'DATABASE_URL', 'JWT_SECRET', 'JWT_PRIVATE_KEY', 'JWT_PUBLIC_KEY',
+  'ENCRYPTION_KEY', 'HUMALIS_BASE', 'HUMALIS_SERVICE_CLE_PRIVEE', 'HUMALIS_PAIEMENT_SECRET',
+]);
+
 /** Un nom de variable d'environnement : des majuscules, des chiffres et « _ » (ERREURS_CLE). */
 export function verifierNomEnvironnement(nom: string, ligne: number, erreur: Erreur): void {
   if (!/^[A-Z_][A-Z0-9_]*$/.test(nom)) erreur(`« ${nom} » n'est pas un nom de variable d'environnement : des majuscules, des chiffres et « _ », comme "ERREURS_CLE".`, ligne);
+  else if (VARIABLES_RESERVEES.has(nom)) erreur(`la variable d'environnement « ${nom} » est réservée au serveur et ne peut pas être lue par la capture des erreurs.`, ligne);
 }
 
 interface Local {

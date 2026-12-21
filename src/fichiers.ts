@@ -490,6 +490,22 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     ...(premier.barreLaterale ? { barreLaterale: premier.barreLaterale } : {}),
     ...(premier.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}),
     composants: [...premier.composants],
+    ...(premier.formes ? { formes: {
+      ...premier.formes,
+      widgets: [...premier.formes.widgets],
+      activites: [...premier.formes.activites],
+      raccourcisIcone: [...premier.formes.raccourcisIcone],
+      commandesVocales: [...premier.formes.commandesVocales],
+      recherches: [...premier.formes.recherches],
+      tuiles: [...premier.formes.tuiles],
+      minis: [...premier.formes.minis],
+      voitures: [...premier.formes.voitures],
+      menusClicDroit: [...premier.formes.menusClicDroit],
+      claviers: [...premier.formes.claviers],
+      fichiersOuverts: [...premier.formes.fichiersOuverts],
+      boutonsNotification: [...premier.formes.boutonsNotification],
+      donneesLocales: [...premier.formes.donneesLocales],
+    } } : {}),
     serveurs: [],
     ...(premier.iasAppareil?.length ? { iasAppareil: [...premier.iasAppareil] } : {}),
     sources: [...premier.sources],
@@ -507,15 +523,17 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
   // Plusieurs serveurs : autant de services (« comptes du serveur … » dans tous sauf un). Le même nom, plus bas ou dans
   // un autre fichier : la suite du même serveur. Jamais depuis un paquet, qui ajouterait ses routes et ses droits.
   for (const serveur of programmes.flatMap((p) => p.serveurs)) {
-    const deja = tout.serveurs.find((x) => x.nom === serveur.nom);
-    if (!deja) tout.serveurs.push(serveur);
-    else if (duPaquet(serveur.ligne) || duPaquet(deja.ligne)) {
+    if (duPaquet(serveur.ligne)) {
       diagnostics.push({
         gravite: 'erreur',
-        message: `le serveur « ${deja.nom} » est déjà déclaré (ligne ${deja.ligne}) : chaque service a son nom. Un paquet ne peut rien ajouter au serveur du projet.`,
+        message: `un paquet ne peut pas déclarer de serveur (« ${serveur.nom} ») : seule l'application peut déclarer un serveur.`,
         ligne: serveur.ligne,
       });
-    } else ajouterAuServeur(deja, serveur, diagnostics);
+      continue;
+    }
+    const deja = tout.serveurs.find((x) => x.nom === serveur.nom);
+    if (!deja) tout.serveurs.push(serveur);
+    else ajouterAuServeur(deja, serveur, diagnostics);
   }
   for (const p of autres) {
     for (const page of p.pages) {
@@ -592,13 +610,41 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     tout.paquetsAndroid!.push(...(p.paquetsAndroid ?? []));
     tout.paquetsWindows!.push(...(p.paquetsWindows ?? []));
     tout.paquetsCarte!.push(...(p.paquetsCarte ?? []));
-    // Les formes d'application d'un fichier utilisé rejoignent celles du programme.
+    // Les formes d'application d'un fichier utilisé rejoignent celles du programme ; un paquet ne peut en déclarer aucune.
     if (p.formes) {
-      const f = (tout.formes ??= formesVides());
-      for (const cle of ['widgets', 'activites', 'raccourcisIcone', 'commandesVocales', 'recherches', 'tuiles', 'minis', 'voitures', 'menusClicDroit', 'claviers', 'fichiersOuverts', 'boutonsNotification', 'donneesLocales'] as const) (f[cle] as unknown[]).push(...p.formes[cle]);
-      f.demarrage ??= p.formes.demarrage;
-      f.partageRecu ??= p.formes.partageRecu;
-      f.erreurArrive ??= p.formes.erreurArrive;
+      const pf = p.formes;
+      const clesFormes = ['widgets', 'activites', 'raccourcisIcone', 'commandesVocales', 'recherches', 'tuiles', 'minis', 'voitures', 'menusClicDroit', 'claviers', 'fichiersOuverts', 'boutonsNotification', 'donneesLocales'] as const;
+      const ligneDePaquet = pf.erreurArrive && duPaquet(pf.erreurArrive.ligne)
+        ? pf.erreurArrive.ligne
+        : pf.demarrage && duPaquet(pf.demarrage.ligne)
+          ? pf.demarrage.ligne
+          : pf.partageRecu && duPaquet(pf.partageRecu.ligne)
+            ? pf.partageRecu.ligne
+            : clesFormes.flatMap((cle) => pf[cle] as { ligne: number }[]).find((item) => duPaquet(item.ligne))?.ligne;
+      if (ligneDePaquet !== undefined) {
+        diagnostics.push({
+          gravite: 'erreur',
+          message: pf.erreurArrive && duPaquet(pf.erreurArrive.ligne)
+            ? 'un paquet ne peut pas déclarer « quand une erreur arrive » : seule l\'application peut choisir où envoyer ses erreurs.'
+            : 'un paquet ne peut pas déclarer de forme d\'application : seule l\'application peut les définir.',
+          ligne: ligneDePaquet,
+        });
+      } else {
+        const f = (tout.formes ??= formesVides());
+        for (const cle of clesFormes) (f[cle] as unknown[]).push(...pf[cle]);
+        if (pf.demarrage) {
+          if (f.demarrage) diagnostics.push({ gravite: 'erreur', message: `« au demarrage » est déjà déclaré (ligne ${f.demarrage.ligne}) : gardez un seul bloc dans le projet.`, ligne: pf.demarrage.ligne });
+          else f.demarrage = pf.demarrage;
+        }
+        if (pf.partageRecu) {
+          if (f.partageRecu) diagnostics.push({ gravite: 'erreur', message: `« quand un partage arrive » est déjà déclaré (ligne ${f.partageRecu.ligne}) : gardez un seul bloc dans le projet.`, ligne: pf.partageRecu.ligne });
+          else f.partageRecu = pf.partageRecu;
+        }
+        if (pf.erreurArrive) {
+          if (f.erreurArrive) diagnostics.push({ gravite: 'erreur', message: `« quand une erreur arrive » est déjà déclaré (ligne ${f.erreurArrive.ligne}) : gardez un seul bloc dans le projet.`, ligne: pf.erreurArrive.ligne });
+          else f.erreurArrive = pf.erreurArrive;
+        }
+      }
     }
     tout.liensProfonds ??= p.liensProfonds;
     tout.misesAJour ??= p.misesAJour;
