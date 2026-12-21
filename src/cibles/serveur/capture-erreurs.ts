@@ -30,10 +30,14 @@ ${codeNettoyerJs(true)}
 /** Une valeur du .env ; vide ou absente, rien n'est inventé à sa place. */
 const reglage = (nom: string): string | undefined => process.env[nom]?.trim() || undefined;
 
-/** L'adresse d'un rapport, en HTTPS seulement. */
+/** L'adresse d'un rapport, en HTTPS seulement et sans identifiants intégrés. */
 function adresseSure(texte: string | undefined): URL | undefined {
   if (!texte || !/^https:\\/\\/[^\\s/?#]+/i.test(texte)) return undefined;
-  try { return new URL(texte); } catch { return undefined; }
+  try {
+    const url = new URL(texte);
+    if (url.username || url.password) return undefined;
+    return url;
+  } catch { return undefined; }
 }
 
 ${variables.length > 0 ? `// Au démarrage : sans son adresse (en HTTPS) ou sa clé, un rapport ne part pas. On le dit une fois, sans arrêter le serveur.
@@ -137,7 +141,7 @@ const PLATEFORMES = ['web', 'ios', 'android', 'bureau'];
 const JOURS_30 = ${JOURS_RAPPORT} * 24 * 3600 * 1000;
 
 /** Un texte du rapport, masqué et coupé ; toute autre valeur est vide. */
-const texteDe = (valeur: unknown, longueur = ${LIMITES_RAPPORT.texte}): string => (typeof valeur === 'string' ? nettoyer(valeur).slice(0, longueur) : '');
+const texteDe = (valeur: unknown, longueur = ${LIMITES_RAPPORT.texte}): string => (typeof valeur === 'string' ? nettoyer(valeur).slice(0, longueur).toWellFormed() : '');
 
 /** L'instant de l'erreur, écrit par l'application : ni dans le futur, ni plus vieux que ${JOURS_RAPPORT} jours. Illisible, c'est celui de la réception. */
 function dateDe(valeur: unknown): string {

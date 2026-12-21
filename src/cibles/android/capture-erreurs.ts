@@ -78,9 +78,15 @@ object CaptureErreurs {
     /** La page affichée, tenue à jour par la navigation. */
     @Volatile var page: String = ""
 
+    private fun couper(texte: String, max: Int): String {
+        if (texte.length <= max) return texte
+        val fin = if (max > 0 && Character.isHighSurrogate(texte[max - 1])) max - 1 else max
+        return texte.substring(0, fin)
+    }
+
     /** Masque les secrets, les paramètres d'adresse et le nom du dossier personnel. */
-    private fun nettoyer(texte: String?, longueur: Int = ${LIMITES_RAPPORT.texte}): String = (texte ?: "").take(${LIMITES_RAPPORT.texte})
-${MASQUES.map(([motif, remplacement, casse]) => `        .replace(Regex(${chaineKotlin(motif)}${casse ? ', RegexOption.IGNORE_CASE' : ''}), ${chaineKotlin(remplacement)})\n`).join('')}        .take(longueur)
+    private fun nettoyer(texte: String?, longueur: Int = ${LIMITES_RAPPORT.texte}): String = couper((texte ?: "").replace(Regex("[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f\\u202a-\\u202e\\u2066-\\u2069]"), ""), ${LIMITES_RAPPORT.texte})
+${MASQUES.map(([motif, remplacement, casse]) => `        .replace(Regex(${chaineKotlin(motif)}${casse ? ', RegexOption.IGNORE_CASE' : ''}), ${chaineKotlin(remplacement)})\n`).join('')}        .let { couper(it, longueur) }
 
     /** « 2026-01-31T08:15:00.000Z ». */
     private fun instant(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())

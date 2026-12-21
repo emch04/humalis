@@ -8,6 +8,7 @@
 import type { Expression, FonctionAnonyme, Instruction, InstructionServeur, JetonSource } from '../parser/ast.js';
 import type { CaptureRI, ChampAppelRI, ChampErreurRI, RequeteCaptureRI, ValeurCaptureRI } from '../ri/types.js';
 import { simplifier } from './elements.js';
+import { ressembleAUnSecret } from './sources.js';
 import { proposerNom } from './suggestions.js';
 
 type Erreur = (message: string, ligne: number) => void;
@@ -82,6 +83,10 @@ class LectureCapture {
     else if (enPlus !== undefined) this.erreur('dans « quand une erreur arrive », la requête a une adresse fixe et des champs, sans source, sans service, sans « avec id », « en direct » ni « hors ligne ».', i.ligne);
     else if (i.adresseEnvironnement !== undefined) verifierNomEnvironnement(i.adresseEnvironnement, i.ligne, this.erreur);
     else if (!/^https:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/i.test(i.adresse) || !URL.canParse(i.adresse)) this.erreur('la capture des erreurs exige une adresse HTTPS complète.', i.ligne);
+    else {
+      const url = new URL(i.adresse);
+      if (url.username || url.password) this.erreur('la capture des erreurs refuse les identifiants intégrés dans l’adresse : utilisez « jeton secret depuis l\'environnement … ».', i.ligne);
+    }
     const donnees = page ? i.donnees.map((valeur, k) => ({ nom: i.cles?.[k], valeur })) : i.champs;
     if (donnees.length === 0) this.erreur('la requête de « quand une erreur arrive » demande des champs : avec message = erreur.message', i.ligne);
     const champs = this.champs(donnees, i.ligne);
@@ -245,8 +250,22 @@ class LectureCapture {
   }
 }
 
+/** En-têtes HTTP qu'une capture ne doit jamais écraser. */
+const ENTETES_RESERVES = new Set(['content-type', 'content-length', 'host', 'transfer-encoding']);
+
 /** La capture d'une page ou d'un serveur, lue et vérifiée. */
 export function lireCapture(lieu: 'page' | 'serveur', capture: { corps: (Instruction | InstructionServeur)[]; jeton?: JetonSource; ligne: number }, erreur: Erreur): CaptureRI {
   if (capture.jeton?.genre === 'secret') verifierNomEnvironnement(capture.jeton.valeur, capture.jeton.ligne, erreur);
+  else if (capture.jeton?.genre === 'public' && ressembleAUnSecret(capture.jeton.valeur)) {
+    erreur('ce jeton public ressemble à un secret : utilisez « jeton secret depuis l\'environnement "…" » pour ne jamais le livrer dans l\'application.', capture.jeton.ligne);
+  }
+  if (capture.jeton?.place.genre === 'entete') {
+    const nom = capture.jeton.place.nom;
+    if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(nom) || ENTETES_RESERVES.has(nom.toLowerCase())) {
+      erreur(`le nom d'en-tête « ${nom} » n'est pas autorisé dans « quand une erreur arrive ».`, capture.jeton.ligne);
+    }
+  } else if (capture.jeton?.place.genre === 'parametre' && !capture.jeton.place.nom.trim()) {
+    erreur('le nom du paramètre d\'adresse ne peut pas être vide dans « quand une erreur arrive ».', capture.jeton.ligne);
+  }
   return new LectureCapture(lieu, erreur).lire(capture.corps, capture.jeton, capture.ligne);
 }

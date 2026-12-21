@@ -72,12 +72,19 @@ public static class CaptureErreurs
     private static readonly Dictionary<string, List<DateTime>> Passages = new();
     private static bool enCours;
 
+    private static string Couper(string texte, int max)
+    {
+        if (texte.Length <= max) return texte;
+        var fin = max > 0 && char.IsHighSurrogate(texte[max - 1]) ? max - 1 : max;
+        return texte[..fin];
+    }
+
     /** Masque les secrets, les paramètres d'adresse et le nom du dossier personnel. */
     private static string Nettoyer(string? texte, int longueur = ${LIMITES_RAPPORT.texte})
     {
-        var resultat = texte ?? "";
-        if (resultat.Length > ${LIMITES_RAPPORT.texte}) resultat = resultat[..${LIMITES_RAPPORT.texte}];
-${MASQUES.map(([motif, remplacement, casse]) => `        resultat = Regex.Replace(resultat, ${chaineCs(motif)}, ${chaineCs(remplacement)}${casse ? ', RegexOptions.IgnoreCase' : ''});\n`).join('')}        return resultat.Length > longueur ? resultat[..longueur] : resultat;
+        var resultat = Regex.Replace(texte ?? "", "[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f\\u202a-\\u202e\\u2066-\\u2069]", "");
+        resultat = Couper(resultat, ${LIMITES_RAPPORT.texte});
+${MASQUES.map(([motif, remplacement, casse]) => `        resultat = Regex.Replace(resultat, ${chaineCs(motif)}, ${chaineCs(remplacement)}${casse ? ', RegexOptions.IgnoreCase' : ''});\n`).join('')}        return Couper(resultat, longueur);
     }
 
     /** « 2026-01-31T08:15:00.000Z ». */
@@ -88,7 +95,7 @@ ${MASQUES.map(([motif, remplacement, casse]) => `        resultat = Regex.Replac
     {
         static bool Humalis(StackFrame cadre) => cadre.GetFileName()?.EndsWith(".humalis", StringComparison.OrdinalIgnoreCase) == true;
         var piles = new List<StackFrame[]>();
-        for (Exception? e = exception; e is not null && piles.Count < 10; e = e.InnerException) piles.Add(new StackTrace(e, true).GetFrames());
+        for (Exception? e = exception; e is not null && piles.Count < 10; e = e.InnerException) piles.Add(new StackTrace(e, true).GetFrames() ?? Array.Empty<StackFrame>());
         var cadres = piles.FirstOrDefault(p => p.Any(Humalis)) ?? piles.FirstOrDefault(p => p.Length > 0) ?? Array.Empty<StackFrame>();
         return cadres.Take(${LIMITES_RAPPORT.appels}).Select(cadre =>
         {

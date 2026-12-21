@@ -337,3 +337,38 @@ describe('plantages natifs différés Apple et Android (défaut 7)', () => {
     expect(EXTRACTION_DONNEES).toContain('humalis_capture_erreurs.xml');
   });
 });
+
+describe('GetFrames() null sur Windows (défaut 8)', () => {
+  it('remplace null par un tableau vide dans AppelsDe', () => {
+    const r = compiler(`quand une erreur arrive :\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message\n${API}${PAGE}`);
+    const cs = captureErreursCs(captureClient(r.application!.formes));
+    expect(cs).toContain('.GetFrames() ?? Array.Empty<StackFrame>()');
+  });
+});
+
+describe('textes Unicode bien formés et sans caractères de contrôle (défaut 9)', () => {
+  it('retire NUL et contrôles Bidi et évite les demi-surrogates UTF-16', () => {
+    const nettoyer = new Function(`${codeNettoyerJs(false)}\nreturn nettoyer;`)() as (v: unknown) => string;
+    const brut = 'a'.repeat(3998) + '\u0000💥';
+    const propre = nettoyer(brut);
+    expect(propre.includes('\u0000')).toBe(false);
+    expect(propre.isWellFormed()).toBe(true);
+    expect(nettoyer('abc\u202Edef\u2066ghi')).toBe('abcdefghi');
+
+    const r = compiler(`quand une erreur arrive :\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message\n${API}${PAGE}`);
+    const capture = captureClient(r.application!.formes);
+    expect(captureErreursCs(capture)).toContain('char.IsHighSurrogate');
+    expect(captureErreursKotlin(capture)).toContain('Character.isHighSurrogate');
+  });
+});
+
+describe('validations des jetons, en-têtes et adresses à identifiants (défaut 10)', () => {
+  it('refuse un secret en jeton public, un en-tête invalide/réservé et les identifiants dans l’URL', () => {
+    const err = (bloc: string) => compiler(`quand une erreur arrive :\n${bloc}\n${API}${PAGE}`).diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message).join('\n');
+    expect(err(`    jeton public "sk_live_1234567890abcdef123456"\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message`)).toContain('secret');
+    expect(err(`    jeton public "ok" dans l'entete "Content-Type"\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message`)).toContain('en-tête');
+    expect(err(`    jeton public "ok" dans l'entete "En Tete !"\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message`)).toContain('en-tête');
+    expect(err(`    jeton public "ok" dans le parametre ""\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message`)).toContain('paramètre');
+    expect(err(`    envoyer requete vers "https://admin:secret@erreurs.exemple.fr/v1" avec m = erreur.message`)).toContain('identifiant');
+  });
+});
