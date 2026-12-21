@@ -949,67 +949,293 @@ private func chemin(_ t: TraceJSON, _ e: CGFloat, _ ey: CGFloat? = nil) -> Path 
     return p
 }
 
+/** Où un dessin se pose dans sa boîte, comme « preserveAspectRatio » : tout voir (meet), couvrir (slice) ou étirer (none), rangé selon « xMidYMax ». */
+struct PlaceIconeHumalis {
+    let ex: CGFloat, ey: CGFloat, dx: CGFloat, dy: CGFloat
+    let etire: Bool
+
+    init(_ icone: IconeJSON, _ taille: CGSize) {
+        let x = taille.width / icone.largeur, y = taille.height / icone.hauteur
+        etire = icone.cadrage == "etire"
+        let e = icone.cadrage == "couvre" ? max(x, y) : min(x, y)
+        ex = etire ? x : e
+        ey = etire ? y : e
+        let al = icone.alignement ?? [0.5, 0.5]
+        dx = etire ? 0 : (taille.width - icone.largeur * e) * al[0]
+        dy = etire ? 0 : (taille.height - icone.hauteur * e) * al[1]
+    }
+    /** L'échelle d'une épaisseur ou d'un flou. */
+    var trait: CGFloat { min(ex, ey) }
+    /** Des unités du dessin aux points de la boîte. */
+    var transformation: CGAffineTransform { CGAffineTransform(a: ex, b: 0, c: 0, d: ey, tx: dx, ty: dy) }
+}
+
+extension TraceJSON {
+    /** Son trait, avec ses tirets : les bouts et les angles du SVG ; sans eux, arrondis (le dessin des icônes de Humalis). */
+    func style(_ s: E, _ place: PlaceIconeHumalis, _ decalage: Double?) -> StrokeStyle {
+        let k = s.fixe == true ? 1 : place.trait
+        let bout: CGLineCap = s.bout == "butt" ? .butt : s.bout == "square" ? .square : .round
+        let angle: CGLineJoin = s.jointure == "miter" ? .miter : s.jointure == "bevel" ? .bevel : .round
+        return StrokeStyle(lineWidth: s.epaisseur * k, lineCap: bout, lineJoin: angle, dash: (s.tirets ?? []).map { $0 * k }, dashPhase: (decalage ?? 0) * k)
+    }
+
+    /** Le dessine, déjà placé dans sa boîte. */
+    func peindre(_ ctx: GraphicsContext, _ place: PlaceIconeHumalis, _ encre: GraphicsContext.Shading, _ etat: EtatTraceHumalis, sansTrait: Bool = false) {
+        if etat.op <= 0 { return }
+        var p = chemin(self, 1)
+        if let forme = etat.forme { p = p.applying(forme) }
+        p = p.applying(place.transformation)
+        var g = ctx
+        g.opacity = etat.op
+        if let flou { g.addFilter(.blur(radius: flou * place.trait)) }
+        if let r = remplissage {
+            var c = g; c.opacity = etat.op * r.opacite
+            // Les proportions d'un dégradé se lisent dans la boîte de la forme.
+            let b = p.boundingRect
+            if let d = r.radial {
+                let arrets = d.arrets.map { Gradient.Stop(color: $0.c.couleurHumalis, location: $0.p) }
+                c.fill(p, with: .radialGradient(Gradient(stops: arrets), center: CGPoint(x: b.minX + d.cx * b.width, y: b.minY + d.cy * b.height), startRadius: 0, endRadius: d.r * (b.width + b.height) / 2))
+            } else if let g = r.degrade {
+                let arrets = g.arrets.map { Gradient.Stop(color: $0.c.couleurHumalis, location: $0.p) }
+                c.fill(p, with: .linearGradient(Gradient(stops: arrets), startPoint: CGPoint(x: b.minX + g.de[0] * b.width, y: b.minY + g.de[1] * b.height), endPoint: CGPoint(x: b.minX + g.a[0] * b.width, y: b.minY + g.a[1] * b.height)))
+            } else {
+                c.fill(p, with: r.couleur.map { .color($0.couleurHumalis) } ?? encre)
+            }
+        }
+        if let s = trait, !sansTrait {
+            var c = g; c.opacity = etat.op * s.opacite
+            c.stroke(p, with: s.couleur.map { .color($0.couleurHumalis) } ?? encre, style: style(s, place, etat.decalage))
+        }
+    }
+
+    private var bougeSesTirets: Bool { anim?.images.contains { $0.decalage != nil } ?? false }
+    private var bougeSaForme: Bool { anim?.images.contains { $0.echelle != nil } ?? false }
+
+    /**
+     * Le système peut-il l'animer seul (Core Animation) ? Pas quand sa couleur est celle du texte autour, inconnue d'un
+     * calque, ni dans deux cas rares : un trait d'épaisseur fixe qui grossit, des tirets floutés qui se déplacent aussi.
+     */
+    func animableParLeSysteme(_ couleur: Color?) -> Bool {
+        let sansCouleur = (remplissage.map { $0.couleur == nil && $0.degrade == nil && $0.radial == nil } ?? false) || (trait.map { $0.couleur == nil } ?? false)
+        if sansCouleur && couleur == nil { return false }
+        if bougeSaForme && trait?.fixe == true { return false }
+        return !(bougeSesTirets && flou != nil && etat(nil).forme != nil || bougeSesTirets && flou != nil && bougeSaForme)
+    }
+
+    /** Son calque, au repos, puis son animation : le système la joue seul, l'app ne redessine rien. */
+    @MainActor func calque(_ place: PlaceIconeHumalis, _ taille: CGSize, _ pixels: CGFloat, _ couleur: Color?, _ debut: CFTimeInterval) -> CALayer {
+        let boite = CALayer()
+        boite.anchorPoint = .zero
+        boite.frame = CGRect(origin: .zero, size: taille)
+        let repos = etat(nil)
+        let encre: GraphicsContext.Shading = couleur.map { .color($0) } ?? .foreground
+        let tirets = bougeSesTirets && trait != nil
+        // Ce qui ne change pas de forme (remplissage, flou, trait immobile) : une image, dessinée une seule fois.
+        if remplissage != nil || !tirets {
+            let marge = 3 * (flou ?? 0) * place.trait + (trait?.epaisseur ?? 0) * max(place.trait, 1) + 2
+            let cadre = chemin(self, 1).applying(place.transformation).boundingRect.insetBy(dx: -marge, dy: -marge).integral
+            let grossi = max(1, (anim?.images ?? []).compactMap { $0.echelle?.map(abs).max() }.max() ?? 1)
+            // Assez de points pour sa plus grande taille, sans dépasser 2 048 de côté.
+            let finesse = min(pixels * min(grossi, 3), 2048 / max(cadre.width, cadre.height, 1))
+            var plein = repos
+            plein.op = 1
+            plein.forme = nil
+            let rendu = ImageRenderer(content: Canvas { ctx, _ in
+                var c = ctx
+                c.translateBy(x: -cadre.minX, y: -cadre.minY)
+                self.peindre(c, place, encre, plein, sansTrait: tirets)
+            }.frame(width: cadre.width, height: cadre.height))
+            rendu.scale = finesse
+            let image = CALayer()
+            image.frame = cadre
+            image.contentsScale = finesse
+            image.contents = rendu.cgImage
+            boite.addSublayer(image)
+        }
+        if tirets, let s = trait {
+            let forme = CAShapeLayer()
+            let st = style(s, place, repos.decalage)
+            forme.frame = boite.bounds
+            forme.fillColor = nil
+            forme.lineWidth = st.lineWidth
+            forme.lineCap = s.bout == "butt" ? .butt : s.bout == "square" ? .square : .round
+            forme.lineJoin = s.jointure == "miter" ? .miter : s.jointure == "bevel" ? .bevel : .round
+            forme.lineDashPattern = st.dash.map { NSNumber(value: Double($0)) }
+            forme.lineDashPhase = st.dashPhase
+            let encreTrait = CouleurSystemeHumalis(s.couleur?.couleurHumalis ?? couleur ?? .black).cgColor
+            var p = chemin(self, 1).applying(place.transformation)
+            if let flou {
+                // Un trait flouté : seule l'ombre du trait se voit, le trait lui-même est posé à côté de la boîte.
+                let ecart = taille.width * 2 + 200
+                p = p.applying(CGAffineTransform(translationX: -ecart, y: 0))
+                forme.strokeColor = encreTrait.copy(alpha: 1)
+                forme.shadowColor = encreTrait.copy(alpha: 1)
+                forme.shadowOpacity = Float(s.opacite * encreTrait.alpha)
+                forme.shadowRadius = flou * place.trait
+                forme.shadowOffset = CGSize(width: ecart, height: 0)
+            } else {
+                forme.strokeColor = encreTrait.copy(alpha: encreTrait.alpha * s.opacite)
+            }
+            forme.path = p.cgPath
+            boite.addSublayer(forme)
+            animer(forme, "lineDashPhase", debut) { ($0.decalage ?? 0) * (s.fixe == true ? 1 : place.trait) }
+        }
+        let v = place.transformation
+        func deplacement(_ e: EtatTraceHumalis) -> CATransform3D { CATransform3DMakeAffineTransform(e.forme.map { v.inverted().concatenating($0).concatenating(v) } ?? .identity) }
+        boite.opacity = Float(repos.op)
+        boite.transform = deplacement(repos)
+        if anim?.images.contains(where: { $0.opacite != nil }) ?? false { animer(boite, "opacity", debut) { $0.op } }
+        if bougeSaForme { animer(boite, "transform", debut) { NSValue(caTransform3D: deplacement($0)) } }
+        return boite
+    }
+
+    /** Joue une propriété comme ses @keyframes : les valeurs d'un tour, relevées soixante fois par seconde (600 au plus). */
+    private func animer(_ calque: CALayer, _ cle: String, _ debut: CFTimeInterval, _ lire: (EtatTraceHumalis) -> Any) {
+        guard let a = anim, a.duree > 0 else { return }
+        let tour = a.duree * (a.sens?.hasPrefix("alternate") == true ? 2 : 1), delai = a.delai ?? 0
+        let n = max(2, min(600, Int((tour * 60).rounded(.up))))
+        let k = CAKeyframeAnimation(keyPath: cle)
+        // La dernière valeur se lit juste avant la fin du tour : à la fin exacte, le tour suivant a déjà commencé.
+        k.values = (0...n).map { lire(etat(delai + tour * (Double($0) / Double(n)) - ($0 == n ? 1e-7 : 0))) }
+        k.duration = tour
+        k.repeatCount = a.boucles > 0 ? Float(a.boucles * a.duree / tour) : .infinity
+        k.beginTime = debut + delai
+        // Gardée quand l'app passe à l'arrière-plan ; ses boucles finies, le calque montre ses valeurs de repos.
+        k.isRemovedOnCompletion = false
+        calque.add(k, forKey: cle)
+    }
+}
+
+#if os(macOS)
+private typealias CouleurSystemeHumalis = NSColor
+private typealias VueSystemeHumalis = NSView
+#else
+private typealias CouleurSystemeHumalis = UIColor
+private typealias VueSystemeHumalis = UIView
+#endif
+
+/** Des tracés animés, un calque chacun. Rien n'est redessiné tant que la taille et le dessin ne changent pas. */
+private final class VueTracesAnimes: VueSystemeHumalis {
+    var icone: IconeJSON?
+    var traces: [TraceJSON] = []
+    var couleur: Color?
+    var debut = Date()
+    var pixels: CGFloat = 2
+    private var posee = CGSize.zero
+    private var calques: [CALayer] = []
+
+    func reposer() { posee = .zero; poser() }
+
+    private func poser() {
+        guard let icone, window != nil, bounds.width > 0, bounds.height > 0 else { return }
+        if bounds.size == posee && !calques.isEmpty { return }
+        posee = bounds.size
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        calques.forEach { $0.removeFromSuperlayer() }
+        let place = PlaceIconeHumalis(icone, bounds.size)
+        // Tous les tracés d'un dessin partent du même instant, celui de son apparition.
+        let origine = CACurrentMediaTime() - Date().timeIntervalSince(debut)
+        calques = traces.map { $0.calque(place, bounds.size, pixels, couleur, origine) }
+#if os(macOS)
+        calques.forEach { layer?.addSublayer($0) }
+        layer?.masksToBounds = true
+#else
+        calques.forEach { layer.addSublayer($0) }
+        layer.masksToBounds = true
+#endif
+        CATransaction.commit()
+    }
+
+#if os(macOS)
+    override var isFlipped: Bool { true }
+    override func layout() { super.layout(); poser() }
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); reposer() }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+#else
+    override func layoutSubviews() { super.layoutSubviews(); poser() }
+    override func didMoveToWindow() { super.didMoveToWindow(); reposer() }
+#endif
+}
+
+private struct TracesAnimesHumalis {
+    let icone: IconeJSON
+    let traces: [TraceJSON]
+    let couleur: Color?
+    let debut: Date
+
+    @MainActor func creer(_ pixels: CGFloat) -> VueTracesAnimes {
+        let v = VueTracesAnimes(frame: .zero)
+        v.icone = icone; v.traces = traces; v.couleur = couleur; v.debut = debut; v.pixels = pixels
+#if os(macOS)
+        v.wantsLayer = true
+#else
+        v.isUserInteractionEnabled = false
+#endif
+        return v
+    }
+    @MainActor func suivre(_ v: VueTracesAnimes, _ pixels: CGFloat) {
+        if v.couleur == couleur && v.pixels == pixels { return }
+        v.couleur = couleur; v.pixels = pixels
+        v.reposer()
+    }
+}
+#if os(macOS)
+extension TracesAnimesHumalis: NSViewRepresentable {
+    func makeNSView(context: Context) -> VueTracesAnimes { creer(context.environment.displayScale) }
+    func updateNSView(_ v: VueTracesAnimes, context: Context) { suivre(v, context.environment.displayScale) }
+}
+#else
+extension TracesAnimesHumalis: UIViewRepresentable {
+    func makeUIView(context: Context) -> VueTracesAnimes { creer(context.environment.displayScale) }
+    func updateUIView(_ v: VueTracesAnimes, context: Context) { suivre(v, context.environment.displayScale) }
+}
+#endif
+
 /**
  * Une icône tracée : elle suit la couleur du texte, ou celle qu'on lui donne. Ses @keyframes se jouent à l'écran ; quand
  * la personne demande moins d'animations, ce sont les tracés de « prefers-reduced-motion: reduce » qui sont dessinés.
+ * Les tracés immobiles sont dessinés une fois ; les autres sont confiés au système, qui les anime sans réveiller l'app.
  */
 struct IconeTraceeHumalis: View {
     let icone: IconeJSON
     var couleur: Color?
     @Environment(\.accessibilityReduceMotion) private var moinsDAnimations
+    @Environment(\.scenePhase) private var phase
     @State private var debut = Date()
 
     var body: some View {
         let traces = moinsDAnimations ? (icone.reduit ?? icone.traces) : icone.traces
-        if !moinsDAnimations && traces.contains(where: { $0.anim != nil }) {
-            TimelineView(.animation) { temps in dessin(traces, temps.date.timeIntervalSince(debut)) }
-        } else {
+        if moinsDAnimations || !traces.contains(where: { $0.anim != nil }) {
             dessin(traces, nil)
+        } else if traces.allSatisfy({ $0.anim == nil || $0.animableParLeSysteme(couleur) }) {
+            ZStack {
+                Color.clear
+                ForEach(Array(couches(traces).enumerated()), id: \.offset) { _, couche in
+                    if couche[0].anim == nil { dessin(couche, nil) }
+                    else { TracesAnimesHumalis(icone: icone, traces: couche, couleur: couleur, debut: debut) }
+                }
+            }
+        } else {
+            // Ce que le système ne sait pas animer seul : trente images par seconde, et rien quand l'app n'est pas active.
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: phase == .background)) { temps in dessin(traces, temps.date.timeIntervalSince(debut)) }
         }
+    }
+
+    /** Les tracés, dans leur ordre, groupés en couches immobiles et couches animées. */
+    private func couches(_ traces: [TraceJSON]) -> [[TraceJSON]] {
+        var r: [[TraceJSON]] = []
+        for t in traces {
+            if let d = r.last, (d[0].anim == nil) == (t.anim == nil) { r[r.count - 1].append(t) } else { r.append([t]) }
+        }
+        return r
     }
 
     private func dessin(_ traces: [TraceJSON], _ instant: Double?) -> some View {
         Canvas { ctx, taille in
-            // Comme « preserveAspectRatio » : tout voir (meet), couvrir (slice) ou étirer (none), rangé selon « xMidYMax ».
-            let ex = taille.width / icone.largeur, ey = taille.height / icone.hauteur
-            let e = icone.cadrage == "couvre" ? max(ex, ey) : min(ex, ey)
-            let etire = icone.cadrage == "etire"
-            let al = icone.alignement ?? [0.5, 0.5]
-            if !etire { ctx.translateBy(x: (taille.width - icone.largeur * e) * al[0], y: (taille.height - icone.hauteur * e) * al[1]) }
+            let place = PlaceIconeHumalis(icone, taille)
             let encre: GraphicsContext.Shading = couleur.map { .color($0) } ?? .foreground
-            for t in traces {
-                let etat = t.etat(instant)
-                if etat.op <= 0 { continue }
-                var p = etire ? chemin(t, ex, ey) : chemin(t, e)
-                if let forme = etat.forme { p = chemin(t, 1).applying(forme.concatenating(CGAffineTransform(scaleX: etire ? ex : e, y: etire ? ey : e))) }
-                var g = ctx
-                g.opacity = etat.op
-                if let flou = t.flou { g.addFilter(.blur(radius: flou * (etire ? min(ex, ey) : e))) }
-                if let r = t.remplissage {
-                    var c = g; c.opacity = etat.op * r.opacite
-                    if let d = r.radial {
-                        // Le dégradé radial se lit dans la boîte de la forme : son centre et son rayon en proportions.
-                        let b = p.boundingRect
-                        let arrets = d.arrets.map { Gradient.Stop(color: $0.c.couleurHumalis, location: $0.p) }
-                        c.fill(p, with: .radialGradient(Gradient(stops: arrets), center: CGPoint(x: b.minX + d.cx * b.width, y: b.minY + d.cy * b.height), startRadius: 0, endRadius: d.r * (b.width + b.height) / 2))
-                    } else if let g = r.degrade {
-                        // Les proportions du dégradé se lisent dans la boîte de la forme.
-                        let b = p.boundingRect
-                        let arrets = g.arrets.map { Gradient.Stop(color: $0.c.couleurHumalis, location: $0.p) }
-                        c.fill(p, with: .linearGradient(Gradient(stops: arrets), startPoint: CGPoint(x: b.minX + g.de[0] * b.width, y: b.minY + g.de[1] * b.height), endPoint: CGPoint(x: b.minX + g.a[0] * b.width, y: b.minY + g.a[1] * b.height)))
-                    } else {
-                        c.fill(p, with: r.couleur.map { .color($0.couleurHumalis) } ?? encre)
-                    }
-                }
-                if let s = t.trait {
-                    var c = g; c.opacity = etat.op * s.opacite
-                    let k = s.fixe == true ? 1 : (etire ? min(ex, ey) : e)
-                    // Les bouts et les angles du SVG ; sans eux, arrondis (le dessin des icônes de Humalis).
-                    let bout: CGLineCap = s.bout == "butt" ? .butt : s.bout == "square" ? .square : .round
-                    let angle: CGLineJoin = s.jointure == "miter" ? .miter : s.jointure == "bevel" ? .bevel : .round
-                    c.stroke(p, with: s.couleur.map { .color($0.couleurHumalis) } ?? encre, style: StrokeStyle(lineWidth: s.epaisseur * k, lineCap: bout, lineJoin: angle, dash: (s.tirets ?? []).map { $0 * k }, dashPhase: (etat.decalage ?? 0) * k))
-                }
-            }
+            for t in traces { t.peindre(ctx, place, encre, t.etat(instant)) }
         }
     }
 }

@@ -38,16 +38,35 @@ describe('un fond SVG animé, dans une page dessinée', () => {
       }
       writeFileSync(join(d, 'main.swift'), `import SwiftUI
 import AppKit
+/** Ce que l'écran montre : les calques tels que le système les anime à cet instant, pas leurs valeurs de repos. */
+@MainActor func photographier(_ vue: NSView) -> NSBitmapImageRep {
+    let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(vue.bounds.width), pixelsHigh: Int(vue.bounds.height), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    let ctx = NSGraphicsContext(bitmapImageRep: image)!.cgContext
+    CATransaction.flush()
+    let calque = vue.layer!.presentation() ?? vue.layer!
+    if calque.contentsAreFlipped() { ctx.translateBy(x: 0, y: vue.bounds.height); ctx.scaleBy(x: 1, y: -1) }
+    calque.render(in: ctx)
+    return image
+}
+/** Les secondes de processeur prises par ce programme depuis son départ. */
+func travail() -> Double {
+    var u = rusage()
+    getrusage(RUSAGE_SELF, &u)
+    return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6
+}
 MainActor.assumeIsolated {
     NSApplication.shared.setActivationPolicy(.prohibited)
     let fenetre = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
     let vue = NSHostingView(rootView: PageAccueil().frame(width: 400, height: 300))
     fenetre.contentView = vue
     fenetre.orderFront(nil)
+    RunLoop.main.run(until: Date().addingTimeInterval(1))
+    let avant = travail()
+    RunLoop.main.run(until: Date().addingTimeInterval(3))
+    print("travail", Int((travail() - avant) / 3 * 1000))
     for attente in [1.0, 1.0] {
         RunLoop.main.run(until: Date().addingTimeInterval(attente))
-        let image = vue.bitmapImageRepForCachingDisplay(in: vue.bounds)!
-        vue.cacheDisplay(in: vue.bounds, to: image)
+        let image = photographier(vue)
         let k = CGFloat(image.pixelsWide) / vue.bounds.width
         var blanc = (Int.max, -1), vert = 0, noir = 0
         for y in 0..<Int(100 * k) { for x in 0..<image.pixelsWide {
@@ -65,6 +84,8 @@ MainActor.assumeIsolated {
       const sortie = spawnSync(join(d, 'programme'), { encoding: 'utf8', timeout: 60_000 }).stdout;
       const images = [...sortie.matchAll(/^image (-?\d+) (-?\d+) (\d+) (\d+)$/gm)].map((m) => m.slice(1).map(Number));
       expect(images, sortie).toHaveLength(2);
+      // Le système anime seul les calques : au repos, l'app prend moins de 3 % d'un cœur (en millièmes ici).
+      expect(Number(/^travail (\d+)$/m.exec(sortie)?.[1] ?? NaN), sortie).toBeLessThan(30);
       const [a, b] = images as [number[], number[]];
       // Une lumière de 40 points sur la ligne, plus loin une seconde après (4 s pour 440 points : environ 110 points).
       expect(a[1], sortie).toBeGreaterThan(20);
