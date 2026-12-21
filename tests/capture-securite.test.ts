@@ -246,3 +246,66 @@ describe('lecture linéaire des piles et numéro de ligne borné (défaut 5)', (
     expect(nav).toContain('<= 10_000_000');
   });
 });
+
+describe('origine, déduplication, plafond global et exclusion 4xx (défaut 6)', () => {
+  const chargerRelais = (env: Record<string, string> = { ERREURS_CLE: 'cle-test' }) => {
+    const r = compiler(`quand une erreur arrive :\n    jeton secret depuis l'environnement "ERREURS_CLE"\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message\n${API}${PAGE}`);
+    const produit = codeRelaisErreurs(r.application!.serveurs[0]!.relaisErreurs!);
+    const code = stripTypeScriptTypes(
+      produit.replace("import express, { type RequestHandler } from 'express';", 'const express = { text: () => (_a: unknown, _b: unknown, suite: () => void) => suite() };')
+    ).replace('export const relaisErreurs', 'module.exports.relaisErreurs');
+    const envois: string[] = [];
+    const mod = { exports: {} as { relaisErreurs: ((req: unknown, res: unknown, next?: () => void) => void)[] } };
+    new Function('module', 'process', 'fetch', 'console', code)(
+      mod,
+      { env },
+      async (_url: URL, opts: { body: string }) => { envois.push(opts.body); return { ok: true }; },
+      { warn: () => undefined },
+    );
+    const appeler = async (ip: string, body: unknown, headers: Record<string, string> = {}) => {
+      let statut = 0;
+      const res = { status: (s: number) => { statut = s; return res; }, end: () => res };
+      const req = { ip, headers, body: typeof body === 'string' ? body : JSON.stringify(body) };
+      let i = 0;
+      const next = () => {
+        const fn = mod.exports.relaisErreurs[i++];
+        if (fn) fn(req, res, next);
+      };
+      next();
+      await new Promise((ok) => setTimeout(ok, 2));
+      return statut;
+    };
+    return { appeler, envois };
+  };
+
+  it('refuse en 403 une requête Sec-Fetch-Site: cross-site et une Origin étrangère si CORS_ORIGINS est réglé', async () => {
+    const { appeler, envois } = chargerRelais({ ERREURS_CLE: 'cle-test', CORS_ORIGINS: 'https://mon-app.exemple.fr' });
+    expect(await appeler('1.2.3.4', { message: 'faux' }, { 'sec-fetch-site': 'cross-site' })).toBe(403);
+    expect(await appeler('1.2.3.5', { message: 'faux' }, { origin: 'https://attaquant.exemple.fr' })).toBe(403);
+    expect(await appeler('1.2.3.6', { message: 'vrai' }, { origin: 'https://mon-app.exemple.fr', 'sec-fetch-site': 'same-origin' })).toBe(204);
+    expect(await appeler('1.2.3.7', { message: 'natif' }, {})).toBe(204);
+    expect(envois).toHaveLength(2);
+  });
+
+  it('déduplique une même erreur à 3 envois par minute et plafonne le relais à 120 envois par minute', async () => {
+    const { appeler, envois } = chargerRelais();
+    for (let i = 0; i < 6; i++) {
+      expect(await appeler(`10.0.0.${i + 1}`, { message: 'Meme erreur', ligne: 'app.humalis:3', pile: 'E\n    at f (a.js:1:1)' })).toBe(204);
+    }
+    expect(envois).toHaveLength(3);
+
+    for (let i = 0; i < 130; i++) {
+      await appeler(`10.1.0.${i + 1}`, { message: `Erreur unique ${i}` });
+    }
+    expect(envois.length).toBeLessThanOrEqual(120);
+  });
+
+  it('n’envoie pas les erreurs HTTP 4xx à rapporterErreur sur le serveur', async () => {
+    const { readFileSync } = await import('node:fs');
+    const projetServeur = readFileSync(new URL('../src/cibles/serveur/projet.ts', import.meta.url), 'utf8');
+    const idx = projetServeur.indexOf('void rapporterErreur(erreur, req.path)');
+    expect(idx).toBeGreaterThan(-1);
+    const contexte = projetServeur.slice(Math.max(0, idx - 220), idx + 80);
+    expect(contexte).toContain('>= 500');
+  });
+});

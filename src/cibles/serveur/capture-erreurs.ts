@@ -168,6 +168,8 @@ ${textes.map((c) => `  ${c}: texteDe(lu.${c}),`).join('\n')}
 });
 
 const parAdresse = new Map<string, number[]>();
+const parSignature = new Map<string, number[]>();
+let envoisGlobaux: number[] = [];
 let dernierMenage = 0;
 
 /** Regroupe IPv6 par préfixe /64 et retire le préfixe IPv4 mappé (::ffff:). */
@@ -181,14 +183,32 @@ function normaliserIp(brut: string): string {
   return [...g, ...milieu, ...d].slice(0, 4).map((p) => p.replace(/^0+/, '') || '0').join(':');
 }
 
+/** Refuse les requêtes cross-site (CSRF text/plain) et toute origine non autorisée lorsque CORS_ORIGINS est réglé. */
+function originePermise(headers: Record<string, string | string[] | undefined>): boolean {
+  const secFetch = headers['sec-fetch-site'];
+  if (typeof secFetch === 'string' && secFetch === 'cross-site') return false;
+  const origine = headers.origin;
+  const configurees = reglage('CORS_ORIGINS');
+  if (typeof origine === 'string' && origine && configurees) {
+    const permises = configurees.split(',').map((o) => o.trim()).filter(Boolean);
+    if (permises.length > 0 && !permises.includes(origine)) return false;
+  }
+  return true;
+}
+
 /** Texte brut ou JSON : une page l'envoie en texte, sans requête préalable du navigateur. */
 export const relaisErreurs: RequestHandler[] = [
   (req, res, next) => {
+    if (!originePermise(req.headers as Record<string, string | string[] | undefined>)) {
+      res.status(403).end();
+      return;
+    }
     const adresseIp = normaliserIp(req.ip ?? '');
     const maintenant = Date.now();
     if (maintenant - dernierMenage > 30_000) {
       dernierMenage = maintenant;
       for (const [nom, anciennes] of parAdresse) if (anciennes.every((instant) => maintenant - instant >= 60_000)) parAdresse.delete(nom);
+      for (const [nom, anciennes] of parSignature) if (anciennes.every((instant) => maintenant - instant >= 60_000)) parSignature.delete(nom);
     }
     const dates = (parAdresse.get(adresseIp) ?? []).filter((instant) => maintenant - instant < 60_000);
     if (dates.length >= 30) {
@@ -217,6 +237,19 @@ export const relaisErreurs: RequestHandler[] = [
       return;
     }
     res.status(204).end();
+    const maintenant = Date.now();
+    const signature = erreur.message + '|' + erreur.ligne + '|' + (erreur.pile.split('\\n')[1] ?? '');
+    const vues = (parSignature.get(signature) ?? []).filter((instant) => maintenant - instant < 60_000);
+    if (vues.length >= 3) return;
+    envoisGlobaux = envoisGlobaux.filter((instant) => maintenant - instant < 60_000);
+    if (envoisGlobaux.length >= 120) return;
+    if (!parSignature.has(signature) && parSignature.size >= 5_000) {
+      const plusAncienne = parSignature.keys().next().value;
+      if (plusAncienne !== undefined) parSignature.delete(plusAncienne);
+    }
+    vues.push(maintenant);
+    parSignature.set(signature, vues);
+    envoisGlobaux.push(maintenant);
 ${calculsJs(relais.calculs, '    ', true)}${relais.requetes.map((r) => `    void envoyer(${configuration(r)}, ${corpsTs(r)});`).join('\n')}
   },
 ];
