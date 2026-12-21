@@ -39,14 +39,14 @@ describe.skipIf(SANS_NAVIGATEUR)('parler en direct, dans un navigateur', () => {
     const page = await (await nav.newContext({ viewport: { width: 500, height: 700 } })).newPage();
     const fautes: string[] = [];
     page.on('pageerror', (e: Error) => fautes.push(e.message));
-    // WebKit de Playwright n'a pas de micro : un son fabriqué dans la page en tient lieu.
+    // WebKit de Playwright n'a pas de micro : un son fabriqué dans la page en tient lieu (posé sur le prototype : WebKit oublie ce qui est posé sur l’objet).
     if (moteur === 'webkit' && !options.refus) await page.addInitScript(() => {
-      navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); void c.resume(); o.connect(d); o.start(); return d.stream; };
+      MediaDevices.prototype.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); void c.resume(); o.connect(d); o.start(); return d.stream; };
     });
-    if (options.refus) await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('non', 'NotAllowedError'); }; });
+    if (options.refus) await page.addInitScript(() => { MediaDevices.prototype.getUserMedia = async () => { throw new DOMException('non', 'NotAllowedError'); }; });
     await page.goto(site.url);
     const avant = serveur.conversations.length;
-    // La page est déjà dessinée avant que ses gestes soient branchés : on attend un peu, puis on clique.
+    // La page est déjà dessinée avant que ses gestes soient branchés, on attend un peu.
     const vivante = async () => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(300); };
     await vivante();
     const clic = (nom: string) => page.getByRole('button', { name: nom, exact: true }).click();
