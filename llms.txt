@@ -206,11 +206,13 @@ serveur "catalogue" :
 
 ### quand une erreur arrive :
 
-En haut du fichier : reçoit chaque erreur non rattrapée de l’application, avec erreur.message, erreur.pile, erreur.page et erreur.version.
+En haut du fichier : reçoit chaque erreur non rattrapée de l’application, avec erreur.message, erreur.type, erreur.pile, erreur.appels (la pile en liste : fichier, fonction, ligne, du_projet), erreur.ligne, erreur.page, erreur.version, erreur.date et erreur.plateforme. Des « calcul », des fiches et des listes donnent la forme que veut le système de suivi.
 
 ```humalis
 quand une erreur arrive :
-    envoyer requete vers "https://erreurs.exemple.fr/v1/envoi" avec message = erreur.message et pile = erreur.pile
+    calcul pile = transformer erreur.appels avec (appel donne (fiche avec fichier appel.fichier et ligne appel.ligne))
+    calcul exception = fiche avec type erreur.type et message erreur.message et pile pile
+    envoyer requete vers "https://erreurs.exemple.fr/v1/envoi" avec date = erreur.date et exception = exception
 
 page "accueil" :
     titre "Accueil"
@@ -1464,12 +1466,21 @@ serveur "boutique" :
 - HUM-0687 Un champ d’erreur inconnu : la capture ne connaît pas
 - HUM-0688 Un champ envoyé deux fois : est envoyé deux fois
 - HUM-0689 Un champ sensible envoyé : ne peut pas être envoyé
-- HUM-0690 Une valeur non sûre dans le rapport : n’envoie que erreur.message
+- HUM-0690 Une valeur non sûre dans le rapport : ne peut pas partir dans un rapport d'erreur
 - HUM-0691 Une requête hors capture : s’écrit seulement dans
-- HUM-0821 Un résultat demandé dans une capture : la requête s’écrit sans « dans »
+- HUM-0821 Un résultat demandé dans une capture : la requête s’écrit sans « dans » : rien
 - HUM-0822 Le nom de la réponse manque : le nom de la réponse après « dans »
 - HUM-0823 Des filtres de données sur une liste : les filtres après « ou » dans « pour chaque »
-- HUM-0692 Une action non disponible dans la capture : seules les requêtes HTTP
+- HUM-0692 Une action non disponible dans la capture : seules les requêtes HTTP et les lignes « calcul »
+- HUM-3591 Une capture sans requête : demande au moins une requête
+- HUM-3592 Une requête avec une source ou un service : la requête a une adresse fixe et des champs
+- HUM-3593 Une valeur dans l’adresse d’un rapport : » est fixe : retirez les {…}
+- HUM-3594 Une valeur envoyée sans nom : chaque valeur envoyée porte un nom
+- HUM-3595 Un calcul nommé « erreur » : est déjà le nom de l'erreur reçue
+- HUM-3596 Un calcul déjà écrit dans la capture : est déjà écrit ligne
+- HUM-3597 Un champ lu sur une valeur simple : ce qui est écrit avant le point n'est pas une fiche
+- HUM-3598 Un champ qui n’existe pas dans un appel : n'existe pas ici. Champs
+- HUM-3599 Une transformation sans liste : attend une liste, comme erreur.appels
 - HUM-0785 Un jeton déjà écrit dans la capture : le jeton de « quand une erreur arrive » est déjà écrit
 - HUM-0786 Une clé secrète sans serveur : une clé secrète ne peut pas être dans l
 - HUM-0787 Une adresse du .env sans serveur : une adresse lue dans le .env l

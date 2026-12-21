@@ -10262,14 +10262,26 @@ site after an important deletion.
 
 ## 34. Capture application errors
 
-Place this form at the top of the file. Its body receives `erreur.message`, `erreur.pile`, `erreur.ligne` (the Humalis line, `boutique.humalis:12`), `erreur.page`, and `erreur.version`.
+Place this form at the top of the file. Its body receives the error:
+
+| Value | What it holds |
+|---|---|
+| `erreur.message` | the message |
+| `erreur.type` | the error name (`TypeError`…), or `Erreur` when unknown |
+| `erreur.ligne` | the Humalis line (`boutique.humalis:12`) |
+| `erreur.pile` | the stack, as text |
+| `erreur.appels` | the stack as a list, most recent call first: `fichier`, `fonction`, `ligne`, and `du_projet` (true for your own code); empty when the stack cannot be read |
+| `erreur.page` | the page or route |
+| `erreur.version` | the application version |
+| `erreur.date` | when the error happened, not when it was sent |
+| `erreur.plateforme` | `web`, `ios`, `android`, `bureau`, or `serveur` |
 
 ```humalis
 quand une erreur arrive :
     envoyer requete vers "https://erreurs.exemple.fr/v1/envoi" avec message = erreur.message et pile = erreur.pile
 ```
 
-The capture uses each target's native error hooks. Fatal Apple and Android errors are saved and sent on the next launch. The same form can appear inside `serveur "api" :`. HTTPS requests time out after three seconds; sending failures are swallowed, and the same error is limited to three reports per minute. Passwords, secrets, URL parameters, and form contents are not sent.
+The capture uses each target's native error hooks. Fatal Apple and Android errors are saved and sent on the next launch, with their date and stack. The same form can appear inside `serveur "api" :`. HTTPS requests time out after three seconds; sending failures are swallowed, and the same error is limited to three reports per minute. Passwords, secrets, URL parameters, and form contents are not sent; the name of the home folder (`/Users/…`, `/home/…`, `C:\Users\…`) is masked.
 
 ### A system that requires a key
 
@@ -10287,13 +10299,46 @@ serveur "api" :
 ```
 
 - The key goes in the `Authorization` header (`Bearer …`). `dans l'entete "X-Cle"` puts it in another header, `dans le parametre "key"` in the address. It applies to every request of the block.
-- Switching systems means changing the `.env`, with no recompiling. Without an address or a key, nothing is sent, and the server says so at startup.
+- Switching systems means changing the `.env`, with no recompiling. Without an address, without a key, or with an address that is not HTTPS, nothing is sent, and the server says so at startup.
 - Pages and applications never hold the key: they send their report to their server (`POST /humalis/erreurs`), which adds the key and makes the written request itself. It receives only the error fields, never an address or a header, so it relays nothing else. A report weighs at most 16 KB; one address sends at most 30 per minute.
 - In a project split into services, the accounts service receives these reports.
 - Without a server in the project, a secret key or a `.env` address is rejected at compile time.
 - `jeton public "…"` still works for a key meant to be seen: it is sent by the application itself.
 
 Both variables go in the server's `.env` (`.env.exemple` lists them).
+
+### Speaking your tracking system's format
+
+Each system expects its own report shape. Prepare the pieces with `calcul`, then send them: a value can be a record (`fiche avec …`), a list (`[…]`), a number, `vrai` or `faux`, `identifiant unique` (a unique id), or `maintenant` (now). `transformer … avec …` rewrites each call of the stack.
+
+```humalis
+quand une erreur arrive :
+    jeton secret depuis l'environnement "ERREURS_CLE" dans l'entete "X-Cle"
+    calcul pile = transformer erreur.appels avec (appel donne (fiche avec fichier appel.fichier et fonction appel.fonction et ligne appel.ligne et app appel.du_projet))
+    calcul exception = fiche avec type erreur.type et message erreur.message et pile pile
+    calcul evenement = fiche avec id identifiant unique et date erreur.date et niveau "erreur" et exception exception
+    envoyer requete vers l'environnement "ERREURS_ADRESSE" avec version = 1 et plateforme = erreur.plateforme et evenements = [evenement]
+
+serveur "api" :
+    donnee note :
+        titre : texte
+    route "notes" :
+        tout le monde peut lire note
+```
+
+`inverse de …` reverses a list, for a system that wants the oldest call first:
+
+```humalis
+quand une erreur arrive :
+    calcul cadres = inverse de (transformer erreur.appels avec (appel donne (fiche avec filename appel.fichier et function appel.fonction et lineno appel.ligne et in_app appel.du_projet)))
+    calcul exception = fiche avec type erreur.type et value erreur.message et stacktrace (fiche avec frames cadres)
+    envoyer requete vers "https://erreurs.exemple.fr/v1/envoi" avec timestamp = erreur.date et level = "error" et release = erreur.version et exception = (fiche avec values [exception])
+```
+
+- A value that is sent comes only from the error, from what you write, from `identifiant unique`, or from `maintenant`. A page variable, a field, a source, or the signed-in person is rejected as early as `verifier`, even when hidden in a `calcul` or deep inside a record. A name such as `mot_de_passe`, `secret`, or `jeton` is rejected at every level.
+- A `calcul` reads the ones written before it. `identifiant unique` is drawn once per error there.
+- With a secret key, the application still sends only the error fields: the server builds the report. It checks every field, keeps at most one hundred calls, and accepts neither a future date nor one older than thirty days.
+- The same block can be written inside `serveur "api" :`, with the same rules.
 
 ### Processing before routes (`avant chaque requete`)
 

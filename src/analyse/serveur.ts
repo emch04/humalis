@@ -7,7 +7,8 @@ import { nomIaValide, variableIa } from './noms-ia.js';
 import { refusChampSens } from './ia-outils.js';
 import { champsDeLaPersonne } from './suppression-compte.js';
 import { ecrireTaille, verifierAccepte } from './fichiers.js';
-import { traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
+import { lireCapture } from './capture-erreurs.js';
+import { traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
 import { analyserSalonsDuServeur } from './salons.js';
 
 const ACTIONS: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'];
@@ -160,7 +161,7 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
   analyserSalonsDuServeur(serveur, erreur, (bloc) => traduireBlocSalon(bloc, serveur, erreur));
   // « quand le serveur "x" signale "m" avec c : » : la fiche reçue a la donnée que l'autre service signale.
   for (const receveur of serveur.receveurs ?? []) traduireReceveur(receveur, serveur, erreur);
-  if (serveur.captureErreurs) traduireCaptureErreurs(serveur.captureErreurs, serveur, erreur);
+  if (serveur.captureErreurs) lireCapture('serveur', serveur.captureErreurs, erreur);
   for (const avant of serveur.avantRequetes ?? []) traduireAvantRequete(avant, serveur, erreur);
   // Les anciennes formes (« ia par … ») compilent encore, pour ne casser aucun projet ; le service se choisit maintenant dans le .env.
   const besoins = [

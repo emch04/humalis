@@ -1,17 +1,61 @@
 /** Capture des exceptions WPF et .NET, écrite seulement quand la forme est présente. */
-import { CHEMIN_RELAIS_ERREURS, envoisCible, type CaptureClient } from '../capture-erreurs.js';
+import { CHEMIN_RELAIS_ERREURS, LIMITES_RAPPORT, MASQUES, ecrireValeur, envoisCible, type CaptureClient, type EcritureCapture } from '../capture-erreurs.js';
 import { chaineCs } from './noms.js';
+
+const ECRITURE: EcritureCapture = {
+  erreur: (champ) => `rapport.${champ}`,
+  fixe: (valeur) => (typeof valeur === 'string' ? chaineCs(valeur) : String(valeur)),
+  identifiant: 'Guid.NewGuid().ToString()',
+  maintenant: 'Instant()',
+  acces: (objet, champ) => `Champ(${objet}, ${chaineCs(champ)})`,
+  fiche: (champs) => `new Dictionary<string, object?> { ${champs.map(([nom, valeur]) => `[${chaineCs(nom)}] = ${valeur}`).join(', ')} }`,
+  liste: (elements) => `new List<object?> { ${elements.join(', ')} }`,
+  transformer: (liste, element, corps) => `Transformer(${liste}, ${element} => ${corps})`,
+  inverse: (liste) => `Inverse(${liste})`,
+};
+
+/** Les fonctions de valeurs que ce code appelle, et seulement elles. */
+function outils(code: string): string {
+  return [
+    ['Champ(', '    private static object? Champ(object? fiche, string nom) => fiche is Dictionary<string, object?> f && f.TryGetValue(nom, out var valeur) ? valeur : "";'],
+    ['Transformer(', '    private static object? Transformer(object? liste, Func<object?, object?> valeur) => (liste as List<object?> ?? new()).Select(valeur).ToList();'],
+    ['Inverse(', '    private static object? Inverse(object? liste) => Enumerable.Reverse(liste as List<object?> ?? new()).ToList();'],
+    ['Borner(', `    /** Le rapport au serveur tient dans ses 16 ko : les appels les plus anciens partent d'abord, puis la fin des textes. */
+    private static string Borner(Dictionary<string, object?> rapport)
+    {
+        if (rapport.TryGetValue("appels", out var recus)) rapport["appels"] = new List<object?>(recus as List<object?> ?? new());
+        var texte = JsonSerializer.Serialize(rapport);
+        while (Encoding.UTF8.GetByteCount(texte) > ${LIMITES_RAPPORT.relais})
+        {
+            if (rapport.TryGetValue("appels", out var gardes) && gardes is List<object?> { Count: > 0 } appels) appels.RemoveAt(appels.Count - 1);
+            else
+            {
+                string pile = rapport["pile"] as string ?? "", message = rapport["message"] as string ?? "";
+                var coupe = pile.Length >= message.Length ? pile : message;
+                if (coupe.Length < 100) break;
+                rapport[pile.Length >= message.Length ? "pile" : "message"] = coupe[..(coupe.Length / 2)];
+            }
+            texte = JsonSerializer.Serialize(rapport);
+        }
+        return texte;
+    }`],
+  ].filter(([nom]) => code.includes(nom!)).map(([, fonction]) => `${fonction}\n\n`).join('');
+}
 
 /** Un rapport qui porte un secret part vers le serveur Humalis (Configuration.Serveur), qui ajoute la clé. */
 export function captureErreursCs(capture: CaptureClient): string {
+  const calculs = capture.calculs.map((c) => `            object? ${c.code} = ${ecrireValeur(c.valeur, ECRITURE)};\n`).join('');
   const envois = envoisCible(capture, chaineCs, `Configuration.Serveur.TrimEnd('/') + ${chaineCs(CHEMIN_RELAIS_ERREURS)}`).map((r) => `            try {
-                using var corps = new StringContent(JsonSerializer.Serialize(new Dictionary<string, string> { ${r.champs.map((c) => `[${chaineCs(c.nom)}] = ${typeof c.valeur === 'string' ? `rapport.${c.valeur}` : chaineCs(c.valeur.texte)}`).join(', ')} }), Encoding.UTF8, "application/json");
+                using var corps = new StringContent(${r.auRelais ? 'Borner(' : 'JsonSerializer.Serialize('}${ecrireValeur(r.corps, ECRITURE)}), Encoding.UTF8, "application/json");
                 using var demande = new HttpRequestMessage(HttpMethod.Post, ${r.adresse}) { Content = corps };
 ${r.entetes.map(([n, v]) => `                demande.Headers.TryAddWithoutValidation(${chaineCs(n)}, ${chaineCs(v)});\n`).join('')}                _ = Client.SendAsync(demande).GetAwaiter().GetResult();
             } catch { /* L'envoi ne doit pas déclencher une nouvelle exception. */ }`).join('\n');
   return `// Produit par Humalis : capture des exceptions de Windows, sans lire les formulaires.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -28,11 +72,43 @@ public static class CaptureErreurs
     private static readonly Dictionary<string, List<DateTime>> Passages = new();
     private static bool enCours;
 
-    private static string Nettoyer(string? texte) => Regex.Replace(
-        Regex.Replace((texte ?? "")[..Math.Min(texte?.Length ?? 0, 4000)], @"([?&][^=\\s]+)=([^&\\s]+)", "$1=[masqué]"),
-        @"(password|mot.?de.?passe|secret|token|jeton|authorization)(\\s*[:=]\\s*)[^\\s,;]+", "$1$2[masqué]", RegexOptions.IgnoreCase);
+    /** Masque les secrets, les paramètres d'adresse et le nom du dossier personnel. */
+    private static string Nettoyer(string? texte, int longueur = ${LIMITES_RAPPORT.texte})
+    {
+        var resultat = texte ?? "";
+        if (resultat.Length > ${LIMITES_RAPPORT.texte}) resultat = resultat[..${LIMITES_RAPPORT.texte}];
+${MASQUES.map(([motif, remplacement, casse]) => `        resultat = Regex.Replace(resultat, ${chaineCs(motif)}, ${chaineCs(remplacement)}${casse ? ', RegexOptions.IgnoreCase' : ''});\n`).join('')}        return resultat.Length > longueur ? resultat[..longueur] : resultat;
+    }
 
-    public static void Installer(Application application)
+    /** « 2026-01-31T08:15:00.000Z ». */
+    private static string Instant() => DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+
+    /** La pile en liste, le plus récent d'abord : celle de l'exception interne quand c'est elle qui vient d'une ligne Humalis. */
+    private static List<object?> AppelsDe(Exception exception)
+    {
+        static bool Humalis(StackFrame cadre) => cadre.GetFileName()?.EndsWith(".humalis", StringComparison.OrdinalIgnoreCase) == true;
+        var piles = new List<StackFrame[]>();
+        for (Exception? e = exception; e is not null && piles.Count < 10; e = e.InnerException) piles.Add(new StackTrace(e, true).GetFrames());
+        var cadres = piles.FirstOrDefault(p => p.Any(Humalis)) ?? piles.FirstOrDefault(p => p.Length > 0) ?? Array.Empty<StackFrame>();
+        return cadres.Take(${LIMITES_RAPPORT.appels}).Select(cadre =>
+        {
+            var methode = cadre.GetMethod();
+            var classe = methode?.DeclaringType;
+            // Une méthode « async » est une classe « <Charger>d__5 » dont la méthode est « MoveNext ».
+            var asynchrone = methode?.Name == "MoveNext" ? Regex.Match(classe?.Name ?? "", "^<([^>]+)>") : Match.Empty;
+            var nom = asynchrone.Success ? $"{classe?.DeclaringType?.Name}.{asynchrone.Groups[1].Value}" : $"{classe?.Name}.{methode?.Name}";
+            var chemin = cadre.GetFileName();
+            return (object?)new Dictionary<string, object?>
+            {
+                ["fichier"] = Nettoyer(Humalis(cadre) ? HumalisLignes.NomDe(chemin!) : chemin ?? classe?.Assembly.GetName().Name, ${LIMITES_RAPPORT.fichier}),
+                ["fonction"] = Nettoyer(nom.Trim('.'), ${LIMITES_RAPPORT.fonction}),
+                ["ligne"] = Math.Max(0, cadre.GetFileLineNumber()),
+                ["du_projet"] = Humalis(cadre),
+            };
+        }).ToList();
+    }
+
+${outils(calculs + envois)}    public static void Installer(Application application)
     {
         application.DispatcherUnhandledException += (_, evenement) => Signaler(evenement.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, evenement) => Signaler(evenement.ExceptionObject as Exception);
@@ -43,7 +119,7 @@ public static class CaptureErreurs
     private static void Signaler(Exception? exception)
     {
         if (exception is null) return;
-        var rapport = new Rapport(Nettoyer(exception.Message), Nettoyer(HumalisLignes.Pile(exception)), HumalisLignes.Ligne(exception), Routeur.Page?.GetType().Name ?? "", System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "");
+        var rapport = new Rapport(Nettoyer(exception.Message), Nettoyer(exception.GetType().Name, ${LIMITES_RAPPORT.type}), Nettoyer(HumalisLignes.Pile(exception)), AppelsDe(exception), HumalisLignes.Ligne(exception), Routeur.Page?.GetType().Name ?? "", System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "", Instant(), "bureau");
         var cle = rapport.message + "|" + rapport.pile.Split('\\n')[0];
         lock (Verrou) {
             if (enCours) return;
@@ -55,11 +131,11 @@ public static class CaptureErreurs
             enCours = true;
         }
         try {
-${envois}
+${calculs}${envois}
         } finally { lock (Verrou) enCours = false; }
     }
 
-    private sealed record Rapport(string message, string pile, string ligne, string page, string version);
+    private sealed record Rapport(string message, string type, string pile, List<object?> appels, string ligne, string page, string version, string date, string plateforme);
 }
 `;
 }

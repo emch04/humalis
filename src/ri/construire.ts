@@ -34,7 +34,8 @@ import type { Test as TestAst,
   Style,
   JetonSource,
 } from '../parser/ast.js';
-import { estRelayee, requetesCapture } from '../cibles/capture-erreurs.js';
+import { capturePour, estRelayee } from '../cibles/capture-erreurs.js';
+import { lireCapture } from '../analyse/capture-erreurs.js';
 import { normaliser } from '../lexer/motsCles.js';
 import { chercherIcone } from '../vocabulaire/icones.js';
 import { analyserSens, type ResultatAnalyse } from '../analyse/analyse.js';
@@ -44,7 +45,7 @@ import { adresseNormalisee, conditionsDeRoute, droitsDeRoute } from '../analyse/
 import { formeIa, numeroEtiquettes } from '../analyse/ia-outils.js';
 import { agentAppareilRI } from './agents-appareil.js';
 import { champsDeLaPersonne, choixSuppressionCompte } from '../analyse/suppression-compte.js';
-import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket } from '../analyse/logique.js';
+import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireAvantRequete, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket } from '../analyse/logique.js';
 import { enServices, serviceDesComptes } from '../analyse/services.js';
 import type { ProjetServicesRI } from './types.js';
 import type { ConnexionExterneRI, InstructionServeurRI, JetonRI } from './types.js';
@@ -319,9 +320,10 @@ export function construireRepresentation(
     application.pilotes = construirePilotes(analyse, (corps, ligne, nom) => new Construction({ type: 'Page', nom: `fonction ${nom}`, parametres: [], corps: [], ligne }, analyse).actionsDe(corps));
   }
   // Les requêtes de capture des pages qui portent un secret ou une adresse du .env : le service des comptes les refait.
-  const relais = requetesCapture(application.formes).requetes.filter(estRelayee);
+  const captureDesPages = application.formes?.erreurArrive?.capture;
+  const relais = captureDesPages && capturePour(captureDesPages, estRelayee);
   const relaisDans = application.serveurs.find((s) => s.nom === (serviceDesComptes(programme.serveurs)?.nom ?? programme.serveurs[0]?.nom));
-  if (relais.length > 0 && relaisDans) relaisDans.relaisErreurs = relais;
+  if (relais?.requetes.length && relaisDans) relaisDans.relaisErreurs = relais;
   // Les fonctions qu'un noyau de la carte graphique appelle : chaque cible les traduit avec lui (gpu.ts).
   attacherFonctionsGpu(application);
   for (const serveur of application.serveurs) {
@@ -355,7 +357,7 @@ const jetonRI = (j: JetonSource): JetonRI => ({ genre: j.genre, valeur: j.valeur
 function formesRI(formes: NonNullable<Programme['formes']>, analyse: ResultatAnalyse): FormesRI {
   const ecran = (forme: object): Ecran => new Construction(analyse.pagesFormes.get(forme)!, analyse).ecran();
   return {
-    ...(formes.erreurArrive ? { erreurArrive: { ecran: ecran(formes.erreurArrive), ...(formes.erreurArrive.jeton ? { jeton: jetonRI(formes.erreurArrive.jeton) } : {}), ligne: formes.erreurArrive.ligne } } : {}),
+    ...(formes.erreurArrive ? { erreurArrive: { capture: lireCapture('page', formes.erreurArrive, () => undefined), ligne: formes.erreurArrive.ligne } } : {}),
     widgets: formes.widgets.map(({ corps: _c, ...w }) => ({ ...w, ecran: ecran(formes.widgets.find((x) => x.nom === w.nom)!) })),
     activites: formes.activites.map((a) => ({ nom: a.nom, ecran: ecran(a), ligne: a.ligne })),
     raccourcisIcone: formes.raccourcisIcone,
@@ -467,7 +469,7 @@ function outilsIaDuServeur(ri: ServeurRI, serveur: Serveur, programme: Programme
 }
 
 function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
-  const captureErreurs = serveur.captureErreurs ? traduireCaptureErreurs(serveur.captureErreurs, serveur, () => undefined) : undefined;
+  const captureErreurs = serveur.captureErreurs ? lireCapture('serveur', serveur.captureErreurs, () => undefined) : undefined;
   const avantRequetes = serveur.avantRequetes?.length ? serveur.avantRequetes.map((a) => traduireAvantRequete(a, serveur, () => undefined)) : undefined;
   const fidelite = serveur.fidelite;
   const donneesComptes = new Set(serveur.donnees.filter((d) => d.comptes).map((d) => d.nom));
@@ -516,7 +518,6 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
     ...(avantRequetes?.length ? { avantRequetes } : {}),
     ...(serveur.documentationApi ? { documentationApi: { pour: serveur.documentationApi.pour } } : {}),
     ...(serveur.journal ? { journal: { ...(serveur.journal.seuil ? { seuil: serveur.journal.seuil } : {}), ...(serveur.journal.json ? { json: true as const } : {}) } } : {}),
-    ...(serveur.captureErreurs?.jeton ? { jetonErreurs: jetonRI(serveur.captureErreurs.jeton) } : {}),
     nom: serveur.nom,
     ...(serveur.discussions?.length ? { discussions: serveur.discussions } : {}),
     ...(serveur.salles?.length ? { salles: serveur.salles } : {}),
@@ -1261,9 +1262,8 @@ class Construction {
           actions.push({
             type: 'requete',
             // L'adresse réelle quand la requête vise une route du serveur du fichier.
-            adresse: instruction.adresseEnvironnement !== undefined ? '' : this.analyse.adressesRequetes.get(instruction) ?? depuisLaRacine(instruction.adresse),
+            adresse: this.analyse.adressesRequetes.get(instruction) ?? depuisLaRacine(instruction.adresse),
             ...this.morceauxAdresse(instruction),
-            ...(instruction.adresseEnvironnement !== undefined ? { adresseEnvironnement: instruction.adresseEnvironnement } : {}),
             mode: this.analyse.lecturesUn.has(instruction) ? 'lireUn' : instruction.donnees.length > 0 || this.analyse.reglesSources.get(instruction)?.action === 'creer' ? 'envoyer' : 'lire',
             donnees: instruction.donnees.map((d) => this.valeur(d)),
             ...this.clesDeLaRequete(instruction),

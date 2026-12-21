@@ -2344,6 +2344,29 @@ serveur "boutique" :
         tout le monde peut lire client
 ```
 
+## Capturer les erreurs, au format de son système de suivi
+
+La pile en liste (`erreur.appels`), des calculs et des valeurs composées. Une valeur envoyée ne vient que de l'erreur, d'une
+valeur écrite, de `identifiant unique` ou de `maintenant`.
+
+```humalis
+quand une erreur arrive :
+    jeton secret depuis l'environnement "ERREURS_CLE" dans l'entete "X-Cle"
+    calcul pile = transformer erreur.appels avec (appel donne (fiche avec fichier appel.fichier et fonction appel.fonction et ligne appel.ligne et app appel.du_projet))
+    calcul exception = fiche avec type erreur.type et message erreur.message et pile pile
+    calcul evenement = fiche avec id identifiant unique et date erreur.date et niveau "erreur" et exception exception
+    envoyer requete vers l'environnement "ERREURS_ADRESSE" avec version = 1 et plateforme = erreur.plateforme et evenements = [evenement]
+
+page "accueil" :
+    titre "Accueil"
+
+serveur "api" :
+    donnee note :
+        titre : texte
+    route "notes" :
+        tout le monde peut lire note
+```
+
 ## Calcul scientifique : algèbre linéaire, Fourier, équations différentielles et statistiques
 
 Les phrases du calcul scientifique tournent à l'identique sur toutes les cibles (Node et web, C natif avec Accelerate ou OpenBLAS, Apple avec Accelerate, Android, Windows et Godot) : systèmes linéaires, valeurs et vecteurs propres, décompositions LU/QR/Cholesky/SVD, transformée de Fourier, équations différentielles ordinaires (y compris `methode raide`) et statistiques avancées avec propagation des unités.

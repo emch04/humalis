@@ -1,3 +1,4 @@
+import { verifierNomEnvironnement } from './capture-erreurs.js';
 import type { DefinitionFonction } from '../parser/ast.js';
 import { decrireType } from './types.js';
 import { SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
@@ -141,7 +142,6 @@ class Traduction {
     private readonly erreur: Erreur,
     private readonly avecUtilisateur: boolean,
     private locaux = new Set<string>(),
-    private readonly avecErreur = false,
     private readonly parametres = new Map<string, TypeChamp>(),
   ) {}
 
@@ -359,11 +359,6 @@ class Traduction {
     if (this.elementDont !== undefined && !portee.has(nom) && nom !== 'utilisateur' && nom !== 'erreur') {
       return { genre: 'acces', objet: { genre: 'acces', objet: { genre: 'libre', identifiant: this.elementDont }, champ: nom }, champ };
     }
-    if (nom === 'erreur' && this.avecErreur) {
-      if (champ === 'message' || champ === 'pile' || champ === 'page' || champ === 'version' || champ === 'ligne') return { genre: 'erreur', champ };
-      this.erreur(`la capture ne connaît pas « erreur.${champ} » : champs disponibles : message, pile, page et version.`, ligne);
-      return vide;
-    }
     if (nom === 'utilisateur') {
       if (!this.avecUtilisateur) this.erreur('une tâche planifiée tourne sans personne connectée : « utilisateur » n’existe pas ici.', ligne);
       return { genre: 'utilisateur', champ };
@@ -443,7 +438,7 @@ class Traduction {
         }
         if (e.objet.type === 'Reference') return this.acces(e.objet.nom, e.champ, portee, e.ligne);
         const objet = this.valeur(e.objet, portee);
-        if (objet.genre !== 'erreur' && objet.genre !== 'valeur' && objet.genre !== 'aujourdhui' && objet.genre !== 'calcul' && objet.genre !== 'texte') {
+        if (objet.genre !== 'valeur' && objet.genre !== 'aujourdhui' && objet.genre !== 'calcul' && objet.genre !== 'texte') {
           return this.champLu(this.typeChampServeur(e, portee), { genre: 'acces', objet, champ: e.champ });
         }
         break;
@@ -1117,7 +1112,7 @@ class Traduction {
         return { type: 'viderCache', cible: i.cible, espace: route ? (donnee ?? i.cible) : 'source:' + i.cible };
       }
       case 'RequeteServeur': {
-        if (i.dans !== undefined && !this.avecErreur) {
+        if (i.dans !== undefined) {
           if (i.adresseEnvironnement !== undefined) verifierNomEnvironnement(i.adresseEnvironnement, i.ligne, this.erreur);
           const vus = new Set<string>();
           const champs = i.champs.map(({ nom, valeur }) => {
@@ -1145,21 +1140,9 @@ class Traduction {
             champs, variable: i.dans, identifiant: this.lierValeur(i.dans, portee),
           };
         }
-        if (!this.avecErreur) {
-          this.erreur('« envoyer requete » s’écrit seulement dans « quand une erreur arrive » du serveur.', i.ligne);
-          return { type: 'requete', adresse: i.adresse, champs: [] };
-        }
-        if (i.dans !== undefined) this.erreur('dans la capture du serveur, la requête s’écrit sans « dans ».', i.ligne);
-        const vus = new Set<string>();
-        for (const champ of i.champs) {
-          if (vus.has(champ.nom)) this.erreur(`le champ « ${champ.nom} » est envoyé deux fois dans la requête.`, i.ligne);
-          vus.add(champ.nom);
-          if (/mot.?de.?passe|password|secret|formulaire|token|jeton/i.test(champ.nom)) this.erreur(`le champ « ${champ.nom} » ne peut pas être envoyé par une capture d'erreur.`, i.ligne);
-        }
-        const champs = i.champs.map((c) => ({ nom: c.nom, valeur: this.valeur(c.valeur, portee) }));
-        const sure = (v: ValeurServeurRI): boolean => v.genre === 'erreur' || (v.genre === 'valeur' && v.valeur === '') || (v.genre === 'texte' && v.parties.every((p) => 'texte' in p || sure(p.valeur)));
-        if (this.avecErreur && champs.some((c) => !sure(c.valeur))) this.erreur('la capture du serveur n’envoie que erreur.message, erreur.pile, erreur.ligne, erreur.page, erreur.version ou un texte fixe.', i.ligne);
-        return { type: 'requete', adresse: i.adresse, ...(i.adresseEnvironnement !== undefined ? { adresseEnvironnement: i.adresseEnvironnement } : {}), champs };
+        // La capture elle-même est lue à part (capture-erreurs.ts).
+        this.erreur('« envoyer requete » s’écrit seulement dans « quand une erreur arrive » du serveur.', i.ligne);
+        return { type: 'valeurLocale', nom: 'requete', valeur: vide };
       }
       case 'SiServeur':
         return { type: 'si', test: this.test(i.test, portee), alors: this.corps(i.alors, portee), sinon: this.corps(i.sinon, portee) };
@@ -1531,7 +1514,7 @@ export function traduireAction(action: ActionServeur, serveur: Serveur, erreur: 
     return [];
   }
   const parametres = new Map((action.parametres ?? []).map((p) => [p.nom, p.type]));
-  return new Traduction(serveur, erreur, true, new Set(parametres.keys()), false, parametres).corps(action.corps, new Map([[donnee.nom, donnee]]));
+  return new Traduction(serveur, erreur, true, new Set(parametres.keys()), parametres).corps(action.corps, new Map([[donnee.nom, donnee]]));
 }
 
 export function traduireApresCreation(corps: InstructionServeur[], donnee: Donnee, serveur: Serveur, erreur: Erreur): InstructionServeurRI[] {
@@ -1608,21 +1591,6 @@ export function traduireReceveur(receveur: NonNullable<Serveur['receveurs']>[num
     return { donnee: '', corps: [] };
   }
   return { donnee: donnee.nom, corps: new Traduction(serveur, erreur, false).corps(receveur.corps, new Map([[receveur.variable, donnee]])) };
-}
-
-/** Un nom de variable d'environnement : des majuscules, des chiffres et « _ » (ERREURS_CLE). */
-export function verifierNomEnvironnement(nom: string, ligne: number, erreur: Erreur): void {
-  if (!/^[A-Z_][A-Z0-9_]*$/.test(nom)) erreur(`« ${nom} » n'est pas un nom de variable d'environnement : des majuscules, des chiffres et « _ », comme "ERREURS_CLE".`, ligne);
-}
-
-/** Le corps de capture voit seulement les quatre informations sûres de l'erreur. */
-export function traduireCaptureErreurs(capture: NonNullable<Serveur['captureErreurs']>, serveur: Serveur, erreur: Erreur): InstructionServeurRI[] {
-  for (const instruction of capture.corps) {
-    if (instruction.type !== 'RequeteServeur') erreur('dans la capture du serveur, seules les requêtes HTTP sont disponibles.', instruction.ligne);
-    else if (instruction.adresseEnvironnement !== undefined) verifierNomEnvironnement(instruction.adresseEnvironnement, instruction.ligne, erreur);
-  }
-  if (capture.jeton?.genre === 'secret') verifierNomEnvironnement(capture.jeton.valeur, capture.jeton.ligne, erreur);
-  return new Traduction(serveur, erreur, false, new Set(), true).corps(capture.corps, new Map());
 }
 
 /** « avant chaque requete : » ou « avant chaque requete vers "commandes" : ». */

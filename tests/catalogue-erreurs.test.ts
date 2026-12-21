@@ -97,6 +97,7 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/analyse/ros.ts'), /\b(?:outils\.)?erreur\(\s*[`'"]/g) +
       compter(lire('src/parser/morceaux.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/temps-reel.ts'), /gravite: 'erreur'/g) +
+      compter(lire('src/analyse/capture-erreurs.ts'), /\berreur\(\s*[`'"]/g) +
       compter(lire('src/analyse/formes.ts'), /\berreur\(\s*[`'"]|gravite: 'avertissement'/g) +
       compter(lire('src/analyse/services.ts'), /\b(erreur|avertissement)\(\s*[`'"]/g) +
       compter(lire('src/parser/jeux.ts'), /new ErreurSyntaxique\(/g) +

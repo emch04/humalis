@@ -75,7 +75,7 @@ export function verifierPourLeProgramme(application: Application): Diagnostic[] 
         continue;
       }
       // Une requête d'un programme vise une adresse complète, sans source ni lecture en direct.
-      if (action.type === 'requete' && (action.source !== undefined || action.direct || action.enAttente || action.suite || action.adresseEnvironnement !== undefined)) {
+      if (action.type === 'requete' && (action.source !== undefined || action.direct || action.enAttente || action.suite)) {
         diagnostics.push({ gravite: 'erreur', ligne: action.ligne ?? application.programme!.ligne, message: `${ou} : dans un programme, « envoyer requete » vise une adresse complète (https://…), sans source, sans « en direct » ni « hors ligne ».` });
         continue;
       }

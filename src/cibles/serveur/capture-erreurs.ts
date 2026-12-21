@@ -1,5 +1,6 @@
 /** Capture des erreurs du serveur produit : aucune donnée de requête ou de formulaire ne sort. */
-import type { InstructionServeurRI, JetonRI, RequeteCaptureRI, ServeurRI } from '../../ri/types.js';
+import type { CaptureRI, ChampErreurRI, JetonRI, RequeteCaptureRI, ServeurRI } from '../../ri/types.js';
+import { LIMITES_RAPPORT, calculsJs, codeAppelsJs, codeFichierNodeJs, codeNettoyerJs, ecrireValeur, ecritureJs } from '../capture-erreurs.js';
 
 const q = (valeur: string) => JSON.stringify(valeur);
 
@@ -18,33 +19,36 @@ export function variablesCapture(envois: EnvoiRapport[]): string[] {
 const configuration = (e: EnvoiRapport): string =>
   `{ adresse: ${q(e.adresse)}${e.adresseEnvironnement ? `, adresseEnvironnement: ${q(e.adresseEnvironnement)}` : ''}${e.jeton ? `, jeton: ${JSON.stringify(e.jeton)}` : ''} }`;
 
-/** L'envoi d'un rapport, partagé par la capture du serveur et le relais des applications. */
-function codeEnvoi(envois: EnvoiRapport[]): string {
-  const variables = variablesCapture(envois);
+/** L'envoi d'un rapport, partagé par la capture du serveur et le relais des applications. `dejaDites` : les variables que l'autre annonce déjà au démarrage. */
+function codeEnvoi(envois: EnvoiRapport[], dejaDites: string[] = []): string {
+  const variables = variablesCapture(envois).filter((nom) => !dejaDites.includes(nom));
+  const adresses = [...new Set(envois.flatMap((e) => (e.adresseEnvironnement ? [e.adresseEnvironnement] : [])))].filter((nom) => !dejaDites.includes(nom));
   return `type Jeton = { genre: 'public' | 'secret'; valeur: string; place: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string } };
 type Envoi = { adresse: string; adresseEnvironnement?: string; jeton?: Jeton };
 
-function nettoyer(texte: unknown): string {
-  return String(texte ?? '').slice(0, 4000)
-    .replace(/([?&][^=\\s]+)=([^&\\s]+)/g, '$1=[masqué]')
-    .replace(/(password|mot.?de.?passe|secret|token|jeton|authorization)(\\s*[:=]\\s*)[^\\s,;]+/gi, '$1$2[masqué]');
-}
-
+${codeNettoyerJs(true)}
 /** Une valeur du .env ; vide ou absente, rien n'est inventé à sa place. */
 const reglage = (nom: string): string | undefined => process.env[nom]?.trim() || undefined;
 
-${variables.length > 0 ? `// Au démarrage : sans son adresse ou sa clé, un rapport ne part pas. On le dit une fois, sans arrêter le serveur.
+/** L'adresse d'un rapport, en HTTPS seulement. */
+function adresseSure(texte: string | undefined): URL | undefined {
+  if (!texte || !/^https:\\/\\/[^\\s/?#]+/i.test(texte)) return undefined;
+  try { return new URL(texte); } catch { return undefined; }
+}
+
+${variables.length > 0 ? `// Au démarrage : sans son adresse (en HTTPS) ou sa clé, un rapport ne part pas. On le dit une fois, sans arrêter le serveur.
 for (const nom of ${JSON.stringify(variables)}) {
   if (!reglage(nom)) console.warn('« quand une erreur arrive » : ' + nom + " n'est pas réglé dans le .env ; les rapports qui en ont besoin ne partent pas.");
 }
+` : ''}${adresses.length > 0 ? `for (const nom of ${JSON.stringify(adresses)}) {
+  if (reglage(nom) && !adresseSure(reglage(nom))) console.warn('« quand une erreur arrive » : ' + nom + " n'est pas une adresse HTTPS complète (https://…) ; les rapports qui en ont besoin ne partent pas.");
+}
 ` : ''}
 /** Envoie un rapport ; un échec (adresse absente, réseau, délai) ne déclenche jamais une nouvelle capture. */
-async function envoyer(envoi: Envoi, corps: Record<string, string>): Promise<void> {
-  const adresse = envoi.adresseEnvironnement ? reglage(envoi.adresseEnvironnement) : envoi.adresse;
-  if (!adresse || !/^https:\\/\\/[^\\s/?#]+/i.test(adresse)) return;
+async function envoyer(envoi: Envoi, corps: Record<string, unknown>): Promise<void> {
+  const url = adresseSure(envoi.adresseEnvironnement ? reglage(envoi.adresseEnvironnement) : envoi.adresse);
+  if (!url) return;
   const entetes: Record<string, string> = { 'content-type': 'application/json' };
-  let url: URL;
-  try { url = new URL(adresse); } catch { return; }
   if (envoi.jeton) {
     const cle = envoi.jeton.genre === 'secret' ? reglage(envoi.jeton.valeur) : envoi.jeton.valeur;
     if (!cle) return;
@@ -59,30 +63,30 @@ async function envoyer(envoi: Envoi, corps: Record<string, string>): Promise<voi
 `;
 }
 
+const TYPE_RAPPORT = 'type Rapport = { message: string; type: string; pile: string; appels: Appel[]; ligne: string; page: string; version: string; date: string; plateforme: string };\n';
+
+const corpsTs = (r: RequeteCaptureRI): string => ecrireValeur({ genre: 'fiche', champs: r.champs }, ecritureJs(true));
+
 /** Seules les requêtes HTTP sont autorisées dans une capture : elles ne dépendent d'aucune transaction. */
 export function codeCaptureErreurs(serveur: ServeurRI): string {
-  const requetes = (serveur.captureErreurs ?? []) as Extract<InstructionServeurRI, { type: 'requete' }>[];
-  const envois: EnvoiRapport[] = requetes.map((r) => ({ adresse: r.adresse, ...(r.adresseEnvironnement ? { adresseEnvironnement: r.adresseEnvironnement } : {}), ...(serveur.jetonErreurs ? { jeton: serveur.jetonErreurs } : {}) }));
-  const valeur = (v: Extract<InstructionServeurRI, { type: 'requete' }>['champs'][number]['valeur']): string => {
-    if (v.genre === 'erreur') return `erreur.${v.champ}`;
-    if (v.genre === 'valeur') return q(String(v.valeur));
-    if (v.genre === 'texte') return v.parties.map((p) => 'texte' in p ? q(p.texte) : valeur(p.valeur)).join(' + ') || "''";
-    return "''";
-  };
+  const capture = serveur.captureErreurs ?? { calculs: [], requetes: [] };
   return `// Produit par Humalis : capture sûre des erreurs du processus et d'Express.
 import { erreurDuJournal, ligneHumalis, pileHumalis } from './lignes.js';
 
-type Rapport = { message: string; pile: string; ligne: string; page: string; version: string };
 const enCours = new Set<string>();
 const limites = new Map<string, number[]>();
 let dansLaCapture = false;
 
-${codeEnvoi(envois)}
+${codeEnvoi(capture.requetes)}
+${codeFichierNodeJs(true)}
+${codeAppelsJs(true)}
+${TYPE_RAPPORT}
 export async function rapporterErreur(inconnue: unknown, page = ''): Promise<void> {
   if (dansLaCapture) return;
+  const date = new Date().toISOString();
   const reduite = erreurDuJournal(inconnue);
   const brute = reduite instanceof Error ? reduite : new Error('Erreur inconnue');
-  const erreur: Rapport = { message: nettoyer(brute.message), pile: nettoyer(pileHumalis(String(brute.stack ?? ''))), ligne: nettoyer(ligneHumalis(brute)), page: nettoyer(page), version: ${q('1.0.0')} };
+  const erreur: Rapport = { message: nettoyer(brute.message), type: typeDe(brute), pile: nettoyer(pileHumalis(String(brute.stack ?? '').slice(0, 200_000))), appels: appelsDe(pileHumalis(sansMessage(brute.message, brute.stack))), ligne: nettoyer(ligneHumalis(brute)), page: nettoyer(page), version: ${q('1.0.0')}, date, plateforme: 'serveur' };
   const cle = erreur.message + '|' + erreur.pile.split('\\n')[1];
   const maintenant = Date.now();
   const passages = (limites.get(cle) ?? []).filter((instant) => maintenant - instant < 60_000);
@@ -93,7 +97,7 @@ export async function rapporterErreur(inconnue: unknown, page = ''): Promise<voi
   enCours.add(cle);
   dansLaCapture = true;
   try {
-${requetes.map((r, i) => `    await envoyer(${configuration(envois[i]!)}, { ${r.champs.map((c) => `${q(c.nom)}: ${valeur(c.valeur)}`).join(', ')} });`).join('\n')}
+${calculsJs(capture.calculs, '    ', true)}${capture.requetes.map((r) => `    await envoyer(${configuration(r)}, ${corpsTs(r)});`).join('\n')}
   } finally { dansLaCapture = false; enCours.delete(cle); }
 }
 
@@ -107,19 +111,58 @@ export function brancherErreursProcessus(): void {
 `;
 }
 
+/** Le plus vieux rapport accepté tel quel : une application native envoie un arrêt fatal à son lancement suivant. */
+const JOURS_RAPPORT = 30;
+
 /**
  * Le relais des pages et des applications (« POST /humalis/erreurs ») : il reçoit les seuls champs d'une erreur et refait
  * lui-même les requêtes écrites dans « quand une erreur arrive », avec la clé et l'adresse du .env. Il ne reçoit jamais une
- * adresse ni un en-tête : il ne relaie rien d'autre. Corps limité à 16 ko, 30 rapports par minute et par adresse.
+ * adresse, un en-tête ni la forme du corps : il ne relaie rien d'autre. Chaque champ est vérifié (type, longueur, valeurs
+ * permises) et masqué de nouveau. Corps limité à 16 ko, 30 rapports par minute et par adresse.
  */
-export function codeRelaisErreurs(relais: RequeteCaptureRI[]): string {
-  const corps = (r: RequeteCaptureRI) => `{ ${r.champs.map((c) => `${q(c.nom)}: ${typeof c.valeur === 'string' ? `erreur.${c.valeur}` : q(c.valeur.texte)}`).join(', ')} }`;
+export function codeRelaisErreurs(relais: CaptureRI, dejaDites: string[] = []): string {
+  const textes: ChampErreurRI[] = ['message', 'pile', 'ligne', 'page', 'version'];
   return `// Produit par Humalis : le relais des rapports d'erreur des pages et des applications.
 import express, { type RequestHandler } from 'express';
 
-${codeEnvoi(relais)}
+${codeEnvoi(relais.requetes, dejaDites)}
+type Appel = { fichier: string; fonction: string; ligne: number; du_projet: boolean };
+${TYPE_RAPPORT}
+const PLATEFORMES = ['web', 'ios', 'android', 'bureau'];
+const JOURS_30 = ${JOURS_RAPPORT} * 24 * 3600 * 1000;
+
+/** Un texte du rapport, masqué et coupé ; toute autre valeur est vide. */
+const texteDe = (valeur: unknown, longueur = ${LIMITES_RAPPORT.texte}): string => (typeof valeur === 'string' ? nettoyer(valeur).slice(0, longueur) : '');
+
+/** L'instant de l'erreur, écrit par l'application : ni dans le futur, ni plus vieux que ${JOURS_RAPPORT} jours. Illisible, c'est celui de la réception. */
+function dateDe(valeur: unknown): string {
+  const maintenant = Date.now();
+  const lue = typeof valeur === 'string' && /^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,9})?Z$/.test(valeur) ? Date.parse(valeur) : NaN;
+  return new Date(Number.isNaN(lue) ? maintenant : Math.min(maintenant, Math.max(maintenant - JOURS_30, lue))).toISOString();
+}
+
+/** La pile en liste : ${LIMITES_RAPPORT.appels} appels au plus, chacun reconstruit champ par champ. */
+function appelsRecus(valeur: unknown): Appel[] {
+  if (!Array.isArray(valeur)) return [];
+  return valeur.slice(0, ${LIMITES_RAPPORT.appels}).filter((a): a is Record<string, unknown> => a !== null && typeof a === 'object' && !Array.isArray(a)).map((a) => ({
+    fichier: texteDe(a.fichier, ${LIMITES_RAPPORT.fichier}),
+    fonction: texteDe(a.fonction, ${LIMITES_RAPPORT.fonction}),
+    ligne: Number.isInteger(a.ligne) && (a.ligne as number) >= 0 && (a.ligne as number) <= 10_000_000 ? (a.ligne as number) : 0,
+    du_projet: a.du_projet === true,
+  }));
+}
+
+/** Le rapport reçu, vérifié : rien de ce que l'application écrit n'est recopié sans l'être. */
+const rapportDe = (lu: Record<string, unknown>): Rapport => ({
+${textes.map((c) => `  ${c}: texteDe(lu.${c}),`).join('\n')}
+  type: texteDe(lu.type, ${LIMITES_RAPPORT.type}) || 'Erreur',
+  appels: appelsRecus(lu.appels),
+  date: dateDe(lu.date),
+  // Une application construite avant cette valeur ne la dit pas.
+  plateforme: typeof lu.plateforme === 'string' && PLATEFORMES.includes(lu.plateforme) ? lu.plateforme : 'web',
+});
+
 const parAdresse = new Map<string, number[]>();
-const CHAMPS = ['message', 'pile', 'ligne', 'page', 'version'] as const;
 
 /** Texte brut ou JSON : une page l'envoie en texte, sans requête préalable du navigateur. */
 export const relaisErreurs: RequestHandler[] = [
@@ -141,14 +184,13 @@ export const relaisErreurs: RequestHandler[] = [
       res.status(400).end();
       return;
     }
-    const lu = recu as Record<string, unknown>;
-    const erreur = Object.fromEntries(CHAMPS.map((nom) => [nom, typeof lu[nom] === 'string' ? nettoyer(lu[nom]) : ''])) as Record<(typeof CHAMPS)[number], string>;
+    const erreur = rapportDe(recu as Record<string, unknown>);
     if (!erreur.message) {
       res.status(400).end();
       return;
     }
     res.status(204).end();
-${relais.map((r) => `    void envoyer(${configuration(r)}, ${corps(r)});`).join('\n')}
+${calculsJs(relais.calculs, '    ', true)}${relais.requetes.map((r) => `    void envoyer(${configuration(r)}, ${corpsTs(r)});`).join('\n')}
   },
 ];
 `;

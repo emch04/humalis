@@ -311,7 +311,6 @@ export type ValeurServeurRI =
   | { genre: 'optim'; valeur: Valeur; chaine: { nom: string; valeur: Valeur }[]; libres: { nom: string; valeur: ValeurServeurRI }[] }
   /** Une opération symbolique (src/analyse/symbolique-serveur.ts) : valeur RI commune + valeurs libres du serveur. */
   | { genre: 'symbolique'; valeur: Valeur; libres: { nom: string; valeur: ValeurServeurRI }[] }
-  | { genre: 'erreur'; champ: 'message' | 'pile' | 'page' | 'version' | 'ligne' }
   | { genre: 'valeur'; valeur: string | number | boolean | null }
   | { genre: 'aujourdhui' }
   | { genre: 'maintenant' }
@@ -398,15 +397,44 @@ export interface JetonRI {
   place: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string };
 }
 
-/** `ligne` : « boutique.humalis:12 », la première ligne Humalis de la pile (vide si aucune). */
-export type ChampErreurRI = 'message' | 'pile' | 'page' | 'version' | 'ligne';
+/**
+ * `ligne` : « boutique.humalis:12 », la première ligne Humalis de la pile (vide si aucune). `type` : le nom de l'erreur.
+ * `date` : l'instant de l'erreur, pas de l'envoi. `appels` : la pile en liste, le plus récent d'abord.
+ */
+export type ChampErreurRI = 'message' | 'pile' | 'page' | 'version' | 'ligne' | 'type' | 'date' | 'plateforme' | 'appels';
+export type ChampAppelRI = 'fichier' | 'fonction' | 'ligne' | 'du_projet';
 
-/** Une requête de « quand une erreur arrive » des pages et des applications, lue de façon sûre. */
+/**
+ * Une valeur envoyée par « quand une erreur arrive ». Il n'y a rien ici pour une variable de page, un champ, une source ou
+ * la session : elles ne peuvent pas être représentées, donc jamais produites.
+ */
+export type ValeurCaptureRI =
+  | { genre: 'erreur'; champ: ChampErreurRI }
+  | { genre: 'fixe'; valeur: string | number | boolean }
+  /** « "Panne : {erreur.message}" », dans un serveur seulement. */
+  | { genre: 'texte'; parties: ({ texte: string } | { champ: ChampErreurRI })[] }
+  | { genre: 'identifiant' }
+  | { genre: 'maintenant' }
+  /** Un calcul du bloc, ou l'élément d'une transformation : son nom dans le code produit. */
+  | { genre: 'local'; code: string }
+  | { genre: 'acces'; objet: ValeurCaptureRI; champ: string }
+  | { genre: 'fiche'; champs: { nom: string; valeur: ValeurCaptureRI }[] }
+  | { genre: 'liste'; elements: ValeurCaptureRI[] }
+  | { genre: 'transformer'; liste: ValeurCaptureRI; element: string; corps: ValeurCaptureRI }
+  | { genre: 'inverse'; liste: ValeurCaptureRI };
+
+/** « quand une erreur arrive », dans une application ou dans un serveur : ses calculs, dans l'ordre, puis ses requêtes. */
+export interface CaptureRI {
+  calculs: { nom: string; code: string; valeur: ValeurCaptureRI }[];
+  requetes: RequeteCaptureRI[];
+}
+
+/** Une requête de « quand une erreur arrive », lue de façon sûre. */
 export interface RequeteCaptureRI {
   /** Vide quand l'adresse est lue dans le .env (`adresseEnvironnement`). */
   adresse: string;
   adresseEnvironnement?: string;
-  champs: { nom: string; valeur: ChampErreurRI | { texte: string } }[];
+  champs: { nom: string; valeur: ValeurCaptureRI }[];
   jeton?: JetonRI;
 }
 
@@ -429,7 +457,6 @@ type InstructionServeurSeule =
   | { type: 'etalonnerCamera'; images: ValeurServeurRI; colonnes: ValeurServeurRI; lignes: ValeurServeurRI; tailleCase: ValeurServeurRI; variable: string }
   /** « calcul proches = les 5 plus proches de "…" parmi article » sur le serveur. */
   | { type: 'proches'; nom: string; donnee: string; nombre: number; texte: ValeurServeurRI; identifiant: number }
-  | { type: 'requete'; adresse: string; /** L'adresse lue dans le .env au démarrage (`adresse` est alors vide). */ adresseEnvironnement?: string; champs: { nom: string; valeur: ValeurServeurRI }[] }
   | { type: 'si'; test: TestServeurRI; alors: InstructionServeurRI[]; sinon: InstructionServeurRI[] }
   | {
     type: 'requeteExterne'; adresse: string; adresseEnvironnement?: string;
@@ -533,18 +560,16 @@ export interface ServeurRI {
   salles?: { nom: string; pour: string[]; par?: string; animateurs?: string[]; ligne: number }[];
   /** « avant chaque requete : » et « avant chaque requete vers "…" : ». */
   avantRequetes?: { route?: string; corps: InstructionServeurRI[]; ligne: number }[];
-  captureErreurs?: InstructionServeurRI[];
+  captureErreurs?: CaptureRI;
   /** « documentation de l'api [pour admin] » : GET /openapi.json et la page /documentation. */
   documentationApi?: { pour: 'tous' | 'admin' };
   /** « journal a partir de … », « journal en json » sous « serveur … : ». */
   journal?: { seuil?: NiveauJournal; json?: true };
-  /** « jeton … » dans « quand une erreur arrive » du serveur : ajouté à chaque requête de la capture. */
-  jetonErreurs?: JetonRI;
   /**
    * Les requêtes de « quand une erreur arrive » des pages et des applications qui passent par ce serveur (un secret,
    * une adresse du .env) : il les refait lui-même, sur « POST /humalis/erreurs », avec les seuls champs de l'erreur.
    */
-  relaisErreurs?: RequeteCaptureRI[];
+  relaisErreurs?: CaptureRI;
   /** Les sources à jeton secret que ce serveur relaie (« /api/passerelle/<source> »). */
   passerelles?: PasserelleRI[];
   nom: string;
@@ -1348,8 +1373,6 @@ type ActionSeule =
       adresse: string;
       /** « organisations/{organisation}/problemes » : les morceaux de l'adresse ; présent, il remplace `adresse` (voir cibles/commun/adresses.ts). */
       morceaux?: MorceauAdresseRI[];
-      /** « vers l'environnement "NOM" » (capture des erreurs) : l'adresse lue dans le .env du serveur ; `adresse` est vide. */
-      adresseEnvironnement?: string;
       /** « … hors ligne » : sans réseau, l'envoi attend le retour de la connexion. */
       enAttente?: boolean;
       /** Vers une route « avec verification humaine » : le jeton du contrôle part dans l'en-tête x-human-token. */
@@ -1689,7 +1712,7 @@ export interface Option {
  * le gestionnaire « chargement » porte les actions, avec ses variables locales (partage, fichier, {produit}).
  */
 export interface FormesRI {
-  erreurArrive?: { ecran: Ecran; jeton?: JetonRI; ligne: number };
+  erreurArrive?: { capture: CaptureRI; ligne: number };
   widgets: { nom: string; taille?: 'petite' | 'moyenne' | 'grande'; vers?: string; actualiser?: { nombre: number; unite: 'minutes' | 'heures' }; ecran: Ecran; ligne: number }[];
   activites: { nom: string; ecran: Ecran; ligne: number }[];
   raccourcisIcone: { titre: string; page: string; icone?: string; ligne: number }[];

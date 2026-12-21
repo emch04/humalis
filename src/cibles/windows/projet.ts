@@ -862,7 +862,8 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const avecReunion = /\bReunion\.(Vue|Rejoindre|Quitter)\(/.test(codePages);
   if (avecReunion) fichiers.set('Humalis/Reunion.cs', REUNION_CS);
   if (application.formes?.erreurArrive) fichiers.set('Humalis/CaptureErreurs.cs', captureErreursCs(captureClient(application.formes)));
-  fichiers.set('Humalis/HumalisLignes.cs', HUMALIS_LIGNES_CS);
+  // La capture des erreurs nomme elle-même les fichiers Humalis de la pile (erreur.appels).
+  fichiers.set('Humalis/HumalisLignes.cs', application.formes?.erreurArrive ? HUMALIS_LIGNES_CS.replace('private static string NomDe(', 'internal static string NomDe(') : HUMALIS_LIGNES_CS);
   // « se connecter avec google par … » : navigateur du système, retour local, PKCE et « state » (RFC 8252).
   if (/\bConnexionGoogleHumalis\.SeConnecterParAPI\(/.test(codePages)) fichiers.set('Humalis/ConnexionGoogle.cs', CONNEXION_GOOGLE_CS);
   // Les bibliothèques natives : System32 ou le dossier de l'application, jamais une DLL posée ailleurs.

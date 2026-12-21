@@ -10304,14 +10304,26 @@ reconstruis le site après une suppression importante.
 
 ## 34. Capturer les erreurs de l’application
 
-Placez cette forme en haut du fichier. Le bloc reçoit `erreur.message`, `erreur.pile`, `erreur.ligne` (la ligne Humalis, `boutique.humalis:12`), `erreur.page` et `erreur.version`.
+Placez cette forme en haut du fichier. Le bloc reçoit l’erreur :
+
+| Valeur | Ce qu’elle contient |
+|---|---|
+| `erreur.message` | le message |
+| `erreur.type` | le nom de l’erreur (`TypeError`…), ou `Erreur` s’il n’est pas connu |
+| `erreur.ligne` | la ligne Humalis (`boutique.humalis:12`) |
+| `erreur.pile` | la pile, en texte |
+| `erreur.appels` | la pile en liste, l’appel le plus récent d’abord : `fichier`, `fonction`, `ligne` et `du_projet` (vrai pour votre code) ; vide si la pile n’est pas lisible |
+| `erreur.page` | la page ou la route |
+| `erreur.version` | la version de l’application |
+| `erreur.date` | l’instant de l’erreur, pas celui de l’envoi |
+| `erreur.plateforme` | `web`, `ios`, `android`, `bureau` ou `serveur` |
 
 ```humalis
 quand une erreur arrive :
     envoyer requete vers "https://erreurs.exemple.fr/v1/envoi" avec message = erreur.message et pile = erreur.pile
 ```
 
-La capture écoute les erreurs natives de chaque cible. Les erreurs fatales Apple et Android sont enregistrées puis envoyées au lancement suivant. Le serveur accepte la même forme dans `serveur "api" :`. Les envois HTTPS expirent après trois secondes, leurs échecs sont absorbés et une même erreur est limitée à trois rapports par minute. Les mots de passe, les secrets, les paramètres d’URL et le contenu des formulaires ne sont pas envoyés.
+La capture écoute les erreurs natives de chaque cible. Les erreurs fatales Apple et Android sont enregistrées puis envoyées au lancement suivant, avec leur date et leur pile. Le serveur accepte la même forme dans `serveur "api" :`. Les envois HTTPS expirent après trois secondes, leurs échecs sont absorbés et une même erreur est limitée à trois rapports par minute. Les mots de passe, les secrets, les paramètres d’URL et le contenu des formulaires ne sont pas envoyés ; le nom du dossier personnel (`/Users/…`, `/home/…`, `C:\Users\…`) est masqué.
 
 ### Un système qui demande une clé
 
@@ -10329,13 +10341,46 @@ serveur "api" :
 ```
 
 - La clé part dans l’en-tête `Authorization` (`Bearer …`). `dans l'entete "X-Cle"` la met dans un autre en-tête, `dans le parametre "key"` dans l’adresse. Elle vaut pour chaque requête du bloc.
-- Changer de système, c’est changer le `.env`, sans recompiler. Sans adresse ou sans clé, rien ne part, et le serveur le dit au démarrage.
+- Changer de système, c’est changer le `.env`, sans recompiler. Sans adresse, sans clé ou avec une adresse qui n’est pas en HTTPS, rien ne part, et le serveur le dit au démarrage.
 - Les pages et les applications ne gardent jamais la clé : elles envoient leur rapport à leur serveur (`POST /humalis/erreurs`), qui ajoute la clé et refait la requête écrite. Il ne reçoit que les champs de l’erreur, jamais une adresse ni un en-tête : il ne relaie rien d’autre. Un rapport pèse au plus 16 ko ; une même adresse en envoie au plus 30 par minute.
 - Dans un projet en services, c’est le service des comptes qui reçoit ces rapports.
 - Sans serveur dans le projet, une clé secrète ou une adresse du `.env` est refusée à la compilation.
 - `jeton public "…"` reste possible pour une clé faite pour être vue : elle part de l’application elle-même.
 
 Les deux variables se déclarent dans le `.env` du serveur (`.env.exemple` les liste).
+
+### Parler le format de son système de suivi
+
+Chaque système attend sa propre forme de rapport. Préparez les morceaux avec `calcul`, puis envoyez-les : une valeur peut être une fiche (`fiche avec …`), une liste (`[…]`), un nombre, `vrai` ou `faux`, `identifiant unique` ou `maintenant`. `transformer … avec …` réécrit chaque appel de la pile.
+
+```humalis
+quand une erreur arrive :
+    jeton secret depuis l'environnement "ERREURS_CLE" dans l'entete "X-Cle"
+    calcul pile = transformer erreur.appels avec (appel donne (fiche avec fichier appel.fichier et fonction appel.fonction et ligne appel.ligne et app appel.du_projet))
+    calcul exception = fiche avec type erreur.type et message erreur.message et pile pile
+    calcul evenement = fiche avec id identifiant unique et date erreur.date et niveau "erreur" et exception exception
+    envoyer requete vers l'environnement "ERREURS_ADRESSE" avec version = 1 et plateforme = erreur.plateforme et evenements = [evenement]
+
+serveur "api" :
+    donnee note :
+        titre : texte
+    route "notes" :
+        tout le monde peut lire note
+```
+
+`inverse de …` retourne une liste, pour un système qui veut l’appel le plus ancien d’abord :
+
+```humalis
+quand une erreur arrive :
+    calcul cadres = inverse de (transformer erreur.appels avec (appel donne (fiche avec filename appel.fichier et function appel.fonction et lineno appel.ligne et in_app appel.du_projet)))
+    calcul exception = fiche avec type erreur.type et value erreur.message et stacktrace (fiche avec frames cadres)
+    envoyer requete vers "https://erreurs.exemple.fr/v1/envoi" avec timestamp = erreur.date et level = "error" et release = erreur.version et exception = (fiche avec values [exception])
+```
+
+- Une valeur envoyée vient seulement de l’erreur, de ce que vous écrivez, de `identifiant unique` ou de `maintenant`. Une variable de page, un champ, une source ou la personne connectée sont refusés dès `verifier`, même cachés dans un calcul ou au fond d’une fiche. Un nom comme `mot_de_passe`, `secret` ou `jeton` est refusé à tous les niveaux.
+- Un calcul lit les calculs écrits avant lui. `identifiant unique` y est tiré une seule fois par erreur.
+- Avec une clé secrète, l’application n’envoie toujours que les champs de l’erreur : c’est le serveur qui construit le rapport. Il vérifie chaque champ, garde au plus cent appels et n’accepte ni date future ni date de plus de trente jours.
+- Le même bloc s’écrit dans `serveur "api" :`, avec les mêmes règles.
 
 ### Traitement avant les routes (`avant chaque requete`)
 

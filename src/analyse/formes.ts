@@ -9,7 +9,7 @@ import { analyserSyntaxe } from '../parser/parser.js';
 import type { Diagnostic } from './erreurs.js';
 import { proposerNom } from './suggestions.js';
 import { simplifier } from './elements.js';
-import { verifierNomEnvironnement } from './logique.js';
+import { lireCapture } from './capture-erreurs.js';
 
 /** Une déclaration écrite en Humalis (« variable partage = fiche avec texte "" … »), lue par le vrai parser. */
 function declaration(ligne: string): Instruction {
@@ -18,7 +18,6 @@ function declaration(ligne: string): Instruction {
 
 const PARTAGE = 'variable partage = fiche avec texte "" et lien "" et fichier ""';
 const FICHIER = 'variable fichier = fiche avec nom "" et type "" et contenu ""';
-const ERREUR = 'variable erreur = fiche avec message "" et pile "" et ligne "" et version ""';
 
 /** Une donnée locale envoie ses champs à sa route : ils doivent y exister, avec le même type, et suffire à créer une fiche. */
 function verifierChampsSynchronises(programme: Programme, d: NonNullable<Programme['formes']>['donneesLocales'][number], erreur: (message: string, ligne: number) => void): void {
@@ -47,7 +46,6 @@ function verifierChampsSynchronises(programme: Programme, d: NonNullable<Program
  */
 function verifierCleCapture(capture: NonNullable<NonNullable<Programme['formes']>['erreurArrive']>, programme: Programme, erreur: (message: string, ligne: number) => void): void {
   const jeton = capture.jeton;
-  if (jeton?.genre === 'secret') verifierNomEnvironnement(jeton.valeur, jeton.ligne, erreur);
   if (programme.serveurs.length > 0) return;
   if (jeton?.genre === 'secret') erreur('une clé secrète ne peut pas être dans l\'application : ajoutez un serveur (serveur "api" :), qui l\'ajoutera à chaque rapport.', jeton.ligne);
   const parAdresse = (corps: Instruction[]): Instruction | undefined => corps.find((i) => i.type === 'Requete' && i.adresseEnvironnement !== undefined);
@@ -67,17 +65,12 @@ export function analyserFormes(programme: Programme, analyserCommePage: (page: P
 
   const commePage = (forme: object, nom: string, corps: Instruction[], ligne: number, sorte: 'vue' | 'actions', locales: string[] = []) => {
     const avant = locales.map(declaration);
-    if (forme === formes?.erreurArrive) {
-      const locale = avant[0] as Extract<Instruction, { type: 'Variable' }>;
-      if (locale.valeur.type === 'Fiche') locale.valeur.champs.push({ nom: 'page', valeur: { type: 'Chaine', parties: [{ type: 'texte', valeur: '' }], ligne }, ligne });
-    }
     const page: Page = {
       type: 'Page',
       nom,
       parametres: [],
       corps: sorte === 'vue' ? [...avant, ...corps] : [...avant, { type: 'Evenement', genre: 'chargement', corps, ligne }],
       ligne,
-      ...(forme === formes?.erreurArrive ? { captureErreurs: true as const } : {}),
     };
     analyserCommePage(page);
     pages.set(forme, page);
@@ -128,7 +121,8 @@ export function analyserFormes(programme: Programme, analyserCommePage: (page: P
     for (const m of formes.menusClicDroit) commePage(m, `menu clic droit « ${m.titre} »`, m.corps, m.ligne, 'actions', [FICHIER]);
     if (formes.partageRecu) commePage(formes.partageRecu, 'partage reçu', formes.partageRecu.corps, formes.partageRecu.ligne, 'actions', [PARTAGE]);
     if (formes.erreurArrive) {
-      commePage(formes.erreurArrive, 'erreur arrivée', formes.erreurArrive.corps, formes.erreurArrive.ligne, 'actions', [ERREUR]);
+      // Ni une page ni ses variables : la capture a sa propre lecture, par liste blanche.
+      lireCapture('page', formes.erreurArrive, erreur);
       verifierCleCapture(formes.erreurArrive, programme, erreur);
     }
     for (const f of formes.fichiersOuverts) commePage(f, `fichier ouvert (${f.extensions.join(', ')})`, f.corps, f.ligne, 'actions', [FICHIER]);

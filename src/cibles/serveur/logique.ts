@@ -95,7 +95,6 @@ function valeur(v: ValeurServeurRI): string {
     case 'tableau': return tableauDuServeur(v);
     case 'optim': return optimDuServeur(v);
     case 'symbolique': return symboliqueDuServeur(v);
-    case 'erreur': return `erreur.${v.champ}`;
     case 'valeur': return JSON.stringify(v.valeur);
     case 'maintenant': return 'new Date().toISOString()';
     case 'aujourdhui': return 'new Date().toISOString().slice(0, 10)';
@@ -646,8 +645,6 @@ class Ecriture {
         return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = visionEtalonnerHumalis(${valeur(i.images)}, ${valeur(i.colonnes)}, ${valeur(i.lignes)}, ${valeur(i.tailleCase)});`;
       case 'proches':
         return `${r}const ${repereNom(i.nom)}l_${camel(i.nom)}: unknown = await prochesHumalis(${chaine(i.donnee)}, enTexte(${valeur(i.texte)}), ${i.nombre}, ${lecture('s', i.donnee, [], this.egalDuGroupe(i.donnee))});`;
-      case 'requete':
-        return `${r}try {\n${r}  await fetch(${chaine(i.adresse)}, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ${i.champs.map((c) => `${chaine(c.nom)}: ${valeur(c.valeur)}`).join(', ')} }), signal: AbortSignal.timeout(3000) });\n${r}} catch { /* La capture ne doit jamais interrompre le serveur. */ }`;
       case 'requeteExterne': {
         // « vuLe : texte depuis "le" » : l'action lit « vuLe », l'API envoie et reçoit « le ».
         const noms = nomsDeLaRequete(i.depuis);

@@ -115,7 +115,7 @@ import { DEVISES } from '../cibles/format.js';
 import { COULEURS_CSS } from '../cibles/web/styles.js';
 import { analyserServeur, droitsDeRoute, adresseNormalisee, adresseRouteAgent, type Droits } from './serveur.js';
 import { analyserServices, serviceDesComptes } from './services.js';
-import { avecServices, verifierNomEnvironnement } from './logique.js';
+import { avecServices } from './logique.js';
 import { deplierRoles } from './roles-langage.js';
 import { simplifier } from './elements.js';
 import { analyserNavigation, lireCible } from './navigation.js';
@@ -5820,10 +5820,9 @@ class AnalysePage {
    * la requête à un visiteur.
    */
   private requete(requete: Requete): void {
-    // « vers l'environnement "ERREURS_ADRESSE" » : seulement dans « quand une erreur arrive », où le serveur lit l'adresse.
+    // « vers l'environnement "ERREURS_ADRESSE" » : seulement dans « quand une erreur arrive » (capture-erreurs.ts), où le serveur lit l'adresse.
     if (requete.adresseEnvironnement !== undefined) {
-      if (!this.page.captureErreurs) this.erreur('« vers l\'environnement "…" » s\'écrit seulement dans « quand une erreur arrive » : ailleurs, l\'adresse s\'écrit entre guillemets.', requete.ligne);
-      else verifierNomEnvironnement(requete.adresseEnvironnement, requete.ligne, this.erreur.bind(this));
+      this.erreur('« vers l\'environnement "…" » s\'écrit seulement dans « quand une erreur arrive » : ailleurs, l\'adresse s\'écrit entre guillemets.', requete.ligne);
       requete.donnees.forEach((d) => this.typeDe(d));
       return;
     }
@@ -5877,7 +5876,7 @@ class AnalysePage {
       this.resultat.adressesRequetes.set(requete, `/api/${adresseNormalisee(requete.adresse)}`);
       return;
     }
-    if (this.liens.routes.size === 0 || (this.page.captureErreurs && /^https:\/\//i.test(requete.adresse))) {
+    if (this.liens.routes.size === 0) {
       // Une adresse hors du fichier : « avec id » reste une lecture, jamais un envoi.
       if (requete.parId) this.resultat.lecturesUn.add(requete);
       return;
@@ -5964,10 +5963,6 @@ class AnalysePage {
       if ('texte' in morceau) continue;
       const type = this.typeDe(morceau.valeur);
       if (estConnu(type) && !['texte', 'nombre', 'booleen', 'sorte'].includes(type.genre)) refuser(`${decrire(morceau.valeur)} est ${decrireType(type)} : dans l'adresse « ${adresse} », une valeur est un texte ou un nombre (un identifiant, une page).`);
-    }
-    if (this.page.captureErreurs) {
-      refuser(`dans « quand une erreur arrive », l'adresse « ${adresse} » est fixe : retirez les {…}, et envoyez la valeur dans un champ (avec page = erreur.page).`);
-      return false;
     }
     if (operation.source !== undefined) return juste;
     if (this.liens.routes.size > 0) {

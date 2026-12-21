@@ -25,6 +25,9 @@ describe('les plages de codes réservées', () => {
     const plages = [{ zone: 'essai', debut: 3900, fin: 3999, prefixes: ['parole-'] }, ...PLAGES_RESERVEES, { zone: 'essai 2', debut: plusGrand + 1, fin: plusGrand + 1, prefixes: ['zzz-'] }];
     const numerotes = numeroter(sans, CODES_RETIRES, plages);
     expect(numerotes['parole-dans-serveur']).toBe('HUM-3900');
-    expect(numerotes['agent-appareil-euros']).toBe(`HUM-${String(plusGrand + 2).padStart(4, '0')}`);
+    // Le numéro suivant, après « zzz- », hors de toute plage réservée (elles peuvent commencer juste là).
+    let suivant = plusGrand + 2;
+    while (PLAGES_RESERVEES.some((p) => suivant >= p.debut && suivant <= p.fin)) suivant++;
+    expect(numerotes['agent-appareil-euros']).toBe(`HUM-${String(suivant).padStart(4, '0')}`);
   });
 });

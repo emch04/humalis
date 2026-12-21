@@ -13,11 +13,10 @@ page "accueil" :
 `;
 
 describe('capture des erreurs', () => {
-  it('analyse la forme et conserve ses actions dans la RI', () => {
+  it('analyse la forme et conserve sa requête dans la RI', () => {
     const resultat = compiler(SOURCE);
     expect(resultat.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    expect(resultat.application?.formes?.erreurArrive?.ecran.gestionnaires[0]?.actions).toHaveLength(1);
-    expect(resultat.application?.formes?.erreurArrive?.ecran.gestionnaires[0]?.actions[0]).toMatchObject({ type: 'requete', mode: 'envoyer', cles: ['message', 'pile'] });
+    expect(resultat.application?.formes?.erreurArrive?.capture).toEqual({ calculs: [], requetes: [{ adresse: 'https://erreurs.exemple.fr/v1/envoi', champs: [{ nom: 'message', valeur: { genre: 'erreur', champ: 'message' } }, { nom: 'pile', valeur: { genre: 'erreur', champ: 'pile' } }] }] });
   });
   it('lit la capture du serveur et sa requête HTTP', () => {
     const resultat = compiler(`serveur "api" :
@@ -27,7 +26,7 @@ page "accueil" :
     titre "Accueil"
 `);
     expect(resultat.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    expect(resultat.application?.serveurs[0]?.captureErreurs).toMatchObject([{ type: 'requete' }]);
+    expect(resultat.application?.serveurs[0]?.captureErreurs?.requetes).toHaveLength(1);
   });
   it('branche la capture sur les deux sorties navigateur', () => {
     const app = compiler(SOURCE).application!;
@@ -61,10 +60,10 @@ describe('captures natives produites', () => {
     expect(bureau.get('electron/capture-erreurs.ts')).toContain("process.on('uncaughtException'");
     expect(bureau.get('electron/principal.ts')).toContain('render-process-gone');
   });
-  it('refuse une requête qui lit une donnée sensible', () => {
-    const source = SOURCE.replace('message = erreur.message', 'password = erreur.message');
-    const application = compiler(source).application!;
-    expect(verifierFormesPourLaCible(application, 'web').some((d) => d.gravite === 'erreur')).toBe(true);
+  it('refuse une requête qui lit une donnée sensible, dès « verifier »', () => {
+    const { diagnostics, application } = compiler(SOURCE.replace('message = erreur.message', 'password = erreur.message'));
+    expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual(['le champ « password » ne peut pas être envoyé par une capture d\'erreur.']);
+    expect(application).toBeUndefined();
   });
 });
 
@@ -137,13 +136,11 @@ describe('capture avec une clé secrète', () => {
     const resultat = compiler(AVEC_CLE);
     expect(resultat.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const application = resultat.application!;
-    expect(application.formes?.erreurArrive?.jeton).toEqual({ genre: 'secret', valeur: 'ERREURS_CLE', place: { genre: 'entete', nom: 'X-Cle' } });
-    expect(application.formes?.erreurArrive?.ecran.gestionnaires[0]?.actions[0]).toMatchObject({ type: 'requete', adresse: '', adresseEnvironnement: 'ERREURS_ADRESSE' });
+    expect(application.formes?.erreurArrive?.capture.requetes[0]).toMatchObject({ adresse: '', adresseEnvironnement: 'ERREURS_ADRESSE', jeton: { genre: 'secret', valeur: 'ERREURS_CLE', place: { genre: 'entete', nom: 'X-Cle' } } });
     const serveur = application.serveurs[0]!;
-    expect(serveur.jetonErreurs).toEqual({ genre: 'secret', valeur: 'SUIVI_CLE', place: { genre: 'autorisation' } });
-    expect(serveur.captureErreurs).toMatchObject([{ type: 'requete', adresse: '', adresseEnvironnement: 'SUIVI_ADRESSE' }]);
+    expect(serveur.captureErreurs?.requetes).toMatchObject([{ adresse: '', adresseEnvironnement: 'SUIVI_ADRESSE', jeton: { genre: 'secret', valeur: 'SUIVI_CLE', place: { genre: 'autorisation' } } }]);
     // Le serveur refait la requête des pages : seulement les champs de l'erreur et le texte fixe écrit.
-    expect(serveur.relaisErreurs).toEqual([{ adresse: '', adresseEnvironnement: 'ERREURS_ADRESSE', champs: [{ nom: 'message', valeur: 'message' }, { nom: 'pile', valeur: 'pile' }, { nom: 'source', valeur: { texte: 'application' } }], jeton: { genre: 'secret', valeur: 'ERREURS_CLE', place: { genre: 'entete', nom: 'X-Cle' } } }]);
+    expect(serveur.relaisErreurs).toEqual({ calculs: [], requetes: [{ adresse: '', adresseEnvironnement: 'ERREURS_ADRESSE', champs: [{ nom: 'message', valeur: { genre: 'erreur', champ: 'message' } }, { nom: 'pile', valeur: { genre: 'erreur', champ: 'pile' } }, { nom: 'source', valeur: { genre: 'fixe', valeur: 'application' } }], jeton: { genre: 'secret', valeur: 'ERREURS_CLE', place: { genre: 'entete', nom: 'X-Cle' } } }] });
   });
 
   it('refuse une clé ou une adresse du .env sans serveur, et un nom de variable mal formé', () => {
@@ -195,7 +192,7 @@ describe('capture avec une clé secrète', () => {
 
   it('un jeton public part de l’application elle-même, dans l’en-tête ou l’adresse demandés', () => {
     const source = (place: string) => `quand une erreur arrive :\n    jeton public "pk_essai"${place}\n    envoyer requete vers "https://erreurs.exemple.fr/v1/envoi?projet=1" avec message = erreur.message\npage "accueil" :\n    titre "Accueil"\n`;
-    expect(captureClient(compiler(source('')).application!.formes)).toEqual({ directs: [{ adresse: 'https://erreurs.exemple.fr/v1/envoi?projet=1', entetes: { Authorization: 'Bearer pk_essai' }, champs: [{ nom: 'message', valeur: 'message' }] }], relais: false });
+    expect(captureClient(compiler(source('')).application!.formes)).toEqual({ calculs: [], directs: [{ adresse: 'https://erreurs.exemple.fr/v1/envoi?projet=1', entetes: { Authorization: 'Bearer pk_essai' }, champs: [{ nom: 'message', valeur: { genre: 'erreur', champ: 'message' } }] }], relais: false, champsRelais: [] });
     expect(captureClient(compiler(source(' dans l\'entete "X-Projet"')).application!.formes).directs[0]!.entetes).toEqual({ 'X-Projet': 'pk_essai' });
     expect(captureClient(compiler(source(' dans le parametre "cle"')).application!.formes).directs[0]!.adresse).toBe('https://erreurs.exemple.fr/v1/envoi?projet=1&cle=pk_essai');
     expect(codeCaptureNavigateur(captureClient(compiler(source('')).application!.formes))).toContain('"Authorization": "Bearer pk_essai"');
@@ -222,7 +219,7 @@ describe('capture avec une clé secrète', () => {
     const resultat = compiler(source);
     expect(resultat.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const serveurs = resultat.application!.serveurs;
-    expect(serveurs.find((s) => s.nom === 'comptes')!.relaisErreurs).toHaveLength(1);
+    expect(serveurs.find((s) => s.nom === 'comptes')!.relaisErreurs?.requetes).toHaveLength(1);
     expect(serveurs.find((s) => s.nom === 'catalogue')!.relaisErreurs).toBeUndefined();
     expect(tableDesChemins(serveurs)).toContainEqual({ chemin: '/humalis/erreurs', service: 'comptes' });
   });

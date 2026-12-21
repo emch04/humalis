@@ -6,7 +6,6 @@
  */
 import type { Diagnostic } from '../analyse/erreurs.js';
 import type { Application } from '../ri/types.js';
-import { requetesCapture } from './capture-erreurs.js';
 
 export type Forme =
   | 'captureErreur'
@@ -118,10 +117,6 @@ function formesDuProgramme(application: Application): { forme: Forme; quoi: stri
 /** Ce que cette cible dit des formes du programme : refus de ce qui y est prévu sans être écrit, avertissement pour le reste. */
 export function verifierFormesPourLaCible(application: Application, cible: string): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
-  if (application.formes?.erreurArrive) {
-    // Un même fichier se compile pour le serveur et pour les applications : le serveur ignore la capture des pages.
-    if (cible !== 'serveur') for (const message of requetesCapture(application.formes).erreurs) diagnostics.push({ gravite: 'erreur', ligne: application.formes.erreurArrive.ligne, message });
-  }
   const ignorees: string[] = [];
   const ecrites = ECRITES[cible] ?? new Set<Forme>();
   for (const { forme, quoi, ligne } of formesDuProgramme(application)) {

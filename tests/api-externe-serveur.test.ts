@@ -80,7 +80,7 @@ describe('analyse des appels extérieurs du serveur', () => {
     expect(erreurs(tache(`${adressee} avec message = "erreur"`))[0]).toContain('s’écrit seulement dans');
     const capture = (instruction: string) => programme(...entete, '>quand une erreur arrive :', '>>' + instruction);
     expect(erreurs(capture(`${adressee} avec message = erreur.message`))).toEqual([]);
-    expect(erreurs(capture(`${adressee} avec message = erreur.message dans reponse`))[0]).toContain('capture du serveur');
+    expect(erreurs(capture(`${adressee} avec message = erreur.message dans reponse`))[0]).toContain('la requête s’écrit sans « dans »');
   });
 
   it('garde les filtres de données et refuse de filtrer une liste JSON comme une donnée', () => {
