@@ -6,6 +6,10 @@
 import { describe, expect, it } from 'vitest';
 import { compilerProjet } from '../src/fichiers.js';
 import { compiler } from '../src/compilateur.js';
+import { captureClient, codeCaptureNavigateur, codeNettoyerJs } from '../src/cibles/capture-erreurs.js';
+import { captureErreursSwift } from '../src/cibles/apple/capture-erreurs.js';
+import { captureErreursKotlin } from '../src/cibles/android/capture-erreurs.js';
+import { captureErreursCs } from '../src/cibles/windows/capture-erreurs.js';
 
 const API = `serveur "api" :
     donnee note :
@@ -57,5 +61,52 @@ describe('paquets tiers et fichiers inclus (défaut 1)', () => {
       const r = compiler(`quand une erreur arrive :\n    jeton secret depuis l'environnement "${nom}"\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec message = erreur.message\n${API}${PAGE}`);
       expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message).join('\n'), nom).toContain('réservée');
     }
+  });
+});
+
+describe('masquage complet, linéaire et erreur.page (défaut 2)', () => {
+  const creerNettoyer = () => new Function(`${codeNettoyerJs(false)}\nreturn nettoyer;`)() as (v: unknown) => string;
+
+  it('masque Bearer, JSON, URL encodée, JWT, cookies, identifiants URL et dossiers personnels', () => {
+    const nettoyer = creerNettoyer();
+    const cas: [string, RegExp][] = [
+      ['Authorization: Bearer secret_xyz_987', /secret_xyz_987/],
+      ['authorization: Basic dXNlcjpwYXNz', /dXNlcjpwYXNz/],
+      ['Bearer abcdef123456', /abcdef123456/],
+      [`'password':'mon_secret_json'`, /mon_secret_json/],
+      [`{"password": "autre_secret_json"}`, /autre_secret_json/],
+      ['password%3Dsecret_url%26a%3D1', /secret_url/],
+      ['url=%3Fcode%3Dsecret_encode%26ok%3D1', /secret_encode/],
+      ['eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NSJ9.signature_secrete', /signature_secrete/],
+      ['Cookie: sid=cookie_secret_1; theme=clair', /cookie_secret_1/],
+      ['Set-Cookie: refresh=refresh_secret_2; HttpOnly', /refresh_secret_2/],
+      ['postgres://admin:mdp_db_secret@db.exemple.fr:5432/prod', /mdp_db_secret/],
+      ['https://ghp_jeton_git@github.com/org/depot.git', /ghp_jeton_git/],
+      ['c:\\users\\jeanne\\projets\\app.cs', /jeanne/i],
+      [`ENOENT: open 'C:\\Users\\Jeanne Martin'`, /Jeanne|Martin/],
+      ['file://localhost/home/jeanne/app.js', /jeanne/],
+    ];
+    for (const [entree, interdit] of cas) {
+      expect(nettoyer(entree), entree).not.toMatch(interdit);
+    }
+    // Pas de faux positif sur un chemin web légitime.
+    expect(nettoyer('GET https://exemple.fr/home/panier.js')).toBe('GET https://exemple.fr/home/panier.js');
+  });
+
+  it('reste linéaire sur une chaîne hostile de 16 000 caractères « ? »', () => {
+    const nettoyer = creerNettoyer();
+    const hostile = '?'.repeat(16_000);
+    const debut = performance.now();
+    nettoyer(hostile);
+    expect(performance.now() - debut).toBeLessThan(100);
+  });
+
+  it('passe erreur.page par nettoyer() sur navigateur, Apple, Android et Windows', () => {
+    const r = compiler(`quand une erreur arrive :\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec message = erreur.message et page = erreur.page\n${API}${PAGE}`);
+    const capture = captureClient(r.application!.formes);
+    expect(codeCaptureNavigateur(capture)).toContain('page: nettoyer(location.pathname)');
+    expect(captureErreursSwift(capture)).toContain('"page": nettoyer(CaptureErreurs.page)');
+    expect(captureErreursKotlin(capture)).toContain('put("page", nettoyer(page))');
+    expect(captureErreursCs(capture)).toContain('Nettoyer(Routeur.Page?.GetType().Name ?? "")');
   });
 });

@@ -153,9 +153,22 @@ export const LIMITES_RAPPORT = { texte: 4000, type: 100, fichier: 300, fonction:
  * « /home/… », « C:\Users\… »), pas une page « /home/… » d'un site.
  */
 export const MASQUES: readonly (readonly [motif: string, remplacement: string, casse?: 'ignorer'])[] = [
-  [String.raw`([?&][^=\s]+)=([^&\s]+)`, '$1=[masqué]'],
-  [String.raw`(password|mot.?de.?passe|secret|token|jeton|authorization)(\s*[:=]\s*)[^\s,;]+`, '$1$2[masqué]', 'ignorer'],
-  [String.raw`((?:^|[^\w.-])/(?:(?:var|usr|export)/)?home/|[\\/]Users[\\/]{1,2})(?:[^\\/\n:]{1,64}(?=[\\/])|[^\\/\s:\x22\x27)]+)`, '$1[masqué]'],
+  // Adresses avec identifiants (https://user:pass@hote, postgres://u:p@db:5432, https://jeton@github.com)
+  [String.raw`(\b[a-z][a-z0-9+.-]{1,15}://)[^/?#\s@\x22\x27]+@`, '$1[masqué]@', 'ignorer'],
+  // Jetons JWT (trois segments base64url)
+  [String.raw`\beyJ[A-Za-z0-9_-]{5,}\.eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*`, '[masqué]'],
+  // En-têtes ou champs Cookie / Set-Cookie
+  [String.raw`\b((?:set-)?cookie[\x22\x27]?\s*[:=]\s*[\x22\x27]?)[^\r\n\x22\x27}]+`, '$1[masqué]', 'ignorer'],
+  // Authorization (avec ou sans schéma Bearer/Basic/Digest/Token, texte ou JSON) et Bearer isolé
+  [String.raw`\b(authorization[\x22\x27]?\s*[:=]\s*[\x22\x27]?(?:(?:bearer|basic|digest|token)\s+)?)[^\s,;\x22\x27}&]+`, '$1[masqué]', 'ignorer'],
+  [String.raw`\b(bearer\s+)[A-Za-z0-9._~+/=-]{6,}`, '$1[masqué]', 'ignorer'],
+  // Clés secrètes (texte, JSON 'password':'x' / "password":"x", et URL-encodées password%3Dx%26...)
+  [String.raw`((?:password|passwd|mot[-_ ]?de[-_ ]?passe|secret|token|jeton|api[-_]?key|cle[-_]?api)(?:[\x22\x27]{0,2}\s*[:=]\s*[\x22\x27]?|%3[ad]))(?:%(?!26)[0-9a-f]{2}|[^&\s,;\x22\x27}%)])+`, '$1[masqué]', 'ignorer'],
+  // Paramètres d'adresse non encodés (?a=b&c=d) et encodés (%3Fa%3Db%26...) — classes disjointes de ? et &
+  [String.raw`([?&][^=?&#\s\x22\x27)]+)=([^&#\s\x22\x27)]+)`, '$1=[masqué]'],
+  [String.raw`((?:%3f|%26)[a-z0-9_.-]+%3d)(?:%(?!26)[0-9a-f]{2}|[^&#\s\x22\x27)%])+`, '$1[masqué]', 'ignorer'],
+  // Dossiers personnels macOS (/Users/…), Windows (C:\Users\…, c:\users\…), Linux (/home/…, file://localhost/home/…)
+  [String.raw`((?:^|file://(?:localhost)?|[^\w.-])/(?:(?:var|usr|export)/)?home/|[\\/][Uu][Ss][Ee][Rr][Ss][\\/]{1,2})(?:[^\\/\r\n:\x22\x27)]{1,64}(?=[\\/\x22\x27])|[^\\/\s:\x22\x27),;]+)`, '$1[masqué]'],
 ];
 
 const q = (valeur: string) => JSON.stringify(valeur);
@@ -328,7 +341,7 @@ ${outilsJs(envois, capture)}async function rapporter(inconnue) {
       ({ pile: suite } = await window.humalisLignes.traduire(suite));
     } catch { /* La pile reste celle du navigateur. */ }
   }
-  const erreur = { message: nettoyer(inconnue?.message ?? 'Erreur inconnue'), type: typeDe(inconnue), pile: nettoyer(pile), appels: appelsDe(suite), ligne: nettoyer(ligne), page: location.pathname, version: ${q(version)}, date, plateforme: ${q(plateforme)} };
+  const erreur = { message: nettoyer(inconnue?.message ?? 'Erreur inconnue'), type: typeDe(inconnue), pile: nettoyer(pile), appels: appelsDe(suite), ligne: nettoyer(ligne), page: nettoyer(location.pathname), version: ${q(version)}, date, plateforme: ${q(plateforme)} };
   const cle = erreur.message + '|' + erreur.pile.split('\\n')[1];
   const maintenant = Date.now();
   const dates = (passages.get(cle) ?? []).filter((date) => maintenant - date < 60000);

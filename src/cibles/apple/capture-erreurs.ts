@@ -154,7 +154,7 @@ private func exceptionFatale(_ exception: NSException) {
     let rapport: [String: Any] = [
         "message": nettoyer(exception.reason ?? exception.name.rawValue), "type": nettoyer(exception.name.rawValue, ${LIMITES_RAPPORT.type}),
         "pile": nettoyer(pile), "appels": appelsDe(exception.callStackSymbols, ligne), "ligne": ligne,
-        "page": CaptureErreurs.page, "version": versionApplication, "date": instant(Date()),
+        "page": nettoyer(CaptureErreurs.page), "version": versionApplication, "date": instant(Date()),
     ]
     if let donnees = try? JSONSerialization.data(withJSONObject: rapport), (try? donnees.write(to: fichierCapture, options: .atomic)) != nil { exceptionEcrite = true }
 }

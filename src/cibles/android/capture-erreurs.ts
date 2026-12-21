@@ -113,7 +113,7 @@ ${outils(calculs + envois)}
                     put("pile", nettoyer(HumalisLignes.pile(exception)))
                     put("appels", appelsDe(exception))
                     put("ligne", HumalisLignes.ligne(exception))
-                    put("page", page)
+                    put("page", nettoyer(page))
                     put("version", try { contexte.packageManager.getPackageInfo(contexte.packageName, 0).versionName ?: "" } catch (_: Exception) { "" })
                 }
                 preferences.edit().putString("en_attente", rapport.toString()).commit()
