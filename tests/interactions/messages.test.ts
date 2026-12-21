@@ -89,8 +89,8 @@ describe('messages — les cibles', () => {
       expect(messages).toContain('Fermer le message');
     }
     // Sur un écran tactile, toucher le message ne le met pas en pause pour toujours.
-    expect(composants[0]).toContain("message.addEventListener('pointerenter', (evenement) => evenement.pointerType !== 'touch' && clearTimeout(minuterie));");
-    expect(composants[1]).toContain("message.addEventListener('pointerleave', (evenement) => evenement.pointerType !== 'touch' && attendre());");
+    expect(composants[0]).toContain("message.addEventListener('pointerenter', (evenement) => evenement.pointerType !== 'touch' && garder());");
+    expect(composants[1]).toContain("message.addEventListener('pointerleave', (evenement) => evenement.pointerType !== 'touch' && relacher());");
     expect(composants[1]).not.toContain("'mouseleave'");
   });
 

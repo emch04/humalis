@@ -264,6 +264,10 @@ ${classes}
 .humalis-message-reussite { background: var(--humalis-vert); color: var(--humalis-vert-encre); }
 .humalis-message-avertissement { background: var(--humalis-orange); color: var(--humalis-orange-encre); }
 .humalis-message-erreur { background: var(--humalis-rouge); color: var(--humalis-rouge-encre); }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes humalis-message-repete { 0%, 100% { translate: 0; } 20%, 60% { translate: -6px 0; } 40%, 80% { translate: 6px 0; } }
+  .humalis-message-repete { animation: humalis-message-repete 0.4s ease-in-out; }
+}
 ${formulaires ? STYLES_FORMULAIRES : ''}${blocs ? STYLES_BLOCS : ''}`;
 }
 

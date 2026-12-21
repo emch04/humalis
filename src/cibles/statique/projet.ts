@@ -543,28 +543,44 @@ export const MESSAGES_JS = `  // ─── Les messages (« afficher ») ──�
    * « Fermer » et ne disparaît pas tant que la souris ou le focus sont dessus.
    * options : { duree, persistant, action: { libelle, faire } } ; une fonction
    * seule est le bouton « Réessayer » d'une requête.
+   * Le même message déjà à l'écran (même texte, même genre, même bouton) ne
+   * s'empile pas : son délai repart de zéro, il porte un instant la classe
+   * « humalis-message-repete » (que le CSS peut animer), et son texte est posé
+   * à neuf pour que les lecteurs d'écran l'annoncent de nouveau.
    */
   function afficherMessage(texte, genre = 'info', options = {}) {
     const reglages = typeof options === 'function' ? { action: { libelle: 'Réessayer', faire: options }, duree: 12000 } : options;
     // Un message qui propose un bouton reste le temps de le lire et de cliquer (6 s) ; « pendant … » choisit la durée.
     const duree = reglages.persistant ? null : reglages.duree ?? (reglages.action ? 6000 : DUREES[genre]);
     const zone = placerLesMessages();
+    const contenu = Array.isArray(texte) || texte instanceof Uint8Array ? texte.join(', ') : String(texte);
+    const cle = \`\${genre}\n\${reglages.action ? reglages.action.libelle : ''}\n\${contenu}\`;
+    const deja = zone && [...zone.children].find((m) => m.repeterHumalis && m.cleHumalis === cle);
+    if (deja) return deja.repeterHumalis(duree, reglages.action);
     const message = document.createElement('li');
     message.className = \`humalis-message humalis-message-\${genre}\`;
-    const lu = document.createElement('span');
-    lu.className = 'humalis-message-texte';
-    lu.setAttribute('role', genre === 'erreur' ? 'alert' : 'status');
-    const contenu = Array.isArray(texte) || texte instanceof Uint8Array ? texte.join(', ') : texte;
-    lu.textContent = contenu;
+    const ecrire = () => {
+      const lu = document.createElement('span');
+      lu.className = 'humalis-message-texte';
+      lu.setAttribute('role', genre === 'erreur' ? 'alert' : 'status');
+      lu.textContent = contenu;
+      return lu;
+    };
+    let lu = ecrire();
     message.append(lu);
     let minuterie;
+    let delai = duree;
+    let action = reglages.action;
+    let garde = false;
+    let finRepete;
     const fermer = () => {
       clearTimeout(minuterie);
+      clearTimeout(finRepete);
       message.remove();
     };
     const attendre = () => {
       clearTimeout(minuterie);
-      if (duree !== null) minuterie = setTimeout(fermer, duree);
+      if (delai !== null && !garde) minuterie = setTimeout(fermer, delai);
     };
     const bouton = (libelle, classe, faire) => {
       const element = document.createElement('button');
@@ -575,19 +591,42 @@ export const MESSAGES_JS = `  // ─── Les messages (« afficher ») ──�
       message.append(element);
       return element;
     };
-    if (reglages.action) {
-      bouton(reglages.action.libelle, 'humalis-message-action', () => {
+    if (action) {
+      bouton(action.libelle, 'humalis-message-action', () => {
         fermer();
-        executer(reglages.action.faire);
+        executer(action.faire);
       });
     }
     bouton('×', 'humalis-message-fermer', fermer).setAttribute('aria-label', 'Fermer le message');
+    const finirRepete = () => {
+      clearTimeout(finRepete);
+      message.classList.remove('humalis-message-repete');
+    };
+    message.cleHumalis = cle;
+    message.repeterHumalis = (nouveauDelai, nouvelleAction) => {
+      delai = nouveauDelai;
+      if (nouvelleAction) action = nouvelleAction;
+      // Un nouveau nœud lu : « alert » et la zone « polite » l'annoncent, là où le même texte remis ne dirait rien.
+      const neuf = ecrire();
+      lu.replaceWith(neuf);
+      lu = neuf;
+      // La classe est retirée puis reposée : l'animation du CSS repart à chaque répétition. Elle reste une seconde
+      // (une fin d'animation ne suffirait pas : celle de l'entrée du message, propre au site, la retirerait trop tôt).
+      message.classList.remove('humalis-message-repete');
+      void message.offsetWidth;
+      message.classList.add('humalis-message-repete');
+      clearTimeout(finRepete);
+      finRepete = setTimeout(finirRepete, 1000);
+      attendre();
+    };
     // La souris ou le focus sur le message le gardent ; Échap le ferme. Un doigt ne « sort » jamais :
     // le toucher ne met pas en pause, sinon le message resterait affiché pour toujours.
-    message.addEventListener('pointerenter', (evenement) => evenement.pointerType !== 'touch' && clearTimeout(minuterie));
-    message.addEventListener('pointerleave', (evenement) => evenement.pointerType !== 'touch' && attendre());
-    message.addEventListener('focusin', () => clearTimeout(minuterie));
-    message.addEventListener('focusout', attendre);
+    const garder = () => { garde = true; clearTimeout(minuterie); };
+    const relacher = () => { garde = false; attendre(); };
+    message.addEventListener('pointerenter', (evenement) => evenement.pointerType !== 'touch' && garder());
+    message.addEventListener('pointerleave', (evenement) => evenement.pointerType !== 'touch' && relacher());
+    message.addEventListener('focusin', garder);
+    message.addEventListener('focusout', relacher);
     message.addEventListener('keydown', (evenement) => evenement.key === 'Escape' && fermer());
     zone.append(message);
     while (zone.children.length > 3) zone.firstElementChild.remove();

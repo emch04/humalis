@@ -4494,6 +4494,13 @@ quand une lecture échoue : « Le serveur n'a pas répondu. Réessayez dans un
 instant. » Pour changer la durée de toutes les erreurs du site, écris
 `erreurs pendant 5 secondes` dans le [bloc `site :`](#29-publier-un-site).
 
+Sur le site, sur iPhone, iPad et Mac, le même message redemandé pendant qu'il
+est à l'écran (même texte, même genre) ne s'empile pas : son délai repart de
+zéro, il tressaille, et les lecteurs d'écran l'annoncent de nouveau. Sur le
+site, il porte une seconde la classe `humalis-message-repete`, que le CSS peut
+animer à sa façon ; la secousse par défaut ne bouge pas pour qui demande moins
+d'animations.
+
 ### Les fenêtres
 
 ```humalis

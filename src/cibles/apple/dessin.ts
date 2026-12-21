@@ -1539,6 +1539,7 @@ struct PileMessagesDessineeHumalis: View {
                                 .accessibilityLabel(Text(verbatim: "Fermer le message"))
                         }
                         .itemHumalis(boite)
+                        .modifier(SecousseMessageHumalis(repetitions: m.repetitions))
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .identifiantHumalis("message")
                     }

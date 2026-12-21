@@ -5716,6 +5716,7 @@ page "documentation_16" dans "documentation" adresse "/documentation/messages-le
                         ajouter "Book" a cart
         texte "The kinds: `afficher`, `afficher reussite` (success), `afficher avertissement` (warning), `afficher erreur` (error). `pendant 10 secondes` sets how long it stays; `sans disparaitre` keeps it on screen; `avec action "…" :` adds a button."
         texte "An error stays 8 seconds. Humalis also shows some by itself, for example when a read fails: « Le serveur n'a pas répondu. Réessayez dans un instant. » To change how long all the site's errors stay, write `erreurs pendant 5 secondes` in the `site :` block."
+        texte "On the website and on iPhone, iPad and Mac, the same message asked for again while it is on screen (same text, same kind) does not stack: its timer starts over, it shakes, and screen readers announce it again. On the website it carries the `humalis-message-repete` class for one second, which CSS can animate its own way; the default shake does not move for people who ask for less motion."
         soustitre "Dialogs"
         code humalis :
             page "help" :
@@ -5774,6 +5775,7 @@ page "documentation_16" dans "documentation" adresse "/documentation/messages-le
                         ajouter "Livre" a panier
         texte "Les genres : `afficher`, `afficher reussite`, `afficher avertissement`, `afficher erreur`. `pendant 10 secondes` règle la durée ; `sans disparaitre` le garde affiché ; `avec action "…" :` ajoute un bouton."
         texte "Une erreur reste 8 secondes. Humalis en affiche aussi de lui-même, par exemple quand une lecture échoue : « Le serveur n'a pas répondu. Réessayez dans un instant. » Pour changer la durée de toutes les erreurs du site, écris `erreurs pendant 5 secondes` dans le bloc `site :`."
+        texte "Sur le site, sur iPhone, iPad et Mac, le même message redemandé pendant qu'il est à l'écran (même texte, même genre) ne s'empile pas : son délai repart de zéro, il tressaille, et les lecteurs d'écran l'annoncent de nouveau. Sur le site, il porte une seconde la classe `humalis-message-repete`, que le CSS peut animer à sa façon ; la secousse par défaut ne bouge pas pour qui demande moins d'animations."
         soustitre "Les fenêtres"
         code humalis :
             page "aide" :

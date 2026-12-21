@@ -4496,6 +4496,12 @@ read fails: « Le serveur n'a pas répondu. Réessayez dans un instant. » To ch
 how long all the site's errors stay, write `erreurs pendant 5 secondes` in the
 [`site :` block](#29-publishing-a-site).
 
+On the website and on iPhone, iPad and Mac, the same message asked for again
+while it is on screen (same text, same kind) does not stack: its timer starts
+over, it shakes, and screen readers announce it again. On the website it carries
+the `humalis-message-repete` class for one second, which CSS can animate its own
+way; the default shake does not move for people who ask for less motion.
+
 ### Dialogs
 
 ```humalis
