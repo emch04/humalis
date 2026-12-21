@@ -6,7 +6,9 @@
 import { describe, expect, it } from 'vitest';
 import { compilerProjet } from '../src/fichiers.js';
 import { compiler } from '../src/compilateur.js';
+import { stripTypeScriptTypes } from 'node:module';
 import { captureClient, codeCaptureNavigateur, codeNettoyerJs } from '../src/cibles/capture-erreurs.js';
+import { codeRelaisErreurs } from '../src/cibles/serveur/capture-erreurs.js';
 import { captureErreursSwift } from '../src/cibles/apple/capture-erreurs.js';
 import { captureErreursKotlin } from '../src/cibles/android/capture-erreurs.js';
 import { captureErreursCs } from '../src/cibles/windows/capture-erreurs.js';
@@ -108,5 +110,38 @@ describe('masquage complet, linéaire et erreur.page (défaut 2)', () => {
     expect(captureErreursSwift(capture)).toContain('"page": nettoyer(CaptureErreurs.page)');
     expect(captureErreursKotlin(capture)).toContain('put("page", nettoyer(page))');
     expect(captureErreursCs(capture)).toContain('Nettoyer(Routeur.Page?.GetType().Name ?? "")');
+  });
+});
+
+describe('amplification bornée sur le relais (défaut 3)', () => {
+  it('refuse un « transformer » imbriqué directement ou chaîné par un calcul', () => {
+    const direct = compiler(`quand une erreur arrive :\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec x = (transformer erreur.appels avec (a1 donne (transformer erreur.appels avec (b1 donne b1.fichier))))\n${API}${PAGE}`);
+    expect(direct.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message).join('\n')).toContain('transformer');
+
+    const chaine = compiler(`quand une erreur arrive :\n    calcul k1 = transformer erreur.appels avec (a1 donne erreur.pile)\n    calcul k2 = transformer erreur.appels avec (b1 donne k1)\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec x = k2\n${API}${PAGE}`);
+    expect(chaine.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message).join('\n')).toContain('transformer');
+  });
+
+  it('refuse d’envoyer un corps sortant supérieur à 256 Ko', async () => {
+    const r = compiler(`quand une erreur arrive :\n    jeton secret depuis l'environnement "ERREURS_CLE"\n    calcul p = erreur.pile\n    calcul gros = [${Array.from({ length: 80 }, () => 'p').join(', ')}]\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec gros = gros\n${API}${PAGE}`);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const code = stripTypeScriptTypes(
+      codeRelaisErreurs(r.application!.serveurs[0]!.relaisErreurs!)
+        .replace("import express, { type RequestHandler } from 'express';", 'const express = { text: () => (_a: unknown, _b: unknown, suite: () => void) => suite() };')
+    ).replace('export const relaisErreurs', 'module.exports.relaisErreurs');
+    const envois: string[] = [];
+    const mod = { exports: {} as { relaisErreurs: ((req: unknown, res: unknown, next?: () => void) => void)[] } };
+    new Function('module', 'process', 'fetch', 'console', code)(
+      mod,
+      { env: { ERREURS_CLE: 'cle-test' } },
+      async (_url: URL, opts: { body: string }) => { envois.push(opts.body); return { ok: true }; },
+      { warn: () => undefined },
+    );
+    const res = { status: () => res, end: () => res };
+    const req = { ip: '1.2.3.4', headers: {}, body: JSON.stringify({ message: 'x', pile: 'a'.repeat(4000) }) };
+    const fn = mod.exports.relaisErreurs.at(-1)!;
+    fn(req, res);
+    await new Promise((ok) => setTimeout(ok, 10));
+    expect(envois).toEqual([]);
   });
 });

@@ -39,6 +39,8 @@ export function verifierNomEnvironnement(nom: string, ligne: number, erreur: Err
 interface Local {
   code: string;
   type: TypeCapture;
+  /** Vrai si cette valeur provient d'un « transformer » (refusé dans un autre « transformer »). */
+  transforme?: boolean;
 }
 
 class LectureCapture {
@@ -54,8 +56,8 @@ class LectureCapture {
     let autre = false;
     for (const i of corps) {
       if (i.type === 'ValeurServeur' || (i.type === 'Variable' && i.calcul)) {
-        const { valeur, type } = this.valeur(i.valeur);
-        const code = this.declarer(i.nom, type, i.ligne);
+        const { valeur, type, transforme } = this.valeur(i.valeur);
+        const code = this.declarer(i.nom, type, i.ligne, transforme);
         if (code) capture.calculs.push({ nom: i.nom, code, valeur });
       } else if (i.type === 'Requete' || i.type === 'RequeteServeur') {
         const requete = this.requete(i);
@@ -101,13 +103,13 @@ class LectureCapture {
     });
   }
 
-  private declarer(nom: string, type: TypeCapture, ligne: number): string | undefined {
+  private declarer(nom: string, type: TypeCapture, ligne: number, transforme = false): string | undefined {
     const deja = this.calculs.get(nom);
     if (nom === 'erreur') this.erreur('« erreur » est déjà le nom de l\'erreur reçue : donnez un autre nom au calcul.', ligne);
     else if (deja) this.erreur(`le calcul « ${nom} » est déjà écrit ligne ${deja.ligne}.`, ligne);
     else {
       const code = this.nomDeCode('calcul', nom);
-      this.calculs.set(nom, { code, type, ligne });
+      this.calculs.set(nom, { code, type, ligne, transforme });
       return code;
     }
     return undefined;
@@ -127,12 +129,17 @@ class LectureCapture {
     return { valeur: { genre: 'fixe', valeur: '' }, type: 'inconnu' };
   }
 
-  private local(nom: string): { valeur: ValeurCaptureRI; type: TypeCapture } | undefined {
+  private local(nom: string, ligne?: number): { valeur: ValeurCaptureRI; type: TypeCapture; transforme?: boolean } | undefined {
     const trouve = [...this.elements].reverse().find((x) => x.nom === nom)?.local ?? this.calculs.get(nom);
-    return trouve && { valeur: { genre: 'local', code: trouve.code }, type: trouve.type };
+    if (!trouve) return undefined;
+    if (trouve.transforme && this.elements.length > 0 && ligne !== undefined) {
+      this.erreur('dans « quand une erreur arrive », un résultat de « transformer » ne peut pas être lu dans un autre « transformer ».', ligne);
+      return { valeur: { genre: 'fixe', valeur: '' }, type: 'inconnu' };
+    }
+    return { valeur: { genre: 'local', code: trouve.code }, type: trouve.type, transforme: trouve.transforme };
   }
 
-  private valeur(e: Expression): { valeur: ValeurCaptureRI; type: TypeCapture } {
+  private valeur(e: Expression): { valeur: ValeurCaptureRI; type: TypeCapture; transforme?: boolean } {
     switch (e.type) {
       case 'Nombre':
       case 'Booleen':
@@ -143,7 +150,7 @@ class LectureCapture {
       case 'DateDuJour':
         return e.maintenant ? { valeur: { genre: 'maintenant' }, type: 'simple' } : this.refuser(e, '« aujourd\'hui »');
       case 'Reference':
-        return this.local(e.nom) ?? this.refuser(e, `« ${e.nom} »`);
+        return this.local(e.nom, e.ligne) ?? this.refuser(e, `« ${e.nom} »`);
       case 'AccesChamp':
         return this.acces(e);
       case 'Fiche': {
@@ -209,7 +216,11 @@ class LectureCapture {
     return { valeur: { genre: 'acces', objet: objet.valeur, champ: e.champ }, type };
   }
 
-  private transformer(liste: Expression, fonction: FonctionAnonyme, ligne: number): { valeur: ValeurCaptureRI; type: TypeCapture } {
+  private transformer(liste: Expression, fonction: FonctionAnonyme, ligne: number): { valeur: ValeurCaptureRI; type: TypeCapture; transforme?: boolean } {
+    if (this.elements.length > 0) {
+      this.erreur('dans « quand une erreur arrive », un « transformer » ne peut pas être écrit dans un autre « transformer ».', ligne);
+      return { valeur: { genre: 'fixe', valeur: '' }, type: 'inconnu' };
+    }
     if (fonction.parametres.length !== 1) return this.refuser({ ligne }, 'une transformation à plusieurs noms');
     const lue = this.liste(liste, '« transformer »', ligne);
     const nom = fonction.parametres[0]!.nom;
@@ -217,7 +228,7 @@ class LectureCapture {
     this.elements.push({ nom, local: { code, type: lue.element } });
     const corps = this.valeur(fonction.corps);
     this.elements.pop();
-    return { valeur: { genre: 'transformer', liste: lue.valeur, element: code, corps: corps.valeur }, type: { liste: corps.type } };
+    return { valeur: { genre: 'transformer', liste: lue.valeur, element: code, corps: corps.valeur }, type: { liste: corps.type }, transforme: true };
   }
 
   private inverser(liste: Expression, ligne: number): { valeur: ValeurCaptureRI; type: TypeCapture } {

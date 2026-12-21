@@ -56,8 +56,13 @@ async function envoyer(envoi: Envoi, corps: Record<string, unknown>): Promise<vo
     else if (envoi.jeton.place.genre === 'entete') entetes[envoi.jeton.place.nom] = cle;
     else entetes.authorization = 'Bearer ' + cle;
   }
+  let texte: string;
   try {
-    await fetch(url, { method: 'POST', headers: entetes, body: JSON.stringify(corps), redirect: 'error', signal: AbortSignal.timeout(3000) });
+    texte = JSON.stringify(corps);
+  } catch { return; }
+  if (Buffer.byteLength(texte) > 262_144) return;
+  try {
+    await fetch(url, { method: 'POST', headers: entetes, body: texte, redirect: 'error', signal: AbortSignal.timeout(3000) });
   } catch { /* Un échec d'envoi ne déclenche jamais une nouvelle capture. */ }
 }
 `;
