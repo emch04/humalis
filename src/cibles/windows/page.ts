@@ -3,6 +3,7 @@
  * des Signal, les calculs des propriétés, les événements des méthodes `async Task`, et
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
+import { parleEnDirect } from '../commun/voix-web.js';
 import { codeDuChoix } from '../commun/icone-choix.js';
 import { champsAffiches } from '../commun/champs-affiches.js';
 import type { ClassesSi } from '../commun/styles-conditionnels.js';
@@ -33,6 +34,8 @@ import { convertir, parametreDe, type VueNatifCs } from './natifs.js';
 export interface ContexteWindows {
   /** Les variables partagées entre les pages (« avec partagee »). */
   partages: Map<string, Lieu>;
+  /** « "fil" est remonte », « aller en bas de "fil" » : chaque fil nommé dit où en est la personne. */
+  filsSuivis?: boolean;
   /** Option « --mesurer » : active le bandeau et les compteurs sur toutes les scènes. */
   mesurer?: boolean;
   fonctions: FonctionsConnues;
@@ -436,6 +439,8 @@ export class GenerateurBloc implements HoteActions {
         e.ligne();
       }
       e.ligne(`public override FrameworkElement Construire() => ${decaler(vue)};`);
+      // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
+      if (parleEnDirect([ecran.vue, ecran.gestionnaires])) this.chargements.unshift('Arreter(ConversationHumalis.DeLaPage);');
       if (this.chargements.length) {
         e.ligne();
         e.ligne('public override async Task Charger()');
@@ -1134,7 +1139,7 @@ export class GenerateurBloc implements HoteActions {
     // « defilement interne » : la zone défile seule. Elle, et les blocs qui la tiennent, prennent la place qui reste.
     const defilement = defilementDe(n.options);
     const borne = contientZoneDefilante(n);
-    if (defilement) code = `UI.ZoneDefilante(${defilement.depuisLeBas}, ${code})`;
+    if (defilement) code = `UI.ZoneDefilante(${defilement.depuisLeBas}, ${code}${defilement.depuisLeBas && n.id !== undefined && this.ctx.filsSuivis ? `, FilsHumalis.Fil(${chaineCs(n.id)})` : ''})`;
     const hauteurEcran = n.options.some((o) => o.nom === 'hauteur' && o.valeur === 'ecran');
     code = this.styler(code, n.classes, hauteurEcran ? n.options.filter((o) => o.nom !== 'hauteur') : n.options, 'bloc', n.classesSi);
     if (hauteurEcran) code = `UI.HauteurEcran(${code}${borne ? ', exacte: true' : ''})`;

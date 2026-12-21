@@ -121,7 +121,7 @@ struct MicroRefuseHumalis: Error {}
     func couperParole() { enCours?.couperParole() }
 }
 
-@MainActor private final class EchangeHumalis {
+@MainActor final class EchangeHumalis {
     private let source: SourceHumalis
     private let adresse: String
     private let parametres: [(String, String)]

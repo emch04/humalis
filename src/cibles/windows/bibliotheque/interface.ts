@@ -77,6 +77,20 @@ public sealed class StyleHumalis
 /// <summary>Les lignes d'une boucle posée dans une liste à puces.</summary>
 public sealed record Lignes(Func<object?> Liste, Func<object?, int, UIElement?> Ligne);
 
+/// <summary>Un fil nommé : la personne est-elle remontée (« "fil" est remonte ») ; « aller en bas de "fil" » l'y ramène.</summary>
+public sealed class FilHumalis
+{
+    public readonly Signal Remonte = new(false);
+    public ZoneDefilanteHumalis? Zone { get; set; }
+    public void AllerEnBas() => Zone?.AllerEnBas();
+}
+
+public static class FilsHumalis
+{
+    private static readonly Dictionary<string, FilHumalis> fils = new();
+    public static FilHumalis Fil(string nom) => fils.TryGetValue(nom, out var f) ? f : fils[nom] = new FilHumalis();
+}
+
 /// <summary>
 /// « defilement interne » : le bloc défile seul. « depuis le bas » : il s'ouvre sur sa fin et suit ce qui s'ajoute, un dernier
 /// message qui grandit compris, tant que la personne n'est pas remontée.
@@ -92,8 +106,20 @@ public sealed class ZoneDefilanteHumalis : ScrollViewer
 
     private bool enBas;
 
-    public ZoneDefilanteHumalis(bool depuisLeBas)
+    /// <summary>« aller en bas de "fil" » : le fil suit sa fin de nouveau.</summary>
+    public void AllerEnBas()
     {
+        enBas = true;
+        ScrollToEnd();
+    }
+
+    public ZoneDefilanteHumalis(bool depuisLeBas, FilHumalis? fil = null)
+    {
+        if (fil is not null)
+        {
+            Loaded += (_, _) => fil.Zone = this;
+            Unloaded += (_, _) => { if (fil.Zone == this) { fil.Zone = null; fil.Remonte.Ecrire(false); } };
+        }
         enBas = depuisLeBas;
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
@@ -110,6 +136,7 @@ public sealed class ZoneDefilanteHumalis : ScrollViewer
                 else if (reste <= 24) enBas = true;
             }
             if (enBas && reste > 0) ScrollToEnd();
+            fil?.Remonte.Ecrire(!enBas);
         };
     }
 
@@ -302,7 +329,7 @@ public static class UI
     public static FrameworkElement GrilleDe(int colonnes, params UIElement?[] enfants) => Remplir(new GrilleHumalis { Colonnes = colonnes }, enfants);
 
     /// <summary>« defilement interne » : le contenu défile seul ; « depuis le bas », il suit sa fin.</summary>
-    public static FrameworkElement ZoneDefilante(bool depuisLeBas, UIElement contenu) => new ZoneDefilanteHumalis(depuisLeBas) { Content = contenu };
+    public static FrameworkElement ZoneDefilante(bool depuisLeBas, UIElement contenu, FilHumalis? fil = null) => new ZoneDefilanteHumalis(depuisLeBas, fil) { Content = contenu };
     /// <summary>L'élément tient une zone qui défile : il prend la place qui reste au lieu de s'étaler.</summary>
     public static FrameworkElement Bornee(FrameworkElement element) { ZoneDefilanteHumalis.Borner(element); return element; }
     /// <summary>« hauteur ecran » : au moins la hauteur visible de la page ; exactement, autour d'une zone qui défile.</summary>
