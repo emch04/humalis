@@ -3,6 +3,7 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { parleEnDirect } from '../commun/voix-web.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import { versUneEntree } from '../commun/entrees.js';
 import { champsAffiches } from '../commun/champs-affiches.js';
@@ -58,6 +59,8 @@ export interface ContexteAndroid {
   stylesNatifs?: Map<string, string>;
   /** Le CSS du projet : le commun, puis « sur application », puis « sur android ». */
   css: CssAndroid;
+  /** « "fil" est remonte », « aller en bas de "fil" » : chaque fil nommé dit où en est la personne. */
+  filsSuivis?: boolean;
   /** La clé sous laquelle une variable « avec memorisee » est gardée. */
   cle: string;
   /** Un fichier image recopié dans l'application : son nom dans assets/. */
@@ -400,6 +403,8 @@ export class GenerateurPage implements HoteActions {
     e.ligne('@Composable');
     e.bloc(`fun ${nom}(${signature.join(', ')}) {`, () => {
       e.ligne('val portee = rememberCoroutineScope()');
+      // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
+      if (parleEnDirect([this.ecran.vue, this.ecran.gestionnaires])) e.ligne('DisposableEffect(Unit) { onDispose { ConversationHumalis.raccrocher() } }');
       e.ligne('val relances = remember { HashMap<String, suspend () -> Unit>() }');
       e.ligne('val jetons = remember { JetonsRequetes() }');
       for (const f of this.ecran.filtres ?? []) {
@@ -1511,7 +1516,7 @@ export class GenerateurPage implements HoteActions {
     const exterieur = (borne ? '.borneeHumalis()' : '') + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '');
     // Le style entoure la zone ; ce qui défile est dedans, avec sa propre colonne.
     const m = defilement ? '' : exterieur;
-    const zone = (ecrire: () => void, plein = '') => (defilement ? e.bloc(`ZoneDefilanteHumalis(Modifier${plein}${exterieur}${defilement.depuisLeBas ? ', depuisLeBas = true' : ''}) {`, ecrire) : ecrire());
+    const zone = (ecrire: () => void, plein = '') => (defilement ? e.bloc(`ZoneDefilanteHumalis(Modifier${plein}${exterieur}${defilement.depuisLeBas ? `, depuisLeBas = true${noeud.id !== undefined && this.app.filsSuivis ? `, suiviPar = FilsHumalis.fil(${chaineKotlin(noeud.id)})` : ''}` : ''}) {`, ecrire) : ecrire());
     const colonne = borne && !defilement ? 'ColonneBorneeHumalis' : 'ColonneHumalis';
     switch (noeud.genre) {
       case 'ligne':

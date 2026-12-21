@@ -335,6 +335,9 @@ export class Valeurs {
       case 'jeu':
         return this.valeurJeu(v);
       // Le multijoueur (Salons.kt).
+      // Une conversation, un son, un fil remonté (Voix.kt, Sons.kt, fil.ts).
+      case 'voix':
+        return v.etat === 'microCoupe' ? 'ConversationHumalis.microCoupe' : v.etat === 'sonJoue' ? 'SonsHumalis.joue' : `FilsHumalis.fil(${chaineKotlin(v.fil ?? '')}).remonte`;
       case 'salon':
         switch (v.operation) {
           case 'joueurs': return `SalonHumalis.joueurs(${defautsKotlin(v.typeValeur?.genre === 'liste' ? v.typeValeur.de : undefined)})`;
