@@ -1519,8 +1519,10 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   }
   fichiers.set('app/src/main/res/values/themes.xml', THEME_XML);
   fichiers.set('app/src/main/res/xml/network_security_config.xml', SECURITE_RESEAU);
-  fichiers.set('app/src/main/res/xml/sauvegarde.xml', SAUVEGARDE);
-  fichiers.set('app/src/main/res/xml/extraction_donnees.xml', EXTRACTION_DONNEES);
+  // Le rapport d'un arrêt fatal n'existe que dans une application qui capture ses erreurs : les autres gardent les mêmes règles qu'avant.
+  const regles = (xml: string): string => (application.formes?.erreurArrive ? xml : xml.replace(/^.*humalis_capture_erreurs\.xml.*\n/gm, ''));
+  fichiers.set('app/src/main/res/xml/sauvegarde.xml', regles(SAUVEGARDE));
+  fichiers.set('app/src/main/res/xml/extraction_donnees.xml', regles(EXTRACTION_DONNEES));
   const logo = application.site?.logo;
   const octetsLogo = logo && /\.png$/i.test(logo) ? options.images?.get(logo) : undefined;
   if (octetsLogo !== undefined) fichiers.set('app/src/main/res/mipmap-xxxhdpi/ic_launcher.png', contenuBinaire(octetsLogo));

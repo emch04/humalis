@@ -141,7 +141,7 @@ const PLATEFORMES = ['web', 'ios', 'android', 'bureau'];
 const JOURS_30 = ${JOURS_RAPPORT} * 24 * 3600 * 1000;
 
 /** Un texte du rapport, masqué et coupé ; toute autre valeur est vide. */
-const texteDe = (valeur: unknown, longueur = ${LIMITES_RAPPORT.texte}): string => (typeof valeur === 'string' ? nettoyer(valeur).slice(0, longueur).toWellFormed() : '');
+const texteDe = (valeur: unknown, longueur = ${LIMITES_RAPPORT.texte}): string => (typeof valeur === 'string' ? nettoyer(valeur).slice(0, longueur).replace(/\\p{Surrogate}/gu, '\\uFFFD') : '');
 
 /** L'instant de l'erreur, écrit par l'application : ni dans le futur, ni plus vieux que ${JOURS_RAPPORT} jours. Illisible, c'est celui de la réception. */
 function dateDe(valeur: unknown): string {

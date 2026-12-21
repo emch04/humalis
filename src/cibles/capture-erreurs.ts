@@ -195,7 +195,7 @@ export const calculsJs = (calculs: CaptureRI['calculs'], retrait: string, types 
 export const codeNettoyerJs = (types: boolean): string => `/** Masque les secrets, les paramètres d'adresse et le nom du dossier personnel. */
 function nettoyer(valeur${types ? ': unknown' : ''})${types ? ': string' : ''} {
   const brut = String(valeur ?? '').replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f\\u202a-\\u202e\\u2066-\\u2069]/g, '');
-  const coupe = brut.slice(0, ${LIMITES_RAPPORT.texte}).toWellFormed();
+  const coupe = brut.slice(0, ${LIMITES_RAPPORT.texte}).replace(/\\p{Surrogate}/gu, '\\uFFFD');
   return coupe
 ${MASQUES.map(([motif, remplacement, casse]) => `    .replace(/${motif.replace(/\//g, '\\/')}/g${casse ? 'i' : ''}, '${remplacement}')`).join('\n')};
 }
@@ -282,7 +282,7 @@ function borner(rapport) {
     else {
       const long = r.pile.length >= r.message.length ? 'pile' : 'message';
       if (r[long].length < 100) break;
-      r[long] = r[long].slice(0, r[long].length >> 1).toWellFormed();
+      r[long] = r[long].slice(0, r[long].length >> 1).replace(/\\p{Surrogate}/gu, '\\uFFFD');
     }
     texte = JSON.stringify(r);
   }

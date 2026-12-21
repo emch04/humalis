@@ -163,7 +163,7 @@ export const LIGNES_NAVIGATEUR_JS = `// Produit par Humalis : les erreurs rendue
 (() => {
   if (window.humalisLignes) return;
   const tables = new Map();
-  const motif = /((?:https?|humalis|file|app):\\/\\/[^\\s():]{1,1000}):(\\d{1,8}):(\\d{1,8})/g;
+  const motif = /((?:https?|humalis|file|app):\\/\\/[^\\s()]{1,1000}?):(\\d{1,8}):(\\d{1,8})/g;
   const cheminDe = (adresse) => { try { return new URL(adresse).pathname; } catch { return adresse; } };
 
   async function charger(chemins) {

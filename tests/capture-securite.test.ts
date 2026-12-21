@@ -234,6 +234,11 @@ describe('lecture linéaire des piles et numéro de ligne borné (défaut 5)', (
     const debut = performance.now();
     [...hostile.matchAll(re)];
     expect(performance.now() - debut).toBeLessThan(200);
+    // Une adresse avec un port (le développement) et un fichier de Windows gardent leur ligne.
+    for (const [adresse, ligne] of [['http://localhost:5173/humalis/moteur.js', '12'], ['file:///C:/Users/essai/app.js', '3'], ['https://exemple.fr/a.js', '7']]) {
+      const lu = [...`    at f (${adresse}:${ligne}:5)`.matchAll(re)][0];
+      expect([lu?.[1], lu?.[2]]).toEqual([adresse, ligne]);
+    }
 
     const r = compiler(`quand une erreur arrive :\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message\n${API}${PAGE}`);
     const nav = codeCaptureNavigateur(captureClient(r.application!.formes));
@@ -335,6 +340,20 @@ describe('plantages natifs différés Apple et Android (défaut 7)', () => {
     const { SAUVEGARDE, EXTRACTION_DONNEES } = await import('../src/cibles/android/gradle.js');
     expect(SAUVEGARDE).toContain('humalis_capture_erreurs.xml');
     expect(EXTRACTION_DONNEES).toContain('humalis_capture_erreurs.xml');
+  });
+
+  it('n’ajoute la règle de sauvegarde Android qu’à une application qui capture ses erreurs', async () => {
+    const { genererProjetAndroid } = await import('../src/cibles/android/projet.js');
+    const regles = (source: string) => {
+      const { fichiers } = genererProjetAndroid(compiler(source).application!, { nom: 'essai', source: 'essai.humalis' });
+      return ['sauvegarde', 'extraction_donnees'].map((nom) => String(fichiers.get(`app/src/main/res/xml/${nom}.xml`)));
+    };
+    const capture = 'quand une erreur arrive :\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message\n';
+    for (const xml of regles(capture + PAGE)) expect(xml).toContain('humalis_capture_erreurs.xml');
+    for (const xml of regles(PAGE)) {
+      expect(xml).not.toContain('humalis_capture_erreurs');
+      expect(xml).toContain('humalis.coffre.xml');
+    }
   });
 });
 
