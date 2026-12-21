@@ -95,7 +95,7 @@ export async function rapporterErreur(inconnue: unknown, page = ''): Promise<voi
   const date = new Date().toISOString();
   const reduite = erreurDuJournal(inconnue);
   const brute = reduite instanceof Error ? reduite : new Error('Erreur inconnue');
-  const erreur: Rapport = { message: nettoyer(brute.message), type: typeDe(brute), pile: nettoyer(pileHumalis(String(brute.stack ?? '').slice(0, 200_000))), appels: appelsDe(pileHumalis(sansMessage(brute.message, brute.stack))), ligne: nettoyer(ligneHumalis(brute)), page: nettoyer(page), version: ${q('1.0.0')}, date, plateforme: 'serveur' };
+  const erreur: Rapport = { message: nettoyer(brute.message), type: typeDe(brute), pile: nettoyer(pileHumalis(String(brute.stack ?? '').slice(0, 200_000))), appels: appelsDe(pileHumalis(sansMessage(brute.message, brute.stack))), ligne: nettoyer(ligneHumalis(brute)), page: nettoyer(page), version: nettoyer(process.env.HUMALIS_VERSION?.trim() || ${q(serveur.version ?? '1.0.0')}), date, plateforme: 'serveur' };
   const cle = erreur.message + '|' + erreur.pile.split('\\n')[1];
   const maintenant = Date.now();
   const passages = (limites.get(cle) ?? []).filter((instant) => maintenant - instant < 60_000);

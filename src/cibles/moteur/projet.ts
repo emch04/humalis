@@ -717,7 +717,8 @@ document.title = ${traduit('Page introuvable')};
   for (const [nom, contenu] of fichiers) if (nom.endsWith('.html')) fichiers.set(nom, contenu.replace('</head>', '<script src="/humalis/lignes.js"></script></head>'));
   fichiers.set('LISEZMOI.md', `# ${options.nom}\n\nSite produit par Humalis depuis \`${options.source}\`, avec son moteur de rendu.\n\n\`\`\`sh\nnpm install\nnpm run dev\nnpm run build\nnpm run preview\n\`\`\`\n\nChaque page est un fichier HTML déjà écrit ; un petit script la reprend.\n`);
   if (application.formes?.erreurArrive) {
-    fichiers.set('public/humalis/capture-erreurs.js', codeCaptureNavigateur(captureClient(application.formes), '1.0.0', "(window.humalisServeur ?? '')"));
+    const version = application.site?.version ?? '1.0.0';
+    fichiers.set('public/humalis/capture-erreurs.js', codeCaptureNavigateur(captureClient(application.formes), version, "(window.humalisServeur ?? '')"));
     for (const [nom, contenu] of fichiers) if (nom.endsWith('.html')) fichiers.set(nom, contenu.replace('</head>', '<script src="/humalis/capture-erreurs.js"></script></head>'));
   }
   // Les en-têtes de sécurité, pour Cloudflare Pages et Netlify ; ailleurs, le LISEZMOI dit de les recopier.

@@ -163,10 +163,11 @@ export function genererProjetDesktop(application: Application, options: OptionsD
     // Un rapport qui porte un secret part vers le serveur Humalis, à la même adresse que le reste de l'application.
     const capture = captureClient(application.formes);
     const serveur = `((app.isPackaged ? undefined : process.env.HUMALIS_SERVEUR) ?? ${JSON.stringify((options.serveur ?? SERVEUR_PAR_DEFAUT).replace(/\/$/, ''))}).replace(/\\/$/, '')`;
-    const code = codeCaptureNode(capture, '1.0.0', serveur);
+    const version = application.site?.version ?? '1.0.0';
+    const code = codeCaptureNode(capture, version, serveur);
     fichiers.set('electron/capture-erreurs.ts', capture.relais ? code.replace('// @ts-nocheck\n', "// @ts-nocheck\nimport { app } from 'electron';\n") : code);
     // Les fenêtres ont la capture des pages, qui dit « bureau » au lieu de « web ».
-    fichiers.set('public/humalis/capture-erreurs.js', codeCaptureNavigateur(capture, '1.0.0', "(window.humalisServeur ?? '')", 'bureau'));
+    fichiers.set('public/humalis/capture-erreurs.js', codeCaptureNavigateur(capture, version, "(window.humalisServeur ?? '')", 'bureau'));
     const principal = fichiers.get('electron/principal.ts')!;
     fichiers.set('electron/principal.ts', `import { rapporterErreur } from './capture-erreurs.js';\n${principal.replace("fenetre.once('ready-to-show', () => fenetre.show());", "fenetre.once('ready-to-show', () => fenetre.show());\n  fenetre.webContents.on('render-process-gone', (_evenement, details) => { void rapporterErreur(new Error('Fenêtre interrompue : ' + details.reason), fenetre.webContents.getURL().split('?')[0]); });")}`);
   }

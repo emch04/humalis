@@ -861,7 +861,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   // Les réunions et les appels : LiveKit natif (livekit_ffi.dll), la caméra par Windows.Media.Capture.
   const avecReunion = /\bReunion\.(Vue|Rejoindre|Quitter)\(/.test(codePages);
   if (avecReunion) fichiers.set('Humalis/Reunion.cs', REUNION_CS);
-  if (application.formes?.erreurArrive) fichiers.set('Humalis/CaptureErreurs.cs', captureErreursCs(captureClient(application.formes)));
+  if (application.formes?.erreurArrive) fichiers.set('Humalis/CaptureErreurs.cs', captureErreursCs(captureClient(application.formes), application.site?.version ?? '1.0.0'));
   // La capture des erreurs nomme elle-même les fichiers Humalis de la pile (erreur.appels).
   fichiers.set('Humalis/HumalisLignes.cs', application.formes?.erreurArrive ? HUMALIS_LIGNES_CS.replace('private static string NomDe(', 'internal static string NomDe(') : HUMALIS_LIGNES_CS);
   // « se connecter avec google par … » : navigateur du système, retour local, PKCE et « state » (RFC 8252).

@@ -324,6 +324,9 @@ export function construireRepresentation(
   const relais = captureDesPages && capturePour(captureDesPages, estRelayee);
   const relaisDans = application.serveurs.find((s) => s.nom === (serviceDesComptes(programme.serveurs)?.nom ?? programme.serveurs[0]?.nom));
   if (relais?.requetes.length && relaisDans) relaisDans.relaisErreurs = relais;
+  if (application.site?.version) {
+    for (const serveur of application.serveurs) serveur.version = application.site.version;
+  }
   // Les fonctions qu'un noyau de la carte graphique appelle : chaque cible les traduit avec lui (gpu.ts).
   attacherFonctionsGpu(application);
   for (const serveur of application.serveurs) {

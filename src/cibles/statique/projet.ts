@@ -103,7 +103,7 @@ export function fichiersDesPages(application: Application): Map<string, string> 
 /** Les fichiers du site statique, prêts à déposer chez un hébergeur. */
 export function genererProjetStatique(application: Application, options: OptionsStatique): Map<string, string> {
   const fichiers = new Map<string, string>();
-  const captureErreurs = application.formes?.erreurArrive ? codeCaptureNavigateur(captureClient(application.formes)) : undefined;
+  const captureErreurs = application.formes?.erreurArrive ? codeCaptureNavigateur(captureClient(application.formes), application.site?.version ?? '1.0.0') : undefined;
   if (captureErreurs) fichiers.set('humalis/capture-erreurs.js', captureErreurs);
   const pagesFichiers = fichiersDesPages(application);
   const site: ContexteSite = {

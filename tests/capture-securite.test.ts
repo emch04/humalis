@@ -372,3 +372,24 @@ describe('validations des jetons, en-têtes et adresses à identifiants (défaut
     expect(err(`    envoyer requete vers "https://admin:secret@erreurs.exemple.fr/v1" avec m = erreur.message`)).toContain('identifiant');
   });
 });
+
+describe('erreur.version donne la vraie version du projet (défaut 11)', () => {
+  it('propage site.version sur Web (moteur et statique), Electron, Serveur et Windows', async () => {
+    const r = compiler(`site :\n    version "2.4.1"\nquand une erreur arrive :\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec v = erreur.version\nserveur "api" :\n    quand une erreur arrive :\n        envoyer requete vers "https://erreurs.exemple.fr/v1" avec v = erreur.version\n    donnee note :\n        titre : texte\n    route "notes" :\n        tout le monde peut lire note\n${PAGE}`);
+    const app = r.application!;
+    const { genererProjetMoteur } = await import('../src/cibles/moteur/projet.js');
+    const { genererProjetStatique } = await import('../src/cibles/statique/projet.js');
+    const { genererProjetDesktop } = await import('../src/cibles/desktop/projet.js');
+    const { genererProjetWindows } = await import('../src/cibles/windows/projet.js');
+    const { codeCaptureErreurs } = await import('../src/cibles/serveur/capture-erreurs.js');
+    const opts = { nom: 'Essai', source: 'essai.humalis' };
+
+    expect(genererProjetMoteur(app, opts).get('public/humalis/capture-erreurs.js')).toContain('version: "2.4.1"');
+    expect(genererProjetStatique(app, opts).get('humalis/capture-erreurs.js')).toContain('version: "2.4.1"');
+    const bureau = genererProjetDesktop(app, opts);
+    expect(bureau.get('electron/capture-erreurs.ts')).toContain('version: "2.4.1"');
+    expect(bureau.get('public/humalis/capture-erreurs.js')).toContain('version: "2.4.1"');
+    expect(codeCaptureErreurs(app.serveurs[0]!)).toContain('"2.4.1"');
+    expect(genererProjetWindows(app, opts).fichiers.get('Humalis/CaptureErreurs.cs')).toContain('"2.4.1"');
+  });
+});

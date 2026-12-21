@@ -43,7 +43,7 @@ function outils(code: string): string {
 }
 
 /** Un rapport qui porte un secret part vers le serveur Humalis (Configuration.Serveur), qui ajoute la clé. */
-export function captureErreursCs(capture: CaptureClient): string {
+export function captureErreursCs(capture: CaptureClient, version = '1.0.0'): string {
   const calculs = capture.calculs.map((c) => `            object? ${c.code} = ${ecrireValeur(c.valeur, ECRITURE)};\n`).join('');
   const envois = envoisCible(capture, chaineCs, `Configuration.Serveur.TrimEnd('/') + ${chaineCs(CHEMIN_RELAIS_ERREURS)}`).map((r) => `            try {
                 using var corps = new StringContent(${r.auRelais ? 'Borner(' : 'JsonSerializer.Serialize('}${ecrireValeur(r.corps, ECRITURE)}), Encoding.UTF8, "application/json");
@@ -126,7 +126,7 @@ ${outils(calculs + envois)}    public static void Installer(Application applicat
     private static void Signaler(Exception? exception)
     {
         if (exception is null) return;
-        var rapport = new Rapport(Nettoyer(exception.Message), Nettoyer(exception.GetType().Name, ${LIMITES_RAPPORT.type}), Nettoyer(HumalisLignes.Pile(exception)), AppelsDe(exception), HumalisLignes.Ligne(exception), Nettoyer(Routeur.Page?.GetType().Name ?? ""), System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? "", Instant(), "bureau");
+        var rapport = new Rapport(Nettoyer(exception.Message), Nettoyer(exception.GetType().Name, ${LIMITES_RAPPORT.type}), Nettoyer(HumalisLignes.Pile(exception)), AppelsDe(exception), HumalisLignes.Ligne(exception), Nettoyer(Routeur.Page?.GetType().Name ?? ""), ${chaineCs(version)}, Instant(), "bureau");
         var cle = rapport.message + "|" + rapport.pile.Split('\\n')[0];
         lock (Verrou) {
             if (enCours) return;

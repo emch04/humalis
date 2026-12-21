@@ -561,6 +561,8 @@ export interface ServeurRI {
   /** « avant chaque requete : » et « avant chaque requete vers "…" : ». */
   avantRequetes?: { route?: string; corps: InstructionServeurRI[]; ligne: number }[];
   captureErreurs?: CaptureRI;
+  /** Version du projet (site.version), pour erreur.version sur le serveur. */
+  version?: string;
   /** « documentation de l'api [pour admin] » : GET /openapi.json et la page /documentation. */
   documentationApi?: { pour: 'tous' | 'admin' };
   /** « journal a partir de … », « journal en json » sous « serveur … : ». */
