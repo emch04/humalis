@@ -22,6 +22,22 @@ function mot(entree: Omit<EntreeVocabulaire, 'variantes' | 'contextes' | 'statut
   return { variantes: [], contextes: ['interaction'], statut: 'supporte', etape: 9, couvre: [], cibles: partout(produit), ...reste };
 }
 
+/** Une page qui parle en direct avec une IA. */
+const DIRECT = (suite: string) => `source "api" :
+    adresse "https://api.exemple.org"
+    session astratra
+    route "assistant/direct" :
+        parler en direct
+
+page "assistant" :
+    variable appel = rien
+    variable messages = ["Bonjour"]
+    titre "Assistant"
+    bouton "En direct"
+    quand l'utilisateur clique sur "En direct" :
+        parler en direct avec "assistant/direct" de la source "api" dans appel
+${suite}`;
+
 export const ENTREES_TEMPS_REEL: EntreeVocabulaire[] = [
   mot({ mot: 'discussion', categorie: 'action', concept: 'tempsReel.discussion', produit: 'une conversation en direct', description: '« discussion "support" entre client et agent » dans le serveur ; « discussion "support" » dans une page : messages, qui écrit, lu ou non lu, pièces jointes, présence.', exemple: PAGE('    discussion "support"') }),
   mot({ mot: 'pieces', accentue: 'pièces', categorie: 'option', concept: 'tempsReel.sansPieces', produit: 'pas de choix de fichier', description: '« discussion "support" sans pieces jointes ».', exemple: PAGE('    discussion "support" sans pieces jointes') }),
@@ -39,4 +55,8 @@ export const ENTREES_TEMPS_REEL: EntreeVocabulaire[] = [
   mot({ mot: 'appel', categorie: 'evenement', concept: 'tempsReel.appel', produit: 'un appel qui arrive', description: '« quand un appel arrive : » (donne appel.auteur) ; « refuser appel ».', exemple: PAGE('    quand un appel arrive :\n        afficher appel.auteur_nom') }),
   mot({ mot: 'decrocher', accentue: 'décrocher', categorie: 'action', concept: 'tempsReel.decrocher', produit: 'répond à l’appel qui sonne', description: '« decrocher ».', exemple: CLIC('decrocher') }),
   mot({ mot: 'raccrocher', categorie: 'action', concept: 'tempsReel.raccrocher', produit: 'termine l’appel', description: '« raccrocher ».', exemple: CLIC('raccrocher') }),
+  mot({ mot: 'parler', categorie: 'action', concept: 'voix.parler', produit: 'ouvre le micro et la conversation', description: '« parler en direct avec "assistant/direct" de la source "api" dans appel » : une conversation à voix haute avec une IA. « appel.etat », « appel.entendu », « appel.dit », « appel.niveau » et « appel.fin » la suivent. Dans la source, sous la route : « parler en direct ».', exemple: DIRECT('    si appel n\'est pas rien :\n        texte appel.entendu\n') }),
+  mot({ mot: 'parole', categorie: 'action', concept: 'voix.couperParole', produit: 'fait taire l’IA sans raccrocher', description: '« couper la parole » : l’IA se tait, la conversation continue.', exemple: DIRECT('    bouton "Chut"\n    quand l\'utilisateur clique sur "Chut" :\n        couper la parole\n') }),
+  mot({ mot: 'joue', categorie: 'comparaison', concept: 'voix.sonJoue', produit: 'vrai pendant qu’un son joue', description: '« si un son joue : » ; « arreter le son » l’arrête.', exemple: 'page "accueil" :\n    titre "Accueil"\n    bouton "Écouter"\n    quand l\'utilisateur clique sur "Écouter" :\n        jouer le son "https://exemple.fr/cloche.wav"\n    si un son joue :\n        bouton "Silence"\n        quand l\'utilisateur clique sur "Silence" :\n            arreter le son\n' }),
+  mot({ mot: 'remonte', accentue: 'remonté', categorie: 'comparaison', concept: 'voix.filRemonte', produit: 'vrai quand la personne a quitté la fin du fil', description: '« si "fil" est remonte : » pour une « colonne "fil" avec defilement interne depuis le bas » ; « aller en bas de "fil" » y ramène.', exemple: 'page "accueil" :\n    variable messages = ["Bonjour"]\n    titre "Accueil"\n    colonne "fil" avec defilement interne depuis le bas :\n        pour chaque m dans messages :\n            texte m\n    si "fil" est remonte :\n        bouton "En bas"\n        quand l\'utilisateur clique sur "En bas" :\n            aller en bas de "fil"\n' }),
 ];

@@ -133,7 +133,7 @@ export class FluxTokens {
       fin = this.position;
       while (fin < this.tokens.length && this.niveaux[fin]! > 0) fin++;
     }
-    const estMot = (token: Token | undefined, mot: string) => mot === '""' ? token?.type === 'CHAINE' : (token?.type === 'IDENTIFIANT' || token?.type === 'MOT_CLE') && token.valeur.toLowerCase() === mot;
+    const estMot = (token: Token | undefined, mot: string) => mot.startsWith('"') ? token?.type === 'CHAINE' : (token?.type === 'IDENTIFIANT' || token?.type === 'MOT_CLE') && token.valeur.toLowerCase() === mot;
     for (let i = debut; i < fin; i++) if (mots.every((mot, k) => estMot(this.tokens[i + k], mot))) return true;
     return false;
   }

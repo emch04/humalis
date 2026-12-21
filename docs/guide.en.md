@@ -1068,6 +1068,23 @@ Around the area, the block has a limited height (`hauteur ecran`): the other ele
 theirs, and the thread takes the room that is left. It is the same on the web, the desktop,
 iPhone, iPad, Mac, Android and Windows.
 
+With a name, the area tells where the person is. `si "fil" est remonte :` (if "fil" is scrolled up) is true
+as soon as they leave the end, and `aller en bas de "fil"` (go to the bottom of "fil") brings them back:
+
+```humalis
+page "conversation" :
+    variable messages = ["Hello", "Hello, how can I help?"]
+    titre "Conversation"
+    colonne avec hauteur ecran :
+        colonne "fil" avec defilement interne depuis le bas :
+            pour chaque m dans messages :
+                texte m
+        si "fil" est remonte :
+            bouton "Back to the end"
+            quand l'utilisateur clique sur "Back to the end" :
+                aller en bas de "fil"
+```
+
 ### A text formatted by an AI
 
 An AI answer comes with its marks: `**bold**`, `- list`, code blocks.
@@ -1584,6 +1601,21 @@ page "listen" :
 
 A sound never starts on its own. Speech has its `transcription`, for people
 who cannot hear it.
+
+A sound started by `jouer le son` (play the sound) can be followed and stopped: `si un son joue :` (if a
+sound is playing) and `arreter le son` (stop the sound).
+
+```humalis
+page "accueil" :
+    titre "The bell"
+    bouton "Ring"
+    quand l'utilisateur clique sur "Ring" :
+        jouer le son "bell.mp3"
+    si un son joue :
+        bouton "Silence"
+        quand l'utilisateur clique sur "Silence" :
+            arreter le son
+```
 
 ### Video
 
@@ -8300,6 +8332,73 @@ source "centrale" :
     route "serveurs" :
         lire une liste de machine
 ```
+
+### Talking live with an AI
+
+A person speaks, the AI answers out loud, and either can cut the other off. The API route is
+declared in its source with `parler en direct` (talk live); a gesture opens the conversation, and
+a variable of the page follows it:
+
+```humalis
+source "api" :
+    adresse "https://api.exemple.org"
+    session astratra
+    route "assistant/direct" :
+        parler en direct
+
+page "assistant" :
+    variable appel = rien
+    titre "Assistant"
+    bouton "Talk"
+    quand l'utilisateur clique sur "Talk" :
+        parler en direct avec "assistant/direct" de la source "api" dans appel
+    si appel n'est pas rien :
+        si appel.etat est "ecoute" :
+            texte "I'm listening."
+        si appel.etat est "reflechit" :
+            texte "Looking it up…"
+        texte appel.entendu
+        texte appel.dit
+        si appel.etat est "parle" :
+            bouton "Hush"
+            quand l'utilisateur clique sur "Hush" :
+                couper la parole
+        si appel.fin est "micro refuse" :
+            texte "Allow the microphone in the device settings."
+        si appel.fin est "quota" :
+            texte "Today's limit is reached."
+    si micro est coupe :
+        bouton "Unmute"
+        quand l'utilisateur clique sur "Unmute" :
+            activer micro
+    sinon :
+        bouton "Mute"
+        quand l'utilisateur clique sur "Mute" :
+            couper micro
+    bouton "Hang up"
+    quand l'utilisateur clique sur "Hang up" :
+        raccrocher
+```
+
+| Phrase | What it gives |
+|---|---|
+| `appel.etat` (state) | `"connexion"` (connecting), `"ecoute"` (listening), `"reflechit"` (thinking), `"parle"` (speaking) or `"fini"` (over) |
+| `appel.entendu`, `appel.dit` | what the person, then the AI, just said |
+| `appel.niveau` (level) | how loud the current voice is, from 0 to 1: enough to animate a circle |
+| `appel.fin` (end) | why it is over: `"raccroche"` (hung up), `"silence"`, `"limite"` (time limit), `"quota"`, `"micro refuse"` (microphone denied), `"indisponible"` (unavailable) or `"reseau"` (network) |
+| `couper la parole` | the AI stops talking, the conversation goes on |
+| `raccrocher`, `couper micro`, `activer micro`, `si micro est coupe` | the same as for a call between people |
+
+- `avec conversation = c.id` adds a value when opening, to resume a conversation:
+  `parler en direct avec "assistant/direct" de la source "api" dans appel avec conversation = c.id`.
+- The microphone is requested at that moment, never before. One conversation is open at a time, and
+  leaving the page ends it.
+- The person's sign-in (`session astratra`) or a `jeton public` (public token) goes with the
+  connection, never in the address.
+- The API speaks the `@astratra/live` protocol; it chooses the voice and the model.
+- It is the same on the web, the desktop, iPhone, iPad, Mac, Android and Windows. The browser or the
+  system removes the speaker's echo; where it cannot, the microphone waits until the AI has
+  finished, and `couper la parole` is there to interrupt it.
 
 ### Receiving audio, an image or a file in a variable
 

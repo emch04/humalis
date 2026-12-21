@@ -48,6 +48,7 @@ import { ENTREES_ERREURS_AGENTS } from './erreurs-agents';
 import { ENTREES_ERREURS_MCP } from './erreurs-mcp';
 import { ENTREES_ERREURS_IA_APPAREIL } from './erreurs-ia-appareil';
 import { ENTREES_ERREURS_PAROLE } from './erreurs-parole';
+import { ENTREES_ERREURS_VOIX } from './erreurs-voix';
 import { ENTREES_ERREURS_VISION } from './erreurs-vision';
 import { ENTREES_ERREURS_ROBOTS } from './erreurs-robots';
 import { ENTREES_ERREURS_AGENTS_APPAREIL } from './erreurs-agents-appareil';
@@ -5894,6 +5895,7 @@ page "compte" reservee a connecte sinon vers "accueil" :
   ...ENTREES_ERREURS_MCP,
   ...ENTREES_ERREURS_IA_APPAREIL,
   ...ENTREES_ERREURS_PAROLE,
+  ...ENTREES_ERREURS_VOIX,
   ...ENTREES_ERREURS_VISION,
   ...ENTREES_ERREURS_ROBOTS,
   ...ENTREES_ERREURS_AGENTS_APPAREIL,
