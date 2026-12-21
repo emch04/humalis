@@ -140,12 +140,13 @@ private func appelsDe(_ symboles: [String], _ ligne: String) -> [[String: Any]] 
         var suite = Array(parties[(adresse + 1)...])
         if suite.count > 2, suite[suite.count - 2] == "+" { suite.removeLast(2) }
         let fonction = nettoyer(suite.joined(separator: " "), ${LIMITES_RAPPORT.fonction})
-        if var ici = humalis, image == programme || image == programme + ".debug.dylib" {
+        let estDuProjet = image == programme || image == programme + ".debug.dylib"
+        if var ici = humalis, estDuProjet {
             ici["fonction"] = fonction
             appels.append(ici)
             humalis = nil
         } else {
-            appels.append(["fichier": nettoyer(image, ${LIMITES_RAPPORT.fichier}), "fonction": fonction, "ligne": 0, "du_projet": false])
+            appels.append(["fichier": nettoyer(image, ${LIMITES_RAPPORT.fichier}), "fonction": fonction, "ligne": 0, "du_projet": estDuProjet])
         }
     }
     if let humalis { appels.insert(humalis, at: 0) }

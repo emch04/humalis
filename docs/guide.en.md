@@ -10281,7 +10281,7 @@ quand une erreur arrive :
     envoyer requete vers "https://erreurs.exemple.fr/v1/envoi" avec message = erreur.message et pile = erreur.pile
 ```
 
-The capture uses each target's native error hooks. Fatal Apple and Android errors are saved and sent on the next launch, with their date and stack. The same form can appear inside `serveur "api" :`. HTTPS requests time out after three seconds; sending failures are swallowed, and the same error is limited to three reports per minute. Passwords, secrets, URL parameters, and form contents are not sent; the name of the home folder (`/Users/…`, `/home/…`, `C:\Users\…`) is masked.
+The capture uses each target's native error hooks. Fatal Android errors and Apple `NSException`s are saved and sent on the next launch, with their date and stack; a native Apple fatal signal (`SIGTRAP`, `SIGABRT`…) records the signal number, timestamp, and last known Humalis line (without the full native call stack). The same form can appear inside `serveur "api" :`. HTTPS requests time out after three seconds; sending failures are swallowed, and the same error is limited to three reports per minute. Passwords, secrets, tokens (`Bearer`, JWT, cookies), credentials in URLs, URL parameters, and form contents are not sent; the name of the home folder (`/Users/…`, `/home/…`, `C:\Users\…`) is masked.
 
 ### A system that requires a key
 
@@ -10338,7 +10338,8 @@ quand une erreur arrive :
 - A value that is sent comes only from the error, from what you write, from `identifiant unique`, or from `maintenant`. A page variable, a field, a source, or the signed-in person is rejected as early as `verifier`, even when hidden in a `calcul` or deep inside a record. A name such as `mot_de_passe`, `secret`, or `jeton` is rejected at every level.
 - A `calcul` reads the ones written before it. `identifiant unique` is drawn once per error there.
 - With a secret key, the application still sends only the error fields: the server builds the report. It checks every field, keeps at most one hundred calls, and accepts neither a future date nor one older than thirty days.
-- The same block can be written inside `serveur "api" :`, with the same rules.
+- The same block can be written inside `serveur "api" :` (a server additionally allows direct interpolation `"{erreur.message}"` and the field names `authorization` and `contenu`). A package (`utiliser paquet`) cannot declare `quand une erreur arrive` or a `serveur` block, and only one `quand une erreur arrive` is allowed per project. Reserved internal server variables (`DATABASE_URL`, `JWT_SECRET`, etc.) are rejected.
+- On the relay (`POST /humalis/erreurs`), the rate limiter runs before reading the body, groups IPv6 addresses by `/64`, rejects `Sec-Fetch-Site: cross-site` requests and unauthorized origins when `CORS_ORIGINS` is set, deduplicates the same error (3 per minute), enforces a global cap (120 per minute), and caps the outgoing body at 256 KB. A `transformer` cannot be nested inside another `transformer`.
 
 ### Processing before routes (`avant chaque requete`)
 

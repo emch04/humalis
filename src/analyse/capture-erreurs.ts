@@ -187,7 +187,7 @@ class LectureCapture {
   private texte(e: Extract<Expression, { type: 'Chaine' }>): { valeur: ValeurCaptureRI; type: TypeCapture } {
     const parties = e.parties.map((p): { texte: string } | { champ: ChampErreurRI } | undefined => {
       if (p.type === 'texte') return { texte: p.valeur };
-      const champ = p.type === 'variable' && this.lieu === 'serveur' && p.valeur.startsWith('erreur.') ? p.valeur.slice('erreur.'.length) : '';
+      const champ = p.type === 'variable' && this.lieu === 'serveur' && !this.local('erreur') && p.valeur.startsWith('erreur.') ? p.valeur.slice('erreur.'.length) : '';
       return Object.hasOwn(CHAMPS_ERREUR, champ) && champ !== 'appels' ? { champ: champ as ChampErreurRI } : undefined;
     });
     if (parties.some((p) => p === undefined)) return this.refuser(e, 'un texte avec une valeur entre accolades');

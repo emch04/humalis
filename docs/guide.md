@@ -10323,7 +10323,7 @@ quand une erreur arrive :
     envoyer requete vers "https://erreurs.exemple.fr/v1/envoi" avec message = erreur.message et pile = erreur.pile
 ```
 
-La capture écoute les erreurs natives de chaque cible. Les erreurs fatales Apple et Android sont enregistrées puis envoyées au lancement suivant, avec leur date et leur pile. Le serveur accepte la même forme dans `serveur "api" :`. Les envois HTTPS expirent après trois secondes, leurs échecs sont absorbés et une même erreur est limitée à trois rapports par minute. Les mots de passe, les secrets, les paramètres d’URL et le contenu des formulaires ne sont pas envoyés ; le nom du dossier personnel (`/Users/…`, `/home/…`, `C:\Users\…`) est masqué.
+La capture écoute les erreurs natives de chaque cible. Les erreurs fatales Android et les exceptions Apple (`NSException`) sont enregistrées puis envoyées au lancement suivant, avec leur date et leur pile ; un signal fatal natif Apple (`SIGTRAP`, `SIGABRT`…) retient le numéro du signal, l’instant et la dernière ligne Humalis connue (sans la pile complète des appels natifs). Le serveur accepte la même forme dans `serveur "api" :`. Les envois HTTPS expirent après trois secondes, leurs échecs sont absorbés et une même erreur est limitée à trois rapports par minute. Les mots de passe, les secrets, les jetons (`Bearer`, JWT, cookies), les identifiants dans une adresse, les paramètres d’URL et le contenu des formulaires ne sont pas envoyés ; le nom du dossier personnel (`/Users/…`, `/home/…`, `C:\Users\…`) est masqué.
 
 ### Un système qui demande une clé
 
@@ -10380,7 +10380,8 @@ quand une erreur arrive :
 - Une valeur envoyée vient seulement de l’erreur, de ce que vous écrivez, de `identifiant unique` ou de `maintenant`. Une variable de page, un champ, une source ou la personne connectée sont refusés dès `verifier`, même cachés dans un calcul ou au fond d’une fiche. Un nom comme `mot_de_passe`, `secret` ou `jeton` est refusé à tous les niveaux.
 - Un calcul lit les calculs écrits avant lui. `identifiant unique` y est tiré une seule fois par erreur.
 - Avec une clé secrète, l’application n’envoie toujours que les champs de l’erreur : c’est le serveur qui construit le rapport. Il vérifie chaque champ, garde au plus cent appels et n’accepte ni date future ni date de plus de trente jours.
-- Le même bloc s’écrit dans `serveur "api" :`, avec les mêmes règles.
+- Le même bloc s’écrit dans `serveur "api" :` (un serveur autorise en plus l’interpolation directe `"{erreur.message}"` et les noms `authorization` et `contenu` au premier niveau). Un paquet (`utiliser paquet`) ne peut pas déclarer `quand une erreur arrive` ni de bloc `serveur`, et un seul `quand une erreur arrive` est accepté par projet. Les variables internes réservées du serveur (`DATABASE_URL`, `JWT_SECRET`, etc.) sont refusées.
+- Sur le relais (`POST /humalis/erreurs`), le limiteur est appliqué avant la lecture du corps, regroupe les adresses IPv6 par `/64`, refuse les requêtes `Sec-Fetch-Site: cross-site` et les origines non autorisées quand `CORS_ORIGINS` est réglé, déduplique une même erreur (3 par minute), applique un plafond global (120 par minute) et borne la taille sortante à 256 ko. Un `transformer` ne peut pas être imbriqué dans un autre.
 
 ### Traitement avant les routes (`avant chaque requete`)
 

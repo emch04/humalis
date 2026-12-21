@@ -393,3 +393,17 @@ describe('erreur.version donne la vraie version du projet (défaut 11)', () => {
     expect(genererProjetWindows(app, opts).fichiers.get('Humalis/CaptureErreurs.cs')).toContain('"2.4.1"');
   });
 });
+
+describe('masquage de erreur dans interpolation serveur et du_projet Swift (défaut 12)', () => {
+  it('refuse {erreur.message} quand erreur est un paramètre de transformer sur le serveur', () => {
+    const r = compiler(`serveur "api" :\n    quand une erreur arrive :\n        envoyer requete vers "https://erreurs.exemple.fr/v1" avec a1 = (transformer erreur.appels avec (erreur donne "{erreur.message}"))\n    donnee note :\n        titre : texte\n${PAGE}`);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).not.toEqual([]);
+  });
+
+  it('calcule estDuProjet pour tous les cadres du binaire applicatif sur Apple', () => {
+    const r = compiler(`quand une erreur arrive :\n    envoyer requete vers "https://erreurs.exemple.fr/v1" avec m = erreur.message\n${API}${PAGE}`);
+    const swift = captureErreursSwift(captureClient(r.application!.formes));
+    expect(swift).toContain('let estDuProjet = image == programme || image == programme + ".debug.dylib"');
+    expect(swift).toContain('"du_projet": estDuProjet');
+  });
+});

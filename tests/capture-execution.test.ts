@@ -41,7 +41,13 @@ async function relais(bloc = CLE + IMBRIQUE + VERS_ENV + REQUETE, env: Record<st
   const recevoir = async (corps: unknown) => {
     let statut = 0;
     const res = { status: (s: number) => { statut = s; return res; }, end: () => res };
-    module.exports.relaisErreurs[1]!({ ip: '1.2.3.4', body: typeof corps === 'string' ? corps : JSON.stringify(corps) }, res);
+    const req = { ip: '1.2.3.4', headers: {}, body: typeof corps === 'string' ? corps : JSON.stringify(corps) };
+    let i = 0;
+    const next = () => {
+      const fn = module.exports.relaisErreurs[i++] as ((a: unknown, b: unknown, c?: () => void) => void) | undefined;
+      if (fn) fn(req, res, next);
+    };
+    next();
     await attendre();
     return statut;
   };
@@ -88,9 +94,10 @@ describe('le relais ne croit rien de ce qu’il reçoit', () => {
 
   it('des champs absents ou d’un autre type prennent une valeur neutre', async () => {
     const { relayer } = await relais(BRUT);
-    for (const rapport of [{}, { type: 12, date: 12, plateforme: ['web'], appels: 'x', ligne: {} }, { type: null, date: null, plateforme: null, appels: null }, { type: '', date: '', plateforme: '', appels: { length: 3, 0: { fichier: 'x' } } }]) {
+    const cas = [{}, { type: 12, date: 12, plateforme: ['web'], appels: 'x', ligne: {} }, { type: null, date: null, plateforme: null, appels: null }, { type: '', date: '', plateforme: '', appels: { length: 3, 0: { fichier: 'x' } } }];
+    for (let i = 0; i < cas.length; i++) {
       const avant = Date.now();
-      const corps = await relayer(rapport);
+      const corps = await relayer({ message: `Panne ${i}`, ...cas[i] });
       expect(corps).toMatchObject({ t: 'Erreur', p: 'web', a1: [], f: '' });
       expect(corps.d).toMatch(ISO);
       expect(Date.parse(corps.d)).toBeGreaterThanOrEqual(avant);

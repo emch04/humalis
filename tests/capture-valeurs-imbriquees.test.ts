@@ -201,8 +201,8 @@ describe('le code natif produit', () => {
   });
 
   it('un texte écrit ne devient jamais du code : guillemets, accolades, gabarits', () => {
-    const texte = 'a\\(rapport) ${rapport} $rapport \\u{41} {0}';
-    const { apple, android, windows } = captures(dansLaPage(envoi(`a1 = "${texte.replace(/[{}]/g, '')}"`)));
+    const texte = 'a\\(rapport) $rapport \\u2028';
+    const { apple, android, windows } = captures(dansLaPage(envoi(`a1 = "${texte}"`)));
     expect(apple).toContain('a\\\\(rapport)');
     expect(android).toContain('\\$rapport');
     expect(windows).toContain('a\\\\(rapport)');

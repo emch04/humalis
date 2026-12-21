@@ -203,7 +203,7 @@ describe('capture avec une clé secrète', () => {
     const fichiers = genererProjetServeur(compiler(AVEC_CLE).application!.serveurs[0]!, { nom: 'Essai', source: 'essai.humalis' });
     const principal = fichiers.get('src/serveur.ts')!;
     expect(principal).toContain("import { relaisErreurs } from './humalis/relais-erreurs.js';");
-    expect(principal).toContain("avant.post('/humalis/erreurs', ...relaisErreurs);");
+    expect(principal).toContain("avant.post('/humalis/erreurs', ...relaisErreurs,");
     expect(fichiers.get('.env.exemple')).toContain('SUIVI_ADRESSE=\nSUIVI_CLE=\nERREURS_ADRESSE=\nERREURS_CLE=\n');
     const capture = fichiers.get('src/humalis/capture-erreurs.ts')!;
     expect(capture).toContain('await envoyer({ adresse: "", adresseEnvironnement: "SUIVI_ADRESSE", jeton: {"genre":"secret","valeur":"SUIVI_CLE","place":{"genre":"autorisation"}} }, { "message": erreur.message, "ligne": erreur.ligne });');
@@ -239,7 +239,13 @@ describe('relais des rapports en exécution', () => {
     const recevoir = async (corps: string, ip = '1.2.3.4') => {
       let statut = 0;
       const res = { status: (s: number) => { statut = s; return res; }, end: () => res };
-      module.exports.relaisErreurs[1]!({ ip, body: corps }, res);
+      const req = { ip, headers: {}, body: corps };
+      let i = 0;
+      const next = () => {
+        const fn = module.exports.relaisErreurs[i++] as ((a: unknown, b: unknown, c?: () => void) => void) | undefined;
+        if (fn) fn(req, res, next);
+      };
+      next();
       await new Promise((r) => setTimeout(r, 0));
       return statut;
     };
