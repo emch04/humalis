@@ -3,6 +3,7 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
+import { codeDuChoix } from '../commun/icone-choix.js';
 import { versUneEntree } from '../commun/entrees.js';
 import { cite, contientAncre, montreToujours } from './ancres.js';
 import { origineEtat, origineParametre, originePartage } from './riens.js';
@@ -1962,11 +1963,14 @@ export class GenerateurPage implements HotePage {
 
   /** Le libellé d'un bouton ou d'un lien, avec son icône ; une icône seule garde son nom pour le lecteur d'écran. */
   private ecrireLibelle(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>): void {
-    const icone = this.icone(noeud.reglages?.icone);
+    // « icone ("soleil" si theme est sombre sinon "lune") » : la même Image, dont le symbole suit le choix.
+    const choix = noeud.reglages?.iconeValeur;
+    const symbole = choix ? codeDuChoix(choix, (t) => this.valeurs.condition(t), (nom) => chaineSwift(nomIcone(nom)), (c, a, b) => `(${c} ? ${a} : ${b})`) : undefined;
+    const icone = symbole ? `Image(systemName: ${symbole}).accessibilityHidden(true)` : this.icone(noeud.reglages?.icone);
     const texte = this.contenuTexte(noeud.contenu, noeud.id);
     // « bouton icone "…" avec nom "…" » : l'icône seule, et son nom pour VoiceOver.
     if (noeud.reglages?.seule && noeud.reglages.icone) {
-      e.ligne(`Image(systemName: ${chaineSwift(nomIcone(noeud.reglages.icone))}).accessibilityLabel(${texte})`);
+      e.ligne(`Image(systemName: ${symbole ?? chaineSwift(nomIcone(noeud.reglages.icone))}).accessibilityLabel(${texte})`);
       return;
     }
     if (icone) {

@@ -1,3 +1,4 @@
+import { codeDuChoix, lucideDe } from '../commun/icone-choix.js';
 import { champsAffiches, type Affichage } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
 import { htmlMisEnForme } from '../commun/mise-en-forme.js';
@@ -1582,8 +1583,11 @@ ${prise}${code}}
     const nomLu = noeud.genre === 'bouton' && noeud.reglages?.description !== undefined
       ? (noeud.reglages.descriptionValeur ? contenuJs(noeud.reglages.descriptionValeur, this.contexte) : noeud.reglages.descriptionLangues ? messageEnCode(noeud.reglages.descriptionLangues, chaine) : chaine(noeud.reglages.description))
       : seule !== undefined ? chaine(seule) : undefined;
-    const contenu = seule !== undefined && lucideIcone ? `icone(${chaine(lucideIcone)}, 'humalis-icone')` :
-      (lucideIcone ? `icone(${chaine(lucideIcone)}, 'humalis-icone'), ` : '') +
+    // « icone ("soleil" si theme est sombre sinon "lune") » : le choix, refait à chaque dessin.
+    const choix = noeud.reglages?.iconeValeur;
+    const iconeJs = choix ? codeDuChoix(choix, (t) => conditionJs(t, this.contexte), (nom) => `icone(${chaine(lucideDe(nom))}, 'humalis-icone')`) : lucideIcone ? `icone(${chaine(lucideIcone)}, 'humalis-icone')` : undefined;
+    const contenu = seule !== undefined && iconeJs ? iconeJs :
+      (iconeJs ? `${iconeJs}, ` : '') +
       (this.textesChanges.has(noeud.id)
         ? `textes[${chaine(noeud.id)}] ?? ${contenuJs(noeud.contenu, this.contexte)}`
         : this.contenuAccentJs(noeud.contenu, noeud.genre));
@@ -2228,7 +2232,7 @@ ${prise}${code}}
     const classes = [this.classes(noeud), ...vraies].filter(Boolean).join(' ') || undefined;
     const commun = (avant: [string, string | undefined][] = []) =>
       attributs([this.repereHtml(noeud.ligne), ...avant, ['data-humalis', noeud.id], ['class', classes], ...(noeud.annonce ? ([['aria-live', 'polite'], ['aria-atomic', 'true']] as [string, string][]) : []), ...attributsRaccourci(noeud)]);
-    const lucideHtml = noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
+    const lucideHtml = noeud.reglages?.iconeValeur ? lucideDe(String(evaluer(noeud.reglages.iconeValeur, env))) : noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
     const seuleHtml = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
     const nomLuHtml = noeud.genre === 'bouton' && noeud.reglages?.description !== undefined ? this.descriptionLue(noeud.reglages, env).description?.initial ?? noeud.reglages.description : seuleHtml;
     const contenu = (lucideHtml ? iconeHtml(lucideHtml, 'humalis-icone') : '') + (seuleHtml !== undefined && lucideHtml ? '' : this.contenuAccentHtml(noeud.contenu, noeud.genre, env));

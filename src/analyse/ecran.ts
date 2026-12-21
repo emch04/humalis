@@ -36,11 +36,24 @@ export function verifierNomIcone(nom: string, ligne: number, s: Signaler): void 
   }
 }
 
+/**
+ * Les icônes d'un choix (« "soleil" si theme est sombre sinon "lune" ») : chacune écrite par son nom, pour que le
+ * compilateur la vérifie et l'embarque. Une icône prise dans une variable est refusée.
+ */
+export function iconesDuChoix(expression: Expression, ligne: number, s: Signaler): string[] {
+  if (expression.type === 'ValeurAuChoix') return [...iconesDuChoix(expression.alors, ligne, s), ...iconesDuChoix(expression.sinon, ligne, s)];
+  const nom = texteSimple(expression);
+  if (nom !== undefined) return [nom];
+  s.erreur('une icône s’écrit par son nom, pour que le compilateur la vérifie et l’embarque. Pour la changer, écrivez un choix : bouton icone ("soleil" si theme est sombre sinon "lune")', ligne);
+  return [];
+}
+
 /** Les vérifications d'un élément d'écran, et du réglage `icone` d'un bouton, d'un lien, d'un titre ou d'un texte. */
 export function verifierElementEcran(element: Element, s: Signaler): void {
   const { ligne, contenu, styles } = element;
   const icone = reglage(styles, 'icone');
-  if (icone) verifierNomIcone(icone.valeur, ligne, s);
+  if (icone?.expression) for (const nom of iconesDuChoix(icone.expression, ligne, s)) verifierNomIcone(nom, ligne, s);
+  else if (icone) verifierNomIcone(icone.valeur, ligne, s);
 
   const texte = texteSimple(contenu);
   switch (element.element) {

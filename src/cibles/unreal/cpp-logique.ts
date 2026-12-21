@@ -352,6 +352,7 @@ export class GenerateurCpp {
         if (v.liste.type === 'filtre') return `hm::premier_dont(${x(v.liste.liste)}, ${this.dont(v.liste.test, v.liste.champs, p)})`;
         return `hm::premier(${x(v.liste)})`;
       case 'test': return V(`(${this.test(v.test, p)})`);
+      case 'choix': return `(${this.test(v.test, p)} ? ${x(v.alors)} : ${x(v.sinon)})`;
       case 'tri':
         if (v.champ !== undefined) return `hm::trier_par(${x(v.liste)}, ${chaineCpp(camel(v.champ))}, ${v.genre === 'texte'}, ${v.decroissant})`;
         return v.genre === 'nombre' ? `hm::trier_nombres(${x(v.liste)}, ${v.decroissant})` : `hm::trier_textes(${x(v.liste)}, ${v.decroissant})`;

@@ -3,6 +3,7 @@
  * des Signal, les calculs des propriétés, les événements des méthodes `async Task`, et
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
+import { codeDuChoix } from '../commun/icone-choix.js';
 import { champsAffiches } from '../commun/champs-affiches.js';
 import type { ClassesSi } from '../commun/styles-conditionnels.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
@@ -916,6 +917,9 @@ export class GenerateurBloc implements HoteActions {
         if (desactive || n.reglages?.icone || (soumission && !clics)) args.push(desactive ?? 'null');
         if (n.reglages?.icone || (soumission && !clics)) args.push(n.reglages?.icone ? chaineCs(n.reglages.icone) : 'null');
         if (soumission && !clics) args.push('principal: true');
+        // « icone ("soleil" si theme est sombre sinon "lune") » : le même bouton redessine son glyphe.
+        if (n.reglages?.iconeValeur) args.push(`iconeChoisie: () => ${codeDuChoix(n.reglages.iconeValeur, (t) => this.x.condition(t), (nom) => chaineCs(nom), (c, a, b) => `(${c} ? ${a} : ${b})`)}`);
+        if (n.reglages?.seule && n.reglages.icone) args.push('iconeSeule: true');
         // « bouton "E" avec description "Ouvrir le profil" » : le Narrateur lit la description au lieu du texte.
         const r = n.reglages;
         if (r?.description !== undefined) {

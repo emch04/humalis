@@ -279,6 +279,8 @@ public static class Icones
         // Les réunions et les appels (Segoe Fluent Icons : Microphone, MicOff, Video, Project, NUIFPPressHand, Phone, HangUp).
         ["micro"] = "\uE720", ["micro_coupe"] = "\uEC54", ["video"] = "\uE714", ["video_coupee"] = "\uE714", ["camera"] = "\uE722",
         ["partage_ecran"] = "\uEBC6", ["partage_ecran_arrete"] = "\uEBC6", ["main"] = "\uEB8A", ["main_levee"] = "\uEB8A", ["decrocher"] = "\uE717", ["raccrocher"] = "\uE778",
+        // Le thème (Segoe Fluent Icons : Brightness, QuietHours).
+        ["soleil"] = "\uE706", ["lune"] = "\uE708",
     };
 
     public static string Glyphe(string nom) => glyphes.TryGetValue(nom, out var g) ? g : "";
@@ -587,21 +589,31 @@ public static class UI
     }
 
     /// <summary>Un bouton ; « nom » (« avec description "…" ») est lu par le Narrateur à la place du texte.</summary>
-    public static Button Bouton(Func<string> texte, Func<Task>? clic, string? id = null, Func<bool>? desactive = null, string? icone = null, bool principal = false, Func<string>? nom = null, Func<bool>? enfonce = null, string etatEnfonce = "enfoncé")
+    public static Button Bouton(Func<string> texte, Func<Task>? clic, string? id = null, Func<bool>? desactive = null, string? icone = null, bool principal = false, Func<string>? nom = null, Func<bool>? enfonce = null, string etatEnfonce = "enfoncé", Func<string>? iconeChoisie = null, bool iconeSeule = false)
     {
         var libelle = new TextBlock { TextWrapping = TextWrapping.Wrap };
         new Effet(() => libelle.Text = texte());
         object contenu = libelle;
-        if (icone is not null)
+        if (icone is not null || iconeChoisie is not null)
         {
-            var avecIcone = new StackPanel { Orientation = Orientation.Horizontal };
-            var glyphe = Icones.Element(icone, 14);
-            glyphe.Margin = new Thickness(0, 0, 8, 0);
-            avecIcone.Children.Add(glyphe);
-            avecIcone.Children.Add(libelle);
-            contenu = avecIcone;
+            var glyphe = Icones.Element(icone ?? "", iconeSeule ? 16 : 14);
+            // « icone ("soleil" si theme est sombre sinon "lune") » : le même glyphe, redessiné quand le choix change.
+            if (iconeChoisie is not null) new Effet(() => glyphe.Text = Icones.Glyphe(iconeChoisie()));
+            if (iconeSeule)
+            {
+                // « bouton icone "…" avec nom "…" » : seule l'icône se voit ; le nom (ou la description) est lu par le Narrateur.
+                contenu = glyphe;
+            }
+            else
+            {
+                var avecIcone = new StackPanel { Orientation = Orientation.Horizontal };
+                glyphe.Margin = new Thickness(0, 0, 8, 0);
+                avecIcone.Children.Add(glyphe);
+                avecIcone.Children.Add(libelle);
+                contenu = avecIcone;
+            }
         }
-        var b = new Button { Content = contenu, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(16, 6, 16, 6) };
+        var b = new Button { Content = contenu, HorizontalAlignment = HorizontalAlignment.Left, Padding = iconeSeule ? new Thickness(8, 6, 8, 6) : new Thickness(16, 6, 16, 6) };
         if (principal) b.SetResourceReference(FrameworkElement.StyleProperty, "AccentButtonStyle");
         if (id is not null) AutomationProperties.SetAutomationId(b, id);
         new Effet(() => AutomationProperties.SetName(b, (nom ?? texte)()));

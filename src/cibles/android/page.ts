@@ -3,6 +3,7 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import { versUneEntree } from '../commun/entrees.js';
 import { champsAffiches } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
@@ -1213,9 +1214,12 @@ export class GenerateurPage implements HoteActions {
     e.ligne(`${vue.nom}(${args.join(', ')})`);
   }
 
-  private icone(nom: string, description = 'null', taille = 20, teinte?: string): string {
-    this.app.icones.add(nom);
-    return `Icon(Icones.${nomKotlin(nom)}, ${description}, Modifier.size(${taille}.dp)${teinte ? `, tint = ${teinte}` : ''})`;
+  private icone(nom: string, description = 'null', taille = 20, teinte?: string, choix?: Valeur): string {
+    // « icone ("soleil" si theme est sombre sinon "lune") » : la même icône, dont le dessin suit le choix.
+    if (choix) for (const n of iconesDuChoix(choix)) this.app.icones.add(n);
+    else this.app.icones.add(nom);
+    const dessin = choix ? codeDuChoix(choix, (t) => this.valeurs.b(t), (n) => `Icones.${nomKotlin(n)}`, (c, a, b) => `(if (${c}) ${a} else ${b})`) : `Icones.${nomKotlin(nom)}`;
+    return `Icon(${dessin}, ${description}, Modifier.size(${taille}.dp)${teinte ? `, tint = ${teinte}` : ''})`;
   }
 
   private ecrireBouton(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'element' }>): void {
@@ -1232,7 +1236,9 @@ export class GenerateurPage implements HoteActions {
     const icone = noeud.reglages?.icone;
     const texte = this.texteDe(noeud);
     if (icone && noeud.reglages?.seule) {
-      e.bloc(`IconButton(onClick = {${action ? ` ${action} ` : ''}}${parametre(desactive)}${parametre(modificateur(modificateurs(options, 'bouton', css)))}) {`, () => e.ligne(this.icone(icone, texte, 24)));
+      // « bouton icone … avec nom "Thème" et description "…" » : TalkBack lit la description, comme sur le web.
+      const lu = noeud.reglages.description !== undefined ? this.decrite(noeud.reglages) : texte;
+      e.bloc(`IconButton(onClick = {${action ? ` ${action} ` : ''}}${parametre(desactive)}${parametre(modificateur(modificateurs(options, 'bouton', css)))}) {`, () => e.ligne(this.icone(icone, lu, 24, undefined, noeud.reglages?.iconeValeur)));
       return;
     }
     const fond = valeur('fond');
@@ -1252,7 +1258,7 @@ export class GenerateurPage implements HoteActions {
       + (noeud.enfonce !== undefined ? `.semantics { selected = ${noeud.enfonce === true ? 'true' : this.valeurs.b(noeud.enfonce)} }` : '');
     e.bloc(`${genre}(onClick = {${action ? ` ${action} ` : ''}}${parametre(desactive)}${parametre(couleurs)}${parametre(forme)}${parametre(bordure)}${parametre(modificateur(modificateurs(options, 'bouton', css) + nomLu))}) {`, () => {
       if (icone) {
-        e.ligne(this.icone(icone));
+        e.ligne(this.icone(icone, 'null', 20, undefined, noeud.reglages?.iconeValeur));
         e.ligne('Spacer(Modifier.width(8.dp))');
       }
       const style = styleTexte(options, 'bouton', css.texte).replace(/, $/, '');

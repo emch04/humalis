@@ -2904,6 +2904,8 @@ class AnalysePage {
       }
     }
     verifierElementEcran(element, this.signaler());
+    // « description ("Pause" si lecture sinon "Lire") », « icone (… si … sinon …) » : la valeur est vérifiée comme les autres.
+    for (const style of element.styles) if (style.expression) this.typeDe(style.expression);
     if (verifierMouvement(element.styles, element.element, this.formulaireOuvert !== undefined, element.ligne, this.signaler())) this.defilements.push(element.ligne);
     if (element.element === 'image' && verifierImage(element, this.signaler())) this.prioritaires.push(element.ligne);
     if (element.element === 'fichier') this.choixFichier(element);
@@ -3900,8 +3902,22 @@ class AnalysePage {
       case 'Rien':
         // « rien » : pas encore de valeur. Le type viendra de ce que la variable reçoit (une requête).
         return INCONNU;
+      // « "Lecture" si lecture sinon "Pause" » : la condition est vérifiée, et les deux valeurs ont le même type.
+      case 'ValeurAuChoix': {
+        this.comparaison(expression.test);
+        const alors = this.typeDe(expression.alors);
+        const sinon = this.typeDe(expression.sinon);
+        if (estConnu(alors) && estConnu(sinon) && alors.genre !== sinon.genre) {
+          const montrer = (e: Expression): string => {
+            if (e.type === 'Chaine' && e.parties.every((p) => p.type === 'texte')) return `« "${e.parties.map((p) => (p as { valeur: string }).valeur).join('')}" »`;
+            if (e.type === 'Nombre') return `« ${String(e.valeur).replace('.', ',')} »`;
+            return decrire(e);
+          };
+          this.erreur(`les deux valeurs d’un choix ont le même type : ${montrer(expression.alors)} est ${decrireType(alors)}, ${montrer(expression.sinon)} ${decrireType(sinon)}.`, expression.ligne);
+        }
+        return estConnu(alors) ? alors : sinon;
+      }
       // Ces valeurs ne s'écrivent que sur le serveur (une tâche, une action, un message reçu).
-      case 'ValeurAuChoix':
       case 'ValeurDeSecours':
       case 'TableLue':
       case 'TexteServeur':
