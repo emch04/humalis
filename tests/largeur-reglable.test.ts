@@ -40,7 +40,7 @@ describe('largeur reglable — la phrase', () => {
     expect(dit).toMatch(/« largeur minimale » attend un nombre de points/);
   });
   it('les applications gardent la mise en page, et le disent', () => {
-    for (const cible of ['apple', 'android', 'windows']) expect(verifierLargeurPourLaCible(compiler(bloc('bloc avec largeur reglable dans l')).application!, cible)).toEqual([expect.objectContaining({ gravite: 'avertissement', ligne: 4, message: expect.stringMatching(/ne se glisse pas encore/) })]);
+    for (const cible of ['apple', 'android', 'windows']) expect(verifierLargeurPourLaCible(compiler(bloc('bloc avec largeur reglable dans l')).application!, cible)).toEqual([expect.objectContaining({ gravite: 'avertissement', ligne: 4, message: expect.stringMatching(/ne se glisse pas/) })]);
     for (const cible of ['web', 'desktop', 'statique']) expect(verifierLargeurPourLaCible(compiler(bloc('bloc avec largeur reglable dans l')).application!, cible)).toEqual([]);
   });
 });

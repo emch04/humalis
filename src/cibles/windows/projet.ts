@@ -80,6 +80,7 @@ import { emploieSonValeur } from '../commun/medias-sources.js';
 import { DIRECT_CS } from './bibliotheque/temps-reel.js';
 import { SYSTEME_CS } from './bibliotheque/systeme.js';
 import { VALEURS_CS } from './bibliotheque/valeurs.js';
+import { BORD_REGLABLE_CS } from './bibliotheque/bord.js';
 import { ADRESSE_DATA_CS, SVG_CS } from './bibliotheque/svg.js';
 import { iconesADessiner } from './icones.js';
 import { libellesCaches } from './libelles-caches.js';
@@ -1003,6 +1004,7 @@ ${application.theme?.polices.some((p) => p.role === 'texte') ? '        fenetre.
   fichiers.set('Humalis/Reactif.cs', REACTIF_CS);
   if ([...fichiers.values()].some((c) => typeof c === 'string' && /\b(ChampsDeLignes|LignesHumalis)\b/.test(c))) fichiers.set('Humalis/ChampsDeLignes.cs', CHAMPS_DE_LIGNES_CS);
   fichiers.set('Humalis/Interface.cs', INTERFACE_CS);
+  fichiers.set('Humalis/BordReglable.cs', BORD_REGLABLE_CS);
   fichiers.set('Humalis/AdresseExterne.cs', ADRESSE_EXTERNE_CS);
   fichiers.set('Humalis/Systeme.cs', SYSTEME_CS);
   fichiers.set('Humalis/Serveur.cs', serveurCs(application));

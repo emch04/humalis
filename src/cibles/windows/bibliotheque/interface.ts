@@ -189,6 +189,8 @@ public sealed class PileHumalis : Panel
             }
             return new Size(double.IsInfinity(disponible.Width) ? largeur : Math.Min(largeur, disponible.Width), hauteur);
         }
+        reglee = Regler(disponible);
+        if (reglee is { } r) return new Size(disponible.Width, r.Max(p => p.E.DesiredSize.Height));
         double x = 0, y = 0, ligne = 0, plusLarge = 0;
         foreach (UIElement e in InternalChildren)
         {
@@ -203,8 +205,59 @@ public sealed class PileHumalis : Panel
         return new Size(Math.Min(plusLarge, double.IsInfinity(disponible.Width) ? plusLarge : disponible.Width), y + ligne);
     }
 
+    private List<(UIElement E, double L)>? reglee;
+
+    /// <summary>
+    /// « largeur reglable » dans une ligne : le bloc à la largeur choisie, son voisin sur toute la place qui reste. null : pas de tel
+    /// bloc, ou pas la place pour le minimum de chacun ; la ligne se place alors comme d'habitude, et le bord disparaît.
+    /// </summary>
+    private List<(UIElement E, double L)>? Regler(Size disponible)
+    {
+        var visibles = InternalChildren.Cast<UIElement>().Where(e => e.Visibility != Visibility.Collapsed).ToList();
+        var blocs = visibles.OfType<BlocReglable>().ToList();
+        if (blocs.Count == 0) return null;
+        var place = disponible.Width - (visibles.Count - 1) * Ecart;
+        if (visibles.Count < 2 || double.IsInfinity(place) || visibles.Sum(BlocReglable.Minimum) > place)
+        {
+            foreach (var b in blocs) { b.Regler(null); b.Reglage.Placer(0, 0, 0, 0, 1); }
+            return null;
+        }
+        double Haut(UIElement e) => ZoneDefilanteHumalis.EstBornee(e) ? disponible.Height : double.PositiveInfinity;
+        // Le voisin qui s'étire : après le premier bloc réglable, ou avant lui.
+        var rang = visibles.IndexOf(blocs[0]);
+        var voisin = visibles.Skip(rang + 1).Concat(visibles.Take(rang).Reverse()).FirstOrDefault(e => e is not BlocReglable) ?? visibles[rang + 1 < visibles.Count ? rang + 1 : rang - 1];
+        var largeurs = visibles.ToDictionary(e => e, BlocReglable.Minimum);
+        foreach (var e in visibles) if (e is not BlocReglable && e != voisin) { e.Measure(new Size(place, Haut(e))); largeurs[e] = e.DesiredSize.Width; }
+        foreach (var b in blocs)
+        {
+            var (min, plus) = b.Limites;
+            // Ce que les autres prennent, ou leur minimum : le bord s'arrête là.
+            var max = Math.Max(min, Math.Min(plus, place - largeurs.Where(p => p.Key != b).Sum(p => p.Value)));
+            b.Regler(null);
+            b.InvalidateMeasure();
+            b.Measure(new Size(place, Haut(b)));
+            var l = Math.Clamp(b.Reglage.Largeur ?? b.DesiredSize.Width, min, max);
+            if (b != voisin) { b.Regler(l); largeurs[b] = l; b.InvalidateMeasure(); b.Measure(new Size(l, Haut(b))); }
+            b.Reglage.Placer(visibles[^1] == b ? -1 : 1, min, max, l, 1);
+        }
+        largeurs[voisin] = Math.Max(largeurs[voisin], place - largeurs.Where(p => p.Key != voisin).Sum(p => p.Value));
+        if (voisin is BlocReglable dernier) dernier.Regler(largeurs[voisin]);
+        voisin.Measure(new Size(largeurs[voisin], Haut(voisin)));
+        return visibles.Select(e => (e, largeurs[e])).ToList();
+    }
+
     protected override Size ArrangeOverride(Size taille)
     {
+        if (Horizontale && reglee is { } rangee)
+        {
+            double gauche = 0, haute = rangee.Max(p => p.E.DesiredSize.Height);
+            foreach (var (e, l) in rangee)
+            {
+                e.Arrange(new Rect(gauche, ZoneDefilanteHumalis.EstBornee(e) ? 0 : (haute - e.DesiredSize.Height) / 2, l, e.DesiredSize.Height));
+                gauche += l + Ecart;
+            }
+            return taille;
+        }
         if (!Horizontale)
         {
             double y = 0;
@@ -381,6 +434,14 @@ public static class UI
 
     public static FrameworkElement Pile(params UIElement?[] enfants) => Remplir(new PileHumalis(), enfants);
     public static FrameworkElement Ligne(params UIElement?[] enfants) => Remplir(new PileHumalis { Horizontale = true }, enfants);
+    /// <summary>« bloc avec largeur reglable dans l », dans une ligne : la personne glisse son bord, et la variable garde la largeur.</summary>
+    public static FrameworkElement Reglable(FrameworkElement bloc, Func<object?> lire, Action<double?> ecrire, double? depart, Func<string> nom, string id)
+    {
+        var reglage = new ReglageHumalis(lire, ecrire, depart);
+        var bord = new BordReglable(reglage, nom, () => TextElement.GetForeground(bloc));
+        AutomationProperties.SetAutomationId(bord, id);
+        return new BlocReglable(bloc, reglage, bord);
+    }
     public static FrameworkElement Grille(params UIElement?[] enfants) => Remplir(new GrilleHumalis(), enfants);
     /// <summary>« grille avec colonnes 3 ».</summary>
     public static FrameworkElement GrilleDe(int colonnes, params UIElement?[] enfants) => Remplir(new GrilleHumalis { Colonnes = colonnes }, enfants);

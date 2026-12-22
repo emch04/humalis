@@ -64,6 +64,8 @@ public sealed partial class StyleDessine
     public FondDessin? Voile;
     /// <summary>« appearance: none » d'une liste : le site dessine sa flèche ; « field-sizing: content » : la zone a la hauteur de son texte.</summary>
     public bool SansAllure, AuContenu;
+    /// <summary>« scrollbar-width: none » : la zone défile sans montrer sa barre.</summary>
+    public bool SansBarre;
     // Le texte.
     public double Taille = 16, Graisse = 400, Espacement;
     public double? Interligne, HauteurLigne;
@@ -108,7 +110,7 @@ public sealed partial class StyleDessine
         Masque = (int?)N("ic"); IconeFond = (int?)N("fi"); Lignes = (int?)N("lc");
         Opacite = N("op"); Plan = N("z"); Rotation = N("ro2") ?? 0;
         Cache = B("cach"); Traverse = B("pe");
-        Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au");
+        Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); SansBarre = B("sn");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
         UneLigne = B("nw"); Points = B("el"); Italique = B("it"); Tabulaire = B("nb");
@@ -283,6 +285,25 @@ public static class Dessin
     }
 
     public static BoiteDessinee Boite(Func<StyleDessine> style, params object?[] contenu) => Poser(new BoiteDessinee(style, contenu), style);
+    private static readonly StyleDessine bordDroite = StyleDessine.Lire("{\"d\":\"block\",\"ab\":true,\"to\":{\"p\":0},\"bo\":{\"p\":0},\"ri\":{\"p\":0},\"la\":{\"p\":10},\"z\":2}");
+    private static readonly StyleDessine bordGauche = StyleDessine.Lire("{\"d\":\"block\",\"ab\":true,\"to\":{\"p\":0},\"bo\":{\"p\":0},\"le\":{\"p\":0},\"la\":{\"p\":10},\"z\":2}");
+    /// <summary>« largeur reglable dans l » : la boîte à la largeur choisie, et son bord, posé du côté du voisin.</summary>
+    public static BoiteDessinee Reglable(Func<StyleDessine> style, Func<object?> lire, Action<double?> ecrire, double? depart, Func<string> nom, string id, Func<Func<StyleDessine>, UIElement, BoiteDessinee> faire)
+    {
+        var reglage = new ReglageHumalis(lire, ecrire, depart);
+        (StyleDessine De, double? Largeur, StyleDessine Regle)? garde = null;
+        // Le même style tant que rien ne change : une boîte ne se remesure que pour un autre.
+        StyleDessine Regle()
+        {
+            var (s, l) = (style(), reglage.Largeur);
+            if (garde is not { } g || !ReferenceEquals(g.De, s) || g.Largeur != l) garde = g = (s, l, s.Regler(l));
+            return g.Regle;
+        }
+        var bord = Nommer(Poser(new BordReglable(reglage, nom, () => style().Pinceau), () => reglage.Cote switch { 1 => bordDroite, -1 => bordGauche, _ => StyleDessine.Absent }), id);
+        var boite = faire(Regle, bord);
+        boite.Reglage = reglage;
+        return boite;
+    }
     /// <summary>« ::before », « ::after » : une boîte vide, que le Narrateur ne lit pas.</summary>
     public static BoiteDessinee Ornement(Func<StyleDessine> style) => Boite(style);
     /// <summary>« defilement interne depuis le bas » : la zone s'ouvre sur sa fin et la suit.</summary>
@@ -660,6 +681,8 @@ public sealed class BoiteDessinee : Panel, IElementDessin
 
     /// <summary>La boîte reçoit les clics, même là où elle n'a rien de peint.</summary>
     public bool Touchable { get; set; }
+    /// <summary>« largeur reglable » : ce que son bord doit savoir de la mise en page.</summary>
+    public ReglageHumalis? Reglage { get; set; }
     /// <summary>Son contenu suit ses coins arrondis (une image).</summary>
     public bool CoupeSonContenu { get; init; }
 
@@ -705,6 +728,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
                 Children.Clear();
                 deroule = new BoiteDessinee(() => StyleDessine.Racine, contenu) { style = Deroule(style) };
                 zone = new ZoneDefilanteHumalis(depuisLeBas, fil) { Content = deroule, Focusable = false };
+                if (style.SansBarre) zone.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
                 if (style.DefileCote) { zone.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden; zone.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled; }
             }
             if (Children.Count != 1) { Children.Clear(); Children.Add(zone!); }
@@ -861,6 +885,9 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         }
         for (var i = 0; i < InternalChildren.Count; i++) if (!placees.Contains(i)) InternalChildren[i].Arrange(new Rect(0, 0, 0, 0));
         var z = Dessin.Contexte.Z;
+        foreach (var b in places?.Bords ?? new())
+            if ((InternalChildren[b.Rang] as BoiteDessinee ?? (InternalChildren[b.Rang] as IPorteBoite)?.Boite)?.Reglage is { } reglage)
+                reglage.Placer(b.Cote, b.Min, b.Max, places!.Places.First(p => p.Rang == b.Rang).Cadre.L, z);
         // « overflow: hidden » coupe le contenu, pas l'ombre de la boîte : la boîte parente la peint alors.
         Clip = style.Contour is { } points ? PeintreDessin.Polygone(points, taille, Dessin.Contexte)
             : style.Coupe || style.Defile || style.DefileCote || CoupeSonContenu && style.Coins.Any(r => r > 0) ? PeintreDessin.Forme(new Rect(taille), style.Coins, z) : null;

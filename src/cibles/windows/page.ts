@@ -29,6 +29,7 @@ import { libelleEstCache } from './libelles-caches.js';
 import { nomDeLIcone } from './icones.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { messageNatif } from '../commun/messages.js';
+import { reglablesDeLaLigne } from '../commun/largeur-native.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
 import { sequencesCs } from './sequence.js';
@@ -587,6 +588,7 @@ export class GenerateurBloc implements HoteActions {
       saisie: (n, formulaire) => this.champ(n, formulaire).replace(/\)$/, ', nu: true)'),
       visible: (id) => this.visibles.has(id),
       libelleEnfonce: () => message('enfoncé'), message,
+      signal: (nom) => this.portee.variables.get(nom)?.signal,
       description: (n) => this.descriptionLue(n),
       boucleAChamps: (n) => this.bouclesAChamps.get(n),
       ligneIci: () => this.ligneIci,
@@ -1244,6 +1246,8 @@ export class GenerateurBloc implements HoteActions {
 
   /** Les classes des blocs qui entourent ce qu'on écrit, du plus lointain au plus proche. */
   private readonly blocsOuverts: string[][] = [];
+  /** Les blocs « largeur reglable » posés directement dans une ligne. */
+  private readonly reglables = new Set<NoeudVue>();
 
   private blocOuvert(recu: Extract<NoeudVue, { type: 'bloc' }>, boucles: string[], formulaire: string | undefined): string | undefined {
     const bouton = boutonDuBloc(recu), n = sansBoutonDuBloc(recu);
@@ -1256,6 +1260,7 @@ export class GenerateurBloc implements HoteActions {
     switch (n.genre) {
       case 'ligne':
       case 'menu':
+        for (const b of reglablesDeLaLigne(n)) this.reglables.add(b);
         code = this.vue(n.corps, boucles, formulaire, 'UI.Ligne');
         if (!code.startsWith('UI.Ligne') && !code.startsWith('UI.Pour(')) code = `UI.Ligne(${code})`;
         break;
@@ -1324,6 +1329,9 @@ export class GenerateurBloc implements HoteActions {
     if (n.ancre !== undefined) code = `Routeur.Ancre(${chaineCs(n.ancre)}, ${code})`;
     const gestes = n.id !== undefined ? this.gestes.get(n.id) : undefined;
     if (gestes) code = `UI.Glisser(${code}, ${(['gauche', 'droite', 'haut', 'bas'] as const).map((s) => gestes[s] ?? 'null').join(', ')})`;
+    // « largeur reglable dans l », directement dans une ligne : son bord se glisse, son voisin prend la place qui reste.
+    const signal = n.largeurReglable !== undefined && this.reglables.has(recu) ? this.portee.variables.get(n.largeurReglable)?.signal : undefined;
+    if (signal) code = `UI.Reglable(${code}, () => ${signal}.Lire(), n => ${signal}.Ecrire(n), ${n.largeurDeDepart ?? 'null'}, () => ${messageNatif('Régler la largeur', { langues: (this.ctx.langues ?? ['fr']).map((c) => ({ code: c }) as never) }, { chaine: chaineCs, langues: (v) => `Langues.T(${v.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` })}, ${chaineCs(`largeur_ligne_${n.ligne}`)})`;
     const bas = n.id !== undefined ? this.bas.get(n.id) : undefined;
     if (bas && bas.g.bouton !== null) {
       // Le bouton « Voir plus » : pour le clavier, et quand la page ne défile pas.

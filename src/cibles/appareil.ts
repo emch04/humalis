@@ -7,6 +7,7 @@
 import type { Diagnostic } from '../analyse/erreurs.js';
 import type { Application } from '../ri/types.js';
 import { nomMontre } from '../outils/cibles.js';
+import { reglablesSansBord } from './commun/largeur-native.js';
 
 /** `android` : la construction existe aussi sur la cible Android. */
 /** `windows` : la construction existe aussi sur la cible Windows. */
@@ -108,13 +109,10 @@ export function verifierCollagePourLaCible(application: Application, cible: stri
   return [{ gravite: 'erreur', ligne: ligneDansLieu(lieu, motif) ?? lieu.ligne, message: `« colle un fichier dans … » n'existe que sur le web et le bureau pour l'instant : placez cet événement dans « sur site : » (ici, --cible ${nomMontre(cible)}).` }];
 }
 
-/** « largeur reglable » : le bord se glisse sur le web, le bureau, le site statique, et sur Mac dans une page dessinée. Ailleurs, le bloc garde sa mise en page. */
+/** « largeur reglable » : dans une application, le bord se glisse dans une page dessinée, ou dans une « ligne ». Ailleurs, le bloc garde sa mise en page. */
 export function verifierLargeurPourLaCible(application: Application, cible: string): Diagnostic[] {
   if (!['apple', 'android', 'windows'].includes(cible)) return [];
-  // Sur Mac, le bord d'une page dessinée se glisse aussi.
-  if (cible === 'apple' && application.ecrans.some((e) => e.dessin)) return [];
-  const motif = /"largeurReglable":"/;
-  const lieu = [...application.ecrans, ...application.composants].find((e) => motif.test(JSON.stringify(e)));
-  if (!lieu) return [];
-  return [{ gravite: 'avertissement', ligne: ligneDansLieu(lieu, motif) ?? lieu.ligne, message: `« largeur reglable » : le bord de ce bloc ne se glisse pas encore ici (--cible ${nomMontre(cible)}). Le bloc garde la largeur de son style.` }];
+  // Android ne dessine pas les pages d'après leur CSS.
+  const lue = cible === 'android' ? { ...application, ecrans: application.ecrans.map(({ dessin: _d, ...e }) => e) } : application;
+  return reglablesSansBord(lue as Application).slice(0, 1).map((ligne) => ({ gravite: 'avertissement', ligne, message: `« largeur reglable » : ce bloc n'est pas directement dans une « ligne », à côté d'un autre. Ici (--cible ${nomMontre(cible)}), son bord ne se glisse pas, et il garde la largeur de son style.` }));
 }

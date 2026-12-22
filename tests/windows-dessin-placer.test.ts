@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BASE_DU_NAVIGATEUR, CssExact } from '../src/cibles/commun/css-exact.js';
+import { largeurJs } from '../src/cibles/commun/largeur-web.js';
 import { PLACER_DESSIN_CS } from '../src/cibles/windows/bibliotheque/placer-dessin.js';
 import type { NoeudVue } from '../src/ri/types.js';
 import { playwright } from './revue-400/aide-z7.js';
@@ -15,11 +16,15 @@ import { avecDotnet, DOTNET } from './api-existante/api-simple.js';
 const DESSIN = { largeur: 1000, hauteur: 700 };
 type Bloc = Extract<NoeudVue, { type: 'bloc' }>;
 const b = (classes: string, ...corps: Bloc[]): Bloc => ({ type: 'bloc', genre: 'bloc', options: [], classes: classes.split(' ').filter(Boolean), corps, ligne: 1 }) as unknown as Bloc;
+/** Un bloc « largeur reglable » : la largeur choisie, ou `null` pour celle du CSS. */
+const regle = (largeur: number | null, classes: string, ...corps: Bloc[]): Bloc => Object.assign(b(classes, ...corps), { regle: largeur });
 const f = (n: number, classes = 'f') => Array.from({ length: n }, () => b(classes));
 
 /** `f` : une boîte de 60 sur 30, qui tient lieu de contenu. */
 const COMMUN = '*{box-sizing:border-box}.f{width:60px;height:30px}.g{width:140px;height:50px}';
 const CAS: Record<string, { css: string; vue: Bloc[] }> = {
+  '« largeur reglable » : le voisin prend la place qui reste, chacun garde son minimum': { css: '.r{display:flex}.m{width:280px;min-width:220px;max-width:440px}.v{min-width:200px}.s{flex:1}.p{max-width:50%}.h{height:20px}', vue: [b('r', regle(null, 'm h'), b('h', b('f'))), b('r', regle(360, 'm h'), b('v h', b('f'))), b('r', regle(100, 'm h'), b('s h', b('f'))), b('r', regle(900, 'm h'), b('h', b('f'))), b('r', b('s h', b('f')), regle(300, 'm h')), b('r', regle(900, 'h', b('f')), b('v h', b('f'))), b('r', regle(700, 'p h', b('f')), b('h', b('f'))), b('r', b('v h', b('f')), regle(333, 'h', b('f')), b('h', b('f')))] },
+  '« largeur reglable » : pas de bord seul, empilé ou caché': { css: '.r{display:flex}.c{display:flex;flex-direction:column}.m{width:280px}.h{height:20px}', vue: [b('r', regle(300, 'm h')), b('c', regle(null, 'm h'), b('h', b('f'))), b('', regle(null, 'm h'), b('h', b('f')))] },
   'les rangées en parts : leur contenu, sauf « minmax(0, 1fr) » ou une zone qui défile': { css: '.a{display:grid;grid-template-rows:20px 1fr;height:60px}.n{grid-template-rows:20px minmax(0,1fr)}.d{overflow-y:auto}.e{display:grid;grid-template-rows:minmax(50px,auto) minmax(10px,auto)}.s{height:120px}', vue: [b('a', b(''), b('', b('g'))), b('a n', b(''), b('', b('g'))), b('a', b(''), b('d', b('g'))), b('e', b('', b('f')), b('', b('f'))), b('a s', b(''), b('', b('g')))] },
   '« minmax » : le minimum, puis le maximum, puis les parts': { css: '.a{display:grid;grid-template-columns:minmax(320px,600px) minmax(360px,1fr);gap:20px}.l{width:760px}.t{width:500px}.b{display:grid;grid-template-columns:minmax(100px,200px) minmax(50px,400px) 80px;width:420px}.h{height:20px}', vue: [b('a', b('h'), b('h')), b('a l', b('h'), b('h')), b('a t', b('h'), b('h')), b('b', b('h'), b('h'), b('h'))] },
   'une part ne descend pas sous son contenu, sauf « minmax(0, 1fr) » ou un contenu coupé': { css: '.a{display:grid;grid-template-columns:1fr 1fr;width:220px}.n{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.k{overflow:hidden}.t{display:grid;grid-template-columns:1fr 2fr 1fr;width:300px}', vue: [b('a', b('', b('g')), b('', b('f'))), b('a n', b('', b('g')), b('', b('f'))), b('a', b('k', b('g')), b('', b('f'))), b('t', b('', b('g')), b('', b('f')), b('', b('f')))] },
@@ -50,13 +55,13 @@ const CAS: Record<string, { css: string; vue: Bloc[] }> = {
   'l’ordre, une rangée dans une colonne qui rétrécit': { css: '.c{display:flex;height:200px;width:300px;flex-direction:column}.k{height:150px;width:100%}.o{order:-1}.r{display:flex;gap:4px;align-items:stretch}.h{width:30px}', vue: [b('c', b('k'), b('k'), b('f o')), b('r', b('h'), b('g'), b('h'))] },
 };
 
-interface Arbre { i: number; s: string; e: Arbre[] }
+interface Arbre { i: number; s: string; e: Arbre[]; r?: number | null }
 const arbres = Object.fromEntries(Object.entries(CAS).map(([nom, { css, vue }]) => {
   const exact = new CssExact([{ css: COMMUN + css }], new Set());
   const lu = exact.resoudre(vue, DESSIN, 'page', 'windows');
   const json = (code: string) => exact.table.find((t) => code.endsWith(`.${t.nom}`))!.json;
   let n = 0;
-  const arbre = (x: Bloc): Arbre => ({ i: n++, s: json(lu.de(x)!.code), e: (x.corps as Bloc[]).map(arbre) });
+  const arbre = (x: Bloc): Arbre => ({ i: n++, s: json(lu.de(x)!.code), e: (x.corps as Bloc[]).map(arbre), ...('regle' in x ? { r: x.regle as number | null } : {}) });
   return [nom, { i: -1, s: json(lu.page), e: vue.map(arbre) } as Arbre];
 }));
 
@@ -76,6 +81,7 @@ foreach (var cas in JsonDocument.Parse(File.ReadAllText("cas.json")).RootElement
     {
         foreach (var (rang, c) in boite.Placer(l, h, libre).Places.OrderBy(p => p.Rang))
         {
+            if (boite.Enfants[rang].Style is { Reglable: true }) { var bord = boite.Placer(l, h, libre).Bords!.First(b => b.Rang == rang); Console.WriteLine($"£{cas.Name}|{boite.Enfants[rang].Numero}|{bord.Cote}|{bord.Min:0}|{bord.Max:0}"); }
             Console.WriteLine($"§{cas.Name}|{boite.Enfants[rang].Numero}|{x0 + c.X:0.00}|{y0 + c.Y:0.00}|{c.L:0.00}|{c.H:0.00}");
             Montrer(boite.Enfants[rang], x0 + c.X, y0 + c.Y, c.L, c.H, c.Libre);
         }
@@ -88,7 +94,7 @@ sealed class Boite : IElementDessin
     public readonly int Numero;
     public readonly List<Boite> Enfants;
     public StyleDessine? Style { get; }
-    public Boite(JsonElement j, ContexteDessin x) { this.x = x; Numero = j.GetProperty("i").GetInt32(); Style = StyleDessine.Lire(j.GetProperty("s").GetString()!); Enfants = j.GetProperty("e").EnumerateArray().Select(e => new Boite(e, x)).ToList(); }
+    public Boite(JsonElement j, ContexteDessin x) { this.x = x; Numero = j.GetProperty("i").GetInt32(); Style = StyleDessine.Lire(j.GetProperty("s").GetString()!); if (j.TryGetProperty("r", out var r)) Style = Style.Regler(r.ValueKind == JsonValueKind.Number ? r.GetDouble() : null); Enfants = j.GetProperty("e").EnumerateArray().Select(e => new Boite(e, x)).ToList(); }
     public PlacesDessin Placer(double? l, double? h, bool libre = false) => new PlacerDessin(Style!, x, Enfants) { Contenant = contenant }.Calculer(l, h, libre);
     public TailleDessin Mesurer(double? l, double? h) => Placer(l, h).Taille;
     public double LigneDeBase(double? l, double? h) => 0;
@@ -102,6 +108,7 @@ const module = playwright();
 
 describe.skipIf(!avecDotnet || !module)('Windows : une page dessinée place ses boîtes comme un navigateur', async () => {
   const places = new Map<string, Map<number, number[]>>(), attendues = new Map<string, Map<number, number[]>>();
+  const bords = new Map<string, number[][]>(), bordsAttendus = new Map<string, number[][]>();
   if (avecDotnet && module) {
     const dossier = mkdtempSync(join(tmpdir(), 'humalis-placer-'));
     try {
@@ -114,13 +121,30 @@ describe.skipIf(!avecDotnet || !module)('Windows : une page dessinée place ses 
         const [nom, i, ...cadre] = l.slice(1).split('|');
         places.set(nom!, (places.get(nom!) ?? new Map()).set(Number(i), cadre.map(Number)));
       }
+      for (const l of r.stdout.split('\n').filter((x) => x.startsWith('£'))) { const [nom, ...reste] = l.slice(1).split('|'); bords.set(nom!, [...(bords.get(nom!) ?? []), reste.map(Number)]); }
     } finally { rmSync(dossier, { recursive: true, force: true }); }
     const navigateur = await module.chromium.launch();
     const page = await navigateur.newPage({ viewport: { width: DESSIN.largeur, height: DESSIN.hauteur } });
     for (const [nom, { css, vue }] of Object.entries(CAS)) {
       let n = 0;
-      const html = (x: Bloc): string => `<div data-i="${n++}" class="humalis-bloc ${x.classes.join(' ')}">${(x.corps as Bloc[]).map(html).join('')}</div>`;
+      const html = (x: Bloc): string => `<div data-i="${n++}"${'regle' in x ? ` data-regle="${x.regle}"` : ''} class="humalis-bloc ${x.classes.join(' ')}">${(x.corps as Bloc[]).map(html).join('')}</div>`;
       await page.setContent(`<!doctype html><html><head><style>body{margin:0}::-webkit-scrollbar{display:none}${BASE_DU_NAVIGATEUR}${COMMUN}${css}</style></head><body><div><main class="humalis-page">${vue.map(html).join('')}</main></div></body></html>`);
+      // « largeur reglable » : le code du site lui-même, posé sur la page.
+      const regles: number[][] = await page.evaluate(async (code: string) => {
+        const d = (globalThis as any).document, lus: number[][] = [];
+        const poser = new Function(`${code}; return largeurReglable;`)();
+        for (const e of d.querySelectorAll('[data-regle]')) {
+          const n = e.dataset.regle === 'null' ? null : Number(e.dataset.regle);
+          poser(e, { lire: () => n, ecrire: () => {}, depart: null, nom: 'Régler', repere: 'r' }).largeurHumalis.placer();
+        }
+        await new Promise((fini) => (globalThis as any).requestAnimationFrame(() => (globalThis as any).requestAnimationFrame(fini)));
+        for (const e of d.querySelectorAll('[data-regle]')) {
+          const p = e.querySelector(':scope > .humalis-largeur');
+          lus.push([Number(e.dataset.i), p.hidden ? 0 : p.style.right === '0px' ? 1 : -1, Number(p.getAttribute('aria-valuemin')), Number(p.getAttribute('aria-valuemax'))]);
+        }
+        return lus;
+      }, largeurJs('() => {}'));
+      bordsAttendus.set(nom, regles);
       const lus: [number, number[]][] = await page.evaluate(() => [...(globalThis as any).document.querySelectorAll('[data-i]')].map((e: any) => { const r = e.getBoundingClientRect(); return [Number(e.dataset.i), [r.x, r.y, r.width, r.height]]; }));
       attendues.set(nom, new Map(lus));
     }
@@ -130,5 +154,8 @@ describe.skipIf(!avecDotnet || !module)('Windows : une page dessinée place ses 
     const proche = (a: number[] | undefined, z: number[]) => a?.every((v, i) => Math.abs(v - z[i]!) <= 0.5) ?? false;
     const ecarts = [...attendues.get(nom)!].filter(([i, z]) => !proche(places.get(nom)?.get(i), z)).map(([i, z]) => `n° ${i} : ${places.get(nom)?.get(i)?.join(' ')} au lieu de ${z.join(' ')}`);
     expect(ecarts).toEqual([]);
+    // Sans bord, les limites ne servent pas.
+    const dits = (l: number[][] | undefined) => (l ?? []).map((x) => (x[1] === 0 ? [x[0], 0] : x)).sort((x, y) => x[0]! - y[0]!);
+    expect(dits(bords.get(nom))).toEqual(dits(bordsAttendus.get(nom)));
   });
 });

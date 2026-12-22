@@ -72,6 +72,12 @@ public sealed partial class StyleDessine
     /// <summary>L'épaisseur des quatre bords.</summary>
     public double[] BordsEp = new double[4];
 
+    /// <summary>« largeur reglable » : le bord de la boîte se glisse, et son voisin prend la place qui reste.</summary>
+    public bool Reglable;
+    /// <summary>La largeur que la personne a choisie, en points du dessin ; null : celle du CSS.</summary>
+    public double? Reglee;
+    public StyleDessine Regler(double? largeur) { var t = Copie(); (t.Reglable, t.Reglee) = (true, largeur); return t; }
+
     public static readonly StyleDessine Racine = new() { D = "block" };
     /// <summary>Un élément qui prend toute la largeur, et la hauteur de son contenu.</summary>
     public static readonly StyleDessine Ligne = Lire("{\"d\":\"block\",\"la\":{\"c\":100}}");
@@ -132,7 +138,9 @@ public interface IElementDessin
     void Contenir(double? largeur);
 }
 
-public sealed record PlacesDessin(TailleDessin Taille, List<(int Rang, CadreDessin Cadre)> Places);
+/// <summary>Le bord d'une boîte « largeur reglable » : à droite (1), à gauche (-1), ou aucun (0) sans voisin à côté d'elle ; et ses limites.</summary>
+public sealed record BordDessin(int Rang, int Cote, double Min, double Max);
+public sealed record PlacesDessin(TailleDessin Taille, List<(int Rang, CadreDessin Cadre)> Places, List<BordDessin>? Bords = null);
 
 /// <summary>La place de chaque enfant d'une boîte, comme un navigateur la calcule.</summary>
 public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList<IElementDessin> sub)
@@ -192,7 +200,45 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             var (rang, c) = places[i];
             if (sub[rang].Style is { } t && (t.Tx is not null || t.Ty is not null)) places[i] = (rang, c with { X = c.X + (t.Tx?.En(c.L, x) ?? 0), Y = c.Y + (t.Ty?.En(c.H, x) ?? 0) });
         }
-        return new PlacesDessin(new TailleDessin(tw, th), places);
+        return new PlacesDessin(new TailleDessin(tw, th), places, Bords(places, Math.Max(0, tw - horiz)));
+    }
+
+    // ─── « largeur reglable » ───
+
+    /// <summary>Le côté du voisin et les limites de chaque boîte réglable. Des boîtes empilées n'ont pas de bord.</summary>
+    private List<BordDessin>? Bords(List<(int Rang, CadreDessin Cadre)> places, double place)
+    {
+        List<BordDessin>? bords = null;
+        foreach (var (rang, b) in places)
+        {
+            if (sub[rang].Style is not { Reglable: true } t) continue;
+            var voisins = places.Where(p => p.Rang != rang && sub[p.Rang].Style is not { Ab: true } && p.Cadre.L > 0 && p.Cadre.Y < b.Y + b.H - 1 && p.Cadre.Y + p.Cadre.H > b.Y + 1).Select(p => p.Cadre).ToList();
+            var cote = b.L <= 0 ? 0 : voisins.Any(v => v.X >= b.X + b.L - 1) ? 1 : voisins.Any(v => v.X + v.L <= b.X + 1) ? -1 : 0;
+            var (min, max) = Limites(rang, t, place);
+            (bords ??= new()).Add(new BordDessin(rang, cote, min, max));
+        }
+        return bords;
+    }
+
+    /// <summary>De son minimum (120 points sans « min-width ») à son maximum, en laissant à chaque voisin le sien.</summary>
+    private (double Min, double Max) Limites(int rang, StyleDessine t, double place)
+    {
+        double Mini(StyleDessine? e, int? colonne) => Math.Max(e?.Lm?.En(place, x) is > 0 and { } v ? v : 120 * x.Z, colonne is { } c && s.Co is { } co && c < co.Length ? co[c].Mi?.En(place, x) ?? 0 : 0);
+        var flot = Flot();
+        int? Colonne(int i) => s.D == "grid" && s.Co is { Length: > 0 } co && co[0].Af is null && flot.Count <= co.Length ? flot.IndexOf(i) : null;
+        var min = Mini(t, Colonne(rang));
+        double marges = Marges(t, place) is var mt ? mt[1] + mt[3] : 0;
+        var autres = flot.Where(i => i != rang).Sum(i => { var m = Marges(sub[i].Style, place); return Mini(sub[i].Style, Colonne(i)) + m[1] + m[3]; });
+        var libre = place - marges - autres - (flot.Count - 1) * s.Gc * x.Z;
+        return (min, Math.Max(min, Math.Min(t.LM?.En(place, x) ?? double.PositiveInfinity, libre)));
+    }
+
+    private double? LargeurReglee(int rang, StyleDessine? t, double? place)
+    {
+        // Seule dans sa ligne, elle garde la largeur du CSS.
+        if (t is not { Reglable: true, Reglee: { } voulue } || place is not { } l || Flot().Count < 2) return null;
+        var (min, max) = Limites(rang, t, l);
+        return Math.Clamp(voulue * x.Z, min, max);
     }
 
     private List<int> Flot() => Enumerable.Range(0, sub.Count).Where(i => sub[i].Style is not { Ab: true } && sub[i].Style?.D != "none").ToList();
@@ -311,6 +357,8 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         public double Mp, Mc, Base, Taille, Ct;
         public double? FixeC, FixeP, Plancher;
         public bool Etire;
+        /// <summary>« flex-grow », « flex-shrink ».</summary>
+        public double Fg, Fs = 1;
     }
 
     private Disposition Flex(double? w, double? h, List<int> flot)
@@ -331,9 +379,13 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             var fixeC = colonne ? t?.La?.En(w, x) : HauteurDe(t, h);
             if (fixeC is { } donnee) fixeC = Borner(donnee, colonne ? t!.Lm : t!.Hm, colonne ? t.LM : t.HM, croise);
             var etire = (t?.As ?? aligne) == "x" && (colonne ? t?.La : t?.Ha) is null && !Auto(t, colonne ? 3 : 0) && !Auto(t, colonne ? 1 : 2);
+            // « largeur reglable » : la largeur choisie, qui ne grandit ni ne rétrécit.
+            var reglee = colonne ? null : LargeurReglee(i, t, w);
+            if (reglee is not null) fixeP = reglee;
             double depart;
             double? plancher = null;
-            if (t?.Fb?.En(principal, x) is { } b && !(t.Fb.C == 0 && principal is null)) depart = b;
+            if (reglee is { } choisie) depart = choisie;
+            else if (t?.Fb?.En(principal, x) is { } b && !(t.Fb.C == 0 && principal is null)) depart = b;
             else if (fixeP is { } fp) depart = fp;
             else
             {
@@ -343,10 +395,19 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
                 depart = AxeP(mesure);
             }
             // « flex: 1 » part de zéro, mais jamais sous ce que son contenu demande.
-            if (t?.Fb is not null && principal is not null) plancher = Plancher(i, t, colonne, fixeP, fixeC ?? Moins(croise, mc));
+            if (t?.Fb is not null && principal is not null && reglee is null) plancher = Plancher(i, t, colonne, fixeP, fixeC ?? Moins(croise, mc));
             var dansSesBornes = Borner(Math.Max(depart, plancher ?? 0), colonne ? t?.Hm : t?.Lm, colonne ? t?.HM : t?.LM, principal);
-            return new ItemFlex { Rang = i, T = t, M = m, Mp = mp, Mc = mc, Depart = depart, Base = dansSesBornes, Taille = dansSesBornes, Plancher = plancher, FixeP = fixeP, FixeC = fixeC, Etire = etire };
+            return new ItemFlex { Rang = i, T = t, M = m, Mp = mp, Mc = mc, Depart = depart, Base = dansSesBornes, Taille = dansSesBornes, Plancher = plancher, FixeP = fixeP, FixeC = fixeC, Etire = etire, Fg = reglee is null ? t?.Fg ?? 0 : 0, Fs = reglee is null ? t?.Fs ?? 1 : 0 };
         }).ToList();
+        // « largeur reglable » : son voisin prend toute la place qui reste, sauf si le CSS a déjà choisi qui s'étire.
+        var regle = colonne || principal is null || s.Wr ? -1 : items.FindIndex(k => k.T is { Reglable: true });
+        if (regle >= 0 && items.Count > 1 && !items.Where((k, n) => n != regle).Any(k => k.Fg > 0))
+        {
+            var v = items[regle + 1 < items.Count ? regle + 1 : regle - 1];
+            v.Plancher = Plancher(v.Rang, v.T, false, null, v.FixeC ?? Moins(croise, v.Mc));
+            (v.Fg, v.Fs, v.Depart) = (1, 1, 0);
+            v.Base = v.Taille = Borner(v.Plancher.Value, v.T?.Lm, v.T?.LM, principal);
+        }
 
         // Les lignes : une seule, sauf « flex-wrap: wrap ».
         var lignes = new List<List<ItemFlex>> { new() };
@@ -453,7 +514,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             (colonne ? k.T?.HM : k.T?.LM)?.En(principal, x) ?? double.PositiveInfinity);
         var grandit = l.Sum(k => k.Base + k.Mp) < place;
         // Ce qui rétrécit est le contenu : l'espace intérieur et les bords n'y comptent pas.
-        double Part(ItemFlex k) => grandit ? k.T?.Fg ?? 0 : (k.T?.Fs ?? 1) * Math.Max(0, k.Depart - Autour(k.T, colonne, colonne ? croise : principal));
+        double Part(ItemFlex k) => grandit ? k.Fg : k.Fs * Math.Max(0, k.Depart - Autour(k.T, colonne, colonne ? croise : principal));
         var libres = l.Where(k => Part(k) > 0).ToList();
         while (libres.Count > 0)
         {
@@ -530,6 +591,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             pistes = Enumerable.Repeat(new PisteDessin(null, 1, null), n).ToArray();
         }
         var nc = pistes.Length;
+        if (nc > 1) pistes = pistes.ToArray();
         var cases = new List<CaseGrille>();
         var occupe = new HashSet<(int, int)>();
         int cl = 0, cc = 0;
@@ -552,6 +614,8 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             cases.Add(new CaseGrille(i, t, c, nC, l, nL));
             if (debutL is null) { cl = l; cc = c + nC; }
         }
+        // « largeur reglable » : sa colonne suit la largeur choisie.
+        foreach (var c in cases) if (nc > 1 && c.Nc == 1 && LargeurReglee(c.Rang, c.T, w) is { } reglee) { var m = Marges(c.T, w); pistes[c.C] = new PisteDessin(new MesureDessin { P = (reglee + m[1] + m[3]) / x.Z }, null, null); }
         // Les colonnes.
         var largeurs = new double[nc];
         double totalFr = 0;
@@ -611,7 +675,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         double LargeurCase(CaseGrille c) => largeurs.Skip(c.C).Take(c.Nc).Sum() + (c.Nc - 1) * ecartC;
         TailleDessin TailleItem(CaseGrille c, double lc)
         {
-            var fw = c.T?.La?.En(lc, x);
+            var fw = LargeurReglee(c.Rang, c.T, w) is not null && nc > 1 ? Math.Max(0, lc) : c.T?.La?.En(lc, x);
             var fh = c.T?.Ha?.En(null, x);
             if ((c.T?.Js ?? s.Ji ?? "x") == "x" || fw is not null) return sub[c.Rang].Mesurer(fw ?? Math.Max(0, lc), fh);
             var t = sub[c.Rang].Mesurer(null, fh);
@@ -657,7 +721,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             double px = dx + largeurs.Take(c.C).Sum() + c.C * ecartC, py = dy + hauteurs.Take(c.L).Sum() + c.L * ecartL;
             string enL = c.T?.Js ?? s.Ji ?? "x", enH = c.T?.As ?? s.Ai ?? "x";
             double dispoL = Math.Max(0, lc - m[1] - m[3]), dispoH = Math.Max(0, hc - m[0] - m[2]);
-            double? fw = c.T?.La?.En(lc, x), fh = c.T?.Ha?.En(hc, x);
+            double? fw = LargeurReglee(c.Rang, c.T, w) is not null && nc > 1 ? dispoL : c.T?.La?.En(lc, x), fh = c.T?.Ha?.En(hc, x);
             double tw = fw ?? dispoL, th = fh ?? dispoH;
             var sansStyle = c.T is null;
             if ((enL != "x" && fw is null) || sansStyle)
