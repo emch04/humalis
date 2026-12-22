@@ -439,6 +439,7 @@ export const CODES: Record<string, string> = {
   "vue-web-adresse-pas-texte": "HUM-0803",
   "vue-web-evenement-sans-vue": "HUM-0804",
   "vue-web-evenement-tournure": "HUM-0805",
+  "contenu-fichier-hors-action": "HUM-3738",
   "media-variable-incompatible": "HUM-0372",
   "emails-service-nomme": "HUM-0373",
   "lien-sans-page": "HUM-0374",

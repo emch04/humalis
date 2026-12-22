@@ -1184,6 +1184,12 @@ page "ventes" :
     vueWebSeule('vue web "https://exemple.com/connexion" avec description "Page de connexion du service" et nom "service"', 'quand la vue web "service" change :', '    afficher "Page : {adresse}"'),
     vueWebSeule('vue web "https://exemple.com/connexion" avec description "Page de connexion du service" et nom "service"', 'quand la vue web "service" change d\'adresse :', '    afficher "Page : {adresse}"'),
     'écrivez « change d’adresse »'),
+  e('contenu-fichier-hors-action', 'sens', 'Le contenu d’un fichier lu hors d’une action',
+    'Lire un fichier prend du temps et peut rater. Dans ce que la page affiche, ou dans une condition, il serait relu sans arrêt.',
+    'Lis-le dans une action d’un événement, puis garde le résultat dans une variable.',
+    'page "piece" :\n    variable piece = rien\n    titre "Pièce"\n    fichier "Joindre" dans piece accepte images\n    texte en base64 de piece',
+    'page "piece" :\n    variable piece = rien\n    variable contenu = ""\n    titre "Pièce"\n    fichier "Joindre" dans piece accepte images\n    bouton "Lire"\n    quand l\'utilisateur clique sur "Lire" :\n        changer contenu par en base64 de piece\n    texte contenu',
+    'lit un fichier : écrivez-le directement dans une action'),
 ];
 
 /** Une page des ventes, avec sa liste, et des lignes écrites après. */

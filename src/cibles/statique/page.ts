@@ -461,6 +461,9 @@ export class GenerateurPage {
         case 'locale':
           this.contexte.types.set(action.nom, action.typeValeur);
           break;
+        case 'lectureFichier':
+          this.contexte.types.set(action.nom, { genre: 'octets' });
+          break;
         case 'si':
           this.parcourirActions(action.alors);
           this.parcourirActions(action.sinon);
@@ -2435,7 +2438,7 @@ export function contientRequete(actions: Action[]): boolean {
 }
 
 
-const ATTENTES = new Set<Action['type']>(['salon', 'parallele', 'gesteReunion', 'compteSecurise', 'prisePhoto', 'enregistrerAudio', 'enregistrerVideo', 'recadrerPhoto', 'scannerDocument', 'scanCode', 'localisation', 'verificationIdentite', 'changementCompte', 'paiement', 'demandeIa', 'parlerAgent', 'classerIa', 'transcription', 'lectureVoix', 'changementRole', 'activationNotifications', 'requete', 'suppression', 'modification', 'connexion', 'deconnexion', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'confirmation', 'copie', 'partage', 'telechargementCsv', 'recharger', 'envoiFichier', 'telechargementBon', 'telechargementSource', 'signatureDefi', 'connexionGoogle', 'connexionApple', 'changementMotDePasse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'essayer']);
+const ATTENTES = new Set<Action['type']>(['lectureFichier', 'salon', 'parallele', 'gesteReunion', 'compteSecurise', 'prisePhoto', 'enregistrerAudio', 'enregistrerVideo', 'recadrerPhoto', 'scannerDocument', 'scanCode', 'localisation', 'verificationIdentite', 'changementCompte', 'paiement', 'demandeIa', 'parlerAgent', 'classerIa', 'transcription', 'lectureVoix', 'changementRole', 'activationNotifications', 'requete', 'suppression', 'modification', 'connexion', 'deconnexion', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'confirmation', 'copie', 'partage', 'telechargementCsv', 'recharger', 'envoiFichier', 'telechargementBon', 'telechargementSource', 'signatureDefi', 'connexionGoogle', 'connexionApple', 'changementMotDePasse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'essayer']);
 
 /** Vrai si le bloc d'une minuterie contient « arreter » pour elle (hors d'une boucle). */
 export function arrete(actions: Action[]): boolean {

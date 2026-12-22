@@ -155,6 +155,13 @@ export class EcrivainActions {
         this.x.portee.variables.set(a.nom, { lire: nom, locale: nom });
         return;
       }
+      case 'lectureFichier': {
+        const nom = nomCs(a.nom);
+        e.ligne(`object? ${nom} = await Fichiers.${c.essai ? 'Octets' : 'OctetsOuDire'}(${this.x.expr(a.fichier)});`);
+        if (!c.essai) e.ligne(`if (${nom} is null) return;`);
+        this.x.portee.variables.set(a.nom, { lire: nom, locale: nom });
+        return;
+      }
       case 'ajout':
         // Une liste de la fonction grandit sur place ; celle d'une page est remplacée, pour qu'elle se redessine.
         return this.ecrireAffectation(e, a.liste, (actuel) => `V.${a.unique ? 'AjouterUnique' : this.x.portee.enPlace?.has(a.liste) ? 'AjouterSurPlace' : 'Ajouter'}(${actuel}, ${this.x.expr(a.valeur)})`);

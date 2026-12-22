@@ -1479,6 +1479,8 @@ type ActionSeule =
   | { type: 'compteSecurise'; quoi: 'connexionCle' | 'ajoutCle' | 'doubleAuthentification' }
   /** « signer defi.options avec cle d'acces dans signature » : la réponse WebAuthn d'une clé de l'appareil. */
   | { type: 'signatureDefi'; options: Valeur; resultat: string }
+  /** « en base64 de piece », « octets de piece » : les octets du fichier choisi, lus juste avant l'action qui les emploie. Raté : comme un envoi refusé. */
+  | { type: 'lectureFichier'; nom: string; fichier: Valeur }
   /** « changer le mot de passe avec … et … » : celui du compte connecté, vérifié par le serveur. */
   | { type: 'changementMotDePasse'; actuel: Valeur; nouveau: Valeur }
   /** « inviter champ "Adresse" comme admin » : un lien par e-mail. */

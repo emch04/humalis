@@ -1597,9 +1597,14 @@ page "profil" :
 
 - `fichier "Choisir une photo" dans photo` : le libellé est le texte du
   bouton ; `photo` reçoit le fichier choisi, ou `rien`. Un fichier choisi a
-  quatre champs, en lecture seule : `nom`, `taille` (en octets), `type` (un
-  mot : `image`, `audio`, `video`, `pdf`, `document`) et `apercu` (une
-  adresse locale, seulement pour des images, des sons et des vidéos).
+  cinq champs, en lecture seule : `nom`, `taille` (en octets), `type` (un
+  mot : `image`, `audio`, `video`, `pdf`, `document`), `mime` (son type exact,
+  `image/png`) et `apercu` (une adresse locale, seulement pour des images, des
+  sons et des vidéos).
+- Son contenu se met aussi dans du JSON : `envoyer requete vers "pieces" de la
+  source "api" avec contenu = en base64 de photo`. `octets de photo` donne ses
+  octets, `empreinte de photo` son empreinte. Dans une action seulement, 25 Mo
+  au plus.
 - `accepte` prend des mots d'une liste fermée : `images`, `audio`, `videos`,
   `pdf`, `documents` (`accepte images ou pdf`). Le SVG n'est pas une image
   acceptée : il peut contenir du script. `maximum 5 Mo` (ou `500 Ko`) fixe la

@@ -109,7 +109,7 @@ import { verifierAccessibilite, verifierContrasteDuTheme } from './accessibilite
 import { niveauxDesSousTitres } from './niveaux.js';
 import { verifierElementEcran, verifierBlocEcran, texteSimple, type Signaler } from './ecran.js';
 import { connaitreIconesDessinees } from '../vocabulaire/icones.js';
-import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, TYPE_FICHIER_DU_SERVEUR, type FichiersDeLaPage } from './fichiers.js';
+import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, estFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, TYPE_FICHIER_DU_SERVEUR, type FichiersDeLaPage } from './fichiers.js';
 import { verifierCarte, verifierMarqueur } from './carte.js';
 import { JeuxDeLaPage, MOUVEMENTS, sceneDuTest, TYPE_POINT } from './jeux.js';
 import { normaliserCarteGraphique, verifierBoucleCarteGraphique, verifierCarteGraphique, type HoteNoyau } from './gpu.js';
@@ -375,6 +375,8 @@ export interface ResultatAnalyse {
   referencesLangue: Map<Expression, string>;
   /** « changer langue par anglais » : le code de la langue choisie. */
   changementsLangue: Map<Instruction, string>;
+  /** « en base64 de piece » : le fichier que cette opération lit, et le nom de la variable qui reçoit ses octets avant l'action. */
+  fichiersLus: Map<Expression, { nom: string; fichier: Expression }>;
 }
 
 /** Ce que l'analyse sait d'une fonction : ce qu'elle rend, et les types reçus à chaque appel. */
@@ -636,6 +638,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     langues: { langues: [], traductions: new Map(), suiventLaLangue: new Set() },
     referencesLangue: new Map(),
     changementsLangue: new Map(),
+    fichiersLus: new Map(),
   };
   verifierDossiersMedias(programme.dossiersMedias ?? [], (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }));
   // « couleur fond » et « couleur texte » du thème : le texte des pages doit se lire sur leur fond.
@@ -983,6 +986,9 @@ const NOMS_OPERATEURS: Record<string, string> = {
   inferieurOuEgal: 'est inférieur ou égal à',
   superieurOuEgal: 'est supérieur ou égal à',
 };
+
+/** Les valeurs qui se calculent toujours, une fois : un fichier peut s'y lire (« lecturePermise »). */
+const VALEURS_QUI_LISENT = new Set<Expression['type']>(['Chaine', 'Calcul', 'OperationGeneraliste', 'OperationTexte', 'Remplacement', 'Fiche', 'Liste']);
 
 class AnalysePage {
   private readonly portees = new Portees();
@@ -1501,6 +1507,12 @@ class AnalysePage {
   }
 
   private instruction(instruction: Instruction, contexte: Contexte, place: Place): void {
+    const avant = this.lecturePermise;
+    this.lecturePermise = contexte === 'evenement' && this.fonctionOuverte === undefined && !this.dansProgramme;
+    try { this.uneInstruction(instruction, contexte, place); } finally { this.lecturePermise = avant; }
+  }
+
+  private uneInstruction(instruction: Instruction, contexte: Contexte, place: Place): void {
     // Une fonction calcule : elle n'affiche rien, n'envoie rien, ne change pas de page.
     const interdite = this.fonctionOuverte ? actionInterditeDansUneFonction(instruction) : undefined;
     // Une tâche ou une suite d'un programme (« lancer tache f(x) », « rend suite de … ») écrit dans le terminal, comme le programme.
@@ -3693,6 +3705,12 @@ class AnalysePage {
   }
 
   private comparaison(test: Test): void {
+    const avant = this.lecturePermise;
+    this.lecturePermise = false;
+    try { this.laComparaison(test); } finally { this.lecturePermise = avant; }
+  }
+
+  private laComparaison(test: Test): void {
     // « … et … », « … ou … » : chaque morceau est vérifié.
     if (test.type === 'Combinaison') {
       this.comparaison(test.gauche);
@@ -3874,7 +3892,16 @@ class AnalysePage {
     return liste;
   }
 
+  /** Les valeurs d'une action où un fichier peut se lire : tout le reste (une condition, un choix, une fonction) se recalcule, ou ne se calcule pas toujours. */
+  private lecturePermise = false;
+
   private typeDe(expression: Expression): TypeValeur {
+    if (!this.lecturePermise || VALEURS_QUI_LISENT.has(expression.type)) return this.typeDeLaValeur(expression);
+    this.lecturePermise = false;
+    try { return this.typeDeLaValeur(expression); } finally { this.lecturePermise = true; }
+  }
+
+  private typeDeLaValeur(expression: Expression): TypeValeur {
     switch (expression.type) {
       case 'PlusProches':
         return this.plusProches(expression);
@@ -4791,6 +4818,12 @@ class AnalysePage {
       if (i === 0 && expression.operation === 'resoudreEdo' && a.type === 'FonctionAnonyme') return this.fonctionAnonyme(a, [NOMBRE, listeDe(NOMBRE)]);
       return this.typeDe(a);
     });
+    // « en base64 de piece », « octets de piece », « empreinte de piece » : le contenu d'un fichier choisi, lu juste avant l'action.
+    if (['octetsDe', 'enBase64', 'enHexadecimal', 'empreinte'].includes(expression.operation) && estFichierChoisi(types[0])) {
+      if (!this.lecturePermise) this.erreur(`${mot} lit un fichier : écrivez-le directement dans une action (envoyer requete …, changer … par), hors d'une condition, d'un choix entre parenthèses et d'une fonction.`, expression.ligne);
+      this.resultat.fichiersLus.set(expression, { nom: `contenu_du_fichier_${this.resultat.fichiersLus.size + 1}`, fichier: expression.arguments[0]! });
+      return expression.operation === 'octetsDe' ? OCTETS : TEXTE;
+    }
     const attendre = (i: number, genre: 'texte' | 'nombre' | 'liste' | 'octets', quoi: string) => {
       const type = types[i];
       if (type && estConnu(type) && type.genre !== genre) this.erreur(`${mot} attend ${quoi} ; ${decrire(expression.arguments[i])} est ${decrireType(type)}.`, expression.ligne);

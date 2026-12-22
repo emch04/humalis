@@ -142,6 +142,8 @@ export const AUTRES_LANGUES: Record<string, AutresLangues> = {
   ' Ko': { es: ' KB', pt: ' KB', sw: ' KB', ln: ' Ko' },
   ' octets': { es: ' bytes', pt: ' bytes', sw: ' baiti', ln: ' octets' },
   'Ce fichier est trop gros pour le serveur.': { es: 'Este archivo es demasiado grande para el servidor.', pt: 'Este ficheiro é demasiado grande para o servidor.', sw: 'Faili hii ni kubwa mno kwa seva.', ln: 'Fichier oyo eleki monene mpo na serveur.' },
+  "Le fichier n'a pas pu être lu.": { es: 'No se ha podido leer el archivo.', pt: 'Não foi possível ler o ficheiro.', sw: 'Faili haikuweza kusomwa.', ln: 'Fichier ekokaki kotangama te.' },
+  'Ce fichier est trop gros : 25 Mo au plus.': { es: 'Este archivo es demasiado grande: 25 MB como máximo.', pt: 'Este ficheiro é demasiado grande: 25 MB no máximo.', sw: 'Faili hii ni kubwa mno: isizidi MB 25.', ln: 'Fichier oyo eleki monene: 25 Mo na suka.' },
   "Choisissez d'abord un fichier.": { es: 'Elija primero un archivo.', pt: 'Escolha primeiro um ficheiro.', sw: 'Chagua faili kwanza.', ln: 'Pona liboso fichier moko.' },
   'AAAA-MM-JJ': { es: 'AAAA-MM-DD', pt: 'AAAA-MM-DD', sw: 'YYYY-MM-DD', ln: 'AAAA-MM-JJ' },
   'Fermer le message': { es: 'Cerrar el mensaje', pt: 'Fechar a mensagem', sw: 'Funga ujumbe', ln: 'Kanga nsango' },

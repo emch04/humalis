@@ -1116,12 +1116,25 @@ class Construction {
   private actions(instructions: Instruction[]): Action[] {
     const resultat: Action[] = [];
     for (const instruction of instructions) {
-      for (const action of this.actionsSansLigne([instruction])) {
+      const faites = this.actionsSansLigne([instruction]);
+      for (const action of [...this.lecturesDe(faites), ...faites]) {
         if (action.ligne === undefined && instruction.ligne > 0) action.ligne = instruction.ligne;
         resultat.push(action);
       }
     }
     return resultat;
+  }
+
+  /** Les fichiers que ces actions emploient, à lire avant elles ; ceux d'un bloc intérieur y sont déjà lus. */
+  private readonly fichiersPlaces = new Set<string>();
+  private lecturesDe(actions: Action[]): Action[] {
+    if (this.analyse.fichiersLus.size === 0) return [];
+    const ecrites = JSON.stringify(actions);
+    return [...this.analyse.fichiersLus.values()].flatMap(({ nom, fichier }): Action[] => {
+      if (this.fichiersPlaces.has(nom) || !ecrites.includes(`"${nom}"`)) return [];
+      this.fichiersPlaces.add(nom);
+      return [{ type: 'lectureFichier', nom, fichier: this.valeur(fichier) }];
+    });
   }
 
   private actionsSansLigne(instructions: Instruction[]): Action[] {
@@ -2245,6 +2258,11 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     case 'OperationGeneraliste':
       if (analyse.symbolique.expressionsFormules.has(expression)) {
         return traduireEnFormuleExacte(expression, analyse, valeur);
+      }
+      const lu = analyse.fichiersLus.get(expression);
+      if (lu) {
+        const octets: Valeur = { type: 'variable', nom: lu.nom };
+        return expression.operation === 'octetsDe' ? octets : { type: 'generaliste', operation: expression.operation, arguments: [octets] };
       }
       return { type: 'generaliste', operation: expression.operation, arguments: [
         ...expression.arguments.map(valeur),

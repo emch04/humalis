@@ -107,6 +107,8 @@ export const MESSAGES: Versions[] = [
   { fr: ' octets', en: ' bytes' },
   { fr: 'Ce fichier est trop gros pour le serveur.', en: 'This file is too large for the server.' },
   { fr: "Choisissez d'abord un fichier.", en: 'Choose a file first.' },
+  { fr: "Le fichier n'a pas pu être lu.", en: 'The file could not be read.' },
+  { fr: 'Ce fichier est trop gros : 25 Mo au plus.', en: 'This file is too large: 25 MB at most.' },
   { fr: 'AAAA-MM-JJ', en: 'YYYY-MM-DD' },
   { fr: 'Fermer le message', en: 'Close the message' },
   { fr: 'Aller au contenu', en: 'Skip to content' },

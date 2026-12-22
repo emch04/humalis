@@ -45,7 +45,7 @@ export function outilsJs(b: BesoinsOutils): string {
   const exportes = [
     'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'suivreLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage',
     'retirerPremier', ...NOMS_GENERALISTE, ...NOMS_MATHS_EXACTES, 'estDecimalHumalis', 'decimalHumalis', 'bornerQuotientDecimalHumalis', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', ...NOMS_FORMES_TEXTE,
-    'lireMemoire', 'garderMemoire', 'memoriserSecret', 'lirePartage', 'garderPartage', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', 'imageDuSite',
+    'lireMemoire', 'garderMemoire', 'memoriserSecret', 'lirePartage', 'garderPartage', 'copier', 'partager', 'telechargerCsv', 'octetsDuFichierHumalis', 'confirmer', 'noter', 'journalHumalis', 'imageDuSite',
     ...exportsElements(usage),
     ...(usage.carrousel ? ['activerCarrousel'] : []),
     ...(usage.motDePasse ? ['activerMotDePasse'] : []),
@@ -57,6 +57,18 @@ export function outilsJs(b: BesoinsOutils): string {
   ];
   return `// Produit par Humalis : les outils des pages. L'assembleur ne garde que ce qui sert.
 import { signal, effet, nettoyer, executer } from './moteur.js';
+
+/** « en base64 de piece », « octets de piece » : le contenu d'un fichier choisi. Raté, l'erreur est levée, ou dite avec « dire ». */
+async function octetsDuFichierHumalis(fichier, dire) {
+  const lire = async () => {
+    const brut = fichier?.brut;
+    if (!(brut instanceof Blob)) throw new Error("Choisissez d'abord un fichier.");
+    if (brut.size > 25 * 1024 * 1024) throw new Error('Ce fichier est trop gros : 25 Mo au plus.');
+    try { return new Uint8Array(await brut.arrayBuffer()); } catch { throw new Error("Le fichier n'a pas pu être lu."); }
+  };
+  if (!dire) return lire();
+  try { return await lire(); } catch (erreur) { dire(erreur.message, 'erreur'); return null; }
+}
 
 /** Crée un élément, pour les zones dessinées d'un bloc (cartes, étoiles…). */
 function creer(balise, attributs, ...enfants) {

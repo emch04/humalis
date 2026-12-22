@@ -144,6 +144,12 @@ export class EcrivainActions {
         this.v.portee.variables.set(a.nom, nom);
         return;
       }
+      case 'lectureFichier': {
+        const nom = this.nomLocal(a.nom), fichier = this.v.x(a.fichier);
+        e.ligne(`val ${nom}: Any? = ${c.essai ? `octetsDuFichierHumalis(${fichier})` : `octetsDuFichierOuDire(${fichier}) ?: ${sortie(c)}`}`);
+        this.v.portee.variables.set(a.nom, nom);
+        return;
+      }
       case 'ajout': {
         const liste = this.variable(a.liste);
         if (!liste) return this.hote.refuser(`« ajouter … a ${a.liste} » : cette liste est inconnue ici`);

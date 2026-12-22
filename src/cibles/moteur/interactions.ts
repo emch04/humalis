@@ -272,7 +272,7 @@ export function choixFichier(cadre, { libelle, boite, familles, maximum, plusieu
       const type = famille?.extensions ? extension.slice(1) : famille ? MOTS[famille.nom] : mime.startsWith('image/') ? 'image' : 'fichier';
       const octets = mime.startsWith('image/') ? new Uint8Array(await fichier.arrayBuffer()) : undefined;
       if (!actif || tour !== version) return;
-      gardes.push({ nom: fichier.name, taille: fichier.size, type, apercu: adresse, brut: fichier, ...(octets ? { octets } : {}) });
+      gardes.push({ nom: fichier.name, taille: fichier.size, type, mime, apercu: adresse, brut: fichier, ...(octets ? { octets } : {}) });
     }
     if (!actif || tour !== version) return;
     erreur.textContent = refus.join(' ');

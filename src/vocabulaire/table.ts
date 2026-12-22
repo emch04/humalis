@@ -723,7 +723,7 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
     contextes: ['tournure'],
     cibles: partout('base64 du texte en UTF-8'),
     couvre: [],
-    description: '« en base64 de t » écrit le texte en base64 ; « depuis base64 de t » le relit.',
+    description: '« en base64 de t » écrit le texte en base64 ; « depuis base64 de t » le relit. « en base64 de piece » lit un fichier choisi dans la page (25 Mo au plus), dans une action.',
     exemple: 'programme :\n    afficher en base64 de "Bonjour"',
     statut: 'supporte',
     etape: 9,

@@ -802,6 +802,23 @@ struct FichierChoisi: Codable, Hashable, Sendable, AffichableHumalis {
     var enTexteHumalis: String { nom }
 }
 
+/** « en base64 de piece », « octets de piece » : le contenu d'un fichier choisi, 25 Mo au plus. */
+func octetsDuFichierHumalis(_ fichier: FichierChoisi?) throws -> OctetsHumalis {
+    guard let fichier else { throw ErreurHumalis.refus("Choisissez d'abord un fichier.") }
+    let taille = (try? FileManager.default.attributesOfItem(atPath: fichier.url.path)[.size] as? Int) ?? 0
+    if taille > 25 * 1024 * 1024 { throw ErreurHumalis.refus("Ce fichier est trop gros : 25 Mo au plus.") }
+    guard let donnees = try? Data(contentsOf: fichier.url) else { throw ErreurHumalis.refus("Le fichier n'a pas pu être lu.") }
+    return OctetsHumalis(donnees)
+}
+
+/** Le même, hors d'un « essayer » : la raison s'affiche, et l'événement s'arrête. */
+@MainActor func octetsDuFichierOuDire(_ fichier: FichierChoisi?) -> OctetsHumalis? {
+    do { return try octetsDuFichierHumalis(fichier) } catch {
+        Messages.commun.afficher(raisonDe(error), .erreur)
+        return nil
+    }
+}
+
 private let motsDesFamilles = ["images": "image", "audio": "audio", "videos": "video", "pdf": "pdf", "documents": "document"]
 private let refusDesFamilles = ["images": "une image", "audio": "un son", "videos": "une vidéo", "pdf": "un PDF", "documents": "un document"]
 

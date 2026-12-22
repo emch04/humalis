@@ -8957,6 +8957,36 @@ l'envoie en POST, `modifier photo` en PATCH, `modifier photo par remplacement` e
 PUT. Une route qui dit à la fois `creer` et `modifier` est refusée : gardez-en une
 seule.
 
+Une API veut le contenu dans du JSON ? `en base64 de piece` le donne en texte, et `octets de piece` en octets
+(pour `empreinte de`, ou `texte de (octets de piece)` si c'est un fichier texte). `piece.mime` est son type exact
+(`image/png`), quand `piece.type` n'est que sa famille (`image`).
+
+```humalis
+source "api" :
+    adresse "https://api.exemple.fr"
+    donnee piece_jointe :
+        nom : texte
+        contenu : texte
+    route "pieces" :
+        creer piece_jointe
+
+page "message" :
+    variable piece = rien
+    titre "Joindre un fichier"
+    fichier "Joindre" dans piece accepte images ou pdf avec maximum 5 Mo
+    bouton "Envoyer"
+    quand l'utilisateur clique sur "Envoyer" :
+        si piece n'est pas rien :
+            essayer :
+                envoyer requete vers "pieces" de la source "api" avec nom = piece.nom et contenu = en base64 de piece
+            si erreur :
+                afficher erreur "{raison}"
+```
+
+Le fichier est lu juste avant l'action, 25 Mo au plus : au-delà, `envoyer fichier` reste le bon choix. Un fichier
+absent ou illisible arrête l'événement comme un envoi refusé, ou passe à `si erreur`. Cela s'écrit dans une action
+d'un événement, pas dans une condition ni dans ce que la page affiche.
+
 `avec icone "photo"` montre une icône seule sur le bouton ; le libellé reste
 lu par les lecteurs d'écran et s'affiche au survol.
 

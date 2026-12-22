@@ -206,6 +206,13 @@ export class EcrivainActions {
         this.v.portee.variables.set(a.nom, { code: nom, type, opt: valeur.opt, ...(valeur.origine ? { origine: valeur.origine } : {}) });
         return;
       }
+      case 'lectureFichier': {
+        const nom = nomSwift(a.nom), fichier = this.x(a.fichier).code;
+        if (c.essai) e.ligne(`let ${nom}: OctetsHumalis = try octetsDuFichierHumalis(${fichier})`);
+        else e.ligne(`guard let ${nom} = octetsDuFichierOuDire(${fichier}) else { ${sortie(c)} }`);
+        this.v.portee.variables.set(a.nom, { code: nom, type: { genre: 'octets' }, opt: false });
+        return;
+      }
       case 'ajout': {
         const liste = this.variable(a.liste);
         if (!liste) return this.hote.refuser(this.hote.ligne, `« ajouter à ${a.liste} » : cette liste est inconnue ici`);

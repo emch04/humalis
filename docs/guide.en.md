@@ -8910,6 +8910,12 @@ with `en corps brut`. The method follows the source's route: `creer photo` sends
 with POST, `modifier photo` with PATCH, `modifier photo par remplacement` with PUT.
 A route that says both `creer` and `modifier` is refused: keep only one.
 
+Does an API want the content inside JSON? `en base64 de file` gives it as text, and `octets de file` as bytes (for
+`empreinte de`, or `texte de (octets de file)` for a text file). `file.mime` is its exact type (`image/png`), while
+`file.type` is only its family (`image`): `envoyer requete vers "files" de la source "api" avec content = en base64 de file`.
+The file is read just before the action, 25 MB at most; a missing or unreadable file stops the event like a refused
+request, or goes to `si erreur`. This is written in an action of an event, not in a condition nor in what the page shows.
+
 `avec icone "photo"` shows the icon alone on the button; the label is still
 read by screen readers and shown on hover.
 
