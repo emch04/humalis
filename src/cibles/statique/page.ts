@@ -707,13 +707,19 @@ ${prise}${code}}
   protected ecrireChargements(e: Ecrivain): void {
     const modifs = modifiees(this.chargements);
     const debuts = this.debutsChargement.length > 1 ? this.debutsChargement : [0];
+    const declares = new Set<string>();
     debuts.forEach((debut, i) => {
       const evenement = this.chargements.slice(debut, debuts[i + 1]);
+      // Deux événements qui déclarent le même nom : le second a sa propre portée.
+      const noms = evenement.flatMap((a) => (a.type === 'locale' ? [a.nom] : []));
+      const aPart = noms.some((nom) => declares.has(nom));
+      for (const nom of noms) declares.add(nom);
       const corps = new Ecrivain();
       this.ecrireActions(corps, evenement, new Set(), modifs);
       const lignes = corps.texte().split('\n').slice(0, -1);
       const ecrire = () => lignes.forEach((l) => e.ligne(l));
       if (i < debuts.length - 1 && /(?:^|[ )])return[ ;]/m.test(corps.texte())) e.bloc(contientRequete(evenement) ? 'await (async () => {' : '(() => {', ecrire, '})();');
+      else if (aPart) e.bloc('{', ecrire);
       else ecrire();
     });
   }

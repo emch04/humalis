@@ -836,6 +836,7 @@ export const CODES: Record<string, string> = {
   "source-rend-inconnu": "HUM-3562",
   "variable-de-ligne-changee": "HUM-3525",
   "variable-de-bloc-depart": "HUM-3526",
+  "evenement-page-ligne": "HUM-3707",
   "capture-double-app": "HUM-1448",
   "capture-double-serveur": "HUM-1448",
   "capture-sans-vers": "HUM-0684",

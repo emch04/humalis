@@ -1,4 +1,4 @@
-import { remonterVariablesDesBlocs } from './variables-des-blocs.js';
+import { nomsLus as nomsDansUneValeur, remonterVariablesDesBlocs } from './variables-des-blocs.js';
 import { analyserExperiences } from './experiences.js';
 import { analyserRobots } from './robots.js';
 import { schemaConnu, analyserAgregatDeColonne, analyserColonneDeTableau, analyserLectureDeTableau, analyserListeDeTableau, analyserOperationTableau, infoTableauxVide, typeDeColonne, type ColonneTableau, type HoteTableaux, type InfoTableaux, analyserTableauMontre } from './tableaux.js';
@@ -3542,6 +3542,7 @@ class AnalysePage {
         this.erreur('« en supposant que ça marche » demande une requête juste après : sinon il n’y a rien à défaire.', action.ligne);
       }
     });
+    if (EVENEMENTS_DE_LA_PAGE.has(evenement.genre) && place.genre === 'boucle') this.ligneDeBoucleInconnue(evenement);
     const cadre = { ...this.cadre };
     this.cadre.evenement = evenement.genre;
     this.cadre.attente = false;
@@ -3559,6 +3560,19 @@ class AnalysePage {
     this.portees.fermer();
     Object.assign(this.cadre, cadre);
     this.garde = avant;
+  }
+
+  /** « quand la page se charge » dans une boucle : il a lieu une fois pour la page, il n'y a pas de ligne à lire. */
+  private ligneDeBoucleInconnue(evenement: Evenement): void {
+    const dUneLigne = (nom: string, vus: Set<string>): boolean => {
+      if (vus.has(nom)) return false;
+      vus.add(nom);
+      const origine = this.portees.chercher(nom)?.origine;
+      return origine?.type === 'Boucle' || (origine?.type === 'Variable' && this.bouclesDeVue > 0 && !origine.constante && [...nomsDansUneValeur(origine.valeur)].some((lu) => dUneLigne(lu, vus)));
+    };
+    const lu = [...nomsDansUneValeur(evenement.corps)].find((nom) => dUneLigne(nom, new Set()));
+    if (lu === undefined) return;
+    this.erreur(`« ${EVENEMENTS_DE_LA_PAGE.get(evenement.genre)} » a lieu pour toute la page, pas pour une ligne : il ne connaît pas « ${lu} », qui change à chaque tour de la boucle. Mettez la ligne dans un composant, où chaque exemplaire a son propre événement, ou écrivez l'événement hors de la boucle.`, evenement.ligne);
   }
 
   /** « quand la vue web "service" change d'adresse » : une vue web de la page (ou de la boucle) porte ce nom. */
@@ -6760,6 +6774,9 @@ export function decrireAnnote(annote: TypeAnnote): string {
 }
 
 /** Ce qu'un type écrit peut nommer : un type déclaré, sinon une donnée d'une source. */
+/** Les événements de toute la page : écrits dans une boucle, ils n'en reçoivent pas la ligne. */
+const EVENEMENTS_DE_LA_PAGE = new Map<Evenement['genre'], string>([['chargement', 'quand la page se charge'], ['touche', "quand l'utilisateur appuie sur …"], ['fermetureFenetre', 'quand la fenetre … se ferme']]);
+
 const typesEcrits = (resultat: ResultatAnalyse): Map<string, TypeValeur> => new Map([...resultat.donneesDesSources, ...resultat.typesDeclares]);
 
 /**

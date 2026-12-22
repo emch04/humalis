@@ -119,6 +119,7 @@ import { encreSur } from '../analyse/couleurs.js';
 import { lireCible } from '../analyse/navigation.js';
 import { imageDe, REGLAGES_IMAGE, choixFichierDe } from './medias.js';
 import { changerDansLaListe, changerDepuisLaVue } from './boucles.js';
+import { avecCalculsDeBloc, departSansCalculsDeBloc, testSansCalculsDeBloc, type CalculDeBloc } from './calculs-de-bloc.js';
 import { graphiqueDe } from './graphique.js';
 import { messageEnLangues } from '../i18n/messages.js';
 import type { PartieChaine } from '../lexer/types.js';
@@ -673,6 +674,9 @@ class Construction {
   /** Les boucles réécrites jusqu'ici (boucles.ts) : leurs variables ajoutées portent ce numéro. */
   private bouclesChangees = 0;
   private aDesSequences = false;
+  /** Les calculs des blocs ouverts, et les conditions qui les entourent (calculs-de-bloc.ts). */
+  private readonly calculsDeBloc: CalculDeBloc[] = [];
+  private readonly conditionsOuvertes: { test: Test; vrai: boolean }[] = [];
 
   /** Les champs d'une modification : vers une source, le nom écrit, ou celui du champ de la page comme pour un envoi. */
   private champsEnvoyes(champs: ChampEnvoye[], source: string | undefined): { champ: string; valeur: Valeur }[] {
@@ -798,17 +802,30 @@ class Construction {
       declencheur,
       cibles,
       // « ecart » (a chaque image) et « point » (touche une scène) : des locales en tête (jeux.ts).
-      actions: [...localesEvenement({ declencheur, cibles, actions: [], ligne: evenement.ligne }, evenement.corps), ...this.actions(evenement.corps)],
+      actions: this.avecSesCalculs([...localesEvenement({ declencheur, cibles, actions: [], ligne: evenement.ligne }, evenement.corps), ...this.actions(evenement.corps)]),
       ...(evenement.touches !== undefined ? { touches: touchesDe(evenement.touches) } : {}),
       ...(evenement.sens !== undefined ? { sens: evenement.sens } : {}),
       // « arrete d'ecrire » attend 300 millisecondes, sauf si une autre durée est écrite.
       ...(evenement.genre === 'pauseSaisie' ? { millisecondes: evenement.duree ? millisecondes(evenement.duree) : 300 } : {}),
-      ...(evenement.tantQue ? { tantQue: this.test(evenement.tantQue) } : {}),
+      ...(evenement.tantQue ? { tantQue: testSansCalculsDeBloc(this.test(evenement.tantQue), this.calculsDeBloc) } : {}),
       ...(evenement.genre === 'bas' ? { bouton: evenement.bouton === undefined ? 'Voir plus' : evenement.bouton } : {}),
       ...(evenement.variable !== undefined ? { variable: evenement.variable } : {}),
       ...(evenement.menuApplication !== undefined ? { menu: evenement.menuApplication, titreCommande: evenement.titreCommande } : {}),
       ligne: evenement.ligne,
     };
+  }
+
+  /** Les actions d'un événement, avec les calculs du bloc où il est écrit. */
+  private avecSesCalculs(actions: Action[]): Action[] {
+    return this.calculsDeBloc.length === 0 ? actions : avecCalculsDeBloc(actions, this.calculsDeBloc, this.calculsDeLaPage());
+  }
+
+  /** Une branche d'un « si » de la vue. */
+  private branche(instructions: Instruction[], gestionnaires: Gestionnaire[], test: Test, vrai: boolean): NoeudVue[] {
+    this.conditionsOuvertes.push({ test, vrai });
+    const noeuds = this.vue(instructions, gestionnaires);
+    this.conditionsOuvertes.pop();
+    return noeuds;
   }
 
   /**
@@ -818,6 +835,7 @@ class Construction {
    */
   private vue(instructions: Instruction[], gestionnaires: Gestionnaire[]): NoeudVue[] {
     const noeuds: NoeudVue[] = [];
+    const avant = this.calculsDeBloc.length;
 
     for (const instruction of instructions) {
       switch (instruction.type) {
@@ -831,12 +849,12 @@ class Construction {
             gestionnaires.push({
               declencheur: 'clic',
               cibles: [noeud.id],
-              actions: [{
+              actions: this.avecSesCalculs([{
                 type: 'navigation',
                 ecran: externe && instruction.cibleParties ? this.valeur({ type: 'Chaine', parties: instruction.cibleParties, ligne: instruction.ligne }) : { type: 'texte', parties: [{ texte: externe ? instruction.cible.trim() : instruction.cible }] },
                 ...(instruction.arguments?.length ? { arguments: instruction.arguments.map((a) => ({ nom: a.nom, valeur: this.valeur(a.valeur) })) } : {}),
                 ...(externe ? { nouvelOnglet: true as const } : {}),
-              }],
+              }]),
               ligne: instruction.ligne,
             });
           }
@@ -885,15 +903,17 @@ class Construction {
           }
           break;
 
-        case 'Condition':
+        case 'Condition': {
+          const test = this.test(instruction.test);
           noeuds.push({
             type: 'condition',
-            test: this.test(instruction.test),
-            alors: [...localePointVue(instruction.test, instruction.alors, instruction.ligne), ...this.vue(instruction.alors, gestionnaires)],
-            sinon: this.vue(instruction.sinon, gestionnaires),
+            test,
+            alors: [...localePointVue(instruction.test, instruction.alors, instruction.ligne), ...this.branche(instruction.alors, gestionnaires, test, true)],
+            sinon: this.branche(instruction.sinon, gestionnaires, test, false),
             ligne: instruction.ligne,
           });
           break;
+        }
 
         case 'Boucle': {
           const dansLaBoucle: Gestionnaire[] = [];
@@ -909,7 +929,7 @@ class Construction {
             ...(instruction.animation ? { animation: true } : {}),
             ligne: instruction.ligne,
           };
-          changerDepuisLaVue(repetition, { genre: 'liste', de: typeVariable }, this.calculsDeLaPage(), () => ++this.bouclesChangees);
+          changerDepuisLaVue(repetition, { genre: 'liste', de: typeVariable }, new Map([...this.calculsDeLaPage(), ...this.calculsDeBloc.map((c) => [c.nom, c.valeur] as const)]), () => ++this.bouclesChangees);
           noeuds.push(repetition);
           break;
         }
@@ -977,31 +997,37 @@ class Construction {
 
         case 'DeclarationSymbole':
           for (const nom of instruction.noms) {
-            noeuds.push({
+            const symbole: CalculDeBloc = {
               type: 'locale',
               nom,
               typeValeur: { genre: 'formule' },
               valeur: { type: 'symbolique', noeud: { genre: 'symbole', nom, ligne: instruction.ligne }, ligne: instruction.ligne },
               ligne: instruction.ligne,
-            });
+            };
+            noeuds.push(symbole);
+            this.calculsDeBloc.push(symbole);
           }
           break;
 
-        case 'Variable':
-          noeuds.push({
+        case 'Variable': {
+          const calcul: CalculDeBloc = {
             type: 'locale',
             nom: instruction.nom,
             typeValeur: this.analyse.types.get(instruction) ?? INCONNU,
             valeur: this.initialeLocale(instruction),
             ligne: instruction.ligne,
-          });
+          };
+          noeuds.push(calcul);
+          this.calculsDeBloc.push(calcul);
           break;
+        }
 
         // Les autres instructions n'ont pas leur place dans la vue :
         // l'analyse les a déjà refusées.
       }
     }
 
+    this.calculsDeBloc.length = avant;
     return noeuds;
   }
 
@@ -1018,7 +1044,7 @@ class Construction {
       ...(element.indice !== undefined ? { indice: element.indice } : {}),
       ...(indiceLangues && !element.indiceTexte?.parties.some((p) => p.type === 'variable') ? { indiceLangues } : {}),
       ...(element.indiceTexte?.parties.some((p) => p.type === 'variable') ? { indiceValeur: this.valeur(element.indiceTexte) } : {}),
-      ...(element.valeur ? { valeur: this.valeur(element.valeur) } : {}),
+      ...(element.valeur ? { valeur: departSansCalculsDeBloc(this.valeur(element.valeur), this.calculsDeBloc, this.conditionsOuvertes) } : {}),
       ...(element.minimum !== undefined ? { minimum: element.minimum } : {}),
       ...(element.maximum !== undefined ? { maximum: element.maximum } : {}),
     };

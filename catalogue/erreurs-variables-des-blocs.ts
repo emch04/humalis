@@ -36,4 +36,10 @@ export const ENTREES_ERREURS_VARIABLES_DES_BLOCS: EntreeErreur[] = [
     page('variable produit = rien', 'si produit n\'est pas rien :', '    variable choix = produit.nom', '    bouton "Effacer"', '    quand l\'utilisateur clique sur "Effacer" :', '        changer choix par ""', '    texte choix'),
     page('variable produit = rien', 'variable choix = ""', 'si produit n\'est pas rien :', '    bouton "Choisir"', '    quand l\'utilisateur clique sur "Choisir" :', '        changer choix par produit.nom', '    texte choix'),
     "qui n'existe qu'ici"),
+  e('evenement-page-ligne', 'sens', 'Un événement de toute la page lit la ligne d’une boucle',
+    'Le chargement de la page, une touche du clavier ou la fermeture d’une fenêtre ont lieu pour toute la page. Écrits dans un « pour chaque », ils ne savent pas de quelle ligne il s’agit.',
+    'Mets la ligne dans un composant : chaque exemplaire a son propre événement. Sinon, écris l’événement hors de la boucle.',
+    page('variable noms = ["Léa", "Sam"]', 'variable dernier = ""', 'pour chaque nom dans noms :', '    texte nom', '    quand la page se charge :', '        changer dernier par nom', 'texte dernier'),
+    page('variable noms = ["Léa", "Sam"]', 'variable dernier = ""', 'pour chaque nom dans noms :', '    texte nom', 'quand la page se charge :', '    changer dernier par element 2 de noms', 'texte dernier'),
+    'a lieu pour toute la page, pas pour une ligne'),
 ];
