@@ -8009,7 +8009,11 @@ page "product_page" avec parametre id :
 - `adresse API`: the address comes from a constant at the top of the file (`constante API =
   "https://api.example.com"`). Before publishing, that line is the only one to change.
 - `enveloppe "data"`: the API wraps its data under `data`.
-- `erreur dans "message"`: where the API writes its error messages.
+- `erreur dans "message"`: where the API writes its error messages. The message of a refusal (4xx) or of
+  a paused service (503) is shown as is, and `raison` gives it; any other failure (500, 502, 504) keeps
+  the general message, because its text is not written for the person.
+- A 401 makes the app read the session once more. If it is still open, the API's message is shown
+  ("The current password is incorrect."); if it is over, the person reads "Sign in to continue."
 - `session astratra`: the API uses the Astratra packs' login. Its answers are then expected under
   `data`, and its errors in `message`, like those of the packs. If the API answers without a
   wrapper, write `enveloppe ""`.

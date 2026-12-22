@@ -777,9 +777,31 @@ ${ADRESSES_SWIFT.trim()}
         let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)
         var texte = suivre(corps ?? .rien, source?.erreurDans ?? "erreur").enTexte
         if source != nil && code == 404 && texte.isEmpty { return .refus("Ce que vous cherchez n'existe pas.") }
-        if texte.isEmpty || (source != nil && code >= 500) { return .refus(pasDeReponse) }
+        // Un 503 porte une phrase écrite pour la personne (une pause, un plafond) ; le texte des autres 5xx est un détail interne.
+        if texte.isEmpty || (source != nil && code >= 500 && code != 503) { return .refus(pasDeReponse) }
         texte = texte.prefix(1).uppercased() + texte.dropFirst()
         return .refus(texte.hasSuffix(".") ? texte : texte + ".")
+    }
+
+    /**
+     * Le refus d'une source. Un 401 ne dit pas toujours que la session est finie : elle se relit une fois, et si elle est
+     * toujours ouverte, l'API refuse autre chose (un mot de passe actuel faux) et sa phrase le dit.
+     */
+    private func refusDe(_ donnees: Data, code: Int, source: SourceHumalis) async -> ErreurHumalis {
+        if code == 401, source.session, let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) {
+            let texte = suivre(corps, source.erreurDans).enTexte
+            if source.erreurDans != nil, !texte.isEmpty, await sessionOuverte(source) { return .refus(texte.prefix(1).uppercased() + texte.dropFirst() + (texte.hasSuffix(".") ? "" : ".")) }
+        }
+        return refus(donnees, code: code, source: source)
+    }
+
+    /** La session de cette API est-elle toujours ouverte ? Une coupure ne le prouve pas. */
+    private func sessionOuverte(_ source: SourceHumalis) async -> Bool {
+        guard let jeton = Session.commun.jeton, var r = try? requete("/auth/me", methode: "GET", id: nil, envoi: nil, source: source, filtres: []) else { return false }
+        r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
+        guard let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(r, session, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { return false }
+        return !corps["data"]["id"].enTexte.isEmpty
     }
 
     /** Un appel qui lève son erreur ; nil pour une réponse vide ou un élément qui n'existe plus. */
@@ -808,9 +830,9 @@ ${ADRESSES_SWIFT.trim()}
                 suivi?(EtatRequete(statut: .introuvable))
                 return nil
             }
-            if reponse.statusCode == 401 && (source == nil || source?.session == true) { throw ErreurHumalis.refus("Connectez-vous pour continuer.") }
+            if reponse.statusCode == 401 && source == nil { throw ErreurHumalis.refus("Connectez-vous pour continuer.") }
             guard (200..<300).contains(reponse.statusCode) else {
-                let erreur = refus(donnees, code: reponse.statusCode, source: source)
+                let erreur = if let source { await refusDe(donnees, code: reponse.statusCode, source: source) } else { refus(donnees, code: reponse.statusCode, source: nil) }
                 if reponse.statusCode == 404 {
                     suivi?(EtatRequete(statut: .introuvable, message: raisonDe(erreur)))
                     if suivi != nil { return nil }
@@ -1080,7 +1102,7 @@ ${ADRESSES_SWIFT.trim()}
         guard (200..<300).contains(http.statusCode) else {
             let corps = Self.debutDe(recu)
             try? FileManager.default.removeItem(at: recu)
-            throw refus(corps, code: http.statusCode, source: source)
+            throw await refusDe(corps, code: http.statusCode, source: source)
         }
         // Un dossier à part : le nom reste celui demandé, sans écraser un autre téléchargement.
         let dossier = FileManager.default.temporaryDirectory.appendingPathComponent("telechargement-\(UUID().uuidString)", isDirectory: true)
@@ -1154,7 +1176,10 @@ ${ADRESSES_SWIFT.trim()}
             progression?(0)
             (donnees, http) = try await envoyer(corps, r, suivi: suivi)
         }
-        guard (200..<300).contains(http.statusCode) else { throw refus(donnees, code: http.statusCode, source: source) }
+        guard (200..<300).contains(http.statusCode) else {
+            if let source { throw await refusDe(donnees, code: http.statusCode, source: source) }
+            throw refus(donnees, code: http.statusCode, source: nil)
+        }
         progression?(100)
         // Le serveur du projet répond la fiche créée ; une source, ce que son enveloppe désigne.
         guard let source else { return (try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)).flatMap { Serveur.decoder($0, T.self) } }

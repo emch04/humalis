@@ -147,8 +147,7 @@ public static class Fichiers
             }
             if (!reponse.IsSuccessStatusCode)
             {
-                var message = V.T(V.Champ(V.LireJson(texte), source?.ErreurDans ?? "erreur"));
-                throw new ErreurHumalis(message.Length > 0 ? V.AvecMajuscule(message.TrimEnd('.')) + "." : Serveur.PasDeReponse);
+                throw await Serveur.RefusDe(texte, (int)reponse.StatusCode, source);
             }
             suivi?.Ecrire(100d);
             var recue = source is null ? V.LireJson(texte) : !attendue || string.IsNullOrWhiteSpace(texte) ? null : ReponseHumalis.Lire(texte, source.Enveloppe);

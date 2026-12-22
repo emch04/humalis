@@ -8030,7 +8030,11 @@ page "produit" avec parametre id :
 - `adresse API` : l'adresse vient d'une constante du haut du fichier (`constante API =
   "https://api.exemple.fr"`). Avant de publier, il n'y a que cette ligne à changer.
 - `enveloppe "data"` : la réponse de l'API range ses données sous `data`.
-- `erreur dans "message"` : où l'API écrit ses messages d'erreur.
+- `erreur dans "message"` : où l'API écrit ses messages d'erreur. Celui d'un refus (4xx) ou d'un service en
+  pause (503) s'affiche tel quel, et `raison` le donne ; une autre panne (500, 502, 504) garde le
+  message général, car son texte n'est pas écrit pour la personne.
+- Un 401 fait relire la session une fois. Toujours ouverte, le message de l'API s'affiche (« Le mot de
+  passe actuel est incorrect. ») ; finie, la personne lit « Connectez-vous pour continuer. »
 - `session astratra` : l'API utilise la connexion des packs Astratra. Ses réponses sont alors
   attendues sous `data`, et ses erreurs dans `message`, comme celles des packs. Si l'API répond
   sans enveloppe, écris `enveloppe ""`.

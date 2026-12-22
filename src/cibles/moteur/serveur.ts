@@ -51,7 +51,7 @@ ${REPONSES_JS}
 const SOURCES = {\n${configuration}\n};\n${adresses}\n${avecRend ? SOURCES_AVEC_REND : SOURCES}` : ''}
 ${sessionDuServeur ? RENOUVELLEMENT : ''}
 ${codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel))}
-${sources || fichiers ? preuveJs(session && sourceSession !== undefined) : ''}${serveurTexte(sources, sessionDuServeur)}
+${sources || fichiers ? REFUS_SESSION + preuveJs(session && sourceSession !== undefined) : ''}${serveurTexte(sources, sessionDuServeur)}
 ${session ? sessionTexte(baseSession, sourceSession, sessionDuServeur, avecSecuriteWeb(application), avecParlerAgent, [...routesAgents]) : ''}
 ${avecLocalesSynchro(application) ? reseauLocal(sessionDuServeur) : ''}
 ${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}${application.experiences?.length ? experiencesServeurJs(sources) : ''}${parleEnDirect([application.ecrans, application.composants]) ? OUVERTURE_DIRECT_JS : ''}`;
@@ -252,6 +252,28 @@ async function lireEnCommun(adresse, url, options) {
 }
 `;
 
+/** Un 401 d'une source « session astratra » : la session est-elle finie, ou l'API refuse-t-elle autre chose ? */
+const REFUS_SESSION = String.raw`
+const relectures = new Map();
+/** La session de cette API est-elle toujours ouverte ? Une seule lecture pour des refus arrivés ensemble ; une coupure ne le prouve pas. */
+function sessionOuverte(source) {
+  if (!relectures.has(source.base)) relectures.set(source.base, (async () => {
+    const controle = new AbortController();
+    const minuteur = setTimeout(() => controle.abort(), source.delai * 1000);
+    try {
+      const reponse = await fetch(source.base + '/auth/me', { credentials: 'include', cache: 'no-store', signal: controle.signal });
+      return reponse.ok && ((await reponse.json())?.data?.id ?? null) !== null;
+    } catch { return false; }
+    finally { clearTimeout(minuteur); relectures.delete(source.base); }
+  })());
+  return relectures.get(source.base);
+}
+/** Session toujours ouverte : l'API refuse autre chose (un mot de passe actuel faux), et sa phrase le dit. */
+async function messageDu401(erreur, source) {
+  return source.compte && erreur.message !== '' && await sessionOuverte(source) ? erreur.message : 'Connectez-vous pour continuer.';
+}
+`;
+
 const SOURCES = String.raw`
 class ErreurSource extends Error { constructor(code, message) { super(message); this.code = code; } }
 const MAXIMUM_SOURCES = 100;
@@ -315,12 +337,13 @@ function extraire(brut, source, appel, actuelle) {
   return Array.isArray(actuelle) && !Array.isArray(valeur) ? actuelle : source.noms.recus(valeur);
 }
 const versLaSource = (donnees, options) => (options?.source ? SOURCES[options.source].noms.envoyes(donnees) : donnees);
-function messageDeLErreur(erreur) {
+async function messageDeLErreur(erreur, source) {
   if (erreur instanceof AdresseRefusee || erreur instanceof ReponseIllisible) return erreur.message;
   if (erreur instanceof ErreurSource) {
     if (erreur.code === 429) return 'Trop de demandes en peu de temps. Patientez un moment, puis réessayez.';
-    if (erreur.code === 401) return 'Connectez-vous pour continuer.';
-    if (erreur.message !== '' && erreur.code >= 400 && erreur.code < 500) return erreur.message;
+    if (erreur.code === 401) return messageDu401(erreur, source);
+    // Un 503 porte une phrase écrite pour la personne (une pause, un plafond) ; le texte des autres 5xx est un détail interne.
+    if (erreur.message !== '' && ((erreur.code >= 400 && erreur.code < 500) || erreur.code === 503)) return erreur.message;
     if (erreur.code === 404) return "Ce que vous cherchez n'existe pas.";
   }
   return REESSAYER();
@@ -362,7 +385,7 @@ async function appelerSource(adresse, options, actuelle, appel) {
     appel.suivi?.(REPOS);
     return lue;
   } catch (erreur) {
-    const message = messageDeLErreur(erreur);
+    const message = await messageDeLErreur(erreur, source);
     derniereRaison = message; echecs++;
     if (appel.temoin) appel.temoin.refuse = true;
     appel.suivi?.({ statut: erreur instanceof ErreurSource && erreur.code === 404 ? 'introuvable' : 'erreur', message });
@@ -417,7 +440,7 @@ async function telechargerDeLaSource(adresse, nom, options) {
       throw new ErreurSource(reponse.status, typeof message === 'string' ? message : '');
     }
   } catch (erreur) {
-    const message = messageDeLErreur(erreur);
+    const message = await messageDeLErreur(erreur, source);
     derniereRaison = message; echecs++;
     if (options.temoin) options.temoin.refuse = true;
     if (!options.silencieux) dire(message, 'erreur');
@@ -1281,12 +1304,12 @@ function envoyerUnFichier(fichier, adresse, options, avancer) {
     xhr.send(corps);
   });
 }
-function messageDuFichier(erreur) {
+async function messageDuFichier(erreur, source) {
   if (erreur instanceof AdresseRefusee || (typeof ReponseIllisible === 'function' && erreur instanceof ReponseIllisible)) return erreur.message;
   if (erreur.code === 429) return 'Trop de demandes en peu de temps. Patientez un moment, puis réessayez.';
-  if (erreur.code === 401) return 'Connectez-vous pour continuer.';
+  if (erreur.code === 401) return messageDu401(erreur, source);
   if (erreur.code === 413) return erreur.message || 'Ce fichier est trop gros pour le serveur.';
-  if (erreur.message !== '' && erreur.code >= 400 && erreur.code < 500) return erreur.message;
+  if (erreur.message !== '' && ((erreur.code >= 400 && erreur.code < 500) || erreur.code === 503)) return erreur.message;
   return REESSAYER();
 }
 export async function televerser(choisi, adresse, options, actuelle) {
@@ -1321,7 +1344,7 @@ export async function televerser(choisi, adresse, options, actuelle) {
     options.progression?.(100); options.suivi?.(REPOS);
     return Array.isArray(choisi) ? reponses : reponses[0];
   } catch (erreur) {
-    const message = messageDuFichier(erreur);
+    const message = await messageDuFichier(erreur, source);
     refuser(message);
     options.suivi?.({ statut: erreur.code === 404 ? 'introuvable' : 'erreur', message });
     if (!options.silencieux) (options.message ?? dire)(message, 'erreur');
