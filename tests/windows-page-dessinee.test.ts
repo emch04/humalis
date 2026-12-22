@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
+import { compiler } from '../src/compilateur.js';
+
+// « dessinee pour » sur Windows : la page écrite boîte par boîte, avec le style que son CSS donne à chacune.
+
+const projet = (source: string, css = '') => {
+  const { application, diagnostics } = compiler(source);
+  expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+  const r = genererProjetWindows({ ...application!, css: [...application!.css, css] }, { nom: 'Essai', source: 'a.humalis' } as never);
+  return { fichiers: r.fichiers as Map<string, unknown>, avis: r.diagnostics.map((d) => d.message).join('\n') };
+};
+const programme = (...l: string[]) => ['page "accueil" dessinee pour 1280 par 820 :', ...l.map((x) => '    ' + x)].join('\n');
+const page = (f: Map<string, unknown>) => String(f.get('Pages/PageAccueil.cs'));
+/** Le style que porte un élément : son JSON, lu dans la table du projet. */
+const style = (f: Map<string, unknown>, numero: string) => JSON.parse(JSON.parse(new RegExp(`${numero} = StyleDessine\\.Lire\\((".*")\\);`).exec(String(f.get('Humalis/StylesDessines.cs')))![1]!)) as Record<string, unknown>;
+
+describe('la page dessinée', () => {
+  const { fichiers } = projet(programme(
+    'variable ouvert = faux', 'titre "Bonjour"',
+    'ligne avec style "barre" :', '    texte "Nom" avec style "nom"', '    bouton "Ouvrir" avec style "plein" et style "actif" si ouvert', '    lien "Aide" vers "aide"',
+    'quand l\'utilisateur clique sur "Ouvrir" :', '    changer ouvert par vrai',
+    'si ouvert :', '    colonne avec style "voile" :', '        texte "Dessus"',
+  ) + '\n\npage "aide" :\n    titre "Aide"\n', '.barre{display:flex;height:60px;justify-content:space-between}.plein{background:#0000ff;color:#fff;border-radius:8px}.actif{background:#ff0000}.plein:hover{opacity:.5}.voile{position:fixed;inset:0;z-index:30}');
+  const lu = page(fichiers);
+
+  it('prend toute la fenêtre, à l’échelle de son dessin, avec ses fichiers', () => {
+    expect(lu).toContain('public override bool Dessinee => true;');
+    expect(lu).toMatch(/Construire\(\) => new PageDessinee\(1280, 820, false, /);
+    for (const n of ['PlacerDessin', 'PeindreDessin', 'Dessin', 'StylesDessines']) expect([...fichiers.keys()]).toContain(`Humalis/${n}.cs`);
+  });
+  it('chaque élément a son style : le flex d’une ligne, le fond d’un bouton, la place d’un voile', () => {
+    const styles = [...lu.matchAll(/StylesDessines\.(s\d+)/g)].map((m) => style(fichiers, m[1]!));
+    expect(styles).toContainEqual(expect.objectContaining({ d: 'flex', jc: 'b', ha: { p: 60 } }));
+    expect(styles).toContainEqual(expect.objectContaining({ fo: [{ c: [0, 0, 1, 1] }], ar: [8, 8, 8, 8] }));
+    expect(styles).toContainEqual(expect.objectContaining({ ab: true, fx: true, z: 30 }));
+  });
+  it('un bouton reste un bouton : son nom, son action ; un lien, un lien', () => {
+    expect(lu).toMatch(/Dessin\.Bouton\([\s\S]*?\(\) => "Ouvrir",\s*\(\) => QuandCliqueBoutonOuvrir\(\),\s*"bouton_ouvrir"/);
+    expect(lu).toMatch(/Routeur\.AllerVers\("aide"\)[\s\S]*?lien: true/);
+  });
+  it('une condition de style et le survol changent le style, sans refaire l’élément', () => {
+    expect(lu).toMatch(/Dessin\.AvecEtat\(etat\d+ => /);
+    expect(lu).toMatch(/V\.B\(ouvert\.Lire\(\)\) \? /);
+    expect(lu).toMatch(/etat\d+\.survol \? /);
+  });
+  it('« si … » laisse la boîte parente placer ce qu’il contient', () => {
+    expect(lu).toMatch(/Dessin\.Si\(\s*\(\) => V\.B\(ouvert\.Lire\(\)\),\s*\(\) => new object\?\[\]/);
+  });
+  it('une page ordinaire du même programme garde les éléments de Windows', () => {
+    expect(String(fichiers.get('Pages/PageAide.cs'))).toContain('UI.Titre(1');
+  });
+});
+
+describe('les listes, les champs et les composants', () => {
+  it('une ligne de boucle suit sa place (« :first-child ») et sa liste', () => {
+    const lu = page(projet(programme('variable noms = ["a", "b"]', 'titre "T"', 'pour chaque n dans noms :', '    texte n avec style "l"'), '.l+.l{border-top:1px solid #000}').fichiers);
+    expect(lu).toMatch(/Dessin\.Pour\(\s*\(\) => noms\.Lire\(\),\s*\(n, (\w+), (\w+)\) =>[\s\S]*Dessin\.rangHumalis\(\1, \2, /);
+  });
+  it('un champ : le libellé et la saisie, chacun sa boîte', () => {
+    const lu = page(projet(programme('titre "T"', 'champ "Nom" avec indice "Votre nom"', 'champ texte long "Message"', 'champ mot de passe "Secret"', 'case a cocher "Accord"', 'liste deroulante "Ville" parmi ["Lyon", "Brest"]')).fichiers);
+    expect(lu).toMatch(/Dessin\.Texte\(\(\) => [^\n]+, \(\) => "Nom"\),?\s*Dessin\.Saisie\(\(\) => [^\n]+, UI\.Champ\("[^"]+", "Nom"[^\n]*nu: true\), "Votre nom"\)/);
+    expect(lu).toMatch(/nu: true\), null, 4\)/);
+    expect(lu).toMatch(/"motDePasse"[^\n]*nu: true/);
+    expect(lu).toMatch(/Dessin\.Case\([^\n]*"case"/);
+    expect(lu).toMatch(/Dessin\.Liste\([^\n]*"liste"/);
+  });
+  it('un composant sans données est écrit sur place ; un autre reçoit les styles de l’endroit où il est appelé', () => {
+    const { fichiers } = projet(`composant "Pastille" :\n    parametre nom\n    texte nom avec style "p"\n\ncomposant "Plus" :\n    parametre depart\n    variable n = 0\n    texte "{n} {depart}" avec style "p"\n    bouton "Encore"\n    quand l'utilisateur clique sur "Encore" :\n        changer n par n + 1\n\n${programme('titre "T"', 'ligne avec style "a" :', '    Pastille avec nom "x"', '    Plus avec depart 3')}`, '.a .p{color:#ff0000}.p{color:#0000ff}');
+    const lu = page(fichiers);
+    expect(lu).toMatch(/Dessin\.Texte\([^\n]*, \(\) => V\.T\(\("x"\)\)\)/);
+    expect(lu).toMatch(/Dessin\.Composant\(\(\) => new ComposantPlusDessine1\(\(\) => 3d/);
+    const plus = String(fichiers.get('Composants/ComposantPlusDessine1.cs'));
+    expect(plus).toContain('public override object?[] Dessiner() =>');
+    expect(style(fichiers, /Dessin\.Texte\(\(\) => (?:Dessin\.varianteHumalis\()?StylesDessines\.(s\d+)/.exec(plus)![1]!)).toMatchObject({ c: [1, 0, 0, 1] });
+  });
+  it('un menu d’options s’ouvre sur son bouton, une jauge et un compteur suivent leur CSS', () => {
+    const { fichiers, avis } = projet(programme('variable n = 1', 'titre "T"', 'bouton "Niveau"', 'menu d\'options :', '    option "Facile" :', '        changer n par 1', 'progression 3 avec maximum 10 et description "Avancée"', 'compteur n avec minimum 1 et maximum 20 et description "Séries"'));
+    const lu = page(fichiers);
+    expect(lu).toMatch(/Dessin\.Menu\(\s*Dessin\.Bouton\([\s\S]*?\(\(\) => "Facile", \(\) => QuandCliqueBoutonFacile\(\)\)\)/);
+    expect(lu).toContain('Dessin.Jauge(');
+    expect(lu).toMatch(/Dessin\.Compteur\([\s\S]*n, 1, 20, \(\) => "Séries"/);
+    expect(avis).not.toContain('page dessinée');
+  });
+  it('ce que le CSS ne dessine pas encore est dit, avec sa ligne', () => {
+    expect(projet(programme('titre "T"', 'code qr "https://exemple.fr" avec description "Le site"')).avis).toContain('« qr » n\'est pas encore dessiné par le CSS sur Windows');
+  });
+});
+
+describe('les messages et la question', () => {
+  it('prennent le CSS du projet, comme sur le site', () => {
+    const { fichiers } = projet(programme('titre "T"'), '.humalis-message{background:#123456}');
+    const styles = String(fichiers.get('Humalis/StylesDessines.cs'));
+    const numero = /"message-info" => (?:Dessin\.varianteHumalis\()?StylesDessines\.(s\d+)/.exec(styles)![1]!;
+    expect(style(fichiers, numero).fo).toEqual([{ c: [expect.closeTo(0.071, 2), expect.closeTo(0.204, 2), expect.closeTo(0.337, 2), 1] }]);
+    expect(String(fichiers.get('App.cs'))).toContain('Dessin.Systeme = StylesSysteme.De;');
+  });
+  it('une application sans page dessinée ne porte rien de tout cela', () => {
+    const { fichiers } = projet('page "a" :\n    titre "A"\n');
+    expect([...fichiers.keys()].filter((n) => n.includes('Dessin'))).toEqual([]);
+    expect(String(fichiers.get('App.cs'))).not.toContain('Dessin.');
+  });
+});
+
+describe('un compteur ordinaire sur Windows', () => {
+  it('a ses deux boutons et ses bornes', () => {
+    const f = projet('page "a" :\n    titre "A"\n    variable n = 2\n    compteur n avec minimum 1 et maximum 5 et description "Places"\n').fichiers;
+    expect(String(f.get('Pages/PageA.cs'))).toMatch(/UI\.Compteur\(n, 1, 5, \(\) => "Places", "[^"]+"\)/);
+  });
+});

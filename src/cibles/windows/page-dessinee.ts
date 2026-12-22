@@ -49,6 +49,9 @@ export interface HoteDessin {
   gestes(id: string | undefined): string | undefined;
   suitLesFils: boolean;
   composantNatif(n: Appel): string | undefined;
+  compteur(n: Widget, styles: string): string | undefined;
+  /** La ligne Humalis de ce qui s'écrit, pour les messages. */
+  ligne(n: NoeudVue): void;
 }
 
 const BOITES = ['section', 'bloc', 'contenu', 'entete', 'pied', 'colonne', 'ligne', 'grille', 'menu'];
@@ -128,7 +131,16 @@ export class EcrivainDessin {
         lus.push(`Dessin.Zone(() =>\n{\n  object? ${nom} = ${valeur};\n  return ${decaler(reste)};\n})`);
         break;
       }
-      lus.push(...this.noeud(n, boucles, formulaire));
+      // « menu d'options » suit son bouton : il s'ouvre au clic, ou au clic droit si le bouton agit déjà.
+      const suivant = noeuds[i + 1];
+      const ecrits = this.noeud(n, boucles, formulaire);
+      if (suivant?.type === 'bloc' && suivant.natif?.genre === 'options' && ecrits.length > 0) {
+        i++;
+        const agit = n.type !== 'element' || n.genre !== 'bouton' || this.h.clics(n.id) !== undefined || this.h.soumission(formulaire) !== undefined;
+        const options = suivant.corps.filter((o): o is Element => o.type === 'element' && o.genre === 'bouton').map((o) => `(${this.h.texteDe(o)}, ${this.h.clics(o.id) ?? 'null'})`);
+        ecrits.push(appel(agit ? 'Dessin.MenuDroit' : 'Dessin.Menu', [ecrits.pop()!, ...options]));
+      }
+      lus.push(...ecrits);
     }
     return lus;
   }
@@ -138,6 +150,7 @@ export class EcrivainDessin {
   }
 
   private noeud(n: NoeudVue, boucles: string[], formulaire?: string): string[] {
+    this.h.ligne(n);
     switch (n.type) {
       case 'condition': {
         const sinon = n.sinon.length ? `() => ${this.contenu(n.sinon, boucles, formulaire)}` : undefined;
@@ -327,6 +340,16 @@ export class EcrivainDessin {
       const texte = `Dessin.Texte(${nu}, () => V.Initiales(${this.x.expr(n.contenu)}))`;
       const code = clics ? `Dessin.Bouton(${this.style(entree, n.id)}, () => ${this.x.enTexte(n.nomLu ?? n.contenu)}, ${clics}, ${chaineCs(n.id)}, new object?[] { ${texte} })` : `Dessin.Boite(${this.style(entree, n.id)}, ${texte})`;
       return this.avecEtat(n, code);
+    }
+    if (entree && n.genre === 'progression') {
+      const maximum = n.maximumValeur ? this.x.enNombre(n.maximumValeur) : String(n.maximum ?? 100);
+      const nom = n.reglages.descriptionValeur ? this.x.enTexte(n.reglages.descriptionValeur) : chaineCs(n.reglages.description ?? 'Progression');
+      return this.avecEtat(n, `Dessin.Jauge(${this.style(entree, n.id)}, () => ${this.x.enNombre(n.contenu)}, () => ${maximum}, () => ${nom})`);
+    }
+    const parties = this.h.exact.partiesDe(n);
+    if (entree && parties && n.genre === 'compteur') {
+      const code = this.h.compteur(n, `${this.style(entree, n.id)}, ${['moins', 'valeur', 'plus'].map((cle) => `() => ${this.code(parties.get(cle)!)}`).join(', ')}, `);
+      if (code) return this.avecEtat(n, code);
     }
     return this.ordinaire(n, boucles, formulaire)[0];
   }

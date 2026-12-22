@@ -302,6 +302,13 @@ function cssDesPagesDessinees(application: Application, options: OptionsWindows)
   return css;
 }
 
+/** La question oui ou non et les messages, dessinés comme sur le site : le style de chaque partie. */
+function systemeDessine(application: Application, css: CssExact): string {
+  const dessin = application.ecrans.find((e) => e.dessin)!.dessin!;
+  const lignes = [...css.systeme(dessin, 'windows')].map(([cle, code]) => `        ${chaineCs(cle)} => ${code.replaceAll('varianteHumalis(', 'Dessin.varianteHumalis(')},`);
+  return `\npublic static class StylesSysteme\n{\n    public static StyleDessine De(string partie) => partie switch\n    {\n${lignes.join('\n')}\n        _ => StyleDessine.Racine,\n    };\n}\n`;
+}
+
 /** Les fonctions écrites en haut du fichier : des calculs, en méthodes statiques. */
 function fonctionsCs(application: Application, partages: Map<string, Lieu>, diagnostics: Diagnostic[]): string {
   const e = new Ecrivain();
@@ -755,7 +762,8 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
     fichiers.set('Humalis/PlacerDessin.cs', PLACER_DESSIN_CS);
     fichiers.set('Humalis/PeindreDessin.cs', PEINDRE_DESSIN_CS);
     fichiers.set('Humalis/Dessin.cs', DESSIN_CS + tableDesIconesCs(application.iconesDessinees ?? [], css.iconesDeMasque));
-    fichiers.set('Humalis/StylesDessines.cs', `// Produit par Humalis : les styles des pages « dessinee pour », tels que leur CSS les donne.\nnamespace Humalis;\n\npublic static class StylesDessines\n{\n${css.table.map((j, i) => `    public static readonly StyleDessine s${i} = StyleDessine.Lire(${chaineCs(j)});`).join('\n')}\n}\n`);
+    const systeme = systemeDessine(application, css);
+    fichiers.set('Humalis/StylesDessines.cs', `// Produit par Humalis : les styles des pages « dessinee pour », tels que leur CSS les donne.\nnamespace Humalis;\n\npublic static class StylesDessines\n{\n${css.table.map((j, i) => `    public static readonly StyleDessine s${i} = StyleDessine.Lire(${chaineCs(j)});`).join('\n')}\n}\n${systeme}`);
   }
   const disposition: { entete?: string; pied?: string } = {};
   for (const partie of ['entete', 'pied'] as const) {
@@ -858,7 +866,7 @@ ${sourceDeSession(application) ? `        Configuration.ErreurDeLApi = ${chaineC
         Configuration.ModeDepart = ${chaineCs(application.theme?.mode ?? 'automatique')};
         Chemins.Registre = System.IO.Path.Combine(Memoire.Dossier, "fichiers-choisis");
         Configuration.LargeurContenu = ${application.theme ? LARGEURS[application.theme.largeur] : 960};
-${entree?.dessin ? `        Configuration.TaillePage = new System.Windows.Size(${entree.dessin.largeur}, ${entree.dessin.hauteur});\n` : ''}${css ? `        Dessin.Plages = new double[] { ${css.fenetreLibre ? css.debutsDesPlages('windows').join(', ') : '0'} };\n        Dessin.Sombre = ${css.aDuSombre};\n${[...new Set((application.theme?.polices ?? []).map((p) => p.nom))].map((nom) => `        StyleDessine.Familles[${chaineCs(nom)}] = ${familleCs([nom], polices.noms).replace(/new (FontFamily)/, "new System.Windows.Media.$1")};\n`).join('')}` : ''}${application.theme?.page ? `        Configuration.FondPage = (${chaineCs(application.theme.page.clair)}, ${chaineCs(application.theme.page.sombre)});\n` : ''}${application.theme?.encre ? `        Configuration.EncrePage = (${chaineCs(application.theme.encre.clair)}, ${chaineCs(application.theme.encre.sombre)});\n` : ''}
+${entree?.dessin ? `        Configuration.TaillePage = new System.Windows.Size(${entree.dessin.largeur}, ${entree.dessin.hauteur});\n` : ''}${css ? `        Dessin.Plages = new double[] { ${css.fenetreLibre ? css.debutsDesPlages('windows').join(', ') : '0'} };\n        Dessin.Sombre = ${css.aDuSombre};\n        Dessin.Systeme = StylesSysteme.De;\n        (Dessinees.Message, Dessinees.Question, Dessinees.Couche) = (Dessin.Message, Dessin.Question, () => Dessin.Couche);\n${[...new Set((application.theme?.polices ?? []).map((p) => p.nom))].map((nom) => `        StyleDessine.Familles[${chaineCs(nom)}] = ${familleCs([nom], polices.noms).replace(/new (FontFamily)/, "new System.Windows.Media.$1")};\n`).join('')}` : ''}${application.theme?.page ? `        Configuration.FondPage = (${chaineCs(application.theme.page.clair)}, ${chaineCs(application.theme.page.sombre)});\n` : ''}${application.theme?.encre ? `        Configuration.EncrePage = (${chaineCs(application.theme.encre.clair)}, ${chaineCs(application.theme.encre.sombre)});\n` : ''}
 ${formes.actives ? `        // Les formes de l'application : un seul lancement à la fois, inscrit dans Windows.
         if (FormesApplication.Avant(arguments)) return;
 ` : ''}${application.langues?.length ? `        Langues.Toutes = new[] { ${application.langues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.nom)})`).join(', ')} };

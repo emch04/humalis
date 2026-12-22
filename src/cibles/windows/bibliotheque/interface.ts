@@ -1172,6 +1172,24 @@ public static class UI
         return element;
     }
 
+    /// <summary>« compteur places avec minimum 1 et maximum 10 » : moins, la valeur, plus.</summary>
+    public static FrameworkElement Compteur(Signal valeur, double minimum, double maximum, Func<string> nom, string id)
+    {
+        var ligne = new StackPanel { Orientation = Orientation.Horizontal };
+        AutomationProperties.SetAutomationId(ligne, id);
+        var nombre = Texte(() => V.Nombre(valeur.Lire()), id + "-valeur");
+        (nombre.MinWidth, nombre.TextAlignment, nombre.VerticalAlignment) = (36, TextAlignment.Center, VerticalAlignment.Center);
+        ligne.Children.Add(Bouton(() => "−", () => Pas(valeur, -1, minimum, maximum), id + "-moins", () => V.N(valeur.Lire()) <= minimum, nom: () => "Diminuer : " + nom()));
+        ligne.Children.Add(nombre);
+        ligne.Children.Add(Bouton(() => "+", () => Pas(valeur, 1, minimum, maximum), id + "-plus", () => V.N(valeur.Lire()) >= maximum, nom: () => "Augmenter : " + nom()));
+        return ligne;
+    }
+    internal static Task Pas(Signal valeur, double pas, double minimum, double maximum)
+    {
+        valeur.Ecrire(Math.Clamp(V.N(valeur.Valeur) + pas, minimum, Math.Max(minimum, maximum)));
+        return Task.CompletedTask;
+    }
+
     public static FrameworkElement Progression(Func<double> valeur, double maximum = 100, string? nom = null)
     {
         var p = new ProgressBar { Maximum = maximum, Height = 6, MinWidth = 160 };

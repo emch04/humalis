@@ -432,6 +432,102 @@ public static class Dessin
         return Boite(style, Poser(champ, () => StyleDessine.Plein));
     }
 
+    /// <summary>Une jauge : la part faite, dans la couleur « accent-color », sur le fond que le CSS lui donne.</summary>
+    public static FrameworkElement Jauge(Func<StyleDessine> style, Func<double> valeur, Func<double> maximum, Func<string> nom)
+    {
+        var barre = new ProgressBar { MinWidth = 0, MinHeight = 0, BorderThickness = new Thickness(0), Template = jauge };
+        new Effet(() => AutomationProperties.SetName(barre, nom()));
+        new Effet(() => barre.Foreground = style().Accent is { } c ? StyleDessine.Geler(new SolidColorBrush(c)) : Apparence.Accent);
+        new Effet(() =>
+        {
+            var m = maximum();
+            (barre.Maximum, barre.Value) = m > 0 && double.IsFinite(m) ? (m, Math.Clamp(valeur(), 0, m)) : (1, 0);
+        });
+        return Boite(style, Poser(barre, () => StyleDessine.Plein));
+    }
+    private static readonly ControlTemplate jauge = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+        "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" TargetType=\"ProgressBar\"><Grid><Border x:Name=\"PART_Track\"/><Border x:Name=\"PART_Indicator\" HorizontalAlignment=\"Left\" Background=\"{TemplateBinding Foreground}\" CornerRadius=\"3\"/></Grid></ControlTemplate>");
+
+    /// <summary>« compteur places avec minimum 1 et maximum 10 » : moins, la valeur, plus.</summary>
+    public static FrameworkElement Compteur(Func<StyleDessine> style, Func<StyleDessine> moins, Func<StyleDessine> nombre, Func<StyleDessine> plus, Signal valeur, double minimum, double maximum, Func<string> nom, string id) => Nommer(Boite(style,
+        Bouton(moins, () => "Diminuer : " + nom(), () => UI.Pas(valeur, -1, minimum, maximum), id + "-moins", new object?[] { Texte(moins, () => "−") }, () => V.N(valeur.Lire()) <= minimum),
+        Boite(nombre, Texte(nombre, () => V.Nombre(valeur.Lire()), id + "-valeur")),
+        Bouton(plus, () => "Augmenter : " + nom(), () => UI.Pas(valeur, 1, minimum, maximum), id + "-plus", new object?[] { Texte(plus, () => "+") }, () => V.N(valeur.Lire()) >= maximum)), id);
+
+    private static ContextMenu Options((Func<string> texte, Func<Task>? action)[] options)
+    {
+        var menu = new ContextMenu();
+        foreach (var (texte, action) in options)
+        {
+            var o = new MenuItem();
+            new Effet(() => o.Header = texte());
+            o.Click += (_, _) => UI.Lancer(action);
+            menu.Items.Add(o);
+        }
+        return menu;
+    }
+    /// <summary>« menu d'options » après un bouton sans action : le clic l'ouvre, sous le bouton.</summary>
+    public static T Menu<T>(T element, params (Func<string>, Func<Task>?)[] options) where T : FrameworkElement
+    {
+        var menu = Options(options);
+        element.ContextMenu = menu;
+        if (element is ButtonBase b) b.Click += (_, _) => { menu.PlacementTarget = element; menu.Placement = PlacementMode.Bottom; menu.IsOpen = true; };
+        return element;
+    }
+    /// <summary>« menu d'options » après un élément qui agit déjà : au clic droit, ou avec la touche du menu.</summary>
+    public static T MenuDroit<T>(T element, params (Func<string>, Func<Task>?)[] options) where T : FrameworkElement { element.ContextMenu = Options(options); return element; }
+
+    // ─── Les messages et la question oui ou non, comme le site les dessine ───
+
+    /// <summary>Le style de chaque partie ; null dans une application sans page dessinée.</summary>
+    public static Func<string, StyleDessine>? Systeme;
+    private static readonly FragmentDessin messages = new();
+    private static readonly List<BoiteDessinee> montres = new();
+    private static BoiteDessinee? couche;
+    /// <summary>Ce qui se pose par-dessus toutes les pages.</summary>
+    internal static FrameworkElement Couche => couche ??= new BoiteDessinee(() => StyleDessine.Racine, new object?[] { Boite(() => Systeme!("messages"), messages) });
+
+    internal static void Message(string texte, string genre, double millisecondes, bool persistant, string? libelle, Func<Task>? action)
+    {
+        StyleDessine S(string partie) => Systeme!($"message-{genre}{partie}");
+        BoiteDessinee? ici = null;
+        void Retirer() { if (ici is not null && montres.Remove(ici)) messages.Remplacer(montres.ToArray()); }
+        ici = Boite(() => S(""), Texte(() => S("-texte"), () => texte),
+            libelle is not null && action is not null ? Bouton(() => S("-texte"), () => libelle, () => { Retirer(); return action(); }, null, new object?[] { Texte(() => S("-texte"), () => libelle) }) : null,
+            Bouton(() => S("-fermer"), () => "Fermer le message", () => { Retirer(); return Task.CompletedTask; }, null, new object?[] { Texte(() => S("-fermer"), () => "×") }));
+        AutomationProperties.SetLiveSetting(ici, genre == "erreur" ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
+        AutomationProperties.SetName(ici, texte);
+        montres.Add(ici);
+        messages.Remplacer(montres.ToArray());
+        if (persistant) return;
+        var minuterie = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(millisecondes) };
+        minuterie.Tick += (_, _) => { minuterie.Stop(); Retirer(); };
+        minuterie.Start();
+    }
+
+    internal static Task<bool> Question(string question, string oui, string non)
+    {
+        var fin = new TaskCompletionSource<bool>();
+        var hote = FenetrePrincipale.Courante!.Couche;
+        var avant = Keyboard.FocusedElement;
+        var voile = new Border { Background = StyleDessine.Geler(new SolidColorBrush(Color.FromArgb(0x73, 0, 0, 0))) };
+        void Repondre(bool r) { if (!fin.TrySetResult(r)) return; hote.Children.Remove(voile); avant?.Focus(); }
+        BoutonDessine Choix(string partie, string texte, bool r) => Bouton(() => Systeme!(partie), () => texte, () => { Repondre(r); return Task.CompletedTask; }, null, new object?[] { Texte(() => Systeme!(partie), () => texte) });
+        // Au milieu de l'écran, à la taille que son CSS lui donne ; « top » et « left » n'y servent pas.
+        StyleDessine Posee() { var s = Systeme!("question").Copie(); s.Ab = s.Fx = false; s.To = s.Ri = s.Bo = s.Le = s.Tx = s.Ty = null; s.Ma = null; return s; }
+        var refuser = Choix("question-non", non, false);
+        var boite = Boite(Posee, Boite(() => Systeme!("question-texte"), Texte(() => Systeme!("question-texte"), () => question)), Boite(() => Systeme!("question-boutons"), refuser, Choix("question-oui", oui, true)));
+        AutomationProperties.SetName(boite, question);
+        KeyboardNavigation.SetTabNavigation(boite, KeyboardNavigationMode.Cycle);
+        voile.Child = new BoiteDessinee(() => milieu, new object?[] { boite });
+        voile.MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == voile) Repondre(false); };
+        voile.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Repondre(false); } };
+        hote.Children.Add(voile);
+        refuser.Loaded += (_, _) => refuser.Focus();
+        return fin.Task;
+    }
+    private static readonly StyleDessine milieu = StyleDessine.Lire("{\"d\":\"flex\",\"ai\":\"c\",\"jc\":\"c\",\"la\":{\"w\":100},\"ha\":{\"v\":100}}");
+
     /// <summary>« avec interrupteur » : la glissière de Windows, à la place que le CSS lui donne.</summary>
     public static FrameworkElement Interrupteur(Func<StyleDessine> style, FrameworkElement champ) => Boite(style, champ);
 

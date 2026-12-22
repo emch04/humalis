@@ -1427,9 +1427,14 @@ export class CssExact {
           } else this.ajouter(n, parent, boucle, branches);
           break;
         }
-        case 'element': case 'widget':
-          this.ajouter(n, parent, boucle, branches);
+        case 'element': case 'widget': {
+          const w = this.ajouter(n, parent, boucle, branches);
+          // Comme sur le site : <div class="humalis-compteur"><button>−</button><output>3</output><button>+</button></div>.
+          if (this.courant.os === 'windows' && n.type === 'widget' && n.genre === 'compteur') {
+            for (const [cle, tag] of [['moins', 'button'], ['valeur', 'output'], ['plus', 'button']] as const) w.enfants.push({ partieDe: { noeud: n, cle }, tag, classes: new Set(), parent: w, enfants: [], branches: [] });
+          }
           break;
+        }
         case 'fenetre': {
           // Comme sur le site : <dialog class="humalis-fenetre"><div class="humalis-fenetre-contenu"><h2>…</h2><p>…</p>…<button>×</button>.
           const d = this.ajouter(n, parent, boucle, branches);

@@ -197,6 +197,14 @@ public static class Langues
 }
 
 /// <summary>Les messages qui apparaissent en bas de la fenêtre, et les questions Oui / Non.</summary>
+/// <summary>Dans une application aux pages « dessinee pour » : les messages et la question, avec le CSS du projet.</summary>
+public static class Dessinees
+{
+    public static Action<string, string, double, bool, string?, Func<Task>?>? Message;
+    public static Func<string, string, string, Task<bool>>? Question;
+    public static Func<FrameworkElement>? Couche;
+}
+
 public static class Messages
 {
     internal static Panel? Zone;
@@ -212,6 +220,7 @@ public static class Messages
     public static void Afficher(string texte, string genre = "info", double millisecondes = 4000, bool persistant = false, string? libelle = null, Func<Task>? action = null)
     {
         if (Zone is null) { MessageBox.Show(texte, Configuration.Nom); return; }
+        if (Dessinees.Message is { } dessiner) { dessiner(texte, genre, millisecondes, persistant, libelle, action); return; }
         var couleur = genre switch { "erreur" => "#C42B1C", "reussite" => "#0F7B0F", "avertissement" => "#9D5D00", _ => "#005FB8" };
         var ligne = new DockPanel { LastChildFill = true };
         var fermer = new Button { Content = Icones.Element("fermer", 10), Padding = new Thickness(6), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -247,6 +256,7 @@ public static class Messages
     /// <summary>« confirmer "…" » : une question, deux boutons.</summary>
     public static Task<bool> Confirmer(string question, string oui = "Oui", string non = "Non")
     {
+        if (Dessinees.Question is { } poser && FenetrePrincipale.Courante is not null) return poser(question, oui, non);
         var fenetre = new Window
         {
             Title = Configuration.Nom, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize,
@@ -835,6 +845,7 @@ public sealed class FenetrePrincipale : Window
         var zoneMessages = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16) };
         Messages.Zone = zoneMessages;
         racine.Children.Add(zoneMessages);
+        if (Dessinees.Couche is { } couche) racine.Children.Add(couche());
         Content = racine;
         if (Configuration.TaillePage is { Width: > 0 } taille)
         {

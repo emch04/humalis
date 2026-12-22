@@ -590,6 +590,11 @@ export class GenerateurBloc implements HoteActions {
         return g && (['gauche', 'droite', 'haut', 'bas'] as const).map((s) => g[s] ?? 'null').join(', ');
       },
       composantNatif: (n) => this.composant(n),
+      compteur: (n, styles) => {
+        const lieu = n.contenu.type === 'variable' ? this.portee.variables.get(n.contenu.nom) : undefined;
+        return lieu?.signal ? this.compteur(n, lieu.signal, 'Dessin.Compteur', styles) : undefined;
+      },
+      ligne: (n) => { if ('ligne' in n && typeof n.ligne === 'number') this.ligne = n.ligne; },
     };
   }
 
@@ -1176,21 +1181,33 @@ export class GenerateurBloc implements HoteActions {
       case 'etoiles':
         code = `UI.Etoiles(() => ${this.x.enNombre(n.contenu)}${n.maximum !== undefined ? `, ${n.maximum}` : ''})`;
         break;
+      case 'compteur': {
+        const lieu = n.contenu.type === 'variable' ? this.portee.variables.get(n.contenu.nom) : undefined;
+        if (!lieu?.signal) { this.refuser('« compteur » sans une variable de la page'); return undefined; }
+        return this.styler(this.compteur(n, lieu.signal), n.classes, n.options, 'bloc');
+      }
       default:
         code = `UI.Texte(() => V.Nombre(${this.x.expr(n.contenu)}), ${chaineCs(n.id)})`;
     }
     // Une description avec des {valeurs} les suit ; une icône n'a pas d'autre nom que sa description.
     const r = n.reglages;
-    const aValeur = n.genre === 'etoiles' || n.genre === 'compteur';
+    const aValeur = n.genre === 'etoiles';
     if (n.genre !== 'audio' && n.genre !== 'video' && (r.descriptionValeur || ((n.genre === 'icone' || aValeur) && r.description))) {
-      // Une note ou un compteur : sa description, puis sa valeur.
-      const valeur = aValeur ? ` + " : " + V.Nombre(${this.x.expr(n.contenu)})${n.genre === 'etoiles' ? ` + " sur ${n.maximum ?? 5}"` : ''}` : '';
+      // Une note : sa description, puis sa valeur.
+      const valeur = aValeur ? ` + " : " + V.Nombre(${this.x.expr(n.contenu)}) + " sur ${n.maximum ?? 5}"` : '';
       code = `UI.Nommer(${code}, () => (${r.descriptionValeur ? this.x.enTexte(r.descriptionValeur) : chaineCs(r.description!)})${valeur})`;
     }
     // « quand l'utilisateur clique sur "…" » vise un avatar par son nom : un bouton que le Narrateur lit sous ce nom.
     const clics = n.genre === 'avatar' && n.nom !== undefined ? this.appelMethodes(this.clics.get(n.id)) : undefined;
     if (clics) return this.styler(`UI.BoutonAutour(${code}, ${clics}, () => ${this.x.enTexte(n.nomLu!)}, ${chaineCs(n.id)})`, n.classes, n.options, 'bouton');
     return this.styler(code, n.classes, n.options, 'texte');
+  }
+
+  /** Un compteur : sa variable, ses bornes et le nom que lit le Narrateur. */
+  private compteur(n: Extract<NoeudVue, { type: 'widget' }>, signal: string, fonction = 'UI.Compteur', styles = ''): string {
+    const borne = (v: number | undefined, sans: string) => (v === undefined ? sans : `${v}`);
+    const nom = n.reglages.descriptionValeur ? this.x.enTexte(n.reglages.descriptionValeur) : chaineCs(n.reglages.description ?? 'Quantité');
+    return `${fonction}(${styles}${signal}, ${borne(n.minimum, 'double.MinValue')}, ${borne(n.maximum, 'double.MaxValue')}, () => ${nom}, ${chaineCs(n.id)})`;
   }
 
   private bloc(recu: Extract<NoeudVue, { type: 'bloc' }>, boucles: string[], formulaire: string | undefined): string | undefined {
