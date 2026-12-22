@@ -755,7 +755,7 @@ export interface Ecran {
   barreSysteme?: { icone?: string };
   /** « sur montre », « sur tele » : la page de l'application de la montre ou de la télévision. */
   appareil?: 'montre' | 'tele';
-  /** « dessinee pour 1440 par 900 » : sur Mac, le rendu suit le CSS au point près ; sur Windows, la taille de la fenêtre qui s'ouvre. */
+  /** « dessinee pour 1440 par 900 » : sur Apple et Windows, le rendu suit le CSS au point près ; sur Windows, aussi la taille de la fenêtre qui s'ouvre. */
   dessin?: { largeur: number; hauteur: number; /** « en pleine fenetre » aussi : sur Mac, un pixel du CSS vaut un point, et « @media » suit la fenêtre. */ pleine?: true };
   /** Les variables déclarées au premier niveau de la page. */
   etat: Etat[];

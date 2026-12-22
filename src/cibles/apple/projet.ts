@@ -72,7 +72,7 @@ import { nomIcone } from './icones.js';
 import { bibliothequeEnLangues, chaineSwift, cleJson, nomApplication, nomComposant, nomPage, nomRoute, nomSwift } from './noms.js';
 import { GenerateurPage, type ContexteApple } from './page.js';
 import { CssApple } from './css.js';
-import { baseDuSite, fichiersDuCss } from '../commun/base-du-dessin.js';
+import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
 import { CssExact } from '../commun/css-exact.js';
 import { contenuDeLAppel } from '../commun/composants-dessines.js';
 import { DESSIN_SWIFT, tablesDessin } from './dessin.js';
@@ -1273,12 +1273,6 @@ ${table('ios')}
 `;
 }
 
-function rapportDuDessin(nonRepris: ReadonlyMap<string, string>): string {
-  const parRaison = new Map<string, string[]>();
-  for (const [quoi, raison] of nonRepris) parRaison.set(raison, [...(parRaison.get(raison) ?? []), quoi]);
-  return `# Le dessin des pages sur iPhone, iPad et Mac\n\nLes pages « dessinee pour » suivent le CSS du projet. Voici ce qu'elles n'en reprennent pas, et pourquoi.\n\n${[...parRaison].map(([raison, liste]) => `## ${raison.charAt(0).toUpperCase()}${raison.slice(1)}\n\n${liste.map((l) => `- \`${l.replaceAll('`', "'")}\``).join('\n')}\n`).join('\n')}`;
-}
-
 /** Les composants qui affichent une liste, eux-mêmes ou par un composant qu'ils contiennent. */
 function composantsAvecListe(application: Application): Set<string> {
   const avec = new Set<string>();
@@ -1573,7 +1567,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   }
   // Ce que les feuilles demandent et que le dessin ne reprend pas : dit, avec la raison, jamais passé sous silence.
   if (cssExact && cssExact.nonRepris.size > 0) {
-    fichiers.set('DESSIN-SUR-APPLE.md', rapportDuDessin(cssExact.nonRepris));
+    fichiers.set('DESSIN-SUR-APPLE.md', rapportDuDessin(cssExact.nonRepris, 'iPhone, iPad et Mac'));
     avertir(application.fichiersStyle[0]?.ligne ?? 1, `Pages dessinées : ${cssExact.nonRepris.size} règles ou valeurs CSS ne sont pas reprises. La liste, avec la raison de chacune, est dans DESSIN-SUR-APPLE.md.`);
   }
   const pagesCode = [...fichiers.values()].join('\n');

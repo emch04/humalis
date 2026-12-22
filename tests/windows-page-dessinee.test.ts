@@ -47,6 +47,15 @@ describe('la page dessinée', () => {
   it('« si … » laisse la boîte parente placer ce qu’il contient', () => {
     expect(lu).toMatch(/Dessin\.Si\(\s*\(\) => V\.B\(ouvert\.Lire\(\)\),\s*\(\) => new object\?\[\]/);
   });
+  it('le CSS qu’elle ne reprend pas est dit, avec sa raison ; le compte des pages ordinaires ne la concerne plus', () => {
+    const css = '.a{filter:hue-rotate(40deg);display:grid;color:#111111}.a:active{color:#222222}.a .b{color:#333333}';
+    const seule = projet(programme('texte "A" avec style "a"'), css);
+    expect(seule.avis).toContain('DESSIN-SUR-WINDOWS.md');
+    expect(seule.avis).not.toContain('CSS-SUR-WINDOWS.md');
+    expect([...seule.fichiers.keys()]).not.toContain('CSS-SUR-WINDOWS.md');
+    expect(String(seule.fichiers.get('DESSIN-SUR-WINDOWS.md'))).toMatch(/^# Le dessin des pages sur Windows[\s\S]*active/);
+    expect(projet(`${programme('texte "A" avec style "a"')}\n\npage "b" :\n    texte "B" avec style "a"\n`, css).avis).toContain('CSS-SUR-WINDOWS.md');
+  });
   it('une page ordinaire du même programme garde les éléments de Windows', () => {
     expect(String(fichiers.get('Pages/PageAide.cs'))).toContain('UI.Titre(1');
   });

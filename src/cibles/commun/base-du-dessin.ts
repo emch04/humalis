@@ -44,3 +44,10 @@ export function fichiersDuCss(medias: ReadonlyMap<string, InfoMedia> | undefined
     photo: (url) => { const c = trouver(url); return c && !/\.svg$/i.test(c) && parChemin.get(c)!.dossier ? nommer(c) : undefined; },
   };
 }
+
+/** Ce que les pages dessinées ne reprennent pas du CSS, rangé par raison. */
+export function rapportDuDessin(nonRepris: ReadonlyMap<string, string>, ou: string): string {
+  const parRaison = new Map<string, string[]>();
+  for (const [quoi, raison] of nonRepris) parRaison.set(raison, [...(parRaison.get(raison) ?? []), quoi]);
+  return `# Le dessin des pages sur ${ou}\n\nLes pages « dessinee pour » suivent le CSS du projet. Voici ce qu'elles n'en reprennent pas, et pourquoi.\n\n${[...parRaison].map(([raison, liste]) => `## ${raison.charAt(0).toUpperCase()}${raison.slice(1)}\n\n${liste.map((l) => `- \`${l.replaceAll('`', "'")}\``).join('\n')}\n`).join('\n')}`;
+}

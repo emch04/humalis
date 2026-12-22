@@ -69,7 +69,7 @@ import { EcrivainActions, sourceCs } from './actions.js';
 import { DESSIN_CS, tableDesIconesCs } from './bibliotheque/dessin.js';
 import { PEINDRE_DESSIN_CS } from './bibliotheque/peindre-dessin.js';
 import { PLACER_DESSIN_CS } from './bibliotheque/placer-dessin.js';
-import { baseDuSite, fichiersDuCss } from '../commun/base-du-dessin.js';
+import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
 import { CssExact } from '../commun/css-exact.js';
 import { INTERFACE_CS } from './bibliotheque/interface.js';
 import { ADRESSE_EXTERNE_CS } from './bibliotheque/adresses.js';
@@ -288,7 +288,8 @@ function stylesCs(application: Application, options: OptionsWindows, couleurs: S
     }
   });
   e.ligne('}');
-  if (ignorees.length > 0 || autres > 0) {
+  // Quand toutes les pages sont dessinées, leur CSS est lu en entier ailleurs (DESSIN-SUR-WINDOWS.md).
+  if ((ignorees.length > 0 || autres > 0) && !application.ecrans.every((x) => x.dessin)) {
     const exemples = ignorees.slice(0, 5).join(' ; ');
     diagnostics.push({
       gravite: 'avertissement',
@@ -1219,6 +1220,10 @@ internal static class InitTexturesKtx2Humalis
   for (const [chemin, info] of options.medias ?? []) {
     // « utiliser dossier "./images" » : au même chemin, que UI.Image retrouve (pack://…/Ressources/images/…).
     if (info.contenu !== undefined) fichiers.set(`Ressources/${info.dossier ? cheminPropre(chemin) : nomDeLaCopie(chemin)}${info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : info.genre === 'terrain' ? '.hterr' : info.genre === 'etalonnage' ? '.hlut' : ''}`, contenuBinaire(info.contenu));
+  }
+  if (css && css.nonRepris.size > 0) {
+    fichiers.set('DESSIN-SUR-WINDOWS.md', rapportDuDessin(css.nonRepris, 'Windows'));
+    diagnostics.push({ gravite: 'avertissement', ligne: application.fichiersStyle[0]?.ligne ?? 1, message: `Pages dessinées : ${css.nonRepris.size} règles ou valeurs CSS ne sont pas reprises. La liste, avec la raison de chacune, est dans DESSIN-SUR-WINDOWS.md.` });
   }
   const cssPerdu = diagnostics.find((d) => d.message.includes('CSS-SUR-WINDOWS.md'));
   if (cssPerdu) fichiers.set('CSS-SUR-WINDOWS.md', `# Le CSS sur Windows\n\n${cssPerdu.message}\n\n## Les déclarations sans équivalent\n\n${cssIgnore.map((l) => `- \`${l}\``).join('\n')}\n`);
