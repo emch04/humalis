@@ -38,7 +38,7 @@ describe('le projet produit', () => {
     expect(page).toContain('if let humalisMedia = await EnregistrementHumalis.commun.enregistrer() {');
     expect(page).toContain('EnregistrementHumalis.commun.arreter()');
     expect(page).toContain('if EnregistrementHumalis.commun.enCours {');
-    expect(page).toMatch(/\.onDisappear \{ .*EnregistrementHumalis\.commun\.jeter\(\)/);
+    expect(page).toMatch(/\.finHumalis\(couverte: \{ .*EnregistrementHumalis\.commun\.jeter\(\)/);
     expect([...apple.values()].join('\n')).toContain('NSMicrophoneUsageDescription');
     expect(fichier(apple, 'Essai.entitlements')).toContain('com.apple.security.device.audio-input');
     expect(fichier(apple, 'Captures.swift')).toBe('');

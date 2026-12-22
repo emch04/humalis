@@ -492,7 +492,9 @@ export class GenerateurPage implements HotePage {
       corpsExact = { mac: ecrire('macos'), ios: ecrire('ios') };
     }
 
-    const tout = corps + (corpsExact ? corpsExact.mac.corps + corpsExact.ios.corps : '') + this.fonctions.map((f) => f.code ?? '').join('') + chargements.join('') + minuteries.map((m) => m.corps).join('');
+    const tout = corps + (corpsExact ? corpsExact.mac.corps + corpsExact.ios.corps : '') + this.fonctions.map((f) => f.code ?? '').join('') + chargements.join('') + minuteries.map((m) => m.corps).join('')
+      // Ce que la page attache lit sa place dans la pile (ecrireAttaches).
+      + (minuteries.length || this.ecoutesSalon.length || this.jeu.boucle || this.fermetures.length || this.saisiesSuivies.length ? ' placeHumalis ' : '');
     const e = new Ecrivain();
     e.ligne('// Produit par Humalis.');
     e.ligne('import SwiftUI');
@@ -662,12 +664,6 @@ export class GenerateurPage implements HotePage {
     for (const p of this.ecran.parametresAdresse ?? []) e.ligne(`let ${nomSwift(p)}: String`);
     if (/\bsousPage\b/.test(tout)) e.ligne('var sousPage: AnyView? = nil');
     for (const f of this.ecran.filtres ?? []) e.ligne(`@State var ${nomSwift(f.nom)}: ${f.nombre ? 'Double?' : 'String?'}`);
-    if (this.entreeEmpilable()) e.ligne('@Environment(\\.empileeHumalis) private var empileeHumalis');
-  }
-
-  /** La page d'entrée qui a des filtres : un lien avec un filtre l'empile au-dessus d'elle-même. */
-  private entreeEmpilable(): boolean {
-    return this.ecran.nom === this.app.pageEntree && !this.parametres && !this.nomForce && Boolean(this.ecran.filtres?.length);
   }
 
   private ecrireProprietes(e: Ecrivain, tout: string, initialisation: ReadonlySet<string>): void {
@@ -704,7 +700,8 @@ export class GenerateurPage implements HotePage {
     }
     if (/\bplanificateur\./.test(tout)) e.ligne('@State private var planificateur = Planificateur()');
     if (/\bdirects\./.test(tout)) e.ligne('@State private var directs = ConnexionsDirect()');
-    if (/, page: suites[,)]/.test(tout)) e.ligne('@State private var suites = ReponsesOuvertesHumalis()');
+    if (/\bplaceHumalis\b/.test(tout)) e.ligne('@Environment(\\.placeHumalis) private var placeHumalis');
+    if (/, page: suites\b/.test(tout)) e.ligne('@State private var suites = ReponsesOuvertesHumalis()');
     if (this.portee.besoins.has('cheminHumalis')) e.ligne('@Environment(\\.cheminHumalis) private var cheminHumalis');
     if (this.portee.besoins.has('mouvementReduit')) e.ligne('@Environment(\\.accessibilityReduceMotion) private var mouvementReduit');
     if (this.portee.besoins.has('themeSombre')) e.ligne('@Environment(\\.colorScheme) private var apparence');
@@ -919,31 +916,26 @@ export class GenerateurPage implements HotePage {
       for (const n of this.ecran.vue) if (n.type === 'bloc' && n.natif) this.modificateurNatif(e, n);
       // Les calculs de tableau : relancés quand ce qu'ils lisent change.
       for (const [nom, genre] of this.calculsDeTableaux()) {
-        if (genre === 'fond') e.ligne(`.task(id: cle${majuscule(nomSwift(nom))}) { await calculer${majuscule(nomSwift(nom))}() }`);
+        if (genre === 'fond') e.ligne(`.tacheHumalis(id: cle${majuscule(nomSwift(nom))}) { await calculer${majuscule(nomSwift(nom))}() }`);
       }
       chargements.forEach((_, i) => {
         const nom = `auChargement${chargements.length > 1 ? i + 1 : ''}`;
         const parametres = (this.ecran.parametresAdresse ?? []).map(nomSwift);
-        if (this.ecran.nom === this.app.pageEntree && !this.parametres && !this.nomForce) {
-          // Sur Mac, la page d'entrée reste sous les autres : son chargement ne repart pas seul au retour.
-          // Empilée par un lien avec un filtre, elle n'est pas la racine : son chargement part à l'ouverture.
-          const ici = this.entreeEmpilable() ? 'empileeHumalis || Routeur.commun.chemin.isEmpty' : 'Routeur.commun.chemin.isEmpty';
-          e.ligne(`.task(id: ${ici}) { if ${ici} { await ${nom}() } }`);
-          return;
-        }
-        e.ligne(`.task${parametres.length ? `(id: ${parametres.length === 1 ? parametres[0] : `[${parametres.join(', ')}]`})` : ''} { await ${nom}() }`);
+        // Couverte par une autre, la page reste là ; quand elle revient devant, son chargement repart une fois.
+        e.ligne(`.tacheHumalis(${parametres.length ? `id: ${parametres.length === 1 ? parametres[0] : `[${parametres.join(', ')}]`}, ` : ''}auRetour: true) { await ${nom}() }`);
       });
       // « a chaque image » : 60 pas par seconde tant que la page est ouverte (Humalis/Jeux.swift).
       const boucle = this.jeu.boucle;
       if (boucle) {
-        e.bloc(`.task${this.jeu.garde ? `(id: ${this.jeu.garde})` : ''} {`, () => {
+        e.bloc(`.tacheHumalis${this.jeu.garde ? `(id: ${this.jeu.garde})` : ''} {`, () => {
           if (this.jeu.garde) e.ligne(`guard ${this.jeu.garde} else { return }`);
-          e.ligne(`await boucleDeJeu(actif: { ${this.jeu.garde ?? 'true'} }) { ${this.appel(boucle.fonction)} }`);
+          e.ligne(`await boucleDeJeu(actif: { ${this.jeu.garde ? `${this.jeu.garde} && ` : ''}placeHumalis?.couverte != true }) { ${this.appel(boucle.fonction)} }`);
         });
       }
       if (this.ecoutesSalon.length > 0) {
-        e.bloc('.task {', () => {
+        e.bloc('.tacheHumalis {', () => {
           e.bloc('for await evenement in SalonHumalis.partage.evenements() {', () => {
+            e.ligne('if placeHumalis?.couverte == true { continue }');
             e.ligne('SalonHumalis.partage.recevant(evenement)');
             e.bloc('switch evenement.nom {', () => {
               for (const { evenement, fonction } of this.ecoutesSalon) e.ligne(`case ${JSON.stringify(evenement)}: ${fonction.asynchrone ? 'await ' : ''}${fonction.nom}()`);
@@ -953,9 +945,9 @@ export class GenerateurPage implements HotePage {
         });
       }
       for (const m of minuteries) {
-        e.bloc(`.task${m.id ? `(id: ${m.id})` : ''} {`, () => {
+        e.bloc(`.tacheHumalis${m.id ? `(id: ${m.id})` : ''} {`, () => {
           if (m.garde) e.ligne(`guard ${m.garde} else { return }`);
-          e.bloc(`await minuterie(${m.ms}, repete: ${m.repete}) { arreter in`, () => {
+          e.bloc(`await minuterie(${m.ms}, repete: ${m.repete}, place: placeHumalis) { arreter in`, () => {
             e.ligne('_ = arreter');
             for (const l of m.corps.trimEnd().split('\n')) if (l !== '') e.ligne(l);
           });
@@ -968,15 +960,15 @@ export class GenerateurPage implements HotePage {
         e.ligne(`.onChange(of: ${this.departSwift(saisie.valeur, saisie.sorte)}, initial: true) { _, nouvelle in if ${champ.depart} == nil || ${champ.variable} == ${champ.depart} { ${champ.variable} = nouvelle }; ${champ.depart} = nouvelle }`);
       }
       // « quand la fenetre "…" se ferme » : chaque passage d'ouverte à fermée (son bouton, glisser vers le bas, Échap, « cacher »).
-      for (const { id, fonction } of this.fermetures) e.ligne(`.onChange(of: visibilite[${chaineSwift(id)}] ?? false) { avant, apres in if avant && !apres { ${this.appel(fonction)} } }`);
+      for (const { id, fonction } of this.fermetures) e.ligne(`.onChange(of: visibilite[${chaineSwift(id)}] ?? false) { avant, apres in if avant && !apres && placeHumalis?.couverte != true { ${this.appel(fonction)} } }`);
       for (const { gestionnaire, fonction } of this.saisiesSuivies) {
         const champ = this.portee.champs.get(gestionnaire.cibles[0] ?? '');
         if (!champ) continue;
-        if (gestionnaire.declencheur === 'saisie') e.ligne(`.onChange(of: ${champ.variable}) { ${this.appel(fonction)} }`);
+        if (gestionnaire.declencheur === 'saisie') e.ligne(`.onChange(of: ${champ.variable}) { if placeHumalis?.couverte != true { ${this.appel(fonction)} } }`);
         else {
           // La tâche part aussi à l'ouverture de la page : seule une valeur que la personne change compte, comme dans un navigateur.
           const lue = this.pauses.get(gestionnaire)!, depart = this.champsEtat.find((x) => x.variable === champ.variable)?.depart;
-          e.ligne(`.task(id: ${champ.variable}) { let ecrite = ${champ.variable}; if ${lue} == nil || ${lue} == ecrite${depart ? ` || ecrite == ${depart}` : ''} { ${lue} = ecrite; return }; ${lue} = ecrite; try? await Task.sleep(for: .milliseconds(${gestionnaire.millisecondes ?? 300})); if !Task.isCancelled { ${fonction.asynchrone ? 'await ' : ''}${fonction.nom}() } }`);
+          e.ligne(`.tacheHumalis(id: ${champ.variable}) { let ecrite = ${champ.variable}; if ${lue} == nil || ${lue} == ecrite${depart ? ` || ecrite == ${depart}` : ''} { ${lue} = ecrite; return }; ${lue} = ecrite; try? await Task.sleep(for: .milliseconds(${gestionnaire.millisecondes ?? 300})); if !Task.isCancelled { ${fonction.asynchrone ? 'await ' : ''}${fonction.nom}() } }`);
         }
       }
       // « calcul proches = les 5 plus proches de … parmi article » : relue 300 ms après le dernier changement
@@ -984,12 +976,15 @@ export class GenerateurPage implements HotePage {
       for (const r of this.ecran.recherchesSens ?? []) {
         const etat = this.ecran.etat.find((x) => x.nom === r.variable);
         const texte = this.valeurs.texte(r.texte);
-        e.ligne(`.task(id: ${texte}) { try? await Task.sleep(for: .milliseconds(300)); if Task.isCancelled { return }; if let lus = await Serveur.commun.proches(${chaineSwift('/api/' + r.adresse)}, texte: ${texte}, nombre: ${r.nombre}, comme: ${this.app.types.swift(etat?.type ?? { genre: 'inconnu' } as never, false)}.self) { ${nomSwift(r.variable)} = lus } }`);
+        e.ligne(`.tacheHumalis(id: ${texte}) { try? await Task.sleep(for: .milliseconds(300)); if Task.isCancelled { return }; if let lus = await Serveur.commun.proches(${chaineSwift('/api/' + r.adresse)}, texte: ${texte}, nombre: ${r.nombre}, comme: ${this.app.types.swift(etat?.type ?? { genre: 'inconnu' } as never, false)}.self) { ${nomSwift(r.variable)} = lus } }`);
       }
       for (const { touches: t, fonction } of this.raccourcis) e.ligne(`.background { Button("") { ${this.appel(fonction)} }${touches(t)}.opacity(0).accessibilityHidden(true) }`);
       const code = this.fonctions.map((f) => f.code).join('') + chargements.join('');
-      const fermer = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : []), ...(/, page: suites[,)]/.test(code) ? ['suites.arreter()'] : []), ...(/\bConversationHumalis\.commune\.parler\(/.test(code) ? ['ConversationHumalis.commune.raccrocher()'] : []), ...(/\bEnregistrementHumalis\.commun\.enregistrer\(/.test(code) ? ['EnregistrementHumalis.commun.jeter()'] : []), ...(/\bDicteeHumalis\.commune\.dicter/.test(code) ? ['DicteeHumalis.commune.arreter()'] : [])];
-      if (fermer.length > 0) e.ligne(`.onDisappear { ${fermer.join('; ')} }`);
+      const quittee = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : []), ...(/, page: suites\b/.test(code) ? ['suites.arreter()'] : [])];
+      // Le micro et la caméra s'arrêtent dès que la page est couverte ; le reste attend son retour.
+      const couverte = [...(/\bConversationHumalis\.commune\.parler\(/.test(code) ? ['ConversationHumalis.commune.raccrocher()'] : []), ...(/\bEnregistrementHumalis\.commun\.enregistrer\(/.test(code) ? ['EnregistrementHumalis.commun.jeter()'] : []), ...(/\bDicteeHumalis\.commune\.dicter/.test(code) ? ['DicteeHumalis.commune.arreter()'] : [])];
+      const fins = [...(couverte.length ? [`couverte: { ${couverte.join('; ')} }`] : []), ...(quittee.length ? [`quittee: { ${quittee.join('; ')} }`] : [])];
+      if (fins.length > 0) e.ligne(`.finHumalis(${fins.join(', ')})`);
     });
     return e.texte();
   }
@@ -1726,7 +1721,7 @@ export class GenerateurPage implements HotePage {
         const attendu = this.app.typesNatifs?.get(noeud.nom)?.get(nomSwift(p.nom));
         return `${nomSwift(p.nom)}: ${attendu ? this.valeurs.vers(x, attendu) : x.opt ? this.valeurs.vers(x, x.type) : x.code}`;
       }).join(', ');
-      e.ligne(`${noeud.nom}(${args})`);
+      e.ligne(`NatifHumalis { ${noeud.nom}(${args}) }`);
       return;
     }
     const parametres = this.app.composants.get(noeud.nom);

@@ -50,7 +50,7 @@ describe('iPhone, iPad et Mac', () => {
   it('la page donne son champ, sa langue, et finit la dictée en se fermant', () => {
     const f = produit('dicter en anglais dans champ "Message" sinon en ligne'), vue = pageDe(f, 'DicteeHumalis');
     expect(vue).toMatch(/guard await DicteeHumalis\.commune\.dicter\(langue: "en", enLigne: true, lire: \{ (\w+) \}, ecrire: \{ \1 = \$0 \}\) else \{ return \}/);
-    expect(vue).toMatch(/\.onDisappear \{ .*DicteeHumalis\.commune\.arreter\(\)/);
+    expect(vue).toMatch(/\.finHumalis\(couverte: \{ .*DicteeHumalis\.commune\.arreter\(\)/);
     expect(vue).toContain('DicteeHumalis.commune.enCours');
   });
   it('les autorisations disent ce qui se passe, et le micro est déclaré', () => {

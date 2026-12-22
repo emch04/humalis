@@ -213,7 +213,7 @@ describe('cible Apple — le serveur', () => {
     const page = projet(SERVEUR).get('Essai/Pages/PageA.swift')!;
     expect(page).toContain('await Serveur.commun.lire("/api/produits", comme: [Produit].self)');
     expect(page).toContain('jetons.estDernier("produits"');
-    expect(page).toContain('.task(id: Routeur.commun.chemin.isEmpty) { if Routeur.commun.chemin.isEmpty { await auChargement() } }');
+    expect(page).toContain('.tacheHumalis(auRetour: true) { await auChargement() }');
   });
 
   it('http://localhost reste permis pour essayer, une autre adresse http est signalée', () => {
@@ -285,7 +285,7 @@ describe('cible Apple — rôles, temps réel, IA, paiements, notifications', ()
 
   it('« en direct » écoute la route et relit la page', () => {
     const page = projet(`${SERVEUR}\npage "a" :\n    variable produits = []\n    titre "t"\n    quand la page se charge :\n        envoyer requete vers "produits" dans produits en direct\n`).get('Essai/Pages/PageA.swift')!;
-    expect(page).toContain('directs.ecouter("/api/produits", relire: charger1)');
+    expect(page).toContain('directs.ecouter("/api/produits", place: placeHumalis, relire: charger1)');
     expect(page).toContain('@State private var directs = ConnexionsDirect()');
     expect(page).toContain('directs.annuler()');
   });

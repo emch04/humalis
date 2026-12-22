@@ -980,7 +980,7 @@ export class EcrivainActions {
   private minuterie(e: Ecrivain, a: Extract<Action, { type: 'minuterie' }>, vars: Set<string>): void {
     const tantQue = a.tantQue ? `, tantQue: { ${this.v.condition(a.tantQue)} }` : '';
     const mode = a.mode === 'toutes' ? 'toutes' : 'apres';
-    e.bloc(`planificateur.${mode}(${this.v.nombre(a.millisecondes)}${tantQue}) { arreter in`, () => {
+    e.bloc(`planificateur.${mode}(${this.v.nombre(a.millisecondes)}, place: placeHumalis${tantQue}) { arreter in`, () => {
       e.ligne('_ = arreter');
       this.dansBranche(e, a.corps, { essai: false, formulaire: false, minuterie: true, fonction: false }, vars);
     });
@@ -1064,7 +1064,7 @@ export class EcrivainActions {
     const type = a.recu!.type.genre === 'inconnu' ? INCONNU_SWIFT : a.recu!.type;
     const nom = nomSwift(a.recu!.nom);
     const filtres = (a.filtrant ?? []).map((f) => { const lue = this.v.expr(f.valeur); return `(${chaineSwift(f.cle)}, ${lue.type.genre === 'texte' && !lue.opt ? lue.code : `parametreDe(${lue.code})`})`; });
-    const reglages = `${this.adresse(a)}, comme: ${this.v.types.swift(type, false)}.self, envoi: ${this.donnees(a.donnees, a.cles, false)}, source: Sources.${nomSwift(a.source!)}${filtres.length ? `, filtres: [${filtres.join(', ')}]` : ''}, page: suites`;
+    const reglages = `${this.adresse(a)}, comme: ${this.v.types.swift(type, false)}.self, envoi: ${this.donnees(a.donnees, a.cles, false)}, source: Sources.${nomSwift(a.source!)}${filtres.length ? `, filtres: [${filtres.join(', ')}]` : ''}, page: suites.a(placeHumalis)`;
     const n = ++this.numero, corps = a.corps!, recu = `reception${n}`, refus = `refus${n}`;
     // Hors de « essayer », un envoi refusé dans le bloc arrête l'événement : la réponse se ferme, la suite n'est pas jouée.
     const bloc = new Ecrivain();
@@ -1140,7 +1140,7 @@ export class EcrivainActions {
       if (suivie) e.ligne(`${this.hote.relancesDe(a.resultat!)}[${chaineSwift(a.resultat!)}] = ${charge}`);
       e.ligne(`await ${charge}()`);
       // « en direct » : le serveur annonce un changement, la page relit la route avec ses droits.
-      if (a.direct) e.ligne(`directs.ecouter(${adresse}, relire: ${charge})`);
+      if (a.direct) e.ligne(`directs.ecouter(${adresse}, place: placeHumalis, relire: ${charge})`);
       return;
     }
     // Une réponse arrivée après celle d'une requête plus récente (une recherche tapée vite) ne remplace rien.
@@ -1159,7 +1159,7 @@ export class EcrivainActions {
       e.bloc(`let ${relire}: @MainActor () async -> Void = {`, () => {
         e.bloc(`if let direct = await Serveur.commun.lire(${adresse}, comme: ${type}.self${fin}) {`, () => e.ligne(`${resultat.code} = direct`));
       });
-      e.ligne(`directs.ecouter(${adresse}, relire: ${relire})`);
+      e.ligne(`directs.ecouter(${adresse}, place: placeHumalis, relire: ${relire})`);
     }
   }
 

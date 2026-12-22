@@ -244,7 +244,7 @@ describe('le code produit pour Apple et Android', () => {
     const page = fichiers.get(nom('/PageAnalyse.swift')!)!;
     expect(page).toContain('@State private var bilan: DonneesTableauHumalis? = nil');
     expect(page).toContain('@State private var etatBilan = EtatCalculHumalis()');
-    expect(page).toContain('.task(id: cleBilan) { await calculerBilan() }');
+    expect(page).toContain('.tacheHumalis(id: cleBilan) { await calculerBilan() }');
     expect(page).toContain('let calcule = try await calculerTableauHumalis(construit)');
     expect(page).toContain('TableauDonneesHumalis(tableau: bilan, etat: etatBilan, parPage: 3)');
     expect(page).toContain('try cheminTableauHumalis(ValeurHumalis(choisi))');

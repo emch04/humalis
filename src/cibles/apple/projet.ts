@@ -667,6 +667,12 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
     // Le nom de la page, sans ses paramètres : l'en-tête et le pied se cachent selon lui.
     e.ligne(`var pageHumalis: String { switch self { ${application.ecrans.map((ecran) => `case .${nomRoute(ecran.nom)}: return ${chaineSwift(nomRoute(ecran.nom))}`).join('; ')} } }`);
     e.ligne();
+    e.ligne('/** Ouverte par-dessus les autres : elle est couverte dès que la pile monte plus haut qu\'elle. */');
+    e.bloc('@MainActor var etage: some View {', () => {
+      e.ligne('let rang = (Routeur.commun.chemin.lastIndex(of: self) ?? 0) + 1');
+      e.ligne('return EtageHumalis(cachee: { Routeur.commun.chemin.count > rang }) { vue }');
+    });
+    e.ligne();
     e.ligne('/** La vue de chaque page ; une sous-page se montre dans sa page parente. */');
     e.bloc('@MainActor @ViewBuilder var vue: some View {', () => {
       e.bloc('switch self {', () => {
@@ -675,10 +681,7 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
           const noms = [...info.parametres, ...info.filtres.map((f) => f.nom)].map(nomSwift);
           e.ligne(`case .${nomRoute(ecran.nom)}${noms.length ? `(${noms.map((n) => `let ${n}`).join(', ')})` : ''}:`);
           e.indenter(() => {
-            // La page d'entrée empilée par un lien avec un filtre (« lien … vers "accueil" avec fiche "f1" ») : son chargement part.
-            const filtres = ecran.nom === entree.nom ? info.filtres.map((f) => nomSwift(f.nom)) : [];
-            const empilee = filtres.length ? `.environment(\\.empileeHumalis, ${filtres.map((n) => `${n} != nil`).join(' || ')})` : '';
-            const appel = `${nomPage(ecran.nom)}(${noms.map((n) => `${n}: ${n}`).join(', ')})${empilee}`;
+            const appel = `${nomPage(ecran.nom)}(${noms.map((n) => `${n}: ${n}`).join(', ')})`;
             const parent = ecran.parent !== undefined ? application.ecrans.find((p) => p.nom === ecran.parent) : undefined;
             const contenu = parent ? `${nomPage(parent.nom)}(sousPage: AnyView(${appel}))` : appel;
             if (ecran.reservee) {
@@ -691,12 +694,6 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
       });
     });
   });
-  if (app.pages.get(entree.nom)?.filtres.length) {
-    e.ligne();
-    e.ligne('/** Vrai pour la page d\'entrée empilée par un lien avec un filtre : elle n\'est pas la racine, son chargement part à l\'ouverture. */');
-    e.ligne('private struct EmpileeHumalisCle: EnvironmentKey { static let defaultValue = false }');
-    e.ligne('extension EnvironmentValues { var empileeHumalis: Bool { get { self[EmpileeHumalisCle.self] } set { self[EmpileeHumalisCle.self] = newValue } } }');
-  }
   e.ligne();
   e.ligne('/** Où en est la personne dans les pages. */');
   e.ligne('@MainActor @Observable final class Routeur {');
@@ -943,8 +940,8 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
   const pile = `${active}    @ViewBuilder private var pile: some View {
         @Bindable var routeur = Routeur.commun
         NavigationStack(path: $routeur.chemin) {
-            ${racine}
-                .navigationDestination(for: Route.self) { route in route.vue.navigationBarBackButtonHidden(routeur.apresConnexion != nil || route.sansRetour || (routeur.chemin == [route] && routeur.entreeOuverte == route)${menu ? ' || entreesDuMenu.contains { $0.route == route }' : ''}) }
+            EtageHumalis(cachee: { !Routeur.commun.chemin.isEmpty }) { ${racine} }
+                .navigationDestination(for: Route.self) { route in route.etage.navigationBarBackButtonHidden(routeur.apresConnexion != nil || route.sansRetour || (routeur.chemin == [route] && routeur.entreeOuverte == route)${menu ? ' || entreesDuMenu.contains { $0.route == route }' : ''}) }
         }${insets}
     }
 `;
@@ -978,8 +975,8 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
         @Bindable var routeur = Routeur.commun
         return TabView(selection: Binding(get: { routeur.onglet }, set: { routeur.choisirOnglet($0) })) {${fonds.onglets.map((o, i) => `
             NavigationStack(path: routeur.onglet == ${i} ? $routeur.chemin : .constant([])) {
-                ${o.route}.vue
-                    .navigationDestination(for: Route.self) { route in route.vue.navigationBarBackButtonHidden(routeur.apresConnexion != nil || route.sansRetour)${fonds.barreSurOngletsSeulement ? '.sansBarreOngletsHumalis()' : ''} }
+                EtageHumalis(cachee: { Routeur.commun.onglet != ${i} || !Routeur.commun.chemin.isEmpty }) { ${o.route}.vue }
+                    .navigationDestination(for: Route.self) { route in route.etage.navigationBarBackButtonHidden(routeur.apresConnexion != nil || route.sansRetour)${fonds.barreSurOngletsSeulement ? '.sansBarreOngletsHumalis()' : ''} }
             }
             .tabItem { Label(${chaineSwift(o.titre)}, systemImage: ${chaineSwift(o.icone)}) }
             .tag(${i})`).join('')}

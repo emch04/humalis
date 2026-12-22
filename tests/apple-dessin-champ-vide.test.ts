@@ -41,7 +41,7 @@ it('Apple : « arrete d’ecrire » attend que la personne change la valeur', ()
   const r = compiler(programme('page "accueil" :', '>titre "A"', '>variable choix = "a"', '>champ "Chercher"', '>quand l\'utilisateur arrete d\'ecrire dans "Chercher" :', '>>changer choix par ""'));
   const code = String(genererProjetApple(r.application!, { nom: 'Essai', source: 'a.humalis' }).fichiers.get('Essai/Pages/PageAccueil.swift'));
   expect(code).toMatch(/@State private var pause1ChampChercher: String\? = nil/);
-  expect(code).toMatch(/\.task\(id: champChercher\) \{ let ecrite = champChercher; if pause1ChampChercher == nil \|\| pause1ChampChercher == ecrite[^{]*\{ pause1ChampChercher = ecrite; return \}/);
+  expect(code).toMatch(/\.tacheHumalis\(id: champChercher\) \{ let ecrite = champChercher; if pause1ChampChercher == nil \|\| pause1ChampChercher == ecrite[^{]*\{ pause1ChampChercher = ecrite; return \}/);
 });
 
 describe('Apple, page dessinée : ce que le style écrit arrive dans l’application', () => {

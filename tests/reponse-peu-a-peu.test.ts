@@ -255,8 +255,8 @@ describe('recevoir chaque … — les projets', () => {
   const tout = (f: Map<string, unknown>, fin: string) => [...f].filter(([n]) => n.endsWith(fin)).map(([, c]) => String(c)).join('\n');
   it('la page ferme ses réponses en partant, et « arreter la reponse » les ferme toutes', () => {
     const swift = tout(genererProjetApple(app(), o).fichiers, '.swift');
-    expect(swift).toMatch(/try await Serveur\.commun\.recevoirOuEchouer\("\/?discuter", comme: Evenement\.self, .*page: suites\) \{ evenement in/);
-    expect(swift).toMatch(/\.onDisappear \{ suites\.arreter\(\) \}/);
+    expect(swift).toMatch(/try await Serveur\.commun\.recevoirOuEchouer\("\/?discuter", comme: Evenement\.self, .*page: suites\.a\(placeHumalis\)\) \{ evenement in/);
+    expect(swift).toMatch(/\.finHumalis\(quittee: \{ suites\.arreter\(\) \}\)/);
     const kotlin = tout(genererProjetAndroid(app(), o).fichiers, '.kt');
     expect(kotlin).toContain('DisposableEffect(Unit) { onDispose { suites.arreter() } }');
     expect(kotlin).toContain('ReponsesOuvertesHumalis.arreterTout()');

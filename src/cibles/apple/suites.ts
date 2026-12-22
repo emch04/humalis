@@ -33,6 +33,13 @@ private final class ReponseOuverteHumalis: RedirectionsSuresHumalis, @unchecked 
     private static var toutes: [ReponseOuverteHumalis] = []
     private static var avecSession: [ReponseOuverteHumalis] = []
     private var ouvertes: [ReponseOuverteHumalis] = []
+    fileprivate var place: PlaceDePageHumalis?
+
+    /** Page couverte : ce qui arrive attend son retour, dans l'ordre. */
+    func a(_ place: PlaceDePageHumalis?) -> ReponsesOuvertesHumalis {
+        self.place = place
+        return self
+    }
 
     /** « arreter la reponse ». */
     static func arreterTout() { for suite in toutes { suite.arreter() } }
@@ -156,6 +163,8 @@ extension Serveur {
                 }
                 lues += 1
                 guard let recue = Serveur.decoder(source.noms.recus(fiche), T.self) else { continue }
+                await page.place?.devant()
+                if finie() { return }
                 duBloc = true
                 try await surFiche(recue)
                 duBloc = false

@@ -45,9 +45,9 @@ it('Apple : la page d’entrée empilée par un lien avec un filtre lance son ch
   const swift = tout(genererProjetApple(compiler(PROGRAMME).application!, options).fichiers, /\.swift$/);
   // Avant, « static let accueilHumalis: Route = .accueil » : Swift le refusait, la page d'entrée à filtres ne se construisait pas.
   expect(swift).toContain('static let accueilHumalis: Route = .accueil()');
-  expect(swift).toContain('PageAccueil(fiche: fiche).environment(\\.empileeHumalis, fiche != nil)');
-  expect(swift).toContain('@Environment(\\.empileeHumalis) private var empileeHumalis');
-  expect(swift).toContain('.task(id: empileeHumalis || Routeur.commun.chemin.isEmpty) { if empileeHumalis || Routeur.commun.chemin.isEmpty { await auChargement() } }');
+  // Chaque page posée dans la pile sait si elle est couverte : la racine l'est dès que la pile n'est plus vide, celle du dessus ne l'est pas.
+  expect(swift).toMatch(/EtageHumalis\(cachee: \{ !Routeur\.commun\.chemin\.isEmpty \}\) \{ PageAccueil\(\) \}\s*\.navigationDestination\(for: Route\.self\) \{ route in route\.etage\./);
+  expect(swift).toContain('.tacheHumalis(auRetour: true) { await auChargement() }');
 });
 
 it('Android : le chargement repart quand le filtre reçu par l’adresse change', () => {

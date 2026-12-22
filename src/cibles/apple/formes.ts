@@ -1072,8 +1072,8 @@ struct Racine${nomCible}: View {
     var body: some View {
         @Bindable var routeur = Routeur.commun
         NavigationStack(path: $routeur.chemin) {
-            ${racine}
-                .navigationDestination(for: Route.self) { route in route.vue }
+            EtageHumalis(cachee: { !Routeur.commun.chemin.isEmpty }) { ${racine} }
+                .navigationDestination(for: Route.self) { route in route.etage }
         }
         .overlay(alignment: .top) { PileMessagesHumalis() }
         .preferredColorScheme(Apparence.commun.schema)
