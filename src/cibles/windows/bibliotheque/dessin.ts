@@ -249,7 +249,7 @@ public static class Dessin
         new Effet(() =>
         {
             var (c, elements) = Effet.SansSuivre(() => f.Dans(() => { var c = creer(); return (c, c.Dessiner()); }));
-            Effet.Attacher(new Fermeture(c.Quitter));
+            c.Suivre();
             Effet.SansSuivre(() => { UI.Lancer(c.Charger); return 0; });
             f.Remplacer(elements);
         });

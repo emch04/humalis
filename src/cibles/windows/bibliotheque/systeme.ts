@@ -626,9 +626,19 @@ public abstract class ComposantHumalis : BlocHumalis
     public FrameworkElement Monter()
     {
         var element = Effet.SansSuivre(Construire);
-        Effet.Attacher(new Fermeture(Quitter));
+        Suivre();
         Effet.SansSuivre(() => { UI.Lancer(Charger); return 0; });
         return element;
+    }
+
+    /// <summary>Ceux qui sont à l'écran : leurs raccourcis s'entendent avec ceux de la page.</summary>
+    internal static readonly List<ComposantHumalis> Montes = new();
+
+    /// <summary>Il s'arrête avec la partie qui le contient.</summary>
+    internal void Suivre()
+    {
+        Montes.Add(this);
+        Effet.Attacher(new Fermeture(() => { Montes.Remove(this); Quitter(); }));
     }
 }
 
@@ -980,6 +990,14 @@ public sealed class FenetrePrincipale : Window
         Top = place.Top + (place.Height - h) / 2;
     }
 
+    /// <summary>La page et chacun de ses composants entendent la touche ; vrai si elle a servi.</summary>
+    private static bool Entendue(string touches)
+    {
+        var servie = Routeur.Page!.Touche(touches);
+        foreach (var c in ComposantHumalis.Montes.ToArray()) servie |= c.Touche(touches);
+        return servie;
+    }
+
     private void QuandTouche(object sender, KeyEventArgs e)
     {
         var touche = e.Key == Key.System ? e.SystemKey : e.Key;
@@ -1004,11 +1022,11 @@ public sealed class FenetrePrincipale : Window
         foreach (var signe in SignesDe(touche))
         {
             var sansMaj = morceaux.Where(m => m != "maj").Append(signe).ToList();
-            if (Routeur.Page.Touche(string.Join("+", sansMaj)) || Routeur.Page.Touche(string.Join("+", sansMaj.Take(sansMaj.Count - 1).Append("maj").Append(signe)))) { e.Handled = true; return; }
+            if (Entendue(string.Join("+", sansMaj)) || Entendue(string.Join("+", sansMaj.Take(sansMaj.Count - 1).Append("maj").Append(signe)))) { e.Handled = true; return; }
         }
         if (nom is null) return;
         morceaux.Add(nom);
-        if (Routeur.Page.Touche(string.Join("+", morceaux))) e.Handled = true;
+        if (Entendue(string.Join("+", morceaux))) e.Handled = true;
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]

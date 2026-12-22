@@ -145,6 +145,17 @@ Routeur.Aller("libre"); Dire("libre"); Session.Qui.Ecrire(null); Dire("page libr
   });
 });
 
+describe('le raccourci d’un composant, sur Windows', () => {
+  it('est entendu tant que le composant est monté, comme sur le site', () => {
+    const systeme = lire('Humalis/Systeme.cs');
+    expect(/public FrameworkElement Monter\(\)[\s\S]*?\n {4}\}/.exec(systeme)![0]).toContain('Suivre();');
+    expect(lire('Humalis/Dessin.cs')).toMatch(/c\.Suivre\(\);\s*Effet\.SansSuivre\(\(\) => \{ UI\.Lancer\(c\.Charger\)/);
+    // La page et chacun de ses composants l'entendent ; aucun ne le cache aux autres.
+    expect(systeme).toMatch(/private static bool Entendue\(string touches\)\s*\{\s*var servie = Routeur\.Page!\.Touche\(touches\);\s*foreach \(var c in ComposantHumalis\.Montes\.ToArray\(\)\) servie \|= c\.Touche\(touches\);\s*return servie;/);
+    expect(/private void QuandTouche[\s\S]*?\n {4}\}/.exec(systeme)![0]).not.toContain('Routeur.Page.Touche(');
+  });
+});
+
 describe('la fenêtre et ses champs, sur Windows', () => {
   it('le texte d’un champ et d’une liste suit l’échelle : chaque style qui la lit repart quand elle change', () => {
     const dessin = lire('Humalis/Dessin.cs');
