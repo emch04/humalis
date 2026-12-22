@@ -12,6 +12,7 @@ import { erreurs, programme } from './analyse/aide.js';
 /** « graphique en courbe douce et remplie ventes … » : la courbe passe par les mêmes points, arrondie, avec un fond qui s'efface. */
 const page = (ligne: string, ...avant: string[]) => programme(...avant, 'page "accueil" :', '>titre "Ventes"',
   '>variable ventes = [fiche avec mois "Janvier" et montant 120, fiche avec mois "Février" et montant 180, fiche avec mois "Mars" et montant 150]', `>${ligne}`);
+const TROUEE = 'graphique en courbe douce et remplie [fiche avec mois "A" et montant 1, fiche avec mois "B" et montant 4, fiche avec mois "C" et montant rien, fiche avec mois "D" et montant 2, fiche avec mois "E" et montant 5] avec etiquette mois et valeur montant et description "Un mois manque."';
 const DOUCE = 'graphique en courbe douce et remplie ventes avec etiquette mois et valeur montant et description "Les ventes montent."';
 const DROITE = DOUCE.replace('douce et remplie ', '');
 const options = { nom: 'Essai', source: 'a.humalis', adresse: 'https://s.exemple.org' } as never;
@@ -108,7 +109,7 @@ describe('chaque cible', () => {
 describe.skipIf(SANS_NAVIGATEUR)('dans un navigateur', () => {
   const sites: Record<string, Site> = {};
   let nav: any;
-  const source = page(DOUCE) + `\n    ${DROITE}`;
+  const source = page(DOUCE) + `\n    ${DROITE}\n    ${TROUEE}`;
   beforeAll(async () => {
     sites.web = await servir(await construireWeb('courbe-douce-web', projetWeb(source)));
     sites.statique = await servir(ecrireStatique('courbe-douce-statique', genererProjetStatique(application(source), options) as never));
@@ -130,10 +131,12 @@ describe.skipIf(SANS_NAVIGATEUR)('dans un navigateur', () => {
           const arret = fond.querySelector('stop')!;
           return { visible: fond.getClientRects !== undefined && aire.getBBox().height > 20, couleur: getComputedStyle(arret).stopColor, trait: getComputedStyle(f.querySelector('.humalis-graphique-courbe')!).stroke };
         }));
-        expect(lu).toHaveLength(2);
+        expect(lu).toHaveLength(3);
         expect(lu[0]!.visible).toBe(true);
         expect(lu[0]!.couleur).toBe(lu[0]!.trait);
         expect(lu[1]).toBeNull();
+        const doubles = await p.evaluate(() => { const ids = [...document.querySelectorAll('[id]')].map((e) => e.id); return ids.filter((id, i) => ids.indexOf(id) !== i); });
+        expect(doubles).toEqual([]);
         expect(fautes).toEqual([]);
         await p.close();
       }

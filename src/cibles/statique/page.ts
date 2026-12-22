@@ -1681,7 +1681,8 @@ ${prise}${code}}
       return liste;
     };
     // « "Haute" valeur "haute" » : le texte que la personne lit, au rang de sa valeur.
-    const rang = saisie?.etiquettes ? ', rang' : '', texteLu = saisie?.etiquettes ? `(${expressionJs(saisie.etiquettes, this.contexte)})[rang]` : 'valeur';
+    // « $valeur » et « $rang » : aucune variable du programme ne peut porter ces noms, l'étiquette lit donc toujours les siennes.
+    const rang = saisie?.etiquettes ? ', $rang' : '', texteLu = saisie?.etiquettes ? `(${expressionJs(saisie.etiquettes, this.contexte)})[$rang]` : '$valeur';
     switch (sorte) {
       case 'case': {
         const liste = options(commun([['type', "'checkbox'"]]));
@@ -1690,17 +1691,17 @@ ${prise}${code}}
       }
       case 'choix': {
         const parmi = saisie?.parmi ? expressionJs(saisie.parmi, this.contexte) : '[]';
-        const radio = `creer('input', { type: 'radio', name: ${chaine(noeud.id)}, value: valeur, checked: ${variable} === valeur, oninput: () => { ${variable} = valeur; } })`;
+        const radio = `creer('input', { type: 'radio', name: ${chaine(noeud.id)}, value: $valeur, checked: ${variable} === $valeur, oninput: () => { ${variable} = $valeur; } })`;
         const classes = this.classes(noeud);
         const groupe: [string, string][] = [...this.repereJs(noeud.ligne), ["'data-humalis'", chaine(noeud.id)], ['class', chaine(classes ? `${classes} humalis-choix` : 'humalis-choix')], ...this.desactiveJs(noeud)];
-        return `creer('fieldset', ${objet(groupe)}, creer('legend', {}, ${libelle}), ...${parmi}.map((valeur${rang}) => creer('label', {}, ${radio}, ${texteLu})))`;
+        return `creer('fieldset', ${objet(groupe)}, creer('legend', {}, ${libelle}), ...${parmi}.map(($valeur${rang}) => creer('label', {}, ${radio}, ${texteLu})))`;
       }
       case 'liste': {
         const parmi = saisie?.parmi ? expressionJs(saisie.parmi, this.contexte) : '[]';
         const liste = options(commun());
         liste.push(['oninput', lu]);
         const premiere = `creer('option', { value: '', selected: ${variable} === '' }, ${saisie?.indiceLangues ? messageEnCode(saisie.indiceLangues, chaine) : chaine(saisie?.indice ?? 'Choisissez…')})`;
-        return `creer('label', { class: 'humalis-champ' }, ${libelle}, creer('select', ${objet(liste)}, ${premiere}, ...${parmi}.map((valeur${rang}) => creer('option', { value: valeur, selected: ${variable} === valeur }, ${texteLu}))))`;
+        return `creer('label', { class: 'humalis-champ' }, ${libelle}, creer('select', ${objet(liste)}, ${premiere}, ...${parmi}.map(($valeur${rang}) => creer('option', { value: $valeur, selected: ${variable} === $valeur }, ${texteLu}))))`;
       }
       case 'texteLong':
       case 'code': {
