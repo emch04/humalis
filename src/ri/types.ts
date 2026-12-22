@@ -1202,7 +1202,7 @@ export interface Saisie {
   indiceLangues?: TexteEnLangues;
   /** Un indice avec des {variables} (« {reglage.boutique} ») : sa valeur, calculée à l'affichage. */
   indiceValeur?: Valeur;
-  /** « avec valeur nom » : ce que le champ contient au départ (et tant que la personne n'y a rien changé). */
+  /** « avec valeur nom » : ce que le champ contient au départ ; il suit cette valeur tant qu'il lui est égal. */
   valeur?: Valeur;
   minimum?: number;
   maximum?: number;

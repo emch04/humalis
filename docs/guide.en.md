@@ -5062,6 +5062,10 @@ the field fills in. Once they have typed in it, what they typed stays. After the
 form is sent, the field goes back to its starting value instead of being
 emptied.
 
+An event can store what is typed in the same variable
+(`changer draft par champ "Message"`). The field and the variable then stay equal, and the field
+still follows it: `changer draft par ""` empties it once the message is sent.
+
 The value follows the kind of field: a number is written as is, a date as
 `YYYY-MM-DD`, and a checkbox expects `vrai` or `faux`. A field inside
 `pour chaque` takes no starting value.
