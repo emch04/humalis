@@ -41,6 +41,10 @@ describe('quand l’utilisateur change — les applications', () => {
   const app = () => { const c = compiler(SOURCE); expect(c.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]); return c.application!; };
   const o = { nom: 'Essai', source: 'a.humalis' } as never;
   const tout = (f: Map<string, unknown>, fin: string) => [...f].filter(([n]) => n.endsWith(fin)).map(([, c]) => String(c)).join('\n');
+  it('une page qui n’a qu’une case embarque ce qui suit ses changements', () => {
+    const c = compiler(page('>variable vu = ""', '>texte vu', '>case a cocher "Seul"', '>quand l\'utilisateur change "Seul" :', '>>changer vu par "oui"'));
+    expect(tout(genererProjetApple(c.application!, o).fichiers, '/Champs.swift')).toContain('func suiviHumalis');
+  });
   it('seul le geste de la personne appelle l’événement, avec la ligne de la boucle', () => {
     const swift = tout(genererProjetApple(app(), o).fichiers, '.swift');
     expect(swift).toMatch(/choisi: suiviHumalis\(\$champNiveau\) \{ quandChangeNiveau\(\) \}/);

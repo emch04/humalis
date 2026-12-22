@@ -25,7 +25,7 @@ import { titreEtDescription } from '../web/titres.js';
 import { EcrivainActions, type HotePage } from './actions.js';
 import { sequencesSwift } from './sequence.js';
 import { nomIcone } from './icones.js';
-import { chaineSwift, cleJson, nomComposant, nomPage, nomSwift } from './noms.js';
+import { chaineSwift, cleJson, messageSwift, nomComposant, nomPage, nomSwift } from './noms.js';
 import { clavier, modificateurs, touches, ESPACES, type Option } from './styles.js';
 import type { CssApple } from './css.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
@@ -2125,10 +2125,14 @@ export class GenerateurPage implements HotePage {
     const soumission = formulaire !== undefined ? this.formulaires.get(formulaire)?.fonction : undefined;
     const obligatoire = saisie?.obligatoire ? ', obligatoire: true' : '';
     const indice = saisie?.indiceValeur ? `, indice: ${this.valeurs.enTexte(saisie.indiceValeur)}` : saisie?.indiceLangues ? `, indice: t([${saisie.indiceLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : saisie?.indice !== undefined ? `, indice: ${chaineSwift(saisie.indice)}` : '';
-    const parmi = saisie?.parmi ? this.valeurs.listePresente(saisie.parmi) : undefined;
-    const valeurs = parmi ? (parmi.type.genre === 'liste' && parmi.type.de.genre === 'texte' ? parmi.code : `${parmi.code}.map { texteDe($0) }`) : '[]';
+    // Une valeur dont le type n'est pas connu (un champ d'une fiche reçue) devient un texte.
+    const enTextes = (liste: Valeur): string => {
+      const lue = this.valeurs.listePresente(liste);
+      return lue.type.genre === 'liste' && lue.type.de.genre === 'texte' ? lue.code : `${lue.code}.map { texteDe($0) }`;
+    };
+    const valeurs = saisie?.parmi ? enTextes(saisie.parmi) : '[]';
     // « "Haute" valeur "haute" » : ce que la personne lit, au rang de sa valeur.
-    const etiquettes = saisie?.etiquettes ? `, etiquettes: ${this.valeurs.listePresente(saisie.etiquettes).code}` : '';
+    const etiquettes = saisie?.etiquettes ? `, etiquettes: ${enTextes(saisie.etiquettes)}` : '';
     const envoi: string[] = [];
     if (soumission && UNE_LIGNE.has(sorte)) envoi.push(`.onSubmit { ${this.appel(soumission)} }`, '.submitLabel(.send)');
     const pause = this.saisiesSuivies.find((s) => s.gestionnaire.cibles[0] === noeud.id && s.gestionnaire.declencheur === 'pauseSaisie');
@@ -2159,7 +2163,7 @@ export class GenerateurPage implements HotePage {
       const saisieCode = sorte === 'case'
         ? `CaseDessineeHumalis(s: ${s}, coche: ${lien})`
         : sorte === 'liste'
-          ? `ListeDessineeHumalis(s: ${s}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}, indice: ${saisie?.indice !== undefined ? chaineSwift(saisie.indice) : '"Choisissez…"'})`
+          ? `ListeDessineeHumalis(s: ${s}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}, indice: ${indiceLu === 'nil' ? messageSwift('Choisissez…', this.app) : indiceLu})`
           : sorte === 'date' || sorte === 'heure'
             ? `BoiteHumalis(${s}) { ChampDateHumalis(libelle: ${libelle}, texte: ${lien}, genre: .${sorte}).labelsHidden().itemHumalis(StyleHumalis.plein) }.itemHumalis(${s})`
             : `SaisieDessineeHumalis(s: ${s}, texte: ${lien}, indice: ${indiceLu}${sorte === 'texteLong' ? ', lignes: 4' : sorte === 'code' ? ', lignes: 12, code: true' : `, clavier: .${clavier(sorte, this.champsEmail.has(noeud.id))}`}${estMotDePasse ? `, secret: true, nouveau: ${!this.champsMotDePasse.has(noeud.id)}` : ''}${nom})`;
