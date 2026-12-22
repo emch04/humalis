@@ -1134,8 +1134,11 @@ from the value you declare (`variable list_width = 600`), or from the style with
 the next visit. On the keyboard, the arrows move the edge by 20 points, or 80 with Shift; a double click or the Home key
 goes back to the start. A style gives each area its limits: `largeur minimale 320` (or `min-width` in
 CSS), and `max-width: 50%` in CSS for half at most. The edge stops as soon as one of the two reaches its minimum. When the
-blocks stack, the edge can no longer be dragged. This works on the web, on the desktop, and on Mac in a drawn page (`dessinee pour 1440 par 900`); elsewhere, the block keeps
-the width of its style, and the compiler says so.
+blocks stack, the edge can no longer be dragged. This works on the web, on the desktop, and on iPhone, iPad, Mac, Android and Windows.
+
+In an app, write the block directly inside a `ligne`, next to another one, and give its limits in points. A drawn page
+(`dessinee pour 1440 par 900`) follows its CSS, except on Android. With a finger, a small mark stays visible on the edge, and a
+double tap goes back to the start. Anywhere else, the block keeps the width of its style, and the compiler says so.
 
 A conversation, a log: the most recent is at the bottom. `defilement interne depuis le bas`
 (inner scrolling from the bottom) opens the area on its end and follows what is added.

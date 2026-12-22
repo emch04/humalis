@@ -580,7 +580,7 @@ export const ENTREES_ECRAN: readonly EntreeVocabulaire[] = [
   valeur('entre', ['repartition'], 'Les éléments sont écartés : le premier au début, le dernier à la fin.', LIGNE('repartition entre')),
   valeur('autour', ['repartition'], 'Les éléments sont répartis avec le même espace autour de chacun.', LIGNE('repartition autour')),
   valeur('etroite', ['largeur'], 'Une largeur étroite, pour un texte à lire (36 rem au plus).', PAGE('    bloc avec largeur etroite :\n        texte "a"'), ['etroit'], 'étroite'),
-  valeur('reglable', ['largeur'], 'Le bord du bloc se glisse : « largeur reglable dans largeur_menu » donne la largeur choisie à la variable, en points (web, bureau, et Mac dans une page dessinée).', PAGE('    variable largeur_menu = rien\n    bloc avec largeur reglable dans largeur_menu :\n        texte "a"')),
+  valeur('reglable', ['largeur'], 'Le bord du bloc se glisse : « largeur reglable dans largeur_menu » donne la largeur choisie à la variable, en points.', PAGE('    variable largeur_menu = rien\n    bloc avec largeur reglable dans largeur_menu :\n        texte "a"')),
   valeur('large', ['largeur'], 'Une largeur large (72 rem au plus).', PAGE('    bloc avec largeur large :\n        texte "a"')),
   valeur('pleine', ['largeur'], 'Toute la largeur de la page.', PAGE('    bloc avec largeur pleine :\n        texte "a"'), ['plein']),
   valeur('legere', ['ombre'], 'Une ombre légère.', PAGE('    bloc avec ombre legere :\n        texte "a"'), ['leger'], 'légère'),
