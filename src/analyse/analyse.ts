@@ -84,6 +84,7 @@ import {
   verifierFenetre,
   avertirFenetre,
   verifierTouches,
+  verifierChangement,
   verifierSaisie,
   avertirBas,
   fenetreEnDouble,
@@ -3544,6 +3545,7 @@ class AnalysePage {
       } else {
         this.cible(evenement, evenement.cible, place.genre === 'boucle' ? place.elements : undefined);
       }
+      if (evenement.genre === 'changement') verifierChangement(this.hote(), evenement, this.elements.parId((this.resultat.cibles.get(evenement) ?? [])[0] ?? '')?.noeud);
       // Un avatar se clique par son nom : c'est lui que le lecteur d'écran lit sur le bouton qu'il devient.
       if (evenement.genre === 'clic' && (this.resultat.cibles.get(evenement) ?? []).some((id) => {
         const vu = this.elements.parId(id);

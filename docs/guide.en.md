@@ -4534,9 +4534,23 @@ page "home" :
 | `quand le formulaire "…" est soumis :` | when a valid form is sent |
 | `quand l'utilisateur ecrit dans "…" :` | on every keystroke |
 | `quand l'utilisateur arrete d'ecrire dans "…" :` | after a pause in typing |
+| `quand l'utilisateur change "…" :` | when the person ticks a box, picks from a list, gives a date or a time |
 | `quand l'utilisateur appuie sur "controle+k" :` | on a keyboard shortcut |
 | `quand l'utilisateur arrive en bas de "…" :` | at the bottom of a list (infinite scroll) |
 | `quand l'utilisateur glisse vers la gauche sur "…" :` | on a finger (or mouse) swipe over a named block: gauche, droite, haut or bas |
+
+A box, a choice, a list, a date or a time acts as soon as the person changes it; `champ "…"` already has its
+new value:
+
+```humalis
+page "settings" :
+    variable level = "easy"
+    titre "Settings"
+    liste deroulante "Level" parmi ["Easy" valeur "easy", "Hard" valeur "hard"]
+    quand l'utilisateur change "Level" :
+        changer level par champ "Level"
+    texte "Level: {level}"
+```
 
 Inside a loop, an event targets the element of **its own** turn:
 
@@ -4607,8 +4621,8 @@ page "tasks" :
 
 `remplir champ "Label" avec …` (fill field) writes a value into a field,
 converted like `avec valeur` (a number, a `YYYY-MM-DD` date, `vrai` or `faux` for
-a checkbox). The person is not typing: `quand l'utilisateur ecrit dans` and
-`arrete d'ecrire dans` do not fire.
+a checkbox). The person is not typing: `quand l'utilisateur ecrit dans`,
+`arrete d'ecrire dans` and `change` do not fire.
 
 ```humalis
 page "delivery" :

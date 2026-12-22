@@ -337,10 +337,19 @@ export function verifierSaisie(hote: Hote, evenement: Evenement, sorte: string |
     return;
   }
   if (sorte === 'case' || sorte === 'choix' || sorte === 'liste') {
-    hote.erreur(`on ne tape pas dans « ${evenement.cible} » (une case à cocher, un choix ou une liste) : « ecrit » et « arrete d’ecrire » vont avec un champ où l’on écrit.`, evenement.ligne);
+    hote.erreur(`on ne tape pas dans « ${evenement.cible} » (une case à cocher, un choix ou une liste) : écrivez quand l'utilisateur change "${evenement.cible}" :`, evenement.ligne);
   }
   if (evenement.genre === 'pauseSaisie') verifierPauseSaisie(hote, evenement);
   avertirSaisie(hote, evenement, sorte === 'motDePasse');
+}
+
+/** « change "Niveau" » : ce qui se choisit d'un geste. Dans un champ où l'on tape, chaque lettre compte : il a ses propres mots. */
+export function verifierChangement(hote: Hote, evenement: Evenement, visee: { element: string; sorte?: string } | undefined): void {
+  if (!visee) return;
+  if (visee.element !== 'champ') hote.erreur(`« change "${evenement.cible}" » attend une case à cocher, un choix, une liste déroulante, une date ou une heure.`, evenement.ligne);
+  else if (!['case', 'choix', 'liste', 'date', 'heure'].includes(visee.sorte ?? 'texte')) {
+    hote.erreur(`on écrit dans « ${evenement.cible} » : utilisez « ecrit dans "${evenement.cible}" » (à chaque frappe) ou « arrete d'ecrire dans "${evenement.cible}" » (après une pause).`, evenement.ligne);
+  }
 }
 
 /** « arrete d'ecrire dans … apres … » : de 100 millisecondes à 5 secondes. */

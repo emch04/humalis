@@ -153,6 +153,15 @@ struct TexteLongHumalis: View {
 }
 
 /** Un choix parmi quelques valeurs : des boutons ronds. */
+/** Le même lien, qui prévient quand la personne change la valeur (« quand l'utilisateur change "Niveau" »). */
+@MainActor func suiviHumalis<Valeur: Equatable>(_ lien: Binding<Valeur>, _ faire: @escaping @MainActor () -> Void) -> Binding<Valeur> {
+    Binding(get: { lien.wrappedValue }, set: { nouvelle in
+        let change = lien.wrappedValue != nouvelle
+        lien.wrappedValue = nouvelle
+        if change { faire() }
+    })
+}
+
 /** Ce que la personne lit pour une valeur (« "Haute" valeur "haute" ») ; sans texte à part, la valeur elle-même. */
 func texteDuChoixHumalis(_ valeur: String, _ valeurs: [String], _ etiquettes: [String]?) -> String {
     guard let etiquettes, let i = valeurs.firstIndex(of: valeur), i < etiquettes.count else { return valeur }

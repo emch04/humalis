@@ -1581,15 +1581,7 @@ ${this.avecPlanificateur(corps.texte())}}
     const liste: [string, Attr | undefined][] = [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ...avant, ['data-humalis', noeud.id], ['class', this.classesM(noeud, env)]];
     if (noeud.annonce) liste.push(['aria-live', 'polite'], ['aria-atomic', 'true']);
     for (const a of attributsRaccourci(noeud)) liste.push(a);
-    for (const [attribut, appels] of this.evenements.get(noeud.id) ?? []) {
-      const reference = appels.length === 1 && !appels[0].includes('(') || attribut === 'onpause';
-      const valeur = reference
-        ? appels[0]
-        : appels.length === 1
-          ? `() => ${appels[0]}`
-          : `async () => { ${appels.map((a) => `await ${a.includes('(') ? a : `${a}()`};`).join(' ')} }`;
-      liste.push([attribut, valeur]);
-    }
+    liste.push(...this.evenementsDe(noeud.id));
     return liste;
   }
 
@@ -1782,7 +1774,7 @@ ${this.avecPlanificateur(corps.texte())}}
           el('input', [['type', 'radio'], ['name', noeud.id], ['value', { js: v, initial }], ['checked', { js: `${boite}.v === ${v}`, initial: false }], ['oninput', `() => { ${boite}.v = ${v}; }`]]),
           { js: texte, initial: texteInitial },
         ]));
-        return el('fieldset', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['data-humalis', noeud.id], ['class', classes ? `${classes} humalis-choix` : 'humalis-choix'], ...this.desactiveM(noeud, env)], [el('legend', [], libelle), radios]);
+        return el('fieldset', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['data-humalis', noeud.id], ['class', classes ? `${classes} humalis-choix` : 'humalis-choix'], ...this.evenementsDe(noeud.id), ...this.desactiveM(noeud, env)], [el('legend', [], libelle), radios]);
       }
       case 'liste': {
         const premiere = el('option', [['value', ''], ['selected', 'true']], saisie?.indiceLangues ? [{ js: messageEnCode(saisie.indiceLangues, chaine), initial: env ? (saisie.indice ?? '') : '' }] : [this.messageM(saisie?.indice ?? 'Choisissez…', env)]);

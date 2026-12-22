@@ -109,6 +109,7 @@ export class GenerateurPage implements HoteActions {
   private readonly clics = new Map<string, Fonction[]>();
   /** « quand l'utilisateur survole … » : par élément, ses fonctions ; l'élément est entouré d'une boîte qui écoute. */
   private readonly survols = new Map<string, Fonction[]>();
+  private readonly changements = new Map<string, Fonction[]>();
   private readonly survolsEcrits = new Set<string>();
   private readonly soumissions = new Map<string, Fonction>();
   private readonly saisiesSuivies = new Map<string, { fonction: Fonction; pause?: number }[]>();
@@ -290,6 +291,11 @@ export class GenerateurPage implements HoteActions {
       case 'clic': {
         const f = this.fonction(`quandClique${nomCible}`, boucles, g);
         for (const id of g.cibles) this.clics.set(id, [...(this.clics.get(id) ?? []), f]);
+        return;
+      }
+      case 'changement': {
+        const f = this.fonction(`quandChange${nomCible}`, boucles, g);
+        for (const id of g.cibles) this.changements.set(id, [...(this.changements.get(id) ?? []), f]);
         return;
       }
       case 'soumission':
@@ -1327,7 +1333,12 @@ export class GenerateurPage implements HoteActions {
       ...(suivies.some((s) => s.pause !== undefined) ? [`frappes${majuscule(v)}++`] : []),
     ];
     // « champ code » : une tabulation tapée (clavier branché) devient quatre espaces.
-    const changer = `{ ${v} = it${sorte === 'code' ? '.replace("\\t", "    ")' : ''}${apres.map((a) => `; ${a}`).join('')} }`;
+    // « quand l'utilisateur change … » : au geste, quand la valeur est nouvelle ; une date ou une heure, une fois entière.
+    const changements = (this.changements.get(noeud.id) ?? []).map((f) => this.appelFonction(f));
+    const change = `change${majuscule(v)}`;
+    const entiere = sorte === 'date' ? ' && (it.isEmpty() || Regex("\\\\d{4}-\\\\d{2}-\\\\d{2}").matches(it))' : sorte === 'heure' ? ' && (it.isEmpty() || Regex("\\\\d{2}:\\\\d{2}").matches(it))' : '';
+    if (changements.length) apres.push(`if (${change}) portee.launch { ${changements.join('; ')} }`);
+    const changer = `{ ${changements.length ? `val ${change} = ${v} != it${entiere}; ` : ''}${v} = it${sorte === 'code' ? '.replace("\\t", "    ")' : ''}${apres.map((a) => `; ${a}`).join('')} }`;
     const desactive = noeud.desactive === true ? 'enabled = false, ' : noeud.desactive ? `enabled = !(${this.valeurs.b(noeud.desactive)}), ` : '';
     const libelle = this.valeurs.t(noeud.contenu);
     const m = modificateurs(noeud.options, 'champ', this.css(noeud.classes, 'autre', noeud.classesSi));

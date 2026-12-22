@@ -149,6 +149,7 @@ export class GenerateurPage implements HotePage {
   private readonly fonctions: Fonction[] = [];
   private readonly clics = new Map<string, Fonction[]>();
   private readonly survols = new Map<string, Fonction[]>();
+  private readonly changements = new Map<string, Fonction[]>();
   private readonly chargements: Gestionnaire[] = [];
   private readonly minuteries: Gestionnaire[] = [];
   /** « a chaque image » (sa fonction, sa condition), et une fonction par scène qu'on touche. */
@@ -371,6 +372,11 @@ export class GenerateurPage implements HotePage {
       case 'pauseSaisie':
         this.saisiesSuivies.push({ gestionnaire: g, fonction: this.fonction(`${g.declencheur === 'saisie' ? 'quandEcrit' : 'quandPause'}${nomCible}`, parametres, g) });
         return;
+      case 'changement': {
+        const f = this.fonction(`quandChange${nomCible}`, parametres, g);
+        for (const id of g.cibles) this.changements.set(id, [...(this.changements.get(id) ?? []), f]);
+        return;
+      }
       case 'soumission': {
         const formulaire = this.formulaires.get(cible);
         if (formulaire) formulaire.fonction = this.fonction(`quandSoumis${majuscule(nomSwift(formulaire.nom))}`, parametres, g, cible);
@@ -2111,7 +2117,9 @@ export class GenerateurPage implements HotePage {
     const saisie = noeud.saisie;
     const sorte = saisie?.sorte ?? 'texte';
     const libelle = this.valeurs.enTexte(noeud.contenu);
-    const lien = `$${champ.variable}`;
+    // « quand l'utilisateur change … » : le lien prévient quand la personne choisit, jamais quand la page pose une valeur.
+    const changements = this.changements.get(noeud.id);
+    const lien = changements ? `suiviHumalis($${champ.variable}) { ${changements.map((f) => this.appel(f)).join('; ')} }` : `$${champ.variable}`;
     const formulaire = this.formulaireDe.get(noeud.id);
     const soumission = formulaire !== undefined ? this.formulaires.get(formulaire)?.fonction : undefined;
     const obligatoire = saisie?.obligatoire ? ', obligatoire: true' : '';

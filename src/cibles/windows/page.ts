@@ -84,6 +84,7 @@ export class GenerateurBloc implements HoteActions {
 
   private readonly clics = new Map<string, Methode[]>();
   private readonly survols = new Map<string, Methode[]>();
+  private readonly changements = new Map<string, Methode[]>();
   private readonly soumissions = new Map<string, Methode>();
   private readonly formulaires = new Map<string, string[]>();
   private readonly saisies = new Map<string, Saisie | undefined>();
@@ -198,7 +199,7 @@ export class GenerateurBloc implements HoteActions {
     const base = {
       clic: `QuandClique${cible}`, survol: `QuandSurvole${cible}`, soumission: `QuandEnvoie${cible}`, chargement: 'QuandLaPageSeCharge',
       minuterie: 'QuandLaMinuterieSonne', touche: 'QuandOnAppuie', saisie: `QuandOnEcritDans${cible}`, pauseSaisie: `QuandOnArreteDEcrireDans${cible}`,
-      bas: 'QuandOnArriveEnBas', ordre: 'QuandLOrdreChange', glisse: `QuandOnGlisse${pascalSens(g.sens)}`, commandeMenu: 'QuandLaCommandeEstChoisie', arrierePlan: 'EnArrierePlan',
+      changement: `QuandChange${cible}`, bas: 'QuandOnArriveEnBas', ordre: 'QuandLOrdreChange', glisse: `QuandOnGlisse${pascalSens(g.sens)}`, commandeMenu: 'QuandLaCommandeEstChoisie', arrierePlan: 'EnArrierePlan',
       adresseVueWeb: 'QuandLAdresseChange', image: 'AChaqueImage', toucheScene: `QuandOnToucheLaScene${nomMethode(simplifier((g.cibles[0] ?? '').replace(/^scene-/, '')) || 'jeu')}`,
       evenementSalon: `QuandLEvenement${nomMethode(simplifier(g.cibles[0] ?? '') || 'evenement')}Arrive`,
       fermetureFenetre: `QuandFermeFenetre${nomMethode(simplifier((g.cibles[0] ?? '').replace(/^fenetre_/, '')) || 'fenetre')}`,
@@ -218,6 +219,7 @@ export class GenerateurBloc implements HoteActions {
     this.ecrireMethode(methode, g);
     for (const id of g.cibles) {
       if (g.declencheur === 'clic') this.clics.set(id, [...(this.clics.get(id) ?? []), methode]);
+      if (g.declencheur === 'changement') this.changements.set(id, [...(this.changements.get(id) ?? []), methode]);
       if (g.declencheur === 'survol') this.survols.set(id, [...(this.survols.get(id) ?? []), methode]);
       if (g.declencheur === 'soumission') this.soumissions.set(id, methode);
       if (g.declencheur === 'bas') this.bas.set(id, { methode, g });
@@ -990,6 +992,8 @@ export class GenerateurBloc implements HoteActions {
     if (n.desactive !== undefined) nommes.push(`desactive: ${n.desactive === true ? '() => true' : `() => ${this.x.condition(n.desactive)}`}`);
     const soumission = formulaire !== undefined ? this.soumissions.get(formulaire) : undefined;
     if (soumission) nommes.push(`entree: () => UI.Lancer(${this.appelMethodes([soumission])})`);
+    const changements = this.appelMethodes(this.changements.get(n.id));
+    if (changements) nommes.push(`change: () => UI.Lancer(${changements})`);
     if (saisie?.valeur) nommes.push(`depart: () => ${this.x.expr(saisie.valeur)}`);
     return `UI.Champ(${[...args, ...nommes].join(', ')})`;
   }

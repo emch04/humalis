@@ -336,6 +336,11 @@ export function lireEvenementUtilisateur(flux: FluxTokens, outils: OutilsParser)
     flux.attendre('MOT_CLE', 'sur', `« sur » suivi du nom du bloc : ${exemple}`);
     return { genre: 'glisse', sens, cible: flux.attendre('CHAINE', undefined, `le nom du bloc entre guillemets : ${exemple}`).valeur };
   }
+  // « change "Niveau" » : une case, un choix, une liste, une date, une heure.
+  if (estLeMot(mot, 'change')) {
+    flux.avancer();
+    return { genre: 'changement', cible: flux.attendre('CHAINE', undefined, 'le nom de la case ou de la liste entre guillemets (change "Niveau")').valeur };
+  }
   if (estLeMot(mot, 'ecrit') || estLeMot(mot, 'ecrire')) {
     flux.avancer();
     flux.attendre('MOT_CLE', 'dans', '« dans » suivi du nom du champ (ecrit dans "recherche")');

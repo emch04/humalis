@@ -265,6 +265,17 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     exemple: PAGE('    variable lettres = 0\n    champ "recherche"\n    quand l\'utilisateur ecrit dans "recherche" :\n        changer lettres par lettres + 1\n    texte "{lettres} frappes"'),
   }),
   mot({
+    mot: 'change',
+    variantes: [],
+    categorie: 'evenement',
+    concept: 'evenement.changement',
+    contextes: ['tournure'],
+    cibles: ecran("element.addEventListener('change', …)", "élément.onchange (humalis.js)"),
+    couvre: ['dom:change'],
+    description: '« quand l’utilisateur change "Niveau" : » : la personne coche une case, choisit dans un choix ou une liste, donne une date ou une heure. Le champ a déjà sa nouvelle valeur ; une valeur posée par la page (« remplir champ ») ne compte pas.',
+    exemple: PAGE('    variable niveau = "facile"\n    liste deroulante "Niveau" parmi ["Facile" valeur "facile", "Difficile" valeur "difficile"]\n    quand l\'utilisateur change "Niveau" :\n        changer niveau par champ "Niveau"\n    texte "Niveau : {niveau}"'),
+  }),
+  mot({
     mot: 'arrete ecrire',
     accentue: 'arrête d’écrire',
     variantes: ['arretent ecrire'],

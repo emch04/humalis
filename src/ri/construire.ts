@@ -150,6 +150,7 @@ const DECLENCHEURS: Record<GenreEvenement, Gestionnaire['declencheur']> = {
   touche: 'touche',
   saisie: 'saisie',
   pauseSaisie: 'pauseSaisie',
+  changement: 'changement',
   bas: 'bas',
   ordre: 'ordre',
   glisse: 'glisse',

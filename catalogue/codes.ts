@@ -679,6 +679,8 @@ export const CODES: Record<string, string> = {
   "raccourci-mal-place": "HUM-0572",
   "saisie-dans-boucle": "HUM-0573",
   "saisie-pas-un-champ-a-taper": "HUM-0574",
+  "changement-champ-a-taper": "HUM-3736",
+  "changement-pas-un-champ": "HUM-3737",
   "saisie-pause-en-lettres": "HUM-0575",
   "saisie-pause-bornes": "HUM-0576",
   "saisie-mot-de-passe": "HUM-0577",

@@ -2395,6 +2395,8 @@ export type GenreEvenement =
   | 'touche'
   | 'saisie'
   | 'pauseSaisie'
+  /** « change "Niveau" » : une case, un choix, une liste, une date ou une heure que la personne change. */
+  | 'changement'
   | 'bas'
   | 'ordre'
   /** « glisse vers la gauche sur "livre" » : un geste d'un doigt (ou de la souris) sur le bloc nommé. */

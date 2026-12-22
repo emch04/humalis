@@ -4531,9 +4531,27 @@ page "accueil" :
 | `quand le formulaire "…" est soumis :` | à l'envoi d'un formulaire valide |
 | `quand l'utilisateur ecrit dans "…" :` | à chaque frappe |
 | `quand l'utilisateur arrete d'ecrire dans "…" :` | après une pause dans la frappe |
+| `quand l'utilisateur change "…" :` | quand la personne coche une case, choisit dans une liste, donne une date ou une heure |
 | `quand l'utilisateur appuie sur "controle+k" :` | à un raccourci clavier |
 | `quand l'utilisateur arrive en bas de "…" :` | au bas d'une liste (défilement infini) |
 | `quand l'utilisateur glisse vers la gauche sur "…" :` | à un geste du doigt (ou de la souris) sur un bloc nommé : gauche, droite, haut ou bas |
+
+Une case, un choix, une liste, une date ou une heure agit dès que la personne la change ; `champ "…"` a déjà
+sa nouvelle valeur :
+
+```humalis
+page "reglages" :
+    variable niveau = "facile"
+    titre "Réglages"
+    liste deroulante "Niveau" parmi ["Facile" valeur "facile", "Difficile" valeur "difficile"]
+    case a cocher "Continue seul"
+    quand l'utilisateur change "Niveau" :
+        changer niveau par champ "Niveau"
+    quand l'utilisateur change "Continue seul" :
+        si champ "Continue seul" est vrai :
+            afficher "La suite viendra sans demander."
+    texte "Niveau : {niveau}"
+```
 
 Dans une boucle, un événement vise l'élément de **son** tour :
 
@@ -4604,8 +4622,8 @@ page "taches" :
 
 `remplir champ "Libellé" avec …` écrit une valeur dans un champ, convertie
 comme `avec valeur` (un nombre, une date `AAAA-MM-JJ`, `vrai` ou `faux` pour une
-case). Ce n'est pas la personne qui écrit : `quand l'utilisateur ecrit dans` et
-`arrete d'ecrire dans` ne partent pas.
+case). Ce n'est pas la personne qui écrit : `quand l'utilisateur ecrit dans`,
+`arrete d'ecrire dans` et `change` ne partent pas.
 
 ```humalis
 page "livraison" :

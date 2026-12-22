@@ -912,6 +912,21 @@ page "alerte" :
         texte "Urgent" en anglais "Urgent now"
 ```
 
+Une case, un choix, une liste, une date ou une heure agit dès que la personne la change :
+
+```humalis
+page "reglages" :
+    variable niveau = "facile"
+    titre "Réglages"
+    liste deroulante "Niveau" parmi ["Facile" valeur "facile", "Difficile" valeur "difficile"]
+    quand l'utilisateur change "Niveau" :
+        changer niveau par champ "Niveau"
+    texte "Niveau : {niveau}"
+```
+
+Le champ a déjà sa nouvelle valeur. Une valeur posée par la page (`remplir champ`) ne déclenche rien, et un champ où
+l'on écrit garde `ecrit dans` et `arrete d'ecrire dans`.
+
 ## Le même programme en site statique
 
 Rien ne change non plus : `--cible web --statique` écrit un site en HTML, CSS et

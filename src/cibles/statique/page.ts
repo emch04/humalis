@@ -126,7 +126,7 @@ const TYPES_SAISIE: Partial<Record<SorteSaisie, { type: string; autocomplete?: s
   adresseWeb: { type: 'url', autocomplete: 'url' },
 };
 
-const EVENEMENTS = { clic: 'onclick', survol: 'onmouseenter' } as const;
+const EVENEMENTS = { clic: 'onclick', survol: 'onmouseenter', changement: 'onchange' } as const;
 
 /** L'étoile d'un champ obligatoire, lue « obligatoire » par le libellé seulement. */
 const ETOILE_JS = "creer('span', { class: 'humalis-obligatoire', 'aria-hidden': 'true' }, ' *')";
@@ -412,9 +412,9 @@ export class GenerateurPage {
       return;
     }
 
-    if (gestionnaire.declencheur !== 'clic' && gestionnaire.declencheur !== 'survol') return;
+    if (gestionnaire.declencheur !== 'clic' && gestionnaire.declencheur !== 'survol' && gestionnaire.declencheur !== 'changement') return;
     const attribut = EVENEMENTS[gestionnaire.declencheur];
-    const verbe = gestionnaire.declencheur === 'clic' ? 'Clique' : 'Survole';
+    const verbe = { clic: 'Clique', survol: 'Survole', changement: 'Change' }[gestionnaire.declencheur];
     const nom = this.nomUnique(`quand${verbe}${pascal(sansGenre(gestionnaire.cibles[0] ?? ''))}`, false);
     this.fonctions.push({ nom, parametres, ...(champsBoucle.length > 0 ? { champs: champsBoucle } : {}), actions: gestionnaire.actions, ligne: gestionnaire.ligne });
     const args = [...parametres.map((p) => this.lu(p.nom)), ...champsBoucle];
@@ -424,6 +424,18 @@ export class GenerateurPage {
       parAttribut.set(attribut, [...(parAttribut.get(attribut) ?? []), appel]);
       this.evenements.set(id, parAttribut);
     }
+  }
+
+  /** Ce que la page écoute sur un élément : l'attribut (« onclick », « onchange »…) et la fonction qui répond. */
+  protected evenementsDe(id: string): [string, string][] {
+    return [...(this.evenements.get(id) ?? [])].map(([attribut, appels]) => [
+      attribut,
+      (appels.length === 1 && !appels[0].includes('(')) || attribut === 'onpause'
+        ? appels[0]
+        : appels.length === 1
+          ? `() => ${appels[0]}`
+          : `async () => { ${appels.map((a) => `await ${a.includes('(') ? a : `${a}()`};`).join(' ')} }`,
+    ]);
   }
 
   protected parcourirActions(actions: Action[]): void {
@@ -1570,15 +1582,7 @@ ${prise}${code}}
       // « avec annonce » : un lecteur d'écran lit l'élément quand il change.
       if (noeud.annonce) liste.push(["'aria-live'", "'polite'"], ["'aria-atomic'", "'true'"]);
       for (const [nom, valeur] of attributsRaccourci(noeud)) liste.push([chaine(nom), chaine(valeur)]);
-      for (const [attribut, appels] of this.evenements.get(noeud.id) ?? []) {
-        const reference = appels.length === 1 && !appels[0].includes('(');
-        const valeur = reference
-          ? appels[0]
-          : appels.length === 1
-            ? `() => ${appels[0]}`
-            : `async () => { ${appels.map((a) => `await ${a.includes('(') ? a : `${a}()`};`).join(' ')} }`;
-        liste.push([attribut, valeur]);
-      }
+      liste.push(...this.evenementsDe(noeud.id));
       return liste;
     };
     const objet = (liste: [string, string][]) => `{ ${liste.map(([n, v]) => `${n}: ${v}`).join(', ')} }`;
@@ -1692,7 +1696,7 @@ ${prise}${code}}
         const parmi = saisie?.parmi ? expressionJs(saisie.parmi, this.contexte) : '[]';
         const radio = `creer('input', { type: 'radio', name: ${chaine(noeud.id)}, value: valeur, checked: ${variable} === valeur, oninput: () => { ${variable} = valeur; } })`;
         const classes = this.classes(noeud);
-        const groupe: [string, string][] = [...this.repereJs(noeud.ligne), ["'data-humalis'", chaine(noeud.id)], ['class', chaine(classes ? `${classes} humalis-choix` : 'humalis-choix')], ...this.desactiveJs(noeud)];
+        const groupe: [string, string][] = [...this.repereJs(noeud.ligne), ["'data-humalis'", chaine(noeud.id)], ['class', chaine(classes ? `${classes} humalis-choix` : 'humalis-choix')], ...this.evenementsDe(noeud.id), ...this.desactiveJs(noeud)];
         return `creer('fieldset', ${objet(groupe)}, creer('legend', {}, ${libelle}), ...${parmi}.map((valeur${rang}) => creer('label', {}, ${radio}, ${texteLu})))`;
       }
       case 'liste': {

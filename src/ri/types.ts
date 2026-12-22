@@ -1204,6 +1204,8 @@ export interface Gestionnaire {
     | 'saisie'
     /** « arrete d'ecrire dans "x" » : après `millisecondes` sans frappe. */
     | 'pauseSaisie'
+    /** « change "x" » : le geste de la personne sur une case, un choix, une liste, une date ou une heure ; jamais une valeur posée par la page. */
+    | 'changement'
     /** « arrive en bas de "x" » : le bas du bloc devient visible (et le bouton « Voir plus »). */
     | 'bas'
     /** « l'ordre de taches change » : après chaque déplacement d'un élément de la liste. */
