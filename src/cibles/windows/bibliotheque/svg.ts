@@ -81,7 +81,7 @@ public static class Svg
             var racine = document.Root;
             if (racine is null) return null;
             var groupe = new DrawingGroup();
-            Dessiner(racine, groupe, new Contexte(Brushes.Black, null, 1, 1, DegradesDe(racine), Brushes.Black));
+            Dessiner(racine, groupe, new Contexte(Brushes.Black, null, 1, 1, 1, DegradesDe(racine), Brushes.Black));
             // La boîte de dessin (viewBox) fixe la taille et l'origine.
             var boite = ((string?)racine.Attribute("viewBox"))?.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(Nombre).ToArray();
             if (boite is { Length: 4 })
@@ -110,7 +110,7 @@ public static class Svg
         }
         if (racine is null) return;
         var groupe = new DrawingGroup();
-        Dessiner(racine, groupe, new Contexte(null, courante, 2, 1, DegradesDe(racine), courante));
+        Dessiner(racine, groupe, new Contexte(null, courante, 2, 1, 1, DegradesDe(racine), courante));
         dc.PushTransform(new ScaleTransform(cote / 24, cote / 24));
         dc.DrawDrawing(groupe);
         dc.Pop();
@@ -140,7 +140,7 @@ public static class Svg
         return new MatrixTransform(k, 0, 0, k, (l - boite[2] * k) / 2 - boite[0] * k, (h - boite[3] * k) / 2 - boite[1] * k);
     }
 
-    private sealed record Contexte(Brush? Remplissage, Brush? Trait, double Epaisseur, double Opacite, Dictionary<string, Color> Degrades, Brush Courante);
+    private sealed record Contexte(Brush? Remplissage, Brush? Trait, double Epaisseur, double OpaciteFond, double OpaciteTrait, Dictionary<string, Color> Degrades, Brush Courante);
 
     private static string? Style(XElement e, string nom)
     {
@@ -206,9 +206,10 @@ public static class Svg
     {
         var remplissage = Pinceau(Style(e, "fill"), herite.Remplissage, herite);
         var trait = Pinceau(Style(e, "stroke"), herite.Trait, herite);
+        double opaciteFond = Style(e, "fill-opacity") is { } of ? Part(of) : herite.OpaciteFond, opaciteTrait = Style(e, "stroke-opacity") is { } ot ? Part(ot) : herite.OpaciteTrait;
         var epaisseur = Style(e, "stroke-width") is { } w ? Nombre(w) : herite.Epaisseur;
-        var opacite = (Style(e, "opacity") is { } o ? Nombre(o) : 1);
-        var c = new Contexte(remplissage, trait, epaisseur, 1, herite.Degrades, herite.Courante);
+        var opacite = (Style(e, "opacity") is { } o ? Part(o) : 1);
+        var c = new Contexte(remplissage, trait, epaisseur, opaciteFond, opaciteTrait, herite.Degrades, herite.Courante);
         var forme = Forme(e);
         var transformation = Transformation((string?)e.Attribute("transform")) ?? (e.Name.LocalName == "svg" ? Emboite(e) : null);
         var decoupe = Decoupe(e);
@@ -216,11 +217,11 @@ public static class Svg
         {
             var tirets = Tirets(Style(e, "stroke-dasharray"), epaisseur);
             var bout = Style(e, "stroke-linecap") switch { "butt" => PenLineCap.Flat, "square" => PenLineCap.Square, "round" => PenLineCap.Round, _ => tirets is null ? PenLineCap.Round : PenLineCap.Flat };
-            var crayon = trait is null ? null : new Pen(trait, epaisseur) { StartLineCap = bout, EndLineCap = bout, DashCap = bout, LineJoin = PenLineJoin.Round };
+            var crayon = trait is null ? null : new Pen(Voiler(trait, opaciteTrait), epaisseur) { StartLineCap = bout, EndLineCap = bout, DashCap = bout, LineJoin = PenLineJoin.Round };
             // WPF compte les tirets en épaisseurs de trait, le SVG en points.
             if (crayon is not null && tirets is not null) crayon.DashStyle = new DashStyle(tirets, epaisseur > 0 ? Nombre(Style(e, "stroke-dashoffset")) / epaisseur : 0);
             var g = new DrawingGroup { Opacity = opacite, Transform = transformation, ClipGeometry = decoupe };
-            g.Children.Add(new GeometryDrawing(e.Name.LocalName == "line" ? null : remplissage, crayon, forme));
+            g.Children.Add(new GeometryDrawing(e.Name.LocalName == "line" ? null : Voiler(remplissage, opaciteFond), crayon, forme));
             parent.Children.Add(g);
             return;
         }
@@ -228,6 +229,17 @@ public static class Svg
         var groupe = new DrawingGroup { Opacity = opacite, Transform = transformation, ClipGeometry = decoupe };
         foreach (var enfant in e.Elements()) Dessiner(enfant, groupe, c);
         parent.Children.Add(groupe);
+    }
+
+    /// <summary>Une opacité : « .4 » ou « 40% ».</summary>
+    private static double Part(string texte) => Math.Clamp(texte.Trim().EndsWith('%') ? Nombre(texte) / 100 : Nombre(texte), 0, 1);
+
+    private static Brush? Voiler(Brush? b, double opacite)
+    {
+        if (b is null || opacite >= 1) return b;
+        var voile = b.Clone();
+        voile.Opacity *= opacite;
+        return voile;
     }
 
     /// <summary>« stroke-dasharray » : null pour un trait plein. Un nombre impair de valeurs se répète, comme en SVG.</summary>

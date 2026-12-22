@@ -338,7 +338,35 @@ public static class Dessin
     public static BoiteDessinee Ordinaire(Func<StyleDessine> style, FrameworkElement element)
     {
         element.HorizontalAlignment = HorizontalAlignment.Stretch;
+        SuivreSaTaille(element);
         return Boite(style, Riche(style, element));
+    }
+
+    /// <summary>
+    /// Un composant natif qui change sa propre taille : WPF n'en dit rien à la boîte quand il dépasse la place donnée. On suit donc
+    /// ses mesures, et celles du composant que sa zone contient.
+    /// </summary>
+    private static void SuivreSaTaille(FrameworkElement element)
+    {
+        void Changer(object? s, EventArgs e) => BoiteDessinee.Changer(element);
+        void Suivre(FrameworkElement e)
+        {
+            foreach (var p in new[] { FrameworkElement.WidthProperty, FrameworkElement.HeightProperty, FrameworkElement.MinWidthProperty, FrameworkElement.MinHeightProperty, FrameworkElement.MaxWidthProperty, FrameworkElement.MaxHeightProperty, FrameworkElement.MarginProperty })
+            {
+                var d = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(p, typeof(FrameworkElement));
+                // Attaché à l'écran seulement : cet abonnement garderait sinon l'élément en mémoire.
+                e.Loaded += (_, _) => { d.RemoveValueChanged(e, Changer); d.AddValueChanged(e, Changer); };
+                e.Unloaded += (_, _) => d.RemoveValueChanged(e, Changer);
+            }
+        }
+        if (element is not ContentControl zone) { Suivre(element); return; }
+        FrameworkElement? suivi = null;
+        zone.LayoutUpdated += (_, _) =>
+        {
+            if (ReferenceEquals(zone.Content, suivi) || zone.Content is not FrameworkElement dedans) return;
+            suivi = dedans;
+            Suivre(dedans);
+        };
     }
 
     /// <summary>Un texte mis en forme (gras, listes, tableaux) : la couleur, la police et la taille du CSS.</summary>
@@ -579,7 +607,7 @@ public static class Dessin
     {
         if (e is BoiteDessinee b) return b.MesurerExact(l, h);
         if (e is IPorteBoite { Boite: var dedans }) return dedans.MesurerExact(l, h);
-        e.Measure(new Size(l ?? double.PositiveInfinity, h ?? double.PositiveInfinity));
+        e.Measure(new Size(Math.Max(0, l ?? double.PositiveInfinity), Math.Max(0, h ?? double.PositiveInfinity)));
         // Un élément à qui le CSS donne une place la prend ; les autres gardent la taille de leur contenu.
         var placee = StyleDe(e) is { Ix: false };
         return new TailleDessin(placee && l is { } a ? a : e.DesiredSize.Width, placee && h is { } c ? c : e.DesiredSize.Height);
@@ -807,8 +835,10 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         {
             places = Calculer(l, h, libre);
             var placees = new HashSet<int>();
-            foreach (var (rang, cadre) in places.Places)
+            foreach (var (rang, voulu) in places.Places)
             {
+                // WPF refuse une taille négative ; un navigateur s'arrête à zéro.
+                var cadre = voulu with { L = Math.Max(0, voulu.L), H = Math.Max(0, voulu.H) };
                 placees.Add(rang);
                 var e = InternalChildren[rang];
                 if (e is BoiteDessinee b) b.Imposer(cadre);
@@ -827,7 +857,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         foreach (var (rang, c) in places?.Places ?? new())
         {
             placees.Add(rang);
-            InternalChildren[rang].Arrange(new Rect(c.X, c.Y, c.L, c.H));
+            InternalChildren[rang].Arrange(new Rect(c.X, c.Y, Math.Max(0, c.L), Math.Max(0, c.H)));
         }
         for (var i = 0; i < InternalChildren.Count; i++) if (!placees.Contains(i)) InternalChildren[i].Arrange(new Rect(0, 0, 0, 0));
         var z = Dessin.Contexte.Z;
@@ -855,7 +885,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         if (Touchable) dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
         PeintreDessin.Peindre(dc, style, new Rect(RenderSize), VisualTreeHelper.GetDpi(this).DpiScaleX, !PeinteParLeParent(style));
         foreach (var (rang, c) in places?.Places ?? new())
-            if (rang < InternalChildren.Count && Dessin.StyleDe(InternalChildren[rang]) is { } s && PeinteParLeParent(s)) PeintreDessin.Ombres(dc, s, new Rect(c.X, c.Y, c.L, c.H), z);
+            if (rang < InternalChildren.Count && Dessin.StyleDe(InternalChildren[rang]) is { } s && PeinteParLeParent(s)) PeintreDessin.Ombres(dc, s, new Rect(c.X, c.Y, Math.Max(0, c.L), Math.Max(0, c.H)), z);
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new Pair(this);

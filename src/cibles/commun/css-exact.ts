@@ -26,7 +26,8 @@ interface ImageFond { n: string; s?: 'cover' | 'contain'; w?: Mesure; h?: Mesure
 /** t : la place et la taille d'une couche de dégradé (« center / 100% 1px »), sans quoi elle remplit la boîte ; r.ci : un cercle, jamais une ellipse. */
 interface Fond { im?: ImageFond; c?: CouleurJ; l?: { a: number; s: Arret[] }; r?: { x: number; y: number; rx: number; ry: number; ci?: true; s: Arret[] }; t?: { w?: Mesure; h?: Mesure; x: Mesure; y: Mesure } }
 interface Ombre { x: number; y: number; f: number; e: number; c: CouleurJ; i?: boolean }
-interface Piste { m?: Mesure; fr?: number; af?: number; ft?: true }
+/** mi : le minimum d'un « minmax(mi, …) » ; sans lui, une part (« 1fr ») garde la place de son contenu. */
+interface Piste { m?: Mesure; mi?: Mesure; fr?: number; af?: number; ft?: true }
 
 /** Ce qui part vers Swift : seules les valeurs utiles y sont. */
 export interface StyleJ {
@@ -705,9 +706,10 @@ function lirePistes(valeur: string, ctx: Contexte): Piste[] {
     }
     const mm = /^minmax\((.*)\)$/is.exec(mot);
     const lu = mm ? (parVirgules(mm[1])[1] ?? '') : mot;
-    if (lu.endsWith('fr')) pistes.push({ fr: parseFloat(lu) });
-    else if (lu === 'auto' || lu.endsWith('content')) pistes.push({});
-    else { const m = mesure(lu, ctx); pistes.push(m ? { m } : {}); }
+    const mini = mm ? mesure(parVirgules(mm[1])[0]!.trim(), ctx) : undefined, mi = mini ? { mi: mini } : {};
+    if (lu.trim().endsWith('fr')) pistes.push({ fr: parseFloat(lu), ...mi });
+    else if (lu.trim() === 'auto' || lu.trim().endsWith('content')) pistes.push({ ...mi });
+    else { const m = mesure(lu.trim(), ctx); pistes.push(m ? { m, ...mi } : { ...mi }); }
   }
   return pistes;
 }
