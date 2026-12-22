@@ -216,8 +216,16 @@ export const TON_FAMILIER: readonly (readonly [poli: string, familier: string])[
   ['Escriba uno de sus códigos de respaldo', 'Escribe uno de tus códigos de respaldo'],
   ['Escriba el código que muestra su aplicación de autenticación.', 'Escribe el código que muestra tu aplicación de autenticación.'],
   ['Escanee este código en su aplicación de autenticación y escriba el código que muestre.', 'Escanea este código en tu aplicación de autenticación y escribe el código que muestre.'],
+  ['inténtelo de nuevo en un momento.', 'inténtalo de nuevo en un momento.'],
+  ['El dictado se ha detenido: inténtelo de nuevo.', 'El dictado se ha detenido: inténtalo de nuevo.'],
+  ['Active «Reconocimiento de voz en línea» en la Configuración de Windows (Privacidad y seguridad, Voz) y vuelva a intentarlo.', 'Activa «Reconocimiento de voz en línea» en la Configuración de Windows (Privacidad y seguridad, Voz) y vuelve a intentarlo.'],
+  ['termine la conversación en curso y vuelva a intentarlo.', 'termina la conversación en curso y vuelve a intentarlo.'],
 
   // ─── Portugais ───
+  ['tente novamente dentro de momentos.', 'tenta novamente dentro de momentos.'],
+  ['O ditado parou: tente novamente.', 'O ditado parou: tenta novamente.'],
+  ['Ative «Reconhecimento de voz online» nas Definições do Windows (Privacidade e segurança, Voz) e tente novamente.', 'Ativa «Reconhecimento de voz online» nas Definições do Windows (Privacidade e segurança, Voz) e tenta novamente.'],
+  ['termine a conversa em curso e tente novamente.', 'termina a conversa em curso e tenta novamente.'],
   ['Recarregue a página.', 'Recarrega a página.'],
   ['Faça a verificação anti-robôs', 'Faz a verificação anti-robôs'],
   ['a sua pergunta é enviada ao servidor', 'a tua pergunta é enviada ao servidor'],
