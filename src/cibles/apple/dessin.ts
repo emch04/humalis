@@ -1806,7 +1806,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
     var body: some View {
         // Comme sur iPhone : la page a sa propre navigation. Le bouton retour du système doublait la hauteur de la barre de titre,
         // d'une page à l'autre ; ⌘[ ramène toujours à la page d'avant.
-        if let titre { aSaTaille.navigationTitle(titre).navigationBarBackButtonHidden(true).background(RetourClavierHumalis()).background(FenetreAuDessinHumalis(hauteur: hauteur)) } else { aLEchelle }
+        if let titre { aSaTaille.modifier(HoteDesFenetresHumalis()).navigationTitle(titre).navigationBarBackButtonHidden(true).background(RetourClavierHumalis()).background(FenetreAuDessinHumalis(hauteur: hauteur)) } else { aLEchelle.modifier(HoteDesFenetresHumalis()) }
     }
     private var aSaTaille: some View {
         GeometryReader { g in
@@ -1927,9 +1927,9 @@ struct QuestionDessineeHumalis: View {
                         Text(verbatim: d.question).modifier(StyleTexteHumalis(st["question-texte"] ?? .racine)).itemHumalis(st["question-texte"] ?? .racine)
                         BoiteHumalis(st["question-boutons"] ?? .racine) {
                             Button { c.repondre(false) } label: { BoiteHumalis(st["question-non"] ?? .racine) { Text(verbatim: d.non).modifier(StyleTexteHumalis(st["question-non"] ?? .racine)) }.modifier(CibleTactileHumalis()) }
-                                .buttonStyle(.plain).itemHumalis(st["question-non"] ?? .racine)
+                                .buttonStyle(BoutonDessineHumalis()).itemHumalis(st["question-non"] ?? .racine)
                             Button { c.repondre(true) } label: { BoiteHumalis(st["question-oui"] ?? .racine) { Text(verbatim: d.oui).modifier(StyleTexteHumalis(st["question-oui"] ?? .racine)) }.modifier(CibleTactileHumalis()) }
-                                .buttonStyle(.plain).itemHumalis(st["question-oui"] ?? .racine)
+                                .buttonStyle(BoutonDessineHumalis()).itemHumalis(st["question-oui"] ?? .racine)
                         }
                         .itemHumalis(st["question-boutons"] ?? .racine)
                     }
@@ -1962,10 +1962,10 @@ struct PileMessagesDessineeHumalis: View {
                         BoiteHumalis(boite) {
                             Text(verbatim: m.texte).modifier(StyleTexteHumalis(st["\(cle)-texte"] ?? .racine)).itemHumalis(st["\(cle)-texte"] ?? .racine)
                             if let action = m.action {
-                                Button(action.libelle) { Messages.commun.fermer(m.id); Task { await action.faire() } }.buttonStyle(.plain).modifier(StyleTexteHumalis(boite))
+                                Button(action.libelle) { Messages.commun.fermer(m.id); Task { await action.faire() } }.buttonStyle(BoutonDessineHumalis()).modifier(StyleTexteHumalis(boite))
                             }
                             Button { Messages.commun.fermer(m.id) } label: { BoiteHumalis(st["\(cle)-fermer"] ?? .racine) { Text(verbatim: "×").modifier(StyleTexteHumalis(st["\(cle)-fermer"] ?? .racine)) } }
-                                .buttonStyle(.plain).modifier(CibleTactileHumalis()).itemHumalis(st["\(cle)-fermer"] ?? .racine)
+                                .buttonStyle(BoutonDessineHumalis()).modifier(CibleTactileHumalis()).itemHumalis(st["\(cle)-fermer"] ?? .racine)
                                 .accessibilityLabel(Text(verbatim: "Fermer le message"))
                         }
                         .itemHumalis(boite)
@@ -1994,6 +1994,29 @@ private func hauteurPileHumalis(_ pile: StyleHumalis, _ ecran: CGFloat, _ x: Con
     return max(0, ecran - haut - bas)
 }
 
+#if os(macOS)
+/** Une fenêtre ouverte, posée par la page au-dessus d'elle-même. */
+struct FenetrePoseeHumalis: Identifiable { let id: UUID; let vue: AnyView }
+struct CleFenetresHumalis: PreferenceKey {
+    nonisolated(unsafe) static let defaultValue: [FenetrePoseeHumalis] = []
+    static func reduce(value: inout [FenetrePoseeHumalis], nextValue: () -> [FenetrePoseeHumalis]) { value += nextValue() }
+}
+/** La première saisie d'une fenêtre reçoit le curseur à l'ouverture. */
+final class PremierChampHumalis { var pris = false }
+private struct ClePremierChamp: EnvironmentKey { nonisolated(unsafe) static let defaultValue: PremierChampHumalis? = nil }
+extension EnvironmentValues {
+    var premierChampHumalis: PremierChampHumalis? { get { self[ClePremierChamp.self] } set { self[ClePremierChamp.self] = newValue } }
+}
+/** La page, et les fenêtres qu'elle a ouvertes par-dessus. */
+private struct HoteDesFenetresHumalis: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .focusEffectDisabled()
+            .overlayPreferenceValue(CleFenetresHumalis.self) { posees in ZStack { ForEach(posees) { $0.vue } } }
+    }
+}
+#endif
+
 /** Une fenêtre d'une page dessinée : le <dialog class="humalis-fenetre"> du site, centré sur le voile. */
 struct FenetreDessineeHumalis<Contenu: View>: View {
     @Binding var ouverte: Bool
@@ -2005,12 +2028,32 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
     @ViewBuilder let contenu: () -> Contenu
     @Environment(\.echelleHumalis) private var z
     @Environment(\.vueHumalis) private var vue
+    #if os(macOS)
+    @Environment(\.self) private var environnement
+    @State private var id = UUID()
+    @State private var premier = PremierChampHumalis()
+    #endif
+
+    /** « position: fixed » avec un bord choisi (« inset: auto auto 82px 14px ») : la fenêtre se pose là, sinon au milieu. */
+    private func place(_ x: ContexteDessin, _ t: CGSize) -> (Alignment, EdgeInsets) {
+        let libre = { (i: Int) in boite.ma?[i].auto != true }
+        // Le bord, puis la marge : « margin-top: 12vh; margin-bottom: auto » pose la fenêtre en haut.
+        let au = { (bord: MesureHumalis?, i: Int, taille: CGFloat) in libre(i) ? bord?.en(taille, x).map { $0 + (boite.ma?[i].m?.en(t.width, x) ?? 0) } : nil }
+        let gauche = au(boite.le, 3, t.width), droite = au(boite.ri, 1, t.width), haut = au(boite.to, 0, t.height), bas = au(boite.bo, 2, t.height)
+        let h: HorizontalAlignment = gauche != nil && droite == nil ? .leading : droite != nil && gauche == nil ? .trailing : .center
+        let v: VerticalAlignment = haut != nil && bas == nil ? .top : bas != nil && haut == nil ? .bottom : .center
+        return (Alignment(horizontal: h, vertical: v), EdgeInsets(top: v == .top ? haut! : 0, leading: h == .leading ? gauche! : 0, bottom: v == .bottom ? bas! : 0, trailing: h == .trailing ? droite! : 0))
+    }
 
     private var dialogue: some View {
         GeometryReader { g in
             let x = ContexteDessin(z: z, vue: g.size)
+            let (coin, marges) = place(x, g.size)
             ZStack {
                 VoileHumalis(fermer: obligatoire ? nil : { ouverte = false })
+                #if os(macOS)
+                if !obligatoire { Button("") { ouverte = false }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
+                #endif
                 ScrollView {
                     BoiteHumalis(boiteSeuleHumalis(boite)) {
                         BoiteHumalis(styles["contenu"] ?? .racine) {
@@ -2019,19 +2062,26 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
                             contenu()
                             if !obligatoire {
                                 Button { ouverte = false } label: { BoiteHumalis(styles["fermer"] ?? .racine) { Text(verbatim: "×").modifier(StyleTexteHumalis(styles["fermer"] ?? .racine)) } }
-                                    .buttonStyle(.plain).modifier(CibleTactileHumalis()).itemHumalis(styles["fermer"] ?? .racine)
+                                    .buttonStyle(BoutonDessineHumalis()).modifier(CibleTactileHumalis()).itemHumalis(styles["fermer"] ?? .racine)
                                     .accessibilityLabel(Text(verbatim: "Fermer"))
                             }
                         }
                         .itemHumalis(styles["contenu"] ?? .racine)
                     }
                     .fixedSize(horizontal: true, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: g.size.height)
+                    .padding(marges)
+                    .frame(maxWidth: .infinity, minHeight: g.size.height, alignment: coin)
+                    // À côté de la fenêtre, dans la page : un clic ferme, comme sur le voile.
+                    .background { Color.clear.contentShape(Rectangle()).onTapGesture { if !obligatoire { ouverte = false } } }
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }
             .environment(\.echelleHumalis, z)
             .environment(\.vueHumalis, g.size)
+            #if os(macOS)
+            .environment(\.premierChampHumalis, premier)
+            .onDisappear { premier.pris = false }
+            #endif
             .accessibilityAddTraits(.isModal)
             .onExitCommandHumalis { if !obligatoire { ouverte = false } }
             .id(x.z)
@@ -2044,7 +2094,8 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
             .fullScreenCover(isPresented: $ouverte) { dialogue.presentationBackground(.clear) }
             .transaction { $0.disablesAnimations = true }
             #else
-            .sheet(isPresented: $ouverte) { dialogue.frame(minWidth: 480, minHeight: 360) }
+            // Comme le <dialog> du site : par-dessus la page entière, dans la même fenêtre, à la taille de son CSS.
+            .preference(key: CleFenetresHumalis.self, value: ouverte ? [FenetrePoseeHumalis(id: id, vue: AnyView(dialogue.environment(\.self, environnement)))] : [])
             #endif
             // Un lien de la fenêtre ouvre une autre page : comme sur le web, la fenêtre ne reste pas par-dessus.
             .onChange(of: Routeur.commun.chemin) { _, _ in if ouverte { ouverte = false } }
@@ -2131,6 +2182,9 @@ struct SaisieDessineeHumalis: View {
 
     @Environment(\.echelleHumalis) private var z
     @FocusState private var actif: Bool
+    #if os(macOS)
+    @Environment(\.premierChampHumalis) private var premier
+    #endif
     private var auContenu: Bool { lignes > 1 && s.au == true }
     private var lignesAuPlus: Int { s.hM?.p.map { Swift.max(1, Int($0 * z / hauteurLigneHumalis(s, z))) } ?? 200 }
 
@@ -2153,6 +2207,9 @@ struct SaisieDessineeHumalis: View {
         // simultané laisse au champ les siens (le menu Coller, la loupe, la sélection).
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded { actif = true })
+        #if os(macOS)
+        .onAppear { if let premier, !premier.pris { premier.pris = true; DispatchQueue.main.async { actif = true } } }
+        #endif
         .overlay(alignment: .trailing) {
             if secret {
                 OeilHumalis(visible: $visible)
@@ -2194,7 +2251,23 @@ struct EtatVueHumalis<Contenu: View>: View {
 
 /** Un bouton qui peut être bloqué : son CSS (« :disabled ») dit son allure, le système n'y ajoute rien. */
 struct BoutonDessineHumalis: ButtonStyle {
-    func makeBody(configuration: ButtonStyleConfiguration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.75 : 1) }
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View { CorpsDeBoutonHumalis(configuration: configuration) }
+}
+
+/** L'anneau du clavier suit les coins, comme « :focus-visible » : rien après un clic, ni après une fenêtre qui se ferme. */
+private struct CorpsDeBoutonHumalis: View {
+    let configuration: ButtonStyleConfiguration
+    #if os(macOS)
+    @Environment(\.isFocused) private var focus
+    @State private var clavier = false
+    var body: some View {
+        configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
+            .overlay { if focus && clavier { RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.accentColor, lineWidth: 2).padding(-2).allowsHitTesting(false) } }
+            .onChange(of: focus) { _, la in clavier = la && NSApp.currentEvent?.type == .keyDown }
+    }
+    #else
+    var body: some View { configuration.label.opacity(configuration.isPressed ? 0.75 : 1) }
+    #endif
 }
 
 /** Le nom d'une saisie dont le libellé est caché à l'œil : VoiceOver le lit à sa place. */
@@ -2217,7 +2290,7 @@ struct CaseDessineeHumalis: View {
             }
             .modifier(CibleTactileHumalis())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(BoutonDessineHumalis())
         .itemHumalis(s)
         .accessibilityAddTraits(coche ? .isSelected : [])
     }
@@ -2351,7 +2424,7 @@ struct ListeDessineeHumalis: View {
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
-                .buttonStyle(.plain)
+                .buttonStyle(BoutonDessineHumalis())
                 .accessibilityValue(Text(verbatim: texte))
             }
         }

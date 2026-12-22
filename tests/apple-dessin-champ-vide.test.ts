@@ -124,3 +124,19 @@ describe('Apple, page dessinée : la fenêtre et ses zones', () => {
     expect(dessin).toContain('cadre.size.height = min(hauteur + barre, ecran.height)');
   });
 });
+
+/** Sur Mac, « fenetre » s'ouvrait dans une petite feuille du système : cadre gris, double bord, contenu coupé. */
+describe('Apple, page dessinée : « fenetre » sur Mac', () => {
+  const { code, dessin } = page('.humalis-fenetre{width:680px;margin-top:12vh;margin-bottom:auto}', '>bouton "Ouvrir"', '>quand l\'utilisateur clique sur "Ouvrir" :', '>>montrer "Recherche"', '>fenetre "Recherche" :', '>>champ "Chercher"');
+  it('se pose par-dessus la page, à la taille et à la place de son CSS, jamais dans une feuille', () => {
+    expect(code).toContain('FenetreDessineeHumalis(ouverte:');
+    expect(dessin).not.toContain('.sheet(isPresented: $ouverte) { dialogue');
+    expect(dessin).toContain('.overlayPreferenceValue(CleFenetresHumalis.self)');
+    expect(dessin).toContain('.keyboardShortcut(.cancelAction)');
+  });
+  it('l’anneau du clavier suit les coins ; un clic n’en montre pas', () => {
+    expect(code.split('#else')[0]).toContain('.buttonStyle(BoutonDessineHumalis())');
+    expect(dessin).toContain('.focusEffectDisabled()');
+    expect(dessin).toContain('clavier = la && NSApp.currentEvent?.type == .keyDown');
+  });
+});
