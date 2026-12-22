@@ -8435,7 +8435,7 @@ page "assistant" :
 | Phrase | Ce qu'elle donne |
 |---|---|
 | `appel.etat` | `"connexion"`, `"ecoute"`, `"reflechit"`, `"parle"` ou `"fini"` |
-| `appel.entendu`, `appel.dit` | ce que la personne, puis l'IA, viennent de dire |
+| `appel.entendu`, `appel.dit` | ce que la personne, puis l'IA, viennent de dire : au plus les 320 derniers caractères, coupés sur un mot |
 | `appel.niveau` | la force de la voix qui parle, de 0 à 1 : de quoi animer un rond |
 | `appel.fin` | pourquoi c'est fini : `"raccroche"`, `"silence"`, `"limite"`, `"quota"`, `"micro refuse"`, `"indisponible"` ou `"reseau"` |
 | `couper la parole` | l'IA se tait, la conversation continue |

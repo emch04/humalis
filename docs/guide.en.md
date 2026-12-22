@@ -8410,7 +8410,7 @@ page "assistant" :
 | Phrase | What it gives |
 |---|---|
 | `appel.etat` (state) | `"connexion"` (connecting), `"ecoute"` (listening), `"reflechit"` (thinking), `"parle"` (speaking) or `"fini"` (over) |
-| `appel.entendu`, `appel.dit` | what the person, then the AI, just said |
+| `appel.entendu`, `appel.dit` | what the person, then the AI, just said: at most the last 320 characters, cut on a word |
 | `appel.niveau` (level) | how loud the current voice is, from 0 to 1: enough to animate a circle |
 | `appel.fin` (end) | why it is over: `"raccroche"` (hung up), `"silence"`, `"limite"` (time limit), `"quota"`, `"micro refuse"` (microphone denied), `"indisponible"` (unavailable) or `"reseau"` (network) |
 | `couper la parole` | the AI stops talking, the conversation goes on |

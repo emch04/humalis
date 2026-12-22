@@ -63,11 +63,11 @@ enum CalculsVoixHumalis {
         return stride(from: 0, to: o.count, by: 2).map { Float(Int16(bitPattern: UInt16(o[$0]) | UInt16(o[$0 + 1]) << 8)) / 32768 }
     }
 
-    /** La fin de ce qui est dit : une phrase longue ne déborde pas. */
+    /** La fin de ce qui est dit : au plus 320 caractères, coupés sur un mot. */
     static func finDuTexte(_ texte: String) -> String {
         let propre = texte.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        if propre.count <= 110 { return propre }
-        let fin = String(propre.suffix(110))
+        if propre.count <= 320 { return propre }
+        let fin = String(propre.suffix(320))
         if let espace = fin.firstIndex(of: " "), fin.distance(from: fin.startIndex, to: espace) < 37 { return "…" + fin[fin.index(after: espace)...] }
         return "…" + fin
     }
