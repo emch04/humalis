@@ -1197,6 +1197,12 @@ se deconnecter
 se connecter avec google
 ```
 
+### Demander l'accord de Google (Mac et Windows) | Ask for Google's agreement (Mac and Windows)
+```humalis action
+demander un accord a google dans accord
+demander un accord a google avec identifiant nom dans accord
+```
+
 ### Inviter, gérer le mot de passe | Invite, manage the password
 ```humalis action
 inviter champ "Email" comme admin

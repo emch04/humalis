@@ -7700,6 +7700,83 @@ de type « application de bureau », puis écris dans le serveur :
 Sans eux, l'application Windows dit que la connexion n'est pas proposée ; celle du Mac garde
 la fenêtre du système et `GOOGLE_CLIENT_ID_APPLE`. La personne a cinq minutes pour terminer.
 
+Quand Google refuse, la personne voit seulement que la connexion n'a pas pu être vérifiée. Le journal du
+serveur dit pourquoi, par exemple `401 invalid_client` pour un secret mal recopié. Le secret n'y est jamais écrit.
+
+### Demander l'accord de Google pour une API
+
+`se connecter avec google` fait tout d'un coup. Une API peut avoir ses propres règles : « rester connecté », un second
+code, une route à elle. Dans une application Mac ou Windows, demande alors seulement l'accord de Google :
+
+```humalis
+source "api" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee note :
+        id : texte
+        titre : texte
+    route "notes" :
+        lire une liste de note
+
+source "entrees" :
+    adresse "https://api.exemple.org"
+    donnee externes :
+        googleClientId : texte
+    route "auth/externes" :
+        lire externes
+    donnee ouverture :
+        code : texte
+        preuve : texte
+        retour : texte
+        resterConnecte : booleen
+        token : texte
+        refreshToken : texte
+    route "auth/google/echange" :
+        creer ouverture
+
+page "connexion" :
+    variable externes = rien
+    variable accord = rien
+    variable reponse = rien
+    quand la page se charge :
+        envoyer requete vers "auth/externes" de la source "entrees" dans externes
+    titre "Connexion"
+    texte "La page de Google s’ouvre dans ton navigateur."
+    case a cocher "Rester connecté"
+    bouton "Continuer avec Google" avec desactive si externes est rien
+    quand l'utilisateur clique sur "Continuer avec Google" :
+        si externes est different de rien :
+            essayer :
+                demander un accord a google avec identifiant externes.googleClientId dans accord
+                envoyer requete vers "auth/google/echange" de la source "entrees" avec code = accord.code et preuve = accord.preuve et retour = accord.retour et resterConnecte = champ "Rester connecté" dans reponse
+                ouvrir la session avec reponse
+                rediriger vers "notes"
+            si erreur :
+                afficher erreur "Connexion refusée : {raison}"
+
+page "notes" reservee a connecte sinon vers "connexion" :
+    variable notes = []
+    titre "Notes"
+    quand la page se charge :
+        envoyer requete vers "notes" de la source "api" dans notes
+    pour chaque n dans notes :
+        texte n.titre
+```
+
+- `demander un accord a google avec identifiant … dans accord` ouvre la page de Google dans le navigateur. L'identifiant
+  est celui d'un client « application de bureau ». Il est public : l'API peut le donner à tout le monde.
+- `accord` reçoit trois textes : `accord.code`, `accord.preuve` (la preuve PKCE) et `accord.retour` (l'adresse locale où
+  Google est revenu). Déclare-le avec `variable accord = rien`.
+- L'application ne reçoit aucun jeton. C'est l'API qui échange le code chez Google, avec son secret et ces deux autres
+  valeurs, puis qui vérifie le jeton.
+- Avec un serveur Humalis qui a la ligne `connexion google`, écris `demander un accord a google dans accord` :
+  l'application demande l'identifiant à ce serveur.
+- Si la personne renonce, ou attend plus de cinq minutes, c'est une erreur : `essayer` la rattrape. Sans `essayer`, un
+  message la dit et l'événement s'arrête.
+
+Cette phrase n'existe que sur Mac et Windows. Si la même page sert aussi au web ou au téléphone, place-la dans
+`sur macos et windows :`, et garde `se connecter avec google` ailleurs.
+
 ### Une session rendue par une API existante
 
 `se connecter avec champ … et champ …` envoie l'email et le mot de passe. Une API peut demander plus (« rester

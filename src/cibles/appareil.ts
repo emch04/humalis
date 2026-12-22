@@ -109,6 +109,15 @@ export function verifierCollagePourLaCible(application: Application, cible: stri
   return [{ gravite: 'erreur', ligne: ligneDansLieu(lieu, motif) ?? lieu.ligne, message: `« colle un fichier dans … » n'existe que sur le web et le bureau pour l'instant : placez cet événement dans « sur site : » (ici, --cible ${nomMontre(cible)}).` }];
 }
 
+/** « demander un accord a google » : le navigateur d'un ordinateur, et un retour que lui seul voit. */
+export function verifierAccordPourLaCible(application: Application, cible: string): Diagnostic[] {
+  if (['apple', 'windows'].includes(cible)) return [];
+  const motif = /"type":"accordGoogle"/;
+  const lieu = [...application.ecrans, ...application.composants].find((e) => motif.test(JSON.stringify(e)));
+  if (!lieu) return [];
+  return [{ gravite: 'erreur', ligne: ligneDansLieu(lieu, motif) ?? lieu.ligne, message: `« demander un accord a google » n'existe que dans une application Mac ou Windows : placez cette ligne dans « sur macos et windows : », et écrivez « se connecter avec google » ailleurs (ici, --cible ${nomMontre(cible)}).` }];
+}
+
 /** « largeur reglable » : dans une application, le bord se glisse dans une page dessinée, ou dans une « ligne ». Ailleurs, le bloc garde sa mise en page. */
 export function verifierLargeurPourLaCible(application: Application, cible: string): Diagnostic[] {
   if (!['apple', 'android', 'windows'].includes(cible)) return [];

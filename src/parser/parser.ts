@@ -9,7 +9,7 @@ import { analyserEnregistrerImage, analyserEtalonnerCamera, analyserExpressionVi
 import { analyserActionSalon, analyserBlocSalon, analyserLigneSalon, analyserTestSalon, analyserValeurSalon, commenceTestSalon, estLigneSalon, lireEvenementSalon } from './salons.js';
 import { analyserActionPersistance, analyserTestPersistance, analyserValeurPersistance, commenceTestPersistance } from './persistance.js';
 import { lireBornes } from './bornes.js';
-import type { BornesChamp, ConnexionExterne, JetonSource, SignatureDefi, TableServeur, TelechargementSource } from './ast.js';
+import type { AccordGoogle, BornesChamp, ConnexionExterne, JetonSource, SignatureDefi, TableServeur, TelechargementSource } from './ast.js';
 import { variableIa } from '../analyse/noms-ia.js';
 import { proposerNom } from '../analyse/suggestions.js';
 import { formesConnues } from '../vocabulaire/recherche.js';
@@ -3111,6 +3111,25 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     flux.avancer(); flux.avancer(); flux.avancer(); flux.avancer();
     const resultat = flux.attendreNom('la variable qui reçoit la signature').nom;
     return { type: 'SignatureDefi', options, resultat, ligne: debut.ligne } satisfies SignatureDefi;
+  }
+  // « demander un accord a google dans accord » (« un » et « a » sont des mots de liaison, déjà sautés).
+  if (estLeMot(flux.actuel(), 'demander') && estLeMot(flux.regarder(1), 'accord')) {
+    const debut = flux.avancer();
+    flux.avancer();
+    const exemple = 'on écrit : demander un accord a google dans accord (la variable qui reçoit le code, la preuve et le retour), ou, pour une API : demander un accord a google avec identifiant externes.googleClientId dans accord';
+    if (!estLeMot(flux.actuel(), 'google')) throw new ErreurSyntaxique(exemple, debut.ligne);
+    flux.avancer();
+    let identifiant: Expression | undefined;
+    if (estLeMot(flux.actuel(), 'avec')) {
+      flux.avancer();
+      if (!estLeMot(flux.actuel(), 'identifiant') || estLeMot(flux.regarder(1), 'dans') || flux.regarder(1).type === 'FIN_LIGNE') throw new ErreurSyntaxique(exemple, debut.ligne);
+      flux.avancer();
+      identifiant = analyserOperande(flux);
+    }
+    if (!estLeMot(flux.actuel(), 'dans')) throw new ErreurSyntaxique(exemple, debut.ligne);
+    flux.avancer();
+    const resultat = flux.attendreNom("la variable qui reçoit l'accord de Google").nom;
+    return { type: 'AccordGoogle', ...(identifiant ? { identifiant } : {}), resultat, ligne: debut.ligne } satisfies AccordGoogle;
   }
   // « ajouter cle d'acces », « activer double authentification » : sur le compte de la personne connectée.
   if (estLeMot(flux.actuel(), 'ajouter') && estLeMot(flux.regarder(1), 'cle') && estLeMot(flux.regarder(2), 'acces') && flux.regarder(3).type === 'FIN_LIGNE') {

@@ -21,13 +21,13 @@ final class RetourLocalHumalis: @unchecked Sendable {
     private var suite: CheckedContinuation<Rendu, any Error>?
 
     /** Une seule connexion à la fois : la relancer abandonne la précédente. */
-    @MainActor static func code(identifiant: String) async throws -> Rendu {
+    @MainActor static func code(identifiant: String, avecNonce: Bool = true) async throws -> Rendu {
         enCours?.terminer(.failure(ErreurHumalis.refus("La connexion avec Google a été annulée.")))
         let connexion = RetourLocalHumalis()
         enCours = connexion
         defer { if enCours === connexion { enCours = nil } }
         return try await withTaskCancellationHandler {
-            try await connexion.attendre(identifiant)
+            try await connexion.attendre(identifiant, avecNonce)
         } onCancel: { connexion.terminer(.failure(CancellationError())) }
     }
 
@@ -40,7 +40,7 @@ final class RetourLocalHumalis: @unchecked Sendable {
         octets.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
-    private func attendre(_ identifiant: String) async throws -> Rendu {
+    private func attendre(_ identifiant: String, _ avecNonce: Bool) async throws -> Rendu {
         try await withCheckedThrowingContinuation { suite in
             file.async { [self] in
                 self.suite = suite
@@ -56,7 +56,7 @@ final class RetourLocalHumalis: @unchecked Sendable {
                     case .ready:
                         guard let port = self.ecoute?.port, port.rawValue != 0, self.retour.isEmpty else { return }
                         self.retour = "http://127.0.0.1:\(port.rawValue)"
-                        guard let page = self.page(identifiant) else { return self.finir(.failure(ferme)) }
+                        guard let page = self.page(identifiant, avecNonce) else { return self.finir(.failure(ferme)) }
                         Task { if await !RetourLocalHumalis.ouvrir(page) { self.terminer(.failure(ferme)) } }
                     case .failed: self.finir(.failure(ferme))
                     default: break
@@ -70,10 +70,11 @@ final class RetourLocalHumalis: @unchecked Sendable {
         }
     }
 
-    private func page(_ identifiant: String) -> URL? {
+    private func page(_ identifiant: String, _ avecNonce: Bool) -> URL? {
         let defi = RetourLocalHumalis.base64url(Data(SHA256.hash(data: Data(preuve.utf8))))
         var adresse = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")
-        adresse?.queryItems = [("client_id", identifiant), ("redirect_uri", retour), ("response_type", "code"), ("scope", "openid email profile"), ("code_challenge", defi), ("code_challenge_method", "S256"), ("nonce", nonce), ("state", etat), ("prompt", "select_account")].map { URLQueryItem(name: $0.0, value: $0.1) }
+        adresse?.queryItems = [("client_id", identifiant), ("redirect_uri", retour), ("response_type", "code"), ("scope", "openid email profile"), ("code_challenge", defi), ("code_challenge_method", "S256"), ("state", etat), ("prompt", "select_account")].map { URLQueryItem(name: $0.0, value: $0.1) }
+        if avecNonce { adresse?.queryItems?.append(URLQueryItem(name: "nonce", value: nonce)) }
         return adresse?.url
     }
 

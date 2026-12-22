@@ -1699,7 +1699,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   }
   // Une vue Swift écrite à la main peut aussi appeler la connexion Apple ou Google.
   const codeAvecNatifs = [pagesCode, ...[...(options.natifs ?? [])].map(([, natif]) => natif.contenu)].join('\n');
-  if (/\bseConnecter(Avec(Apple|Google)|ParAPI)\(/.test(codeAvecNatifs)) ecrire('Humalis/Connexions.swift', CONNEXIONS_SWIFT);
+  if (/\bseConnecter(Avec(Apple|Google)|ParAPI)\(|\baccordGoogle(OuDire)?\(/.test(codeAvecNatifs)) ecrire('Humalis/Connexions.swift', CONNEXIONS_SWIFT);
   if (application.langues) ecrire('Humalis/Langues.swift', LANGUES_SWIFT);
   const tout = [...fichiers.values()].join('\n');
   const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
@@ -1858,7 +1858,7 @@ import TexturesHumalis
   // Une vue écrite à la main demande le micro ou la caméra : le Mac a besoin du droit, et tous de la raison.
   const appareilsCaptures = { ...pourElle, ...(acces.microphone || acces.parole ? { micro: true } : {}), ...(acces.camera ? { camera: true } : {}) };
   // « se connecter avec google » sur Mac : le navigateur rend son code à l'application sur 127.0.0.1.
-  const captures = { ...appareilsCaptures, ...(/\bseConnecterAvecGoogle\(|\bseConnecterParAPI\("google"/.test(codeAvecNatifs) ? { retourLocal: true } : {}) };
+  const captures = { ...appareilsCaptures, ...(/\baccordGoogle(OuDire)?\(|\bseConnecterAvecGoogle\(|\bseConnecterParAPI\("google"/.test(codeAvecNatifs) ? { retourLocal: true } : {}) };
   const avecPosition = /\blirePosition\(/.test(tout) || acces.position !== undefined;
   // Sans équipe, l'application ne peut pas être signée avec ce droit : elle ne se construirait plus.
   const domaineLiens = options.equipe ? application.liensProfonds?.domaine : undefined;

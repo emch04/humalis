@@ -1297,6 +1297,7 @@ export type Instruction =
   | AjoutCleAcces
   | ActivationDoubleAuthentification
   | SignatureDefi
+  | AccordGoogle
   | CommencerActivite
   | TerminerActivite
   | Dire
@@ -3177,6 +3178,19 @@ export interface AjoutCleAcces {
 export interface SignatureDefi {
   type: 'SignatureDefi';
   options: Expression;
+  resultat: string;
+  ligne: number;
+}
+
+/**
+ * « demander un accord a google dans accord » : sur un ordinateur, la page de Google dans le navigateur, puis ce que le serveur
+ * échange : `code`, `preuve` (PKCE) et `retour` (l'adresse locale). Aucun jeton n'arrive dans l'application.
+ * « … avec identifiant externes.googleClientId dans accord » : l'identifiant public donné par une API.
+ */
+export interface AccordGoogle {
+  type: 'AccordGoogle';
+  /** Sans lui, l'application le demande à son serveur Humalis (« connexion google »). */
+  identifiant?: Expression;
   resultat: string;
   ligne: number;
 }

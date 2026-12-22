@@ -720,6 +720,9 @@ export class EcrivainActions {
       case 'jouerSequence':
         e.ligne(`Sequence3dHumalis.jouer(${chaineKotlin(a.nom)})`);
         return;
+      case 'accordGoogle':
+        // Un ordinateur seulement : la commande le refuse avant (appareil.ts).
+        return;
       case 'fichierColle':
         // Coller un fichier vit dans le navigateur : la commande le refuse avant (appareil.ts).
         return;

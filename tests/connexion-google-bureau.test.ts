@@ -79,6 +79,9 @@ try await Task.sleep(for: .milliseconds(600))
 for l in await notes.lignes { print(l) }
 print("rendu \\(rendu.code) \\(rendu.preuve) \\(rendu.nonce) \\(rendu.retour)")
 print("fermée \\(await demander(rendu.retour + "/?code=x&state=y").0)")
+let sansNonce = Notes()
+RetourLocalHumalis.ouvrir = { page in let p = lire(page); await sansNonce.noter(p["nonce"] ?? "sans nonce"); Task { _ = await demander(p["redirect_uri"]! + "/?code=c2&state=" + p["state"]!) }; return true }
+print("accord \\(try await RetourLocalHumalis.code(identifiant: "i", avecNonce: false).code) \\(await sansNonce.lignes)")
 RetourLocalHumalis.ouvrir = { page in let p = lire(page); Task { _ = await demander(p["redirect_uri"]! + "/?error=access_denied&state=" + p["state"]!) }; return true }
 print("refus \\(await echec { _ = try await RetourLocalHumalis.code(identifiant: "i") })")
 RetourLocalHumalis.ouvrir = { _ in false }
@@ -106,6 +109,7 @@ print("relancée \\(await premiere.value)")
       expect(preuve!.length).toBeGreaterThanOrEqual(43);
       expect(lignes.slice(5)).toEqual([
         'fermée 0',
+        'accord c2 ["sans nonce"]',
         'refus La connexion avec Google a été annulée.',
         "navigateur Le navigateur n'a pas pu s'ouvrir pour la connexion avec Google.",
         "délai La connexion avec Google n'a pas abouti à temps (la fenêtre a peut-être été fermée) : rien n'est parti.",
@@ -124,7 +128,17 @@ describe('le serveur produit, avec un faux Google', () => {
     expect(r.connu!.statut).toBe(200);
     expect(JSON.stringify(r.connu!.corps)).toMatch(/"token":"[^"]+"/);
     // Inconnu, autre nonce, autre public, signature d'un autre, refus de Google, Google muet.
-    expect(['inconnu', 'nonce', 'public', 'signature', 'refuse', 'muet'].map((n) => r[n]!.statut)).toEqual([403, 401, 401, 401, 401, 502]);
+    const CAS = ['inconnu', 'nonce', 'public', 'signature', 'refuse', 'mauvais-secret', 'panne', 'muet'];
+    expect(CAS.map((n) => r[n]!.statut)).toEqual([403, 401, 401, 401, 401, 401, 502, 502]);
+    // Le journal dit la cause ; la personne ne voit qu'un refus. Ni le secret, ni la preuve, ni une fausse ligne de journal.
+    const journal = (n: string) => (r[n] as unknown as { journal: string[] }).journal;
+    expect(journal('mauvais-secret')).toEqual(["Connexion Google : l'échange du code a été refusé (401 invalid_client). The provided client secret is invalid. [faux] ligne … … Vérifiez GOOGLE_CLIENT_ID_BUREAU et GOOGLE_CLIENT_SECRET_BUREAU."]);
+    expect(journal('refuse')).toEqual(["Connexion Google : l'échange du code a été refusé (400 invalid_grant)."]);
+    expect(journal('panne')).toEqual(["Connexion Google : l'échange du code a été refusé (502)."]);
+    expect(journal('muet')).toEqual(["Connexion Google : Google n'a pas répondu à l'échange du code (Error)."]);
+    for (const n of ['nonce', 'public', 'signature']) expect(journal(n).join()).toMatch(/^Connexion Google : le jeton d'identité n'a pas passé le contrôle \([\w-]+\)\.$/);
+    expect(journal('inconnu')).toEqual([]);
+    expect(JSON.stringify(r['mauvais-secret']!.corps)).not.toMatch(/invalid_client|secret/);
     // Un retour ailleurs que sur cet ordinateur, une preuve trop courte, un champ absent : rien ne part chez Google.
     expect(['ailleurs', 'courte', 'sansNonce'].map((n) => r[n]!.statut)).toEqual([400, 400, 400]);
     expect(r.appels!.corps).toEqual({ apres: r.appels!.corps.avant, avant: r.appels!.corps.avant });
@@ -140,7 +154,8 @@ const jetons = {
   bon: () => signer({ email: 'admin@exemple.cd' }), inconnu: () => signer({ email: 'personne@exemple.cd', sub: 'g-2' }), nonce: () => signer({ email: 'admin@exemple.cd', nonce: 'autre' }),
   public: () => signer({ email: 'admin@exemple.cd', aud: 'une-autre-application' }), signature: () => signer({ email: 'admin@exemple.cd' }, autre.privateKey),
 };
-const recus = []; let appels = 0;
+const recus = [], journal = []; let appels = 0;
+console.warn = (...mots) => { journal.push(mots.join(' ')); };
 const reponse = (corps, status = 200) => new Response(JSON.stringify(corps), { status, headers: { 'content-type': 'application/json' } });
 const vrai = globalThis.fetch;
 globalThis.fetch = async (url, options) => {
@@ -149,6 +164,8 @@ globalThis.fetch = async (url, options) => {
     appels++;
     const f = Object.fromEntries(new URLSearchParams(options.body)); recus.push(f);
     if (f.code === 'muet') throw new Error('coupé');
+    if (f.code === 'mauvais-secret') return reponse({ error: 'invalid_client', error_description: 'The provided client secret is invalid.\n[faux] ligne le-secret ' + f.code_verifier }, 401);
+    if (f.code === 'panne') return new Response('<html>502</html>', { status: 502, headers: { 'content-type': 'text/html' } });
     return jetons[f.code] ? reponse({ id_token: jetons[f.code]() }) : reponse({ error: 'invalid_grant' }, 400);
   }
   if (u.startsWith('https://www.googleapis.com/oauth2/')) return reponse({ keys: [{ ...vraie.publicKey.export({ format: 'jwk' }), kid: 'k1', use: 'sig', alg: 'RS256' }] });
@@ -176,11 +193,17 @@ const envoi = { codeVerifier: 'v'.repeat(43), redirectUri: 'http://127.0.0.1:501
 const r = { reglage: await appel('GET', '/auth/google') };
 r.connu = await appel('POST', '/auth/google/echange', { ...envoi, code: 'bon' });
 r.recu = { statut: 0, corps: recus[0] };
-for (const code of ['inconnu', 'nonce', 'public', 'signature', 'refuse', 'muet']) r[code] = await appel('POST', '/auth/google/echange', { ...envoi, code });
+for (const code of ['inconnu', 'nonce', 'public', 'signature', 'refuse', 'mauvais-secret', 'panne', 'muet']) {
+  const deja = journal.length;
+  r[code] = await appel('POST', '/auth/google/echange', { ...envoi, code });
+  r[code].journal = journal.slice(deja).filter((l) => l.startsWith('Connexion Google'));
+}
 const avant = appels;
-r.ailleurs = await appel('POST', '/auth/google/echange', { ...envoi, code: 'bon', redirectUri: 'http://attaquant.exemple:80' });
-r.courte = await appel('POST', '/auth/google/echange', { ...envoi, code: 'bon', codeVerifier: 'v' });
-r.sansNonce = await appel('POST', '/auth/google/echange', { ...envoi, code: 'bon', nonce: undefined });
+// Un second serveur : le premier compte déjà dix tentatives de connexion.
+const suite = await ouvrir({ id: 'id-bureau', secret: 'le-secret' });
+r.ailleurs = await suite('POST', '/auth/google/echange', { ...envoi, code: 'bon', redirectUri: 'http://attaquant.exemple:80' });
+r.courte = await suite('POST', '/auth/google/echange', { ...envoi, code: 'bon', codeVerifier: 'v' });
+r.sansNonce = await suite('POST', '/auth/google/echange', { ...envoi, code: 'bon', nonce: undefined });
 r.appels = { statut: 0, corps: { avant, apres: appels } };
 r.sansReglage = await (await ouvrir({}))('POST', '/auth/google/echange', { ...envoi, code: 'bon' });
 console.log(JSON.stringify(r));

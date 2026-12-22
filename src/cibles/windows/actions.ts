@@ -639,6 +639,16 @@ export class EcrivainActions {
         e.ligne(this.affecter(lieu, a.resultat, `hSignee${n}`));
         return;
       }
+      case 'accordGoogle': {
+        if (!this.hote.dansUnePage) return this.hote.refuser('un accord de Google dans une fonction');
+        const lieu = this.lieu(a.resultat);
+        if (!lieu) return;
+        const n = ++this.numero;
+        e.ligne(`var hAccord${n} = await ConnexionGoogleHumalis.Accord(${c.essai ? 'true' : 'false'}${a.identifiant ? `, ${this.x.enTexte(a.identifiant)}` : ''});`);
+        e.ligne(`if (hAccord${n} is null) return;`);
+        e.ligne(this.affecter(lieu, a.resultat, `hAccord${n}`));
+        return;
+      }
       case 'compteSecurise': {
         if (!this.hote.dansUnePage) return this.hote.refuser('une action sur le compte dans une fonction');
         const methode = a.quoi === 'connexionCle' ? 'SeConnecterParCle' : a.quoi === 'ajoutCle' ? 'AjouterCle' : 'Activer';
