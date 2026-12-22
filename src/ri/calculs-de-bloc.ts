@@ -121,29 +121,56 @@ export function sansCalculsMuets<T extends { type: string }>(noeuds: T[]): T[] {
 /** Vrai pour un calcul qui peut s'arrêter en chemin : une position hors de la liste, une division par zéro, une fonction. */
 export const calculFragile = (valeur: Valeur): boolean => actionsQuiLevent([{ type: 'locale', nom: '', typeValeur: { genre: 'inconnu' }, valeur }], () => true);
 
+/** Les suites de nœuds qu'un nœud n'affiche pas toujours, ou affiche dans un autre cadre. */
+const BRANCHES = new Set(['alors', 'sinon', 'corps', 'vue']);
+
+/** Vrai si `nom` est lu quoi qu'il arrive : ni dans une branche d'un « si », ni dans une boucle ou une fenêtre. */
+function luSansCondition(nom: string, noeuds: readonly unknown[]): boolean {
+  const lu = (x: unknown): boolean => {
+    if (Array.isArray(x)) return x.some(lu);
+    if (!x || typeof x !== 'object') return false;
+    const o = x as Record<string, unknown>;
+    if ((o.type === 'variable' && o.nom === nom) || (typeof o.variable === 'string' && o.variable.split('.')[0] === nom)) return true;
+    return Object.entries(o).some(([cle, v]) => {
+      if (cle === 'gestionnaires' || cle === 'alors' || cle === 'sinon') return false;
+      if (cle === 'corps') return o.type !== 'repetition' && o.type !== 'fenetre' && Array.isArray(v) && luSansCondition(nom, v);
+      return lu(v);
+    });
+  };
+  return noeuds.some((n, i) => {
+    const calcul = n as CalculDeBloc | null;
+    return calcul?.type === 'locale' ? lire(calcul.valeur).noms.has(nom) && luSansCondition(calcul.nom, noeuds.slice(i + 1)) : lu(n);
+  });
+}
+
 /**
- * L'affichage d'une cible qui évalue les calculs d'un bloc en l'ouvrant : ceux qui peuvent échouer s'y lisent là où ils
- * servent, derrière le « si » qui les protège, comme un calcul de la page. Les autres gardent leur nom et ne se font
- * qu'une fois. Le moteur du web n'en a pas besoin : il ne calcule que ce qui est lu.
+ * L'affichage d'une cible qui évalue les calculs d'un bloc en l'ouvrant. Un calcul qui peut échouer et qui n'est lu que sous
+ * condition descend au début de la branche qui le lit, derrière le « si » qui le protège : il s'y fait une fois. Les autres
+ * restent où ils sont écrits. Le moteur du web n'en a pas besoin : il ne calcule que ce qui est lu.
  */
 export function sansCalculsFragiles(application: Application): Application {
-  if (!JSON.stringify([application.ecrans, application.composants, application.disposition]).includes('"fragile":true')) return application;
-  const passer = (x: unknown): unknown => {
-    if (Array.isArray(x)) {
-      const fragiles: CalculDeBloc[] = [];
-      return x.flatMap((v: unknown) => {
-        // Les calculs d'avant d'abord : un calcul fragile peut en lire un autre.
-        const lu = fragiles.length ? deplier(v, fragiles) : v;
-        // Un calcul qui en lit un fragile le devient.
-        if ((lu as CalculDeBloc | null)?.type === 'locale' && ((lu as CalculDeBloc).fragile || (lu !== v && calculFragile((lu as CalculDeBloc).valeur)))) {
-          fragiles.push(lu as CalculDeBloc);
-          return [];
-        }
-        return [passer(lu)];
-      });
-    }
-    return x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([cle, v]) => [cle, passer(v)])) : x;
-  };
   const { ecrans, composants, disposition } = application;
-  return { ...application, ...(passer({ ecrans, composants, disposition }) as Pick<Application, 'ecrans' | 'composants' | 'disposition'>) };
+  if (!JSON.stringify([ecrans, composants, disposition]).includes('"fragile":true')) return application;
+  const descendre = (x: unknown, attente: CalculDeBloc[]): unknown => {
+    if (Array.isArray(x)) return x.map((v) => descendre(v, attente));
+    if (!x || typeof x !== 'object') return x;
+    return Object.fromEntries(Object.entries(x).map(([cle, v]) => {
+      if (cle === 'gestionnaires') return [cle, v];
+      if (BRANCHES.has(cle) && Array.isArray(v)) return [cle, passer([...utiles(attente, lire(v)), ...(v as { type: string }[])])];
+      // Une valeur au choix, un nom de fichier… : l'expression se lit sur place.
+      return [cle, /"(?:corps|alors|vue)":\[/.test(JSON.stringify(v) ?? '') ? descendre(v, attente) : attente.length ? deplier(v, attente) : v];
+    }));
+  };
+  const passer = (noeuds: { type: string }[]): unknown[] => {
+    const attente: CalculDeBloc[] = [];
+    return noeuds.flatMap((n, i) => {
+      if (n.type !== 'locale') return [descendre(n, attente)];
+      const calcul = n as CalculDeBloc;
+      const suit = calcul.fragile || utiles(attente, lire(calcul.valeur)).length > 0;
+      if (!suit || luSansCondition(calcul.nom, noeuds.slice(i + 1))) return [calcul];
+      attente.push(calcul);
+      return [];
+    });
+  };
+  return { ...application, ...(descendre({ ecrans, composants, disposition }, []) as Pick<Application, 'ecrans' | 'composants' | 'disposition'>) };
 }

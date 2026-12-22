@@ -2774,8 +2774,8 @@ serveur "boutique" :
 - HUM-3734 Un enregistrement sans fenêtre qui part tout seul : il lui faut le geste de la personne
 - HUM-3717 Une cible sans conversation en direct : n'est pas produit pour la cible
 - HUM-3718 Une source sans adresse complète dans une application installée : demande une adresse complète pour la cible
-- HUM-3742 « recevoir » sans « chaque » : après « recevoir », écrivez « chaque » et un nom
-- HUM-3743 « recevoir chaque … » avec « dans » : donne la réponse ligne par ligne
+- HUM-3750 « recevoir » sans « chaque » : après « recevoir », écrivez « chaque » et un nom
+- HUM-3751 « recevoir chaque … » avec « dans » : donne la réponse ligne par ligne
 - HUM-3744 « rend une suite de … » sur une lecture : suit « creer »
 - HUM-3745 Une suite d’une donnée inconnue : la donnée « morceau » n'existe pas
 - HUM-3746 Une route qui répond peu à peu, lue d’un coup : lisez-la avec « et recevoir chaque
