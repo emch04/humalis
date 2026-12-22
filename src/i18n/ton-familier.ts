@@ -37,11 +37,6 @@ export const TON_FAMILIER: readonly (readonly [poli: string, familier: string])[
   ["L'enregistrement est vide. Réessayez.", "L'enregistrement est vide. Réessaie."],
   ['Le scan a échoué. Réessayez.', 'Le scan a échoué. Réessaie.'],
   // ─── Dictée ───
-  ["La dictée s'est arrêtée : réessayez.", "La dictée s'est arrêtée : réessaie."],
-  ['Le micro sert déjà : finissez la conversation en cours, puis réessayez.', 'Le micro sert déjà : finis la conversation en cours, puis réessaie.'],
-  ['Activez « Reconnaissance vocale en ligne » dans les Paramètres de Windows (Confidentialité et sécurité, Voix), puis réessayez.', 'Active « Reconnaissance vocale en ligne » dans les Paramètres de Windows (Confidentialité et sécurité, Voix), puis réessaie.'],
-  ['écrit ce que vous dictez', 'écrit ce que tu dictes'],
-  ['écrire ce que vous dictez', 'écrire ce que tu dictes'],
   ["n'a pas pu s'ouvrir. Réessayez.", "n'a pas pu s'ouvrir. Réessaie."],
   ["Vos fichiers n'ont pas pu s'ouvrir. Réessayez.", "Tes fichiers n'ont pas pu s'ouvrir. Réessaie."],
   ['a été modifiée pendant la transcription : réessayez.', 'a été modifiée pendant la transcription : réessaie.'],
@@ -225,9 +220,6 @@ export const TON_FAMILIER: readonly (readonly [poli: string, familier: string])[
   ['Escriba el código que muestra su aplicación de autenticación.', 'Escribe el código que muestra tu aplicación de autenticación.'],
   ['Escanee este código en su aplicación de autenticación y escriba el código que muestre.', 'Escanea este código en tu aplicación de autenticación y escribe el código que muestre.'],
   ['inténtelo de nuevo en un momento.', 'inténtalo de nuevo en un momento.'],
-  ['El dictado se ha detenido: inténtelo de nuevo.', 'El dictado se ha detenido: inténtalo de nuevo.'],
-  ['Active «Reconocimiento de voz en línea» en la Configuración de Windows (Privacidad y seguridad, Voz) y vuelva a intentarlo.', 'Activa «Reconocimiento de voz en línea» en la Configuración de Windows (Privacidad y seguridad, Voz) y vuelve a intentarlo.'],
-  ['termine la conversación en curso y vuelva a intentarlo.', 'termina la conversación en curso y vuelve a intentarlo.'],
 
   // ─── Portugais ───
   ['tente novamente dentro de momentos.', 'tenta novamente dentro de momentos.'],
@@ -238,9 +230,6 @@ export const TON_FAMILIER: readonly (readonly [poli: string, familier: string])[
   ['Faça a verificação anti-robôs', 'Faz a verificação anti-robôs'],
   ['a sua pergunta é enviada ao servidor', 'a tua pergunta é enviada ao servidor'],
   ['Tente novamente', 'Tenta novamente'],
-  ['O ditado parou: tente novamente.', 'O ditado parou: tenta novamente.'],
-  ['termine a conversa em curso e tente novamente.', 'termina a conversa em curso e tenta novamente.'],
-  ['Ative «Reconhecimento de voz online» nas Definições do Windows (Privacidade e segurança, Voz) e tente novamente.', 'Ativa «Reconhecimento de voz online» nas Definições do Windows (Privacidade e segurança, Voz) e tenta novamente.'],
   ['Aguarde um momento e tente novamente.', 'Aguarda um momento e tenta novamente.'],
   ['O que procura não existe.', 'O que procuras não existe.'],
   ['Inicie sessão para continuar.', 'Inicia sessão para continuar.'],
