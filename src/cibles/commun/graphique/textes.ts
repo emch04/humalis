@@ -300,11 +300,11 @@ function echapperGraphique(texte) {
 
 /**
  * Une forme, en balise SVG : sa classe dit son rôle et sa couleur (le CSS les colore, en clair et en sombre). Le fond d'une
- * courbe remplie s'efface vers le bas : son dégradé porte l'identifiant du dessin, « id ».
+ * courbe remplie s'efface vers le bas : son dégradé porte l'identifiant « id », propre à cette forme.
  */
 function formeHtml(f, id) {
   if (f.role === 'aire') {
-    const fondu = id + '-fondu-' + f.couleur;
+    const fondu = id + '-fondu';
     const arret = (place, opacite) => '<stop class="humalis-graphique-fondu humalis-graphique-c-' + f.couleur + '" offset="' + place + '" stop-opacity="' + opacite + '"></stop>';
     return '<linearGradient id="' + fondu + '" x1="0" y1="0" x2="0" y2="1">' + arret(0, 0.28) + arret(1, 0) + '</linearGradient><path class="humalis-graphique-aire humalis-graphique-c-' + f.couleur + '" fill="url(#' + fondu + ')" d="' + f.d + '"></path>';
   }
@@ -322,7 +322,7 @@ function dessinHtml(config, g, suffixe, classe) {
   const id = echapperGraphique(config.id + '-' + suffixe);
   return '<svg class="' + classe + '" viewBox="0 0 ' + g.largeur + ' ' + g.hauteur + '" font-size="' + g.taille + '" role="img" aria-labelledby="' + id + '-nom ' + id + '-desc">' +
     '<title id="' + id + '-nom">' + echapperGraphique(config.titre) + '</title><desc id="' + id + '-desc">' + echapperGraphique(config.description) + '</desc>' +
-    g.formes.map((f) => formeHtml(f, id)).join('') + '</svg>';
+    g.formes.map((f, rang) => formeHtml(f, id + '-' + rang)).join('') + '</svg>';
 }
 
 function legendeHtml(legende) {

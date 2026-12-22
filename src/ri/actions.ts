@@ -12,7 +12,7 @@ import type { Action, Valeur } from './types.js';
 export function sousActions(action: Action): Action[][] {
   switch (action.type) {
     case 'requete':
-      return action.suite ? [action.suite] : [];
+      return action.corps ? [action.corps] : action.suite ? [action.suite] : [];
     case 'optimiste':
     case 'enMemeTemps':
       return [action.corps];

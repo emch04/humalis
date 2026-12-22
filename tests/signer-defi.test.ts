@@ -15,9 +15,9 @@ import { erreurs, programme } from './analyse/aide.js';
  * clé d'accès de l'appareil (Face ID, Touch ID, Windows Hello, une clé physique) ; la réponse WebAuthn arrive dans la variable,
  * telle que le serveur la vérifie, pour repartir dans un envoi. Un refus ou une annulation est une erreur qu'« essayer » rattrape.
  */
-const SOURCE = ['source "centrale" :', '>adresse "https://api.exemple.org"', '>session astratra', '>donnee ordre :', '>>action : texte', '>>options : dictionnaire', '>route "actions/defi" :', '>>creer ordre', '>route "actions/signer" :', '>>creer ordre', ''];
+const SOURCE = ['source "atelier" :', '>adresse "https://api.exemple.org"', '>session astratra', '>donnee ordre :', '>>action : texte', '>>options : dictionnaire', '>route "actions/defi" :', '>>creer ordre', '>route "actions/signer" :', '>>creer ordre', ''];
 const PAGE = (corps: string[]) => programme(...SOURCE, 'page "serveur" :', '>variable defi = rien', '>variable signature = rien', '>titre "Serveur"', '>si utilisateur est connecte :', '>>texte "Bienvenue"', '>bouton "Redémarrer"', '>quand l\'utilisateur clique sur "Redémarrer" :', ...corps.map((l) => `>>${l}`));
-const ESSAI = PAGE(['envoyer requete vers "actions/defi" de la source "centrale" avec action = "redemarrer" dans defi', 'essayer :', '>signer defi.options avec cle d\'acces dans signature', '>envoyer requete vers "actions/signer" de la source "centrale" avec reponse = signature', '>afficher reussite "Signé"', 'si erreur :', '>afficher erreur "Refusé : {raison}"']);
+const ESSAI = PAGE(['envoyer requete vers "actions/defi" de la source "atelier" avec action = "redemarrer" dans defi', 'essayer :', '>signer defi.options avec cle d\'acces dans signature', '>envoyer requete vers "actions/signer" de la source "atelier" avec reponse = signature', '>afficher reussite "Signé"', 'si erreur :', '>afficher erreur "Refusé : {raison}"']);
 const SANS_ESSAI = PAGE(['si defi est different de rien :', '>signer defi.options avec cle d\'acces dans signature', '>afficher "Suite"']);
 const app = (s: string) => compiler(s).application!;
 const tout = (f: Map<string, unknown>, motif: RegExp) => [...f].filter(([n]) => motif.test(n)).map(([, c]) => String(c)).join('\n');

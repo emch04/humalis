@@ -24,7 +24,7 @@ function programmes(): [string, string][] {
 }
 
 /** Les noms que l'auteur d'un exemple a choisis (un champ, une pièce de robot) ; un composant à lui prend une majuscule, comme le SQL. */
-const NOMS_DES_EXEMPLES = new Set(['name', 'centrale']);
+const NOMS_DES_EXEMPLES = new Set(['name', 'atelier']);
 /** « voyant sur la broche 2 » : le début de la ligne est le nom de l'appareil branché. */
 const BRANCHEMENT = /^\s*[\p{L}_][\p{L}\d_]*\s+sur\s+(?:la\s+broche|le\s+bus)\b/u;
 const simple = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();

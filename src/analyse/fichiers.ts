@@ -232,7 +232,7 @@ export function recenserCaptures(valeur: unknown, trouves: Set<string> = new Set
   if (Array.isArray(valeur)) for (const v of valeur) recenserCaptures(v, trouves);
   else if (valeur && typeof valeur === 'object') {
     const noeud = valeur as Record<string, unknown>;
-    if (typeof noeud.variable === 'string' && (noeud.type === 'PrisePhoto' || noeud.type === 'EnregistrementMedia' || noeud.type === 'ScanDocument')) trouves.add(noeud.variable);
+    if (typeof noeud.variable === 'string' && (noeud.type === 'PrisePhoto' || noeud.type === 'FichierColle' || noeud.type === 'EnregistrementMedia' || noeud.type === 'ScanDocument')) trouves.add(noeud.variable);
     for (const v of Object.values(noeud)) recenserCaptures(v, trouves);
   }
   return trouves;

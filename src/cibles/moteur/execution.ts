@@ -387,6 +387,37 @@ export function ecouterLaPause(el, { faire, millisecondes }) {
   nettoyer(() => clearTimeout(attente));
 }
 
+/** Le fichier que la personne vient de coller : lu tout de suite par l'événement, avant toute attente. */
+let colle = null;
+export function fichierColle() {
+  return colle;
+}
+
+/**
+ * « quand l'utilisateur colle un fichier dans … » : un tour par fichier. Un texte collé reste un collage ordinaire, même
+ * quand une image l'accompagne (un tableur copie les deux) : c'est le texte que la personne attend dans le champ.
+ */
+export function ecouterLeCollage(el, faire) {
+  const adresses = [];
+  el.addEventListener('paste', async (evenement) => {
+    const fichiers = [...(evenement.clipboardData?.files ?? [])];
+    if (fichiers.length === 0 || evenement.clipboardData.getData('text/plain') !== '') return;
+    evenement.preventDefault();
+    for (const f of fichiers) {
+      const mime = f.type || 'application/octet-stream';
+      const image = mime.startsWith('image/');
+      const apercu = ['image', 'audio', 'video'].includes(mime.split('/')[0]) ? URL.createObjectURL(f) : null;
+      if (apercu) adresses.push(apercu);
+      const choisi = { nom: f.name || 'fichier', taille: f.size, type: image ? 'image' : 'fichier', mime, apercu, brut: f, ...(image ? { octets: new Uint8Array(await f.arrayBuffer()) } : {}) };
+      await executer(() => {
+        colle = choisi;
+        return faire();
+      });
+    }
+  });
+  nettoyer(() => adresses.forEach((a) => URL.revokeObjectURL(a)));
+}
+
 /**
  * Un champ relié à sa variable. Ce qui a été tapé avant la reprise de la page
  * (ou remis par le navigateur) n'est pas perdu.

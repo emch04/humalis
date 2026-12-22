@@ -334,7 +334,7 @@ export function analyserLangues(programme: Programme, diagnostics: Diagnostic[])
 
   // Les valeurs d'un choix partent au serveur telles qu'écrites.
   const choix: Expression[] = [];
-  valeursDeChoix([programme.pages, programme.composants], choix);
+  valeursDeChoix([programme.pages, programme.composants, programme.entete, programme.pied, programme.barreDessinee, programme.ouverture], choix);
   for (const parmi of choix) {
     const dedans: LitteralChaine[] = [];
     tousLesTextes(parmi, dedans);

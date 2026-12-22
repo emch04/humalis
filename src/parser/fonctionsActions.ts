@@ -36,7 +36,7 @@ function declarees(instructions: Instruction[], noms = new Set<string>()): Set<s
   for (const i of instructions) {
     const o = i as unknown as { type: string; nom?: unknown; variable?: unknown };
     if ((o.type === 'Variable' || o.type === 'Calcul') && typeof o.nom === 'string') noms.add(o.nom);
-    if (o.type === 'Boucle' && typeof o.variable === 'string') noms.add(o.variable);
+    if ((o.type === 'Boucle' || o.type === 'Requete') && typeof o.variable === 'string') noms.add(o.variable);
     for (const liste of enfants(i)) declarees(liste, noms);
   }
   return noms;

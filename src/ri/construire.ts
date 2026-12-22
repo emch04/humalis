@@ -119,7 +119,7 @@ import { encreSur } from '../analyse/couleurs.js';
 import { lireCible } from '../analyse/navigation.js';
 import { imageAuChoix, imageDe, REGLAGES_IMAGE, choixFichierDe } from './medias.js';
 import { changerDansLaListe, changerDepuisLaVue } from './boucles.js';
-import { avecCalculsDeBloc, departSansCalculsDeBloc, testSansCalculsDeBloc, type CalculDeBloc } from './calculs-de-bloc.js';
+import { avecCalculsDeBloc, departSansCalculsDeBloc, testSansCalculsDeBloc, calculFragile, type CalculDeBloc, sansCalculsMuets } from './calculs-de-bloc.js';
 import { graphiqueDe } from './graphique.js';
 import { messageEnLangues } from '../i18n/messages.js';
 import type { PartieChaine } from '../lexer/types.js';
@@ -151,6 +151,7 @@ const DECLENCHEURS: Record<GenreEvenement, Gestionnaire['declencheur']> = {
   saisie: 'saisie',
   pauseSaisie: 'pauseSaisie',
   changement: 'changement',
+  collage: 'collage',
   bas: 'bas',
   ordre: 'ordre',
   glisse: 'glisse',
@@ -818,7 +819,7 @@ class Construction {
 
   /** Les actions d'un événement, avec les calculs du bloc où il est écrit. */
   private avecSesCalculs(actions: Action[]): Action[] {
-    return this.calculsDeBloc.length === 0 ? actions : avecCalculsDeBloc(actions, this.calculsDeBloc, this.calculsDeLaPage());
+    return avecCalculsDeBloc(actions, this.calculsDeBloc);
   }
 
   /** Une branche d'un « si » de la vue. */
@@ -1018,6 +1019,7 @@ class Construction {
             valeur: this.initialeLocale(instruction),
             ligne: instruction.ligne,
           };
+          if (calculFragile(calcul.valeur)) calcul.fragile = true;
           noeuds.push(calcul);
           this.calculsDeBloc.push(calcul);
           break;
@@ -1029,7 +1031,7 @@ class Construction {
     }
 
     this.calculsDeBloc.length = avant;
-    return noeuds;
+    return sansCalculsMuets(noeuds);
   }
 
   private element(element: Element): NoeudVue {
@@ -1324,12 +1326,13 @@ class Construction {
             // L'adresse réelle quand la requête vise une route du serveur du fichier.
             adresse: this.analyse.adressesRequetes.get(instruction) ?? depuisLaRacine(instruction.adresse),
             ...this.morceauxAdresse(instruction),
-            mode: this.analyse.lecturesUn.has(instruction) ? 'lireUn' : instruction.donnees.length > 0 || this.analyse.reglesSources.get(instruction)?.action === 'creer' ? 'envoyer' : 'lire',
+            mode: this.analyse.lecturesUn.has(instruction) ? 'lireUn' : instruction.corps || instruction.donnees.length > 0 || this.analyse.reglesSources.get(instruction)?.action === 'creer' ? 'envoyer' : 'lire',
             donnees: instruction.donnees.map((d) => this.valeur(d)),
             ...this.clesDeLaRequete(instruction),
             resultat: instruction.resultat,
             ...(instruction.direct ? { direct: true } : {}),
             ...(instruction.suite ? { suite: this.actions(instruction.suite) } : {}),
+            ...(instruction.corps ? { recu: { nom: instruction.variable!, type: this.analyse.typesRecus.get(instruction) ?? INCONNU }, corps: this.actions(instruction.corps) } : {}),
             ...(instruction.enAttente ? { enAttente: true } : {}),
             ...(this.analyse.requetesVerifiees.has(instruction) ? { verificationHumaine: true } : {}),
             // « par 20 » : le morceau demandé, dans les paramètres de l'adresse (« ?limite=21&depuis=40 »).
@@ -1507,6 +1510,9 @@ class Construction {
           break;
         case 'ActivationNotifications':
           actions.push({ type: 'activationNotifications' });
+          break;
+        case 'FichierColle':
+          actions.push({ type: 'fichierColle', variable: instruction.variable, ligne: instruction.ligne });
           break;
         case 'PrisePhoto':
           actions.push({ type: 'prisePhoto', variable: instruction.variable });
@@ -1830,6 +1836,8 @@ class Construction {
       classes: instruction.classes,
       ...(instruction.stylesSi?.length ? { classesSi: instruction.stylesSi.map((s) => ({ classes: s.classes, si: testDe(s.si, this.analyse) })) } : {}),
       ...(instruction.ancre !== undefined ? { ancre: instruction.ancre } : {}),
+      ...(instruction.largeurReglable !== undefined ? { largeurReglable: instruction.largeurReglable } : {}),
+      ...(this.analyse.largeursDeDepart.has(instruction) ? { largeurDeDepart: this.analyse.largeursDeDepart.get(instruction)! } : {}),
       corps: [],
       ...(instruction.titre ? { titre: this.valeur(instruction.titre) } : {}),
       ...(Object.keys(reglages).length > 0 ? { reglages } : {}),

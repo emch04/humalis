@@ -363,7 +363,7 @@ export function actionVoixJs(a: ActionVoixRI, x: (v: Valeur) => string, adresse:
     case 'basDuFil':
       return `allerEnBasDuFil(${JSON.stringify(a.fil)});`;
     default:
-      return `${{ raccrocher: 'raccrocherDirect', couperMicro: 'couperMicroDirect', activerMicro: 'activerMicroDirect', couperParole: 'couperParoleDirect', arreterSons: 'arreterLesSons', arreterEnregistrement: 'arreterEnregistrement' }[a.operation]}();`;
+      return `${{ raccrocher: 'raccrocherDirect', couperMicro: 'couperMicroDirect', activerMicro: 'activerMicroDirect', couperParole: 'couperParoleDirect', arreterSons: 'arreterLesSons', arreterEnregistrement: 'arreterEnregistrement', arreterReponse: 'arreterLesReponses' }[a.operation]}();`;
   }
 }
 

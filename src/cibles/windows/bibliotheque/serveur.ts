@@ -70,7 +70,7 @@ public static class PreuveRecente
     }
 }
 
-public static class Serveur
+public static partial class Serveur
 {
     public const string PasDeReponse = "Le serveur n'a pas répondu. Réessayez dans un instant.";
 
@@ -188,7 +188,7 @@ public static class Serveur
                     essais++;
                     continue;
                 }
-                if (reponse.StatusCode == HttpStatusCode.Unauthorized && avecSession && await Session.Renouveler())
+                if (reponse.StatusCode == HttpStatusCode.Unauthorized && avecSession && await PeutRepartir(requete, reponse, source))
                 {
                     reponse.Dispose();
                     using var deuxieme = await Preparer();
@@ -315,16 +315,65 @@ public static class Serveur
     /// </summary>
     internal static async Task<ErreurHumalis> RefusDe(string corps, int code, Source? source)
     {
-        if (code == 401 && source is { Session: true, ErreurDans: { } chemin })
+        if (code == 401 && source is { Session: true })
         {
-            var texte = V.T(Suivre(V.LireJson(corps), chemin));
-            if (texte.Length > 0 && await SessionOuverte(source)) return new ErreurHumalis(V.AvecMajuscule(texte) + (texte.EndsWith('.') ? "" : "."), statut: code);
+            if (RefusSessionOuverte(corps, source) is { } erreur && await SessionOuverte(source)) return erreur;
         }
         return Refus(corps, code, source);
     }
 
-    /// <summary>La session de cette API est-elle toujours ouverte ? Une coupure ne le prouve pas.</summary>
+    /// <summary>Ce que l'API dit d'un 401 quand la session est ouverte ; rien sans phrase d'elle.</summary>
+    private static ErreurHumalis? RefusSessionOuverte(string corps, Source source)
+    {
+        var texte = source.ErreurDans is { } chemin ? V.T(Suivre(V.LireJson(corps), chemin)) : "";
+        return texte.Length == 0 ? null : new ErreurHumalis(V.AvecMajuscule(texte) + (texte.EndsWith('.') ? "" : "."), statut: 401);
+    }
+
+    /// <summary>
+    /// Après un 401 : vrai si la requête peut repartir avec un jeton neuf. Quand la session de l'API est toujours ouverte, le 401
+    /// est sa réponse (un mot de passe actuel faux) : elle est levée tout de suite, et un envoi ne part jamais deux fois.
+    /// </summary>
+    private static async Task<bool> PeutRepartir(HttpRequestMessage envoyee, HttpResponseMessage reponse, Source? source)
+    {
+        if (source is { Session: true } && Session.Jeton is { } jeton)
+        {
+            // Une autre requête vient de renouveler la session.
+            if (envoyee.Headers.Authorization?.ToString() != "Bearer " + jeton) return true;
+            if (await SessionOuverte(source))
+            {
+                var corps = await CorpsDuRefus(reponse);
+                throw RefusSessionOuverte(corps, source) ?? Refus(corps, 401, source);
+            }
+        }
+        return await Session.Renouveler();
+    }
+
+    /// <summary>Le corps d'un refus ; rien s'il n'arrive pas ou s'il est démesuré.</summary>
+    private static async Task<string> CorpsDuRefus(HttpResponseMessage reponse)
+    {
+        try
+        {
+            await reponse.Content.LoadIntoBufferAsync(1_048_576);
+            return await reponse.Content.ReadAsStringAsync();
+        }
+        catch (Exception) { return ""; }
+    }
+
+    private static readonly Dictionary<string, Task<bool>> relectures = new();
+
+    /// <summary>La session de cette API est-elle toujours ouverte ? Des refus arrivés ensemble partagent une seule relecture.</summary>
     private static async Task<bool> SessionOuverte(Source source)
+    {
+        Task<bool>? relecture;
+        lock (relectures)
+        {
+            if (!relectures.TryGetValue(source.Adresse, out relecture) || relecture.IsCompleted) relectures[source.Adresse] = relecture = RelireLaSession(source);
+        }
+        return await relecture;
+    }
+
+    /// <summary>Une coupure ne prouve pas que la session est ouverte.</summary>
+    private static async Task<bool> RelireLaSession(Source source)
     {
         if (Session.Jeton is not { } jeton) return false;
         try
@@ -840,10 +889,10 @@ public static partial class MediasSources
     }
 }
 
-public static class Serveur`;
+public static partial class Serveur`;
 
   return SERVEUR_CS
-    .replace('public static class Serveur', () => blocMedias)
+    .replace('public static partial class Serveur', () => blocMedias)
     .replace(
       'public static async Task<object?> Appel(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, EtatRequete? suivi = null, bool sansReponse = false)',
       'public static async Task<object?> Appel(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, string? rend = null, EtatRequete? suivi = null, bool sansReponse = false)',

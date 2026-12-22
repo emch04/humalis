@@ -11,8 +11,8 @@ import { programme, erreurs, analyse } from './analyse/aide.js';
  * comme un autre. Avant, « filtrant par page = 2 » était refusé (« page est un mot réservé du langage »).
  */
 const PROGRAMME = (filtre: string) => programme(
-  'source "centrale" :',
-  '>adresse "https://centrale.example.com"',
+  'source "atelier" :',
+  '>adresse "https://atelier.example.com"',
   '>donnee Execution :',
   '>>id : texte',
   '>route "agents" :',
@@ -22,7 +22,7 @@ const PROGRAMME = (filtre: string) => programme(
   '>variable n = 2',
   '>titre "Essai"',
   '>quand la page se charge :',
-  `>>envoyer requete vers "agents" de la source "centrale" filtrant par ${filtre} dans lus`,
+  `>>envoyer requete vers "agents" de la source "atelier" filtrant par ${filtre} dans lus`,
 );
 const RESERVES = 'page = n et date = "2026-12-18" et mode = "court" et serveur = "s1" et fichier = "a.txt" et titre = "x"';
 

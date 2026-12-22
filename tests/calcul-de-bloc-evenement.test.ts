@@ -49,6 +49,19 @@ const PAGE = programme(
   // Une variable du bloc, changée par un événement du bloc.
   '>bloc :', '>>variable saisie = ""', '>>champ "Chercher"', '>>quand l\'utilisateur ecrit dans "Chercher" :', '>>>changer saisie par champ "Chercher"', '>>texte "Cherché : [{saisie}]"',
 );
+/** Un calcul de bloc se lit au moment où il sert, comme un calcul de la page : jamais avant le « si » qui le protège, jamais figé. */
+const MOMENT = programme(
+  'type Dossier :', '>nom : texte', '',
+  'page "accueil" avec filtre rayon :', '>titre "Essai"', '>variable choisie = 7', '>variable vu = "rien"', '>variable autre = 0',
+  '>variable dossiers = [Dossier avec nom "a"]', '>texte "Vu : [{vu}]"',
+  '>bloc :', '>>calcul premier = element 1 de dossiers', '>>calcul double = choisie * 2', '>>calcul rayon_lu = "rayon {rayon}"',
+  '>>bouton "Vider"', '>>quand l\'utilisateur clique sur "Vider" :', '>>>changer dossiers par []', '>>>changer vu par "vide"', '>>>si nombre de dossiers est superieur a 0 :', '>>>>changer vu par premier.nom',
+  '>>bouton "Vide deja"', '>>quand l\'utilisateur clique sur "Vide deja" :', '>>>changer vu par "passe"', '>>>si nombre de dossiers est superieur a 0 :', '>>>>changer vu par "{premier.nom}"',
+  '>>bouton "Plus tard"', '>>quand l\'utilisateur clique sur "Plus tard" :', '>>>apres 1 seconde :', '>>>>changer vu par "tard {double}"', '>>>changer choisie par 100',
+  '>>bouton "Pause"', '>>quand l\'utilisateur clique sur "Pause" :', '>>>attendre 1 seconde', '>>>changer vu par "pause {double}"',
+  '>>bouton "Mettre 3"', '>>quand l\'utilisateur clique sur "Mettre 3" :', '>>>changer choisie par 3',
+  '>>bouton "Rayon"', '>>quand l\'utilisateur clique sur "Rayon" :', '>>>changer rayon par "livres"', '>>>changer vu par rayon_lu',
+);
 const options = { nom: 'Essai', source: 'a.humalis', adresse: 'https://s.exemple.org' } as never;
 const accueil = (fichiers: Map<string, unknown>) => [...fichiers].filter(([n]) => /PageAccueil\.(swift|kt|cs)$/.test(n)).map(([, v]) => String(v)).join('\n');
 const application = (source: string) => {
@@ -102,27 +115,81 @@ describe.skipIf(SANS_NAVIGATEUR)('un calcul de bloc lu par un événement : dans
   }
 });
 
+describe.skipIf(SANS_NAVIGATEUR)('un calcul de bloc se lit au moment où il sert', () => {
+  const sites: Record<string, Site> = {};
+  let nav: any;
+  beforeAll(async () => {
+    sites.web = await servir(await construireWeb('calcul-moment-web', projetWeb(MOMENT)));
+    sites.statique = await servir(ecrireStatique('calcul-moment-statique', genererProjetStatique(application(MOMENT) as never, options) as never));
+    nav = await chromium();
+  }, 240_000);
+  afterAll(async () => { await nav?.close(); for (const s of Object.values(sites)) await s.fermer(); });
+  for (const cible of ['web', 'statique']) {
+    it(`${cible} : après un « si », une minuterie, une attente et un filtre`, async () => {
+      const page = await (await nav.newContext()).newPage();
+      const fautes: string[] = [];
+      page.on('pageerror', (e: Error) => fautes.push(e.message));
+      page.on('console', (m: any) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) fautes.push(m.text()); });
+      await page.goto(sites[cible]!.url);
+      await page.waitForTimeout(400);
+      const vu = async () => /Vu : \[(.*?)\]/.exec((await page.locator('main').innerText()).replace(/\s+/g, ' '))?.[1];
+      const cliquer = async (nom: string, attente = 150) => { await page.getByRole('button', { name: nom, exact: true }).click(); await page.waitForTimeout(attente); return vu(); };
+      expect(await cliquer('Rayon')).toBe('rayon livres');
+      expect(await cliquer('Plus tard', 1300)).toBe('tard 200');
+      await page.getByRole('button', { name: 'Pause', exact: true }).click();
+      await cliquer('Mettre 3', 1300);
+      expect(await vu()).toBe('pause 6');
+      expect(await cliquer('Vider')).toBe('vide');
+      expect(await cliquer('Vide deja')).toBe('passe');
+      expect(fautes).toEqual([]);
+    }, 60_000);
+  }
+});
+
 describe('un calcul de bloc lu par un événement : les applications', () => {
-  it('deux chargements qui lisent le même calcul : chacun a le sien', () => {
+  it('deux chargements lisent le même calcul, chacun à sa place', () => {
     const lire = (n: number) => ['>>quand la page se charge :', `>>>changer vu par "${n} {double}"`];
     const source = programme(...DEBUT, '>si choisie est superieur a 5 :', '>>calcul double = choisie * 2', '>>texte "{double}"', ...lire(1), ...lire(2));
     const web = String(projetWeb(source).get('src/couches/accueil.js'));
     const chargement = /function auChargement\(\) \{\n([\s\S]*?)\n {2}\}/.exec(web)![1]!;
-    expect(chargement.match(/const double_? = /g)).toHaveLength(2);
-    // Le même nom deux fois dans la même portée arrêtait tout le script.
+    expect(chargement.match(/choisie\.v \* 2/g)).toHaveLength(2);
     expect(() => new Function(chargement)).not.toThrow();
   });
 
-  // La fonction de l'événement refait le calcul avant de le lire.
-  it('Apple, Android et Windows : la fonction du clic a ses calculs', () => {
+  // Là où le calcul est lu, chaque cible lit son expression.
+  it('Apple, Android et Windows : le clic lit le calcul là où il sert', () => {
     const a = () => application(PAGE);
     const swift = accueil(genererProjetApple(a() as never, options).fichiers);
-    expect(/func quandCliqueNid\(\)[\s\S]*?\n {2}\}/.exec(swift)![0]).toMatch(/let double_?: [\s\S]*let triple: [\s\S]*vu = /);
-    expect(/func quandCliqueLigne\([\s\S]*?\n {2}\}/.exec(swift)![0]).toMatch(/let cher: /);
+    expect(/func quandCliqueNid\(\)[\s\S]*?\n {2}\}/.exec(swift)![0]).toMatch(/vu = .*choisie \* 2.*\+ choisie/);
+    expect(/func quandCliqueLigne\([\s\S]*?\n {2}\}/.exec(swift)![0]).toMatch(/vu = .*d\.prix \* 10/);
     const kotlin = accueil(genererProjetAndroid(a() as never, options).fichiers);
-    expect(/fun quandCliqueNid\(\)[\s\S]*?\n {2,4}\}/.exec(kotlin)![0]).toMatch(/var double[\s\S]*var triple[\s\S]*vu = /);
+    expect(/fun quandCliqueNid\(\)[\s\S]*?\n {2,4}\}/.exec(kotlin)![0]).toMatch(/vu = .*choisie.*2.*choisie/);
     const cs = accueil(genererProjetWindows(a() as never, options).fichiers);
-    expect(/Task QuandCliqueBoutonNid\(\)[\s\S]*?\n {4}\}/.exec(cs)![0]).toMatch(/double[\s\S]*triple[\s\S]*vu\.Ecrire/);
+    expect(/Task QuandCliqueBoutonNid\(\)[\s\S]*?\n {4}\}/.exec(cs)![0]).toMatch(/vu\.Ecrire\(.*choisie\.Lire\(\).*2.*choisie\.Lire\(\)/);
+  });
+
+  it('un calcul que seul un événement lit n’est pas évalué par l’affichage', () => {
+    const source = programme(...DEBUT, '>bloc :', '>>calcul premier = element 1 de dossiers', '>>calcul nom_du_premier = premier.nom', '>>calcul montre = choisie * 2', '>>texte "{montre}"', '>>bouton "Lire"', '>>quand l\'utilisateur clique sur "Lire" :', '>>>changer vu par nom_du_premier');
+    for (const generer of [genererProjetApple, genererProjetAndroid, genererProjetWindows]) {
+      const code = accueil(generer(application(source) as never, options).fichiers);
+      expect(code).not.toMatch(/premier/i);
+      expect(code).toMatch(/montre/);
+    }
+  });
+
+  it('« en meme temps » garde ses seules branches, et la suite lit la valeur du moment', () => {
+    const source = programme(...DEBUT.slice(0, 7), 'source "api" :', '>adresse "https://api.exemple.org"', '', ...DEBUT.slice(7),
+      '>variable lue = 0', '>bloc :', '>>calcul double = choisie * 2', '>>bouton "Lire"', '>>quand l\'utilisateur clique sur "Lire" :',
+      '>>>en meme temps :', '>>>>envoyer requete vers "/un" de la source "api" dans choisie', '>>>>envoyer requete vers "/deux" de la source "api" dans lue', '>>>changer vu par "{double}"');
+    const actions = application(source).ecrans.find((e) => e.nom === 'accueil')!.gestionnaires.at(-1)!.actions as unknown as { type: string; corps: { type: string }[] }[];
+    expect(actions.map((x) => x.type)).toEqual(['enMemeTemps', 'affectation']);
+    expect(actions[0]!.corps.map((x) => x.type)).toEqual(['requete', 'requete']);
+    expect(JSON.stringify(actions[1])).toContain('"nom":"choisie"');
+  });
+
+  it('un calcul ne se change pas et ne s’envoie pas comme un fichier : le compilateur le dit', () => {
+    const avec = (...corps: string[]) => erreurs(programme(...DEBUT, '>bloc :', '>>calcul noms = transformer dossiers avec (d donne d.nom)', '>>bouton "Lire"', '>>quand l\'utilisateur clique sur "Lire" :', ...corps));
+    for (const action of ['ajouter "c" a noms', 'retirer "a" de noms', 'changer noms par []']) expect(avec(`>>>${action}`).join('\n'), action).toMatch(/noms/);
   });
 
   it('un événement qui ne lit pas les calculs de son bloc ne change pas', () => {

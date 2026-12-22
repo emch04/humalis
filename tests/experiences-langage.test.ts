@@ -52,16 +52,16 @@ describe('les phrases des expériences', () => {
 
   it('lit « gagnante » et « depuis la source »', () => {
     const p = syntaxe(programme(
-      'source "centrale" :',
+      'source "atelier" :',
       '>adresse "https://api.exemple.fr"',
-      'experience "connexion" depuis la source "centrale" :',
+      'experience "connexion" depuis la source "atelier" :',
       '>variante "nuit" pour 70 %',
       '>variante "rouge" pour 30 %',
       '>gagnante "nuit"',
       'page "a" :',
       '>titre "A"',
     ));
-    expect(p.experiences?.[0]).toMatchObject({ nom: 'connexion', source: { nom: 'centrale', ligne: 3 }, gagnante: { nom: 'nuit', ligne: 6 } });
+    expect(p.experiences?.[0]).toMatchObject({ nom: 'connexion', source: { nom: 'atelier', ligne: 3 }, gagnante: { nom: 'nuit', ligne: 6 } });
   });
 
   it('lit la valeur, la condition et la réussite', () => {
@@ -183,8 +183,8 @@ describe('les erreurs des expériences', () => {
     expect(erreurs(programme('experience "connexion" entre "nuit" et "rouge"', 'experience "connexion" entre "a" et "b"', 'page "a" :', '>titre "A"'))).toEqual([
       '2 : l\'expérience « connexion » est déjà déclarée ligne 1.',
     ]);
-    expect(erreurs(programme('experience "connexion" depuis la source "centrale" :', '>variante "nuit" pour 50 %', '>variante "rouge" pour 50 %', 'page "a" :', '>titre "A"'))).toEqual([
-      '1 : il n\'y a pas de source « centrale ». Déclare-la avec un bloc source "centrale" : et son adresse.',
+    expect(erreurs(programme('experience "connexion" depuis la source "atelier" :', '>variante "nuit" pour 50 %', '>variante "rouge" pour 50 %', 'page "a" :', '>titre "A"'))).toEqual([
+      '1 : il n\'y a pas de source « atelier ». Déclare-la avec un bloc source "atelier" : et son adresse.',
     ]);
     expect(erreurs(programme('experience "page de connexion" entre "a" et "b"', 'page "a" :', '>titre "A"'))).toEqual([
       '1 : le nom d\'une expérience ne prend que des lettres sans accent, des chiffres et des tirets : « page de connexion » ne convient pas (par exemple « page-de-connexion »).',

@@ -50,6 +50,7 @@ import { ENTREES_ERREURS_MCP } from './erreurs-mcp';
 import { ENTREES_ERREURS_IA_APPAREIL } from './erreurs-ia-appareil';
 import { ENTREES_ERREURS_PAROLE } from './erreurs-parole';
 import { ENTREES_ERREURS_VOIX } from './erreurs-voix';
+import { ENTREES_ERREURS_REPONSES } from './erreurs-reponses';
 import { ENTREES_ERREURS_VISION } from './erreurs-vision';
 import { ENTREES_ERREURS_ROBOTS } from './erreurs-robots';
 import { ENTREES_ERREURS_AGENTS_APPAREIL } from './erreurs-agents-appareil';
@@ -660,7 +661,7 @@ page "accueil" :
 `),
     'est vide'),
   e('style-propriete-inconnue', 'grammaire', 'Une propriété de style inconnue',
-    'Un style écrit en Humalis connaît : fond, couleur, bord, arrondi, espace interieur, marge, ombre, taille, gras, largeur maximale, alignement.',
+    'Un style écrit en Humalis connaît : fond, couleur, bord, arrondi, espace interieur, marge, ombre, taille, gras, largeur maximale, largeur minimale, alignement.',
     'Choisis l’une de ces propriétés, ou écris ce réglage dans un fichier CSS.',
     p(`
 style "carte" :
@@ -5938,7 +5939,7 @@ page "compte" reservee a connecte sinon vers "accueil" :
   ...ENTREES_ERREURS_MCP,
   ...ENTREES_ERREURS_IA_APPAREIL,
   ...ENTREES_ERREURS_PAROLE,
-  ...ENTREES_ERREURS_VOIX,
+  ...ENTREES_ERREURS_VOIX, ...ENTREES_ERREURS_REPONSES,
   ...ENTREES_ERREURS_VISION,
   ...ENTREES_ERREURS_ROBOTS,
   ...ENTREES_ERREURS_AGENTS_APPAREIL,

@@ -9,9 +9,9 @@ import { programme } from './analyse/aide.js';
  * double authentification…). Chaque phrase montrée passe maintenant par t().
  */
 const SOURCE = programme('langues :', '>francais', '>anglais', '',
-  'source "centrale" :', '>adresse "https://api.exemple.org"', '>session astratra', '>donnee export :', '>>nom : texte', '>route "exports" :', '>>lire une liste de export', '',
+  'source "atelier" :', '>adresse "https://api.exemple.org"', '>session astratra', '>donnee export :', '>>nom : texte', '>route "exports" :', '>>lire une liste de export', '',
   'page "accueil" :', '>titre "Accueil" en anglais "Home"', '>variable liste = []', '>si utilisateur est connecte :', '>>texte "Bienvenue" en anglais "Welcome"',
-  '>bouton "Clé" en anglais "Key"', '>quand l\'utilisateur clique sur "Clé" :', '>>ajouter une cle d\'acces', '>>envoyer requete vers "exports" de la source "centrale" dans liste');
+  '>bouton "Clé" en anglais "Key"', '>quand l\'utilisateur clique sur "Clé" :', '>>ajouter une cle d\'acces', '>>envoyer requete vers "exports" de la source "atelier" dans liste');
 const c = compiler(SOURCE);
 const fichiers = genererProjetMoteur(c.application!, { nom: 'e', adresse: 'http://localhost', source: 'a.humalis' });
 

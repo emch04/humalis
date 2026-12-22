@@ -1,0 +1,20 @@
+/** Les messages d'une réponse reçue peu à peu : « … et recevoir chaque evenement : », « et rend une suite de … ». */
+import type { EntreeErreur } from './erreurs';
+
+const SOURCE = (reglages = '', regle = 'creer question et rend une suite de evenement') => `source "api" :\n    adresse "https://api.exemple.org"\n${reglages}    donnee question :\n        message : texte\n    donnee evenement :\n        type : texte\n        text : texte\n    route "discuter" :\n        ${regle}\n    route "notes" :\n        creer question\n`;
+const ENVOI = 'envoyer requete vers "discuter" de la source "api" avec message = "Bonjour"';
+const RECOIT = ' et recevoir chaque evenement :\n            changer reponse par "{reponse}{evenement.text}"';
+const PAGE = (phrase: string, source = SOURCE()) => `${source}\npage "conversation" :\n    variable reponse = ""\n    titre "Conversation"\n    texte reponse\n    bouton "Envoyer"\n    quand l'utilisateur clique sur "Envoyer" :\n        ${phrase}\n`;
+const juste = PAGE(ENVOI + RECOIT);
+const e = (id: string, groupe: EntreeErreur['groupe'], titre: string, explication: string, correction: string, fautif: string, motif: string, corrige = juste): EntreeErreur => ({ id, groupe, titre, explication, correction, fautif, corrige, motif, gravite: 'erreur', sites: 1, atteignable: true });
+
+export const ENTREES_ERREURS_REPONSES: EntreeErreur[] = [
+  e('recevoir-sans-chaque', 'grammaire', '« recevoir » sans « chaque »', 'La réponse arrive par morceaux : le bloc se joue à chaque fiche reçue, et il faut lui donner un nom.', 'Écris « et recevoir chaque evenement : ».', PAGE(ENVOI + RECOIT.replace('chaque ', '')), 'après « recevoir », écrivez « chaque » et un nom'),
+  e('recevoir-avec-dans', 'grammaire', '« recevoir chaque … » avec « dans »', 'La réponse arrive ligne par ligne dans le bloc : elle ne se range pas aussi dans une variable.', 'Retire « dans … ».', PAGE(`${ENVOI} dans reponse${RECOIT}`), 'donne la réponse ligne par ligne'),
+  e('suite-apres-creer', 'grammaire', '« rend une suite de … » sur une lecture', 'La page envoie une question, puis reçoit la réponse peu à peu : c’est une création.', 'Écris « creer question et rend une suite de evenement ».', PAGE(ENVOI + RECOIT, SOURCE('', 'lire question et rend une suite de evenement')), 'suit « creer »'),
+  e('suite-donnee-inconnue', 'sens', 'Une suite d’une donnée inconnue', 'Chaque fiche reçue a la forme d’une donnée de la source.', 'Déclare la donnée dans la source, ou corrige son nom.', PAGE(ENVOI + RECOIT, SOURCE('', 'creer question et rend une suite de morceau')), 'la donnée « morceau » n\'existe pas'),
+  e('suite-pas-recue', 'sens', 'Une route qui répond peu à peu, lue d’un coup', 'La route rend plusieurs fiches, l’une après l’autre.', 'Ajoute « et recevoir chaque evenement : », et ce qui se fait à chaque fois en dessous.', PAGE(ENVOI), 'lisez-la avec « et recevoir chaque'),
+  e('recevoir-une-seule-reponse', 'sens', '« recevoir chaque … » sur une route qui rend une seule réponse', 'La route ne dit pas qu’elle répond peu à peu.', 'Garde la réponse avec « dans », ou déclare « et rend une suite de … » dans la route.', PAGE((ENVOI + RECOIT).replace('"discuter"', '"notes"')), 'rend une seule réponse'),
+  e('recevoir-sans-source', 'sens', '« recevoir chaque … » sans source', 'La forme de ce qui arrive se déclare dans une source.', 'Déclare l’API dans une source, et ajoute « de la source "…" ».', PAGE(ENVOI.replace('"discuter" de la source "api"', '"https://api.exemple.org/discuter"') + RECOIT), 'lit une API déclarée'),
+  e('recevoir-jeton-secret', 'sens', '« recevoir chaque … » avec un jeton secret', 'Un jeton secret reste sur le serveur : sa passerelle attend toute la réponse avant de la rendre.', 'Appelle une API que l’application joint elle-même (« session astratra » ou « jeton public »).', PAGE(ENVOI + RECOIT, `serveur "relais" :\n    roles vendeur\n\n${SOURCE('    jeton secret depuis l\'environnement "CLE_API"\n').replaceAll('        creer', '        connecte peut creer')}`), 'la passerelle du serveur attend toute la réponse'),
+];

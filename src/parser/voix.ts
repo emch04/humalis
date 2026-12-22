@@ -20,7 +20,7 @@ import { ErreurSyntaxique } from './erreurs.js';
 import type { FluxTokens } from './fluxTokens.js';
 import { estLeMot } from './parser.js';
 
-export type OperationVoix = 'parler' | 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'basDuFil' | 'arreterEnregistrement';
+export type OperationVoix = 'parler' | 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'basDuFil' | 'arreterEnregistrement' | 'arreterReponse';
 
 export interface ActionVoix {
   type: 'ActionVoix';
@@ -127,7 +127,7 @@ export function analyserActionVoix(flux: FluxTokens, outils: Outils, deLaPersonn
     for (let i = 0; i < mots.length; i++) flux.avancer();
     return { type: 'ActionVoix', operation, ligne };
   };
-  const neuve = seule('couperParole', 'couper', 'parole') ?? seule('arreterSons', 'arreter', 'son') ?? seule('arreterEnregistrement', 'arreter', 'enregistrement');
+  const neuve = seule('couperParole', 'couper', 'parole') ?? seule('arreterSons', 'arreter', 'son') ?? seule('arreterEnregistrement', 'arreter', 'enregistrement') ?? seule('arreterReponse', 'arreter', 'reponse');
   if (neuve) return neuve;
   if (suite(flux, 'aller', 'en', 'bas') && flux.regarder(3).type === 'CHAINE') {
     for (let i = 0; i < 3; i++) flux.avancer();

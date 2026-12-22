@@ -938,8 +938,8 @@ page "boutique" :
 
 Les propriétés : `fond`, `couleur`, `bord` (une épaisseur puis une couleur),
 `arrondi`, `espace interieur`, `marge`, `ombre` (`douce`, `forte` ou `aucune`),
-`taille`, `gras`, `largeur maximale` et `alignement` (`centre`, `gauche` ou
-`droite`).
+`taille`, `gras`, `largeur maximale`, `largeur minimale` et `alignement` (`centre`,
+`gauche` ou `droite`).
 
 Les mesures sont en points. `arrondi`, `espace interieur` et `marge` prennent de
 un à quatre nombres, comme en CSS.
@@ -1041,6 +1041,27 @@ l'application Windows aussi, à la molette. Sur un téléphone, une tablette ou 
 zone posée hors d'un bloc `hauteur ecran` s'arrête à la hauteur visible de la page.
 
 ### Un fil qui suit sa fin
+
+La personne peut élargir une colonne : son bord, du côté du voisin, se glisse.
+
+```humalis
+page "messagerie" :
+    variable largeur_liste = rien avec memorisee
+    titre "Messagerie"
+    ligne :
+        colonne avec largeur reglable dans largeur_liste :
+            texte "Les conversations"
+        colonne :
+            texte "La conversation ouverte"
+```
+
+Les deux zones se partagent la ligne : quand l'une s'élargit, l'autre rétrécit d'autant. La variable reçoit la largeur en
+points. Elle part de la valeur que tu déclares (`variable largeur_liste = 600`), ou du style avec `rien`. `avec memorisee`,
+elle revient à la prochaine visite. Au clavier, les flèches déplacent le bord de 20 points, de 80 avec Majuscule ; un
+double-clic ou la touche Début revient au départ. Un style donne ses limites à chaque zone : `largeur minimale 320` (ou
+`min-width` en CSS), et `max-width: 50%` en CSS pour la moitié au plus. Le bord s'arrête dès que l'une des deux atteint
+son minimum. Quand les blocs passent l'un sous l'autre, le bord ne se glisse plus. Cela marche sur le web et le bureau ; ailleurs, le bloc garde
+la largeur de son style, et le compilateur le dit.
 
 Une conversation, un journal : le plus récent est en bas. `defilement interne depuis le bas`
 ouvre la zone sur sa fin et suit ce qui s'ajoute.
@@ -4544,6 +4565,7 @@ page "accueil" :
 | `quand l'utilisateur ecrit dans "…" :` | à chaque frappe |
 | `quand l'utilisateur arrete d'ecrire dans "…" :` | après une pause dans la frappe |
 | `quand l'utilisateur change "…" :` | quand la personne coche une case, choisit dans une liste, donne une date ou une heure |
+| `quand l'utilisateur colle un fichier dans "…" dans piece :` | à une image ou un fichier collé dans un champ |
 | `quand l'utilisateur appuie sur "controle+k" :` | à un raccourci clavier |
 | `quand l'utilisateur arrive en bas de "…" :` | au bas d'une liste (défilement infini) |
 | `quand l'utilisateur glisse vers la gauche sur "…" :` | à un geste du doigt (ou de la souris) sur un bloc nommé : gauche, droite, haut ou bas |
@@ -7611,7 +7633,7 @@ Quand la connexion Google ou Apple est faite par une API qui existe déjà (une
 ses routes ; `avec code …` ajoute, si on veut, le code d'une invitation.
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
 
@@ -7621,9 +7643,9 @@ page "connexion" :
     bouton "Continuer avec Google"
     bouton "Continuer avec Apple"
     quand l'utilisateur clique sur "Continuer avec Google" :
-        se connecter avec google par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+        se connecter avec google par "auth/externe" de la source "atelier" avec code champ "Code d'invitation"
     quand l'utilisateur clique sur "Continuer avec Apple" :
-        se connecter avec apple par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+        se connecter avec apple par "auth/externe" de la source "atelier" avec code champ "Code d'invitation"
 ```
 
 Sous le préfixe, l'API répond à trois routes :
@@ -8424,7 +8446,7 @@ serveur, valider une livraison. `signer … avec cle d'acces dans …` fait sign
 WebAuthn et range la réponse dans une variable, qui repart telle quelle dans un envoi.
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee ordre :
@@ -8441,10 +8463,10 @@ page "serveur" :
     titre "Serveur"
     bouton "Redémarrer"
     quand l'utilisateur clique sur "Redémarrer" :
-        envoyer requete vers "actions/defi" de la source "centrale" avec action = "redemarrer" dans defi
+        envoyer requete vers "actions/defi" de la source "atelier" avec action = "redemarrer" dans defi
         essayer :
             signer defi.options avec cle d'acces dans signature
-            envoyer requete vers "actions/signer" de la source "centrale" avec reponse = signature
+            envoyer requete vers "actions/signer" de la source "atelier" avec reponse = signature
             afficher reussite "Redémarrage demandé"
         si erreur :
             afficher erreur "Rien n'est parti : {raison}"
@@ -8463,7 +8485,7 @@ page "serveur" :
   réponse en JSON puis en hexadécimal :
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee ordre :
@@ -8479,7 +8501,7 @@ page "serveur" :
     quand l'utilisateur clique sur "Signer" :
         signer defi avec cle d'acces dans signature
         calcul reponse_hex = en hexadecimal de (en json de signature)
-        envoyer requete vers "actions/signer" de la source "centrale" avec reponseHex = reponse_hex
+        envoyer requete vers "actions/signer" de la source "atelier" avec reponseHex = reponse_hex
 ```
 
 ### Télécharger la réponse d'une route
@@ -8489,7 +8511,7 @@ et enregistre sa réponse telle quelle dans un fichier : un export, un PDF, une
 archive.
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee export :
@@ -8503,7 +8525,7 @@ page "reglages" :
     bouton "Exporter"
     quand l'utilisateur clique sur "Exporter" :
         essayer :
-            telecharger "organisations/{organisation}/export" de la source "centrale" dans le fichier "export {organisation}.json"
+            telecharger "organisations/{organisation}/export" de la source "atelier" dans le fichier "export {organisation}.json"
             afficher reussite "Exporté"
         si erreur :
             afficher erreur "Export impossible : {raison}"
@@ -8532,7 +8554,7 @@ seule fois (ou deux fois à l'identique) ; deux valeurs différentes donnent une
 erreur citant les deux lignes. Les `donnee` et les `route` s'additionnent :
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee probleme :
@@ -8540,7 +8562,7 @@ source "centrale" :
     route "problemes" :
         lire une liste de probleme
 
-source "centrale" :
+source "atelier" :
     donnee machine :
         id : texte
     route "serveurs" :
@@ -8614,6 +8636,58 @@ page "assistant" :
   est retiré par le navigateur ou le système ; là où il ne sait pas le faire, le micro attend que
   l'IA ait fini, et `couper la parole` reste là pour l'interrompre.
 
+### Lire une réponse peu à peu
+
+Une API d'IA écrit souvent sa réponse au fil de l'eau : une fiche JSON par ligne (NDJSON), ou des événements
+(`text/event-stream`). Dites-le dans la route avec `et rend une suite de …`, puis lisez chaque fiche avec
+`et recevoir chaque … :` :
+
+```humalis
+source "assistant" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee question :
+        message : texte
+    donnee evenement :
+        type : texte
+        text : texte
+    route "discuter" :
+        creer question et rend une suite de evenement
+
+page "conversation" :
+    variable reponse = ""
+    titre "Assistant"
+    champ "Message"
+    bouton "Envoyer"
+    bouton "Arrêter"
+    texte reponse avec mise en forme
+    quand l'utilisateur clique sur "Envoyer" :
+        changer reponse par ""
+        essayer :
+            envoyer requete vers "discuter" de la source "assistant" avec message = champ "Message" et recevoir chaque evenement :
+                si evenement.type est "text" :
+                    changer reponse par "{reponse}{evenement.text}"
+                si evenement.type est "error" :
+                    refuser evenement.text
+        si erreur :
+            afficher erreur "{raison}"
+    quand l'utilisateur clique sur "Arrêter" :
+        arreter la reponse
+```
+
+- Le bloc se joue à chaque fiche, dans l'ordre. La suite de l'événement attend la fin de la réponse.
+- `arreter la reponse` ferme la connexion sans erreur, et ce qui est arrivé reste à l'écran. Quitter la page ou se
+  déconnecter la ferme aussi.
+- Une coupure, un refus ou `refuser …` dans le bloc passe à `si erreur`. Hors d'un `essayer`, un message s'affiche.
+- Une ligne illisible est sautée. Deux minutes sans rien recevoir (ou le `delai` de la source, s'il est plus long), ou
+  plus de 8 Mo, arrêtent la lecture avec une erreur.
+- L'envoi ne repart jamais tout seul après une coupure.
+- Si l'API envoie une dernière fiche (`type` à `"result"`, par exemple), servez-vous-en pour savoir que la réponse est
+  complète : une connexion fermée trop tôt peut ressembler à une fin normale.
+- Le nom des champs vient de la donnée ; l'`enveloppe` de la source ne s'applique pas à ces fiches.
+- **Cibles** : le web, le bureau, Apple (iPhone, iPad, Mac), Android et Windows. Le site statique refuse la phrase, et une
+  source à `jeton secret` aussi : sa passerelle attend toute la réponse.
+
 ### Recevoir un son, une image ou un fichier dans une variable
 
 Quand une route renvoie des octets plutôt que du JSON, annoncez-le à la fin de
@@ -8622,21 +8696,21 @@ variable reçue garde les octets et leur type (`audio/wav`, `image/png`…) et
 s'emploie directement avec `audio …`, `image …` ou `jouer le son …` :
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     donnee demande :
         texte : texte
     route "voix" :
         creer demande et rend un son
 
-page "curie" :
+page "assistant" :
     variable reponse_voix = rien
-    titre "Curie"
+    titre "Assistant"
     bouton "Écouter"
     quand l'utilisateur clique sur "Écouter" :
-        envoyer requete vers "voix" de la source "centrale" avec texte = "Bonjour" dans reponse_voix
+        envoyer requete vers "voix" de la source "atelier" avec texte = "Bonjour" dans reponse_voix
         jouer le son reponse_voix
-    audio reponse_voix avec description "Réponse de Curie"
+    audio reponse_voix avec description "Réponse de l’assistant"
 ```
 
 - `et rend une image` vérifie que la réponse est bien une image (JPEG, PNG, WebP
@@ -8650,18 +8724,18 @@ page "curie" :
 
 ### L'adresse d'une source dans une page
 
-`adresse de la source "centrale"` est un texte : l'adresse de base de la source, telle
+`adresse de la source "atelier"` est un texte : l'adresse de base de la source, telle
 qu'elle est réglée pour la construction (sur le web, `VITE_HUMALIS_SOURCE_…` la remplace),
 sinon celle écrite dans le fichier. Rien de secret : un jeton ne s'y trouve jamais. Utile
 pour montrer une commande à copier :
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
 
 page "aide" :
     titre "Brancher un serveur"
-    texte "curl -fsS {adresse de la source "centrale"}/collecteur/installer | sh"
+    texte "curl -fsS {adresse de la source "atelier"}/collecteur/installer | sh"
 ```
 
 Web, iPhone, iPad, Mac, Android et Windows ; le site statique refuse la phrase.
@@ -9056,6 +9130,24 @@ avec `en corps brut`. La méthode suit la route de la source : `creer photo`
 l'envoie en POST, `modifier photo` en PATCH, `modifier photo par remplacement` en
 PUT. Une route qui dit à la fois `creer` et `modifier` est refusée : gardez-en une
 seule.
+
+Dans une messagerie, une image se colle aussi au clavier, dans le champ où l'on écrit :
+
+```humalis
+page "discussion" :
+    variable piece = rien
+    titre "Discussion"
+    champ texte long "Message"
+    quand l'utilisateur colle un fichier dans "Message" dans piece :
+        afficher "{piece.nom} est joint."
+    si piece est different de rien :
+        texte piece.nom
+```
+
+La variable reçoit un fichier comme les autres : `piece.nom`, `piece.taille`, `piece.apercu`, `envoyer fichier piece`.
+Plusieurs fichiers collés ensemble donnent un événement chacun. Un texte se colle comme d'habitude, même quand une image
+l'accompagne (un tableur copie les deux). Le type et la taille ne sont pas limités ici : vérifie `piece.type` (`image`) et
+`piece.taille`. Cet événement existe sur le web et le bureau ; ailleurs, place-le dans `sur site :`.
 
 Une API veut le contenu dans du JSON ? `en base64 de piece` le donne en texte, et `octets de piece` en octets
 (pour `empreinte de`, ou `texte de (octets de piece)` si c'est un fichier texte). `piece.mime` est son type exact

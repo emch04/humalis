@@ -542,9 +542,13 @@ import SwiftUI
     versions[Langues.commun.code] ?? versions[Configuration.langues[0].code] ?? versions.values.first ?? ""
 }
 
-/** Un message de Humalis dans la langue choisie ; appelé de partout, il la relit sur l'appareil. */
+/**
+ * Un message de Humalis dans la langue choisie. À l'écran, la langue lue est celle que SwiftUI observe : la vue se redessine
+ * quand la personne en change. Hors du fil de l'écran, il la relit sur l'appareil.
+ */
 func messageHumalis(_ versions: [String: String]) -> String {
-    versions[Configuration.langueEnvoyee] ?? versions[Configuration.langues[0].code] ?? versions.values.first ?? ""
+    let code = Thread.isMainThread ? MainActor.assumeIsolated { Langues.commun.code } : Configuration.langueEnvoyee
+    return versions[code] ?? versions[Configuration.langues[0].code] ?? versions.values.first ?? ""
 }
 
 struct SelecteurLangueHumalis: View {
@@ -595,7 +599,7 @@ ${REPONSES_SWIFT}
  * Une redirection n'est suivie que pour une lecture, vers https, et sans jamais porter un secret (jeton, session, en-tête
  * d'une source) à un autre hôte : un envoi redirigé, ou un « http: », est refusé.
  */
-private final class RedirectionsSuresHumalis: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+private class RedirectionsSuresHumalis: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private static let anodins: Set<String> = ["accept", "accept-language", "accept-encoding", "content-type", "user-agent"]
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
@@ -760,12 +764,25 @@ ${ADRESSES_SWIFT.trim()}
             }
         }
         var (donnees, reponse) = try await lancer(essai, source: source)
-        if reponse.statusCode == 401, avecSession, await Session.commun.renouveler(), let jeton = Session.commun.jeton {
+        if reponse.statusCode == 401, avecSession, try await peutRepartir(essai, donnees, source: source), let jeton = Session.commun.jeton {
             essai.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
             (donnees, reponse) = try await lancer(essai, source: source)
         }
         retenirCsrf(reponse)
         return (donnees, reponse)
+    }
+
+    /**
+     * Après un 401 : vrai si la requête peut repartir avec un jeton neuf. Quand la session de l'API est toujours ouverte, le 401
+     * est sa réponse (un mot de passe actuel faux) : elle est levée tout de suite, et un envoi ne part jamais deux fois.
+     */
+    private func peutRepartir(_ envoyee: URLRequest, _ donnees: Data, source: SourceHumalis?) async throws -> Bool {
+        if let source, source.session, let jeton = Session.commun.jeton {
+            // Une autre requête vient de renouveler la session.
+            if envoyee.value(forHTTPHeaderField: "Authorization") != "Bearer \(jeton)" { return true }
+            if await sessionOuverte(source) { throw refusSessionOuverte(donnees, source: source) ?? refus(donnees, code: 401, source: source) }
+        }
+        return await Session.commun.renouveler()
     }
 
     /** Un appel dont le code de réponse compte (la synchronisation, le compte), avec le même renouvellement de session que les autres. */
@@ -850,15 +867,30 @@ ${ADRESSES_SWIFT.trim()}
      * toujours ouverte, l'API refuse autre chose (un mot de passe actuel faux) et sa phrase le dit.
      */
     private func refusDe(_ donnees: Data, code: Int, source: SourceHumalis) async -> ErreurHumalis {
-        if code == 401, source.session, let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) {
-            let texte = suivre(corps, source.erreurDans).enTexte
-            if source.erreurDans != nil, !texte.isEmpty, await sessionOuverte(source) { return .refusDuServeur(texte.prefix(1).uppercased() + texte.dropFirst() + (texte.hasSuffix(".") ? "" : "."), statut: code) }
-        }
+        if code == 401, source.session, let erreur = refusSessionOuverte(donnees, source: source), await sessionOuverte(source) { return erreur }
         return refus(donnees, code: code, source: source)
     }
 
-    /** La session de cette API est-elle toujours ouverte ? Une coupure ne le prouve pas. */
+    /** Ce que l'API dit d'un 401 quand la session est ouverte ; rien sans phrase d'elle. */
+    private func refusSessionOuverte(_ donnees: Data, source: SourceHumalis) -> ErreurHumalis? {
+        guard source.erreurDans != nil, let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { return nil }
+        let texte = suivre(corps, source.erreurDans).enTexte
+        return texte.isEmpty ? nil : .refusDuServeur(texte.prefix(1).uppercased() + texte.dropFirst() + (texte.hasSuffix(".") ? "" : "."), statut: 401)
+    }
+
+    private var relectures: [String: Task<Bool, Never>] = [:]
+
+    /** La session de cette API est-elle toujours ouverte ? Des refus arrivés ensemble partagent une seule relecture. */
     private func sessionOuverte(_ source: SourceHumalis) async -> Bool {
+        if let enCours = relectures[source.adresse] { return await enCours.value }
+        let relecture = Task { await relireLaSession(source) }
+        relectures[source.adresse] = relecture
+        defer { relectures[source.adresse] = nil }
+        return await relecture.value
+    }
+
+    /** Une coupure ne prouve pas que la session est ouverte. */
+    private func relireLaSession(_ source: SourceHumalis) async -> Bool {
         guard let jeton = Session.commun.jeton, var r = try? requete("/auth/me", methode: "GET", id: nil, envoi: nil, source: source, filtres: []) else { return false }
         r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
         guard let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(r, session, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse, (200..<300).contains(http.statusCode),
@@ -921,7 +953,7 @@ ${ADRESSES_SWIFT.trim()}
         }
     }
 
-    private static func decoder<T: Decodable>(_ valeur: ValeurHumalis, _ type: T.Type) -> T? {
+    fileprivate static func decoder<T: Decodable>(_ valeur: ValeurHumalis, _ type: T.Type) -> T? {
         guard let donnees = try? JSONEncoder().encode(valeur) else { return nil }
         return try? JSONDecoder().decode(T.self, from: donnees)
     }
@@ -1151,7 +1183,7 @@ ${ADRESSES_SWIFT.trim()}
         if source.session { r = await identifiee(r) }
         let depuis = PreuveRecenteHumalis.commun.combien
         var (recu, http) = try await telechargerVersFichier(r)
-        if http.statusCode == 401, source.session, await Session.commun.renouveler(), let jeton = Session.commun.jeton {
+        if http.statusCode == 401, source.session, try await peutRepartir(r, Self.debutDe(recu), source: source), let jeton = Session.commun.jeton {
             try? FileManager.default.removeItem(at: recu)
             r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
             (recu, http) = try await telechargerVersFichier(r)
@@ -1228,7 +1260,7 @@ ${ADRESSES_SWIFT.trim()}
         let depuis = PreuveRecenteHumalis.commun.combien
         var (donnees, http) = try await envoyer(corps, r, suivi: suivi)
         // Une session expirée : elle se renouvelle et l'envoi repart une fois (le serveur a refusé avant de garder le fichier).
-        if http.statusCode == 401, avecSession, await Session.commun.renouveler(), let jeton = Session.commun.jeton {
+        if http.statusCode == 401, avecSession, try await peutRepartir(r, donnees, source: source), let jeton = Session.commun.jeton {
             r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
             progression?(0)
             (donnees, http) = try await envoyer(corps, r, suivi: suivi)

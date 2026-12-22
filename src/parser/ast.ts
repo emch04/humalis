@@ -624,6 +624,8 @@ export interface RegleSource {
   dans?: string;
   /** « et rend un son », « et rend une image » ou « et rend un fichier » : réponse binaire gardée en mémoire. */
   rend?: 'son' | 'image' | 'fichier';
+  /** « et rend une suite de evenement » : la réponse arrive peu à peu, une fiche de cette donnée après l'autre. */
+  suite?: string;
   ligne: number;
 }
 
@@ -1275,6 +1277,7 @@ export type Instruction =
   | TelechargementDocument
   | ActivationNotifications
   | PrisePhoto
+  | FichierColle
   | EnregistrementMedia
   | EnregistrerImage
   | EtalonnerCamera
@@ -1643,7 +1646,7 @@ export interface Connexion {
 /** « se connecter avec google » : la fenêtre de Google, puis la session d'un compte déjà connu du serveur. */
 export interface ConnexionGoogle {
   type: 'ConnexionGoogle';
-  /** « par "auth/externe" de la source "centrale" [avec code …] » : les routes d'une API existante. */
+  /** « par "auth/externe" de la source "atelier" [avec code …] » : les routes d'une API existante. */
   externe?: ConnexionExterne;
   ligne: number;
 }
@@ -1722,6 +1725,13 @@ export interface ScanDocument {
 /** « recadrer photo » : modifie la variable seulement après validation. */
 export interface RecadragePhoto {
   type: 'RecadragePhoto';
+  variable: string;
+  ligne: number;
+}
+
+/** Le début du corps de « colle un fichier dans "…" dans piece » : la variable reçoit le fichier collé. */
+export interface FichierColle {
+  type: 'FichierColle';
   variable: string;
   ligne: number;
 }
@@ -1843,7 +1853,7 @@ export interface TelechargementBon {
 }
 
 /**
- * « telecharger "organisations/{organisation}/export" de la source "centrale" dans le fichier "export.json" » : la réponse
+ * « telecharger "organisations/{organisation}/export" de la source "atelier" dans le fichier "export.json" » : la réponse
  * d'une route, enregistrée telle quelle dans un fichier de l'appareil (ou proposée au téléchargement sur le web).
  */
 export interface TelechargementSource {
@@ -2013,6 +2023,9 @@ export interface Requete {
   enAttente?: boolean;
   /** Le temps réel : ce qui se passe après chaque lecture réussie (un message arrivé, un appel). */
   suite?: Instruction[];
+  /** « … et recevoir chaque evenement : » : `corps` se joue à chaque fiche reçue, nommée `variable`. */
+  variable?: string;
+  corps?: Instruction[];
   /** « par 20 » : la liste se lit par morceaux de cette taille ; « charger la suite de … » lit le morceau suivant. */
   morceau?: number;
   /**
@@ -2166,6 +2179,8 @@ export interface Bloc {
   ancre?: string;
   /** « avec nom "catalogue" » : pour viser le bloc (« quand l'utilisateur arrive en bas de "catalogue" »). */
   nom?: string;
+  /** « avec largeur reglable dans largeur_menu » : la variable qui reçoit la largeur, en points. */
+  largeurReglable?: string;
   /** « menu repliable : » : sur un petit écran, les liens se cachent derrière un bouton « Menu ». */
   repliable?: boolean;
   /** « menu vertical : » : les liens en colonne, sans passer sur une deuxième colonne. */
@@ -2400,6 +2415,8 @@ export type GenreEvenement =
   | 'pauseSaisie'
   /** « change "Niveau" » : une case, un choix, une liste, une date ou une heure que la personne change. */
   | 'changement'
+  /** « colle un fichier dans "Message" dans piece » : une image ou un fichier collé au clavier ; le corps commence par FichierColle. */
+  | 'collage'
   | 'bas'
   | 'ordre'
   /** « glisse vers la gauche sur "livre" » : un geste d'un doigt (ou de la souris) sur le bloc nommé. */
@@ -2818,7 +2835,7 @@ export interface Rien {
 }
 
 /** « jeton = verification humaine » : le jeton que le contrôle anti-robots de la page a donné (vide sans contrôle fait). */
-/** « adresse de la source "centrale" » : l'adresse de base de la source, telle que réglée pour la construction. */
+/** « adresse de la source "atelier" » : l'adresse de base de la source, telle que réglée pour la construction. */
 export interface AdresseSource {
   type: 'AdresseSource';
   source: string;

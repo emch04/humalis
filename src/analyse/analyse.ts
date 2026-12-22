@@ -25,7 +25,7 @@ import { langueDuMot } from '../i18n/langues.js';
 import { texteSource } from '../parser/langues.js';
 import { lireExpressionDuTexte } from '../parser/parser.js';
 import { ErreurSyntaxique } from '../parser/erreurs.js';
-import type { AgentAppareil, DeclarationIaAppareil, FaireAction, Localisation, Paiement, ParlerAgent, PrisePhoto, EnregistrementMedia, ScanDocument, RecadragePhoto, ScanCode, TelechargementDocument, VerificationIdentite, Vibration } from '../parser/ast.js';
+import type { AgentAppareil, DeclarationIaAppareil, FaireAction, FichierColle, Localisation, Paiement, ParlerAgent, PrisePhoto, EnregistrementMedia, ScanDocument, RecadragePhoto, ScanCode, TelechargementDocument, VerificationIdentite, Vibration } from '../parser/ast.js';
 import { nomIaValide } from './noms-ia.js';
 import type { InfoMethode, AppelMethode, Affectation as AffectationAst } from '../parser/ast.js';
 import type { PlusProches, Serveur } from '../parser/ast.js';
@@ -261,6 +261,8 @@ export interface ResultatAnalyse {
   reglesOperations: Map<Suppression | Modification, OperationDeSource>;
   /** Les requêtes qui lisent un seul élément par son identifiant (« avec id » d'une page à paramètre). */
   lecturesUn: Set<Requete>;
+  /** « … et recevoir chaque evenement : » : le type de ce qui arrive. */
+  typesRecus: Map<Requete, TypeValeur>;
   /** Les envois vers une route « avec verification humaine » : la page y joint le jeton du contrôle. */
   requetesVerifiees: Set<Requete>;
   /** Le format français d'un « {…} » de texte : un nombre, la date d'un champ du serveur (F1), ou une devise. */
@@ -382,6 +384,8 @@ export interface ResultatAnalyse {
   fichiersLus: Map<Expression, { nom: string; fichier: Expression }>;
   /** « ouvrir la session avec reponse » : les champs de cette variable qui portent un jeton. */
   jetonsDeSession: Map<Expression, string[]>;
+  /** « largeur reglable dans l » : la largeur que la variable déclare (« variable l = 600 »), où un double-clic revient. */
+  largeursDeDepart: Map<Bloc, number>;
 }
 
 /** Ce que l'analyse sait d'une fonction : ce qu'elle rend, et les types reçus à chaque appel. */
@@ -577,6 +581,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     typesParametres: new Map(),
     facultatives: new Set(),
     lecturesUn: new Set(),
+    typesRecus: new Map(),
     bons: new Set(),
     directs: new Set(),
     reglesSources: new Map(),
@@ -646,6 +651,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     changementsLangue: new Map(),
     fichiersLus: new Map(),
     jetonsDeSession: new Map(),
+    largeursDeDepart: new Map(),
   };
   verifierDossiersMedias(programme.dossiersMedias ?? [], (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }));
   // « couleur fond » et « couleur texte » du thème : le texte des pages doit se lire sur leur fond.
@@ -1994,6 +2000,16 @@ class AnalysePage {
           );
         }
         this.requete(instruction);
+        if (instruction.corps) {
+          // Chaque fiche reçue : le bloc est joué à part, « arreter » et « passer au suivant » n'y visent pas la boucle d'autour.
+          const boucles = this.boucles;
+          this.boucles = 0;
+          this.portees.ouvrir();
+          this.declarer(instruction.variable!, instruction.ligne, this.resultat.typesRecus.get(instruction) ?? INCONNU);
+          this.bloc(instruction.corps, contexte, place);
+          this.portees.fermer();
+          this.boucles = boucles;
+        }
         if (instruction.suite) {
           // La suite s'exécute à l'arrivée de la réponse : le résultat a une valeur.
           this.surs.push(new Map(instruction.resultat ? [[instruction.resultat, true]] : []));
@@ -2343,6 +2359,7 @@ class AnalysePage {
       }
 
       case 'PrisePhoto':
+      case 'FichierColle':
       case 'EnregistrementMedia':
       case 'ScanDocument':
       case 'RecadragePhoto':
@@ -2828,6 +2845,7 @@ class AnalysePage {
         return;
       }
       case 'saisie':
+      case 'collage':
       case 'pauseSaisie': {
         const nom = evenement.cible ?? '';
         const resolution = this.resoudreChamp(nom, parmi);
@@ -3000,7 +3018,7 @@ class AnalysePage {
   }
 
   /** « photo dans image », « scanner code dans valeur », « verifier identite : », « vibrer » : un geste de la personne les déclenche. */
-  private fonctionAppareil(instruction: PrisePhoto | EnregistrementMedia | ScanDocument | RecadragePhoto | ScanCode | VerificationIdentite | Vibration | Localisation, contexte: Contexte, place: Place): void {
+  private fonctionAppareil(instruction: PrisePhoto | FichierColle | EnregistrementMedia | ScanDocument | RecadragePhoto | ScanCode | VerificationIdentite | Vibration | Localisation, contexte: Contexte, place: Place): void {
     if (contexte === 'vue') this.horsEvenement(actionInterditeDansUneFonction(instruction)!, instruction.ligne);
     if (this.cadre.evenement === 'arrierePlan' && instruction.type !== 'Vibration') {
       this.erreur(`« ${actionInterditeDansUneFonction(instruction)} » demande la personne devant l’écran : cela ne se place pas dans « en arriere plan ».`, instruction.ligne);
@@ -3012,8 +3030,8 @@ class AnalysePage {
     if (instruction.type === 'VerificationIdentite') {
       this.sousBloc(instruction.alors, contexte, place);
       this.sousBloc(instruction.sinon, contexte, place);
-    } else if (['PrisePhoto', 'EnregistrementMedia', 'ScanDocument', 'RecadragePhoto'].includes(instruction.type)) {
-      const fichier = instruction as PrisePhoto | EnregistrementMedia | ScanDocument | RecadragePhoto;
+    } else if (['PrisePhoto', 'FichierColle', 'EnregistrementMedia', 'ScanDocument', 'RecadragePhoto'].includes(instruction.type)) {
+      const fichier = instruction as PrisePhoto | FichierColle | EnregistrementMedia | ScanDocument | RecadragePhoto;
       // Sans fenêtre, rien à l'écran ne demande l'accord de la personne : le micro ne s'ouvre que sur son geste.
       const { sansGeste } = fichier.type === 'EnregistrementMedia' && fichier.sansFenetre ? this.placeGeste(contexte) : { sansGeste: undefined };
       if (sansGeste) this.erreur(`« enregistrer audio … sans fenetre » ouvre le micro : il lui faut le geste de la personne (un clic), pas ${sansGeste === 'chargement' ? 'l’ouverture de la page' : 'une minuterie'}.`, fichier.ligne);
@@ -3368,6 +3386,7 @@ class AnalysePage {
         this.avertissement(`le style « ${sansPlateforme(classe)} » n'est défini dans aucun CSS du projet.${proposerNom(sansPlateforme(classe), [...this.classesDefinies].filter((c) => !c.startsWith('natif:')))}`, bloc.ligne);
       }
     }
+    if (bloc.largeurReglable !== undefined) this.largeurReglable(bloc, bloc.largeurReglable);
     verifierBlocEcran(bloc, this.pileBlocs[this.pileBlocs.length - 1], this.signaler());
     if (bloc.genre === 'carte') verifierCarte(bloc, this.signaler());
     if (verifierMouvement(bloc.styles, bloc.genre, this.formulaireOuvert !== undefined, bloc.ligne, this.signaler())) this.defilements.push(bloc.ligne);
@@ -3376,6 +3395,26 @@ class AnalysePage {
     this.pileBlocs.push(bloc);
     this.sousBloc(bloc.corps, 'vue', place);
     this.pileBlocs.pop();
+  }
+
+  /** « bloc avec largeur reglable dans l » : la variable reçoit un nombre de points, ou rien (la largeur du CSS). */
+  private largeurReglable(bloc: Bloc, nom: string): void {
+    if (!['bloc', 'ligne', 'colonne', 'grille'].includes(bloc.genre)) {
+      this.erreur('« largeur reglable » se règle sur un bloc, une ligne, une colonne ou une grille.', bloc.ligne);
+      return;
+    }
+    const symbole = this.variable(nom, bloc.ligne);
+    if (!symbole || this.estCalcul(symbole, bloc.ligne)) return;
+    if (symbole.origine?.type === 'Variable' && symbole.origine.valeur.type === 'Nombre') this.resultat.largeursDeDepart.set(bloc, symbole.origine.valeur.valeur);
+    // « rien » : la largeur du CSS.
+    this.facultatifs.add(symbole);
+    if (symbole.origine?.type === 'Variable') this.resultat.facultatives.add(symbole.origine);
+    if (!estConnu(symbole.type)) {
+      symbole.type = NOMBRE;
+      if (symbole.origine) this.resultat.types.set(symbole.origine, NOMBRE);
+    } else if (!compatibles(symbole.type, NOMBRE)) {
+      this.erreur(`« ${nom} » est ${decrireType(symbole.type)} ; elle reçoit une largeur en points. Déclarez variable ${nom} = rien.`, bloc.ligne);
+    }
   }
 
   private action(action: Action, contexte: Contexte): void {
@@ -3590,7 +3629,7 @@ class AnalysePage {
       const jeu = this.jeux.evenement(evenement, { auPremierNiveau: place.genre === 'page' && this.pileBlocs.length === 0, dansUneBoucle: place.genre === 'boucle' });
       this.resultat.cibles.set(evenement, jeu.cibles);
       implicite = jeu.implicite;
-    } else if (['touche', 'saisie', 'pauseSaisie', 'bas', 'ordre', 'glisse'].includes(evenement.genre)) {
+    } else if (['touche', 'saisie', 'collage', 'pauseSaisie', 'bas', 'ordre', 'glisse'].includes(evenement.genre)) {
       this.evenementInteraction(evenement, place);
     } else if (evenement.cible !== undefined) {
       if (place.genre === 'boucle' && !place.elements.some((e) => vise(e, evenement.cible!))) {
@@ -6005,6 +6044,11 @@ class AnalysePage {
       if (!(this.liens.services ?? []).includes(requete.serveur)) this.erreur(`le serveur « ${requete.serveur} » n'existe pas dans le projet. Serveurs : ${(this.liens.services ?? []).join(', ') || 'aucun'}.${proposerNom(requete.serveur, this.liens.services ?? [])}`, requete.ligne);
       else if (service !== undefined && service !== requete.serveur) this.erreur(`la route « ${requete.adresse} » est celle du serveur « ${service} », pas de « ${requete.serveur} ».`, requete.ligne);
     }
+    if (requete.corps && requete.source === undefined) {
+      this.erreur(`« recevoir chaque ${requete.variable} » lit une API déclarée : ajoutez « de la source "…" », et « creer … et rend une suite de … » dans sa route.`, requete.ligne);
+      requete.donnees.forEach((d) => this.typeDe(d));
+      return;
+    }
     if (requete.enAttente && (requete.source !== undefined || requete.donnees.length === 0 || requete.resultat !== undefined)) {
       this.erreur('« hors ligne » se met sur un envoi vers une route du serveur de ce fichier, sans « dans » : la réponse n’arrivera que plus tard.', requete.ligne);
     }
@@ -6298,6 +6342,7 @@ class AnalysePage {
     const signaler = (gravite: 'erreur' | 'avertissement') => (message: string, ligne: number) => void this.resultat.diagnostics.push({ gravite, message, ligne });
     const verifie = verifierRequeteSource(requete, this.liens.sources, parUnId, symbole?.type.genre === 'liste', signaler('erreur'), signaler('avertissement'));
     if (verifie?.regle) this.resultat.reglesSources.set(requete, verifie.regle);
+    if (requete.corps && verifie?.type) this.resultat.typesRecus.set(requete, verifie.type);
     const type = verifie?.type;
     if (!type || !symbole) return;
     if (parUnId) this.resultat.lecturesUn.add(requete);
@@ -6606,7 +6651,7 @@ class AnalysePage {
       this.fil(action);
       return;
     }
-    if (action.operation === 'arreterSons' || action.operation === 'arreterEnregistrement') return;
+    if (action.operation === 'arreterSons' || action.operation === 'arreterEnregistrement' || action.operation === 'arreterReponse') return;
     if (action.operation !== 'parler') {
       this.conversationAttendue(phrase, action.ligne);
       return;
@@ -6747,6 +6792,7 @@ const TYPE_FIDELITE: TypeValeur = {
 const PHRASES_VOIX: Record<ActionVoix['operation'], string> = {
   parler: 'parler en direct', raccrocher: 'raccrocher', couperMicro: 'couper micro', activerMicro: 'activer micro',
   couperParole: 'couper la parole', arreterSons: 'arreter le son', basDuFil: 'aller en bas de', arreterEnregistrement: 'arreter l\'enregistrement',
+  arreterReponse: 'arreter la reponse',
 };
 
 /** Ce qu'une fonction ne peut pas faire (elle calcule une valeur) : le nom de l'action, ou rien. */
@@ -6786,6 +6832,8 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return 'activer notifications';
     case 'PrisePhoto':
       return 'photo';
+    case 'FichierColle':
+      return 'coller un fichier';
     case 'EnregistrementMedia':
       return 'enregistrer';
     case 'EnregistrerImage':

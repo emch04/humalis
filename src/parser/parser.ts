@@ -3266,7 +3266,7 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     return { type: 'ActivationNotifications', ligne: debut.ligne };
   }
 
-  // « telecharger "organisations/{o}/export" de la source "centrale" dans le fichier "export.json" » : la réponse d'une route.
+  // « telecharger "organisations/{o}/export" de la source "atelier" dans le fichier "export.json" » : la réponse d'une route.
   if (estLeMot(flux.actuel(), 'telecharger') && flux.regarder(1).type === 'CHAINE') {
     const debut = flux.avancer();
     const { adresse, morceaux } = lireAdresse(flux, 'la route entre guillemets');
@@ -3867,6 +3867,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
   const stylesSi: { classes: string[]; si: Test }[] = [];
   let ancre: string | undefined;
   let nom: string | undefined;
+  let largeurReglable: string | undefined;
   if (GENRES_NOMMES.includes(genre) && flux.verifier('CHAINE')) nom = flux.avancer().valeur;
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
@@ -3885,6 +3886,12 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
         // « avec nom "catalogue" » : pour viser le bloc (« arrive en bas de "catalogue" »).
         flux.avancer();
         nom = flux.avancer().valeur;
+      } else if (estLeMot(flux.actuel(), 'largeur') && estLeMot(flux.regarder(1), 'reglable')) {
+        // « largeur reglable dans largeur_menu » : le bord du bloc se glisse, la variable garde sa largeur.
+        flux.avancer();
+        const mot = flux.avancer();
+        if (!flux.accepter('MOT_CLE', 'dans')) throw new ErreurSyntaxique('il manque la variable qui reçoit la largeur : avec largeur reglable dans largeur_menu', mot.ligne);
+        largeurReglable = flux.attendreNom('la variable qui reçoit la largeur (largeur reglable dans largeur_menu)').nom;
       } else {
         styles.push(analyserStyle(flux));
       }
@@ -3893,7 +3900,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
   // « bloc avec style "tuile" » sans deux-points : une forme purement visuelle, sans contenu.
   const sansContenu = ['bloc', 'ligne', 'colonne'].includes(genre) && (classes.length > 0 || styles.length > 0 || stylesSi.length > 0) && (flux.estFini() || (flux.verifier('FIN_LIGNE') && flux.regarder(1).type !== 'INDENT'));
   if (!sansContenu) flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne « ${genre} », puis son contenu en dessous, décalé`);
-  return { type: 'Bloc', genre, styles, classes, ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
+  return { type: 'Bloc', genre, styles, classes, ...(largeurReglable !== undefined ? { largeurReglable } : {}), ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
 }
 
 function lireNombre(flux: FluxTokens, description: string): number {
@@ -4351,7 +4358,7 @@ function analyserRequete(flux: FluxTokens, ligne: number): Requete {
       cles.push(cle ? cle.original ?? cle.valeur : undefined);
       if (nomme) flux.avancer();
       donnees.push(nomme ? analyserExpression(flux) : analyserOperande(flux));
-    } while (flux.accepter('MOT_CLE', 'et'));
+    } while (!recoitChaque(flux) && flux.accepter('MOT_CLE', 'et'));
   }
 
   let resultat: string | undefined;
@@ -4368,7 +4375,25 @@ function analyserRequete(flux: FluxTokens, ligne: number): Requete {
 
   const requete: Requete = { type: 'Requete', adresse, ...(morceaux ? { morceaux } : {}), ...(adresseEnvironnement !== undefined ? { adresseEnvironnement } : {}), ...clauses, donnees, ...(direct ? { direct } : {}), ...(enAttente ? { enAttente } : {}), ...(parId ? { parId } : {}), ...(cles.some((c) => c !== undefined) ? { cles } : {}), resultat, ...(morceau !== undefined ? { morceau } : {}), ligne };
   if (morceau !== undefined) requeteParMorceaux(requete);
+  if (recoitChaque(flux)) recevoirChaque(flux, requete);
   return requete;
+}
+
+/** « … et recevoir chaque evenement : » commence ici : la réponse arrive peu à peu. */
+const recoitChaque = (flux: FluxTokens): boolean => estLeMot(flux.actuel(), 'et') && estLeMot(flux.regarder(1), 'recevoir');
+
+function recevoirChaque(flux: FluxTokens, requete: Requete): void {
+  flux.avancer();
+  flux.avancer();
+  const modele = `envoyer requete vers "${requete.adresse}" de la source "…" avec … et recevoir chaque evenement :`;
+  if (!estLeMot(flux.actuel(), 'chaque')) throw new ErreurSyntaxique(`après « recevoir », écrivez « chaque » et un nom : ${modele}`, requete.ligne);
+  flux.avancer();
+  requete.variable = flux.attendreNom(`le nom de ce qui arrive : ${modele}`).nom;
+  flux.attendre('PONCTUATION', ':', `deux-points, puis ce qui se fait à chaque fois, décalé en dessous : ${modele}`);
+  if (requete.resultat !== undefined || requete.enAttente || requete.direct || requete.tranche || requete.parId) {
+    throw new ErreurSyntaxique(`« recevoir chaque ${requete.variable} » donne la réponse ligne par ligne : écrivez-la sans « dans », « en direct », « hors ligne », « par » ni « avec id ».`, requete.ligne);
+  }
+  requete.corps = analyserBloc(flux);
 }
 
 /** « … hors ligne » à la fin d'un envoi : il attendra le retour du réseau. */
@@ -5255,7 +5280,10 @@ function analyserEvenement(flux: FluxTokens): Evenement {
     const suite = lireEvenementUtilisateur(flux, OUTILS);
     if (suite) {
       flux.attendre('PONCTUATION', ':', "deux-points à la fin de l'événement");
-      return { type: 'Evenement', ...suite, corps: analyserBloc(flux), ligne: debut.ligne };
+      const corps = analyserBloc(flux);
+      // « colle un fichier dans "…" dans piece » : la variable reçoit le fichier avant tout le reste.
+      if (suite.genre === 'collage') corps.unshift({ type: 'FichierColle', variable: suite.variable!, ligne: debut.ligne });
+      return { type: 'Evenement', ...suite, corps, ligne: debut.ligne };
     }
     if (flux.accepter('MOT_CLE', 'clique')) {
       genre = 'clic';
@@ -6228,7 +6256,7 @@ function analyserValeur(flux: FluxTokens): Expression {
     return { type: 'Rien', ligne: token.ligne };
   }
 
-  // « adresse de la source "centrale" » : l'adresse de base de la source (« de la » sont des petits mots, déjà sautés).
+  // « adresse de la source "atelier" » : l'adresse de base de la source (« de la » sont des petits mots, déjà sautés).
   if (estLeMot(token, 'adresse') && estLeMot(flux.regarder(1), 'source') && flux.regarder(2).type === 'CHAINE') {
     flux.avancer();
     flux.avancer();
@@ -6414,7 +6442,6 @@ function analyserChoixAvecValeurs(flux: FluxTokens): { valeurs: LitteralListe; e
       if (ecrite.type !== 'CHAINE' || (ecrite.parties ?? []).some((p) => p.type !== 'texte')) {
         throw new ErreurSyntaxique('la valeur d\'un choix s\'écrit entre guillemets, sans {variable} : "Haute" valeur "haute"', ecrite.ligne);
       }
-      if (ecrite.valeur.trim() === '') throw new ErreurSyntaxique('une valeur vide est déjà celle de la liste quand rien n\'est choisi : pour nommer ce cas, écrivez avec indice "Toutes".', ecrite.ligne);
       if (lireVersions(flux)) throw new ErreurSyntaxique('la traduction s\'écrit avant la valeur : "Haute" en anglais "High" valeur "haute"', ecrite.ligne);
       valeur = { type: 'Chaine', parties: [{ type: 'texte', valeur: ecrite.valeur }], sansTraduction: true, ligne: ecrite.ligne };
     } else if (texte.type === 'Chaine' && texte.parties.every((p) => p.type === 'texte')) {
@@ -6424,6 +6451,7 @@ function analyserChoixAvecValeurs(flux: FluxTokens): { valeurs: LitteralListe; e
       throw new ErreurSyntaxique('dans cette liste, ce choix n\'a pas de valeur : écrivez-la après son texte, par exemple "Haute" valeur "haute".', texte.ligne);
     }
     const cle = valeur.parties.map((p) => p.valeur).join('');
+    if (cle.trim() === '') throw new ErreurSyntaxique('une valeur vide est déjà celle de la liste quand rien n\'est choisi : pour nommer ce cas, écrivez avec indice "Toutes".', valeur.ligne);
     if (vues.has(cle)) throw new ErreurSyntaxique(`deux choix ont la valeur « ${cle} » : donnez à chacun la sienne.`, valeur.ligne);
     vues.add(cle);
     valeurs.push(valeur);

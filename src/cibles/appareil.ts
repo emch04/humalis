@@ -98,3 +98,21 @@ export function verifierAppareilPourLaCible(application: Application, cible: str
   if (application.liensProfonds && cible !== 'android') diagnostics.push({ gravite: 'erreur', ligne: application.liensProfonds.ligne, message: `« liens profonds » n'est disponible que sur les cibles Apple et Android pour l'instant : compilez avec --cible apple ou --cible android, ou retirez cette ligne.` });
   return diagnostics;
 }
+
+/** « colle un fichier dans … » : le collage du navigateur (web, bureau, site statique). Les autres cibles le disent. */
+export function verifierCollagePourLaCible(application: Application, cible: string): Diagnostic[] {
+  if (!['apple', 'android', 'windows'].includes(cible)) return [];
+  const motif = /"type":"fichierColle"/;
+  const lieu = [...application.ecrans, ...application.composants].find((e) => motif.test(JSON.stringify(e)));
+  if (!lieu) return [];
+  return [{ gravite: 'erreur', ligne: ligneDansLieu(lieu, motif) ?? lieu.ligne, message: `« colle un fichier dans … » n'existe que sur le web et le bureau pour l'instant : placez cet événement dans « sur site : » (ici, --cible ${nomMontre(cible)}).` }];
+}
+
+/** « largeur reglable » : le bord se glisse sur le web, le bureau et le site statique. Ailleurs, le bloc garde sa mise en page. */
+export function verifierLargeurPourLaCible(application: Application, cible: string): Diagnostic[] {
+  if (!['apple', 'android', 'windows'].includes(cible)) return [];
+  const motif = /"largeurReglable":"/;
+  const lieu = [...application.ecrans, ...application.composants].find((e) => motif.test(JSON.stringify(e)));
+  if (!lieu) return [];
+  return [{ gravite: 'avertissement', ligne: ligneDansLieu(lieu, motif) ?? lieu.ligne, message: `« largeur reglable » : le bord de ce bloc ne se glisse pas encore ici (--cible ${nomMontre(cible)}). Le bloc garde la largeur de son style.` }];
+}

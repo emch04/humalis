@@ -6,6 +6,7 @@
 import { NOTER_NAVIGATEUR_JS } from '../commun/noter.js';
 import { JOURNAL_NAVIGATEUR_JS } from '../commun/journal.js';
 import { gestesJs } from '../commun/gestes-web.js';
+import { largeurJs } from '../commun/largeur-web.js';
 import { MESSAGES_JS, LISTES_JS, STOCKAGE_JS, PRESSE_PAPIER_JS, QUESTIONS_JS } from '../statique/projet.js';
 import { GENERALISTE_JS, NOMS_GENERALISTE, NOMS_MATHS_EXACTES } from '../web/generaliste.js';
 import { elementsJs, exportsElements, type UsageElements } from '../statique/elements-js.js';
@@ -43,7 +44,7 @@ function elementsMoteur(usage: UsageElements): string {
 export function outilsJs(b: BesoinsOutils): string {
   const { usage, langues, theme, parAdresse } = b;
   const exportes = [
-    'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'suivreLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage',
+    'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'blocReglable', 'suivreLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage',
     'retirerPremier', ...NOMS_GENERALISTE, ...NOMS_MATHS_EXACTES, 'estDecimalHumalis', 'decimalHumalis', 'bornerQuotientDecimalHumalis', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', ...NOMS_FORMES_TEXTE,
     'lireMemoire', 'garderMemoire', 'memoriserSecret', 'lirePartage', 'garderPartage', 'copier', 'partager', 'telechargerCsv', 'octetsDuFichierHumalis', 'confirmer', 'noter', 'journalHumalis', 'imageDuSite',
     ...exportsElements(usage),
@@ -309,7 +310,17 @@ function observerLeBas(sentinelle, faire) {
   observateur.observe(sentinelle);
   nettoyer(() => observateur.disconnect());
 }
-${gestesJs((faire) => `executer(${faire})`)}
+${gestesJs((faire) => `executer(${faire})`)}${largeurJs('ecrire')}
+/** La largeur suit sa variable, et la poignée s'en va avec ce qui l'a dessinée. */
+function blocReglable(bloc, reglage) {
+  largeurReglable(bloc, reglage);
+  effet(() => {
+    reglage.lire();
+    bloc.largeurHumalis.placer();
+  });
+  nettoyer(bloc.largeurHumalis.arreter);
+}
+
 ${MESSAGES_JS}${LISTES_JS}${GENERALISTE_JS}
 ${langues ? FORMAT_JS_LANGUES : FORMAT_JS}
 ${TAILLE_JS}

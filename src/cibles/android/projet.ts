@@ -65,6 +65,9 @@ import { DEPOT_JITPACK, REUNION_KT, VERSION_LIVEKIT_ANDROID } from './reunion.js
 import { langueDuStyle } from '../commun/styles-natifs.js';
 import { CARTES_KT, GRAPHIQUES_KT, LECTEURS_KT, MENUS_KT, MOUVEMENT_KT, NATIFS_KT, QR_KT, VUE_WEB_KT } from './medias.js';
 import { ENREGISTREMENT_KT } from './enregistrement.js';
+import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
+import { emploieLesSuites } from '../commun/suites-recues.js';
+import { SUITES_KT, SUITES_SERVEUR_KT } from './suites.js';
 import { besoinsCaptures, capturesKotlin, dependancesCaptures } from './captures.js';
 import { APPAREIL_KT, CHEMINS_FICHIERS, FICHIERS_KT, LECTURES_KT, SCANNER_KT, SYSTEME_KT } from './appareil.js';
 import { CssAndroid, type Portee as PorteeCss } from './css.js';
@@ -294,7 +297,7 @@ function sourcesKotlin(paquet: string, application: Application, serveur: string
           : []),
         ...(s.enveloppe !== undefined ? [`enveloppe = ${chaineKotlin(s.enveloppe)}`] : []),
         ...(s.erreurDans !== undefined ? [`erreurDans = ${chaineKotlin(s.erreurDans)}`] : []),
-        ...(s.session || s.passerelle ? ['session = true'] : []),
+        ...(s.session ? ['session = true'] : s.passerelle ? ['session = true', 'compte = false'] : []),
         `essais = ${s.essais ?? 2}`,
         `delai = ${(s.delai ?? 10) * 1000}`,
         ...(noms.length ? [`noms = NomsDeSource(listOf(${noms.map(([api, interne]) => `${chaineKotlin(api)} to ${chaineKotlin(interne)}`).join(', ')})${libres.length ? `, libres = setOf(${libres.map(chaineKotlin).join(', ')})` : ''})`] : []),
@@ -840,7 +843,8 @@ export const identifiantDe = (nom: string, donne?: string): string => identifian
 /** Le type Kotlin d'un paramètre « nombre entier » (src/cibles/commun/entiers-natifs.ts). */
 const TYPES_ENTIERS_KOTLIN = { entier: 'Long', entierOuRien: 'Long?', listeEntiers: 'List<Long>' } as const;
 
-export function genererProjetAndroid(complete: Application, options: OptionsAndroid): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
+export function genererProjetAndroid(recue: Application, options: OptionsAndroid): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
+  const complete = sansCalculsFragiles(recue);
   // Le téléphone n'a que ses pages ; celles de la montre et de la télévision vont dans leur module.
   const application = avecRefusDits(pourAppareil(complete, options.appareil));
   const diagnostics = verifier(application);
@@ -1216,6 +1220,16 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     if (typeof contenuServeur === 'string') {
       const complet = contenuServeur.replace('\n}\n\n/** La personne connectée', `\n${AGENTS_SERVEUR_KT}\n}\n\n/** La personne connectée`);
       if (complet === contenuServeur) throw new Error('Serveur.kt : la place des agents est introuvable.');
+      fichiers.set(cheminServeur, complet);
+    }
+  }
+  if (emploieLesSuites(application)) {
+    // Une réponse reçue peu à peu (suites.ts) : dans Serveur.kt, qui connaît les en-têtes, la session et les refus.
+    const cheminServeur = `app/src/main/java/${paquet.replace(/\./g, '/')}/Serveur.kt`;
+    const contenu = fichiers.get(cheminServeur);
+    if (typeof contenu === 'string') {
+      const complet = contenu.replace('\n}\n\n/** La personne connectée', () => `\n${SUITES_SERVEUR_KT}\n}\n\n/** La personne connectée`) + SUITES_KT;
+      if (!complet.includes('recevoirOuEchouer')) throw new Error('Serveur.kt : la place des réponses reçues peu à peu est introuvable.');
       fichiers.set(cheminServeur, complet);
     }
   }

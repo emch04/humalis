@@ -761,6 +761,9 @@ export class EcrivainActions {
       case 'jouerSequence':
         e.ligne(`Sequence3dHumalis.jouer(${chaineSwift(a.nom)})`);
         return;
+      case 'fichierColle':
+        // Coller un fichier vit dans le navigateur : la commande le refuse avant (appareil.ts).
+        return;
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;
@@ -788,7 +791,7 @@ export class EcrivainActions {
         e.ligne(`FilsHumalis.communs.fil(${chaineSwift(a.fil)}).allerEnBas()`);
         return;
       default:
-        e.ligne({ raccrocher: 'ConversationHumalis.commune.raccrocher()', couperMicro: 'ConversationHumalis.commune.couperMicro()', activerMicro: 'ConversationHumalis.commune.activerMicro()', couperParole: 'ConversationHumalis.commune.couperParole()', arreterSons: 'SonsHumalis.communs.arreter()', arreterEnregistrement: 'EnregistrementHumalis.commun.arreter()' }[a.operation]);
+        e.ligne({ raccrocher: 'ConversationHumalis.commune.raccrocher()', couperMicro: 'ConversationHumalis.commune.couperMicro()', activerMicro: 'ConversationHumalis.commune.activerMicro()', couperParole: 'ConversationHumalis.commune.couperParole()', arreterSons: 'SonsHumalis.communs.arreter()', arreterEnregistrement: 'EnregistrementHumalis.commun.arreter()', arreterReponse: 'ReponsesOuvertesHumalis.arreterTout()' }[a.operation]);
     }
   }
 
@@ -1021,7 +1024,28 @@ export class EcrivainActions {
     return `adresseAvec([${textes.map(chaineSwift).join(', ')}], ${valeurs.map((v) => `morceauDe(${this.v.expr(v).code})`).join(', ')})`;
   }
 
+  /** « … et recevoir chaque evenement : » : le bloc se joue à chaque fiche ; la page ferme la réponse en partant. */
+  private recevoirChaque(e: Ecrivain, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
+    const type = a.recu!.type.genre === 'inconnu' ? INCONNU_SWIFT : a.recu!.type;
+    const nom = nomSwift(a.recu!.nom);
+    const filtres = (a.filtrant ?? []).map((f) => { const lue = this.v.expr(f.valeur); return `(${chaineSwift(f.cle)}, ${lue.type.genre === 'texte' && !lue.opt ? lue.code : `parametreDe(${lue.code})`})`; });
+    const reglages = `${this.adresse(a)}, comme: ${this.v.types.swift(type, false)}.self, envoi: ${this.donnees(a.donnees, a.cles, false)}, source: Sources.${nomSwift(a.source!)}${filtres.length ? `, filtres: [${filtres.join(', ')}]` : ''}, page: suites`;
+    const corps = a.corps!, recu = `reception${++this.numero}`;
+    if (c.essai) e.ligne(`try await Serveur.commun.recevoirOuEchouer(${reglages}) { ${nom} in`);
+    else e.ligne(`let ${recu} = await Serveur.commun.recevoir(${reglages}) { ${nom} in`);
+    e.indenter(() => {
+      const avant = this.v.portee.variables.get(a.recu!.nom);
+      this.v.portee.variables.set(a.recu!.nom, { code: nom, type, opt: false });
+      this.dansBranche(e, corps, { ...c, formulaire: false, minuterie: false, ensemble: undefined }, modifies(corps));
+      if (avant) this.v.portee.variables.set(a.recu!.nom, avant);
+      else this.v.portee.variables.delete(a.recu!.nom);
+    });
+    e.ligne('}');
+    if (!c.essai) e.ligne(`guard ${recu} else { ${sortie(c)} }`);
+  }
+
   private requete(e: Ecrivain, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
+    if (a.corps) return this.recevoirChaque(e, a, c);
     const resultat = a.resultat !== undefined ? this.variable(a.resultat) : undefined;
     if (a.resultat !== undefined && !resultat) return this.hote.refuser(this.hote.ligne, `« dans ${a.resultat} » : cette variable est inconnue ici`);
     const suivie = a.resultat !== undefined && this.hote.etatsRequetes.has(a.resultat);

@@ -235,19 +235,27 @@ function analyserRegleSource(flux: FluxTokens): RegleSource {
   // « et rend un son », « et rend une image » ou « et rend un fichier » : réponse binaire (les octets et leur type sont gardés).
   let rend: 'son' | 'image' | 'fichier' | undefined;
   if (estLeMot(flux.actuel(), 'et') && estLeMot(flux.regarder(1), 'rend')) flux.avancer();
+  let suite: string | undefined;
+  if (estLeMot(flux.actuel(), 'rend') && estLeMot(flux.regarder(1), 'suite')) {
+    // « et rend une suite de evenement » : la réponse arrive peu à peu, une fiche après l'autre.
+    flux.avancer();
+    flux.avancer();
+    suite = flux.attendreNom('la donnée de chaque ligne reçue : creer question et rend une suite de evenement').nom;
+    if (action !== 'creer') throw new ErreurSyntaxique(`« et rend une suite de ${suite} » suit « creer » : la page envoie, puis reçoit la réponse peu à peu (creer question et rend une suite de ${suite})`, verbe.ligne);
+  }
   if (estLeMot(flux.actuel(), 'rend')) {
     const tokenRend = flux.avancer();
     const sorte = mot(flux.actuel());
     if (sorte !== 'son' && sorte !== 'image' && sorte !== 'fichier') {
       throw new ErreurSyntaxique(
-        `après « rend », écrivez « un son », « une image » ou « un fichier » ; « ${ecrit(flux.actuel())} » a été trouvé`,
+        `après « rend », écrivez « un son », « une image », « un fichier » ou « une suite de … » ; « ${ecrit(flux.actuel())} » a été trouvé`,
         tokenRend.ligne,
       );
     }
     flux.avancer();
     rend = sorte;
   }
-  return { type: 'RegleSource', qui, action, liste, donnee, ...(remplacement ? { remplacement } : {}), dans, ...(rend ? { rend } : {}), ligne: debut.ligne };
+  return { type: 'RegleSource', qui, action, liste, donnee, ...(remplacement ? { remplacement } : {}), dans, ...(rend ? { rend } : {}), ...(suite !== undefined ? { suite } : {}), ligne: debut.ligne };
 }
 
 /**

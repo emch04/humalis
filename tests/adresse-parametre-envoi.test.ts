@@ -7,8 +7,8 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { erreurs, programme } from './analyse/aide.js';
 
 const CODE = programme(
-  'source "centrale" :',
-  '>adresse "https://centrale.example.com"',
+  'source "atelier" :',
+  '>adresse "https://atelier.example.com"',
   '>donnee envoi :',
   '>>texte : texte',
   '>route "v1/envoi" :',
@@ -17,7 +17,7 @@ const CODE = programme(
   '>variable repere = "a b/c"',
   '>titre "Essai"',
   '>quand la page se charge :',
-  '>>envoyer requete vers "v1/envoi?cle={repere}" de la source "centrale" avec texte = "x"',
+  '>>envoyer requete vers "v1/envoi?cle={repere}" de la source "atelier" avec texte = "x"',
 );
 
 const options = { nom: 'e', source: 'e.humalis', adresse: 'https://e.exemple.org' };
@@ -43,8 +43,8 @@ describe('défaut 56 : un paramètre après « ? » dans l’adresse d’un envo
 
   it('une adresse avec un paramètre et un segment dynamique reste vérifiée', () => {
     const code = programme(
-      'source "centrale" :',
-      '>adresse "https://centrale.example.com"',
+      'source "atelier" :',
+      '>adresse "https://atelier.example.com"',
       '>donnee envoi :',
       '>>texte : texte',
       '>route "v1/inconnue" :',
@@ -53,7 +53,7 @@ describe('défaut 56 : un paramètre après « ? » dans l’adresse d’un envo
       '>variable repere = "a"',
       '>titre "Essai"',
       '>quand la page se charge :',
-      '>>envoyer requete vers "v1/envoi?cle={repere}" de la source "centrale" avec texte = "x"',
+      '>>envoyer requete vers "v1/envoi?cle={repere}" de la source "atelier" avec texte = "x"',
     );
     expect(erreurs(code).join('\n')).toContain('aucune route');
   });

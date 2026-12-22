@@ -16,8 +16,8 @@ import { programme } from './analyse/aide.js';
  * l'application. Chaque requête porte maintenant « Accept-Language » : la langue affichée par l'application ; une source
  * qui écrit elle-même cet en-tête garde le sien.
  */
-const SOURCE = ['source "centrale" :', '>adresse "https://api.exemple.org"', '>session astratra', '>donnee probleme :', '>>titre : texte', '>route "problemes" :', '>>lire une liste de probleme', ''];
-const PAGE = (avant: string[] = []) => programme(...avant, ...SOURCE, 'page "accueil" :', '>variable problemes = []', '>titre "Problèmes"', '>quand la page se charge :', '>>envoyer requete vers "problemes" de la source "centrale" dans problemes');
+const SOURCE = ['source "atelier" :', '>adresse "https://api.exemple.org"', '>session astratra', '>donnee probleme :', '>>titre : texte', '>route "problemes" :', '>>lire une liste de probleme', ''];
+const PAGE = (avant: string[] = []) => programme(...avant, ...SOURCE, 'page "accueil" :', '>variable problemes = []', '>titre "Problèmes"', '>quand la page se charge :', '>>envoyer requete vers "problemes" de la source "atelier" dans problemes');
 const MULTI = ['langues : francais, anglais', ''];
 const options = { nom: 'Essai', source: 'a.humalis', adresse: 'https://s.exemple.org' };
 const tout = (f: Map<string, unknown>, motif: RegExp) => [...f].filter(([n, c]) => motif.test(n) && typeof c === 'string').map(([, c]) => String(c)).join('\n');
@@ -46,14 +46,14 @@ describe('le web : la langue de la page, exécuté', () => {
   });
 
   it('une lecture d’une source porte « Accept-Language: fr »', async () => {
-    await serveur.lire('/problemes', [], { source: 'centrale' });
+    await serveur.lire('/problemes', [], { source: 'atelier' });
     expect(appels.at(-1)!.url).toBe('https://api.exemple.org/problemes');
     expect(appels.at(-1)!.entetes.get('Accept-Language')).toBe('fr');
   });
 
   it('la langue suit la page (une version anglaise du site)', async () => {
     (globalThis.document as { documentElement: { lang: string } }).documentElement.lang = 'en';
-    await serveur.lire('/problemes', [], { source: 'centrale' });
+    await serveur.lire('/problemes', [], { source: 'atelier' });
     expect(appels.at(-1)!.entetes.get('Accept-Language')).toBe('en');
     (globalThis.document as { documentElement: { lang: string } }).documentElement.lang = 'fr';
   });

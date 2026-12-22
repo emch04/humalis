@@ -276,6 +276,17 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     exemple: PAGE('    variable niveau = "facile"\n    liste deroulante "Niveau" parmi ["Facile" valeur "facile", "Difficile" valeur "difficile"]\n    quand l\'utilisateur change "Niveau" :\n        changer niveau par champ "Niveau"\n    texte "Niveau : {niveau}"'),
   }),
   mot({
+    mot: 'colle',
+    variantes: ['colles'],
+    categorie: 'evenement',
+    concept: 'evenement.collage',
+    contextes: ['tournure'],
+    cibles: ecran("element.addEventListener('paste', …)", "élément.onpaste (humalis.js)"),
+    couvre: ['dom:paste'],
+    description: '« quand l’utilisateur colle un fichier dans "Message" dans piece : » : une image ou un fichier collé au clavier dans un champ ; la variable le reçoit comme un fichier choisi, un événement par fichier. Un texte se colle comme d’habitude. Web et bureau.',
+    exemple: PAGE('    variable piece = rien\n    champ texte long "Message"\n    quand l\'utilisateur colle un fichier dans "Message" dans piece :\n        afficher "{piece.nom} est joint."'),
+  }),
+  mot({
     mot: 'arrete ecrire',
     accentue: 'arrête d’écrire',
     variantes: ['arretent ecrire'],

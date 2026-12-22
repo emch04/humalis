@@ -151,6 +151,7 @@ export function parcourir(corps: Instruction[]): Instruction[] {
     // « essayer : … si erreur : … » et « en supposant que ça marche : » : ce qu'ils contiennent compte comme le reste.
     else if (i.type === 'Essayer') toutes.push(...parcourir(i.corps), ...parcourir(i.siErreur));
     else if (i.type === 'Supposant') toutes.push(...parcourir(i.corps));
+    else if (i.type === 'Requete' && i.corps) toutes.push(...parcourir(i.corps));
     else if (i.type === 'Boucle' || i.type === 'TantQue' || i.type === 'Repeter' || i.type === 'Minuterie' || i.type === 'Bloc' || i.type === 'Formulaire' || i.type === 'Fenetre') {
       toutes.push(...parcourir(i.corps));
     }
@@ -333,6 +334,11 @@ export function verifierTouches(hote: Hote, texte: string, ligne: number, place:
 
 /** « ecrit dans "x" », « arrete d'ecrire dans "x" » : un champ où l'on écrit. */
 export function verifierSaisie(hote: Hote, evenement: Evenement, sorte: string | undefined, dansUneBoucle: boolean): void {
+  if (evenement.genre === 'collage') {
+    if (dansUneBoucle) hote.erreur('« colle un fichier dans » suit un seul champ : placez le champ et son événement hors de la boucle.', evenement.ligne);
+    else if (['case', 'choix', 'liste', 'date', 'heure', 'motDePasse'].includes(sorte ?? 'texte')) hote.erreur(`on ne colle pas de fichier dans « ${evenement.cible} » : cet événement va avec un champ où l’on écrit, par exemple champ texte long "Message".`, evenement.ligne);
+    return;
+  }
   if (dansUneBoucle) {
     hote.erreur(`« ${evenement.genre === 'saisie' ? 'ecrit dans' : 'arrete d’ecrire dans'} » suit un seul champ : placez le champ et son événement hors de la boucle.`, evenement.ligne);
     return;

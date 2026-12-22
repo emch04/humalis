@@ -40,14 +40,14 @@ page "accueil" :
         compter la reussite de l'experience "connexion"
 `;
 
-const AVEC_SOURCE = `source "centrale" :
+const AVEC_SOURCE = `source "atelier" :
     adresse "https://api.exemple.fr"
     donnee p :
         id : texte
     route "projets" :
         lire une liste de p dans "projets"
 
-experience "connexion" depuis la source "centrale" :
+experience "connexion" depuis la source "atelier" :
     variante "nuit" pour 70 %
     variante "rouge" pour 30 %
 
@@ -91,7 +91,7 @@ describe('les expériences sur le web (moteur)', () => {
 
   it('relie une expérience à sa source : règles et mesures', () => {
     const avecSource = genererProjetMoteur(application(AVEC_SOURCE), { nom: 'essai', adresse: 'https://exemple.fr', source: 'essai.humalis' });
-    expect(texte(avecSource, 'src/humalis/experiences.js')).toContain('"source":"centrale","mesures":{"source":"centrale"}');
+    expect(texte(avecSource, 'src/humalis/experiences.js')).toContain('"source":"atelier","mesures":{"source":"atelier"}');
     const serveur = texte(avecSource, 'src/humalis/serveur.js');
     expect(serveur).toContain("source.base + '/experiences/mesures'");
     expect(serveur).toContain("source.base + '/experiences/regles'");
@@ -150,7 +150,7 @@ describe('les expériences dans les applications natives', () => {
   it('Android : le seau recopié, la clé dans les préférences', () => {
     const { fichiers } = genererProjetAndroid(application(AVEC_SOURCE), { nom: 'essai', source: 'essai.humalis' });
     const kotlin = texte(fichiers, '/Experiences.kt');
-    expect(kotlin).toContain('Mesures.Source(Sources.centrale)');
+    expect(kotlin).toContain('Mesures.Source(Sources.atelier)');
     expect(kotlin).toContain('Serveur.appel("experiences/regles", source = source)');
     expect(texte(fichiers, '/PageAccueil.kt')).toContain('ExperiencesHumalis.variante("connexion")');
   });
@@ -194,6 +194,6 @@ programme :
 
   it('une source : le programme le dit, et tire avec les poids écrits', () => {
     const a = application(AVEC_SOURCE.replace(/page "accueil" :[\s\S]*$/, 'programme :\n    afficher l\'experience "connexion"\n'));
-    expect(verifierPourLeProgramme(a).map((d) => d.message)).toContain("l'expérience « connexion » est reliée à la source « centrale » : un programme en ligne de commande tire avec les poids écrits dans le fichier, sans lire la source ni lui envoyer de mesures.");
+    expect(verifierPourLeProgramme(a).map((d) => d.message)).toContain("l'expérience « connexion » est reliée à la source « atelier » : un programme en ligne de commande tire avec les poids écrits dans le fichier, sans lire la source ni lui envoyer de mesures.");
   });
 });

@@ -9,7 +9,7 @@ import { chromium, SANS_NAVIGATEUR } from './revue-400/aide-z7.js';
  * ne pouvait pas les dessiner. Leurs règles sont maintenant dans la feuille de Humalis, sous des classes humalis-securite-…, et la
  * feuille du projet, chargée après, les remplace.
  */
-const SOURCE = programme('utiliser style "./site.css"', '', 'source "centrale" :', '>adresse "https://api.exemple.org"', '>session astratra', '',
+const SOURCE = programme('utiliser style "./site.css"', '', 'source "atelier" :', '>adresse "https://api.exemple.org"', '>session astratra', '',
   'page "accueil" :', '>titre "Accueil"', '>si utilisateur est connecte :', '>>texte "Bienvenue"', '>bouton "Clé"', '>quand l\'utilisateur clique sur "Clé" :', '>>ajouter une cle d\'acces');
 const SITE = '.humalis-securite { border-radius: 0; } .humalis-securite-principal { background: rgb(200, 0, 0); }';
 const fichiers = genererProjetMoteur(compiler(SOURCE).application!, { nom: 'e', adresse: 'http://localhost', source: 'a.humalis', fichiersStyle: new Map([['./site.css', SITE]]) } as never);
