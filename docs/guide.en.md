@@ -946,7 +946,7 @@ The properties: `fond` (background), `couleur` (text colour), `bord` (border: a
 width, then a colour), `arrondi` (corner radius), `espace interieur` (padding),
 `marge` (margin), `ombre` (shadow: `douce`, `forte` or `aucune` for soft, strong
 or none), `taille` (font size), `gras` (bold), `largeur maximale` (maximum
-width) and `alignement` (`centre`, `gauche` or `droite`).
+width), `largeur minimale` (minimum width) and `alignement` (`centre`, `gauche` or `droite`).
 
 Sizes are in points. `arrondi`, `espace interieur` and `marge` take one to four
 numbers, as in CSS.
@@ -1070,8 +1070,9 @@ page "messaging" :
 Both areas share the row: when one grows, the other shrinks by as much. The variable receives the width in points. It starts
 from the value you declare (`variable list_width = 600`), or from the style with `rien`. With `memorisee`, it comes back on
 the next visit. On the keyboard, the arrows move the edge by 20 points, or 80 with Shift; a double click or the Home key
-goes back to the start. Each area keeps the `min-width` of its CSS, and the resizable one its `max-width`
-(`max-width: 50%` for half at most). When the blocks stack, the edge can no longer be dragged. This works on the web and on the desktop; elsewhere, the block keeps
+goes back to the start. A style gives each area its limits: `largeur minimale 320` (or `min-width` in
+CSS), and `max-width: 50%` in CSS for half at most. The edge stops as soon as one of the two reaches its minimum. When the
+blocks stack, the edge can no longer be dragged. This works on the web and on the desktop; elsewhere, the block keeps
 the width of its style, and the compiler says so.
 
 A conversation, a log: the most recent is at the bottom. `defilement interne depuis le bas`

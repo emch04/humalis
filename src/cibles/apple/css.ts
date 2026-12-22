@@ -357,12 +357,15 @@ export class CssApple {
     return `ecartHumalis(ios: ${ios ?? 12}, mac: ${mac ?? 12})`;
   }
 
-  /** Un bloc garde la hauteur de son contenu : une taille fixe pensée pour une page web le ferait déborder. */
+  /**
+   * Un bloc garde la hauteur de son contenu : une taille fixe pensée pour une page web le ferait déborder. Sa largeur minimale
+   * vaut sur Mac, où la fenêtre a la place ; sur un téléphone, elle sortirait de l'écran.
+   */
   modificateurs(classes: string[], sorte?: string): string[] {
     if (classes.length === 0) return [];
-    const ajuster = (r: Rendu): Rendu => (sorte === 'bloc' ? { ...r, hauteur: undefined, hauteurMin: undefined, hauteurMax: undefined, largeur: r.largeur === 'infini' ? 'infini' : undefined, largeurMin: undefined } : r);
+    const ajuster = (r: Rendu, mac = false): Rendu => (sorte === 'bloc' ? { ...r, hauteur: undefined, hauteurMin: undefined, hauteurMax: undefined, largeur: r.largeur === 'infini' ? 'infini' : undefined, largeurMin: mac ? r.largeurMin : undefined } : r);
     const ios = this.lignes(ajuster(this.rendu(classes, 'ios')));
-    const mac = this.lignes(ajuster(this.rendu(classes, 'macos')));
+    const mac = this.lignes(ajuster(this.rendu(classes, 'macos'), true));
     if (ios.join() === mac.join()) return ios;
     // Swift refuse une branche vide devant des modificateurs : on n'écrit que la plateforme concernée.
     if (ios.length === 0) return mac.length ? ['#if os(macOS)', ...mac, '#endif'] : [];

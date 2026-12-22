@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { verifierLargeurPourLaCible } from '../src/cibles/appareil.js';
 import { compiler } from '../src/compilateur.js';
 import { erreurs, programme } from './analyse/aide.js';
@@ -26,6 +27,17 @@ describe('largeur reglable — la phrase', () => {
     const dit = (option: string) => { try { return erreurs(bloc(option)).join(); } catch (e) { return (e as Error).message; } };
     expect(dit('bloc avec largeur reglable')).toMatch(/largeur reglable dans largeur_menu/);
     expect(dit('accordeon avec largeur reglable dans l')).toMatch(/se règle sur un bloc, une ligne, une colonne ou une grille/);
+  });
+  it('« largeur minimale » est le contraire de « largeur maximale », et attend un nombre', () => {
+    const avec = (valeur: string) => compiler(programme('style "copie" :', `>largeur minimale ${valeur}`, 'page "accueil" a l\'adresse "/" :', '>titre "A"', '>bloc avec style "copie" :', '>>texte "x"'));
+    // Les déclarations du style : chaque cible les traduit (les applications natives savent lire « min-width »).
+    expect(JSON.stringify(avec('360').application)).toContain('["min-width","360px"]');
+    const css = avec('360').application!;
+    const swift = [...genererProjetApple(css, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map() } as never).fichiers].filter(([n]) => n.endsWith('PageAccueil.swift')).map(([, c]) => String(c)).join();
+    expect(swift).toMatch(/#if os\(macOS\)\s+\.frame\(minWidth: 360\)\s+#endif/);
+    let dit = '';
+    try { dit = avec('grande').diagnostics.map((d) => d.message).join(); } catch (e) { dit = (e as Error).message; }
+    expect(dit).toMatch(/« largeur minimale » attend un nombre de points/);
   });
   it('les applications gardent la mise en page, et le disent', () => {
     for (const cible of ['apple', 'android', 'windows']) expect(verifierLargeurPourLaCible(compiler(bloc('bloc avec largeur reglable dans l')).application!, cible)).toEqual([expect.objectContaining({ gravite: 'avertissement', ligne: 4, message: expect.stringMatching(/ne se glisse pas encore/) })]);
@@ -113,9 +125,9 @@ describe.skipIf(SANS_NAVIGATEUR).each(['web', 'statique'] as const)('largeur reg
 });
 
 // Une ligne de deux blocs, sans CSS à eux : le réglable a sa largeur de départ, le voisin prend toute la place qui reste.
-const DEUX = programme('page "accueil" a l\'adresse "/" :', '>titre "A"', '>variable l = 600 avec memorisee',
+const DEUX = programme('style "conversation" :', '>largeur minimale 320', 'style "copie" :', '>largeur minimale 360', 'page "accueil" a l\'adresse "/" :', '>titre "A"', '>variable l = 600 avec memorisee',
   '>ligne avec style "cadre" :', '>>colonne avec style "conversation" et largeur reglable dans l :', '>>>texte "Conversation"', '>>colonne avec style "copie" :', '>>>texte "Copie [{l}]"');
-const CSS_DEUX = '.conversation{min-width:320px} .copie{min-width:360px} @media (max-width:1100px){.conversation{max-width:50%}}';
+const CSS_DEUX = '@media (max-width:1100px){.conversation{max-width:50%}}';
 
 describe.skipIf(SANS_NAVIGATEUR).each(['web', 'statique'] as const)('largeur reglable — les deux zones, cible %s', (cible) => {
   let site: Site, nav: any;

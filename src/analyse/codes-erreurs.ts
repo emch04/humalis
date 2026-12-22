@@ -43,7 +43,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» dit déjà quelles fiches : écrivez seulement seul son auteur peut modifier note", "HUM-0040"],
   ["«…» ne peut pas nommer un style : des lettres sans accent, des chiffres, - et _ (par exemple «…»).", "HUM-0041"],
   ["le style «…» est vide : écrivez ses propriétés en dessous, une par ligne (fond blanc, arrondi 0…).", "HUM-0042"],
-  ["«…» n'est pas une propriété de style. Propriétés possibles : fond, couleur, bord, arrondi, espace interieur, marge, ombre, taille, gras, largeur maximale, alignement.", "HUM-0043"],
+  ["«…» n'est pas une propriété de style. Propriétés possibles : fond, couleur, bord, arrondi, espace interieur, marge, ombre, taille, gras, largeur maximale, largeur minimale, alignement.", "HUM-0043"],
   ["«…» n'est pas une couleur connue. Couleurs : bleu, rouge, vert, jaune, orange, violet, rose, gris, noir, blanc, transparent ; ou \"…\".", "HUM-0044"],
   ["«…» attend un nombre de points : par exemple «…».", "HUM-0045"],
   ["«…» attend douce, forte ou aucune.", "HUM-0046"],

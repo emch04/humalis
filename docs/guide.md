@@ -932,8 +932,8 @@ page "boutique" :
 
 Les propriétés : `fond`, `couleur`, `bord` (une épaisseur puis une couleur),
 `arrondi`, `espace interieur`, `marge`, `ombre` (`douce`, `forte` ou `aucune`),
-`taille`, `gras`, `largeur maximale` et `alignement` (`centre`, `gauche` ou
-`droite`).
+`taille`, `gras`, `largeur maximale`, `largeur minimale` et `alignement` (`centre`,
+`gauche` ou `droite`).
 
 Les mesures sont en points. `arrondi`, `espace interieur` et `marge` prennent de
 un à quatre nombres, comme en CSS.
@@ -1052,8 +1052,9 @@ page "messagerie" :
 Les deux zones se partagent la ligne : quand l'une s'élargit, l'autre rétrécit d'autant. La variable reçoit la largeur en
 points. Elle part de la valeur que tu déclares (`variable largeur_liste = 600`), ou du style avec `rien`. `avec memorisee`,
 elle revient à la prochaine visite. Au clavier, les flèches déplacent le bord de 20 points, de 80 avec Majuscule ; un
-double-clic ou la touche Début revient au départ. Chaque zone garde le `min-width` de son CSS, et la zone réglable son
-`max-width` (`max-width: 50%` pour la moitié au plus). Quand les blocs passent l'un sous l'autre, le bord ne se glisse plus. Cela marche sur le web et le bureau ; ailleurs, le bloc garde
+double-clic ou la touche Début revient au départ. Un style donne ses limites à chaque zone : `largeur minimale 320` (ou
+`min-width` en CSS), et `max-width: 50%` en CSS pour la moitié au plus. Le bord s'arrête dès que l'une des deux atteint
+son minimum. Quand les blocs passent l'un sous l'autre, le bord ne se glisse plus. Cela marche sur le web et le bureau ; ailleurs, le bloc garde
 la largeur de son style, et le compilateur le dit.
 
 Une conversation, un journal : le plus récent est en bas. `defilement interne depuis le bas`

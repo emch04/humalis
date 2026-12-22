@@ -661,7 +661,7 @@ page "accueil" :
 `),
     'est vide'),
   e('style-propriete-inconnue', 'grammaire', 'Une propriété de style inconnue',
-    'Un style écrit en Humalis connaît : fond, couleur, bord, arrondi, espace interieur, marge, ombre, taille, gras, largeur maximale, alignement.',
+    'Un style écrit en Humalis connaît : fond, couleur, bord, arrondi, espace interieur, marge, ombre, taille, gras, largeur maximale, largeur minimale, alignement.',
     'Choisis l’une de ces propriétés, ou écris ce réglage dans un fichier CSS.',
     p(`
 style "carte" :
