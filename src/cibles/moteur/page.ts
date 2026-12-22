@@ -822,7 +822,7 @@ export class GenerateurMoteur extends GenerateurPage {
         if (action.operation === 'dicter') {
           const cible = action.champ !== undefined ? this.contexte.champs.get(action.champ)! : this.lu(action.variable!);
           const langue = action.suitLaLangue ? 'langue()' : chaine(action.langue);
-          e.ligne(`if (!(await dicter(() => ${cible}, (t) => { ${cible} = t; }, { langue: ${langue}${action.enLigne ? ', enLigne: true' : ''}${action.apresConversation ? ', occupe: conversationOuverte' : ''} }${this.dansEssai ? ', true' : ''}))) return;`);
+          e.ligne(`if (!(await dicter(() => ${cible}, ($dit) => { ${cible} = $dit; }, { langue: ${langue}${action.enLigne ? ', enLigne: true' : ''}${action.apresConversation ? ', occupe: conversationOuverte' : ''} }${this.dansEssai ? ', true' : ''}))) return;`);
           return true;
         }
         e.ligne(actionVoixJs(action, x, (a) => adresseJs(a, x, chaine), (nom) => this.lu(nom)));

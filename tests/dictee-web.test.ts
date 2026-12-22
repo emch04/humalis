@@ -150,9 +150,14 @@ describe('le code des pages', () => {
   it('la page donne son champ et sa langue, et finit la dictée en partant', () => {
     const js = couche(projet('dicter en anglais dans champ "Message" sinon en ligne'));
     expect(js).toMatch(/import \{ [^}]*\bdicter\b[^}]*\} from '\.\.\/humalis\/dictee\.js'/);
-    expect(js).toMatch(/if \(!\(await dicter\(\(\) => (\w+)\.v, \(t\) => \{ \1\.v = t; \}, \{ langue: 'en', enLigne: true \}\)\)\) return;/);
+    expect(js).toMatch(/if \(!\(await dicter\(\(\) => (\w+)\.v, \(\$dit\) => \{ \1\.v = \$dit; \}, \{ langue: 'en', enLigne: true \}\)\)\) return;/);
     expect(js).toContain('finirLaDicteeAvecLaPage();');
     expect(js).toContain('uneDicteeEnCours()');
+    // Chaque nom importé existe : sinon la page ne démarre pas.
+    const f = projet('dicter dans brouillon');
+    for (const [, noms, module] of couche(f).matchAll(/import \{ ([^}]*) \} from '\.\.\/humalis\/([^']+)'/g)) {
+      for (const nom of noms!.split(', ')) expect(String(f.get(`src/humalis/${module}`)), `${module} : ${nom}`).toMatch(new RegExp(`export (?:async )?(?:const|let|function\\*?|class) ${nom}\\b|export \\{[^}]*\\b${nom}\\b`));
+    }
   });
   it('un enregistrement et une dictée ne se mêlent pas', () => {
     const js = couche(projet('dicter dans brouillon', '>variable son = rien', '>bouton "Son"', ">quand l'utilisateur clique sur \"Son\" :", '>>enregistrer audio dans son sans fenetre'));
