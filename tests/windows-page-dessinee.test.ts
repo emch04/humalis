@@ -74,6 +74,13 @@ describe('les listes, les champs et les composants', () => {
     expect(lu).toMatch(/Dessin\.Case\([^\n]*"case"/);
     expect(lu).toMatch(/Dessin\.Liste\([^\n]*"liste"[^\n]*nu: true\), "Choisissez…"\)/);
   });
+  it('l’œil d’un mot de passe a la couleur de son CSS, sinon celle du champ, jamais celle du thème de Windows', () => {
+    const lire = (css: string) => { const { fichiers } = projet(programme('titre "T"', 'champ mot de passe "Mot de passe"'), css); const n = /oeil: \(\) => (?:Dessin\.varianteHumalis\()?StylesDessines\.(s\d+)/.exec(page(fichiers))?.[1]; return { oeil: n && style(fichiers, n), biblio: String(fichiers.get('Humalis/Dessin.cs')) }; };
+    expect(lire('.humalis-champ{color:#112233}').oeil).toMatchObject({ c: [0.067, 0.133, 0.2, 1], op: 0.7 });
+    const { oeil, biblio } = lire('.humalis-champ{color:#112233}.humalis-mot-de-passe-oeil{color:#aeaeb2}');
+    expect(oeil).toMatchObject({ c: [0.682, 0.682, 0.698, 1] });
+    expect(biblio).toMatch(/bouton\.Foreground = \(oeil\?\.Invoke\(\) \?\? s\)\.Pinceau;/);
+  });
   it('une police absente de Windows laisse la place à la suivante de « font-family »', () => {
     const { fichiers } = projet(`theme :\n    police code "Charter"\n\n${programme('texte "A" avec style "a"', 'texte "B" avec style "b"', 'texte "C" avec style "c"')}`, '.a{font-family:Charter,Cambria,serif,Arial}.b{font-family:-apple-system,"Segoe UI",sans-serif}.c{font-family:ui-monospace,monospace}');
     const styles = [...page(fichiers).matchAll(/Dessin\.Texte\(\(\) => (?:Dessin\.varianteHumalis\()?StylesDessines\.(s\d+)/g)].map((m) => style(fichiers, m[1]!).f);
@@ -119,6 +126,13 @@ describe('les listes, les champs et les composants', () => {
   });
   it('ce que le CSS ne dessine pas encore est dit, avec sa ligne', () => {
     expect(projet(programme('titre "T"', 'code qr "https://exemple.fr" avec description "Le site"')).avis).toContain('« qr » n\'est pas encore dessiné par le CSS sur Windows');
+  });
+});
+
+describe('un contenu qui grandit après l’ouverture', () => {
+  it('fait remesurer la page elle-même, pour qu’elle défile', () => {
+    const { fichiers } = projet(programme('titre "T"'), '');
+    expect(String(fichiers.get('Humalis/Dessin.cs'))).toMatch(/public static void Changer\(UIElement element\)[\s\S]*?if \(d is PageDessinee page\) \{ page\.InvalidateMeasure\(\); return; \}/);
   });
 });
 

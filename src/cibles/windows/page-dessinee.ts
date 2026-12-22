@@ -339,11 +339,11 @@ export class EcrivainDessin {
     const texteLibelle = `() => ${this.code(span?.texte ?? label.texte)}`;
     const texte = span?.masque ? [] : etoile ? [`Dessin.Boite(${texteLibelle}, Dessin.Texte(${texteLibelle}, () => ${libelle}), Dessin.Texte(() => ${this.code(etoile)}, () => " *"))`] : [`Dessin.Texte(${texteLibelle}, () => ${libelle})`];
     const indice = n.saisie?.indiceValeur ? this.x.enTexte(n.saisie.indiceValeur) : n.saisie?.indiceLangues?.length ? `Langues.T(${n.saisie.indiceLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : n.saisie?.indice !== undefined ? chaineCs(n.saisie.indice) : 'null';
-    const lu = this.h.saisie(n, formulaire);
+    const lu = this.h.saisie(n, formulaire), oeil = this.h.exact.oeil(n);
     const controle = sorte === 'case' ? (n.saisie?.interrupteur ? `Dessin.Interrupteur(${style}, ${lu})` : `Dessin.Case(${style}, ${lu})`)
       : sorte === 'liste' ? `Dessin.Liste(${style}, ${lu}, ${indice === 'null' ? this.h.message('Choisissez…') : indice})`
         : sorte === 'date' ? `Dessin.Ordinaire(${style}, ${lu})`
-          : `Dessin.Saisie(${style}, ${lu}, ${indice}${sorte === 'texteLong' ? ', 4' : sorte === 'code' ? ', 12' : ''})`;
+          : `Dessin.Saisie(${style}, ${lu}, ${indice}${sorte === 'texteLong' ? ', 4' : sorte === 'code' ? ', 12' : ''}${oeil === undefined ? '' : `, oeil: () => ${this.code(oeil)}`})`;
     const pseudo = (code: string | undefined) => (code === undefined ? [] : [`Dessin.Ornement(() => ${this.code(code)})`]);
     const styleLabel = `() => ${this.h.visible(n.id) ? `EstVisible(${chaineCs(n.id)}) ? ${this.code(label.code)} : StyleDessine.Absent` : this.code(label.code)}`;
     // Sur le web, la case vient avant son libellé, la saisie après.

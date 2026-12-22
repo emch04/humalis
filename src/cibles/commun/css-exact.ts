@@ -152,6 +152,8 @@ interface Boite {
   etoileDe?: NoeudVue;
   /** Le libellé d'un champ obligatoire : le <span> qui entoure son texte et son étoile, comme sur le web. */
   libelleDe?: NoeudVue;
+  /** L'œil d'un mot de passe (Windows, où la page le dessine elle-même). */
+  oeilDe?: NoeudVue;
   /** Une partie d'un graphique (son dessin, une forme, la légende, la table) : le graphique, et la clé de la partie. */
   partieDe?: { noeud: NoeudVue; cle: string };
   /** Le <label> (ou le <fieldset>) qui entoure un champ, comme sur le web. */
@@ -249,6 +251,7 @@ select{padding:0;border-radius:4px}
 button,select{box-sizing:border-box}
 fieldset{margin:0 2px;padding:.35em .75em .625em;border:2px solid #c0c0c0}
 legend{padding:0 2px}
+.humalis-mot-de-passe-oeil{color:inherit;opacity:0.7}
 .humalis-case > input{box-sizing:border-box;width:13px;height:13px;margin:3px 3px 3px 4px;padding:0;border:none;background:transparent}
 .humalis-interrupteur > input{width:auto;height:auto;margin:0}
 dialog{display:block;padding:1em;border:2px solid #000000;background:#ffffff;color:#000000}
@@ -979,6 +982,7 @@ export class CssExact {
     }
     for (const l of lues) for (const [noeud, numero] of l.etats) resolution.etats.set(noeud, numero);
     for (const [noeud, parties] of lues[0].toutesLesParties()) for (const cle of parties.keys()) resolution.ajouterPartie(noeud, cle, choisir(lues.map((l) => l.partiesDe(noeud)?.get(cle) ?? aucun)));
+    for (const [noeud] of lues[0].tousLesYeux()) resolution.ajouterOeil(noeud, choisir(lues.map((l) => l.oeil(noeud)!)));
     for (const [noeud] of lues[0].toutesLesEtoiles()) resolution.ajouterEtoile(noeud, choisir(lues.map((l) => l.etoile(noeud)!)), lues.every((l) => l.etoileCachee(noeud)));
     for (const [noeud] of lues[0].tousLesLibelles()) resolution.ajouterLibelle(noeud, { texte: choisir(lues.map((l) => l.libelle(noeud)!.texte)), masque: lues.every((l) => l.libelle(noeud)!.masque) });
     for (const [noeud] of lues[0].tousLesBoutonsFichier()) resolution.ajouterBoutonFichier(noeud, choisir(lues.map((l) => l.boutonFichier(noeud)!)));
@@ -1138,6 +1142,7 @@ export class CssExact {
         }
         if (enfant.boutonFichierDe) resolution.ajouterBoutonFichier(enfant.boutonFichierDe, this.ref(milieu.style));
         if (enfant.etoileDe) resolution.ajouterEtoile(enfant.etoileDe, this.ref(milieu.style), invisible(milieu.style));
+        if (enfant.oeilDe) resolution.ajouterOeil(enfant.oeilDe, this.ref(milieu.style));
         if (enfant.libelleDe) resolution.ajouterLibelle(enfant.libelleDe, { texte: this.ref(styleDuTexte(milieu.style)), masque: invisible(milieu.style) });
         if (enfant.partieDe) {
           resolution.ajouterPartie(enfant.partieDe.noeud, enfant.partieDe.cle, this.ref(milieu.style));
@@ -1917,6 +1922,7 @@ export class CssExact {
       if (libelle && sorte !== 'case') label.enfants.push(libelle);
       label.enfants.push(saisie);
       if (libelle && sorte === 'case') label.enfants.push(libelle);
+      if (sorte === 'motDePasse' && this.courant.os === 'windows') label.enfants.push({ oeilDe: n, tag: 'button', classes: new Set(['humalis-mot-de-passe-oeil']), parent: label, enfants: [], branches: [] });
       return saisie;
     }
     // La barre latérale est l'en-tête du site : header.humalis-entete.humalis-barre-laterale.
@@ -2766,6 +2772,10 @@ export class ResolutionPage {
   ajouterPartie(noeud: NoeudVue, cle: string, code: string): void { this.parties.set(noeud, (this.parties.get(noeud) ?? new Map()).set(cle, code)); }
   partiesDe(noeud: NoeudVue): Map<string, string> | undefined { return this.parties.get(noeud); }
   toutesLesParties(): IterableIterator<[NoeudVue, Map<string, string>]> { return this.parties.entries(); }
+  private readonly yeux = new Map<NoeudVue, string>();
+  ajouterOeil(noeud: NoeudVue, code: string): void { this.yeux.set(noeud, code); }
+  oeil(noeud: NoeudVue): string | undefined { return this.yeux.get(noeud); }
+  tousLesYeux(): IterableIterator<[NoeudVue, string]> { return this.yeux.entries(); }
   private readonly etoiles = new Map<NoeudVue, string>();
   private readonly etoilesCachees = new Set<NoeudVue>();
   ajouterEtoile(noeud: NoeudVue, code: string, cachee = false): void { this.etoiles.set(noeud, code); if (cachee) this.etoilesCachees.add(noeud); }

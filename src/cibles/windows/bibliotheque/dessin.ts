@@ -432,7 +432,7 @@ public static class Dessin
     // ─── Les champs ───
 
     /// <summary>Le champ sans son libellé : la saisie de Windows, nue, dans la boîte que le CSS lui donne.</summary>
-    public static FrameworkElement Saisie(Func<StyleDessine> style, FrameworkElement champ, string? indice, int lignes = 1)
+    public static FrameworkElement Saisie(Func<StyleDessine> style, FrameworkElement champ, string? indice, int lignes = 1, Func<StyleDessine>? oeil = null)
     {
         var saisies = Trouver(champ).ToList();
         var gris = new TexteDessine { IsHitTestVisible = false, Texte = indice ?? "" };
@@ -453,10 +453,25 @@ public static class Dessin
         var couche = new Grid();
         couche.Children.Add(gris);
         couche.Children.Add(champ);
+        // L'œil d'un mot de passe : la couleur de son CSS, sinon celle du champ ; celle du thème de Windows se perdrait sur le fond.
+        var bouton = (champ as Panel)?.Children.OfType<Button>().FirstOrDefault();
+        if (bouton is not null)
+        {
+            bouton.Template = OeilNu;
+            bouton.MouseEnter += (_, _) => bouton.Opacity = 1;
+            bouton.MouseLeave += (_, _) => bouton.Opacity = Palie();
+        }
+        double Palie() => Effet.SansSuivre(() => oeil?.Invoke().Opacite ?? 0.7);
         new Effet(() =>
         {
             var s = style();
             var z = ContexteSuivi.Z;
+            if (bouton is not null)
+            {
+                bouton.Foreground = (oeil?.Invoke() ?? s).Pinceau;
+                bouton.Opacity = Palie();
+                (bouton.Width, bouton.Height, bouton.FontSize) = (32 * z, 28 * z, 16 * z);
+            }
             var ligne = TexteDessine.HauteurDeLigne(s, z);
             foreach (var c in saisies)
             {
@@ -505,6 +520,9 @@ public static class Dessin
         Panel p => p.Children.OfType<FrameworkElement>().SelectMany(Trouver),
         _ => Array.Empty<Control>(),
     };
+
+    private static readonly ControlTemplate OeilNu = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+        "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"Button\"><Border Background=\"Transparent\"><ContentPresenter HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\"/></Border></ControlTemplate>");
 
     private static ControlTemplate Nue(bool secret) => (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
         "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" TargetType=\"" + (secret ? "PasswordBox" : "TextBoxBase") + "\"><ScrollViewer x:Name=\"PART_ContentHost\" Padding=\"{TemplateBinding Padding}\" VerticalScrollBarVisibility=\"Hidden\" HorizontalScrollBarVisibility=\"Hidden\" Focusable=\"False\"/></ControlTemplate>");
@@ -883,8 +901,10 @@ public sealed class BoiteDessinee : Panel, IElementDessin
     public static void Changer(UIElement element)
     {
         if (enMesure > 0) return;
-        for (DependencyObject? d = element; d is not null and not PageDessinee; d = VisualTreeHelper.GetParent(d) ?? (d as FrameworkElement)?.Parent)
+        for (DependencyObject? d = element; d is not null; d = VisualTreeHelper.GetParent(d) ?? (d as FrameworkElement)?.Parent)
         {
+            // La page aussi : son contenu arrivé après elle la rend plus haute, et elle défile.
+            if (d is PageDessinee page) { page.InvalidateMeasure(); return; }
             if (d is BoiteDessinee b) { b.memoire.Clear(); b.minimums.Clear(); b.places = null; }
             (d as UIElement)?.InvalidateMeasure();
         }
