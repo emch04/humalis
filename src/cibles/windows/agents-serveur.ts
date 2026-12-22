@@ -419,9 +419,9 @@ public static class AgentsServeur
         }
         return code switch
         {
-            401 => new ErreurHumalis("Connectez-vous pour parler à cet agent."),
-            403 => new ErreurHumalis("Vous n'avez pas le droit de parler à cet agent."),
-            429 => new ErreurHumalis("Trop de questions pour le moment. Patientez un instant, puis réessayez."),
+            401 => new ErreurHumalis("Connectez-vous pour parler à cet agent.", statut: 401),
+            403 => new ErreurHumalis("Vous n'avez pas le droit de parler à cet agent.", statut: 403),
+            429 => new ErreurHumalis("Trop de questions pour le moment. Patientez un instant, puis réessayez.", statut: 429),
             _ => new ErreurHumalis(Serveur.PasDeReponse),
         };
     }

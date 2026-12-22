@@ -7425,6 +7425,28 @@ Dans `si erreur :`, `raison` dit ce qui n'a pas marché. Dans un formulaire, les
 champs restent remplis, quoi qu'on ait essayé ; seul un mot de passe s'efface, dès la connexion.
 L'erreur est traitée : ce qui suit `essayer` s'exécute, par exemple `changer en_route par faux`.
 
+`erreur.statut` donne le statut de la réponse refusée (401, 429, 503…) : la page choisit quoi faire sans comparer
+des phrases, qui changent avec la langue. Il vaut `rien` quand il n'y a pas eu de réponse (le réseau est coupé, le
+serveur est arrêté), ou quand l'erreur ne vient pas d'un serveur.
+
+```humalis
+page "commande" :
+    variable attendre = faux
+    titre "Commande"
+    champ "Nom"
+    bouton "Envoyer"
+    quand l'utilisateur clique sur "Envoyer" :
+        essayer :
+            envoyer requete vers "commandes" avec champ "Nom"
+        si erreur :
+            si erreur.statut est 429 :
+                changer attendre par vrai
+            sinon :
+                afficher erreur "{raison}"
+    si attendre :
+        texte "Beaucoup de monde en ce moment. Réessaie dans une minute."
+```
+
 Sans `essayer`, un envoi refusé affiche sa raison, et la suite de l'événement ne s'exécute pas : jamais
 « Commande envoyée » après un refus. C'est vrai de `envoyer requete`, `modifier`, `supprimer`, `faire`,
 `envoyer fichier`, `payer` et des actions de compte, sur toutes les cibles.

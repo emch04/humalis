@@ -1254,7 +1254,7 @@ public static class CompteSecurise
         if (!CleAcces.Disponible) throw new ErreurHumalis(SansCle);
         var (statut, defi) = await Session.Direct("/auth/webauthn/authenticate/options", "POST", new Fiche(), renouveler: true);
         if (statut == 400 || (statut == 409 && V.Champ(defi, "code") is null)) return null;
-        if (statut == 401) throw new ErreurHumalis("Connectez-vous pour continuer.");
+        if (statut == 401) throw new ErreurHumalis("Connectez-vous pour continuer.", statut: 401);
         if (statut is < 200 or >= 300) throw new ErreurHumalis(RaisonDe(statut, defi, PreuveRefusee));
         try { return await CleAcces.Signer(DonneesDe(defi), Poignee()); }
         catch (RefusCleAcces) { throw new ErreurHumalis(annulee); }

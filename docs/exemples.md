@@ -1155,6 +1155,8 @@ page "equipe" avec parametre equipe et parametre projet :
 - Chaque valeur part en **un seul morceau** : « a/b » devient `a%2Fb`, jamais
   deux morceaux. Une valeur vide ou `rien`, `.` ou `..` n'envoie rien, et
   l'erreur le dit (`erreur de problemes`, « si erreur », ou un message).
+- Dans `si erreur`, `erreur.statut` donne le statut du refus : `si erreur.statut est 401 :`, `si erreur.statut est rien :`
+  quand il n'y a pas eu de réponse.
 - Une valeur est un texte ou un nombre, envoyé tel quel (1000, pas « 1 000 »).
 - Refusé à la compilation : `:equipe` dans une requête, `{equipe}` dans une
   route, une valeur à la place de l'hôte, et les accolades vers une route du

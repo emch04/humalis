@@ -159,6 +159,7 @@ import {
 import { restaurerBranchements } from '../parser/embarque.js';
 import { nomsLisibles, typeValeurRos, verifierActionRos } from './ros.js';
 import { analyserMicrologiciel, analyserPilotes, typeAppelPilote, typeValeurBroche, verifierActionBroche, verifierActionBus, verifierActionCarte, type InfoCarte, type PiloteConnu } from './embarque.js';
+import { lireStatutDeLErreur, STATUT_DE_L_ERREUR } from './statut-erreur.js';
 import { type Dimension, DIMENSION_ANGLE, SANS_UNITE, mesureEcrite, uniteComposee, multiplierDimensions, diviserDimensions, memesDimensions, sansDimension, decrireDimension, symboleDe, motDeLUnite } from './unites.js';
 
 /** Un nombre de cette dimension ; un nombre sans unité quand la dimension s'annule (« distance / distance »). */
@@ -1519,6 +1520,12 @@ class AnalysePage {
         // « raison » : le message de l'erreur, lisible seulement dans « si erreur ».
         this.portees.ouvrir();
         this.declarer('raison', instruction.ligne, TEXTE);
+        // « erreur.statut » : le statut de la réponse refusée (401, 429…), ou rien sans réponse. Une variable « erreur » du programme passe avant.
+        if (!this.portees.chercher('erreur') && lireStatutDeLErreur(instruction.siErreur)) {
+          this.portees.declarerSymbole({ nom: STATUT_DE_L_ERREUR, ligne: instruction.ligne, type: NOMBRE });
+          const symbole = this.portees.chercher(STATUT_DE_L_ERREUR);
+          if (symbole) this.facultatifs.add(symbole);
+        }
         this.sousBloc(instruction.siErreur, execution, place);
         this.portees.fermer();
         return;

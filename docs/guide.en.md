@@ -7406,6 +7406,11 @@ went wrong. In a form, the fields stay filled in, whatever was tried; only a pas
 cleared, as soon as the sign-in starts.
 The error is handled: what follows `essayer` runs, for example `changer en_route par faux`.
 
+`erreur.statut` gives the status of the refused answer (401, 429, 503…): the page decides what to do without
+comparing sentences, which change with the language. It is `rien` when there was no answer (the network is down, the
+server is stopped), or when the error does not come from a server: `si erreur.statut est 429 :`,
+`si erreur.statut est rien :`.
+
 Without `essayer`, a refused request shows its reason and the rest of the event does not run: never "Order sent"
 after a refusal. This holds for `envoyer requete`, `modifier`, `supprimer`, `faire`, `envoyer fichier`, `payer` and the
 account actions, on every target.

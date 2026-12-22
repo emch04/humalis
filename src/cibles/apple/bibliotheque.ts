@@ -1262,13 +1262,17 @@ func filtrerEnParalleleHumalis<T>(_ liste: [T], _ corps: @escaping (T) throws ->
 /** Un échec : un refus (« refuser », le serveur), le réseau, ou une fenêtre fermée par la personne. */
 enum ErreurHumalis: LocalizedError {
     case refus(String)
+    /** Une réponse refusée par un serveur : sa raison, et son statut (« erreur.statut » : 401, 429…). */
+    case refusDuServeur(String, statut: Int)
     /** Pas de réponse à cause du réseau : l'envoi n'est peut-être pas arrivé, on peut le recommencer sous le même identifiant. */
     case sansReseau
     /** La personne a fermé la fenêtre du code : rien à lui dire, et la suite ne s'exécute pas. */
     case annulee
     var errorDescription: String? {
-        if case .refus(let raison) = self { return raison }
-        return nil
+        switch self {
+        case .refus(let raison), .refusDuServeur(let raison, _): return raison
+        default: return nil
+        }
     }
 }
 
@@ -1276,8 +1280,16 @@ let pasDeReponse = "Le serveur n'a pas répondu."
 
 /** La raison d'un échec : une phrase écrite pour la personne, jamais le texte anglais du système. */
 func raisonDe(_ erreur: Error) -> String {
-    if case ErreurHumalis.refus(let raison) = erreur { return raison }
-    return pasDeReponse
+    switch erreur {
+    case ErreurHumalis.refus(let raison), ErreurHumalis.refusDuServeur(let raison, _): return raison
+    default: return pasDeReponse
+    }
+}
+
+/** « erreur.statut » : le statut de la réponse refusée ; rien sans réponse, ou pour une autre erreur. */
+func statutDe(_ erreur: Error) -> Double? {
+    if case ErreurHumalis.refusDuServeur(_, let statut) = erreur { return Double(statut) }
+    return nil
 }
 
 /**

@@ -3,6 +3,7 @@
  * Une variable SwiftUI est à jour dès qu'on l'écrit :
  * les actions s'écrivent donc simplement, l'une après l'autre.
  */
+import { litLeStatut, STATUT_DE_L_ERREUR } from '../../analyse/statut-erreur.js';
 import { decouperAdresse } from '../commun/adresses.js';
 import { ecrireNoyau } from '../commun/gpu.js';
 import type { Action, ActionVoixRI, ArgumentsPage, MorceauAdresseRI, TypeValeur, Valeur } from '../../ri/types.js';
@@ -890,11 +891,17 @@ export class EcrivainActions {
     this.v.portee.variables.set('raison', { code: 'raison', type: TEXTE, opt: false });
     e.indenter(() => {
       e.ligne('let raison = raisonDe(error)');
+      // « erreur.statut » : écrit seulement si « si erreur » le lit.
+      if (litLeStatut(a.siErreur)) {
+        this.v.portee.variables.set(STATUT_DE_L_ERREUR, { code: 'statutErreur', type: { genre: 'nombre' }, opt: true });
+        e.ligne('let statutErreur: Double? = statutDe(error)');
+      }
       if (a.siErreur.length === 0) e.ligne('_ = raison');
       // Dans un formulaire, la suite s'exécute, mais les champs restent remplis pour corriger.
       if (c.formulaire) e.ligne('garder.refuse = true');
       this.dansBranche(e, a.siErreur, c, vars);
     });
+    this.v.portee.variables.delete(STATUT_DE_L_ERREUR);
     if (avant) this.v.portee.variables.set('raison', avant);
     else this.v.portee.variables.delete('raison');
     e.ligne('}');

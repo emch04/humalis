@@ -293,16 +293,18 @@ public static class Serveur
         catch (Exception) { throw new ErreurHumalis(PasDeReponse, sansReseau: true); }
     }
 
-    private static ErreurHumalis Refus(string corps, int code, Source? source)
+    private static ErreurHumalis Refus(string corps, int code, Source? source) => new(RaisonDuRefus(corps, code, source), statut: code);
+
+    private static string RaisonDuRefus(string corps, int code, Source? source)
     {
-        if (source is not null && code == 429) return new ErreurHumalis("Trop de demandes en peu de temps. Patientez un moment, puis réessayez.");
-        if (source is not null && code == 401) return new ErreurHumalis("Connectez-vous pour continuer.");
+        if (source is not null && code == 429) return "Trop de demandes en peu de temps. Patientez un moment, puis réessayez.";
+        if (source is not null && code == 401) return "Connectez-vous pour continuer.";
         var texte = V.T(Suivre(V.LireJson(corps), source?.ErreurDans ?? "erreur"));
-        if (source is not null && code == 404 && texte.Length == 0) return new ErreurHumalis("Ce que vous cherchez n'existe pas.");
+        if (source is not null && code == 404 && texte.Length == 0) return "Ce que vous cherchez n'existe pas.";
         // Un 503 porte une phrase écrite pour la personne (une pause, un plafond) ; le texte des autres 5xx est un détail interne.
-        if (texte.Length == 0 || (source is not null && code >= 500 && code != 503)) return new ErreurHumalis(PasDeReponse);
+        if (texte.Length == 0 || (source is not null && code >= 500 && code != 503)) return PasDeReponse;
         texte = V.AvecMajuscule(texte);
-        return new ErreurHumalis(texte.EndsWith('.') ? texte : texte + ".");
+        return texte.EndsWith('.') ? texte : texte + ".";
     }
 
     /// <summary>
@@ -314,7 +316,7 @@ public static class Serveur
         if (code == 401 && source is { Session: true, ErreurDans: { } chemin })
         {
             var texte = V.T(Suivre(V.LireJson(corps), chemin));
-            if (texte.Length > 0 && await SessionOuverte(source)) return new ErreurHumalis(V.AvecMajuscule(texte) + (texte.EndsWith('.') ? "" : "."));
+            if (texte.Length > 0 && await SessionOuverte(source)) return new ErreurHumalis(V.AvecMajuscule(texte) + (texte.EndsWith('.') ? "" : "."), statut: code);
         }
         return Refus(corps, code, source);
     }
@@ -362,7 +364,7 @@ public static class Serveur
                 suivi?.Changer("introuvable");
                 return null;
             }
-            if (code == 401 && source is null) throw new ErreurHumalis("Connectez-vous pour continuer.");
+            if (code == 401 && source is null) throw new ErreurHumalis("Connectez-vous pour continuer.", statut: 401);
             if (code < 200 || code >= 300)
             {
                 var erreur = await RefusDe(corps, code, source);
@@ -648,9 +650,9 @@ public static class Session
     public static async Task<bool> SeConnecter(string email, string motDePasse)
     {
         var (reponse, corps) = await Envoyer("/auth/login", V.FicheDe(("email", email), ("password", motDePasse)));
-        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.");
+        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut: 429);
         // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
-        if (!reponse.IsSuccessStatusCode) throw new ErreurHumalis("Email ou mot de passe incorrect.");
+        if (!reponse.IsSuccessStatusCode) throw new ErreurHumalis("Email ou mot de passe incorrect.", statut: (int)reponse.StatusCode);
         var donnees = V.Champ(corps, "data");
         if (V.T(V.Champ(donnees, "etape")) == "code")
         {
@@ -664,7 +666,7 @@ public static class Session
     public static async Task ChangerMotDePasse(string actuel, string nouveau)
     {
         var (reponse, corps) = await Envoyer("/auth/mot-de-passe", V.FicheDe(("actuel", actuel), ("nouveau", nouveau)));
-        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.");
+        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut: 429);
         if (!reponse.IsSuccessStatusCode)
         {
             var raison = V.T(V.Champ(corps, "erreur"));
@@ -679,7 +681,7 @@ public static class Session
         var envoi = V.FicheDe(("email", email), ("motDePasse", motDePasse));
         if (champs is { Count: > 0 }) envoi["champs"] = champs;
         var (reponse, corps) = await Envoyer("/auth/inscription", envoi);
-        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.");
+        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut: 429);
         if (!reponse.IsSuccessStatusCode)
         {
             var raison = V.T(V.Champ(corps, "erreur"));
@@ -696,7 +698,7 @@ public static class Session
     {
         var compte = personne.Lire() is Fiche f ? V.T(V.Champ(f, "id")) : null;
         var (reponse, corps) = await Envoyer("/auth/suppression-compte", motDePasse is null ? new Fiche() : V.FicheDe(("motDePasse", motDePasse)));
-        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.");
+        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut: 429);
         if (!reponse.IsSuccessStatusCode)
         {
             var raison = V.T(V.Champ(corps, "erreur"));

@@ -46,7 +46,9 @@ public sealed class Fiche : Dictionary<string, object?>
 public sealed class ErreurHumalis : Exception
 {
     public bool SansReseau { get; }
-    public ErreurHumalis(string message, bool sansReseau = false) : base(message) { SansReseau = sansReseau; }
+    /// <summary>Le statut d'une réponse refusée (« erreur.statut » : 401, 429…) ; rien sans réponse.</summary>
+    public int? Statut { get; }
+    public ErreurHumalis(string message, bool sansReseau = false, int? statut = null) : base(message) { SansReseau = sansReseau; Statut = statut; }
 }
 
 /// <summary>Une fonction passée comme valeur (« double », « (n donne n * 2) ») : combien de valeurs elle reçoit, et son calcul.</summary>
@@ -60,6 +62,9 @@ public sealed class FonctionHumalis
 
 public static partial class V
 {
+    /// <summary>« erreur.statut » : le statut de la réponse refusée ; rien sans réponse, ou pour une autre erreur.</summary>
+    public static object? StatutDe(Exception erreur) => erreur is ErreurHumalis { Statut: { } statut } ? (double)statut : null;
+
     public static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
     private static readonly Random hasard = new();
 ${DECIMAUX_OCTETS_CS}

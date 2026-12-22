@@ -3,6 +3,7 @@
  * devient une méthode `async Task` ; une variable de la page s'écrit par son Signal,
  * et ce qui la lit se redessine seul.
  */
+import { litLeStatut, STATUT_DE_L_ERREUR } from '../../analyse/statut-erreur.js';
 import { decouperAdresse } from '../commun/adresses.js';
 import { ecrireNoyau } from '../commun/gpu.js';
 import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
@@ -250,7 +251,10 @@ export class EcrivainActions {
         e.ligne(`catch (Exception ${erreur}) when (${erreur} is not OperationCanceledException)`);
         e.ligne('{');
         e.indenter(() => e.ligne(`object? raison = ${erreur}.Message;`));
-        this.branche(e, a.siErreur, c, [['raison', { lire: 'raison', locale: 'raison' }]]);
+        // « erreur.statut » : écrit seulement si « si erreur » le lit.
+        const statut = litLeStatut(a.siErreur) ? `statut${erreur.charAt(0).toUpperCase()}${erreur.slice(1)}` : undefined;
+        if (statut) e.indenter(() => e.ligne(`object? ${statut} = V.StatutDe(${erreur});`));
+        this.branche(e, a.siErreur, c, [['raison', { lire: 'raison', locale: 'raison' }], ...(statut ? [[STATUT_DE_L_ERREUR, { lire: statut, locale: statut }] as [string, { lire: string; locale: string }]] : [])]);
         e.ligne('}');
         return;
       }

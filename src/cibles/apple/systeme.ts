@@ -788,15 +788,19 @@ ${ADRESSES_SWIFT.trim()}
     }
 
     private func refus(_ donnees: Data, code: Int, source: SourceHumalis?) -> ErreurHumalis {
-        if source != nil && code == 429 { return .refus("Trop de demandes en peu de temps. Patientez un moment, puis réessayez.") }
-        if source != nil && code == 401 { return .refus("Connectez-vous pour continuer.") }
+        .refusDuServeur(raisonDuRefus(donnees, code: code, source: source), statut: code)
+    }
+
+    private func raisonDuRefus(_ donnees: Data, code: Int, source: SourceHumalis?) -> String {
+        if source != nil && code == 429 { return "Trop de demandes en peu de temps. Patientez un moment, puis réessayez." }
+        if source != nil && code == 401 { return "Connectez-vous pour continuer." }
         let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)
         var texte = suivre(corps ?? .rien, source?.erreurDans ?? "erreur").enTexte
-        if source != nil && code == 404 && texte.isEmpty { return .refus("Ce que vous cherchez n'existe pas.") }
+        if source != nil && code == 404 && texte.isEmpty { return "Ce que vous cherchez n'existe pas." }
         // Un 503 porte une phrase écrite pour la personne (une pause, un plafond) ; le texte des autres 5xx est un détail interne.
-        if texte.isEmpty || (source != nil && code >= 500 && code != 503) { return .refus(pasDeReponse) }
+        if texte.isEmpty || (source != nil && code >= 500 && code != 503) { return pasDeReponse }
         texte = texte.prefix(1).uppercased() + texte.dropFirst()
-        return .refus(texte.hasSuffix(".") ? texte : texte + ".")
+        return texte.hasSuffix(".") ? texte : texte + "."
     }
 
     /**
@@ -806,7 +810,7 @@ ${ADRESSES_SWIFT.trim()}
     private func refusDe(_ donnees: Data, code: Int, source: SourceHumalis) async -> ErreurHumalis {
         if code == 401, source.session, let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) {
             let texte = suivre(corps, source.erreurDans).enTexte
-            if source.erreurDans != nil, !texte.isEmpty, await sessionOuverte(source) { return .refus(texte.prefix(1).uppercased() + texte.dropFirst() + (texte.hasSuffix(".") ? "" : ".")) }
+            if source.erreurDans != nil, !texte.isEmpty, await sessionOuverte(source) { return .refusDuServeur(texte.prefix(1).uppercased() + texte.dropFirst() + (texte.hasSuffix(".") ? "" : "."), statut: code) }
         }
         return refus(donnees, code: code, source: source)
     }
@@ -846,7 +850,7 @@ ${ADRESSES_SWIFT.trim()}
                 suivi?(EtatRequete(statut: .introuvable))
                 return nil
             }
-            if reponse.statusCode == 401 && source == nil { throw ErreurHumalis.refus("Connectez-vous pour continuer.") }
+            if reponse.statusCode == 401 && source == nil { throw ErreurHumalis.refusDuServeur("Connectez-vous pour continuer.", statut: 401) }
             guard (200..<300).contains(reponse.statusCode) else {
                 let erreur = if let source { await refusDe(donnees, code: reponse.statusCode, source: source) } else { refus(donnees, code: reponse.statusCode, source: nil) }
                 if reponse.statusCode == 404 {
@@ -1463,9 +1467,9 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
 
     func seConnecter(email: String, motDePasse: String) async throws {
         let (donnees, http) = try await envoyer("/auth/login", ["email": email, "password": motDePasse])
-        if http.statusCode == 429 { throw ErreurHumalis.refus("Trop de tentatives de connexion. Réessayez dans quelques minutes.") }
+        if http.statusCode == 429 { throw ErreurHumalis.refusDuServeur("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut: 429) }
         // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
-        guard (200..<300).contains(http.statusCode) else { throw ErreurHumalis.refus("Email ou mot de passe incorrect.") }
+        guard (200..<300).contains(http.statusCode) else { throw ErreurHumalis.refusDuServeur("Email ou mot de passe incorrect.", statut: http.statusCode) }
         let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)
         // Le compte a le code : pas encore de session, l'écran du code la demande.
         if corps?["data"]["etape"].enTexte == "code" {
@@ -1501,7 +1505,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
             demande.setValue(valeur, forHTTPHeaderField: "x-csrf-token")
         }
         guard let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(demande, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
-        if http.statusCode == 429 { throw ErreurHumalis.refus("Trop de tentatives de connexion. Réessayez dans quelques minutes.") }
+        if http.statusCode == 429 { throw ErreurHumalis.refusDuServeur("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut: 429) }
         let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)
         guard (200..<300).contains(http.statusCode) else {
             // La raison du serveur : « erreur », ou « message » pour une API existante (un refus d'invitation, tel quel).
@@ -1520,7 +1524,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
 
     func changerMotDePasse(actuel: String, nouveau: String) async throws {
         let (donnees, http) = try await envoyer("/auth/mot-de-passe", ["actuel": actuel, "nouveau": nouveau])
-        if http.statusCode == 429 { throw ErreurHumalis.refus("Trop de tentatives. Réessayez dans quelques minutes.") }
+        if http.statusCode == 429 { throw ErreurHumalis.refusDuServeur("Trop de tentatives. Réessayez dans quelques minutes.", statut: 429) }
         let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)
         guard (200..<300).contains(http.statusCode) else {
             var raison = corps?["erreur"].enTexte ?? ""
@@ -1567,7 +1571,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     /** « supprimer mon compte » : le mot de passe s'il y en a un ; réussie, la session se ferme comme avec « se deconnecter ». */
     func supprimerMonCompte(motDePasse: String?) async throws {
         let (donnees, http) = try await envoyer("/auth/suppression-compte", motDePasse.map { ["motDePasse": $0] } ?? [:])
-        if http.statusCode == 429 { throw ErreurHumalis.refus("Trop de tentatives. Réessayez dans quelques minutes.") }
+        if http.statusCode == 429 { throw ErreurHumalis.refusDuServeur("Trop de tentatives. Réessayez dans quelques minutes.", statut: 429) }
         guard (200..<300).contains(http.statusCode) else {
             let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)
             var raison = corps?["erreur"].enTexte ?? ""
@@ -1901,7 +1905,7 @@ extension Session {
         guard lu["disponible"].enBooleen, !identifiant.isEmpty else { throw ErreurHumalis.refus(nonRegle) }
         guard let demande = requete(base + "/nonce", methode: "POST"), let (lus, reponse) = try? await ReponseBorneeHumalis.lire(demande, Serveur.commun.sessionReseau, octetsMax: 65_536), let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
         let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: lus)
-        if http.statusCode == 429 { throw ErreurHumalis.refus("Trop de tentatives de connexion. Réessayez dans quelques minutes.") }
+        if http.statusCode == 429 { throw ErreurHumalis.refusDuServeur("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut: 429) }
         guard (200..<300).contains(http.statusCode), let nonce = corps?["nonce"].enTexte, !nonce.isEmpty else {
             let message = corps?["message"].enTexte ?? ""
             throw ErreurHumalis.refus(message.isEmpty ? nonRegle : message)

@@ -1445,6 +1445,8 @@ export const SERVEUR_JS = `
   const PAS_DE_REPONSE = "Le serveur n'a pas répondu.";
   /** La raison du dernier échec, que reçoit « si erreur » (« raison ») : la phrase du serveur quand il refuse. */
   let derniereRaison = PAS_DE_REPONSE;
+  /** Le statut de ce refus (« erreur.statut »), ou rien sans réponse. */
+  let dernierStatut = null;
 
 ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
   async function appeler(adresse, options, actuelle, temoin) {
@@ -1457,7 +1459,7 @@ ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
       if (!reponse.ok) {
         // Un refus du serveur (« le champ « prix » doit être un nombre ») : sa raison, pour « si erreur ».
         const corps = await reponse.json().catch(() => null);
-        throw new Error(typeof corps?.erreur === 'string' && corps.erreur !== '' ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : PAS_DE_REPONSE);
+        throw Object.assign(new Error(typeof corps?.erreur === 'string' && corps.erreur !== '' ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : PAS_DE_REPONSE), { statut: reponse.status });
       }
       const texte = await reponse.text();
       if (texte === '') return actuelle;
@@ -1469,6 +1471,7 @@ ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
       // L'envoi dont dépend la suite d'un événement : elle ne s'exécute pas s'il est refusé.
       if (temoin) temoin.refuse = true;
       // Jamais le texte anglais du navigateur (« Failed to fetch ») ni celui d'une réponse illisible.
+      dernierStatut = erreur?.statut ?? null;
       derniereRaison = erreur instanceof Error && !(erreur instanceof TypeError) && !(erreur instanceof SyntaxError) ? erreur.message : PAS_DE_REPONSE;
       // Une raison précise (une limite dépassée, un refus du serveur) se lit telle quelle, comme sur le site web.
       if (silence === 0) afficherMessage(derniereRaison === PAS_DE_REPONSE ? "Le serveur n'a pas répondu. Réessayez dans un instant." : derniereRaison, 'erreur');
@@ -1493,6 +1496,7 @@ ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
       silence += oui ? 1 : -1;
     },
     raison: () => derniereRaison,
+    statut: () => dernierStatut,
     lire: (adresse, actuelle) => appeler(adresse, { method: 'GET' }, actuelle),
     // « avec id dans produit » : un seul élément, par son identifiant.
     lireUn: async (adresse, id, actuelle) => (id === null || id === undefined || id === '' ? actuelle : appeler(avecId(adresse, id), { method: 'GET' }, actuelle)),
@@ -1541,8 +1545,8 @@ export const SESSION_JS = `
 
   /** Vrai si la connexion a réussi ; sinon un message d'erreur s'affiche (dans « essayer », l'erreur est levée : « si erreur » la reçoit). */
   async function seConnecter(email, motDePasse, lever = false) {
-    const refuser = (message) => {
-      if (lever) throw new Error(message);
+    const refuser = (message, statut = null) => {
+      if (lever) throw Object.assign(new Error(message), { statut });
       afficherMessage(message, 'erreur');
       return false;
     };
@@ -1557,9 +1561,9 @@ export const SESSION_JS = `
     } catch {
       return refuser("Le serveur n'a pas répondu. Réessayez dans un instant.");
     }
-    if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.');
+    if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', reponse.status);
     // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
-    if (!reponse.ok) return refuser('Email ou mot de passe incorrect.');
+    if (!reponse.ok) return refuser('Email ou mot de passe incorrect.', reponse.status);
     // La réponse contient aussi un jeton : il n'est pas gardé, le cookie du pack suffit.
     await relireSession();
     return true;
@@ -1567,8 +1571,8 @@ export const SESSION_JS = `
 
   /** « supprimer mon compte » : réussie, la session se ferme comme avec « se deconnecter ». */
   async function supprimerMonCompte(motDePasse, lever = false) {
-    const refuser = (message) => {
-      if (lever) throw new Error(message);
+    const refuser = (message, statut = null) => {
+      if (lever) throw Object.assign(new Error(message), { statut });
       afficherMessage(message, 'erreur');
       return false;
     };
@@ -1583,11 +1587,11 @@ export const SESSION_JS = `
     } catch {
       return refuser("Le serveur n'a pas répondu. Réessayez dans un instant.");
     }
-    if (reponse.status === 429) return refuser('Trop de tentatives. Réessayez dans quelques minutes.');
+    if (reponse.status === 429) return refuser('Trop de tentatives. Réessayez dans quelques minutes.', reponse.status);
     if (!reponse.ok) {
       const corps = await reponse.json().catch(() => null);
       const raison = corps?.erreur ?? "le compte n'a pas été supprimé";
-      return refuser(raison.charAt(0).toUpperCase() + raison.slice(1) + '.');
+      return refuser(raison.charAt(0).toUpperCase() + raison.slice(1) + '.', reponse.status);
     }
     globalThis.dispatchEvent?.(new CustomEvent('humalis:compte-supprime'));
     globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion'));
@@ -1597,8 +1601,8 @@ export const SESSION_JS = `
 
   /** Un appel aux routes des comptes : vrai si le serveur l'a pris, sinon son message (ou celui donné). */
   async function envoyerAuCompte(chemin, donnees, lever, sansRaison) {
-    const refuser = (message) => {
-      if (lever) throw new Error(message);
+    const refuser = (message, statut = null) => {
+      if (lever) throw Object.assign(new Error(message), { statut });
       afficherMessage(message, 'erreur');
       return false;
     };
@@ -1608,10 +1612,10 @@ export const SESSION_JS = `
     } catch {
       return refuser("Le serveur n'a pas répondu. Réessayez dans un instant.");
     }
-    if (reponse.status === 429) return refuser('Trop de tentatives. Réessayez dans quelques minutes.');
+    if (reponse.status === 429) return refuser('Trop de tentatives. Réessayez dans quelques minutes.', reponse.status);
     if (!reponse.ok) {
       const corps = await reponse.json().catch(() => null);
-      return refuser(corps?.erreur ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : sansRaison);
+      return refuser(corps?.erreur ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : sansRaison, reponse.status);
     }
     return true;
   }

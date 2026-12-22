@@ -387,7 +387,7 @@ async function appelerSource(adresse, options, actuelle, appel) {
     return lue;
   } catch (erreur) {
     const message = await messageDeLErreur(erreur, source);
-    derniereRaison = message; echecs++;
+    derniereRaison = message; dernierStatut = erreur instanceof ErreurSource && erreur.code > 0 ? erreur.code : null; echecs++;
     if (appel.temoin) appel.temoin.refuse = true;
     appel.suivi?.({ statut: erreur instanceof ErreurSource && erreur.code === 404 ? 'introuvable' : 'erreur', message });
     if (!appel.silencieux) dire(message, 'erreur', appel.relancer);
@@ -442,7 +442,7 @@ async function telechargerDeLaSource(adresse, nom, options) {
     }
   } catch (erreur) {
     const message = await messageDeLErreur(erreur, source);
-    derniereRaison = message; echecs++;
+    derniereRaison = message; dernierStatut = erreur instanceof ErreurSource && erreur.code > 0 ? erreur.code : null; echecs++;
     if (options.temoin) options.temoin.refuse = true;
     if (!options.silencieux) dire(message, 'erreur');
     return false;
@@ -523,7 +523,7 @@ const DEMANDEE = 'Connectez-vous pour continuer.';
 const TRACE = 'humalis.session';
 function tracer(ouverte) { try { if (ouverte) localStorage.setItem(TRACE, '1'); else localStorage.removeItem(TRACE); } catch {} }
 function tracee() { try { return localStorage.getItem(TRACE) === '1'; } catch { return false; } }
-class SessionFinie extends Error { constructor(message, expiree, dejaDite) { super(message); this.expiree = expiree; this.dejaDite = dejaDite; } }
+class SessionFinie extends Error { constructor(message, expiree, dejaDite) { super(message); this.expiree = expiree; this.dejaDite = dejaDite; this.statut = 401; } }
 const client = createSessionClient({
   request: async (_chemin, lancer) => { const reponse = await lancer(); if (reponse.status === 401) throw Object.assign(new Error('401'), { status: 401 }); return reponse; },
   refresh: async () => { const jeton = csrf(); const reponse = await fetch(BASE + '/auth/refresh', { method: 'POST', credentials: 'same-origin', ...(jeton ? { headers: { 'x-csrf-token': decodeURIComponent(jeton) } } : {}) }); if (!reponse.ok) throw Object.assign(new Error(PAS_DE_REPONSE), { status: reponse.status }); },
@@ -546,7 +546,9 @@ async function avecSession(lancer) {
 
 function serveurTexte(sources: boolean, renouveler: boolean): string {
   return String.raw`
-let derniereRaison = PAS_DE_REPONSE, echecs = 0, silence = 0;
+let derniereRaison = PAS_DE_REPONSE, dernierStatut = null, echecs = 0, silence = 0;
+/** Une réponse refusée : sa raison, et son statut pour « erreur.statut ». */
+const refusDuServeur = (message, statut) => Object.assign(new Error(message), { statut });
 function dire(message, genre, relancer) { if (silence === 0) afficherMessage(message, genre, relancer); }
 async function reduireImage(fichier) {
   const image = await createImageBitmap(fichier);
@@ -583,10 +585,10 @@ async function appeler(adresse, options, actuelle, temoin) {
     const lancer = () => lecture ? lireEnCommun(adresse, BASE + adresse, envoi) : envoyerAvecJeton(BASE + adresse, envoi);
     const reponse = await ${renouveler ? 'avecSession(lancer)' : 'lancer()'};
     if (reponse.status === 404 && lecture) return actuelle;
-    ${renouveler ? '' : "if (reponse.status === 401) throw new Error('Connectez-vous pour continuer.');"}
+    ${renouveler ? '' : "if (reponse.status === 401) throw refusDuServeur('Connectez-vous pour continuer.', 401);"}
     if (!reponse.ok) {
       const corps = await reponse.json().catch(() => null);
-      throw new Error(typeof corps?.erreur === 'string' && corps.erreur !== '' ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : PAS_DE_REPONSE);
+      throw refusDuServeur(typeof corps?.erreur === 'string' && corps.erreur !== '' ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : PAS_DE_REPONSE, reponse.status);
     }
     if (!lecture) oublier(adresse, options.method ?? 'POST');
     const texte = await reponse.text();
@@ -596,7 +598,7 @@ async function appeler(adresse, options, actuelle, temoin) {
     if (lecture && seGarde(reponse) && epoque === epoqueLectures) garder(adresse, valeur, texte);
     return valeur;
   } catch (erreur) {
-    echecs++; derniereRaison = raisonDe(erreur);
+    echecs++; derniereRaison = raisonDe(erreur); dernierStatut = erreur?.statut ?? null;
     // L'envoi dont dépend la suite d'un événement : elle ne s'exécute pas s'il est refusé.
     if (temoin) temoin.refuse = true;
     if (${renouveler ? 'erreur instanceof SessionFinie && erreur.dejaDite' : 'false'}) return actuelle;
@@ -608,10 +610,10 @@ async function telecharger(adresse, id, options) {
   try {
     const lancer = () => fetch(BASE + adresseSure(avecId(adresse, id)) + '/bon', { method: 'GET', credentials: 'same-origin' });
     const reponse = await ${renouveler ? 'avecSession(lancer)' : 'lancer()'};
-    ${renouveler ? '' : "if (reponse.status === 401) throw new Error('Connectez-vous pour continuer.');"}
+    ${renouveler ? '' : "if (reponse.status === 401) throw refusDuServeur('Connectez-vous pour continuer.', 401);"}
     if (!reponse.ok) {
       const corps = await reponse.json().catch(() => null);
-      throw new Error(typeof corps?.erreur === 'string' && corps.erreur !== '' ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : PAS_DE_REPONSE);
+      throw refusDuServeur(typeof corps?.erreur === 'string' && corps.erreur !== '' ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : PAS_DE_REPONSE, reponse.status);
     }
     const nom = /filename="([^"]+)"/.exec(reponse.headers.get('Content-Disposition') ?? '')?.[1] ?? 'document.pdf';
     const adresseFichier = URL.createObjectURL(await reponse.blob());
@@ -619,7 +621,7 @@ async function telecharger(adresse, id, options) {
     document.body.append(lien); lien.click(); lien.remove();
     setTimeout(() => URL.revokeObjectURL(adresseFichier), 10000);
   } catch (erreur) {
-    echecs++; derniereRaison = raisonDe(erreur);
+    echecs++; derniereRaison = raisonDe(erreur); dernierStatut = erreur?.statut ?? null;
     if (options?.temoin) options.temoin.refuse = true;
     if (${renouveler ? 'erreur instanceof SessionFinie && erreur.dejaDite' : 'false'}) return;
     dire(derniereRaison === PAS_DE_REPONSE ? REESSAYER() : derniereRaison, 'erreur');
@@ -627,6 +629,7 @@ async function telecharger(adresse, id, options) {
 }
 export const serveur = {
   raison: () => derniereRaison,
+  statut: () => dernierStatut,
   echecs: () => echecs,
   taire: (oui) => { silence += oui ? 1 : -1; },
   lire: (adresse, actuelle, options) => ${sources ? "options?.source ? appelerSource(adresse, { method: 'GET' }, actuelle, options) : " : ''}appeler(adresse, { method: 'GET' }, actuelle),
@@ -679,8 +682,8 @@ export const utilisateur = {
   demanderLienMotDePasse, choisirMotDePasse, seDeconnecter, supprimerMonCompte, creerMonCompte, confirmerMonAdresse,
 };
 function entetesSession() { return ajouterCsrf(new Headers({ 'Content-Type': 'application/json', 'Accept-Language': langueDesRequetes() })); }
-function refuser(texte, dansUnEssai) {
-  if (dansUnEssai) throw new Error(texte);
+function refuser(texte, dansUnEssai, statut) {
+  if (dansUnEssai) throw refusDuServeur(texte, statut ?? null);
   dire(texte, 'erreur'); return false;
 }
 export async function relireSession() {
@@ -706,8 +709,8 @@ async function seConnecter(email, motDePasse, dansUnEssai = false) {
   try {
     reponse = await envoyerAvecJeton(BASE_AUTH + '/auth/login', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ email, password: motDePasse }) });
   } catch { return refuser(REESSAYER(), dansUnEssai); }
-  if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai);
-  if (!reponse.ok) return refuser('Email ou mot de passe incorrect.', dansUnEssai);
+  if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai, reponse.status);
+  if (!reponse.ok) return refuser('Email ou mot de passe incorrect.', dansUnEssai, reponse.status);
   ETAPE_CODE
   await relireSession(); return true;
 }
@@ -726,8 +729,8 @@ async function nonceExterne(externe, nonRegle, dansUnEssai) {
   try { reponse = await fetch(prefixeExterne(externe) + '/nonce', { method: 'POST', credentials: CREDENTIALS_AUTH }); }
   catch { return refuser(REESSAYER(), dansUnEssai); }
   const corps = await reponse.json().catch(() => null);
-  if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai);
-  if (!reponse.ok || typeof corps?.nonce !== 'string') return refuser(typeof corps?.message === 'string' && corps.message !== '' ? corps.message : nonRegle, dansUnEssai);
+  if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai, reponse.status);
+  if (!reponse.ok || typeof corps?.nonce !== 'string') return refuser(typeof corps?.message === 'string' && corps.message !== '' ? corps.message : nonRegle, dansUnEssai, reponse.status);
   return corps.nonce;
 }
 /** La raison d'un refus, telle que le serveur l'écrit (« erreur », ou « message » d'une API), en phrase. */
@@ -764,8 +767,8 @@ async function seConnecterAvecGoogle(dansUnEssai = false, externe) {
   try {
     reponse = await envoyerAvecJeton(externe ? prefixeExterne(externe) + '/google' : BASE_AUTH + '/auth/google', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ idToken: jeton, nonce, ...(externe?.code ? { code: String(externe.code) } : {}) }) });
   } catch { return refuser(REESSAYER(), dansUnEssai); }
-  if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai);
-  if (!reponse.ok) return refuser(raisonDuRefus(await reponse.json().catch(() => null), 'la connexion avec Google a été refusée'), dansUnEssai);
+  if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai, reponse.status);
+  if (!reponse.ok) return refuser(raisonDuRefus(await reponse.json().catch(() => null), 'la connexion avec Google a été refusée'), dansUnEssai, reponse.status);
   await relireSession(); return true;
 }
 function chargerApple() {
@@ -802,19 +805,19 @@ async function seConnecterAvecApple(dansUnEssai = false, externe) {
   try {
     reponse = await envoyerAvecJeton(externe ? prefixeExterne(externe) + '/apple' : BASE_AUTH + '/auth/apple', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ idToken: jeton, nonce, ...(externe?.code ? { code: String(externe.code) } : {}) }) });
   } catch { return refuser(REESSAYER(), dansUnEssai); }
-  if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai);
-  if (!reponse.ok) return refuser(raisonDuRefus(await reponse.json().catch(() => null), 'la connexion avec Apple a été refusée'), dansUnEssai);
+  if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', dansUnEssai, reponse.status);
+  if (!reponse.ok) return refuser(raisonDuRefus(await reponse.json().catch(() => null), 'la connexion avec Apple a été refusée'), dansUnEssai, reponse.status);
   await relireSession(); return true;
 }
 async function envoyerAuCompte(chemin, donnees, dansUnEssai, sansRaison) {
   let reponse;
   try { reponse = await envoyerAvecJeton(BASE_AUTH + chemin, { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify(donnees) }); }
   catch { return refuser(REESSAYER(), dansUnEssai); }
-  if (reponse.status === 429) return refuser('Trop de tentatives. Réessayez dans quelques minutes.', dansUnEssai);
-  if (reponse.status === 401) return refuser('Connectez-vous pour continuer.', dansUnEssai);
+  if (reponse.status === 429) return refuser('Trop de tentatives. Réessayez dans quelques minutes.', dansUnEssai, reponse.status);
+  if (reponse.status === 401) return refuser('Connectez-vous pour continuer.', dansUnEssai, reponse.status);
   if (!reponse.ok) {
     const corps = await reponse.json().catch(() => null), raison = corps?.erreur;
-    return refuser(raison ? raison.charAt(0).toUpperCase() + raison.slice(1) + '.' : sansRaison, dansUnEssai);
+    return refuser(raison ? raison.charAt(0).toUpperCase() + raison.slice(1) + '.' : sansRaison, dansUnEssai, reponse.status);
   }
   return true;
 }
@@ -825,7 +828,7 @@ async function payer(adresse, id, dansUnEssai = false) {
   try { reponse = await envoyerAvecJeton(BASE_AUTH + adresseSure(avecId(adresse, id)), { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ retour: location.pathname }) }); }
   catch { return refuser(REESSAYER(), dansUnEssai); }
   const corps = await reponse.json().catch(() => null);
-  if (!reponse.ok || !corps?.url) return refuser(corps?.erreur ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : "Le paiement n'a pas pu commencer.", dansUnEssai);
+  if (!reponse.ok || !corps?.url) return refuser(corps?.erreur ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : "Le paiement n'a pas pu commencer.", dansUnEssai, reponse.status);
   location.assign(corps.url);
   return true;
 }
@@ -865,7 +868,7 @@ async function demanderIaAvec(corps, surTexte, dansUnEssai = false) {
   catch { return refuser(REESSAYER(), dansUnEssai); }
   if (!reponse.ok || !reponse.body) {
     const corps = await reponse.json().catch(() => null);
-    return refuser(corps?.erreur ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : "L'IA n'a pas répondu.", dansUnEssai);
+    return refuser(corps?.erreur ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : "L'IA n'a pas répondu.", dansUnEssai, reponse.status);
   }
   let texte = '', reste = '';
   const decodeur = new TextDecoder();
@@ -932,10 +935,10 @@ async function changerMotDePasse(actuel, nouveau, dansUnEssai = false) {
   let reponse;
   try { const lancer = () => envoyerAvecJeton(BASE_AUTH + '/auth/mot-de-passe', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify({ actuel, nouveau }) }); reponse = await CHANGER_SESSION; }
   catch (erreur) { return refuser(ERREUR_CHANGER, dansUnEssai); }
-  if (reponse.status === 429) return refuser('Trop de tentatives. Réessayez dans quelques minutes.', dansUnEssai);
+  if (reponse.status === 429) return refuser('Trop de tentatives. Réessayez dans quelques minutes.', dansUnEssai, reponse.status);
   if (!reponse.ok) {
     const corps = await reponse.json().catch(() => null), raison = corps?.erreur ?? "le mot de passe n'a pas été changé";
-    return refuser(raison.charAt(0).toUpperCase() + raison.slice(1) + '.', dansUnEssai);
+    return refuser(raison.charAt(0).toUpperCase() + raison.slice(1) + '.', dansUnEssai, reponse.status);
   }
   return true;
 }
@@ -944,10 +947,10 @@ async function supprimerMonCompte(motDePasse, dansUnEssai = false) {
   let reponse;
   try { const lancer = () => envoyerAvecJeton(BASE_AUTH + '/auth/suppression-compte', { method: 'POST', headers: entetesSession(), credentials: CREDENTIALS_AUTH, body: JSON.stringify(motDePasse === undefined ? {} : { motDePasse }) }); reponse = await SUPPRIMER_SESSION; }
   catch (erreur) { return refuser(ERREUR_SUPPRIMER, dansUnEssai); }
-  if (reponse.status === 429) return refuser('Trop de tentatives. Réessayez dans quelques minutes.', dansUnEssai);
+  if (reponse.status === 429) return refuser('Trop de tentatives. Réessayez dans quelques minutes.', dansUnEssai, reponse.status);
   if (!reponse.ok) {
     const corps = await reponse.json().catch(() => null), raison = corps?.erreur ?? "le compte n'a pas été supprimé";
-    return refuser(raison.charAt(0).toUpperCase() + raison.slice(1) + '.', dansUnEssai);
+    return refuser(raison.charAt(0).toUpperCase() + raison.slice(1) + '.', dansUnEssai, reponse.status);
   }
   SUPPRIME_TRACE
   // Les données locales de ce compte quittent l'appareil, puis la session se ferme.
@@ -1254,7 +1257,7 @@ async function parlerAgent(route, agent, message, surTexte, dansUnEssai = false)
     if (epoque !== epoqueAgents) return false;
     if (!reponse.ok || !reponse.body) {
       const corps = await reponse.json().catch(() => null);
-      return refuser(refusAgent(reponse.status, corps), dansUnEssai);
+      return refuser(refusAgent(reponse.status, corps), dansUnEssai, reponse.status);
     }
     surTexte('');
     const erreur = await lireFluxAgent(reponse, route, agent, surTexte, undefined, epoque);
@@ -1316,7 +1319,7 @@ async function messageDuFichier(erreur, source) {
 export async function televerser(choisi, adresse, options, actuelle) {
   const fichiers = Array.isArray(choisi) ? choisi : choisi ? [choisi] : [];
   // Rien n'est parti : la suite de l'événement s'arrête, et « essayer » passe à « si erreur ».
-  const refuser = (message) => { echecs++; derniereRaison = message; if (options.temoin) options.temoin.refuse = true; };
+  const refuser = (message, statut = null) => { echecs++; derniereRaison = message; dernierStatut = statut; if (options.temoin) options.temoin.refuse = true; };
   const source = options.source === undefined ? SERVEUR_PROPRE : SOURCES[options.source];
   if (fichiers.length === 0) {
     const message = "Choisissez d'abord un fichier.";
@@ -1346,7 +1349,7 @@ export async function televerser(choisi, adresse, options, actuelle) {
     return Array.isArray(choisi) ? reponses : reponses[0];
   } catch (erreur) {
     const message = await messageDuFichier(erreur, source);
-    refuser(message);
+    refuser(message, erreur.code > 0 ? erreur.code : null);
     options.suivi?.({ statut: erreur.code === 404 ? 'introuvable' : 'erreur', message });
     if (!options.silencieux) (options.message ?? dire)(message, 'erreur');
     return actuelle;

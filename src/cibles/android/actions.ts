@@ -3,6 +3,7 @@
  * page, qui lit et change ses variables. Une requête attend sa réponse sans
  * bloquer l'écran.
  */
+import { litLeStatut, STATUT_DE_L_ERREUR } from '../../analyse/statut-erreur.js';
 import { decouperAdresse } from '../commun/adresses.js';
 import { ecrireNoyau } from '../commun/gpu.js';
 import { lireCible } from '../../analyse/navigation.js';
@@ -234,9 +235,17 @@ export class EcrivainActions {
           e.ligne(`if (${erreur} is java.util.concurrent.CancellationException) throw ${erreur}`);
           e.ligne(`val raisonErreur${this.numero} = raisonDe(${erreur})`);
           this.v.portee.variables.set('raison', `raisonErreur${this.numero}`);
+          // « erreur.statut » : écrit seulement si « si erreur » le lit.
+          const statutAvant = this.v.portee.variables.get(STATUT_DE_L_ERREUR);
+          if (litLeStatut(a.siErreur)) {
+            e.ligne(`val statutErreur${this.numero}: Any? = statutDe(${erreur})`);
+            this.v.portee.variables.set(STATUT_DE_L_ERREUR, `statutErreur${this.numero}`);
+          }
           // Dans un formulaire, la suite s'exécute, mais les champs restent remplis pour corriger.
           if (c.formulaire) e.ligne('garderLesChamps = true');
           this.branche(e, a.siErreur, c);
+          if (statutAvant !== undefined) this.v.portee.variables.set(STATUT_DE_L_ERREUR, statutAvant);
+          else this.v.portee.variables.delete(STATUT_DE_L_ERREUR);
           if (avant !== undefined) this.v.portee.variables.set('raison', avant);
           else this.v.portee.variables.delete('raison');
         });

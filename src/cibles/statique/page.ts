@@ -1,3 +1,4 @@
+import { litLeStatut, STATUT_DE_L_ERREUR } from '../../analyse/statut-erreur.js';
 import { codeDuChoix, lucideDe } from '../commun/icone-choix.js';
 import { champsAffiches, type Affichage } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
@@ -480,6 +481,7 @@ export class GenerateurPage {
         case 'essayer':
           // « si erreur » lit « raison » : un texte.
           this.contexte.types.set('raison', { genre: 'texte' });
+          this.contexte.types.set(STATUT_DE_L_ERREUR, { genre: 'nombre' });
           for (const liste of sousActions(action)) this.parcourirActions(liste);
           break;
       }
@@ -1194,6 +1196,9 @@ ${prise}${code}}
           const echecs = `echecsEssai${n > 1 ? n : ''}`;
           const raison = `raisonEssai${n > 1 ? n : ''}`;
           const requetes = contientAppelServeur(action.corps);
+          // « erreur.statut » : écrit seulement si « si erreur » le lit.
+          const avecStatut = litLeStatut(action.siErreur), statut = `statutEssai${n > 1 ? n : ''}`;
+          const lus = avecStatut ? ['raison', STATUT_DE_L_ERREUR] : ['raison'];
           // Dans une fonction ou un programme (code sans « await ») : un « try » ordinaire, où « rendre », « arreter »
           // et « passer au suivant » gardent leur sens.
           if (this.dansFonctionGlobale && (!requetes || this.requetesDirectes)) {
@@ -1207,7 +1212,8 @@ ${prise}${code}}
               const relance = this.erreursARelancer();
               if (relance) e.ligne(`if (${relance}) throw erreur;`);
               e.ligne(`const raison = raisonHumalis(erreur);`);
-              this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modifiees);
+              if (avecStatut) e.ligne(`const ${nomJs(STATUT_DE_L_ERREUR)} = erreur?.statut ?? null;`);
+              this.ecrireActions(e, action.siErreur, new Set([...locales, ...lus]), modifiees);
             });
             e.ligne('}');
             break;
@@ -1217,7 +1223,7 @@ ${prise}${code}}
             // Le message automatique se tait : c'est « si erreur » qui parle.
             e.ligne('serveur.taire(true);');
           }
-          e.ligne(`let ${raison};`);
+          e.ligne(`let ${raison}${avecStatut ? `, ${statut}` : ''};`);
           e.ligne('try {');
           e.indenter(() =>
             e.bloc(`${raison} = ${contientRequete(action.corps) ? 'await (async ' : '('}() => {`, () => {
@@ -1232,7 +1238,7 @@ ${prise}${code}}
             }, '})();'),
           );
           e.ligne('} catch (erreur) {');
-          e.indenter(() => e.ligne(`${raison} = erreur instanceof Error ? erreur.message : String(erreur);`));
+          e.indenter(() => e.ligne(`${raison} = erreur instanceof Error ? erreur.message : String(erreur);${avecStatut ? ` ${statut} = erreur?.statut ?? null;` : ''}`));
           if (requetes) {
             e.ligne('} finally {');
             e.indenter(() => e.ligne('serveur.taire(false);'));
@@ -1242,7 +1248,9 @@ ${prise}${code}}
             e.bloc(`if (${raison} !== undefined) {`, () => {
               if (this.formulaireEnCours) e.ligne('$garder = true;');
               e.ligne(`const raison = ${raison};`);
-              this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modifiees);
+              // Un envoi refusé n'est pas levé : le transport garde son statut avec sa raison.
+              if (avecStatut) e.ligne(`const ${nomJs(STATUT_DE_L_ERREUR)} = ${requetes ? `${statut} === undefined ? serveur.statut() : ${statut}` : statut};`);
+              this.ecrireActions(e, action.siErreur, new Set([...locales, ...lus]), modifiees);
             });
           }
           break;

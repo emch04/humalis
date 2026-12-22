@@ -82,9 +82,9 @@ public static class IaServeur
         }
         return code switch
         {
-            401 => new ErreurHumalis("Connectez-vous pour continuer."),
-            403 => new ErreurHumalis("Vous n'avez pas le droit d'utiliser cette IA."),
-            429 => new ErreurHumalis("Trop de questions pour le moment. Patientez un instant, puis réessayez."),
+            401 => new ErreurHumalis("Connectez-vous pour continuer.", statut: 401),
+            403 => new ErreurHumalis("Vous n'avez pas le droit d'utiliser cette IA.", statut: 403),
+            429 => new ErreurHumalis("Trop de questions pour le moment. Patientez un instant, puis réessayez.", statut: 429),
             _ => new ErreurHumalis(Serveur.PasDeReponse),
         };
     }

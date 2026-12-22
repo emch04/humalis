@@ -55,7 +55,10 @@ import org.json.JSONTokener
  */
 
 /** Une erreur dite à la personne : le serveur a refusé, ou n'a pas répondu. */
-class ErreurHumalis(val raison: String, val sansReseau: Boolean = false) : Exception(raison)
+class ErreurHumalis(val raison: String, val sansReseau: Boolean = false, /** Le statut d'une réponse refusée (« erreur.statut » : 401, 429…). */ val statut: Int? = null) : Exception(raison)
+
+/** « erreur.statut » : le statut de la réponse refusée ; rien sans réponse, ou pour une autre erreur. */
+fun statutDe(erreur: Throwable): Any? = (erreur as? ErreurHumalis)?.statut?.toDouble()
 
 /** Le message d'une erreur rattrapée par « essayer » : celui d'un refus, sinon celui de l'outil qui a échoué. */
 fun raisonDe(erreur: Exception): String = (erreur as? ErreurHumalis)?.raison ?: erreur.message ?: "Une erreur est survenue."
@@ -2229,15 +2232,17 @@ object Serveur {
     private fun suivre(depart: Any?, chemin: String?): Any? =
         (chemin ?: "").split('.').filter { it.isNotEmpty() }.fold(depart) { v, cle -> champ(v, cle) }
 
-    private fun refus(r: Reponse, source: SourceHumalis?): ErreurHumalis {
-        if (source != null && r.code == 429) return ErreurHumalis("Trop de demandes en peu de temps. Patientez un moment, puis réessayez.")
-        if (source != null && r.code == 401) return ErreurHumalis("Connectez-vous pour continuer.")
+    private fun refus(r: Reponse, source: SourceHumalis?): ErreurHumalis = ErreurHumalis(raisonDuRefus(r, source), statut = r.code)
+
+    private fun raisonDuRefus(r: Reponse, source: SourceHumalis?): String {
+        if (source != null && r.code == 429) return "Trop de demandes en peu de temps. Patientez un moment, puis réessayez."
+        if (source != null && r.code == 401) return "Connectez-vous pour continuer."
         var t = texte(suivre(lireJson(r.corps), source?.erreurDans ?: "erreur"))
-        if (source != null && r.code == 404 && t.isEmpty()) return ErreurHumalis("Ce que vous cherchez n'existe pas.")
+        if (source != null && r.code == 404 && t.isEmpty()) return "Ce que vous cherchez n'existe pas."
         // Un 503 porte une phrase écrite pour la personne (une pause, un plafond) ; le texte des autres 5xx est un détail interne.
-        if (t.isEmpty() || (source != null && r.code >= 500 && r.code != 503)) return ErreurHumalis(PAS_DE_REPONSE)
+        if (t.isEmpty() || (source != null && r.code >= 500 && r.code != 503)) return PAS_DE_REPONSE
         t = t.substring(0, 1).uppercase() + t.substring(1)
-        return ErreurHumalis(if (t.endsWith(".")) t else "#{t}.")
+        return if (t.endsWith(".")) t else "#{t}."
     }
 
     /**
@@ -2247,7 +2252,7 @@ object Serveur {
     private suspend fun refusDe(r: Reponse, source: SourceHumalis?): ErreurHumalis {
         if (source != null && r.code == 401 && source.session && source.erreurDans != null) {
             val t = texte(suivre(lireJson(r.corps), source.erreurDans))
-            if (t.isNotEmpty() && sessionOuverte(source)) return ErreurHumalis(t.substring(0, 1).uppercase() + t.substring(1) + if (t.endsWith(".")) "" else ".")
+            if (t.isNotEmpty() && sessionOuverte(source)) return ErreurHumalis(t.substring(0, 1).uppercase() + t.substring(1) + (if (t.endsWith(".")) "" else "."), statut = r.code)
         }
         return refus(r, source)
     }
@@ -2296,7 +2301,7 @@ object Serveur {
                 suivi?.invoke(EtatRequete("introuvable"))
                 return null
             }
-            if (r.code == 401 && source == null) throw ErreurHumalis("Connectez-vous pour continuer.")
+            if (r.code == 401 && source == null) throw ErreurHumalis("Connectez-vous pour continuer.", statut = 401)
             if (r.code !in 200..299) {
                 val erreur = refusDe(r, source)
                 if (r.code == 404 && suivi != null) {
@@ -2519,9 +2524,9 @@ object Session {
 
     suspend fun seConnecter(email: String, motDePasse: String) {
         val r = brut("/auth/login", "POST", fiche("email" to email, "password" to motDePasse)) ?: throw ErreurHumalis(PAS_DE_REPONSE)
-        if (r.first == 429) throw ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.")
+        if (r.first == 429) throw ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut = 429)
         // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
-        if (r.first !in 200..299) throw ErreurHumalis("Email ou mot de passe incorrect.")
+        if (r.first !in 200..299) throw ErreurHumalis("Email ou mot de passe incorrect.", statut = r.first)
         val donnees = champ(r.second, "data")
         // Le compte a le code à six chiffres : pas encore de session, l'écran du code l'ouvrira.
         if (texte(champ(donnees, "etape")) == "code") {
@@ -2543,7 +2548,7 @@ object Session {
 
     suspend fun changerMotDePasse(actuel: String, nouveau: String) {
         val r = brut("/auth/mot-de-passe", "POST", fiche("actuel" to actuel, "nouveau" to nouveau)) ?: throw ErreurHumalis(PAS_DE_REPONSE)
-        if (r.first == 429) throw ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.")
+        if (r.first == 429) throw ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut = 429)
         if (r.first !in 200..299) {
             val raison = texte(champ(r.second, "erreur")).ifEmpty { "le mot de passe n'a pas été changé" }
             throw ErreurHumalis(raison.substring(0, 1).uppercase() + raison.substring(1).removeSuffix(".") + ".")
@@ -2560,7 +2565,7 @@ object Session {
     suspend fun choisirMotDePasse(nouveau: String) {
         val lien = jetonDeLien ?: throw ErreurHumalis("Ouvrez le lien reçu par e-mail pour choisir votre mot de passe.")
         val code = Serveur.statut("/auth/reset-password", "POST", fiche("token" to lien, "password" to nouveau))
-        if (code == 429) throw ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.")
+        if (code == 429) throw ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut = 429)
         if (code !in 200..299) throw ErreurHumalis("Ce lien n'est plus valable. Demandez-en un nouveau.")
         jetonDeLien = null
     }
@@ -2598,7 +2603,7 @@ object Session {
     suspend fun supprimerMonCompte(motDePasse: String?) {
         val compte = compteGarde
         val r = brut("/auth/suppression-compte", "POST", if (motDePasse == null) fiche() else fiche("motDePasse" to motDePasse)) ?: throw ErreurHumalis(PAS_DE_REPONSE)
-        if (r.first == 429) throw ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.")
+        if (r.first == 429) throw ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut = 429)
         if (r.first !in 200..299) {
             val raison = texte(champ(r.second, "erreur")).ifEmpty { "le compte n'a pas été supprimé" }
             throw ErreurHumalis(raison.substring(0, 1).uppercase() + raison.substring(1).removeSuffix(".") + ".")

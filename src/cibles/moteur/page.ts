@@ -11,6 +11,7 @@
  * variable (`compteur.v`) et la façon de dessiner.
  */
 
+import { litLeStatut, STATUT_DE_L_ERREUR } from '../../analyse/statut-erreur.js';
 import { codeDuChoix, lucideDe } from '../commun/icone-choix.js';
 import { htmlMisEnForme } from '../commun/mise-en-forme.js';
 import { sansTextes } from '../commun/sans-textes.js';
@@ -892,6 +893,9 @@ export class GenerateurMoteur extends GenerateurPage {
         const n = ++this.compteurs.essais;
         const echecs = `$echecsEssai${n}`;
         const raison = `$raison${n}`;
+        // « erreur.statut » : écrit seulement si « si erreur » le lit.
+        const avecStatut = litLeStatut(action.siErreur), statut = `$statut${n}`;
+        const lus = avecStatut ? ['raison', STATUT_DE_L_ERREUR] : ['raison'];
         const requetes = JSON.stringify(action.corps).match(/"type":"(requete|suppression|modification|envoiFichier|telechargementSource)"/) !== null;
         // Dans une fonction (code sans « await ») : un « try » ordinaire, où « rendre », « arreter » et
         // « passer au suivant » gardent leur sens ; « si erreur » s'écrit dans le « catch ».
@@ -904,7 +908,8 @@ export class GenerateurMoteur extends GenerateurPage {
           }, '} catch (erreur) {');
           e.indenter(() => {
             e.ligne('const raison = erreur instanceof Error ? erreur.message : String(erreur);');
-            this.avecHors(['raison'], () => this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modif));
+            if (avecStatut) e.ligne(`const ${nomJs(STATUT_DE_L_ERREUR)} = erreur?.statut ?? null;`);
+            this.avecHors(lus, () => this.ecrireActions(e, action.siErreur, new Set([...locales, ...lus]), modif));
           });
           e.ligne('}');
           return true;
@@ -913,7 +918,7 @@ export class GenerateurMoteur extends GenerateurPage {
           e.ligne(`const ${echecs} = serveur.echecs();`);
           e.ligne('serveur.taire(true);');
         }
-        e.ligne(`let ${raison};`);
+        e.ligne(`let ${raison}${avecStatut ? `, ${statut}` : ''};`);
         e.ligne('try {');
         e.indenter(() => e.bloc(`${raison} = ${contientRequete(action.corps) ? 'await (async ' : '('}() => {`, () => {
           const avant = this.essai;
@@ -926,7 +931,7 @@ export class GenerateurMoteur extends GenerateurPage {
           e.ligne('return undefined;');
         }, '})();'));
         e.ligne('} catch (erreur) {');
-        e.indenter(() => e.ligne(`${raison} = erreur instanceof Error ? erreur.message : String(erreur);`));
+        e.indenter(() => e.ligne(`${raison} = erreur instanceof Error ? erreur.message : String(erreur);${avecStatut ? ` ${statut} = erreur?.statut ?? null;` : ''}`));
         if (requetes) {
           e.ligne('} finally {');
           e.indenter(() => e.ligne('serveur.taire(false);'));
@@ -936,7 +941,9 @@ export class GenerateurMoteur extends GenerateurPage {
           e.bloc(`if (${raison} !== undefined) {`, () => {
             if (this.formulaireEnCours) e.ligne('$garder = true;');
             e.ligne(`const raison = ${raison};`);
-            this.avecHors(['raison'], () => this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modif));
+            // Un envoi refusé n'est pas levé : le transport garde son statut avec sa raison.
+            if (avecStatut) e.ligne(`const ${nomJs(STATUT_DE_L_ERREUR)} = ${requetes ? `${statut} === undefined ? serveur.statut() : ${statut}` : statut};`);
+            this.avecHors(lus, () => this.ecrireActions(e, action.siErreur, new Set([...locales, ...lus]), modif));
           });
         }
         return true;
