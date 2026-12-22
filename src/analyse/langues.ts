@@ -72,6 +72,7 @@ function textesDesOptions(instruction: Instruction, vus: LitteralChaine[]): void
         vus.push(style.texte ?? { type: 'Chaine', parties: style.parties, ligne: instruction.ligne });
       }
     }
+    for (const texte of instruction.etiquettes?.elements ?? []) if (texte.type === 'Chaine') vus.push(texte);
     if (instruction.indice !== undefined) vus.push(instruction.indiceTexte ? plat(instruction.indiceTexte) : litteralDe(instruction.indice, instruction.ligne));
   }
   if (instruction.type === 'Graphique') {
@@ -158,6 +159,9 @@ function textesCalcules(programme: Programme): LitteralChaine[] {
   calculs([programme.pages, programme.composants, programme.entete, programme.pied, programme.barreDessinee, programme.partages]);
   return vus;
 }
+
+/** « À domicile » → « a_domicile » : la valeur proposée pour un choix, sans accent ni majuscule. */
+const valeurProposee = (texte: string): string => texte.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'valeur';
 
 /** Les valeurs d'un choix ou d'une liste déroulante (« parmi [...] ») : elles partent au serveur. */
 function valeursDeChoix(noeud: unknown, vus: Expression[], selecteur?: 'selecteurLangue'): void {
@@ -330,13 +334,18 @@ export function analyserLangues(programme: Programme, diagnostics: Diagnostic[])
 
   // Les valeurs d'un choix partent au serveur telles qu'écrites.
   const choix: Expression[] = [];
-  valeursDeChoix(programme.pages, choix);
+  valeursDeChoix([programme.pages, programme.composants], choix);
   for (const parmi of choix) {
     const dedans: LitteralChaine[] = [];
     tousLesTextes(parmi, dedans);
     for (const texte of dedans) {
+      const ecrit = texteSource(texte.parties);
       if (texte.versions) {
-        erreur('la valeur d\'un choix est envoyée au serveur telle qu\'elle est écrite : elle ne se traduit pas. Retirez « en … "…" » de cette valeur.', texte.versions[0].ligne);
+        erreur(`la valeur d'un choix est envoyée au serveur telle qu'elle est écrite : elle ne se traduit pas. Donnez-lui une valeur, écrite après la traduction : valeur "${valeurProposee(ecrit)}".`, texte.versions[0].ligne);
+      } else if (traductions.has(ecrit) && texte.sansTraduction) {
+        avertir(`la valeur « ${ecrit} » est aussi un texte traduit : la comparer échouerait dans l'autre langue. Donnez à ce choix une valeur qui ne s'affiche nulle part, par exemple "${ecrit}" valeur "${valeurProposee(ecrit)}".`, texte.ligne);
+      } else if (traductions.has(ecrit)) {
+        avertir(`ce choix est traduit par le bloc « traductions » : la valeur envoyée change avec la langue. Donnez-lui sa valeur : "${ecrit}" valeur "${valeurProposee(ecrit)}".`, texte.ligne);
       }
     }
   }

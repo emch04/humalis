@@ -318,6 +318,12 @@ public static class Icones
     };
 }
 
+/// <summary>Une valeur possible d'un choix, et ce que la personne lit.</summary>
+public sealed record ChoixPossible(string Valeur, string Texte)
+{
+    public override string ToString() => Texte;
+}
+
 public static class UI
 {
     // ─── Assembler ───────────────────────────────────────────────────────
@@ -896,8 +902,15 @@ public static class UI
         t.LostKeyboardFocus += (_, _) => sortie = false;
     }
 
-    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null)
+    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<object?>? etiquettes = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null)
     {
+        // « "Haute" valeur "haute" » : chaque valeur, et ce que la personne lit (la valeur elle-même sans texte à part).
+        List<ChoixPossible> Choix()
+        {
+            var valeurs = V.L(parmi?.Invoke()).Select(V.T).ToList();
+            var textes = etiquettes is null ? valeurs : V.L(etiquettes()).Select(V.T).ToList();
+            return valeurs.Select((v, i) => new ChoixPossible(v, i < textes.Count ? textes[i] : v)).ToList();
+        }
         if (depart is not null)
         {
             // « avec valeur … » : la valeur de départ est suivie tant que la personne n'a rien changé.
@@ -928,8 +941,21 @@ public static class UI
             case "liste":
             {
                 var c = new ComboBox { MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left };
-                new Effet(() => { c.ItemsSource = V.L(parmi?.Invoke()).Select(V.T).ToList(); c.SelectedItem = V.T(valeur.Lire()); });
-                c.SelectionChanged += (_, _) => { if (c.SelectedItem is string s) valeur.Ecrire(s); };
+                // La liste refaite (une autre langue) perd un instant son choix : la valeur gardée le redonne.
+                var refaite = false;
+                new Effet(() =>
+                {
+                    var actuel = V.T(valeur.Lire());
+                    var choix = Choix();
+                    refaite = true;
+                    try
+                    {
+                        if (c.ItemsSource is not List<ChoixPossible> avant || !avant.SequenceEqual(choix)) c.ItemsSource = choix;
+                        c.SelectedItem = choix.FirstOrDefault(x => x.Valeur == actuel);
+                    }
+                    finally { refaite = false; }
+                });
+                c.SelectionChanged += (_, _) => { if (!refaite && c.SelectedItem is ChoixPossible s) valeur.Ecrire(s.Valeur); };
                 saisie = c;
                 break;
             }
@@ -940,9 +966,9 @@ public static class UI
                 {
                     groupe.Children.Clear();
                     var actuel = V.T(valeur.Lire());
-                    foreach (var option in V.L(parmi?.Invoke()).Select(V.T))
+                    foreach (var (option, texte) in Choix())
                     {
-                        var r = new RadioButton { Content = option, GroupName = id, IsChecked = option == actuel };
+                        var r = new RadioButton { Content = texte, GroupName = id, IsChecked = option == actuel };
                         r.Checked += (_, _) => valeur.Ecrire(option);
                         groupe.Children.Add(r);
                     }

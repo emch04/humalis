@@ -50,7 +50,7 @@ function changeesParUnEvenement(corps: Instruction[]): Set<string> {
 }
 
 /** Les noms qu'une valeur lit. */
-function nomsLus(valeur: unknown): Set<string> {
+export function nomsLus(valeur: unknown): Set<string> {
   const noms = new Set<string>();
   parcourir(valeur, (n) => {
     if (n.type === 'Reference' && typeof n.nom === 'string') noms.add(n.nom);

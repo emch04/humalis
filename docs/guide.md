@@ -269,6 +269,7 @@ page "offre" :
 
 `{a la ligne}` passe à la ligne dans un texte. `{saut de ligne}` fait la même
 chose. Le nom d'une page, d'une scène ou d'un serveur, lui, tient sur une seule ligne.
+`\n` n'a pas de sens particulier ici : ce sont deux caractères, et `humalis verifier` le signale.
 
 ```humalis
 page "horaires" :
@@ -625,6 +626,20 @@ page "commande" :
             afficher "Grande taille"
         afficher "Commande envoyée"
 ```
+
+Le champ vaut le texte choisi. Pour montrer un texte et en garder un autre, écris sa valeur après :
+
+```humalis
+page "alerte" :
+    titre "Alerte"
+    liste deroulante "Gravité" parmi ["Haute" valeur "haute", "Basse" valeur "basse"]
+    si champ "Gravité" est "haute" :
+        texte "Quelqu'un sera prévenu tout de suite."
+```
+
+La personne lit « Haute » ; la page compare et envoie `haute`. Dans une application en plusieurs
+langues, la valeur ne change pas avec la langue :
+`parmi ["Haute" en anglais "High" valeur "haute", "Basse" en anglais "Low" valeur "basse"]`.
 
 ---
 
@@ -2654,6 +2669,26 @@ page "panier" :
 Les opérations : `+`, `-`, `*`, `/` et les parenthèses. Les nombres
 s'affichent à la française : `14 000`, `4,5`.
 
+Un `calcul` s'écrit aussi dans un `si`, un bloc ou un `pour chaque`, à côté de ce qui s'en sert.
+Les événements du même endroit le lisent, comme la valeur de départ d'un champ :
+
+```humalis
+page "commandes" :
+    variable commandes = [fiche avec nom "Table" et prix 80, fiche avec nom "Lampe" et prix 20]
+    variable choix = ""
+    titre "Commandes"
+    pour chaque c dans commandes :
+        calcul remise = c.prix * 0,1
+        texte "{c.nom} : {remise en euros} de remise"
+        bouton "Choisir {c.nom}" avec nom "choisir"
+        quand l'utilisateur clique sur "choisir" :
+            changer choix par "{c.nom}, {remise en euros} de moins"
+    texte choix
+```
+
+`quand la page se charge`, une touche du clavier et la fermeture d'une fenêtre ont lieu pour toute
+la page : dans un `pour chaque`, ils ne connaissent pas la ligne. Mets la ligne dans un composant.
+
 ### La valeur au choix
 
 `… si … sinon …` choisit une valeur selon une condition. Seule en bout de ligne
@@ -3375,6 +3410,10 @@ page "panier" :
 Types : `texte`, `nombre`, `booleen`, `date`, `liste de …` (`liste de nombres`, `liste de
 articles`), `dictionnaire`, `fonction`, ou un type déclaré. Un type ne contient pas encore une
 valeur de son propre type.
+
+Une `date` reçue se met en forme dans un texte, comme une date lue dans la page : `rendre "Créée le
+{jour}"` donne « Créée le 4 mars 2026 ». Pour la garder telle quelle (`2026-03-04`), reçois-la comme
+un `texte`.
 
 ### Une fonction passée comme valeur
 
@@ -8002,8 +8041,14 @@ page "produit" avec parametre id :
 - `est introuvable` : l'API répond 404, la fiche n'existe pas. Ce n'est pas une erreur : `est en erreur` reste faux,
   et `est en chargement` aussi. Sans ce cas, la page attendrait sans fin un produit qui n'existe pas.
 - Une page qui parle de l'état d'une variable montre l'erreur elle-même : Humalis n'ajoute pas son message.
+- `adresse API` : l'adresse vient d'une constante du haut du fichier (`constante API =
+  "https://api.exemple.fr"`). Avant de publier, il n'y a que cette ligne à changer.
 - `enveloppe "data"` : la réponse de l'API range ses données sous `data`.
-- `erreur dans "message"` : où l'API écrit ses messages d'erreur.
+- `erreur dans "message"` : où l'API écrit ses messages d'erreur. Celui d'un refus (4xx) ou d'un service en
+  pause (503) s'affiche tel quel, et `raison` le donne ; une autre panne (500, 502, 504) garde le
+  message général, car son texte n'est pas écrit pour la personne.
+- Un 401 fait relire la session une fois. Toujours ouverte, le message de l'API s'affiche (« Le mot de
+  passe actuel est incorrect. ») ; finie, la personne lit « Connectez-vous pour continuer. »
 - `session astratra` : l'API utilise la connexion des packs Astratra. Ses réponses sont alors
   attendues sous `data`, et ses erreurs dans `message`, comme celles des packs. Si l'API répond
   sans enveloppe, écris `enveloppe ""`.
@@ -8412,7 +8457,7 @@ page "assistant" :
 | Phrase | Ce qu'elle donne |
 |---|---|
 | `appel.etat` | `"connexion"`, `"ecoute"`, `"reflechit"`, `"parle"` ou `"fini"` |
-| `appel.entendu`, `appel.dit` | ce que la personne, puis l'IA, viennent de dire |
+| `appel.entendu`, `appel.dit` | ce que la personne, puis l'IA, viennent de dire : au plus les 320 derniers caractères, coupés sur un mot |
 | `appel.niveau` | la force de la voix qui parle, de 0 à 1 : de quoi animer un rond |
 | `appel.fin` | pourquoi c'est fini : `"raccroche"`, `"silence"`, `"limite"`, `"quota"`, `"micro refuse"`, `"indisponible"` ou `"reseau"` |
 | `couper la parole` | l'IA se tait, la conversation continue |
@@ -9023,6 +9068,7 @@ page "chiffres" :
     variable visites = [120, 180, 150, 210, 260, 320, 90]
     titre "Nos chiffres"
     graphique en courbe ventes avec etiquette mois et valeur montant en euros et description "Les ventes montent de janvier à février, puis baissent un peu en mars."
+    graphique en courbe douce et remplie ventes avec etiquette mois et valeur achats en euros et description "Les achats suivent les ventes, d'un peu plus bas."
     graphique en barres ventes avec etiquette mois et description "Les ventes dépassent les achats chaque mois." :
         serie "Ventes" valeur montant en euros avec couleur bleu
         serie "Achats" valeur achats en euros avec couleur orange
@@ -9031,6 +9077,10 @@ page "chiffres" :
 ```
 
 Les genres : `en courbe`, `en barres`, `en camembert`.
+
+`en courbe douce et remplie` arrondit la ligne et pose dessous un fond de la même couleur, qui
+s'efface jusqu'à zéro. La courbe passe par chaque valeur sans jamais la dépasser : elle ne montre ni un
+sommet ni un creux que les données n'ont pas. Les deux mots vont ensemble, avant la liste.
 
 On lit un graphique au doigt ou à la souris : toucher un point, une barre ou
 une part montre son étiquette et sa valeur, et glisser le doigt fait suivre la
@@ -9090,6 +9140,8 @@ page "catalogue" :
   propre : `lien "GitHub" sans traduction vers "https://github.com"`. Le texte reste tel que tu
   l'écris, ponctuation comprise : `texte "return total(somme);" sans traduction`.
 - `traductions anglais :` traduit une seule fois un texte répété.
+- Un choix traduit donne sa valeur, celle qui part au serveur dans toutes les langues :
+  `choix "Taille" parmi ["Petit" en anglais "Small" valeur "S", "Grand" en anglais "Large" valeur "L"]`.
 - `selecteur de langue` affiche le choix de la langue ; `changer langue par
   anglais` et `si langue est anglais :` s'utilisent dans les événements.
 - Le message de `copier` se traduit comme les autres textes :

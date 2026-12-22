@@ -278,6 +278,7 @@ page "offer" :
 
 `{a la ligne}` starts a new line inside a text. `{saut de ligne}` does the
 same. The name of a page, a scene or a server, however, stays on a single line.
+`\n` has no special meaning here: it is two characters, and `humalis verifier` points it out.
 
 ```humalis
 page "hours" :
@@ -635,6 +636,20 @@ page "order" :
 
 `choix` is a set of options, `liste deroulante` a drop-down list, `case a
 cocher` a checkbox; `parmi` means "among".
+
+The field's value is the chosen text. To show one text and keep another, write its `valeur` (value) after it:
+
+```humalis
+page "alert" :
+    titre "Alert"
+    liste deroulante "Severity" parmi ["High" valeur "high", "Low" valeur "low"]
+    si champ "Severity" est "high" :
+        texte "Someone will be told right away."
+```
+
+The person reads "High"; the page compares and sends `high`. In an app in several languages, the value
+does not change with the language:
+`parmi ["High" en francais "Haute" valeur "high", "Low" en francais "Basse" valeur "low"]`.
 
 ---
 
@@ -2672,6 +2687,26 @@ page "cart" :
         changer quantity par quantity + 1
 ```
 
+A `calcul` can also be written inside a `si`, a block or a `pour chaque`, next to what uses it.
+The events of the same place read it, and so does the starting value of a field:
+
+```humalis
+page "orders" :
+    variable orders = [fiche avec nom "Table" et prix 80, fiche avec nom "Lamp" et prix 20]
+    variable choice = ""
+    titre "Orders"
+    pour chaque c dans orders :
+        calcul discount = c.prix * 0,1
+        texte "{c.nom}: {discount en euros} off"
+        bouton "Choose {c.nom}" avec nom "choose"
+        quand l'utilisateur clique sur "choose" :
+            changer choice par "{c.nom}, {discount en euros} less"
+    texte choice
+```
+
+`quand la page se charge`, a keyboard key and the closing of a window happen for the whole page:
+inside a `pour chaque`, they do not know the row. Put the row in a component.
+
 Operations: `+`, `-`, `*`, `/` and parentheses. Numbers are displayed the
 French way: `14 000`, `4,5`.
 
@@ -3421,6 +3456,10 @@ page "cart" :
 Types: `texte`, `nombre`, `booleen`, `date`, `liste de …` (`liste de nombres`, `liste de
 articles`), `dictionnaire`, `fonction`, or a declared type. A type cannot yet contain a value of
 its own type.
+
+A `date` received by a function is formatted in a text, like a date read in the page: `rendre
+"Created on {day}"` gives "Created on 4 mars 2026" ("4 March 2026" in the English version of a site). To keep it as it is (`2026-03-04`), receive it
+as a `texte`.
 
 ### A function passed as a value
 
@@ -7981,8 +8020,14 @@ page "product_page" avec parametre id :
 - `est introuvable`: the API answers 404, the record does not exist. It is not an error: `est en erreur` stays false,
   and so does `est en chargement`. Without this case, the page would wait forever for a product that does not exist.
 - A page that mentions the state of a variable shows the error itself: Humalis adds no message of its own.
+- `adresse API`: the address comes from a constant at the top of the file (`constante API =
+  "https://api.example.com"`). Before publishing, that line is the only one to change.
 - `enveloppe "data"`: the API wraps its data under `data`.
-- `erreur dans "message"`: where the API writes its error messages.
+- `erreur dans "message"`: where the API writes its error messages. The message of a refusal (4xx) or of
+  a paused service (503) is shown as is, and `raison` gives it; any other failure (500, 502, 504) keeps
+  the general message, because its text is not written for the person.
+- A 401 makes the app read the session once more. If it is still open, the API's message is shown
+  ("The current password is incorrect."); if it is over, the person reads "Sign in to continue."
 - `session astratra`: the API uses the Astratra packs' login. Its answers are then expected under
   `data`, and its errors in `message`, like those of the packs. If the API answers without a
   wrapper, write `enveloppe ""`.
@@ -8387,7 +8432,7 @@ page "assistant" :
 | Phrase | What it gives |
 |---|---|
 | `appel.etat` (state) | `"connexion"` (connecting), `"ecoute"` (listening), `"reflechit"` (thinking), `"parle"` (speaking) or `"fini"` (over) |
-| `appel.entendu`, `appel.dit` | what the person, then the AI, just said |
+| `appel.entendu`, `appel.dit` | what the person, then the AI, just said: at most the last 320 characters, cut on a word |
 | `appel.niveau` (level) | how loud the current voice is, from 0 to 1: enough to animate a circle |
 | `appel.fin` (end) | why it is over: `"raccroche"` (hung up), `"silence"`, `"limite"` (time limit), `"quota"`, `"micro refuse"` (microphone denied), `"indisponible"` (unavailable) or `"reseau"` (network) |
 | `couper la parole` | the AI stops talking, the conversation goes on |
@@ -8998,6 +9043,7 @@ page "figures" :
     variable visits = [120, 180, 150, 210, 260, 320, 90]
     titre "Our figures"
     graphique en courbe sales avec etiquette month et valeur amount en euros et description "Sales rise from January to February, then dip slightly in March."
+    graphique en courbe douce et remplie sales avec etiquette month et valeur purchases en euros et description "Purchases follow sales, a little lower."
     graphique en barres sales avec etiquette month et description "Sales exceed purchases every month." :
         serie "Sales" valeur amount en euros avec couleur bleu
         serie "Purchases" valeur purchases en euros avec couleur orange
@@ -9006,6 +9052,10 @@ page "figures" :
 ```
 
 The kinds: `en courbe` (line), `en barres` (bars), `en camembert` (pie).
+
+`en courbe douce et remplie` (smooth and filled) rounds the line and lays a background of the same
+colour under it, fading out down to zero. The curve goes through every value without ever overshooting
+it: it shows no peak and no dip that the data does not have. The two words go together, before the list.
 
 Charts can be read by touch or with the mouse: touching a point, a bar or a
 slice shows its label and value, and sliding a finger moves the bubble along.
@@ -9068,6 +9118,8 @@ page "catalogue" :
   language, for a proper noun: `lien "GitHub" sans traduction vers "https://github.com"`. The text
   stays as you write it, punctuation included: `texte "return total(somme);" sans traduction`.
 - `traductions francais :` translates a repeated text once.
+- A translated choice gives its value, the one sent to the server in every language:
+  `choix "Size" parmi ["Small" en francais "Petit" valeur "S", "Large" en francais "Grand" valeur "L"]`.
 - `selecteur de langue` shows the language switcher; `changer langue par
   anglais` and `si langue est anglais :` are used in events.
 - The message of `copier` is translated like any other text:

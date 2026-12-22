@@ -27,6 +27,7 @@ import { ENTREES_ERREURS_MORCEAUX } from './erreurs-morceaux';
 import { ENTREES_ERREURS_ADRESSES } from './erreurs-adresses';
 import { ENTREES_ERREURS_SOURCES } from './erreurs-sources';
 import { ENTREES_ERREURS_VARIABLES_DES_BLOCS } from './erreurs-variables-des-blocs';
+import { ENTREES_ERREURS_BARRES } from './erreurs-barres';
 import { ENTREES_ERREURS_CAPTURE } from './erreurs-capture';
 import { ENTREES_ERREURS_CACHE } from './erreurs-cache';
 import { ENTREES_ERREURS_EXPERIENCES } from './erreurs-experiences';
@@ -6385,4 +6386,5 @@ page "entree" :
   ...ENTREES_ERREURS_SEQUENCES,
   ...ENTREES_ERREURS_UNREAL,
   ...ENTREES_ERREURS_UNREAL_VIDEO,
+  ...ENTREES_ERREURS_BARRES,
 ];

@@ -13,7 +13,7 @@ import { nomsChanges } from '../../ri/actions.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { simplifier } from '../../analyse/elements.js';
 import { verificationsDuChamp, libellesEnLangues } from '../../i18n/messages.js';
-import type { ComposantHumalis, Ecran, Etat, Gestionnaire, LangueRI, NoeudVue, Saisie, Test, TypeValeur, Valeur } from '../../ri/types.js';
+import type { ComposantHumalis, Ecran, Etat, Gestionnaire, LangueRI, NoeudVue, Reglages, Saisie, Test, TypeValeur, Valeur } from '../../ri/types.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
 import { GENRES_3D } from '../../analyse/jeux3d.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
@@ -1470,7 +1470,7 @@ export class GenerateurPage implements HotePage {
       if (!this.exact!.de(noeud) || !parties) return false;
       // Le même dessin que le site : sa géométrie, et le style de chaque partie (Humalis/GraphiquesDessines.swift).
       const styles = [...parties].map(([cle, code]) => `${chaineSwift(cle)}: ${code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1')}`).join(', ');
-      this.boiteExacte(e, noeud, () => e.ligne(`${this.appelGraphique(noeud, 'GraphiqueDessineHumalis')}, styles: [${styles}]).itemHumalis(StyleHumalis.ligne)`), [`.accessibilityIdentifier(${chaineSwift(noeud.id)})`]);
+      this.boiteExacte(e, noeud, () => e.ligne(`${this.appelGraphique(noeud, 'GraphiqueDessineHumalis')}${noeud.adoucie ? ', adoucie: true' : ''}, styles: [${styles}]).itemHumalis(StyleHumalis.ligne)`), [`.accessibilityIdentifier(${chaineSwift(noeud.id)})`]);
       return true;
     }
     if (noeud.type !== 'element') return false;
@@ -1482,7 +1482,7 @@ export class GenerateurPage implements HotePage {
     const clics = this.clics.get(noeud.id) ?? [];
     switch (noeud.genre) {
       case 'titre': case 'soustitre': case 'texte':
-        this.visible(e, noeud.id, () => this.boiteExacte(e, noeud, () => this.texteExact(e, noeud, code), [...this.toucher(clics), ...(noeud.genre === 'texte' ? [] : ['.accessibilityAddTraits(.isHeader)']), id]));
+        this.visible(e, noeud.id, () => this.boiteExacte(e, noeud, () => this.texteExact(e, noeud, code), [...(entree.texteCache ? ['.accessibilityElement(children: .ignore)', `.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : []), ...this.toucher(clics), ...(noeud.genre === 'texte' ? [] : ['.accessibilityAddTraits(.isHeader)']), id]));
         return true;
       case 'image':
         this.visible(e, noeud.id, () => this.ecrireImage(e, noeud, id, [], clics, []));
@@ -1512,7 +1512,8 @@ export class GenerateurPage implements HotePage {
             e.indenter(() => e.ligne('.modifier(CibleTactileHumalis())'));
           });
           e.ligne('}');
-          const nomSeul = noeud.reglages?.seule && noeud.reglages.icone ? [`.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : [];
+          // Un texte que le CSS cache (« font-size: 0 », le logo venant d'un ::before) reste le nom lu par VoiceOver.
+          const nomSeul = noeud.reglages?.description !== undefined ? this.descriptionLue(noeud.reglages) : (noeud.reglages?.seule && noeud.reglages.icone) || entree.texteCache ? [`.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : [];
           e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), `.buttonStyle(.plain)`, `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
         });
         return true;
@@ -1987,6 +1988,11 @@ export class GenerateurPage implements HotePage {
     } else e.ligne(texte);
   }
 
+  /** « avec description "Ouvrir le profil" » : ce que VoiceOver lit au lieu du texte. */
+  private descriptionLue(r: Reglages): string[] {
+    return [`.accessibilityLabel(Text(verbatim: ${r.descriptionValeur ? this.valeurs.enTexte(r.descriptionValeur) : r.descriptionLangues ? `t([${r.descriptionLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : chaineSwift(r.description!)}))`];
+  }
+
   private ecrireBouton(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, id: string, ancre: string[], survol: string[]): void {
     const clics = this.clics.get(noeud.id) ?? [];
     const formulaire = this.formulaireDe.get(noeud.id);
@@ -1999,9 +2005,7 @@ export class GenerateurPage implements HotePage {
     const raccourci = noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : [];
     // « bouton "E" avec description "Ouvrir le profil" » : VoiceOver lit la description au lieu du texte.
     const r = noeud.reglages;
-    const nomLu = r?.description !== undefined
-      ? [`.accessibilityLabel(Text(verbatim: ${r.descriptionValeur ? this.valeurs.enTexte(r.descriptionValeur) : r.descriptionLangues ? `t([${r.descriptionLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : chaineSwift(r.description)}))`]
-      : [];
+    const nomLu = r?.description !== undefined ? this.descriptionLue(r) : [];
     // « avec enfonce si … » : VoiceOver annonce « sélectionné », et le bouton prend le fond de la marque.
     const enfonce = noeud.enfonce === undefined ? undefined : noeud.enfonce === true ? 'true' : this.valeurs.condition(noeud.enfonce);
     this.modifieurs(e, noeud.options, 'bouton', [
@@ -2114,6 +2118,8 @@ export class GenerateurPage implements HotePage {
     const indice = saisie?.indiceValeur ? `, indice: ${this.valeurs.enTexte(saisie.indiceValeur)}` : saisie?.indiceLangues ? `, indice: t([${saisie.indiceLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : saisie?.indice !== undefined ? `, indice: ${chaineSwift(saisie.indice)}` : '';
     const parmi = saisie?.parmi ? this.valeurs.listePresente(saisie.parmi) : undefined;
     const valeurs = parmi ? (parmi.type.genre === 'liste' && parmi.type.de.genre === 'texte' ? parmi.code : `${parmi.code}.map { texteDe($0) }`) : '[]';
+    // « "Haute" valeur "haute" » : ce que la personne lit, au rang de sa valeur.
+    const etiquettes = saisie?.etiquettes ? `, etiquettes: ${this.valeurs.listePresente(saisie.etiquettes).code}` : '';
     const envoi: string[] = [];
     if (soumission && UNE_LIGNE.has(sorte)) envoi.push(`.onSubmit { ${this.appel(soumission)} }`, '.submitLabel(.send)');
     const pause = this.saisiesSuivies.find((s) => s.gestionnaire.cibles[0] === noeud.id && s.gestionnaire.declencheur === 'pauseSaisie');
@@ -2125,24 +2131,26 @@ export class GenerateurPage implements HotePage {
     if (this.exact && saisieLue && (lu || sorte === 'choix')) {
       const apres = [...this.desactive(noeud), ...envoi, id];
       if (sorte === 'choix') {
-        this.boiteExacte(e, origine, () => e.ligne(`ChoixHumalis(libelle: ${libelle}, valeurs: ${valeurs}, choisi: ${lien}${obligatoire}).itemHumalis(StyleHumalis.plein)`), apres);
+        this.boiteExacte(e, origine, () => e.ligne(`ChoixHumalis(libelle: ${libelle}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}${obligatoire}).itemHumalis(StyleHumalis.plein)`), apres);
         return;
       }
       if (lu!.masque) return;
       const s = this.codeExact(saisieLue);
       // L'étoile d'un champ obligatoire a sa propre couleur (« .humalis-obligatoire »), comme sur le site.
-      const etoile = this.exact.etoile(origine);
+      const etoile = this.exact.etoileCachee(origine) ? undefined : this.exact.etoile(origine);
+      const marque = saisie?.obligatoire && !this.exact.etoileCachee(origine) ? ' + " *"' : '';
       // Le <span> du libellé d'un champ obligatoire : son style ; caché à l'œil, il reste le nom lu par VoiceOver.
       const span = this.exact.libelle(origine);
-      const libelleLu = span?.masque ? undefined : `${etoile ? `(Text(verbatim: ${libelle}) + Text(verbatim: " *").foregroundStyle(couleurHumalis(${etoile})))` : `Text(verbatim: ${libelle}${saisie?.obligatoire ? ' + " *"' : ''})`}.modifier(StyleTexteHumalis(${span?.texte ?? lu!.texte}))`;
+      const libelleLu = span?.masque ? undefined : `${etoile ? `(Text(verbatim: ${libelle}) + Text(verbatim: " *").foregroundStyle(couleurHumalis(${etoile})))` : `Text(verbatim: ${libelle}${marque})`}.modifier(StyleTexteHumalis(${span?.texte ?? lu!.texte}))`;
       const nom = span?.masque ? `, nom: ${libelle}` : '';
-      // La case et la liste portent ce nom elles-mêmes ; la date le porte déjà (« libelle »).
-      if (span?.masque && (sorte === 'case' || sorte === 'liste')) apres.unshift(`.accessibilityLabel(Text(verbatim: ${libelle}))`);
+      // La case porte toujours son nom (sinon VoiceOver lit celui de son dessin, « carré ») ; la liste, quand il est caché ;
+      // la date le porte déjà (« libelle »).
+      if (sorte === 'case' || (span?.masque && sorte === 'liste')) apres.unshift(`.accessibilityLabel(Text(verbatim: ${libelle}))`);
       const indiceLu = saisie?.indice !== undefined || saisie?.indiceValeur || saisie?.indiceLangues ? indice.replace(/^, indice: /, '') : 'nil';
       const saisieCode = sorte === 'case'
         ? `CaseDessineeHumalis(s: ${s}, coche: ${lien})`
         : sorte === 'liste'
-          ? `ListeDessineeHumalis(s: ${s}, valeurs: ${valeurs}, choisi: ${lien}, indice: ${saisie?.indice !== undefined ? chaineSwift(saisie.indice) : '"Choisissez…"'})`
+          ? `ListeDessineeHumalis(s: ${s}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}, indice: ${saisie?.indice !== undefined ? chaineSwift(saisie.indice) : '"Choisissez…"'})`
           : sorte === 'date' || sorte === 'heure'
             ? `BoiteHumalis(${s}) { ChampDateHumalis(libelle: ${libelle}, texte: ${lien}, genre: .${sorte}).labelsHidden().itemHumalis(StyleHumalis.plein) }.itemHumalis(${s})`
             : `SaisieDessineeHumalis(s: ${s}, texte: ${lien}, indice: ${indiceLu}${sorte === 'texteLong' ? ', lignes: 4' : sorte === 'code' ? ', lignes: 12, code: true' : `, clavier: .${clavier(sorte, this.champsEmail.has(noeud.id))}`}${estMotDePasse ? `, secret: true, nouveau: ${!this.champsMotDePasse.has(noeud.id)}` : ''}${nom})`;
@@ -2163,10 +2171,10 @@ export class GenerateurPage implements HotePage {
         e.ligne(`Toggle(isOn: ${lien}) { Text(verbatim: ${libelle}${saisie?.obligatoire ? ' + " *"' : ''}) }`);
         break;
       case 'choix':
-        e.ligne(`ChoixHumalis(libelle: ${libelle}, valeurs: ${valeurs}, choisi: ${lien}${obligatoire})`);
+        e.ligne(`ChoixHumalis(libelle: ${libelle}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}${obligatoire})`);
         break;
       case 'liste':
-        e.ligne(`ListeHumalis(libelle: ${libelle}, valeurs: ${valeurs}, choisi: ${lien}${obligatoire}${indice})`);
+        e.ligne(`ListeHumalis(libelle: ${libelle}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}${obligatoire}${indice})`);
         break;
       case 'texteLong':
       case 'code':
@@ -2313,7 +2321,7 @@ export class GenerateurPage implements HotePage {
 
   private ecrireGraphique(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'graphique' }>): void {
     const proportions = noeud.proportions ? `, proportions: ${noeud.proportions[0]} / ${noeud.proportions[1]}` : '';
-    e.ligne(`${this.appelGraphique(noeud, 'GraphiqueHumalis').replace(/, couleurs: \[[^\]]*\]|, proportions: \[[^\]]*\]/g, '')}${proportions})`);
+    e.ligne(`${this.appelGraphique(noeud, 'GraphiqueHumalis').replace(/, couleurs: \[[^\]]*\]|, proportions: \[[^\]]*\]/g, '')}${proportions}${noeud.adoucie ? ', adoucie: true' : ''})`);
     e.indenter(() => e.ligne(`.accessibilityIdentifier(${chaineSwift(noeud.id)})`));
   }
 

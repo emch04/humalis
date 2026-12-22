@@ -81,11 +81,11 @@ object CalculsVoixHumalis {
         if (octets.isEmpty() || octets.size % 2 != 0) null
         else ShortArray(octets.size / 2) { ((octets[it * 2].toInt() and 255) or (octets[it * 2 + 1].toInt() shl 8)).toShort() }
 
-    /** La fin de ce qui est dit : une phrase longue ne déborde pas. */
+    /** La fin de ce qui est dit : au plus 320 caractères, coupés sur un mot. */
     fun finDuTexte(texte: String): String {
         val propre = texte.replace(Regex("\\s+"), " ").trim()
-        if (propre.length <= 110) return propre
-        val fin = propre.takeLast(110)
+        if (propre.length <= 320) return propre
+        val fin = propre.takeLast(320)
         val espace = fin.indexOf(' ')
         return "…" + if (espace in 0..36) fin.substring(espace + 1) else fin
     }

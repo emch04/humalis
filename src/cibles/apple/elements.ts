@@ -153,9 +153,16 @@ struct TexteLongHumalis: View {
 }
 
 /** Un choix parmi quelques valeurs : des boutons ronds. */
+/** Ce que la personne lit pour une valeur (« "Haute" valeur "haute" ») ; sans texte à part, la valeur elle-même. */
+func texteDuChoixHumalis(_ valeur: String, _ valeurs: [String], _ etiquettes: [String]?) -> String {
+    guard let etiquettes, let i = valeurs.firstIndex(of: valeur), i < etiquettes.count else { return valeur }
+    return etiquettes[i]
+}
+
 struct ChoixHumalis: View {
     let libelle: String
     let valeurs: [String]
+    var etiquettes: [String]? = nil
     @Binding var choisi: String
     var obligatoire = false
 
@@ -164,7 +171,7 @@ struct ChoixHumalis: View {
             LibelleHumalis(libelle: libelle, obligatoire: obligatoire)
             ForEach(valeurs, id: \.self) { valeur in
                 Button { choisi = valeur } label: {
-                    Label { Text(verbatim: valeur) } icon: { Image(systemName: choisi == valeur ? "largecircle.fill.circle" : "circle") }
+                    Label { Text(verbatim: texteDuChoixHumalis(valeur, valeurs, etiquettes)) } icon: { Image(systemName: choisi == valeur ? "largecircle.fill.circle" : "circle") }
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(choisi == valeur ? .isSelected : [])
@@ -176,6 +183,7 @@ struct ChoixHumalis: View {
 struct ListeHumalis: View {
     let libelle: String
     let valeurs: [String]
+    var etiquettes: [String]? = nil
     @Binding var choisi: String
     var obligatoire = false
     var indice: String? = nil
@@ -185,7 +193,7 @@ struct ListeHumalis: View {
             LibelleHumalis(libelle: libelle, obligatoire: obligatoire)
             Picker(libelle, selection: $choisi) {
                 Text(verbatim: indice ?? "Choisissez…").tag("")
-                ForEach(valeurs, id: \.self) { Text(verbatim: $0).tag($0) }
+                ForEach(valeurs, id: \.self) { Text(verbatim: texteDuChoixHumalis($0, valeurs, etiquettes)).tag($0) }
             }
             .labelsHidden()
             .pickerStyle(.menu)
@@ -1104,6 +1112,8 @@ struct GraphiqueHumalis: View {
     let series: [SerieHumalis]
     var devise: DeviseHumalis? = nil
     var proportions: CGFloat? = nil
+    /** « courbe douce et remplie » : arrondie sans dépasser les valeurs, avec un fond qui s'efface. */
+    var adoucie = false
 
     private struct Point: Identifiable {
         let id: String
@@ -1131,8 +1141,18 @@ struct GraphiqueHumalis: View {
                 .foregroundStyle(by: .value("Série", point.serie))
                 .position(by: .value("Série", point.serie))
         case .courbe:
-            LineMark(x: .value("Libellé", point.etiquette), y: .value(point.serie, point.valeur))
-                .foregroundStyle(by: .value("Série", point.serie))
+            if adoucie {
+                let couleur = couleurs[series.firstIndex { $0.nom == point.serie } ?? 0]
+                AreaMark(x: .value("Libellé", point.etiquette), yStart: .value(point.serie, 0), yEnd: .value(point.serie, point.valeur), series: .value("Série", point.serie))
+                    .interpolationMethod(.monotone)
+                    .foregroundStyle(LinearGradient(colors: [couleur.opacity(0.28), couleur.opacity(0)], startPoint: .top, endPoint: .bottom))
+                LineMark(x: .value("Libellé", point.etiquette), y: .value(point.serie, point.valeur))
+                    .interpolationMethod(.monotone)
+                    .foregroundStyle(by: .value("Série", point.serie))
+            } else {
+                LineMark(x: .value("Libellé", point.etiquette), y: .value(point.serie, point.valeur))
+                    .foregroundStyle(by: .value("Série", point.serie))
+            }
             PointMark(x: .value("Libellé", point.etiquette), y: .value(point.serie, point.valeur))
                 .foregroundStyle(by: .value("Série", point.serie))
         case .camembert:

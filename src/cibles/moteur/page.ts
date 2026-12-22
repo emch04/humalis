@@ -1758,27 +1758,35 @@ ${this.avecPlanificateur(corps.texte())}}
       ['max', saisie?.maximum !== undefined ? String(saisie.maximum) : undefined],
       ...this.desactiveM(noeud, env),
     ];
-    const parmi = (ligne: (valeur: string, initial: string) => MElement): MChaque => {
+    // « "Haute" valeur "haute" » : la valeur, et le texte que la personne lit.
+    const parmi = (ligne: (valeur: string, initial: string, texte: string, texteInitial: string) => MElement): MChaque => {
       if (!saisie?.parmi) return { chaque: '[]', variable: 'valeur', ...(env ? { lignes: [] } : { corps: [] }) };
       const js = expressionJs(saisie.parmi, this.contexte);
-      if (!env) return { chaque: js, variable: 'valeur', corps: [ligne('valeur.v', '')] };
+      if (saisie.etiquettes) {
+        // Les valeurs ne changent pas avec la langue : les lignes restent, et la liste garde ce qui est choisi. Seul le texte se relit.
+        const texte = `(${expressionJs(saisie.etiquettes, this.contexte)})[(${js}).indexOf(valeur.v)]`;
+        if (!env) return { chaque: js, variable: 'valeur', corps: [ligne('valeur.v', '', texte, '')] };
+        const valeurs = this.initial(saisie.parmi, env) as unknown[], textes = this.initial(saisie.etiquettes, env) as unknown[];
+        return { chaque: js, variable: 'valeur', lignes: valeurs.map((v, i) => [ligne('valeur.v', String(v), texte, String(textes[i]))]) };
+      }
+      if (!env) return { chaque: js, variable: 'valeur', corps: [ligne('valeur.v', '', 'valeur.v', '')] };
       const valeurs = this.initial(saisie.parmi, env);
-      return { chaque: js, variable: 'valeur', lignes: (Array.isArray(valeurs) ? valeurs : []).map((v) => [ligne('valeur.v', String(v))]) };
+      return { chaque: js, variable: 'valeur', lignes: (Array.isArray(valeurs) ? valeurs : []).map((v) => [ligne('valeur.v', String(v), 'valeur.v', String(v))]) };
     };
     switch (sorte) {
       case 'case':
         return el('label', [['class', 'humalis-case']], [el('input', options(this.communM(noeud, [['type', 'checkbox']])), [], [`modele(@, ${boite}, 'checked');`]), ...libelle]);
       case 'choix': {
         const classes = this.classes(noeud);
-        const radios = parmi((v, initial) => el('label', [], [
+        const radios = parmi((v, initial, texte, texteInitial) => el('label', [], [
           el('input', [['type', 'radio'], ['name', noeud.id], ['value', { js: v, initial }], ['checked', { js: `${boite}.v === ${v}`, initial: false }], ['oninput', `() => { ${boite}.v = ${v}; }`]]),
-          { js: v, initial },
+          { js: texte, initial: texteInitial },
         ]));
         return el('fieldset', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['data-humalis', noeud.id], ['class', classes ? `${classes} humalis-choix` : 'humalis-choix'], ...this.desactiveM(noeud, env)], [el('legend', [], libelle), radios]);
       }
       case 'liste': {
         const premiere = el('option', [['value', ''], ['selected', 'true']], saisie?.indiceLangues ? [{ js: messageEnCode(saisie.indiceLangues, chaine), initial: env ? (saisie.indice ?? '') : '' }] : [this.messageM(saisie?.indice ?? 'Choisissez…', env)]);
-        const choix = parmi((v, initial) => el('option', [['value', { js: v, initial }]], [{ js: v, initial }]));
+        const choix = parmi((v, initial, texte, texteInitial) => el('option', [['value', { js: v, initial }]], [{ js: texte, initial: texteInitial }]));
         return el('label', [['class', 'humalis-champ']], [...libelle, el('select', options(this.communM(noeud)), [premiere, choix], [`modele(@, ${boite});`])]);
       }
       case 'texteLong':

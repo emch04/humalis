@@ -76,11 +76,11 @@ function enSons(texte) {
   const octets = Uint8Array.from(binaire, (c) => c.charCodeAt(0)), vue = new DataView(octets.buffer);
   return Float32Array.from({ length: octets.length / 2 }, (_, i) => vue.getInt16(i * 2, true) / 32768);
 }
-/** La fin de ce qui est dit : une phrase longue ne déborde pas. */
+/** La fin de ce qui est dit : au plus 320 caractères, coupés sur un mot. */
 function finDuTexte(texte) {
   const propre = texte.replace(/\s+/g, ' ').trim();
-  if (propre.length <= 110) return propre;
-  const fin = propre.slice(-110), espace = fin.indexOf(' ');
+  if (propre.length <= 320) return propre;
+  const fin = propre.slice(-320), espace = fin.indexOf(' ');
   return '…' + (espace >= 0 && espace < 37 ? fin.slice(espace + 1) : fin);
 }
 /** Pourquoi la conversation finit : la raison du serveur d'abord, puis le code de fermeture. */

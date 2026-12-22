@@ -346,13 +346,15 @@ export const ENTREES_MEDIAS: readonly EntreeVocabulaire[] = [
     ),
     couvre: ['html:figure', 'html:svg', 'html:table', 'html:details'],
     description:
-      'Un graphique en courbe, en barres ou en camembert, tiré d’une liste : « graphique en courbe ventes avec etiquette mois et valeur montant en FC et description "…" ». La description est obligatoire : elle dit ce que montre le graphique. La table des données est toujours écrite à côté.',
+      'Un graphique en courbe, en barres ou en camembert, tiré d’une liste : « graphique en courbe ventes avec etiquette mois et valeur montant en FC et description "…" ». « en courbe douce et remplie » l’arrondit et pose un fond dessous. La description est obligatoire : elle dit ce que montre le graphique. La table des données est toujours écrite à côté.',
     exemple: GRAPHIQUE('graphique en courbe ventes avec etiquette mois et valeur montant en FC et description "Les ventes montent de janvier à mars."'),
     statut: 'supporte',
     etape: 10,
     note: 'Seulement en tête de ligne, suivi de « en … » : « variable graphique = 1 » reste permis.',
   },
   genreGraphique('courbe', 'Les valeurs reliées par une ligne, avec un repère par point : une évolution dans le temps.', ['courbes']),
+  finitionDeCourbe('douce', 'La courbe est arrondie : elle passe par chaque valeur sans jamais la dépasser. Toujours avec « remplie ».'),
+  finitionDeCourbe('remplie', 'Un fond de la couleur de la courbe, qui s’efface jusqu’à zéro. Toujours avec « douce ».'),
   genreGraphique('barres', 'Une barre par valeur, depuis zéro : pour comparer des quantités.', ['barre']),
   genreGraphique('camembert', 'Un disque partagé en parts, chacune avec son pourcentage : la répartition d’un tout. Une seule série, aucune valeur négative.', ['camemberts']),
   {
@@ -411,6 +413,25 @@ function genreGraphique(mot: string, description: string, variantes: readonly st
     statut: 'supporte',
     etape: 10,
     note: 'Seulement après « graphique en ».',
+  };
+}
+
+/** « douce et remplie », après « graphique en courbe ». */
+function finitionDeCourbe(mot: string, description: string): EntreeVocabulaire {
+  return {
+    mot,
+    variantes: [],
+    categorie: 'valeurStyle',
+    concept: `graphique.${mot}`,
+    contextes: ['miseEnPage'],
+    valeurDe: ['graphique'],
+    cibles: ecran('un chemin SVG arrondi, et son fond en dégradé', 'idem (humalis/graphique.js)'),
+    couvre: [],
+    description,
+    exemple: GRAPHIQUE('graphique en courbe douce et remplie ventes avec etiquette mois et valeur montant et description "Les ventes montent de janvier à mars."'),
+    statut: 'supporte',
+    etape: 10,
+    note: 'Seulement dans « graphique en courbe douce et remplie » : une liste peut s’appeler « douce ».',
   };
 }
 

@@ -1,4 +1,4 @@
-import { remonterVariablesDesBlocs } from './variables-des-blocs.js';
+import { nomsLus as nomsDansUneValeur, remonterVariablesDesBlocs } from './variables-des-blocs.js';
 import { analyserExperiences } from './experiences.js';
 import { analyserRobots } from './robots.js';
 import { schemaConnu, analyserAgregatDeColonne, analyserColonneDeTableau, analyserLectureDeTableau, analyserListeDeTableau, analyserOperationTableau, infoTableauxVide, typeDeColonne, type ColonneTableau, type HoteTableaux, type InfoTableaux, analyserTableauMontre } from './tableaux.js';
@@ -122,8 +122,9 @@ import { deplierRoles } from './roles-langage.js';
 import { simplifier } from './elements.js';
 import { analyserNavigation, lireCible } from './navigation.js';
 import { verifierRoles } from './roles.js';
-import { nomsDansLApi, fusionnerSources, analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, trancherLesOperations, routeDeSource, verifierNomsDansLAdresse, type OperationDeSource, type InfoSource } from './sources.js';
+import { nomsDansLApi, fusionnerSources, lireAdressesConstantes, analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, trancherLesOperations, routeDeSource, verifierNomsDansLAdresse, type OperationDeSource, type InfoSource } from './sources.js';
 import { avertirNomsDuLangage, refuserNomsSurPlusieursLignes } from './noms.js';
+import { avertirBarresEcrites } from './barres-ecrites.js';
 import { Portees, type Symbole } from './portees.js';
 import { proposerNom } from './suggestions.js';
 import { analyserAgentsAppareil } from './agents-appareil.js';
@@ -275,6 +276,8 @@ export interface ResultatAnalyse {
   typesDeclares: Map<string, TypeValeur>;
   /** Les données des sources, par leur nom : « avec travail (mission) » les accepte comme un type. */
   donneesDesSources: Map<string, TypeValeur>;
+  /** « rendre "Le {d}" » dans une fonction sans type écrit : une date, si tous ses appels lui en donnent une. */
+  datesDesFonctions: { partie: PartieChaine; info: InfoFonction; rang: number }[];
   /** Les champs « depuis "…" » de chaque source : leur nom dans les pages (simplifié) → leur nom dans l'API. */
   nomsDansLesApis: Map<string, Map<string, string>>;
   /** « calcul proches = les 5 plus proches de … parmi article » d'une page : l'adresse de la route qui lit la donnée. */
@@ -549,6 +552,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   normaliserCarteGraphique(programme);
   // Une source peut être répartie sur plusieurs blocs (ou fichiers) : on les fusionne avant l'analyse.
   const diagnosticsFusionSources: Diagnostic[] = [];
+  lireAdressesConstantes(programme.sources, programme.calculsPartages ?? [], diagnosticsFusionSources);
   if (programme.sources.length > 1) {
     programme.sources = fusionnerSources(programme.sources, diagnosticsFusionSources);
   }
@@ -582,6 +586,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     fonctions: new Map(),
     typesDeclares: new Map(),
     donneesDesSources: new Map(),
+    datesDesFonctions: [],
     nomsDansLesApis: new Map(programme.sources.flatMap((s) => { const noms = nomsDansLApi(s); return noms.size ? [[s.nom, noms] as const] : []; })),
     recherchesSens: new Map(),
     methodes: programme.methodes ?? new Map(),
@@ -784,7 +789,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   enregistrerTypes(programme.typesDeclares ?? [], resultat);
   resultat.outilsIa = outilsIaDuProgramme(programme);
   for (const info of fonctions.values()) {
-    const resoudre = (annote: TypeAnnote) => typeDeAnnote(annote, typesEcrits(resultat), resultat.diagnostics);
+    const resoudre = (annote: TypeAnnote) => dateRecue(typeDeAnnote(annote, typesEcrits(resultat), resultat.diagnostics), resultat.avecPages === true);
     if (info.definition.parametres.some((p) => p.type)) info.types = info.definition.parametres.map((p) => (p.type ? resoudre(p.type) : undefined));
     if (info.definition.retour) info.retourDeclare = resoudre(info.definition.retour);
   }
@@ -793,7 +798,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     if (!definition.parametres.some((p) => p.typeAnnote)) continue;
     const carte = new Map<string, { annote: TypeAnnote; type: TypeValeur }>();
     for (const p of definition.parametres) {
-      if (p.typeAnnote) carte.set(p.nom, { annote: p.typeAnnote, type: typeDeAnnote(p.typeAnnote, typesEcrits(resultat), resultat.diagnostics) });
+      if (p.typeAnnote) carte.set(p.nom, { annote: p.typeAnnote, type: dateRecue(typeDeAnnote(p.typeAnnote, typesEcrits(resultat), resultat.diagnostics), resultat.avecPages === true) });
     }
     typesComposants.set(definition.nom, carte);
   }
@@ -943,9 +948,15 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     (message, ligne) => void resultat.diagnostics.push({ gravite: 'erreur', message, ligne }),
   );
 
+  // Une valeur reçue sans type écrit est une date quand chaque appel de sa fonction lui en donne une.
+  for (const { partie, info, rang } of resultat.datesDesFonctions) {
+    const recus = info.appels.map((types) => types[rang]);
+    if (recus.length > 0 && recus.every((t) => t?.genre === 'texte' && t.date !== undefined)) resultat.formats.set(partie, 'date');
+  }
+
   // Un nom déjà refusé pour sa ligne (« utilisateur » pris par la session) n'a pas besoin d'un avertissement en plus.
   const refuses = new Set(resultat.diagnostics.filter((d) => d.message.startsWith('le nom « ')).map((d) => d.ligne));
-  resultat.diagnostics.push(...avertirNomsDuLangage(programme).filter((d) => !refuses.has(d.ligne)));
+  resultat.diagnostics.push(...avertirNomsDuLangage(programme).filter((d) => !refuses.has(d.ligne)), ...avertirBarresEcrites(programme));
   resultat.diagnostics.sort((a, b) => a.ligne - b.ligne);
   return resultat;
 }
@@ -3141,6 +3152,11 @@ class AnalysePage {
       }
     }
 
+    for (const texte of element.etiquettes?.elements ?? []) {
+      const type = this.typeDe(texte);
+      if (estConnu(type) && type.genre !== 'texte') this.erreur(`ce que la personne lit dans un choix est un texte ; ici, c’est ${decrireType(type)}.`, texte.ligne);
+    }
+
     for (const borne of ['minimum', 'maximum'] as const) {
       if (element[borne] !== undefined && element.sorte !== 'nombre' && !avecBornes) {
         this.erreur(`l’option « ${borne} » s’applique à un champ nombre : écrivez champ nombre "…" avec ${borne} ….`, element.ligne);
@@ -3554,6 +3570,7 @@ class AnalysePage {
         this.erreur('« en supposant que ça marche » demande une requête juste après : sinon il n’y a rien à défaire.', action.ligne);
       }
     });
+    if (EVENEMENTS_DE_LA_PAGE.has(evenement.genre) && place.genre === 'boucle') this.ligneDeBoucleInconnue(evenement);
     const cadre = { ...this.cadre };
     this.cadre.evenement = evenement.genre;
     this.cadre.attente = false;
@@ -3571,6 +3588,19 @@ class AnalysePage {
     this.portees.fermer();
     Object.assign(this.cadre, cadre);
     this.garde = avant;
+  }
+
+  /** « quand la page se charge » dans une boucle : il a lieu une fois pour la page, il n'y a pas de ligne à lire. */
+  private ligneDeBoucleInconnue(evenement: Evenement): void {
+    const dUneLigne = (nom: string, vus: Set<string>): boolean => {
+      if (vus.has(nom)) return false;
+      vus.add(nom);
+      const origine = this.portees.chercher(nom)?.origine;
+      return origine?.type === 'Boucle' || (origine?.type === 'Variable' && this.bouclesDeVue > 0 && !origine.constante && [...nomsDansUneValeur(origine.valeur)].some((lu) => dUneLigne(lu, vus)));
+    };
+    const lu = [...nomsDansUneValeur(evenement.corps)].find((nom) => dUneLigne(nom, new Set()));
+    if (lu === undefined) return;
+    this.erreur(`« ${EVENEMENTS_DE_LA_PAGE.get(evenement.genre)} » a lieu pour toute la page, pas pour une ligne : il ne connaît pas « ${lu} », qui change à chaque tour de la boucle. Mettez la ligne dans un composant, où chaque exemplaire a son propre événement, ou écrivez l'événement hors de la boucle.`, evenement.ligne);
   }
 
   /** « quand la vue web "service" change d'adresse » : une vue web de la page (ou de la boucle) porte ce nom. */
@@ -4257,7 +4287,7 @@ class AnalysePage {
         appel.ligne,
       );
     } else {
-      info.appels.push(types);
+      info.appels.push(types.map((t, i) => (t.genre === 'texte' && t.date === undefined && this.estExpressionDate(appel.arguments[i]!) ? { genre: 'texte', date: true } : t)));
       const liens = new Map<string, TypeValeur>();
       info.definition.parametres.forEach((p, i) => {
         const attendu = info.types?.[i];
@@ -5630,6 +5660,10 @@ class AnalysePage {
         this.datesEnAttente.push({ partie, fiche: this.portees.chercher(racine)!.type as Extract<TypeValeur, { genre: 'fiche' }>, champ: champs[0] });
       }
       else if (champs.length === 0 && this.estUneDate(racine)) this.resultat.formats.set(partie, 'date');
+      else if (champs.length === 0 && !estConnu(type) && this.fonctionOuverte) {
+        const rang = this.fonctionOuverte.info.definition.parametres.findIndex((p) => p.nom === racine);
+        if (rang >= 0) this.resultat.datesDesFonctions.push({ partie, info: this.fonctionOuverte.info, rang });
+      }
     }
   }
 
@@ -5655,6 +5689,7 @@ class AnalysePage {
     else if (habillage.forme) this.resultat.formats.set(partie, habillage.forme);
     else if (habillage.devise) this.resultat.formats.set(partie, habillage.devise);
     else if (type.genre === 'nombre' && !annee) this.resultat.formats.set(partie, 'nombre');
+    else if (type.genre === 'texte' && type.date !== undefined) this.resultat.formats.set(partie, 'date');
     if (type.genre === 'nombre' && type.unite && !habillage.devise && !habillage.forme) this.resultat.unitesAffichees.set(partie, symboleDe(type.unite));
   }
 
@@ -6841,6 +6876,19 @@ export function decrireAnnote(annote: TypeAnnote): string {
   return `${annote.genre}${'entier' in annote && annote.entier ? ' entier' : ''}${bornes}${rien}`;
 }
 
+/** Les événements de toute la page : écrits dans une boucle, ils n'en reçoivent pas la ligne. */
+const EVENEMENTS_DE_LA_PAGE = new Map<Evenement['genre'], string>([['chargement', 'quand la page se charge'], ['touche', "quand l'utilisateur appuie sur …"], ['fermetureFenetre', 'quand la fenetre … se ferme']]);
+
+/**
+ * Dans une application, la date qu'une fonction ou un composant reçoit peut être l'instant d'une API, dans n'importe quel
+ * fuseau : l'ordre de deux dates s'y calcule. Un programme seul compare les jours comme leurs textes.
+ */
+function dateRecue(type: TypeValeur, avecPages: boolean): TypeValeur {
+  if (!avecPages) return type;
+  if (type.genre === 'texte' && type.date !== undefined) return { genre: 'texte', date: 'instant' };
+  return type.genre === 'liste' ? listeDe(dateRecue(type.de, avecPages)) : type;
+}
+
 /** Ce qu'un type écrit peut nommer : un type déclaré, sinon une donnée d'une source. */
 const typesEcrits = (resultat: ResultatAnalyse): Map<string, TypeValeur> => new Map([...resultat.donneesDesSources, ...resultat.typesDeclares]);
 
@@ -6851,8 +6899,9 @@ const typesEcrits = (resultat: ResultatAnalyse): Map<string, TypeValeur> => new 
 export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeur>, diagnostics: Diagnostic[]): TypeValeur {
   switch (annote.genre) {
     case 'texte':
-    case 'date':
       return TEXTE;
+    case 'date':
+      return { genre: 'texte', date: true };
     case 'nombre':
       return { genre: 'nombre', ...(annote.entier ? { entier: true as const } : {}), ...(annote.bornes ? { bornes: annote.bornes } : {}), ...(annote.unite ? { unite: mesureEcrite(annote.unite).dimension } : {}) };
     case 'booleen':

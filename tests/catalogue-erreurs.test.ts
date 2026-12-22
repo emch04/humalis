@@ -59,6 +59,8 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/analyse/analyse.ts'), /this\.(erreur|avertissement|horsEvenement)\(/g) +
       compter(lire('src/analyse/boucles.ts'), /hote\.erreur\(/g) +
       compter(lire('src/analyse/noms.ts'), /gravite: '(avertissement|erreur)'/g) +
+      // Un même « gravite » pour deux messages (« \n » et « \t »).
+      2 * compter(lire('src/analyse/barres-ecrites.ts'), /gravite: 'avertissement'/g) +
       compter(lire('src/analyse/serveur.ts'), /\b(erreur|avertissement)\(\s*`/g) +
       compter(lire('src/parser/source.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/sources.ts'), /\b(erreur|avertissement)\(\s*[`'"]/g) +

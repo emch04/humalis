@@ -1331,6 +1331,10 @@ export class GenerateurPage implements HoteActions {
     const desactive = noeud.desactive === true ? 'enabled = false, ' : noeud.desactive ? `enabled = !(${this.valeurs.b(noeud.desactive)}), ` : '';
     const libelle = this.valeurs.t(noeud.contenu);
     const m = modificateurs(noeud.options, 'champ', this.css(noeud.classes, 'autre', noeud.classesSi));
+    // « "Haute" valeur "haute" » : la valeur, et le texte que la personne lit.
+    const choix = saisie?.parmi && saisie.etiquettes ? `choixAvecEtiquettes(${this.valeurs.x(saisie.parmi)}, ${this.valeurs.x(saisie.etiquettes)})` : undefined;
+    const boucle = choix ? `for ((possible, montre) in ${choix}) {` : `for (possible in liste(${saisie?.parmi ? this.valeurs.x(saisie.parmi) : 'null'}).map { texte(it) }) {`;
+    const montre = choix ? 'montre' : 'possible';
     const indice = saisie?.indiceValeur ? this.valeurs.t(saisie.indiceValeur) : saisie?.indice ? this.enLangues(saisie.indice, saisie.indiceLangues) : undefined;
     switch (sorte) {
       case 'case':
@@ -1343,11 +1347,11 @@ export class GenerateurPage implements HoteActions {
       case 'choix':
         e.bloc(`Column(Modifier.selectableGroup()${m}) {`, () => {
           e.ligne(`Text(${libelle}, style = MaterialTheme.typography.labelLarge)`);
-          e.bloc(`for (possible in liste(${saisie?.parmi ? this.valeurs.x(saisie.parmi) : 'null'}).map { texte(it) }) {`, () => {
+          e.bloc(boucle, () => {
             e.bloc(`Row(Modifier.fillMaxWidth().selectable(selected = ${v} == possible, role = Role.RadioButton${desactive ? `, ${desactive.replace(/, $/, '')}` : ''}, onClick = { val it = possible; ${changer.slice(2, -2)} }).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {`, () => {
               e.ligne(`RadioButton(selected = ${v} == possible, onClick = null)`);
               e.ligne('Spacer(Modifier.width(8.dp))');
-              e.ligne('Text(possible)');
+              e.ligne(`Text(${montre})`);
             });
           });
         });
@@ -1356,10 +1360,10 @@ export class GenerateurPage implements HoteActions {
         const ouvert = this.nomUnique(`${v}Ouvert`);
         e.ligne(`var ${ouvert} by remember { mutableStateOf(false) }`);
         e.bloc(`ExposedDropdownMenuBox(expanded = ${ouvert}, onExpandedChange = { ${ouvert} = it }${m ? `, modifier = Modifier${m}` : ''}) {`, () => {
-          e.ligne(`OutlinedTextField(${v}, {}, readOnly = true, ${desactive}label = { Text(${libelle}) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(${ouvert}) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth())`);
+          e.ligne(`OutlinedTextField(${choix ? `${choix}.firstOrNull { it.first == ${v} }?.second ?: ${v}` : v}, {}, readOnly = true, ${desactive}label = { Text(${libelle}) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(${ouvert}) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth())`);
           e.bloc(`ExposedDropdownMenu(expanded = ${ouvert}, onDismissRequest = { ${ouvert} = false }) {`, () => {
-            e.bloc(`for (possible in liste(${saisie?.parmi ? this.valeurs.x(saisie.parmi) : 'null'}).map { texte(it) }) {`, () => {
-              e.ligne(`DropdownMenuItem(text = { Text(possible) }, onClick = { val it = possible; ${changer.slice(2, -2)}; ${ouvert} = false })`);
+            e.bloc(boucle, () => {
+              e.ligne(`DropdownMenuItem(text = { Text(${montre}) }, onClick = { val it = possible; ${changer.slice(2, -2)}; ${ouvert} = false })`);
             });
           });
         });
@@ -1733,7 +1737,7 @@ export class GenerateurPage implements HoteActions {
     const proportions = noeud.proportions ? `, proportions = ${noeud.proportions[0]}f / ${noeud.proportions[1]}f` : '';
     const css = this.css(noeud.classes, 'bloc');
     const m = css.dehors + css.decor + css.dedans;
-    e.ligne(`GraphiqueHumalis(${chaineKotlin(noeud.genre)}, ${titre}, ${this.valeurs.t(noeud.description)}, ${etiquettes}, listOf(${series.join(', ')})${noeud.devise ? `, devise = ${chaineKotlin(noeud.devise)}` : ''}${proportions}${m ? `, modifier = Modifier${m}` : ''})`);
+    e.ligne(`GraphiqueHumalis(${chaineKotlin(noeud.genre)}, ${titre}, ${this.valeurs.t(noeud.description)}, ${etiquettes}, listOf(${series.join(', ')})${noeud.devise ? `, devise = ${chaineKotlin(noeud.devise)}` : ''}${proportions}${noeud.adoucie ? ', adoucie = true' : ''}${m ? `, modifier = Modifier${m}` : ''})`);
   }
 
   private ecrireCarte(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'carte' }>): void {

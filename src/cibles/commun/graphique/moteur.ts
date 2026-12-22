@@ -74,6 +74,44 @@ function repere(forme, x, y, couleur, titre) {
   return { type: 'chemin', d, couleur, role: 'repere', titre };
 }
 
+/** Les suites de valeurs présentes, en points du dessin : une valeur qui manque coupe la courbe. */
+function suitesDePoints(valeurs, x, y) {
+  const suites = [[]];
+  valeurs.forEach((v, i) => {
+    if (v === null) suites.push([]);
+    else suites[suites.length - 1].push([arrondir(x(i)), arrondir(y(v))]);
+  });
+  return suites;
+}
+
+/**
+ * Une courbe arrondie qui passe par chaque point et ne dépasse jamais ses voisins : entre deux valeurs, elle ne montre
+ * ni un sommet ni un creux que les données n'ont pas (une interpolation cubique monotone).
+ */
+function courbeDouce(points) {
+  const n = points.length;
+  const pentes = [];
+  for (let i = 0; i < n - 1; i++) pentes.push((points[i + 1][1] - points[i][1]) / (points[i + 1][0] - points[i][0]));
+  const signe = (v) => (v < 0 ? -1 : 1);
+  const tangentes = points.map((_, i) => {
+    if (i === 0 || i === n - 1) return 0;
+    return (signe(pentes[i - 1]) + signe(pentes[i])) * Math.min(Math.abs(pentes[i - 1]), Math.abs(pentes[i]), Math.abs(pentes[i - 1] + pentes[i]) / 4);
+  });
+  if (n === 2) tangentes[0] = tangentes[1] = pentes[0];
+  else {
+    tangentes[0] = (3 * pentes[0] - tangentes[1]) / 2;
+    tangentes[n - 1] = (3 * pentes[n - 2] - tangentes[n - 2]) / 2;
+  }
+  let d = 'M ' + points[0][0] + ' ' + points[0][1];
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = points[i];
+    const [x1, y1] = points[i + 1];
+    const tiers = (x1 - x0) / 3;
+    d += ' C ' + arrondir(x0 + tiers) + ' ' + arrondir(y0 + tiers * tangentes[i]) + ' ' + arrondir(x1 - tiers) + ' ' + arrondir(y1 - tiers * tangentes[i + 1]) + ' ' + x1 + ' ' + y1;
+  }
+  return d;
+}
+
 /**
  * Les formes d'un graphique, dans un dessin de « largeur » unités (640, ou
  * 400 pour les écrans étroits). « formater » écrit une valeur (« 120 000 FC »).
@@ -155,8 +193,28 @@ function calculerGraphique(config, lignes, formater, largeur) {
     return resultat;
   }
 
+  // « courbe douce et remplie » : les fonds d'abord, sous tous les traits, jusqu'à la ligne de zéro.
+  if (config.remplie) {
+    series.forEach((s, k) => {
+      for (const points of suitesDePoints(valeurs[k], x, y)) {
+        if (points.length < 2) continue;
+        const zero = arrondir(y(0));
+        formes.push({ type: 'chemin', d: courbeDouce(points) + ' L ' + points[points.length - 1][0] + ' ' + zero + ' L ' + points[0][0] + ' ' + zero + ' Z', couleur: s.couleur, role: 'aire' });
+      }
+    });
+  }
+
   // La courbe : un trait par suite de valeurs présentes, et un repère par point.
   series.forEach((s, k) => {
+    if (config.douce) {
+      for (const points of suitesDePoints(valeurs[k], x, y)) {
+        if (points.length > 1) formes.push({ type: 'chemin', d: courbeDouce(points), couleur: s.couleur, role: 'courbe' });
+      }
+      valeurs[k].forEach((v, i) => {
+        if (v !== null) formes.push(repere(s.repere, x(i), y(v), s.couleur, titre(s, i, v)));
+      });
+      return;
+    }
     const morceaux = [[]];
     valeurs[k].forEach((v, i) => {
       if (v === null) morceaux.push([]);
@@ -227,8 +285,16 @@ function echapperGraphique(texte) {
   return String(texte).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/** Une forme, en balise SVG : sa classe dit son rôle et sa couleur (le CSS les colore, en clair et en sombre). */
-function formeHtml(f) {
+/**
+ * Une forme, en balise SVG : sa classe dit son rôle et sa couleur (le CSS les colore, en clair et en sombre). Le fond d'une
+ * courbe remplie s'efface vers le bas : son dégradé porte l'identifiant du dessin, « id ».
+ */
+function formeHtml(f, id) {
+  if (f.role === 'aire') {
+    const fondu = id + '-fondu-' + f.couleur;
+    const arret = (place, opacite) => '<stop class="humalis-graphique-fondu humalis-graphique-c-' + f.couleur + '" offset="' + place + '" stop-opacity="' + opacite + '"></stop>';
+    return '<linearGradient id="' + fondu + '" x1="0" y1="0" x2="0" y2="1">' + arret(0, 0.28) + arret(1, 0) + '</linearGradient><path class="humalis-graphique-aire humalis-graphique-c-' + f.couleur + '" fill="url(#' + fondu + ')" d="' + f.d + '"></path>';
+  }
   const classe = ' class="humalis-graphique-' + f.role + (f.couleur ? ' humalis-graphique-c-' + f.couleur : '') + '"';
   const titre = f.titre ? '<title>' + echapperGraphique(f.titre) + '</title>' : '';
   if (f.type === 'ligne') return '<line' + classe + ' x1="' + f.x1 + '" y1="' + f.y1 + '" x2="' + f.x2 + '" y2="' + f.y2 + '"></line>';
@@ -243,7 +309,7 @@ function dessinHtml(config, g, suffixe, classe) {
   const id = echapperGraphique(config.id + '-' + suffixe);
   return '<svg class="' + classe + '" viewBox="0 0 ' + g.largeur + ' ' + g.hauteur + '" font-size="' + g.taille + '" role="img" aria-labelledby="' + id + '-nom ' + id + '-desc">' +
     '<title id="' + id + '-nom">' + echapperGraphique(config.titre) + '</title><desc id="' + id + '-desc">' + echapperGraphique(config.description) + '</desc>' +
-    g.formes.map(formeHtml).join('') + '</svg>';
+    g.formes.map((f) => formeHtml(f, id)).join('') + '</svg>';
 }
 
 function legendeHtml(legende) {

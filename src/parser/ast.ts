@@ -641,6 +641,8 @@ export interface Source {
   type: 'Source';
   nom: string;
   adresse?: string;
+  /** « adresse API » : le nom d'une constante, lue avant l'analyse (src/analyse/sources.ts). */
+  adresseConstante?: string;
   /** « session astratra » : cette API donne la session (cookie et CSRF des packs). */
   session: boolean;
   enveloppe?: string;
@@ -1475,6 +1477,8 @@ export interface TableauDonnees {
 export interface Graphique {
   type: 'Graphique';
   genre: GenreGraphique;
+  /** « graphique en courbe douce et remplie … » : arrondie, avec un fond qui s'efface vers le bas. */
+  adoucie?: true;
   /** La liste dessinée : des fiches, des données, ou des nombres. */
   liste: Expression;
   /** « etiquette mois » : le champ des libellés. */
@@ -2197,6 +2201,8 @@ export interface Element {
   sorte?: SorteChamp;
   /** « parmi ["S", "M"] » : les valeurs d'un choix ou d'une liste déroulante. */
   parmi?: Expression;
+  /** « parmi ["Haute" en anglais "High" valeur "haute"] » : ce que la personne lit, dans l'ordre des valeurs de `parmi`. */
+  etiquettes?: LitteralListe;
   /** « avec obligatoire » : le formulaire n'est pas envoyé sans ce champ. */
   obligatoire?: boolean;
   /** « avec indice "…" » : le texte gris d'un champ vide. */

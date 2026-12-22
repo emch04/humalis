@@ -80,8 +80,11 @@ function variablesDuMode(theme: ThemeRI | undefined, mode: 'clair' | 'sombre', r
 export function cssTheme(theme: ThemeRI | undefined, bascule: boolean, polices: Map<string, string> = new Map()): string {
   const parties: string[] = [];
 
+  // Une police donnée à plusieurs rôles (titres, texte, code) s'écrit une fois : son fichier entier est dans le CSS.
+  const ecrites = new Set<string>();
   for (const police of theme?.polices ?? []) {
-    if (!police.fichier) continue;
+    if (!police.fichier || ecrites.has(`${police.nom}\n${police.fichier}`)) continue;
+    ecrites.add(`${police.nom}\n${police.fichier}`);
     const contenu = polices.get(police.fichier);
     if (contenu === undefined) throw new Error(`le fichier de police « ${police.fichier} » n'a pas été lu`);
     const extension = police.fichier.split('.').pop()!.toLowerCase();

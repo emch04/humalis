@@ -955,6 +955,8 @@ export interface GraphiqueRI {
   /** L'identifiant de la figure : ses dessins s'y rattachent par aria-labelledby. */
   id: string;
   genre: 'courbe' | 'barres' | 'camembert';
+  /** « courbe douce et remplie » : arrondie sans dépasser les valeurs, avec un fond qui s'efface jusqu'à zéro. */
+  adoucie?: true;
   liste: Valeur;
   /** Le champ des libellés (liste de fiches ou de données). */
   etiquette?: string;
@@ -1172,6 +1174,8 @@ export interface Saisie {
   sorte: SorteSaisie;
   /** Un choix ou une liste déroulante : la liste des valeurs possibles (des textes). */
   parmi?: Valeur;
+  /** Ce que la personne lit pour chaque valeur de `parmi`, dans le même ordre ; sans elles, la valeur elle-même. */
+  etiquettes?: Valeur;
   /** Vérifié avant l'envoi du formulaire, comme les bornes d'un nombre. */
   obligatoire?: boolean;
   /** Le texte gris d'un champ vide. */

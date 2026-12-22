@@ -255,7 +255,7 @@ public static class Serveur
             var corps = await reponse.Content.ReadAsStringAsync();
             var code = (int)reponse.StatusCode;
             reponse.Dispose();
-            if (!PreuveRecente.Demandee(code, corps, source)) throw Refus(corps, code, source);
+            if (!PreuveRecente.Demandee(code, corps, source)) throw await RefusDe(corps, code, source);
             await PreuveRecente.Assurer(depuis);
             reponse = await EnFlux(uri, source);
             if (!reponse.IsSuccessStatusCode)
@@ -263,7 +263,7 @@ public static class Serveur
                 corps = await reponse.Content.ReadAsStringAsync();
                 code = (int)reponse.StatusCode;
                 reponse.Dispose();
-                throw Refus(corps, code, source);
+                throw await RefusDe(corps, code, source);
             }
         }
         using (reponse)
@@ -299,9 +299,38 @@ public static class Serveur
         if (source is not null && code == 401) return new ErreurHumalis("Connectez-vous pour continuer.");
         var texte = V.T(Suivre(V.LireJson(corps), source?.ErreurDans ?? "erreur"));
         if (source is not null && code == 404 && texte.Length == 0) return new ErreurHumalis("Ce que vous cherchez n'existe pas.");
-        if (texte.Length == 0 || (source is not null && code >= 500)) return new ErreurHumalis(PasDeReponse);
+        // Un 503 porte une phrase écrite pour la personne (une pause, un plafond) ; le texte des autres 5xx est un détail interne.
+        if (texte.Length == 0 || (source is not null && code >= 500 && code != 503)) return new ErreurHumalis(PasDeReponse);
         texte = V.AvecMajuscule(texte);
         return new ErreurHumalis(texte.EndsWith('.') ? texte : texte + ".");
+    }
+
+    /// <summary>
+    /// Le refus d'une source. Un 401 ne dit pas toujours que la session est finie : elle se relit une fois, et si elle est
+    /// toujours ouverte, l'API refuse autre chose (un mot de passe actuel faux) et sa phrase le dit.
+    /// </summary>
+    internal static async Task<ErreurHumalis> RefusDe(string corps, int code, Source? source)
+    {
+        if (code == 401 && source is { Session: true, ErreurDans: { } chemin })
+        {
+            var texte = V.T(Suivre(V.LireJson(corps), chemin));
+            if (texte.Length > 0 && await SessionOuverte(source)) return new ErreurHumalis(V.AvecMajuscule(texte) + (texte.EndsWith('.') ? "" : "."));
+        }
+        return Refus(corps, code, source);
+    }
+
+    /// <summary>La session de cette API est-elle toujours ouverte ? Une coupure ne le prouve pas.</summary>
+    private static async Task<bool> SessionOuverte(Source source)
+    {
+        if (Session.Jeton is not { } jeton) return false;
+        try
+        {
+            using var requete = Requete(Adresse("/auth/me", null, source, null), "GET", null, source);
+            requete.Headers.TryAddWithoutValidation("Authorization", "Bearer " + jeton);
+            using var reponse = await http.SendAsync(requete);
+            return reponse.IsSuccessStatusCode && V.T(V.Champ(V.Champ(V.LireJson(await reponse.Content.ReadAsStringAsync()), "data"), "id")).Length > 0;
+        }
+        catch (Exception) { return false; }
     }
 
     /// <summary>Un appel qui lève son erreur ; null pour une réponse vide ou un élément qui n'existe plus.</summary>
@@ -333,10 +362,10 @@ public static class Serveur
                 suivi?.Changer("introuvable");
                 return null;
             }
-            if (code == 401 && (source is null || source.Session)) throw new ErreurHumalis("Connectez-vous pour continuer.");
+            if (code == 401 && source is null) throw new ErreurHumalis("Connectez-vous pour continuer.");
             if (code < 200 || code >= 300)
             {
-                var erreur = Refus(corps, code, source);
+                var erreur = await RefusDe(corps, code, source);
                 if (code == 404 && suivi is not null)
                 {
                     suivi.Changer("introuvable", erreur.Message);

@@ -98,6 +98,7 @@ describe('« sinon sur le serveur » : la personne sait que sa question quitte l
     for (const bon of [false, true]) {
       const banc = bancIaApple('carnet', programme(true), modeles(bon), `import Foundation
 func t(_ v: [String: String]) -> String { v["ln"] ?? "" }
+func messageHumalis(_ v: [String: String]) -> String { v["ln"] ?? "" }
 @MainActor final class Serveur {
     static let commun = Serveur()
     func demanderIaAvecOuEchouer(_ envoi: [String: ValeurHumalis], recevoir: @escaping @MainActor (ValeurHumalis) -> Void) async throws {

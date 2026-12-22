@@ -68,12 +68,12 @@ public static class CalculsVoixHumalis
         return sons;
     }
 
-    /// <summary>La fin de ce qui est dit : une phrase longue ne déborde pas.</summary>
+    /// <summary>La fin de ce qui est dit : au plus 320 caractères, coupés sur un mot.</summary>
     public static string FinDuTexte(string texte)
     {
         var propre = Regex.Replace(texte, @"\s+", " ").Trim();
-        if (propre.Length <= 110) return propre;
-        var fin = propre[^110..];
+        if (propre.Length <= 320) return propre;
+        var fin = propre[^320..];
         var espace = fin.IndexOf(' ');
         return "…" + (espace is >= 0 and < 37 ? fin[(espace + 1)..] : fin);
     }

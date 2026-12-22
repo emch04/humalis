@@ -6,10 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
+import { VOIX_KT } from '../src/cibles/android/voix.js';
 import { VOIX_SWIFT } from '../src/cibles/apple/voix.js';
 import { ADRESSES_SWIFT, ADRESSES_AVEC_VALEURS_CS } from '../src/cibles/commun/adresses.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { VOIX_CS } from '../src/cibles/windows/voix.js';
+import { executerKotlinJvm, outilsJvm } from './aide-kotlin-jvm.js';
 import { serveurDirect, sonPur } from './aide-serveur-direct.js';
 
 // Parler en direct sur iPhone, iPad, Mac, Android et Windows : ce que chaque projet contient, puis la vraie conversation
@@ -149,6 +151,7 @@ const ATTENDU = [
   '§ coupure : fini reseau',
   '§ jeton : ecoute, renouvelé 1',
   '§ étrangères : aucune aucune aucune',
+  '§ paroles : 199 entière, …mot0024 à fin, 316',
 ];
 
 async function jouer(commande: string, args: string[]): Promise<{ lignes: string[]; erreurs: string; statut: number | null; s: Awaited<ReturnType<typeof serveurDirect>> }> {
@@ -214,6 +217,24 @@ it.skipIf(process.platform !== 'darwin' || spawnSync(swiftc, ['--version']).stat
   }
 }, 300_000);
 
+const jvm = outilsJvm();
+it.skipIf('raison' in jvm)('les paroles produites pour Android, exécutées (Kotlin)', () => {
+  const d = mkdtempSync(join(tmpdir(), 'humalis-voix-kt-'));
+  try {
+    writeFileSync(join(d, 'Essai.kt'), `${/fun finDuTexte[\s\S]*?\n    \}\n/.exec(VOIX_KT)![0]}
+fun mots(n: Int) = (1..n).joinToString(" ") { "mot" + it.toString().padStart(4, '0') }
+fun main() {
+    val courte = finDuTexte(mots(25))
+    val longue = finDuTexte(mots(62) + " fin")
+    println("" + courte.length + " " + (courte == mots(25)) + ", " + longue.drop(1).take(7) + " a " + longue.takeLast(3) + ", " + longue.length)
+}
+`);
+    expect(executerKotlinJvm(jvm, d, ['Essai.kt'], 'EssaiKt').trim()).toBe('199 true, mot0024 a fin, 316');
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+}, 240_000);
+
 const BOUCHONS_CS = String.raw`
 public class Fiche : Dictionary<string, object?> { }
 public sealed class ErreurHumalis : Exception { public ErreurHumalis(string m) : base(m) { } }
@@ -257,6 +278,7 @@ public static class Session
 const PROGRAMME_CS = String.raw`using System;
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Humalis;
@@ -352,6 +374,10 @@ public static class Programme
         await Task.Delay(100);
         string A(string adresse) => ConversationHumalis.Adresse(source, adresse, Array.Empty<(string, object?)>()) is { } u && u.Host != "127.0.0.1" ? u.ToString() : "aucune";
         Console.WriteLine("§ étrangères : " + A("https://ailleurs.exemple/x") + " " + A("//ailleurs.exemple/x") + " " + A("@ailleurs.exemple/x"));
+
+        string Mots(int n) => string.Join(" ", System.Linq.Enumerable.Range(1, n).Select(i => "mot" + i.ToString("0000", CultureInfo.InvariantCulture)));
+        string courte = CalculsVoixHumalis.FinDuTexte(Mots(25)), longue = CalculsVoixHumalis.FinDuTexte(Mots(62) + " fin");
+        Console.WriteLine("§ paroles : " + courte.Length + (courte == Mots(25) ? " entière, " : " coupée, ") + longue[..8] + " à " + longue[^3..] + ", " + longue.Length);
     }
 
     public static void Main(string[] args)
@@ -416,6 +442,12 @@ const PROGRAMME_SWIFT = String.raw`import Foundation
 @MainActor func jusqua(_ vrai: () -> Bool) async { for _ in 0..<300 where !vrai() { try? await Task.sleep(for: .milliseconds(10)) } }
 func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
 
+@MainActor func paroles() {
+    func mots(_ n: Int) -> String { (1...n).map { "mot" + String(repeating: "0", count: 4 - String($0).count) + String($0) }.joined(separator: " ") }
+    let courte = CalculsVoixHumalis.finDuTexte(mots(25)), longue = CalculsVoixHumalis.finDuTexte(mots(62) + " fin")
+    print("§ paroles : \(courte.count) \(courte == mots(25) ? "entière" : "coupée"), \(longue.prefix(8)) à \(longue.suffix(3)), \(longue.count)")
+}
+
 @MainActor func jouerTout() async {
     let c = ConversationHumalis.commune, source = SourceHumalis(adresse: "http://127.0.0.1:\(CommandLine.arguments.last!)/v1")
     func ouvrir(_ scene: String) { c.parler(source, "assistant/direct", [("conversation", scene)], moteur: FauxSon()) { f in if case .fiche(let x) = f { Recu.appel = x } } }
@@ -453,5 +485,6 @@ func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
     print("§ étrangères : \(a("https://ailleurs.exemple/x")) \(a("//ailleurs.exemple/x")) \(a("@ailleurs.exemple/x"))")
 }
 await jouerTout()
+paroles()
 exit(0)
 `;

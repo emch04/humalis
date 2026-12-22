@@ -43,6 +43,7 @@ export function graphiqueDe(g: Graphique, id: string, valeur: (e: Expression) =>
     type: 'graphique',
     id,
     genre: g.genre,
+    ...(g.adoucie ? { adoucie: true as const } : {}),
     liste: valeur(g.liste),
     ...(g.etiquette !== undefined ? { etiquette: g.etiquette } : {}),
     ...(g.etiquettes ? { etiquettes: valeur(g.etiquettes) } : {}),

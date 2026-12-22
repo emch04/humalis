@@ -33,8 +33,8 @@ export async function siteSimple(application: Application, reponses: Record<stri
     const r = reponses[adresse.pathname] ?? { statut: 404, corps: '' };
     return new Response([204, 205].includes(r.statut ?? 200) ? null : r.corps, { status: r.statut ?? 200, headers: { 'content-type': r.type ?? 'application/json' } });
   });
-  const { serveur } = (await import(/* @vite-ignore */ pathToFileURL(join(dossier, 'serveur.js')).href)) as { serveur: any };
-  return { serveur, messages, recus, page: [...fichiers].filter(([c]) => c.endsWith('.js') && !c.includes('/humalis/')).map(([, v]) => v).join('\n') };
+  const modules = (await import(/* @vite-ignore */ pathToFileURL(join(dossier, 'serveur.js')).href)) as Record<string, any>;
+  return { serveur: modules.serveur, modules, messages, recus, page: [...fichiers].filter(([c]) => c.endsWith('.js') && !c.includes('/humalis/')).map(([, v]) => v).join('\n') };
 }
 
 /** La même fausse API, dans un autre processus : un programme C# peut l'appeler pendant que l'essai l'attend. */
@@ -60,12 +60,38 @@ export const avecDotnet = spawnSync(DOTNET, ['--list-sdks'], { encoding: 'utf8' 
 
 /** Le Serveur.cs produit, sans WPF : `programme` est le corps de Program.cs. Rend ses lignes écrites. */
 export function jouerCs(application: Application, programme: string): string[] {
+  const dossier = preparerCs(application, programme);
+  try {
+    const r = spawnSync(DOTNET, ARGUMENTS_CS, { cwd: dossier, encoding: 'utf8', timeout: 180_000, env: ENV_CS });
+    if (r.status !== 0) throw new Error(r.stdout + r.stderr);
+    return r.stdout.trimEnd().split('\n').map((l) => l.trimEnd());
+  } finally { rmSync(dossier, { recursive: true, force: true }); }
+}
+
+/** Le même programme, lancé sans retenir l'essai : une API de l'essai lui-même peut lui répondre. Rend les lignes qui commencent par « § ». */
+export async function lancerCs(application: Application, programme: string, ajouts: Record<string, string> = {}): Promise<string[]> {
+  const dossier = preparerCs(application, programme, ajouts);
+  try {
+    return await new Promise((ok, rate) => {
+      const p = spawn(DOTNET, ARGUMENTS_CS, { cwd: dossier, env: ENV_CS });
+      let sortie = '';
+      for (const flux of [p.stdout, p.stderr]) flux.on('data', (d) => { sortie += d; });
+      p.on('error', rate);
+      p.on('close', (statut) => (statut === 0 ? ok(sortie.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1).trimEnd())) : rate(new Error(sortie))));
+    });
+  } finally { rmSync(dossier, { recursive: true, force: true }); }
+}
+
+const ARGUMENTS_CS = ['run', '-v', 'q', '-p:UseSharedCompilation=false'];
+const ENV_CS = { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' };
+
+function preparerCs(application: Application, programme: string, ajouts: Record<string, string> = {}): string {
   const { fichiers } = genererProjetWindows(application, options as never);
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-source-cs-'));
-  try {
-    writeFileSync(join(dossier, 'Essai.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><Nullable>enable</Nullable><InvariantGlobalization>false</InvariantGlobalization></PropertyGroup></Project>');
-    for (const nom of ['Valeurs.cs', 'Fonctions.cs', 'Serveur.cs', 'Sources.cs']) writeFileSync(join(dossier, nom), fichier(fichiers, nom));
-    writeFileSync(join(dossier, 'Bouchons.cs'), `using System;
+  for (const [nom, texte] of Object.entries(ajouts)) writeFileSync(join(dossier, nom), texte);
+  writeFileSync(join(dossier, 'Essai.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><Nullable>enable</Nullable><InvariantGlobalization>false</InvariantGlobalization></PropertyGroup></Project>');
+  for (const nom of ['Valeurs.cs', 'Fonctions.cs', 'Serveur.cs', 'Sources.cs']) writeFileSync(join(dossier, nom), fichier(fichiers, nom));
+  writeFileSync(join(dossier, 'Bouchons.cs'), `using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 namespace Humalis;
@@ -78,9 +104,6 @@ public static class Limites { public static string? Faute(string a, string v, st
 public sealed class Signal { public object? Valeur; public Signal(object? v = null) { Valeur = v; } public object? Lire() => Valeur; public void Ecrire(object? v) { Valeur = v; } }
 public sealed class EtatRequete { public string Statut = "", Message = ""; public void Changer(string s, string m = "") { Statut = s; Message = m; } }
 `);
-    writeFileSync(join(dossier, 'Program.cs'), `using System;\nusing Humalis;\nConsole.OutputEncoding = new System.Text.UTF8Encoding(false);\n${programme}\n`);
-    const r = spawnSync(DOTNET, ['run', '-v', 'q', '-p:UseSharedCompilation=false'], { cwd: dossier, encoding: 'utf8', timeout: 180_000, env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' } });
-    if (r.status !== 0) throw new Error(r.stdout + r.stderr);
-    return r.stdout.trimEnd().split('\n').map((l) => l.trimEnd());
-  } finally { rmSync(dossier, { recursive: true, force: true }); }
+  writeFileSync(join(dossier, 'Program.cs'), `using System;\nusing Humalis;\nConsole.OutputEncoding = new System.Text.UTF8Encoding(false);\n${programme}\n`);
+  return dossier;
 }

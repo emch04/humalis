@@ -196,7 +196,17 @@ describe('la conversation attaquée', () => {
   it('un texte sans fin ne remplit pas la mémoire', async () => {
     const s = await prete();
     for (let i = 0; i < 500; i++) s.recevoir({ type: 'said', text: 'mot '.repeat(100) });
-    expect(s.fiche.dit.length).toBeLessThanOrEqual(111);
+    expect(s.fiche.dit.length).toBeLessThanOrEqual(321);
+  });
+
+  it('une réponse de 200 caractères reste entière ; une de 500 garde sa fin, coupée sur un mot', async () => {
+    const mots = (de: number, a: number) => Array.from({ length: a - de + 1 }, (_, i) => `mot${String(de + i).padStart(4, '0')}`).join(' ');
+    const s = await prete();
+    s.recevoir({ type: 'said', text: mots(1, 25) });
+    expect(s.fiche.dit).toBe(mots(1, 25));
+    const t = await prete();
+    for (const type of ['heard', 'said']) t.recevoir({ type, text: mots(1, 62) + ' fin' });
+    expect(t.fiche).toMatchObject({ entendu: '…' + mots(24, 62) + ' fin', dit: '…' + mots(24, 62) + ' fin' });
   });
 
   it('un serveur qui ne répond jamais finit indisponible', async () => {

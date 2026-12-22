@@ -8,7 +8,7 @@ import { GEOMETRIE_JS } from '../commun/graphique/geometrie.js';
 /** Les parties d'un graphique, comme le site les écrit : leur balise, et leur clé dans la table des styles. */
 export const PARTIES_GRAPHIQUE: { role: string; tag: string }[] = [
   { role: 'grille', tag: 'line' }, { role: 'axe', tag: 'line' }, { role: 'graduation', tag: 'text' }, { role: 'etiquette', tag: 'text' },
-  { role: 'courbe', tag: 'path' }, { role: 'repere', tag: 'circle' }, { role: 'barre', tag: 'rect' }, { role: 'part', tag: 'path' },
+  { role: 'aire', tag: 'path' }, { role: 'courbe', tag: 'path' }, { role: 'repere', tag: 'circle' }, { role: 'barre', tag: 'rect' }, { role: 'part', tag: 'path' },
 ];
 
 export const GRAPHIQUE_DESSINE_SWIFT = String.raw`// Produit par Humalis : les graphiques des pages dessinées, avec la géométrie du site.
@@ -46,7 +46,7 @@ GEOMETRIE
         return c
     }()
 
-    static func calculer(genre: GenreGraphique, etiquettes: [String], series: [SerieHumalis], couleurs: [String], proportions: [Double]?, devise: DeviseHumalis?, largeur: Double) -> GrapheHumalis? {
+    static func calculer(genre: GenreGraphique, etiquettes: [String], series: [SerieHumalis], couleurs: [String], proportions: [Double]?, devise: DeviseHumalis?, adoucie: Bool = false, largeur: Double) -> GrapheHumalis? {
         let lignes: [[String: Any]] = etiquettes.indices.map { i in
             var l: [String: Any] = ["e": etiquettes[i]]
             for (k, s) in series.enumerated() where i < s.valeurs.count { l["s\(k)"] = s.valeurs[i] }
@@ -54,6 +54,7 @@ GEOMETRIE
         }
         var config: [String: Any] = ["genre": "\(genre)", "etiquette": "e", "series": series.enumerated().map { k, s in ["nom": s.nom, "valeur": "s\(k)"].merging(k < couleurs.count && !couleurs[k].isEmpty ? ["couleur": couleurs[k]] : [:]) { a, _ in a } }]
         if let proportions { config["proportions"] = proportions }
+        if adoucie { config["douce"] = true; config["remplie"] = true }
         guard let cle = try? String(data: JSONSerialization.data(withJSONObject: [config, lignes, largeur, devise.map { "\($0)" } ?? ""], options: [.sortedKeys]), encoding: .utf8) else { return nil }
         if let lu = memoire[cle] { return lu }
         guard let c = contexte, let calculer = c.objectForKeyedSubscript("calculerGraphique") else { return nil }
@@ -90,6 +91,8 @@ struct GraphiqueDessineHumalis: View {
     var couleurs: [String] = []
     var devise: DeviseHumalis? = nil
     var proportions: [Double]? = nil
+    /** « courbe douce et remplie ». */
+    var adoucie = false
     /** Le style de chaque partie : « large », « etroit », « large@etroit » (dans un conteneur étroit), « l:courbe:violet »… */
     let styles: [String: StyleHumalis]
     @Environment(\.echelleHumalis) private var z
@@ -104,7 +107,7 @@ struct GraphiqueDessineHumalis: View {
     }
 
     private func graphe(_ largeur: CGFloat) -> GrapheHumalis? {
-        MoteurGraphiqueHumalis.calculer(genre: genre, etiquettes: etiquettes, series: series, couleurs: couleurs, proportions: proportions, devise: devise, largeur: dessin(largeur).unites)
+        MoteurGraphiqueHumalis.calculer(genre: genre, etiquettes: etiquettes, series: series, couleurs: couleurs, proportions: proportions, devise: devise, adoucie: adoucie, largeur: dessin(largeur).unites)
     }
 
     private func style(_ cle: String, _ f: FormeGrapheHumalis) -> StyleHumalis? {
@@ -184,7 +187,13 @@ struct GraphiqueDessineHumalis: View {
             c.fill(Path(ellipseIn: CGRect(x: o.x - r, y: o.y - r, width: 2 * r, height: 2 * r)), with: .color(remplissage ?? trait))
         default:
             let chemin = cheminSvgHumalis(f.d ?? "", k)
-            if f.role == "courbe" {
+            if f.role == "aire" {
+                // Le fond d'une courbe remplie : sa couleur, qui s'efface jusqu'à zéro ; un « fill » écrit dans le CSS passe avant.
+                let place = chemin.boundingRect
+                let couleur = (styles["\(cle):courbe:\(f.couleur ?? "")"]?.st ?? encre).couleurHumalis
+                if let remplissage { c.fill(chemin, with: .color(remplissage)) }
+                else { c.fill(chemin, with: .linearGradient(Gradient(colors: [couleur.opacity(0.28), couleur.opacity(0)]), startPoint: CGPoint(x: place.midX, y: place.minY), endPoint: CGPoint(x: place.midX, y: place.maxY))) }
+            } else if f.role == "courbe" {
                 c.stroke(chemin, with: .color(trait), style: StrokeStyle(lineWidth: epaisseur, lineCap: .round, lineJoin: .round))
                 if let remplissage { c.fill(chemin, with: .color(remplissage)) }
             } else {
@@ -195,7 +204,7 @@ struct GraphiqueDessineHumalis: View {
     }
 }
 
-/** Un chemin SVG de la géométrie : M, L, A (arc de cercle) et Z, à l'échelle k. */
+/** Un chemin SVG de la géométrie : M, L, C (courbe), A (arc de cercle) et Z, à l'échelle k. */
 func cheminSvgHumalis(_ d: String, _ k: CGFloat) -> Path {
     var chemin = Path()
     let mots = d.split(separator: " ").map(String.init)
@@ -206,6 +215,9 @@ func cheminSvgHumalis(_ d: String, _ k: CGFloat) -> Path {
         switch ordre {
         case "M": courant = CGPoint(x: n() * k, y: n() * k); chemin.move(to: courant)
         case "L": courant = CGPoint(x: n() * k, y: n() * k); chemin.addLine(to: courant)
+        case "C":
+            let a = CGPoint(x: n() * k, y: n() * k), b = CGPoint(x: n() * k, y: n() * k)
+            courant = CGPoint(x: n() * k, y: n() * k); chemin.addCurve(to: courant, control1: a, control2: b)
         case "A":
             let r = n() * k; _ = n(); _ = n(); let grand = n() != 0; let sens = n() != 0
             let fin = CGPoint(x: n() * k, y: n() * k)

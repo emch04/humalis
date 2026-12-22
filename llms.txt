@@ -1026,6 +1026,7 @@ serveur "boutique" :
 - HUM-0340 Un marqueur sans position : le marqueur a besoin de sa position
 - HUM-0341 Les tuiles d’une carte viennent d’un fournisseur : cette carte appelle un fournisseur de tuiles
 - HUM-0342 Un graphique sans genre : il manque le genre du graphique
+- HUM-3719 Une courbe « douce » ou « remplie » seulement : se lit seulement dans « graphique en courbe douce et remplie »
 - HUM-0343 Une série hors d’un graphique : « serie » se place dans un graphique en bloc
 - HUM-0344 Une option de graphique inconnue : n’est pas une option de graphique
 - HUM-0345 Autre chose qu’une série dans un graphique : chaque ligne est une série
@@ -1353,6 +1354,14 @@ serveur "boutique" :
 - HUM-3545 Un bouton de « confirmer » sans version : de « confirmer » n'a pas de version
 - HUM-0615 Un bloc « traductions » sans bloc « langues » : le bloc « traductions » demande d'abord un bloc « langues : »
 - HUM-0616 Une traduction donnée deux fois : a déjà une version anglaise dans ce bloc
+- HUM-3725 La valeur d’un choix n’est pas un texte écrit : la valeur d'un choix s'écrit entre guillemets
+- HUM-3726 Un choix a une valeur vide : une valeur vide est déjà celle de la liste
+- HUM-3727 La traduction est écrite après la valeur : la traduction s'écrit avant la valeur
+- HUM-3728 Un choix composé n’a pas de valeur : ce choix n'a pas de valeur
+- HUM-3729 Deux choix ont la même valeur : deux choix ont la valeur
+- HUM-3730 Ce que la personne lit dans un choix n’est pas un texte : ce que la personne lit dans un choix est un texte
+- HUM-3731 Un choix traduit par le bloc « traductions » n’a pas sa valeur : la valeur envoyée change avec la langue
+- HUM-3732 La valeur d’un choix est aussi un texte traduit : est aussi un texte traduit
 - HUM-0617 Une traduction qui ne sert à rien : cette traduction ne sert à rien
 - HUM-0618 « selecteur de langue » sans bloc « langues » : « selecteur de langue » demande un bloc « langues : »
 - HUM-0619 « changer langue par » une langue non déclarée : attend une langue du bloc « langues »
@@ -1456,8 +1465,11 @@ serveur "boutique" :
 - HUM-3560 Une donnée, un champ ou une route déclaré deux fois dans une source : est déjà déclarée dans la source
 - HUM-3561 Un en-tête de source écrit deux fois avec des valeurs différentes : définit l’en-tête
 - HUM-3562 Un type de réponse binaire inconnu après « rend » : après « rend », écrivez « un son », « une image » ou « un fichier »
+- HUM-3720 L’adresse d’une source n’est pas une constante : qui n'est pas une constante du projet
+- HUM-3721 L’adresse d’une source est une constante qui n’est pas un texte : qui n'est pas un texte écrit
 - HUM-3525 Une variable de ligne changée par un événement : est déclarée dans une boucle
 - HUM-3526 Une valeur de départ qui n’existe qu’ici : qui n'existe qu'ici
+- HUM-3722 Un événement de toute la page lit la ligne d’une boucle : a lieu pour toute la page, pas pour une ligne
 - HUM-1448 Une capture déjà écrite dans l’application : est déjà écrit ligne
 - HUM-1448 Une capture déjà écrite dans le serveur : est déjà écrit ligne
 - HUM-0684 La destination de la requête manque : on écrit : envoyer requete vers
@@ -2751,9 +2763,9 @@ serveur "boutique" :
 - HUM-3714 Un jeton dans l’adresse de la conversation : partirait dans l'adresse de la conversation
 - HUM-3715 Un jeton secret pour une conversation en direct : ne porte pas de conversation en direct
 - HUM-3716 Un jeton public rangé ailleurs que dans la connexion : un jeton part par la connexion elle-même
-- HUM-3719 Une vidéo enregistrée sans fenêtre : enregistre la voix seule
-- HUM-3720 Un enregistrement sans fenêtre qui part tout seul : il lui faut le geste de la personne
-- HUM-3721 Une cible sans enregistrement sans fenêtre : n'est pas encore produit pour la cible
+- HUM-3733 Une vidéo enregistrée sans fenêtre : enregistre la voix seule
+- HUM-3734 Un enregistrement sans fenêtre qui part tout seul : il lui faut le geste de la personne
+- HUM-3735 Une cible sans enregistrement sans fenêtre : n'est pas encore produit pour la cible
 - HUM-3717 Une cible sans conversation en direct : n'est pas produit pour la cible
 - HUM-3718 Une source sans adresse complète dans une application installée : demande une adresse complète pour la cible
 - HUM-3800 Image manquante après « niveaux de gris de » : il manque l’image après « niveaux de gris de »
@@ -3123,3 +3135,5 @@ serveur "boutique" :
 - HUM-4562 Blender introuvable pour « humalis importer-blender » : Blender (5.2 LTS ou plus récent) est introuvable sur cette machine
 - HUM-4563 Extension invalide pour « humalis importer-blender » : doit porter l'extension .blend.
 - HUM-4564 Échec d’export glTF par Blender : Blender n'a pas pu exporter
+- HUM-3723 Un « \n » écrit dans un texte : écrivez {saut de ligne}
+- HUM-3724 Un « \t » écrit dans un texte : avec la touche Tab

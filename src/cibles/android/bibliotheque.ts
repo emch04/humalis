@@ -98,6 +98,9 @@ fun vrai(v: Any?): Boolean = when (v) {
 
 @Suppress("UNCHECKED_CAST")
 fun liste(v: Any?): List<Any?> = (v as? List<Any?>) ?: emptyList()
+/** « "Haute" valeur "haute" » : chaque valeur d'un choix, et ce que la personne lit. */
+fun choixAvecEtiquettes(valeurs: Any?, etiquettes: Any?): List<Pair<String, String>> =
+    liste(valeurs).mapIndexed { i, v -> texte(v) to texte(liste(etiquettes).getOrElse(i) { v }) }
 
 /** Une suite paresseuse (« rend suite de … », « produire n ») : parcourue à la demande sans la matérialiser. */
 fun suite(v: Any?): Sequence<Any?> = when (v) {
@@ -1922,7 +1925,7 @@ object Serveur {
             progression?.invoke(0.0)
             r = withContext(Dispatchers.IO) { envoyerOctets(url, entetes, contenu, mime, corpsBrut, limite, debut, fin, progression, methode) }
         }
-        if (r.code !in 200..299) throw refus(r, source)
+        if (r.code !in 200..299) throw refusDe(r, source)
         progression?.invoke(100.0)
         if (source == null) return lireJson(r.corps)
         return if (!attendue || r.corps.isBlank()) null else source.noms.recus(lireReponse(r.corps, source.enveloppe))
@@ -2190,7 +2193,7 @@ object Serveur {
             PreuveRecente.assurer(depuis)
             lu = withContext(Dispatchers.IO) { telechargerVers(url, entetesDe(url, "GET", source), nomDeFichierSur(nom)) }
         }
-        val fichier = lu.second ?: throw refus(lu.first, source)
+        val fichier = lu.second ?: throw refusDe(lu.first, source)
         montrerFichier(fichier, lu.third)
     }
 
@@ -2231,9 +2234,30 @@ object Serveur {
         if (source != null && r.code == 401) return ErreurHumalis("Connectez-vous pour continuer.")
         var t = texte(suivre(lireJson(r.corps), source?.erreurDans ?: "erreur"))
         if (source != null && r.code == 404 && t.isEmpty()) return ErreurHumalis("Ce que vous cherchez n'existe pas.")
-        if (t.isEmpty() || (source != null && r.code >= 500)) return ErreurHumalis(PAS_DE_REPONSE)
+        // Un 503 porte une phrase écrite pour la personne (une pause, un plafond) ; le texte des autres 5xx est un détail interne.
+        if (t.isEmpty() || (source != null && r.code >= 500 && r.code != 503)) return ErreurHumalis(PAS_DE_REPONSE)
         t = t.substring(0, 1).uppercase() + t.substring(1)
         return ErreurHumalis(if (t.endsWith(".")) t else "#{t}.")
+    }
+
+    /**
+     * Le refus d'une source. Un 401 ne dit pas toujours que la session est finie : elle se relit une fois, et si elle est
+     * toujours ouverte, l'API refuse autre chose (un mot de passe actuel faux) et sa phrase le dit.
+     */
+    private suspend fun refusDe(r: Reponse, source: SourceHumalis?): ErreurHumalis {
+        if (source != null && r.code == 401 && source.session && source.erreurDans != null) {
+            val t = texte(suivre(lireJson(r.corps), source.erreurDans))
+            if (t.isNotEmpty() && sessionOuverte(source)) return ErreurHumalis(t.substring(0, 1).uppercase() + t.substring(1) + if (t.endsWith(".")) "" else ".")
+        }
+        return refus(r, source)
+    }
+
+    /** La session de cette API est-elle toujours ouverte ? Une coupure ne le prouve pas. */
+    private suspend fun sessionOuverte(source: SourceHumalis): Boolean {
+        if (Session.jeton == null) return false
+        val adresse = adresseComplete("/auth/me", null, source, emptyList())
+        val lue = try { lancer(adresse, "GET", null, entetesDe(adresse, "GET", source), source.delai) } catch (e: IOException) { return false }
+        return lue.code in 200..299 && texte(champ(champ(lireJson(lue.corps), "data"), "id")).isNotEmpty()
     }
 
     /** Un appel qui lève son erreur ; rien pour une réponse vide ou un élément qui n'existe plus. */
@@ -2272,9 +2296,9 @@ object Serveur {
                 suivi?.invoke(EtatRequete("introuvable"))
                 return null
             }
-            if (r.code == 401 && (source == null || source.session)) throw ErreurHumalis("Connectez-vous pour continuer.")
+            if (r.code == 401 && source == null) throw ErreurHumalis("Connectez-vous pour continuer.")
             if (r.code !in 200..299) {
-                val erreur = refus(r, source)
+                val erreur = refusDe(r, source)
                 if (r.code == 404 && suivi != null) {
                     suivi(EtatRequete("introuvable", erreur.raison))
                     return null
@@ -2679,7 +2703,7 @@ export function traduireMessagesKotlin(code: string, codes: string[], messages: 
     if (!resultat.includes(litteral)) continue;
     const traduit = `t(mapOf(${codes.map((c) => `"${c}" to "${(m.versions[c] ?? m.fr).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$')}"`).join(', ')}))`;
     // Une constante (« const val ») ne peut pas appeler t() : elle devient une propriété relue à chaque fois.
-    resultat = resultat.split(`const val PAS_DE_REPONSE = ${litteral}`).join(`val PAS_DE_REPONSE: String get() = ${traduit}`);
+    resultat = resultat.split('\n').map((l) => (l.endsWith(` = ${litteral}`) ? l.replace(/^(\s*(?:private |internal )?)const val (\w+) = .*$/, (_, avant: string, nom: string) => `${avant}val ${nom}: String get() = ${litteral}`) : l)).join('\n');
     resultat = resultat.split(litteral).join(traduit);
   }
   return resultat;

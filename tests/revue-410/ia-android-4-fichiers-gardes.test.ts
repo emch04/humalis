@@ -60,7 +60,7 @@ object Serveur {
     val envois = mutableListOf<String>()
     private fun adresseComplete(a: String, id: String?, s: SourceHumalis?, f: List<Pair<String, String>>) = a
     private suspend fun entetesDe(u: String, m: String, s: SourceHumalis?) = emptyMap<String, String>()
-    private fun refus(r: Reponse, s: SourceHumalis?) = ErreurHumalis("refus")
+    private suspend fun refusDe(r: Reponse, s: SourceHumalis?) = ErreurHumalis("refus")
     private fun suivre(v: Any?, c: String?) = v
     private fun lireJson(t: String): Any? = t
     private fun envoyerOctets(url: String, entetes: Map<String, String>, contenu: File, mime: String, corpsBrut: Boolean, limite: String, debut: ByteArray, fin: ByteArray, progression: ((Double) -> Unit)?, methode: String): Reponse {

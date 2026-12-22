@@ -29,6 +29,8 @@ public sealed class GraphiqueHumalis : FrameworkElement
     public double?[][] Valeurs { get; set; } = Array.Empty<double?[]>();
     public string? Devise { get; init; }
     public double Proportion { get; init; } = 2;
+    /// <summary>« courbe douce et remplie » : arrondie sans dépasser les valeurs, avec un fond qui s'efface.</summary>
+    public bool Adoucie { get; init; }
 
     private Brush Encre => (TryFindResource("TextFillColorPrimaryBrush") as Brush) ?? (Apparence.Sombre ? Brushes.White : Brushes.Black);
     private Brush Discret => (TryFindResource("TextFillColorSecondaryBrush") as Brush) ?? Brushes.Gray;
@@ -67,6 +69,46 @@ public sealed class GraphiqueHumalis : FrameworkElement
             case "losange": dc.DrawGeometry(couleur, null, Geometry.Parse(FormattableString.Invariant($"M{centre.X},{centre.Y - r} L{centre.X + r},{centre.Y} L{centre.X},{centre.Y + r} L{centre.X - r},{centre.Y} Z"))); break;
             default: dc.DrawEllipse(couleur, null, centre, r, r); break;
         }
+    }
+
+    /// <summary>Les suites de valeurs présentes d'une série : une valeur qui manque coupe la courbe.</summary>
+    private List<List<Point>> Suites(int serie, Func<int, Point> point)
+    {
+        var suites = new List<List<Point>> { new() };
+        for (var i = 0; i < Libelles.Length; i++)
+        {
+            if (Valeurs[serie][i] is null) suites.Add(new());
+            else suites[^1].Add(point(i));
+        }
+        return suites;
+    }
+
+    /// <summary>
+    /// Une courbe arrondie qui passe par chaque point et ne dépasse jamais ses voisins (une interpolation cubique monotone,
+    /// comme sur le web) : elle ne montre ni un sommet ni un creux que les données n'ont pas.
+    /// </summary>
+    private static PathFigure CourbeDouce(List<Point> points, bool remplie)
+    {
+        var n = points.Count;
+        var pentes = new double[n - 1];
+        for (var i = 0; i < n - 1; i++) pentes[i] = (points[i + 1].Y - points[i].Y) / (points[i + 1].X - points[i].X);
+        static double Signe(double v) => v < 0 ? -1 : 1;
+        var tangentes = new double[n];
+        for (var i = 1; i < n - 1; i++) tangentes[i] = (Signe(pentes[i - 1]) + Signe(pentes[i])) * Math.Min(Math.Min(Math.Abs(pentes[i - 1]), Math.Abs(pentes[i])), Math.Abs(pentes[i - 1] + pentes[i]) / 4);
+        if (n == 2) tangentes[0] = tangentes[1] = pentes[0];
+        else
+        {
+            tangentes[0] = (3 * pentes[0] - tangentes[1]) / 2;
+            tangentes[n - 1] = (3 * pentes[n - 2] - tangentes[n - 2]) / 2;
+        }
+        var figure = new PathFigure { StartPoint = points[0], IsFilled = remplie };
+        for (var i = 0; i < n - 1; i++)
+        {
+            var (a, b) = (points[i], points[i + 1]);
+            var tiers = (b.X - a.X) / 3;
+            figure.Segments.Add(new BezierSegment(new Point(a.X + tiers, a.Y + tiers * tangentes[i]), new Point(b.X - tiers, b.Y - tiers * tangentes[i + 1]), b, !remplie));
+        }
+        return figure;
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -150,6 +192,28 @@ public sealed class GraphiqueHumalis : FrameworkElement
                 }
             return;
         }
+        // « courbe douce et remplie » : les fonds d'abord, sous tous les traits, jusqu'à la ligne de zéro.
+        if (Adoucie)
+        {
+            for (var s = 0; s < Series.Length; s++)
+                foreach (var suite in Suites(s, i => new Point(zone.Left + colonne * (i + 0.5), Y(Valeurs[s][i]!.Value))))
+                {
+                    if (suite.Count < 2) continue;
+                    var fond = CourbeDouce(suite, true);
+                    fond.Segments.Add(new LineSegment(new Point(suite[^1].X, Y(0)), false));
+                    fond.Segments.Add(new LineSegment(new Point(suite[0].X, Y(0)), false));
+                    fond.IsClosed = true;
+                    var c = (Series[s].Couleur as SolidColorBrush)?.Color ?? Colors.Gray;
+                    dc.DrawGeometry(new LinearGradientBrush(Color.FromArgb(71, c.R, c.G, c.B), Color.FromArgb(0, c.R, c.G, c.B), 90), null, new PathGeometry(new[] { fond }));
+                }
+            for (var s = 0; s < Series.Length; s++)
+                foreach (var suite in Suites(s, i => new Point(zone.Left + colonne * (i + 0.5), Y(Valeurs[s][i]!.Value))))
+                {
+                    if (suite.Count > 1) dc.DrawGeometry(null, new Pen(Series[s].Couleur, 2.5) { LineJoin = PenLineJoin.Round }, new PathGeometry(new[] { CourbeDouce(suite, false) }));
+                    foreach (var p in suite) Repere(dc, Reperes[s % Reperes.Length], p, 4, Series[s].Couleur);
+                }
+            return;
+        }
         for (var s = 0; s < Series.Length; s++)
         {
             var points = new List<Point>();
@@ -170,9 +234,9 @@ public static class Palette
 public static class GraphiqueFabrique
 {
     /// <summary>Un graphique relié à sa liste : les libellés et les valeurs sont relus quand la liste change.</summary>
-    public static FrameworkElement Creer(string genre, Func<object?> liste, string? etiquette, Func<object?>? etiquettes, SerieGraphique[] series, string? devise, Func<string> titre, Func<string> description, double proportion = 2)
+    public static FrameworkElement Creer(string genre, Func<object?> liste, string? etiquette, Func<object?>? etiquettes, SerieGraphique[] series, string? devise, Func<string> titre, Func<string> description, double proportion = 2, bool adoucie = false)
     {
-        var dessin = new GraphiqueHumalis { Genre = genre, Series = series, Devise = devise, Proportion = proportion };
+        var dessin = new GraphiqueHumalis { Genre = genre, Series = series, Devise = devise, Proportion = proportion, Adoucie = adoucie };
         var legende = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.75, Margin = new Thickness(0, 6, 0, 0) };
         new Effet(() =>
         {

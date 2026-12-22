@@ -405,6 +405,22 @@ page "devis" :
     texte "Total, livraison comprise : {total} €"
 ```
 
+Un `calcul` écrit dans un `si`, un bloc ou une boucle se lit aussi dans les
+événements de cet endroit.
+
+```humalis
+page "tarifs" :
+    variable tarifs = [10, 20]
+    variable choisi = 0
+    pour chaque tarif dans tarifs :
+        calcul ttc = tarif * 1,2
+        texte "{ttc en euros}"
+        bouton "Choisir"
+        quand l'utilisateur clique sur "Choisir" :
+            changer choisi par ttc
+    texte "Choisi : {choisi en euros}"
+```
+
 `ajouter … à …`, `retirer … de …` et `nombre de …` travaillent sur les
 listes. Un événement écrit **dans une boucle** sait sur quel élément on a
 cliqué : il voit la variable de la boucle.
@@ -981,6 +997,8 @@ page "catalogue" :
         envoyer requete vers "api/shop/products" de la source "boutique" filtrant par categorie = "maillots" dans produits
 ```
 
+- `adresse API` : l'adresse vient de `constante API = "https://…"`, en haut du
+  fichier.
 - `enveloppe "data"` : la valeur utile est sous `data` dans la réponse ;
   `dans "products"` (sur une ligne de route) : puis sous `products`.
 - Un champ garde le nom exact de l'API (`creeLe`, `product_id`), à la lecture
@@ -1617,6 +1635,16 @@ page "ventes" :
     titre "Ventes du trimestre"
     variable ventes = [fiche avec mois "Janvier" et montant 120000, fiche avec mois "Février" et montant 180000, fiche avec mois "Mars" et montant 150000]
     graphique en courbe ventes avec etiquette mois et valeur montant en FC et description "Les ventes passent de 120 000 FC en janvier à 150 000 FC en mars, avec un sommet en février."
+```
+
+`courbe douce et remplie` arrondit la ligne, sans jamais dépasser les valeurs,
+et pose dessous un fond qui s'efface jusqu'à zéro.
+
+```humalis
+page "tendance" :
+    titre "La tendance"
+    variable ventes = [fiche avec mois "Janvier" et montant 120000, fiche avec mois "Février" et montant 180000, fiche avec mois "Mars" et montant 150000]
+    graphique en courbe douce et remplie ventes avec etiquette mois et valeur montant et description "Les ventes montent en février, puis baissent un peu en mars."
 ```
 
 Plusieurs séries : un bloc, une ligne `serie` par série. Une liste de

@@ -81,11 +81,11 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?
-    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, st: [Double]?, sw: Double?, fl: [Double]?
+    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, fl: [Double]?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 }
@@ -175,6 +175,7 @@ struct StyleHumalis: Codable, Hashable {
     var td: String? { get { stockage.v.td } set { ecrire { $0.td = newValue } } }
     var pe: Bool? { get { stockage.v.pe } set { ecrire { $0.pe = newValue } } }
     var ph: [Double]? { get { stockage.v.ph } set { ecrire { $0.ph = newValue } } }
+    var aa: [Double]? { get { stockage.v.aa } set { ecrire { $0.aa = newValue } } }
     var st: [Double]? { get { stockage.v.st } set { ecrire { $0.st = newValue } } }
     var sw: Double? { get { stockage.v.sw } set { ecrire { $0.sw = newValue } } }
     var fl: [Double]? { get { stockage.v.fl } set { ecrire { $0.fl = newValue } } }
@@ -1947,7 +1948,10 @@ struct CaseDessineeHumalis: View {
     var body: some View {
         Button { coche.toggle() } label: {
             BoiteHumalis(s) {
-                Image(systemName: coche ? "checkmark.square.fill" : "square").resizable().scaledToFit().itemHumalis(StyleHumalis.plein)
+                // « accent-color » : la couleur de la case cochée, comme dans un navigateur.
+                Image(systemName: coche ? "checkmark.square.fill" : "square").resizable().scaledToFit()
+                    .foregroundStyle(coche ? s.aa.map { AnyShapeStyle($0.couleurHumalis) } ?? AnyShapeStyle(.foreground) : AnyShapeStyle(.foreground))
+                    .itemHumalis(StyleHumalis.plein)
             }
             .modifier(CibleTactileHumalis())
         }
@@ -1961,15 +1965,16 @@ struct CaseDessineeHumalis: View {
 struct ListeDessineeHumalis: View {
     let s: StyleHumalis
     let valeurs: [String]
+    var etiquettes: [String]? = nil
     @Binding var choisi: String
     var indice = "Choisissez…"
     var body: some View {
         Menu {
-            ForEach(valeurs, id: \.self) { v in Button(v) { choisi = v } }
+            ForEach(valeurs, id: \.self) { v in Button(texteDuChoixHumalis(v, valeurs, etiquettes)) { choisi = v } }
         } label: {
             BoiteHumalis(s) {
                 HStack(spacing: 4) {
-                    Text(verbatim: choisi.isEmpty ? indice : choisi).modifier(StyleTexteHumalis(s))
+                    Text(verbatim: choisi.isEmpty ? indice : texteDuChoixHumalis(choisi, valeurs, etiquettes)).modifier(StyleTexteHumalis(s))
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(couleurHumalis(s))
                 }
