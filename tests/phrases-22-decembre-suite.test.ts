@@ -142,6 +142,12 @@ describe('le nom d’un bouton qui n’a qu’une icône', () => {
     expect([...statique(S).values()].join('\n')).toMatch(/aria-label="Supprimer Lune"[\s\S]*aria-label="Supprimer Mars"/);
     for (const [cible, fichiers] of [['apple', apple(S)], ['android', android(S)], ['windows', windows(S)]] as const) expect(lire(fichiers, PAGES[cible]), cible).not.toContain('Supprimer {p}');
   });
+  it('et celui d’un avatar qui se clique', () => {
+    const s = S.replace('bouton icone "corbeille" avec nom "Supprimer {p}"', 'avatar p avec nom "Supprimer {p}"');
+    expect(lire(web(s), /couches\/accueil\.js$/)).toMatch(/'aria-label', \(\) => `Supprimer \$\{p\.v\}`/);
+    expect([...statique(s).values()].join('\n')).toMatch(/aria-label="Supprimer Lune"/);
+    for (const [cible, fichiers] of [['apple', apple(s)], ['android', android(s)], ['windows', windows(s)]] as const) expect(lire(fichiers, PAGES[cible]), cible).not.toContain('Supprimer {p}');
+  });
   it('suit la langue', () => {
     const s = programme('langues :', '>francais', '>anglais', ...page('>variable n = 1', '>bouton icone "fermer" avec nom "Fermer" en anglais "Close"', '>quand l\'utilisateur clique sur "Fermer" :', '>>changer n par 2').split('\n'));
     expect(lire(web(s), /couches\/accueil\.js$/)).toMatch(/aria-label', \(\) => t\(\{ fr: 'Fermer', en: 'Close' \}\)/);
