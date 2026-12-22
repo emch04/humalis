@@ -25,8 +25,9 @@ const e = (
 });
 
 /** Une page qui demande l'accord de Google, avec ou sans la ligne « connexion google » dans son serveur. */
-const accordGoogle = (ligne: string, regle = true, depart = 'rien') =>
-  ['serveur "carnet" :', ...(regle ? ['    connexion google'] : []), '    donnee demande :', '        code : texte', '    route "echange" :', '        tout le monde peut creer demande', '', 'page "connexion" :', `    variable accord = ${depart}`, '    titre "Connexion"', '    bouton "Entrer"', '    quand l\'utilisateur clique sur "Entrer" :', `        ${ligne}`, ''].join('\n');
+const accordGoogle = (ligne: string, regle = true, depart = 'rien', dansLaPage = false) =>
+  ['serveur "carnet" :', ...(regle ? ['    connexion google'] : []), '    donnee demande :', '        code : texte', '    route "echange" :', '        tout le monde peut creer demande', ...['lire', 'modifier', 'supprimer'].map((d) => `        seul admin peut ${d} demande`), '', 'page "connexion" :', `    variable accord = ${depart}`, '    titre "Connexion"',
+    ...(dansLaPage ? [`    ${ligne}`, ''] : ['    bouton "Entrer"', '    quand l\'utilisateur clique sur "Entrer" :', `        ${ligne}`, ''])].join('\n');
 
 const PAGES = 'page "accueil" :\n    titre "Accueil"\n\npage "bienvenue" :\n    titre "Bienvenue"\n';
 
@@ -1137,7 +1138,20 @@ export const ENTREES_ERREURS_COMPTES: readonly EntreeErreur[] = [
     'Écris : demander un accord a google dans accord.',
     accordGoogle('demander un accord a google'),
     accordGoogle('demander un accord a google dans accord'),
-    'on écrit : demander un accord a google dans accord'),
+    'on écrit : demander un accord a google dans accord',
+    { sites: 3 }),
+  e('accord-google-hors-evenement', 'sens', '« demander un accord a google » dans la page',
+    'La phrase ouvre le navigateur de la personne : elle répond à un geste, donc elle se place dans un événement.',
+    'Place-la sous un « quand l’utilisateur clique sur … ».',
+    accordGoogle('demander un accord a google dans accord', true, 'rien', true),
+    accordGoogle('demander un accord a google dans accord'),
+    '« demander un accord a google » ne s\'utilise que dans un événement'),
+  e('accord-google-identifiant', 'sens', 'Un identifiant de Google qui n’est pas un texte',
+    'L’identifiant que Google donne à l’application est un texte, comme « 1234.apps.googleusercontent.com ». L’API le rend dans une de ses réponses.',
+    'Donne le texte reçu de l’API, pas un nombre ni une liste.',
+    accordGoogle('demander un accord a google avec identifiant 12 dans accord'),
+    accordGoogle('demander un accord a google avec identifiant "1234.apps.googleusercontent.com" dans accord'),
+    'l\'identifiant de Google est'),
   e('accord-google-serveur', 'sens', 'Un accord de Google sans serveur réglé',
     'L’application demande au serveur l’identifiant que Google lui a donné. Le serveur le garde seulement avec la ligne « connexion google ».',
     'Ajoute connexion google dans le bloc serveur.',

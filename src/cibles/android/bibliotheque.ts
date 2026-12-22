@@ -2682,15 +2682,17 @@ object Session {
     /** Le serveur est redemandé, de moins en moins souvent, tant qu'il n'a pas dit si la session est toujours ouverte. */
     private fun reessayer() {
         if (reessai != null || !sessionGardee()) return
-        reessai = portee.launch {
+        // L'attente n'a pas besoin du fil de l'écran ; seule la lecture y passe, parce qu'elle change ce que la page montre.
+        reessai = portee.launch(Dispatchers.Default) {
             var delai = 3000L
-            while (true) {
+            do {
                 delay(delai)
-                if (!coupee) break
-                relire()
                 delai = minOf(delai * 2, 30_000L)
-            }
-            reessai = null
+                val encore = withContext(Dispatchers.Main) {
+                    if (coupee) relire() else reessai = null
+                    reessai != null
+                }
+            } while (encore)
         }
     }
 

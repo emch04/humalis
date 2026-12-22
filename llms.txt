@@ -1259,6 +1259,8 @@ serveur "boutique" :
 - HUM-3740 Une session que l’application ne pourra pas renouveler : la réponse ne déclare pas « refreshToken
 - HUM-3741 Ouvrir la session avec autre chose qu’une réponse : attend la réponse de l
 - HUM-3787 Un accord de Google mal écrit : on écrit : demander un accord a google dans accord
+- HUM-0077 « demander un accord a google » dans la page : « demander un accord a google » ne s'utilise que dans un événement
+- HUM-3790 Un identifiant de Google qui n’est pas un texte : l'identifiant de Google est
 - HUM-3788 Un accord de Google sans serveur réglé : lit sur le serveur l'identifiant que Google a donné à l'application
 - HUM-3789 Un accord de Google rangé dans un texte ou un nombre : elle reçoit l'accord, un objet avec code, preuve et retour
 - HUM-0506 Une durée oubliée : il manque une durée

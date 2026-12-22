@@ -637,6 +637,8 @@ export const CODES: Record<string, string> = {
   "session-sans-renouvellement": "HUM-3740",
   "session-pas-une-reponse": "HUM-3741",
   "accord-google-ecriture": "HUM-3787",
+  "accord-google-hors-evenement": "HUM-0077",
+  "accord-google-identifiant": "HUM-3790",
   "accord-google-serveur": "HUM-3788",
   "accord-google-variable": "HUM-3789",
   "duree-absente": "HUM-0506",
