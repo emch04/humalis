@@ -200,6 +200,8 @@ public sealed class MoteurDicteeHumalis(string langue) : IMoteurDicteeHumalis
     {
         // La personne n'a pas accepté la reconnaissance vocale en ligne dans les Paramètres.
         unchecked((int)0x80045509) => ${c(M.windows)},
+        // La langue n'est pas installée dans Windows.
+        unchecked((int)0x800455BC) => ${c(M.langue)},
         unchecked((int)0x80070005) => ${c(M.micro)},
         _ => ${c(M.echec)},
     };

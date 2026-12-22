@@ -290,6 +290,10 @@ describe('Windows', () => {
     const f = produit('dicter en anglais dans champ "Message" sinon en ligne'), vue = vueDe(f);
     expect(vue).toMatch(/if \(!await DicteeHumalis\.Dicter\("en", \(\) => V\.T\((\w+)\.Valeur\), t => \1\.Ecrire\(t\)\)\) return;/);
     expect(vue).toContain('Arreter(DicteeHumalis.DeLaPage);');
+    // Vus dans un vrai Windows : le réglage en ligne coupé, la langue pas installée.
+    const moteur = fichier(f, 'MoteurDictee.cs');
+    expect(moteur).toMatch(/0x80045509\) => "Activez « Reconnaissance vocale en ligne »/);
+    expect(moteur).toMatch(/0x800455BC\) => "Cet appareil ne connaît pas encore cette langue/);
     expect(String([...f].find(([n]) => n.endsWith('.csproj'))![1])).toContain('net10.0-windows10.0');
   });
   it.skipIf(!avecDotnet)('la dictée jouée en C#', () => {
