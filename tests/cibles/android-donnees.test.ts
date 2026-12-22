@@ -119,7 +119,7 @@ describe('Android — une donnée locale', () => {
   it('démarre avec l\'application, et change de base avec le compte', () => {
     expect(kt(f, 'MainActivity')).toContain('DonneesLocales.demarrer()');
     expect(base).toContain('snapshotFlow { Session.pret to Session.compteDeLAppareil }');
-    expect(kt(f, 'Serveur')).toContain('Coffre.effacer(CLE_COMPTE)\n        relire()');
+    expect(kt(f, 'Serveur')).toContain('Coffre.effacer(CLE_COMPTE)\n        relire(voulue = true)');
   });
 
   it('sans route : une base pour l\'appareil, ni réseau ni WorkManager', () => {

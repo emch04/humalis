@@ -51,9 +51,7 @@ describe('Apple : un composant sans rien à montrer vit quand même', () => {
       writeFileSync(join(d, 'Vues.swift'), `import SwiftUI
 @MainActor @Observable final class Partage { static let commun = Partage(); var journal = ""; var plein = false; var tours: Double = 0 }
 extension EnvironmentValues { @Entry var ecartHumalis: CGFloat = 12 }
-func minuterie(_ ms: Double, repete: Bool, _ corps: @MainActor (Bool) async -> Void) async {
-  repeat { try? await Task.sleep(for: .milliseconds(ms)); if Task.isCancelled { return }; await corps(false) } while repete
-}
+${lire(/\/Minuteries\.swift$/).replace('import SwiftUI', '')}
 ${ancre}
 ${['Session', 'Cache', 'Visible'].map((n) => nettoyer(lire(new RegExp(`Composant${n}\\.swift$`)))).join('\n')}
 `);

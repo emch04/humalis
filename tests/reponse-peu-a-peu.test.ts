@@ -244,7 +244,7 @@ describe('recevoir chaque … — un envoi du bloc est refusé', () => {
   });
   it('les applications le notent, ferment la réponse et s’arrêtent', () => {
     const a = compiler(page(corps)).application!, tout = (f: Map<string, unknown>, fin: string) => [...f].filter(([n]) => n.endsWith(fin)).map(([, c]) => String(c)).join('\n');
-    expect(tout(genererProjetApple(a, o).fichiers, '.swift')).toMatch(/page: suites, tantQue: \{ !refus\d+\.refuse \}\) \{[\s\S]*?refus(\d+)\.refuse = true; return[\s\S]*?guard reception\d+, !refus\1\.refuse else \{ return \}/);
+    expect(tout(genererProjetApple(a, o).fichiers, '.swift')).toMatch(/page: suites\.a\(placeHumalis\), tantQue: \{ !refus\d+\.refuse \}\) \{[\s\S]*?refus(\d+)\.refuse = true; return[\s\S]*?guard reception\d+, !refus\1\.refuse else \{ return \}/);
     expect(tout(genererProjetAndroid(a, o).fichiers, '.kt')).toMatch(/page = suites, tantQue = \{ !refus(\d+) \}\)[\s\S]*?refus\1 = true[\s\S]*?if \(!recu\1 \|\| refus\1\) return/);
     expect(tout(genererProjetApple(a, o).fichiers, '.swift')).toContain('@State private var suites = ReponsesOuvertesHumalis()');
     expect(tout(genererProjetWindows(a, o).fichiers, '.cs')).toMatch(/hSuites, async evenement =>[\s\S]*?hRefus(\d+) = true; return;[\s\S]*?tantQue: \(\) => !hRefus\1\);\s*(?:#line[^\n]*\n\s*)?if \(!hRecu\1 \|\| hRefus\1\) return;/);

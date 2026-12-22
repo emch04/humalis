@@ -89,7 +89,7 @@ describe('« supprimer mon compte » sur les six cibles', () => {
     expect(f).toContain('envoyer("/auth/suppression-compte", motDePasse.map { ["motDePasse": $0] } ?? [:])');
     expect(f).toContain('raison = "le compte n\'a pas été supprimé"');
     expect(f).toContain('oublier()');
-    expect(f).toContain('await relire()');
+    expect(f).toContain('await relire(voulue: true)');
     expect(CIBLES.apple(false)).toContain('try await Session.commun.supprimerMonCompte(motDePasse: nil)');
   });
 
@@ -101,7 +101,7 @@ describe('« supprimer mon compte » sur les six cibles', () => {
     expect(f).toContain('"le compte n\'a pas été supprimé"');
     expect(f).toContain('oublier()');
     expect(f).toContain('Coffre.effacer(CLE_COMPTE)');
-    expect(f).toContain('relire()');
+    expect(f).toContain('relire(voulue = true)');
     expect(CIBLES.android(false)).toContain('Session.supprimerMonCompte(null)');
   });
 
@@ -112,7 +112,7 @@ describe('« supprimer mon compte » sur les six cibles', () => {
     expect(f).toContain('Envoyer("/auth/suppression-compte", motDePasse is null ? new Fiche() : V.FicheDe(("motDePasse", motDePasse)))');
     expect(f).toContain('"le compte n\'a pas été supprimé"');
     expect(f).toContain('Oublier();');
-    expect(f).toContain('demande = Relire();');
+    expect(f).toContain('demande = Relire(voulue: true);');
     expect(CIBLES.windows(false)).toContain('await Session.SupprimerMonCompte(null);');
   });
 

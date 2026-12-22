@@ -234,7 +234,7 @@ struct EtageHumalis<Contenu: View>: View {
 }
 
 /** La tâche d'une page : elle vit avec elle, même couverte ; elle s'arrête quand la page est quittée. */
-@MainActor private final class VieDeTacheHumalis<Cle: Equatable> {
+@MainActor private final class VieDeTacheHumalis<Cle: Equatable & Sendable> {
     private var tache: Task<Void, Never>?
     private var cle: Cle?
 
@@ -254,7 +254,7 @@ struct EtageHumalis<Contenu: View>: View {
     deinit { tache?.cancel() }
 }
 
-private struct TacheDePageHumalis<Cle: Equatable>: ViewModifier {
+private struct TacheDePageHumalis<Cle: Equatable & Sendable>: ViewModifier {
     @Environment(\.placeHumalis) private var place
     @State private var vie = VieDeTacheHumalis<Cle>()
     let cle: Cle
@@ -314,7 +314,7 @@ struct NatifHumalis<Contenu: View>: View {
 
 extension View {
     /** « quand la page se charge », les minuteries, les écoutes : lancé avec la page, et relancé quand « id » change. « auRetour » : relu une fois quand elle revient devant. */
-    func tacheHumalis<Cle: Equatable>(id: Cle, auRetour: Bool = false, _ faire: @escaping @MainActor () async -> Void) -> some View {
+    func tacheHumalis<Cle: Equatable & Sendable>(id: Cle, auRetour: Bool = false, _ faire: @escaping @MainActor () async -> Void) -> some View {
         modifier(TacheDePageHumalis(cle: id, auRetour: auRetour, faire: faire))
     }
 

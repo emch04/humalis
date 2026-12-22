@@ -194,7 +194,7 @@ describe('jeux — les applications natives', () => {
     const code = tout(fichiers);
     expect([...fichiers.keys()].some((n) => n.endsWith('Humalis/Jeux.swift'))).toBe(true);
     expect(code).toContain('SceneHumalis(id: "scene-terrain", largeur: 800, hauteur: 600');
-    expect(code).toContain('await boucleDeJeu(actif: { enJeu }) { aChaqueImage() }');
+    expect(code).toContain('await boucleDeJeu(actif: { enJeu && placeHumalis?.couverte != true }) { aChaqueImage() }');
     expect(code).toContain('JeuHumalis.axe("horizontal", 2)');
     expect(code).toContain('JeuHumalis.jouerSon(.locale("rebond.wav"), volume: 0.5)');
     expect(code).toContain('JeuHumalis.jouerMusique(.locale("theme.mp3"), boucle: true)');

@@ -59,7 +59,7 @@ describe('le site statique', () => {
 describe('Apple, Android et Windows', () => {
   it('Apple : un changement de l’état de la fenêtre, d’ouverte à fermée', () => {
     const swift = tout(genererProjetApple(app(PAGE()) as never, options).fichiers, /PageCles\.swift$/);
-    expect(swift).toMatch(/\.onChange\(of: visibilite\["[^"]+"\] \?\? false\) \{ avant, apres in if avant && !apres \{ [^\n]*quandFermeFenetre/);
+    expect(swift).toMatch(/\.onChange\(of: visibilite\["[^"]+"\] \?\? false\) \{ avant, apres in if avant && !apres && placeHumalis\?\.couverte != true \{ [^\n]*quandFermeFenetre/);
   });
   it('Android', () => {
     const kt = tout(genererProjetAndroid(app(PAGE()) as never, options).fichiers, /PageCles\.kt$/);
