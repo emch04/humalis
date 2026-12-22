@@ -188,7 +188,9 @@ export class EcrivainDessin {
         if (!entree || !parties) return this.ordinaire(n, boucles, formulaire);
         const { titre, description } = this.h.textesDeFenetre(n);
         const choix = `partie => partie switch { ${[...parties].map(([cle, code]) => `${chaineCs(cle)} => ${this.code(code)}`).join(', ')}, _ => StyleDessine.Racine }`;
-        return [appel('Dessin.Fenetre', [`Visibilite(${chaineCs(n.id)}, false)`, `() => ${titre}`, description === undefined ? 'null' : `() => ${description}`, String(n.obligatoire === true), this.style(entree), choix, `() => ${this.contenu(n.corps, boucles, formulaire)}`])];
+// Son état (« :hover », « :focus ») est celui de la boîte posée par-dessus la page.
+        const etat = this.h.exact.etats.get(n);
+        return [this.avecEtat(n, appel('Dessin.Fenetre', [`Visibilite(${chaineCs(n.id)}, false)`, `() => ${titre}`, description === undefined ? 'null' : `() => ${description}`, String(n.obligatoire === true), this.style(entree), choix, `() => ${this.contenu(n.corps, boucles, formulaire)}`, ...(etat === undefined ? [] : [`etat: etat${etat}`])]))];
       }
       default: return this.ordinaire(n, boucles, formulaire);
     }

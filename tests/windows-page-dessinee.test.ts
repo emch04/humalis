@@ -135,6 +135,17 @@ describe('une fenêtre', () => {
     expect(code).toMatch(/"Dedans"/);
     expect(avis).not.toContain('page dessinée');
   });
+  it('suit « :hover » et « :focus » sur sa boîte posée, pas sur la place vide qu’elle laisse dans la page', () => {
+    const { fichiers } = projet(programme('titre "T"', 'bouton "Ouvrir"', 'fenetre "Détails" :', '    texte "Dedans"', 'quand l\'utilisateur clique sur "Ouvrir" :', '    afficher "Détails"'), '.humalis-fenetre{background:#123456}.humalis-fenetre:hover{background:#654321}.humalis-fenetre:focus{background:#111111}');
+    const lu = page(fichiers), numero = /Dessin\.AvecEtat\(etat(\d+) => Dessin\.Fenetre\(/.exec(lu)?.[1];
+    expect(numero).toBeDefined();
+    const fenetre = lu.slice(lu.indexOf('Dessin.Fenetre('));
+    expect(fenetre).toContain(`etat${numero}.survol ? `);
+    expect(fenetre).toMatch(new RegExp(`etat: etat${numero}\\)`));
+    // Aucun état n'est nommé sans être déclaré autour.
+    for (const [, n] of lu.matchAll(/\betat(\d+)\./g)) expect(lu).toContain(`AvecEtat(etat${n} => `);
+    expect(String(fichiers.get('Humalis/Dessin.cs'))).toMatch(/EtatDessin\? etat = null\)[\s\S]*?etat\?\.Suivre\(carte\);/);
+  });
 });
 
 describe('les messages et la question', () => {

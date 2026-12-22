@@ -166,6 +166,9 @@ public sealed class EtatDessin
     public bool focus => clavier.Lire() is true;
     internal void Suivre(FrameworkElement e)
     {
+        // Une fenêtre fermée sous le pointeur se rouvre sans lui.
+        pointeur.Ecrire(false);
+        clavier.Ecrire(false);
         e.MouseEnter += (_, _) => pointeur.Ecrire(true);
         e.MouseLeave += (_, _) => pointeur.Ecrire(false);
         e.IsKeyboardFocusWithinChanged += (_, _) => clavier.Ecrire(e.IsKeyboardFocusWithin);
@@ -644,7 +647,7 @@ public static class Dessin
     /// « fenetre "…" : » dans une page dessinée : le &lt;dialog&gt; du site. Sa boîte se pose au milieu, ou contre le bord que son CSS
     /// choisit (« inset: auto auto 82px 14px ») ; derrière elle, le voile (« ::backdrop »). Échap et un clic à côté la ferment.
     /// </summary>
-    public static FrameworkElement Fenetre(Signal ouverte, Func<string> titre, Func<string>? description, bool obligatoire, Func<StyleDessine> boite, Func<string, StyleDessine> partie, Func<object?[]> contenu)
+    public static FrameworkElement Fenetre(Signal ouverte, Func<string> titre, Func<string>? description, bool obligatoire, Func<StyleDessine> boite, Func<string, StyleDessine> partie, Func<object?[]> contenu, EtatDessin? etat = null)
     {
         Border? posee = null;
         IInputElement? avant = null;
@@ -679,6 +682,7 @@ public static class Dessin
             // Ses bords et ses marges la placent dans l'écran (Coin) ; la boîte elle-même garde sa taille et son dessin.
             StyleDessine Seule() { var s = boite().Copie(); s.Ab = s.Fx = false; s.To = s.Ri = s.Bo = s.Le = null; s.Ma = null; return s; }
             var carte = Boite(Seule, Boite(() => partie("contenu"), dedans.ToArray()));
+            etat?.Suivre(carte);
             new Effet(() => AutomationProperties.SetName(carte, titre()));
             if (description is not null) new Effet(() => AutomationProperties.SetHelpText(carte, description()));
             KeyboardNavigation.SetTabNavigation(carte, KeyboardNavigationMode.Cycle);
