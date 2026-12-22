@@ -76,7 +76,7 @@ describe('plusieurs listes dans une même page', () => {
 
   it.skipIf(process.platform !== 'darwin')('en Swift, deux lignes au même identifiant, ou sans identifiant, s’affichent toutes', { timeout: 120_000 }, () => {
     const formats = fichier(genererProjetApple(application(), options).fichiers, 'Formats.swift');
-    const fonction = /func enumererHumalis<[\s\S]*?\n\}\n/.exec(formats)![0];
+    const fonction = /func enumererHumalis<[\s\S]*?\n\}\n/.exec(formats)![0] + /func texteDeLigneHumalis<[\s\S]*?\n\}\n/.exec(formats)![0];
     const dossier = mkdtempSync(join(tmpdir(), 'boucles-'));
     try {
       writeFileSync(join(dossier, 'main.swift'), `${fonction}
@@ -84,13 +84,13 @@ struct Fiche { let id: String? }
 func cles(_ ids: [String?]) -> String { enumererHumalis(ids.map(Fiche.init), boucle: 3, dans: "p/") { String(describing: $0.id) }.map(\\.cle).joined(separator: " ") }
 print(cles([nil, "7", "7"]).replacing("Optional", with: ""))
 print(Set(cles(["7", "7/2", "7", "7", nil, nil, "7/2"]).split(separator: " ")).count)
-print(enumererHumalis(["a", "a"], boucle: 1).map(\\.cle))
+print(enumererHumalis(["a", "a"], boucle: 1).map(\\.cle), enumererHumalis([2.0, 3.0], boucle: 1).map(\\.cle), enumererHumalis([Fiche(id: nil)], boucle: 1).map(\\.cle))
 let beaucoup = [String?](repeating: "0", count: 50_000)
 print(Set(cles(beaucoup).split(separator: " ")).count)
 `);
       const c = spawnSync('swiftc', ['-swift-version', '6', 'main.swift', '-o', 'essai'], { cwd: dossier, encoding: 'utf8', timeout: 110_000 });
       expect(c.stderr).toBe('');
-      expect(spawnSync(join(dossier, 'essai'), { encoding: 'utf8', timeout: 20_000 }).stdout).toBe('p/3.nil/ p/3.("7")/ p/3.("7")/2/\n7\n["1.0/", "1.1/"]\n50000\n');
+      expect(spawnSync(join(dossier, 'essai'), { encoding: 'utf8', timeout: 20_000 }).stdout).toBe('p/3.nil/ p/3.("7")/ p/3.("7")/2/\n7\n["1.=a/", "1.=a/2/"] ["1.=2.0/", "1.=3.0/"] ["1.0/"]\n50000\n');
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }

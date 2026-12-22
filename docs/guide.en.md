@@ -5092,7 +5092,9 @@ page "shopping" :
 ```
 
 What the person typed follows its row when the list changes: an added row starts empty,
-a removed row only takes its own. Outside the loop, nothing says which row is meant: the
+a removed row only takes its own. A record you change keeps its row; another text or
+another number is another row, whose content starts afresh. Outside the loop, nothing says
+which row is meant: the
 compiler asks you to read the field in the loop, or to keep its value in a variable. For
 a form, put the whole form in the loop.
 

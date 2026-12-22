@@ -186,8 +186,8 @@ public sealed class ChampsDeLignes
 
 /// <summary>
 /// L'identité des lignes d'une boucle qui contient des champs. Une ligne garde la sienne quand la liste change autour d'elle,
-/// et quand un événement change son contenu : par son identifiant, sinon par son contenu, sinon par sa place. Ce que la
-/// personne a écrit dans une ligne la suit donc, et une ligne ajoutée part vide.
+/// et quand un événement modifie sa fiche : par son identifiant, sinon par son contenu, sinon par sa place. Un autre texte ou un
+/// autre nombre est une autre ligne. Ce que la personne a écrit dans une ligne la suit donc, et une ligne ajoutée part vide.
 /// </summary>
 public sealed class LignesHumalis
 {
@@ -217,9 +217,9 @@ public sealed class LignesHumalis
             prises[i] = avant[j].cle;
             libres[j] = false;
         }
-        // Le contenu d'une ligne a changé sur place. Avec un identifiant, une autre valeur est une autre ligne.
+        // Une fiche modifiée sur place. Un autre identifiant, un autre texte ou un autre nombre est une autre ligne.
         if (avant.Count == liste.Count)
-            for (var i = 0; i < liste.Count; i++) if (prises[i] is null && libres[i] && Identifiant(liste[i]).Length == 0) prises[i] = avant[i].cle;
+            for (var i = 0; i < liste.Count; i++) if (prises[i] is null && libres[i] && liste[i] is Fiche && Identifiant(liste[i]).Length == 0) prises[i] = avant[i].cle;
         gardees[place] = liste.Select((v, i) => (v, prises[i] ?? $"{place}{++dernier}/")).ToList();
         return liste;
     }

@@ -588,13 +588,16 @@ export function chaque(debut, liste, g, lier, animer) {
     if (positions) animer.apres(lignes, fin, positions);
   }
 
-  /** Le contenu d'une ligne a changé sur place (« changer t.fait ») : c'est la même ligne, avec ce que la personne y a écrit. */
+  /**
+   * Une fiche modifiée sur place (« changer t.fait ») : c'est la même ligne, avec ce que la personne y a écrit. Un autre texte ou un
+   * autre nombre est une autre ligne : son contenu repart de zéro.
+   */
   function reprendreSurPlace(cles) {
     if (lignes.length !== cles.length) return;
     let nouvelles, anciennes;
     for (let i = 0; i < cles.length; i++) {
       // Avec un identifiant, une autre valeur est une autre ligne.
-      if (lignes[i].k === cles[i] || cles[i][0] === 'i' || lignes[i].k[0] === 'i') continue;
+      if (lignes[i].k === cles[i] || cles[i][0] !== 'o' || lignes[i].k[0] !== 'o') continue;
       nouvelles ??= new Set(cles);
       anciennes ??= new Set(lignes.map((l) => l.k));
       if (!nouvelles.has(lignes[i].k) && !anciennes.has(cles[i])) lignes[i].k = cles[i];

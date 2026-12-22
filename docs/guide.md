@@ -5090,7 +5090,8 @@ page "courses" :
 ```
 
 Ce que la personne a écrit suit sa ligne quand la liste change : une ligne ajoutée part
-vide, une ligne retirée n'emporte que la sienne. Hors de la boucle, rien ne dit de quelle
+vide, une ligne retirée n'emporte que la sienne. Une fiche modifiée garde sa ligne ; un autre
+texte ou un autre nombre est une autre ligne, dont le contenu repart de zéro. Hors de la boucle, rien ne dit de quelle
 ligne il s'agit : le compilateur demande de lire le champ dans la boucle, ou de garder sa
 valeur dans une variable. Pour un formulaire, mettez-le tout entier dans la boucle.
 

@@ -1626,8 +1626,8 @@ class ChampsDeLignes<T : Any>(private val depart: T) {
 
 /**
  * L'identité des lignes d'une boucle qui contient des champs. Une ligne garde la sienne quand la liste change autour d'elle,
- * et quand un événement change son contenu : par son identifiant, sinon par son contenu, sinon par sa place. Ce que la
- * personne a écrit dans une ligne la suit donc, et une ligne ajoutée part vide.
+ * et quand un événement modifie sa fiche : par son identifiant, sinon par son contenu, sinon par sa place. Un autre texte ou un
+ * autre nombre est une autre ligne. Ce que la personne a écrit dans une ligne la suit donc, et une ligne ajoutée part vide.
  */
 class LignesHumalis {
     private val gardees = HashMap<String, List<Pair<Any?, String>>>()
@@ -1647,8 +1647,8 @@ class LignesHumalis {
             prises[i] = avant[place].second
             libres[place] = false
         }
-        // Le contenu d'une ligne a changé sur place. Avec un identifiant, une autre valeur est une autre ligne.
-        if (avant.size == contenus.size) for (i in contenus.indices) if (prises[i] == null && libres[i] && contenus[i] !is IdentifiantDeLigne) prises[i] = avant[i].second
+        // Une fiche modifiée sur place. Un autre identifiant, un autre texte ou un autre nombre est une autre ligne.
+        if (avant.size == contenus.size) for (i in contenus.indices) if (prises[i] == null && libres[i] && contenus[i] is Map<*, *>) prises[i] = avant[i].second
         val cles = prises.map { it ?: "$dans#{++dernier}/" }
         gardees[dans] = contenus.mapIndexed { i, contenu -> contenu to cles[i] }
         return cles
