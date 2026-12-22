@@ -81,6 +81,9 @@ apple/projet.ts | ur qu'il ouvre l'application, ajoutez « liens profonds \"
 apple/projet.ts | voir de notification d'Apple. Compilez avec --equipe pour
 apple/projet.ts | {nom}.xcodeproj\` dans Xcode, choisissez un simulateur ou «
 apple/publier.ts | URE_INSTALLEUR manque) : pour vos propres Mac seuleme
+apple/publier.ts | on n'est pas notarisée : pour vos propres Mac seuleme
+apple/publier.ts | ur $version ($numero) prête : déposez le contenu de $doss
+apple/publier.ts | éro $numero est déjà publié : donnez-en un plus grand (H
 apple/salons.ts | iche partagée dépasse 4 Kio : partagez seulement ce que le
 apple/salons.ts | oyer evenement … au salon » : rejoignez un salon d'abord.")
 apple/salons.ts | partager … avec le salon » : rejoignez un salon d'abord.")
@@ -272,6 +275,7 @@ windows/ia-appareil.ts | throw new ErreurHumalis("Renseignez l'adresse https://
 windows/ia-appareil.ts | éfinissez HUMALIS_ONNX_WIN ou compilez avec humalis compil
 windows/installateur.ts | l) { throw "signtool manque : installez le SDK Windows (« W
 windows/jeux.ts | te} » n’est pas une couleur : écrivez \"#e63946\" (ou \"#
+windows/mises-a-jour.ts | "Mise à jour $Version prête : déposez le contenu de $doss
 windows/natifs.ts | de « ${nom} » ne se lit pas : écrivez « string titre », «
 windows/natifs.ts | ieurs constructeurs publics : gardez-en un seul, celui q
 windows/optim.ts | ERSION_ORTOOLS} introuvable : définissez ortools_DIR ou HUMA

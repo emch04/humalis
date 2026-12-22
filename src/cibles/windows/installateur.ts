@@ -10,6 +10,7 @@
  * d'horodatage est celui que donne la personne qui publie).
  */
 import { nomsDllWindows, type MoteurWindows } from './dll-pretes.js';
+import { miseAJourPs, OUTIL_NETSPARKLE, type MisesAJourWindows } from './mises-a-jour.js';
 
 /** WiX Toolset, publié avant le 15 octobre 2026. */
 export const VERSION_WIX = '5.0.2';
@@ -80,8 +81,8 @@ export function paquetWix(application: string, nomAffiche: string, editeur: stri
 `;
 }
 
-/** .config/dotnet-tools.json : l'outil WiX du projet. */
-export const OUTILS_DOTNET = `{
+/** .config/dotnet-tools.json : l'outil WiX du projet, et celui qui signe les mises à jour. */
+export const outilsDotnet = (misesAJour: boolean): string => `{
   "version": 1,
   "isRoot": true,
   "tools": {
@@ -89,32 +90,45 @@ export const OUTILS_DOTNET = `{
       "version": "${VERSION_WIX}",
       "commands": ["wix"],
       "rollForward": false
-    }
+    }${misesAJour ? `,
+    "${OUTIL_NETSPARKLE.nom}": {
+      "version": "${OUTIL_NETSPARKLE.version}",
+      "commands": ["${OUTIL_NETSPARKLE.commande}"],
+      "rollForward": true
+    }` : ''}
   }
 }
 `;
 
 /** publier.ps1 : le .exe, puis le .msi, signés tous deux quand un certificat est donné. */
-export function scriptPublierWindows(application: string, nomAffiche: string, avecKtx2 = false, version?: string, dll: readonly string[] = []): string {
+export function scriptPublierWindows(application: string, nomAffiche: string, avecKtx2 = false, version?: string, dll: readonly string[] = [], misesAJour?: MisesAJourWindows): string {
   const appPs = psChaine(application);
   const nomPs = psChaine(nomAffiche);
   // La marque UTF-8 en tête : sans elle, Windows PowerShell 5.1 lit le script en ANSI et abîme les accents.
   return `\uFEFF# Produit par Humalis : publier l'application Windows (voir LISEZMOI.md, « Publier »).
 #   .\\publier.ps1${version === undefined ? ' -Version 1.2.0' : ''}                      publication\\${psCommentaire(application)}-${psCommentaire(version ?? '1.2.0')}-x64.msi
 #   .\\publier.ps1${version === undefined ? ' -Version 1.2.0' : ''} -Architecture arm64   pour les PC ARM
-#
+${misesAJour ? `#   .\\publier.ps1${version === undefined ? ' -Version 1.2.0' : ''} -MiseAJour           la nouvelle version pour les PC déjà installés : publication\\mises-a-jour
+#       $env:HUMALIS_CLE_MISES_A_JOUR = "C:\\chemin\\mises-a-jour.cle"   la clé privée (« humalis signer cles-application »)
+#       -Progressif 7   la nouvelle version arrive peu à peu, en 7 jours (de 1 à 60) ; sans lui, chez tout le monde
+#       -Urgente        une correction urgente : chez tout le monde, sans attendre
+` : ''}#
 # Signer (conseillé : sans signature, SmartScreen avertit au premier lancement) :
 #   $env:HUMALIS_WINDOWS_CERTIFICAT = "C:\\chemin\\certificat.pfx"
 #   $env:HUMALIS_WINDOWS_CERTIFICAT_MOT_DE_PASSE = "…"
 #   $env:HUMALIS_WINDOWS_HORODATAGE = "http://…"   le serveur d'horodatage de votre autorité de certification
 param(
   ${version === undefined ? '[Parameter(Mandatory = $true)][string]$Version' : `[string]$Version = ${psChaine(version)}`},
-  [ValidateSet('x64', 'arm64')][string]$Architecture = 'x64'
+  [ValidateSet('x64', 'arm64')][string]$Architecture = 'x64'${misesAJour ? `,
+  [switch]$MiseAJour,
+  [ValidateRange(0, 60)][int]$Progressif = 0,
+  [switch]$Urgente` : ''}
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 if ($Version -notmatch '^\\d+\\.\\d+\\.\\d+$') { throw "La version s'écrit comme 1.2.0 (trois nombres)." }
-
+${misesAJour ? `if ($MiseAJour -and -not ($env:HUMALIS_CLE_MISES_A_JOUR -and (Test-Path $env:HUMALIS_CLE_MISES_A_JOUR))) { throw "HUMALIS_CLE_MISES_A_JOUR manque : le fichier mises-a-jour.cle (« humalis signer cles-application »)." }
+` : ''}
 $nomApplication = ${appPs}
 $nomAffiche = ${nomPs}
 $sortie = Join-Path 'publication' "app-$Architecture"
@@ -145,5 +159,5 @@ Signer $msi
 
 if (-not $env:HUMALIS_WINDOWS_CERTIFICAT) { Write-Warning "Installateur non signé (HUMALIS_WINDOWS_CERTIFICAT manque) : SmartScreen avertira au premier lancement." }
 Write-Host "Installateur de $nomAffiche : $msi"
-`;
+${misesAJour ? miseAJourPs(misesAJour) : ''}`;
 }

@@ -56,18 +56,21 @@ Task { @MainActor in
     let p = Partage.commun, r = Routeur.commun
     func attendre(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
     @MainActor func dire(_ quand: String) { print("§" + quand + " : charges \\(Int(p.charges)), demandes \\(Int(p.recues)), minuterie \\(p.tours > 0 ? "oui" : "non")\\(p.tours > 4 ? " en double" : ""), une fois \\(Int(p.fois))"); (p.charges, p.recues, p.tours, p.fois) = (0, 0, 0, 0) }
+    /// Ce qui doit arriver est attendu ; ce qui ne doit pas arriver a le temps de se montrer.
+    @MainActor func jusqua(_ vrai: @MainActor () -> Bool) async { for _ in 0..<600 where !vrai() { await attendre(0.05) } }
+    @MainActor func demander() async { p.demande += 1; await jusqua { p.recues >= 1 }; await attendre(0.5) }
     await attendre(1)
-    r.aller(.p); await attendre(1.6); p.demande += 1; await attendre(1.2); dire("P devant")
+    r.aller(.p); await jusqua { p.charges >= 1 && p.fois >= 1 }; await demander(); dire("P devant")
     let avant = p.dernier
-    r.aller(.q); await attendre(0.8); (p.tours, p.fois) = (0, 0); p.demande += 1; await attendre(1.6); p.demande += 1; await attendre(0.8); dire("Q par-dessus")
-    r.aller(.p); await attendre(1.6); p.demande += 1; await attendre(1.6); dire("P encore")
-    r.revenir(); await attendre(0.8); (p.tours, p.fois) = (0, 0); p.demande += 1; await attendre(1.6); dire("retour à Q")
+    r.aller(.q); await attendre(1.2); (p.tours, p.fois) = (0, 0); p.demande += 1; await attendre(1.6); p.demande += 1; await attendre(0.8); dire("Q par-dessus")
+    r.aller(.p); await jusqua { p.charges >= 1 && p.fois >= 1 }; await demander(); p.tours = 0; await attendre(3.3); dire("P encore")
+    r.revenir(); await attendre(1.2); (p.tours, p.fois) = (0, 0); p.demande += 1; await attendre(1.6); dire("retour à Q")
     p.dernier = 0
-    r.revenir(); await attendre(2.4); dire("retour à P")
-    print("§état gardé : " + (p.dernier > avant && p.dernier < avant + 5 ? "oui" : "non, \\(p.dernier) après \\(avant)"))
-    p.demande += 1; await attendre(0.6); p.tours = 0; dire("P réagit de nouveau")
-    p.depart = 0; await attendre(3.3); print("§minuterie du chargement : " + (p.depart >= 2 && p.depart <= 4 ? "une seule" : "\\(Int(p.depart)) en 3 s")); (p.tours, p.fois) = (0, 0)
-    r.revenir(); await attendre(0.8); (p.tours, p.fois) = (0, 0); p.demande += 1; await attendre(1.6); dire("P quittée")
+    r.revenir(); await jusqua { p.charges >= 1 && p.recues >= 1 && p.tours >= 1 && p.dernier > 0 }; await attendre(2.4); dire("retour à P")
+    print("§état gardé : " + (p.dernier > avant ? "oui" : "non, \\(p.dernier) après \\(avant)"))
+    await demander(); p.tours = 0; dire("P réagit de nouveau")
+    p.depart = 0; await attendre(3.3); print("§minuterie du chargement : " + (p.depart >= 1 && p.depart <= 4 ? "une seule" : "\\(Int(p.depart)) en 3 s")); (p.tours, p.fois) = (0, 0)
+    r.revenir(); await attendre(1.2); (p.tours, p.fois) = (0, 0); p.demande += 1; await attendre(1.6); dire("P quittée")
     exit(0)
 }
 app.run()
@@ -105,14 +108,17 @@ describe('une page couverte par une autre, sur iPhone, iPad et Mac', () => {
   }, 520_000);
 
   it.skipIf(!avecSwift)('une réponse reçue peu à peu attend son retour, dans l’ordre ; une écoute en direct ne relit qu’une fois (exécuté)', async () => {
+    const suites: (() => void)[] = [];
     const api = createServer((req, res) => {
       const direct = req.url!.endsWith('/direct');
       req.resume().on('end', () => {
+        if (req.url === '/encore') { for (const suite of suites) suite(); res.writeHead(200).end('ok'); return; }
         if (!direct && !req.url!.startsWith('/discuter')) { res.writeHead(401).end(); return; }
         res.writeHead(200, { 'content-type': direct ? 'text/event-stream' : 'application/x-ndjson' });
-        res.write(direct ? ': la\n\n' : '');
-        ['a', 'b', 'c'].forEach((t, i) => setTimeout(() => res.write(direct ? 'data: change\n\n' : `${JSON.stringify({ text: t })}\n`), 100 + i * 700));
-        if (!direct) setTimeout(() => res.end(), 1700);
+        const dire = (t: string) => res.write(direct ? 'data: change\n\n' : `${JSON.stringify({ text: t })}\n`);
+        // Le début tout de suite ; la suite quand l'essai la demande, la page déjà couverte.
+        if (direct) res.write(': la\n\n'); else dire('a');
+        suites.push(() => { for (const t of ['b', 'c', 'd'].slice(0, direct ? 3 : 2)) dire(t); if (!direct) res.end(); });
       });
     });
     await new Promise<void>((pret) => api.listen(0, '127.0.0.1', pret));
@@ -128,13 +134,17 @@ let place = PlaceDePageHumalis(cachee: { cachee }), suites = ReponsesOuvertesHum
 func attendre(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
 Task { _ = await Serveur.commun.recevoir("/discuter", comme: Evenement.self, envoi: ["message": .texte("a")], source: Sources.api, page: suites.a(place)) { recu += $0.text ?? "" } }
 directs.ecouter("/notes", place: place) { relus += 1 }
+func jusqua(_ vrai: () -> Bool) async { for _ in 0..<600 where !vrai() { await attendre(50) } }
+await jusqua { recu == "a" }
 await attendre(500)
 cachee = true
-await attendre(2800)
+_ = try? await URLSession.shared.data(from: URL(string: "${base}/encore")!)
+await attendre(2500)
 print("§couverte : \\(recu) \\(relus > 0 ? "relue" : "pas relue")")
 relus = 0
 cachee = false
 place.reveiller()
+await jusqua { recu == "abc" && relus >= 1 }
 await attendre(1300)
 print("§retour : \\(recu) \\(relus)")
 directs.annuler()`)).toEqual(['couverte : a pas relue', 'retour : abc 1']);

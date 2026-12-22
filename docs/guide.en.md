@@ -5095,7 +5095,9 @@ page "shopping" :
 ```
 
 What the person typed follows its row when the list changes: an added row starts empty,
-a removed row only takes its own. Outside the loop, nothing says which row is meant: the
+a removed row only takes its own. A record you change keeps its row; another text or
+another number is another row, whose content starts afresh. Outside the loop, nothing says
+which row is meant: the
 compiler asks you to read the field in the loop, or to keep its value in a variable. For
 a form, put the whole form in the loop.
 
@@ -9745,6 +9747,42 @@ starts, downloads them in the background and installs them when it closes. The
 address is in `https`, without a password; it takes precedence over the one of
 the `site` block. Without either, the application does not update by itself: it
 keeps its original engine, and the command says so when compiling.
+
+#### On Mac and Windows, natively
+
+The same sentence updates native applications (`--cible apple` for the Mac,
+`--cible windows`). A new version is code that runs: it must be signed by you. Create
+your key once:
+
+```
+humalis signer cles-application ~/shop-keys
+```
+
+- `mises-a-jour.pub`, the public key, goes next to the main file;
+- `mises-a-jour.cle`, the private key, stays with you, outside the project, with a copy in
+  a safe place. Without it, applications already installed can never be updated again.
+
+Without a public key, compilation continues and says so: the application does not update by
+itself. It never installs a version without a signature, nor an older version.
+
+To publish a version, raise `version` and `numero`, compile, then, in the generated project:
+
+```
+HUMALIS_CLE_MISES_A_JOUR=~/shop-keys/mises-a-jour.cle sh publier.sh maj     # Mac
+.\publier.ps1 -Version 1.2.0 -MiseAJour                                      # Windows
+```
+
+Put the contents of `mises-a-jour` at the address written in the program. On Windows, publish
+once per processor (`-Architecture arm64` for ARM PCs).
+
+**Rolling out gradually.** `HUMALIS_PROGRESSIF=7` (Mac) or `-Progressif 7` (Windows) spreads the
+arrival over seven days: one more group each day. If a problem shows up, put the previous list
+back online, kept in `liste-precedente`: the others will not receive it. `HUMALIS_URGENTE=oui` or
+`-Urgente` does the opposite: a serious fix goes to everyone at once.
+
+Good to know: outside the Mac App Store, an application for Macs other than yours needs a
+"Developer ID" certificate and notarization. On Windows, the installer asks for the person's
+approval. On iPhone and Android, the store does the updating.
 
 The line `erreurs pendant 5 secondes` in the `site :` block sets how long the
 site's errors stay on screen: the ones you write without a duration and the ones

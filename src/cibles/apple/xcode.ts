@@ -15,6 +15,8 @@ export interface PaquetSwift {
   exacte?: boolean;
   /** Un paquet du projet lui-même (« JoltHumalis ») : son dossier, à côté du .xcodeproj. */
   local?: string;
+  /** Lié sur le Mac seulement (Sparkle n'existe pas sur iPhone). */
+  macSeulement?: boolean;
 }
 
 export interface OptionsXcode {
@@ -347,7 +349,7 @@ function avecPaquets(texte: string, paquets: PaquetSwift[]): string {
     if (!texte.includes(avant)) throw new Error(`modèle du projet inattendu : ${avant}`);
     texte = texte.replace(avant, apres);
   };
-  remplacer('/* Begin PBXFileReference section */', `/* Begin PBXBuildFile section */\n${paquets.map((p, i) => `\t\t${id('A', i)} = {isa = PBXBuildFile; productRef = ${id('C', i)}; };`).join('\n')}\n/* End PBXBuildFile section */\n\n/* Begin PBXFileReference section */`);
+  remplacer('/* Begin PBXFileReference section */', `/* Begin PBXBuildFile section */\n${paquets.map((p, i) => `\t\t${id('A', i)} = {isa = PBXBuildFile; ${p.macSeulement ? 'platformFilters = (macos, ); ' : ''}productRef = ${id('C', i)}; };`).join('\n')}\n/* End PBXBuildFile section */\n\n/* Begin PBXFileReference section */`);
   remplacer(`${ID.phaseFrameworks} /* Frameworks */ = {\n\t\t\tisa = PBXFrameworksBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n`, `${ID.phaseFrameworks} /* Frameworks */ = {\n\t\t\tisa = PBXFrameworksBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n${liste('A')}\n`);
   remplacer('\t\t\tfileSystemSynchronizedGroups = (', `\t\t\tpackageProductDependencies = (\n${liste('C')}\n\t\t\t);\n\t\t\tfileSystemSynchronizedGroups = (`);
   remplacer('\t\t\tproductRefGroup =', `\t\t\tpackageReferences = (\n${liste('B')}\n\t\t\t);\n\t\t\tproductRefGroup =`);

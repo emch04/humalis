@@ -149,6 +149,17 @@ describe('Apple, page dessinée : fenêtres, questions et messages', () => {
     expect(de('messages')).toMatchObject({ fx: true });
     expect(lire('EssaiApp')).toContain('QuestionDessineeHumalis()');
   });
+  it('des messages à droite, avec leur icône : la place et le « ::before » de leur CSS', () => {
+    const { lire, styles } = dessiner('.humalis-messages{top:80px;left:auto;right:20px;transform:none}.humalis-message-erreur::before{content:"";width:20px;height:20px;background:#ff0000}', '>texte "x"');
+    const dessin = lire('Humalis/Dessin');
+    const de = (cle: string) => styles.get(new RegExp(`"${cle}": (?:varianteHumalis\\()?StylesDessines\\.(s\\d+)`).exec(dessin)![1]!)! as Record<string, unknown>;
+    expect(de('messages')).toMatchObject({ ri: expect.anything(), to: expect.anything() });
+    expect(de('messages').le).toBeUndefined();
+    expect(de('messages').tx).toBeUndefined();
+    expect(de('message-erreur-avant').fo).toEqual([{ c: [1, 0, 0, 1] }]);
+    expect(de('message-reussite-avant').d).toBe('none');
+    expect(dessin).toContain('droite != nil ? .topTrailing');
+  });
 });
 
 describe('Apple, page dessinée : rien ne garde l’allure ordinaire en silence', () => {

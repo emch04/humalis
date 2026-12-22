@@ -1631,7 +1631,8 @@ func formaterDateLongue(_ valeur: String?, langue: String = "fr") -> String {
 
 /**
  * Les lignes d'une boucle, avec leur rang et le total : la liste n'est lue qu'une fois, pas à chaque ligne. « cle » est
- * l'identité de la ligne dans toute la page : sa boucle, sa place ou son identifiant, et ce qui l'entoure (« dans »).
+ * l'identité de la ligne dans toute la page : sa boucle, son identifiant, son texte ou son nombre, sinon sa place, et ce qui
+ * l'entoure (« dans »). Un autre texte est une autre ligne : ce qu'elle contient repart de zéro.
  * SwiftUI ne dessine qu'une des lignes qui auraient la même : un identifiant déjà vu dans la boucle reçoit un numéro
  * (« 7 », puis « 7/2 »), et la première ligne garde le sien.
  */
@@ -1640,7 +1641,7 @@ func enumererHumalis<C: Collection>(_ c: C, boucle: Int, dans: String = "", _ id
     var fois: [String: Int] = [:]
     return c.enumerated().map { rang, element in
         var ligne = String(rang)
-        if let propre = identifiant?(element) {
+        if let propre = identifiant?(element) ?? texteDeLigneHumalis(element) {
             ligne = propre
             while let deja = fois[ligne] {
                 fois[ligne] = deja + 1
@@ -1652,6 +1653,17 @@ func enumererHumalis<C: Collection>(_ c: C, boucle: Int, dans: String = "", _ id
     }
 }
 
+/** Une ligne qui est un texte, un nombre ou vrai/faux se reconnaît à sa valeur ; une fiche sans identifiant, à sa place. */
+func texteDeLigneHumalis<E>(_ element: E) -> String? {
+    switch element as Any {
+    case let texte as String: "=" + texte
+    case let nombre as Double: "=\(nombre)"
+    case let nombre as Int: "=\(nombre)"
+    case let vrai as Bool: "=\(vrai)"
+    default: nil
+    }
+}
+
 /** Les mêmes lignes, quand elles ont des champs : leur identité est suivie d'une liste à la suivante. */
 @MainActor func enumererHumalis<C: Collection>(_ c: C, boucle: Int, dans: String = "", suivi: LignesHumalis, _ identifiant: ((C.Element) -> String)? = nil) -> [(offset: Int, element: C.Element, total: Int, cle: String)] {
     let cles = suivi.cles(c, dans: "\(dans)\(boucle).", identifiant)
@@ -1660,8 +1672,8 @@ func enumererHumalis<C: Collection>(_ c: C, boucle: Int, dans: String = "", _ id
 
 /**
  * L'identité des lignes d'une boucle qui contient des champs. Une ligne garde la sienne quand la liste change autour d'elle,
- * et quand un événement change son contenu : par son identifiant, sinon par son contenu, sinon par sa place. Ce que la
- * personne a écrit dans une ligne la suit donc, et une ligne ajoutée part vide.
+ * et quand un événement modifie sa fiche : par son identifiant, sinon par son contenu, sinon par sa place. Un autre texte ou un
+ * autre nombre est une autre ligne. Ce que la personne a écrit dans une ligne la suit donc, et une ligne ajoutée part vide.
  */
 @MainActor final class LignesHumalis {
     private var gardees: [String: [(contenu: AnyHashable?, cle: String)]] = [:]
@@ -1680,9 +1692,10 @@ func enumererHumalis<C: Collection>(_ c: C, boucle: Int, dans: String = "", _ id
             prises[i] = avant[place].cle
             libres[place] = false
         }
-        // Le contenu d'une ligne a changé sur place. Avec un identifiant, une autre valeur est une autre ligne.
+        // Une fiche modifiée sur place. Un autre identifiant, un autre texte ou un autre nombre est une autre ligne.
         if identifiant == nil, avant.count == contenus.count {
-            for i in contenus.indices where prises[i] == nil && libres[i] { prises[i] = avant[i].cle }
+            let simples = c.map { texteDeLigneHumalis($0) != nil }
+            for i in contenus.indices where prises[i] == nil && libres[i] && !simples[i] { prises[i] = avant[i].cle }
         }
         let cles = prises.map { prise -> String in
             if let prise { return prise }

@@ -78,7 +78,9 @@ import { compresserTexturesApplication } from './ri/compression-textures.js';
 import { lireEnteteKtx2 } from './medias/ktx2.js';
 import { emploieDesTexturesKtx2, sourcesDeBasisTexte } from './cibles/commun/textures-natif.js';
 import { transcodeurBasisWebSiPresent } from './cibles/commun/textures-web.js';
-import { genererProjetDesktop, adresseDesMisesAJour, MARQUE_DESKTOP, SERVEUR_PAR_DEFAUT } from './cibles/desktop/projet.js';
+import { adresseDesMisesAJour } from './cibles/commun/mises-a-jour.js';
+import { FICHIER_CLE_PUBLIQUE, lireClePublique } from './mises-a-jour/cles.js';
+import { genererProjetDesktop, MARQUE_DESKTOP, SERVEUR_PAR_DEFAUT } from './cibles/desktop/projet.js';
 import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
 import { validerTableModelesIa, type TableModelesIa } from './cibles/commun/ia-appareil.js';
@@ -149,6 +151,7 @@ const AIDE = `Utilisation :
   humalis lancer <programme.humalis>… --monde <monde.humalis> [--pendant 30 secondes] [--vitesse 4|max] [--voir]
   humalis editer <jeu.humalis> [--port <nombre>] [--sans-ouvrir]
   humalis signer cles <dossier>
+  humalis signer cles-application <dossier>
   humalis signer <micrologiciel.bin> --cle <dossier-des-cles> --version <numéro> [--sortie <fichier>]
   humalis signer <micrologiciel.bin> --cle <dossier-des-cles> --classique [--sortie <fichier>]
   humalis profiler <programme.humalis> [-- <arguments du programme>…]
@@ -1434,7 +1437,9 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   const whisperApple = !controleMagasin && emploiDeLaParole(application).transcrire !== undefined && modeleDeTranscription(modelesIa) !== undefined;
   const modelesVision = modelesVisionSiBesoin(application, chemin, modelesIa);
   if (modelesVision === null) return 1;
-  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(modelesVision.size ? { modelesVision } : {}), ...(llamaApple ? { llamaApple: true } : {}), ...(onnxApple ? { onnxApple: true } : {}), ...(whisperApple ? { whisperApple: true } : {}), ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const cleMisesAJour = cleDesMisesAJour(application, chemin);
+  if (cleMisesAJour === null) return 1;
+  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), ...(cleMisesAJour ? { cleMisesAJour } : {}), fichiersStyle: styles, images, medias, natifs, polices, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(modelesVision.size ? { modelesVision } : {}), ...(llamaApple ? { llamaApple: true } : {}), ...(onnxApple ? { onnxApple: true } : {}), ...(whisperApple ? { whisperApple: true } : {}), ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Apple : rien n\'a été écrit.');
@@ -1689,14 +1694,10 @@ function compileWindows(application: Application, chemin: string, sortie: string
   if (!medias) return 1;
   let icone: string | undefined;
   const site = application.site;
-  if (site?.logo && estFichierLocal(site.logo)) {
+  if (site?.logo && estFichierLocal(site.logo) && (site.version !== undefined || site.numero !== undefined)) {
     const resLogo = resoudreFichierProjet(dirname(chemin), site.logo);
     if (resLogo.ok) {
       icone = iconeWindows(site.logo, readFileSync(resLogo.chemin))?.toString('base64');
-      if (icone === undefined) {
-        const message = `le logo « ${site.logo} » ne peut pas devenir l'icône Windows : un PNG carré de 256×256 au moins, ou un ICO qui a cette taille. L'application garde l'icône de Windows.`;
-        direCommande(`Avertissement, ${position(site.ligne)} : ${message}`, 'avertissement', message, site.ligne);
-      }
     } else {
       const message = resLogo.motif === 'absent'
         ? 'le fichier du logo Windows est illisible. Dans « site : », indiquez un fichier local avec « logo "./logo.ico" ».'
@@ -1724,7 +1725,9 @@ function compileWindows(application: Application, chemin: string, sortie: string
   if (modelesVision === null) return 1;
   const polices = lirePolices(application, chemin);
   if (!polices) return 1;
-  const { fichiers, diagnostics, moteurs } = genererProjetWindows(application, { nom, source: basename(chemin), polices, ...(dllALaMain ? { dllALaMain } : {}), fichiersStyle, medias, natifs, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(modelesVision.size ? { modelesVision } : {}), ...(whisperWindows ? { whisperWindows: true } : {}), ...(icone ? { icone } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(basis ? { basis } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const cleMisesAJour = cleDesMisesAJour(application, chemin);
+  if (cleMisesAJour === null) return 1;
+  const { fichiers, diagnostics, moteurs } = genererProjetWindows(application, { nom, source: basename(chemin), ...(cleMisesAJour ? { cleMisesAJour } : {}), polices, ...(dllALaMain ? { dllALaMain } : {}), fichiersStyle, medias, natifs, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(modelesVision.size ? { modelesVision } : {}), ...(whisperWindows ? { whisperWindows: true } : {}), ...(icone ? { icone } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(basis ? { basis } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Windows : rien n\'a été écrit.');
@@ -2606,6 +2609,23 @@ function compileRos2(application: Application, chemin: string, sortie: string, s
 }
 
 /**
+ * La clé publique des mises à jour, à côté du fichier principal ; undefined s'il n'y en a pas (l'application ne se met alors
+ * pas à jour seule, et la commande le dit quand le programme le demande), null si le fichier est abîmé.
+ */
+function cleDesMisesAJour(application: Application, chemin: string): string | undefined | null {
+  const fichier = join(dirname(resolve(chemin)), FICHIER_CLE_PUBLIQUE);
+  if (!existsSync(fichier)) {
+    if (application.misesAJour) console.error(`Note : « mises a jour depuis » demande une clé, et « ${FICHIER_CLE_PUBLIQUE} » manque à côté du programme : l'application ne se mettra pas à jour seule. Créez la clé avec « humalis signer cles-application <dossier> ».`);
+    return undefined;
+  }
+  const cle = lireClePublique(readFileSync(fichier, 'utf8'));
+  if (cle) return cle;
+  console.error(`Erreur : « ${FICHIER_CLE_PUBLIQUE} » n'est pas une clé publique de mises à jour (« humalis signer cles-application <dossier> » l'écrit).`);
+  return null;
+}
+
+/**
+ * « humalis signer cles-application dossier » crée la paire Ed25519 des mises à jour d'une application Mac ou Windows.
  * « humalis signer cles dossier » crée les deux paires de clés (ECDSA P-256 et ML-DSA-65), ou complète un dossier d'avant
  * les signatures hybrides ; « humalis signer station.bin --cle dossier --version 3 » écrit station.signe.bin au format hybride (HMUP), le
  * fichier que la carte télécharge et vérifie avant de l'installer. « --classique » : l'ancien format (ECDSA seul), pour la
@@ -2614,6 +2634,15 @@ function compileRos2(application: Application, chemin: string, sortie: string, s
 async function signer(args: string[]): Promise<number> {
   const { creerClesDeSignature, signerMicrologiciel, signerMicrologicielHybride, versionDuMicrologiciel } = await import('./embarque/signature.js');
   try {
+    if (args[0] === 'cles-application') {
+      if (args.length !== 2) { console.error(AIDE); return 2; }
+      const { creerClesApplication } = await import('./mises-a-jour/cles.js');
+      const { privee, publique, dejaLa } = creerClesApplication(resolve(args[1]!));
+      console.log(`Clé privée des mises à jour${dejaLa ? ' (déjà là, gardée)' : ''} : ${privee}`);
+      console.log('Gardez-la hors du projet, avec une copie en lieu sûr : sans elle, les applications déjà installées ne pourront plus jamais se mettre à jour.');
+      console.log(`Clé publique : ${publique} (copiez-la à côté du fichier principal de l'application)`);
+      return 0;
+    }
     if (args[0] === 'cles') {
       if (args.length !== 2) { console.error(AIDE); return 2; }
       const { privee, priveeMlDsa, publique, completee } = creerClesDeSignature(resolve(args[1]!));

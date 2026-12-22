@@ -128,9 +128,9 @@ describe('un champ dans un « pour chaque » — le code natif', () => {
     expect(cs).toMatch(/Task QuandEnvoieFormulaireEnvoi\([^)]*cleLigneT\)[\s\S]*champVille\[cleLigneT\]\.Ecrire\(""\);/);
   });
 
-  /** Les mêmes listes sur chaque appareil : ajout, retrait en tête, changement sur place, doublons, et deux endroits. */
+  /** Les mêmes listes sur chaque appareil : ajout, retrait en tête, un autre texte (une autre ligne), doublons, et deux endroits. */
   const LISTES = [['a', 'b'], ['a', 'b', 'c'], ['b', 'c'], ['b', 'x'], ['x', 'b'], ['x', 'x'], []];
-  const ATTENDU = ['1/ 2/', '1/ 2/ 3/', '2/ 3/', '2/ 3/', '3/ 2/', '3/ 2/', '', 'g4/ g5/'];
+  const ATTENDU = ['1/ 2/', '1/ 2/ 3/', '2/ 3/', '2/ 4/', '4/ 2/', '4/ 5/', '', 'g6/ g7/'];
   const ecrire = (fichiers: Record<string, string>) => {
     const dossier = mkdtempSync(join(tmpdir(), 'humalis-lignes-'));
     for (const [nom, contenu] of Object.entries(fichiers)) { mkdirSync(dirname(join(dossier, nom)), { recursive: true }); writeFileSync(join(dossier, nom), contenu); }
@@ -138,8 +138,9 @@ describe('un champ dans un « pour chaque » — le code natif', () => {
   };
   it.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)('Swift : l’identité des lignes (exécuté)', () => {
     const code = lire(genererProjetApple(application(), options).fichiers, /\.swift$/);
-    const corps = /@MainActor final class LignesHumalis \{[\s\S]*?\n\}\n/.exec(code)![0] + /struct ChampsDeLignes<[\s\S]*?\n\}\n/.exec(code)![0];
+    const corps = /func texteDeLigneHumalis<[\s\S]*?\n\}\n/.exec(code)![0] + /@MainActor final class LignesHumalis \{[\s\S]*?\n\}\n/.exec(code)![0] + /struct ChampsDeLignes<[\s\S]*?\n\}\n/.exec(code)![0];
     const d = ecrire({ 'main.swift': `import Foundation\n${corps}struct F: Hashable { var id: String; var n: Int }
+struct S: Hashable { var n: Int }
 MainActor.assumeIsolated {
 let l = LignesHumalis()
 for liste in ${JSON.stringify(LISTES)} as [[String]] { print(l.cles(liste).joined(separator: " ")) }
@@ -147,11 +148,13 @@ print(l.cles(["a", "b"], dans: "g").joined(separator: " "))
 var v = ChampsDeLignes(false); v["1/"] = true; print(v["1/"], v["2/"])
 let i = LignesHumalis(), id: (F) -> String = { $0.id }
 print(i.cles([F(id: "7", n: 1), F(id: "8", n: 1)], id), i.cles([F(id: "8", n: 2), F(id: "9", n: 1)], id))
+let s = LignesHumalis()
+print(s.cles([S(n: 1), S(n: 2)]), s.cles([S(n: 1), S(n: 3)]))
 }
 ` });
     const r = spawnSync('swiftc', ['-module-cache-path', join(d, 'cache'), join(d, 'main.swift'), '-o', join(d, 'programme')], { encoding: 'utf8', timeout: 300_000 });
     expect(r.status, r.stderr).toBe(0);
-    expect(spawnSync(join(d, 'programme'), { encoding: 'utf8' }).stdout.replace(/\n$/, '').split('\n')).toEqual([...ATTENDU, 'true false', '["1/", "2/"] ["2/", "3/"]']);
+    expect(spawnSync(join(d, 'programme'), { encoding: 'utf8' }).stdout.replace(/\n$/, '').split('\n')).toEqual([...ATTENDU, 'true false', '["1/", "2/"] ["2/", "3/"]', '["1/", "2/"] ["1/", "2/"]']);
     rmSync(d, { recursive: true, force: true });
   }, 400_000);
   const jvm = outilsJvm();
@@ -166,9 +169,11 @@ fun main() {
     println(l.cles(listOf("a", "b"), "g").joinToString(" "))
     val i = LignesHumalis()
     println("" + i.cles(listOf(mapOf("id" to "7", "n" to 1), mapOf("id" to "8", "n" to 1)), "") + i.cles(listOf(mapOf("id" to "8", "n" to 2), mapOf("id" to "9", "n" to 1)), ""))
+    val s = LignesHumalis()
+    println("" + s.cles(listOf(mapOf("n" to 1), mapOf("n" to 2)), "") + s.cles(listOf(mapOf("n" to 1), mapOf("n" to 3)), ""))
 }
 ` });
-    expect(executerKotlinJvm(jvm as never, d, ['Lignes.kt'], 'LignesKt').replace(/\n$/, '').split('\n')).toEqual([...ATTENDU, '[1/, 2/][2/, 3/]']);
+    expect(executerKotlinJvm(jvm as never, d, ['Lignes.kt'], 'LignesKt').replace(/\n$/, '').split('\n')).toEqual([...ATTENDU, '[1/, 2/][2/, 3/]', '[1/, 2/][1/, 2/]']);
     rmSync(d, { recursive: true, force: true });
   }, 400_000);
   const dotnet = process.env.HUMALIS_DOTNET ?? 'dotnet';
@@ -185,11 +190,13 @@ foreach (var liste in new[] { ${LISTES.map((x) => `V.ListeDe(${x.map((e) => JSON
 Console.WriteLine(Cles(l, V.ListeDe("a", "b"), "g"));
 var i = new LignesHumalis();
 Console.WriteLine(Cles(i, V.ListeDe(V.FicheDe(("id", "7"), ("n", 1d)), V.FicheDe(("id", "8"), ("n", 1d))), null) + " puis " + Cles(i, V.ListeDe(V.FicheDe(("id", "8"), ("n", 2d)), V.FicheDe(("id", "9"), ("n", 1d))), null));
+var s = new LignesHumalis();
+Console.WriteLine(Cles(s, V.ListeDe(V.FicheDe(("n", 1d)), V.FicheDe(("n", 2d))), null) + " puis " + Cles(s, V.ListeDe(V.FicheDe(("n", 1d)), V.FicheDe(("n", 3d))), null));
 `,
     });
     const r = spawnSync(dotnet, ['run', '--nologo'], { cwd: d, encoding: 'utf8', timeout: 230_000 });
     expect(r.status, r.stdout + r.stderr).toBe(0);
-    expect(r.stdout.replace(/\r/g, '').replace(/\n$/, '').split('\n')).toEqual([...ATTENDU, '1/ 2/ puis 2/ 3/']);
+    expect(r.stdout.replace(/\r/g, '').replace(/\n$/, '').split('\n')).toEqual([...ATTENDU, '1/ 2/ puis 2/ 3/', '1/ 2/ puis 1/ 2/']);
     rmSync(d, { recursive: true, force: true });
   }, 240_000);
 });

@@ -626,7 +626,7 @@ public static class Dessin
         StyleDessine S(string partie) => Systeme!($"message-{genre}{partie}");
         BoiteDessinee? ici = null;
         void Retirer() { if (ici is null || !montres.Remove(ici)) return; if (libelle is null) Messages.Oublie(texte, genre); messages.Remplacer(montres.ToArray()); }
-        ici = Boite(() => S(""), Texte(() => S("-texte"), () => texte),
+        ici = Boite(() => S(""), Boite(() => S("-avant")), Texte(() => S("-texte"), () => texte),
             libelle is not null && action is not null ? Bouton(() => S("-texte"), () => libelle, () => { Retirer(); return action(); }, null, new object?[] { Texte(() => S("-texte"), () => libelle) }) : null,
             Bouton(() => S("-fermer"), () => "Fermer le message", () => { Retirer(); return Task.CompletedTask; }, null, new object?[] { Texte(() => S("-fermer"), () => "×") }));
         AutomationProperties.SetLiveSetting(ici, genre == "erreur" ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);

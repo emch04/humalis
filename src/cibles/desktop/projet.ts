@@ -1,4 +1,5 @@
 import { avecTon } from '../commun/ton.js';
+import { adresseDesMisesAJour } from '../commun/mises-a-jour.js';
 import type { Application, Etat } from '../../ri/types.js';
 import { POLITIQUE_RELAIS, vuesDocument } from '../commun/vue-document.js';
 import type { InfoMedia } from '../../ri/medias.js';
@@ -63,19 +64,6 @@ export const VERSIONS_DESKTOP = {
   /** Les mises à jour automatiques : la version publiée avec electron-builder 26.18.1 (même builder-util-runtime). */
   electronUpdater: '6.8.12',
 };
-
-/**
- * L'adresse des mises à jour automatiques : celle de « mises a jour depuis "https://…" », sinon le
- * dossier « mises-a-jour/ » de l'adresse du bloc « site ». electron-builder y range les installateurs
- * et leurs fichiers latest*.yml ; l'application installée les y cherche. Sans adresse, pas de mise à
- * jour automatique.
- */
-export function adresseDesMisesAJour(application: Application): string | undefined {
-  if (application.misesAJour) return `${application.misesAJour.adresse}/`;
-  const adresse = application.site?.adresse;
-  if (!adresse || !/^https:\/\/[^/\s]+/.test(adresse)) return undefined;
-  return `${adresse.replace(/\/+$/, '')}/mises-a-jour/`;
-}
 
 /** Le fichier qui marque un dossier produit par Humalis (le même que le web). */
 export const MARQUE_DESKTOP = MARQUE;
