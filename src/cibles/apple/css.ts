@@ -19,6 +19,8 @@ interface Rendu {
   margeHaut?: number; margeDroite?: number; margeBas?: number; margeGauche?: number;
   largeur?: Longueur; hauteur?: Longueur;
   largeurMin?: number; hauteurMin?: number;
+  /** Le contenu contre le bord gauche de son cadre. */
+  aGauche?: true;
   largeurMax?: Longueur; hauteurMax?: Longueur;
   fond?: Couleur | null;
   arrondi?: number;
@@ -375,7 +377,13 @@ export class CssApple {
    * Un bloc garde la hauteur de son contenu : une taille fixe pensée pour une page web le ferait déborder. Sa largeur minimale
    * vaut sur Mac, où la fenêtre a la place ; sur un téléphone, elle sortirait de l'écran.
    */
-  modificateurs(classes: string[], sorte?: string): string[] {
+  modificateurs(classes: string[], sorte?: string, plein = false): string[] {
+    // À côté d'un bord réglable, la ligne donne sa largeur au bloc : il la remplit.
+    if (plein) {
+      const remplir = (r: Rendu): Rendu => ({ ...r, hauteur: undefined, hauteurMin: undefined, hauteurMax: undefined, largeur: 'infini', largeurMin: undefined, largeurMax: undefined, aGauche: true });
+      const [ios, mac] = (['ios', 'macos'] as const).map((os) => this.lignes(remplir(this.rendu(classes, os))));
+      return ios!.join() === mac!.join() ? ios! : ['#if os(iOS)', ...ios!, '#else', ...mac!, '#endif'];
+    }
     if (classes.length === 0) return [];
     const ajuster = (r: Rendu, mac = false): Rendu => (sorte === 'bloc' ? { ...r, hauteur: undefined, hauteurMin: undefined, hauteurMax: undefined, largeur: r.largeur === 'infini' ? 'infini' : undefined, largeurMin: mac ? r.largeurMin : undefined } : r);
     const ios = this.lignes(ajuster(this.rendu(classes, 'ios')));
@@ -385,6 +393,12 @@ export class CssApple {
     if (ios.length === 0) return mac.length ? ['#if os(macOS)', ...mac, '#endif'] : [];
     if (mac.length === 0) return ['#if os(iOS)', ...ios, '#endif'];
     return ['#if os(iOS)', ...ios, '#else', ...mac, '#endif'];
+  }
+
+  /** « width », « min-width » et « max-width » de ces classes, en points. */
+  largeurs(classes: string[]): { naturelle?: number; minimum?: number; maximum?: number } {
+    const r = this.rendu(classes, 'macos');
+    return { ...(typeof r.largeur === 'number' ? { naturelle: r.largeur } : {}), ...(r.largeurMin ? { minimum: r.largeurMin } : {}), ...(typeof r.largeurMax === 'number' ? { maximum: r.largeurMax } : {}) };
   }
 
   private lignes(r: Rendu): string[] {
@@ -411,6 +425,7 @@ export class CssApple {
       r.hauteurMin !== undefined ? `minHeight: ${nombre(r.hauteurMin)}` : '',
       r.hauteur !== undefined && r.hauteur !== 'infini' ? `idealHeight: ${nombre(r.hauteur)}` : '',
       r.hauteurMax !== undefined || r.hauteur !== undefined ? `maxHeight: ${dim(r.hauteur ?? r.hauteurMax)}` : '',
+      r.aGauche ? 'alignment: .leading' : '',
     ].filter(Boolean);
     if (cadre.length) l.push(`.frame(${cadre.join(', ')})`);
     if (r.fond) l.push(`.background(${r.fond})`);

@@ -87,7 +87,8 @@ describe('Apple, page dessinée : « largeur reglable »', () => {
     expect(code).toMatch(/BoiteHumalis\([^\n]*\.deLargeurHumalis\(l\)\) \{/);
     expect(code).toMatch(/\.itemHumalis\([^\n]*\.deLargeurHumalis\(l\)\)/);
     expect(code).toMatch(/PoigneeLargeurHumalis\([^\n]*depart: nil, droite: true, nom: "Régler la largeur"\)/);
-    expect(code.match(/PoigneeLargeurHumalis/g)).toHaveLength(1);
+    // Une fois pour le Mac, une fois pour l'iPhone et l'iPad.
+    expect(code.match(/PoigneeLargeurHumalis/g)).toHaveLength(2);
   });
   it('à droite, le bord est à gauche ; une largeur déclarée est celle où revient un double-clic', () => {
     const code = lire('300', '>>bloc avec style "suite" :', '>>>texte "B"', '>>bloc avec style "menu" et largeur reglable dans l :', '>>>texte "A"');

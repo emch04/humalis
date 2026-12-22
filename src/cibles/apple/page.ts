@@ -31,6 +31,7 @@ import { chaineSwift, cleJson, messageSwift, nomComposant, nomPage, nomSwift } f
 import { clavier, modificateurs, touches, ESPACES, type Option } from './styles.js';
 import type { CssApple } from './css.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
+import { reglablesDeLaLigne } from '../commun/largeur-native.js';
 import { conditionDEtat, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
@@ -1376,13 +1377,15 @@ export class GenerateurPage implements HotePage {
     const entree = this.exact!.de(noeud);
     if (entree?.masque) return;
     let style = code ?? (entree ? this.codeExact(entree) : 'StyleHumalis.racine');
-    // « largeur reglable dans l » : sur Mac, le bord se glisse ; sur un téléphone ou une tablette, le bloc garde sa mise en page.
-    if (noeud.type === 'bloc' && noeud.largeurReglable !== undefined && entree?.bord && this.osExact === 'macos') {
+    // « largeur reglable dans l » : le bord se glisse là où l'écran met le bloc à côté d'un autre.
+    if (noeud.type === 'bloc' && noeud.largeurReglable !== undefined && entree?.bord) {
       const l = this.valeurs.expr({ type: 'variable', nom: noeud.largeurReglable });
       const nu = style, depart = noeud.largeurDeDepart === undefined ? 'nil' : String(noeud.largeurDeDepart);
-      style = `${nu}.deLargeurHumalis(${l.code})`;
+      const cote = entree.bords ? `coteHumalis([${entree.bords.join(', ')}])` : undefined;
+      style = `${nu}.deLargeurHumalis(${l.code}${cote ? `, cote: ${cote}` : ''})`;
       const ecrire = l.opt ? `${l.code} = $0` : `if let n = $0 { ${l.code} = n }`;
-      extra = [...extra, `§.overlay { PoigneeLargeurHumalis(s: ${nu}, largeur: Binding(get: { ${l.code} }, set: { ${ecrire} }), depart: ${depart}, droite: ${entree.bord === 'droite'}, nom: ${messageSwift('Régler la largeur', this.app)}) }`];
+      const poignee = `PoigneeLargeurHumalis(s: ${nu}, largeur: Binding(get: { ${l.code} }, set: { ${ecrire} }), depart: ${depart}, droite: ${cote ? `${cote} > 0` : entree.bord === 'droite'}, nom: ${messageSwift('Régler la largeur', this.app)})`;
+      extra = [...extra, `§.overlay { ${cote ? `if ${cote} != 0 { ${poignee} }` : poignee} }`];
     }
     e.bloc(`BoiteHumalis(${style}${reglages}) {`, () => {
       if (entree && this.pseudoDe(entree, 'avant')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'avant')!));
@@ -1754,16 +1757,18 @@ export class GenerateurPage implements HotePage {
     e.ligne('}');
   }
 
-  private modifieurs(e: Ecrivain, noeudOptions: Option[], sorte: Parameters<typeof modificateurs>[1], extra: string[] = [], si?: ClassesSi[]): void {
+  private modifieurs(e: Ecrivain, noeudOptions: Option[], sorte: Parameters<typeof modificateurs>[1], extra: string[] = [], si?: ClassesSi[], plein = false): void {
+    this.blocPlein = plein;
     const classes = noeudOptions.find((o) => o.nom === 'css')?.valeur.split(' ').filter(Boolean) ?? [];
     const lignes = [...modificateurs(noeudOptions, sorte, { dansLigne: this.dansLigne }), ...this.stylesSelon(classes, sorte, si ?? []), ...extra];
+    this.blocPlein = false;
     e.indenter(() => lignes.forEach((l) => e.ligne(l)));
   }
 
   /** Le style traduit de ces classes (CSS, puis styles écrits en SwiftUI). */
   private stylesDe(classes: string[], sorte: Parameters<typeof modificateurs>[1]): string[] {
     const { traduites, natives } = this.stylesNatifsDe(classes);
-    return [...this.app.css.modificateurs(traduites, sorte), ...natives];
+    return [...this.app.css.modificateurs(traduites, sorte, this.blocPlein), ...natives];
   }
 
   /**
@@ -1819,7 +1824,29 @@ export class GenerateurPage implements HotePage {
     return [`.modifier(BlocCliquableHumalis(nom: ${this.valeurs.enTexte(bouton.contenu)}, identifiant: ${chaineSwift(bouton.id)}) { ${clics.map((f) => this.appel(f)).join('; ')} })`];
   }
 
-  private ecrireBloc(e: Ecrivain, noeudRecu: Extract<NoeudVue, { type: 'bloc' }>): void {
+  /** Le bloc en cours remplit la largeur que sa ligne lui donne (il est réglable, ou à côté d'un bloc réglable). */
+  private blocPlein = false;
+  /** Les blocs d'une ligne qui a un bord réglable. */
+  private readonly rangeesReglees = new Set<NoeudVue>();
+
+  /** « largeur reglable dans l », directement dans une ligne : son bord se glisse, son voisin prend la place qui reste. */
+  private ecrireBloc(e: Ecrivain, recu: Extract<NoeudVue, { type: 'bloc' }>): void {
+    if (!this.rangeesReglees.has(recu)) { this.ecrireBlocNu(e, recu); return; }
+    const { naturelle, minimum, maximum } = this.app.css.largeurs(recu.classes);
+    if (recu.largeurReglable === undefined) {
+      this.ecrireBlocNu(e, recu);
+      if (minimum) e.indenter(() => e.ligne(`.layoutValue(key: MinimumHumalis.self, value: ${minimum})`));
+      return;
+    }
+    const l = this.valeurs.expr({ type: 'variable', nom: recu.largeurReglable });
+    const reglages = [
+      `largeur: Binding(get: { ${l.code} }, set: { ${l.opt ? `${l.code} = $0` : `if let n = $0 { ${l.code} = n }`} })`, `depart: ${recu.largeurDeDepart ?? 'nil'}`,
+      ...(naturelle ? [`naturelle: ${naturelle}`] : []), ...(minimum ? [`minimum: ${minimum}`] : []), ...(maximum ? [`maximum: ${maximum}`] : []), `nom: ${messageSwift('Régler la largeur', this.app)}`,
+    ];
+    e.bloc(`BlocReglableHumalis(${reglages.join(', ')}) {`, () => this.ecrireBlocNu(e, recu));
+  }
+
+  private ecrireBlocNu(e: Ecrivain, noeudRecu: Extract<NoeudVue, { type: 'bloc' }>): void {
     const auClic = this.clicDuBloc(noeudRecu), noeudLu = sansBoutonDuBloc(noeudRecu);
     if (noeudLu.natif && this.ecrireNatif(e, noeudLu)) return;
     // « sur ios : », « sur macos : », « sur montre : », « sur tele : » : le projet Xcode est commun à tous.
@@ -1840,7 +1867,7 @@ export class GenerateurPage implements HotePage {
     if (borne) for (const o of options) if (o.nom === 'hauteur' && o.valeur === 'ecran') options[options.indexOf(o)] = { nom: 'hauteur', valeur: 'ecran_exact' };
     const zone = (ecrire: () => void) => (defilement ? e.bloc(`ZoneDefilanteHumalis${defilement.depuisLeBas ? `(${this.filSuivi(noeud)})` : ''} {`, ecrire) : ecrire());
     const avecAncre = [...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id), ...(borne ? ['.layoutValue(key: BorneeHumalis.self, value: true)'] : [])];
-    const dansLigneAvant = this.dansLigne;
+    const dansLigneAvant = this.dansLigne, plein = this.rangeesReglees.has(noeudRecu);
     switch (noeud.genre) {
       case 'section':
       case 'bloc':
@@ -1855,7 +1882,7 @@ export class GenerateurPage implements HotePage {
         const pile = noeud.corps.some((n) => n.type === 'repetition') && noeud.ancre === undefined && !defilement?.depuisLeBas && !dansLigneAvant && !contientAncre(noeud.corps, this.app.composantsAncres) ? 'LazyVStack' : 'VStack';
         zone(() => e.bloc(`${pile}(alignment: ${alignement}, spacing: ${espace ?? 12}) {`, () => this.ecrireCorps(e, noeud.corps)));
         this.dansLigne = dansLigneAvant;
-        this.modifieurs(e, options, 'bloc', [...this.ecart(noeud.corps, espace ?? 12), ...auClic, ...avecAncre], noeud.classesSi);
+        this.modifieurs(e, options, 'bloc', [...this.ecart(noeud.corps, espace ?? 12), ...auClic, ...avecAncre], noeud.classesSi, plein);
         break;
       }
       case 'ligne':
@@ -1872,10 +1899,11 @@ export class GenerateurPage implements HotePage {
           const alignement = { debut: '.top', centree: '.center', fin: '.bottom' }[valeurDe('alignement') ?? (borne ? 'debut' : 'centree')] ?? '.center';
           const repartition = valeurDe('repartition') ?? 'debut';
           this.dansLigne = true;
+          if (reglablesDeLaLigne(noeudLu).length) for (const c of noeudLu.corps) this.rangeesReglees.add(c);
           zone(() => e.bloc(`LigneHumalis(espacement: ${espace ?? 12}, alignement: ${alignement}, repartition: .${repartition}) {`, () => this.ecrireCorps(e, noeud.corps)));
           this.dansLigne = dansLigneAvant;
         }
-        this.modifieurs(e, options, 'bloc', [...this.ecart(noeud.corps, espace ?? 12), ...auClic, ...avecAncre], noeud.classesSi);
+        this.modifieurs(e, options, 'bloc', [...this.ecart(noeud.corps, espace ?? 12), ...auClic, ...avecAncre], noeud.classesSi, plein);
         break;
       }
       case 'grille':

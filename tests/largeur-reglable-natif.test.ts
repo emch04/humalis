@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { verifierLargeurPourLaCible } from '../src/cibles/appareil.js';
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { compiler } from '../src/compilateur.js';
 
@@ -55,5 +56,38 @@ describe('ce que le compilateur en dit', () => {
   it('une page dessinée suit son CSS sur Apple et Windows ; Android ne la dessine pas', () => {
     const a = lire(programme('page "accueil" dessinee pour 1280 par 820 :', '>titre "A"', '>variable l = rien', '>bloc avec style "rang" :', '>>bloc avec largeur reglable dans l :', '>>>texte "A"', '>>bloc :', '>>>texte "B"'));
     expect([dit(a, 'apple').length, dit(a, 'windows').length, dit(a, 'android').length]).toEqual([0, 0, 1]);
+  });
+});
+
+describe('Apple', () => {
+  const swift = (a: Parameters<typeof genererProjetApple>[0], css = '') => {
+    const { fichiers } = genererProjetApple({ ...a, css: [css] }, O) as { fichiers: Map<string, string> };
+    return String([...fichiers].find(([n]) => n.endsWith('PageAccueil.swift'))![1]);
+  };
+  const dessinee = (...l: string[]) => lire(programme('page "accueil" dessinee pour 1200 par 760 :', '>titre "A"', '>variable l = rien', ...l));
+  const RANG = dessinee('>bloc avec style "rang" :', '>>bloc avec style "menu" et largeur reglable dans l :', '>>>texte "A"', '>>bloc avec style "suite" :', '>>>texte "B"');
+  const partie = (code: string, os: 'iOS' | 'macOS') => { const i = code.indexOf('#if os(macOS)'), s = code.indexOf('#else', i); return os === 'macOS' ? code.slice(i, s) : code.slice(s); };
+
+  it('page dessinée : le bord se glisse sur Mac, iPad et iPhone', () => {
+    const code = swift(RANG, CSS);
+    for (const os of ['iOS', 'macOS'] as const) expect(partie(code, os).match(/PoigneeLargeurHumalis\(/g)).toHaveLength(1);
+  });
+  it('pas de bord là où l’écran étroit empile les blocs', () => {
+    const code = swift(RANG, `${CSS}@media (max-width:700px){.rang{flex-direction:column}}`);
+    expect(partie(code, 'macOS')).toMatch(/\.overlay \{ PoigneeLargeurHumalis/);
+    expect(partie(code, 'iOS')).toMatch(/\.overlay \{ if coteHumalis\(\[0, 0, 1, 1\]\) != 0 \{ PoigneeLargeurHumalis/);
+    expect(partie(code, 'iOS')).toMatch(/\.deLargeurHumalis\(l, cote: coteHumalis\(\[0, 0, 1, 1\]\)\)/);
+    // Toujours empilés : rien à glisser.
+    expect(swift(RANG, '.menu{width:280px}')).not.toContain('PoigneeLargeurHumalis');
+  });
+  it('page ordinaire : dans une ligne, avec les limites de son style', () => {
+    const code = swift(LIGNE, CSS);
+    expect(code).toMatch(/BlocReglableHumalis\(largeur: Binding\(get: \{ l \}, set: \{ l = \$0 \}\), depart: 300, naturelle: 280, minimum: 220, maximum: 440, nom: "Régler la largeur"\) \{/);
+    // Le bloc remplit la largeur choisie : celle du style ne l'arrête plus.
+    expect(code).not.toMatch(/idealWidth: 280|maxWidth: 440/);
+    expect(code.match(/\.frame\(maxWidth: \.infinity, alignment: \.leading\)/g)!.length).toBeGreaterThanOrEqual(2);
+  });
+  it('un programme sans bord réglable ne change pas', () => {
+    expect(swift(ORDINAIRE('>ligne :', '>>bloc :', '>>>texte "{l}"', '>>bloc :', '>>>texte "B"'), CSS)).not.toMatch(/Reglable|alignment: \.leading\)/);
   });
 });

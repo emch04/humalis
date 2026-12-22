@@ -2320,20 +2320,25 @@ struct BarreDessineeHumalis: View {
 }
 
 extension StyleHumalis {
-    /** « largeur reglable dans l » : le style avec la largeur gardée ; « rien », celle du CSS. */
-    func deLargeurHumalis(_ n: Double?) -> StyleHumalis {
-        guard let n, n > 0, n.isFinite else { return self }
+    /** « largeur reglable dans l » : le style avec la largeur gardée ; « rien », celle du CSS. Sans voisin à côté (cote 0), rien ne change. */
+    func deLargeurHumalis(_ n: Double?, cote: Int = 1) -> StyleHumalis {
+        guard cote != 0 else { return self }
         var s = self
-        s.la = MesureHumalis(p: n); s.fg = 0; s.fs = 0; s.fb = nil; s.lr = true
+        s.lr = true
+        guard let n, n > 0, n.isFinite else { return s }
+        s.la = MesureHumalis(p: n); s.fg = 0; s.fs = 0; s.fb = nil
         return s
     }
 }
 
-#if os(macOS)
-/**
- * « largeur reglable » : le bord du bloc, du côté de son voisin, se glisse. Les flèches font pareil (20 points, 80 avec
- * Majuscule) ; un double-clic ou la touche Début rend la largeur de départ.
- */
+/** Le côté du bord réglable dans la façon de voir la page en cours : 1 à droite, -1 à gauche, 0 sans bord. */
+@MainActor func coteHumalis(_ cotes: [Int]) -> Int {
+    let v = VarianteDessinHumalis.commune
+    _ = v.tour
+    return cotes[min(cotes.count - 1, v.index)]
+}
+
+/** « largeur reglable » dans une page dessinée : le bord du bloc, du côté de son voisin, dans les limites de son CSS. */
 struct PoigneeLargeurHumalis: View {
     let s: StyleHumalis
     @Binding var largeur: Double?
@@ -2342,49 +2347,15 @@ struct PoigneeLargeurHumalis: View {
     let nom: String
     @Environment(\.echelleHumalis) private var z
     @Environment(\.vueHumalis) private var vue
-    @State private var auDebut: CGFloat?
-    @State private var survol = false
-    @FocusState private var focus: Bool
-
-    private func tenir(_ v: CGFloat) -> Double {
-        let x = ContexteDessin(z: z, vue: vue)
-        let maxi = s.lM?.en(vue.width, x) ?? .infinity, mini = s.lm?.en(vue.width, x) ?? 120 * z
-        return Double((Swift.max(mini, Swift.min(maxi, v)) / z).rounded())
-    }
 
     var body: some View {
-        GeometryReader { g in
-            Rectangle().fill(couleurHumalis(s)).opacity(focus ? 0.8 : survol || auDebut != nil ? 0.35 : 0).frame(width: focus ? 3 : 2)
-                .frame(width: 10, height: g.size.height)
-                .contentShape(Rectangle())
-                .onHover { dessus in survol = dessus; if dessus { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
-                .onTapGesture(count: 2) { largeur = depart }
-                .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
-                    .onChanged { t in
-                        let debut = auDebut ?? g.size.width
-                        auDebut = debut
-                        largeur = tenir(debut + (droite ? 1 : -1) * t.translation.width)
-                    }
-                    // Un voisin a pu arrêter le bord avant : la largeur gardée est celle qui se voit.
-                    .onEnded { _ in auDebut = nil; largeur = tenir(g.size.width) })
-                .focusable()
-                .focusEffectDisabled()
-                .focused($focus)
-                .onKeyPress(keys: [.leftArrow, .rightArrow, .home]) { touche in
-                    guard touche.key != .home else { largeur = depart; return .handled }
-                    let sens: CGFloat = (touche.key == .rightArrow) == droite ? 1 : -1
-                    largeur = tenir(g.size.width + sens * (touche.modifiers.contains(.shift) ? 80 : 20) * z)
-                    return .handled
-                }
-                .accessibilityElement()
-                .accessibilityLabel(Text(verbatim: nom))
-                .accessibilityValue(Text(verbatim: "\(Int((g.size.width / z).rounded()))"))
-                .accessibilityAdjustableAction { sens in largeur = tenir(g.size.width + (sens == .increment ? 20 : -20) * z) }
-                .frame(width: g.size.width, alignment: droite ? .trailing : .leading)
+        BordReglableHumalis(couleur: couleurHumalis(s), largeur: $largeur, depart: depart, droite: droite, nom: nom, echelle: z) { v in
+            let x = ContexteDessin(z: z, vue: vue)
+            let maxi = s.lM?.en(vue.width, x) ?? .infinity, mini = s.lm?.en(vue.width, x) ?? 120 * z
+            return Swift.max(mini, Swift.min(maxi, v))
         }
     }
 }
-#endif
 
 /** « avec interrupteur » dans une page dessinée : l'interrupteur du système, à la place et à la couleur du site. */
 struct InterrupteurDessineHumalis: View {

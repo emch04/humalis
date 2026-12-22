@@ -229,8 +229,10 @@ export interface EntreeStyle {
   /** « font-size: 0 » : le texte ne se voit pas, et reste le nom que lit VoiceOver. */
   texteCache?: true;
   masque: boolean;
-  /** « largeur reglable » : le côté du voisin, d'où le bord se glisse ; absent sans voisin. */
+  /** « largeur reglable » : le côté du voisin, d'où le bord se glisse ; absent sans voisin à côté. */
   bord?: 'droite' | 'gauche';
+  /** Le même, façon par façon de voir la page (varianteHumalis) : 1 à droite, -1 à gauche, 0 sans bord. Absent s'il ne change pas. */
+  bords?: number[];
 }
 
 /** Ce que le navigateur donne avant toute feuille : les mêmes valeurs que Chrome et Safari. */
@@ -945,7 +947,11 @@ export class CssExact {
       const code = choisir(entrees.map((x) => x.code));
       const entree: EntreeStyle = { code, masque: entrees.every((x) => x.masque) };
       const bord = entrees.find((x) => x.bord)?.bord;
-      if (bord) entree.bord = bord;
+      if (bord) {
+        entree.bord = bord;
+        const bords = entrees.map((x) => (x.bord === 'droite' ? 1 : x.bord === 'gauche' ? -1 : 0));
+        if (new Set(bords).size > 1) entree.bords = bords;
+      }
       const ajustement = entrees.find((x) => x.ajustement)?.ajustement;
       if (ajustement) entree.ajustement = ajustement;
       if (entrees.some((x) => x.texteCache)) entree.texteCache = true;
@@ -1102,6 +1108,7 @@ export class CssExact {
     if (cadre === 'page') resolution.page = this.ref(milieuPage.style);
     // « avec style "lecture" si lecture » : la classe change aussi le style de ce qu'il y a dedans (« .lecture .liste »), et celui
     // des éléments que vise un « :has(.lecture) ». Chaque cas est calculé avec l'héritage du même cas.
+    const styleDe = new Map<Boite, StyleJ>([[page, milieuPage.style]]);
     const casDe = new Map<Boite, CasDUneBoite>([[page, { conds: [], herites: [hPage], changent: new Set() }]]);
     const parcourir = (b: Boite, h: Herite) => {
       const duParent = casDe.get(b)!;
@@ -1113,8 +1120,10 @@ export class CssExact {
         const calcul = this.dejaCalcule(enfant, h, duParent, dessin) ?? this.calculerLesCas(enfant, h, duParent, conds, dessin);
         const { milieu, cas } = calcul;
         casDe.set(enfant, calcul.pourLesEnfants);
+        styleDe.set(enfant, milieu.style);
         if (enfant.noeud) {
-          const entree = calcul.entree!;
+          const bord = this.bordDe(enfant, styleDe.get(b));
+          const entree = bord ? { ...calcul.entree!, bord } : calcul.entree!;
           resolution.ajouter(enfant.noeud, entree);
           if (entree.selon) this.noterEtats(resolution, conds, [entree.selon.cas, entree.selon.avant ?? [], entree.selon.apres ?? []]);
           const voile = enfant.noeud.type === 'fenetre' ? this.declarationsDe(enfant, DEDANS, 'voile') : [];
@@ -1236,15 +1245,19 @@ export class CssExact {
     return nom;
   }
 
+  /** « largeur reglable » : de quel côté est le voisin, quand la boîte parente range ses enfants côte à côte. */
+  private bordDe(b: Boite, parent: StyleJ | undefined): 'droite' | 'gauche' | undefined {
+    const n = b.noeud;
+    if (n?.type !== 'bloc' || n.largeurReglable === undefined) return undefined;
+    if (!(parent?.d === 'flex' && !parent.col) && !(parent?.d === 'grid' && (parent.co?.length ?? 0) > 1)) return undefined;
+    const freres = b.parent?.enfants ?? [], i = this.rangParmi(b), voisin = (f: Boite) => f.noeud !== undefined && f.noeud !== n && !this.exclus(f, b);
+    return freres.slice(i + 1).some(voisin) ? 'droite' : freres.slice(0, i).some(voisin) ? 'gauche' : undefined;
+  }
+
   private entree(b: Boite, h: Herite, style: StyleJ, dessin: { largeur: number; hauteur: number }, herite: Herite, cas?: CasDeClasses): EntreeStyle {
     const n = b.noeud!;
     const entree: EntreeStyle = { code: this.ref(style), masque: style.d === 'none' };
     if ([style, ...(cas?.milieux.map((m) => m.style) ?? [])].some((s) => s.t !== undefined && s.t <= 0)) entree.texteCache = true;
-    if (n.type === 'bloc' && n.largeurReglable !== undefined) {
-      const freres = b.parent?.enfants ?? [], i = this.rangParmi(b), voisin = (f: Boite) => f.noeud !== undefined && f.noeud !== n && !this.exclus(f, b);
-      if (freres.slice(i + 1).some(voisin)) entree.bord = 'droite';
-      else if (freres.slice(0, i).some(voisin)) entree.bord = 'gauche';
-    }
     if (style.of) entree.ajustement = style.of === 'cover' ? 'remplir' : 'contenir';
     // Une ligne de boucle, et ce qu'elle contient, peut changer de style selon sa place : première, dernière.
     let boucle: object | undefined;

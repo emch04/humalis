@@ -1830,6 +1830,7 @@ func formaterDepuis(_ valeur: String?, langue: String = "fr") -> String {
 `;
 
 export const INTERFACE_SWIFT = String.raw`// Produit par Humalis : la page, la ligne et la grille, partagées par l'iPhone, l'iPad et le Mac.
+import os
 import SwiftUI
 
 /** Le nom réel de chaque police du thème, lu dans son fichier au lancement. */
@@ -2196,6 +2197,133 @@ struct DefilementDuFilHumalis<Contenu: View>: View {
     }
 }
 
+/**
+ * « largeur reglable » : le bord d'un bloc, du côté de son voisin, se glisse à la souris ou au doigt. Les flèches font pareil
+ * (20 points, 80 avec Majuscule) ; un double-clic, un double toucher ou la touche Début rend la largeur de départ.
+ */
+struct BordReglableHumalis: View {
+    let couleur: Color
+    @Binding var largeur: Double?
+    let depart: Double?
+    let droite: Bool
+    let nom: String
+    var echelle: CGFloat = 1
+    /** La largeur la plus proche dans les limites du bloc. */
+    let tenir: (CGFloat) -> CGFloat
+    @State private var auDebut: CGFloat?
+    @State private var survol = false
+    @FocusState private var focus: Bool
+
+    private func points(_ v: CGFloat) -> Double { Double((tenir(v) / echelle).rounded()) }
+    private var force: Double {
+        #if os(macOS)
+        focus ? 0.8 : survol || auDebut != nil ? 0.35 : 0
+        #else
+        // Au doigt, rien ne survole : un repère discret reste visible.
+        auDebut != nil ? 0.6 : 0.25
+        #endif
+    }
+
+    var body: some View {
+        #if os(macOS) || os(iOS) || os(visionOS)
+        GeometryReader { g in
+            Group {
+                #if os(macOS)
+                Rectangle().fill(couleur).frame(width: focus ? 3 : 2).frame(width: 10, height: g.size.height)
+                #else
+                Capsule().fill(couleur).frame(width: 4, height: 36).frame(width: 28, height: g.size.height, alignment: droite ? .trailing : .leading)
+                #endif
+            }
+            .opacity(force)
+            .contentShape(Rectangle())
+            #if os(macOS)
+            .onHover { dessus in survol = dessus; if dessus { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+            #endif
+            .onTapGesture(count: 2) { largeur = depart }
+            .highPriorityGesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .onChanged { t in
+                    let debut = auDebut ?? g.size.width
+                    auDebut = debut
+                    largeur = points(debut + (droite ? 1 : -1) * t.translation.width)
+                }
+                // Un voisin a pu arrêter le bord avant : la largeur gardée est celle qui se voit.
+                .onEnded { _ in auDebut = nil; largeur = points(g.size.width) })
+            .focusable()
+            .focusEffectDisabled()
+            .focused($focus)
+            .onKeyPress(keys: [.leftArrow, .rightArrow, .home]) { touche in
+                guard touche.key != .home else { largeur = depart; return .handled }
+                let sens: CGFloat = (touche.key == .rightArrow) == droite ? 1 : -1
+                largeur = points(g.size.width + sens * (touche.modifiers.contains(.shift) ? 80 : 20) * echelle)
+                return .handled
+            }
+            .accessibilityElement()
+            .accessibilityLabel(Text(verbatim: nom))
+            .accessibilityValue(Text(verbatim: "\(Int((g.size.width / echelle).rounded()))"))
+            .accessibilityAdjustableAction { sens in largeur = points(g.size.width + (sens == .increment ? 20 : -20) * echelle) }
+            .frame(width: g.size.width, height: g.size.height, alignment: droite ? .trailing : .leading)
+        }
+        #else
+        EmptyView()
+        #endif
+    }
+}
+
+/** Ce que la ligne dit au bord d'un bloc réglable : le côté de son voisin (0 : aucun, pas de bord) et ses limites. */
+@MainActor @Observable final class ReglageHumalis {
+    private(set) var cote = 0
+    private struct Mesure { var cote = 0; var limites: ClosedRange<CGFloat> = 0...CGFloat.greatestFiniteMagnitude }
+    /** La mise en page n'est pas tenue au fil principal : ce qu'elle trouve passe par un verrou. */
+    @ObservationIgnored private nonisolated let mesure = OSAllocatedUnfairLock(initialState: Mesure())
+    var limites: ClosedRange<CGFloat> { mesure.withLock { $0.limites } }
+    nonisolated func placer(_ ou: Int, _ limites: ClosedRange<CGFloat>) {
+        let change = mesure.withLock { m in
+            let autre = m.cote != ou
+            m = Mesure(cote: ou, limites: limites)
+            return autre
+        }
+        // La mise en page est en cours : le bord change après elle.
+        if change { Task { @MainActor in self.cote = self.mesure.withLock { $0.cote } } }
+    }
+}
+
+/** Le bloc réglable d'une ligne, et ses mesures : la largeur choisie, celle de son style, ses limites. */
+struct MesuresReglablesHumalis {
+    let reglage: ReglageHumalis
+    let largeur: CGFloat?
+    let naturelle: CGFloat?
+    let minimum: CGFloat
+    let maximum: CGFloat
+}
+struct CleReglableHumalis: LayoutValueKey { static let defaultValue: MesuresReglablesHumalis? = nil }
+/** « min-width » d'un bloc à côté d'un bloc réglable. */
+struct MinimumHumalis: LayoutValueKey { static let defaultValue: CGFloat = 120 }
+
+/** « bloc avec largeur reglable dans l », dans une ligne : elle le place à la largeur choisie, et son voisin prend la place qui reste. */
+struct BlocReglableHumalis<Contenu: View>: View {
+    @Binding var largeur: Double?
+    let depart: Double?
+    var naturelle: CGFloat? = nil
+    var minimum: CGFloat = 120
+    var maximum: CGFloat = .greatestFiniteMagnitude
+    let nom: String
+    @ViewBuilder let contenu: () -> Contenu
+    @State private var reglage = ReglageHumalis()
+
+    var body: some View {
+        contenu()
+            .overlay {
+                if reglage.cote != 0 {
+                    BordReglableHumalis(couleur: .primary, largeur: $largeur, depart: depart, droite: reglage.cote > 0, nom: nom) { v in
+                        Swift.max(reglage.limites.lowerBound, Swift.min(reglage.limites.upperBound, v))
+                    }
+                }
+            }
+            .layoutValue(key: CleReglableHumalis.self, value: MesuresReglablesHumalis(reglage: reglage, largeur: largeur.flatMap { $0 > 0 && $0.isFinite ? CGFloat($0) : nil }, naturelle: naturelle, minimum: minimum, maximum: maximum))
+            .layoutValue(key: MinimumHumalis.self, value: minimum)
+    }
+}
+
 /** Une ligne d'éléments qui passe à la ligne quand la place manque. */
 struct LigneHumalis: Layout {
     var espacement: CGFloat = 12
@@ -2226,9 +2354,41 @@ struct LigneHumalis: Layout {
         return liste
     }
 
+    /**
+     * « largeur reglable » : chaque bloc réglable à la largeur choisie, et un voisin sur toute la place qui reste. nil : pas de tel
+     * bloc, ou pas la place pour le minimum de chacun ; la ligne se place alors comme d'habitude, sans bord.
+     */
+    private func reglees(_ largeur: CGFloat, _ hauteur: CGFloat, _ vues: Subviews) -> [CGSize]? {
+        let blocs = vues.indices.filter { vues[$0][CleReglableHumalis.self] != nil }
+        guard let premier = blocs.first else { return nil }
+        let place = largeur - espacement * CGFloat(vues.count - 1)
+        var largeurs = vues.map { $0[MinimumHumalis.self] }
+        guard vues.count > 1, place.isFinite, largeurs.reduce(0, +) <= place else {
+            for i in blocs { vues[i][CleReglableHumalis.self]?.reglage.placer(0, 0...0) }
+            return nil
+        }
+        // Le voisin qui s'étire : après le premier bloc réglable, ou avant lui.
+        let voisin = (Array(vues.indices[(premier + 1)...]) + vues.indices[..<premier].reversed()).first { !blocs.contains($0) } ?? (premier + 1 < vues.count ? premier + 1 : premier - 1)
+        for i in vues.indices where !blocs.contains(i) && i != voisin { largeurs[i] = vues[i].sizeThatFits(.unspecified).width }
+        for i in blocs {
+            guard let m = vues[i][CleReglableHumalis.self] else { continue }
+            // Ce que les autres prennent, ou leur minimum : le bord s'arrête là.
+            let autres = largeurs.enumerated().reduce(CGFloat(0)) { $1.offset == i ? $0 : $0 + $1.element }
+            let maximum = Swift.max(m.minimum, Swift.min(m.maximum, place - autres))
+            m.reglage.placer(i == vues.count - 1 ? -1 : 1, m.minimum...maximum)
+            if i != voisin { largeurs[i] = Swift.min(maximum, Swift.max(m.minimum, m.largeur ?? m.naturelle ?? vues[i].sizeThatFits(.unspecified).width)) }
+        }
+        largeurs[voisin] = Swift.max(largeurs[voisin], place - largeurs.enumerated().reduce(CGFloat(0)) { $1.offset == voisin ? $0 : $0 + $1.element })
+        return vues.indices.map { i in
+            let taille = vues[i].sizeThatFits(ProposedViewSize(width: largeurs[i], height: vues[i][BorneeHumalis.self] && hauteur.isFinite ? hauteur : nil))
+            return CGSize(width: largeurs[i], height: taille.height)
+        }
+    }
+
     private func tailles(_ proposition: ProposedViewSize, _ vues: Subviews) -> [CGSize] {
         let largeur = proposition.width ?? .infinity
         let hauteur = proposition.height ?? .infinity
+        if let reglees = reglees(largeur, hauteur, vues) { return reglees }
         return vues.map { vue in
             let ideale = vue.sizeThatFits(.unspecified)
             let taille = ideale.width > largeur ? vue.sizeThatFits(ProposedViewSize(width: largeur, height: nil)) : ideale
