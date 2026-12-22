@@ -112,7 +112,7 @@ describe('essayer … si erreur', () => {
     const page = fichiers.get('pages/connexion.js')!;
     expect(page).toContain('await utilisateur.seConnecter(champEmail, motDePasseSaisi, true)');
     expect(page).not.toContain('serveur.taire');
-    expect(fichiers.get('humalis/humalis.js')).toContain('if (lever) throw new Error(message);');
+    expect(fichiers.get('humalis/humalis.js')).toContain('if (lever) throw Object.assign(new Error(message), { statut });');
   });
 
 });

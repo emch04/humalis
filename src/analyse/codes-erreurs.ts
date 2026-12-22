@@ -4007,7 +4007,6 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["ses pièces sont dans ce fichier", "HUM-3610"],
   ["; on écrit : simulation \"salle\"", "HUM-3636"],
   ["n'est pas produit pour la cible", "HUM-3717"],
-  ["n'est pas produit pour la cible", "HUM-3735"],
   ["dépasse la limite de sécurité (", "HUM-3820"],
   ["sont inversées : la borne basse", "HUM-4025"],
   ["doit être un nombre ; ici c'est", "HUM-4057"],
