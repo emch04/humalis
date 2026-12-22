@@ -39,6 +39,17 @@ page "accueil" :
     lien "En savoir plus" vers "apropos"
 ```
 
+Dans une application, une page dessinée pour une taille : elle garde celle de son
+texte et prend la place de la fenêtre, sans marge (Mac et Windows).
+
+```humalis
+page "atelier" en pleine fenetre dessinee pour 1280 par 820 :
+    titre "Atelier"
+    bouton "Volet" avec raccourci "controle+\\"
+    quand l'utilisateur clique sur "Volet" :
+        afficher "Le volet s'ouvre"
+```
+
 ## Style visuel
 
 ```humalis

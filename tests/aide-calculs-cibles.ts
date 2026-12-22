@@ -283,6 +283,7 @@ class Contexte {
 class Biens { fun open(nom: String): java.io.InputStream = java.io.File(nom).inputStream() }
 class Fournisseur { fun openInputStream(u: android.net.Uri): java.io.InputStream? = null }
 object Appli { lateinit var contexte: Contexte }
+object Messages { fun afficher(texte: String, genre: String = "info") = println("$genre : $texte") }
 `],
       ['Essai.kt', `package ${paquet}\nclass Essai {\n${etats.join('\n')}\n${methodes.join('\n')}\n}\nfun main() { println("compilé") }\n`]]);
     try {
