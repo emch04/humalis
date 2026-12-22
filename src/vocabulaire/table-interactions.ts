@@ -564,11 +564,11 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     categorie: 'action',
     concept: 'bureau.misesAJour',
     contextes: ['option'],
-    cibles: { ...ecran('(cible bureau : electron-updater cherche les versions à cette adresse)', null) },
+    cibles: { ...ecran('(electron-updater sous Linux, Sparkle sur Mac, NetSparkle sous Windows)', null) },
     couvre: [],
     description: 'En haut du fichier : « mises a jour depuis "https://telechargements.exemple.fr/boutique" » dit où l’application de bureau installée cherche ses nouvelles versions. Elle regarde au lancement, télécharge en arrière-plan et installe à la fermeture. Adresse en https seulement. Sans cette phrase, l’adresse du bloc « site » sert (dossier « mises-a-jour/ »).',
     exemple: 'mises a jour depuis "https://telechargements.exemple.fr/boutique"\npage "p" :\n    titre "P"',
-    note: 'Sur Mac, la mise à jour automatique demande une application signée par Apple.',
+    note: 'Sur Mac et Windows en natif, chaque version est signée avec ta clé : « humalis signer cles-application ». Sur iPhone et Android, le magasin met à jour.',
   }),
   mot({
     mot: 'liens',

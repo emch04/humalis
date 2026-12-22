@@ -9850,6 +9850,43 @@ L'adresse est en `https`, sans mot de passe ; elle passe avant celle du bloc
 `site`. Sans l'une ni l'autre, l'application ne se met pas à jour seule : elle
 garde son moteur d'origine, et la commande le dit à la compilation.
 
+#### Sur Mac et Windows, en natif
+
+La même phrase met à jour les applications natives (`--cible apple` pour le Mac,
+`--cible windows`). Une nouvelle version est du code qui s'exécute : elle doit être
+signée par toi. Crée ta clé une seule fois :
+
+```
+humalis signer cles-application ~/cles-boutique
+```
+
+- `mises-a-jour.pub`, la clé publique, se copie à côté du fichier principal ;
+- `mises-a-jour.cle`, la clé privée, reste chez toi, hors du projet, avec une copie en
+  lieu sûr. Sans elle, les applications déjà installées ne pourront plus jamais se
+  mettre à jour.
+
+Sans clé publique, la compilation continue et le dit : l'application ne se met pas à
+jour seule. Elle n'installe jamais une version sans signature, ni une version plus ancienne.
+
+Pour publier une version, augmente `version` et `numero`, compile, puis, dans le projet produit :
+
+```
+HUMALIS_CLE_MISES_A_JOUR=~/cles-boutique/mises-a-jour.cle sh publier.sh maj     # Mac
+.\publier.ps1 -Version 1.2.0 -MiseAJour                                          # Windows
+```
+
+Dépose le contenu de `mises-a-jour` à l'adresse du programme. Sur Windows, publie une fois
+par processeur (`-Architecture arm64` pour les PC ARM).
+
+**Arriver peu à peu.** `HUMALIS_PROGRESSIF=7` (Mac) ou `-Progressif 7` (Windows) étale
+l'arrivée sur sept jours : un groupe de plus chaque jour. Si un problème apparaît, remets en
+ligne la liste d'avant, gardée dans `liste-precedente` : les autres ne la reçoivent pas.
+`HUMALIS_URGENTE=oui` ou `-Urgente` fait l'inverse : une correction grave part chez tout le monde.
+
+À savoir : hors du Mac App Store, une application pour d'autres Mac que les tiens demande un
+certificat « Developer ID » et la notarisation. Sur Windows, l'installateur demande l'accord de
+la personne. Sur iPhone et Android, c'est le magasin qui met à jour.
+
 La ligne `erreurs pendant 5 secondes` du bloc `site :` règle combien de temps
 restent les erreurs du site, celles que tu écris sans durée et celles que
 Humalis affiche de lui-même. Elle va de 1 à 60 secondes ; sans elle, c'est 8
