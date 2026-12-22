@@ -12,6 +12,7 @@ const PHRASES: Record<string, string> = {
   parler: 'parler en direct', raccrocher: 'raccrocher', couperMicro: 'couper micro', activerMicro: 'activer micro', couperParole: 'couper la parole',
   arreterSons: 'arreter le son', basDuFil: 'aller en bas de', microCoupe: 'micro est coupe', sonJoue: 'un son joue', filRemonte: 'est remonte',
   arreterEnregistrement: 'arreter l\'enregistrement', enregistre: 'un enregistrement est en cours', sansFenetre: 'enregistrer audio … sans fenetre',
+  recevoirChaque: 'recevoir chaque …', arreterReponse: 'arreter la reponse',
 };
 
 /** Un enregistrement sans fenêtre, sa fin et son état : partout où il y a un micro et une page vivante. */
@@ -41,8 +42,9 @@ export function premiereVoix(application: Application): { phrase: string; ligne:
   const voir = (noeud: unknown, ligne: number): void => {
     if (noeud === null || typeof noeud !== 'object') return;
     if (Array.isArray(noeud)) return noeud.forEach((n) => voir(n, ligne));
-    const n = noeud as { type?: string; operation?: string; etat?: string; ligne?: unknown };
+    const n = noeud as { type?: string; operation?: string; etat?: string; recu?: unknown; ligne?: unknown };
     const ici = typeof n.ligne === 'number' ? n.ligne : ligne;
+    if (n.type === 'requete' && n.recu && !trouvee) trouvee = { phrase: PHRASES.recevoirChaque!, ligne: ici };
     if (n.type === 'voix' && !estSansFenetre(n) && (!trouvee || (trouvee.phrase !== PHRASES.parler && n.operation === 'parler'))) trouvee = { phrase: PHRASES[n.operation ?? n.etat ?? ''] ?? '', ligne: ici };
     for (const v of Object.values(n)) voir(v, ici);
   };

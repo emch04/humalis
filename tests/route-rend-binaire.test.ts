@@ -118,7 +118,7 @@ describe('défaut 11 : une route qui rend un son, une image ou un fichier', () =
       '>route "voix" :',
       '>>creer demande et rend un ballon',
     );
-    expect(() => analyse(code)).toThrow(/Ligne 6 : après « rend », écrivez « un son », « une image » ou « un fichier »/);
+    expect(() => analyse(code)).toThrow(/Ligne 6 : après « rend », écrivez « un son », « une image », « un fichier » ou « une suite de … »/);
   });
 
   it('Web : vérifie à l’exécution les octets WAV, PNG, une fausse image et une réponse binaire sans rend', async () => {

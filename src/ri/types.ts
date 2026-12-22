@@ -173,7 +173,7 @@ export interface Application {
 /** Une phrase de conversation en direct, de son ou de fil. `parler` porte la source, l'adresse, les valeurs et la variable qui suit l'appel. */
 export type ActionVoixRI =
   | { type: 'voix'; operation: 'parler'; source: string; adresse: string; morceaux?: MorceauAdresseRI[]; parametres: { cle: string; valeur: Valeur }[]; variable: string }
-  | { type: 'voix'; operation: 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'arreterEnregistrement' }
+  | { type: 'voix'; operation: 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'arreterEnregistrement' | 'arreterReponse' }
   | { type: 'voix'; operation: 'basDuFil'; fil: string };
 
 /** Une API existante : ce que le code produit doit savoir pour l'appeler. Un jeton secret n'y figure jamais. */
@@ -1421,6 +1421,9 @@ type ActionSeule =
       dans?: string;
       /** « et rend un son / une image / un fichier » : réponse binaire gardée en mémoire. */
       rend?: 'son' | 'image' | 'fichier';
+      /** « … et recevoir chaque evenement : » : la réponse arrive peu à peu ; `corps` se joue à chaque fiche, nommée `recu`. */
+      recu?: { nom: string; type: TypeValeur };
+      corps?: Action[];
     }
   /** « supprimer p de "produits" » : sur le serveur, par l'identifiant de la donnée. */
   | { type: 'suppression'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; source?: string; /** Le corps que demande l'API : « avec confirmation = nom_tape ». */ confirmations?: { champ: string; valeur: Valeur }[]; /** L'adresse désigne déjà l'objet : son identifiant ne s'y ajoute pas. */ seul?: true; enAttente?: boolean }

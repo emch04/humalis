@@ -3,6 +3,7 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { recoitUneSuite } from '../commun/suites-recues.js';
 import { enregistreSansFenetre } from '../commun/enregistrement-web.js';
 import { parleEnDirect } from '../commun/voix-web.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
@@ -412,6 +413,11 @@ export class GenerateurPage implements HoteActions {
       e.ligne('val portee = rememberCoroutineScope()');
       // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
       if (parleEnDirect([this.ecran.vue, this.ecran.gestionnaires])) e.ligne('DisposableEffect(Unit) { onDispose { ConversationHumalis.raccrocher() } }');
+      // Une réponse reçue peu à peu aussi : la connexion se ferme.
+      if (recoitUneSuite([this.ecran.vue, this.ecran.gestionnaires])) {
+        e.ligne('val suites = remember { ReponsesOuvertesHumalis() }');
+        e.ligne('DisposableEffect(Unit) { onDispose { suites.arreter() } }');
+      }
       // Un enregistrement sans fenêtre aussi : rien n'est gardé, le micro s'éteint.
       if (enregistreSansFenetre([this.ecran.vue, this.ecran.gestionnaires])) e.ligne('DisposableEffect(Unit) { onDispose { EnregistrementHumalis.jeter() } }');
       e.ligne('val relances = remember { HashMap<String, suspend () -> Unit>() }');

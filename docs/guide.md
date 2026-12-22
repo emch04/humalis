@@ -8561,6 +8561,58 @@ page "assistant" :
   est retiré par le navigateur ou le système ; là où il ne sait pas le faire, le micro attend que
   l'IA ait fini, et `couper la parole` reste là pour l'interrompre.
 
+### Lire une réponse peu à peu
+
+Une API d'IA écrit souvent sa réponse au fil de l'eau : une fiche JSON par ligne (NDJSON), ou des événements
+(`text/event-stream`). Dites-le dans la route avec `et rend une suite de …`, puis lisez chaque fiche avec
+`et recevoir chaque … :` :
+
+```humalis
+source "assistant" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee question :
+        message : texte
+    donnee evenement :
+        type : texte
+        text : texte
+    route "discuter" :
+        creer question et rend une suite de evenement
+
+page "conversation" :
+    variable reponse = ""
+    titre "Assistant"
+    champ "Message"
+    bouton "Envoyer"
+    bouton "Arrêter"
+    texte reponse avec mise en forme
+    quand l'utilisateur clique sur "Envoyer" :
+        changer reponse par ""
+        essayer :
+            envoyer requete vers "discuter" de la source "assistant" avec message = champ "Message" et recevoir chaque evenement :
+                si evenement.type est "text" :
+                    changer reponse par "{reponse}{evenement.text}"
+                si evenement.type est "error" :
+                    refuser evenement.text
+        si erreur :
+            afficher erreur "{raison}"
+    quand l'utilisateur clique sur "Arrêter" :
+        arreter la reponse
+```
+
+- Le bloc se joue à chaque fiche, dans l'ordre. La suite de l'événement attend la fin de la réponse.
+- `arreter la reponse` ferme la connexion sans erreur, et ce qui est arrivé reste à l'écran. Quitter la page ou se
+  déconnecter la ferme aussi.
+- Une coupure, un refus ou `refuser …` dans le bloc passe à `si erreur`. Hors d'un `essayer`, un message s'affiche.
+- Une ligne illisible est sautée. Deux minutes sans rien recevoir (ou le `delai` de la source, s'il est plus long), ou
+  plus de 8 Mo, arrêtent la lecture avec une erreur.
+- L'envoi ne repart jamais tout seul après une coupure.
+- Si l'API envoie une dernière fiche (`type` à `"result"`, par exemple), servez-vous-en pour savoir que la réponse est
+  complète : une connexion fermée trop tôt peut ressembler à une fin normale.
+- Le nom des champs vient de la donnée ; l'`enveloppe` de la source ne s'applique pas à ces fiches.
+- **Cibles** : le web, le bureau, Apple (iPhone, iPad, Mac), Android et Windows. Le site statique refuse la phrase, et une
+  source à `jeton secret` aussi : sa passerelle attend toute la réponse.
+
 ### Recevoir un son, une image ou un fichier dans une variable
 
 Quand une route renvoie des octets plutôt que du JSON, annoncez-le à la fin de

@@ -64,6 +64,8 @@ import { DEPOT_JITPACK, REUNION_KT, VERSION_LIVEKIT_ANDROID } from './reunion.js
 import { langueDuStyle } from '../commun/styles-natifs.js';
 import { CARTES_KT, GRAPHIQUES_KT, LECTEURS_KT, MENUS_KT, MOUVEMENT_KT, NATIFS_KT, QR_KT, VUE_WEB_KT } from './medias.js';
 import { ENREGISTREMENT_KT } from './enregistrement.js';
+import { emploieLesSuites } from '../commun/suites-recues.js';
+import { SUITES_KT, SUITES_SERVEUR_KT } from './suites.js';
 import { besoinsCaptures, capturesKotlin, dependancesCaptures } from './captures.js';
 import { APPAREIL_KT, CHEMINS_FICHIERS, FICHIERS_KT, LECTURES_KT, SCANNER_KT, SYSTEME_KT } from './appareil.js';
 import { CssAndroid, type Portee as PorteeCss } from './css.js';
@@ -1215,6 +1217,16 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     if (typeof contenuServeur === 'string') {
       const complet = contenuServeur.replace('\n}\n\n/** La personne connectée', `\n${AGENTS_SERVEUR_KT}\n}\n\n/** La personne connectée`);
       if (complet === contenuServeur) throw new Error('Serveur.kt : la place des agents est introuvable.');
+      fichiers.set(cheminServeur, complet);
+    }
+  }
+  if (emploieLesSuites(application)) {
+    // Une réponse reçue peu à peu (suites.ts) : dans Serveur.kt, qui connaît les en-têtes, la session et les refus.
+    const cheminServeur = `app/src/main/java/${paquet.replace(/\./g, '/')}/Serveur.kt`;
+    const contenu = fichiers.get(cheminServeur);
+    if (typeof contenu === 'string') {
+      const complet = contenu.replace('\n}\n\n/** La personne connectée', () => `\n${SUITES_SERVEUR_KT}\n}\n\n/** La personne connectée`) + SUITES_KT;
+      if (!complet.includes('recevoirOuEchouer')) throw new Error('Serveur.kt : la place des réponses reçues peu à peu est introuvable.');
       fichiers.set(cheminServeur, complet);
     }
   }

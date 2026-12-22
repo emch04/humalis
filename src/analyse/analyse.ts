@@ -260,6 +260,8 @@ export interface ResultatAnalyse {
   reglesOperations: Map<Suppression | Modification, OperationDeSource>;
   /** Les requêtes qui lisent un seul élément par son identifiant (« avec id » d'une page à paramètre). */
   lecturesUn: Set<Requete>;
+  /** « … et recevoir chaque evenement : » : le type de ce qui arrive. */
+  typesRecus: Map<Requete, TypeValeur>;
   /** Les envois vers une route « avec verification humaine » : la page y joint le jeton du contrôle. */
   requetesVerifiees: Set<Requete>;
   /** Le format français d'un « {…} » de texte : un nombre, la date d'un champ du serveur (F1), ou une devise. */
@@ -574,6 +576,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     typesParametres: new Map(),
     facultatives: new Set(),
     lecturesUn: new Set(),
+    typesRecus: new Map(),
     bons: new Set(),
     directs: new Set(),
     reglesSources: new Map(),
@@ -1989,6 +1992,16 @@ class AnalysePage {
           );
         }
         this.requete(instruction);
+        if (instruction.corps) {
+          // Chaque fiche reçue : le bloc est joué à part, « arreter » et « passer au suivant » n'y visent pas la boucle d'autour.
+          const boucles = this.boucles;
+          this.boucles = 0;
+          this.portees.ouvrir();
+          this.declarer(instruction.variable!, instruction.ligne, this.resultat.typesRecus.get(instruction) ?? INCONNU);
+          this.bloc(instruction.corps, contexte, place);
+          this.portees.fermer();
+          this.boucles = boucles;
+        }
         if (instruction.suite) {
           // La suite s'exécute à l'arrivée de la réponse : le résultat a une valeur.
           this.surs.push(new Map(instruction.resultat ? [[instruction.resultat, true]] : []));
@@ -5985,6 +5998,11 @@ class AnalysePage {
       if (!(this.liens.services ?? []).includes(requete.serveur)) this.erreur(`le serveur « ${requete.serveur} » n'existe pas dans le projet. Serveurs : ${(this.liens.services ?? []).join(', ') || 'aucun'}.${proposerNom(requete.serveur, this.liens.services ?? [])}`, requete.ligne);
       else if (service !== undefined && service !== requete.serveur) this.erreur(`la route « ${requete.adresse} » est celle du serveur « ${service} », pas de « ${requete.serveur} ».`, requete.ligne);
     }
+    if (requete.corps && requete.source === undefined) {
+      this.erreur(`« recevoir chaque ${requete.variable} » lit une API déclarée : ajoutez « de la source "…" », et « creer … et rend une suite de … » dans sa route.`, requete.ligne);
+      requete.donnees.forEach((d) => this.typeDe(d));
+      return;
+    }
     if (requete.enAttente && (requete.source !== undefined || requete.donnees.length === 0 || requete.resultat !== undefined)) {
       this.erreur('« hors ligne » se met sur un envoi vers une route du serveur de ce fichier, sans « dans » : la réponse n’arrivera que plus tard.', requete.ligne);
     }
@@ -6278,6 +6296,7 @@ class AnalysePage {
     const signaler = (gravite: 'erreur' | 'avertissement') => (message: string, ligne: number) => void this.resultat.diagnostics.push({ gravite, message, ligne });
     const verifie = verifierRequeteSource(requete, this.liens.sources, parUnId, symbole?.type.genre === 'liste', signaler('erreur'), signaler('avertissement'));
     if (verifie?.regle) this.resultat.reglesSources.set(requete, verifie.regle);
+    if (requete.corps && verifie?.type) this.resultat.typesRecus.set(requete, verifie.type);
     const type = verifie?.type;
     if (!type || !symbole) return;
     if (parUnId) this.resultat.lecturesUn.add(requete);
@@ -6573,7 +6592,7 @@ class AnalysePage {
       this.fil(action);
       return;
     }
-    if (action.operation === 'arreterSons' || action.operation === 'arreterEnregistrement') return;
+    if (action.operation === 'arreterSons' || action.operation === 'arreterEnregistrement' || action.operation === 'arreterReponse') return;
     if (action.operation !== 'parler') {
       this.conversationAttendue(phrase, action.ligne);
       return;
@@ -6714,6 +6733,7 @@ const TYPE_FIDELITE: TypeValeur = {
 const PHRASES_VOIX: Record<ActionVoix['operation'], string> = {
   parler: 'parler en direct', raccrocher: 'raccrocher', couperMicro: 'couper micro', activerMicro: 'activer micro',
   couperParole: 'couper la parole', arreterSons: 'arreter le son', basDuFil: 'aller en bas de', arreterEnregistrement: 'arreter l\'enregistrement',
+  arreterReponse: 'arreter la reponse',
 };
 
 /** Ce qu'une fonction ne peut pas faire (elle calcule une valeur) : le nom de l'action, ou rien. */

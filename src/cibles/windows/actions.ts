@@ -130,7 +130,7 @@ export class EcrivainActions {
             e.ligne(`FilsHumalis.Fil(${chaineCs(a.fil)}).AllerEnBas();`);
             return;
           default:
-            e.ligne({ raccrocher: 'ConversationHumalis.Raccrocher();', couperMicro: 'ConversationHumalis.CouperMicro();', activerMicro: 'ConversationHumalis.ActiverMicro();', couperParole: 'ConversationHumalis.CouperParole();', arreterSons: 'SonsHumalis.Arreter();', arreterEnregistrement: 'EnregistrementSansFenetre.Arreter();' }[a.operation]);
+            e.ligne({ raccrocher: 'ConversationHumalis.Raccrocher();', couperMicro: 'ConversationHumalis.CouperMicro();', activerMicro: 'ConversationHumalis.ActiverMicro();', couperParole: 'ConversationHumalis.CouperParole();', arreterSons: 'SonsHumalis.Arreter();', arreterEnregistrement: 'EnregistrementSansFenetre.Arreter();', arreterReponse: 'ReponsesOuvertesHumalis.ArreterTout();' }[a.operation]);
             return;
         }
       case 'affectation': {
@@ -770,7 +770,20 @@ export class EcrivainActions {
     return `AdresseHumalis.Avec(new[] { ${textes.map(chaineCs).join(', ')} }, ${valeurs.map((v) => this.x.expr(v)).join(', ')})`;
   }
 
+  /** « … et recevoir chaque evenement : » : le bloc se joue à chaque fiche ; la page ferme la réponse en partant. */
+  private recevoirChaque(e: Ecrivain, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
+    const nom = nomCs(a.recu!.nom), n = ++this.numero;
+    const filtres = (a.filtrant ?? []).map((f) => `(${chaineCs(f.cle)}, ${this.x.expr(f.valeur)})`);
+    const reglages = `${this.adresse(a)}, ${this.donnees(a.donnees, a.cles, false)}, ${sourceCs(a.source!)}, hSuites, async ${nom} =>`;
+    e.ligne(`${c.essai ? 'await Serveur.RecevoirOuEchouer' : `var hRecu${n} = await Serveur.Recevoir`}(${reglages}`);
+    e.ligne('{');
+    this.branche(e, a.corps!, { ...c, boucle: false, ensemble: undefined }, [[a.recu!.nom, { lire: nom, locale: nom }]]);
+    e.ligne(`}${filtres.length ? `, new (string, object?)[] { ${filtres.join(', ')} }` : ''});`);
+    if (!c.essai) e.ligne(`if (!hRecu${n}) ${sortie(c)}`);
+  }
+
   private requete(e: Ecrivain, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
+    if (a.corps) return this.recevoirChaque(e, a, c);
     if (!this.hote.dansUnePage) return this.hote.refuser('une requête dans une fonction');
     const options: string[] = [];
     if (a.mode === 'envoyer') options.push(`envoi: ${this.donnees(a.donnees, a.cles, a.source === undefined)}`);

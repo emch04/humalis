@@ -4351,7 +4351,7 @@ function analyserRequete(flux: FluxTokens, ligne: number): Requete {
       cles.push(cle ? cle.original ?? cle.valeur : undefined);
       if (nomme) flux.avancer();
       donnees.push(nomme ? analyserExpression(flux) : analyserOperande(flux));
-    } while (flux.accepter('MOT_CLE', 'et'));
+    } while (!recoitChaque(flux) && flux.accepter('MOT_CLE', 'et'));
   }
 
   let resultat: string | undefined;
@@ -4368,7 +4368,25 @@ function analyserRequete(flux: FluxTokens, ligne: number): Requete {
 
   const requete: Requete = { type: 'Requete', adresse, ...(morceaux ? { morceaux } : {}), ...(adresseEnvironnement !== undefined ? { adresseEnvironnement } : {}), ...clauses, donnees, ...(direct ? { direct } : {}), ...(enAttente ? { enAttente } : {}), ...(parId ? { parId } : {}), ...(cles.some((c) => c !== undefined) ? { cles } : {}), resultat, ...(morceau !== undefined ? { morceau } : {}), ligne };
   if (morceau !== undefined) requeteParMorceaux(requete);
+  if (recoitChaque(flux)) recevoirChaque(flux, requete);
   return requete;
+}
+
+/** « … et recevoir chaque evenement : » commence ici : la réponse arrive peu à peu. */
+const recoitChaque = (flux: FluxTokens): boolean => estLeMot(flux.actuel(), 'et') && estLeMot(flux.regarder(1), 'recevoir');
+
+function recevoirChaque(flux: FluxTokens, requete: Requete): void {
+  flux.avancer();
+  flux.avancer();
+  const modele = `envoyer requete vers "${requete.adresse}" de la source "…" avec … et recevoir chaque evenement :`;
+  if (!estLeMot(flux.actuel(), 'chaque')) throw new ErreurSyntaxique(`après « recevoir », écrivez « chaque » et un nom : ${modele}`, requete.ligne);
+  flux.avancer();
+  requete.variable = flux.attendreNom(`le nom de ce qui arrive : ${modele}`).nom;
+  flux.attendre('PONCTUATION', ':', `deux-points, puis ce qui se fait à chaque fois, décalé en dessous : ${modele}`);
+  if (requete.resultat !== undefined || requete.enAttente || requete.direct || requete.tranche || requete.parId) {
+    throw new ErreurSyntaxique(`« recevoir chaque ${requete.variable} » donne la réponse ligne par ligne : écrivez-la sans « dans », « en direct », « hors ligne », « par » ni « avec id ».`, requete.ligne);
+  }
+  requete.corps = analyserBloc(flux);
 }
 
 /** « … hors ligne » à la fin d'un envoi : il attendra le retour du réseau. */

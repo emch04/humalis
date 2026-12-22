@@ -1324,12 +1324,13 @@ class Construction {
             // L'adresse réelle quand la requête vise une route du serveur du fichier.
             adresse: this.analyse.adressesRequetes.get(instruction) ?? depuisLaRacine(instruction.adresse),
             ...this.morceauxAdresse(instruction),
-            mode: this.analyse.lecturesUn.has(instruction) ? 'lireUn' : instruction.donnees.length > 0 || this.analyse.reglesSources.get(instruction)?.action === 'creer' ? 'envoyer' : 'lire',
+            mode: this.analyse.lecturesUn.has(instruction) ? 'lireUn' : instruction.corps || instruction.donnees.length > 0 || this.analyse.reglesSources.get(instruction)?.action === 'creer' ? 'envoyer' : 'lire',
             donnees: instruction.donnees.map((d) => this.valeur(d)),
             ...this.clesDeLaRequete(instruction),
             resultat: instruction.resultat,
             ...(instruction.direct ? { direct: true } : {}),
             ...(instruction.suite ? { suite: this.actions(instruction.suite) } : {}),
+            ...(instruction.corps ? { recu: { nom: instruction.variable!, type: this.analyse.typesRecus.get(instruction) ?? INCONNU }, corps: this.actions(instruction.corps) } : {}),
             ...(instruction.enAttente ? { enAttente: true } : {}),
             ...(this.analyse.requetesVerifiees.has(instruction) ? { verificationHumaine: true } : {}),
             // « par 20 » : le morceau demandé, dans les paramètres de l'adresse (« ?limite=21&depuis=40 »).

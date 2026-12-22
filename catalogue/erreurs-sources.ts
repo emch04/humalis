@@ -255,7 +255,7 @@ export const ENTREES_ERREURS_SOURCES: EntreeErreur[] = [
       'page "accueil" :',
       '    titre "Accueil"',
     ].join('\n'),
-    'après « rend », écrivez « un son », « une image » ou « un fichier »'),
+    'après « rend », écrivez « un son », « une image », « un fichier » ou « une suite de … »'),
   e('source-adresse-pas-constante', 'sens', 'L’adresse d’une source n’est pas une constante',
     'Une source garde la même adresse dans toute l’application : elle s’écrit entre guillemets, ou dans une constante du haut du fichier. Une variable qui change n’y a pas sa place.',
     'Écris l’adresse entre guillemets, ou déclare une constante de ce nom en haut du fichier.',

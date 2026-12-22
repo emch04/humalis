@@ -77,6 +77,8 @@ import { GRAPHIQUE_CS } from './bibliotheque/graphique.js';
 import { FICHIERS_CS } from './bibliotheque/fichiers.js';
 import { ENREGISTREMENT_CS, RECADRAGE_CS } from './bibliotheque/captures.js';
 import { ENREGISTREMENT_SANS_FENETRE_CS } from './bibliotheque/enregistrement.js';
+import { emploieLesSuites } from '../commun/suites-recues.js';
+import { SUITES_CS } from './bibliotheque/suites.js';
 import { paroleCs } from './bibliotheque/parole.js';
 import { avertissementModeleNatif, emploiDeLaParole, modeleDeTranscription } from '../commun/parole.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
@@ -843,7 +845,9 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const avecTelechargement = avecIaAppareil || avecWhisper;
 
   if (avecIaServeur) fichiers.set('Humalis/IaServeur.cs', IA_SERVEUR_CS);
-  if (avecIaServeur || avecParlerAgent) fichiers.set(NOM_FLUX_BORNES_CS, FLUX_BORNES_CS);
+  const avecSuites = emploieLesSuites(application);
+  if (avecSuites) fichiers.set('Humalis/Suites.cs', SUITES_CS);
+  if (avecIaServeur || avecParlerAgent || avecSuites) fichiers.set(NOM_FLUX_BORNES_CS, FLUX_BORNES_CS);
   if (avecParlerAgent) {
     const routesAgents = new Map<string, string>();
     JSON.stringify([application.ecrans, application.composants], (_cle, v: unknown) => {

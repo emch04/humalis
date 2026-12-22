@@ -70,7 +70,7 @@ public static class PreuveRecente
     }
 }
 
-public static class Serveur
+public static partial class Serveur
 {
     public const string PasDeReponse = "Le serveur n'a pas répondu. Réessayez dans un instant.";
 
@@ -838,10 +838,10 @@ public static partial class MediasSources
     }
 }
 
-public static class Serveur`;
+public static partial class Serveur`;
 
   return SERVEUR_CS
-    .replace('public static class Serveur', () => blocMedias)
+    .replace('public static partial class Serveur', () => blocMedias)
     .replace(
       'public static async Task<object?> Appel(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, EtatRequete? suivi = null, bool sansReponse = false)',
       'public static async Task<object?> Appel(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, string? rend = null, EtatRequete? suivi = null, bool sansReponse = false)',

@@ -1062,6 +1062,10 @@ page "catalogue" :
   règle de route garde les octets et leur type dans la variable (utilisable avec
   `audio …`, `image …` et `jouer le son …`) ; `et rend une image` vérifie les
   premiers octets (JPEG, PNG, WebP, GIF).
+- Une réponse qui arrive peu à peu (NDJSON, `text/event-stream`) : `creer question et rend une suite de evenement` dans la
+  route, puis `envoyer requete vers "discuter" de la source "assistant" avec message = champ "Message" et recevoir chaque
+  evenement :` et le bloc joué à chaque fiche. `arreter la reponse` la coupe sans erreur ; `refuser …` dans le bloc passe à
+  `si erreur`. Pas sur le site statique, ni avec un jeton secret.
 - **Jetons.** `jeton public "pk_…"` part dans le code envoyé (refusé s'il
   ressemble à un secret : `sk_live_`, `ghp_`…). Un secret ne s'écrit jamais :
   `jeton secret "valeur"` est une erreur ; `jeton secret depuis

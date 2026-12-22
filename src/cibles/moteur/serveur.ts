@@ -10,6 +10,7 @@ import { champsLibres, nomsDeLaSource, NOMS_DE_CHAMPS_JS } from '../commun/noms-
 import { REPONSES_JS } from '../commun/reponses-source.js';
 import { avecLocalesSynchro, avecSecuriteWeb } from '../commun/donnees-comptes-web.js';
 import { emploieRendSource } from '../commun/medias-sources.js';
+import { emploieLesSuites, SUITES_JS } from '../commun/suites-recues.js';
 
 export function serveurJs(o: { application: Application; session: boolean; sessionDuServeur: boolean }): string {
   const { application, session, sessionDuServeur } = o;
@@ -52,8 +53,8 @@ ${REPONSES_JS}
 const SOURCES = {\n${configuration}\n};\n${adresses}\n${avecRend ? SOURCES_AVEC_REND : SOURCES}` : ''}
 ${sessionDuServeur ? RENOUVELLEMENT : ''}
 ${codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel))}
-${sources || fichiers ? REFUS_SESSION + preuveJs(session && sourceSession !== undefined) : ''}${serveurTexte(sources, sessionDuServeur)}
-${session ? sessionTexte(baseSession, sourceSession, sessionDuServeur, avecSecuriteWeb(application), avecParlerAgent, [...routesAgents]) : ''}
+${sources || fichiers ? REFUS_SESSION + preuveJs(session && sourceSession !== undefined) : ''}${serveurTexte(sources, sessionDuServeur, sources && emploieLesSuites(application))}
+${emploieLesSuites(application) ? (sources ? SUITES_JS : 'export const arreterLesReponses = () => {};\n') : ''}${session ? sessionTexte(baseSession, sourceSession, sessionDuServeur, avecSecuriteWeb(application), avecParlerAgent, [...routesAgents]) : ''}
 ${avecLocalesSynchro(application) ? reseauLocal(sessionDuServeur) : ''}
 ${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}${application.experiences?.length ? experiencesServeurJs(sources) : ''}${parleEnDirect([application.ecrans, application.composants]) ? OUVERTURE_DIRECT_JS : ''}`;
 }
@@ -349,20 +350,25 @@ async function messageDeLErreur(erreur, source) {
   }
   return REESSAYER();
 }
+/** L'adresse et les en-têtes d'un appel : ses paramètres, le jeton et la session de la source. */
+function appelPret(adresse, options, appel, source) {
+  const parametres = new URLSearchParams();
+  for (const [cle, valeur] of Object.entries(appel.filtres ?? {})) if (valeur !== null && valeur !== undefined && valeur !== '') parametres.set(cle, String(valeur));
+  if (source.jeton?.place.genre === 'parametre') parametres.set(source.jeton.place.nom, source.jeton.valeur);
+  const chemin = adresseSure(adresse).replace(/^\/+/, '');
+  const url = source.base + '/' + chemin + (parametres.size > 0 ? (chemin.includes('?') ? '&' : '?') + parametres : '');
+  const entetes = new Headers(options.headers);
+  for (const [nom, valeur] of Object.entries(source.entetes)) entetes.set(nom, valeur);
+  if (source.jeton?.place.genre === 'autorisation') entetes.set('Authorization', 'Bearer ' + source.jeton.valeur);
+  if (source.jeton?.place.genre === 'entete') entetes.set(source.jeton.place.nom, source.jeton.valeur);
+  if (source.session && options.method !== 'GET') ajouterCsrf(entetes);
+  return { url, entetes };
+}
 async function appelerSource(adresse, options, actuelle, appel) {
   const source = SOURCES[appel.source], lecture = options.method === 'GET';
   appel.suivi?.({ statut: 'chargement', message: '' });
   try {
-    const parametres = new URLSearchParams();
-    for (const [cle, valeur] of Object.entries(appel.filtres ?? {})) if (valeur !== null && valeur !== undefined && valeur !== '') parametres.set(cle, String(valeur));
-    if (source.jeton?.place.genre === 'parametre') parametres.set(source.jeton.place.nom, source.jeton.valeur);
-    const chemin = adresseSure(adresse).replace(/^\/+/, '');
-    const url = source.base + '/' + chemin + (parametres.size > 0 ? (chemin.includes('?') ? '&' : '?') + parametres : '');
-    const entetes = new Headers(options.headers);
-    for (const [nom, valeur] of Object.entries(source.entetes)) entetes.set(nom, valeur);
-    if (source.jeton?.place.genre === 'autorisation') entetes.set('Authorization', 'Bearer ' + source.jeton.valeur);
-    if (source.jeton?.place.genre === 'entete') entetes.set(source.jeton.place.nom, source.jeton.valeur);
-    if (source.session && !lecture) ajouterCsrf(entetes);
+    const { url, entetes } = appelPret(adresse, options, appel, source);
     const cle = (source.session ? 'session' : 'public') + ' ' + url;
     if (lecture && source.cache > 0 && !appel.contourner) {
       const garde = cacheDesSources.valeurs.get(cle);
@@ -544,7 +550,7 @@ async function avecSession(lancer) {
 }
 `;
 
-function serveurTexte(sources: boolean, renouveler: boolean): string {
+function serveurTexte(sources: boolean, renouveler: boolean, suites = false): string {
   return String.raw`
 let derniereRaison = PAS_DE_REPONSE, dernierStatut = null, echecs = 0, silence = 0;
 /** Une réponse refusée : sa raison, et son statut pour « erreur.statut ». */
@@ -649,7 +655,7 @@ export const serveur = {
     const requete = { method: ${sources ? "options?.source && options.remplacement ? 'PUT' : 'PATCH'" : "'PATCH'"}, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(${sources ? 'versLaSource(await preparer(donnees), options)' : 'await preparer(donnees)'}) };
     return ${sources ? 'options?.source ? appelerSource(options.seul ? adresse : avecId(adresse, id), requete, undefined, options) : ' : ''}appeler(avecId(adresse, id), requete, undefined, options?.temoin);
   },
-  telecharger,${sources ? '\n  telechargerDeLaSource,' : ''}
+  telecharger,${suites ? '\n  recevoir: recevoirDeLaSource,' : ''}${sources ? '\n  telechargerDeLaSource,' : ''}
   // « calcul proches = les 5 plus proches de … parmi article » : relu 300 ms après le dernier changement du texte ;
   // seule la réponse de la dernière demande est posée.
   prochesHumalis: (cle, adresse, texte, nombre, poser) => {

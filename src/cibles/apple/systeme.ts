@@ -553,7 +553,7 @@ ${REPONSES_SWIFT}
  * Une redirection n'est suivie que pour une lecture, vers https, et sans jamais porter un secret (jeton, session, en-tête
  * d'une source) à un autre hôte : un envoi redirigé, ou un « http: », est refusé.
  */
-private final class RedirectionsSuresHumalis: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+private class RedirectionsSuresHumalis: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private static let anodins: Set<String> = ["accept", "accept-language", "accept-encoding", "content-type", "user-agent"]
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
@@ -879,7 +879,7 @@ ${ADRESSES_SWIFT.trim()}
         }
     }
 
-    private static func decoder<T: Decodable>(_ valeur: ValeurHumalis, _ type: T.Type) -> T? {
+    fileprivate static func decoder<T: Decodable>(_ valeur: ValeurHumalis, _ type: T.Type) -> T? {
         guard let donnees = try? JSONEncoder().encode(valeur) else { return nil }
         return try? JSONDecoder().decode(T.self, from: donnees)
     }

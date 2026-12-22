@@ -624,6 +624,8 @@ export interface RegleSource {
   dans?: string;
   /** « et rend un son », « et rend une image » ou « et rend un fichier » : réponse binaire gardée en mémoire. */
   rend?: 'son' | 'image' | 'fichier';
+  /** « et rend une suite de evenement » : la réponse arrive peu à peu, une fiche de cette donnée après l'autre. */
+  suite?: string;
   ligne: number;
 }
 
@@ -2011,6 +2013,9 @@ export interface Requete {
   enAttente?: boolean;
   /** Le temps réel : ce qui se passe après chaque lecture réussie (un message arrivé, un appel). */
   suite?: Instruction[];
+  /** « … et recevoir chaque evenement : » : `corps` se joue à chaque fiche reçue, nommée `variable`. */
+  variable?: string;
+  corps?: Instruction[];
   /** « par 20 » : la liste se lit par morceaux de cette taille ; « charger la suite de … » lit le morceau suivant. */
   morceau?: number;
   /**

@@ -32,6 +32,7 @@ import { changementDeCle, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { positionSure } from '../../ri/positions.js';
 import { NOMS_SALONS } from '../commun/salons-js.js';
 import { actionVoixJs, NOMS_DIRECT, NOMS_SONS, parleEnDirect } from '../commun/voix-web.js';
+import { recoitUneSuite } from '../commun/suites-recues.js';
 import { enregistreSansFenetre, NOMS_ENREGISTREMENT } from '../commun/enregistrement-web.js';
 import { NOMS_JEUX, physiqueJs, reglagesSceneJs, sonJs, variablesDesFormes } from '../commun/jeux-web.js';
 import { NOMS_PHYSIQUE } from '../commun/physique-web.js';
@@ -522,6 +523,20 @@ export class GenerateurMoteur extends GenerateurPage {
     } else e.ligne(`if (${derniere}()) ${this.lu(variable)} = $reponse${n};`);
   }
 
+  /** « … et recevoir chaque evenement : » : le bloc se joue à chaque fiche ; la page ferme la réponse en partant. */
+  private recevoirChaque(e: Ecrivain, a: Extract<Action, { type: 'requete' }>, nom: string, corps: Action[], locales: Set<string>, modif: Set<string>): void {
+    const x = (v: Valeur) => expressionJs(v, this.contexte);
+    const suivi = this.suivreEnvoi(e);
+    const filtres = (a.filtrant ?? []).map((f) => `${chaine(f.cle)}: ${x(f.valeur)}`);
+    e.bloc(`await serveur.recevoir(${adresseJs(a, x, chaine)}, ${this.donnees(a.donnees, a.cles, false)}, async (${nomJs(nom)}) => {`, () => {
+      const { optimiste, reste, arret } = this;
+      Object.assign(this, { optimiste: undefined, reste: false, arret: 'return;' });
+      this.avecHors([nom], () => this.ecrireActions(e, corps, new Set([...locales, nom]), modif));
+      Object.assign(this, { optimiste, reste, arret });
+    }, `}, { source: ${chaine(a.source ?? '')}, page: $suites${filtres.length ? `, filtres: { ${filtres.join(', ')} }` : ''}${suivi ? `, temoin: ${suivi}` : ''} });`);
+    this.apresAppel(e, true, suivi);
+  }
+
   private estPartagee(nom: string): boolean {
     return !this.ecran.etat.some((v) => v.nom === nom) && this.site.partages.some((p) => p.nom === nom);
   }
@@ -601,6 +616,10 @@ export class GenerateurMoteur extends GenerateurPage {
         return true;
       }
       case 'requete': {
+        if (action.corps) {
+          this.recevoirChaque(e, action, action.recu!.nom, action.corps, locales, modif);
+          return true;
+        }
         if (action.enAttente) {
           this.horsLigne(e, `'POST', ${chaine(action.adresse)}, ${this.donnees(action.donnees, action.cles, action.source === undefined)}`);
           return true;
@@ -1110,6 +1129,7 @@ export class GenerateurMoteur extends GenerateurPage {
       // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
       if (parleEnDirect([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('finirAvecLaPage();');
       if (enregistreSansFenetre([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('jeterAvecLaPage();');
+      if (recoitUneSuite([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('const $suites = suitesDeLaPage();');
       // « a chaque image » : 60 pas par seconde tant que la page est ouverte (humalis/jeux.js).
       const boucle = this.jeu?.boucle;
       if (boucle) corps.ligne(`boucleDeJeu({ pas: ${boucle.fonction}${boucle.tantQue ? `, actif: () => ${conditionJs(boucle.tantQue, this.contexte)}` : ''} });`);
@@ -1209,6 +1229,7 @@ ${this.gabarits.map((g) => `const ${g.nom} = /*#__PURE__*/ gabarit(${chaine(g.ht
       // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
       if (parleEnDirect([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('finirAvecLaPage();');
       if (enregistreSansFenetre([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('jeterAvecLaPage();');
+      if (recoitUneSuite([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('const $suites = suitesDeLaPage();');
       const options: string[] = [];
       if (this.minuteries.length > 0) this.ecrireMinuteries(corps, options);
       if (options.length > 0) corps.ligne('minuteriesDeCouche(minuteries);');
@@ -1946,7 +1967,7 @@ const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule',
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde'];
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_EXPERIENCES_JS = NOMS_EXPERIENCES;
-const NOMS_SERVEUR = ['serveur', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche', 'ADRESSES_DES_SOURCES'];
+const NOMS_SERVEUR = ['serveur', 'suitesDeLaPage', 'arreterLesReponses', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche', 'ADRESSES_DES_SOURCES'];
 /** Les tableaux de données (tableaux.js). */
 /** Ce que la page prend de tableaux.js : le moteur, et les fonctions qu'appellent les descripteurs de tableaux. */
 export const NOMS_TABLEAUX = ['tableauHumalis', 'calculAttenduHumalis', 'tableauDonneesHumalis', 'REPOS_TABLEAU', 'agregerHumalis', 'calculLigneHumalis', 'compareLigneHumalis', 'decalerLigneHumalis', 'fonctionLigneHumalis'];

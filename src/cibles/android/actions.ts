@@ -115,7 +115,7 @@ export class EcrivainActions {
             e.ligne(`FilsHumalis.fil(${chaineKotlin(a.fil)}).allerEnBas()`);
             return;
           default:
-            e.ligne({ raccrocher: 'ConversationHumalis.raccrocher()', couperMicro: 'ConversationHumalis.couperMicro()', activerMicro: 'ConversationHumalis.activerMicro()', couperParole: 'ConversationHumalis.couperParole()', arreterSons: 'SonsHumalis.arreter()', arreterEnregistrement: 'EnregistrementHumalis.arreter()' }[a.operation]);
+            e.ligne({ raccrocher: 'ConversationHumalis.raccrocher()', couperMicro: 'ConversationHumalis.couperMicro()', activerMicro: 'ConversationHumalis.activerMicro()', couperParole: 'ConversationHumalis.couperParole()', arreterSons: 'SonsHumalis.arreter()', arreterEnregistrement: 'EnregistrementHumalis.arreter()', arreterReponse: 'ReponsesOuvertesHumalis.arreterTout()' }[a.operation]);
             return;
         }
       case 'affectation': {
@@ -816,7 +816,25 @@ export class EcrivainActions {
     return `adresseAvec(listOf(${textes.map(chaineKotlin).join(', ')}), ${valeurs.map((v) => this.v.x(v)).join(', ')})`;
   }
 
+  /** « … et recevoir chaque evenement : » : le bloc se joue à chaque fiche ; la page ferme la réponse en partant. */
+  private recevoirChaque(e: EcrivainKotlin, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
+    const nom = this.nomLocal(a.recu!.nom), n = ++this.numero, corps = a.corps!;
+    const filtres = (a.filtrant ?? []).map((f) => `${chaineKotlin(f.cle)} to ${f.valeur.type === 'texte' ? this.v.t(f.valeur) : `parametre(${this.v.x(f.valeur)})`}`);
+    const reglages = `${this.adresse(a)}, ${this.donnees(a.donnees, a.cles, false)}, Sources.${nomKotlin(a.source!)}${filtres.length ? `, filtres = listOf(${filtres.join(', ')})` : ''}, page = suites`;
+    e.ligne(`${c.essai ? 'Serveur.recevoirOuEchouer' : `val recu${n} = Serveur.recevoir`}(${reglages}) suite${n}@{ ${nom} ->`);
+    e.indenter(() => {
+      const avant = this.v.portee.variables.get(a.recu!.nom);
+      this.v.portee.variables.set(a.recu!.nom, nom);
+      this.branche(e, corps, { ...c, formulaire: false, ensemble: undefined, etiquette: `suite${n}` });
+      if (avant !== undefined) this.v.portee.variables.set(a.recu!.nom, avant);
+      else this.v.portee.variables.delete(a.recu!.nom);
+    });
+    e.ligne('}');
+    if (!c.essai) e.ligne(`if (!recu${n}) ${sortie(c)}`);
+  }
+
   private requete(e: EcrivainKotlin, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
+    if (a.corps) return this.recevoirChaque(e, a, c);
     const resultat = a.resultat !== undefined ? this.variable(a.resultat) : undefined;
     if (a.resultat !== undefined && !resultat) return this.hote.refuser(`« dans ${a.resultat} » : cette variable est inconnue ici`);
     const suivie = a.resultat !== undefined && this.v.portee.etatsRequetes.has(a.resultat);

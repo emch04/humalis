@@ -63,6 +63,8 @@ import { dessins3dSwift } from './jeux3d.js';
 import { fichiersElements } from './elements.js';
 import { emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
 import { besoinsCaptures } from './captures.js';
+import { emploieLesSuites } from '../commun/suites-recues.js';
+import { SUITES_SWIFT } from './suites.js';
 import { SALONS_SWIFT } from './salons.js';
 import { avecSonsSuivisSwift, sansReprendreLeMicro, SONS_SWIFT, VOIX_SWIFT } from './voix.js';
 import { suitLesFils, suitLesSons } from '../commun/voix-web.js';
@@ -1639,7 +1641,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     const codeServeur = serveurSwift(application);
     ecrire(
       'Humalis/Serveur.swift',
-      avecParlerAgent ? codeServeur.replace('\n}\n\n/** Un champ du formulaire est du texte', `\n${AGENTS_SERVEUR_SWIFT}\n}\n\n/** Un champ du formulaire est du texte`) : codeServeur,
+      (avecParlerAgent ? codeServeur.replace('\n}\n\n/** Un champ du formulaire est du texte', `\n${AGENTS_SERVEUR_SWIFT}\n}\n\n/** Un champ du formulaire est du texte`) : codeServeur) + (emploieLesSuites(application) ? SUITES_SWIFT : ''),
     );
     // Les limites des données, vérifiées avant l'envoi comme sur le serveur.
     ecrire('Humalis/Limites.swift', limitesSwift(limitesDesRoutes(application.serveurs, camelJson)));

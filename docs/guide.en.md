@@ -8485,6 +8485,58 @@ page "assistant" :
   system removes the speaker's echo; where it cannot, the microphone waits until the AI has
   finished, and `couper la parole` is there to interrupt it.
 
+### Reading an answer as it arrives
+
+An AI API often writes its answer bit by bit: one JSON record per line (NDJSON), or events (`text/event-stream`). Say so in
+the route with `et rend une suite de …` ("and returns a series of"), then read each record with `et recevoir chaque … :`
+("and receive each"):
+
+```humalis
+source "assistant" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee question :
+        message : texte
+    donnee evenement :
+        type : texte
+        text : texte
+    route "discuter" :
+        creer question et rend une suite de evenement
+
+page "conversation" :
+    variable reponse = ""
+    titre "Assistant"
+    champ "Message"
+    bouton "Envoyer"
+    bouton "Arrêter"
+    texte reponse avec mise en forme
+    quand l'utilisateur clique sur "Envoyer" :
+        changer reponse par ""
+        essayer :
+            envoyer requete vers "discuter" de la source "assistant" avec message = champ "Message" et recevoir chaque evenement :
+                si evenement.type est "text" :
+                    changer reponse par "{reponse}{evenement.text}"
+                si evenement.type est "error" :
+                    refuser evenement.text
+        si erreur :
+            afficher erreur "{raison}"
+    quand l'utilisateur clique sur "Arrêter" :
+        arreter la reponse
+```
+
+- The block runs for each record, in order. The rest of the event waits for the end of the answer.
+- `arreter la reponse` ("stop the answer") closes the connection without an error, and what has arrived stays on screen.
+  Leaving the page or signing out closes it too.
+- A cut, a refusal or `refuser …` in the block goes to `si erreur`. Outside `essayer`, a message is shown.
+- An unreadable line is skipped. Two minutes without receiving anything (or the source's `delai`, if longer), or more than
+  8 MB, stop the reading with an error.
+- The request is never sent again on its own after a cut.
+- If the API sends a last record (`type` set to `"result"`, for example), use it to know that the answer is complete: a
+  connection closed too early can look like a normal end.
+- Field names come from the data type; the source's `enveloppe` does not apply to these records.
+- **Targets**: web, desktop, Apple (iPhone, iPad, Mac), Android and Windows. The static site refuses the sentence, and so
+  does a source with a `jeton secret`: its gateway waits for the whole answer.
+
 ### Receiving audio, an image or a file in a variable
 
 When a route returns binary bytes instead of JSON, declare it at the end of the
