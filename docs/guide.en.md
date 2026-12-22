@@ -7504,7 +7504,12 @@ second code, or return the session after a sign-up. The request then goes like a
   these names.
 - The session is read again on the server before going on. Without a token, or if the server does not recognise it,
   the sentence goes to `si erreur`; outside `essayer`, a message is shown and the rest does not run.
-- The tokens go into the device's vault and leave the variable. Those of the previous account are erased first.
+- The tokens leave the variable, even if the session cannot open, and go into the device's vault. Those of the previous
+  account are erased first. A session that the server does not recognise is not kept.
+- A request keeps the account that sent it. If someone else signs in while it is on its way, it never goes again with
+  their token. Signing out also closes the answers received little by little.
+- On the web, if a session was already open and the account does not change, the token in the answer tells whose it is.
+  Without a readable token, the sentence goes to `si erreur`.
 - A second source, without `session astratra`, carries the sign-in routes: a wrong password keeps the API's message there.
 - On the web, the cookies of the answer make the session: the request must go through the `session astratra` source,
   and `erreur.statut` tells whether the password was refused (401).
