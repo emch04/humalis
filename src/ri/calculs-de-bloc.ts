@@ -124,29 +124,68 @@ export const calculFragile = (valeur: Valeur): boolean => actionsQuiLevent([{ ty
 /** Les suites de nœuds qu'un nœud n'affiche pas toujours, ou affiche dans un autre cadre. */
 const BRANCHES = new Set(['alors', 'sinon', 'corps', 'vue']);
 
-/** Vrai si `nom` est lu quoi qu'il arrive : ni dans une branche d'un « si », ni dans une boucle ou une fenêtre. */
-function luSansCondition(nom: string, noeuds: readonly unknown[]): boolean {
-  const lu = (x: unknown): boolean => {
-    if (Array.isArray(x)) return x.some(lu);
-    if (!x || typeof x !== 'object') return false;
-    const o = x as Record<string, unknown>;
-    if ((o.type === 'variable' && o.nom === nom) || (typeof o.variable === 'string' && o.variable.split('.')[0] === nom)) return true;
-    return Object.entries(o).some(([cle, v]) => {
-      if (cle === 'gestionnaires' || cle === 'alors' || cle === 'sinon') return false;
-      if (cle === 'corps') return o.type !== 'repetition' && o.type !== 'fenetre' && Array.isArray(v) && luSansCondition(nom, v);
-      return lu(v);
-    });
+/** Ce qui doit être vrai pour qu'une lecture se fasse ; `perdue` : une partie dépend d'une ligne, d'une fenêtre… et ne se dit pas ici. */
+interface Garde { tests: Test[]; perdue: boolean }
+
+const VRAI: Valeur = { type: 'booleen', valeur: true }, FAUX: Valeur = { type: 'booleen', valeur: false };
+const nonVide = (liste: Valeur): Test => ({ gauche: { type: 'compte', liste } as Valeur, operateur: 'superieur', droite: { type: 'nombre', valeur: 0 } });
+const contraire = (test: Test): Test => ({ gauche: { type: 'choix', test, alors: FAUX, sinon: VRAI }, operateur: 'vrai' });
+const reunir = (tests: Test[], operateur: 'et' | 'ou'): Test => tests.reduce((gauche, droite) => ({ operateur, gauche, droite }));
+
+/** À quelles conditions `nom` est lu dans la suite d'un bloc : une garde par lecture. */
+function gardesDe(nom: string, suite: readonly unknown[]): { gardes: Garde[]; premiere: number } {
+  const gardes: Garde[] = [];
+  let premiere = -1;
+  // « prises » : ce que déclare l'intérieur du bloc (la ligne d'une boucle, un calcul), que la place du calcul ne connaît pas.
+  const sous = (garde: Garde, test: Test, prises: ReadonlySet<string>): Garde => {
+    if (calculFragile({ type: 'choix', test, alors: VRAI, sinon: FAUX }) || [...lire(test).noms].some((n) => prises.has(n))) return { ...garde, perdue: true };
+    return { ...garde, tests: [...garde.tests, test] };
   };
-  return noeuds.some((n, i) => {
-    const calcul = n as CalculDeBloc | null;
-    return calcul?.type === 'locale' ? lire(calcul.valeur).noms.has(nom) && luSansCondition(calcul.nom, noeuds.slice(i + 1)) : lu(n);
+  const visiter = (x: unknown, garde: Garde, prises: ReadonlySet<string>): void => {
+    if (Array.isArray(x)) {
+      let vues = prises;
+      for (const v of x) {
+        visiter(v, garde, vues);
+        const n = v as { type?: string; nom?: string } | null;
+        if (n?.type !== 'locale') continue;
+        if (n.nom === nom) return;
+        vues = new Set([...vues, n.nom!]);
+      }
+      return;
+    }
+    if (!x || typeof x !== 'object') return;
+    const o = x as Record<string, unknown>;
+    if ((o.type === 'variable' && o.nom === nom) || (typeof o.variable === 'string' && o.type !== 'repetition' && o.variable.split('.')[0] === nom) || o.liste === nom) gardes.push(garde);
+    const boucle = o.type === 'repetition';
+    for (const [cle, v] of Object.entries(o)) {
+      if (cle === 'gestionnaires' || !v || typeof v !== 'object') continue;
+      if ((cle === 'alors' || cle === 'sinon') && o.test) visiter(v, sous(garde, cle === 'alors' ? (o.test as Test) : contraire(o.test as Test), prises), prises);
+      else if (cle === 'corps' && boucle) {
+        if (o.variable !== nom) visiter(v, sous(garde, nonVide(o.liste as Valeur), prises), new Set([...prises, o.variable as string]));
+      } else if (cle === 'corps' && o.type === 'fenetre') visiter(v, { ...garde, perdue: true }, prises);
+      else visiter(v, garde, prises);
+    }
+  };
+  const vues = new Set<string>();
+  suite.forEach((n, i) => {
+    const avant = gardes.length;
+    visiter(n, { tests: [], perdue: false }, vues);
+    if (premiere < 0 && gardes.length > avant) premiere = i;
+    // Le calcul se fait juste avant sa première lecture : il connaît ce qui est écrit au-dessus d'elle, pas la suite.
+    const locale = n as { type?: string; nom?: string };
+    if (premiere >= 0 && locale.type === 'locale') vues.add(locale.nom!);
   });
+  return { gardes, premiere };
 }
 
+/** Ce que vaut un calcul que rien ne lit : une valeur neutre de son type. */
+const NEUTRES: Record<string, Valeur> = { nombre: { type: 'nombre', valeur: 0 }, texte: { type: 'texte', parties: [] }, booleen: FAUX };
+
 /**
- * L'affichage d'une cible qui évalue les calculs d'un bloc en l'ouvrant. Un calcul qui peut échouer et qui n'est lu que sous
- * condition descend au début de la branche qui le lit, derrière le « si » qui le protège : il s'y fait une fois. Les autres
- * restent où ils sont écrits. Le moteur du web n'en a pas besoin : il ne calcule que ce qui est lu.
+ * L'affichage d'une cible qui évalue les calculs d'un bloc en l'ouvrant. Un calcul qui peut échouer se fait une seule fois,
+ * juste avant sa première lecture, et seulement si une de ses lectures aura lieu : sa condition est celle de ses lecteurs.
+ * Quand cette condition ne se dit qu'à l'intérieur (la ligne d'une boucle, une fenêtre), le calcul descend dans la branche
+ * et suit la même règle là-bas. Le moteur du web n'en a pas besoin : il ne calcule que ce qui est lu.
  */
 export function sansCalculsFragiles(application: Application): Application {
   const { ecrans, composants, disposition } = application;
@@ -154,6 +193,8 @@ export function sansCalculsFragiles(application: Application): Application {
   const descendre = (x: unknown, attente: CalculDeBloc[]): unknown => {
     if (Array.isArray(x)) return x.map((v) => descendre(v, attente));
     if (!x || typeof x !== 'object') return x;
+    // Les repères d'une carte ne portent pas de calcul : l'expression se lit sur place.
+    if ((x as { type?: string }).type === 'carte') return attente.length ? deplier(x, attente) : x;
     return Object.fromEntries(Object.entries(x).map(([cle, v]) => {
       if (cle === 'gestionnaires') return [cle, v];
       if (BRANCHES.has(cle) && Array.isArray(v)) return [cle, passer([...utiles(attente, lire(v)), ...(v as { type: string }[])])];
@@ -161,16 +202,29 @@ export function sansCalculsFragiles(application: Application): Application {
       return [cle, /"(?:corps|alors|vue)":\[/.test(JSON.stringify(v) ?? '') ? descendre(v, attente) : attente.length ? deplier(v, attente) : v];
     }));
   };
-  const passer = (noeuds: { type: string }[]): unknown[] => {
-    const attente: CalculDeBloc[] = [];
-    return noeuds.flatMap((n, i) => {
-      if (n.type !== 'locale') return [descendre(n, attente)];
-      const calcul = n as CalculDeBloc;
-      const suit = calcul.fragile || utiles(attente, lire(calcul.valeur)).length > 0;
-      if (!suit || luSansCondition(calcul.nom, noeuds.slice(i + 1))) return [calcul];
-      attente.push(calcul);
-      return [];
-    });
+  const passer = (lus: { type: string }[]): unknown[] => {
+    // Un calcul qui en lit un autre, fragile, l'est aussi.
+    const fragiles = new Set<string>();
+    for (const n of lus) if (n.type === 'locale' && ((n as CalculDeBloc).fragile || [...lire((n as CalculDeBloc).valeur).noms].some((nom) => fragiles.has(nom)))) fragiles.add((n as CalculDeBloc).nom);
+    const noeuds = [...lus], attente: CalculDeBloc[] = [];
+    // De bas en haut : un calcul gardé transmet sa condition à ceux qu'il lit.
+    for (let i = noeuds.length - 1; i >= 0; i--) {
+      const calcul = noeuds[i] as CalculDeBloc;
+      if (calcul.type !== 'locale' || !fragiles.has(calcul.nom)) continue;
+      const { gardes, premiere } = gardesDe(calcul.nom, noeuds.slice(i + 1));
+      if (gardes.length === 0 || gardes.some((g) => g.tests.length === 0 && !g.perdue)) continue;
+      noeuds.splice(i, 1);
+      if (gardes.some((g) => g.perdue)) {
+        attente.unshift(calcul);
+        continue;
+      }
+      const differentes = [...new Map(gardes.map((g) => [JSON.stringify(g.tests), g.tests])).values()];
+      // « si a » puis « si a et b » : la première suffit.
+      const larges = differentes.filter((g) => !differentes.some((h) => h !== g && h.length < g.length && h.every((t, k) => JSON.stringify(t) === JSON.stringify(g[k]))));
+      const test = reunir(larges.map((g) => reunir(g, 'et')), 'ou');
+      noeuds.splice(i + premiere, 0, { ...calcul, valeur: { type: 'choix', test, alors: calcul.valeur, sinon: NEUTRES[calcul.typeValeur.genre] ?? { type: 'rien' } } } as CalculDeBloc);
+    }
+    return noeuds.map((n) => descendre(n, attente));
   };
   return { ...application, ...(descendre({ ecrans, composants, disposition }, []) as Pick<Application, 'ecrans' | 'composants' | 'disposition'>) };
 }
