@@ -13,24 +13,24 @@ const options = { nom: 'e', source: 'e.humalis', adresse: 'https://e.exemple.org
 const tout = (f: Map<string, unknown>) => [...f.values()].filter((v): v is string => typeof v === 'string').join('\n');
 
 const CURIE = programme(
-  'source "centrale" :',
+  'source "atelier" :',
   '>adresse "https://api.exemple.org"',
   '>donnee demande :',
   '>>texte : texte',
   '>route "voix" :',
   '>>creer demande et rend un son',
-  'page "curie" :',
+  'page "assistant" :',
   '>variable reponse_voix = rien',
-  '>titre "Curie"',
+  '>titre "Assistant"',
   '>bouton "Écouter"',
   '>quand l\'utilisateur clique sur "Écouter" :',
-  '>>envoyer requete vers "voix" de la source "centrale" avec texte = "Bonjour" dans reponse_voix',
+  '>>envoyer requete vers "voix" de la source "atelier" avec texte = "Bonjour" dans reponse_voix',
   '>>jouer le son reponse_voix',
-  '>audio reponse_voix avec description "Réponse de Curie"',
+  '>audio reponse_voix avec description "Réponse de l’assistant"',
 );
 
 const IMAGE = programme(
-  'source "centrale" :',
+  'source "atelier" :',
   '>adresse "https://api.exemple.org"',
   '>donnee demande :',
   '>>texte : texte',
@@ -41,12 +41,12 @@ const IMAGE = programme(
   '>titre "Galerie"',
   '>bouton "Générer"',
   '>quand l\'utilisateur clique sur "Générer" :',
-  '>>envoyer requete vers "photo" de la source "centrale" avec texte = "Chat" dans apercu',
+  '>>envoyer requete vers "photo" de la source "atelier" avec texte = "Chat" dans apercu',
   '>image apercu avec description "Image générée"',
 );
 
 const FICHIER = programme(
-  'source "centrale" :',
+  'source "atelier" :',
   '>adresse "https://api.exemple.org"',
   '>donnee demande :',
   '>>texte : texte',
@@ -57,16 +57,16 @@ const FICHIER = programme(
   '>titre "Rapports"',
   '>bouton "Produire"',
   '>quand l\'utilisateur clique sur "Produire" :',
-  '>>envoyer requete vers "rapport" de la source "centrale" avec texte = "2026" dans doc',
+  '>>envoyer requete vers "rapport" de la source "atelier" avec texte = "2026" dans doc',
 );
 
 describe('défaut 11 : une route qui rend un son, une image ou un fichier', () => {
-  it('accepte l’exemple exact de Curie (son) à l’analyse et sur toutes les cibles', () => {
+  it('accepte l’exemple d’un son reçu à l’analyse et sur toutes les cibles', () => {
     expect(erreurs(CURIE)).toEqual([]);
     const app = compiler(CURIE).application;
 
     const web = genererProjetMoteur(app, options);
-    const pageWeb = String(web.get('src/couches/curie.js'));
+    const pageWeb = String(web.get('src/couches/assistant.js'));
     const serveurWeb = String(web.get('src/humalis/serveur.js'));
     expect(pageWeb).toContain("rend: 'son'");
     expect(pageWeb).toContain('new Audio(');
@@ -111,7 +111,7 @@ describe('défaut 11 : une route qui rend un son, une image ou un fichier', () =
 
   it('refuse un mot inconnu après rend avec la ligne', () => {
     const code = programme(
-      'source "centrale" :',
+      'source "atelier" :',
       '>adresse "https://api.exemple.org"',
       '>donnee demande :',
       '>>texte : texte',
@@ -136,15 +136,15 @@ describe('défaut 11 : une route qui rend un son, une image ou un fichier', () =
       '/photo': { type: 'image/webp', corps: webp },
       '/fausse': { type: 'image/png', corps: 'pas une image' },
     });
-    const urlSon = await serveur.envoyer('/voix', { texte: 'Bonjour' }, null, { source: 'centrale', rend: 'son' });
+    const urlSon = await serveur.envoyer('/voix', { texte: 'Bonjour' }, null, { source: 'atelier', rend: 'son' });
     expect(typeof urlSon).toBe('string');
     expect(String(urlSon)).toMatch(/^blob:/);
 
-    const urlImg = await serveur.envoyer('/photo', { texte: 'Chat' }, null, { source: 'centrale', rend: 'image' });
+    const urlImg = await serveur.envoyer('/photo', { texte: 'Chat' }, null, { source: 'atelier', rend: 'image' });
     expect(String(urlImg)).toMatch(/^blob:/);
 
     messages.length = 0;
-    const fausse = await serveur.envoyer('/fausse', { texte: 'Chat' }, 'avant', { source: 'centrale', rend: 'image' });
+    const fausse = await serveur.envoyer('/fausse', { texte: 'Chat' }, 'avant', { source: 'atelier', rend: 'image' });
     expect(fausse).toBe('avant');
     expect(messages).toEqual(["La réponse n'est pas une image (JPEG, PNG, WebP ou GIF attendu)."]);
 
@@ -152,7 +152,7 @@ describe('défaut 11 : une route qui rend un son, une image ou un fichier', () =
     messages.length = 0;
     const etats: { statut: string; message: string }[] = [];
     const sansRend = await serveur.envoyer('/voix', { texte: 'Bonjour' }, 'avant', {
-      source: 'centrale',
+      source: 'atelier',
       suivi: (e: { statut: string; message: string }) => etats.push(e),
     });
     const attenduBinaire = 'La route a renvoyé un contenu binaire (audio/wav) mais n’annonce pas ce qu’elle rend. Ajoutez « et rend un son », « et rend une image » ou « et rend un fichier » sur la route.';
@@ -160,7 +160,7 @@ describe('défaut 11 : une route qui rend un son, une image ou un fichier', () =
 
     // Sans variable réceptrice, un envoi réussi reste réussi.
     messages.length = 0;
-    await serveur.envoyer('/voix', { texte: 'Bonjour' }, undefined, { source: 'centrale' });
+    await serveur.envoyer('/voix', { texte: 'Bonjour' }, undefined, { source: 'atelier' });
     expect(messages).toEqual([]);
   });
 
@@ -175,7 +175,7 @@ describe('défaut 11 : une route qui rend un son, une image ou un fichier', () =
     expect(serveurCs).not.toContain('System.Windows');
 
     const sansRend = compiler(programme(
-      'source "centrale" :',
+      'source "atelier" :',
       '>adresse "https://api.exemple.org"',
       '>donnee export :',
       '>>nom : texte',
@@ -185,7 +185,7 @@ describe('défaut 11 : une route qui rend un son, une image ou un fichier', () =
       '>variable liste = []',
       '>titre "Accueil"',
       '>quand la page se charge :',
-      '>>envoyer requete vers "exports" de la source "centrale" dans liste',
+      '>>envoyer requete vers "exports" de la source "atelier" dans liste',
     )).application!;
     expect(String(genererProjetMoteur(sansRend, options).get('src/humalis/serveur.js'))).not.toContain('TYPE_IMAGE_OCTETS');
     expect(tout(genererProjetApple(sansRend, options).fichiers)).not.toContain('LecteurMediaSource');

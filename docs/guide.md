@@ -7562,7 +7562,7 @@ Quand la connexion Google ou Apple est faite par une API qui existe déjà (une
 ses routes ; `avec code …` ajoute, si on veut, le code d'une invitation.
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
 
@@ -7572,9 +7572,9 @@ page "connexion" :
     bouton "Continuer avec Google"
     bouton "Continuer avec Apple"
     quand l'utilisateur clique sur "Continuer avec Google" :
-        se connecter avec google par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+        se connecter avec google par "auth/externe" de la source "atelier" avec code champ "Code d'invitation"
     quand l'utilisateur clique sur "Continuer avec Apple" :
-        se connecter avec apple par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+        se connecter avec apple par "auth/externe" de la source "atelier" avec code champ "Code d'invitation"
 ```
 
 Sous le préfixe, l'API répond à trois routes :
@@ -8374,7 +8374,7 @@ serveur, valider une livraison. `signer … avec cle d'acces dans …` fait sign
 WebAuthn et range la réponse dans une variable, qui repart telle quelle dans un envoi.
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee ordre :
@@ -8391,10 +8391,10 @@ page "serveur" :
     titre "Serveur"
     bouton "Redémarrer"
     quand l'utilisateur clique sur "Redémarrer" :
-        envoyer requete vers "actions/defi" de la source "centrale" avec action = "redemarrer" dans defi
+        envoyer requete vers "actions/defi" de la source "atelier" avec action = "redemarrer" dans defi
         essayer :
             signer defi.options avec cle d'acces dans signature
-            envoyer requete vers "actions/signer" de la source "centrale" avec reponse = signature
+            envoyer requete vers "actions/signer" de la source "atelier" avec reponse = signature
             afficher reussite "Redémarrage demandé"
         si erreur :
             afficher erreur "Rien n'est parti : {raison}"
@@ -8413,7 +8413,7 @@ page "serveur" :
   réponse en JSON puis en hexadécimal :
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee ordre :
@@ -8429,7 +8429,7 @@ page "serveur" :
     quand l'utilisateur clique sur "Signer" :
         signer defi avec cle d'acces dans signature
         calcul reponse_hex = en hexadecimal de (en json de signature)
-        envoyer requete vers "actions/signer" de la source "centrale" avec reponseHex = reponse_hex
+        envoyer requete vers "actions/signer" de la source "atelier" avec reponseHex = reponse_hex
 ```
 
 ### Télécharger la réponse d'une route
@@ -8439,7 +8439,7 @@ et enregistre sa réponse telle quelle dans un fichier : un export, un PDF, une
 archive.
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee export :
@@ -8453,7 +8453,7 @@ page "reglages" :
     bouton "Exporter"
     quand l'utilisateur clique sur "Exporter" :
         essayer :
-            telecharger "organisations/{organisation}/export" de la source "centrale" dans le fichier "export {organisation}.json"
+            telecharger "organisations/{organisation}/export" de la source "atelier" dans le fichier "export {organisation}.json"
             afficher reussite "Exporté"
         si erreur :
             afficher erreur "Export impossible : {raison}"
@@ -8479,7 +8479,7 @@ seule fois (ou deux fois à l'identique) ; deux valeurs différentes donnent une
 erreur citant les deux lignes. Les `donnee` et les `route` s'additionnent :
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee probleme :
@@ -8487,7 +8487,7 @@ source "centrale" :
     route "problemes" :
         lire une liste de probleme
 
-source "centrale" :
+source "atelier" :
     donnee machine :
         id : texte
     route "serveurs" :
@@ -8621,21 +8621,21 @@ variable reçue garde les octets et leur type (`audio/wav`, `image/png`…) et
 s'emploie directement avec `audio …`, `image …` ou `jouer le son …` :
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     donnee demande :
         texte : texte
     route "voix" :
         creer demande et rend un son
 
-page "curie" :
+page "assistant" :
     variable reponse_voix = rien
-    titre "Curie"
+    titre "Assistant"
     bouton "Écouter"
     quand l'utilisateur clique sur "Écouter" :
-        envoyer requete vers "voix" de la source "centrale" avec texte = "Bonjour" dans reponse_voix
+        envoyer requete vers "voix" de la source "atelier" avec texte = "Bonjour" dans reponse_voix
         jouer le son reponse_voix
-    audio reponse_voix avec description "Réponse de Curie"
+    audio reponse_voix avec description "Réponse de l’assistant"
 ```
 
 - `et rend une image` vérifie que la réponse est bien une image (JPEG, PNG, WebP
@@ -8649,18 +8649,18 @@ page "curie" :
 
 ### L'adresse d'une source dans une page
 
-`adresse de la source "centrale"` est un texte : l'adresse de base de la source, telle
+`adresse de la source "atelier"` est un texte : l'adresse de base de la source, telle
 qu'elle est réglée pour la construction (sur le web, `VITE_HUMALIS_SOURCE_…` la remplace),
 sinon celle écrite dans le fichier. Rien de secret : un jeton ne s'y trouve jamais. Utile
 pour montrer une commande à copier :
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
 
 page "aide" :
     titre "Brancher un serveur"
-    texte "curl -fsS {adresse de la source "centrale"}/collecteur/installer | sh"
+    texte "curl -fsS {adresse de la source "atelier"}/collecteur/installer | sh"
 ```
 
 Web, iPhone, iPad, Mac, Android et Windows ; le site statique refuse la phrase.

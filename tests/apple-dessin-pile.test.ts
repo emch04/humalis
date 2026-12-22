@@ -8,7 +8,7 @@ import { compiler } from '../src/compilateur.js';
 import { programme } from './analyse/aide.js';
 
 /**
- * Défaut 80 : sur un vrai iPhone, en Debug, la Centrale plantait à l'ouverture (« Thread stack size exceeded ») : chaque
+ * Sur un vrai iPhone, en Debug, une grande application plantait à l'ouverture (« Thread stack size exceeded ») : chaque
  * niveau de mise en page (flex, grille) copiait des styles de 2 Ko sur la pile, environ 400 Ko par niveau, et le fil
  * principal d'un iPhone n'a qu'un mégaoctet. Le style vit maintenant sur le tas (une référence par copie).
  * L'essai construit une page à huit niveaux de lignes flexibles, sans optimisation, avec une pile de 512 Ko.

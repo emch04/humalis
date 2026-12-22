@@ -7,7 +7,7 @@ import { programme } from './analyse/aide.js';
 
 /**
  * Sur iPhone, chaque toucher de la barre du bas empilait une page : la pile grandissait, et une flèche de retour apparaissait sur
- * Problèmes, Santé, Curie… Un lien sans argument vers une « entrée » (une page où mène une navigation présente sur plusieurs pages)
+ * Problèmes, Santé, Assistant… Un lien sans argument vers une « entrée » (une page où mène une navigation présente sur plusieurs pages)
  * remplace maintenant la page ouverte ; un lien vers le détail d'un élément empile toujours.
  */
 const SOURCE = programme(

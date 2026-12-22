@@ -1257,7 +1257,7 @@ export type MorceauAdresseRI = { texte: string } | { valeur: Valeur };
  * projet, voir src/fichiers.ts) : les cibles s'en servent pour relier le code
  * produit au fichier Humalis (cartes de sources, tables de lignes).
  */
-/** « se connecter avec google par "auth/externe" de la source "centrale" avec code … » : les routes d'une API existante. */
+/** « se connecter avec google par "auth/externe" de la source "atelier" avec code … » : les routes d'une API existante. */
 export interface ConnexionExterneRI {
   prefixe: string;
   source: string;
@@ -1672,7 +1672,7 @@ export type Valeur =
   | { type: 'voix'; etat: 'microCoupe' | 'sonJoue' | 'filRemonte' | 'enregistre'; fil?: string }
   /** « verification humaine » dans une action : le jeton du contrôle anti-robots de la page. */
   | { type: 'jetonVerification' }
-  /** « adresse de la source "centrale" » : l'adresse de base de la source, telle que réglée pour la construction. */
+  /** « adresse de la source "atelier" » : l'adresse de base de la source, telle que réglée pour la construction. */
   | { type: 'adresseSource'; source: string }
   | { type: 'themeSombre' }
   /** « theme est automatique » : le thème suit celui du système. */

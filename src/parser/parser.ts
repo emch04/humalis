@@ -3266,7 +3266,7 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     return { type: 'ActivationNotifications', ligne: debut.ligne };
   }
 
-  // « telecharger "organisations/{o}/export" de la source "centrale" dans le fichier "export.json" » : la réponse d'une route.
+  // « telecharger "organisations/{o}/export" de la source "atelier" dans le fichier "export.json" » : la réponse d'une route.
   if (estLeMot(flux.actuel(), 'telecharger') && flux.regarder(1).type === 'CHAINE') {
     const debut = flux.avancer();
     const { adresse, morceaux } = lireAdresse(flux, 'la route entre guillemets');
@@ -6195,7 +6195,7 @@ function analyserValeur(flux: FluxTokens): Expression {
     return { type: 'Rien', ligne: token.ligne };
   }
 
-  // « adresse de la source "centrale" » : l'adresse de base de la source (« de la » sont des petits mots, déjà sautés).
+  // « adresse de la source "atelier" » : l'adresse de base de la source (« de la » sont des petits mots, déjà sautés).
   if (estLeMot(token, 'adresse') && estLeMot(flux.regarder(1), 'source') && flux.regarder(2).type === 'CHAINE') {
     flux.avancer();
     flux.avancer();

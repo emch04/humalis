@@ -997,7 +997,7 @@ serveur "boutique" :
 - HUM-3547 Un téléchargement sans source : lit la route d'une source
 - HUM-3548 Un téléchargement sans fichier : enregistre la réponse dans un fichier
 - HUM-3549 Un nom de fichier qui n’est pas un texte : le nom du fichier est un nombre
-- HUM-0211 Télécharger depuis une source qui n’existe pas : aucune source « centrales »
+- HUM-0211 Télécharger depuis une source qui n’existe pas : aucune source « ateliers »
 - HUM-0318 Une route de téléchargement qui n’est pas vérifiée : ne décrit pas ses routes
 - HUM-0213 Télécharger une route qui n’existe pas : aucune route « organisations/o1/exports »
 - HUM-3550 Télécharger une route qui ne se lit pas : ne dit pas « lire … » : elle ne se télécharge pas
@@ -1412,12 +1412,12 @@ serveur "boutique" :
 - HUM-0655 Un champ du serveur absent de la donnée locale : le serveur refuserait chaque nouvelle fiche
 - HUM-1439 Une clé d’accès que le serveur n’ouvre pas : demande la ligne « connexion par cle d'acces »
 - HUM-0077 Une clé d’accès hors d’un événement : « se connecter par cle d'acces » ne s'utilise que dans un événement
-- HUM-0211 L’adresse d’une source qui n’existe pas : aucune source « centrales »
+- HUM-0211 L’adresse d’une source qui n’existe pas : aucune source « ateliers »
 - HUM-3557 Une fermeture de fenêtre mal écrite : écrivez « se ferme » : quand la fenetre "Détail" se ferme :
 - HUM-3558 La fermeture d’une fenêtre qui n’existe pas : aucune fenêtre « Details » dans cette page
 - HUM-3553 Une connexion par une API sans sa source : on écrit : se connecter avec google par "auth/externe" de la source "…"
 - HUM-3554 Une connexion par une API, et autre chose que le code : après « avec », le code d'une invitation
-- HUM-0211 Une connexion par une source qui n’existe pas : aucune source « centrales »
+- HUM-0211 Une connexion par une source qui n’existe pas : aucune source « ateliers »
 - HUM-3555 Une connexion par une source qui ne donne pas de session : ne donne pas de session
 - HUM-3556 Un code d’invitation qui n’est pas un texte : le code d'invitation est un nombre
 - HUM-3551 Une signature mal écrite : on écrit : signer defi.options avec cle d'acces dans signature

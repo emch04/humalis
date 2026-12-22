@@ -27,7 +27,7 @@ describe('en hexadecimal de : l’analyse', () => {
 
   it('le JSON d’une réponse signée, envoyé à une source', () => {
     const source = programme(
-      'source "centrale" :',
+      'source "atelier" :',
       '>adresse "https://api.exemple.org"',
       '>session astratra',
       '>donnee ordre :',
@@ -42,7 +42,7 @@ describe('en hexadecimal de : l’analyse', () => {
       '>quand l\'utilisateur clique sur "Go" :',
       '>>signer defi avec cle d\'acces dans signature',
       '>>calcul reponse_hex = en hexadecimal de (en json de signature)',
-      '>>envoyer requete vers "actions/signer" de la source "centrale" avec reponseHex = reponse_hex',
+      '>>envoyer requete vers "actions/signer" de la source "atelier" avec reponseHex = reponse_hex',
     );
     expect(erreurs(source)).toEqual([]);
   });

@@ -11,15 +11,15 @@ import { compiler } from '../src/compilateur.js';
 import { erreurs, programme } from './analyse/aide.js';
 
 /**
- * « se connecter avec google par "auth/externe" de la source "centrale" [avec code champ "Code d’invitation"] » : la connexion Google
+ * « se connecter avec google par "auth/externe" de la source "atelier" [avec code champ "Code d’invitation"] » : la connexion Google
  * ou Apple vers une API existante. Sous le préfixe : GET fournisseurs (les identifiants de client par appareil), POST nonce (émis
  * par le serveur, à usage unique), puis POST google ou apple avec { idToken, nonce, code? } ; la réponse ouvre la session comme une
  * connexion par mot de passe. Un refus (403 non_invite, autre_adresse) est dit tel que l'API l'écrit. Sans « par … », rien ne change.
  */
-const SOURCE = ['source "centrale" :', '>adresse "https://api.exemple.org"', '>session astratra', ''];
+const SOURCE = ['source "atelier" :', '>adresse "https://api.exemple.org"', '>session astratra', ''];
 const PAGE = (ligne: string, avant: string[] = []) => programme(...SOURCE, 'page "connexion" :', '>titre "Connexion"', ...avant, '>bouton "Entrer"', '>quand l\'utilisateur clique sur "Entrer" :', `>>${ligne}`);
-const GOOGLE = PAGE('se connecter avec google par "auth/externe" de la source "centrale" avec code champ "Code d\'invitation"', ['>champ texte "Code d\'invitation"']);
-const APPLE = PAGE('se connecter avec apple par "auth/externe" de la source "centrale"');
+const GOOGLE = PAGE('se connecter avec google par "auth/externe" de la source "atelier" avec code champ "Code d\'invitation"', ['>champ texte "Code d\'invitation"']);
+const APPLE = PAGE('se connecter avec apple par "auth/externe" de la source "atelier"');
 const app = (s: string) => compiler(s).application!;
 const tout = (f: Map<string, unknown>, motif: RegExp) => [...f].filter(([n]) => motif.test(n)).map(([, c]) => String(c)).join('\n');
 const options = { nom: 'Essai', source: 'a.humalis' };
@@ -30,7 +30,7 @@ describe('connexion Google et Apple par une source — l’analyse', () => {
   it('les trois formes passent', () => {
     expect(erreurs(GOOGLE)).toEqual([]);
     expect(erreurs(APPLE)).toEqual([]);
-    expect(erreurs(PAGE('se connecter avec google par "auth/externe" de la source "centrale"'))).toEqual([]);
+    expect(erreurs(PAGE('se connecter avec google par "auth/externe" de la source "atelier"'))).toEqual([]);
   });
   it('une source inconnue, ou sans session : refusée avec la ligne', () => {
     expect(erreurs(PAGE('se connecter avec google par "auth/externe" de la source "autre"')).join('\n')).toContain('aucune source « autre »');
@@ -127,7 +127,7 @@ describe('Apple, Android et Windows', () => {
   });
   it('Windows : dans « essayer », le refus d’Apple part comme une erreur, avec sa raison', () => {
     const essai = programme(...SOURCE, 'page "connexion" :', '>titre "Connexion"', '>bouton "Entrer"', '>quand l\'utilisateur clique sur "Entrer" :',
-      '>>essayer :', '>>>se connecter avec apple par "auth/externe" de la source "centrale"', '>>si erreur :', '>>>afficher erreur raison');
+      '>>essayer :', '>>>se connecter avec apple par "auth/externe" de la source "atelier"', '>>si erreur :', '>>>afficher erreur raison');
     const cs = tout(genererProjetWindows(app(essai) as never, options).fichiers, /\.cs$/);
     expect(cs).toContain('if (Messages.Refuser("La connexion avec Apple n\'est pas proposée sur Windows par ce serveur.", true)) return;');
   });

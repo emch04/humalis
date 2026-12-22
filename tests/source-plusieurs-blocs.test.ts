@@ -15,13 +15,13 @@ const options = { nom: 'e', source: 'e.humalis', adresse: 'https://e.exemple.org
 const tout = (f: Map<string, unknown>) => [...f.values()].filter((v): v is string => typeof v === 'string').join('\n');
 
 const DEUX_BLOCS = programme(
-  'source "centrale" :',
+  'source "atelier" :',
   '>adresse "https://api.exemple.org"',
   '>donnee Probleme :',
   '>>id : texte',
   '>route "problemes" :',
   '>>lire une liste de Probleme',
-  'source "centrale" :',
+  'source "atelier" :',
   '>donnee Machine :',
   '>>id : texte',
   '>route "serveurs" :',
@@ -31,8 +31,8 @@ const DEUX_BLOCS = programme(
   '>variable serveurs = []',
   '>titre "Essai"',
   '>quand la page se charge :',
-  '>>envoyer requete vers "problemes" de la source "centrale" dans problemes',
-  '>>envoyer requete vers "serveurs" de la source "centrale" dans serveurs',
+  '>>envoyer requete vers "problemes" de la source "atelier" dans problemes',
+  '>>envoyer requete vers "serveurs" de la source "atelier" dans serveurs',
 );
 
 describe('défaut 9 : une source déclarée en plusieurs blocs', () => {
@@ -51,13 +51,13 @@ describe('défaut 9 : une source déclarée en plusieurs blocs', () => {
 
   it('accepte deux blocs qui répètent exactement la même adresse', () => {
     const code = programme(
-      'source "centrale" :',
+      'source "atelier" :',
       '>adresse "https://api.exemple.org"',
       '>route "a" :',
       '>>lire une liste de Alpha',
       '>donnee Alpha :',
       '>>id : texte',
-      'source "centrale" :',
+      'source "atelier" :',
       '>adresse "https://api.exemple.org"',
       '>route "b" :',
       '>>lire une liste de Beta',
@@ -69,9 +69,9 @@ describe('défaut 9 : une source déclarée en plusieurs blocs', () => {
 
   it('refuse deux adresses différentes en citant les deux lignes', () => {
     const code = programme(
-      'source "centrale" :',
+      'source "atelier" :',
       '>adresse "https://api.exemple.org"',
-      'source "centrale" :',
+      'source "atelier" :',
       '>adresse "https://autre.exemple.org"',
     );
     const msg = erreurs(code).join('\n');
@@ -82,10 +82,10 @@ describe('défaut 9 : une source déclarée en plusieurs blocs', () => {
 
   it('refuse un conflit sur un autre réglage en citant les deux lignes', () => {
     const code = programme(
-      'source "centrale" :',
+      'source "atelier" :',
       '>adresse "https://api.exemple.org"',
       '>delai 10 secondes',
-      'source "centrale" :',
+      'source "atelier" :',
       '>delai 30 secondes',
     );
     const msg = erreurs(code).join('\n');
@@ -96,13 +96,13 @@ describe('défaut 9 : une source déclarée en plusieurs blocs', () => {
 
   it('refuse une donnée ou une route déclarée deux fois entre les deux blocs', () => {
     const code = programme(
-      'source "centrale" :',
+      'source "atelier" :',
       '>adresse "https://api.exemple.org"',
       '>donnee Probleme :',
       '>>id : texte',
       '>route "problemes" :',
       '>>lire une liste de Probleme',
-      'source "centrale" :',
+      'source "atelier" :',
       '>donnee Probleme :',
       '>>id : texte',
       '>route "problemes" :',
@@ -117,10 +117,10 @@ describe('défaut 9 : une source déclarée en plusieurs blocs', () => {
 
   it('refuse une source sans adresse dans aucun de ses blocs', () => {
     const code = programme(
-      'source "centrale" :',
+      'source "atelier" :',
       '>donnee Alpha :',
       '>>id : texte',
-      'source "centrale" :',
+      'source "atelier" :',
       '>donnee Beta :',
       '>>id : texte',
     );
@@ -131,7 +131,7 @@ describe('défaut 9 : une source déclarée en plusieurs blocs', () => {
     const dossier = mkdtempSync(join(tmpdir(), 'humalis-source-blocs-'));
     try {
       writeFileSync(join(dossier, 'api-problemes.humalis'), [
-        'source "centrale" :',
+        'source "atelier" :',
         '    adresse "https://api.exemple.org"',
         '    donnee Probleme :',
         '        id : texte',
@@ -140,7 +140,7 @@ describe('défaut 9 : une source déclarée en plusieurs blocs', () => {
         '',
       ].join('\n'));
       writeFileSync(join(dossier, 'api-serveurs.humalis'), [
-        'source "centrale" :',
+        'source "atelier" :',
         '    donnee Machine :',
         '        id : texte',
         '    route "serveurs" :',
@@ -156,8 +156,8 @@ describe('défaut 9 : une source déclarée en plusieurs blocs', () => {
         '    variable serveurs = []',
         '    titre "Essai"',
         '    quand la page se charge :',
-        '        envoyer requete vers "problemes" de la source "centrale" dans problemes',
-        '        envoyer requete vers "serveurs" de la source "centrale" dans serveurs',
+        '        envoyer requete vers "problemes" de la source "atelier" dans problemes',
+        '        envoyer requete vers "serveurs" de la source "atelier" dans serveurs',
         '',
       ].join('\n'));
       const resultat = compilerProjet(principal, (chemin) => readFileSync(chemin, 'utf-8'));

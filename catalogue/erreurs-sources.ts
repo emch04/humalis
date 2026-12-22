@@ -234,7 +234,7 @@ export const ENTREES_ERREURS_SOURCES: EntreeErreur[] = [
     'Sur une route de source, « et rend … » annonce une réponse binaire : « un son », « une image » ou « un fichier ».',
     'Écris « et rend un son », « et rend une image » ou « et rend un fichier ».',
     [
-      'source "centrale" :',
+      'source "atelier" :',
       '    adresse "https://api.exemple.org"',
       '    donnee demande :',
       '        texte : texte',
@@ -245,7 +245,7 @@ export const ENTREES_ERREURS_SOURCES: EntreeErreur[] = [
       '    titre "Accueil"',
     ].join('\n'),
     [
-      'source "centrale" :',
+      'source "atelier" :',
       '    adresse "https://api.exemple.org"',
       '    donnee demande :',
       '        texte : texte',

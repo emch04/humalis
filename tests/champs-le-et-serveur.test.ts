@@ -7,8 +7,8 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { analyse, erreurs, programme } from './analyse/aide.js';
 
 const sourceAvecChamp = (nomChamp: string) => programme(
-  'source "centrale" :',
-  '>adresse "https://centrale.example.com"',
+  'source "atelier" :',
+  '>adresse "https://atelier.example.com"',
   '>donnee mesure :',
   `>>${nomChamp} : texte`,
   '>route "mesures" :',
@@ -18,7 +18,7 @@ const sourceAvecChamp = (nomChamp: string) => programme(
   '>variable dernier = ""',
   '>titre "Essai"',
   '>quand la page se charge :',
-  '>>envoyer requete vers "mesures" de la source "centrale" dans mesures',
+  '>>envoyer requete vers "mesures" de la source "atelier" dans mesures',
   '>>si nombre de mesures est superieur a 0 :',
   `>>>changer dernier par (element 1 de mesures).${nomChamp}`,
   '>pour chaque m dans mesures :',
@@ -41,8 +41,8 @@ describe('défaut 5 : un champ nommé « le » dans une donnée', () => {
 
   it('« m.le » suivi d’une condition garde le bon champ', () => {
     const code = programme(
-      'source "centrale" :',
-      '>adresse "https://centrale.example.com"',
+      'source "atelier" :',
+      '>adresse "https://atelier.example.com"',
       '>donnee mesure :',
       '>>le : texte',
       '>route "mesures" :',

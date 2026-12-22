@@ -14,14 +14,14 @@ import { avertissements, erreurs, programme } from './analyse/aide.js';
 import { executerKotlinJvm, outilsJvm } from './aide-kotlin-jvm.js';
 
 /**
- * « telecharger "organisations/{organisation}/export" de la source "centrale" dans le fichier "export.json" » : la réponse d'une
+ * « telecharger "organisations/{organisation}/export" de la source "atelier" dans le fichier "export.json" » : la réponse d'une
  * route, enregistrée telle quelle dans un fichier. Avec la session, et la preuve récente qu'une route sensible demande (403, une
  * reprise). Un refus ou une coupure va à « si erreur » sans laisser de fichier ; le nom proposé est nettoyé ; un gros fichier ne
  * passe ni par le texte ni par la mémoire de la page.
  */
-const SOURCE = ['source "centrale" :', '>adresse "https://api.exemple.org"', '>session astratra', '>donnee export :', '>>nom : texte', '>route "organisations/:organisation/export" :', '>>lire un export', '>route "organisations/:organisation/membres" :', '>>creer export', ''];
+const SOURCE = ['source "atelier" :', '>adresse "https://api.exemple.org"', '>session astratra', '>donnee export :', '>>nom : texte', '>route "organisations/:organisation/export" :', '>>lire un export', '>route "organisations/:organisation/membres" :', '>>creer export', ''];
 const PAGE = (corps: string[], avant: string[] = []) => programme(...SOURCE, 'page "reglages" :', '>variable organisation = "o1"', ...avant, '>titre "Réglages"', '>bouton "Exporter"', '>quand l\'utilisateur clique sur "Exporter" :', ...corps.map((l) => `>>${l}`));
-const PHRASE = 'telecharger "organisations/{organisation}/export" de la source "centrale" dans le fichier "export {organisation}.json"';
+const PHRASE = 'telecharger "organisations/{organisation}/export" de la source "atelier" dans le fichier "export {organisation}.json"';
 // La page lit la session, comme l'application : la preuve récente n'existe qu'avec elle.
 const ESSAI = PAGE(['essayer :', `>${PHRASE}`, '>afficher reussite "Exporté"', 'si erreur :', '>afficher erreur "Raté : {raison}"'], ['>si utilisateur est connecte :', '>>texte "Bienvenue"']);
 const app = (source: string) => compiler(source).application!;
@@ -32,14 +32,14 @@ describe('telecharger … de la source … dans le fichier … — l’analyse',
   it('le programme passe', () => expect(erreurs(ESSAI)).toEqual([]));
   it('refuse une source inconnue, une route qui ne se lit pas, une route absente et un nom qui n’est pas un texte', () => {
     expect(erreurs(PAGE(['telecharger "x" de la source "autre" dans le fichier "a.json"']))[0]).toMatch(/aucune source « autre »/);
-    expect(erreurs(PAGE(['telecharger "organisations/{organisation}/membres" de la source "centrale" dans le fichier "a.json"']))[0]).toContain('ne dit pas « lire … » : elle ne se télécharge pas');
-    expect(erreurs(PAGE(['telecharger "inconnue" de la source "centrale" dans le fichier "a.json"']))[0]).toContain('aucune route « inconnue »');
-    expect(erreurs(PAGE(['telecharger "organisations/{organisation}/export" de la source "centrale" dans le fichier 3']))[0]).toContain('le nom du fichier est un nombre');
+    expect(erreurs(PAGE(['telecharger "organisations/{organisation}/membres" de la source "atelier" dans le fichier "a.json"']))[0]).toContain('ne dit pas « lire … » : elle ne se télécharge pas');
+    expect(erreurs(PAGE(['telecharger "inconnue" de la source "atelier" dans le fichier "a.json"']))[0]).toContain('aucune route « inconnue »');
+    expect(erreurs(PAGE(['telecharger "organisations/{organisation}/export" de la source "atelier" dans le fichier 3']))[0]).toContain('le nom du fichier est un nombre');
   });
   it('sans « de la source » ou sans « dans le fichier » : une phrase qui dit comment l’écrire', () => {
     const lecture = (ligne: string) => compiler(PAGE([ligne])).diagnostics.map((d) => d.message).join('\n');
     expect(lecture('telecharger "a" dans le fichier "a.json"')).toContain('telecharger "a" de la source "…" dans le fichier "export.json"');
-    expect(lecture('telecharger "a" de la source "centrale"')).toContain('telecharger "a" de la source "centrale" dans le fichier "export.json"');
+    expect(lecture('telecharger "a" de la source "atelier"')).toContain('telecharger "a" de la source "atelier" dans le fichier "export.json"');
   });
   it('hors d’un événement : refusé', () => {
     expect(erreurs(programme(...SOURCE, 'page "p" :', '>titre "P"', `>${PHRASE.replace('{organisation}', 'o1').replace('{organisation}', 'o1')}`)).join('\n')).toContain('telecharger');
@@ -80,7 +80,7 @@ describe('le web : le vrai transport, exécuté', () => {
     serveur = ((await import(/* @vite-ignore */ pathToFileURL(join(dossier, 'serveur.js')).href)) as { serveur: typeof serveur }).serveur;
   });
   afterEach(() => { appels.length = 0; liens.length = 0; messages.length = 0; reponses = []; assures = 0; });
-  const telecharger = (nom: unknown = 'export.json') => serveur.telechargerDeLaSource('organisations/o1/export', nom, { source: 'centrale' });
+  const telecharger = (nom: unknown = 'export.json') => serveur.telechargerDeLaSource('organisations/o1/export', nom, { source: 'atelier' });
 
   it('la réponse arrive dans un fichier, avec la session', async () => {
     reponses = [() => new Response('{"a":1}', { status: 200 })];
@@ -131,7 +131,7 @@ describe('le web : le vrai transport, exécuté', () => {
   });
   it('la page : dans « essayer », un refus passe à « si erreur »', () => {
     const page = genererProjetMoteur(app(ESSAI), { nom: 'e', adresse: 'http://localhost', source: 'a.humalis' }).get('src/couches/reglages.js') as string;
-    expect(page).toMatch(/await serveur\.telechargerDeLaSource\(adresseAvec\(\['organisations\/', '\/export'\], organisation\.v\), `export \$\{[^}]*organisation\.v[^}]*\}\.json`, \{ source: 'centrale' \}\);\n\s+if \(serveur\.echecs\(\) > \$\w+\) return serveur\.raison\(\);/);
+    expect(page).toMatch(/await serveur\.telechargerDeLaSource\(adresseAvec\(\['organisations\/', '\/export'\], organisation\.v\), `export \$\{[^}]*organisation\.v[^}]*\}\.json`, \{ source: 'atelier' \}\);\n\s+if \(serveur\.echecs\(\) > \$\w+\) return serveur\.raison\(\);/);
   });
 });
 

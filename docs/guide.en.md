@@ -7494,7 +7494,7 @@ When Google or Apple sign-in is handled by an API that already exists (a `source
 optionally adds an invitation code.
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
 
@@ -7504,9 +7504,9 @@ page "connexion" :
     bouton "Continuer avec Google"
     bouton "Continuer avec Apple"
     quand l'utilisateur clique sur "Continuer avec Google" :
-        se connecter avec google par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+        se connecter avec google par "auth/externe" de la source "atelier" avec code champ "Code d'invitation"
     quand l'utilisateur clique sur "Continuer avec Apple" :
-        se connecter avec apple par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+        se connecter avec apple par "auth/externe" de la source "atelier" avec code champ "Code d'invitation"
 ```
 
 Under the prefix, the API answers three routes:
@@ -8300,7 +8300,7 @@ delivery. `signer … avec cle d'acces dans …` has these WebAuthn options sign
 answer in a variable, which goes back as is in a request.
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee ordre :
@@ -8317,10 +8317,10 @@ page "serveur" :
     titre "Serveur"
     bouton "Redémarrer"
     quand l'utilisateur clique sur "Redémarrer" :
-        envoyer requete vers "actions/defi" de la source "centrale" avec action = "redemarrer" dans defi
+        envoyer requete vers "actions/defi" de la source "atelier" avec action = "redemarrer" dans defi
         essayer :
             signer defi.options avec cle d'acces dans signature
-            envoyer requete vers "actions/signer" de la source "centrale" avec reponse = signature
+            envoyer requete vers "actions/signer" de la source "atelier" avec reponse = signature
             afficher reussite "Redémarrage demandé"
         si erreur :
             afficher erreur "Rien n'est parti : {raison}"
@@ -8339,7 +8339,7 @@ page "serveur" :
   answer as JSON, then in hexadecimal:
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee ordre :
@@ -8355,7 +8355,7 @@ page "serveur" :
     quand l'utilisateur clique sur "Signer" :
         signer defi avec cle d'acces dans signature
         calcul reponse_hex = en hexadecimal de (en json de signature)
-        envoyer requete vers "actions/signer" de la source "centrale" avec reponseHex = reponse_hex
+        envoyer requete vers "actions/signer" de la source "atelier" avec reponseHex = reponse_hex
 ```
 
 ### Downloading a route's response
@@ -8364,7 +8364,7 @@ page "serveur" :
 and saves its response as is in a file: an export, a PDF, an archive.
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee export :
@@ -8378,7 +8378,7 @@ page "reglages" :
     bouton "Exporter"
     quand l'utilisateur clique sur "Exporter" :
         essayer :
-            telecharger "organisations/{organisation}/export" de la source "centrale" dans le fichier "export {organisation}.json"
+            telecharger "organisations/{organisation}/export" de la source "atelier" dans le fichier "export {organisation}.json"
             afficher reussite "Exporté"
         si erreur :
             afficher erreur "Export impossible : {raison}"
@@ -8403,7 +8403,7 @@ repeated with the exact same value); conflicting values raise an error citing
 both lines. `donnee` and `route` entries are merged together:
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee probleme :
@@ -8411,7 +8411,7 @@ source "centrale" :
     route "problemes" :
         lire une liste de probleme
 
-source "centrale" :
+source "atelier" :
     donnee machine :
         id : texte
     route "serveurs" :
@@ -8545,21 +8545,21 @@ The variable keeps both the bytes and their MIME type (`audio/wav`, `image/png`�
 and works directly with `audio …`, `image …` or `jouer le son …`:
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     donnee demande :
         texte : texte
     route "voix" :
         creer demande et rend un son
 
-page "curie" :
+page "assistant" :
     variable reponse_voix = rien
-    titre "Curie"
+    titre "Assistant"
     bouton "Écouter"
     quand l'utilisateur clique sur "Écouter" :
-        envoyer requete vers "voix" de la source "centrale" avec texte = "Bonjour" dans reponse_voix
+        envoyer requete vers "voix" de la source "atelier" avec texte = "Bonjour" dans reponse_voix
         jouer le son reponse_voix
-    audio reponse_voix avec description "Réponse de Curie"
+    audio reponse_voix avec description "Réponse de l’assistant"
 ```
 
 - `et rend une image` checks that the response is actually an image (JPEG, PNG,
@@ -8574,17 +8574,17 @@ page "curie" :
 
 ### A source's address in a page
 
-`adresse de la source "centrale"` is a text: the source's base address, as set for the
+`adresse de la source "atelier"` is a text: the source's base address, as set for the
 build (on the web, `VITE_HUMALIS_SOURCE_…` replaces it), otherwise the one written in the
 file. Nothing secret: a token is never in it. Useful to show a command to copy:
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
 
 page "aide" :
     titre "Connect a server"
-    texte "curl -fsS {adresse de la source "centrale"}/collecteur/installer | sh"
+    texte "curl -fsS {adresse de la source "atelier"}/collecteur/installer | sh"
 ```
 
 Web, iPhone, iPad, Mac, Android and Windows; the static site refuses the sentence.

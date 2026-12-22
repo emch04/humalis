@@ -1645,7 +1645,7 @@ export interface Connexion {
 /** « se connecter avec google » : la fenêtre de Google, puis la session d'un compte déjà connu du serveur. */
 export interface ConnexionGoogle {
   type: 'ConnexionGoogle';
-  /** « par "auth/externe" de la source "centrale" [avec code …] » : les routes d'une API existante. */
+  /** « par "auth/externe" de la source "atelier" [avec code …] » : les routes d'une API existante. */
   externe?: ConnexionExterne;
   ligne: number;
 }
@@ -1843,7 +1843,7 @@ export interface TelechargementBon {
 }
 
 /**
- * « telecharger "organisations/{organisation}/export" de la source "centrale" dans le fichier "export.json" » : la réponse
+ * « telecharger "organisations/{organisation}/export" de la source "atelier" dans le fichier "export.json" » : la réponse
  * d'une route, enregistrée telle quelle dans un fichier de l'appareil (ou proposée au téléchargement sur le web).
  */
 export interface TelechargementSource {
@@ -2821,7 +2821,7 @@ export interface Rien {
 }
 
 /** « jeton = verification humaine » : le jeton que le contrôle anti-robots de la page a donné (vide sans contrôle fait). */
-/** « adresse de la source "centrale" » : l'adresse de base de la source, telle que réglée pour la construction. */
+/** « adresse de la source "atelier" » : l'adresse de base de la source, telle que réglée pour la construction. */
 export interface AdresseSource {
   type: 'AdresseSource';
   source: string;
