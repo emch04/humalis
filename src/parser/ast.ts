@@ -493,7 +493,8 @@ export interface Theme {
   fond?: { clair: string; sombre: string; ligne: number };
   /** « couleur texte clair "…" sombre "…" » : l'encre de toutes les pages. */
   texte?: { clair: string; sombre: string; ligne: number };
-  polices: { role: string; nom: string; fichier?: string; ligne: number }[];
+  /** Sans `role` : une police en plus, que le CSS nomme. `graisse` : celle de ce fichier (400 sans rien). */
+  polices: { role?: string; nom: string; graisse?: number; fichier?: string; ligne: number }[];
   mode?: { valeur: string; ligne: number };
   largeur?: { valeur: string; ligne: number };
   ligne: number;

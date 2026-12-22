@@ -3,6 +3,7 @@
  * des Signal, les calculs des propriétés, les événements des méthodes `async Task`, et
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
+import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
 import { recoitUneSuite } from '../commun/suites-recues.js';
 import { enregistreSansFenetre } from '../commun/enregistrement-web.js';
 import { parleEnDirect } from '../commun/voix-web.js';
@@ -88,6 +89,7 @@ export class GenerateurBloc implements HoteActions {
   private readonly survols = new Map<string, Methode[]>();
   private readonly changements = new Map<string, Methode[]>();
   private readonly soumissions = new Map<string, Methode>();
+  private secrets?: Set<string>;
   private readonly formulaires = new Map<string, string[]>();
   private readonly saisies = new Map<string, Saisie | undefined>();
   private readonly libellesLangues = new Map<string, Map<string, string>>();
@@ -287,6 +289,7 @@ export class GenerateurBloc implements HoteActions {
     e.indenter(() => {
       const noms: [string, Lieu][] = m.boucles.map((b) => [b, { lire: nomCs(b), locale: nomCs(b) }]);
       this.x.avec(noms, () => {
+        if (litUnSecret(g, (this.secrets ??= champsSecrets(this.ecran.vue)))) e.ligne('UI.CacherSecrets();');
         if (g.declencheur === 'soumission') for (const id of g.cibles) this.verifications(e, id);
         // Une page qui lit la session attend de savoir qui est connecté.
         const corps = new Ecrivain();

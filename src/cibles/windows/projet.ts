@@ -209,6 +209,7 @@ function couleursCs(theme: ThemeRI | undefined): { code: string; noms: Set<strin
 /** Les polices livrées avec le projet (« police texte "Geist" depuis "./geist.ttf" ») : WPF lit les .ttf et les .otf. */
 function policesLivrees(application: Application, options: OptionsWindows, diagnostics: Diagnostic[]): { fichiers: Map<string, string>; noms: Map<string, string> } {
   const fichiers = new Map<string, string>(), noms = new Map<string, string>();
+  const lues: { nom: string; famille: string; fichier: string }[] = [];
   for (const p of application.theme?.polices ?? []) {
     const contenu = p.fichier === undefined ? undefined : options.polices?.get(p.fichier);
     if (p.fichier === undefined || contenu === undefined) continue;
@@ -217,8 +218,14 @@ function policesLivrees(application: Application, options: OptionsWindows, diagn
       diagnostics.push({ gravite: 'avertissement', ligne: 1, message: `la police « ${p.fichier} » n'est pas chargée sur Windows, qui lit les fichiers .ttf et .otf : la police du système est utilisée à la place.` });
       continue;
     }
-    fichiers.set(`Ressources/polices/${p.fichier.split(/[\\/]/).pop()!.replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(contenu));
-    noms.set(p.nom.toLowerCase(), famille);
+    const fichier = p.fichier.split(/[\\/]/).pop()!.replace(/[^A-Za-z0-9._-]/g, '_');
+    fichiers.set(`Ressources/polices/${fichier}`, contenuBinaire(contenu));
+    lues.push({ nom: p.nom.toLowerCase(), famille, fichier });
+  }
+  // Deux noms du thème pour des fichiers d'une même famille : chacun désigne le sien. Un nom à plusieurs graisses, la famille.
+  for (const { nom, famille, fichier } of lues) {
+    const partagee = lues.some((l) => l.famille === famille && l.nom !== nom), seul = lues.every((l) => l.nom !== nom || l.fichier === fichier);
+    noms.set(nom, `${partagee && seul ? fichier : ''}#${famille}`);
   }
   return { fichiers, noms };
 }
@@ -244,6 +251,7 @@ function stylesCs(application: Application, options: OptionsWindows, couleurs: S
 
   const e = new Ecrivain();
   e.ligne('// Produit par Humalis : les styles nommés (« avec style "carte" »).');
+  e.ligne('using System;');
   e.ligne('using System.Windows;');
   e.ligne('using System.Windows.Media;');
   e.ligne();
@@ -831,9 +839,9 @@ ${dictionnaires.map((d) => `        // « utiliser style "${commentaireCs(d.nom)
         application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(${chaineCs(`/${app};component/Styles/${d.nom}`)}, UriKind.Relative) });
 `).join('')}${ongletsWindows.length ? `        FenetrePrincipale.Onglets = new (string, string, string?)[] { ${ongletsWindows.map((o) => `(${chaineCs(o.titre)}, ${chaineCs(o.page)}, ${o.icone ? chaineCs(o.icone) : 'null'})`).join(', ')} };\n` : ''}        Routeur.Fabrique = Pages.Creer;
         Routeur.ParAdresse = Pages.ParAdresse;
-${(application.theme?.polices ?? []).map((p) => `        Polices.${{ titres: 'Titres', texte: 'Texte', code: 'Code' }[p.role]} = ${familleCs([p.nom, ...(p.role === 'code' ? ['Cascadia Mono', 'Consolas'] : ['Segoe UI'])], polices.noms).replace('new FontFamily', 'new System.Windows.Media.FontFamily')};\n`).join('')}        var fenetre = new FenetrePrincipale(${disposition.entete ? `() => new ${disposition.entete}().Monter()` : 'null'}, ${disposition.pied ? `() => new ${disposition.pied}().Monter()` : 'null'});
+${(application.theme?.polices ?? []).flatMap((p) => (p.role ? [{ ...p, role: p.role }] : [])).map((p) => `        Polices.${{ titres: 'Titres', texte: 'Texte', code: 'Code' }[p.role]} = ${familleCs([p.nom, ...(p.role === 'code' ? ['Cascadia Mono', 'Consolas'] : ['Segoe UI'])], polices.noms).replace('new FontFamily', 'new System.Windows.Media.FontFamily')};\n`).join('')}        var fenetre = new FenetrePrincipale(${disposition.entete ? `() => new ${disposition.entete}().Monter()` : 'null'}, ${disposition.pied ? `() => new ${disposition.pied}().Monter()` : 'null'});
         application.MainWindow = fenetre;
-${application.theme?.polices.some((p) => p.role === 'texte') ? '        fenetre.FontFamily = Polices.Texte;\n' : ''}${application.theme?.page || application.theme?.encre ? '        Apparence.PeindreFenetre(fenetre);\n' : ''}${donnees.actif ? '        DonneesComptes.Demarrer(fenetre);\n' : ''}        ${formes.actives ? 'FormesApplication.Demarrer(application, fenetre, arguments);' : 'fenetre.Show();'}
+${application.theme?.polices.some((p) => p.role === 'texte') ? '        fenetre.FontFamily = Polices.Texte;\n' : ''}${(['titres', 'texte'] as const).map((role) => ({ role, graisse: application.theme?.polices.find((p) => p.role === role)?.graisse })).map(({ role, graisse }) => (graisse === undefined ? '' : role === 'titres' ? `        Polices.GraisseTitres = FontWeight.FromOpenTypeWeight(${graisse});\n` : `        fenetre.FontWeight = FontWeight.FromOpenTypeWeight(${graisse});\n`)).join('')}${application.theme?.page || application.theme?.encre ? '        Apparence.PeindreFenetre(fenetre);\n' : ''}${donnees.actif ? '        DonneesComptes.Demarrer(fenetre);\n' : ''}        ${formes.actives ? 'FormesApplication.Demarrer(application, fenetre, arguments);' : 'fenetre.Show();'}
         Routeur.Aller(Pages.Entree);
         application.Run();
     }

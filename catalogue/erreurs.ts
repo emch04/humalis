@@ -1103,6 +1103,186 @@ page "accueil" :
         texte "Prêt"
 `),
     'est une variable partagée : une fonction qui rend une valeur'),
+  e('sinon-pas-en-dernier', 'syntaxe', 'Un « sinon : » suivi d’un autre cas',
+    '« sinon : » prend tous les cas qui restent : après lui, plus rien ne peut être vrai.',
+    'Écris les autres cas avant lui, avec « sinon si … : ».',
+    p(`
+page "accueil" :
+    variable n = 1
+    titre "Accueil"
+    si n est egal a 1 :
+        texte "un"
+    sinon :
+        texte "autre"
+    sinon si n est egal a 2 :
+        texte "deux"
+`),
+    p(`
+page "accueil" :
+    variable n = 1
+    titre "Accueil"
+    si n est egal a 1 :
+        texte "un"
+    sinon si n est egal a 2 :
+        texte "deux"
+    sinon :
+        texte "autre"
+`),
+    'prend tous les cas qui restent'),
+  e('ne-sans-pas', 'syntaxe', '« ne contient » sans « pas »',
+    'La négation s’écrit en deux mots, autour du verbe : « ne contient pas », « ne commence pas par », « ne finit pas par ».',
+    'Ajoute « pas » après le verbe.',
+    p(`
+page "accueil" :
+    variable nom = "cours.pdf"
+    titre "Accueil"
+    si nom ne contient "pdf" :
+        texte "Un autre fichier"
+`),
+    p(`
+page "accueil" :
+    variable nom = "cours.pdf"
+    titre "Accueil"
+    si nom ne contient pas "pdf" :
+        texte "Un autre fichier"
+`),
+    'se finit par « pas »'),
+  e('police-sans-fichier', 'syntaxe', 'Une police en plus, sans son fichier',
+    'Une police sans rôle, ou avec une graisse, est livrée avec l’application : il faut dire où est son fichier.',
+    'Ajoute « depuis » et le chemin du fichier.',
+    p(`
+theme :
+    police "Atelier" graisse 600
+
+style :
+    .prix { font-weight: 600; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "12 €" avec style "prix"
+`),
+    p(`
+theme :
+    police "Atelier" graisse 600 depuis "./atelier-600.ttf"
+    police texte "Atelier" depuis "./atelier.ttf"
+
+style :
+    .prix { font-weight: 600; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "12 €" avec style "prix"
+`),
+    'a besoin de son fichier', { sites: 0 }),
+  e('police-graisse-hors-bornes', 'syntaxe', 'Une graisse de police impossible',
+    'La graisse d’une police va de 100 (très fine) à 900 (très grasse), comme « font-weight ».',
+    'Donne la graisse du fichier : 400 pour une normale, 700 pour une grasse.',
+    p(`
+theme :
+    police texte "Atelier" graisse 50 depuis "./atelier.ttf"
+
+style :
+    .prix { font-weight: 600; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "12 €" avec style "prix"
+`),
+    p(`
+theme :
+    police texte "Atelier" graisse 400 depuis "./atelier.ttf"
+
+style :
+    .prix { font-weight: 600; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "12 €" avec style "prix"
+`),
+    'la graisse d’une police va de 100 à 900', { sites: 0 }),
+  e('police-graisse-en-double', 'syntaxe', 'Deux fichiers pour la même graisse',
+    'Deux fichiers portent le même nom et la même graisse : rien ne dit lequel prendre. Sans « graisse », un fichier vaut 400.',
+    'Donne à chaque fichier sa graisse.',
+    p(`
+theme :
+    police texte "Atelier" depuis "./atelier.ttf"
+    police "Atelier" depuis "./atelier-600.ttf"
+
+style :
+    .prix { font-weight: 600; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "12 €" avec style "prix"
+`),
+    p(`
+theme :
+    police texte "Atelier" depuis "./atelier.ttf"
+    police "Atelier" graisse 600 depuis "./atelier-600.ttf"
+
+style :
+    .prix { font-weight: 600; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "12 €" avec style "prix"
+`),
+    'a déjà un fichier pour la graisse', { sites: 0 }),
+  e('icone-recue-sans-nom', 'sens', 'Un composant qui reçoit une icône prise dans une variable',
+    'Les dessins des icônes sont ajoutés à la compilation : il faut connaître leur nom dès l’écriture. Une variable ne le dit pas.',
+    'Donne le nom de l’icône entre guillemets, ou un choix entre deux noms.',
+    p(`
+composant "Raccourci" :
+    parametre dessin
+    parametre nom
+    icone dessin
+    texte nom
+
+page "accueil" :
+    variable choisie = "maison"
+    titre "Accueil"
+    Raccourci avec dessin choisie et nom "Un"
+`),
+    p(`
+composant "Raccourci" :
+    parametre dessin
+    parametre nom
+    icone dessin
+    texte nom
+
+page "accueil" :
+    variable nuit = faux
+    titre "Accueil"
+    Raccourci avec dessin "maison" et nom "Un"
+    Raccourci avec dessin ("lune" si nuit sinon "soleil") et nom "Deux"
+`),
+    'dessine une icône avec'),
+  e('police-jamais-nommee', 'avertissement', 'Une police livrée que rien n’emploie',
+    'Une police sans rôle ne sert que si un style la nomme : sinon son fichier alourdit l’application pour rien.',
+    'Nomme-la dans un style, ou retire-la du thème.',
+    p(`
+theme :
+    police "Carnet" depuis "./carnet.ttf"
+
+style :
+    .citation { font-style: italic; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "Une phrase." avec style "citation"
+`),
+    p(`
+theme :
+    police "Carnet" depuis "./carnet.ttf"
+
+style :
+    .citation { font-family: "Carnet", serif; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "Une phrase." avec style "citation"
+`),
+    'est livrée, mais aucun style ne la nomme', { gravite: 'avertissement', sites: 0 }),
   e('ajouter-type-non-declare', 'syntaxe', 'Créer une valeur d’un type qui n’est pas déclaré',
     '« ajouter piece avec nom "…" à pieces » crée une valeur du type « piece ». Une donnée du serveur n’est pas un type du programme : elle se crée sur le serveur.',
     'Déclare un type avec les mêmes champs.',

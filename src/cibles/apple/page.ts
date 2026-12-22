@@ -3,6 +3,7 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
+import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import { versUneEntree } from '../commun/entrees.js';
 import { cite, contientAncre, montreToujours } from './ancres.js';
@@ -97,6 +98,8 @@ export interface ContexteApple {
   session: boolean;
   /** La police des titres du bloc « theme ». */
   policeTitres?: string;
+  /** « police titres "…" graisse 500 ». */
+  graisseTitres?: number;
   /** La page d'entrée : elle reste sous les autres, et se relit quand on y revient. */
   pageEntree?: string;
 }
@@ -557,12 +560,14 @@ export class GenerateurPage implements HotePage {
   }
 
   /** Une fonction d'événement : `async` seulement si elle attend quelque chose. */
+  private secrets?: Set<string>;
   private ecrireFonction(f: Fonction, variables: Map<string, Lecture>): void {
     this.restaurer(variables);
     for (const p of f.parametres) this.portee.variables.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: p.opt });
     this.ligne = f.gestionnaire.ligne;
     const corps = new Ecrivain();
     corps.indenter(() => {
+      if (litUnSecret(f.gestionnaire, (this.secrets ??= champsSecrets(this.ecran.vue)))) corps.ligne('SecretsHumalis.commun.cacher()');
       if (f.formulaire !== undefined) this.ecrireVerifications(corps, f.formulaire);
       const rattrape = f.formulaire !== undefined && contientEssai(f.gestionnaire.actions);
       if (rattrape) corps.ligne('let garder = EnsembleHumalis()');
@@ -1969,8 +1974,9 @@ export class GenerateurPage implements HotePage {
         e.indenter(() => {
           const aTaille = noeud.options.some((o) => o.nom === 'taille');
           const police = this.app.policeTitres;
-          if (!aTaille) e.ligne(police ? `.font(.custom(PolicesHumalis.vrai(${chaineSwift(police)}), size: ${premier ? 34 : 22}, relativeTo: ${premier ? '.largeTitle' : '.title2'}))` : premier ? '.font(.largeTitle)' : '.font(.title2)');
-          e.ligne('.bold()');
+          if (!aTaille) e.ligne(police ? `.font(.custom(PolicesHumalis.vrai(${chaineSwift(police)}${this.app.graisseTitres !== undefined ? `, ${this.app.graisseTitres}` : ''}), size: ${premier ? 34 : 22}, relativeTo: ${premier ? '.largeTitle' : '.title2'}))` : premier ? '.font(.largeTitle)' : '.font(.title2)');
+          // La graisse du fichier des titres, s'il dit la sienne ; le gras sinon.
+          if (this.app.graisseTitres === undefined) e.ligne('.bold()');
           e.ligne('.accessibilityAddTraits(.isHeader)');
         });
         this.modifieurs(e, noeud.options, 'texte', [...this.toucher(clics), ...survol, ...annonce, id, ...ancre], noeud.classesSi);

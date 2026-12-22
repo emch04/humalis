@@ -368,6 +368,8 @@ export function ecouter(el, nom, f) {
 export function soumettre(el, f) {
   el.addEventListener('submit', (evenement) => {
     evenement.preventDefault();
+    // Envoyé, un mot de passe montré se cache de nouveau.
+    for (const oeil of el.querySelectorAll('.humalis-mot-de-passe-oeil[aria-pressed="true"]')) oeil.click();
     executer(f);
   });
 }

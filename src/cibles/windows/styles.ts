@@ -129,11 +129,11 @@ export function couleurCss(texte: string, couleurs: Set<string>): string | undef
 
 /** Les déclarations CSS d'un style nommé : les propriétés de son StyleHumalis, et ce qui ne se traduit pas. */
 /**
- * Une liste de polices en C#. `livrees` : le nom du thème (en minuscules) → le nom que porte le fichier, livré dans
+ * Une liste de polices en C#. `livrees` : le nom du thème (en minuscules) → « #Famille », le nom que porte le fichier, livré dans
  * « Ressources/polices » ; les autres sont cherchées parmi celles de Windows.
  */
 export function familleCs(noms: string[], livrees: ReadonlyMap<string, string> = new Map()): string {
-  const chemins = noms.map((nom) => (livrees.has(nom.toLowerCase()) ? `./Ressources/polices/#${livrees.get(nom.toLowerCase())}` : nom));
+  const chemins = noms.map((nom) => (livrees.has(nom.toLowerCase()) ? `./Ressources/polices/${livrees.get(nom.toLowerCase())}` : nom));
   const liste = chaineCs(chemins.join(', '));
   return chemins.some((c, i) => c !== noms[i]) ? `new FontFamily(new Uri("pack://application:,,,/"), ${liste})` : `new FontFamily(${liste})`;
 }

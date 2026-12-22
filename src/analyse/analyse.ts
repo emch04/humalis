@@ -1,3 +1,4 @@
+import { deplierIconesRecues } from './icones-recues.js';
 import { nomsLus as nomsDansUneValeur, remonterVariablesDesBlocs } from './variables-des-blocs.js';
 import { analyserExperiences } from './experiences.js';
 import { analyserRobots } from './robots.js';
@@ -567,6 +568,9 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   const diagnosticsDesRoles = deplierRoles(programme);
   // Une variable de bloc changée par un événement devient une variable de la page (variables-des-blocs.ts).
   const diagnosticsDesBlocs = remonterVariablesDesBlocs(programme);
+  // « icone dessin », où « dessin » est un paramètre : un choix entre les icônes que ses appels donnent.
+  const iconesRecues = deplierIconesRecues(programme);
+  diagnosticsDesBlocs.push(...iconesRecues.diagnostics);
   // « … sur la carte graphique » enveloppe son opération entière (gpu.ts).
   normaliserCarteGraphique(programme);
   // Une source peut être répartie sur plusieurs blocs (ou fichiers) : on les fusionne avant l'analyse.
@@ -983,6 +987,16 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   // Un nom déjà refusé pour sa ligne (« utilisateur » pris par la session) n'a pas besoin d'un avertissement en plus.
   const refuses = new Set(resultat.diagnostics.filter((d) => d.message.startsWith('le nom « ')).map((d) => d.ligne));
   resultat.diagnostics.push(...avertirNomsDuLangage(programme).filter((d) => !refuses.has(d.ligne)), ...avertirBarresEcrites(programme));
+  // Une police en plus que rien ne nomme alourdit l'application pour rien. Une feuille à part peut la nommer : on ne la lit pas ici.
+  if (programme.theme && programme.fichiersStyle.length === 0) {
+    const css = programme.styles.map((s) => s.css).join('\n').toLowerCase();
+    for (const police of programme.theme.polices) {
+      const nom = police.nom.toLowerCase();
+      if (police.role === undefined && !css.includes(nom) && !programme.theme.polices.some((p) => p.role !== undefined && p.nom.toLowerCase() === nom)) resultat.diagnostics.push({ gravite: 'avertissement', message: `la police « ${police.nom} » est livrée, mais aucun style ne la nomme : ajoutez font-family: "${police.nom}" à un style, ou retirez-la.`, ligne: police.ligne });
+    }
+  }
+  // Un composant récrit pour chaque icône qu'il peut recevoir : le même avis ne se dit qu'une fois.
+  if (iconesRecues.recrits) resultat.diagnostics = resultat.diagnostics.filter((d, i, tous) => tous.findIndex((x) => x.ligne === d.ligne && x.message === d.message) === i);
   resultat.diagnostics.sort((a, b) => a.ligne - b.ligne);
   return resultat;
 }

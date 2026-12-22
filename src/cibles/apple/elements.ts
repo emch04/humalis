@@ -69,6 +69,24 @@ struct ChampHumalis: View {
     }
 }
 
+/** Un mot de passe montré se cache de nouveau dès qu'un événement le lit (l'envoi du formulaire, la connexion). */
+@MainActor @Observable final class SecretsHumalis {
+    static let commun = SecretsHumalis()
+    private(set) var tour = 0
+    func cacher() { tour += 1 }
+}
+
+/** L'œil d'un mot de passe : montrer ce qu'on a tapé, puis le cacher. */
+struct OeilHumalis: View {
+    @Binding var visible: Bool
+    var body: some View {
+        Button { visible.toggle() } label: { Image(systemName: visible ? "eye.slash" : "eye").contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(visible ? "Masquer le mot de passe" : "Afficher le mot de passe")
+            .onChange(of: SecretsHumalis.commun.tour) { visible = false }
+    }
+}
+
 /** Un mot de passe a son œil : pour vérifier ce qu'on a tapé. */
 struct MotDePasseHumalis: View {
     let libelle: String
@@ -93,9 +111,7 @@ struct MotDePasseHumalis: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 #endif
-                Button { visible.toggle() } label: { Image(systemName: visible ? "eye.slash" : "eye") }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(visible ? "Masquer le mot de passe" : "Afficher le mot de passe")
+                OeilHumalis(visible: $visible)
             }
         }
     }

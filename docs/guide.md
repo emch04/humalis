@@ -444,6 +444,27 @@ page "agenda" :
         changer ouvert par faux
 ```
 
+Un composant peut recevoir une icône : son appel la donne par son nom, ou par un choix.
+
+```humalis
+composant "Raccourci" :
+    parametre dessin
+    parametre nom
+    ligne :
+        icone dessin
+        texte nom
+
+page "bureau" :
+    variable nuit = faux
+    titre "Bureau"
+    Raccourci avec dessin "maison" et nom "Accueil"
+    Raccourci avec dessin ("lune" si nuit sinon "soleil") et nom "Thème"
+```
+
+Le paramètre s'emploie partout où une icône s'écrit : `icone dessin`, `bouton icone dessin avec
+nom "Ouvrir"`, `texte nom avec icone dessin`. Une icône qui n'existe pas est signalée à la
+ligne de l'appel.
+
 Un bouton dont le texte est trop court pour être compris seul (une lettre, un
 signe) reçoit une `description` : c'est elle que lit le lecteur d'écran, à la
 place du texte. Le texte reste visible, et c'est toujours lui que vise
@@ -565,7 +586,8 @@ page "inscription" :
 ```
 
 Chaque cible choisit la bonne saisie : le bon clavier sur un téléphone, le bon
-type de champ dans le navigateur. Les options : `obligatoire`, `indice "…"` (le
+type de champ dans le navigateur. Un champ `mot de passe` a son œil sur toutes les
+cibles : il montre ce qui est écrit, et le cache de nouveau à l'envoi. Les options : `obligatoire`, `indice "…"` (le
 texte gris d'un champ vide), et pour un nombre `minimum` et `maximum`.
 
 `champ code` est une zone de code : chasse fixe, ni correction ni majuscule
@@ -858,9 +880,10 @@ champ obligatoire est le `<span>` du site, premier enfant du `<label>` :
 saisie. Un SVG (icône, fond, masque) est lu comme un navigateur le lit : ses groupes
 transmettent couleur, trait et place, son `<style>` compte, ses dégradés, son flou
 et ses tirets sont dessinés, et ses `@keyframes` (`stroke-dashoffset`, `opacity`,
-`transform`) se jouent, sauf si la personne demande moins d'animations. Ce qui n'est pas repris (un survol,
-un attribut que l'application n'a pas) est listé avec sa raison dans
-`DESSIN-SUR-APPLE.md`, et un élément que le CSS ne dessine pas encore est dit par
+`transform`) se jouent, sauf si la personne demande moins d'animations. Les états sont suivis :
+`:hover` sur Mac, `:focus`, `:focus-within`, `:disabled`, et `[aria-pressed="true"]` pour un
+bouton `enfonce`. Ce qui n'est pas repris (un attribut que l'application n'a pas) est
+listé avec sa raison dans `DESSIN-SUR-APPLE.md`, et un élément que le CSS ne dessine pas encore est dit par
 le compilateur : rien ne garde l'allure ordinaire en silence.
 
 Pour le vérifier, `node scripts/essai-apple-dessin.mjs page.humalis` mesure la
@@ -1205,6 +1228,26 @@ page "accueil" :
 Une police peut être livrée avec le site, sans dépendre d'un service extérieur :
 `police titres "Space Grotesk" depuis "./polices/space-grotesk.woff2"` (fichiers
 `.woff2`, `.woff`, `.ttf` ou `.otf`).
+
+Une police a souvent un fichier par graisse. `graisse` dit celle du fichier, de 100 à
+900 (400 : normale, 700 : grasse ; sans rien, 400). Une police sans rôle s'ajoute aux
+autres : la même dans une autre graisse, ou une autre que le style nomme par `font-family`.
+
+```text
+theme :
+    police titres "Atelier" graisse 500 depuis "./polices/atelier-500.ttf"
+    police texte "Atelier" depuis "./polices/atelier-400.ttf"
+    police "Atelier" graisse 600 depuis "./polices/atelier-600.ttf"
+    police "Carnet" depuis "./polices/carnet.ttf"
+
+style :
+    .prix { font-weight: 600; }
+    .citation { font-family: "Carnet", serif; }
+```
+
+Chaque texte prend le fichier de sa graisse, ou le plus proche, sur le web comme dans
+les applications. Écris `font-weight: 600` et le vrai demi-gras s'affiche, au lieu d'un
+normal épaissi.
 
 Le visiteur peut aussi passer d'un thème à l'autre. `basculer theme` passe au
 thème inverse de celui qu'on voit, et `si theme est sombre :` (ou `clair`)
@@ -2748,7 +2791,7 @@ page "lecteur" :
 - Un choix peut en suivre un autre : `"a" si x sinon "b" si y sinon "c"`.
 - Le bouton reste le même : seuls son icône et le nom lu changent, si bien que le
   focus du clavier et le lecteur d'écran gardent leur place. Chaque icône du
-  choix s'écrit par son nom ; une icône prise dans une variable est refusée.
+  choix s'écrit par son nom ; une icône prise dans une variable est refusée. Un composant, lui, peut recevoir la sienne.
 
 ### Les constantes
 
@@ -3086,6 +3129,24 @@ page "resultat" :
         texte "Réussi"
 ```
 
+`sinon si` ajoute un cas. Le premier qui est vrai l'emporte, et `sinon` vient une
+seule fois, à la fin. Cela marche dans une page, un événement, une fonction, un
+programme et une règle de serveur :
+
+```humalis
+page "mention" :
+    variable note = 13
+    titre "Mention"
+    si note est superieur ou egal a 16 :
+        texte "Très bien"
+    sinon si note est superieur ou egal a 14 :
+        texte "Bien"
+    sinon si note est superieur ou egal a 10 :
+        texte "Reçu"
+    sinon :
+        texte "À retravailler"
+```
+
 ### Les comparaisons
 
 | On écrit | Ça veut dire |
@@ -3100,6 +3161,8 @@ page "resultat" :
 | le nom seul (`si actif :`) | comme `est vrai` |
 | `est dans [ … ]` | fait partie de la liste |
 | `contient` | le texte ou la liste contient |
+| `commence par`, `finit par` | le début ou la fin du texte |
+| `ne contient pas`, `ne commence pas par`, `ne finit pas par` | le contraire |
 
 `supérieure` et `inférieure` au féminin marchent aussi.
 
@@ -7579,6 +7642,18 @@ variable `GOOGLE_CLIENT_ID` du serveur, avec l'adresse de redirection
 fenêtre du système : crée aussi un ID client de type « Android » (le nom de l'application
 et l'empreinte SHA-1 de son certificat) ; le serveur garde l'ID client Web.
 
+**Sur Windows, et sur Mac.** La même phrase ouvre la page de Google dans le navigateur de
+l'ordinateur, là où la personne est peut-être déjà connectée. Google rend ensuite la main à
+l'application sur `127.0.0.1`, une adresse que seul cet ordinateur voit. Crée un ID client
+de type « application de bureau », puis écris dans le serveur :
+
+- `GOOGLE_CLIENT_ID_BUREAU` : cet ID client ;
+- `GOOGLE_CLIENT_SECRET_BUREAU` : son secret. Il reste sur le serveur : l'application ne le
+  reçoit jamais.
+
+Sans eux, l'application Windows dit que la connexion n'est pas proposée ; celle du Mac garde
+la fenêtre du système et `GOOGLE_CLIENT_ID_APPLE`. La personne a cinq minutes pour terminer.
+
 ### Une session rendue par une API existante
 
 `se connecter avec champ … et champ …` envoie l'email et le mot de passe. Une API peut demander plus (« rester
@@ -7650,7 +7725,7 @@ page "connexion" :
 
 Sous le préfixe, l'API répond à trois routes :
 
-- `GET fournisseurs` : `{ disponible, google: { web, ios, mac, android, windows, windowsSecret }, apple: { web, ios, mac } }`,
+- `GET fournisseurs` : `{ disponible, google: { web, ios, mac, android, bureau, windows, windowsSecret }, apple: { web, ios, mac } }`,
   les identifiants de client par appareil (ce ne sont pas des secrets ; `windowsSecret`, celui du
   client Google « application de bureau », n'est pas secret non plus pour Google). Sans celui de
   l'appareil, la personne lit que la connexion n'est pas proposée, et rien ne part.
@@ -7660,10 +7735,17 @@ Sous le préfixe, l'API répond à trois routes :
   connexion par mot de passe. Un refus (`403` avec `message`, par exemple `non_invite`) est dit tel
   que l'API l'écrit ; une fenêtre fermée ne fait rien partir.
 
-Web, iPhone, iPad, Mac, Android (Google) et Windows (Google). Sur Windows, le navigateur du système
+Pour les applications Mac et Windows, le plus sûr est de donner `google.bureau`, l'ID client de type
+« application de bureau », et une quatrième route :
+
+- `POST google/echange` : `{ code, codeVerifier, redirectUri, nonce, invitation }`. L'API échange le code
+  chez Google avec le secret de ce client, vérifie le jeton reçu et son `nonce`, puis ouvre la session.
+  Ni le secret ni le jeton ne passent par l'application, et `POST nonce` n'est pas appelé.
+
+Web, iPhone, iPad, Mac, Android (Google) et Windows (Google). Sans `bureau`, le navigateur du système de Windows
 s'ouvre sur la page de Google, qui renvoie un code sur une écoute locale (127.0.0.1) avec le défi
 PKCE de l'API et un `state` vérifié ; l'application échange ce code contre le jeton et l'envoie à
-l'API, qui le vérifie. Sans réponse dans les trois minutes (une fenêtre fermée), rien ne part.
+l'API, qui le vérifie. Sans réponse dans les cinq minutes (une fenêtre fermée), rien ne part.
 Apple n'est proposé ni sur Android ni sur Windows : ces routes n'y ont pas d'identifiant ou pas
 d'adresse de retour en https ; l'application le dit à la personne, et la compilation le signale.
 Sans `par …`, la phrase reste celle d'un serveur Humalis.
@@ -10717,7 +10799,7 @@ ton programme a besoin :
   rechargement), `ia … sur l'appareil` (llama.cpp `.gguf` et ONNX Runtime `.onnx` par P/Invoke,
   téléchargement borné vérifié SHA-256, repli serveur), agents de l'appareil, `transcrire`
   (décodage local et whisper.cpp par P/Invoke) et `lire a voix haute`.
-- Pas encore sur Windows : connexion avec Google ou Apple, invitations,
+- Pas encore sur Windows : connexion avec Apple, invitations,
   notifications envoyées par le serveur. La compilation s'arrête et dit quelle ligne en a besoin.
 
 Les formes propres aux applications marchent sans paquet MSIX : l'application s'inscrit

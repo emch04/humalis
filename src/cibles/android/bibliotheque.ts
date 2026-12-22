@@ -1308,6 +1308,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -1315,6 +1317,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -1359,6 +1362,19 @@ object Messages {
     fun afficher(texte: String, genre: String = "info", duree: Long = 4000, persistant: Boolean = false, action: Pair<String, suspend () -> Unit>? = null) {
         enCours.add(MessageHumalis(texte, genre, duree, persistant, action))
     }
+}
+
+/** Un mot de passe montré se cache de nouveau dès qu'un événement le lit (l'envoi du formulaire, la connexion). */
+object SecretsHumalis {
+    var tour by mutableIntStateOf(0)
+        private set
+    fun cacher() { tour += 1 }
+}
+
+/** L'œil d'un mot de passe : montrer ce qu'on a tapé, puis le cacher. */
+@Composable
+fun OeilHumalis(visible: MutableState<Boolean>, dessin: androidx.compose.ui.graphics.vector.ImageVector) {
+    IconButton(onClick = { visible.value = !visible.value }) { Icon(dessin, if (visible.value) "Masquer le mot de passe" else "Afficher le mot de passe") }
 }
 
 /** Le dernier message, en bas de l'écran, lu par TalkBack ; il disparaît seul, sauf « sans disparaitre ». */

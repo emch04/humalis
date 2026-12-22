@@ -1831,8 +1831,29 @@ import SwiftUI
 
 /** Le nom réel de chaque police du thème, lu dans son fichier au lancement. */
 enum PolicesHumalis {
-    nonisolated(unsafe) static var noms: [String: String] = [:]
-    static func vrai(_ nom: String) -> String { noms[nom] ?? nom }
+    /** Pour chaque nom du thème, ses fichiers : la graisse écrite, et le nom réel. */
+    nonisolated(unsafe) static var fichiers: [String: [(graisse: Double, vrai: String)]] = [:]
+
+    /** Le fichier de la graisse voulue, sinon la plus proche, comme un navigateur (à partir de 600 : d'abord plus gras). */
+    static func fichier(_ nom: String, _ graisse: Double = 400) -> (graisse: Double, vrai: String)? {
+        fichiers[nom]?.min { a, b in
+            func ecart(_ g: Double) -> Double { abs(g - graisse) + ((graisse > 500 ? g < graisse : g > graisse) ? 1000 : 0) }
+            return ecart(a.graisse) < ecart(b.graisse)
+        }
+    }
+    static func vrai(_ nom: String, _ graisse: Double = 400) -> String { fichier(nom, graisse)?.vrai ?? nom }
+
+    /**
+     * Une police du thème, de cette graisse. Le fichier qui la porte, ou le plus proche, s'emploie tel quel : lui
+     * redemander une graisse ferait chercher au système un autre fichier de la même famille. Le système ne grossit
+     * qu'un fichier trop maigre, comme un navigateur, ou un fichier seul (il peut porter toutes les graisses).
+     */
+    static func police(_ nom: String, _ graisse: Double, _ taille: CGFloat, _ poids: Font.Weight) -> Font {
+        guard let lu = fichier(nom, graisse) else { return Font.custom(nom, fixedSize: taille).weight(poids) }
+        let base = Font.custom(lu.vrai, fixedSize: taille)
+        if lu.graisse == graisse { return base }
+        return fichiers[nom]!.count == 1 || (graisse >= 600 && lu.graisse < 600) ? base.weight(poids) : base
+    }
 }
 
 /** « avec fond translucide » : le verre des systèmes récents, sinon le matériau translucide. */

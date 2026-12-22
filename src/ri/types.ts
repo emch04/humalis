@@ -247,7 +247,8 @@ export interface ThemeRI {
   page?: { clair: string; sombre: string };
   /** « couleur texte clair "…" sombre "…" » : l'encre (le texte) de toutes les pages. */
   encre?: { clair: string; sombre: string };
-  polices: { role: 'titres' | 'texte' | 'code'; nom: string; fichier?: string }[];
+  /** Sans `role` : une police en plus, que le CSS nomme. `graisse` : celle de ce fichier (400 sans rien). */
+  polices: { role?: 'titres' | 'texte' | 'code'; nom: string; graisse?: number; fichier?: string }[];
   /** Le mode au départ : « automatique » suit le système. */
   mode: 'automatique' | 'clair' | 'sombre';
   largeur: 'etroite' | 'normale' | 'large' | 'pleine';

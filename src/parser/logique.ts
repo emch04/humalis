@@ -7,7 +7,7 @@ import { analyserEnregistrerImage, analyserEtalonnerCamera, estEnregistrerImage,
 import { estMot } from './miseEnPage.js';
 import { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
-import { chaqueLigne, commenceUneValeur, estLeMot, analyserIntervalle, analyserOperande, analyserExpression, analyserFacteurSeul, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp, estDecomposition, analyserDecomposition, analyserDemandeIa, analyserDemandeAgent, estClassementIa, analyserClassementIa, estTranscription, analyserTranscription, estLectureVoix } from './parser.js';
+import { chaqueLigne, commenceUneValeur, estLeMot, analyserIntervalle, analyserOperande, analyserExpression, analyserFacteurSeul, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp, estDecomposition, analyserDecomposition, analyserDemandeIa, analyserDemandeAgent, estClassementIa, analyserClassementIa, estTranscription, analyserTranscription, estLectureVoix, refuserUnAutreSinon } from './parser.js';
 import { analyserEnvoiWebsocket } from './reseau.js';
 import { analyserEnvoiEvenementServeur } from './salons.js';
 import { analyserJournal, estJournal } from './journal.js';
@@ -498,8 +498,13 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
     let sinon: InstructionServeur[] = [];
     if (estLeMot(flux.actuel(), 'sinon')) {
       flux.avancer();
-      flux.attendre('PONCTUATION', ':', 'deux-points après « sinon »');
-      sinon = analyserCorpsServeur(flux);
+      // « sinon si … : » : le cas suivant.
+      if (estLeMot(flux.actuel(), 'si')) sinon = [analyserInstructionServeur(flux)];
+      else {
+        flux.attendre('PONCTUATION', ':', 'deux-points après « sinon »');
+        sinon = analyserCorpsServeur(flux);
+        refuserUnAutreSinon(flux);
+      }
     }
     return { type: 'SiServeur', test, alors, sinon, ligne };
   }

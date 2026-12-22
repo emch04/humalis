@@ -83,14 +83,15 @@ export function cssTheme(theme: ThemeRI | undefined, bascule: boolean, polices: 
   // Une police donnée à plusieurs rôles (titres, texte, code) s'écrit une fois : son fichier entier est dans le CSS.
   const ecrites = new Set<string>();
   for (const police of theme?.polices ?? []) {
-    if (!police.fichier || ecrites.has(`${police.nom}\n${police.fichier}`)) continue;
-    ecrites.add(`${police.nom}\n${police.fichier}`);
+    const cle = `${police.nom}\n${police.fichier}\n${police.graisse ?? ''}`;
+    if (!police.fichier || ecrites.has(cle)) continue;
+    ecrites.add(cle);
     const contenu = polices.get(police.fichier);
     if (contenu === undefined) throw new Error(`le fichier de police « ${police.fichier} » n'a pas été lu`);
     const extension = police.fichier.split('.').pop()!.toLowerCase();
     const [mime, format] = FORMATS[extension] ?? FORMATS.woff2;
     parties.push(
-      `@font-face {\n  font-family: ${nomPolice(police.nom)};\n  src: url(data:${mime};base64,${contenu}) format('${format}');\n  font-display: swap;\n}`,
+      `@font-face {\n  font-family: ${nomPolice(police.nom)};\n  src: url(data:${mime};base64,${contenu}) format('${format}');${police.graisse !== undefined ? `\n  font-weight: ${police.graisse};` : ''}\n  font-display: swap;\n}`,
     );
   }
 
@@ -108,8 +109,10 @@ export function cssTheme(theme: ThemeRI | undefined, bascule: boolean, polices: 
   const texte = theme?.polices.find((p) => p.role === 'texte');
   const titres = theme?.polices.find((p) => p.role === 'titres');
   const code = theme?.polices.find((p) => p.role === 'code');
-  if (texte) parties.push(`body { font-family: ${nomPolice(texte.nom)}, ${PILE_TEXTE}; }`);
-  if (titres) parties.push(`h1, h2, h3, h4, h5, h6 { font-family: ${nomPolice(titres.nom)}, ${texte ? `${nomPolice(texte.nom)}, ` : ''}${PILE_TEXTE}; }`);
+  // « police titres … graisse 500 » : les titres prennent la graisse de leur fichier, pas le gras d'un navigateur.
+  const graisse = (p: { graisse?: number }) => (p.graisse !== undefined ? ` font-weight: ${p.graisse};` : '');
+  if (texte) parties.push(`body { font-family: ${nomPolice(texte.nom)}, ${PILE_TEXTE};${graisse(texte)} }`);
+  if (titres) parties.push(`h1, h2, h3, h4, h5, h6 { font-family: ${nomPolice(titres.nom)}, ${texte ? `${nomPolice(texte.nom)}, ` : ''}${PILE_TEXTE};${graisse(titres)} }`);
   if (code) parties.push(`code, pre { font-family: ${nomPolice(code.nom)}, ${PILE_CODE}; }`);
 
   if (theme) parties.push(`.humalis-page { max-width: ${LARGEURS[theme.largeur]}; }`);

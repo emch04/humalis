@@ -3,6 +3,7 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
 import { recoitUneSuite } from '../commun/suites-recues.js';
 import { enregistreSansFenetre } from '../commun/enregistrement-web.js';
 import { parleEnDirect } from '../commun/voix-web.js';
@@ -571,6 +572,7 @@ export class GenerateurPage implements HoteActions {
   }
 
   /** Chaque événement devient une fonction `suspend` locale ; dans une boucle, elle reçoit ses variables. */
+  private secrets?: Set<string>;
   private ecrireFonctions(): string[] {
     const lignes: string[] = [];
     for (const f of this.fonctions) {
@@ -579,6 +581,7 @@ export class GenerateurPage implements HoteActions {
       for (const p of f.parametres) this.portee.variables.set(p, nomKotlin(p));
       const corps = new EcrivainKotlin();
       corps.indenter(() => {
+        if (litUnSecret(f.gestionnaire, (this.secrets ??= champsSecrets(this.ecran.vue)))) corps.ligne('SecretsHumalis.cacher()');
         if (f.gestionnaire.declencheur === 'soumission') this.ecrireVerifications(corps, f.gestionnaire.cibles[0] ?? '');
         if (f.gestionnaire.tantQue) corps.ligne(`if (!(${this.valeurs.b(f.gestionnaire.tantQue)})) return`);
         const rattrape = f.gestionnaire.declencheur === 'soumission' && contientEssai(f.gestionnaire.actions);
@@ -1414,6 +1417,12 @@ export class GenerateurPage implements HoteActions {
         return;
       }
       default: {
+        // L'œil : montrer ce qu'on a tapé, jusqu'à l'envoi.
+        const oeil = this.nomUnique(`${base}Visible`);
+        if (sorte === 'motDePasse') {
+          this.app.icones.add('oeil').add('oeil_barre');
+          e.ligne(`val ${oeil} = remember(SecretsHumalis.tour) { mutableStateOf(false) }`);
+        }
         const clavier = { email: 'KeyboardType.Email', telephone: 'KeyboardType.Phone', nombre: 'KeyboardType.Decimal', motDePasse: 'KeyboardType.Password', adresseWeb: 'KeyboardType.Uri', date: 'KeyboardType.Number', heure: 'KeyboardType.Number' }[sorte as string];
         const reglages = [
           `label = { Text(${libelle}) }`,
@@ -1421,7 +1430,7 @@ export class GenerateurPage implements HoteActions {
           ...(clavier ? [`keyboardOptions = KeyboardOptions(keyboardType = ${clavier})`] : []),
           // « champ code » : chasse fixe, ni correction ni majuscule.
           ...(sorte === 'code' ? ['keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii)', 'textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace)'] : []),
-          ...(sorte === 'motDePasse' ? ['visualTransformation = PasswordVisualTransformation()'] : []),
+          ...(sorte === 'motDePasse' ? [`visualTransformation = if (${oeil}.value) VisualTransformation.None else PasswordVisualTransformation()`, `trailingIcon = { OeilHumalis(${oeil}, if (${oeil}.value) Icones.${nomKotlin('oeil_barre')} else Icones.oeil) }`] : []),
           sorte === 'texteLong' ? 'minLines = 3' : sorte === 'code' ? 'minLines = 8' : 'singleLine = true',
         ];
         e.ligne(`OutlinedTextField(${v}, ${changer}, ${desactive}${reglages.join(', ')}, modifier = Modifier.fillMaxWidth()${m})`);
@@ -1918,6 +1927,7 @@ export const IMPORTS = [
   'androidx.compose.ui.text.input.KeyboardCapitalization',
   'androidx.compose.ui.text.input.KeyboardType',
   'androidx.compose.ui.text.input.PasswordVisualTransformation',
+  'androidx.compose.ui.text.input.VisualTransformation',
   'androidx.compose.ui.text.style.TextAlign',
   'androidx.compose.ui.text.style.TextDecoration',
   'androidx.compose.ui.unit.dp',

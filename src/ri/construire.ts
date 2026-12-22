@@ -442,7 +442,7 @@ function themeRI(theme: NonNullable<Programme['theme']>): ThemeRI {
     }),
     ...(theme.fond ? { page: { clair: theme.fond.clair, sombre: theme.fond.sombre } } : {}),
     ...(theme.texte ? { encre: { clair: theme.texte.clair, sombre: theme.texte.sombre } } : {}),
-    polices: theme.polices.map((p) => ({ role: p.role as ThemeRI['polices'][number]['role'], nom: p.nom, ...(p.fichier ? { fichier: p.fichier } : {}) })),
+    polices: theme.polices.map((p) => ({ ...(p.role ? { role: p.role as NonNullable<ThemeRI['polices'][number]['role']> } : {}), nom: p.nom, ...(p.graisse !== undefined ? { graisse: p.graisse } : {}), ...(p.fichier ? { fichier: p.fichier } : {}) })),
     mode: (theme.mode?.valeur ?? 'automatique') as ThemeRI['mode'],
     largeur: (theme.largeur?.valeur ?? 'pleine') as ThemeRI['largeur'],
   };

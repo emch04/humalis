@@ -701,6 +701,15 @@ serveur "boutique" :
 - HUM-0060 Un petit mot ignoré à la place d’une valeur : une valeur est attendue. « des »
 - HUM-0061 Une variable jamais déclarée : n'est pas déclarée
 - HUM-0062 Une variable utilisée avant d’être déclarée : avant d'être déclarée
+- HUM-3757 Une variable partagée lue dans une fonction qui rend une valeur : est une variable partagée : une fonction qui rend une valeur
+- HUM-3759 Un « sinon : » suivi d’un autre cas : prend tous les cas qui restent
+- HUM-3760 « ne contient » sans « pas » : se finit par « pas »
+- HUM-3761 Une police en plus, sans son fichier : a besoin de son fichier
+- HUM-3762 Une graisse de police impossible : la graisse d’une police va de 100 à 900
+- HUM-3763 Deux fichiers pour la même graisse : a déjà un fichier pour la graisse
+- HUM-3764 Un composant qui reçoit une icône prise dans une variable : dessine une icône avec
+- HUM-3765 Une police livrée que rien n’emploie : est livrée, mais aucun style ne la nomme
+- HUM-3758 Créer une valeur d’un type qui n’est pas déclaré : crée une valeur d'un type du programme
 - HUM-0063 Une variable déclarée deux fois : existe déjà
 - HUM-0064 Une variable de boucle utilisée après la boucle : n'existe que dans la boucle
 - HUM-0065 Une variable inconnue dans un texte : n'est pas déclarée

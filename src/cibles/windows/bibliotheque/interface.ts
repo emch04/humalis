@@ -328,6 +328,8 @@ public sealed record ChoixPossible(string Valeur, string Texte)
 public static class Polices
 {
     public static FontFamily? Titres;
+    /// <summary>« police titres "…" graisse 500 » : la graisse des titres. Sans elle : celle de leur style.</summary>
+    public static FontWeight? GraisseTitres;
     public static FontFamily? Texte;
     public static FontFamily Code = new("Cascadia Mono, Consolas, Courier New");
 }
@@ -580,6 +582,7 @@ public static class UI
         t.FontSize = taillesTitres[Math.Clamp(niveau, 1, 6) - 1];
         t.FontWeight = niveau <= 2 ? FontWeights.Bold : FontWeights.SemiBold;
         if (Polices.Titres is { } police) t.FontFamily = police;
+        if (Polices.GraisseTitres is { } graisse) t.FontWeight = graisse;
         AutomationProperties.SetHeadingLevel(t, (AutomationHeadingLevel)Math.Clamp(niveau, 1, 9));
         return t;
     }
@@ -1050,8 +1053,48 @@ public static class UI
         if (sorte == "case") return saisie;
         var pile = new PileHumalis { Ecart = 0 };
         pile.Children.Add(Libelle(libelle));
-        pile.Children.Add(AvecIndice(saisie, () => saisie switch { TextBox t => t.Text.Length == 0, PasswordBox p => p.Password.Length == 0, _ => false }, indice));
+        var lue = AvecIndice(saisie, () => saisie switch { TextBox t => t.Text.Length == 0, PasswordBox p => p.Password.Length == 0, _ => false }, indice);
+        pile.Children.Add(saisie is PasswordBox secret ? AvecOeil(secret, lue, valeur, libelle, desactive, entree) : lue);
         return pile;
+    }
+
+    private static readonly Signal tourSecrets = new(0.0);
+    /// <summary>Un mot de passe montré se cache de nouveau dès qu'un événement le lit (l'envoi du formulaire, la connexion).</summary>
+    public static void CacherSecrets() => tourSecrets.Ecrire(V.N(tourSecrets.Valeur) + 1);
+
+    /// <summary>L'œil d'un mot de passe : montrer ce qu'on a tapé, puis le cacher.</summary>
+    private static FrameworkElement AvecOeil(PasswordBox cache, FrameworkElement lue, Signal valeur, string libelle, Func<bool>? desactive, Action? entree)
+    {
+        var grille = new Grid();
+        cache.Padding = new Thickness(cache.Padding.Left, cache.Padding.Top, 40, cache.Padding.Bottom);
+        var clair = new TextBox { Visibility = Visibility.Collapsed, Padding = cache.Padding };
+        AutomationProperties.SetName(clair, libelle);
+        clair.TextChanged += (_, _) => { if (clair.Visibility == Visibility.Visible) valeur.Ecrire(clair.Text); };
+        new Effet(() => { var v = V.T(valeur.Lire()); if (clair.Visibility == Visibility.Visible && clair.Text != v) clair.Text = v; });
+        if (entree is not null) clair.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; entree(); } };
+        var dessin = new TextBlock { FontFamily = Icones.Police, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+        var oeil = new Button { Content = dessin, Width = 32, Height = 28, Padding = new Thickness(0), Margin = new Thickness(0, 0, 4, 0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        void Montrer(bool visible)
+        {
+            var avaitLeFocus = cache.IsKeyboardFocusWithin || clair.IsKeyboardFocusWithin;
+            // Caché, le texte en clair ne reste nulle part dans la fenêtre.
+            clair.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            clair.Text = visible ? V.T(valeur.Valeur) : "";
+            lue.Visibility = visible ? Visibility.Hidden : Visibility.Visible;
+            dessin.Text = visible ? "\uED1A" : "\uE890";
+            var nom = visible ? "Masquer le mot de passe" : "Afficher le mot de passe";
+            oeil.ToolTip = nom;
+            AutomationProperties.SetName(oeil, nom);
+            if (!avaitLeFocus) return;
+            if (visible) { clair.Focus(); clair.CaretIndex = clair.Text.Length; } else cache.Focus();
+        }
+        oeil.Click += (_, _) => Montrer(clair.Visibility != Visibility.Visible);
+        new Effet(() => { tourSecrets.Lire(); Montrer(false); });
+        if (desactive is not null) new Effet(() => { clair.IsEnabled = !desactive(); oeil.IsEnabled = !desactive(); });
+        grille.Children.Add(lue);
+        grille.Children.Add(clair);
+        grille.Children.Add(oeil);
+        return grille;
     }
 
     // ─── Éléments d'une ligne ────────────────────────────────────────────

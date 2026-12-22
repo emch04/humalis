@@ -222,13 +222,13 @@ ${formes}
       champ.replaceWith(enveloppe);
       const oeil = creer('button', { type: 'button', class: 'humalis-mot-de-passe-oeil', 'aria-label': 'Afficher le mot de passe', 'aria-pressed': 'false' });
       oeil.innerHTML = dessinOeil(false);
-      oeil.addEventListener('click', () => {
-        const visible = champ.type === 'password';
+      const montrer = (visible) => {
         champ.type = visible ? 'text' : 'password';
         oeil.innerHTML = dessinOeil(visible);
         oeil.setAttribute('aria-label', visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
         oeil.setAttribute('aria-pressed', String(visible));
-      });
+      };
+      oeil.addEventListener('click', () => montrer(champ.type === 'password'));
       enveloppe.append(champ, oeil);
       // L'œil est dans l'étiquette : son nom (« Afficher le mot de passe ») entrerait dans celui du champ. Le champ
       // reprend le texte de son étiquette, sans le bouton ni l'astérisque.

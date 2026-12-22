@@ -3635,7 +3635,7 @@ export function analyserValeurOuTest(flux: FluxTokens, lire: (f: FluxTokens) => 
   // (un nom, un champ, un appel, vrai ou faux) jointes par « et » ou « ou ».
   const VRAI_OU_FAUX = ['Reference', 'AccesChamp', 'Appel', 'AppelMethode', 'Booleen'];
   const jointe = VRAI_OU_FAUX.includes(valeur.type) && suite.type === 'MOT_CLE' && (suite.valeur === 'et' || suite.valeur === 'ou');
-  if (jointe || (suite.type === 'MOT_CLE' && suite.valeur === 'est') || estLeMot(suite, 'contient') || estLeMot(suite, 'commence') || estLeMot(suite, 'finit') || estLeMot(suite, 'correspond')) {
+  if (jointe || (suite.type === 'MOT_CLE' && suite.valeur === 'est') || estLeMot(suite, 'contient') || estLeMot(suite, 'commence') || estLeMot(suite, 'finit') || estLeMot(suite, 'correspond') || neVerbe(flux, 0)) {
     flux.revenir(m);
     return { type: 'TestValeur', test: analyserTestCombine(flux), ligne };
   }
@@ -3928,7 +3928,10 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
     iconeChoisie = analyserFacteurSeul(flux);
     iconeSeule = '';
   } else if (debut.valeur === 'bouton' && estLeMot(flux.actuel(), 'icone') && estUnNom(flux.regarder(1))) {
-    throw new ErreurSyntaxique('une icône s’écrit par son nom, pour que le compilateur la vérifie et l’embarque. Pour la changer, écrivez un choix : bouton icone ("soleil" si theme est sombre sinon "lune")', debut.ligne);
+    // « bouton icone dessin avec nom "…" » : dans un composant, l'icône que son paramètre reçoit (src/analyse/icones-recues.ts).
+    flux.avancer();
+    iconeChoisie = analyserFacteurSeul(flux);
+    iconeSeule = '';
   }
   // « chargement » seul est un indicateur sans texte.
   let contenu: Expression = iconeSeule !== undefined ? { type: 'Chaine', parties: [], ligne: debut.ligne } :
@@ -4141,6 +4144,10 @@ function analyserStyle(flux: FluxTokens): Style {
   if (['description', 'transcription', 'icone'].includes(normaliser(propriete.original ?? propriete.valeur)) && flux.verifier('PONCTUATION', '(')) {
     return { propriete: propriete.valeur, valeur: '', expression: analyserFacteurSeul(flux) };
   }
+  // « avec icone dessin » : l'icône reçue par le composant.
+  if (normaliser(propriete.original ?? propriete.valeur) === 'icone' && estUnNom(flux.actuel())) {
+    return { propriete: propriete.valeur, valeur: '', expression: analyserFacteurSeul(flux) };
+  }
 
   const valeur = flux.avancer();
   if (
@@ -4183,9 +4190,9 @@ function analyserAction(
     return { type: 'Affectation', nom, cle, retraitCle: true, valeur: { type: 'Rien', ligne: debut.ligne }, ligne: debut.ligne };
   }
   if (debut.valeur === 'ajouter' || debut.valeur === 'retirer') {
-    // « ajouter piece avec nom "x" à pieces » : « piece » n'est pas un type du programme.
+    // « ajouter piece avec nom "x" à pieces » : « piece » n'est pas un type du programme (« fiche avec … » est une valeur).
     const cree = flux.actuel();
-    if (debut.valeur === 'ajouter' && estUnNom(cree) && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'avec' && estUnNom(flux.regarder(2)) && !typesConnus.has(normaliser(cree.original ?? cree.valeur))) {
+    if (debut.valeur === 'ajouter' && estUnNom(cree) && !estLeMot(cree, 'fiche') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'avec' && estUnNom(flux.regarder(2)) && !typesConnus.has(normaliser(cree.original ?? cree.valeur))) {
       const nom = cree.original ?? cree.valeur;
       throw new ErreurSyntaxique(`« ${nom} avec … » crée une valeur d'un type du programme, et « type ${nom} : » n'est pas déclaré. Une donnée du serveur se crée sur le serveur ; pour en préparer une ici, déclarez un type qui a les mêmes champs.`, debut.ligne);
     }
@@ -4595,6 +4602,12 @@ function analyserTelechargementBon(flux: FluxTokens): TelechargementBon {
   return { type: 'TelechargementBon', donnee, objet: analyserOperande(flux), ligne: debut.ligne };
 }
 
+/** Après « sinon : », plus rien : il prend tous les cas qui restent. */
+export function refuserUnAutreSinon(flux: FluxTokens): void {
+  flux.sauterFinsDeLigne();
+  if (flux.verifier('MOT_CLE', 'sinon')) throw new ErreurSyntaxique('« sinon : » prend tous les cas qui restent : il vient une seule fois, en dernier. Écrivez les autres cas avant lui, avec « sinon si … : ».', flux.actuel().ligne);
+}
+
 function analyserCondition(flux: FluxTokens): Condition {
   const debut = flux.avancer();
   const test = analyserTestCombine(flux);
@@ -4605,8 +4618,13 @@ function analyserCondition(flux: FluxTokens): Condition {
 
   flux.sauterFinsDeLigne();
   if (flux.accepter('MOT_CLE', 'sinon')) {
-    flux.attendre('PONCTUATION', ':', 'deux-points après « sinon »');
-    sinon = analyserBloc(flux);
+    // « sinon si … : » : le cas suivant, comme un « si » écrit sous « sinon : ».
+    if (flux.verifier('MOT_CLE', 'si')) sinon = [analyserCondition(flux)];
+    else {
+      flux.attendre('PONCTUATION', ':', 'deux-points après « sinon »');
+      sinon = analyserBloc(flux);
+      refuserUnAutreSinon(flux);
+    }
   }
 
   return { type: 'Condition', test, alors, sinon, ligne: debut.ligne };
@@ -4618,7 +4636,12 @@ function lectureComparee(flux: FluxTokens, decalage: number): boolean {
   let suite = decalage + 1;
   while (flux.regarder(suite).valeur === '.') suite += 2;
   const mot = flux.regarder(suite);
-  return (mot.type === 'MOT_CLE' && mot.valeur === 'est') || estLeMot(mot, 'contient') || estLeMot(mot, 'commence') || estLeMot(mot, 'finit');
+  return (mot.type === 'MOT_CLE' && mot.valeur === 'est') || estLeMot(mot, 'contient') || estLeMot(mot, 'commence') || estLeMot(mot, 'finit') || neVerbe(flux, suite);
+}
+
+/** « ne contient », « ne commence », « ne finit », `decalage` plus loin. */
+function neVerbe(flux: FluxTokens, decalage: number): boolean {
+  return estLeMot(flux.regarder(decalage), 'ne') && ['contient', 'commence', 'finit'].some((verbe) => estLeMot(flux.regarder(decalage + 1), verbe));
 }
 
 /**
@@ -4677,7 +4700,7 @@ function groupeDeComparaisons(flux: FluxTokens): boolean {
     if (token.type === 'PONCTUATION' && token.valeur === '(') profondeur++;
     else if (token.type === 'PONCTUATION' && token.valeur === ')') {
       profondeur--;
-      if (profondeur === 0) return compare && !motDeComparaison(flux.regarder(i + 1));
+      if (profondeur === 0) return compare && !motDeComparaison(flux.regarder(i + 1)) && !neVerbe(flux, i + 1);
     } else if (motDeComparaison(token) || comparaisonDeMots(flux, i)) compare = true;
   }
 }
@@ -4885,6 +4908,15 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
     flux.avancer();
     const cle = analyserFacteurSeul(flux);
     return { type: 'Comparaison', gauche: { type: 'OperationGeneraliste', operation: 'aLaCle', arguments: [cle, gauche], ligne: gauche.ligne }, operateur: 'vrai', ligne: gauche.ligne };
+  }
+  // « adresse ne contient pas "@" », « nom ne commence pas par "A" », « fichier ne finit pas par ".pdf" ».
+  if (neVerbe(flux, 0)) {
+    flux.avancer();
+    const verbe = flux.avancer().valeur;
+    if (!estLeMot(flux.actuel(), 'pas')) throw new ErreurSyntaxique(`« ne ${verbe} » se finit par « pas » : si texte ne ${verbe} pas ${verbe === 'contient' ? '"b"' : 'par "b"'}`, gauche.ligne);
+    flux.avancer();
+    if (verbe !== 'contient') flux.attendre('MOT_CLE', 'par', `« par » après « ne ${verbe} pas »`);
+    return nier({ type: 'Comparaison', gauche, operateur: verbe === 'contient' ? 'contient' : verbe === 'commence' ? 'commencePar' : 'finitPar', droite: analyserExpression(flux), ligne: gauche.ligne });
   }
   // « panier contient "Livre" », « nom contient "Liv" ».
   if (estLeMot(flux.actuel(), 'contient')) {

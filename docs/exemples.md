@@ -2785,3 +2785,53 @@ programme :
     afficher "{df} ; {q} ; {s} ; {joindre r avec ", "} ; x={valeur de "x" dans sys} ; {prim} ; {aire} ; {dl} ; {lim} ; {en latex de f}"
 ```
 
+## Plusieurs cas à la suite
+
+```humalis
+page "commande" :
+    variable etat = "partie"
+    variable adresse = "12 rue des Lilas"
+    titre "Ta commande"
+    si etat est egal a "prete" :
+        texte "Elle attend le livreur."
+    sinon si etat est egal a "partie" et adresse ne contient pas "Lilas" :
+        texte "Elle est en route."
+    sinon si etat ne commence pas par "p" :
+        texte "Elle est arrivée."
+    sinon :
+        texte "Elle se prépare."
+```
+
+## Un composant qui reçoit son icône
+
+```humalis
+composant "Raccourci" :
+    parametre dessin
+    parametre nom
+    icone dessin
+    bouton icone dessin avec nom "Ouvrir"
+    quand l'utilisateur clique sur "Ouvrir" :
+        afficher nom
+
+page "bureau" :
+    variable nuit = faux
+    titre "Bureau"
+    Raccourci avec dessin "maison" et nom "Accueil"
+    Raccourci avec dessin ("lune" si nuit sinon "soleil") et nom "Thème"
+```
+
+## Une police, un fichier par graisse
+
+```humalis
+theme :
+    police titres "Atelier" graisse 500 depuis "./polices/atelier-500.ttf"
+    police texte "Atelier" depuis "./polices/atelier-400.ttf"
+    police "Atelier" graisse 600 depuis "./polices/atelier-600.ttf"
+
+style :
+    .prix { font-weight: 600; }
+
+page "menu" :
+    titre "Le menu"
+    texte "12 €" avec style "prix"
+```
