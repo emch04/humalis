@@ -1197,7 +1197,10 @@ export class CssExact {
       const base: Herite = { t: 16, g: 400, c: [0, 0, 0, 1], vars: new Map() };
       const heritages = new Map<Boite, Herite>([[html, this.calculer(html, DEDANS, base, dessin).herite]]);
       const herite = (b: Boite): Herite => heritages.get(b) ?? (heritages.set(b, this.calculer(b, DEDANS, herite(b.parent!), dessin).herite), heritages.get(b)!);
-      return new Map([...cles].map(([cle, b]) => [cle, this.ref(this.calculer(b, DEDANS, herite(b.parent!), dessin).style)]));
+      const styles = new Map([...cles].map(([cle, b]) => [cle, this.ref(this.calculer(b, DEDANS, herite(b.parent!), dessin).style)]));
+      // L'icône ou la pastille que le CSS pose devant un message (« .humalis-message::before ») ; « display: none » sans elle.
+      for (const [cle, b] of cles) if (b.tag === 'li') styles.set(`${cle}-avant`, this.ref(this.pseudo(b, 'before', herite(b), dessin, DEDANS) ?? { d: 'none' }));
+      return styles;
     });
     const choisir = (codes: string[]) => this.choixDeVariante(codes);
     return new Map([...lues[0]!.keys()].map((cle) => [cle, choisir(lues.map((l) => l.get(cle)!))]));
