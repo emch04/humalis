@@ -9,6 +9,8 @@
  * (HUMALIS_SIGNATURE_INSTALLEUR). Rien de secret n'est écrit dans le projet.
  */
 
+import { LISTE_MAC } from './mises-a-jour.js';
+
 /** Les réglages d'export d'Xcode (xcodebuild -exportArchive -exportOptionsPlist). */
 export function reglagesExport(methode: 'app-store-connect' | 'developer-id', equipe: string | undefined, destination: 'export' | 'upload' = 'export'): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -33,18 +35,23 @@ export function reglagesExport(methode: 'app-store-connect' | 'developer-id', eq
 }
 
 /** publier.sh : archive, export, installateur Mac, notarisation. */
-export function scriptPublier(nom: string): string {
+export function scriptPublier(nom: string, misesAJour?: string): string {
   return `#!/bin/sh
 # Produit par Humalis : publier l'application (voir LISEZMOI.md, « Signer et publier »).
 #   sh publier.sh ipa       l'iPhone et l'iPad : build/ipa/${nom}.ipa
 #   sh publier.sh envoyer   la même archive, envoyée sur App Store Connect (TestFlight)
-#   sh publier.sh pkg       l'installateur Mac : build/pkg/${nom}.pkg
+#   sh publier.sh pkg       l'installateur Mac : build/pkg/${nom}.pkg${misesAJour ? `
+#   sh publier.sh maj       la nouvelle version pour les Mac déjà installés : build/mises-a-jour/` : ''}
 #
 # HUMALIS_VERSION=1.2.0 HUMALIS_NUMERO=12   la version et son numéro (sinon ceux du projet)
 # HUMALIS_ASC_CLE=AuthKey_ABC.p8 HUMALIS_ASC_CLE_ID=ABC HUMALIS_ASC_EMETTEUR=…
 #                           la clé d'App Store Connect : signe sans compte dans Xcode, envoie, notarise
 # HUMALIS_SIGNATURE_INSTALLEUR="Developer ID Installer: …"
-#                           le certificat de l'installateur Mac ; sans lui, le .pkg n'est pas signé
+#                           le certificat de l'installateur Mac ; sans lui, le .pkg n'est pas signé${misesAJour ? `
+# HUMALIS_CLE_MISES_A_JOUR=/chemin/mises-a-jour.cle
+#                           la clé privée des mises à jour (« humalis signer cles-application »)
+# HUMALIS_PROGRESSIF=7        la nouvelle version arrive peu à peu, en 7 jours (de 1 à 60) ; sans lui, chez tout le monde
+# HUMALIS_URGENTE=oui         une correction urgente : chez tout le monde, sans attendre` : ''}
 set -eu
 cd "$(dirname "$0")"
 mode="\${1:-}"
@@ -117,10 +124,55 @@ case "$mode" in
     fi
     echo "PKG : build/pkg/${nom}.pkg"
     ;;
-  *)
-    echo "Utilisation : sh publier.sh ipa | envoyer | pkg" >&2
+${misesAJour ? miseAJourMac(nom, misesAJour) : ''}  *)
+    echo "Utilisation : sh publier.sh ipa | envoyer | pkg${misesAJour ? ' | maj' : ''}" >&2
     exit 2
     ;;
 esac
+`;
+}
+
+/** « sh publier.sh maj » : l'archive .zip signée et la liste des versions, à déposer à l'adresse de « mises a jour depuis ». */
+function miseAJourMac(nom: string, adresse: string): string {
+  const depuis = `'${adresse.replaceAll("'", "'\\''")}'`;
+  return `  maj)
+    [ -f "\${HUMALIS_CLE_MISES_A_JOUR:-}" ] || { echo "HUMALIS_CLE_MISES_A_JOUR manque : le fichier mises-a-jour.cle (« humalis signer cles-application »)." >&2; exit 2; }
+    arrivee=""
+    if [ -n "\${HUMALIS_PROGRESSIF:-}" ]; then
+      case "$HUMALIS_PROGRESSIF" in ''|*[!0-9]*) jours=0 ;; *) jours="$HUMALIS_PROGRESSIF" ;; esac
+      [ "$jours" -ge 1 ] && [ "$jours" -le 60 ] || { echo "HUMALIS_PROGRESSIF est un nombre de jours, de 1 à 60." >&2; exit 2; }
+      # Sparkle partage les Mac en sept groupes : un groupe de plus à chaque intervalle, en secondes.
+      arrivee="--phased-rollout-interval $((jours * 86400 / 7))"
+    fi
+    archiver macOS
+    if [ -n "$cle" ]; then
+      exporter "build/${nom}-macOS.xcarchive" publier/mac.plist build/mac
+      application="build/mac/${nom}.app"
+      ditto -c -k --sequesterRsrc --keepParent "$application" build/a-notariser.zip
+      xcrun notarytool submit build/a-notariser.zip --key "$HUMALIS_ASC_CLE" --key-id "$HUMALIS_ASC_CLE_ID" --issuer "$HUMALIS_ASC_EMETTEUR" --wait
+      xcrun stapler staple "$application"
+      rm -f build/a-notariser.zip
+    else
+      application="build/${nom}-macOS.xcarchive/Products/Applications/${nom}.app"
+      echo "Sans la clé d'App Store Connect, l'application n'est pas notarisée : pour vos propres Mac seulement." >&2
+    fi
+    version="$(plutil -extract CFBundleShortVersionString raw "$application/Contents/Info.plist")"
+    numero="$(plutil -extract CFBundleVersion raw "$application/Contents/Info.plist")"
+    dossier=build/mises-a-jour
+    mkdir -p "$dossier"
+    # Un Mac installé compare les numéros : le même numéro ne serait jamais proposé.
+    if [ -f "$dossier/${LISTE_MAC}" ] && grep -q "<sparkle:version>$numero</sparkle:version>" "$dossier/${LISTE_MAC}"; then
+      echo "Le numéro $numero est déjà publié : donnez-en un plus grand (HUMALIS_NUMERO, ou « numero » dans le programme)." >&2
+      exit 2
+    fi
+    ditto -c -k --sequesterRsrc --keepParent "$application" "$dossier/${nom}-$version-$numero.zip"
+    # La liste d'avant : la remettre en ligne arrête l'arrivée d'une version qui pose un problème.
+    if [ -f "$dossier/${LISTE_MAC}" ]; then mkdir -p build/liste-precedente; cp "$dossier/${LISTE_MAC}" build/liste-precedente/; fi
+    set -- --ed-key-file "$HUMALIS_CLE_MISES_A_JOUR"
+    [ "\${HUMALIS_URGENTE:-}" = "oui" ] && set -- "$@" --critical-update-version ""
+    # shellcheck disable=SC2086
+    build/derive/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast "$@" $arrivee --download-url-prefix ${depuis} -o "$dossier/${LISTE_MAC}" "$dossier"
+    echo "Mise à jour $version ($numero) prête : déposez le contenu de $dossier à" ${depuis}
+    ;;
 `;
 }
