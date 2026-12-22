@@ -83,6 +83,8 @@ export interface StyleJ {
   st?: CouleurJ; sw?: number; fl?: CouleurJ;
   // Texte
   t?: number; g?: number; f?: string; c?: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; el?: boolean; it?: boolean; nb?: boolean;
+  /** Un mot trop long se coupe : « m », sans changer la plus petite largeur (« overflow-wrap: break-word ») ; « a », n'importe où (« anywhere »). Windows seulement : ailleurs, le système le fait. */
+  cm?: 'm' | 'a';
 }
 
 /** Un choix de « :has(…) » : un descendant, un enfant (« > x »), ou l'élément qui suit (« + x »). */
@@ -210,7 +212,7 @@ const clesDesHeritages = new WeakMap<Herite, string>();
 interface Rang { premier: boolean; dernier: boolean; boucle?: object }
 const DEDANS: Rang = { premier: false, dernier: false };
 
-interface Herite { t: number; g: number; f?: string; c: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; aa?: CouleurJ; vars: Map<string, string> }
+interface Herite { t: number; g: number; f?: string; c: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; cm?: 'm' | 'a'; aa?: CouleurJ; vars: Map<string, string> }
 
 export interface EntreeStyle {
   /** Le code Swift du style. */
@@ -2313,7 +2315,7 @@ export class CssExact {
     };
     const graisse = (v: string) => { const n = v === 'bold' ? 700 : v === 'normal' ? 400 : v === 'bolder' ? 700 : v === 'lighter' ? 300 : parseFloat(v); if (!Number.isNaN(n)) h.g = n; };
     // « inherit » : la valeur du parent, à son rang dans la cascade (après une règle plus faible).
-    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw'], 'accent-color': ['aa'] };
+    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw'], 'overflow-wrap': ['cm'], 'word-wrap': ['cm'], 'word-break': ['cm'], 'accent-color': ['aa'] };
     const heriter = (p: string) => {
       const lu = h as unknown as Record<string, unknown>, du = parent as unknown as Record<string, unknown>;
       for (const k of HERITEES[p] ?? []) { if (du[k] === undefined) delete lu[k]; else lu[k] = du[k]; }
@@ -2355,6 +2357,10 @@ export class CssExact {
         case 'letter-spacing': { if (v === 'normal') delete h.tr; else { const m = mesure(v, { ...contexte0, taille: h.t }); if (m?.p !== undefined) h.tr = m.p; } break; }
         case 'text-align': h.ta = { left: 's', start: 's', center: 'c', right: 'e', end: 'e' }[v] ?? 's'; break;
         case 'text-transform': if (v === 'none') delete h.cas; else h.cas = v === 'uppercase' ? 'u' : v === 'lowercase' ? 'l' : undefined; break;
+        case 'overflow-wrap': case 'word-wrap': case 'word-break':
+          if (this.courant.os !== 'windows') break;
+          if (v === 'anywhere' || v === 'break-all') h.cm = 'a'; else if (v === 'break-word') h.cm = p === 'word-break' ? 'a' : 'm'; else delete h.cm;
+          break;
         case 'white-space': if (v === 'nowrap' || v === 'pre') h.nw = true; else delete h.nw; break;
       }
     }
@@ -2439,6 +2445,8 @@ export class CssExact {
           const span = (x?: string) => /^span\s+(\d+)$/.exec(x ?? '')?.[1];
           const debut = span(a) ? undefined : parseInt(a, 10);
           const fin = span(a) ? Number(span(a)) * 1000 : span(b) ? Number(span(b)) * 1000 : b !== undefined ? parseInt(b, 10) : undefined;
+          // « auto » (ou une fin sans début) efface la place qu'une règle plus faible donnait.
+          if (p === 'grid-column') { delete s.gcs; delete s.gce; } else { delete s.grs; delete s.gre; }
           if (p === 'grid-column') { if (debut && !Number.isNaN(debut)) s.gcs = debut; if (fin !== undefined && !Number.isNaN(fin)) s.gce = fin; }
           else { if (debut && !Number.isNaN(debut)) s.grs = debut; if (fin !== undefined && !Number.isNaN(fin)) s.gre = fin; }
           break;
@@ -2659,6 +2667,7 @@ export class CssExact {
     if (h.ta) s.ta = h.ta;
     if (h.cas) s.cas = h.cas;
     if (h.nw) s.nw = true;
+    if (h.cm) s.cm = h.cm;
     if (h.it) s.it = true;
     if (h.nb) s.nb = true;
     return { style: s, herite: h };

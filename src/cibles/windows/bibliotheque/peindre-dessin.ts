@@ -434,7 +434,7 @@ public sealed class TexteDessine : FrameworkElement
         return largeurs[t] = Mettre(t).WidthIncludingTrailingWhitespace + allure.Espacement * Z * new StringInfo(t).LengthInTextElements;
     }
 
-    /// <summary>Le texte coupé en lignes de cette largeur, entre les mots ; un mot plus long que la ligne reste entier.</summary>
+    /// <summary>Le texte coupé en lignes de cette largeur, entre les mots ; un mot plus long que la ligne reste entier, sauf si le CSS le coupe (« overflow-wrap »).</summary>
     private List<string> Couper(double large)
     {
         if (coupes.TryGetValue(large, out var lues)) return lues;
@@ -448,6 +448,12 @@ public sealed class TexteDessine : FrameworkElement
             {
                 var suite = ligne.Length == 0 ? morceau.Texte : ligne + (morceau.Colle ? "" : " ") + morceau.Texte;
                 if (ligne.Length > 0 && Largeur(suite) > large + 0.05) { lignes.Add(ligne); suite = morceau.Texte; }
+                if (suite == morceau.Texte)
+                {
+                    var tailles = (allure.Coupure is null ? new[] { morceau.Texte } : MotsDessin.Tailler(morceau.Texte, large, Largeur)).ToList();
+                    lignes.AddRange(tailles.SkipLast(1));
+                    suite = tailles[^1];
+                }
                 ligne = suite;
             }
             lignes.Add(ligne);
@@ -485,6 +491,7 @@ public sealed class TexteDessine : FrameworkElement
 
     /// <summary>La largeur sous laquelle un mot serait coupé ; toute la ligne quand elle ne se coupe pas.</summary>
     public double PlusLongMot => allure.Taille <= 0 ? 0 : allure.UneLigne ? Couper(double.PositiveInfinity).Select(Largeur).DefaultIfEmpty(0).Max()
+        : allure.Coupure == "a" ? Lu.Where(c => !char.IsWhiteSpace(c)).Distinct().Select(c => Largeur(c.ToString())).DefaultIfEmpty(0).Max()
         : Lu.Split(new[] { ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries).SelectMany(Morceaux).Select(m => Largeur(m.Texte)).DefaultIfEmpty(0).Max();
 
     protected override Size MeasureOverride(Size dispo)

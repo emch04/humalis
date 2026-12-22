@@ -6,6 +6,7 @@
 export const PLACER_DESSIN_CS = String.raw`// Produit par Humalis : la mise en page des pages « dessinee pour », sans rien dessiner.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 
@@ -17,6 +18,24 @@ public readonly record struct CadreDessin(double X, double Y, double L, double H
 
 /// <summary>L'échelle du dessin, et la place visible (« 100vh », « 100vw »).</summary>
 public sealed record ContexteDessin(double Z, double VueL, double VueH);
+
+/// <summary>« overflow-wrap » : un mot plus long que sa ligne, coupé en morceaux qui y tiennent ; un signe au moins par morceau.</summary>
+public static class MotsDessin
+{
+    public static IEnumerable<string> Tailler(string mot, double large, Func<string, double> largeur)
+    {
+        if (largeur(mot) <= large + 0.05) { yield return mot; yield break; }
+        var debuts = StringInfo.ParseCombiningCharacters(mot);
+        for (var de = 0; de < debuts.Length;)
+        {
+            string Jusqua(int a) => mot[debuts[de]..(a < debuts.Length ? debuts[a] : mot.Length)];
+            var fin = de + 1;
+            while (fin < debuts.Length && largeur(Jusqua(fin + 1)) <= large + 0.05) fin++;
+            yield return Jusqua(fin);
+            de = fin;
+        }
+    }
+}
 
 /// <summary>Une mesure du CSS : des points, un pourcentage, une part de l'écran, ou la plus grande et la plus petite de plusieurs.</summary>
 public sealed class MesureDessin
@@ -595,7 +614,8 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         var cases = new List<CaseGrille>();
         var occupe = new HashSet<(int, int)>();
         int cl = 0, cc = 0;
-        foreach (var i in flot)
+        // Comme un navigateur : d'abord les places entières, puis les rangées choisies, puis les autres, dans l'ordre.
+        foreach (var i in flot.OrderBy(i => sub[i].Style is { Grs: not null } fixee ? fixee.Gcs is not null ? 0 : 1 : 2).ToList())
         {
             var t = sub[i].Style;
             int? debutC = t?.Gcs - 1, debutL = t?.Grs - 1;
@@ -604,7 +624,9 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             nC = Math.Clamp(nC, 1, nc);
             var nL = t?.Gre is { } bas ? (bas >= 1000 ? bas / 1000 : Math.Max(1, bas - 1 - (debutL ?? 0))) : 1;
             // « dense » : chaque case cherche la première place libre depuis le début.
-            int l = debutL ?? (s.Dn ? 0 : cl), c = debutC ?? (s.Dn ? 0 : cc);
+            int l = debutL ?? (s.Dn ? 0 : cl), c = debutC ?? (s.Dn || debutL is not null ? 0 : cc);
+            // Une colonne déjà passée : la rangée suivante.
+            if (debutL is null && debutC < cc && !s.Dn) l++;
             if (debutC is null)
             {
                 while (c + nC > nc || Enumerable.Range(0, nC).Any(k => occupe.Contains((l, c + k)))) if (c + nC > nc) { c = 0; l++; } else c++;

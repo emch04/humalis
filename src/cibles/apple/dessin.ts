@@ -780,7 +780,9 @@ struct LayoutBoiteHumalis: Layout {
         var cases: [Case] = []
         var occupe = Set<[Int]>()
         var cl = 0, cc = 0
-        for i in flot {
+        // Comme un navigateur : d'abord les places entières, puis les rangées choisies, puis les autres, dans l'ordre.
+        func tour(_ i: Int) -> Int { let t = sub[i][CleItemHumalis.self]; return t?.grs == nil ? 2 : t?.gcs == nil ? 1 : 0 }
+        for i in (0...2).flatMap({ n in flot.filter { tour($0) == n } }) {
             let t = sub[i][CleItemHumalis.self]
             var debutC = t?.gcs.map { $0 - 1 }
             var nC = 1
@@ -794,7 +796,9 @@ struct LayoutBoiteHumalis: Layout {
             var nL = 1
             if let e = t?.gre { nL = e >= 1000 ? e / 1000 : max(1, e - 1 - (debutL ?? 0)) }
             // « dense » : chaque case cherche la première place libre depuis le début.
-            var l = debutL ?? (s.dn == true ? 0 : cl), c = debutC ?? (s.dn == true ? 0 : cc)
+            var l = debutL ?? (s.dn == true ? 0 : cl), c = debutC ?? (s.dn == true || debutL != nil ? 0 : cc)
+            // Une colonne déjà passée : la rangée suivante.
+            if debutL == nil, let d = debutC, d < cc, s.dn != true { l += 1 }
             if debutC == nil {
                 while true {
                     if c + nC > nc { c = 0; l += 1; continue }

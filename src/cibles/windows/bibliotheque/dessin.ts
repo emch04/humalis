@@ -72,6 +72,8 @@ public sealed partial class StyleDessine
     public string? Famille, Casse;
     public Color Encre = Colors.Black;
     public bool UneLigne, Points, Italique, Tabulaire;
+    /// <summary>Un mot trop long se coupe : « a », n'importe où ; « m », sans changer la plus petite largeur.</summary>
+    public string? Coupure;
 
     private static Color Couleur(JsonElement c) => Color.FromArgb(Octet(c[3]), Octet(c[0]), Octet(c[1]), Octet(c[2]));
     private static byte Octet(JsonElement v) => (byte)Math.Clamp(Math.Round(v.GetDouble() * 255), 0, 255);
@@ -113,7 +115,7 @@ public sealed partial class StyleDessine
         Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); SansBarre = B("sn");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
-        UneLigne = B("nw"); Points = B("el"); Italique = B("it"); Tabulaire = B("nb");
+        UneLigne = B("nw"); Points = B("el"); Italique = B("it"); Tabulaire = B("nb"); Coupure = T("cm");
     }
 
     private SolidColorBrush? pinceau;
