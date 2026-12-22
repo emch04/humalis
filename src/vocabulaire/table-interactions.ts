@@ -1051,6 +1051,16 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
   },
   // Les formes d'application spéciales.
   mot({
+    mot: 'session',
+    categorie: 'action',
+    concept: 'compte.ouvrirSession',
+    contextes: ['tournure'],
+    cibles: { ...ecran('utilisateur.ouvrirSession() : les cookies de la réponse, puis la session relue', null) },
+    couvre: [],
+    description: '« ouvrir la session avec reponse » : la session qu’une API existante rend dans une réponse ordinaire (« rester connecté », un second code, une inscription). La donnée déclare « token » et « refreshToken » ; ils vont dans le coffre de l’appareil.',
+    exemple: 'source "api" :\n    adresse "https://api.exemple.org"\n    session astratra\n    donnee ouverture :\n        token : texte\n        refreshToken : texte\n    route "entrer" :\n        creer ouverture\npage "p" :\n    variable reponse = rien\n    titre "P"\n    bouton "Go"\n    quand l\'utilisateur clique sur "Go" :\n        envoyer requete vers "entrer" de la source "api" avec token = "x" dans reponse\n        ouvrir la session avec reponse',
+  }),
+  mot({
     mot: 'cle',
     categorie: 'action',
     concept: 'compte.cleAcces',

@@ -465,6 +465,8 @@ export class EcrivainActions {
       }
       case 'connexion':
         return this.compte(e, c, `seConnecter(email: ${this.v.texte(a.email)}, motDePasse: ${this.motDePasse(e, a.motDePasse)})`);
+      case 'ouvertureSession':
+        return this.compte(e, c, `ouvrirAvecReponse(ValeurHumalis(${this.x(a.reponse).code}))`);
       case 'connexionGoogle':
       case 'connexionApple': {
         const fournisseur = a.type === 'connexionGoogle' ? 'google' : 'apple';
@@ -916,7 +918,7 @@ export class EcrivainActions {
 
   /** Vrai si le corps fait un appel qui peut échouer : on écrit donc « try ». */
   private dernierCorps(actions: Action[]): string {
-    return contient(actions, ['requete', 'suppression', 'modification', 'connexion', 'connexionGoogle', 'connexionApple', 'compteSecurise', 'changementMotDePasse', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'envoiFichier', 'telechargementBon']) ? 'try await' : '';
+    return contient(actions, ['requete', 'suppression', 'modification', 'connexion', 'ouvertureSession', 'connexionGoogle', 'connexionApple', 'compteSecurise', 'changementMotDePasse', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'envoiFichier', 'telechargementBon']) ? 'try await' : '';
   }
 
   private message(e: Ecrivain, a: Extract<Action, { type: 'message' }>, c: Cadre): void {

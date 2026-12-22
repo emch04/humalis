@@ -187,6 +187,7 @@ export const MESSAGES: Versions[] = [
   { fr: 'a un élément qui ${faute}', en: 'has an item that ${faute}' },
   { fr: "La connexion avec Google n'est pas encore réglée sur le serveur.", en: 'Google sign-in is not set up on the server yet.' },
   { fr: 'La fenêtre de Google a été bloquée : autorisez les fenêtres pour ce site, puis réessayez.', en: "Google's window was blocked: allow pop-ups for this site, then try again." },
+  { fr: "La session n'a pas pu s'ouvrir.", en: 'The session could not be opened.' },
   { fr: 'La connexion avec Google a été annulée.', en: 'Google sign-in was cancelled.' },
   { fr: 'la connexion avec Google a été refusée', en: 'Google sign-in was refused' },
   { fr: "La connexion avec Apple n'est pas encore réglée sur le serveur.", en: 'Apple sign-in is not set up on the server yet.' },

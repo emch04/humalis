@@ -377,6 +377,8 @@ export interface ResultatAnalyse {
   changementsLangue: Map<Instruction, string>;
   /** « en base64 de piece » : le fichier que cette opération lit, et le nom de la variable qui reçoit ses octets avant l'action. */
   fichiersLus: Map<Expression, { nom: string; fichier: Expression }>;
+  /** « ouvrir la session avec reponse » : les champs de cette variable qui portent un jeton. */
+  jetonsDeSession: Map<Expression, string[]>;
 }
 
 /** Ce que l'analyse sait d'une fonction : ce qu'elle rend, et les types reçus à chaque appel. */
@@ -639,6 +641,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     referencesLangue: new Map(),
     changementsLangue: new Map(),
     fichiersLus: new Map(),
+    jetonsDeSession: new Map(),
   };
   verifierDossiersMedias(programme.dossiersMedias ?? [], (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }));
   // « couleur fond » et « couleur texte » du thème : le texte des pages doit se lire sur leur fond.
@@ -2535,6 +2538,27 @@ class AnalysePage {
         if (recoit && estConnu(recoit.type) && ['texte', 'nombre', 'booleen', 'liste', 'date'].includes(recoit.type.genre)) {
           this.erreur(`« ${instruction.resultat} » est ${decrireType(recoit.type)} ; elle reçoit la signature, un objet à renvoyer au serveur. Déclarez variable ${instruction.resultat} = rien.`, instruction.ligne);
         }
+        return;
+      }
+
+      // « ouvrir la session avec reponse » : la réponse d'une API porte la session.
+      case 'OuvertureSession': {
+        this.litLaSession = true;
+        if (contexte === 'vue') this.horsEvenement('ouvrir la session', instruction.ligne);
+        if (contexte === 'evenement') this.cadre.attente = true;
+        this.demandeUnServeur('ouvrir la session', instruction.ligne);
+        const type = this.typeDe(instruction.reponse);
+        if (instruction.reponse.type !== 'Reference' || (estConnu(type) && type.genre !== 'donnee' && type.genre !== 'fiche')) {
+          this.erreur('« ouvrir la session avec … » attend la réponse de l\'API, dans une variable : envoyer requete vers "…" … dans reponse, puis ouvrir la session avec reponse.', instruction.ligne);
+          return;
+        }
+        const champs = type.genre === 'fiche' ? type.champs.map((c) => c.nom) : type.genre === 'donnee' ? this.liens.donnees.get(type.nom)?.champs.map((c) => c.nom) : undefined;
+        if (champs && !champs.includes('token')) {
+          this.erreur(`${type.genre === 'donnee' ? `la donnée « ${type.nom} »` : 'cette fiche'} n'a pas de champ « token » : c'est là que l'API donne la session. Déclarez-le : token : texte.`, instruction.ligne);
+        } else if (champs && !champs.includes('refreshToken')) {
+          this.avertissement('la réponse ne déclare pas « refreshToken : texte » : la personne devra se reconnecter dès que son jeton court finit, même si l\'API lui permet de rester connectée.', instruction.ligne);
+        }
+        this.resultat.jetonsDeSession.set(instruction.reponse, ['token', 'refreshToken'].filter((c) => champs?.includes(c)));
         return;
       }
 
@@ -6705,6 +6729,8 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return 'se connecter avec google';
     case 'ConnexionApple':
       return 'se connecter avec apple';
+    case 'OuvertureSession':
+      return 'ouvrir la session';
     case 'ConnexionCleAcces':
       return "se connecter par cle d'acces";
     case 'AjoutCleAcces':

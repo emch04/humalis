@@ -1285,6 +1285,7 @@ export type Instruction =
   | VerificationIdentite
   | Vibration
   | ConnexionCleAcces
+  | OuvertureSession
   | AjoutCleAcces
   | ActivationDoubleAuthentification
   | SignatureDefi
@@ -3117,6 +3118,13 @@ export interface Formes {
 }
 
 /** « se connecter par cle d'acces ». */
+export interface OuvertureSession {
+  type: 'OuvertureSession';
+  reponse: Expression;
+  ligne: number;
+}
+
+/** « se connecter par cle d'acces » : sans mot de passe. */
 export interface ConnexionCleAcces {
   type: 'ConnexionCleAcces';
   ligne: number;

@@ -1471,6 +1471,8 @@ type ActionSeule =
    * actions ne s'exécute pas. La session est gardée par le serveur.
    */
   | { type: 'connexion'; email: Valeur; motDePasse: Valeur }
+  /** « ouvrir la session avec reponse » : la réponse d'une API porte la session (token, refreshToken). */
+  | { type: 'ouvertureSession'; reponse: Valeur }
   /** « se connecter avec google » : la fenêtre de Google, puis la session d'un compte déjà connu. */
   | { type: 'connexionGoogle'; externe?: ConnexionExterneRI }
   /** « se connecter avec apple ». */

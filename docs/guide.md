@@ -7508,6 +7508,53 @@ variable `GOOGLE_CLIENT_ID` du serveur, avec l'adresse de redirection
 fenêtre du système : crée aussi un ID client de type « Android » (le nom de l'application
 et l'empreinte SHA-1 de son certificat) ; le serveur garde l'ID client Web.
 
+### Une session rendue par une API existante
+
+`se connecter avec champ … et champ …` envoie l'email et le mot de passe. Une API peut demander plus (« rester
+connecté »), un second code, ou rendre la session après une inscription. La requête part alors comme les autres, et
+`ouvrir la session avec reponse` ouvre la session que la réponse contient :
+
+```humalis
+source "api" :
+    adresse "https://api.exemple.org"
+    session astratra
+
+source "entrees" :
+    adresse "https://api.exemple.org"
+    enveloppe "data"
+    erreur dans "message"
+    donnee ouverture :
+        token : texte
+        refreshToken : texte
+    route "auth/login" :
+        creer ouverture
+
+page "connexion" :
+    variable reponse = rien
+    titre "Connexion"
+    champ email "Email"
+    champ mot de passe "Mot de passe"
+    case a cocher "Rester connecté"
+    bouton "Entrer"
+    quand l'utilisateur clique sur "Entrer" :
+        essayer :
+            envoyer requete vers "auth/login" de la source "entrees" avec email = champ "Email" et password = champ "Mot de passe" et rester = champ "Rester connecté" dans reponse
+            ouvrir la session avec reponse
+            afficher "Bienvenue."
+        si erreur :
+            afficher erreur "{raison}"
+```
+
+- La réponse porte `token`, et `refreshToken` si la personne reste connectée. Déclare les deux dans la donnée, sous
+  ces noms.
+- La session est relue sur le serveur avant la suite. Sans jeton, ou si le serveur ne la reconnaît pas, la phrase
+  passe à `si erreur` ; hors d'un `essayer`, un message s'affiche et la suite ne s'exécute pas.
+- Les jetons vont dans le coffre de l'appareil et sortent de la variable. Ceux du compte d'avant s'effacent d'abord.
+- Une seconde source, sans `session astratra`, porte les routes de connexion : un mauvais mot de passe y garde le
+  message de l'API.
+- Sur le web, ce sont les cookies de la réponse qui font la session : la requête doit passer par la source
+  `session astratra`, et `erreur.statut` dit si le mot de passe est refusé (401).
+
 ### Google et Apple par une API existante
 
 Quand la connexion Google ou Apple est faite par une API qui existe déjà (une

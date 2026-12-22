@@ -2502,6 +2502,8 @@ object Session {
             try {
                 val jetonRenouvellement = Coffre.lire(CLE_RENOUVELLEMENT) ?: return@async false
                 val r = brut("/auth/refresh", "POST", fiche("refreshToken" to jetonRenouvellement)) ?: return@async false
+                // Une autre session s'est ouverte pendant la demande : cette réponse est celle du compte d'avant.
+                if (Coffre.lire(CLE_RENOUVELLEMENT) != jetonRenouvellement) return@async false
                 if (r.first !in 200..299) {
                     // Une coupure ou une limite ne ferme pas la session ; un refus, si.
                     if (r.first in listOf(400, 401, 403)) {
@@ -2542,8 +2544,20 @@ object Session {
 
     /** La réponse d'une connexion (mot de passe, code, clé d'accès) : la session s'ouvre. */
     suspend fun ouvrir(donnees: Any?) {
+        // Les jetons du compte d'avant s'effacent d'abord : une session sans renouvellement garderait le sien, et il reviendrait.
+        Coffre.effacer(CLE_JETON)
+        Coffre.effacer(CLE_RENOUVELLEMENT)
         garder(donnees)
         relire()
+    }
+
+    /** « ouvrir la session avec reponse » : la session qu'une API rend dans une réponse ordinaire. Sans jeton, rien ne change. */
+    suspend fun ouvrirAvecReponse(reponse: Any?) {
+        if (texte(champ(reponse, "token")).isEmpty()) throw ErreurHumalis("La session n'a pas pu s'ouvrir.")
+        // Un champ d'une source se lit en minuscules dans l'application : « refreshToken » y est « refreshtoken ».
+        val suite = texte(champ(reponse, "refreshToken")).ifEmpty { texte(champ(reponse, "refreshtoken")) }
+        ouvrir(if (suite.isEmpty()) fiche("token" to texte(champ(reponse, "token"))) else fiche("token" to texte(champ(reponse, "token")), "refreshToken" to suite))
+        if (personne == null) throw ErreurHumalis("La session n'a pas pu s'ouvrir.")
     }
 
     suspend fun changerMotDePasse(actuel: String, nouveau: String) {

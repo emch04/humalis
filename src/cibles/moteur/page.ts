@@ -732,6 +732,9 @@ export class GenerateurMoteur extends GenerateurPage {
         e.ligne(`${this.lu(action.resultat)} = $signee${n};`);
         return true;
       }
+      case 'ouvertureSession':
+        e.ligne(`if (!(await utilisateur.ouvrirSession(${this.dansEssai ? 'true' : ''}))) return;`);
+        return true;
       case 'connexionGoogle':
       case 'connexionApple': {
         const methode = action.type === 'connexionGoogle' ? 'seConnecterAvecGoogle' : 'seConnecterAvecApple';

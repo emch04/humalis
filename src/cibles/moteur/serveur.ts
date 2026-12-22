@@ -678,7 +678,7 @@ export const utilisateur = {
   get pret() { return pret.v; },
   get connecte() { return personne.v !== null; },
   get admin() { return personne.v?.role === 'admin'; },
-  seConnecter, seConnecterAvecGoogle, seConnecterAvecApple, changerMotDePasse, inviter, changerRole, changerCompte, activerNotifications, demanderIa, demanderIaAvec, imageEnvoyee, payer,
+  seConnecter, ouvrirSession, seConnecterAvecGoogle, seConnecterAvecApple, changerMotDePasse, inviter, changerRole, changerCompte, activerNotifications, demanderIa, demanderIaAvec, imageEnvoyee, payer,
   demanderLienMotDePasse, choisirMotDePasse, seDeconnecter, supprimerMonCompte, creerMonCompte, confirmerMonAdresse,
 };
 function entetesSession() { return ajouterCsrf(new Headers({ 'Content-Type': 'application/json', 'Accept-Language': langueDesRequetes() })); }
@@ -703,6 +703,11 @@ export async function relireSession() {
   globalThis.dispatchEvent?.(new CustomEvent('humalis:session', { detail: personne.v?.id ?? null }));
   if (TRACER_SESSION && personne.v) tracer(true);
   pret.v = true;
+}
+/** « ouvrir la session avec reponse » : les cookies de la réponse font la session, elle est seulement relue. */
+async function ouvrirSession(dansUnEssai = false) {
+  await relireSession();
+  return personne.v !== null || refuser("La session n'a pas pu s'ouvrir.", dansUnEssai);
 }
 async function seConnecter(email, motDePasse, dansUnEssai = false) {
   let reponse;

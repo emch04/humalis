@@ -31,6 +31,10 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
   const module = (liste: string[]) => [...new Set(liste)].map((n) => `export const ${n} = ${bouchons[n] ?? '(...a) => undefined'};`).join('\n');
   ecrire('package.json', '{ "type": "module" }');
   ecrire('serveur.js', (fichiers.get('src/humalis/serveur.js') as string).replaceAll('import.meta.env', '({})').replace(/^import \{ createSessionClient, SessionExpiredError \} from '@astratra\/client';$/m, 'class SessionExpiredError extends Error {}\nconst createSessionClient = (o) => ({ request: (c, f) => o.request(c, f), fetch: (c, f) => f(), call: (c, f) => f() });'));
+  // Ce que le transport importe d'autre (les fenêtres du compte, la session suivie) ne se joue pas ici.
+  for (const [, importes, nomModule] of (fichiers.get('src/humalis/serveur.js') as string).matchAll(/import \{([^}]*)\} from '\.\/([\w-]+)\.js'/g)) {
+    if (!['moteur', 'outils'].includes(nomModule!)) ecrire(`${nomModule}.js`, importes!.split(',').map((x) => `export const ${x.trim().split(' as ')[0]} = () => ({});`).join('\n'));
+  }
   ecrire('moteur.js', module([...noms('moteur'), 'signal', 'nettoyer']));
   ecrire('outils.js', module([...noms('outils'), 'afficherMessage']));
   for (const autre of [...page.matchAll(/from '\.\.\/humalis\/([\w-]+)\.js'/g)].map((m) => m[1]!)) if (!['serveur', 'moteur', 'outils'].includes(autre)) ecrire(`${autre}.js`, module(noms(autre)));

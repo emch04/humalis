@@ -3074,6 +3074,13 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
 
   // « se connecter avec … », « se deconnecter » : « se » est un petit mot
   // déjà sauté, comme dans « la page se charge ».
+  // « ouvrir la session avec reponse » : la session qu'une API rend dans une réponse ordinaire.
+  if (estLeMot(flux.actuel(), 'ouvrir') && estLeMot(flux.regarder(1), 'session')) {
+    const debut = flux.avancer();
+    flux.avancer();
+    flux.attendre('MOT_CLE', 'avec', '« avec » suivi de la variable qui a reçu la réponse : ouvrir la session avec reponse');
+    return { type: 'OuvertureSession', reponse: analyserExpression(flux), ligne: debut.ligne };
+  }
   // « se connecter par cle d'acces » : sans mot de passe.
   if (estLeMot(flux.actuel(), 'connecter') && estLeMot(flux.regarder(1), 'par') && estLeMot(flux.regarder(2), 'cle') && estLeMot(flux.regarder(3), 'acces')) {
     const debut = flux.avancer();

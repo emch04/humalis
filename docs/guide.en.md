@@ -7470,6 +7470,23 @@ You need a Google OAuth client ID ("Web application"), in the server's
 system window: also create an "Android" client ID (the application's name and the SHA-1
 fingerprint of its certificate); the server keeps the Web client ID.
 
+### A session returned by an existing API
+
+`se connecter avec champ … et champ …` sends the email and the password. An API may want more ("stay signed in"), a
+second code, or return the session after a sign-up. The request then goes like any other, and
+`ouvrir la session avec reponse` ("open the session with the answer") opens the session that the answer contains:
+`envoyer requete vers "auth/login" de la source "entrees" avec email = champ "Email" … dans reponse`, then
+`ouvrir la session avec reponse`.
+
+- The answer carries `token`, and `refreshToken` if the person stays signed in. Declare both in the data type, under
+  these names.
+- The session is read again on the server before going on. Without a token, or if the server does not recognise it,
+  the sentence goes to `si erreur`; outside `essayer`, a message is shown and the rest does not run.
+- The tokens go into the device's vault and leave the variable. Those of the previous account are erased first.
+- A second source, without `session astratra`, carries the sign-in routes: a wrong password keeps the API's message there.
+- On the web, the cookies of the answer make the session: the request must go through the `session astratra` source,
+  and `erreur.statut` tells whether the password was refused (401).
+
 ### Google and Apple through an existing API
 
 When Google or Apple sign-in is handled by an API that already exists (a `source` with

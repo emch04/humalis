@@ -576,15 +576,19 @@ public static class Session
     /// <summary>Le jeton d'accès dure 15 minutes ; le jeton de renouvellement en donne un autre. Plusieurs refus, un seul renouvellement.</summary>
     public static Task<bool> Renouveler()
     {
-        return renouvellement ??= Faire();
+        // Sans jeton de renouvellement, il n'y a rien à demander : cette réponse immédiate ne se garde pas pour la session d'après.
+        return Coffre.Lire(CleRenouvellement) is null ? Task.FromResult(false) : renouvellement ??= Faire();
 
         static async Task<bool> Faire()
         {
+            await Task.Yield();
             try
             {
                 if (Coffre.Lire(CleRenouvellement) is not { } suite) return false;
                 using var r = Requete("/auth/refresh", HttpMethod.Post, V.FicheDe(("refreshToken", suite)));
                 using var reponse = await http.SendAsync(r);
+                // Une autre session s'est ouverte pendant la demande : cette réponse est celle du compte d'avant.
+                if (Coffre.Lire(CleRenouvellement) != suite) return false;
                 if (!reponse.IsSuccessStatusCode)
                 {
                     // Une coupure ou une limite ne ferme pas la session ; un refus, si.
@@ -641,9 +645,24 @@ public static class Session
     public static async Task Ouvrir(object? donnees)
     {
         personne.Ecrire(null);
+        // Ses jetons aussi : une session sans renouvellement garderait le sien, et il reviendrait.
+        Coffre.Effacer(CleJeton);
+        Coffre.Effacer(CleRenouvellement);
+        Coffre.Effacer(ClePersonne);
         Garder(donnees);
         demande = Relire();
         await demande;
+    }
+
+    /// <summary>« ouvrir la session avec reponse » : la session qu'une API rend dans une réponse ordinaire. Sans jeton, rien ne change.</summary>
+    public static async Task OuvrirAvecReponse(object? reponse)
+    {
+        if (V.T(V.Champ(reponse, "token")).Length == 0) throw new ErreurHumalis("La session n'a pas pu s'ouvrir.");
+        // Un champ d'une source se lit en minuscules dans l'application : « refreshToken » y est « refreshtoken ».
+        var suite = V.T(V.Champ(reponse, "refreshToken"));
+        if (suite.Length == 0) suite = V.T(V.Champ(reponse, "refreshtoken"));
+        await Ouvrir(suite.Length == 0 ? V.FicheDe(("token", V.T(V.Champ(reponse, "token")))) : V.FicheDe(("token", V.T(V.Champ(reponse, "token"))), ("refreshToken", suite)));
+        if (personne.Valeur is not Fiche) throw new ErreurHumalis("La session n'a pas pu s'ouvrir.");
     }
 
     /// <summary>Vrai si la session est ouverte ; faux si la personne a fermé l'écran du code.</summary>

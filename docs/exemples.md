@@ -1079,6 +1079,9 @@ page "catalogue" :
 - Un seul objet, sans liste : `modifier p dans "projets/:id/droits" de la source "api" avec droits = "lecture"`,
   `supprimer p de "projets/:id/secret" de la source "api"` (`:id` prend l'identifiant de `p`), et
   `modifier moi dans "profil" de la source "api" avec prenom = "Ada"` quand la route dit `lire un profil`.
+- Une API qui rend la session dans une réponse ordinaire (« rester connecté », un second code, une inscription) :
+  `envoyer requete vers "auth/login" de la source "entrees" avec … dans reponse`, puis `ouvrir la session avec reponse`.
+  La donnée déclare `token` et `refreshToken`.
 - Une API qui veut une confirmation : `supprimer projet de "projets" de la
   source "api" avec confirmation = nom_tape`. Les champs partent dans le corps
   du DELETE, sous leur nom exact ; une preuve récente les renvoie aussi.

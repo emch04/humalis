@@ -1137,6 +1137,12 @@ class Construction {
     });
   }
 
+  /** Une fois la session ouverte, ses jetons sont dans le coffre de l'appareil : ils ne restent pas dans la variable de la page. */
+  private sansSesJetons(reponse: Expression): Action[] {
+    const champs = this.analyse.jetonsDeSession.get(reponse) ?? [];
+    return champs.flatMap((champ) => this.actionsSansLigne([{ type: 'Affectation', nom: (reponse as { nom: string }).nom, champs: [champ], valeur: { type: 'Chaine', parties: [], ligne: reponse.ligne }, ligne: reponse.ligne }]));
+  }
+
   private actionsSansLigne(instructions: Instruction[]): Action[] {
     const actions: Action[] = [];
 
@@ -1411,6 +1417,10 @@ class Construction {
 
         case 'ConnexionApple':
           actions.push({ type: 'connexionApple', ...(instruction.externe ? { externe: this.externe(instruction.externe) } : {}) });
+          break;
+
+        case 'OuvertureSession':
+          actions.push({ type: 'ouvertureSession', reponse: this.valeur(instruction.reponse) }, ...this.sansSesJetons(instruction.reponse));
           break;
 
         case 'ConnexionCleAcces':

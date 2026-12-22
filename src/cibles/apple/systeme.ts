@@ -1428,6 +1428,8 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
             defer { renouvellement = nil }
             guard let jeton = jetonRenouvellement, let r = requete("/auth/refresh", methode: "POST", corps: ["refreshToken": jeton]) else { return false }
             guard let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(r, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse else { return false }
+            // Une autre session s'est ouverte pendant la demande : cette réponse est celle du compte d'avant.
+            guard jetonRenouvellement == jeton else { return false }
             guard (200..<300).contains(http.statusCode) else {
                 // Une coupure ou une limite ne ferme pas la session ; un refus, si.
                 if [400, 401, 403].contains(http.statusCode) {
@@ -1488,8 +1490,20 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         // Tant que la personne n'est pas reconnue, rien de ce qui attendait ne part avec sa session.
         compteGarde = nil
         Coffre.effacer(Session.cleCompte)
+        // Les jetons du compte d'avant s'effacent d'abord : une session sans renouvellement garderait le sien, et il reviendrait.
+        Coffre.effacer(Session.cleJeton)
+        Coffre.effacer(Session.cleRenouvellement)
         garder(corps["data"])
         await relire()
+    }
+
+    /** « ouvrir la session avec reponse » : la session qu'une API rend dans une réponse ordinaire. Sans jeton, rien ne change. */
+    func ouvrirAvecReponse(_ reponse: ValeurHumalis) async throws {
+        guard !reponse["token"].enTexte.isEmpty else { throw ErreurHumalis.refus("La session n'a pas pu s'ouvrir.") }
+        // Un champ d'une source se lit en minuscules dans l'application : « refreshToken » y est « refreshtoken ».
+        let suite = reponse["refreshToken"].enTexte.isEmpty ? reponse["refreshtoken"].enTexte : reponse["refreshToken"].enTexte
+        await ouvrirSession(.fiche(["data": .fiche(["token": .texte(reponse["token"].enTexte)].merging(suite.isEmpty ? [:] : ["refreshToken": .texte(suite)]) { $1 })]))
+        if personne == nil { throw ErreurHumalis.refus("La session n'a pas pu s'ouvrir.") }
     }
 
     /** Un jeton d'identité (Apple, Google) : le serveur le vérifie et ouvre la session d'un compte déjà connu. */
