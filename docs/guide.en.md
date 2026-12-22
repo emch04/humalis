@@ -8922,6 +8922,7 @@ page "figures" :
     variable visits = [120, 180, 150, 210, 260, 320, 90]
     titre "Our figures"
     graphique en courbe sales avec etiquette month et valeur amount en euros et description "Sales rise from January to February, then dip slightly in March."
+    graphique en courbe douce et remplie sales avec etiquette month et valeur purchases en euros et description "Purchases follow sales, a little lower."
     graphique en barres sales avec etiquette month et description "Sales exceed purchases every month." :
         serie "Sales" valeur amount en euros avec couleur bleu
         serie "Purchases" valeur purchases en euros avec couleur orange
@@ -8930,6 +8931,10 @@ page "figures" :
 ```
 
 The kinds: `en courbe` (line), `en barres` (bars), `en camembert` (pie).
+
+`en courbe douce et remplie` (smooth and filled) rounds the line and lays a background of the same
+colour under it, fading out down to zero. The curve goes through every value without ever overshooting
+it: it shows no peak and no dip that the data does not have. The two words go together, before the list.
 
 Charts can be read by touch or with the mouse: touching a point, a bar or a
 slice shows its label and value, and sliding a finger moves the bubble along.

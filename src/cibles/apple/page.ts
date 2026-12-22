@@ -1468,7 +1468,7 @@ export class GenerateurPage implements HotePage {
       if (!this.exact!.de(noeud) || !parties) return false;
       // Le même dessin que le site : sa géométrie, et le style de chaque partie (Humalis/GraphiquesDessines.swift).
       const styles = [...parties].map(([cle, code]) => `${chaineSwift(cle)}: ${code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1')}`).join(', ');
-      this.boiteExacte(e, noeud, () => e.ligne(`${this.appelGraphique(noeud, 'GraphiqueDessineHumalis')}, styles: [${styles}]).itemHumalis(StyleHumalis.ligne)`), [`.accessibilityIdentifier(${chaineSwift(noeud.id)})`]);
+      this.boiteExacte(e, noeud, () => e.ligne(`${this.appelGraphique(noeud, 'GraphiqueDessineHumalis')}${noeud.adoucie ? ', adoucie: true' : ''}, styles: [${styles}]).itemHumalis(StyleHumalis.ligne)`), [`.accessibilityIdentifier(${chaineSwift(noeud.id)})`]);
       return true;
     }
     if (noeud.type !== 'element') return false;
@@ -2317,7 +2317,7 @@ export class GenerateurPage implements HotePage {
 
   private ecrireGraphique(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'graphique' }>): void {
     const proportions = noeud.proportions ? `, proportions: ${noeud.proportions[0]} / ${noeud.proportions[1]}` : '';
-    e.ligne(`${this.appelGraphique(noeud, 'GraphiqueHumalis').replace(/, couleurs: \[[^\]]*\]|, proportions: \[[^\]]*\]/g, '')}${proportions})`);
+    e.ligne(`${this.appelGraphique(noeud, 'GraphiqueHumalis').replace(/, couleurs: \[[^\]]*\]|, proportions: \[[^\]]*\]/g, '')}${proportions}${noeud.adoucie ? ', adoucie: true' : ''})`);
     e.indenter(() => e.ligne(`.accessibilityIdentifier(${chaineSwift(noeud.id)})`));
   }
 

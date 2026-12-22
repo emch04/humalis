@@ -1104,6 +1104,8 @@ struct GraphiqueHumalis: View {
     let series: [SerieHumalis]
     var devise: DeviseHumalis? = nil
     var proportions: CGFloat? = nil
+    /** « courbe douce et remplie » : arrondie sans dépasser les valeurs, avec un fond qui s'efface. */
+    var adoucie = false
 
     private struct Point: Identifiable {
         let id: String
@@ -1131,8 +1133,18 @@ struct GraphiqueHumalis: View {
                 .foregroundStyle(by: .value("Série", point.serie))
                 .position(by: .value("Série", point.serie))
         case .courbe:
-            LineMark(x: .value("Libellé", point.etiquette), y: .value(point.serie, point.valeur))
-                .foregroundStyle(by: .value("Série", point.serie))
+            if adoucie {
+                let couleur = couleurs[series.firstIndex { $0.nom == point.serie } ?? 0]
+                AreaMark(x: .value("Libellé", point.etiquette), yStart: .value(point.serie, 0), yEnd: .value(point.serie, point.valeur), series: .value("Série", point.serie))
+                    .interpolationMethod(.monotone)
+                    .foregroundStyle(LinearGradient(colors: [couleur.opacity(0.28), couleur.opacity(0)], startPoint: .top, endPoint: .bottom))
+                LineMark(x: .value("Libellé", point.etiquette), y: .value(point.serie, point.valeur))
+                    .interpolationMethod(.monotone)
+                    .foregroundStyle(by: .value("Série", point.serie))
+            } else {
+                LineMark(x: .value("Libellé", point.etiquette), y: .value(point.serie, point.valeur))
+                    .foregroundStyle(by: .value("Série", point.serie))
+            }
             PointMark(x: .value("Libellé", point.etiquette), y: .value(point.serie, point.valeur))
                 .foregroundStyle(by: .value("Série", point.serie))
         case .camembert:

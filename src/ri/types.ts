@@ -949,6 +949,8 @@ export interface GraphiqueRI {
   /** L'identifiant de la figure : ses dessins s'y rattachent par aria-labelledby. */
   id: string;
   genre: 'courbe' | 'barres' | 'camembert';
+  /** « courbe douce et remplie » : arrondie sans dépasser les valeurs, avec un fond qui s'efface jusqu'à zéro. */
+  adoucie?: true;
   liste: Valeur;
   /** Le champ des libellés (liste de fiches ou de données). */
   etiquette?: string;

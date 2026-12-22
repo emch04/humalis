@@ -1026,6 +1026,7 @@ serveur "boutique" :
 - HUM-0340 Un marqueur sans position : le marqueur a besoin de sa position
 - HUM-0341 Les tuiles d’une carte viennent d’un fournisseur : cette carte appelle un fournisseur de tuiles
 - HUM-0342 Un graphique sans genre : il manque le genre du graphique
+- HUM-3712 Une courbe « douce » ou « remplie » seulement : se lit seulement dans « graphique en courbe douce et remplie »
 - HUM-0343 Une série hors d’un graphique : « serie » se place dans un graphique en bloc
 - HUM-0344 Une option de graphique inconnue : n’est pas une option de graphique
 - HUM-0345 Autre chose qu’une série dans un graphique : chaque ligne est une série

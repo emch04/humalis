@@ -159,7 +159,7 @@ export function cssGraphique(codes: string[], couleursTheme: string[] = []): str
 .humalis-graphique-courbe { fill: none; stroke: var(--humalis-serie); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .humalis-graphique-barre, .humalis-graphique-repere, path.humalis-graphique-part { fill: var(--humalis-serie); }
 path.humalis-graphique-part { stroke: var(--humalis-page); stroke-width: 2; }
-${couleurs.map((nom) => `.humalis-graphique-c-${nom} { --humalis-serie: var(--humalis-${nom}); }`).join('\n')}
+${codes.some((c) => c.includes('remplie: true')) ? '.humalis-graphique-fondu { stop-color: var(--humalis-serie); }\n' : ''}${couleurs.map((nom) => `.humalis-graphique-c-${nom} { --humalis-serie: var(--humalis-${nom}); }`).join('\n')}
 .humalis-graphique-legende ul { list-style: none; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; padding: 0; margin: 0.5rem 0 0; }
 .humalis-graphique-legende li { display: inline-flex; align-items: center; gap: 0.4rem; }
 .humalis-graphique-legende svg { width: 0.85rem; height: 0.85rem; }

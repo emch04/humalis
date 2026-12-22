@@ -154,6 +154,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -178,9 +179,32 @@ fun graduations(minimum: Double, maximum: Double): List<Double> {
     return (Math.floor(minimum / pas + 1e-9).toInt()..Math.ceil(max / pas - 1e-9).toInt()).map { it * pas }
 }
 
+/**
+ * Une courbe arrondie qui passe par chaque point et ne dépasse jamais ses voisins (une interpolation cubique monotone, comme
+ * sur le web) : elle ne montre ni un sommet ni un creux que les données n'ont pas.
+ */
+private fun courbeDouce(points: List<Offset>): Path {
+    val pentes = points.zipWithNext { a, b -> (b.y - a.y) / (b.x - a.x) }
+    fun signe(v: Float) = if (v < 0) -1f else 1f
+    val tangentes = FloatArray(points.size)
+    for (i in 1 until points.size - 1) tangentes[i] = (signe(pentes[i - 1]) + signe(pentes[i])) * minOf(Math.abs(pentes[i - 1]), Math.abs(pentes[i]), Math.abs(pentes[i - 1] + pentes[i]) / 4)
+    if (points.size == 2) tangentes.fill(pentes[0])
+    else {
+        tangentes[0] = (3 * pentes.first() - tangentes[1]) / 2
+        tangentes[points.size - 1] = (3 * pentes.last() - tangentes[points.size - 2]) / 2
+    }
+    val chemin = Path()
+    chemin.moveTo(points[0].x, points[0].y)
+    points.zipWithNext().forEachIndexed { i, (a, b) ->
+        val tiers = (b.x - a.x) / 3
+        chemin.cubicTo(a.x + tiers, a.y + tiers * tangentes[i], b.x - tiers, b.y - tiers * tangentes[i + 1], b.x, b.y)
+    }
+    return chemin
+}
+
 /** « graphique en courbe … », « en barres … », « en camembert … » : le dessin, sa description, et la table de ses données. */
 @Composable
-fun GraphiqueHumalis(genre: String, titre: String, description: String, etiquettes: List<String>, series: List<SerieHumalis>, devise: String? = null, proportions: Float = 16f / 9f, modifier: Modifier = Modifier) {
+fun GraphiqueHumalis(genre: String, titre: String, description: String, etiquettes: List<String>, series: List<SerieHumalis>, devise: String? = null, proportions: Float = 16f / 9f, adoucie: Boolean = false, modifier: Modifier = Modifier) {
     val palette = PALETTE.map { it.lue() }
     val couleurs = series.mapIndexed { i, s -> s.couleur?.lue() ?: palette[i % palette.size] }
     val encre = MaterialTheme.colorScheme.onSurfaceVariant
@@ -239,6 +263,22 @@ fun GraphiqueHumalis(genre: String, titre: String, description: String, etiquett
                         val y = yDe(Math.max(v, 0.0))
                         drawRoundRect(couleurs[s], Offset(x + 1.dp.toPx(), y), Size(barre - 2.dp.toPx(), yDe(Math.min(v, 0.0)) - y), CornerRadius(3.dp.toPx()))
                     }
+                }
+            } else if (adoucie) {
+                // « courbe douce et remplie » : les fonds d'abord, puis les traits et leurs repères.
+                val traces = series.map { serie -> serie.valeurs.mapIndexed { i, v -> Offset(gauche + colonne * i + colonne / 2, yDe(v)) } }
+                traces.forEachIndexed { s, points ->
+                    if (points.size < 2) return@forEachIndexed
+                    val fond = courbeDouce(points)
+                    fond.lineTo(points.last().x, yDe(0.0))
+                    fond.lineTo(points.first().x, yDe(0.0))
+                    fond.close()
+                    val place = fond.getBounds()
+                    drawPath(fond, Brush.verticalGradient(listOf(couleurs[s].copy(alpha = 0.28f), couleurs[s].copy(alpha = 0f)), place.top, place.bottom))
+                }
+                traces.forEachIndexed { s, points ->
+                    if (points.size > 1) drawPath(courbeDouce(points), couleurs[s], style = Stroke(width = 2.5f.dp.toPx()))
+                    points.forEach { drawCircle(couleurs[s], 4.dp.toPx(), it) }
                 }
             } else {
                 series.forEachIndexed { s, serie ->

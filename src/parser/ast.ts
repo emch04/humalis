@@ -1474,6 +1474,8 @@ export interface TableauDonnees {
 export interface Graphique {
   type: 'Graphique';
   genre: GenreGraphique;
+  /** « graphique en courbe douce et remplie … » : arrondie, avec un fond qui s'efface vers le bas. */
+  adoucie?: true;
   /** La liste dessinée : des fiches, des données, ou des nombres. */
   liste: Expression;
   /** « etiquette mois » : le champ des libellés. */

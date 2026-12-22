@@ -21,7 +21,7 @@ export { GEOMETRIE_JS, HTML_GRAPHIQUE_JS } from './textes.js';
 
 // ─── Les mêmes types, pour le compilateur ───────────────────────────────
 
-export type Role = 'axe' | 'grille' | 'graduation' | 'etiquette' | 'courbe' | 'barre' | 'repere' | 'part';
+export type Role = 'axe' | 'grille' | 'graduation' | 'etiquette' | 'courbe' | 'barre' | 'repere' | 'part' | 'aire';
 export type Forme =
   | { type: 'ligne'; x1: number; y1: number; x2: number; y2: number; role: Role }
   | { type: 'texte'; x: number; y: number; texte: string; ancre: 'start' | 'middle' | 'end'; role: Role }
@@ -31,6 +31,9 @@ export type Forme =
 
 export interface ConfigGraphique {
   genre: 'courbe' | 'barres' | 'camembert';
+  /** « courbe douce et remplie ». */
+  douce?: boolean;
+  remplie?: boolean;
   etiquette?: string;
   etiquettes?: readonly unknown[];
   nomEtiquettes?: string;

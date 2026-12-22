@@ -1364,6 +1364,7 @@ export class CssExact {
           for (const [nom, cle] of [['large', 'l'], ['etroit', 'e']] as const) {
             const svg = partie('svg', [`humalis-graphique-${nom}`], f, nom);
             for (const { role, tag } of PARTIES_GRAPHIQUE) {
+              if (role === 'aire' && !n.adoucie) continue;
               partie(tag, [`humalis-graphique-${role}`], svg, `${cle}:${role}`);
               if (['courbe', 'repere', 'barre', 'part'].includes(role)) for (const c of couleurs) partie(tag, [`humalis-graphique-${role}`, `humalis-graphique-c-${c}`], svg, `${cle}:${role}:${c}`);
             }

@@ -404,6 +404,7 @@ export const CODES: Record<string, string> = {
   "marqueur-sans-position": "HUM-0340",
   "carte-fournisseur-de-tuiles": "HUM-0341",
   "graphique-sans-genre": "HUM-0342",
+  "graphique-courbe-douce": "HUM-3712",
   "serie-hors-graphique": "HUM-0343",
   "option-de-graphique-inconnue": "HUM-0344",
   "ligne-de-graphique": "HUM-0345",

@@ -17,6 +17,7 @@ function reglage(noeud: GraphiqueRI): Omit<ConfigHtml, 'description' | 'etiquett
   return {
     id: noeud.id,
     genre: noeud.genre,
+    ...(noeud.adoucie ? { douce: true, remplie: true } : {}),
     ...(noeud.etiquette !== undefined ? { etiquette: camel(noeud.etiquette) } : {}),
     nomEtiquettes: noeud.nomEtiquettes,
     series: noeud.series.map((s) => ({ nom: s.nom, ...(s.valeur !== undefined ? { valeur: camel(s.valeur) } : {}), ...(s.couleur ? { couleur: s.couleur } : {}) })),
@@ -84,7 +85,7 @@ function dessinLisible(lecture, config, suffixe, nom, choisir, courant) {
   const formes = g.formes.map((f, i) => {
     if (defilant && f.role === 'graduation') return '';
     // Sans <title> : la bulle remplace l'infobulle du navigateur.
-    const html = formeHtml(Object.assign({}, f, { titre: undefined }));
+    const html = formeHtml(Object.assign({}, f, { titre: undefined }), id);
     const ligne = lecture.lignesDesFormes[i];
     return ligne >= 0 ? html.replace(/^<(\w+)/, '<$1 data-ligne="' + ligne + '"') : html;
   });

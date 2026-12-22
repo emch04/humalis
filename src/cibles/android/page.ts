@@ -1728,7 +1728,7 @@ export class GenerateurPage implements HoteActions {
     const proportions = noeud.proportions ? `, proportions = ${noeud.proportions[0]}f / ${noeud.proportions[1]}f` : '';
     const css = this.css(noeud.classes, 'bloc');
     const m = css.dehors + css.decor + css.dedans;
-    e.ligne(`GraphiqueHumalis(${chaineKotlin(noeud.genre)}, ${titre}, ${this.valeurs.t(noeud.description)}, ${etiquettes}, listOf(${series.join(', ')})${noeud.devise ? `, devise = ${chaineKotlin(noeud.devise)}` : ''}${proportions}${m ? `, modifier = Modifier${m}` : ''})`);
+    e.ligne(`GraphiqueHumalis(${chaineKotlin(noeud.genre)}, ${titre}, ${this.valeurs.t(noeud.description)}, ${etiquettes}, listOf(${series.join(', ')})${noeud.devise ? `, devise = ${chaineKotlin(noeud.devise)}` : ''}${proportions}${noeud.adoucie ? ', adoucie = true' : ''}${m ? `, modifier = Modifier${m}` : ''})`);
   }
 
   private ecrireCarte(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'carte' }>): void {

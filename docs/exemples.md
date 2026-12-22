@@ -1637,6 +1637,16 @@ page "ventes" :
     graphique en courbe ventes avec etiquette mois et valeur montant en FC et description "Les ventes passent de 120 000 FC en janvier à 150 000 FC en mars, avec un sommet en février."
 ```
 
+`courbe douce et remplie` arrondit la ligne, sans jamais dépasser les valeurs,
+et pose dessous un fond qui s'efface jusqu'à zéro.
+
+```humalis
+page "tendance" :
+    titre "La tendance"
+    variable ventes = [fiche avec mois "Janvier" et montant 120000, fiche avec mois "Février" et montant 180000, fiche avec mois "Mars" et montant 150000]
+    graphique en courbe douce et remplie ventes avec etiquette mois et valeur montant et description "Les ventes montent en février, puis baissent un peu en mars."
+```
+
 Plusieurs séries : un bloc, une ligne `serie` par série. Une liste de
 nombres prend ses libellés dans `etiquettes`. Le camembert a une seule
 série, et chaque part sa couleur.

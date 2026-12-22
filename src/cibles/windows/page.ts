@@ -842,6 +842,7 @@ export class GenerateurBloc implements HoteActions {
       `() => ${this.x.enTexte(n.description)}`,
     ];
     if (n.proportions) args.push(String(Number((n.proportions[0] / n.proportions[1]).toFixed(4))));
+    if (n.adoucie) args.push('adoucie: true');
     return this.styler(`GraphiqueFabrique.Creer(${args.join(', ')})`, n.classes, [], 'bloc');
   }
 

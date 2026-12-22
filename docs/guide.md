@@ -8948,6 +8948,7 @@ page "chiffres" :
     variable visites = [120, 180, 150, 210, 260, 320, 90]
     titre "Nos chiffres"
     graphique en courbe ventes avec etiquette mois et valeur montant en euros et description "Les ventes montent de janvier à février, puis baissent un peu en mars."
+    graphique en courbe douce et remplie ventes avec etiquette mois et valeur achats en euros et description "Les achats suivent les ventes, d'un peu plus bas."
     graphique en barres ventes avec etiquette mois et description "Les ventes dépassent les achats chaque mois." :
         serie "Ventes" valeur montant en euros avec couleur bleu
         serie "Achats" valeur achats en euros avec couleur orange
@@ -8956,6 +8957,10 @@ page "chiffres" :
 ```
 
 Les genres : `en courbe`, `en barres`, `en camembert`.
+
+`en courbe douce et remplie` arrondit la ligne et pose dessous un fond de la même couleur, qui
+s'efface jusqu'à zéro. La courbe passe par chaque valeur sans jamais la dépasser : elle ne montre ni un
+sommet ni un creux que les données n'ont pas. Les deux mots vont ensemble, avant la liste.
 
 On lit un graphique au doigt ou à la souris : toucher un point, une barre ou
 une part montre son étiquette et sa valeur, et glisser le doigt fait suivre la

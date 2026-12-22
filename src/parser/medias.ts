@@ -151,13 +151,35 @@ export function analyserGraphique(flux: FluxTokens, lecteur: LecteurGraphique): 
   }
   flux.avancer();
   flux.avancer();
-  const graphique: Graphique = { type: 'Graphique', genre, liste: lecteur.expression(flux), series: [], classes: [], ligne: debut.ligne };
+  const adoucie = lireCourbeDouce(flux, genre);
+  const graphique: Graphique = { type: 'Graphique', genre, ...(adoucie ? { adoucie } : {}), liste: lecteur.expression(flux), series: [], classes: [], ligne: debut.ligne };
   if (flux.accepter('MOT_CLE', 'avec')) {
     do lireOptionGraphique(flux, graphique, lecteur);
     while (flux.accepter('MOT_CLE', 'et'));
   }
   if (flux.accepter('PONCTUATION', ':')) graphique.series = lireSeries(flux);
   return graphique;
+}
+
+/**
+ * « courbe douce et remplie » : les deux mots ensemble, avant la liste. Une liste peut s'appeler « douce »
+ * (« graphique en courbe douce avec … ») : un mot seul n'est un adjectif que devant une autre valeur.
+ */
+function lireCourbeDouce(flux: FluxTokens, genre: GenreGraphique): true | undefined {
+  const mot = motDe(flux);
+  if (mot !== 'douce' && mot !== 'remplie') return undefined;
+  const suivant = flux.regarder(1);
+  const lies = estLeMot(suivant, 'et') && ['douce', 'remplie'].includes(motDe(flux, 2));
+  if (genre === 'courbe' && lies && mot === 'douce' && motDe(flux, 2) === 'remplie') {
+    for (let i = 0; i < 3; i++) flux.avancer();
+    return true;
+  }
+  const devantUneListe = suivant.type === 'IDENTIFIANT' || (suivant.type === 'PONCTUATION' && suivant.valeur === '[');
+  if (!lies && !devantUneListe) return undefined;
+  throw new ErreurSyntaxique(
+    `« ${flux.actuel().original ?? flux.actuel().valeur} » se lit seulement dans « graphique en courbe douce et remplie », avec les deux mots dans cet ordre, puis la liste. Par exemple : graphique en courbe douce et remplie ventes avec etiquette mois et valeur montant et description "…"`,
+    flux.actuel().ligne,
+  );
 }
 
 function lireOptionGraphique(flux: FluxTokens, graphique: Graphique, lecteur: LecteurGraphique): void {
