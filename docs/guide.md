@@ -5060,6 +5060,10 @@ départ : si `nom` arrive plus tard, après une lecture du serveur par exemple, 
 champ se remplit. Dès qu'elle y a écrit, ce qu'elle a écrit reste. Après l'envoi
 du formulaire, le champ reprend sa valeur de départ au lieu d'être vidé.
 
+Un événement peut ranger la saisie dans la même variable
+(`changer brouillon par champ "Message"`). Le champ et la variable restent alors égaux, et le
+champ la suit encore : `changer brouillon par ""` le vide, une fois le message parti.
+
 La valeur suit la sorte du champ : un nombre s'écrit tel quel, une date au format
 `AAAA-MM-JJ`, et une case à cocher attend `vrai` ou `faux`. Un champ placé dans
 `pour chaque` ne prend pas de valeur de départ.
