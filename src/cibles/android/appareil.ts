@@ -248,6 +248,8 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Une photo prise, un fichier choisi ou reçu, un son enregistré : l'application en garde une copie dans son cache, et la
@@ -273,16 +275,17 @@ object FichiersGardes {
 }
 
 /** « en base64 de piece », « octets de piece » : le contenu d'un fichier choisi, 25 Mo au plus. */
-fun octetsDuFichierHumalis(fiche: Any?): ByteArray {
+suspend fun octetsDuFichierHumalis(fiche: Any?): ByteArray = withContext(Dispatchers.IO) {
+    // Hors du fil de l'écran : un gros fichier ne le fige pas.
     val chemin = texte(champ(fiche, "chemin"))
     if (chemin.isEmpty()) throw ErreurHumalis("Choisissez d'abord un fichier.")
     val fichier = FichiersGardes.ouvrir(chemin) ?: throw ErreurHumalis("Le fichier n'a pas pu être lu.")
     if (fichier.length() > 25L * 1024 * 1024) throw ErreurHumalis("Ce fichier est trop gros : 25 Mo au plus.")
-    return try { fichier.readBytes() } catch (e: IOException) { throw ErreurHumalis("Le fichier n'a pas pu être lu.") }
+    try { fichier.readBytes() } catch (e: IOException) { throw ErreurHumalis("Le fichier n'a pas pu être lu.") }
 }
 
 /** Le même, hors d'un « essayer » : la raison s'affiche, et l'événement s'arrête. */
-fun octetsDuFichierOuDire(fiche: Any?): ByteArray? =
+suspend fun octetsDuFichierOuDire(fiche: Any?): ByteArray? =
     try { octetsDuFichierHumalis(fiche) } catch (e: ErreurHumalis) { Messages.afficher(e.raison, "erreur"); null }
 
 /**

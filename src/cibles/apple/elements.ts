@@ -835,17 +835,20 @@ struct FichierChoisi: Codable, Hashable, Sendable, AffichableHumalis {
 }
 
 /** « en base64 de piece », « octets de piece » : le contenu d'un fichier choisi, 25 Mo au plus. */
-func octetsDuFichierHumalis(_ fichier: FichierChoisi?) throws -> OctetsHumalis {
-    guard let fichier else { throw ErreurHumalis.refus("Choisissez d'abord un fichier.") }
-    let taille = (try? FileManager.default.attributesOfItem(atPath: fichier.url.path)[.size] as? Int) ?? 0
-    if taille > 25 * 1024 * 1024 { throw ErreurHumalis.refus("Ce fichier est trop gros : 25 Mo au plus.") }
-    guard let donnees = try? Data(contentsOf: fichier.url) else { throw ErreurHumalis.refus("Le fichier n'a pas pu être lu.") }
-    return OctetsHumalis(donnees)
+func octetsDuFichierHumalis(_ fichier: FichierChoisi?) async throws -> OctetsHumalis {
+    guard let url = fichier?.url else { throw ErreurHumalis.refus("Choisissez d'abord un fichier.") }
+    // Hors du fil de l'écran : un gros fichier, ou un fichier encore dans le nuage, ne le fige pas.
+    return try await Task.detached(priority: .userInitiated) {
+        let taille = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+        if taille > 25 * 1024 * 1024 { throw ErreurHumalis.refus("Ce fichier est trop gros : 25 Mo au plus.") }
+        guard let donnees = try? Data(contentsOf: url) else { throw ErreurHumalis.refus("Le fichier n'a pas pu être lu.") }
+        return OctetsHumalis(donnees)
+    }.value
 }
 
 /** Le même, hors d'un « essayer » : la raison s'affiche, et l'événement s'arrête. */
-@MainActor func octetsDuFichierOuDire(_ fichier: FichierChoisi?) -> OctetsHumalis? {
-    do { return try octetsDuFichierHumalis(fichier) } catch {
+@MainActor func octetsDuFichierOuDire(_ fichier: FichierChoisi?) async -> OctetsHumalis? {
+    do { return try await octetsDuFichierHumalis(fichier) } catch {
         Messages.commun.afficher(raisonDe(error), .erreur)
         return nil
     }

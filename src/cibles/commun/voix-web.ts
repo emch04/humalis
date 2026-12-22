@@ -8,7 +8,7 @@
  */
 import type { ActionVoixRI, MorceauAdresseRI, Valeur } from '../../ri/types.js';
 
-export const NOMS_DIRECT = ['parlerEnDirect', 'raccrocherDirect', 'couperMicroDirect', 'activerMicroDirect', 'couperParoleDirect', 'microDirectCoupe', 'finirAvecLaPage'];
+export const NOMS_DIRECT = ['parlerEnDirect', 'raccrocherDirect', 'couperMicroDirect', 'activerMicroDirect', 'couperParoleDirect', 'microDirectCoupe', 'finirAvecLaPage', 'conversationOuverte'];
 export const NOMS_SONS = ['jouerSonSuivi', 'suivreUnSon', 'arreterLesSons', 'unSonJoue', 'filRemonte', 'allerEnBasDuFil', 'signalerFil'];
 
 const contient = (objet: unknown, motif: RegExp) => motif.test(JSON.stringify(objet) ?? '');
@@ -266,6 +266,8 @@ export function converser({ ouvrir, moteur, surEtat, surMicroCoupe = () => {}, h
 let enCours = null;
 const coupe = signal(false);
 export const microDirectCoupe = () => coupe.v;
+/** Une conversation tient le micro. */
+export const conversationOuverte = () => enCours !== null && !enCours.fini;
 /** « parler en direct avec … dans appel » : surEtat reçoit la fiche à chaque changement. */
 export function parlerEnDirect(source, adresse, parametres, surEtat) {
   if (enCours && !enCours.fini) return;
@@ -360,6 +362,11 @@ export function actionVoixJs(a: ActionVoixRI, x: (v: Valeur) => string, adresse:
   switch (a.operation) {
     case 'parler':
       return `parlerEnDirect(${JSON.stringify(a.source)}, ${adresse(a)}, { ${a.parametres.map((p) => `${JSON.stringify(p.cle)}: ${x(p.valeur)}`).join(', ')} }, (fiche) => { ${variable(a.variable)} = fiche; });`;
+    // « dicter » : le champ et l'attente dépendent de la page (moteur/page.ts).
+    case 'dicter':
+      return '';
+    case 'arreterDictee':
+      return a.attendre ? 'await finDeLaDictee();' : 'arreterDictee();';
     case 'basDuFil':
       return `allerEnBasDuFil(${JSON.stringify(a.fil)});`;
     default:
@@ -370,5 +377,7 @@ export function actionVoixJs(a: ActionVoixRI, x: (v: Valeur) => string, adresse:
 export function valeurVoixJs(v: Extract<Valeur, { type: 'voix' }>): string {
   if (v.etat === 'filRemonte') return `filRemonte(${JSON.stringify(v.fil ?? '')})`;
   if (v.etat === 'enregistre') return 'unEnregistrementEnCours()';
+  if (v.etat === 'dicte') return 'uneDicteeEnCours()';
+  if (v.etat === 'dicteePossible') return 'dicteePossible()';
   return v.etat === 'microCoupe' ? 'microDirectCoupe()' : 'unSonJoue()';
 }

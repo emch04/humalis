@@ -174,6 +174,10 @@ export interface Application {
 export type ActionVoixRI =
   | { type: 'voix'; operation: 'parler'; source: string; adresse: string; morceaux?: MorceauAdresseRI[]; parametres: { cle: string; valeur: Valeur }[]; variable: string }
   | { type: 'voix'; operation: 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'arreterEnregistrement' | 'arreterReponse' }
+  /** « arreter la dictee » ; `attendre` : la suite attend que le micro soit rendu (src/ri/micro.ts). */
+  | { type: 'voix'; operation: 'arreterDictee'; attendre?: true }
+  /** « dicter dans champ "Message" » : l'identifiant du champ, ou la variable ; la langue par son code ; « sinon en ligne ». */
+  | { type: 'voix'; operation: 'dicter'; champ?: string; variable?: string; langue: string; suitLaLangue?: true; enLigne?: true; apresConversation?: true }
   | { type: 'voix'; operation: 'basDuFil'; fil: string };
 
 /** Une API existante : ce que le code produit doit savoir pour l'appeler. Un jeton secret n'y figure jamais. */
@@ -1698,7 +1702,7 @@ export type Valeur =
   /** « mouvement est reduit » : la personne a demandé de réduire les animations. */
   | { type: 'mouvementReduit' }
   /** « micro est coupe » d'une conversation, « un son joue », « "fil" est remonte » (`fil` : l'identifiant du bloc). */
-  | { type: 'voix'; etat: 'microCoupe' | 'sonJoue' | 'filRemonte' | 'enregistre'; fil?: string }
+  | { type: 'voix'; etat: 'microCoupe' | 'sonJoue' | 'filRemonte' | 'enregistre' | 'dicte' | 'dicteePossible'; fil?: string }
   /** « verification humaine » dans une action : le jeton du contrôle anti-robots de la page. */
   | { type: 'jetonVerification' }
   /** « adresse de la source "atelier" » : l'adresse de base de la source, telle que réglée pour la construction. */

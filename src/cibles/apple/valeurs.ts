@@ -643,7 +643,7 @@ export class Valeurs {
         return this.valeurSalon(valeur);
       // Une conversation, un son, un fil remonté (Humalis/Voix.swift).
       case 'voix':
-        return { code: valeur.etat === 'microCoupe' ? 'ConversationHumalis.commune.microCoupe' : valeur.etat === 'sonJoue' ? 'SonsHumalis.communs.joue' : valeur.etat === 'enregistre' ? 'EnregistrementHumalis.commun.enCours' : `FilsHumalis.communs.fil(${chaineSwift(valeur.fil ?? '')}).remonte`, type: BOOLEEN, opt: false };
+        return { code: valeur.etat === 'microCoupe' ? 'ConversationHumalis.commune.microCoupe' : valeur.etat === 'sonJoue' ? 'SonsHumalis.communs.joue' : valeur.etat === 'enregistre' ? 'EnregistrementHumalis.commun.enCours' : valeur.etat === 'dicte' ? 'DicteeHumalis.commune.enCours' : valeur.etat === 'dicteePossible' ? 'dicteePossibleHumalis()' : `FilsHumalis.communs.fil(${chaineSwift(valeur.fil ?? '')}).remonte`, type: BOOLEEN, opt: false };
       case 'localeChargee': {
         const cache = this.expr(valeur.cache);
         const depart = this.expr(valeur.depart, attendu ?? cache.type);

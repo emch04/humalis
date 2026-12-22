@@ -13,12 +13,19 @@ using System.Threading.Tasks;
 namespace Humalis;
 
 /// <summary>Une réponse reçue peu à peu, et de quoi la couper, même avant sa première ligne.</summary>
-public sealed class ReponseOuverteHumalis
+public sealed class ReponseOuverteHumalis : IDisposable
 {
     private readonly CancellationTokenSource annulation = new();
     public bool Arretee { get; private set; }
     public CancellationToken Jeton => annulation.Token;
-    public void Arreter() { Arretee = true; annulation.Cancel(); }
+    public void Arreter()
+    {
+        if (Arretee) return;
+        Arretee = true;
+        annulation.Cancel();
+    }
+    /// <summary>La réponse est finie : son minuteur aussi.</summary>
+    public void Dispose() { Arreter(); annulation.Dispose(); }
     /// <summary>Le silence permis avant la ligne suivante ; pendant le bloc de la page, il ne compte pas.</summary>
     public void Veiller(TimeSpan? silence) => annulation.CancelAfter(silence ?? Timeout.InfiniteTimeSpan);
 }
@@ -50,7 +57,7 @@ public sealed class ReponsesOuvertesHumalis : IDisposable
 
     internal void Fermer(ReponseOuverteHumalis suite)
     {
-        suite.Arreter();
+        suite.Dispose();
         ouvertes.Remove(suite);
         toutes.Remove(suite);
         avecSession.Remove(suite);
@@ -78,9 +85,10 @@ internal sealed class LecteurDeSuite(bool enEvenements)
             return null;
         }
         var texte = ligne[5..].TrimStart();
-        garde += (garde.Length == 0 ? "" : "\n") + texte;
-        var lue = FicheDe(texte) ?? FicheDe(garde);
-        if (lue is not null) garde = "";
+        // Une fiche écrite sur plusieurs lignes ; ce qui n'en commence pas une (« ping », « [DONE] ») n'attend pas de suite.
+        garde = garde.Length == 0 ? texte : garde + "\n" + texte;
+        var lue = FicheDe(garde);
+        if (lue is not null || !garde.StartsWith('{')) garde = "";
         return lue;
     }
 }
@@ -94,7 +102,7 @@ public static partial class Serveur
     /// « … et recevoir chaque evenement : » : le bloc se joue à chaque fiche, dans l'ordre. « arreter la reponse », la page
     /// quittée ou un autre compte ferment la connexion sans erreur. Rien n'est jamais renvoyé tout seul.
     /// </summary>
-    public static async Task RecevoirOuEchouer(string adresse, Fiche envoi, Source source, ReponsesOuvertesHumalis page, Func<object?, Task> surFiche, IEnumerable<(string, object?)>? filtres = null)
+    public static async Task RecevoirOuEchouer(string adresse, Fiche envoi, Source source, ReponsesOuvertesHumalis page, Func<object?, Task> surFiche, IEnumerable<(string, object?)>? filtres = null, Func<bool>? tantQue = null)
     {
         var uri = Adresse(adresse, null, source, filtres);
         var silence = TimeSpan.FromMilliseconds(Math.Max(${SILENCE_DE_SUITE}, source.Delai ?? 0));
@@ -109,6 +117,7 @@ public static partial class Serveur
         {
             reponse?.Dispose();
             reponse = null;
+            envoyee?.Dispose();
             var requete = envoyee = Requete(uri, "POST", envoi, source);
             if (!(source.Entetes ?? Array.Empty<(string, string)>()).Any(e => e.Item1.Equals("Accept", StringComparison.OrdinalIgnoreCase)))
             {
@@ -171,7 +180,8 @@ public static partial class Serveur
                 }
                 lues++;
                 await surFiche(source.Noms is { } noms ? noms.Recus(fiche) : fiche);
-                if (Finie()) return;
+                // Un envoi du bloc est refusé : l'événement s'arrête, la réponse aussi.
+                if (Finie() || tantQue?.Invoke() == false) return;
             }
             if (lignes.TropLong) throw new ErreurHumalis("${SUITE_TROP_LONGUE}");
             if (lues == 0 && illisibles > 0) throw new ErreurHumalis("${PAS_DU_JSON}");
@@ -180,15 +190,16 @@ public static partial class Serveur
         {
             page.Fermer(suite);
             reponse?.Dispose();
+            envoyee?.Dispose();
         }
     }
 
     /// <summary>La même, hors de « essayer » : vrai si la suite de l'événement continue ; sinon un message s'affiche.</summary>
-    public static async Task<bool> Recevoir(string adresse, Fiche envoi, Source source, ReponsesOuvertesHumalis page, Func<object?, Task> surFiche, IEnumerable<(string, object?)>? filtres = null)
+    public static async Task<bool> Recevoir(string adresse, Fiche envoi, Source source, ReponsesOuvertesHumalis page, Func<object?, Task> surFiche, IEnumerable<(string, object?)>? filtres = null, Func<bool>? tantQue = null)
     {
         try
         {
-            await RecevoirOuEchouer(adresse, envoi, source, page, surFiche, filtres);
+            await RecevoirOuEchouer(adresse, envoi, source, page, surFiche, filtres, tantQue);
             return true;
         }
         catch (ErreurHumalis e)

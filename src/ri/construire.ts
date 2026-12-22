@@ -119,6 +119,7 @@ import { encreSur } from '../analyse/couleurs.js';
 import { lireCible } from '../analyse/navigation.js';
 import { imageAuChoix, imageDe, REGLAGES_IMAGE, choixFichierDe } from './medias.js';
 import { changerDansLaListe, changerDepuisLaVue } from './boucles.js';
+import { unMicroALaFois } from './micro.js';
 import { avecCalculsDeBloc, departSansCalculsDeBloc, testSansCalculsDeBloc, calculFragile, type CalculDeBloc, sansCalculsMuets } from './calculs-de-bloc.js';
 import { graphiqueDe } from './graphique.js';
 import { messageEnLangues } from '../i18n/messages.js';
@@ -357,7 +358,7 @@ export function construireRepresentation(
   // Les expériences sans source : le serveur reçoit leurs mesures et donne leurs résultats (src/cibles/serveur/experiences.ts).
   const experiencesDuServeur = (application.experiences ?? []).filter((e) => e.source === undefined);
   if (experiencesDuServeur.length) for (const serveur of application.serveurs) serveur.experiences = experiencesDuServeur;
-  return application;
+  return unMicroALaFois(application);
 }
 
 const jetonRI = (j: JetonSource): JetonRI => ({ genre: j.genre, valeur: j.valeur, place: j.place });
@@ -1207,7 +1208,15 @@ class Construction {
               parametres: (instruction.parametres ?? []).map((p) => ({ cle: p.cle, valeur: this.valeur(p.valeur) })), variable: instruction.variable!,
             });
           } else if (instruction.operation === 'basDuFil') actions.push({ type: 'voix', operation: 'basDuFil', fil: instruction.bloc ?? '' });
-          else actions.push({ type: 'voix', operation: instruction.operation });
+          else if (instruction.operation === 'dicter') {
+            const champ = instruction.champ ? this.valeur(instruction.champ) : undefined;
+            actions.push({
+              type: 'voix', operation: 'dicter', ...(champ?.type === 'champ' ? { champ: champ.id } : { variable: instruction.variable! }),
+              langue: instruction.langue ?? this.analyse.langues.langues[0]?.code ?? 'fr',
+              // Sans langue écrite, la voix suit celle que la personne a choisie.
+              ...(!instruction.langue && this.analyse.langues.langues.length > 1 ? { suitLaLangue: true as const } : {}), ...(instruction.enLigne ? { enLigne: true as const } : {}),
+            });
+          } else actions.push({ type: 'voix', operation: instruction.operation });
           break;
         case 'ActionPersistance':
           actions.push({ type: 'persistance', valeur: { type: 'generaliste', operation: instruction.valeur.operation, arguments: instruction.valeur.arguments.map((argument) => this.valeur(argument)) } });
