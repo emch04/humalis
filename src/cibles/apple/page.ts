@@ -635,7 +635,10 @@ export class GenerateurPage implements HotePage {
       this.ligne = g.ligne;
       const corps = new Ecrivain();
       corps.indenter(() => this.actions.ecrire(corps, g.actions));
-      const texte = corps.texte();
+      // Le chargement repart au retour de la page : ses minuteries d'avant s'arrêtent, pour ne pas tourner deux fois.
+      const depart = `planificateurDepart${this.chargements.length > 1 ? i + 1 : ''}`, brut = corps.texte();
+      const pose = /\bplanificateur\./.test(brut) ? `  ${depart}.annuler()\n` : '';
+      const texte = pose + brut.replace(/\bplanificateur\./g, `${depart}.`);
       // Une page qui lit la session attend de savoir qui est connecté.
       const session = /\bSession\.commun\.(connecte|admin|aRole)\b/.test(texte) ? '  await Session.commun.attendre()\n' : '';
       const nom = `auChargement${this.chargements.length > 1 ? i + 1 : ''}`;
@@ -699,6 +702,7 @@ export class GenerateurPage implements HotePage {
       e.ligne('#endif');
     }
     if (/\bplanificateur\./.test(tout)) e.ligne('@State private var planificateur = Planificateur()');
+    for (const nom of planificateursDuDepart(tout)) e.ligne(`@State private var ${nom} = Planificateur()`);
     if (/\bdirects\./.test(tout)) e.ligne('@State private var directs = ConnexionsDirect()');
     if (/\bplaceHumalis\b/.test(tout)) e.ligne('@Environment(\\.placeHumalis) private var placeHumalis');
     if (/, page: suites\b/.test(tout)) e.ligne('@State private var suites = ReponsesOuvertesHumalis()');
@@ -980,7 +984,7 @@ export class GenerateurPage implements HotePage {
       }
       for (const { touches: t, fonction } of this.raccourcis) e.ligne(`.background { Button("") { ${this.appel(fonction)} }${touches(t)}.opacity(0).accessibilityHidden(true) }`);
       const code = this.fonctions.map((f) => f.code).join('') + chargements.join('');
-      const quittee = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : []), ...(/, page: suites\b/.test(code) ? ['suites.arreter()'] : [])];
+      const quittee = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...planificateursDuDepart(code).map((nom) => `${nom}.annuler()`), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : []), ...(/, page: suites\b/.test(code) ? ['suites.arreter()'] : [])];
       // Le micro et la caméra s'arrêtent dès que la page est couverte ; le reste attend son retour.
       const couverte = [...(/\bConversationHumalis\.commune\.parler\(/.test(code) ? ['ConversationHumalis.commune.raccrocher()'] : []), ...(/\bEnregistrementHumalis\.commun\.enregistrer\(/.test(code) ? ['EnregistrementHumalis.commun.jeter()'] : []), ...(/\bDicteeHumalis\.commune\.dicter/.test(code) ? ['DicteeHumalis.commune.arreter()'] : [])];
       const fins = [...(couverte.length ? [`couverte: { ${couverte.join('; ')} }`] : []), ...(quittee.length ? [`quittee: { ${quittee.join('; ')} }`] : [])];
@@ -2908,3 +2912,6 @@ function suite(e: Ecrivain, ligne: string, contenu: () => void): void {
   e.ligne(ligne);
   e.indenter(contenu);
 }
+
+/** Les minuteries posées par « quand la page se charge » : un planificateur par chargement. */
+const planificateursDuDepart = (code: string): string[] => [...new Set([...code.matchAll(/\b(planificateurDepart\d*)\./g)].map((m) => m[1]!))];

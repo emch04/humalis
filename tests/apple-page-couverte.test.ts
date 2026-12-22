@@ -26,10 +26,10 @@ struct PontTemoin: View {
 `;
 const SOURCE = [
   'utiliser composant "PontTemoin" sur apple "./natif/PontTemoin.swift"', '',
-  ...['demande', 'recues', 'charges', 'tours', 'fois', 'dernier'].map((n) => `variable ${n} = 0 avec partagee`), '',
+  ...['demande', 'recues', 'charges', 'tours', 'fois', 'dernier', 'depart'].map((n) => `variable ${n} = 0 avec partagee`), '',
   'page "accueil" :', '    titre "Accueil"', '    lien "P" vers "p"', '',
   'page "p" :', '    titre "P"', '    variable vus = 0',
-  '    quand la page se charge :', '        changer charges par charges + 1',
+  '    quand la page se charge :', '        changer charges par charges + 1', '        toutes les 1 seconde :', '            changer depart par depart + 1',
   '    toutes les 1 seconde :', '        changer tours par tours + 1', '        changer vus par vus + 1',
   '    apres 1 seconde :', '        changer fois par fois + 1',
   '    PontTemoin avec demande demande et vus vus', '    lien "Q" vers "q"', '',
@@ -66,6 +66,7 @@ Task { @MainActor in
     r.revenir(); await attendre(2.4); dire("retour à P")
     print("§état gardé : " + (p.dernier > avant && p.dernier < avant + 5 ? "oui" : "non, \\(p.dernier) après \\(avant)"))
     p.demande += 1; await attendre(0.6); p.tours = 0; dire("P réagit de nouveau")
+    p.depart = 0; await attendre(3.3); print("§minuterie du chargement : " + (p.depart >= 2 && p.depart <= 4 ? "une seule" : "\\(Int(p.depart)) en 3 s")); (p.tours, p.fois) = (0, 0)
     r.revenir(); await attendre(0.8); (p.tours, p.fois) = (0, 0); p.demande += 1; await attendre(1.6); dire("P quittée")
     exit(0)
 }
@@ -97,6 +98,7 @@ describe('une page couverte par une autre, sur iPhone, iPad et Mac', () => {
         'retour à P : charges 1, demandes 1, minuterie oui, une fois 0',
         'état gardé : oui',
         'P réagit de nouveau : charges 0, demandes 1, minuterie non, une fois 0',
+        'minuterie du chargement : une seule',
         'P quittée : charges 0, demandes 0, minuterie non, une fois 0',
       ]);
     } finally { rmSync(d, { recursive: true, force: true }); }
