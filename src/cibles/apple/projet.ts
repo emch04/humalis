@@ -1388,6 +1388,8 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     : undefined;
   for (const c of application.composants) if (cssExact && !application.composantsExternes.some((x) => x.nom === c.nom)) cssExact.composants.set(c.nom, c);
   if (cssExact) cssExact.fenetreMac = application.ecrans.some((e) => e.dessin?.pleine);
+  // La fenêtre principale a au moins 720 points de large, celle des réglages 480 (applicationSwift) ; une barre latérale prend sur la page.
+  if (cssExact && application.disposition?.barre === undefined && !application.barreLaterale) cssExact.fenetreMinimale = application.ecrans.some((e) => e.reglages) ? 480 : 720;
   if (cssExact) cssExact.partagees = new Set(application.partages.map((p) => p.nom));
   const ancres = composantsAncres(application);
   const app: ContexteApple = {

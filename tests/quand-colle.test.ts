@@ -104,3 +104,14 @@ describe.skipIf(SANS_NAVIGATEUR).each(['web', 'statique'] as const)('quand l’u
     expect(fautes).toEqual([]);
   }, 60_000);
 });
+
+/** L'événement est dans « sur site : », le champ qu'il écoute est dehors : les applications gardent le champ, jamais l'événement. */
+it('« sur site : » retire l’événement des applications, même quand son champ est écrit dehors', () => {
+  const source = programme('page "accueil" :', '>titre "A"', '>variable piece = rien', '>champ "M"', '>sur site :', '>>quand l\'utilisateur colle un fichier dans "M" dans piece :', '>>>afficher "oui"', '>sur application :', '>>quand l\'utilisateur ecrit dans "M" :', '>>>afficher "app"');
+  const evenements = (cible: string) => pourLaCible(compiler(source).application!, cible).ecrans[0]!.gestionnaires.map((g) => g.declencheur);
+  expect(evenements('web')).toEqual(['collage']);
+  for (const cible of ['apple', 'android', 'windows']) {
+    expect(evenements(cible)).toEqual(['saisie']);
+    expect(verifierCollagePourLaCible(pourLaCible(compiler(source).application!, cible), cible)).toEqual([]);
+  }
+});

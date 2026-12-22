@@ -1195,6 +1195,8 @@ export interface Saisie {
 }
 
 export interface Gestionnaire {
+  /** Écrit dans « sur site : », « sur macos : »… : l'événement ne vaut que là (« site », « ios+macos »). */
+  plateforme?: string;
   declencheur:
     | 'clic'
     | 'survol'

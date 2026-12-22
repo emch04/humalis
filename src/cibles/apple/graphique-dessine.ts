@@ -106,8 +106,16 @@ struct GraphiqueDessineHumalis: View {
         return large || !petit ? ("l", 640) : ("e", 400)
     }
 
+    private func calculer(_ unites: Double, _ rapport: [Double]?) -> GrapheHumalis? {
+        MoteurGraphiqueHumalis.calculer(genre: genre, etiquettes: etiquettes, series: series, couleurs: couleurs, proportions: rapport, devise: devise, adoucie: adoucie, largeur: unites)
+    }
+
+    /** Le dessin étroit garde la taille de son texte et sa hauteur : plus de place l'élargit, comme sur le site. */
     private func graphe(_ largeur: CGFloat) -> GrapheHumalis? {
-        MoteurGraphiqueHumalis.calculer(genre: genre, etiquettes: etiquettes, series: series, couleurs: couleurs, proportions: proportions, devise: devise, adoucie: adoucie, largeur: dessin(largeur).unites)
+        let d = dessin(largeur)
+        let place = Double(largeur / max(z, 0.01))
+        guard d.cle == "e", place > d.unites, let base = calculer(d.unites, proportions) else { return calculer(d.unites, proportions) }
+        return calculer(place, [place, base.hauteur])
     }
 
     private func style(_ cle: String, _ f: FormeGrapheHumalis) -> StyleHumalis? {

@@ -4183,9 +4183,9 @@ function analyserAction(
     return { type: 'Affectation', nom, cle, retraitCle: true, valeur: { type: 'Rien', ligne: debut.ligne }, ligne: debut.ligne };
   }
   if (debut.valeur === 'ajouter' || debut.valeur === 'retirer') {
-    // « ajouter piece avec nom "x" à pieces » : « piece » n'est pas un type du programme.
+    // « ajouter piece avec nom "x" à pieces » : « piece » n'est pas un type du programme. (« fiche avec … » n'en demande pas.)
     const cree = flux.actuel();
-    if (debut.valeur === 'ajouter' && estUnNom(cree) && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'avec' && estUnNom(flux.regarder(2)) && !typesConnus.has(normaliser(cree.original ?? cree.valeur))) {
+    if (debut.valeur === 'ajouter' && estUnNom(cree) && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'avec' && estUnNom(flux.regarder(2)) && !['fiche', ...typesConnus].includes(normaliser(cree.original ?? cree.valeur))) {
       const nom = cree.original ?? cree.valeur;
       throw new ErreurSyntaxique(`« ${nom} avec … » crée une valeur d'un type du programme, et « type ${nom} : » n'est pas déclaré. Une donnée du serveur se crée sur le serveur ; pour en préparer une ici, déclarez un type qui a les mêmes champs.`, debut.ligne);
     }

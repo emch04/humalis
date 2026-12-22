@@ -18,7 +18,13 @@ export function reglagesLocale(application: Application, nom: string, locale: Do
 /** Une API existante qui donne la session (« session astratra ») : ses clés d'accès et sa preuve récente sont celles des packs. */
 export const sourceDeSession = (application: Application) => application.sources.find((s) => s.session);
 /** Le programme propose une clé d'accès dans une de ses pages (« ajouter cle d'acces », « se connecter par cle d'acces »). */
-export const proposeUneCle = (application: Application) => /"quoi":"(connexionCle|ajoutCle)"|"type":"signatureDefi"/.test(JSON.stringify([application.ecrans, application.composants]));
+const clesProposees = new WeakMap<Application, boolean>();
+export const proposeUneCle = (application: Application): boolean => {
+  let lu = clesProposees.get(application);
+  if (lu === undefined) clesProposees.set(application, (lu = parleDUneCle(application)));
+  return lu;
+};
+const parleDUneCle = (application: Application) => /"quoi":"(connexionCle|ajoutCle)"|"type":"signatureDefi"/.test(JSON.stringify([application.ecrans, application.composants]));
 /** Une application native sait signer pour une API existante quand une page propose une clé : c'est elle qui la relie au domaine. */
 export const avecClesDeLApi = (application: Application) => sourceDeSession(application) !== undefined && proposeUneCle(application);
 export const avecSecuriteWeb = (application: Application) => sourceDeSession(application) !== undefined || application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces);

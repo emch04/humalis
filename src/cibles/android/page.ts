@@ -11,7 +11,7 @@ import { versUneEntree } from '../commun/entrees.js';
 import { champsAffiches, contientUnChamp } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
 import { styleSelon } from './css.js';
-import { refusStyleConditionnel, type ClassesSi } from '../commun/styles-conditionnels.js';
+import { refusStyleConditionnel, seExcluent, tropDeStyles, type ClassesSi } from '../commun/styles-conditionnels.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import { nomsChanges } from '../../ri/actions.js';
 import type { FonctionsConnues } from '../commun/entiers-natifs.js';
@@ -1219,11 +1219,12 @@ export class GenerateurPage implements HoteActions {
    * avant le CSS traduit de la même classe : il est posé en premier, autour de l'élément.
    */
   private css(classes: string[] | undefined, sorte: 'texte' | 'bouton' | 'bloc' | 'autre', si: ClassesSi[] = []): StyleCompose {
-    if (si.length > 4) this.refuser(`${refusStyleConditionnel(si.flatMap((c) => c.classes))} Ici,`);
+    if (tropDeStyles(si.map((c) => c.si))) this.refuser(`${refusStyleConditionnel(si.flatMap((c) => c.classes))} Ici,`);
     else if (si.length > 0) {
       // Le style est calculé avec et sans la classe, et l'application choisit selon la condition.
       const [premiere, ...autres] = si;
-      const alors = this.css([...(classes ?? []), ...premiere!.classes], sorte, autres);
+      // Une condition que celle-ci rend impossible ne se demande pas dans ce cas.
+      const alors = this.css([...(classes ?? []), ...premiere!.classes], sorte, autres.filter((c) => !seExcluent(c.si, premiere!.si)));
       return styleSelon(this.valeurs.b(premiere!.si), alors, this.css(classes, sorte, autres));
     }
     const table = this.app.stylesNatifs;

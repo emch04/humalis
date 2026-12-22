@@ -32,7 +32,7 @@ import { nomStyleNatif } from '../commun/styles-natifs.js';
 import { conditionDEtat, type CssExact, type EntreeStyle, type ResolutionPage } from './css-exact.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import { composantDessinable, contenuDeLAppel } from './composants-dessines.js';
-import { refusStyleConditionnel } from '../commun/styles-conditionnels.js';
+import { refusStyleConditionnel, seExcluent, tropDeStyles } from '../commun/styles-conditionnels.js';
 
 /** « avec style "choisi" si … » : des classes et leur condition. */
 type ClassesSi = { classes: string[]; si: Test };
@@ -127,6 +127,8 @@ const sansGenre = (id: string) => id.replace(/^(titre|texte|image|bouton|lien|ch
 const UNE_LIGNE = new Set(['texte', 'email', 'telephone', 'nombre', 'date', 'heure', 'motDePasse', 'adresseWeb']);
 
 export class GenerateurPage implements HotePage {
+  /** Pour chaque « arrete d'ecrire » : la variable qui garde la dernière valeur vue. */
+  private readonly pauses = new Map<Gestionnaire, string>();
   valeurs!: Valeurs;
   private dansReglages = false;
   /** Les tables de la page : chacune garde son ordre de tri. */
@@ -670,6 +672,13 @@ export class GenerateurPage implements HotePage {
     }
     for (const champ of this.champsEtat) e.ligne(`@State private var ${champ.variable} = ${champ.lignes ? 'ChampsDeLignes(' : ''}${champ.sorte === 'case' ? 'false' : '""'}${champ.lignes ? ')' : ''}`);
     for (const { suivi } of this.bouclesAChamps.values()) e.ligne(`@State private var ${suivi} = LignesHumalis()`);
+    for (const { gestionnaire } of this.saisiesSuivies) {
+      const champ = gestionnaire.declencheur === 'pauseSaisie' ? this.portee.champs.get(gestionnaire.cibles[0] ?? '') : undefined;
+      if (!champ) continue;
+      const nom = `pause${this.pauses.size + 1}${majuscule(champ.variable)}`;
+      this.pauses.set(gestionnaire, nom);
+      e.ligne(`@State private var ${nom}: ${champ.sorte === 'case' ? 'Bool' : 'String'}? = nil`);
+    }
     for (const champ of this.champsEtat) if (champ.depart) e.ligne(`@State private var ${champ.depart}: ${champ.sorte === 'case' ? 'Bool' : 'String'}? = nil`);
     const visibles = [...new Set([...this.montres, ...this.caches, ...this.fenetres])];
     if (visibles.length > 0) {
@@ -957,7 +966,11 @@ export class GenerateurPage implements HotePage {
         const champ = this.portee.champs.get(gestionnaire.cibles[0] ?? '');
         if (!champ) continue;
         if (gestionnaire.declencheur === 'saisie') e.ligne(`.onChange(of: ${champ.variable}) { ${this.appel(fonction)} }`);
-        else e.ligne(`.task(id: ${champ.variable}) { try? await Task.sleep(for: .milliseconds(${gestionnaire.millisecondes ?? 300})); if !Task.isCancelled { ${fonction.asynchrone ? 'await ' : ''}${fonction.nom}() } }`);
+        else {
+          // La tâche part aussi à l'ouverture de la page : seule une valeur que la personne change compte, comme dans un navigateur.
+          const lue = this.pauses.get(gestionnaire)!, depart = this.champsEtat.find((x) => x.variable === champ.variable)?.depart;
+          e.ligne(`.task(id: ${champ.variable}) { let ecrite = ${champ.variable}; if ${lue} == nil || ${lue} == ecrite${depart ? ` || ecrite == ${depart}` : ''} { ${lue} = ecrite; return }; ${lue} = ecrite; try? await Task.sleep(for: .milliseconds(${gestionnaire.millisecondes ?? 300})); if !Task.isCancelled { ${fonction.asynchrone ? 'await ' : ''}${fonction.nom}() } }`);
+        }
       }
       // « calcul proches = les 5 plus proches de … parmi article » : relue 300 ms après le dernier changement
       // du texte ; SwiftUI annule la lecture précédente quand le texte change.
@@ -1308,6 +1321,12 @@ export class GenerateurPage implements HotePage {
 
   // ─── « dessinee pour » : chaque élément dans sa boîte CSS ───
 
+  /** Un nom que Humalis ajoute au code (« cleEdition ») : autre si le programme a déjà une fonction ou une variable de ce nom. */
+  private nomLibre(nom: string): string {
+    const pris = [...this.valeurs.portee.fonctions.keys(), ...this.valeurs.portee.variables.keys()].some((n) => nomSwift(n) === nom);
+    return pris ? `${nom}Humalis` : nom;
+  }
+
   private codeExact(entree: EntreeStyle): string {
     const rang = (code: string) => code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1');
     if (!entree.selon) return rang(entree.code);
@@ -1315,6 +1334,7 @@ export class GenerateurPage implements HotePage {
     const { si, cas } = entree.selon;
     const choix = (i: number, k: number): string => {
       if (i === si.length) return rang(cas[k]!);
+      if (si.some((s, j) => (k >> j) & 1 && seExcluent(s, si[i]!))) return choix(i + 1, k);
       const alors = choix(i + 1, k | (1 << i));
       const sinon = choix(i + 1, k);
       return alors === sinon ? sinon : `(${conditionDEtat(si[i]!) ?? this.valeurs.condition(si[i]!)} ? ${alors} : ${sinon})`;
@@ -1589,8 +1609,8 @@ export class GenerateurPage implements HotePage {
     const type = plusPrecis(noeud.typeVariable, this.valeurs.elementDe(liste.type));
     const avant = new Map(this.portee.variables);
     this.portee.variables.set(noeud.variable, { code: nom, type, opt: false });
-    const index = `index${majuscule(nom)}`;
-    const total = `total${majuscule(nom)}`;
+    const index = this.nomLibre(`index${majuscule(nom)}`);
+    const total = this.nomLibre(`total${majuscule(nom)}`);
     const deplacable = noeud.deplacement && noeud.liste.type === 'variable';
     const aChamps = this.bouclesAChamps.get(noeud);
     // La position de la ligne, pour les événements qui la lisent : 1 pour la première.
@@ -1616,7 +1636,7 @@ export class GenerateurPage implements HotePage {
       // Une donnée du serveur a son identifiant : une ligne garde son état quand la liste change.
       const identifiant = type.genre === 'donnee' && this.app.types.champ(type, 'id') ? ' { String(describing: $0.id) }' : '';
       const dans = this.placeIci();
-      const cle = aChamps?.cle ?? `cle${majuscule(nom)}`;
+      const cle = aChamps?.cle ?? this.nomLibre(`cle${majuscule(nom)}`);
       this.clesDeLignes.push(cle);
       e.bloc(`ForEach(enumererHumalis(${liste.code}, boucle: ${this.numeroDe(noeud)}${dans ? `, dans: ${dans}` : ''}${aChamps ? `, suivi: ${aChamps.suivi}` : ''})${identifiant}, id: \\.cle) { ${index}, ${nom}, ${total}, ${cle} in`, () => {
         e.ligne(`let _ = (${index}, ${total}, ${cle})`);
@@ -1735,19 +1755,21 @@ export class GenerateurPage implements HotePage {
    * choisit selon la condition (siHumalis). Un cas qui ne change rien sur Apple ne produit pas de choix.
    */
   private stylesSelon(classes: string[], sorte: Parameters<typeof modificateurs>[1], si: ClassesSi[]): string[] {
-    if (si.length > 4) {
+    if (tropDeStyles(si.map((c) => c.si))) {
       this.refuser(this.ligne, refusStyleConditionnel(si.flatMap((c) => c.classes)));
       return this.stylesDe(classes, sorte);
     }
-    const cas = (i: number, ajoutees: string[]): string[] => {
+    const cas = (i: number, ajoutees: string[], vraies: Test[]): string[] => {
       if (i === si.length) return this.stylesDe([...classes, ...ajoutees], sorte);
-      const alors = cas(i + 1, [...ajoutees, ...si[i]!.classes]);
-      const sinon = cas(i + 1, ajoutees);
+      // Une condition que la précédente rend impossible ne se demande pas.
+      if (vraies.some((v) => seExcluent(v, si[i]!.si))) return cas(i + 1, ajoutees, vraies);
+      const alors = cas(i + 1, [...ajoutees, ...si[i]!.classes], [...vraies, si[i]!.si]);
+      const sinon = cas(i + 1, ajoutees, vraies);
       if (alors.join('\n') === sinon.join('\n')) return sinon;
       const corps = (lignes: string[]) => ['    $0', ...lignes.map((l) => (l.startsWith('#') ? l : `        ${l}`))];
       return [`.siHumalis(${this.valeurs.condition(si[i]!.si)}, {`, ...corps(alors), '}, sinon: {', ...corps(sinon), '})'];
     };
-    return cas(0, []);
+    return cas(0, [], []);
   }
 
   /**
@@ -2294,10 +2316,18 @@ export class GenerateurPage implements HotePage {
         this.modifieurs(e, noeud.options, 'bloc', [id]);
         return;
       }
-      case 'progression':
+      case 'progression': {
+        const entree = r.pourcentage ? undefined : this.exact?.de(noeud);
+        if (entree) {
+          if (entree.masque) return;
+          e.ligne(`BarreDessineeHumalis(s: ${this.codeExact(entree)}, valeur: ${this.valeurs.nombre(noeud.contenu)}, maximum: ${noeud.maximumValeur ? this.valeurs.nombre(noeud.maximumValeur) : noeud.maximum ?? 100}, description: ${description})`);
+          e.ligne(`  ${id}`);
+          return;
+        }
         e.ligne(`ProgressionHumalis(valeur: ${this.valeurs.nombre(noeud.contenu)}, maximum: ${noeud.maximumValeur ? this.valeurs.nombre(noeud.maximumValeur) : r.pourcentage ? 100 : (noeud.maximum ?? 100)}, description: ${description}, pourcentage: ${r.pourcentage ?? false})`);
         this.modifieurs(e, noeud.options, 'bloc', [id]);
         return;
+      }
       case 'chargement':
         e.ligne(`ChargementHumalis(texte: ${this.valeurs.enTexte(noeud.contenu)})`);
         this.modifieurs(e, noeud.options, 'bloc', [id]);

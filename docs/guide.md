@@ -8195,6 +8195,9 @@ page "produit" avec parametre id :
         texte "{produit.price en euros}"
 ```
 
+- Une page déjà vue se rouvre tout de suite : les lectures de `quand la page se charge` montrent leur dernière réponse, sans
+  repasser par `est en chargement`, puis la nouvelle la remplace. Ces réponses restent dans la mémoire de l'onglet ; un envoi
+  vers la source et la fin de la session les effacent. (Web et bureau.)
 - `est en chargement`, `est en erreur` et `est introuvable` suivent l'état d'une requête vers une
   source ; `recharger produits` la relance.
 - `est introuvable` : l'API répond 404, la fiche n'existe pas. Ce n'est pas une erreur : `est en erreur` reste faux,

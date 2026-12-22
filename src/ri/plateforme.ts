@@ -56,6 +56,11 @@ export function pourLaCible(application: Application, cible: string): Applicatio
           noter(n);
           return [];
         }
+        // Un événement écrit dans « sur site : » : il reste, sans sa marque.
+        if ('declencheur' in (n as object)) {
+          const { plateforme: _, ...evenement } = n as Record<string, unknown>;
+          return [adapter(evenement)];
+        }
         // Une seule plateforme du projet Xcode reste écrite sous « #if os(…) » ; sinon, le bloc vaut partout ici.
         if (voulues.length === 1 && DANS_LE_PROJET.has(voulues[0])) return [adapter({ ...(n as object), plateforme: voulues[0] })];
         return adapter((n as { corps: unknown[] }).corps) as unknown[];

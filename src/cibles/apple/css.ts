@@ -337,6 +337,14 @@ export class CssApple {
 
   /** Le rendu pour un système : ce qui lui est propre passe après ce qui vaut pour les deux. */
   private rendu(classes: string[], os: 'ios' | 'macos'): Rendu {
+    // Les mêmes classes donnent le même rendu : gardé, chacun reçoit sa copie.
+    const cle = `${os} ${this.regles.length} ${classes.join(' ')}`;
+    let lu = this.rendus.get(cle);
+    if (!lu) this.rendus.set(cle, (lu = this.renduEntier(classes, os)));
+    return { ...lu };
+  }
+  private readonly rendus = new Map<string, Rendu>();
+  private renduEntier(classes: string[], os: 'ios' | 'macos'): Rendu {
     const communes = new Set(classes.filter((c) => !c.includes(':')));
     const propres = new Set(classes.flatMap((c) => (c.startsWith(`${os}:`) ? [c.slice(os.length + 1)] : [])));
     const r: Rendu = {};

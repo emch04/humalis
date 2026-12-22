@@ -474,12 +474,23 @@ type Garde = 'connecte' | 'admin' | `role:${string}` | undefined;
 /** La garde la plus forte des deux : admin passe avant connecté. */
 const plusForte = (a: Garde, b: Garde): Garde => (a === 'admin' || b === 'admin' ? 'admin' : a?.startsWith('role:') ? a : b?.startsWith('role:') ? b : (a ?? b));
 
-/** Vrai si ce bloc place le composant, à n'importe quelle profondeur. */
-function placeLeComposant(valeur: unknown, nom: string): boolean {
-  if (Array.isArray(valeur)) return valeur.some((v) => placeLeComposant(v, nom));
-  if (valeur === null || typeof valeur !== 'object') return false;
-  const noeud = valeur as { type?: unknown; nom?: unknown };
-  return (noeud.type === 'Composant' && noeud.nom === nom) || Object.values(valeur).some((v) => placeLeComposant(v, nom));
+/** Les composants que chaque bloc place, à n'importe quelle profondeur : lus une seule fois par bloc. */
+const composantsPlaces = new WeakMap<object, Set<string>>();
+function placeLeComposant(corps: object | undefined, nom: string): boolean {
+  if (!corps) return false;
+  let places = composantsPlaces.get(corps);
+  if (!places) {
+    const vus = new Set<string>();
+    const lire = (valeur: unknown): void => {
+      if (valeur === null || typeof valeur !== 'object') return;
+      const noeud = valeur as { type?: unknown; nom?: unknown };
+      if (noeud.type === 'Composant') vus.add(noeud.nom as string);
+      for (const v of Array.isArray(valeur) ? valeur : Object.values(valeur)) lire(v);
+    };
+    lire(corps);
+    composantsPlaces.set(corps, (places = vus));
+  }
+  return places.has(nom);
 }
 
 /**

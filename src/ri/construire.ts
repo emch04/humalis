@@ -962,9 +962,13 @@ class Construction {
           break;
         }
 
-        case 'Bloc':
+        case 'Bloc': {
+          const dehors = gestionnaires.length;
           noeuds.push(instruction.genre === 'carte' ? this.carte(instruction, gestionnaires) : { ...this.bloc(instruction, gestionnaires), ...(instruction.plateforme ? { plateforme: instruction.plateforme } : {}), ...(instruction.natif ? { natif: instruction.natif } : {}) } as NoeudVue);
+          // « sur site : » : ses événements ne valent que là aussi, même quand l'élément qu'ils écoutent est écrit dehors.
+          if (instruction.plateforme) for (const g of gestionnaires.slice(dehors)) g.plateforme ??= instruction.plateforme;
           break;
+        }
 
         case 'CodeDocumentation':
           noeuds.push({ type: 'codeDocumentation', ...(instruction.langage ? { langage: instruction.langage } : {}), ...(instruction.frappe ? { frappe: instruction.frappe } : {}), code: instruction.code, ligne: instruction.ligne });

@@ -48,12 +48,21 @@ struct MargeHumalis: Codable, Hashable {
     var auto: Bool { m == nil }
 }
 
-struct PisteHumalis: Codable, Hashable { var m: MesureHumalis?; var fr: CGFloat?; var af: CGFloat? }
-struct ArretHumalis: Codable, Hashable { var c: [Double]; var p: CGFloat }
+/** af : « repeat(auto-fill, minmax(af, 1fr)) » ; ft : « auto-fit », sans colonne vide. */
+struct PisteHumalis: Codable, Hashable { var m: MesureHumalis?; var fr: CGFloat?; var af: CGFloat?; var ft: Bool? }
+struct ArretHumalis: Codable, Hashable { var c: [Double]; var p: CGFloat; var q: CGFloat? }
 struct LineaireHumalis: Codable, Hashable { var a: Double; var s: [ArretHumalis] }
-struct RadialHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var rx: CGFloat; var ry: CGFloat; var s: [ArretHumalis] }
+struct RadialHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var rx: CGFloat; var ry: CGFloat; var ci: Bool?; var s: [ArretHumalis] }
+/** La place et la taille d'une couche de dégradé qui ne remplit pas sa boîte. */
+struct TuileHumalis: Codable, Hashable {
+    var w: MesureHumalis?; var h: MesureHumalis?; var x: MesureHumalis; var y: MesureHumalis
+    @MainActor func cadre(_ t: CGSize, _ c: ContexteDessin) -> CGRect {
+        let l = w?.en(t.width, c) ?? t.width, h = h?.en(t.height, c) ?? t.height
+        return CGRect(x: x.en(t.width - l, c) ?? 0, y: y.en(t.height - h, c) ?? 0, width: l, height: h)
+    }
+}
 struct ImageFondHumalis: Codable, Hashable { var n: String; var s: String?; var w: MesureHumalis?; var h: MesureHumalis?; var x: MesureHumalis; var y: MesureHumalis }
-struct FondHumalis: Codable, Hashable { var im: ImageFondHumalis?; var c: [Double]?; var l: LineaireHumalis?; var r: RadialHumalis? }
+struct FondHumalis: Codable, Hashable { var im: ImageFondHumalis?; var c: [Double]?; var l: LineaireHumalis?; var r: RadialHumalis?; var t: TuileHumalis? }
 struct OmbreHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var f: CGFloat; var e: CGFloat; var c: [Double]; var i: Bool? }
 struct BordHumalis: Codable, Hashable {
     var e: CGFloat
@@ -74,7 +83,8 @@ extension Array where Element == Double {
 struct DonneesStyleHumalis: Codable, Hashable {
     var d: String?, ix: Bool?, col: Bool?, wr: Bool?, jc: String?, ai: String?, ji: String?, ac: String?, as_: String?, js: String?
     var gl: CGFloat?, gc: CGFloat?, co: [PisteHumalis]?, ro: [PisteHumalis]?, gcs: Int?, gce: Int?, grs: Int?, gre: Int?
-    var pa: [CGFloat]?, ma: [MargeHumalis]?
+    var pv: [Double]?, an: Bool?, au: Bool?
+    var pa: [CGFloat]?, pm: [MesureHumalis?]?, ma: [MargeHumalis]?, mk: FondHumalis?
     var la: MesureHumalis?, ha: MesureHumalis?, lm: MesureHumalis?, hm: MesureHumalis?, lM: MesureHumalis?, hM: MesureHumalis?
     var ab: Bool?, to: MesureHumalis?, ri: MesureHumalis?, bo: MesureHumalis?, le: MesureHumalis?, z: Double?
     var fg: CGFloat?, fs: CGFloat?, fb: MesureHumalis?
@@ -85,7 +95,7 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 }
@@ -129,6 +139,11 @@ struct StyleHumalis: Codable, Hashable {
     var gce: Int? { get { stockage.v.gce } set { ecrire { $0.gce = newValue } } }
     var grs: Int? { get { stockage.v.grs } set { ecrire { $0.grs = newValue } } }
     var gre: Int? { get { stockage.v.gre } set { ecrire { $0.gre = newValue } } }
+    var pv: [Double]? { stockage.v.pv }
+    var an: Bool? { stockage.v.an }
+    var au: Bool? { stockage.v.au }
+    var pm: [MesureHumalis?]? { get { stockage.v.pm } set { ecrire { $0.pm = newValue } } }
+    var mk: FondHumalis? { get { stockage.v.mk } set { ecrire { $0.mk = newValue } } }
     var pa: [CGFloat]? { get { stockage.v.pa } set { ecrire { $0.pa = newValue } } }
     var ma: [MargeHumalis]? { get { stockage.v.ma } set { ecrire { $0.ma = newValue } } }
     var la: MesureHumalis? { get { stockage.v.la } set { ecrire { $0.la = newValue } } }
@@ -241,6 +256,15 @@ func rangHumalis(_ i: Int, _ n: Int, _ pp: StyleHumalis, _ pd: StyleHumalis, _ d
         let plage = PlagesDessinees.debuts.lastIndex { $0 <= largeur } ?? 0
         return PlagesDessinees.sombre ? plage * 2 + (sombre ? 1 : 0) : plage
     }
+}
+
+/** Un choix nommé dans StylesDessines : à partir de quelle plage de largeur chaque style vaut, en clair puis en sombre. */
+@MainActor func choixHumalis(_ debuts: [Int], _ styles: [StyleHumalis], _ debutsSombres: [Int]? = nil, _ sombres: [StyleHumalis]? = nil) -> StyleHumalis {
+    let v = VarianteDessinHumalis.commune
+    _ = v.tour
+    guard let debutsSombres, let sombres else { return styles[debuts.lastIndex { $0 <= v.index } ?? 0] }
+    let plage = v.index / 2
+    return v.index % 2 == 0 ? styles[debuts.lastIndex { $0 <= plage } ?? 0] : sombres[debutsSombres.lastIndex { $0 <= plage } ?? 0]
 }
 
 @MainActor func varianteHumalis(_ s: StyleHumalis...) -> StyleHumalis {
@@ -405,6 +429,8 @@ struct LayoutBoiteHumalis: Layout {
     private func calculer(_ p: ProposedViewSize, _ sub: Subviews) -> Resultat {
         var pa = (s.pa ?? [0, 0, 0, 0]).map { $0 * x.z }
         pa[0] += (s.pz ?? 0) * x.zoneHaut
+        // Un côté qui suit l'écran ou la largeur de la boîte.
+        if let pm = s.pm { for (i, m) in pm.enumerated() { if let v = m?.en(fini(p.width), x) { pa[i] = max(0, v) } } }
         let bd = s.bordsEp.map { $0 * x.z }
         let horiz = pa[1] + pa[3] + bd[1] + bd[3], vert = pa[0] + pa[2] + bd[0] + bd[2]
         // La boîte parente a déjà résolu largeur et hauteur : une taille proposée est la taille voulue.
@@ -541,13 +567,17 @@ struct LayoutBoiteHumalis: Layout {
         func axeP(_ t: CGSize) -> CGFloat { colonne ? t.height : t.width }
         func axeC(_ t: CGSize) -> CGFloat { colonne ? t.width : t.height }
         let aligneDefaut = s.ai ?? "x"
+        func borneC(_ v: CGFloat, _ t: StyleHumalis?) -> CGFloat { borne(v, colonne ? t?.lm : t?.hm, colonne ? t?.lM : t?.hM, croise) }
+        /** Les marges « auto » en travers (« margin: 0 auto » dans une colonne) : au début, à la fin. */
+        func autoC(_ t: StyleHumalis?) -> (Bool, Bool) { (t?.ma?[colonne ? 3 : 0].auto == true, t?.ma?[colonne ? 1 : 2].auto == true) }
         var items: [It] = flot.map { i in
             let t = sub[i][CleItemHumalis.self]
             let m = marges(t, w)
             let mp = colonne ? m[0] + m[2] : m[1] + m[3], mc = colonne ? m[1] + m[3] : m[0] + m[2]
             let fixeP = colonne ? t?.ha?.en(h, x) : t?.la?.en(w, x)
-            let fixeC = colonne ? t?.la?.en(w, x) : t?.ha?.en(h, x)
-            let etire = (t?.as_ ?? aligneDefaut) == "x" && fixeC == nil
+            // « width: 100%; max-width: 646px » : la taille en travers reste dans ses bornes, l'alignement la place ensuite.
+            let fixeC = (colonne ? t?.la?.en(w, x) : t?.ha?.en(h, x)).map { borneC($0, t) }
+            let etire = (t?.as_ ?? aligneDefaut) == "x" && fixeC == nil && !autoC(t).0 && !autoC(t).1
             var base: CGFloat
             if let b = t?.fb?.en(principal, x), !(t?.fb?.c == 0 && principal == nil) { base = b }
             else if let fixeP { base = fixeP }
@@ -588,7 +618,12 @@ struct LayoutBoiteHumalis: Layout {
                 } else if libre < 0 {
                     // Comme en CSS : chacun rétrécit selon flex-shrink et sa base ; un élément qui atteint son plancher
                     // (un bouton : sa largeur naturelle, « min-width: auto ») est figé, et le reste du manque va aux autres.
-                    let plancher: (Int) -> CGFloat = { k in !colonne && items[k].t?.ins == true ? items[k].base : 0 }
+                    let plancher: (Int) -> CGFloat = { k in
+                        let t = items[k].t
+                        // Dans une colonne, un élément garde la hauteur de son contenu (« min-height: auto »), sauf s'il défile, se coupe ou en déclare une.
+                        if colonne { return t?.hm == nil && t?.oh != true && t?.sc != true && t?.fb == nil ? items[k].base : 0 }
+                        return t?.ins == true ? items[k].base : 0
+                    }
                     var figes = Set<Int>()
                     for _ in 0...l.count {
                         let libres = l.filter { !figes.contains($0) }
@@ -618,7 +653,7 @@ struct LayoutBoiteHumalis: Layout {
             }
             var hl = l.map { items[$0].ct + items[$0].mc }.max() ?? 0
             if lignes.count == 1, let croise { hl = croise }
-            for k in l where items[k].etire { items[k].ct = max(0, hl - items[k].mc) }
+            for k in l where items[k].etire { items[k].ct = borneC(max(0, hl - items[k].mc), items[k].t) }
             let utilise = ecarts + l.reduce(0) { $0 + items[$1].taille + items[$1].mp }
             var reste = (principal ?? utilise) - utilise
             // Les marges « auto » prennent la place libre.
@@ -662,6 +697,12 @@ struct LayoutBoiteHumalis: Layout {
                 case "l": cpos = baseMax - (lignesDeBase[k] ?? 0)
                 default: break
                 }
+                switch autoC(it.t) {
+                case (true, true): cpos = max(0, hl - it.ct - it.mc) / 2 + debutC
+                case (true, false): cpos = hl - it.ct - (colonne ? it.m[1] : it.m[2])
+                case (false, true): cpos = debutC
+                default: break
+                }
                 let rect = colonne ? CGRect(x: cpos, y: pos, width: it.ct, height: it.taille) : CGRect(x: pos, y: cy + cpos, width: it.taille, height: it.ct)
                 places.append((it.i, rect))
                 pos += it.taille + ap + (k == l.last ? 0 : entre)
@@ -680,9 +721,11 @@ struct LayoutBoiteHumalis: Layout {
     private func grille(_ w: CGFloat?, _ h: CGFloat?, _ sub: Subviews, _ flot: [Int]) -> Disposition {
         let ecartC = (s.gc ?? 0) * x.z, ecartL = (s.gl ?? 0) * x.z
         var pistes = s.co ?? [PisteHumalis()]
-        if let af = pistes.first?.af {
+        if let premiere = pistes.first, let af = premiere.af {
             let mini = af * x.z
-            let n = max(1, Int(((w ?? mini) + ecartC) / (mini + ecartC)))
+            var n = max(1, Int(((w ?? mini) + ecartC) / (mini + ecartC)))
+            // « auto-fit » : les colonnes sans élément disparaissent, les autres prennent leur place.
+            if premiere.ft == true { n = min(n, max(1, flot.count)) }
             pistes = Array(repeating: PisteHumalis(fr: 1), count: n)
         }
         if pistes.isEmpty { pistes = [PisteHumalis()] }
@@ -1270,7 +1313,7 @@ private struct DecorHumalis: View {
             if let ic = s.ic, ic < IconesDessinees.masques.count {
                 IconeTraceeHumalis(icone: IconesDessinees.masques[ic], couleur: (s.fo?.first?.c ?? s.c ?? [0, 0, 0, 1]).couleurHumalis)
             } else if let fo = s.fo, !fo.isEmpty {
-                if fo.count == 1, let c = fo[0].c { forme().fill(c.couleurHumalis) }
+                if fo.count == 1, s.mk == nil, let c = fo[0].c { forme().fill(c.couleurHumalis) }
                 else { Canvas { ctx, t in dessiner(&ctx, t, fo) }.clipShape(forme()) }
             }
             // Une image de fond SVG : par-dessus la couleur, sous le contenu, avec ses propres couleurs.
@@ -1309,28 +1352,52 @@ private struct DecorHumalis: View {
         }
     }
 
-    private func degrade(_ a: [ArretHumalis]) -> Gradient { Gradient(stops: a.map { .init(color: $0.c.couleurHumalis, location: min(1, max(0, $0.p))) }) }
+    /** Les arrêts sur cette longueur : une part, et des pixels. Un arrêt au-delà du bout allonge le dégradé : on le peint jusqu'à lui. */
+    private func degrade(_ a: [ArretHumalis], _ longueur: CGFloat) -> (Gradient, CGFloat) {
+        let places = a.map { max(0, $0.p * longueur + ($0.q ?? 0) * x.z) }
+        let bout = max(0.1, longueur, places.max() ?? 0)
+        return (Gradient(stops: zip(a, places).map { .init(color: $0.c.couleurHumalis, location: min(1, $1 / bout)) }), bout)
+    }
 
     private func dessiner(_ ctx: inout GraphicsContext, _ t: CGSize, _ fo: [FondHumalis]) {
         let toute = Path(CGRect(origin: .zero, size: t))
         for f in fo {
             if let c = f.c { ctx.fill(toute, with: .color(c.couleurHumalis)) }
             else if let im = f.im, let photo = ImagesDuCss.lire(im.n) { ctx.draw(Image(photo, scale: 1, label: Text(verbatim: "")), in: im.cadre(CGSize(width: photo.width, height: photo.height), dans: t, x)) }
-            else if let l = f.l {
-                let a = l.a * .pi / 180
-                let long = abs(t.width * sin(a)) + abs(t.height * cos(a))
-                let c = CGPoint(x: t.width / 2, y: t.height / 2)
-                let dx = sin(a) * long / 2, dy = cos(a) * long / 2
-                ctx.fill(toute, with: .linearGradient(degrade(l.s), startPoint: CGPoint(x: c.x - dx, y: c.y + dy), endPoint: CGPoint(x: c.x + dx, y: c.y - dy)))
-            } else if let r = f.r {
+            else if let tuile = f.t {
+                let r = tuile.cadre(t, x)
                 var c = ctx
-                let rx = max(0.1, t.width * r.rx / 100), ry = max(0.1, t.height * r.ry / 100)
-                let cx = t.width * r.x / 100, cy = t.height * r.y / 100
-                c.translateBy(x: cx, y: cy)
-                c.scaleBy(x: 1, y: ry / rx)
-                let grand = CGRect(x: -cx - 10, y: (-cy - 10) * rx / ry, width: t.width + 20, height: (t.height + 20) * rx / ry)
-                c.fill(Path(grand), with: .radialGradient(degrade(r.s), center: .zero, startRadius: 0, endRadius: rx))
-            }
+                c.clip(to: Path(r))
+                c.translateBy(x: r.minX, y: r.minY)
+                peindre(&c, r.size, f)
+            } else { peindre(&ctx, t, f) }
+        }
+        // « mask-image » : ce qui est peint s'efface avec la transparence du dégradé.
+        if let mk = s.mk {
+            var c = ctx
+            c.blendMode = .destinationIn
+            peindre(&c, t, mk)
+        }
+    }
+
+    private func peindre(_ ctx: inout GraphicsContext, _ t: CGSize, _ f: FondHumalis) {
+        if let l = f.l {
+            let a = l.a * .pi / 180
+            let long = abs(t.width * sin(a)) + abs(t.height * cos(a))
+            let (couleurs, bout) = degrade(l.s, long)
+            let c = CGPoint(x: t.width / 2 - sin(a) * long / 2, y: t.height / 2 + cos(a) * long / 2)
+            ctx.fill(Path(CGRect(origin: .zero, size: t)), with: .linearGradient(couleurs, startPoint: c, endPoint: CGPoint(x: c.x + sin(a) * bout, y: c.y - cos(a) * bout)))
+        } else if let r = f.r {
+            var c = ctx
+            let cx = t.width * r.x / 100, cy = t.height * r.y / 100
+            var rx = max(0.1, t.width * r.rx / 100), ry = max(0.1, t.height * r.ry / 100)
+            // Un cercle : le même rayon partout, jusqu'au coin le plus éloigné.
+            if r.ci == true { rx = hypot(max(cx, t.width - cx), max(cy, t.height - cy)); ry = rx }
+            c.translateBy(x: cx, y: cy)
+            c.scaleBy(x: 1, y: ry / rx)
+            let grand = CGRect(x: -cx - 10, y: (-cy - 10) * rx / ry, width: t.width + 20, height: (t.height + 20) * rx / ry)
+            let (couleurs, bout) = degrade(r.s, rx)
+            c.fill(Path(grand), with: .radialGradient(couleurs, center: .zero, startRadius: 0, endRadius: bout))
         }
     }
 }
@@ -1503,11 +1570,11 @@ private func graisseHumalis(_ g: Double) -> Font.Weight {
 func hauteurNaturelleHumalis(_ s: StyleHumalis, _ z: CGFloat) -> CGFloat {
     let t = (s.t ?? 16) * z
     #if os(macOS)
-    let p = s.f.flatMap { NSFont(name: PolicesHumalis.vrai($0), size: t) } ?? NSFont.systemFont(ofSize: t)
+    let p = s.f == "monospace" ? NSFont.monospacedSystemFont(ofSize: t, weight: .regular) : s.f.flatMap { NSFont(name: PolicesHumalis.vrai($0), size: t) } ?? NSFont.systemFont(ofSize: t)
     // Sur Mac, SwiftUI arrondit une ligne au point entier supérieur (mesuré : 11,54 donne 12, 18,84 donne 19).
     return (p.ascender - p.descender + p.leading).rounded(.up)
     #else
-    let p = s.f.flatMap { UIFont(name: PolicesHumalis.vrai($0), size: t) } ?? UIFont.systemFont(ofSize: t)
+    let p = s.f == "monospace" ? UIFont.monospacedSystemFont(ofSize: t, weight: .regular) : s.f.flatMap { UIFont(name: PolicesHumalis.vrai($0), size: t) } ?? UIFont.systemFont(ofSize: t)
     return p.lineHeight
     #endif
 }
@@ -1543,7 +1610,7 @@ struct StyleTexteHumalis: ViewModifier {
 
     private func texte(_ content: Content) -> some View {
         let t = (s.t ?? 16) * z
-        let base: Font = s.f.map { .custom(PolicesHumalis.vrai($0), fixedSize: t) } ?? .system(size: t)
+        let base: Font = s.f == "monospace" ? .system(size: t, design: .monospaced) : s.f.map { .custom(PolicesHumalis.vrai($0), fixedSize: t) } ?? .system(size: t)
         var police = base.weight(graisseHumalis(s.g ?? 400))
         if s.it == true { police = police.italic() }
         if s.nb == true { police = police.monospacedDigit() }
@@ -1950,6 +2017,9 @@ struct SaisieDessineeHumalis: View {
                 #if os(iOS)
                 .textContentType(nouveau ? .newPassword : .password)
                 #endif
+        } else if lignes > 1 && s.au == true {
+            // « field-sizing: content » : la zone a la hauteur de son texte, et défile au-delà de sa hauteur la plus grande.
+            TextField("", text: $texte, prompt: invite, axis: .vertical).lineLimit(1...lignesAuPlus)
         } else if lignes > 1 {
             TextField("", text: $texte, prompt: invite, axis: .vertical).lineLimit(lignes, reservesSpace: true)
                 .modifier(ZoneDeCodeHumalis(actif: code, texte: $texte))
@@ -1960,6 +2030,8 @@ struct SaisieDessineeHumalis: View {
 
     @Environment(\.echelleHumalis) private var z
     @FocusState private var actif: Bool
+    private var auContenu: Bool { lignes > 1 && s.au == true }
+    private var lignesAuPlus: Int { s.hM?.p.map { Swift.max(1, Int($0 * z / hauteurLigneHumalis(s, z))) } ?? 200 }
 
     var body: some View {
         BoiteHumalis(s) {
@@ -1969,7 +2041,7 @@ struct SaisieDessineeHumalis: View {
                 .textFieldStyle(.plain)
                 .focused($actif)
                 .modifier(StyleTexteHumalis(s))
-                .frame(height: hauteurLigneHumalis(s, z) * CGFloat(lignes))
+                .frame(minHeight: hauteurLigneHumalis(s, z) * CGFloat(auContenu ? 1 : lignes), maxHeight: auContenu ? nil : hauteurLigneHumalis(s, z) * CGFloat(lignes))
         }
         // Comme dans le navigateur : toucher la boîte, même hors de la ligne de texte, y met le curseur. Un geste
         // simultané laisse au champ les siens (le menu Coller, la loupe, la sélection).
@@ -2026,6 +2098,27 @@ struct CaseDessineeHumalis: View {
     }
 }
 
+/** Une barre de progression dessinée par son CSS : la piste est le fond de l'élément, la valeur a sa couleur. */
+struct BarreDessineeHumalis: View {
+    let s: StyleHumalis
+    let valeur: Double
+    let maximum: Double
+    var description: String? = nil
+    @Environment(\.echelleHumalis) private var z
+    private var part: Double { maximum > 0 ? Swift.min(1, Swift.max(0, valeur / maximum)) : 0 }
+    var body: some View {
+        BoiteHumalis(s) { EmptyView() }
+            .overlay {
+                GeometryReader { g in Rectangle().fill((s.pv ?? s.c ?? [0, 0, 0, 1]).couleurHumalis).frame(width: g.size.width * part) }
+                    .clipShape(RoundedRectangle(cornerRadius: (s.ar?.first ?? 0) * z))
+            }
+            .itemHumalis(s)
+            .accessibilityElement()
+            .accessibilityLabel(Text(verbatim: description ?? "Progression"))
+            .accessibilityValue(Text(verbatim: "\(Int((part * 100).rounded())) %"))
+    }
+}
+
 /** Une liste déroulante dessinée par son CSS : la valeur choisie, la flèche, puis le menu du système. */
 struct ListeDessineeHumalis: View {
     let s: StyleHumalis
@@ -2033,21 +2126,31 @@ struct ListeDessineeHumalis: View {
     var etiquettes: [String]? = nil
     @Binding var choisi: String
     var indice = "Choisissez…"
+    private var texte: String { choisi.isEmpty ? indice : texteDuChoixHumalis(choisi, valeurs, etiquettes) }
     var body: some View {
-        Menu {
-            ForEach(valeurs, id: \.self) { v in Button(texteDuChoixHumalis(v, valeurs, etiquettes)) { choisi = v } }
-        } label: {
-            BoiteHumalis(s) {
-                HStack(spacing: 4) {
-                    Text(verbatim: choisi.isEmpty ? indice : texteDuChoixHumalis(choisi, valeurs, etiquettes)).modifier(StyleTexteHumalis(s))
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(couleurHumalis(s))
-                }
-                .itemHumalis(StyleHumalis.plein)
+        // Le menu passe par-dessus le dessin : sur Mac, un menu réduit son étiquette à son texte, et la liste perdait sa largeur.
+        BoiteHumalis(s) {
+            HStack(spacing: 4) {
+                Text(verbatim: texte).modifier(StyleTexteHumalis(s))
+                Spacer(minLength: 0)
+                if s.an != true { Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(couleurHumalis(s)) }
             }
-            .modifier(CibleTactileHumalis())
+            .itemHumalis(StyleHumalis.plein)
         }
-        .buttonStyle(.plain)
+        .accessibilityHidden(true)
+        .overlay {
+            GeometryReader { g in
+                Menu {
+                    ForEach(valeurs, id: \.self) { v in Button(texteDuChoixHumalis(v, valeurs, etiquettes)) { choisi = v } }
+                } label: {
+                    Color.clear.frame(width: g.size.width, height: g.size.height).contentShape(Rectangle())
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.plain)
+                .accessibilityValue(Text(verbatim: texte))
+            }
+        }
         .itemHumalis(s)
     }
 }
