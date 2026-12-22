@@ -1,12 +1,13 @@
 /**
  * « bloc avec largeur reglable dans largeur_menu : » sur le web, commun au moteur et au statique. Le bord du bloc, du côté de
- * son voisin, se glisse ; les flèches font pareil, un double-clic ou la touche Début rend la largeur du CSS.
+ * son voisin, se glisse, et le voisin prend la place qui reste ; les flèches font pareil. Un double-clic ou la touche Début rend
+ * la largeur de départ : celle que la variable déclare, ou celle du CSS quand elle part de « rien ».
  * Les limites sont celles du CSS (min-width, max-width), et la place dont les voisins ont besoin.
  * `garder` : comment le moteur de rendu écrit la variable (« executer(…) » redessine la page statique après).
  */
 export const largeurJs = (garder: string): string => String.raw`
 /** « largeur reglable » : pose la poignée et tient la largeur gardée. Rend le bloc ; « largeurHumalis » relit la variable. */
-function largeurReglable(bloc, { lire, ecrire, nom, repere }) {
+function largeurReglable(bloc, { lire, ecrire, depart: largeurDeDepart, nom, repere }) {
   const poignee = document.createElement('div');
   for (const [cle, valeur] of Object.entries({ class: 'humalis-largeur', role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'aria-label': nom, 'data-humalis': repere })) poignee.setAttribute(cle, valeur);
   const garder = ${garder};
@@ -43,6 +44,17 @@ function largeurReglable(bloc, { lire, ecrire, nom, repere }) {
     const { min, max } = bornes();
     for (const [cle, n] of [['now', bloc.getBoundingClientRect().width], ['min', min], ['max', max]]) poignee.setAttribute('aria-value' + cle, String(Math.round(n)));
   };
+  /** Le voisin prend toute la place qui reste, sauf si le CSS a déjà choisi qui s'étire. */
+  let etire = null;
+  const partager = () => {
+    if (etire) etire.style.flex = '';
+    etire = null;
+    if (!getComputedStyle(bloc.parentElement).display.endsWith('flex')) return;
+    const autres = voisins(), b = bloc.getBoundingClientRect();
+    if (autres.some(({ e }) => Number.parseFloat(getComputedStyle(e).flexGrow) > 0)) return;
+    etire = autres.find(({ r }) => (cote === 'droite' ? r.left >= b.right - 1 : r.right <= b.left + 1))?.e ?? null;
+    if (etire) etire.style.flex = '1 1 0%';
+  };
   /** D'abord la mise en page du CSS : elle dit s'il y a un voisin, et de quel côté. */
   const placer = () => {
     if (!bloc.isConnected || depart) return;
@@ -50,7 +62,12 @@ function largeurReglable(bloc, { lire, ecrire, nom, repere }) {
     const b = bloc.getBoundingClientRect(), autres = voisins();
     cote = b.width === 0 ? null : autres.some(({ r }) => r.left >= b.right - 1) ? 'droite' : autres.some(({ r }) => r.right <= b.left + 1) ? 'gauche' : null;
     poignee.hidden = cote === null;
-    if (cote === null) return;
+    if (cote === null) {
+      if (etire) etire.style.flex = '';
+      etire = null;
+      return;
+    }
+    partager();
     poignee.style.left = cote === 'gauche' ? '0' : '';
     poignee.style.right = cote === 'droite' ? '0' : '';
     if (getComputedStyle(bloc).position === 'static') bloc.style.position = 'relative';
@@ -92,12 +109,12 @@ function largeurReglable(bloc, { lire, ecrire, nom, repere }) {
   };
   poignee.addEventListener('pointerup', finir(true));
   poignee.addEventListener('pointercancel', finir(false));
-  poignee.addEventListener('dblclick', () => garder(null));
+  poignee.addEventListener('dblclick', () => garder(largeurDeDepart));
   poignee.addEventListener('keydown', (evenement) => {
     const sens = { ArrowRight: 1, ArrowLeft: -1 }[evenement.key];
     if (evenement.key !== 'Home' && !sens) return;
     evenement.preventDefault();
-    garder(sens ? tenir(bloc.getBoundingClientRect().width + (cote === 'droite' ? 1 : -1) * sens * (evenement.shiftKey ? 80 : 20)) : null);
+    garder(sens ? tenir(bloc.getBoundingClientRect().width + (cote === 'droite' ? 1 : -1) * sens * (evenement.shiftKey ? 80 : 20)) : largeurDeDepart);
   });
   const n = gardee();
   if (n !== null) poser(n);

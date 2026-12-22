@@ -1081,6 +1081,8 @@ export type NoeudVue =
       ancre?: string;
       /** « avec largeur reglable dans largeur_menu » : la variable (un nombre de points, ou rien). */
       largeurReglable?: string;
+      /** La largeur que cette variable déclare : un double-clic y revient. Sans elle, celle du CSS. */
+      largeurDeDepart?: number;
       corps: NoeudVue[];
       /** `onglet "Avis"`, `deroulant "Détails"` : le titre. */
       titre?: Valeur;

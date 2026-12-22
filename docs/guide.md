@@ -1049,10 +1049,11 @@ page "messagerie" :
             texte "La conversation ouverte"
 ```
 
-La variable reçoit la largeur en points ; `rien` rend celle du style. `avec memorisee`, elle revient à la prochaine
-visite. Au clavier, les flèches déplacent le bord de 20 points, de 80 avec Majuscule ; un double-clic ou la touche Début
-revient au départ. Les limites sont celles de ton CSS (`min-width`, `max-width`), et le voisin garde sa place. Quand les
-blocs passent l'un sous l'autre, le bord ne se glisse plus. Cela marche sur le web et le bureau ; ailleurs, le bloc garde
+Les deux zones se partagent la ligne : quand l'une s'élargit, l'autre rétrécit d'autant. La variable reçoit la largeur en
+points. Elle part de la valeur que tu déclares (`variable largeur_liste = 600`), ou du style avec `rien`. `avec memorisee`,
+elle revient à la prochaine visite. Au clavier, les flèches déplacent le bord de 20 points, de 80 avec Majuscule ; un
+double-clic ou la touche Début revient au départ. Chaque zone garde le `min-width` de son CSS, et la zone réglable son
+`max-width` (`max-width: 50%` pour la moitié au plus). Quand les blocs passent l'un sous l'autre, le bord ne se glisse plus. Cela marche sur le web et le bureau ; ailleurs, le bloc garde
 la largeur de son style, et le compilateur le dit.
 
 Une conversation, un journal : le plus récent est en bas. `defilement interne depuis le bas`

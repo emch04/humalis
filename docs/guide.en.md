@@ -1067,10 +1067,11 @@ page "messaging" :
             texte "The open conversation"
 ```
 
-The variable receives the width in points; `rien` gives back the one from your style. With `memorisee`, it comes back on
+Both areas share the row: when one grows, the other shrinks by as much. The variable receives the width in points. It starts
+from the value you declare (`variable list_width = 600`), or from the style with `rien`. With `memorisee`, it comes back on
 the next visit. On the keyboard, the arrows move the edge by 20 points, or 80 with Shift; a double click or the Home key
-goes back to the start. The limits are those of your CSS (`min-width`, `max-width`), and the neighbour keeps its room. When
-the blocks stack, the edge can no longer be dragged. This works on the web and on the desktop; elsewhere, the block keeps
+goes back to the start. Each area keeps the `min-width` of its CSS, and the resizable one its `max-width`
+(`max-width: 50%` for half at most). When the blocks stack, the edge can no longer be dragged. This works on the web and on the desktop; elsewhere, the block keeps
 the width of its style, and the compiler says so.
 
 A conversation, a log: the most recent is at the bottom. `defilement interne depuis le bas`

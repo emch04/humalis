@@ -1837,6 +1837,7 @@ class Construction {
       ...(instruction.stylesSi?.length ? { classesSi: instruction.stylesSi.map((s) => ({ classes: s.classes, si: testDe(s.si, this.analyse) })) } : {}),
       ...(instruction.ancre !== undefined ? { ancre: instruction.ancre } : {}),
       ...(instruction.largeurReglable !== undefined ? { largeurReglable: instruction.largeurReglable } : {}),
+      ...(this.analyse.largeursDeDepart.has(instruction) ? { largeurDeDepart: this.analyse.largeursDeDepart.get(instruction)! } : {}),
       corps: [],
       ...(instruction.titre ? { titre: this.valeur(instruction.titre) } : {}),
       ...(Object.keys(reglages).length > 0 ? { reglages } : {}),

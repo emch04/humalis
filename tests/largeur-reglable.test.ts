@@ -111,3 +111,55 @@ describe.skipIf(SANS_NAVIGATEUR).each(['web', 'statique'] as const)('largeur reg
     expect(fautes).toEqual([]);
   }, 60_000);
 });
+
+// Une ligne de deux blocs, sans CSS à eux : le réglable a sa largeur de départ, le voisin prend toute la place qui reste.
+const DEUX = programme('page "accueil" a l\'adresse "/" :', '>titre "A"', '>variable l = 600 avec memorisee',
+  '>ligne avec style "cadre" :', '>>colonne avec style "conversation" et largeur reglable dans l :', '>>>texte "Conversation"', '>>colonne avec style "copie" :', '>>>texte "Copie [{l}]"');
+const CSS_DEUX = '.conversation{min-width:320px} .copie{min-width:360px} @media (max-width:1100px){.conversation{max-width:50%}}';
+
+describe.skipIf(SANS_NAVIGATEUR).each(['web', 'statique'] as const)('largeur reglable — les deux zones, cible %s', (cible) => {
+  let site: Site, nav: any;
+  beforeAll(async () => {
+    const dossier = cible === 'web' ? await construireWeb('largeur-deux', projetWeb(DEUX)) : ecrireStatique('largeur-deux-statique', siteStatique(DEUX));
+    const html = join(dossier, 'index.html');
+    writeFileSync(html, readFileSync(html, 'utf8').replace('</head>', `<style>${CSS_DEUX}</style></head>`));
+    site = await servir(dossier, { entetes: false });
+    nav = await (playwright() as any).chromium.launch();
+  }, 180_000);
+  afterAll(async () => { await nav?.close(); await site?.fermer(); });
+
+  it('le voisin remplit la ligne, chacun garde son minimum, un clic seul ne change rien, le double-clic rend la largeur déclarée', async () => {
+    const p = await (await nav.newContext({ viewport: { width: 1400, height: 700 } })).newPage();
+    const fautes: string[] = [];
+    p.on('pageerror', (e: Error) => fautes.push(e.message));
+    await p.goto(site.url); await p.waitForLoadState('networkidle'); await p.waitForTimeout(150);
+    const zones = () => p.evaluate(() => { const r = (c: string) => document.querySelector(c)!.getBoundingClientRect(), a = r('.conversation'), b = r('.copie'), k = document.querySelector('.cadre')!, s = getComputedStyle(k); return { reglee: Math.round(a.width), copie: Math.round(b.width), libre: Math.round(k.getBoundingClientRect().right - Number.parseFloat(s.paddingRight) - b.right) }; });
+    const poignee = p.locator('.conversation [role=separator]');
+    const glisser = async (dx: number) => { const b = await poignee.boundingBox(); await p.mouse.move(b.x + 5, b.y + 5); await p.mouse.down(); await p.mouse.move(b.x + 5 + dx / 2, b.y + 5); await p.mouse.move(b.x + 5 + dx, b.y + 5); await p.mouse.up(); await p.waitForTimeout(80); };
+    const depart = await zones();
+    expect([depart.reglee, depart.libre]).toEqual([600, 0]);
+    await glisser(100);
+    const apres = await zones();
+    expect([apres.reglee, apres.copie, apres.libre]).toEqual([700, depart.copie - 100, 0]);
+    await glisser(2000);
+    expect((await zones()).copie).toBeGreaterThanOrEqual(360);
+    expect((await zones()).libre).toBe(0);
+    await glisser(-2000);
+    expect((await zones()).reglee).toBe(320);
+    const b = await poignee.boundingBox();
+    await p.mouse.click(b.x + 5, b.y + 5); await p.waitForTimeout(60);
+    expect((await zones()).reglee).toBe(320);
+    await poignee.dblclick(); await p.waitForTimeout(80);
+    expect((await zones()).reglee).toBe(600);
+    expect(await p.locator('.copie').innerText()).toContain('[600]');
+    // Une fenêtre plus petite : la moitié au plus ; la largeur retenue revient avec la place.
+    await p.setViewportSize({ width: 1000, height: 700 }); await p.waitForTimeout(200);
+    const petite = await zones();
+    expect(petite.reglee).toBeLessThanOrEqual(Math.ceil((petite.reglee + petite.copie + 40) / 2));
+    expect(petite.libre).toBe(0);
+    await p.setViewportSize({ width: 1400, height: 700 }); await p.waitForTimeout(200);
+    expect((await zones()).reglee).toBe(600);
+    expect(fautes).toEqual([]);
+  }, 60_000);
+});
+

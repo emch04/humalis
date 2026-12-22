@@ -381,6 +381,8 @@ export interface ResultatAnalyse {
   fichiersLus: Map<Expression, { nom: string; fichier: Expression }>;
   /** « ouvrir la session avec reponse » : les champs de cette variable qui portent un jeton. */
   jetonsDeSession: Map<Expression, string[]>;
+  /** « largeur reglable dans l » : la largeur que la variable déclare (« variable l = 600 »), où un double-clic revient. */
+  largeursDeDepart: Map<Bloc, number>;
 }
 
 /** Ce que l'analyse sait d'une fonction : ce qu'elle rend, et les types reçus à chaque appel. */
@@ -645,6 +647,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     changementsLangue: new Map(),
     fichiersLus: new Map(),
     jetonsDeSession: new Map(),
+    largeursDeDepart: new Map(),
   };
   verifierDossiersMedias(programme.dossiersMedias ?? [], (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }));
   // « couleur fond » et « couleur texte » du thème : le texte des pages doit se lire sur leur fond.
@@ -3389,7 +3392,8 @@ class AnalysePage {
     }
     const symbole = this.variable(nom, bloc.ligne);
     if (!symbole || this.estCalcul(symbole, bloc.ligne)) return;
-    // « rien » : la largeur du CSS. Un double-clic y revient, même quand la variable part d'un nombre.
+    if (symbole.origine?.type === 'Variable' && symbole.origine.valeur.type === 'Nombre') this.resultat.largeursDeDepart.set(bloc, symbole.origine.valeur.valeur);
+    // « rien » : la largeur du CSS.
     this.facultatifs.add(symbole);
     if (symbole.origine?.type === 'Variable') this.resultat.facultatives.add(symbole.origine);
     if (!estConnu(symbole.type)) {
