@@ -639,6 +639,10 @@ const ENV_GOOGLE = `# La connexion avec Google (« connexion google ») : l'ID c
 GOOGLE_CLIENT_ID=
 # L'ID client de type « iOS » (com.xxx.apps.googleusercontent.com), pour l'application iPhone, iPad et Mac.
 GOOGLE_CLIENT_ID_APPLE=
+# L'ID client de type « application de bureau » et son secret, pour l'application Windows, et celle du Mac si tu la
+# distribues hors de l'App Store. Le secret reste sur ce serveur.
+GOOGLE_CLIENT_ID_BUREAU=
+GOOGLE_CLIENT_SECRET_BUREAU=
 `;
 
 const ENV_EXEMPLE = `# Copie ce fichier en .env et remplis-le. Ne le publie jamais.
@@ -1184,6 +1188,18 @@ function coffreTs(serveur: ServeurRI): string {
         key: 'GOOGLE_CLIENT_ID_APPLE',
         label: 'Connexion avec Google (application Apple)',
         help: "L'ID client de type iOS. Sans lui, l'application iPhone, iPad et Mac ne peut pas se connecter avec Google.",
+        where: 'Google Cloud Console, API et services, Identifiants',
+      },
+      {
+        key: 'GOOGLE_CLIENT_ID_BUREAU',
+        label: 'Connexion avec Google (application Windows et Mac)',
+        help: "L'ID client de type application de bureau. Sans lui, l'application Windows ne peut pas se connecter avec Google.",
+        where: 'Google Cloud Console, API et services, Identifiants',
+      },
+      {
+        key: 'GOOGLE_CLIENT_SECRET_BUREAU',
+        label: 'Secret du client de bureau de Google',
+        help: "Le secret donné avec l'ID client de type application de bureau. Il reste sur ce serveur.",
         where: 'Google Cloud Console, API et services, Identifiants',
       },
 `
@@ -2432,7 +2448,7 @@ export interface OptionsDuServeur {
 ${stockages}
   };
   /** Copie en lecture (DATABASE_URL_LECTURE) : une personne qui vient d'écrire relit la base principale. */
-  stockagesLecture?: Partial<OptionsDuServeur['stockages']>;${serveur.connexionGoogle ? '\n  /** L\'ID client OAuth de Google (« connexion google »), relu à chaque demande ; sans lui, la connexion avec Google est fermée. */\n  googleClientId?: string | (() => string | undefined);\n  /** L\'ID client de type iOS, pour l\'application Apple. */\n  googleClientIdApple?: () => string | undefined;' : ''}${serveur.connexionApple ? '\n  /** Les identifiants Apple (« connexion apple »), relus à chaque demande. */\n  identifiantsApple?: () => { application?: string; site?: string };' : ''}
+  stockagesLecture?: Partial<OptionsDuServeur['stockages']>;${serveur.connexionGoogle ? '\n  /** L\'ID client OAuth de Google (« connexion google »), relu à chaque demande ; sans lui, la connexion avec Google est fermée. */\n  googleClientId?: string | (() => string | undefined);\n  /** L\'ID client de type iOS, pour l\'application Apple. */\n  googleClientIdApple?: () => string | undefined;\n  /** Le client Google « application de bureau » (Mac et Windows), et son secret : il reste ici, l\'application ne le reçoit pas. */\n  googleBureau?: () => { id?: string; secret?: string };' : ''}${serveur.connexionApple ? '\n  /** Les identifiants Apple (« connexion apple »), relus à chaque demande. */\n  identifiantsApple?: () => { application?: string; site?: string };' : ''}
 ${avecLogique(serveur) ? `  /** Comment écrire tout ou rien ; par défaut, en mémoire. */
   transaction?: Transaction<OptionsDuServeur['stockages']>;
 ` : ''}${serveur.taches?.length ? `  /** Donné par demarrer.ts : sans lui, aucune tâche ne tourne. */
@@ -2618,7 +2634,7 @@ ${serveur.routeMonCompte?.supprimer ? codeEffacerLesDonnees(serveur) : ''}/**
  * limites et les en-têtes de sécurité viennent de createSaasApp. Les
  * routes des données s'ajoutent par extendRoutes, avec les gardes du pack.
  */
-export function creerServeur({ ${avecSynchro(serveur) ? 'journalSynchro = creerJournalMemoire(), ' : ''}${avecSecurite(serveur) ? 'magasinSecurite = creerMagasinSecuriteMemoire(), horlogeSecurite = Date.now, ' : ''}envois = creerEnvoisMemoire(), ${avecFileAttente(serveur) ? 'fileAttente = creerFileAttenteMemoire(), baseDelaiFileAttenteMs = 1000, ' : ''}jwtSecret, usersStore${comptes ? ': tousLesComptes' : ''}, stockages, stockagesLecture${avecLogique(serveur) ? ', transaction = transactionMemoire(stockages)' : ''}${serveur.taches?.length ? ', reclamerTache' : ''}${avecNotifications(serveur) ? ', appareils = creerStockageMemoire()' : ''}${avecIa(serveur) ? ', compterIa = compterMemoire()' : ''}${serveur.experiences?.length ? ', magasinExperiences = creerExperiencesMemoire()' : ''}${avecAgents(serveur) ? ', magasinConversations, magasinAccords, iaSimulee, verrouTours' : avecAccordsMcp(serveur) ? ', magasinAccords' : ''}${avecMcpServeur(serveur) ? ', magasinOAuth' : ''}${avecSens(serveur) ? ', magasinSens' : ''}${serveur.connexionGoogle ? ', googleClientId, googleClientIdApple = () => undefined' : ''}${serveur.connexionApple ? ', identifiantsApple = () => ({})' : ''}, session = reglagesDeSession(process.env), coffre${avecEmails(serveur) ? `, emails = creerEmails({ nom: ${boutique} })` : ''}${comptes ? ', jetons = createMemoryPasswordResetStore()' : ''}${serveur.projet ? ', revocations: revocationsLocales = createMemoryRevocationStore(), services: reglagesServices, cleDesJetons' + (hybride ? ', jetonsComposites' : '') : ', revocations = createMemoryRevocationStore()'}, sante = async () => true${avecFichiers(serveur) ? ', rangement = rangementDeLEnvironnement()' : ''} }: OptionsDuServeur) {
+export function creerServeur({ ${avecSynchro(serveur) ? 'journalSynchro = creerJournalMemoire(), ' : ''}${avecSecurite(serveur) ? 'magasinSecurite = creerMagasinSecuriteMemoire(), horlogeSecurite = Date.now, ' : ''}envois = creerEnvoisMemoire(), ${avecFileAttente(serveur) ? 'fileAttente = creerFileAttenteMemoire(), baseDelaiFileAttenteMs = 1000, ' : ''}jwtSecret, usersStore${comptes ? ': tousLesComptes' : ''}, stockages, stockagesLecture${avecLogique(serveur) ? ', transaction = transactionMemoire(stockages)' : ''}${serveur.taches?.length ? ', reclamerTache' : ''}${avecNotifications(serveur) ? ', appareils = creerStockageMemoire()' : ''}${avecIa(serveur) ? ', compterIa = compterMemoire()' : ''}${serveur.experiences?.length ? ', magasinExperiences = creerExperiencesMemoire()' : ''}${avecAgents(serveur) ? ', magasinConversations, magasinAccords, iaSimulee, verrouTours' : avecAccordsMcp(serveur) ? ', magasinAccords' : ''}${avecMcpServeur(serveur) ? ', magasinOAuth' : ''}${avecSens(serveur) ? ', magasinSens' : ''}${serveur.connexionGoogle ? ', googleClientId, googleClientIdApple = () => undefined, googleBureau = () => ({})' : ''}${serveur.connexionApple ? ', identifiantsApple = () => ({})' : ''}, session = reglagesDeSession(process.env), coffre${avecEmails(serveur) ? `, emails = creerEmails({ nom: ${boutique} })` : ''}${comptes ? ', jetons = createMemoryPasswordResetStore()' : ''}${serveur.projet ? ', revocations: revocationsLocales = createMemoryRevocationStore(), services: reglagesServices, cleDesJetons' + (hybride ? ', jetonsComposites' : '') : ', revocations = createMemoryRevocationStore()'}, sante = async () => true${avecFichiers(serveur) ? ', rangement = rangementDeLEnvironnement()' : ''} }: OptionsDuServeur) {
 ${avecAgents(serveur) ? "  let demanderAgentHumalis: (agent: string, question: string) => Promise<string> = async () => '';\n" : ''}${avecMcpServeur(serveur) ? '  let monterMcp: ((cible: express.Application) => void) | undefined;\n' : ''}${avecSens(serveur) ? codeSens(serveur, avecLogique(serveur)) : ''}  const ecritsRecemment = new Map<string, number>();
   const forcerPrincipal = new AsyncLocalStorage<boolean>();
   if (stockagesLecture) {
@@ -3156,7 +3172,7 @@ const port = Number(process.env.PORT ?? 3000);
 ${avecSecurite(serveur) ? `const magasinSecurite = documents ? creerSecuriteDocuments(documents) : sql ? creerMagasinSecuritePostgres(sql) : undefined;
 ${serveur.doubleAuthentification ? `// Après un changement d'ENCRYPTION_KEY, les secrets de la double authentification passent à la nouvelle clé.
 if (magasinSecurite) await reecrireSecretsDouble(magasinSecurite, process.env);
-` : ''}` : ''}${avecSens(serveur) ? ARRET_SENS : ''}${verifDemarrageAgents(serveur)}${verifDemarrageMcp(serveur)}const app = creerServeur({ sante, ...(documents ? { envois: creerEnvoisDocuments(documents), revocations: creerRevocationsDocuments(documents) } : sql ? { envois: creerEnvoisPostgres(sql), revocations: creerRevocationsPostgres(sql) } : {})${avecSecurite(serveur) ? ', ...(magasinSecurite ? { magasinSecurite } : {})' : ''}${avecSynchro(serveur) ? `, ...(pool ? { journalSynchro: creerJournalPostgres(pool, ${tablesSynchro(serveur, nomTable)}) } : sqlite ? { journalSynchro: creerJournalSqlite(sqlite, ${tablesSynchro(serveur, nomTable)}) } : mysql ? { journalSynchro: creerJournalMysql(mysql, ${tablesSynchro(serveur, nomTable)}) } : documents ? { journalSynchro: creerJournalDocuments(documents, ${tablesSynchro(serveur, nomTable)}) } : {})` : ''}, jwtSecret, usersStore, stockages, stockagesLecture${avecLogique(serveur) ? `, ...(pool ? { transaction: transactionPostgres(pool, (client) => ({ ${[...serveur.donnees.map((d) => `${camel(d.nom)}: creerStockagePostgres(client, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)})`), ...(serveur.projet ? ["humalisBoite: creerStockagePostgres(client, 'humalis_boite_envoi')", "humalisRecus: creerStockagePostgres(client, 'humalis_messages_recus')"] : [])].join(', ')} })) } : sqlite ? { transaction: transactionSqlite(sqlite, stockages) } : mysql ? { transaction: transactionMysql(mysql, stockages) } : documents ? { transaction: transactionDocuments(documents, stockages) } : {})` : ''}${serveur.taches?.length ? ', reclamerTache: documents ? reclamerDocuments(documents) : sql ? reclamerPostgres(sql) : reclamerMemoire()' : ''}${avecFileAttente(serveur) ? ', fileAttente: documents ? creerFileAttenteDocuments(documents) : pool ? creerFileAttentePostgres(pool) : sqlite ? creerFileAttenteSqlite(sqlite) : mysql ? creerFileAttenteMysql(mysql) : creerFileAttenteMemoire()' : ''}${avecNotifications(serveur) ? ", ...(pool ? { appareils: creerStockagePostgres(pool, 'humalis_appareils') } : sqlite ? { appareils: creerStockageSqlite(sqlite, 'humalis_appareils') } : mysql ? { appareils: creerStockageMysql(mysql, 'humalis_appareils') } : documents ? { appareils: creerStockageDocuments(documents, 'humalis_appareils') } : {})" : ''}${avecIa(serveur) ? ', ...(documents ? { compterIa: compterDocuments(documents) } : sql ? { compterIa: compterPostgres(sql) } : {})' : ''}${serveur.experiences?.length ? ', ...(documents ? { magasinExperiences: creerExperiencesDocuments(documents) } : sql ? { magasinExperiences: creerExperiencesSql(sql) } : {})' : ''}${demarrerAgents(serveur)}${demarrerMcp(serveur, avecAgents(serveur))}${avecSens(serveur) ? demarrerSens(serveur) : ''}${serveur.connexionGoogle ? ', googleClientId: () => process.env.GOOGLE_CLIENT_ID || undefined, googleClientIdApple: () => process.env.GOOGLE_CLIENT_ID_APPLE || undefined' : ''}${serveur.connexionApple ? ', identifiantsApple: () => ({ application: process.env.APPLE_APP_ID || undefined, site: process.env.APPLE_SERVICE_ID || undefined })' : ''}${comptes ? ', jetons: documents ? creerJetonsDocuments(documents) : creerMagasinJetons(sql)' : ''}, session, coffre${serveur.projet ? ', services: { clePrivee: clesDuServiceIci, clesPubliques: clesDesServices, securite: securiteDesServices }, cleDesJetons' + (hybride ? ', jetonsComposites: jetonsComposites ? { ...jetonsComposites, revoquees: clesRevoquees } : undefined' : '') : ''} }) as unknown as { listen(port: number, pret: () => void): unknown };
+` : ''}` : ''}${avecSens(serveur) ? ARRET_SENS : ''}${verifDemarrageAgents(serveur)}${verifDemarrageMcp(serveur)}const app = creerServeur({ sante, ...(documents ? { envois: creerEnvoisDocuments(documents), revocations: creerRevocationsDocuments(documents) } : sql ? { envois: creerEnvoisPostgres(sql), revocations: creerRevocationsPostgres(sql) } : {})${avecSecurite(serveur) ? ', ...(magasinSecurite ? { magasinSecurite } : {})' : ''}${avecSynchro(serveur) ? `, ...(pool ? { journalSynchro: creerJournalPostgres(pool, ${tablesSynchro(serveur, nomTable)}) } : sqlite ? { journalSynchro: creerJournalSqlite(sqlite, ${tablesSynchro(serveur, nomTable)}) } : mysql ? { journalSynchro: creerJournalMysql(mysql, ${tablesSynchro(serveur, nomTable)}) } : documents ? { journalSynchro: creerJournalDocuments(documents, ${tablesSynchro(serveur, nomTable)}) } : {})` : ''}, jwtSecret, usersStore, stockages, stockagesLecture${avecLogique(serveur) ? `, ...(pool ? { transaction: transactionPostgres(pool, (client) => ({ ${[...serveur.donnees.map((d) => `${camel(d.nom)}: creerStockagePostgres(client, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)})`), ...(serveur.projet ? ["humalisBoite: creerStockagePostgres(client, 'humalis_boite_envoi')", "humalisRecus: creerStockagePostgres(client, 'humalis_messages_recus')"] : [])].join(', ')} })) } : sqlite ? { transaction: transactionSqlite(sqlite, stockages) } : mysql ? { transaction: transactionMysql(mysql, stockages) } : documents ? { transaction: transactionDocuments(documents, stockages) } : {})` : ''}${serveur.taches?.length ? ', reclamerTache: documents ? reclamerDocuments(documents) : sql ? reclamerPostgres(sql) : reclamerMemoire()' : ''}${avecFileAttente(serveur) ? ', fileAttente: documents ? creerFileAttenteDocuments(documents) : pool ? creerFileAttentePostgres(pool) : sqlite ? creerFileAttenteSqlite(sqlite) : mysql ? creerFileAttenteMysql(mysql) : creerFileAttenteMemoire()' : ''}${avecNotifications(serveur) ? ", ...(pool ? { appareils: creerStockagePostgres(pool, 'humalis_appareils') } : sqlite ? { appareils: creerStockageSqlite(sqlite, 'humalis_appareils') } : mysql ? { appareils: creerStockageMysql(mysql, 'humalis_appareils') } : documents ? { appareils: creerStockageDocuments(documents, 'humalis_appareils') } : {})" : ''}${avecIa(serveur) ? ', ...(documents ? { compterIa: compterDocuments(documents) } : sql ? { compterIa: compterPostgres(sql) } : {})' : ''}${serveur.experiences?.length ? ', ...(documents ? { magasinExperiences: creerExperiencesDocuments(documents) } : sql ? { magasinExperiences: creerExperiencesSql(sql) } : {})' : ''}${demarrerAgents(serveur)}${demarrerMcp(serveur, avecAgents(serveur))}${avecSens(serveur) ? demarrerSens(serveur) : ''}${serveur.connexionGoogle ? ', googleClientId: () => process.env.GOOGLE_CLIENT_ID || undefined, googleClientIdApple: () => process.env.GOOGLE_CLIENT_ID_APPLE || undefined, googleBureau: () => ({ id: process.env.GOOGLE_CLIENT_ID_BUREAU || undefined, secret: process.env.GOOGLE_CLIENT_SECRET_BUREAU || undefined })' : ''}${serveur.connexionApple ? ', identifiantsApple: () => ({ application: process.env.APPLE_APP_ID || undefined, site: process.env.APPLE_SERVICE_ID || undefined })' : ''}${comptes ? ', jetons: documents ? creerJetonsDocuments(documents) : creerMagasinJetons(sql)' : ''}, session, coffre${serveur.projet ? ', services: { clePrivee: clesDuServiceIci, clesPubliques: clesDesServices, securite: securiteDesServices }, cleDesJetons' + (hybride ? ', jetonsComposites: jetonsComposites ? { ...jetonsComposites, revoquees: clesRevoquees } : undefined' : '') : ''} }) as unknown as { listen(port: number, pret: () => void): unknown };
 ${avecVerificationHumaine(serveur) ? '// « avec verification humaine » : dit tout de suite si le .env ne la règle pas.\nannoncerVerificationHumaine();\n' : ''}// HUMALIS_ECOUTE : l'adresse d'écoute (127.0.0.1 derrière un relais) ; sans elle, toutes les adresses.
 const pret = () => console.log(\`Serveur « ${serveur.nom} » prêt : http://localhost:\${port}${premiere}\`);
 const ecoute = process.env.HUMALIS_ECOUTE?.trim();
@@ -4382,7 +4398,7 @@ const ROUTE_GOOGLE = `
       const idGoogle = () => (typeof googleClientId === 'function' ? googleClientId() : googleClientId) || null;
       let verificateur: { id: string; verifier: ReturnType<typeof createGoogleIdTokenVerifier> } | null = null;
       const verificateurGoogle = () => {
-        const audiences = [idGoogle(), googleClientIdApple()].filter((id): id is string => Boolean(id));
+        const audiences = [idGoogle(), googleClientIdApple(), googleBureau().id].filter((id): id is string => Boolean(id));
         if (audiences.length === 0) return null;
         const id = audiences.join('|');
         if (verificateur?.id !== id) verificateur = { id, verifier: createGoogleIdTokenVerifier({ audiences }) };
@@ -4390,17 +4406,17 @@ const ROUTE_GOOGLE = `
       };
       const routeGoogle = express.Router();
       routeGoogle.get('/', (_req, res) => {
-        res.json({ clientId: idGoogle(), clientIdApple: googleClientIdApple() ?? null });
+        const bureau = googleBureau();
+        res.json({ clientId: idGoogle(), clientIdApple: googleClientIdApple() ?? null, clientIdBureau: bureau.id && bureau.secret ? bureau.id : null });
       });
-      routeGoogle.post('/', createLoginLimiter() as unknown as RequestHandler, csrfMiddleware, async (req, res, next) => {
+      const entrerAvecGoogle = async (idToken: string, nonce: string | undefined, res: Response, next: (erreur?: unknown) => void): Promise<void> => {
         const google = verificateurGoogle();
         if (!google) {
           res.status(503).json({ erreur: "la connexion avec Google n'est pas réglée sur ce serveur (GOOGLE_CLIENT_ID)" });
           return;
         }
         try {
-          const corps = (req.body ?? {}) as { idToken?: unknown; nonce?: unknown };
-          const profil = await google(String(corps.idToken ?? ''), typeof corps.nonce === 'string' ? { nonce: corps.nonce } : undefined);
+          const profil = await google(idToken, nonce !== undefined ? { nonce } : undefined);
           if (!profil.email || !profil.emailVerified) {
             res.status(403).json({ erreur: "Google n'a pas confirmé l'adresse de ce compte" });
             return;
@@ -4423,6 +4439,45 @@ const ROUTE_GOOGLE = `
           }
           next(erreur);
         }
+      };
+      routeGoogle.post('/', createLoginLimiter() as unknown as RequestHandler, csrfMiddleware, async (req, res, next) => {
+        const corps = (req.body ?? {}) as { idToken?: unknown; nonce?: unknown };
+        await entrerAvecGoogle(String(corps.idToken ?? ''), typeof corps.nonce === 'string' ? corps.nonce : undefined, res, next);
+      });
+      // Une application Windows ou Mac : le navigateur du système lui a rendu un code sur 127.0.0.1. Google ne l'échange qu'avec
+      // la preuve de celle qui l'a demandé (PKCE) et le secret du client, gardé ici ; le jeton suit ensuite le même contrôle.
+      routeGoogle.post('/echange', createLoginLimiter() as unknown as RequestHandler, csrfMiddleware, async (req, res, next) => {
+        const { id, secret } = googleBureau();
+        if (!id || !secret) {
+          res.status(503).json({ erreur: "la connexion avec Google n'est pas réglée pour les applications de bureau (GOOGLE_CLIENT_ID_BUREAU)" });
+          return;
+        }
+        const corps = (req.body ?? {}) as { code?: unknown; codeVerifier?: unknown; redirectUri?: unknown; nonce?: unknown };
+        const { code, codeVerifier, redirectUri, nonce } = corps;
+        if (typeof code !== 'string' || !code || code.length > 2048 || typeof codeVerifier !== 'string' || !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier) || typeof redirectUri !== 'string' || !/^http:\\/\\/127\\.0\\.0\\.1:[0-9]{1,5}$/.test(redirectUri) || typeof nonce !== 'string' || nonce.length < 16 || nonce.length > 256) {
+          res.status(400).json({ erreur: 'cette demande de connexion avec Google est incomplète' });
+          return;
+        }
+        let jeton = '';
+        try {
+          const reponse = await fetch('https://oauth2.googleapis.com/token', {
+            method: 'POST',
+            headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+            body: new URLSearchParams({ client_id: id, client_secret: secret, code, code_verifier: codeVerifier, redirect_uri: redirectUri, grant_type: 'authorization_code' }).toString(),
+            redirect: 'error',
+            signal: AbortSignal.timeout(10_000),
+          });
+          const lu = (await reponse.json()) as { id_token?: unknown } | null;
+          if (reponse.ok && typeof lu?.id_token === 'string') jeton = lu.id_token;
+        } catch {
+          res.status(502).json({ erreur: "Google n'a pas répondu. Réessayez dans un instant" });
+          return;
+        }
+        if (!jeton) {
+          res.status(401).json({ erreur: "la connexion avec Google n'a pas pu être vérifiée" });
+          return;
+        }
+        await entrerAvecGoogle(jeton, nonce, res, next);
       });
       app.use('/auth/google', routeGoogle);
 `;

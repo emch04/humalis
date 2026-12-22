@@ -584,7 +584,7 @@ export function schemaXcode(nom: string, essais = false, autre?: { nom: string; 
  * Les droits de l'application : le Mac l'enferme dans son bac à sable, et lui
  * ouvre seulement le réseau sortant (et les fichiers choisis, s'il en faut : lus, ou écrits par « Enregistrer sous »).
  */
-export function droits(fichiers: boolean | 'ecrire', notifications?: 'ios' | 'mac', position = false, domaine?: string, connexionApple = false, groupe?: string, autres = '', appareils: { micro?: boolean; camera?: boolean } = {}, domaineCles?: string): string {
+export function droits(fichiers: boolean | 'ecrire', notifications?: 'ios' | 'mac', position = false, domaine?: string, connexionApple = false, groupe?: string, autres = '', appareils: { micro?: boolean; camera?: boolean; retourLocal?: boolean } = {}, domaineCles?: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -592,7 +592,9 @@ export function droits(fichiers: boolean | 'ecrire', notifications?: 'ios' | 'ma
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
 	<key>com.apple.security.network.client</key>
-	<true/>${fichiers ? `
+	<true/>${appareils.retourLocal ? `
+	<key>com.apple.security.network.server</key>
+	<true/>` : ''}${fichiers ? `
 	<key>com.apple.security.files.user-selected.${fichiers === 'ecrire' ? 'read-write' : 'read-only'}</key>
 	<true/>` : ''}${appareils.micro ? `
 	<key>com.apple.security.device.audio-input</key>

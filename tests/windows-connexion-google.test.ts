@@ -55,7 +55,10 @@ describe('Windows : se connecter avec Google par une API', () => {
         '§ page : client_id=id-windows response_type=code scope=openid email profile code_challenge=defi-123 methode=S256 nonce=nonce-123 retour=127.0.0.1 state=oui',
         '§ jetons : code=code-google client_secret=secret-windows code_verifier=verif-123 grant_type=authorization_code même retour=oui',
         '§ écoute fermée après le premier retour : oui',
-        '§ state faux : La réponse reçue ne correspond pas à cette connexion avec Google : rien n’est parti. ; rien envoyé à l’API : oui',
+        '§ state faux : page 400, l’attente continue ; La connexion avec Google n’a pas abouti à temps (la fenêtre a peut-être été fermée) : rien n’est parti. ; rien envoyé à l’API : oui',
+        '§ relancée : La connexion avec Google a été annulée. ; la seconde aboutit : oui',
+        '§ serveur : code=code-google PKCE=oui nonce=oui retour=oui invitation=INVITE-2 ; session ouverte : oui ; aucun secret, aucun jeton dans l’application : oui',
+        '§ serveur Humalis : /auth/google puis /auth/google/echange ; session ouverte : oui',
         '§ refus : La connexion avec Google a été annulée.',
         '§ délai : La connexion avec Google n’a pas abouti à temps (la fenêtre a peut-être été fermée) : rien n’est parti.',
         '§ sans identifiant Windows : La connexion avec Google n’est pas proposée sur Windows par ce serveur.',
@@ -88,6 +91,7 @@ public static class Session
         Appels.Add((chemin, corps));
         return Task.FromResult(Repondre(chemin));
     }
+    public static Task<(int statut, object? corps)> DirectVisiteur(string amorce, string chemin, Fiche corps) => Direct(chemin, "POST", corps);
     public static Task Ouvrir(object? donnees) { Ouverte = donnees; return Task.CompletedTask; }
 }
 `;
@@ -172,9 +176,52 @@ public static class Programme
         }
 
         Session.Appels.Clear();
-        reponse = p => "?code=code-google&state=autre";
+        // Un autre programme appelle l'écoute avec un « state » inventé : il ne peut ni entrer, ni faire échouer la connexion.
+        var statutFaux = 0;
+        ConnexionGoogleHumalis.OuvrirNavigateur = adresse =>
+        {
+            page = Lire(new Uri(adresse).Query);
+            _ = Task.Run(async () => { statutFaux = (int)(await navigateur.GetAsync(page["redirect_uri"] + "/?code=vole&state=autre")).StatusCode; });
+        };
+        ConnexionGoogleHumalis.Delai = TimeSpan.FromSeconds(2);
         var etat = await Echec(() => ConnexionGoogleHumalis.SeConnecterParAPI("auth/externe", null));
-        Console.WriteLine("§ state faux : " + etat + " ; rien envoyé à l'API : " + (Session.Appels.Any(a => a.chemin.EndsWith("/google")) ? "non" : "oui"));
+        ConnexionGoogleHumalis.Delai = TimeSpan.FromMinutes(3);
+        Console.WriteLine("§ state faux : page " + statutFaux + ", l'attente continue ; " + etat + " ; rien envoyé à l'API : " + (Session.Appels.Any(a => a.chemin.EndsWith("/google")) ? "non" : "oui"));
+
+        // Relancée : la première connexion s'arrête, la seconde aboutit.
+        Session.Ouverte = null;
+        ConnexionGoogleHumalis.OuvrirNavigateur = _ => { };
+        var premiere = Echec(() => ConnexionGoogleHumalis.SeConnecterParAPI("auth/externe", null));
+        await Task.Delay(300);
+        ConnexionGoogleHumalis.OuvrirNavigateur = adresse =>
+        {
+            page = Lire(new Uri(adresse).Query);
+            retour = page["redirect_uri"];
+            var cible = retour + "/" + reponse(page);
+            _ = Task.Run(async () => { try { await navigateur.GetAsync(cible); } catch (Exception) { } });
+        };
+        await ConnexionGoogleHumalis.SeConnecterParAPI("auth/externe", null);
+        Console.WriteLine("§ relancée : " + await premiere + " ; la seconde aboutit : " + (Session.Ouverte is not null ? "oui" : "non"));
+
+        // Le serveur échange le code : l'application n'a ni secret, ni jeton.
+        string Oui(bool b) => b ? "oui" : "non";
+        var defi = "";
+        void Preuve(Fiche e) => defi = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(V.T(e["codeVerifier"])))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        reglage["google"] = F(("bureau", "id-bureau"));
+        Session.Appels.Clear(); Session.Ouverte = null; formulaire = null;
+        var avant = Session.Repondre;
+        Session.Repondre = chemin => chemin == "/auth/externe/google/echange" ? (200, F(("data", F(("jeton", "session-2"))))) : avant(chemin);
+        await ConnexionGoogleHumalis.SeConnecterParAPI("auth/externe", "INVITE-2");
+        var echange = Session.Appels.Single(a => a.chemin == "/auth/externe/google/echange").corps!;
+        Preuve(echange);
+        Console.WriteLine($"§ serveur : code={echange["code"]} PKCE={Oui(defi == page!["code_challenge"] && V.T(echange["codeVerifier"]).Length >= 43)} nonce={Oui(V.T(echange["nonce"]) == page["nonce"])} retour={Oui(V.T(echange["redirectUri"]) == retour)} invitation={echange["invitation"]} ; session ouverte : {Oui(Session.Ouverte is not null)} ; aucun secret, aucun jeton dans l'application : {Oui(formulaire is null && page["client_id"] == "id-bureau")}");
+
+        Session.Appels.Clear(); Session.Ouverte = null;
+        Session.Repondre = chemin => chemin switch { "/auth/google" => (200, F(("clientId", null), ("clientIdBureau", "id-humalis"))), "/auth/google/echange" => (200, F(("token", "t"))), _ => (404, null) };
+        await ConnexionGoogleHumalis.SeConnecter();
+        Console.WriteLine("§ serveur Humalis : " + string.Join(" puis ", Session.Appels.Select(a => a.chemin)) + " ; session ouverte : " + Oui(V.T(V.Champ(Session.Ouverte, "token")) == "t"));
+        Session.Repondre = avant;
+        reglage["google"] = F(("web", "id-web"), ("windows", "id-windows"), ("windowsSecret", "secret-windows"));
 
         reponse = p => "?error=access_denied&state=" + Uri.EscapeDataString(p["state"]);
         Console.WriteLine("§ refus : " + await Echec(() => ConnexionGoogleHumalis.SeConnecterParAPI("auth/externe", null)));

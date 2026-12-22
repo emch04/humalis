@@ -4,6 +4,7 @@
  * Keychain), le thème, les langues, le presse-papier et le partage.
  */
 
+import { RETOUR_LOCAL_SWIFT } from './retour-local.js';
 import { ADRESSES_SWIFT } from '../commun/adresses.js';
 import { NOMS_DE_CHAMPS_SWIFT } from '../commun/noms-de-champs.js';
 import { REPONSES_SWIFT } from '../commun/reponses-source.js';
@@ -1593,9 +1594,14 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     func ouvrirAvecJeton(_ chemin: String, jeton: String, nonce: String, fournisseur: String, code: String? = nil) async throws {
         var envoi = ["idToken": jeton, "nonce": nonce]
         if let code, !code.isEmpty { envoi["code"] = code }
+        try await ouvrirAvecEnvoi(chemin, envoi, amorce: chemin, fournisseur: fournisseur)
+    }
+
+    /** Ce que le fournisseur a rendu, donné au serveur : lui seul le vérifie, puis ouvre la session. */
+    func ouvrirAvecEnvoi(_ chemin: String, _ envoi: [String: String], amorce chemin0: String, fournisseur: String) async throws {
         guard var demande = requete(chemin, methode: "POST", corps: envoi) else { throw ErreurHumalis.refus(pasDeReponse) }
         // Un visiteur : le serveur demande le jeton CSRF qu'il pose à la première lecture.
-        if let amorce = requete(chemin, methode: "GET"), let (_, lue) = try? await ReponseBorneeHumalis.lire(amorce, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let cookies = (lue as? HTTPURLResponse)?.value(forHTTPHeaderField: "Set-Cookie"), let debut = cookies.range(of: "astratra_csrf=") {
+        if let amorce = requete(chemin0, methode: "GET"), let (_, lue) = try? await ReponseBorneeHumalis.lire(amorce, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let cookies = (lue as? HTTPURLResponse)?.value(forHTTPHeaderField: "Set-Cookie"), let debut = cookies.range(of: "astratra_csrf=") {
             let valeur = String(cookies[debut.upperBound...].prefix { $0 != ";" && $0 != "," })
             demande.httpShouldHandleCookies = false
             demande.setValue("astratra_csrf=\(valeur)", forHTTPHeaderField: "Cookie")
@@ -1870,6 +1876,7 @@ extension Serveur {
 export const CONNEXIONS_SWIFT = String.raw`// Produit par Humalis : la connexion avec un compte Apple ou Google.
 import AuthenticationServices
 import CryptoKit
+import Network
 import SwiftUI
 
 @MainActor private func fenetreDeConnexion() -> ASPresentationAnchor {
@@ -1995,6 +2002,11 @@ extension Session {
         let base = "/" + prefixe.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard let lecture = requete(base + "/fournisseurs", methode: "GET"), let (donnees, _) = try? await ReponseBorneeHumalis.lire(lecture, Serveur.commun.sessionReseau, octetsMax: 1_048_576), let lu = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { throw ErreurHumalis.refus(pasDeReponse) }
         #if os(macOS)
+        let bureau = lu["google"]["bureau"].enTexte
+        if fournisseur == "google", lu["disponible"].enBooleen, !bureau.isEmpty {
+            try await connexionDeBureau(bureau, base + "/google/echange", amorce: base + "/fournisseurs", invitation: code)
+            return
+        }
         let identifiant = lu[fournisseur]["mac"].enTexte
         #else
         let identifiant = lu[fournisseur]["ios"].enTexte
@@ -2014,13 +2026,35 @@ extension Session {
     /** « se connecter avec google » : la page de Google, puis la session d'un compte déjà connu du serveur. */
     func seConnecterAvecGoogle() async throws {
         guard let url = URL(string: Serveur.base + "/auth/google"), let (donnees, _) = try? await ReponseBorneeHumalis.lire(URLRequest(url: url), octetsMax: 8_388_608), let lu = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { throw ErreurHumalis.refus(pasDeReponse) }
+        #if os(macOS)
+        let bureau = lu["clientIdBureau"].enTexte
+        if !bureau.isEmpty {
+            try await connexionDeBureau(bureau, "/auth/google/echange", amorce: "/auth/google", invitation: nil)
+            return
+        }
+        #endif
         let identifiant = lu["clientIdApple"].enTexte
         if identifiant.isEmpty { throw ErreurHumalis.refus("La connexion avec Google n'est pas encore réglée pour l'application.") }
         let nonce = UUID().uuidString
         let jeton = try await ConnexionGoogle().jeton(identifiant: identifiant, nonce: nonce)
         try await ouvrirAvecJeton("/auth/google", jeton: jeton, nonce: nonce, fournisseur: "Google")
     }
+
+    #if os(macOS)
+    /** Le code rendu au navigateur part au serveur, qui l'échange chez Google et vérifie le jeton. */
+    private func connexionDeBureau(_ identifiant: String, _ chemin: String, amorce: String, invitation: String?) async throws {
+        let rendu = try await RetourLocalHumalis.code(identifiant: identifiant)
+        NSApplication.shared.activate()
+        var envoi = ["code": rendu.code, "codeVerifier": rendu.preuve, "redirectUri": rendu.retour, "nonce": rendu.nonce]
+        if let invitation, !invitation.isEmpty { envoi["invitation"] = invitation }
+        try await ouvrirAvecEnvoi(chemin, envoi, amorce: amorce, fournisseur: "Google")
+    }
+    #endif
 }
+
+#if os(macOS)
+${RETOUR_LOCAL_SWIFT}
+#endif
 `;
 
 export const NOTIFICATIONS_SWIFT = String.raw`// Produit par Humalis : les notifications de l'appareil.

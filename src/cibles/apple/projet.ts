@@ -1885,6 +1885,8 @@ import TexturesHumalis
   // Une réunion prend la caméra et le micro.
   const reunion = avecReunion(application);
   const appareilsCaptures = reunion ? { ...besoinsCaptures(tout), camera: true, micro: true } : enDirect ? { ...besoinsCaptures(tout), micro: true } : besoinsCaptures(tout);
+  // « se connecter avec google » sur Mac : le navigateur rend son code à l'application sur 127.0.0.1.
+  const captures = { ...appareilsCaptures, ...(/\bseConnecterAvecGoogle\(|\bseConnecterParAPI\("google"/.test(codeAvecNatifs) ? { retourLocal: true } : {}) };
   const avecPosition = /\blirePosition\(/.test(tout);
   // Sans équipe, l'application ne peut pas être signée avec ce droit : elle ne se construirait plus.
   const domaineLiens = options.equipe ? application.liensProfonds?.domaine : undefined;
@@ -1895,10 +1897,10 @@ import TexturesHumalis
   const domaineCles = avecClesAcces(application) ? domaineDesCles(options.serveur ?? application.sources.find((x) => x.session)?.adresse) : undefined;
   const droitCles = options.equipe ? domaineCles : undefined;
   if (avecClesAcces(application) && !droitCles) avertir(1, "les clés d'accès demandent un serveur en https (--serveur https://…) et une équipe (--equipe) : sans eux, le système les refuse, et l'application le dit à la personne.");
-  ecrire(`${nom}.entitlements`, droits(droitsFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, '', appareilsCaptures, droitCles));
-  if ((notifications || jetonActivite) && options.equipe) ecrire(`${nom}-mac.entitlements`, droits(droitsFichiers, 'mac', avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, '', appareilsCaptures, droitCles));
+  ecrire(`${nom}.entitlements`, droits(droitsFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, '', captures, droitCles));
+  if ((notifications || jetonActivite) && options.equipe) ecrire(`${nom}-mac.entitlements`, droits(droitsFichiers, 'mac', avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, '', captures, droitCles));
   // CarPlay demande un droit qu'Apple accorde sur demande : sans lui, seul le Simulator d'Xcode 16 montre l'écran de voiture (Xcode 27 : un vrai iPhone).
-  if (formes?.droitsSimulateur) ecrire(`${nom}-simulateur.entitlements`, droits(droitsFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes.groupe, formes.droitsSimulateur, appareilsCaptures, droitCles));
+  if (formes?.droitsSimulateur) ecrire(`${nom}-simulateur.entitlements`, droits(droitsFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes.groupe, formes.droitsSimulateur, captures, droitCles));
   if (application.liensProfonds?.domaine && !options.equipe) avertir(application.liensProfonds.ligne, `« domaine "${application.liensProfonds.domaine}" » : sans --equipe, les liens https:// ouvrent le site et pas l'application. Compilez avec --equipe.`);
   if (domaineLiens) {
     fichiers.set('a-publier-sur-le-site/.well-known/apple-app-site-association', associationSite(options.equipe!, identifiantApp, domaineLiens));

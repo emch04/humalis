@@ -597,6 +597,7 @@ export class EcrivainActions {
         return this.compte(e, c, `Session.OuvrirAvecReponse(${this.x.expr(a.reponse)})`);
       case 'connexionGoogle':
       case 'connexionApple': {
+        if (!a.externe && a.type === 'connexionGoogle') return this.compte(e, c, 'ConnexionGoogleHumalis.SeConnecter()');
         if (!a.externe) return this.hote.refuser(`« ${NOMS_ACTIONS[a.type]} »`);
         // Google : la connexion d'une application installée, navigateur du système et retour local (ConnexionGoogle.cs).
         if (a.type === 'connexionGoogle') {
