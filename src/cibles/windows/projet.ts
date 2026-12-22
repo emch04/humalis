@@ -80,7 +80,7 @@ import { emploieSonValeur } from '../commun/medias-sources.js';
 import { DIRECT_CS } from './bibliotheque/temps-reel.js';
 import { SYSTEME_CS } from './bibliotheque/systeme.js';
 import { VALEURS_CS } from './bibliotheque/valeurs.js';
-import { SVG_CS } from './bibliotheque/svg.js';
+import { ADRESSE_DATA_CS, SVG_CS } from './bibliotheque/svg.js';
 import { iconesADessiner } from './icones.js';
 import { libellesCaches } from './libelles-caches.js';
 import { GRAPHIQUE_CS } from './bibliotheque/graphique.js';
@@ -1004,6 +1004,7 @@ ${application.theme?.polices.some((p) => p.role === 'texte') ? '        fenetre.
   fichiers.set('Humalis/Limites.cs', limitesCsharp(limitesDesRoutes(application.serveurs, camelJson)));
   fichiers.set('Humalis/Direct.cs', DIRECT_CS);
   fichiers.set('Humalis/Svg.cs', SVG_CS);
+  fichiers.set('Humalis/AdresseData.cs', ADRESSE_DATA_CS);
   fichiers.set('Humalis/Graphique.cs', GRAPHIQUE_CS);
   fichiers.set('Humalis/Fichiers.cs', FICHIERS_CS);
   fichiers.set('Humalis/Qr.cs', QR_CS);

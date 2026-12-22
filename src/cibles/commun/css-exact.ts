@@ -87,6 +87,11 @@ interface Compose { /** « [data-humalis="bouton_pause"] » : l'élément de cet
 interface Place { a: number; b: number; fin?: boolean; memeBalise?: boolean; ecrit: string }
 /** Les conditions d'une règle : la largeur (« @media »), le mode sombre et l'appareil de sa feuille. */
 /** Où la page est dessinée. Un ordinateur a une souris, un téléphone et une tablette un doigt. */
+/** Les familles génériques du CSS, dans les polices de Windows ; vide : un nom que seul un autre système connaît. */
+const FAMILLES_WINDOWS: Record<string, string> = {
+  serif: 'Times New Roman', 'sans-serif': 'Arial', 'system-ui': 'Segoe UI Variable Text, Segoe UI', monospace: 'Consolas',
+  cursive: 'Comic Sans MS', fantasy: 'Impact', 'ui-serif': '', 'ui-sans-serif': '', 'ui-rounded': '', 'ui-monospace': '', '-apple-system': '', blinkmacsystemfont: '',
+};
 export type Appareil = 'ios' | 'macos' | 'windows';
 
 interface Condition { /** « (hover: hover) » : avec une souris, ou sans. */ souris?: boolean; min?: number; max?: number; sombre?: boolean; os?: Appareil; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean }
@@ -1732,7 +1737,7 @@ export class CssExact {
     const r = this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block');
     // La barre latérale : la coquille la met à côté de la page ; son placement (« position: fixed ») n'y sert pas.
     if (b.tag === 'header' && b.classes.has('humalis-barre-laterale')) for (const k of ['ab', 'fx', 'sk', 'to', 'ri', 'bo', 'le', 'z'] as const) delete r.style[k];
-    if (b.tag === 'input' && b.parent?.classes.has('humalis-case') && r.herite.aa) r.style.aa = r.herite.aa;
+    if (r.herite.aa && ((b.tag === 'input' && b.parent?.classes.has('humalis-case')) || (this.courant.os === 'windows' && b.noeud?.type === 'widget' && b.noeud.genre === 'progression'))) r.style.aa = r.herite.aa;
     if (b.tag === 'input' || b.tag === 'textarea' || b.tag === 'select') {
       const indice = this.declarationsDe(b, rang, 'placeholder');
       if (indice.length) r.style.ph = this.appliquer(indice, r.herite, dessin, 'inline').style.c!;
@@ -1776,6 +1781,17 @@ export class CssExact {
       else if (m?.c !== undefined) { h.lp = (m.c * taille) / 100; delete h.li; }
     };
     const famille = (v: string) => {
+      if (this.courant.os === 'windows') {
+        // Windows essaie chaque nom à son tour, comme un navigateur : la liste entière, jusqu'à la première famille générique.
+        const lues: string[] = [];
+        for (const nom of parVirgules(v).map((f) => f.replace(/^["']|["']$/g, '').trim())) {
+          const generique = FAMILLES_WINDOWS[nom.toLowerCase()];
+          if (generique !== undefined) { if (generique) { lues.push(generique); break; } continue; }
+          if (nom) lues.push(nom);
+        }
+        if (lues.length) h.f = [...new Set(lues)].join(', '); else delete h.f;
+        return;
+      }
       // La première famille que l'application a ; une famille générique (« sans-serif ») arrête la recherche : le système.
       const connue = parVirgules(v).map((f) => f.replace(/^["']|["']$/g, '').trim()).find((f) => this.polices.has(f) || /^(serif|sans-serif|monospace|system-ui|-apple-system|ui-[a-z-]+|cursive|fantasy)$/.test(f));
       if (connue && this.polices.has(connue)) h.f = connue;

@@ -108,8 +108,12 @@ public sealed partial class StyleDessine
     private Typeface? police;
     /// <summary>Le nom d'une police du projet et ce que Windows en connaît ; les autres sont celles du système.</summary>
     public static readonly Dictionary<string, FontFamily> Familles = new();
+    private static readonly Dictionary<string, FontFamily> listes = new();
+    /// <summary>« font-family » : Windows prend la première police de la liste qu'il a ; celles de l'application par leur fichier.</summary>
+    private static FontFamily LireFamille(string liste) => listes.TryGetValue(liste, out var lue) ? lue : listes[liste] = new FontFamily(new Uri("pack://application:,,,/"),
+        string.Join(", ", liste.Split(',').Select(n => n.Trim()).Select(n => Familles.TryGetValue(n, out var livree) ? livree.Source : n)));
     public Typeface Police => police ??= new Typeface(
-        Famille is { } f ? Familles.TryGetValue(f, out var livree) ? livree : new FontFamily(f) : Polices.Texte ?? new FontFamily("Segoe UI Variable Text, Segoe UI"),
+        Famille is { } f ? LireFamille(f) : Polices.Texte ?? new FontFamily("Segoe UI Variable Text, Segoe UI"),
         Italique ? FontStyles.Italic : FontStyles.Normal, FontWeight.FromOpenTypeWeight((int)Math.Clamp(Graisse, 1, 999)), FontStretches.Normal);
 }
 
@@ -403,8 +407,9 @@ public static class Dessin
         var dessin = new CaseTracee();
         champ.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse("<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"ToggleButton\"><Border Background=\"Transparent\"><ContentPresenter/></Border></ControlTemplate>");
         champ.Content = dessin;
-        champ.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        champ.Padding = new Thickness(0);
+        champ.HorizontalAlignment = champ.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        champ.VerticalAlignment = champ.VerticalContentAlignment = VerticalAlignment.Stretch;
+        champ.Margin = champ.Padding = new Thickness(0);
         champ.MinHeight = champ.MinWidth = 0;
         new Effet(() => dessin.Regler(style(), champ.IsChecked == true));
         champ.Checked += (_, _) => dessin.Regler(null, true);
@@ -412,15 +417,16 @@ public static class Dessin
         return Boite(style, Poser(champ, () => StyleDessine.Plein));
     }
 
-    /// <summary>Une liste déroulante, nue dans la boîte que le CSS lui donne : la valeur choisie, puis la flèche.</summary>
-    public static FrameworkElement Liste(Func<StyleDessine> style, FrameworkElement saisie)
+    /// <summary>Une liste déroulante, nue dans la boîte que le CSS lui donne : la valeur choisie (ou l'indice), puis la flèche.</summary>
+    public static FrameworkElement Liste(Func<StyleDessine> style, FrameworkElement saisie, string? indice = null)
     {
         var champ = (ComboBox)saisie;
+        champ.Tag = indice ?? "";
         champ.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
             "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" TargetType=\"ComboBox\"><Grid>"
             + "<ToggleButton Focusable=\"False\" ClickMode=\"Press\" IsChecked=\"{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}\"><ToggleButton.Template><ControlTemplate TargetType=\"ToggleButton\"><Border Background=\"Transparent\"/></ControlTemplate></ToggleButton.Template></ToggleButton>"
-            + "<DockPanel IsHitTestVisible=\"False\"><TextBlock DockPanel.Dock=\"Right\" Text=\"&#xE70D;\" FontFamily=\"Segoe Fluent Icons, Segoe MDL2 Assets\" FontSize=\"10\" Margin=\"8,0,0,0\" VerticalAlignment=\"Center\"/><ContentPresenter Content=\"{TemplateBinding SelectionBoxItem}\" ContentTemplate=\"{TemplateBinding SelectionBoxItemTemplate}\" VerticalAlignment=\"Center\"/></DockPanel>"
-            + "<Popup x:Name=\"PART_Popup\" AllowsTransparency=\"True\" IsOpen=\"{TemplateBinding IsDropDownOpen}\" Placement=\"Bottom\" Focusable=\"False\"><Border Background=\"{DynamicResource {x:Static SystemColors.WindowBrushKey}}\" BorderBrush=\"{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}\" BorderThickness=\"1\" CornerRadius=\"8\" Padding=\"4\" MinWidth=\"{TemplateBinding ActualWidth}\" MaxHeight=\"320\"><ScrollViewer VerticalScrollBarVisibility=\"Auto\"><ItemsPresenter/></ScrollViewer></Border></Popup></Grid></ControlTemplate>");
+            + "<DockPanel IsHitTestVisible=\"False\"><TextBlock DockPanel.Dock=\"Right\" Text=\"&#xE70D;\" FontFamily=\"Segoe Fluent Icons, Segoe MDL2 Assets\" FontSize=\"10\" Margin=\"8,0,0,0\" VerticalAlignment=\"Center\"/><Grid VerticalAlignment=\"Center\"><TextBlock x:Name=\"Indice\" Text=\"{TemplateBinding Tag}\" TextTrimming=\"CharacterEllipsis\" Visibility=\"Collapsed\"/><ContentPresenter Content=\"{TemplateBinding SelectionBoxItem}\" ContentTemplate=\"{TemplateBinding SelectionBoxItemTemplate}\"/></Grid></DockPanel>"
+            + "<Popup x:Name=\"PART_Popup\" AllowsTransparency=\"True\" IsOpen=\"{TemplateBinding IsDropDownOpen}\" Placement=\"Bottom\" Focusable=\"False\"><Border Background=\"{DynamicResource {x:Static SystemColors.WindowBrushKey}}\" BorderBrush=\"{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}\" BorderThickness=\"1\" CornerRadius=\"8\" Padding=\"4\" MinWidth=\"{TemplateBinding ActualWidth}\" MaxHeight=\"320\"><ScrollViewer VerticalScrollBarVisibility=\"Auto\"><ItemsPresenter/></ScrollViewer></Border></Popup></Grid><ControlTemplate.Triggers><Trigger Property=\"SelectedItem\" Value=\"{x:Null}\"><Setter TargetName=\"Indice\" Property=\"Visibility\" Value=\"Visible\"/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
         champ.MinWidth = champ.MinHeight = 0;
         champ.Padding = new Thickness(0);
         champ.HorizontalAlignment = HorizontalAlignment.Stretch;

@@ -864,6 +864,21 @@ public static class UI
             var chemin = source();
             try
             {
+                // L'image est écrite dans son adresse : une photo gardée avec les données, un dessin fait par le programme.
+                if (chemin.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (AdresseData.Lire(chemin) is not { } lue) { image.Source = null; return; }
+                    var octets = new System.IO.MemoryStream(lue.Octets);
+                    if (lue.Sorte == "image/svg+xml") { image.Source = Svg.Lire(octets); return; }
+                    var photo = new BitmapImage();
+                    photo.BeginInit();
+                    photo.CacheOption = BitmapCacheOption.OnLoad;
+                    photo.StreamSource = octets;
+                    photo.EndInit();
+                    photo.Freeze();
+                    image.Source = photo;
+                    return;
+                }
                 var distante = chemin.StartsWith("https://", StringComparison.Ordinal) || chemin.StartsWith("http://", StringComparison.Ordinal);
                 var locale = chemin.StartsWith("file:", StringComparison.Ordinal);
                 var uri = distante || locale ? new Uri(chemin) : new Uri("pack://application:,,,/Ressources/" + chemin.TrimStart('.', '/').Replace('\\', '/'));

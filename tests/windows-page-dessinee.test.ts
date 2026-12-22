@@ -63,7 +63,24 @@ describe('les listes, les champs et les composants', () => {
     expect(lu).toMatch(/nu: true\), null, 4\)/);
     expect(lu).toMatch(/"motDePasse"[^\n]*nu: true/);
     expect(lu).toMatch(/Dessin\.Case\([^\n]*"case"/);
-    expect(lu).toMatch(/Dessin\.Liste\([^\n]*"liste"/);
+    expect(lu).toMatch(/Dessin\.Liste\([^\n]*"liste"[^\n]*nu: true\), "Choisissez…"\)/);
+  });
+  it('une police absente de Windows laisse la place à la suivante de « font-family »', () => {
+    const { fichiers } = projet(`theme :\n    police code "Charter"\n\n${programme('texte "A" avec style "a"', 'texte "B" avec style "b"', 'texte "C" avec style "c"')}`, '.a{font-family:Charter,Cambria,serif,Arial}.b{font-family:-apple-system,"Segoe UI",sans-serif}.c{font-family:ui-monospace,monospace}');
+    const styles = [...page(fichiers).matchAll(/Dessin\.Texte\(\(\) => (?:Dessin\.varianteHumalis\()?StylesDessines\.(s\d+)/g)].map((m) => style(fichiers, m[1]!).f);
+    expect(styles).toEqual(['Charter, Cambria, Times New Roman', 'Segoe UI, Arial', 'Consolas']);
+  });
+  it('une liste vide montre son indice, dans la langue de l’application', () => {
+    expect(page(projet(programme('titre "T"', 'liste deroulante "Ville" parmi ["Lyon"] avec indice "Votre ville"')).fichiers)).toMatch(/Dessin\.Liste\([^\n]*nu: true\), "Votre ville"\)/);
+  });
+  it('la jauge et la case prennent « accent-color », comme sur le site', () => {
+    const { fichiers } = projet(programme('titre "T"', 'bloc avec style "b" :', '    progression 3 avec maximum 10 et description "A"', 'progression 4 avec maximum 10 et style "j" et description "B"', 'progression 5 avec maximum 10 et description "C"', 'case a cocher "Accord"'), '.b,.j,.humalis-case{accent-color:#ff0000}');
+    const lu = page(fichiers);
+    const accents = [...lu.matchAll(/Dessin\.(?:Jauge|Case)\(\(\) => (?:Dessin\.varianteHumalis\()?StylesDessines\.(s\d+)/g)].map((m) => style(fichiers, m[1]!).aa);
+    // Sans rien de posé sur elle, la jauge a la couleur que Humalis lui donne sur le site.
+    const deBase = accents[2];
+    expect(deBase).toBeDefined();
+    expect(accents).toEqual([deBase, [1, 0, 0, 1], deBase, [1, 0, 0, 1]]);
   });
   it('un composant sans données est écrit sur place ; un autre reçoit les styles de l’endroit où il est appelé', () => {
     const { fichiers } = projet(`composant "Pastille" :\n    parametre nom\n    texte nom avec style "p"\n\ncomposant "Plus" :\n    parametre depart\n    variable n = 0\n    texte "{n} {depart}" avec style "p"\n    bouton "Encore"\n    quand l'utilisateur clique sur "Encore" :\n        changer n par n + 1\n\n${programme('titre "T"', 'ligne avec style "a" :', '    Pastille avec nom "x"', '    Plus avec depart 3')}`, '.a .p{color:#ff0000}.p{color:#0000ff}');

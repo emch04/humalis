@@ -40,6 +40,8 @@ export interface HoteDessin {
   saisie(n: Element, formulaire?: string, libelle?: string): string;
   visible(id: string): boolean;
   libelleEnfonce(): string;
+  /** Un message de Humalis, dans les langues de l'application. */
+  message(fr: string): string;
   description(n: Element): string | undefined;
   /** Le suivi des lignes d'une boucle qui contient un champ. */
   boucleAChamps(n: NoeudVue): { suivi: string; cle: string } | undefined;
@@ -322,7 +324,7 @@ export class EcrivainDessin {
     const indice = n.saisie?.indiceValeur ? this.x.enTexte(n.saisie.indiceValeur) : n.saisie?.indiceLangues?.length ? `Langues.T(${n.saisie.indiceLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : n.saisie?.indice !== undefined ? chaineCs(n.saisie.indice) : 'null';
     const lu = this.h.saisie(n, formulaire);
     const controle = sorte === 'case' ? (n.saisie?.interrupteur ? `Dessin.Interrupteur(${style}, ${lu})` : `Dessin.Case(${style}, ${lu})`)
-      : sorte === 'liste' ? `Dessin.Liste(${style}, ${lu})`
+      : sorte === 'liste' ? `Dessin.Liste(${style}, ${lu}, ${indice === 'null' ? this.h.message('Choisissez…') : indice})`
         : sorte === 'date' ? `Dessin.Ordinaire(${style}, ${lu})`
           : `Dessin.Saisie(${style}, ${lu}, ${indice}${sorte === 'texteLong' ? ', 4' : sorte === 'code' ? ', 12' : ''})`;
     const pseudo = (code: string | undefined) => (code === undefined ? [] : [`Dessin.Ornement(() => ${this.code(code)})`]);

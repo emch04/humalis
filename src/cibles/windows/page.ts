@@ -27,6 +27,7 @@ import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { libelleEstCache } from './libelles-caches.js';
 import { nomDeLIcone } from './icones.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
+import { messageNatif } from '../commun/messages.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
 import { sequencesCs } from './sequence.js';
@@ -556,7 +557,7 @@ export class GenerateurBloc implements HoteActions {
 
   /** Ce que la page dessinée reprend de la page ordinaire : les événements, les textes, les saisies. */
   private hoteDessin(exact: ResolutionPage): ConstructorParameters<typeof EcrivainDessin>[0] {
-    const enfonce = messageEnLangues('enfoncé', this.ctx.langues ?? ['fr']);
+    const message = (fr: string) => messageNatif(fr, { langues: (this.ctx.langues ?? ['fr']).map((code) => ({ code }) as never) }, { chaine: chaineCs, langues: (v) => `Langues.T(${v.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` });
     return {
       x: this.x, css: this.ctx.css!, exact, suitLesFils: Boolean(this.ctx.filsSuivis),
       demander: (appel, composant) => {
@@ -583,7 +584,7 @@ export class GenerateurBloc implements HoteActions {
       image: (n) => this.image(n),
       saisie: (n, formulaire) => this.champ(n, formulaire).replace(/\)$/, ', nu: true)'),
       visible: (id) => this.visibles.has(id),
-      libelleEnfonce: () => (enfonce ? `Langues.T(${enfonce.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs('enfoncé')),
+      libelleEnfonce: () => message('enfoncé'), message,
       description: (n) => this.descriptionLue(n),
       boucleAChamps: (n) => this.bouclesAChamps.get(n),
       ligneIci: () => this.ligneIci,
