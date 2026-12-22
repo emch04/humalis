@@ -1082,6 +1082,8 @@ page "catalogue" :
 - Une API qui rend la session dans une réponse ordinaire (« rester connecté », un second code, une inscription) :
   `envoyer requete vers "auth/login" de la source "entrees" avec … dans reponse`, puis `ouvrir la session avec reponse`.
   La donnée déclare `token` et `refreshToken`.
+- Un bouton « micro » sans fenêtre : `si un enregistrement est en cours :` → `arreter l'enregistrement`, sinon
+  `enregistrer audio dans note sans fenetre` ; la ligne d'après a le fichier. Web, bureau, Apple, Android et Windows.
 - Une API qui veut une confirmation : `supprimer projet de "projets" de la
   source "api" avec confirmation = nom_tape`. Les champs partent dans le corps
   du DELETE, sous leur nom exact ; une preuve récente les renvoie aussi.

@@ -76,6 +76,7 @@ import { SVG_CS } from './bibliotheque/svg.js';
 import { GRAPHIQUE_CS } from './bibliotheque/graphique.js';
 import { FICHIERS_CS } from './bibliotheque/fichiers.js';
 import { ENREGISTREMENT_CS, RECADRAGE_CS } from './bibliotheque/captures.js';
+import { ENREGISTREMENT_SANS_FENETRE_CS } from './bibliotheque/enregistrement.js';
 import { paroleCs } from './bibliotheque/parole.js';
 import { avertissementModeleNatif, emploiDeLaParole, modeleDeTranscription } from '../commun/parole.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
@@ -815,8 +816,11 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const codePages = [...fichiers.values()].join('\n');
   const enDirect = /\bConversationHumalis\./.test(codePages);
   const sonsSuivis = suitLesSons([application.ecrans, application.composants, application.disposition]);
-  const avecEnregistrement = /\bEnregistrement\.Media\(/.test(codePages);
-  if (avecEnregistrement) fichiers.set('Humalis/Enregistrement.cs', ENREGISTREMENT_CS);
+  const avecFenetre = /\bEnregistrement\.Media\(/.test(codePages);
+  const sansFenetre = /\bEnregistrementSansFenetre\./.test(codePages);
+  const avecEnregistrement = avecFenetre || sansFenetre;
+  if (avecFenetre) fichiers.set('Humalis/Enregistrement.cs', ENREGISTREMENT_CS);
+  if (sansFenetre) fichiers.set('Humalis/EnregistrementSansFenetre.cs', ENREGISTREMENT_SANS_FENETRE_CS);
   // « lire a voix haute … » / « transcrire … » : API WinRT de Windows (même TargetFramework).
   const emploiParole = emploiDeLaParole(application);
   const avecParole = /\bParole\.(LireAVoixHaute|Transcrire)\(/.test(codePages);

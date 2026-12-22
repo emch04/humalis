@@ -35,6 +35,8 @@ export const MESSAGES: Versions[] = [
   { fr: 'Trop de demandes en peu de temps. Patientez un moment, puis réessayez.', en: 'Too many requests in a short time. Wait a moment, then try again.' },
   { fr: "Ce que vous cherchez n'existe pas.", en: 'What you are looking for does not exist.' },
   { fr: 'Connectez-vous pour continuer.', en: 'Sign in to continue.' },
+  { fr: "Cet appareil n'a pas de micro.", en: 'This device has no microphone.' },
+  { fr: "Le micro n'a pas pu être ouvert.", en: 'The microphone could not be opened.' },
   { fr: 'L\'accès au micro est refusé sur cet appareil.', en: 'Microphone access is denied on this device.' },
   { fr: 'Cet appareil ne permet pas cet enregistrement.', en: 'This device does not allow this recording.' },
   { fr: 'Le format demandé ne peut pas être enregistré.', en: 'The requested format cannot be recorded.' },

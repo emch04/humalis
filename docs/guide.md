@@ -10877,7 +10877,9 @@ page "message" :
 - Micro refusé, ou rien d'enregistré : la variable ne change pas, et la personne lit pourquoi si le micro est refusé.
   Quitter la page jette l'enregistrement et éteint le micro.
 - Le micro ne s'ouvre que sur un geste de la personne : jamais à l'ouverture de la page, ni par une minuterie.
-- **Cibles** : le web et le bureau. Les autres refusent la phrase, avec sa ligne ; `enregistrer audio dans note` y marche.
+- **Cibles** : le web, le bureau, Apple (iPhone, iPad, Mac), Android et Windows, avec les mêmes règles. Le fichier est
+  un `.m4a` sur les trois dernières. Sur un téléphone, un appel qui arrive ou l'application qui passe derrière finit
+  l'enregistrement, et le fichier est rendu. Les jeux refusent la phrase, avec sa ligne.
 
 ## 36. Déboguer
 

@@ -130,7 +130,7 @@ export class EcrivainActions {
             e.ligne(`FilsHumalis.Fil(${chaineCs(a.fil)}).AllerEnBas();`);
             return;
           default:
-            e.ligne({ raccrocher: 'ConversationHumalis.Raccrocher();', couperMicro: 'ConversationHumalis.CouperMicro();', activerMicro: 'ConversationHumalis.ActiverMicro();', couperParole: 'ConversationHumalis.CouperParole();', arreterSons: 'SonsHumalis.Arreter();', arreterEnregistrement: '' }[a.operation]);
+            e.ligne({ raccrocher: 'ConversationHumalis.Raccrocher();', couperMicro: 'ConversationHumalis.CouperMicro();', activerMicro: 'ConversationHumalis.ActiverMicro();', couperParole: 'ConversationHumalis.CouperParole();', arreterSons: 'SonsHumalis.Arreter();', arreterEnregistrement: 'EnregistrementSansFenetre.Arreter();' }[a.operation]);
             return;
         }
       case 'affectation': {
@@ -554,7 +554,7 @@ export class EcrivainActions {
         if (!this.hote.dansUnePage) return this.hote.refuser('un enregistrement ou un recadrage dans une fonction');
         const lieu = this.lieu(a.variable);
         if (!lieu) return;
-        const appel = a.type === 'recadrerPhoto' ? `Recadrage.Photo(${lieu.lire})` : `Enregistrement.Media(${chaineCs(a.type === 'enregistrerAudio' ? 'audio' : 'video')})`;
+        const appel = a.type === 'recadrerPhoto' ? `Recadrage.Photo(${lieu.lire})` : a.type === 'enregistrerAudio' && a.sansFenetre ? 'EnregistrementSansFenetre.Commencer()' : `Enregistrement.Media(${chaineCs(a.type === 'enregistrerAudio' ? 'audio' : 'video')})`;
         const n = ++this.numero;
         e.ligne(`var hMedia${n} = await ${appel};`);
         const ecrire = this.affecter(lieu, a.variable, `hMedia${n}`);

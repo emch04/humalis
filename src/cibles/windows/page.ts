@@ -3,6 +3,7 @@
  * des Signal, les calculs des propriétés, les événements des méthodes `async Task`, et
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
+import { enregistreSansFenetre } from '../commun/enregistrement-web.js';
 import { parleEnDirect } from '../commun/voix-web.js';
 import { codeDuChoix } from '../commun/icone-choix.js';
 import { champsAffiches } from '../commun/champs-affiches.js';
@@ -443,6 +444,8 @@ export class GenerateurBloc implements HoteActions {
       e.ligne(`public override FrameworkElement Construire() => ${decaler(vue)};`);
       // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
       if (parleEnDirect([ecran.vue, ecran.gestionnaires])) this.chargements.unshift('Arreter(ConversationHumalis.DeLaPage);');
+      // Un enregistrement sans fenêtre aussi : rien n'est gardé, le micro s'éteint.
+      if (enregistreSansFenetre([ecran.vue, ecran.gestionnaires])) this.chargements.unshift('Arreter(EnregistrementSansFenetre.DeLaPage);');
       if (this.chargements.length) {
         e.ligne();
         e.ligne('public override async Task Charger()');

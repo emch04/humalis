@@ -14,13 +14,12 @@ const PHRASES: Record<string, string> = {
   arreterEnregistrement: 'arreter l\'enregistrement', enregistre: 'un enregistrement est en cours', sansFenetre: 'enregistrer audio … sans fenetre',
 };
 
-/** Un enregistrement sans fenêtre, sa fin et son état : le web et le bureau. */
-const CIBLES_SANS_FENETRE = new Set(['web', 'desktop', 'serveur']);
+/** Un enregistrement sans fenêtre, sa fin et son état : partout où il y a un micro et une page vivante. */
 const estSansFenetre = (n: { type?: string; operation?: string; etat?: string; sansFenetre?: boolean }) =>
   n.sansFenetre === true ? 'sansFenetre' : n.type === 'voix' && (n.operation === 'arreterEnregistrement' || n.etat === 'enregistre') ? (n.operation ?? n.etat)! : undefined;
 
 function verifierSansFenetre(application: Application, cible: string): Diagnostic[] {
-  if (CIBLES_SANS_FENETRE.has(cible)) return [];
+  if (CIBLES_DE_LA_VOIX.has(cible)) return [];
   let trouvee: { phrase: string; ligne: number } | undefined;
   const voir = (noeud: unknown, ligne: number): void => {
     if (trouvee?.phrase === PHRASES.sansFenetre || noeud === null || typeof noeud !== 'object') return;
@@ -33,7 +32,7 @@ function verifierSansFenetre(application: Application, cible: string): Diagnosti
     for (const v of Object.values(n)) voir(v, ici);
   };
   voir([application.ecrans, application.composants, application.disposition, application.programme], 1);
-  return trouvee ? [{ gravite: 'erreur', ligne: trouvee.ligne, message: `« ${trouvee.phrase} » n'est pas encore produit pour la cible ${nomMontre(cible)}. Écrivez enregistrer audio dans note, ou compilez avec --cible web ou linux.` }] : [];
+  return trouvee ? [{ gravite: 'erreur', ligne: trouvee.ligne, message: `« ${trouvee.phrase} » n'est pas produit pour la cible ${nomMontre(cible)}. Compilez avec --cible web, linux, apple, android ou windows.` }] : [];
 }
 
 /** La première phrase de voix du programme, et sa ligne. */

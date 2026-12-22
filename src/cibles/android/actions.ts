@@ -115,7 +115,7 @@ export class EcrivainActions {
             e.ligne(`FilsHumalis.fil(${chaineKotlin(a.fil)}).allerEnBas()`);
             return;
           default:
-            e.ligne({ raccrocher: 'ConversationHumalis.raccrocher()', couperMicro: 'ConversationHumalis.couperMicro()', activerMicro: 'ConversationHumalis.activerMicro()', couperParole: 'ConversationHumalis.couperParole()', arreterSons: 'SonsHumalis.arreter()', arreterEnregistrement: '' }[a.operation]);
+            e.ligne({ raccrocher: 'ConversationHumalis.raccrocher()', couperMicro: 'ConversationHumalis.couperMicro()', activerMicro: 'ConversationHumalis.activerMicro()', couperParole: 'ConversationHumalis.couperParole()', arreterSons: 'SonsHumalis.arreter()', arreterEnregistrement: 'EnregistrementHumalis.arreter()' }[a.operation]);
             return;
         }
       case 'affectation': {
@@ -344,7 +344,7 @@ export class EcrivainActions {
         const cible = this.variable(a.variable);
         const phrase = { enregistrerAudio: `enregistrer audio dans ${a.variable}`, enregistrerVideo: `enregistrer video dans ${a.variable}`, scannerDocument: `scanner document dans ${a.variable}`, recadrerPhoto: `recadrer ${a.variable}` }[a.type];
         if (!cible) return this.hote.refuser(`« ${phrase} » : cette variable est inconnue ici`);
-        const appel = { enregistrerAudio: 'enregistrerMedia("audio")', enregistrerVideo: 'enregistrerMedia("video")', scannerDocument: 'scannerDocument()', recadrerPhoto: `recadrerPhoto(${cible})` }[a.type];
+        const appel = { enregistrerAudio: a.type === 'enregistrerAudio' && a.sansFenetre ? 'EnregistrementHumalis.enregistrer()' : 'enregistrerMedia("audio")', enregistrerVideo: 'enregistrerMedia("video")', scannerDocument: 'scannerDocument()', recadrerPhoto: `recadrerPhoto(${cible})` }[a.type];
         e.ligne(`${appel}?.let { ${cible} = it }`);
         return;
       }

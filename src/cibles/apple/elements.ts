@@ -14,6 +14,7 @@ import { MESURES_SWIFT, filtrerMesures, filtrerEffetsMesures } from '../commun/m
 import { NAVIGATION_SWIFT } from '../commun/navigation3d.js';
 import { CARTE_SWIFT } from './gpu.js';
 import { CAPTURES, emploieCaptures } from './captures.js';
+import { ENREGISTREMENT_SWIFT } from './enregistrement.js';
 
 const CHAMPS = String.raw`// Produit par Humalis : les champs d'un formulaire.
 import SwiftUI
@@ -1835,6 +1836,11 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
   }
   if (emploieCaptures(code)) {
     fichiers.set('Humalis/Captures.swift', CAPTURES);
+    fichiers.set('Humalis/Fichiers.swift', FICHIERS);
+  }
+  // « enregistrer audio dans note sans fenetre ».
+  if (emploie(/\bEnregistrementHumalis\b/)) {
+    fichiers.set('Humalis/Enregistrement.swift', ENREGISTREMENT_SWIFT);
     fichiers.set('Humalis/Fichiers.swift', FICHIERS);
   }
   if (emploie(/\blirePosition\(/)) fichiers.set('Humalis/Position.swift', POSITION);

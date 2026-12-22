@@ -61,6 +61,8 @@ export const AUTRES_LANGUES: Record<string, AutresLangues> = {
   },
   "Ce que vous cherchez n'existe pas.": { es: 'Lo que busca no existe.', pt: 'O que procura não existe.', sw: 'Unachotafuta hakipo.', ln: 'Oyo ozali koluka ezali te.' },
   'Connectez-vous pour continuer.': { es: 'Inicie sesión para continuar.', pt: 'Inicie sessão para continuar.', sw: 'Ingia ili uendelee.', ln: 'Kota mpo na kokoba.' },
+  "Cet appareil n'a pas de micro.": { es: 'Este dispositivo no tiene micrófono.', pt: 'Este dispositivo não tem microfone.', sw: 'Kifaa hiki hakina maikrofoni.', ln: 'Aparɛyi oyo ezali na micro te.' },
+  "Le micro n'a pas pu être ouvert.": { es: 'No se ha podido abrir el micrófono.', pt: 'Não foi possível abrir o microfone.', sw: 'Maikrofoni haikuweza kufunguliwa.', ln: 'Micro ekokaki kofungwama te.' },
   'L\'accès au micro est refusé sur cet appareil.': { es: 'El acceso al micrófono está denegado en este dispositivo.', pt: 'O acesso ao microfone foi recusado neste dispositivo.', sw: 'Ruhusa ya kutumia maikrofoni imekataliwa kwenye kifaa hiki.', ln: 'Nzela ya kosalela micro epekisami na appareil oyo.' },
   'Cet appareil ne permet pas cet enregistrement.': { es: 'Este dispositivo no permite esta grabación.', pt: 'Este dispositivo não permite esta gravação.', sw: 'Kifaa hiki hakiruhusu kurekodi huku.', ln: 'Appareil oyo epesi nzela te na enregistrement oyo.' },
   'Le format demandé ne peut pas être enregistré.': { es: 'El formato solicitado no se puede grabar.', pt: 'O formato pedido não pode ser gravado.', sw: 'Muundo ulioombwa hauwezi kurekodiwa.', ln: 'Format oyo osengi ekoki ko enregistrer te.' },

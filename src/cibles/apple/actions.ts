@@ -573,7 +573,7 @@ export class EcrivainActions {
         const phrase = { enregistrerAudio: `enregistrer audio dans ${a.variable}`, enregistrerVideo: `enregistrer video dans ${a.variable}`, scannerDocument: `scanner document dans ${a.variable}`, recadrerPhoto: `recadrer ${a.variable}` }[a.type];
         if (!cible) return this.hote.refuser(this.hote.ligne, `« ${phrase} » : cette variable est inconnue ici`);
         if (cible.type.genre === 'liste') return this.hote.refuser(this.hote.ligne, `« ${phrase} » : cette variable contient plusieurs fichiers`);
-        const appel = { enregistrerAudio: 'enregistrerMedia("audio")', enregistrerVideo: 'enregistrerMedia("video")', scannerDocument: 'scannerDocument()', recadrerPhoto: `recadrerPhoto(${cible.code})` }[a.type];
+        const appel = { enregistrerAudio: a.type === 'enregistrerAudio' && a.sansFenetre ? 'EnregistrementHumalis.commun.enregistrer()' : 'enregistrerMedia("audio")', enregistrerVideo: 'enregistrerMedia("video")', scannerDocument: 'scannerDocument()', recadrerPhoto: `recadrerPhoto(${cible.code})` }[a.type];
         e.bloc(`if let humalisMedia = await ${appel} {`, () => e.ligne(`${cible.code} = humalisMedia`));
         return;
       }
@@ -788,7 +788,7 @@ export class EcrivainActions {
         e.ligne(`FilsHumalis.communs.fil(${chaineSwift(a.fil)}).allerEnBas()`);
         return;
       default:
-        e.ligne({ raccrocher: 'ConversationHumalis.commune.raccrocher()', couperMicro: 'ConversationHumalis.commune.couperMicro()', activerMicro: 'ConversationHumalis.commune.activerMicro()', couperParole: 'ConversationHumalis.commune.couperParole()', arreterSons: 'SonsHumalis.communs.arreter()', arreterEnregistrement: '' }[a.operation]);
+        e.ligne({ raccrocher: 'ConversationHumalis.commune.raccrocher()', couperMicro: 'ConversationHumalis.commune.couperMicro()', activerMicro: 'ConversationHumalis.commune.activerMicro()', couperParole: 'ConversationHumalis.commune.couperParole()', arreterSons: 'SonsHumalis.communs.arreter()', arreterEnregistrement: 'EnregistrementHumalis.commun.arreter()' }[a.operation]);
     }
   }
 

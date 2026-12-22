@@ -10738,7 +10738,9 @@ page "message" :
 - Mic refused, or nothing recorded: the variable does not change, and the person reads why if the mic is refused.
   Leaving the page throws the recording away and turns the mic off.
 - The mic only opens on a gesture from the person: never when the page opens, nor from a timer.
-- **Targets**: web and desktop. The others refuse the sentence, with its line; `enregistrer audio dans note` works there.
+- **Targets**: web, desktop, Apple (iPhone, iPad, Mac), Android and Windows, with the same rules. The file is an `.m4a`
+  on the last three. On a phone, an incoming call or the app going to the background ends the recording, and the file is
+  handed over. Games refuse the sentence, with its line.
 
 ## 36. Debugging
 
