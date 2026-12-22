@@ -99,6 +99,11 @@ describe('le micro', () => {
     m.arreterEnregistrement();
     const fichier = (await fin)!;
     expect([fichier.name, fichier.type, await fichier.text()]).toEqual(['audio.webm', 'audio/webm', 'voix']);
+    // Comme un fichier choisi : il se nomme, s'écoute et s'envoie de la même façon.
+    const fiche = fichier as unknown as { nom: string; taille: number; apercu: string; brut: File };
+    expect([fiche.nom, fiche.taille, fiche.brut === fichier]).toEqual(['audio.webm', 4, true]);
+    expect(fiche.apercu).toMatch(/^blob:/);
+    expect(fiche.apercu).toBe(fiche.apercu);
     expect(m.unEnregistrementEnCours()).toBe(false);
     expect(pistes.every((p) => p.arretee)).toBe(true);
   });

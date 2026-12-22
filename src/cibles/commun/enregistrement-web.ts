@@ -29,6 +29,21 @@ const jeter = () => { finir?.(false); };
 export const jeterAvecLaPage = () => nettoyer(jeter);
 globalThis.addEventListener?.('pagehide', jeter);
 
+/**
+ * Un fichier pris par l'appareil se lit comme un fichier choisi : « note.nom », « note.taille », « note.apercu »,
+ * et il s'envoie comme lui (l'envoi lit « brut »). C'est toujours le même fichier, avec ces lectures en plus.
+ */
+function commeUnFichierChoisi(fichier) {
+  if (!(fichier instanceof Blob) || 'brut' in fichier) return fichier;
+  let apercu;
+  return Object.defineProperties(fichier, {
+    nom: { value: fichier.name || 'fichier' },
+    taille: { value: fichier.size },
+    brut: { value: fichier },
+    apercu: { get: () => (apercu ??= URL.createObjectURL(fichier)) },
+  });
+}
+
 export async function enregistrerSansFenetre() {
   if (enCours.v) return null;
   if (!navigator.mediaDevices?.getUserMedia || !globalThis.MediaRecorder) {
@@ -66,7 +81,7 @@ export async function enregistrerSansFenetre() {
     enregistreur.onstop = () => {
       const type = String(enregistreur.mimeType || morceaux[0]?.type || 'audio/webm').split(';')[0];
       if (!garder || morceaux.length === 0) { terminer(null); return; }
-      terminer(new File(morceaux, 'audio.' + (type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm'), { type }));
+      terminer(commeUnFichierChoisi(new File(morceaux, 'audio.' + (type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm'), { type })));
     };
     finir = (gardee) => {
       garder = gardee;

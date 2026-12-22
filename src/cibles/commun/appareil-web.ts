@@ -15,6 +15,21 @@ export const APPAREIL_JS = String.raw`// Produit par Humalis : les fonctions de 
 const BASE = import.meta.env.VITE_HUMALIS_SERVEUR ?? '';
 const dire = (texte, genre = 'erreur') => window.dispatchEvent(new CustomEvent('humalis:message', { detail: { texte, genre } }));
 
+/**
+ * Un fichier pris par l'appareil se lit comme un fichier choisi : « note.nom », « note.taille », « note.apercu »,
+ * et il s'envoie comme lui (l'envoi lit « brut »). C'est toujours le même fichier, avec ces lectures en plus.
+ */
+function commeUnFichierChoisi(fichier) {
+  if (!(fichier instanceof Blob) || 'brut' in fichier) return fichier;
+  let apercu;
+  return Object.defineProperties(fichier, {
+    nom: { value: fichier.name || 'fichier' },
+    taille: { value: fichier.size },
+    brut: { value: fichier },
+    apercu: { get: () => (apercu ??= URL.createObjectURL(fichier)) },
+  });
+}
+
 function prendrePhoto() {
   return new Promise((ok) => {
     const champ = document.createElement('input');
@@ -26,7 +41,7 @@ function prendrePhoto() {
       if (f) {
         try { f.__humalisOctets = new Uint8Array(await f.arrayBuffer()); } catch { /* repli */ }
       }
-      ok(f);
+      ok(f ? commeUnFichierChoisi(f) : null);
     }, { once: true });
     champ.addEventListener('cancel', () => ok(null), { once: true });
     champ.click();
@@ -117,13 +132,14 @@ async function enregistrerMedia(media) {
       apercu.pause(); apercu.srcObject = null; apercu.muted = false;
       enregistreur.stop();
     };
-    valider.onclick = () => { if (fichier) nettoyer(fichier); };
+    valider.onclick = () => { if (fichier) nettoyer(commeUnFichierChoisi(fichier)); };
     annuler.onclick = () => nettoyer(null);
     dialogue.addEventListener('cancel', (e) => { e.preventDefault(); nettoyer(null); });
   });
 }
 
-async function recadrerPhoto(fichier) {
+async function recadrerPhoto(choisi) {
+  const fichier = choisi?.brut ?? choisi;
   if (!(fichier instanceof Blob) || !fichier.type.startsWith('image/')) {
     dire('La variable ne contient pas une image à recadrer.');
     return null;
@@ -168,7 +184,7 @@ async function recadrerPhoto(fichier) {
       sortie.getContext('2d').drawImage(image, selection.x / echelle, selection.y / echelle, selection.w / echelle, selection.h / echelle, 0, 0, sortie.width, sortie.height);
       sortie.toBlob((blob) => {
         if (!blob) { dire('Le recadrage a échoué.'); return; }
-        fermer(new File([blob], (fichier.name || 'photo').replace(/\.[^.]+$/, '') + '-recadree.png', { type: 'image/png' }));
+        fermer(commeUnFichierChoisi(new File([blob], (fichier.name || 'photo').replace(/\.[^.]+$/, '') + '-recadree.png', { type: 'image/png' })));
       }, 'image/png');
     };
   });

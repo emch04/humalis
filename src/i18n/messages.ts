@@ -35,6 +35,10 @@ export const MESSAGES: Versions[] = [
   { fr: 'Trop de demandes en peu de temps. Patientez un moment, puis réessayez.', en: 'Too many requests in a short time. Wait a moment, then try again.' },
   { fr: "Ce que vous cherchez n'existe pas.", en: 'What you are looking for does not exist.' },
   { fr: 'Connectez-vous pour continuer.', en: 'Sign in to continue.' },
+  { fr: 'L\'accès au micro est refusé sur cet appareil.', en: 'Microphone access is denied on this device.' },
+  { fr: 'Cet appareil ne permet pas cet enregistrement.', en: 'This device does not allow this recording.' },
+  { fr: 'Le format demandé ne peut pas être enregistré.', en: 'The requested format cannot be recorded.' },
+  { fr: 'L\'enregistrement a échoué.', en: 'The recording failed.' },
   { fr: 'Votre session a expiré. Connectez-vous de nouveau.', en: 'Your session has expired. Sign in again.' },
   // « sinon sur le serveur » : la personne sait que sa question quitte l'appareil.
   { fr: "L'IA de l'appareil n'est pas disponible : votre question est envoyée au serveur.", en: 'The on-device AI is not available: your question is sent to the server.' },
