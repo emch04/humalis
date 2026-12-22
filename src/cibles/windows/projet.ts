@@ -76,6 +76,8 @@ import { DIRECT_CS } from './bibliotheque/temps-reel.js';
 import { SYSTEME_CS } from './bibliotheque/systeme.js';
 import { VALEURS_CS } from './bibliotheque/valeurs.js';
 import { SVG_CS } from './bibliotheque/svg.js';
+import { iconesADessiner } from './icones.js';
+import { libellesCaches } from './libelles-caches.js';
 import { GRAPHIQUE_CS } from './bibliotheque/graphique.js';
 import { FICHIERS_CS } from './bibliotheque/fichiers.js';
 import { ENREGISTREMENT_CS, RECADRAGE_CS } from './bibliotheque/captures.js';
@@ -207,6 +209,19 @@ function couleursCs(theme: ThemeRI | undefined): { code: string; noms: Set<strin
 }
 
 /** Les styles nommés : « style "carte" : » et les règles CSS qui visent une seule classe. */
+/** Le CSS du projet qui vaut pour Windows : celui des pages, puis ses feuilles. */
+function cssDeWindows(application: Application, options: Pick<OptionsWindows, 'fichiersStyle'>): string[] {
+  const textes = [...application.css];
+  for (const f of application.fichiersStyle) {
+    // « utiliser style "windows.css" sur windows » : la feuille propre à Windows (le tri par plateforme est déjà fait).
+    if (f.plateforme !== undefined && !['application', 'windows'].includes(f.plateforme)) continue;
+    if (langueDuStyle(f.chemin) !== 'css') continue; // un dictionnaire XAML : recopié tel quel, pas traduit
+    const contenu = options.fichiersStyle?.get(f.chemin);
+    if (contenu !== undefined) textes.push(contenu);
+  }
+  return textes;
+}
+
 /** Les polices livrées avec le projet (« police texte "Geist" depuis "./geist.ttf" ») : WPF lit les .ttf et les .otf. */
 function policesLivrees(application: Application, options: OptionsWindows, diagnostics: Diagnostic[]): { fichiers: Map<string, string>; noms: Map<string, string> } {
   const fichiers = new Map<string, string>(), noms = new Map<string, string>();
@@ -234,14 +249,7 @@ function policesLivrees(application: Application, options: OptionsWindows, diagn
 function stylesCs(application: Application, options: OptionsWindows, couleurs: Set<string>, diagnostics: Diagnostic[], polices: ReadonlyMap<string, string>): { code: string; noms: Set<string>; ignorees: string[] } {
   const declarations = new Map<string, [string, string][]>();
   let autres = 0;
-  const textes = [...application.css];
-  for (const f of application.fichiersStyle) {
-    // « utiliser style "windows.css" sur windows » : la feuille propre à Windows (le tri par plateforme est déjà fait).
-    if (f.plateforme !== undefined && !['application', 'windows'].includes(f.plateforme)) continue;
-    if (langueDuStyle(f.chemin) !== 'css') continue; // un dictionnaire XAML : recopié tel quel, pas traduit
-    const contenu = options.fichiersStyle?.get(f.chemin);
-    if (contenu !== undefined) textes.push(contenu);
-  }
+  const textes = cssDeWindows(application, options);
   for (const css of textes) {
     const lu = reglesDeClasses(css);
     autres += lu.autres;
@@ -716,6 +724,7 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
     styles: nomsStyles,
     diagnostics,
     nonDessinees: new Set(),
+    libellesCaches: libellesCaches(cssDeWindows(application, options).join('\n')),
     ...(application.langues?.length ? { langues: application.langues.map((l) => l.code) } : {}),
   };
 
@@ -844,7 +853,7 @@ ${dictionnaires.map((d) => `        // « utiliser style "${commentaireCs(d.nom)
         application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(${chaineCs(`/${app};component/Styles/${d.nom}`)}, UriKind.Relative) });
 `).join('')}${ongletsWindows.length ? `        FenetrePrincipale.Onglets = new (string, string, string?)[] { ${ongletsWindows.map((o) => `(${chaineCs(o.titre)}, ${chaineCs(o.page)}, ${o.icone ? chaineCs(o.icone) : 'null'})`).join(', ')} };\n` : ''}        Routeur.Fabrique = Pages.Creer;
         Routeur.ParAdresse = Pages.ParAdresse;
-${(application.theme?.polices ?? []).flatMap((p) => (p.role ? [{ ...p, role: p.role }] : [])).map((p) => `        Polices.${{ titres: 'Titres', texte: 'Texte', code: 'Code' }[p.role]} = ${familleCs([p.nom, ...(p.role === 'code' ? ['Cascadia Mono', 'Consolas'] : ['Segoe UI'])], polices.noms).replace('new FontFamily', 'new System.Windows.Media.FontFamily')};\n`).join('')}        var fenetre = new FenetrePrincipale(${disposition.entete ? `() => new ${disposition.entete}().Monter()` : 'null'}, ${disposition.pied ? `() => new ${disposition.pied}().Monter()` : 'null'});
+${iconesADessiner(application).map(([nom, svg]) => `        Icones.Dessins[${chaineCs(nom)}] = ${chaineCs(svg)};\n`).join('')}${(application.theme?.polices ?? []).flatMap((p) => (p.role ? [{ ...p, role: p.role }] : [])).map((p) => `        Polices.${{ titres: 'Titres', texte: 'Texte', code: 'Code' }[p.role]} = ${familleCs([p.nom, ...(p.role === 'code' ? ['Cascadia Mono', 'Consolas'] : ['Segoe UI'])], polices.noms).replace('new FontFamily', 'new System.Windows.Media.FontFamily')};\n`).join('')}        var fenetre = new FenetrePrincipale(${disposition.entete ? `() => new ${disposition.entete}().Monter()` : 'null'}, ${disposition.pied ? `() => new ${disposition.pied}().Monter()` : 'null'});
         application.MainWindow = fenetre;
 ${application.theme?.polices.some((p) => p.role === 'texte') ? '        fenetre.FontFamily = Polices.Texte;\n' : ''}${(['titres', 'texte'] as const).map((role) => ({ role, graisse: application.theme?.polices.find((p) => p.role === role)?.graisse })).map(({ role, graisse }) => (graisse === undefined ? '' : role === 'titres' ? `        Polices.GraisseTitres = FontWeight.FromOpenTypeWeight(${graisse});\n` : `        fenetre.FontWeight = FontWeight.FromOpenTypeWeight(${graisse});\n`)).join('')}${application.theme?.page || application.theme?.encre ? '        Apparence.PeindreFenetre(fenetre);\n' : ''}${donnees.actif ? '        DonneesComptes.Demarrer(fenetre);\n' : ''}        ${formes.actives ? 'FormesApplication.Demarrer(application, fenetre, arguments);' : 'fenetre.Show();'}
         Routeur.Aller(Pages.Entree);

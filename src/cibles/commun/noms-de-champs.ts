@@ -201,7 +201,8 @@ public sealed class NomsDeSource
             foreach (var (nom, v) in fiche) if (table.ContainsKey(nom) || !traduits.Contains(nom)) lue[table.GetValueOrDefault(nom, nom)] = gardes.Contains(nom) ? v : Traduire(v, table);
             return lue;
         }
-        if (valeur is List<object?> liste) return liste.Select(v => Traduire(v, table)).ToList();
+        // Une « Liste », comme toute valeur lue : « filtrer … avec », « contient » et l'égalité n'en reconnaissent pas d'autre.
+        if (valeur is List<object?> liste) return new Liste(liste.Select(v => Traduire(v, table)));
         return valeur;
     }
 

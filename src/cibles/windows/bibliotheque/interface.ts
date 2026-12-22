@@ -48,6 +48,10 @@ public sealed class StyleHumalis
     public double? Opacite { get; init; }
     public double? Interligne { get; init; }
     public bool? Majuscules { get; init; }
+    /// <summary>« text-decoration » : souligné, ou rien (un lien).</summary>
+    public bool? Souligne { get; init; }
+    /// <summary>« accent-color » : la part remplie d'une progression, la coche d'une case.</summary>
+    public Brush? Accent { get; init; }
     public DropShadowEffect? Ombre { get; init; }
     public bool Pleine { get; init; }
 
@@ -67,7 +71,7 @@ public sealed class StyleHumalis
                 Largeur = s.Largeur ?? r.Largeur, LargeurMax = s.LargeurMax ?? r.LargeurMax, LargeurMin = s.LargeurMin ?? r.LargeurMin,
                 Hauteur = s.Hauteur ?? r.Hauteur, HauteurMin = s.HauteurMin ?? r.HauteurMin, HauteurMax = s.HauteurMax ?? r.HauteurMax,
                 Alignement = s.Alignement ?? r.Alignement, Position = s.Position ?? r.Position, Ecart = s.Ecart ?? r.Ecart, Opacite = s.Opacite ?? r.Opacite,
-                Interligne = s.Interligne ?? r.Interligne, Majuscules = s.Majuscules ?? r.Majuscules, Ombre = s.Ombre ?? r.Ombre, Pleine = s.Pleine || r.Pleine,
+                Interligne = s.Interligne ?? r.Interligne, Majuscules = s.Majuscules ?? r.Majuscules, Souligne = s.Souligne ?? r.Souligne, Accent = s.Accent ?? r.Accent, Ombre = s.Ombre ?? r.Ombre, Pleine = s.Pleine || r.Pleine,
             };
         }
         return r;
@@ -312,10 +316,47 @@ public static class Icones
 
     public static string Glyphe(string nom) => glyphes.TryGetValue(nom, out var g) ? g : "";
 
-    public static TextBlock Element(string nom, double taille = 16) => new()
+    /// <summary>Le dessin SVG des icônes du projet (« utiliser icones »), et de celles que la police de Windows n'a pas. Remplie au démarrage.</summary>
+    public static readonly Dictionary<string, string> Dessins = new();
+
+    public static IconeHumalis Element(string nom, double taille = 16) => new(nom, taille) { VerticalAlignment = VerticalAlignment.Center };
+}
+
+/// <summary>Une icône : le glyphe de Windows, ou son dessin. Elle prend la couleur du texte qui l'entoure.</summary>
+public sealed class IconeHumalis : Border
+{
+    private string nom;
+    private double taille;
+
+    public IconeHumalis(string nom, double taille) { this.nom = nom; this.taille = taille; Montrer(); }
+
+    /// <summary>« icone ("soleil" si theme est sombre sinon "lune") » : la même place, un autre dessin.</summary>
+    public string Nom { get => nom; set { if (nom == value) return; nom = value; Montrer(); } }
+
+    public double Taille { get => taille; set { if (taille == value) return; taille = value; Montrer(); } }
+
+    private void Montrer() => Child = Icones.Dessins.TryGetValue(nom, out var svg)
+        ? new DessinSvg(svg) { Width = taille, Height = taille }
+        : new TextBlock { Text = Icones.Glyphe(nom), FontFamily = Icones.Police, FontSize = taille, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+}
+
+/// <summary>Un dessin SVG de 24 sur 24, à la taille de sa place ; « currentColor » est la couleur du texte autour.</summary>
+public sealed class DessinSvg : FrameworkElement
+{
+    public static readonly DependencyProperty CouleurProperty = TextElement.ForegroundProperty.AddOwner(typeof(DessinSvg),
+        new FrameworkPropertyMetadata(Brushes.Black, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
+
+    private readonly string interieur;
+    public DessinSvg(string interieur) { this.interieur = interieur; }
+
+    protected override void OnRender(DrawingContext dc)
     {
-        Text = Glyphe(nom), FontFamily = Police, FontSize = taille, VerticalAlignment = VerticalAlignment.Center,
-    };
+        var cote = Math.Min(ActualWidth, ActualHeight);
+        if (cote <= 0) return;
+        dc.PushTransform(new TranslateTransform((ActualWidth - cote) / 2, (ActualHeight - cote) / 2));
+        Svg.Tracer(dc, interieur, (Brush)GetValue(CouleurProperty) ?? Brushes.Black, cote);
+        dc.Pop();
+    }
 }
 
 /// <summary>Une valeur possible d'un choix, et ce que la personne lit.</summary>
@@ -665,7 +706,7 @@ public static class UI
         {
             var glyphe = Icones.Element(icone ?? "", iconeSeule ? 16 : 14);
             // « icone ("soleil" si theme est sombre sinon "lune") » : le même glyphe, redessiné quand le choix change.
-            if (iconeChoisie is not null) new Effet(() => glyphe.Text = Icones.Glyphe(iconeChoisie()));
+            if (iconeChoisie is not null) new Effet(() => glyphe.Nom = iconeChoisie());
             if (iconeSeule)
             {
                 // « bouton icone "…" avec nom "…" » : seule l'icône se voit ; le nom (ou la description) est lu par le Narrateur.
@@ -970,7 +1011,7 @@ public static class UI
         return t;
     }
 
-    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<object?>? etiquettes = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null, Action? change = null, bool interrupteur = false)
+    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<object?>? etiquettes = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null, Action? change = null, bool interrupteur = false, bool sansLibelle = false)
     {
         // « quand l'utilisateur change … » : ce que la personne choisit, jamais ce que la page pose dans le champ.
         var posee = false;
@@ -991,19 +1032,14 @@ public static class UI
         }
         if (depart is not null)
         {
-            // « avec valeur … » : la valeur de départ est suivie tant que la personne n'a rien changé.
-            var touche = false;
-            var ecriture = false;
-            object? valeurDeDepart = null;
-            // Revenu à sa valeur de départ (un formulaire envoyé), le champ la suit de nouveau.
-            valeur.Change += v => { if (!ecriture) touche = !V.Egal(v, valeurDeDepart); };
+            // « avec valeur … » : le champ suit cette valeur tant qu'il lui est égal, comme sur le site. Ce que la personne tape
+            // n'est pas repris ; si l'événement range la saisie dans la même variable, le champ la suit encore (un message envoyé le vide).
+            var suivie = Depart(null, sorte);
             new Effet(() =>
             {
-                valeurDeDepart = Depart(depart(), sorte);
-                if (touche) return;
-                ecriture = true;
-                try { valeur.Ecrire(valeurDeDepart); }
-                finally { ecriture = false; }
+                var avant = suivie;
+                suivie = Depart(depart(), sorte);
+                if (V.Egal(valeur.Valeur, avant)) valeur.Ecrire(suivie);
             });
         }
         Control saisie;
@@ -1105,7 +1141,8 @@ public static class UI
             saisie.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; entree(); } };
         if (sorte == "case") return saisie;
         var pile = new PileHumalis { Ecart = 0 };
-        pile.Children.Add(Libelle(libelle));
+        // Un libellé que le style cache : le Narrateur le lit toujours (son nom est sur la saisie).
+        if (!sansLibelle) pile.Children.Add(Libelle(libelle));
         var lue = AvecIndice(saisie, () => saisie switch { TextBox t => t.Text.Length == 0, PasswordBox p => p.Password.Length == 0, _ => false }, indice);
         pile.Children.Add(saisie is PasswordBox secret ? AvecOeil(secret, lue, valeur, libelle, desactive, entree) : lue);
         return pile;
@@ -1151,6 +1188,13 @@ public static class UI
     }
 
     // ─── Éléments d'une ligne ────────────────────────────────────────────
+
+    public static FrameworkElement IconeAuChoix(Func<string> nom)
+    {
+        var icone = Icones.Element("", 20);
+        new Effet(() => icone.Nom = nom());
+        return icone;
+    }
 
     public static FrameworkElement Badge(Func<string> texte) => new Border
     {
@@ -1254,6 +1298,35 @@ public static class UI
         return b;
     }
 
+    /// <summary>« menu d'options : » : un petit bouton « … » (ou celui écrit juste au-dessus, s'il n'a pas d'action à lui) qui ouvre ses options.</summary>
+    public static FrameworkElement MenuOptions(FrameworkElement? porteur, string id, params (Func<string> texte, Func<Task>? aller)[] entrees)
+    {
+        var b = porteur as Button ?? (porteur as Decorator)?.Child as Button;
+        if (b is null)
+        {
+            b = new Button { Content = new TextBlock { Text = "\uE712", FontFamily = Icones.Police, FontSize = 14 }, Padding = new Thickness(6), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(b, "Options");
+            AutomationProperties.SetAutomationId(b, id);
+        }
+        var menu = new ContextMenu { PlacementTarget = b, Placement = PlacementMode.Bottom };
+        foreach (var (texte, aller) in entrees)
+        {
+            var item = new MenuItem();
+            new Effet(() => item.Header = texte());
+            item.Click += (_, _) => Lancer(aller);
+            menu.Items.Add(item);
+        }
+        menu.Closed += (_, _) => b.Focus();
+        b.ContextMenu = menu;
+        b.Click += (_, _) => menu.IsOpen = true;
+        if (porteur is null || ReferenceEquals(porteur, b) || ReferenceEquals((porteur as Decorator)?.Child, b)) return porteur ?? b;
+        // Un bouton que rien ne permet d'atteindre (il suit une condition) garde sa place, les options à côté.
+        var ligne = new StackPanel { Orientation = Orientation.Horizontal };
+        ligne.Children.Add(porteur);
+        ligne.Children.Add(b);
+        return ligne;
+    }
+
     public static FrameworkElement Deroulant(Func<string> titre, UIElement corps)
     {
         var e = new Expander { Content = corps, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -1304,15 +1377,17 @@ public static class UI
         {
             var s = StyleHumalis.Fondre(styles()) ?? new StyleHumalis();
             // TextElement : un texte, un champ ou tout ce qu'un bloc contient lisent la même propriété.
-            Poser(element, TextElement.ForegroundProperty, s.Couleur);
+            Poser(element, TextElement.ForegroundProperty, element is ProgressBar ? s.Accent ?? s.Couleur : s.Couleur);
             Poser(element, TextElement.FontSizeProperty, s.Taille);
             Poser(element, TextElement.FontWeightProperty, s.Graisse);
             Poser(element, TextElement.FontStyleProperty, s.Italique);
             Poser(element, TextElement.FontFamilyProperty, s.Police);
+            if (element is IconeHumalis icone && (s.Largeur ?? s.Taille) is { } cote) icone.Taille = cote;
             if (element is TextBlock)
             {
                 Poser(element, TextBlock.TextAlignmentProperty, s.Alignement);
                 Poser(element, TextBlock.LineHeightProperty, s.Interligne);
+                StylerLien((TextBlock)element, s);
             }
             Poser(resultat, cadre is null ? Control.BackgroundProperty : Border.BackgroundProperty, s.Fond);
             Poser(resultat, cadre is null ? Control.PaddingProperty : Border.PaddingProperty, s.Remplissage);
@@ -1336,6 +1411,17 @@ public static class UI
     }
 
     /// <summary>Applique les styles à un élément ; un fond, une bordure ou un remplissage l'entourent d'un cadre.</summary>
+    /// <summary>Un lien de WPF a son bleu et son trait à lui : ceux de son style les remplacent, « text-decoration: none » compris.</summary>
+    private static void StylerLien(TextBlock t, StyleHumalis s)
+    {
+        if (t.Inlines.FirstInline is Hyperlink lien)
+        {
+            if (s.Couleur is not null) lien.Foreground = s.Couleur; else lien.ClearValue(TextElement.ForegroundProperty);
+            if (s.Souligne is not null) lien.TextDecorations = s.Souligne.Value ? TextDecorations.Underline : null; else lien.ClearValue(Inline.TextDecorationsProperty);
+        }
+        else if (s.Souligne is not null) t.TextDecorations = s.Souligne.Value ? TextDecorations.Underline : null;
+    }
+
     public static FrameworkElement Styler(FrameworkElement element, params StyleHumalis?[] styles)
     {
         var s = StyleHumalis.Fondre(styles);
@@ -1350,10 +1436,12 @@ public static class UI
             if (s.Police is not null) t.FontFamily = s.Police;
             if (s.Alignement is not null) t.TextAlignment = s.Alignement.Value;
             if (s.Interligne is not null) t.LineHeight = s.Interligne.Value;
+            StylerLien(t, s);
         }
         else if (element is Control c)
         {
             if (s.Couleur is not null) c.Foreground = s.Couleur;
+            if (c is ProgressBar && s.Accent is not null) c.Foreground = s.Accent;
             if (s.Fond is not null) c.Background = s.Fond;
             if (s.Taille is not null) c.FontSize = s.Taille.Value;
             if (s.Graisse is not null) c.FontWeight = s.Graisse.Value;
@@ -1368,6 +1456,7 @@ public static class UI
             if (s.Taille is not null) TextElement.SetFontSize(element, s.Taille.Value);
             if (s.Graisse is not null) TextElement.SetFontWeight(element, s.Graisse.Value);
             if (s.Police is not null) TextElement.SetFontFamily(element, s.Police);
+            if (element is IconeHumalis icone && (s.Largeur ?? s.Taille) is { } cote) icone.Taille = cote;
         }
         if (s.Ecart is not null && element is PileHumalis p) p.Ecart = s.Ecart.Value;
         if (s.Ecart is not null && element is GrilleHumalis g) g.Ecart = s.Ecart.Value;

@@ -24,6 +24,8 @@ import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
 import { GENRES_3D } from '../../analyse/jeux3d.js';
 import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
+import { libelleEstCache } from './libelles-caches.js';
+import { nomDeLIcone } from './icones.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
@@ -55,6 +57,8 @@ export interface ContexteWindows {
   diagnostics: Diagnostic[];
   /** Les options qui ne se dessinent pas encore, rencontrées (dites une fois). */
   nonDessinees: Set<string>;
+  /** Les styles qui cachent le libellé d'un champ (libelles-caches.ts). */
+  libellesCaches?: string[][][];
   /** Les codes des langues du bloc « langues », la langue de base en premier. */
   langues?: string[];
 }
@@ -550,6 +554,17 @@ export class GenerateurBloc implements HoteActions {
         elements.push(`UI.Zone(() =>\n{\n  object? ${nom} = ${valeur};\n  return ${decaler(reste)};\n})`);
         break;
       }
+      // « menu d'options » : le bouton écrit juste au-dessus l'ouvre, s'il n'a pas d'action à lui ; sinon un bouton « … ».
+      const options = noeuds[i + 1];
+      if (n.type === 'element' && n.genre === 'bouton' && options?.type === 'bloc' && options.natif?.genre === 'options' && !this.clics.get(n.id)?.length && formulaire === undefined) {
+        elements.push(this.menuOptions(options, this.noeud(n, boucles, formulaire)));
+        i++;
+        continue;
+      }
+      if (n.type === 'bloc' && n.natif?.genre === 'options') {
+        elements.push(this.menuOptions(n));
+        continue;
+      }
       const code = this.noeud(n, boucles, formulaire);
       if (code !== undefined) elements.push(code);
     }
@@ -561,6 +576,11 @@ export class GenerateurBloc implements HoteActions {
     }
     if (conteneur.startsWith('UI.GrilleDe(')) return appel('UI.GrilleDe', [/\d+/.exec(conteneur)![0], ...elements]);
     return appel(conteneur, elements);
+  }
+
+  private menuOptions(n: Extract<NoeudVue, { type: 'bloc' }>, bouton?: string): string {
+    const entrees = n.corps.filter((o): o is Extract<NoeudVue, { type: 'element' }> => o.type === 'element' && o.genre === 'bouton').map((o) => `(${this.texteDe(o)}, ${this.appelMethodes(this.clics.get(o.id)) ?? 'null'})`);
+    return `UI.MenuOptions(${bouton ?? 'null'}, ${chaineCs(`options-${n.ligne}`)}${entrees.map((x) => `, ${x}`).join('')})`;
   }
 
   private noeud(n: NoeudVue, boucles: string[], formulaire: string | undefined): string | undefined {
@@ -1040,6 +1060,7 @@ export class GenerateurBloc implements HoteActions {
     const changements = this.appelMethodes(this.changements.get(n.id));
     if (changements) nommes.push(`change: () => UI.Lancer(${changements})`);
     if (saisie?.interrupteur) nommes.push('interrupteur: true');
+    if (libelleEstCache(this.ctx.libellesCaches ?? [], this.blocsOuverts)) nommes.push('sansLibelle: true');
     if (saisie?.valeur) nommes.push(`depart: () => ${this.x.expr(saisie.valeur)}`);
     return `UI.Champ(${[...args, ...nommes].join(', ')})`;
   }
@@ -1053,7 +1074,10 @@ export class GenerateurBloc implements HoteActions {
     let code: string;
     switch (n.genre) {
       case 'icone':
-        code = `Icones.Element(${chaineCs(n.reglages.icone ?? 'info')}, 20)`;
+        // « icone "panier" » : le nom est le contenu ; « icone (… si … sinon …) », un choix redessiné avec sa condition.
+        code = n.reglages.iconeValeur
+          ? `UI.IconeAuChoix(() => ${codeDuChoix(n.reglages.iconeValeur, (t) => this.x.condition(t), (nom) => chaineCs(nom), (c, a, b) => `(${c} ? ${a} : ${b})`)})`
+          : `Icones.Element(${chaineCs(n.reglages.icone ?? nomDeLIcone(n) ?? 'info')}, 20)`;
         break;
       case 'badge':
         code = `UI.Badge(() => ${this.x.enTexte(n.contenu)})`;
@@ -1124,6 +1148,14 @@ export class GenerateurBloc implements HoteActions {
   }
 
   private bloc(recu: Extract<NoeudVue, { type: 'bloc' }>, boucles: string[], formulaire: string | undefined): string | undefined {
+    this.blocsOuverts.push([`humalis-${recu.genre}`, ...recu.classes]);
+    try { return this.blocOuvert(recu, boucles, formulaire); } finally { this.blocsOuverts.pop(); }
+  }
+
+  /** Les classes des blocs qui entourent ce qu'on écrit, du plus lointain au plus proche. */
+  private readonly blocsOuverts: string[][] = [];
+
+  private blocOuvert(recu: Extract<NoeudVue, { type: 'bloc' }>, boucles: string[], formulaire: string | undefined): string | undefined {
     const bouton = boutonDuBloc(recu), n = sansBoutonDuBloc(recu);
     if (n.natif && !['vide', 'groupe', 'outils', 'actualiser', 'recherche', 'options'].includes(n.natif.genre)) {
       this.refuser(n.natif.genre === 'table' ? 'une table native' : `« ${n.natif.genre} »`);
