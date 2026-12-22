@@ -659,7 +659,7 @@ function etatDe(declaration: DeclarationVariable, analyse: ResultatAnalyse): Eta
 /** Les éléments d'écran d'une ligne. */
 const WIDGETS = new Set(['reunion', 'icone', 'badge', 'avatar', 'progression', 'chargement', 'etoiles', 'compteur', 'qr', 'signature', 'fichier', 'audio', 'video', 'selecteurLangue', 'vueWeb', 'vueDocument', 'verificationHumaine']);
 /** Les options qui ne sont pas des styles (elles ne font pas de classe CSS). */
-const REGLAGES = new Set(['icone', 'seule', 'commandes', 'description', 'decoratif', 'photo', 'modifiable', 'ouvert', 'plusieurs', 'pourcentage', 'automatique', 'visibles', 'transcription', 'boucle', 'scripts']);
+const REGLAGES = new Set(['icone', 'seule', 'couvre', 'commandes', 'description', 'decoratif', 'photo', 'modifiable', 'ouvert', 'plusieurs', 'pourcentage', 'automatique', 'visibles', 'transcription', 'boucle', 'scripts']);
 
 /** Un texte qui a des {valeurs}, dans l'une de ses langues. */
 const avecDesValeurs = (texte: LitteralChaine): boolean => texte.parties.some((p) => p.type !== 'texte') || (texte.versions ?? []).some((v) => v.parties.some((p) => p.type !== 'texte'));
@@ -1076,7 +1076,7 @@ class Construction {
         ...(element.maximumValeur ? { maximumValeur: this.valeur(element.maximumValeur) } : {}),
         ...(element.fichier ? { fichier: choixFichierDe(element.fichier) } : {}),
         ...(element.element === 'audio' || element.element === 'video' ? { textes: this.textesAudio(element) } : {}),
-        ...(element.element === 'avatar' && element.nom !== undefined ? { nom: element.nom } : {}),
+        ...(element.element === 'avatar' && element.nom !== undefined ? { nom: element.nom, nomLu: this.valeur(element.nomLu ?? { type: 'Chaine', parties: [{ type: 'texte', valeur: element.nom }], ligne: element.ligne }) } : {}),
         ligne: element.ligne,
       };
     }
@@ -1089,7 +1089,7 @@ class Construction {
       ...(element.niveau !== undefined ? { niveau: element.niveau } : {}),
       contenu: element.miseEnForme ? aLireMisEnForme(this.valeur(element.contenu)) : this.valeur(element.contenu),
       options: styles,
-      classes: element.classes,
+      classes: element.styles.some((s) => s.propriete === 'couvre') ? ['humalis-couvre'] : element.classes,
       ...cibleDe(element.cible),
       ...(element.cibleParties && cibleDe(element.cible).externe ? { externeValeur: this.valeur({ type: 'Chaine', parties: element.cibleParties, ligne: element.ligne }) } : {}),
       ...(element.cibleValeur ? { adresseValeur: this.valeur(element.cibleValeur) } : {}),
@@ -1836,7 +1836,7 @@ class Construction {
       type: 'bloc',
       genre: instruction.genre,
       options,
-      classes: instruction.classes,
+      classes: instruction.cliquable ? ['humalis-cliquable', ...instruction.classes] : instruction.classes,
       ...(instruction.stylesSi?.length ? { classesSi: instruction.stylesSi.map((s) => ({ classes: s.classes, si: testDe(s.si, this.analyse) })) } : {}),
       ...(instruction.ancre !== undefined ? { ancre: instruction.ancre } : {}),
       ...(instruction.largeurReglable !== undefined ? { largeurReglable: instruction.largeurReglable } : {}),

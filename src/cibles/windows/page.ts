@@ -23,6 +23,7 @@ import { contientEssai, finitToujours, sousActions } from '../../ri/actions.js';
 import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
 import { GENRES_3D } from '../../analyse/jeux3d.js';
+import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
@@ -1118,11 +1119,12 @@ export class GenerateurBloc implements HoteActions {
     }
     // « quand l'utilisateur clique sur "…" » vise un avatar par son nom : un bouton que le Narrateur lit sous ce nom.
     const clics = n.genre === 'avatar' && n.nom !== undefined ? this.appelMethodes(this.clics.get(n.id)) : undefined;
-    if (clics) return this.styler(`UI.BoutonAutour(${code}, ${clics}, ${chaineCs(n.nom!)}, ${chaineCs(n.id)})`, n.classes, n.options, 'bouton');
+    if (clics) return this.styler(`UI.BoutonAutour(${code}, ${clics}, () => ${this.x.enTexte(n.nomLu!)}, ${chaineCs(n.id)})`, n.classes, n.options, 'bouton');
     return this.styler(code, n.classes, n.options, 'texte');
   }
 
-  private bloc(n: Extract<NoeudVue, { type: 'bloc' }>, boucles: string[], formulaire: string | undefined): string | undefined {
+  private bloc(recu: Extract<NoeudVue, { type: 'bloc' }>, boucles: string[], formulaire: string | undefined): string | undefined {
+    const bouton = boutonDuBloc(recu), n = sansBoutonDuBloc(recu);
     if (n.natif && !['vide', 'groupe', 'outils', 'actualiser', 'recherche', 'options'].includes(n.natif.genre)) {
       this.refuser(n.natif.genre === 'table' ? 'une table native' : `« ${n.natif.genre} »`);
       return undefined;
@@ -1193,6 +1195,8 @@ export class GenerateurBloc implements HoteActions {
     if (defilement) code = `UI.ZoneDefilante(${defilement.depuisLeBas}, ${code}${defilement.depuisLeBas && n.id !== undefined && this.ctx.filsSuivis ? `, FilsHumalis.Fil(${chaineCs(n.id)})` : ''})`;
     const hauteurEcran = n.options.some((o) => o.nom === 'hauteur' && o.valeur === 'ecran');
     code = this.styler(code, n.classes, hauteurEcran ? n.options.filter((o) => o.nom !== 'hauteur') : n.options, 'bloc', n.classesSi);
+    // « ligne avec nom "…" et cliquable : » : tout le bloc se clique, sauf ses propres boutons.
+    if (bouton) code = `UI.Cliquable(${code}, ${this.texteDe(bouton)}, ${this.appelMethodes(this.clics.get(bouton.id)) ?? 'null'}, ${chaineCs(bouton.id)})`;
     if (hauteurEcran) code = `UI.HauteurEcran(${code}${borne ? ', exacte: true' : ''})`;
     if (borne) code = `UI.Bornee(${code})`;
     if (n.ancre !== undefined) code = `Routeur.Ancre(${chaineCs(n.ancre)}, ${code})`;

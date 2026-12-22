@@ -12,7 +12,7 @@ const PROGRAMME = [
 describe.skipIf(SANS_NAVIGATEUR)('l’œil du mot de passe, dans un navigateur', () => {
   let nav: any;
   const sites: Site[] = [];
-  afterAll(async () => { await nav?.close(); for (const s of sites) await s.fermer(); });
+  afterAll(async () => { await nav?.close(); for (const s of sites) await s.fermer(); }, 60_000);
   it.each(['web', 'statique'])('%s : montre, puis se cache à l’envoi, même refusé', async (cible) => {
     const site = await servir(cible === 'web' ? await construireWeb('oeil', projetWeb(PROGRAMME)) : ecrireStatique('oeil', siteStatique(PROGRAMME)));
     sites.push(site);

@@ -2188,6 +2188,8 @@ export interface Bloc {
   nom?: string;
   /** « avec largeur reglable dans largeur_menu » : la variable qui reçoit la largeur, en points. */
   largeurReglable?: string;
+  /** « avec nom "Ouvrir {p.nom}" et cliquable » : tout le bloc reçoit le clic ; son premier élément est le bouton qui le porte. */
+  cliquable?: true;
   /** « menu repliable : » : sur un petit écran, les liens se cachent derrière un bouton « Menu ». */
   repliable?: boolean;
   /** « menu vertical : » : les liens en colonne, sans passer sur une deuxième colonne. */
@@ -2230,6 +2232,8 @@ export interface Element {
   etiquettes?: LitteralListe;
   /** « avec obligatoire » : le formulaire n'est pas envoyé sans ce champ. */
   obligatoire?: boolean;
+  /** Le nom d'un avatar, avec ses {valeurs} et ses langues. */
+  nomLu?: Expression;
   /** « case a cocher "…" avec interrupteur » : la même case, dessinée en glissière. */
   interrupteur?: boolean;
   /** « avec indice "…" » : le texte gris d'un champ vide. */

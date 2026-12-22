@@ -528,6 +528,28 @@ public static class UI
         return zone;
     }
 
+    /// <summary>« ligne avec nom "…" et cliquable : » : tout le bloc se clique. Derrière lui, un vrai bouton pour le clavier et le Narrateur ;
+    /// un bouton, un lien ou un champ du bloc garde son propre clic.</summary>
+    public static FrameworkElement Cliquable(FrameworkElement contenu, Func<string> nom, Func<Task>? action, string id)
+    {
+        var bouton = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
+            Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse("<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"Button\"><Border Background=\"Transparent\"/></ControlTemplate>"),
+        };
+        AutomationProperties.SetAutomationId(bouton, id);
+        new Effet(() => AutomationProperties.SetName(bouton, nom()));
+        var grille = new Grid { Cursor = Cursors.Hand, Background = Brushes.Transparent, HorizontalAlignment = contenu.HorizontalAlignment, VerticalAlignment = contenu.VerticalAlignment, Margin = contenu.Margin };
+        contenu.Margin = new Thickness(0);
+        grille.Children.Add(bouton);
+        grille.Children.Add(contenu);
+        if (action is null) return grille;
+        bouton.Click += (_, e) => { e.Handled = true; Lancer(action); };
+        // Un texte ou une image du bloc est devant le bouton : son clic remonte jusqu'ici. Celui d'un bouton ou d'un champ est déjà pris.
+        contenu.MouseLeftButtonUp += (_, e) => { if (e.Handled) return; e.Handled = true; Lancer(action); };
+        return grille;
+    }
+
     /// <summary>« quand l'utilisateur clique sur » une image ou un texte : il devient un bouton pour le clavier aussi.</summary>
     public static FrameworkElement AuClic(FrameworkElement element, Func<Task> action)
     {
@@ -624,11 +646,11 @@ public static class UI
     }
 
     /// <summary>Un élément qui se clique (un avatar visé par son nom) : un vrai bouton, sans cadre, lu sous ce nom.</summary>
-    public static Button BoutonAutour(FrameworkElement contenu, Func<Task>? clic, string nom, string? id = null)
+    public static Button BoutonAutour(FrameworkElement contenu, Func<Task>? clic, Func<string> nom, string? id = null)
     {
         var b = new Button { Content = contenu, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = Brushes.Transparent, Cursor = Cursors.Hand };
         if (id is not null) AutomationProperties.SetAutomationId(b, id);
-        AutomationProperties.SetName(b, nom);
+        new Effet(() => AutomationProperties.SetName(b, nom()));
         b.Click += (_, _) => Lancer(clic);
         return b;
     }

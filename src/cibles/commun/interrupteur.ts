@@ -13,5 +13,5 @@ const CSS_INTERRUPTEUR = `
 `;
 
 /** Le CSS des interrupteurs, seulement si l'application en a un. */
-export const cssInterrupteur = (application: Pick<Application, 'ecrans' | 'composants'>): string =>
-  JSON.stringify([application.ecrans, application.composants]).includes('"interrupteur":true') ? CSS_INTERRUPTEUR : '';
+export const cssInterrupteur = (application: Pick<Application, 'ecrans' | 'composants' | 'disposition'>): string =>
+  JSON.stringify([application.ecrans, application.composants, application.disposition]).includes('"interrupteur":true') ? CSS_INTERRUPTEUR : '';

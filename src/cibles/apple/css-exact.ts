@@ -1368,6 +1368,8 @@ export class CssExact {
 
   private construireSuite(noeuds: NoeudVue[], parent: Boite, boucle: object | undefined, branches: [object, number][]): void {
     for (const n of noeuds) {
+      // Le bouton d'un bloc cliquable : c'est le bloc qui reçoit le toucher.
+      if (n.type === 'element' && n.reglages?.couvre) continue;
       if (n.type === 'locale') {
         this.localesVues = new Set([...this.localesVues, n.nom]);
         this.nomsLocaux.add(n.nom);

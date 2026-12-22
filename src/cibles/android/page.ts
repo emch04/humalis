@@ -19,6 +19,7 @@ import type { FonctionsConnues } from '../commun/entiers-natifs.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { simplifier } from '../../analyse/elements.js';
 import { lireCible } from '../../analyse/navigation.js';
+import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
@@ -1460,7 +1461,7 @@ export class GenerateurPage implements HoteActions {
         });
         // « quand l'utilisateur clique sur "…" » vise l'avatar par son nom : un bouton que TalkBack lit sous ce nom.
         const action = noeud.nom !== undefined ? this.auClic(noeud.id) : undefined;
-        if (action) e.bloc(`Box(Modifier.clickable(role = Role.Button) { ${action} }.semantics { contentDescription = ${chaineKotlin(noeud.nom!)} }) {`, avatar);
+        if (action) e.bloc(`Box(Modifier.clickable(role = Role.Button) { ${action} }.semantics { contentDescription = ${this.valeurs.t(noeud.nomLu!)} }) {`, avatar);
         else avatar();
         return;
       }
@@ -1559,8 +1560,11 @@ export class GenerateurPage implements HoteActions {
     }
   }
 
-  private ecrireBloc(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'bloc' }>): void {
-    if (noeud.natif && this.ecrireNatif(e, noeud)) return;
+  private ecrireBloc(e: EcrivainKotlin, noeudRecu: Extract<NoeudVue, { type: 'bloc' }>): void {
+    if (noeudRecu.natif && this.ecrireNatif(e, noeudRecu)) return;
+    // « ligne avec nom "…" et cliquable : » : le bloc entier reçoit le toucher, et TalkBack lit son nom.
+    const bouton = boutonDuBloc(noeudRecu), noeud = sansBoutonDuBloc(noeudRecu);
+    const auClic = bouton ? `.semantics { contentDescription = ${this.valeurs.t(bouton.contenu)} }.clickable(role = Role.Button) { ${(this.clics.get(bouton.id) ?? []).map((f) => `portee.launch { ${this.appelFonction(f)} }`).join('; ')} }` : '';
     // « defilement interne » : la zone défile seule. Elle, et les blocs qui la tiennent, prennent la place qui reste.
     const defilement = defilementDe(noeud.options);
     const borne = contientZoneDefilante(noeud);
@@ -1570,7 +1574,7 @@ export class GenerateurPage implements HoteActions {
     const espace = { aucune: 0, petite: 8, moyenne: 16, grande: 32 }[valeur('espacement') ?? ''] ?? (css.ecartSelon ? css.ecartSelon(noeud.genre === 'grille' ? 16 : 12) : css.ecart !== undefined ? Number(css.ecart.toFixed(2)) : noeud.genre === 'grille' ? 16 : 12);
     const gestes = noeud.id !== undefined ? this.gestes.get(noeud.id) : undefined;
     const sens = (['gauche', 'droite', 'haut', 'bas'] as const).filter((s) => gestes?.[s]);
-    const exterieur = (borne ? '.borneeHumalis()' : '') + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '');
+    const exterieur = (borne ? '.borneeHumalis()' : '') + auClic + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '');
     // Le style entoure la zone ; ce qui défile est dedans, avec sa propre colonne.
     const m = defilement ? '' : exterieur;
     const zone = (ecrire: () => void, plein = '') => (defilement ? e.bloc(`ZoneDefilanteHumalis(Modifier${plein}${exterieur}${defilement.depuisLeBas ? `, depuisLeBas = true${noeud.id !== undefined && this.app.filsSuivis ? `, suiviPar = FilsHumalis.fil(${chaineKotlin(noeud.id)})` : ''}` : ''}) {`, ecrire) : ecrire());

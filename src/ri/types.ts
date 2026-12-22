@@ -898,6 +898,8 @@ export interface Reglages {
   commandes?: boolean;
   /** « bouton icone "fermer" avec nom "…" » : seule l'icône se voit ; le texte reste pour le lecteur d'écran. */
   seule?: boolean;
+  /** Le bouton d'un bloc « cliquable » : il le couvre, et porte son nom. */
+  couvre?: boolean;
   /** L'image d'un avatar. */
   photo?: Valeur;
   modifiable?: boolean;
@@ -1061,6 +1063,8 @@ export type NoeudVue =
       textes?: { description?: Valeur; transcription?: Valeur };
       /** « avatar … avec nom "Ouvrir le profil" » : le nom qu'un clic vise, lu sur le bouton que l'avatar devient alors. */
       nom?: string;
+      /** Ce nom, avec ses {valeurs} : ce que lit le lecteur d'écran. */
+      nomLu?: Valeur;
       ligne: number;
     }
   /**

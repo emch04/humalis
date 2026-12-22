@@ -1103,6 +1103,330 @@ page "accueil" :
         texte "Prêt"
 `),
     'est une variable partagée : une fonction qui rend une valeur'),
+  e('ton-inconnu', 'syntaxe', 'Un ton qui n’existe pas',
+    '« ton » choisit entre deux formes : « familier » dit « tu », « poli » dit « vous ».',
+    'Écris ton familier, ou retire la ligne pour garder le « vous ».',
+    p(`
+site :
+    nom "Le Comptoir"
+    ton amical
+
+page "accueil" :
+    titre "Accueil"
+`),
+    p(`
+site :
+    nom "Le Comptoir"
+    ton familier
+
+page "accueil" :
+    titre "Accueil"
+`),
+    '« ton » est suivi de « familier »'),
+  e('ton-en-double', 'syntaxe', 'Le ton donné deux fois',
+    'Une application parle d’une seule façon à la personne.',
+    'Garde une seule des deux lignes.',
+    p(`
+site :
+    nom "Le Comptoir"
+    ton familier
+    ton poli
+
+page "accueil" :
+    titre "Accueil"
+`),
+    p(`
+site :
+    nom "Le Comptoir"
+    ton familier
+
+page "accueil" :
+    titre "Accueil"
+`),
+    '« ton » est déjà donné'),
+  e('interrupteur-hors-case', 'sens', '« interrupteur » ailleurs que sur une case',
+    'Un interrupteur est une case à cocher dessinée en glissière : il vaut vrai ou faux.',
+    'Écris une case à cocher.',
+    p(`
+page "accueil" :
+    titre "Accueil"
+    champ "Notifications" avec interrupteur
+`),
+    p(`
+page "accueil" :
+    titre "Accueil"
+    case a cocher "Notifications" avec interrupteur
+`),
+    's’applique à une case à cocher'),
+  e('cliquable-autre-bloc', 'syntaxe', '« cliquable » sur un bloc qui ne peut pas l’être',
+    'Une grille, un menu ou une section contiennent plusieurs choses à viser : ce sont elles qui se cliquent.',
+    'Mets « cliquable » sur chaque ligne ou bloc de l’intérieur.',
+    p(`
+page "accueil" :
+    titre "Accueil"
+    grille avec nom "Ouvrir" et cliquable :
+        texte "Lune"
+`),
+    p(`
+page "accueil" :
+    titre "Accueil"
+    variable vu = faux
+    bloc avec nom "Ouvrir" et cliquable :
+        texte "Lune"
+    quand l'utilisateur clique sur "Ouvrir" :
+        changer vu par vrai
+`),
+    '« cliquable » va avec'),
+  e('cliquable-sans-nom', 'syntaxe', 'Un bloc cliquable sans nom',
+    'Le lecteur d’écran doit pouvoir dire ce que fait le clic, et l’événement doit savoir quel bloc viser.',
+    'Ajoute « avec nom » et ce que fait le clic.',
+    p(`
+page "accueil" :
+    titre "Accueil"
+    ligne avec cliquable :
+        texte "Lune"
+`),
+    p(`
+page "accueil" :
+    titre "Accueil"
+    variable vu = faux
+    ligne avec nom "Ouvrir la Lune" et cliquable :
+        texte "Lune"
+    quand l'utilisateur clique sur "Ouvrir la Lune" :
+        changer vu par vrai
+`),
+    'un bloc cliquable a un nom'),
+  e('acces-natif-inconnu', 'syntaxe', 'Un accès qu’une vue ne peut pas demander',
+    'Une vue écrite à la main demande le micro, la caméra, la position ou la reconnaissance de la voix.',
+    'Écris « microphone », « camera », « position » ou « parole ».',
+    p(`
+utiliser composant "Dictee" sur apple "./Dictee.swift" avec contacts "Pour les retrouver."
+
+page "accueil" :
+    titre "Accueil"
+    Dictee
+`),
+    p(`
+utiliser composant "Dictee" sur apple "./Dictee.swift" avec microphone "Pour écrire ce que tu dis."
+
+page "accueil" :
+    titre "Accueil"
+    Dictee
+`),
+    'une vue écrite à la main demande'),
+  e('acces-natif-sans-raison', 'syntaxe', 'Un accès demandé sans sa raison',
+    'L’appareil montre cette raison à la personne avant qu’elle accepte. Apple refuse une application qui ne la donne pas.',
+    'Écris la raison entre guillemets.',
+    p(`
+utiliser composant "Dictee" sur apple "./Dictee.swift" avec microphone
+
+page "accueil" :
+    titre "Accueil"
+    Dictee
+`),
+    p(`
+utiliser composant "Dictee" sur apple "./Dictee.swift" avec microphone "Pour écrire ce que tu dis."
+
+page "accueil" :
+    titre "Accueil"
+    Dictee
+`),
+    'donne sa raison entre guillemets'),
+  e('acces-natif-en-double', 'syntaxe', 'Le même accès demandé deux fois',
+    'Une seule raison est montrée pour chaque accès.',
+    'Garde une seule raison.',
+    p(`
+utiliser composant "Dictee" sur apple "./Dictee.swift" avec micro "Pour dicter." et microphone "Pour enregistrer."
+
+page "accueil" :
+    titre "Accueil"
+    Dictee
+`),
+    p(`
+utiliser composant "Dictee" sur apple "./Dictee.swift" avec microphone "Pour dicter et enregistrer."
+
+page "accueil" :
+    titre "Accueil"
+    Dictee
+`),
+    'est demandé deux fois pour'),
+  e('acces-natif-pour-le-web', 'syntaxe', 'Un accès demandé pour un module du web',
+    'Dans un navigateur, c’est la page qui demande le micro ou la caméra, au moment de s’en servir.',
+    'Retire l’accès de la ligne du module.',
+    p(`
+utiliser module "Carte" depuis "./carte.js" avec microphone "Pour dicter."
+
+page "accueil" :
+    titre "Accueil"
+    Carte
+`),
+    p(`
+utiliser module "Carte" depuis "./carte.js"
+
+page "accueil" :
+    titre "Accueil"
+    Carte
+`),
+    'c\'est la page qui demande l\'accès'),
+  e('supprimer-tout-et-un', 'syntaxe', 'Une route qui supprime tout et un seul élément',
+    'La même adresse ne peut pas dire les deux : une faute viderait la liste.',
+    'Écris l’élément sous sa propre route, avec « /:id ».',
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+        supprimer souvenir
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        confirmer "Tout effacer ?" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+`),
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        confirmer "Tout effacer ?" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+`),
+    'une seule adresse ne peut pas dire les deux'),
+  e('supprimer-tout-non-permis', 'sens', '« supprimer tout » sur une route qui ne le dit pas',
+    'La source dit ce que chaque route permet. Celle-ci ne dit pas qu’elle vide la liste.',
+    'Ajoute « supprimer tout » sous la route, si l’API le permet.',
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        confirmer "Tout effacer ?" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+`),
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        confirmer "Tout effacer ?" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+`),
+    'ne dit pas « supprimer tout »'),
+  e('supprimer-tout-sans-source', 'sens', '« supprimer tout » sans source',
+    'Cette phrase vide la liste d’une API existante, déclarée par une source.',
+    'Ajoute « de la source » et son nom.',
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        confirmer "Tout effacer ?" :
+            supprimer tout dans "souvenirs"
+`),
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        confirmer "Tout effacer ?" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+`),
+    'vide la liste d’une API existante'),
+  e('supprimer-tout-sans-question', 'sens', '« supprimer tout » sans question',
+    'La personne doit pouvoir renoncer avant de vider une liste.',
+    'Place la ligne sous « confirmer ».',
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        supprimer tout dans "souvenirs" de la source "atelier"
+`),
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        confirmer "Tout effacer ?" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+`),
+    'se place dans une question, sous « confirmer »'),
   e('sinon-pas-en-dernier', 'syntaxe', 'Un « sinon : » suivi d’un autre cas',
     '« sinon : » prend tous les cas qui restent : après lui, plus rien ne peut être vrai.',
     'Écris les autres cas avant lui, avec « sinon si … : ».',

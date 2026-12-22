@@ -473,6 +473,27 @@ The parameter works wherever an icon is written: `icone drawing`, `bouton icone 
 nom "Open"`, `texte label avec icone drawing`. An icon that does not exist is reported on the
 line of the call.
 
+A whole block can be clicked: give it a `nom`, then `cliquable` ("clickable"). It works with
+`bloc`, `ligne` and `colonne`.
+
+```humalis
+page "planets" :
+    variable vu = ""
+    titre "Planets"
+    pour chaque p dans ["Lune", "Mars"] :
+        ligne avec nom "Open {p}" et cliquable :
+            texte p
+            bouton icone "corbeille" avec nom "Delete {p}"
+            quand l'utilisateur clique sur "Delete {p}" :
+                changer vu par "Deleted: {p}"
+        quand l'utilisateur clique sur "Open {p}" :
+            changer vu par "Opened: {p}"
+    texte vu
+```
+
+The `nom` is what a screen reader reads and what the event targets. Tab reaches the block,
+Enter opens it. A button, a link or a field inside keeps its own click.
+
 A button whose text is too short to be understood alone (one letter, a sign)
 gets a `description`: that is what a screen reader reads instead of the text.
 The text stays visible, and the event still targets it.
@@ -667,6 +688,18 @@ page "alert" :
     liste deroulante "Severity" parmi ["High" valeur "high", "Low" valeur "low"]
     si champ "Severity" est "high" :
         texte "Someone will be told right away."
+```
+
+`avec interrupteur` ("with a switch") draws a checkbox as a sliding switch. It is the same
+box: its value is `vrai` or `faux`, and the same events follow it. Apps show the system
+switch, and a screen reader announces it as one.
+
+```humalis
+page "settings" :
+    titre "Settings"
+    case a cocher "Notifications" avec interrupteur
+    si champ "Notifications" est vrai :
+        texte "You will get one message a day."
 ```
 
 The person reads "High"; the page compares and sends `high`. In an app in several languages, the value
@@ -8308,6 +8341,43 @@ page "team_page" avec parametre team :
   `"https://api.example.org/cities/{city}"`. For a route of the server in the same file,
   write `avec id` instead.
 
+### Deleting everything
+
+A route can empty a list at once. Say so in the source, then in the page:
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee memory :
+        id : nombre
+        texte : texte
+    route "memories" :
+        lire une liste de memory
+        supprimer tout
+    route "memories/:id" :
+        supprimer memory
+
+page "memories" :
+    titre "Memories"
+    variable liste = []
+    quand la page se charge :
+        envoyer requete vers "memories" de la source "atelier" dans liste
+    pour chaque s dans liste :
+        texte s.texte
+    bouton "Delete all"
+    quand l'utilisateur clique sur "Delete all" :
+        confirmer "Delete all the memories?" avec oui "Delete" et non "Keep" :
+            supprimer tout dans "memories" de la source "atelier"
+            changer liste par []
+```
+
+- `supprimer tout` ("delete everything") always goes under `confirmer`: the person answers first.
+- One element is deleted by its own route (`memories/:id`). `supprimer s de "memories"` therefore
+  never empties the list.
+- An API that asks for a confirmation gets it: `supprimer tout dans "memories" de la source
+  "atelier" avec confirmation = champ "Type YES"`.
+- This is for an existing API. With the server of the file, delete the records one by one.
+
 ### Changing or deleting a single object
 
 A profile, the rights of a project, the secret of an account: the address names one precise object, not
@@ -9521,6 +9591,23 @@ Use a square PNG of at least 1024×1024 for Apple or 512×512 for Android. For
 Windows, the same square PNG is scaled down to 256×256 at compile time (an ICO containing a 256×256 image is also accepted), so a single 1024×1024 logo serves every target.
 For the web, use a square PNG of at least 512×512 or a square SVG.
 
+Humalis says a few sentences by itself: an expired session, a forgotten field, a server that does
+not answer. In French, Spanish and Portuguese they are formal. `ton familier` ("familiar tone")
+makes them informal:
+
+```humalis
+site :
+    nom "The Counter"
+    ton familier
+
+page "home" :
+    titre "Welcome"
+```
+
+This covers the pages, the apps, the server's messages and its emails. Your own texts never
+change. An API that already exists keeps its sentences. English has a single form: nothing changes.
+`ton poli` ("polite tone") is the default.
+
 `hors ligne` (offline), a line of the `site :` block, keeps the site's pages on the device:
 
 ```humalis
@@ -9731,6 +9818,19 @@ A platform without its view stops with the line to add: here, the website has no
 "Carte". For the website, write the component in Humalis
 (`composant "Carte" :`), or a JavaScript module: `utiliser module "Carte" depuis
 "./modules/Carte.js"`, followed by the same `sur …`.
+
+A view that opens the microphone, the camera, the position or speech recognition says so, with
+its reason. The system shows it to the person before accepting:
+
+```text
+utiliser composant "Dictation" sur apple "./native/Dictation.swift" et sur android "./native/Dictation.kt" avec microphone "To write what you say." et parole "To read your voice."
+```
+
+- The four accesses: `microphone`, `camera`, `position` and `parole` (speech).
+- On Apple, Humalis writes the reason and adds the entitlement the Mac asks for. Without them,
+  the system closes the app on the first try.
+- On Android, it adds the permission. The view itself asks the person.
+- On Windows, a desktop app has nothing to declare.
 
 The libraries for these views are added at the top of the file: `paquet swift
 "https://…" version "1.2"` for Apple (see above), `paquet windows "Humanizer.Core"

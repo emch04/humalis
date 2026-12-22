@@ -465,6 +465,27 @@ Le paramètre s'emploie partout où une icône s'écrit : `icone dessin`, `bouto
 nom "Ouvrir"`, `texte nom avec icone dessin`. Une icône qui n'existe pas est signalée à la
 ligne de l'appel.
 
+Un bloc entier peut se cliquer : donne-lui un `nom`, puis `cliquable`. Cela marche avec `bloc`,
+`ligne` et `colonne`.
+
+```humalis
+page "planetes" :
+    variable vu = ""
+    titre "Planètes"
+    pour chaque p dans ["Lune", "Mars"] :
+        ligne avec nom "Ouvrir {p}" et cliquable :
+            texte p
+            bouton icone "corbeille" avec nom "Supprimer {p}"
+            quand l'utilisateur clique sur "Supprimer {p}" :
+                changer vu par "Supprimé : {p}"
+        quand l'utilisateur clique sur "Ouvrir {p}" :
+            changer vu par "Ouvert : {p}"
+    texte vu
+```
+
+Le `nom` est lu par le lecteur d'écran et visé par l'événement. Tab atteint le bloc, Entrée
+l'ouvre. Un bouton, un lien ou un champ posé dedans garde son propre clic.
+
 Un bouton dont le texte est trop court pour être compris seul (une lettre, un
 signe) reçoit une `description` : c'est elle que lit le lecteur d'écran, à la
 place du texte. Le texte reste visible, et c'est toujours lui que vise
@@ -657,6 +678,18 @@ page "alerte" :
     liste deroulante "Gravité" parmi ["Haute" valeur "haute", "Basse" valeur "basse"]
     si champ "Gravité" est "haute" :
         texte "Quelqu'un sera prévenu tout de suite."
+```
+
+`avec interrupteur` dessine une case en glissière. C'est la même case : elle vaut `vrai` ou
+`faux`, et les mêmes événements la suivent. Les applications montrent l'interrupteur du
+système, et un lecteur d'écran l'annonce comme tel.
+
+```humalis
+page "reglages" :
+    titre "Réglages"
+    case a cocher "Notifications" avec interrupteur
+    si champ "Notifications" est vrai :
+        texte "Tu recevras un message par jour."
 ```
 
 La personne lit « Haute » ; la page compare et envoie `haute`. Dans une application en plusieurs
@@ -8386,6 +8419,43 @@ page "equipe" avec parametre equipe :
   `"https://api.exemple.org/villes/{ville}"`. Vers une route du serveur du même fichier,
   écris plutôt `avec id`.
 
+### Tout supprimer
+
+Une route peut vider une liste d'un coup. Dis-le dans la source, puis dans la page :
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+        texte : texte
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "souvenirs" :
+    titre "Souvenirs"
+    variable liste = []
+    quand la page se charge :
+        envoyer requete vers "souvenirs" de la source "atelier" dans liste
+    pour chaque s dans liste :
+        texte s.texte
+    bouton "Tout effacer"
+    quand l'utilisateur clique sur "Tout effacer" :
+        confirmer "Effacer tous les souvenirs ?" avec oui "Effacer" et non "Garder" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+            changer liste par []
+```
+
+- `supprimer tout` se place toujours sous `confirmer` : la personne répond avant.
+- L'élément se supprime par sa propre route (`souvenirs/:id`). `supprimer s de "souvenirs"` ne
+  vide donc jamais la liste.
+- Une API qui demande une confirmation la reçoit : `supprimer tout dans "souvenirs" de la source
+  "atelier" avec confirmation = champ "Tape OUI"`.
+- Cela vaut pour une API existante. Avec le serveur du fichier, supprime les fiches une par une.
+
 ### Modifier ou supprimer un seul objet
 
 Un profil, les droits d'un projet, le secret d'un compte : l'adresse désigne un objet précis, pas
@@ -9627,6 +9697,22 @@ ICO qui contient une image de 256×256 est aussi accepté). Un seul logo de 1024
 sert donc toutes les cibles. Sur le web, indique un PNG carré d’au moins
 512×512 ou un SVG carré.
 
+Humalis dit lui-même quelques phrases : une session expirée, un champ oublié, un serveur qui ne
+répond pas. Elles disent « vous ». `ton familier` les fait passer au « tu » :
+
+```humalis
+site :
+    nom "Le Comptoir"
+    ton familier
+
+page "accueil" :
+    titre "Bienvenue"
+```
+
+Cela vaut pour les pages, les applications, les messages du serveur et ses e-mails, en français,
+en espagnol et en portugais. Tes propres textes ne changent jamais. Une API qui existe déjà garde
+ses phrases. `ton poli` revient au « vous », comme sans la ligne.
+
 `hors ligne`, une ligne du bloc `site :`, garde les pages du site sur l'appareil :
 
 ```humalis
@@ -9843,6 +9929,19 @@ Une plateforme sans sa vue s'arrête avec la ligne à ajouter : ici, le site n'a
 « Carte ». Pour le site, écris le composant en Humalis
 (`composant "Carte" :`), ou un module JavaScript : `utiliser module "Carte" depuis
 "./modules/Carte.js"`, suivi des mêmes `sur …`.
+
+Une vue qui ouvre le micro, la caméra, la position ou la reconnaissance de la voix le dit, avec
+sa raison. Le système la montre à la personne avant d'accepter :
+
+```text
+utiliser composant "Dictee" sur apple "./natif/Dictee.swift" et sur android "./natif/Dictee.kt" avec microphone "Pour écrire ce que tu dis." et parole "Pour lire ta voix."
+```
+
+- Les quatre accès : `microphone`, `camera`, `position` et `parole`.
+- Sur Apple, Humalis écrit la raison et ajoute le droit que demande le Mac. Sans eux, le système
+  ferme l'application au premier essai.
+- Sur Android, il ajoute la permission. C'est la vue qui la demande à la personne.
+- Sur Windows, une application de bureau n'a rien à déclarer.
 
 Les bibliothèques de ces vues s'ajoutent en haut du fichier : `paquet swift "https://…"
 version "1.2"` pour Apple (voir plus haut), `paquet windows "Humanizer.Core" version

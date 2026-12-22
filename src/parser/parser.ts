@@ -3883,6 +3883,8 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
   let ancre: string | undefined;
   let nom: string | undefined;
   let largeurReglable: string | undefined;
+  let nomLu: Expression | undefined;
+  let cliquable = false;
   if (GENRES_NOMMES.includes(genre) && flux.verifier('CHAINE')) nom = flux.avancer().valeur;
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
@@ -3900,7 +3902,12 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
       } else if (flux.verifier('IDENTIFIANT', 'nom') && flux.regarder(1).type === 'CHAINE') {
         // « avec nom "catalogue" » : pour viser le bloc (« arrive en bas de "catalogue" »).
         flux.avancer();
-        nom = flux.avancer().valeur;
+        nom = flux.actuel().valeur;
+        nomLu = analyserFacteurSeul(flux);
+      } else if (estLeMot(flux.actuel(), 'cliquable')) {
+        // « ligne avec nom "Ouvrir {p.nom}" et cliquable : » : tout le bloc se clique, sous ce nom.
+        cliquable = true;
+        flux.avancer();
       } else if (estLeMot(flux.actuel(), 'largeur') && estLeMot(flux.regarder(1), 'reglable')) {
         // « largeur reglable dans largeur_menu » : le bord du bloc se glisse, la variable garde sa largeur.
         flux.avancer();
@@ -3912,10 +3919,17 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
       }
     } while (flux.accepter('MOT_CLE', 'et'));
   }
+  if (cliquable) {
+    if (!['bloc', 'ligne', 'colonne'].includes(genre)) throw new ErreurSyntaxique(`« cliquable » va avec « bloc », « ligne » ou « colonne », pas avec « ${genre} ».`, debut.ligne);
+    if (nomLu === undefined) throw new ErreurSyntaxique(`un bloc cliquable a un nom, lu par le lecteur d'écran et visé par l'événement : ${genre} avec nom "Ouvrir la fiche" et cliquable :`, debut.ligne);
+    // Le bouton qui le porte : le clic, le clavier et le lecteur d'écran passent par lui, comme pour tout bouton.
+    titre.unshift({ type: 'Element', element: 'bouton', contenu: nomLu, styles: [{ propriete: 'couvre', valeur: 'oui' }], classes: [], ligne: debut.ligne });
+    nom = undefined;
+  }
   // « bloc avec style "tuile" » sans deux-points : une forme purement visuelle, sans contenu.
   const sansContenu = ['bloc', 'ligne', 'colonne'].includes(genre) && (classes.length > 0 || styles.length > 0 || stylesSi.length > 0) && (flux.estFini() || (flux.verifier('FIN_LIGNE') && flux.regarder(1).type !== 'INDENT'));
   if (!sansContenu) flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne « ${genre} », puis son contenu en dessous, décalé`);
-  return { type: 'Bloc', genre, styles, classes, ...(largeurReglable !== undefined ? { largeurReglable } : {}), ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
+  return { type: 'Bloc', genre, styles, classes, ...(cliquable ? { cliquable: true as const } : {}), ...(largeurReglable !== undefined ? { largeurReglable } : {}), ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
 }
 
 function lireNombre(flux: FluxTokens, description: string): number {
@@ -3996,6 +4010,8 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   const classes: string[] = [];
   const arguments_: ArgumentPage[] = [];
   let nom: string | undefined;
+  /** Le nom d'un bouton qui n'a qu'une icône, avec ses {valeurs} et ses langues. */
+  let nomLu: Expression | undefined;
   let ancre: string | undefined;
   let nouvelOnglet = false;
   const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'maximumValeur' | 'raccourci' | 'annonce' | 'miseEnForme' | 'desactive' | 'enfonce' | 'interrupteur' | 'stylesSi'> = {};
@@ -4027,11 +4043,10 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
         nouvelOnglet = true;
       } else if (flux.verifier('IDENTIFIANT', 'nom')) {
         flux.avancer();
-        nom = flux.attendre(
-          'CHAINE',
-          undefined,
-          "le nom de l'élément entre guillemets",
-        ).valeur;
+        if ((iconeSeule !== undefined || debut.valeur === 'avatar') && flux.actuel().type === 'CHAINE') {
+          nom = flux.actuel().valeur;
+          nomLu = analyserFacteurSeul(flux);
+        } else nom = flux.attendre('CHAINE', undefined, "le nom de l'élément entre guillemets").valeur;
       } else if (option === 'obligatoire' || option === 'obligatoires') {
         flux.avancer();
         saisie.obligatoire = true;
@@ -4103,7 +4118,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   if (iconeSeule !== undefined) {
     if (nom === undefined) throw new ErreurSyntaxique(`un bouton qui n'a qu'une icône a besoin d'un nom, lu par le lecteur d'écran : bouton icone "${iconeSeule || 'fermer'}" avec nom "Fermer la fenêtre"`, debut.ligne);
     // Le nom devient le texte du bouton : caché à l'écran, lu à voix haute, et visé par « quand l'utilisateur clique sur ».
-    contenu = { type: 'Chaine', parties: [{ type: 'texte', valeur: nom }], ligne: debut.ligne };
+    contenu = nomLu ?? { type: 'Chaine', parties: [{ type: 'texte', valeur: nom }], ligne: debut.ligne };
     styles.push({ propriete: 'icone', valeur: iconeSeule, ...(iconeChoisie ? { expression: iconeChoisie } : {}) }, { propriete: 'seule', valeur: 'oui' });
   }
 
@@ -4116,6 +4131,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
     ...(niveau !== undefined ? { niveau } : {}),
     classes,
     nom,
+    ...(debut.valeur === 'avatar' && nomLu ? { nomLu } : {}),
     cible,
     ...(cibleParties ? { cibleParties } : {}),
     ...(cibleValeur ? { cibleValeur } : {}),

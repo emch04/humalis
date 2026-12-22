@@ -2835,3 +2835,69 @@ page "menu" :
     titre "Le menu"
     texte "12 €" avec style "prix"
 ```
+
+## Un bloc qui se clique, avec son propre bouton
+
+```humalis
+page "planetes" :
+    variable vu = ""
+    titre "Planètes"
+    pour chaque p dans ["Lune", "Mars"] :
+        ligne avec nom "Ouvrir {p}" et cliquable :
+            texte p
+            bouton icone "corbeille" avec nom "Supprimer {p}"
+            quand l'utilisateur clique sur "Supprimer {p}" :
+                changer vu par "Supprimé : {p}"
+        quand l'utilisateur clique sur "Ouvrir {p}" :
+            changer vu par "Ouvert : {p}"
+    texte vu
+```
+
+## Un interrupteur
+
+```humalis
+page "reglages" :
+    titre "Réglages"
+    case a cocher "Notifications" avec interrupteur
+    si champ "Notifications" est vrai :
+        texte "Tu recevras un message par jour."
+```
+
+## Vider une liste d'une API, après une question
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+        texte : texte
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "souvenirs" :
+    titre "Souvenirs"
+    variable liste = []
+    quand la page se charge :
+        envoyer requete vers "souvenirs" de la source "atelier" dans liste
+    pour chaque s dans liste :
+        texte s.texte
+    bouton "Tout effacer"
+    quand l'utilisateur clique sur "Tout effacer" :
+        confirmer "Effacer tous les souvenirs ?" avec oui "Effacer" et non "Garder" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+            changer liste par []
+```
+
+## Des phrases qui tutoient
+
+```humalis
+site :
+    nom "Le Comptoir"
+    ton familier
+
+page "accueil" :
+    titre "Bienvenue"
+```
