@@ -261,6 +261,11 @@ describe('une page dessinée « en pleine fenetre », sur Mac', () => {
     expect(swift).toContain('.defaultSize(width: 1280, height: 820)');
     expect(swift.match(/static let debuts: \[CGFloat\] = \[0, 1100\]/g)).toHaveLength(2);
   });
+  it('la page qui défile s’arrête au bord de la barre de titre', () => {
+    const swift = lire(apple(source('en pleine fenetre dessinee pour 1280 par 820 ')), /\.swift$/);
+    const page = swift.slice(swift.indexOf('private var aSaTaille'), swift.indexOf('private var aLEchelle'));
+    expect(page).toMatch(/\.frame\(width: g\.size\.width, height: g\.size\.height\)\s+\.clipped\(\)/);
+  });
   it('seule, « dessinee pour » suit toujours l’échelle de la fenêtre', () => {
     const swift = lire(apple(source('dessinee pour 1280 par 820 ')), /\.swift$/);
     expect(swift).not.toMatch(/PageDessineeHumalis\(largeur: 1280, hauteur: 820, titre: /);

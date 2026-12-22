@@ -1078,7 +1078,7 @@ ${
   function suivreLignes(champs) {
     const gardees = new Map();
     let dernier = 0;
-    const contenuDe = (v) => (v !== null && typeof v === 'object' ? (v.id !== undefined && v.id !== null ? 'i' + v.id : 'o' + JSON.stringify(v)) : typeof v + v);
+    const contenuDe = (v) => (v !== null && typeof v === 'object' ? (v.id !== undefined && v.id !== null ? 'i' + v.id : 'o' + JSON.stringify(v)) : 'p' + typeof v + v);
     return (liste, dans = '') => {
       const contenus = liste.map(contenuDe), avant = gardees.get(dans) ?? [];
       const cles = [], libres = new Set(avant.keys());
@@ -1089,8 +1089,8 @@ ${
         libres.delete(place);
       });
       contenus.forEach((contenu, i) => {
-        // Le contenu a changé sur place. Avec un identifiant, une autre valeur est une autre ligne.
-        if (cles[i] === undefined && avant.length === contenus.length && libres.has(i) && contenu[0] !== 'i') cles[i] = avant[i].cle;
+        // Une fiche modifiée sur place. Un autre identifiant, un autre texte ou un autre nombre est une autre ligne.
+        if (cles[i] === undefined && avant.length === contenus.length && libres.has(i) && contenu[0] === 'o' && avant[i].contenu[0] === 'o') cles[i] = avant[i].cle;
         if (cles[i] !== undefined) return;
         cles[i] = dans + ++dernier + '/';
         for (const [valeurs, depart] of champs) valeurs[cles[i]] = depart;

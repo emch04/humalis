@@ -1856,6 +1856,9 @@ struct PageDessineeHumalis<Contenu: View>: View {
             }
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)
+            // Une fenêtre dessinée commence sous la barre de titre : sans cette coupe, la page qui défile se voit, floue, derrière le titre.
+            .frame(width: g.size.width, height: g.size.height)
+            .clipped()
         }
         .background { BoiteHumalis(fond) { EmptyView() } }
         .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width, theme == .dark))) } }
@@ -1985,18 +1988,21 @@ struct QuestionDessineeHumalis: View {
     }
 }
 
-/** La pile des messages, « .humalis-messages » du site : en haut de l'écran, au milieu. */
+/** La pile des messages, « .humalis-messages » du site : en haut de l'écran, au milieu ; ou contre le bord que son CSS nomme (« right » sans « left », ou l'inverse). */
 struct PileMessagesDessineeHumalis: View {
     var body: some View {
         let st = StylesSysteme.table
         GeometryReader { g in
             if let pile = st["messages"] {
                 let x = ContexteDessin(z: 1, vue: g.size)
+                let droite = pile.le == nil ? pile.ri?.en(g.size.width, x) : nil
+                let gauche = pile.ri == nil && pile.tx == nil ? pile.le?.en(g.size.width, x) : nil
                 BoiteHumalis(boiteSeuleHumalis(pile)) {
                     ForEach(Messages.commun.liste) { m in
                         let cle = "message-\(m.genre)"
                         let boite = st[cle] ?? .racine
                         BoiteHumalis(boite) {
+                            if let avant = st["\(cle)-avant"] { BoiteHumalis(avant) { EmptyView() }.itemHumalis(avant) }
                             Text(verbatim: m.texte).modifier(StyleTexteHumalis(st["\(cle)-texte"] ?? .racine)).itemHumalis(st["\(cle)-texte"] ?? .racine)
                             if let action = m.action {
                                 Button(action.libelle) { Messages.commun.fermer(m.id); Task { await action.faire() } }.buttonStyle(BoutonDessineHumalis()).modifier(StyleTexteHumalis(boite))
@@ -2007,7 +2013,7 @@ struct PileMessagesDessineeHumalis: View {
                         }
                         .itemHumalis(boite)
                         .modifier(SecousseMessageHumalis(repetitions: m.repetitions))
-                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .transition(.move(edge: droite != nil ? .trailing : gauche != nil ? .leading : .top).combined(with: .opacity))
                         .identifiantHumalis("message")
                     }
                 }
@@ -2015,7 +2021,9 @@ struct PileMessagesDessineeHumalis: View {
                 // Sans hauteur ni « bottom » (la feuille de base), la liste a la hauteur de ses messages, comme sur le site.
                 .fixedSize(horizontal: false, vertical: hauteurPileHumalis(pile, g.size.height, x) == nil)
                 .padding(.top, pile.to?.en(g.size.height, x) ?? 16)
-                .frame(maxWidth: .infinity, alignment: .top)
+                .padding(.trailing, droite ?? 0)
+                .padding(.leading, gauche ?? 0)
+                .frame(maxWidth: .infinity, alignment: droite != nil ? .topTrailing : gauche != nil ? .topLeading : .top)
                 .environment(\.vueHumalis, g.size)
                 .animation(.default, value: Messages.commun.liste.map(\.id))
             }
