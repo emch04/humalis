@@ -9122,6 +9122,10 @@ page "catalogue" :
   `choix "Size" parmi ["Small" en francais "Petit" valeur "S", "Large" en francais "Grand" valeur "L"]`.
 - `selecteur de langue` shows the language switcher; `changer langue par
   anglais` and `si langue est anglais :` are used in events.
+- `changer langue par automatique` clears the person's choice: the device's language comes back at once,
+  or else the first one of the block. `si langue est automatique :` tells whether it follows the device;
+  `si langue est anglais` stays true when the device is in English. With one address per language, the site
+  goes to the address of the browser's language.
 - The message of `copier` is translated like any other text:
   `copier code avec message "Copied" en francais "Copié"`.
 - Humalis reports at compile time every text that lacks its translation.

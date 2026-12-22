@@ -857,7 +857,7 @@ function humalisJs(
     'lireMemoire',
     'garderMemoire',
     ...(theme !== undefined ? ['definirTheme'] : []),
-    ...(langues ? ['t', 'langue', 'changerLangue'] : []),
+    ...(langues ? ['t', 'langue', 'changerLangue', 'langueAutomatique'] : []),
     ...(elements ? exportsElements(elements) : []),
     ...(interactions.pressePapier ? ['copier', 'partager', 'telechargerCsv'] : []),
     ...(interactions.fenetres ? ['fenetre'] : []),
@@ -1702,19 +1702,28 @@ const langueJs = (langues: LangueRI[]) => `
   /** Les langues du site : la première est celle des textes écrits et du HTML de départ. */
   const LANGUES = [${langues.map((l) => `'${l.code}'`).join(', ')}];
 
-  /** Le choix gardé, sinon la première langue du site que demande le navigateur, sinon la première. */
-  function langueDeDepart() {
-    try {
-      const gardee = localStorage.getItem('${CLE_LANGUE}');
-      if (LANGUES.includes(gardee)) return gardee;
-    } catch {
-      // Stockage refusé : on suit le navigateur.
-    }
+  /** La personne n'a pas choisi : la langue suit le navigateur (« si langue est automatique »). */
+  let suitLeNavigateur = true;
+  const langueAutomatique = () => suitLeNavigateur;
+
+  /** La première langue du site que demande le navigateur, sinon la première. */
+  function langueDuNavigateur() {
     for (const demandee of navigator.languages ?? [navigator.language]) {
       const code = String(demandee).slice(0, 2).toLowerCase();
       if (LANGUES.includes(code)) return code;
     }
     return LANGUES[0];
+  }
+
+  /** Le choix gardé, sinon la langue du navigateur. */
+  function langueDeDepart() {
+    try {
+      const gardee = localStorage.getItem('${CLE_LANGUE}');
+      if (LANGUES.includes(gardee)) { suitLeNavigateur = false; return gardee; }
+    } catch {
+      // Stockage refusé : on suit le navigateur.
+    }
+    return langueDuNavigateur();
   }
 
   let langueCourante = langueDeDepart();
@@ -1731,12 +1740,14 @@ const langueJs = (langues: LangueRI[]) => `
     return langueCourante;
   }
 
-  /** Change la langue, la garde dans ce navigateur (c'est un choix de la personne), puis redessine la page. */
+  /** Change la langue, la garde dans ce navigateur (« automatique » efface ce choix), puis redessine la page. */
   function changerLangue(code) {
-    langueCourante = code;
-    document.documentElement.lang = code;
+    suitLeNavigateur = code === 'automatique';
+    langueCourante = suitLeNavigateur ? langueDuNavigateur() : code;
+    document.documentElement.lang = langueCourante;
     try {
-      localStorage.setItem('${CLE_LANGUE}', code);
+      if (suitLeNavigateur) localStorage.removeItem('${CLE_LANGUE}');
+      else localStorage.setItem('${CLE_LANGUE}', code);
     } catch {
       // Sans stockage, le choix vaut jusqu'au rechargement.
     }

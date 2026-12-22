@@ -611,7 +611,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» a déjà une version anglaise dans ce bloc (ligne 0).", "HUM-0616"],
   ["cette traduction ne sert à rien : aucun texte du programme ne s'écrit «…».", "HUM-0617"],
   ["«…» demande un bloc «…» en haut du fichier, avec «…» et «…» sur deux lignes décalées.", "HUM-0618"],
-  ["«…» attend une langue du bloc «…» : francais ou anglais (sans guillemets).", "HUM-0619"],
+  ["«…» attend une langue du bloc «…» : francais ou anglais, ou automatique (sans guillemets).", "HUM-0619"],
   ["«…» est la langue choisie par la personne («…», «…») : donnez un autre nom à cette variable.", "HUM-0620"],
   ["«…» est la langue choisie par la personne : déclarez d'abord les langues en haut du fichier, avec «…» puis «…» et «…» sur deux lignes décalées.", "HUM-0621"],
   ["ce texte (un indice, le nom d'une série, le nom ou la description du site) n'accepte pas de «…» : retirez les accolades de la version.", "HUM-0622"],

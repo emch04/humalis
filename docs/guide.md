@@ -9144,6 +9144,10 @@ page "catalogue" :
   `choix "Taille" parmi ["Petit" en anglais "Small" valeur "S", "Grand" en anglais "Large" valeur "L"]`.
 - `selecteur de langue` affiche le choix de la langue ; `changer langue par
   anglais` et `si langue est anglais :` s'utilisent dans les événements.
+- `changer langue par automatique` efface le choix de la personne : la langue de l'appareil revient
+  aussitôt, sinon la première du bloc. `si langue est automatique :` dit si elle suit l'appareil ; `si langue
+  est anglais` reste vrai quand l'appareil est en anglais. Avec une adresse par langue, le site va à
+  l'adresse de la langue du navigateur.
 - Le message de `copier` se traduit comme les autres textes :
   `copier code avec message "Copié" en anglais "Copied"`.
 - Humalis signale à la compilation tout texte qui n'a pas sa traduction. Les

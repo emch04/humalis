@@ -2665,8 +2665,16 @@ object Langues {
             return if (disponibles.any { it.first == appareil }) appareil else disponibles[0].first
         }
 
+    /** La personne n'a pas choisi : la langue suit celle de l'appareil. */
+    val automatique: Boolean get() = disponibles.none { it.first == gardee }
+
     fun changer(nouvelle: String) {
         gardee = nouvelle
+    }
+
+    /** « changer langue par automatique » : le choix gardé s'efface. */
+    fun suivreAppareil() {
+        gardee = null
     }
 }
 

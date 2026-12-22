@@ -2272,6 +2272,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'experience', nom: expression.nom };
     case 'ThemeAutomatique':
       return { type: 'themeAutomatique' };
+    case 'LangueAutomatique':
+      return { type: 'langueAutomatique' };
     case 'ValeurSalon':
       return valeurDuSalon(expression);
     case 'ValeurVoix':

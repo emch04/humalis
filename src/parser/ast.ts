@@ -2499,6 +2499,7 @@ export type Expression =
   | AdresseSource
   | ThemeSombre
   | ThemeAutomatique
+  | LangueAutomatique
   | VarianteExperience
   | Rien
   | ValeurAuChoix
@@ -2866,6 +2867,12 @@ export interface Experience {
 /** « theme est automatique » : le thème suit celui du système (ni le visiteur ni le projet n'en a fixé un). */
 export interface ThemeAutomatique {
   type: 'ThemeAutomatique';
+  ligne: number;
+}
+
+/** « langue est automatique » : la personne n'a pas choisi, la langue suit celle de l'appareil. */
+export interface LangueAutomatique {
+  type: 'LangueAutomatique';
   ligne: number;
 }
 

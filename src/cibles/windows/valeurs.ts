@@ -434,6 +434,8 @@ export class ExpressionsCs {
         return 'Apparence.Sombre';
       case 'themeAutomatique':
         return 'Apparence.Automatique';
+      case 'langueAutomatique':
+        return 'Langues.Automatique';
       case 'experience':
         // La variante tirée pour cette personne (Humalis/Experiences.cs) ; la première lecture compte l'affichage.
         return `ExperiencesHumalis.Variante(${chaineCs(v.nom)})`;

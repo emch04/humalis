@@ -1328,6 +1328,7 @@ type ActionSeule =
   /** « changer theme par sombre » : le choix du visiteur, gardé par son appareil. */
   | { type: 'theme'; valeur: 'clair' | 'sombre' | 'automatique' | 'bascule' }
   /** « changer langue par anglais » : le choix de la personne, gardé par son appareil. */
+  /** Le code d'une langue du bloc « langues », ou « automatique » : le choix gardé s'efface. */
   | { type: 'langue'; code: string }
   /** « rendre … » : la valeur d'une fonction. */
   | { type: 'rendre'; valeur: Valeur }
@@ -1667,6 +1668,8 @@ export type Valeur =
   | { type: 'themeSombre' }
   /** « theme est automatique » : le thème suit celui du système. */
   | { type: 'themeAutomatique' }
+  /** « langue est automatique » : la personne n'a pas choisi sa langue, l'application suit celle de l'appareil. */
+  | { type: 'langueAutomatique' }
   /** « l'experience "connexion" » : le nom de la variante tirée pour cette personne (src/ri/experiences.ts). */
   | { type: 'experience'; nom: string }
   /** « rien » : pas encore de valeur. */

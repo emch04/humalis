@@ -1695,10 +1695,11 @@ class AnalysePage {
         }
         // « changer langue par anglais » : la langue choisie par la personne.
         if (this.valeurDeLangue(instruction.nom) === 'langue' && !instruction.champs) {
-          const choisie = instruction.valeur.type === 'Reference' ? languesActives.get(simplifier(instruction.valeur.nom)) : undefined;
+          // « changer langue par automatique » : le choix gardé s'efface, la langue de l'appareil revient.
+          const choisie = instruction.valeur.type !== 'Reference' ? undefined : this.estAutomatique(instruction.valeur) ? 'automatique' : languesActives.get(simplifier(instruction.valeur.nom));
           if (choisie === undefined) {
             const mots = [...languesActives.keys()];
-            this.erreur(`« changer langue par » attend une langue du bloc « langues » : ${mots.join(' ou ')} (sans guillemets).`, instruction.ligne);
+            this.erreur(`« changer langue par » attend une langue du bloc « langues » : ${mots.join(' ou ')}, ou automatique (sans guillemets).`, instruction.ligne);
           } else {
             this.resultat.changementsLangue.set(instruction, choisie);
           }
@@ -4163,6 +4164,9 @@ class AnalysePage {
       case 'ThemeSombre':
       case 'ThemeAutomatique':
         return BOOLEEN;
+      case 'LangueAutomatique':
+        if (languesActives.size === 0) this.sansBlocLangues('langue', expression.ligne);
+        return BOOLEEN;
       // « l'experience "connexion" » : le nom de la variante tirée.
       case 'VarianteExperience':
         return TEXTE;
@@ -6387,6 +6391,19 @@ class AnalysePage {
     return simple === 'langue' ? 'langue' : languesActives.get(simple);
   }
 
+  /** « langue » ou « anglais » dans un programme qui ne déclare pas ses langues. */
+  private sansBlocLangues(nom: string, ligne: number): void {
+    this.erreur(
+      `« ${nom} » ${simplifier(nom) === 'langue' ? 'est la langue choisie par la personne' : 'est une langue'} : déclarez d'abord les langues en haut du fichier, avec « langues : » puis « francais » et « anglais » sur deux lignes décalées.`,
+      ligne,
+    );
+  }
+
+  /** « automatique » après « langue » : le mot, sauf si une variable visible porte ce nom. */
+  private estAutomatique(reference: { nom: string }): boolean {
+    return simplifier(reference.nom) === 'automatique' && !this.portees.chercher(reference.nom);
+  }
+
   /** Une variable utilisée : visible ici, ou une erreur qui dit pourquoi. */
   private variable(nom: string, ligne: number) {
     const symbole = this.portees.chercher(nom);
@@ -6404,10 +6421,7 @@ class AnalysePage {
       this.erreur(`« ${nom} » n'existe que dans la boucle de la ligne ${boucle}.`, ligne);
     } else if (languesActives.size === 0 && (simplifier(nom) === 'langue' || langueDuMot(nom)?.disponible)) {
       // « si langue est anglais » sans bloc « langues » : le bloc manque, pas une variable.
-      this.erreur(
-        `« ${nom} » ${simplifier(nom) === 'langue' ? 'est la langue choisie par la personne' : 'est une langue'} : déclarez d'abord les langues en haut du fichier, avec « langues : » puis « francais » et « anglais » sur deux lignes décalées.`,
-        ligne,
-      );
+      this.sansBlocLangues(nom, ligne);
     } else {
       this.erreur(
         `la variable « ${nom} » n'est pas déclarée. Déclarez-la avec : variable ${nom} = …${proposerNom(nom, this.portees.nomsVisibles())}${this.elementEnCours ? ` Si c'est un texte, mettez-le entre guillemets : ${this.elementEnCours} "${nom}"` : ''}`,

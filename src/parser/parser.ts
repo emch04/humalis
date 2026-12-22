@@ -4753,6 +4753,13 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
     return { type: 'Comparaison', gauche: { type: 'ThemeSombre', ligne: debut.ligne }, operateur: sombre !== Boolean(pas) ? 'vrai' : 'faux', ligne: debut.ligne };
   }
 
+  // « langue est automatique » : la personne n'a pas choisi, la langue suit celle de l'appareil.
+  if (estLeMot(flux.actuel(), 'langue') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'est' && estLeMot(flux.regarder(2 + pas), 'automatique')) {
+    const debut = flux.avancer();
+    for (let i = 0; i < 2 + pas; i++) flux.avancer();
+    return { type: 'Comparaison', gauche: { type: 'LangueAutomatique', ligne: debut.ligne }, operateur: pas ? 'faux' : 'vrai', ligne: debut.ligne };
+  }
+
   const gauche = analyserOperande(flux);
   // « balle touche raquette » (jeux.ts).
   const collision = analyserCollision(flux, gauche, analyserFacteurSeul);

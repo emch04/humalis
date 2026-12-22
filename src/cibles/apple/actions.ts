@@ -418,7 +418,7 @@ export class EcrivainActions {
         e.ligne(`Apparence.commun.definir(.${a.valeur})`);
         return;
       case 'langue':
-        e.ligne(`Langues.commun.changer(${chaineSwift(a.code)})`);
+        e.ligne(a.code === 'automatique' ? 'Langues.commun.suivreAppareil()' : `Langues.commun.changer(${chaineSwift(a.code)})`);
         return;
       case 'copie': {
         const message = a.message === null ? 'nil' : a.texte ? this.v.texte(a.texte) : chaineSwift(a.message);

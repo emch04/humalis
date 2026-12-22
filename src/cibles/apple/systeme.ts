@@ -466,16 +466,32 @@ import SwiftUI
 @MainActor @Observable final class Langues {
     static let commun = Langues()
     private(set) var code: String
+    /** La personne n'a pas choisi : la langue suit celle de l'appareil. */
+    private(set) var automatique: Bool
 
     private init() {
-        let gardee = UserDefaults.standard.string(forKey: "humalis:langue")
+        let gardee = UserDefaults.standard.string(forKey: "humalis:langue").flatMap { g in Configuration.langues.contains { $0.code == g } ? g : nil }
+        automatique = gardee == nil
+        code = gardee ?? Langues.deLAppareil
+    }
+
+    /** La langue de l'appareil si l'application l'a, sinon la première. */
+    private static var deLAppareil: String {
         let appareil = Locale.preferredLanguages.first.map { String($0.prefix(2)) }
-        code = [gardee, appareil].compactMap { $0 }.first { Configuration.langues.map(\.code).contains($0) } ?? Configuration.langues[0].code
+        return Configuration.langues.first { $0.code == appareil }?.code ?? Configuration.langues[0].code
     }
 
     func changer(_ nouvelle: String) {
+        automatique = false
         code = nouvelle
         UserDefaults.standard.set(nouvelle, forKey: "humalis:langue")
+    }
+
+    /** « changer langue par automatique » : le choix gardé s'efface. */
+    func suivreAppareil() {
+        UserDefaults.standard.removeObject(forKey: "humalis:langue")
+        automatique = true
+        code = Langues.deLAppareil
     }
 }
 

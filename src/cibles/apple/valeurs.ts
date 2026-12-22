@@ -629,6 +629,8 @@ export class Valeurs {
       case 'themeAutomatique':
         // Le choix gardé par l'appareil (Apparence est observée : la vue suit).
         return { code: '(Apparence.commun.mode == .automatique)', type: BOOLEEN, opt: false };
+      case 'langueAutomatique':
+        return { code: 'Langues.commun.automatique', type: BOOLEEN, opt: false };
       case 'experience':
         // La variante tirée pour cette personne (Humalis/Experiences.swift) ; la première lecture compte l'affichage.
         return { code: `ExperiencesHumalis.variante(${chaineSwift(valeur.nom)})`, type: TEXTE, opt: false };

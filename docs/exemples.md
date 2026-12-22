@@ -898,6 +898,20 @@ page "inscription" :
 ne valent que pour un champ `nombre` ; `indice` n'a pas de sens sur une
 case à cocher ni sur un choix : le compilateur le dit.
 
+Un choix montre un texte et en garde un autre, le même dans toutes les langues :
+
+```humalis
+langues :
+    francais
+    anglais
+
+page "alerte" :
+    titre "Alerte" en anglais "Alert"
+    liste deroulante "Gravité" en anglais "Severity" parmi ["Haute" en anglais "High" valeur "haute", "Basse" en anglais "Low" valeur "basse"]
+    si champ "Gravité" est "haute" :
+        texte "Urgent" en anglais "Urgent now"
+```
+
 ## Le même programme en site statique
 
 Rien ne change non plus : `--cible web --statique` écrit un site en HTML, CSS et
@@ -1715,7 +1729,8 @@ page "accueil" :
 ```
 
 `langue` est la langue choisie par la personne : `si langue est anglais :`
-la lit, `changer langue par francais` la change.
+la lit, `changer langue par francais` la change. `changer langue par automatique` efface ce choix :
+la langue de l'appareil revient, et `si langue est automatique :` le dit.
 
 ```humalis
 langues :

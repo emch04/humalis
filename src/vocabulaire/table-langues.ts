@@ -120,7 +120,7 @@ export const ENTREES_LANGUES: readonly EntreeVocabulaire[] = [
     cibles: ecran('const { langue, changerLangue } = useLangue()', 'langue(), changerLangue() (humalis.js)'),
     couvre: ['html:lang', 'localStorage'],
     description:
-      'Avec un bloc « langues », « langue » est la langue choisie par la personne : « si langue est anglais : » la lit, « changer langue par anglais » la change (et le choix est gardé). Une variable ne peut alors pas s’appeler « langue ».',
+      'Avec un bloc « langues », « langue » est la langue choisie par la personne : « si langue est anglais : » la lit, « changer langue par anglais » la change (et le choix est gardé), « changer langue par automatique » efface ce choix : la langue de l’appareil revient, et « si langue est automatique » est vrai. Une variable ne peut alors pas s’appeler « langue ».',
     exemple: `${LANGUES}page "accueil" :\n    titre "Bienvenue" en anglais "Welcome"\n    bouton "English" en anglais "Français"\n    quand l'utilisateur clique sur "English" :\n        si langue est anglais :\n            changer langue par francais\n        sinon :\n            changer langue par anglais`,
     statut: 'supporte',
     etape: 9,

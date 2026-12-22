@@ -2312,6 +2312,7 @@ const OUTILS_PAGE = [
   't',
   'langue',
   'changerLangue',
+  'langueAutomatique',
   'afficherMessage',
   'planifier',
   'mouvementReduit',

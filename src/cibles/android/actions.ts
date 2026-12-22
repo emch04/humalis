@@ -387,7 +387,7 @@ export class EcrivainActions {
         e.ligne(`telechargerCsv(${this.v.x(a.liste)}, ${chaineKotlin(a.fichier)})`);
         return;
       case 'langue':
-        e.ligne(`Langues.changer(${chaineKotlin(a.code)})`);
+        e.ligne(a.code === 'automatique' ? 'Langues.suivreAppareil()' : `Langues.changer(${chaineKotlin(a.code)})`);
         return;
       case 'theme':
         e.ligne(`Apparence.changer(${chaineKotlin(a.valeur)})`);

@@ -52,7 +52,7 @@ export function outilsJs(b: BesoinsOutils): string {
     ...(usage.zoneCode ? ['activerZoneDeCode'] : []),
     ...(usage.vueDocument ? ['activerVueDocument'] : []),
     ...(usage.verification ? NOMS_VERIFICATION : []),
-    ...(langues ? ['t', 'langue', 'changerLangue', 'relireLangue'] : []),
+    ...(langues ? ['t', 'langue', 'changerLangue', 'langueAutomatique', 'relireLangue'] : []),
     ...(theme !== undefined ? ['definirTheme'] : []),
   ];
   return `// Produit par Humalis : les outils des pages. L'assembleur ne garde que ce qui sert.
@@ -352,6 +352,15 @@ function langueMoteur(langues: LangueRI[], parAdresse = false): string {
   return `
 const LANGUES = [${langues.map((l) => chaine(l.code)).join(', ')}];
 const langueCourante = signal(LANGUES[0]);
+
+/** La première langue du site que demande le navigateur, sinon la première du site. */
+function langueDuNavigateur() {
+  for (const demandee of navigator.languages ?? [navigator.language]) {
+    const code = String(demandee).slice(0, 2).toLowerCase();
+    if (LANGUES.includes(code)) return code;
+  }
+  return LANGUES[0];
+}
 ${parAdresse ? `
 /** « avec adresse par langue » : la langue écrite au début de l'adresse (/en/…), sinon la première. */
 function langueDeDepart() {
@@ -368,25 +377,28 @@ function cheminEnLangue(chemin, code) {
 
 /** Change de langue : la même page, à l'adresse de cette langue. */
 function changerLangue(code) {
+  if (code === 'automatique') code = langueDuNavigateur();
   if (code === langueCourante.v) return;
   location.assign(cheminEnLangue(location.pathname, code) + location.search + location.hash);
 }
 
-function langueDeDepartGardee() {` : `
-function langueDeDepart() {`}
+/** L'adresse dit la langue : elle est automatique quand c'est celle du navigateur. */
+const langueAutomatique = () => langueCourante.v === langueDuNavigateur();
+` : `
+/** La personne n'a pas choisi : la langue suit le navigateur. */
+const suitLeNavigateur = signal(true);
+const langueAutomatique = () => suitLeNavigateur.v;
+
+function langueDeDepart() {
   try {
     const gardee = localStorage.getItem(${chaine(CLE_LANGUE)});
-    if (LANGUES.includes(gardee)) return gardee;
+    if (LANGUES.includes(gardee)) { suitLeNavigateur.v = false; return gardee; }
   } catch {
     // Stockage refusé : on suit le navigateur.
   }
-  for (const demandee of navigator.languages ?? [navigator.language]) {
-    const code = String(demandee).slice(0, 2).toLowerCase();
-    if (LANGUES.includes(code)) return code;
-  }
-  return LANGUES[0];
+  return langueDuNavigateur();
 }
-
+`}
 /** Après la reprise : la page est écrite dans la langue de base, on passe à celle de la personne. */
 function relireLangue() {
   langueCourante.v = langueDeDepart();
@@ -402,16 +414,19 @@ function langue() {
   return langueCourante.v;
 }
 
-function ${parAdresse ? 'changerLangueGardee' : 'changerLangue'}(code) {
-  langueCourante.v = code;
-  document.documentElement.lang = code;
+${parAdresse ? '' : `/** Change la langue et garde le choix ; « automatique » l'efface, et la langue du navigateur revient. */
+function changerLangue(code) {
+  suitLeNavigateur.v = code === 'automatique';
+  langueCourante.v = suitLeNavigateur.x ? langueDuNavigateur() : code;
+  document.documentElement.lang = langueCourante.x;
   try {
-    localStorage.setItem(${chaine(CLE_LANGUE)}, code);
+    if (suitLeNavigateur.x) localStorage.removeItem(${chaine(CLE_LANGUE)});
+    else localStorage.setItem(${chaine(CLE_LANGUE)}, code);
   } catch {
     // Sans stockage, le choix vaut jusqu'au rechargement.
   }
 }
-`;
+`}`;
 }
 
 function themeMoteur(defaut: string): string {
