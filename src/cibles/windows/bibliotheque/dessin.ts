@@ -45,7 +45,7 @@ public sealed partial class StyleDessine
     public int? Masque, IconeFond, Lignes;
     public double? Opacite, Plan;
     public double Rotation;
-    public bool Coupe, Defile, DefileCote, Cache, Traverse;
+    public bool Cache, Traverse;
     public string? Ajustement, Trait;
     public Color? Indice, Accent;
     // Le texte.
@@ -86,7 +86,7 @@ public sealed partial class StyleDessine
         if (j.TryGetProperty("fip", out var fip)) PlaceIcone = Image(fip);
         Masque = (int?)N("ic"); IconeFond = (int?)N("fi"); Lignes = (int?)N("lc");
         Opacite = N("op"); Plan = N("z"); Rotation = N("ro2") ?? 0;
-        Coupe = B("oh"); Defile = B("sc"); DefileCote = B("sx"); Cache = B("cach"); Traverse = B("pe");
+        Cache = B("cach"); Traverse = B("pe");
         Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
@@ -543,6 +543,14 @@ public static class Dessin
         return new TailleDessin(placee && l is { } a ? a : e.DesiredSize.Width, placee && h is { } c ? c : e.DesiredSize.Height);
     }
 
+    internal static double Minimum(UIElement e, bool hauteur, double? l)
+    {
+        if (e is BoiteDessinee b) return b.Minimum(hauteur, l);
+        if (e is IPorteBoite { Boite: var dedans }) return dedans.Minimum(hauteur, l);
+        if (e is TexteDessine t && !hauteur) return t.PlusLongMot;
+        return hauteur ? Mesurer(e, l, null).H : e is System.Windows.Controls.Image or System.Windows.Controls.Primitives.TextBoxBase or PasswordBox or Grid ? 0 : Mesurer(e, null, null).L;
+    }
+
     internal static double Base(UIElement e, double? l, double? h) => e switch
     {
         TexteDessine t => t.LigneDeBase,
@@ -560,6 +568,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         public StyleDessine? Style => Dessin.StyleDe(e);
         public TailleDessin Mesurer(double? l, double? h) => Dessin.Mesurer(e, l, h);
         public double LigneDeBase(double? l, double? h) => Dessin.Base(e, l, h);
+        public double Minimum(bool hauteur, double? l) => Dessin.Minimum(e, hauteur, l);
     }
 
     private readonly object?[] contenu;
@@ -675,7 +684,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         if (enMesure > 0) return;
         for (DependencyObject? d = element; d is not null and not PageDessinee; d = VisualTreeHelper.GetParent(d) ?? (d as FrameworkElement)?.Parent)
         {
-            if (d is BoiteDessinee b) { b.memoire.Clear(); b.places = null; }
+            if (d is BoiteDessinee b) { b.memoire.Clear(); b.minimums.Clear(); b.places = null; }
             (d as UIElement)?.InvalidateMeasure();
         }
     }
@@ -691,10 +700,23 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         return memoire[(l, h)] = lue;
     }
 
+    private readonly Dictionary<(bool, double?), double> minimums = new();
+    /// <summary>La place que son contenu demande au moins.</summary>
+    public double Minimum(bool hauteur, double? l)
+    {
+        if (deroule is not null) return deroule.Minimum(hauteur, l);
+        if (minimums.TryGetValue((hauteur, l), out var lu)) return lu;
+        enMesure++;
+        try { lu = Placer().Minimum(hauteur, l); } finally { enMesure--; }
+        return minimums[(hauteur, l)] = lu;
+    }
+
+    private PlacerDessin Placer() => new(style, Dessin.Contexte, Children.Cast<UIElement>().Select(e => new Enfant(e)).ToList());
+
     private PlacesDessin Calculer(double? l, double? h, bool libre)
     {
         var x = Dessin.Contexte;
-        if (deroule is null) return new PlacerDessin(style, x, Children.Cast<UIElement>().Select(e => new Enfant(e)).ToList()).Calculer(l, h, libre);
+        if (deroule is null) return Placer().Calculer(l, h, libre);
         // Une zone qui défile : son contenu a toute la hauteur qu'il veut, elle garde la sienne.
         double? Dans(double? v, MesureDessin? mini, MesureDessin? maxi)
         {
@@ -794,6 +816,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
     internal void ToutChanger()
     {
         memoire.Clear();
+        minimums.Clear();
         places = null;
         InvalidateMeasure();
         InvalidateVisual();

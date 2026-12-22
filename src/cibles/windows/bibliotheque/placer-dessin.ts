@@ -53,6 +53,8 @@ public sealed partial class StyleDessine
     // La boîte et sa mise en page.
     public string? D, Jc, Ai, Ji, Ac, As, Js, Ta;
     public bool Ix, Col, Wr, Ab, Fx, Cv, Ins, Dn;
+    /// <summary>« overflow » : caché, ou qui défile de haut en bas, ou de gauche à droite.</summary>
+    public bool Coupe, Defile, DefileCote;
     public double Gl, Gc;
     public PisteDessin[]? Co, Ro, Ra;
     public int? Gcs, Gce, Grs, Gre;
@@ -88,7 +90,7 @@ public sealed partial class StyleDessine
         var s = new StyleDessine
         {
             D = T("d"), Jc = T("jc"), Ai = T("ai"), Ji = T("ji"), Ac = T("ac"), As = T("as"), Js = T("js"), Ta = T("ta"),
-            Ix = B("ix"), Col = B("col"), Wr = B("wr"), Ab = B("ab"), Fx = B("fx"), Cv = B("cv"), Ins = B("ins"), Dn = B("dn"),
+            Ix = B("ix"), Col = B("col"), Wr = B("wr"), Ab = B("ab"), Fx = B("fx"), Cv = B("cv"), Ins = B("ins"), Dn = B("dn"), Coupe = B("oh"), Defile = B("sc"), DefileCote = B("sx"),
             Gl = N("gl") ?? 0, Gc = N("gc") ?? 0, Co = P("co"), Ro = P("ro"), Ra = P("ra"),
             Gcs = E("gcs"), Gce = E("gce"), Grs = E("grs"), Gre = E("gre"), Or = E("or") ?? 0,
             Pa = j.TryGetProperty("pa", out var pa) ? pa.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null,
@@ -118,6 +120,8 @@ public interface IElementDessin
     TailleDessin Mesurer(double? l, double? h);
     /// <summary>La ligne de base de son premier texte, depuis son haut.</summary>
     double LigneDeBase(double? l, double? h);
+    /// <summary>La place que son contenu demande au moins : la hauteur qu'il prend dans cette largeur, ou la largeur de son plus long mot.</summary>
+    double Minimum(bool hauteur, double? l);
 }
 
 public sealed record PlacesDessin(TailleDessin Taille, List<(int Rang, CadreDessin Cadre)> Places);
@@ -180,9 +184,30 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         return new PlacesDessin(new TailleDessin(tw, th), places);
     }
 
+    private List<int> Flot() => Enumerable.Range(0, sub.Count).Where(i => sub[i].Style is not { Ab: true } && sub[i].Style?.D != "none").ToList();
+
+    /// <summary>La place que le contenu demande au moins, espace intérieur et bords compris (« min-width: auto » d'un élément flexible).</summary>
+    public double Minimum(bool hauteur, double? l)
+    {
+        var pa = s.Pa ?? new double[4];
+        double horiz = (pa[1] + pa[3] + s.BordsEp[1] + s.BordsEp[3]) * x.Z, vert = (pa[0] + pa[2] + s.BordsEp[0] + s.BordsEp[2]) * x.Z;
+        if (hauteur) return Disposer(Moins(l, horiz), null).H + vert;
+        double Chacun(int i)
+        {
+            var t = sub[i].Style;
+            var m = Marges(t, null);
+            var voulue = t?.La?.En(null, x) ?? (t is { Coupe: true } or { Defile: true } or { DefileCote: true } ? 0 : sub[i].Minimum(false, null));
+            return Borner(voulue, t?.Lm, t?.LM, null) + m[1] + m[3];
+        }
+        var lus = Flot().Select(Chacun).ToList();
+        if (lus.Count == 0) return horiz;
+        // Une rangée d'un seul tenant : tous côte à côte ; sinon, le plus large.
+        return horiz + (s.D == "flex" && !s.Col && !s.Wr ? lus.Sum() + (lus.Count - 1) * s.Gc * x.Z : lus.Max());
+    }
+
     private Disposition Disposer(double? w, double? h)
     {
-        var flot = Enumerable.Range(0, sub.Count).Where(i => sub[i].Style is not { Ab: true } && sub[i].Style?.D != "none").ToList();
+        var flot = Flot();
         // « order » : l'ordre de la rangée ou de la grille ; à égalité, celui de la page.
         if (s.D is "flex" or "grid" && flot.Any(i => (sub[i].Style?.Or ?? 0) != 0)) flot = flot.OrderBy(i => sub[i].Style?.Or ?? 0).ToList();
         return s.D switch { "flex" => Flex(w, h, flot), "grid" => Grille(w, h, flot), _ => Bloc(w, h, flot) };
@@ -272,7 +297,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         /// <summary>La taille d'où il part (« flex-basis »), et la même dans ses bornes.</summary>
         public double Depart;
         public double Mp, Mc, Base, Taille, Ct;
-        public double? FixeC;
+        public double? FixeC, FixeP, Plancher;
         public bool Etire;
     }
 
@@ -293,8 +318,9 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             var fixeP = colonne ? HauteurDe(t, h) : t?.La?.En(w, x);
             var fixeC = colonne ? t?.La?.En(w, x) : HauteurDe(t, h);
             if (fixeC is { } donnee) fixeC = Borner(donnee, colonne ? t!.Lm : t!.Hm, colonne ? t.LM : t.HM, croise);
-            var etire = (t?.As ?? aligne) == "x" && (colonne ? t?.La : t?.Ha) is null;
+            var etire = (t?.As ?? aligne) == "x" && (colonne ? t?.La : t?.Ha) is null && !Auto(t, colonne ? 3 : 0) && !Auto(t, colonne ? 1 : 2);
             double depart;
+            double? plancher = null;
             if (t?.Fb?.En(principal, x) is { } b && !(t.Fb.C == 0 && principal is null)) depart = b;
             else if (fixeP is { } fp) depart = fp;
             else
@@ -304,8 +330,10 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
                 if (colonne && cx is null && croise is { } large && AxeC(mesure) > large - mc) mesure = Mesurer(i, null, large - mc);
                 depart = AxeP(mesure);
             }
-            var dansSesBornes = Borner(depart, colonne ? t?.Hm : t?.Lm, colonne ? t?.HM : t?.LM, principal);
-            return new ItemFlex { Rang = i, T = t, M = m, Mp = mp, Mc = mc, Depart = depart, Base = dansSesBornes, Taille = dansSesBornes, FixeC = fixeC, Etire = etire };
+            // « flex: 1 » part de zéro, mais jamais sous ce que son contenu demande.
+            if (t?.Fb is not null && principal is not null) plancher = Plancher(i, t, colonne, fixeP, fixeC ?? Moins(croise, mc));
+            var dansSesBornes = Borner(Math.Max(depart, plancher ?? 0), colonne ? t?.Hm : t?.Lm, colonne ? t?.HM : t?.LM, principal);
+            return new ItemFlex { Rang = i, T = t, M = m, Mp = mp, Mc = mc, Depart = depart, Base = dansSesBornes, Taille = dansSesBornes, Plancher = plancher, FixeP = fixeP, FixeC = fixeC, Etire = etire };
         }).ToList();
 
         // Les lignes : une seule, sauf « flex-wrap: wrap ».
@@ -331,7 +359,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             var l = lignes[nl];
             if (l.Count == 0) continue;
             var ecarts = (l.Count - 1) * ecartP;
-            if (principal is { } total) Etirer(l, total - ecarts, colonne, principal);
+            if (principal is { } total) Etirer(l, total - ecarts, colonne, principal, croise);
             foreach (var k in l)
             {
                 var cx = k.FixeC ?? (colonne && k.Etire ? Moins(croise, k.Mc) : null);
@@ -367,7 +395,8 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
                 if (Auto(k.T, avantAuto)) pos += parAuto;
                 pos += k.M[avantAuto];
                 var debutC = colonne ? k.M[3] : k.M[0];
-                var cpos = (k.T?.As ?? aligne) switch
+                bool autoAvant = Auto(k.T, colonne ? 3 : 0), autoApres = Auto(k.T, colonne ? 1 : 2);
+                var cpos = autoAvant || autoApres ? debutC + (autoAvant ? Math.Max(0, hl - k.Ct - k.Mc) / (autoApres ? 2 : 1) : 0) : (k.T?.As ?? aligne) switch
                 {
                     "e" => hl - k.Ct - (colonne ? k.M[1] : k.M[2]),
                     "c" => (hl - k.Ct - k.Mc) / 2 + debutC,
@@ -386,18 +415,28 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         return colonne ? new Disposition(croise ?? croiseTotal, principal ?? largeurP, places) : new Disposition(principal ?? largeurP, croise ?? croiseTotal, places);
     }
 
+    /// <summary>« min-width: auto », « min-height: auto » : un élément flexible ne rétrécit pas sous son contenu, sauf s'il défile ou se coupe.</summary>
+    private double Plancher(int i, StyleDessine? t, bool colonne, double? fixe, double? travers)
+    {
+        if (t is { Coupe: true } or { Defile: true } or { DefileCote: true } || (colonne ? t?.Hm : t?.Lm) is not null) return 0;
+        var contenu = sub[i].Minimum(colonne, colonne ? travers : null);
+        return fixe is { } f ? Math.Min(f, contenu) : contenu;
+    }
+
     /// <summary>
     /// Comme en CSS : la place qui reste (ou qui manque) se partage selon flex-grow (ou flex-shrink et la base). Un élément qui
     /// atteint sa largeur maximale ou minimale s'y arrête, et le reste va aux autres. Un bouton ne descend pas sous sa largeur
     /// naturelle (« min-width: auto »).
     /// </summary>
-    private void Etirer(List<ItemFlex> l, double place, bool colonne, double? principal)
+    private void Etirer(List<ItemFlex> l, double place, bool colonne, double? principal, double? croise)
     {
         (double Bas, double Haut) Bornes(ItemFlex k) => (
-            (colonne ? k.T?.Hm : k.T?.Lm)?.En(principal, x) ?? (!colonne && k.T is { Ins: true } ? k.Base : 0),
+            (colonne ? k.T?.Hm : k.T?.Lm)?.En(principal, x) ?? (!colonne && k.T is { Ins: true } ? k.Base : k.Plancher ??= Plancher(k.Rang, k.T, colonne, k.FixeP, k.FixeC ?? Moins(croise, k.Mc))),
             (colonne ? k.T?.HM : k.T?.LM)?.En(principal, x) ?? double.PositiveInfinity);
         var grandit = l.Sum(k => k.Base + k.Mp) < place;
-        double Part(ItemFlex k) => grandit ? k.T?.Fg ?? 0 : (k.T?.Fs ?? 1) * k.Depart;
+        // Ce qui rétrécit est le contenu : l'espace intérieur et les bords n'y comptent pas.
+        double Autour(StyleDessine? t) => t is null ? 0 : ((t.Pa is { } p ? p[colonne ? 0 : 1] + p[colonne ? 2 : 3] : 0) + t.BordsEp[colonne ? 0 : 1] + t.BordsEp[colonne ? 2 : 3]) * x.Z;
+        double Part(ItemFlex k) => grandit ? k.T?.Fg ?? 0 : (k.T?.Fs ?? 1) * Math.Max(0, k.Depart - Autour(k.T));
         var libres = l.Where(k => Part(k) > 0).ToList();
         while (libres.Count > 0)
         {

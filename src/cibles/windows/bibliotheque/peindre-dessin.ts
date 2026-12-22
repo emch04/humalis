@@ -449,6 +449,10 @@ public sealed class TexteDessine : FrameworkElement
         return reste + "…";
     }
 
+    /// <summary>La largeur sous laquelle un mot serait coupé ; toute la ligne quand elle ne se coupe pas.</summary>
+    public double PlusLongMot => allure.Taille <= 0 ? 0 : allure.UneLigne ? Couper(double.PositiveInfinity).Select(Largeur).DefaultIfEmpty(0).Max()
+        : Lu.Split(new[] { ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries).SelectMany(Morceaux).Select(m => Largeur(m.Texte)).DefaultIfEmpty(0).Max();
+
     protected override Size MeasureOverride(Size dispo)
     {
         if (allure.Taille <= 0) return new Size(0, 0);

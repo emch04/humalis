@@ -38,6 +38,9 @@ const CAS: Record<string, { css: string; vue: Bloc[] }> = {
   'flex : plusieurs bornes à la fois, et des parts sous 1': { css: '.r{display:flex;width:600px;gap:10px;margin-bottom:6px}.a{flex:1;min-width:220px;height:20px}.d{flex:1;max-width:90px;height:20px}.e{flex:1;height:20px}.s{flex:0 1 300px;min-width:250px;height:20px}.t{flex:0 3 300px;height:20px}.u{flex-grow:.25;width:100px;height:20px}', vue: [b('r', b('a'), b('d'), b('e'), b('e')), b('r', b('s'), b('t'), b('t')), b('r', b('u'), b('u'))] },
   'une fenêtre au-dessus du voile, et un en-tête qui tient ses bords': { css: '.v{position:relative;height:600px}.o{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px}.w{width:min(440px,100% - 32px);max-height:80%;display:flex;flex-direction:column;gap:12px;padding:20px;border:1px solid #000}.h{display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:0 16px}.x{display:flex;gap:4px;flex:none}', vue: [b('v', b('h', b('g'), b('x', b('f'), b('f'))), b('o', b('w', b('f'), b('h', b('f'), b('f')))))] },
   'une grille qui se resserre et des colonnes au contenu': { css: '.g1{display:grid;grid-template-columns:auto auto 1fr auto;gap:8px;width:420px}.g2{display:grid;grid-template-columns:max-content 1fr;width:300px;gap:4px 12px}.m{margin:6px 10px}', vue: [b('g1', b('f'), b('g'), b('f'), b('f')), b('g2', b('f m'), b('f'), b('g'), b('f'))] },
+  'dans une colonne, « margin: auto » en travers centre, et la largeur se borne avant': { css: '.c{display:flex;flex-direction:column;width:600px;gap:6px}.m{margin:0 auto;width:200px;height:20px}.w{margin:0 auto;width:100%;max-width:300px;height:20px}.a{margin-left:auto;width:80px;height:20px}.t{margin:0 auto;max-width:240px}.r{display:flex;height:90px}.v{margin:auto 0;width:40px;height:20px}', vue: [b('c', b('m'), b('w'), b('a'), b('t', b('f'))), b('r', b('v'), b('f'))] },
+  'une colonne trop haute : le contenu garde sa hauteur, sauf ce qui défile ou se coupe': { css: '.c{display:flex;flex-direction:column;height:200px;width:300px}.k{padding:10px}.s{overflow-y:auto}.h{overflow:hidden}.z{height:120px;width:50px}.n{min-height:0}', vue: [b('c', b('k', b('z')), b('s', b('z'), b('z')), b('k', b('f'))), b('c', b('h', b('z')), b('k', b('z')), b('n', b('z')))] },
+  'une rangée trop étroite : aucun élément ne rétrécit sous son contenu': { css: '.r{display:flex;width:260px;gap:10px}.i{display:flex;gap:6px;padding:0 4px}.l{flex:1}.x{overflow:hidden}.o{min-width:0}.g{flex:none}', vue: [b('r', b('i', b('g'), b('g')), b('l', b('f'))), b('r', b('x i', b('g')), b('i', b('g')), b('o', b('g'))), b('r', b('l', b('g')), b('l', b('f')))] },
   'l’ordre, une rangée dans une colonne qui rétrécit': { css: '.c{display:flex;height:200px;width:300px;flex-direction:column}.k{height:150px;width:100%}.o{order:-1}.r{display:flex;gap:4px;align-items:stretch}.h{width:30px}', vue: [b('c', b('k'), b('k'), b('f o')), b('r', b('h'), b('g'), b('h'))] },
 };
 
@@ -83,6 +86,7 @@ sealed class Boite : IElementDessin
     public PlacesDessin Placer(double? l, double? h, bool libre = false) => new PlacerDessin(Style!, x, Enfants).Calculer(l, h, libre);
     public TailleDessin Mesurer(double? l, double? h) => Placer(l, h).Taille;
     public double LigneDeBase(double? l, double? h) => 0;
+    public double Minimum(bool hauteur, double? l) => new PlacerDessin(Style!, x, Enfants).Minimum(hauteur, l);
 }
 `;
 
