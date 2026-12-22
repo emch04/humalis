@@ -1,0 +1,148 @@
+/**
+ * Une page de l'historique, sur Android : le système la démonte dès qu'une autre la couvre. Son état et sa vie sont gardés à côté,
+ * attachés à son entrée d'historique : « revenir » la retrouve telle qu'elle était. Quittée, tout s'arrête.
+ */
+export const PAGES_GARDEES_KT = String.raw`// Produit par Humalis : les pages gardées dans l'historique.
+package PAQUET
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.AndroidUiDispatcher
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavHostController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.lang.ref.WeakReference
+
+/** Ce qu'une page garde tant qu'elle est dans l'historique. En mémoire seulement : l'application relancée repart de zéro. */
+class EntreeHumalis : ViewModel() {
+    private val objets = HashMap<Int, Any>()
+    private val numeros = java.util.IdentityHashMap<Any, Int>()
+    private var suivant = kotlin.random.Random.nextInt()
+    private val vies = LinkedHashSet<VieHumalis>()
+    private var ecran: WeakReference<Activity>? = null
+    /** Vrai quand la page est devant ; faux dès qu'une autre la couvre. */
+    val devant = MutableStateFlow(true)
+
+    fun numero(objet: Any): Int = numeros.getOrPut(objet) { (suivant++).also { objets[it] = objet } }
+    fun objet(numero: Int): Any? = objets[numero]
+    fun suivre(vie: VieHumalis) { vies.add(vie) }
+    fun oublier(vie: VieHumalis) { vies.remove(vie) }
+
+    /** L'écran a tourné, ou changé de thème : Android a refait l'application, ce qui tenait à l'ancienne s'arrête. */
+    fun attacher(activite: Activity?) {
+        if (ecran?.get() === activite) return
+        if (ecran != null) finir()
+        ecran = activite?.let { WeakReference(it) }
+    }
+
+    private fun finir() {
+        for (vie in vies.toList()) vie.arreter()
+        vies.clear()
+        objets.clear()
+        numeros.clear()
+    }
+
+    override fun onCleared() = finir()
+}
+
+val LocalEntreeHumalis = staticCompositionLocalOf<EntreeHumalis?> { null }
+
+private tailrec fun activiteDe(contexte: Context): Activity? = when (contexte) {
+    is Activity -> contexte
+    is ContextWrapper -> activiteDe(contexte.baseContext)
+    else -> null
+}
+
+/** Une page posée dans la navigation. */
+@Composable
+fun PageGardeeHumalis(nav: NavHostController, entree: NavBackStackEntry, contenu: @Composable () -> Unit) {
+    val activite = activiteDe(LocalContext.current)
+    val garde = remember(entree, activite) { ViewModelProvider(entree)[EntreeHumalis::class.java].also { it.attacher(activite) } }
+    LaunchedEffect(nav, garde) { nav.currentBackStackEntryFlow.collect { garde.devant.value = it.id == entree.id } }
+    DisposableEffect(nav, garde) { onDispose { garde.devant.value = nav.currentBackStackEntry?.id == entree.id } }
+    CompositionLocalProvider(LocalEntreeHumalis provides garde, content = contenu)
+}
+
+/** Un état de la page : retrouvé au retour. Avec « cle », refait quand elle change (le filtre d'un lien). */
+@Composable
+fun <T : Any> garder(cle: Any? = null, creer: () -> T): T {
+    val entree = LocalEntreeHumalis.current ?: return remember(cle) { creer() }
+    @Suppress("UNCHECKED_CAST")
+    val saver = remember(entree) { Saver<T, Int>(save = { entree.numero(it) }, restore = { entree.objet(it) as T? }) }
+    return rememberSaveable(cle, saver = saver, init = creer)
+}
+
+/** Ce que fait une page, ou un composant : ses actions vont au bout même si une autre page la couvre, et s'arrêtent quand elle est quittée. */
+class VieHumalis(private val entree: EntreeHumalis?) {
+    private val taches = SupervisorJob()
+    val portee = CoroutineScope(taches + AndroidUiDispatcher.Main)
+    val relances = HashMap<String, suspend () -> Unit>()
+    val jetons = JetonsRequetes()
+    private val faites = HashSet<String>()
+    private val enRetard = HashSet<String>()
+    private val fins = LinkedHashSet<() -> Unit>()
+    private var depart: Job? = null
+
+    /** Page couverte : attend son retour. */
+    suspend fun devant() { entree?.devant?.first { it } }
+
+    /** Une annonce du serveur : relue tout de suite devant ; couverte, une seule fois au retour. */
+    suspend fun relireDevant(cle: String, relire: suspend () -> Unit) {
+        if (entree == null || entree.devant.value) return relire()
+        if (enRetard.add(cle)) portee.launch { devant(); enRetard.remove(cle); relire() }
+    }
+
+    /** Vrai la première fois : une minuterie de la page ne repart pas à chaque retour. */
+    fun premiere(nom: String): Boolean = faites.add(nom)
+
+    /** Les minuteries posées par le chargement : celles d'avant s'arrêtent quand il repart. */
+    fun departs(): CoroutineScope {
+        depart?.cancel()
+        return SupervisorJob(taches).let { depart = it; CoroutineScope(it + AndroidUiDispatcher.Main) }
+    }
+
+    fun aLaFin(fin: () -> Unit) { fins.add(fin) }
+
+    fun arreter() {
+        taches.cancelChildren()
+        fins.toList().forEach { it() }
+        relances.clear()
+        faites.clear()
+        enRetard.clear()
+        entree?.oublier(this)
+    }
+
+    fun suivre() { entree?.suivre(this) }
+    /** Retirée de la page (une condition, une ligne enlevée) alors que la page est devant. */
+    fun retirer() { if (entree == null || entree.devant.value) arreter() }
+}
+
+@Composable
+fun vieDePageHumalis(): VieHumalis {
+    val entree = LocalEntreeHumalis.current
+    val vie = garder { VieHumalis(entree) }
+    DisposableEffect(vie) {
+        vie.suivre()
+        onDispose { vie.retirer() }
+    }
+    return vie
+}
+`;

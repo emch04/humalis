@@ -289,8 +289,8 @@ export class EcrivainActions {
         const ms = `${this.v.n(a.millisecondes)}.toLong()`;
         e.bloc(`suspend fun ${f}() {`, () => this.branche(e, a.corps, { essai: false, fonction: false }));
         const tantQue = a.tantQue ? this.v.b(a.tantQue) : 'true';
-        if (a.mode === 'apres') e.ligne(`portee.launch { delay(${ms}); if (${tantQue}) ${f}() }`);
-        else e.ligne(`portee.launch { while (${tantQue}) { delay(${ms}); if (${tantQue}) ${f}() } }`);
+        if (a.mode === 'apres') e.ligne(`portee.launch { delay(${ms}); vieHumalis.devant(); if (${tantQue}) ${f}() }`);
+        else e.ligne(`portee.launch { while (${tantQue}) { delay(${ms}); vieHumalis.devant(); if (${tantQue}) ${f}() } }`);
         return;
       }
       case 'copie':
@@ -904,7 +904,7 @@ export class EcrivainActions {
     const ecouter = (relire: string): void => {
       if (!a.direct || a.source !== undefined) return;
       const cle = chaineKotlin(`direct:${a.adresse}`);
-      e.ligne(`if (relances.put(${cle}, ${relire}) == null) portee.launch { ecouterDirect(${adresse}) { relances[${cle}]?.invoke() } }`);
+      e.ligne(`if (relances.put(${cle}, ${relire}) == null) portee.launch { ecouterDirect(${adresse}) { vieHumalis.relireDevant(${cle}) { relances[${cle}]?.invoke() } } }`);
     };
     // Une lecture sait se rejouer : « recharger » s'en sert.
     if (a.mode !== 'envoyer' && !c.essai) {

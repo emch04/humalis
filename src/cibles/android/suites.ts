@@ -30,6 +30,8 @@ class ReponseOuverteHumalis {
 
 /** Les réponses qu'une page (ou un composant) reçoit encore : elles se ferment avec elle. */
 class ReponsesOuvertesHumalis {
+    /** Page couverte : ce qui arrive attend son retour, dans l'ordre. */
+    var devant: (suspend () -> Unit)? = null
     private val ouvertes = java.util.concurrent.CopyOnWriteArrayList<ReponseOuverteHumalis>()
 
     fun ouvrir(deLaSession: Boolean): ReponseOuverteHumalis = ReponseOuverteHumalis().also {
@@ -158,7 +160,7 @@ export const SUITES_SERVEUR_KT = String.raw`
             }
             lues++
             // Un envoi du bloc est refusé : l'événement s'arrête, la réponse aussi.
-            val suit = withContext(Dispatchers.Main) { surFiche(source.noms.recus(fiche)); tantQue() }
+            val suit = withContext(Dispatchers.Main) recue@{ page.devant?.invoke(); if (finie()) return@recue false; surFiche(source.noms.recus(fiche)); tantQue() }
             if (finie() || !suit) return@withContext
         }
         if (lignes.tropLong) throw ErreurHumalis("${SUITE_TROP_LONGUE}")

@@ -81,6 +81,7 @@ import { suitLesFils, suitLesSons } from '../commun/voix-web.js';
 import { sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { FIL_KT } from './fil.js';
 import { LARGEUR_KT } from './largeur.js';
+import { PAGES_GARDEES_KT } from './pages-gardees.js';
 import { MISE_EN_FORME_ANDROID } from './mise-en-forme.js';
 import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, lecteurMediaSourceKotlin, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, serveurKotlin, VALEURS_KT, kotlin } from './bibliotheque.js';
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
@@ -563,8 +564,8 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
                 e.bloc(`composable(${chaineKotlin(r.motif)}${args}${profonds}) { e ->`, () => {
                   if (reservee && sinon) {
                     const ici = routeKotlin(r, r.parametres.map((p) => `e.arguments?.getString(${chaineKotlin(p)}) ?: ""`), []);
-                    e.ligne(`GardeHumalis(nav, ${chaineKotlin(reservee.qui)}, ${chaineKotlin(sinon.motif.split('/{')[0].split('?')[0])}, ${ici}) { ${appel} }`);
-                  } else e.ligne(appel);
+                    e.ligne(`PageGardeeHumalis(nav, e) { GardeHumalis(nav, ${chaineKotlin(reservee.qui)}, ${chaineKotlin(sinon.motif.split('/{')[0].split('?')[0])}, ${ici}) { ${appel} } }`);
+                  } else e.ligne(`PageGardeeHumalis(nav, e) { ${appel} }`);
                 });
               }
             });
@@ -1228,6 +1229,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   const codePages = [...fichiers.values()].join('\n');
   if (/TexteMisEnFormeHumalis\(/.test(codePages)) ecrireCode('MiseEnForme.kt', kotlin(paquet, MISE_EN_FORME_ANDROID));
   if (/ZoneDefilanteHumalis\(/.test(codePages)) ecrireCode('Fil.kt', kotlin(paquet, FIL_KT));
+  ecrireCode('PagesGardees.kt', kotlin(paquet, PAGES_GARDEES_KT));
   if (/BlocReglableHumalis\(/.test(codePages)) ecrireCode('LargeurReglable.kt', kotlin(paquet, LARGEUR_KT));
   if (/\.(gesteHumalis|zoomHumalis)\(/.test(codePages)) ecrireCode('Gestes.kt', kotlin(paquet, GESTES_KT));
   const avecParlerAgent = /\bparlerAgent(?:OuEchouer)?\(/.test(codePages);

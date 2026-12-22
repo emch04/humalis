@@ -119,7 +119,7 @@ describe('un champ dans un « pour chaque » — le code natif', () => {
     expect(swift).toMatch(/func quandCliqueGarder\(.*_ cleLigneT: String\)/);
     expect(swift).toMatch(/enumererHumalis\(taches, boucle: \d+, dans: cleLigneG, suivi: \w+\)/);
     const kotlin = lire(genererProjetAndroid(application(), options).fichiers, /PageAccueil\.kt$/);
-    expect(kotlin).toContain('val champFait = remember { ChampsDeLignes(false) }');
+    expect(kotlin).toContain('val champFait = garder { ChampsDeLignes(false) }');
     expect(kotlin).toContain('Checkbox(checked = champFait[cleLigneT], onCheckedChange = null)');
     const cs = lire(genererProjetWindows(application(), options).fichiers, /PageAccueil\.cs$/);
     expect(cs).toContain('private readonly ChampsDeLignes champFait = new(false);');

@@ -77,7 +77,7 @@ describe('cible Android — une page', () => {
   });
 
   it('une variable est un état Compose, un calcul est relu à chaque fois', () => {
-    expect(code).toContain('var clics by remember { mutableStateOf<Any?>(0.0) }');
+    expect(code).toContain('var clics by garder { mutableStateOf<Any?>(0.0) }');
     expect(code).toContain('fun double(): Any? = (nombre(clics) * 2.0)');
   });
 
@@ -283,7 +283,7 @@ page "catalogue" :
 `);
     const p = page(g, 'PageCatalogue');
     expect(g.get(`${CODE}/Sources.kt`)).toContain('val boutique = SourceHumalis(nom = "boutique", adresse = "https://api.exemple.fr", enveloppe = "data", erreurDans = "message"');
-    expect(p).toContain('var etatProduits by remember { mutableStateOf(EtatRequete()) }');
+    expect(p).toContain('var etatProduits by garder { mutableStateOf(EtatRequete()) }');
     expect(p).toContain('if ((etatProduits.statut == "chargement")) {');
     expect(p).toContain('Serveur.lire("/api/products", source = Sources.boutique, dans = "products", suivi = { if (jetons.estDernier("produits", jeton1)) etatProduits = it })');
   });
@@ -323,7 +323,7 @@ describe('cible Android — formulaires et connexion', () => {
   const c = page(f, 'PageContact');
 
   it('un champ est une saisie Material avec son clavier', () => {
-    expect(c).toContain('var champEmail by remember { mutableStateOf("") }');
+    expect(c).toContain('var champEmail by garder { mutableStateOf("") }');
     expect(c).toContain('OutlinedTextField(champEmail, { champEmail = it }, label = { Text("Email") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)');
     expect(c).toContain('Checkbox(checked = champJAccepte, onCheckedChange = null)');
   });
@@ -400,7 +400,7 @@ describe('cible Android — filtres et refus lisibles', () => {
 `);
     expect(f.get(`${CODE}/MainActivity.kt`)).toContain('composable("liste?categorie={categorie}", arguments = listOf(navArgument("categorie") { type = NavType.StringType; defaultValue = "" })) { e ->');
     const c = page(f, 'PageListe');
-    expect(c).toContain('var categorie by remember(categorieLu) { mutableStateOf<Any?>(categorieLu.ifEmpty { null }) }');
+    expect(c).toContain('var categorie by garder(categorieLu) { mutableStateOf<Any?>(categorieLu.ifEmpty { null }) }');
     expect(c).toContain('categorie = "robes"');
   });
 
@@ -812,7 +812,7 @@ describe('cible Android — temps réel, hors-ligne et arrière-plan', () => {
   });
 
   it('« en direct » relit la route à chaque annonce, et après une coupure', () => {
-    expect(c).toContain('if (relances.put("direct:/api/notes", charger1) == null) portee.launch { ecouterDirect("/api/notes") { relances["direct:/api/notes"]?.invoke() } }');
+    expect(c).toContain('if (relances.put("direct:/api/notes", charger1) == null) portee.launch { ecouterDirect("/api/notes") { vieHumalis.relireDevant("direct:/api/notes") { relances["direct:/api/notes"]?.invoke() } } }');
     const direct = f.get(`${CODE}/Direct.kt`)!;
     expect(direct).toContain('if (dejaOuvert) annonces.trySend(Unit)');
     expect(direct).toContain('connexion.readTimeout = 60000');

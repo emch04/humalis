@@ -258,7 +258,7 @@ describe('recevoir chaque … — les projets', () => {
     expect(swift).toMatch(/try await Serveur\.commun\.recevoirOuEchouer\("\/?discuter", comme: Evenement\.self, .*page: suites\.a\(placeHumalis\)\) \{ evenement in/);
     expect(swift).toMatch(/\.finHumalis\(quittee: \{ suites\.arreter\(\) \}\)/);
     const kotlin = tout(genererProjetAndroid(app(), o).fichiers, '.kt');
-    expect(kotlin).toContain('DisposableEffect(Unit) { onDispose { suites.arreter() } }');
+    expect(kotlin).toContain('val suites = garder { ReponsesOuvertesHumalis().also { s -> s.devant = { vieHumalis.devant() }; vieHumalis.aLaFin { s.arreter() } } }');
     expect(kotlin).toContain('ReponsesOuvertesHumalis.arreterTout()');
     const cs = tout(genererProjetWindows(app(), o).fichiers, '.cs');
     expect(cs).toContain('Arreter(hSuites);');

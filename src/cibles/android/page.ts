@@ -424,30 +424,30 @@ export class GenerateurPage implements HoteActions {
     e.ligne('@OptIn(ExperimentalMaterial3Api::class)');
     e.ligne('@Composable');
     e.bloc(`fun ${nom}(${signature.join(', ')}) {`, () => {
-      e.ligne('val portee = rememberCoroutineScope()');
+      e.ligne('val vieHumalis = vieDePageHumalis()');
+      e.ligne('val portee = vieHumalis.portee');
       // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
       if (parleEnDirect([this.ecran.vue, this.ecran.gestionnaires])) e.ligne('DisposableEffect(Unit) { onDispose { ConversationHumalis.raccrocher() } }');
       // Une réponse reçue peu à peu aussi : la connexion se ferme.
       if (recoitUneSuite([this.ecran.vue, this.ecran.gestionnaires])) {
-        e.ligne('val suites = remember { ReponsesOuvertesHumalis() }');
-        e.ligne('DisposableEffect(Unit) { onDispose { suites.arreter() } }');
+        e.ligne('val suites = garder { ReponsesOuvertesHumalis().also { s -> s.devant = { vieHumalis.devant() }; vieHumalis.aLaFin { s.arreter() } } }');
       }
       // Un enregistrement sans fenêtre aussi : rien n'est gardé, le micro s'éteint.
       if (enregistreSansFenetre([this.ecran.vue, this.ecran.gestionnaires])) e.ligne('DisposableEffect(Unit) { onDispose { EnregistrementHumalis.jeter() } }');
       if (dicte([this.ecran.vue, this.ecran.gestionnaires])) e.ligne('DisposableEffect(Unit) { onDispose { DicteeHumalis.arreter() } }');
-      e.ligne('val relances = remember { HashMap<String, suspend () -> Unit>() }');
-      e.ligne('val jetons = remember { JetonsRequetes() }');
+      e.ligne('val relances = vieHumalis.relances');
+      e.ligne('val jetons = vieHumalis.jetons');
       for (const f of this.ecran.filtres ?? []) {
         const depart = f.nombre ? `${nomKotlin(f.nom)}Lu.toDoubleOrNull()` : `${nomKotlin(f.nom)}Lu.ifEmpty { null }`;
-        e.ligne(`var ${nomKotlin(f.nom)} by remember(${nomKotlin(f.nom)}Lu) { mutableStateOf<Any?>(${depart}) }`);
+        e.ligne(`var ${nomKotlin(f.nom)} by garder(${nomKotlin(f.nom)}Lu) { mutableStateOf<Any?>(${depart}) }`);
       }
       for (const etat of this.ecran.etat) {
         const depart = this.valeurs.x(etat.initiale);
         if (etat.memorisee || etat.secret || etat.horsLigne) e.ligne(`var ${nomKotlin(etat.nom)} by remember { EtatMemorise(${chaineKotlin(`${this.app.cle}.${this.ecran.nom}.${etat.nom}`)}, ${depart}${etat.secret ? ', secret = true' : ''}) }`);
-        else e.ligne(`var ${nomKotlin(etat.nom)} by remember { mutableStateOf<Any?>(${depart}) }`);
+        else e.ligne(`var ${nomKotlin(etat.nom)} by garder { mutableStateOf<Any?>(${depart}) }`);
       }
       const tableaux = this.calculsDeTableaux();
-      for (const v of this.portee.etatsRequetes) if (!tableaux.has(v) && !etatsPartages.has(v)) e.ligne(`var ${nomEtatRequete(v)} by remember { mutableStateOf(EtatRequete()) }`);
+      for (const v of this.portee.etatsRequetes) if (!tableaux.has(v) && !etatsPartages.has(v)) e.ligne(`var ${nomEtatRequete(v)} by garder { mutableStateOf(EtatRequete()) }`);
       // Les calculs qui rendent un tableau : le tableau et son état (TableauxPages.kt).
       for (const [nom, genre] of tableaux) {
         if (genre !== 'fond') continue;
@@ -456,15 +456,15 @@ export class GenerateurPage implements HoteActions {
       }
       // « avec valeur … » : écrites après les calculs, qu'elles peuvent lire (une fonction locale se déclare avant d'être appelée).
       const departs: string[] = [];
-      for (const { suivi } of this.bouclesAChamps.values()) e.ligne(`val ${suivi} = remember { LignesHumalis() }`);
+      for (const { suivi } of this.bouclesAChamps.values()) e.ligne(`val ${suivi} = garder { LignesHumalis() }`);
       for (const c of this.champs) {
         const depart = c.sorte === 'case' ? 'false' : '""';
-        if (c.lignes) e.ligne(`val ${c.lignes} = remember { ChampsDeLignes(${depart}) }`);
-        else e.ligne(`var ${c.variable} by remember { mutableStateOf(${depart}) }`);
+        if (c.lignes) e.ligne(`val ${c.lignes} = garder { ChampsDeLignes(${depart}) }`);
+        else e.ligne(`var ${c.variable} by garder { mutableStateOf(${depart}) }`);
         if (c.saisie?.valeur) {
           // La valeur de départ : le champ la suit tant qu'il lui est égal, comme sur le site (un message envoyé le vide).
           const valeur = c.sorte === 'case' ? `vrai(${this.valeurs.x(c.saisie.valeur)})` : this.valeurs.t(c.saisie.valeur);
-          e.ligne(`var ${c.variable}Suivi by remember { mutableStateOf(${depart}) }`);
+          e.ligne(`var ${c.variable}Suivi by garder { mutableStateOf(${depart}) }`);
           departs.push(`val ${c.variable}Depart = ${valeur}`, `LaunchedEffect(${c.variable}Depart) { if (${c.variable} == ${c.variable}Suivi) ${c.variable} = ${c.variable}Depart; ${c.variable}Suivi = ${c.variable}Depart }`);
         }
       }
@@ -477,8 +477,10 @@ export class GenerateurPage implements HoteActions {
         const texte = this.valeurs.t(r.texte);
         e.ligne(`LaunchedEffect(${texte}) { delay(300); Serveur.proches(${chaineKotlin('/api/' + r.adresse)}, ${texte}, ${r.nombre})?.let { ${nomKotlin(r.variable)} = it } }`);
       }
-      for (const [id, depart] of this.visibilites) e.ligne(`var ${this.visibilite(id)} by remember { mutableStateOf(${depart}) }`);
-      for (const nom of this.textesChanges.values()) e.ligne(`var ${nom} by remember { mutableStateOf<String?>(null) }`);
+      // Une fenêtre se ferme avec la page qu'une autre couvre ; un bloc caché ou montré le reste.
+      const posees = new Set(fenetresDe(this.ecran.vue));
+      for (const [id, depart] of this.visibilites) e.ligne(`var ${this.visibilite(id)} by ${posees.has(id) ? 'remember' : 'garder'} { mutableStateOf(${depart}) }`);
+      for (const nom of this.textesChanges.values()) e.ligne(`var ${nom} by garder { mutableStateOf<String?>(null) }`);
       for (const ancre of this.ancres) e.ligne(`val ${this.ancre(ancre)} = remember { BringIntoViewRequester() }`);
       if (this.ancres.size > 0) {
         // Un lien d'une autre page (« carte#desserts ») : la page descend jusqu'à l'ancre une fois dessinée.
@@ -502,11 +504,15 @@ export class GenerateurPage implements HoteActions {
         const corps = new EcrivainKotlin();
         this.ligneCourante = g.ligne;
         corps.indenter(() => this.actions.ecrire(corps, g.actions));
-        const texte = corps.texte();
+        // Le chargement repart au retour de la page : ses minuteries d'avant s'arrêtent. Celles de la page, elles, tournent toujours.
+        const brut = corps.texte(), minuterie = g.declencheur === 'minuterie';
+        const texte = minuterie ? brut : brut.replace(/\bportee\.launch \{ (?=delay\(|while \()/g, 'departHumalis.launch { ');
         // Une page qui lit la session attend de savoir qui est connecté.
         const session = /\bSession\.(connecte|admin|aRole)\b/.test(texte);
         const f = `auChargement${this.chargements.length > 1 ? i + 1 : ''}`;
         e.ligne(`suspend fun ${f}() {`);
+        if (minuterie) e.ligne(`    if (!vieHumalis.premiere(${chaineKotlin(f)})) return`);
+        else if (texte !== brut) e.ligne('    val departHumalis = vieHumalis.departs()');
         if (session) e.ligne('    Session.attendre()');
         for (const l of texte.trimEnd().split('\n')) e.ligne(l);
         e.ligne('}');
@@ -568,7 +574,7 @@ export class GenerateurPage implements HoteActions {
     });
     // Les jetons de requête (« la dernière requête gagne ») : seulement dans une page qui envoie des requêtes.
     const texte = e.texte();
-    return /\bjetons\./.test(texte) ? texte : texte.replace(/^ *val jetons = remember \{ JetonsRequetes\(\) \}\n/m, '');
+    return /\bjetons\./.test(texte) ? texte : texte.replace(/^ *val jetons = vieHumalis\.jetons\n/m, '');
   }
 
   private champVariable(id: string): string | undefined {
@@ -1985,4 +1991,12 @@ function realisteKotlinRI(r: NonNullable<SceneRI['realiste']>, ressource: (chemi
 function suite(e: EcrivainKotlin, ligne: string, contenu: () => void): void {
   e.ligne(ligne);
   e.indenter(contenu);
+}
+
+/** Les fenêtres écrites dans une vue, où qu'elles soient. */
+function fenetresDe(n: unknown): string[] {
+  if (Array.isArray(n)) return n.flatMap(fenetresDe);
+  if (n === null || typeof n !== 'object') return [];
+  const o = n as { type?: unknown; id?: unknown };
+  return [...(o.type === 'fenetre' && typeof o.id === 'string' ? [o.id] : []), ...Object.values(n).flatMap(fenetresDe)];
 }
