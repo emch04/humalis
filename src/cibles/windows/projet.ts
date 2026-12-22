@@ -94,7 +94,7 @@ import { captureErreursCs } from './capture-erreurs.js';
 import { captureClient } from '../capture-erreurs.js';
 import { formesWindows, type FormesWindows } from './formes.js';
 import { donneesComptesWindows, lisezmoiDonneesComptes, VERSION_SQLITE, type DonneesComptesWindows } from './donnees-comptes.js';
-import { chaineCs, cleJson, commentaireCs, nomApplication, nomCs, nomMethode } from './noms.js';
+import { bibliothequeEnLangues, chaineCs, cleJson, commentaireCs, nomApplication, nomCs, nomMethode } from './noms.js';
 import { GenerateurBloc, classeDe, quatreEspaces, type ContexteWindows } from './page.js';
 import { reglesDeClasses, styleDesDeclarations } from './styles.js';
 import { ExpressionsCs, type Lieu } from './valeurs.js';
@@ -1124,6 +1124,11 @@ internal static class InitTexturesKtx2Humalis
   // Le débogueur de Visual Studio (« Uniquement mon code ») ne s'arrête pas dans la bibliothèque produite.
   // Un type « partial » écrit dans plusieurs fichiers (la classe V et sa vision) ne reçoit l'attribut qu'une fois.
   const partiels = new Set<string>();
+  // Les messages que Humalis écrit lui-même, dans chaque langue de l'application (les pages traduisent les leurs).
+  if (application.langues && application.langues.length > 1) {
+    const codes = application.langues.map((l) => l.code);
+    for (const [chemin, contenu] of fichiers) if (typeof contenu === 'string' && estBibliotheque(chemin, contenu)) fichiers.set(chemin, bibliothequeEnLangues(contenu, codes));
+  }
   for (const [chemin, contenu] of fichiers) if (estBibliotheque(chemin, contenu)) fichiers.set(chemin, horsCodeUtilisateur(contenu, partiels));
   // Avec les lignes Humalis (compile), le C# sans ligne Humalis est caché au débogueur, comme le reste du code produit (lignes-humalis.ts).
   if ([...fichiers.values()].some(aDesReperes)) {

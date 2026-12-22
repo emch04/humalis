@@ -4,7 +4,7 @@
  * ou un nom déjà pris par SwiftUI ou par la bibliothèque d'aide, est changé.
  */
 import type { Application } from '../../ri/types.js';
-import { messageNatif } from '../commun/messages.js';
+import { messageNatif, traduireLaBibliotheque } from '../commun/messages.js';
 import { camel as camelJs, pascal as pascalJs } from '../web/noms.js';
 
 /** Les mots que Swift réserve, et les noms qu'une vue SwiftUI utilise déjà. */
@@ -79,6 +79,24 @@ export const nomApplication = (nom: string): string => {
   const base = pascalJs(nom);
   return /^[A-Za-z]/.test(base) ? base : `Application${base}`;
 };
+
+/** Un fichier de la bibliothèque Swift, avec ses messages dans chaque langue ; une constante relit la langue à chaque emploi. */
+export const bibliothequeEnLangues = (swift: string, codes: string[]): string =>
+  traduireLaBibliotheque(swift, codes, {
+    chaine: chaineSwift,
+    langues: (v) => `messageHumalis([${v.map((m) => `${chaineSwift(m.code)}: ${chaineSwift(m.texte)}`).join(', ')}])`,
+    constantes: (code, litteral) =>
+      code
+        .split('\n')
+        .map((ligne) => {
+          if (!ligne.includes(litteral)) return ligne;
+          const constante = /^((?:private |fileprivate )?| +(?:private )?static )let (\w+) = (.*)$/.exec(ligne);
+          if (constante?.[3] === litteral) return `${constante[1]}var ${constante[2]}: String { ${litteral} }`;
+          if (constante && /^\[(?:"[^"]*": "[^"]*"(?:, )?)+\]$/.test(constante[3]!)) return `${constante[1]}var ${constante[2]}: [String: String] { ${constante[3]} }`;
+          return ligne;
+        })
+        .join('\n'),
+  });
 
 /** Un message de Humalis en Swift, dans chaque langue de l'application. */
 export const messageSwift = (fr: string, application: Application): string =>

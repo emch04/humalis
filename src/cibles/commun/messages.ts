@@ -1,4 +1,4 @@
-import { messageEnLangues } from '../../i18n/messages.js';
+import { MESSAGES, messageEnLangues } from '../../i18n/messages.js';
 import type { Application } from '../../ri/types.js';
 
 /** « erreurs pendant 2 secondes » du bloc site : le modèle des messages avec cette durée. Sans la ligne, il ne change pas. */
@@ -20,4 +20,31 @@ export const REPLI_AGENT = "L'IA de l'appareil n'est pas disponible : l'agent r�
 export function messageNatif(fr: string, application: Application, ecrire: { chaine: (texte: string) => string; langues: (versions: { code: string; texte: string }[]) => string }): string {
   const versions = messageEnLangues(fr, (application.langues ?? []).map((l) => l.code));
   return versions ? ecrire.langues(versions) : ecrire.chaine(fr);
+}
+
+/**
+ * Un fichier de la bibliothèque d'une cible native, dans une application en plusieurs langues : chaque message intégré,
+ * écrit en français entre guillemets, devient un appel qui rend celui de la langue choisie. Les messages à trous (« ${…} »)
+ * sont écrits par la page elle-même. `constantes` prépare ce qu'une cible ne sait pas remplir par un appel.
+ */
+export function traduireLaBibliotheque(
+  code: string,
+  codes: string[],
+  ecrire: { chaine: (texte: string) => string; langues: (versions: { code: string; texte: string }[]) => string; constantes: (code: string, litteral: string) => string },
+): string {
+  let resultat = code;
+  // Mis de côté d'abord : la version d'un message peut être le texte d'un autre.
+  const appels: string[] = [];
+  for (const m of MESSAGES) {
+    if (m.fr.includes('${')) continue;
+    const litteral = ecrire.chaine(m.fr);
+    // Déjà dans un appel de langues (« "fr": "…" ») : la bibliothèque l'a écrit elle-même.
+    const seul = new RegExp(`(?<!"\\w{2}"[:,] )${litteral.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'g');
+    if (!seul.test(resultat)) continue;
+    const versions = messageEnLangues(m.fr, codes);
+    if (!versions) continue;
+    const rang = appels.push(ecrire.langues(versions)) - 1;
+    resultat = ecrire.constantes(resultat, litteral).replace(seul, () => `\u0000${rang}\u0000`);
+  }
+  return appels.length === 0 ? code : resultat.replace(/\u0000(\d+)\u0000/g, (_, rang: string) => appels[Number(rang)]!);
 }

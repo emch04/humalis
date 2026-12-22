@@ -65,7 +65,7 @@ import { emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
 import { besoinsCaptures } from './captures.js';
 import { SALONS_SWIFT } from './salons.js';
 import { nomIcone } from './icones.js';
-import { chaineSwift, cleJson, nomApplication, nomComposant, nomPage, nomRoute, nomSwift } from './noms.js';
+import { bibliothequeEnLangues, chaineSwift, cleJson, nomApplication, nomComposant, nomPage, nomRoute, nomSwift } from './noms.js';
 import { GenerateurPage, type ContexteApple } from './page.js';
 import { CssApple } from './css.js';
 import { CssExact, type FichiersCss } from './css-exact.js';
@@ -1550,7 +1550,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     else fichiers.set(chemin, contenu);
   }
   if (notifications && !options.equipe) avertir(1, "« activer notifications » : sans --equipe, l'application demande la permission mais ne peut pas recevoir de notification d'Apple. Compilez avec --equipe pour qu'elle les reçoive.");
-  const policesCopiees = (application.theme?.polices ?? []).flatMap((p) => (p.fichier && /\.(ttf|otf|woff2?)$/i.test(p.fichier) && options.polices?.has(p.fichier) ? [{ fichier: p.fichier, nom: p.nom }] : []));
+  const policesCopiees = (application.theme?.polices ?? []).flatMap((p) => (p.fichier && /\.(ttf|otf|woff2?)$/i.test(p.fichier) && options.polices?.has(p.fichier) ? [{ fichier: p.fichier, nom: p.nom }] : [])).filter((p, i, toutes) => toutes.findIndex((q) => q.fichier === p.fichier && q.nom === p.nom) === i);
   let codeApplication = applicationSwift(nom, application.site?.nom ?? options.nom, entree, disposition, policesCopiees.map((p) => ({ fichier: nomFichierPlat(p.fichier), nom: p.nom })), application.theme?.polices.find((p) => p.role === 'texte')?.nom, notifications, { ...(dessinPrincipal ? { dessin: { ...dessinPrincipal, barre: application.disposition?.barre !== undefined, ...(barreVisible ? { barreVisible } : {}) } } : {}), barreLaterale: application.barreLaterale, liens: application.liensProfonds !== undefined, domaine: application.liensProfonds?.domaine !== undefined, envois: avecEnvois, arrierePlan: avecArrierePlan, locales: avecDonneesLocales(application), compteSecurise: avecCompteSecurise(application), ...(ongletsSwift ? { onglets: ongletsSwift } : {}), ...(application.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}), ...(commandesEcrites.menus.length ? { menus: commandesEcrites.menus } : {}), ...(pageReglages ? { reglages: `Route${routeSimple(pageReglages.nom, app)}` } : {}), ...(formes ? { formes: formes.app } : {}), ...(application.ouverture ? { ouverture: application.ouverture.duree } : {}) });
   if (application.formes?.erreurArrive) {
     ecrire('Humalis/CaptureErreurs.swift', captureErreursSwift(captureClient(application.formes)));
@@ -1926,6 +1926,13 @@ import TexturesHumalis
     }),
   );
   fichiers.set(`${nom}.xcodeproj/xcshareddata/xcschemes/${nom}.xcscheme`, schemaXcode(nom, options.essaisUi !== undefined));
+  // Les messages que Humalis écrit lui-même, dans chaque langue de l'application (les pages traduisent les leurs).
+  if (application.langues && application.langues.length > 1) {
+    const codes = application.langues.map((l) => l.code);
+    for (const [chemin, contenu] of fichiers) {
+      if (typeof contenu === 'string' && /\/Humalis\/\w+\.swift$/.test(chemin) && !/\/(?:Fonctions|Partage|Configuration|CaptureErreurs)\.swift$/.test(chemin)) fichiers.set(chemin, bibliothequeEnLangues(contenu, codes));
+    }
+  }
   // La télévision a sa propre application, donc son propre schéma.
   formes?.cibles.forEach((c, rang) => {
     if (c.genre === 'tele') fichiers.set(`${nom}.xcodeproj/xcshareddata/xcschemes/${c.nom}.xcscheme`, schemaXcode(nom, false, { nom: c.nom, rang, projet: nom }));

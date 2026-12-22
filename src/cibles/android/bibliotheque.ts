@@ -2679,7 +2679,7 @@ export function traduireMessagesKotlin(code: string, codes: string[], messages: 
     if (!resultat.includes(litteral)) continue;
     const traduit = `t(mapOf(${codes.map((c) => `"${c}" to "${(m.versions[c] ?? m.fr).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$')}"`).join(', ')}))`;
     // Une constante (« const val ») ne peut pas appeler t() : elle devient une propriété relue à chaque fois.
-    resultat = resultat.split(`const val PAS_DE_REPONSE = ${litteral}`).join(`val PAS_DE_REPONSE: String get() = ${traduit}`);
+    resultat = resultat.split('\n').map((l) => (l.endsWith(` = ${litteral}`) ? l.replace(/^(\s*(?:private |internal )?)const val (\w+) = .*$/, (_, avant: string, nom: string) => `${avant}val ${nom}: String get() = ${litteral}`) : l)).join('\n');
     resultat = resultat.split(litteral).join(traduit);
   }
   return resultat;

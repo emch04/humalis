@@ -3,7 +3,7 @@
  * (« nombre_articles » → nombreArticles) ; un mot que C# réserve reçoit « _ ».
  */
 import type { Application } from '../../ri/types.js';
-import { messageNatif } from '../commun/messages.js';
+import { messageNatif, traduireLaBibliotheque } from '../commun/messages.js';
 import { camel as camelJs, pascal as pascalJs } from '../web/noms.js';
 
 /** Les mots que C# réserve, et les noms des membres d'une page que le code produit emploie déjà. */
@@ -75,6 +75,22 @@ export function nombreCs(n: number): string {
   const texte = String(n);
   return /e/i.test(texte) ? `${n.toFixed(20).replace(/0+$/, '').replace(/\.$/, '')}d` : `${texte}d`;
 }
+
+/** « const string X = "…" » et une valeur par défaut ne peuvent pas appeler Langues.T : elles la relisent à l'emploi. */
+const constantesCs = (cs: string, litteral: string): string =>
+  cs
+    .split('\n')
+    .map((ligne) => {
+      if (!ligne.includes(litteral)) return ligne;
+      const relue = ligne.replace(/\bconst string (\w+) = /, 'static string $1 => ').replace(/\bstatic readonly (Dictionary<string, string>) (\w+) = /, 'static $1 $2 => ');
+      return relue;
+    })
+    .join('\n')
+    .replace(new RegExp(`^(\\s*(?:public|private|internal) static [^\\n=;{]*\\([^\\n]*)\\bstring (\\w+) = ${litteral.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\n]*\\))\\n(\\s*)\\{\\n`, 'gm'), (_, avant: string, nom: string, apres: string, retrait: string) => `${avant}string? ${nom} = null${apres}\n${retrait}{\n${retrait}    ${nom} ??= ${litteral};\n`);
+
+/** Un fichier de la bibliothèque C#, avec ses messages dans chaque langue. */
+export const bibliothequeEnLangues = (cs: string, codes: string[]): string =>
+  traduireLaBibliotheque(cs, codes, { chaine: chaineCs, langues: (v) => `Langues.T(${v.map((m) => `(${chaineCs(m.code)}, ${chaineCs(m.texte)})`).join(', ')})`, constantes: constantesCs });
 
 /** Un message de Humalis en C#, dans chaque langue de l'application. */
 export const messageCs = (fr: string, application: Application): string =>

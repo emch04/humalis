@@ -484,6 +484,11 @@ import SwiftUI
     versions[Langues.commun.code] ?? versions[Configuration.langues[0].code] ?? versions.values.first ?? ""
 }
 
+/** Un message de Humalis dans la langue choisie ; appelé de partout, il la relit sur l'appareil. */
+func messageHumalis(_ versions: [String: String]) -> String {
+    versions[Configuration.langueEnvoyee] ?? versions[Configuration.langues[0].code] ?? versions.values.first ?? ""
+}
+
 struct SelecteurLangueHumalis: View {
     var body: some View {
         Picker("Langue", selection: Binding(get: { Langues.commun.code }, set: { Langues.commun.changer($0) })) {
