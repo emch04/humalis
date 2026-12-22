@@ -95,11 +95,12 @@ public static partial class Serveur
         bool Finie() => suite.Arretee || (compte is not null && Session.IdCompte != compte);
         var depuis = PreuveRecente.Combien;
         HttpResponseMessage? reponse = null;
+        HttpRequestMessage? envoyee = null;
         async Task Ouvrir()
         {
             reponse?.Dispose();
             reponse = null;
-            using var requete = Requete(uri, "POST", envoi, source);
+            var requete = envoyee = Requete(uri, "POST", envoi, source);
             if (!(source.Entetes ?? Array.Empty<(string, string)>()).Any(e => e.Item1.Equals("Accept", StringComparison.OrdinalIgnoreCase)))
             {
                 requete.Headers.Remove("Accept");
@@ -115,7 +116,7 @@ public static partial class Serveur
             try
             {
                 await Ouvrir();
-                if ((int)reponse!.StatusCode == 401 && source.Session && await Session.Renouveler()) await Ouvrir();
+                if ((int)reponse!.StatusCode == 401 && source.Session && await PeutRepartir(envoyee!, reponse, source)) await Ouvrir();
                 if (!reponse!.IsSuccessStatusCode)
                 {
                     var corps = await CorpsBorneHumalis.Lire(reponse, annulation: suite.Jeton);

@@ -110,12 +110,17 @@ extension Serveur {
         let flux: URLSession.AsyncBytes, http: HTTPURLResponse
         do {
             var lue = try await ouvrirSuite(r, suite)
-            if lue.1.statusCode == 401, source.session, await Session.commun.renouveler(), let jeton = Session.commun.jeton {
-                r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
-                lue = try await ouvrirSuite(r, suite)
+            var refusee = Data()
+            if lue.1.statusCode == 401, source.session {
+                refusee = try await debutDuFluxHumalis(lue.0)
+                if try await peutRepartir(r, refusee, source: source), let jeton = Session.commun.jeton {
+                    r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
+                    lue = try await ouvrirSuite(r, suite)
+                    refusee = Data()
+                }
             }
             if !(200..<300).contains(lue.1.statusCode) {
-                var corps = try await debutDuFluxHumalis(lue.0)
+                var corps = refusee.isEmpty ? try await debutDuFluxHumalis(lue.0) : refusee
                 guard PreuveRecenteHumalis.commun.demandee(corps, lue.1, source: source) else { throw await refusDe(corps, code: lue.1.statusCode, source: source) }
                 try await PreuveRecenteHumalis.commun.assurer(depuis: depuis)
                 lue = try await ouvrirSuite(r, suite)

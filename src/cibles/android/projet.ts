@@ -295,7 +295,7 @@ function sourcesKotlin(paquet: string, application: Application, serveur: string
           : []),
         ...(s.enveloppe !== undefined ? [`enveloppe = ${chaineKotlin(s.enveloppe)}`] : []),
         ...(s.erreurDans !== undefined ? [`erreurDans = ${chaineKotlin(s.erreurDans)}`] : []),
-        ...(s.session || s.passerelle ? ['session = true'] : []),
+        ...(s.session ? ['session = true'] : s.passerelle ? ['session = true', 'compte = false'] : []),
         `essais = ${s.essais ?? 2}`,
         `delai = ${(s.delai ?? 10) * 1000}`,
         ...(noms.length ? [`noms = NomsDeSource(listOf(${noms.map(([api, interne]) => `${chaineKotlin(api)} to ${chaineKotlin(interne)}`).join(', ')})${libres.length ? `, libres = setOf(${libres.map(chaineKotlin).join(', ')})` : ''})`] : []),

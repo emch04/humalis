@@ -1749,6 +1749,8 @@ data class SourceHumalis(
     val enveloppe: String? = null,
     val erreurDans: String? = null,
     val session: Boolean = false,
+    /** « session astratra » : l'API donne elle-même la session. Une passerelle du serveur emploie seulement la sienne. */
+    val compte: Boolean = session,
     val essais: Int = 2,
     val delai: Int = 10000,
     val noms: NomsDeSource = NomsDeSource(),
@@ -1781,7 +1783,7 @@ object PreuveRecente {
     private var enCours: Deferred<String?>? = null
 
     fun demandee(code: Int, corps: String, source: SourceHumalis?): Boolean =
-        demander != null && source?.session == true && code == 403 && texte(champ(lireJson(corps), "code")) == "preuve_recente_requise"
+        demander != null && source?.compte == true && code == 403 && texte(champ(lireJson(corps), "code")) == "preuve_recente_requise"
 
     /** Attend une preuve donnée après « depuis » ; lève la raison si la personne renonce. */
     suspend fun assurer(depuis: Int) {
@@ -1878,12 +1880,26 @@ object Serveur {
         // Le même numéro à chaque essai : le serveur ne fait le travail qu'une fois.
         if (cleEnvoi != null) entetes["X-Humalis-Envoi"] = cleEnvoi
         var r = essayer(adresse, methode, corps, entetes, source)
-        if (r.code == 401 && (source == null || source.session) && Session.renouveler()) {
+        if (r.code == 401 && (source == null || source.session) && peutRepartir(entetes, r, source)) {
             Session.jeton?.let { entetes["Authorization"] = "Bearer " + it }
             r = essayer(adresse, methode, corps, entetes, source)
         }
         retenirCsrf(r)
         return r
+    }
+
+    /**
+     * Après un 401 : vrai si la requête peut repartir avec un jeton neuf. Quand la session de l'API est toujours ouverte, le 401
+     * est sa réponse (un mot de passe actuel faux) : elle est levée tout de suite, et un envoi ne part jamais deux fois.
+     */
+    private suspend fun peutRepartir(entetes: Map<String, String>, r: Reponse, source: SourceHumalis?): Boolean {
+        val jeton = Session.jeton
+        if (source != null && source.compte && jeton != null) {
+            // Une autre requête vient de renouveler la session.
+            if (entetes["Authorization"] != "Bearer " + jeton) return true
+            if (sessionOuverte(source)) throw refusSessionOuverte(r, source) ?: refus(r, source)
+        }
+        return Session.renouveler()
     }
 
     /** Les en-têtes d'un appel : la session (ou le jeton CSRF d'un visiteur), et ceux de la source. */
@@ -2250,15 +2266,30 @@ object Serveur {
      * toujours ouverte, l'API refuse autre chose (un mot de passe actuel faux) et sa phrase le dit.
      */
     private suspend fun refusDe(r: Reponse, source: SourceHumalis?): ErreurHumalis {
-        if (source != null && r.code == 401 && source.session && source.erreurDans != null) {
-            val t = texte(suivre(lireJson(r.corps), source.erreurDans))
-            if (t.isNotEmpty() && sessionOuverte(source)) return ErreurHumalis(t.substring(0, 1).uppercase() + t.substring(1) + (if (t.endsWith(".")) "" else "."), statut = r.code)
-        }
+        if (source != null && r.code == 401 && source.compte) refusSessionOuverte(r, source)?.let { if (sessionOuverte(source)) return it }
         return refus(r, source)
     }
 
-    /** La session de cette API est-elle toujours ouverte ? Une coupure ne le prouve pas. */
+    /** Ce que l'API dit d'un 401 quand la session est ouverte ; rien sans phrase d'elle. */
+    private fun refusSessionOuverte(r: Reponse, source: SourceHumalis): ErreurHumalis? {
+        if (source.erreurDans == null) return null
+        val t = texte(suivre(lireJson(r.corps), source.erreurDans))
+        return if (t.isEmpty()) null else ErreurHumalis(t.substring(0, 1).uppercase() + t.substring(1) + (if (t.endsWith(".")) "" else "."), statut = r.code)
+    }
+
+    private val relectures = HashMap<String, Deferred<Boolean>>()
+    private val porteeDesRelectures = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** La session de cette API est-elle toujours ouverte ? Des refus arrivés ensemble partagent une seule relecture. */
     private suspend fun sessionOuverte(source: SourceHumalis): Boolean {
+        val relecture = synchronized(relectures) {
+            relectures[source.adresse]?.takeIf { it.isActive } ?: porteeDesRelectures.async { relireLaSession(source) }.also { relectures[source.adresse] = it }
+        }
+        return relecture.await()
+    }
+
+    /** Une coupure ne prouve pas que la session est ouverte. */
+    private suspend fun relireLaSession(source: SourceHumalis): Boolean {
         if (Session.jeton == null) return false
         val adresse = adresseComplete("/auth/me", null, source, emptyList())
         val lue = try { lancer(adresse, "GET", null, entetesDe(adresse, "GET", source), source.delai) } catch (e: IOException) { return false }

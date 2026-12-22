@@ -77,6 +77,7 @@ operator fun <T> State<T>.setValue(ici: Any?, prop: kotlin.reflect.KProperty<*>,
     ecrire('Serveur.kt', importer(fichier('Serveur.kt')).replace('connexion.setFixedLengthStreamingMode(total)', '').replaceAll('android.util.Base64.encodeToString(octets, android.util.Base64.NO_WRAP)', 'java.util.Base64.getEncoder().encodeToString(octets)').replaceAll('Dispatchers.Main.immediate', 'Dispatchers.Unconfined').replaceAll('Dispatchers.Main', 'Dispatchers.Unconfined'));
     ecrire('Essai.kt', `package ${paquet}
 import java.io.File
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 object Appli { val contexte = Contexte() }
 class Contexte { val cacheDir = File(${JSON.stringify(join(dossier, 'fichiers'))}) }

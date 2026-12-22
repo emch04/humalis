@@ -112,7 +112,7 @@ export const SUITES_SERVEUR_KT = String.raw`
                 }
                 if (finie()) return
                 if (r.code in 200..299) return lireSuite(connexion, source, ::finie, surFiche)
-                if (r.code == 401 && source.session && !renouvelee && Session.renouveler()) {
+                if (r.code == 401 && source.session && !renouvelee && peutRepartir(entetes, r, source)) {
                     renouvelee = true
                     Session.jeton?.let { entetes["Authorization"] = "Bearer " + it }
                 } else if (!prouvee && PreuveRecente.demandee(r.code, r.corps, source)) {
