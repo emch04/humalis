@@ -76,8 +76,10 @@ sealed class Fin(Action a) : IDisposable { public void Dispose() => a(); }
   }, 240_000);
 
   it('la fenêtre arrête la page d’avant, son en-tête et son pied, avant de montrer la suivante', () => {
-    const afficher = /private void Afficher\(PageHumalis page\)[\s\S]*?\n {4}\}/.exec(lire('Humalis/Systeme.cs'))![0];
-    expect(afficher).toMatch(/vie\?\.Dispose\(\);\s*vie = Effet\.Racine\(\(\) =>\s*\{[^}]*entete\.Content = [^}]*pied\.Content = [^}]*contenu\.Content = page\.Construire\(\);\s*\}\);/);
+    const systeme = lire('Humalis/Systeme.cs');
+    expect(systeme).toMatch(/vue\.Vie = Effet\.Racine\(\(\) =>\s*\{[^}]*vue\.Entete = [^}]*vue\.Pied = [^}]*vue\.Contenu = Construire\(\);\s*\}\);/);
+    expect(systeme).toMatch(/internal void Jeter\(\)\s*\{\s*Quitter\(\);\s*LacherVue\(\);/);
+    expect(systeme).toMatch(/if \(garder && Page is not null && actuelle is \{ \} ici\) Couvrir\(Page, ici\);\s*else Page\?\.Jeter\(\);/);
   });
   it('une action n’appartient à aucune zone de la page', () => {
     expect(/async void Lancer\(Func<Task>\? action\)[\s\S]*?\n {4}\}/.exec(lire('Humalis/Interface.cs'))![0]).toContain('Effet.APart(');
@@ -115,10 +117,10 @@ public static class UI { public static void Lancer(Func<Task>? a) => a?.Invoke()
 public static class Messages { public static void Afficher(string t, string g) => Console.WriteLine("§" + t); }
 public static class Session
 {
-    public static readonly Signal Qui = new(); public static bool Pret => true; public static Task Attendre() => Task.CompletedTask;
+    public static readonly Signal Qui = new(); public static event Action? SessionFermee; public static void Fermer() => SessionFermee?.Invoke(); public static bool Pret => true; public static Task Attendre() => Task.CompletedTask;
     public static bool Autorise(string q) => Qui.Lire() is string r && (q == "connecte" || q == "role:" + r);
 }
-public class PageHumalis(string nom, string? reservee, string? sinon) { public string Nom => nom; public string? Reservee => reservee; public string? Sinon => sinon; public void Quitter() { } public Task Charger() => Task.CompletedTask; }
+public class PageHumalis(string nom, string? reservee, string? sinon) { public string Nom => nom; public string? Reservee => reservee; public string? Sinon => sinon; public readonly Dictionary<string, FrameworkElement> Ancres = new(); public void Couvrir() { } public void Decouvrir() { } public void Jeter() { } public void LacherVue() { } public Task Charger() => Task.CompletedTask; }
 `);
       writeFileSync(join(d, 'Programme.cs'), `using Humalis; using System; using System.Collections.Generic;
 Routeur.Fabrique = (nom, _) => nom switch { "app" => new PageHumalis("app", "connecte", "connexion"), "gestion" => new PageHumalis("gestion", "role:gerant", "app"), _ => new PageHumalis(nom, null, null) };

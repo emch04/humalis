@@ -17,7 +17,7 @@ namespace Humalis;
 /// Écoute « adresse/direct » tant que la page est ouverte. Tout se passe sur le fil de l'interface :
 /// la lecture attend sans le bloquer, et la page se réécrit sans changer de fil.
 /// </summary>
-public sealed class Direct : IDisposable
+public sealed class Direct : IDisposable, ISuspendre
 {
     private static readonly HttpClient http = new(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
 
@@ -28,6 +28,8 @@ public sealed class Direct : IDisposable
     private readonly CancellationTokenSource fin = new();
     private bool enCours;
     private bool encore;
+    private bool suspendue;
+    private bool enRetard;
 
     public Func<Task> Relire { get; set; }
 
@@ -83,6 +85,8 @@ public sealed class Direct : IDisposable
     /// <summary>Une lecture à la fois, et une de plus si une annonce arrive pendant : la dernière réponse est toujours la plus récente.</summary>
     private async void Demander()
     {
+        // Page couverte : une seule lecture partira à son retour, pas une par changement.
+        if (suspendue) { enRetard = true; return; }
         if (enCours)
         {
             encore = true;
@@ -102,6 +106,15 @@ public sealed class Direct : IDisposable
         // Une relecture manquée ne dit rien : la prochaine annonce ou la reconnexion la refera.
         catch (Exception) { }
         finally { enCours = false; }
+    }
+
+    public void Suspendre() => suspendue = true;
+    public void Reprendre()
+    {
+        suspendue = false;
+        if (!enRetard) return;
+        enRetard = false;
+        Demander();
     }
 
     public void Dispose() => fin.Cancel();

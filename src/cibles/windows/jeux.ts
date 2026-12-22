@@ -549,7 +549,7 @@ public static class JeuHumalis
 }
 
 /// <summary>60 pas par seconde, quel que soit l'écran ; rattrape 5 pas au plus par image, puis ralentit.</summary>
-public sealed class BoucleDeJeu : IDisposable
+public sealed class BoucleDeJeu : IDisposable, ISuspendre
 {
     private const double Duree = 1000.0 / 60.0;
     private readonly Func<Task> pas;
@@ -558,6 +558,11 @@ public sealed class BoucleDeJeu : IDisposable
     private double dernier = -1;
     private double reste;
     private bool fini;
+    private bool suspendue;
+
+    /// <summary>Page couverte : la partie attend.</summary>
+    public void Suspendre() => suspendue = true;
+    public void Reprendre() => suspendue = false;
 
     public BoucleDeJeu(Func<Task> pas, Func<bool>? actif)
     {
@@ -571,7 +576,7 @@ public sealed class BoucleDeJeu : IDisposable
         if (fini) return;
         var t = horloge.Elapsed.TotalMilliseconds;
         // La fenêtre cachée ou réduite : la partie attend.
-        if (Application.Current?.MainWindow is { IsActive: false, WindowState: WindowState.Minimized } || (actif is not null && !Effet.SansSuivre(actif)))
+        if (suspendue || Application.Current?.MainWindow is { IsActive: false, WindowState: WindowState.Minimized } || (actif is not null && !Effet.SansSuivre(actif)))
         {
             dernier = -1;
             return;
@@ -611,7 +616,7 @@ public sealed class BoucleDeJeu : IDisposable
 
 /// <summary>Une scène : garde les proportions écrites et suit la largeur de la page ; 60 pas par seconde si elle a des
 /// animations ou des particules.</summary>
-public sealed class SceneHumalis : FrameworkElement
+public sealed class SceneHumalis : FrameworkElement, IVueARefaire
 {
     private const double Duree = 1000.0 / 60.0;
 

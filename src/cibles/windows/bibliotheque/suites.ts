@@ -31,7 +31,7 @@ public sealed class ReponseOuverteHumalis : IDisposable
 }
 
 /// <summary>Les réponses qu'une page (ou un composant) reçoit encore : elles se ferment avec elle.</summary>
-public sealed class ReponsesOuvertesHumalis : IDisposable
+public sealed class ReponsesOuvertesHumalis : IDisposable, ISuspendre
 {
     private static readonly List<ReponseOuverteHumalis> toutes = new();
     private static readonly List<ReponseOuverteHumalis> avecSession = new();
@@ -39,7 +39,22 @@ public sealed class ReponsesOuvertesHumalis : IDisposable
 
     /// <summary>« arreter la reponse ».</summary>
     public static void ArreterTout() { foreach (var suite in toutes.ToList()) suite.Arreter(); }
-    public void Dispose() { foreach (var suite in ouvertes.ToList()) suite.Arreter(); }
+    public void Dispose()
+    {
+        foreach (var suite in ouvertes.ToList()) suite.Arreter();
+        Reprendre();
+    }
+
+    /// <summary>Page couverte : ce qui arrive attend son retour, dans l'ordre.</summary>
+    private TaskCompletionSource? retour;
+    public void Suspendre() => retour ??= new();
+    public void Reprendre()
+    {
+        var attendu = retour;
+        retour = null;
+        attendu?.TrySetResult();
+    }
+    internal Task Devant() => retour?.Task ?? Task.CompletedTask;
 
     internal ReponseOuverteHumalis Ouvrir(bool deLaSession)
     {
@@ -179,6 +194,8 @@ public static partial class Serveur
                     continue;
                 }
                 lues++;
+                await page.Devant();
+                if (Finie()) return;
                 await surFiche(source.Noms is { } noms ? noms.Recus(fiche) : fiche);
                 // Un envoi du bloc est refusé : l'événement s'arrête, la réponse aussi.
                 if (Finie() || tantQue?.Invoke() == false) return;

@@ -53,8 +53,18 @@ public sealed class Signal
     internal void Desabonner(Effet e) => abonnes.Remove(e);
 }
 
+/// <summary>Ce qui attend quand sa page est couverte par une autre, et reprend quand elle revient devant.</summary>
+public interface ISuspendre
+{
+    void Suspendre();
+    void Reprendre();
+}
+
+/// <summary>Un dessin qui ne survit pas à son départ de l'écran (une scène) : sa page le refait en revenant.</summary>
+public interface IVueARefaire { }
+
 /// <summary>Un calcul qui suit les variables qu'il lit, relancé quand l'une change.</summary>
-public sealed class Effet : IDisposable
+public sealed class Effet : IDisposable, ISuspendre
 {
     // Deux questions à part : à qui appartient ce qui est créé ici, et qui suit ce qui est lu ici.
     [ThreadStatic] private static Effet? courant;
@@ -67,6 +77,8 @@ public sealed class Effet : IDisposable
     private readonly int profondeur;
     private bool fini;
     private bool planifie;
+    private bool suspendu;
+    private bool enRetard;
     private readonly bool racine;
 
     public Effet(Action corps) : this(corps, false) { }
@@ -111,6 +123,7 @@ public sealed class Effet : IDisposable
     {
         if (fini) return;
         planifie = false;
+        if (suspendu) { enRetard = true; return; }
         Nettoyer();
         var (avant, lisait) = (courant, lecteur);
         (courant, lecteur) = (this, racine ? null : this);
@@ -138,6 +151,23 @@ public sealed class Effet : IDisposable
         Nettoyer();
     }
 
+    /// <summary>Lui et tout ce qu'il a créé : les changements sont notés, rien ne repart.</summary>
+    public void Suspendre()
+    {
+        suspendu = true;
+        foreach (var e in enfants.ToArray()) (e as ISuspendre)?.Suspendre();
+    }
+
+    /// <summary>Ce qui a changé entre-temps repart une fois, quel que soit le nombre de changements.</summary>
+    public void Reprendre() => Lot(() =>
+    {
+        suspendu = false;
+        foreach (var e in enfants.ToArray()) (e as ISuspendre)?.Reprendre();
+        if (!enRetard) return;
+        enRetard = false;
+        Planifier();
+    });
+
     // Les changements d'un même geste sont regroupés : chaque effet repart une fois, les parents d'abord.
     private static readonly List<Effet> file = new();
     private static int lot;
@@ -145,6 +175,7 @@ public sealed class Effet : IDisposable
     internal void Planifier()
     {
         if (fini || planifie) return;
+        if (suspendu) { enRetard = true; return; }
         planifie = true;
         file.Add(this);
         if (lot == 0) Vider();

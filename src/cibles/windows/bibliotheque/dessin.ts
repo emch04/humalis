@@ -670,7 +670,7 @@ public static class Dessin
             }
             else if (!montree) Retirer();
         });
-        Effet.Attacher(new Fermeture(Retirer));
+        Effet.Attacher(new FenetrePosee(Retirer, Fermer));
         return Poser(new Border(), () => StyleDessine.Absent);
 
         Border Construire()
@@ -1103,6 +1103,9 @@ public sealed class PageDessinee : Grid
             Children.Add(Fixes);
         }
         finally { EnCours = avant; }
+        // Revenue devant après une autre page : l'échelle est celle de l'autre, la sienne se recalcule.
+        var ouverte = false;
+        Loaded += (_, _) => { if (ouverte) { vue = default; InvalidateMeasure(); } ouverte = true; };
     }
 
     protected override Size MeasureOverride(Size dispo)

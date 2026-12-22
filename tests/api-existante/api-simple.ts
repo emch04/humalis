@@ -100,6 +100,7 @@ public static class Configuration { public static string Serveur = "http://127.0
 public static class Coffre { static readonly Dictionary<string, string> d = new(); public static string? Lire(string c) => d.GetValueOrDefault(c); public static void Ecrire(string c, string v) => d[c] = v; public static void Effacer(string c) => d.Remove(c); }
 public static class Messages { public static readonly List<string> Dits = new(); public static void Afficher(string t, string g = "info") { Dits.Add(t); Console.WriteLine("message : " + t); } }
 public static class UI { public static Task OuvrirExterne(string u) => Task.CompletedTask; }
+public interface ISuspendre { void Suspendre(); void Reprendre(); }
 public static class Limites { public static string? Faute(string a, string v, string? i, Fiche e) => null; }
 public sealed class Signal { public object? Valeur; public Signal(object? v = null) { Valeur = v; } public object? Lire() => Valeur; public void Ecrire(object? v) { Valeur = v; } }
 public sealed class EtatRequete { public string Statut = "", Message = ""; public void Changer(string s, string m = "") { Statut = s; Message = m; } }

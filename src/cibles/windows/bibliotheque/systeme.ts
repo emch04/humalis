@@ -319,9 +319,10 @@ public static class Messages
 }
 
 /// <summary>« apres 3 secondes : », « toutes les 5 secondes : » ; arrêtées quand la page est quittée.</summary>
-public sealed class Minuterie : IDisposable
+public sealed class Minuterie : IDisposable, ISuspendre
 {
     private readonly DispatcherTimer minuterie;
+    private bool attend;
 
     private Minuterie(double millisecondes, bool repete, Func<Task> action, Func<bool>? tantQue)
     {
@@ -333,6 +334,19 @@ public sealed class Minuterie : IDisposable
             UI.Lancer(action);
         };
         minuterie.Start();
+    }
+
+    /// <summary>Page couverte : elle s'arrête ; devant de nouveau, elle repart pour un délai entier. Celle qui a déjà sonné ne ressonne pas.</summary>
+    public void Suspendre()
+    {
+        attend |= minuterie.IsEnabled;
+        minuterie.Stop();
+    }
+
+    public void Reprendre()
+    {
+        if (attend) minuterie.Start();
+        attend = false;
     }
 
     public static Minuterie Apres(double millisecondes, Func<Task> action, Func<bool>? tantQue = null) => new(millisecondes, false, action, tantQue);
@@ -390,11 +404,36 @@ public abstract class BlocHumalis
     private readonly Dictionary<string, EtatRequete> etats = new();
     protected readonly Dictionary<string, Func<Task>> relances = new();
 
+    private bool quittee, couverte, reprend;
+
     public virtual void Quitter()
     {
+        quittee = true;
         foreach (var d in aArreter) d.Dispose();
         aArreter.Clear();
         directs.Clear();
+    }
+
+    /// <summary>Couverte par une autre page : son état reste, ses réactions attendent ; le micro et la caméra s'arrêtent.</summary>
+    public virtual void Suspendre()
+    {
+        if (couverte) return;
+        couverte = true;
+        foreach (var d in aArreter.ToArray())
+        {
+            if (d is ISuspendre s) s.Suspendre();
+            else if (d is not Fermeture) d.Dispose();
+        }
+    }
+
+    /// <summary>Devant de nouveau : ses réactions reprennent, sans rejouer ce qu'elle a manqué, et ses lectures sont refaites une fois.</summary>
+    public virtual void Reprendre()
+    {
+        if (!couverte) return;
+        (couverte, reprend) = (false, true);
+        try { Effet.Lot(() => { foreach (var d in aArreter.ToArray()) (d as ISuspendre)?.Reprendre(); }); }
+        finally { reprend = false; }
+        UI.Lancer(RelireTout);
     }
 
     private readonly Dictionary<string, Direct> directs = new();
@@ -409,10 +448,16 @@ public abstract class BlocHumalis
         }
         var direct = new Direct(adresse, relire);
         directs[adresse] = direct;
-        aArreter.Add(direct);
+        Arreter(direct);
     }
 
-    protected void Arreter(IDisposable d) => aArreter.Add(d);
+    /// <summary>Ce qui s'arrête avec la page. Arrivé trop tard (une réponse attendue après son départ), il s'arrête tout de suite, ou attend son retour.</summary>
+    protected void Arreter(IDisposable d)
+    {
+        if (quittee) { d.Dispose(); return; }
+        aArreter.Add(d);
+        if (couverte) (d as ISuspendre)?.Suspendre();
+    }
 
     protected Signal Visibilite(string id, bool depart = true)
     {
@@ -432,7 +477,7 @@ public abstract class BlocHumalis
         Arreter(new Effet(() =>
         {
             var lue = V.B(Visibilite(id, false).Lire());
-            if (ouverte && !lue) UI.Lancer(action);
+            if (ouverte && !lue && !reprend) UI.Lancer(action);
             ouverte = lue;
         }));
     }
@@ -529,7 +574,8 @@ public abstract class BlocHumalis
                 voile = null;
             }
         });
-        aArreter.Add(new Fermeture(() => { if (voile is not null) FenetrePrincipale.Courante?.Couche.Children.Remove(voile); voile = null; }));
+        void Retirer() { if (voile is not null) FenetrePrincipale.Courante?.Couche.Children.Remove(voile); voile = null; }
+        Arreter(new FenetrePosee(Retirer, () => Visibilite(id, false).Ecrire(false)));
         return place;
     }
 
@@ -539,6 +585,21 @@ public abstract class BlocHumalis
 public sealed class Fermeture(Action action) : IDisposable
 {
     public void Dispose() => action();
+}
+
+/// <summary>Une fenêtre posée par-dessus la page : elle s'en va avec elle, et se ferme quand une autre page la couvre.</summary>
+public sealed class FenetrePosee(Action retirer, Action fermer) : IDisposable, ISuspendre
+{
+    public void Dispose() => retirer();
+    public void Suspendre() { retirer(); fermer(); }
+    public void Reprendre() { }
+}
+
+/// <summary>Ce qu'une page montre, gardé tant qu'elle est couverte par une autre.</summary>
+public sealed class VueDePage
+{
+    internal Effet? Vie;
+    internal FrameworkElement? Entete, Pied, Contenu;
 }
 
 /// <summary>Une page Humalis : ce qu'elle affiche, ce qu'elle fait au chargement, ce qu'elle arrête en partant.</summary>
@@ -558,6 +619,52 @@ public abstract class PageHumalis : BlocHumalis
 
     /// <summary>« page "profil" dans "espace" » : la page montrée à l'endroit de « sous page ».</summary>
     public virtual PageHumalis? Enfant { get; set; }
+
+    /// <summary>Sa vue, tant qu'elle est gardée, et la place où la personne l'a laissée.</summary>
+    public VueDePage? Vue { get; private set; }
+    public double Defilement { get; set; }
+    internal readonly Dictionary<string, FrameworkElement> Ancres = new();
+
+    /// <summary>Sa vue, construite si elle ne l'est pas : tout ce qu'elle suit, en-tête et pied compris, s'arrête avec elle.</summary>
+    public VueDePage Composer(Func<FrameworkElement?>? entete, Func<FrameworkElement?>? pied)
+    {
+        if (Vue is { } gardee) return gardee;
+        var vue = Vue = new VueDePage();
+        vue.Vie = Effet.Racine(() =>
+        {
+            vue.Entete = SansEntete ? null : entete?.Invoke();
+            vue.Pied = SansPied ? null : pied?.Invoke();
+            vue.Contenu = Construire();
+        });
+        return vue;
+    }
+
+    /// <summary>La vue s'en va, l'état de la page reste : elle se refera en revenant.</summary>
+    public void LacherVue()
+    {
+        Vue?.Vie?.Dispose();
+        Vue = null;
+        Ancres.Clear();
+    }
+
+    /// <summary>Quittée pour de bon.</summary>
+    internal void Jeter()
+    {
+        Quitter();
+        LacherVue();
+    }
+
+    internal void Couvrir()
+    {
+        Suspendre();
+        Vue?.Vie?.Suspendre();
+    }
+
+    internal void Decouvrir()
+    {
+        Vue?.Vie?.Reprendre();
+        Reprendre();
+    }
 
     protected FrameworkElement SousPage() => Enfant?.Construire() ?? new Border();
 
@@ -610,6 +717,18 @@ public sealed class PageImbriquee : PageHumalis
         await parente.EnBas();
     }
 
+    public override void Suspendre()
+    {
+        enfant.Suspendre();
+        parente.Suspendre();
+    }
+
+    public override void Reprendre()
+    {
+        parente.Reprendre();
+        enfant.Reprendre();
+    }
+
     public override void Quitter()
     {
         enfant.Quitter();
@@ -638,19 +757,40 @@ public abstract class ComposantHumalis : BlocHumalis
     internal void Suivre()
     {
         Montes.Add(this);
-        Effet.Attacher(new Fermeture(() => { Montes.Remove(this); Quitter(); }));
+        Effet.Attacher(new VieDeComposant(this));
+    }
+
+    /// <summary>Sa page couverte, il attend avec elle ; ses raccourcis aussi.</summary>
+    private sealed class VieDeComposant(ComposantHumalis c) : IDisposable, ISuspendre
+    {
+        public void Dispose() { Montes.Remove(c); c.Quitter(); }
+        public void Suspendre() { Montes.Remove(c); c.Suspendre(); }
+        public void Reprendre() { if (!Montes.Contains(c)) Montes.Add(c); c.Reprendre(); }
     }
 }
 
 /// <summary>« quand on arrete d'ecrire dans » : l'action part après un temps sans frappe.</summary>
-public sealed class Pause : IDisposable
+public sealed class Pause : IDisposable, ISuspendre
 {
     private readonly DispatcherTimer minuterie;
+    private bool attend;
 
     public Pause(double millisecondes, Func<Task> action)
     {
         minuterie = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Max(1, millisecondes)) };
         minuterie.Tick += (_, _) => { minuterie.Stop(); UI.Lancer(action); };
+    }
+
+    public void Suspendre()
+    {
+        attend |= minuterie.IsEnabled;
+        minuterie.Stop();
+    }
+
+    public void Reprendre()
+    {
+        if (attend) minuterie.Start();
+        attend = false;
     }
 
     public void Relancer()
@@ -673,22 +813,46 @@ public static class Routeur
     /// <summary>Le lien vers la page montrée porte le style de la page ouverte.</summary>
     public static bool EstOuverte(string nom) => Page?.Nom == nom;
 
-    private static readonly List<(string nom, Arguments arguments)> historique = new();
-    private static (string nom, Arguments arguments)? actuelle;
-
-    public static void Aller(string nom, Arguments? arguments = null)
+    /// <summary>Une page couverte : « revenir » la retrouve telle qu'elle était.</summary>
+    private sealed class Etape(string nom, Arguments arguments, PageHumalis page)
     {
-        if (actuelle is not null) historique.Add(actuelle.Value);
-        Ouvrir(nom, arguments ?? new Arguments());
+        public string Nom => nom;
+        public Arguments Arguments => arguments;
+        /// <summary>Rien quand elle est à refaire : trop loin dans l'historique, ou la session a changé.</summary>
+        public PageHumalis? Page = page;
     }
 
+    private static readonly List<Etape> historique = new();
+    private static (string nom, Arguments arguments)? actuelle;
+
+    /// <summary>Les dernières pages gardent leur vue, prête à revenir ; les autres gardent leur état, et la refont. Une vue pèse lourd en mémoire.</summary>
+    private const int VuesGardees = 3, PagesGardees = 30;
+
+    // Les pages d'un compte ne reviennent pas devant une autre personne.
+    static Routeur() => Session.SessionFermee += () => { foreach (var e in historique) Jeter(e); };
+
+    private static void Jeter(Etape e)
+    {
+        e.Page?.Jeter();
+        e.Page = null;
+    }
+
+    private static void Couvrir(PageHumalis page, (string nom, Arguments arguments) ou)
+    {
+        page.Couvrir();
+        historique.Add(new Etape(ou.nom, ou.arguments, page));
+        if (historique.Count > VuesGardees) historique[^(VuesGardees + 1)].Page?.LacherVue();
+        if (historique.Count > PagesGardees) Jeter(historique[^(PagesGardees + 1)]);
+    }
+
+    public static void Aller(string nom, Arguments? arguments = null) => Ouvrir(nom, arguments ?? new Arguments(), garder: true);
+
     /// <summary>« avec ancre "desserts" » : les endroits de la page où un lien peut mener.</summary>
-    private static readonly Dictionary<string, FrameworkElement> ancres = new();
     private static string? ancreAttendue;
 
     public static FrameworkElement Ancre(string nom, FrameworkElement element)
     {
-        ancres[nom] = element;
+        if (Page is not null) Page.Ancres[nom] = element;
         element.Loaded += (_, _) =>
         {
             if (ancreAttendue != nom) return;
@@ -706,13 +870,14 @@ public static class Routeur
             ancreAttendue = ancre;
             Aller(page, arguments);
         }
-        else if (ancres.TryGetValue(ancre, out var element)) element.BringIntoView();
+        else if (Page is not null && Page.Ancres.TryGetValue(ancre, out var element)) element.BringIntoView();
         return Task.CompletedTask;
     }
 
     /// <summary>Les onglets de l'application : chacun ouvre sa page en partant de zéro (sans historique).</summary>
     public static void Racine(string nom)
     {
+        foreach (var e in historique) Jeter(e);
         historique.Clear();
         actuelle = null;
         Ouvrir(nom, new Arguments());
@@ -759,13 +924,28 @@ public static class Routeur
         }
         var avant = historique[^1];
         historique.RemoveAt(historique.Count - 1);
-        Ouvrir(avant.nom, avant.arguments);
+        if (avant.Page is not { } gardee || (gardee.Reservee is { } qui && !Session.Autorise(qui)))
+        {
+            Jeter(avant);
+            Ouvrir(avant.Nom, avant.Arguments);
+            return;
+        }
+        Page?.Jeter();
+        actuelle = (avant.Nom, avant.Arguments);
+        PeutRevenir.Ecrire(historique.Count > 0);
+        Page = gardee;
+        Garder(gardee, avant.Nom, avant.Arguments);
+        gardee.Decouvrir();
+        Montrer?.Invoke(gardee);
     }
 
     /// <summary>Redessine la page actuelle (après un changement de thème).</summary>
     public static void Redessiner()
     {
-        if (Page is not null) Montrer?.Invoke(Page);
+        foreach (var e in historique) e.Page?.LacherVue();
+        if (Page is null) return;
+        Page.LacherVue();
+        Montrer?.Invoke(Page);
     }
 
     /// <summary>Ce qui surveille la session tant qu'une page réservée est montrée.</summary>
@@ -788,7 +968,7 @@ public static class Routeur
         }));
     }
 
-    private static async void Ouvrir(string nom, Arguments arguments)
+    private static async void Ouvrir(string nom, Arguments arguments, bool garder = false)
     {
         var page = Fabrique(nom, arguments);
         if (page is null)
@@ -802,12 +982,12 @@ public static class Routeur
             if (!Session.Autorise(qui))
             {
                 voulue = (nom, arguments);
-                if (page.Sinon is { } sinon && sinon != nom) Ouvrir(sinon, new Arguments());
+                if (page.Sinon is { } sinon && sinon != nom) Ouvrir(sinon, new Arguments(), garder);
                 return;
             }
         }
-        Page?.Quitter();
-        ancres.Clear();
+        if (garder && Page is not null && actuelle is { } ici) Couvrir(Page, ici);
+        else Page?.Jeter();
         actuelle = (nom, arguments);
         PeutRevenir.Ecrire(historique.Count > 0);
         Page = page;
@@ -945,25 +1125,37 @@ public sealed class FenetrePrincipale : Window
         else cadre.ClearValue(MinHeightProperty);
     }
 
-    /// <summary>Tout ce que la page montrée suit, son en-tête et son pied compris.</summary>
-    private Effet? vie;
+    private PageHumalis? montree;
+
+    /// <summary>Une scène ou un média arrêtés par leur départ de l'écran ne reprennent pas : la page se refait, avec son état.</summary>
+    private static bool ARefaire(DependencyObject? d)
+    {
+        if (d is null) return false;
+        if (d is IVueARefaire or MediaElement) return true;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) if (ARefaire(VisualTreeHelper.GetChild(d, i))) return true;
+        return false;
+    }
 
     private void Afficher(PageHumalis page)
     {
+        if (montree is { } avant && avant != page)
+        {
+            avant.Defilement = defilement.VerticalOffset;
+            if (ARefaire(avant.Vue?.Contenu)) avant.LacherVue();
+        }
+        montree = page;
         Title = page.Titre;
         Cadrer(page.PleineFenetre || page.Dessinee);
         // Une page dessinée tient dans la fenêtre : ce sont ses zones qui défilent. « en pleine fenetre », elle défile si elle est plus haute.
         defilement.VerticalScrollBarVisibility = page.Dessinee && !page.PleineFenetre ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         foreach (var (bouton, nom) in boutonsOnglets) bouton.IsChecked = nom == page.Nom;
-        // Ce que la page d'avant suivait s'arrête : sinon elle répondrait encore, derrière celle-ci.
-        vie?.Dispose();
-        vie = Effet.Racine(() =>
-        {
-            entete.Content = page.SansEntete ? null : construireEntete?.Invoke();
-            pied.Content = page.SansPied ? null : construireP?.Invoke();
-            contenu.Content = page.Construire();
-        });
-        defilement.ScrollToTop();
+        var vue = page.Composer(construireEntete, construireP);
+        entete.Content = vue.Entete;
+        pied.Content = vue.Pied;
+        contenu.Content = vue.Contenu;
+        // La place où la personne l'a laissée ; en haut pour une page neuve.
+        if (page.Defilement > 0) UpdateLayout();
+        defilement.ScrollToVerticalOffset(page.Defilement);
     }
 
     /// <summary>La fenêtre revient devant (après une page ouverte dans le navigateur) ; réduite, elle le reste.</summary>

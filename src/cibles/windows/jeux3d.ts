@@ -1705,7 +1705,7 @@ internal static class Vent3dHumalis
 }
 // @vent:fin
 /// <summary>Une scène 3d : dessinée par Direct3D 11 hors écran, recopiée dans une image à chaque image.</summary>
-public sealed class Scene3dHumalis : FrameworkElement
+public sealed class Scene3dHumalis : FrameworkElement, IVueARefaire
 {
     private const double Duree = 1000.0 / 60.0;
 
