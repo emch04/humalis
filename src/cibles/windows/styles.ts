@@ -186,6 +186,9 @@ export function styleDesDeclarations(declarations: [string, string][], couleurs:
       case 'text-align': if (ALIGNE[valeur]) p.push(`Alignement = ${ALIGNE[valeur]}`); break;
       case 'gap':
       case 'row-gap': { const l = longueur(valeur.split(/\s+/)[0]); if (l !== undefined) p.push(`Ecart = ${nombre(l)}`); break; }
+      case 'text-decoration':
+      case 'text-decoration-line': if (/\bunderline\b/.test(valeur)) p.push('Souligne = true'); else if (valeur === 'none') p.push('Souligne = false'); break;
+      case 'accent-color': { const c = couleurCss(valeur, couleurs); if (c) p.push(`Accent = ${c}`); break; }
       case 'opacity': if (!Number.isNaN(Number(valeur))) p.push(`Opacite = ${nombre(Number(valeur))}`); break;
       case 'line-height': {
         const l = longueur(valeur);

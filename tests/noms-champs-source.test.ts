@@ -228,6 +228,10 @@ Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 var noms = ${/Noms: (new NomsDeSource\(\(.*?\)\))/.exec(fichier(fichiers, 'Sources.cs'))![1]};
 Console.WriteLine(V.EnJson(noms.Recus(V.LireJson(${JSON.stringify(RECU)}))));
 Console.WriteLine(V.EnJson(noms.Envoyes((Fiche)V.LireJson(${JSON.stringify(ENVOYE)})!)));
+// Une liste traduite reste une liste : « filtrer … avec » et « contient » la parcourent.
+var lues = noms.Recus(V.LireJson("[{\\"creeLe\\":\\"a\\"},{\\"creeLe\\":\\"b\\"}]"));
+if (lues is not Liste) throw new Exception("la liste traduite n'est plus une liste : " + lues?.GetType());
+if (V.Filtrer(lues, new FonctionHumalis(1, _ => true)) is not Liste { Count: 2 }) throw new Exception("filtrer");
 `);
       const r = spawnSync(DOTNET, ['run', '-v', 'q', '-p:UseSharedCompilation=false'], { cwd: dossier, encoding: 'utf8', timeout: 180_000, env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' } });
       expect(r.status, r.stdout + r.stderr).toBe(0);

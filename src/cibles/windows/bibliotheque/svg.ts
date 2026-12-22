@@ -28,15 +28,8 @@ public static class Svg
             var document = XDocument.Load(flux);
             var racine = document.Root;
             if (racine is null) return null;
-            var degrades = new Dictionary<string, Color>();
-            foreach (var d in racine.Descendants().Where(e => e.Name.LocalName is "linearGradient" or "radialGradient"))
-            {
-                var arret = d.Elements().FirstOrDefault(e => e.Name.LocalName == "stop");
-                var id = (string?)d.Attribute("id");
-                if (id is not null && arret is not null && Couleur(Style(arret, "stop-color") ?? "#000") is Color c) degrades[id] = c;
-            }
             var groupe = new DrawingGroup();
-            Dessiner(racine, groupe, new Contexte(Brushes.Black, null, 1, 1, degrades));
+            Dessiner(racine, groupe, new Contexte(Brushes.Black, null, 1, 1, DegradesDe(racine), Brushes.Black));
             // La boîte de dessin (viewBox) fixe la taille et l'origine.
             var boite = ((string?)racine.Attribute("viewBox"))?.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(Nombre).ToArray();
             if (boite is { Length: 4 })
@@ -54,7 +47,48 @@ public static class Svg
         catch (Exception) { return null; }
     }
 
-    private sealed record Contexte(Brush? Remplissage, Brush? Trait, double Epaisseur, double Opacite, Dictionary<string, Color> Degrades);
+    /// <summary>Trace l'intérieur d'une icône (un carré de 24, au trait de 2 comme sur le site) dans un carré de ce côté.</summary>
+    public static void Tracer(DrawingContext dc, string interieur, Brush courante, double cote)
+    {
+        if (!lus.TryGetValue(interieur, out var racine))
+        {
+            try { racine = XDocument.Parse("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\">" + interieur + "</svg>").Root; }
+            catch (Exception) { racine = null; }
+            lus[interieur] = racine;
+        }
+        if (racine is null) return;
+        var groupe = new DrawingGroup();
+        Dessiner(racine, groupe, new Contexte(null, courante, 2, 1, DegradesDe(racine), courante));
+        dc.PushTransform(new ScaleTransform(cote / 24, cote / 24));
+        dc.DrawDrawing(groupe);
+        dc.Pop();
+    }
+
+    private static readonly Dictionary<string, XElement?> lus = new();
+
+    private static Dictionary<string, Color> DegradesDe(XElement racine)
+    {
+        var degrades = new Dictionary<string, Color>();
+        foreach (var d in racine.Descendants().Where(e => e.Name.LocalName is "linearGradient" or "radialGradient"))
+        {
+            var arret = d.Elements().FirstOrDefault(e => e.Name.LocalName == "stop");
+            var id = (string?)d.Attribute("id");
+            if (id is not null && arret is not null && Couleur(Style(arret, "stop-color") ?? "#000") is Color c) degrades[id] = c;
+        }
+        return degrades;
+    }
+
+    /// <summary>Un « svg » dans un autre : sa boîte de dessin entre dans sa place, entière et centrée.</summary>
+    private static Transform? Emboite(XElement e)
+    {
+        var boite = ((string?)e.Attribute("viewBox"))?.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(Nombre).ToArray();
+        double l = Nombre((string?)e.Attribute("width")), h = Nombre((string?)e.Attribute("height"));
+        if (e.Parent is null || boite is not { Length: 4 } || boite[2] <= 0 || boite[3] <= 0 || l <= 0 || h <= 0) return null;
+        var k = Math.Min(l / boite[2], h / boite[3]);
+        return new MatrixTransform(k, 0, 0, k, (l - boite[2] * k) / 2 - boite[0] * k, (h - boite[3] * k) / 2 - boite[1] * k);
+    }
+
+    private sealed record Contexte(Brush? Remplissage, Brush? Trait, double Epaisseur, double Opacite, Dictionary<string, Color> Degrades, Brush Courante);
 
     private static string? Style(XElement e, string nom)
     {
@@ -90,7 +124,7 @@ public static class Svg
     private static Brush? Pinceau(string? valeur, Brush? herite, Contexte c)
     {
         if (valeur is null || valeur == "inherit") return herite;
-        if (valeur == "currentColor") return Brushes.Black;
+        if (valeur == "currentColor") return c.Courante;
         var url = Regex.Match(valeur, @"url\(#([^)]+)\)");
         if (url.Success) return c.Degrades.TryGetValue(url.Groups[1].Value, out var d) ? new SolidColorBrush(d) : herite;
         return Couleur(valeur) is Color couleur ? new SolidColorBrush(couleur) : null;
@@ -122,7 +156,7 @@ public static class Svg
         var trait = Pinceau(Style(e, "stroke"), herite.Trait, herite);
         var epaisseur = Style(e, "stroke-width") is { } w ? Nombre(w) : herite.Epaisseur;
         var opacite = (Style(e, "opacity") is { } o ? Nombre(o) : 1);
-        var c = new Contexte(remplissage, trait, epaisseur, 1, herite.Degrades);
+        var c = new Contexte(remplissage, trait, epaisseur, 1, herite.Degrades, herite.Courante);
         Geometry? forme = e.Name.LocalName switch
         {
             "path" => Chemin((string?)e.Attribute("d"), Style(e, "fill-rule")),
@@ -133,7 +167,7 @@ public static class Svg
             "polyline" or "polygon" => Chemin("M" + ((string?)e.Attribute("points") ?? "") + (e.Name.LocalName == "polygon" ? "Z" : ""), Style(e, "fill-rule")),
             _ => null,
         };
-        var transformation = Transformation((string?)e.Attribute("transform"));
+        var transformation = Transformation((string?)e.Attribute("transform")) ?? (e.Name.LocalName == "svg" ? Emboite(e) : null);
         if (forme is not null)
         {
             var dessin = new GeometryDrawing(e.Name.LocalName == "line" ? null : remplissage, trait is null ? null : new Pen(trait, epaisseur) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, forme);

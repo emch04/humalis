@@ -459,10 +459,10 @@ export class GenerateurPage implements HoteActions {
         if (c.lignes) e.ligne(`val ${c.lignes} = remember { ChampsDeLignes(${depart}) }`);
         else e.ligne(`var ${c.variable} by remember { mutableStateOf(${depart}) }`);
         if (c.saisie?.valeur) {
-          // La valeur de départ, suivie tant que la personne n'y a rien changé.
+          // La valeur de départ : le champ la suit tant qu'il lui est égal, comme sur le site (un message envoyé le vide).
           const valeur = c.sorte === 'case' ? `vrai(${this.valeurs.x(c.saisie.valeur)})` : this.valeurs.t(c.saisie.valeur);
-          e.ligne(`var ${c.variable}Touche by remember { mutableStateOf(false) }`);
-          departs.push(`val ${c.variable}Depart = ${valeur}`, `LaunchedEffect(${c.variable}Depart) { if (!${c.variable}Touche) ${c.variable} = ${c.variable}Depart }`);
+          e.ligne(`var ${c.variable}Suivi by remember { mutableStateOf(${depart}) }`);
+          departs.push(`val ${c.variable}Depart = ${valeur}`, `LaunchedEffect(${c.variable}Depart) { if (${c.variable} == ${c.variable}Suivi) ${c.variable} = ${c.variable}Depart; ${c.variable}Suivi = ${c.variable}Depart }`);
         }
       }
       for (const id of this.saisiesSuivies.keys()) {
@@ -595,7 +595,7 @@ export class GenerateurPage implements HoteActions {
           for (const id of this.champsDuFormulaire.get(f.gestionnaire.cibles[0] ?? '') ?? []) {
             const champ = this.champs.find((c) => c.id === id);
             // Un champ « avec valeur … » revient à sa valeur de départ ; les autres sont vidés.
-            if (champ?.saisie?.valeur) corps.ligne(`${champ.variable} = ${champ.variable}Depart; ${champ.variable}Touche = false`);
+            if (champ?.saisie?.valeur) corps.ligne(`${champ.variable} = ${champ.variable}Depart`);
             else if (champ) corps.ligne(`${champ.variable} = ${champ.sorte === 'case' ? 'false' : '""'}`);
           }
         }
@@ -1365,7 +1365,6 @@ export class GenerateurPage implements HoteActions {
     const sorte = saisie?.sorte ?? 'texte';
     const suivies = this.saisiesSuivies.get(noeud.id) ?? [];
     const apres = [
-      ...(saisie?.valeur ? [`${v}Touche = true`] : []),
       ...suivies.filter((s) => s.pause === undefined).map((s) => `portee.launch { ${s.fonction.nom}() }`),
       ...(suivies.some((s) => s.pause !== undefined) ? [`frappes${majuscule(base)}++`] : []),
     ];
