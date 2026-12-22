@@ -722,7 +722,7 @@ ${ADRESSES_SWIFT.trim()}
             }
         }
         var (donnees, reponse) = try await lancer(essai, source: source)
-        if reponse.statusCode == 401, avecSession, try await peutRepartir(essai, donnees, source: source), let jeton = Session.commun.jeton {
+        if reponse.statusCode == 401, avecSession, let jeton = try await jetonNeuf(essai, donnees, source: source) {
             essai.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
             (donnees, reponse) = try await lancer(essai, source: source)
         }
@@ -731,16 +731,24 @@ ${ADRESSES_SWIFT.trim()}
     }
 
     /**
-     * Après un 401 : vrai si la requête peut repartir avec un jeton neuf. Quand la session de l'API est toujours ouverte, le 401
+     * Après un 401 : le jeton neuf avec lequel la requête peut repartir. Quand la session de l'API est toujours ouverte, le 401
      * est sa réponse (un mot de passe actuel faux) : elle est levée tout de suite, et un envoi ne part jamais deux fois.
+     * Une requête garde le compte qui l'a envoyée : sans jeton au départ, ou quand le compte a changé, elle ne repart pas.
      */
-    private func peutRepartir(_ envoyee: URLRequest, _ donnees: Data, source: SourceHumalis?) async throws -> Bool {
-        if let source, source.session, let jeton = Session.commun.jeton {
-            // Une autre requête vient de renouveler la session.
-            if envoyee.value(forHTTPHeaderField: "Authorization") != "Bearer \(jeton)" { return true }
-            if await sessionOuverte(source) { throw refusSessionOuverte(donnees, source: source) ?? refus(donnees, code: 401, source: source) }
+    private func jetonNeuf(_ envoyee: URLRequest, _ donnees: Data, source: SourceHumalis?) async throws -> String? {
+        let parti = envoyee.value(forHTTPHeaderField: "Authorization")
+        if let source, source.session, let parti, parti == Session.commun.jeton.map({ "Bearer \($0)" }), await sessionOuverte(source) {
+            throw refusSessionOuverte(donnees, source: source) ?? refus(donnees, code: 401, source: source)
         }
-        return await Session.commun.renouveler()
+        return await Session.commun.jetonNeuf(parti)
+    }
+
+    /** Une lecture en flux refusée (401) : la même demande avec un jeton neuf de sa session, ou rien. */
+    private func repartie(_ envoyee: URLRequest) async -> URLRequest? {
+        guard let jeton = await Session.commun.jetonNeuf(envoyee.value(forHTTPHeaderField: "Authorization")) else { return nil }
+        var r = envoyee
+        r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
+        return r
     }
 
     /** Un appel dont le code de réponse compte (la synchronisation, le compte), avec le même renouvellement de session que les autres. */
@@ -1021,9 +1029,10 @@ ${ADRESSES_SWIFT.trim()}
         var demande = try requete("/auth/ia", methode: "POST", id: nil, envoi: envoi, source: nil, filtres: [])
         demande.timeoutInterval = 300
         demande.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        var (flux, reponse) = try await session.bytes(for: await identifiee(demande))
-        if (reponse as? HTTPURLResponse)?.statusCode == 401, await Session.commun.renouveler() {
-            (flux, reponse) = try await session.bytes(for: await identifiee(demande))
+        let partie = await identifiee(demande)
+        var (flux, reponse) = try await session.bytes(for: partie)
+        if (reponse as? HTTPURLResponse)?.statusCode == 401, let neuve = await repartie(partie) {
+            (flux, reponse) = try await session.bytes(for: neuve)
         }
         guard let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
         guard (200..<300).contains(http.statusCode) else {
@@ -1088,9 +1097,10 @@ ${ADRESSES_SWIFT.trim()}
         // Le serveur bat toutes les 25 secondes : un silence plus long est une coupure muette.
         demande.timeoutInterval = 60
         demande.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        var (flux, reponse) = try await session.bytes(for: await identifiee(demande))
-        if (reponse as? HTTPURLResponse)?.statusCode == 401, await Session.commun.renouveler() {
-            (flux, reponse) = try await session.bytes(for: await identifiee(demande))
+        let partie = await identifiee(demande)
+        var (flux, reponse) = try await session.bytes(for: partie)
+        if (reponse as? HTTPURLResponse)?.statusCode == 401, let neuve = await repartie(partie) {
+            (flux, reponse) = try await session.bytes(for: neuve)
         }
         guard let http = reponse as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw ErreurHumalis.refus(pasDeReponse) }
         await ouvert()
@@ -1141,7 +1151,7 @@ ${ADRESSES_SWIFT.trim()}
         if source.session { r = await identifiee(r) }
         let depuis = PreuveRecenteHumalis.commun.combien
         var (recu, http) = try await telechargerVersFichier(r)
-        if http.statusCode == 401, source.session, try await peutRepartir(r, Self.debutDe(recu), source: source), let jeton = Session.commun.jeton {
+        if http.statusCode == 401, source.session, let jeton = try await jetonNeuf(r, Self.debutDe(recu), source: source) {
             try? FileManager.default.removeItem(at: recu)
             r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
             (recu, http) = try await telechargerVersFichier(r)
@@ -1218,7 +1228,7 @@ ${ADRESSES_SWIFT.trim()}
         let depuis = PreuveRecenteHumalis.commun.combien
         var (donnees, http) = try await envoyer(corps, r, suivi: suivi)
         // Une session expirée : elle se renouvelle et l'envoi repart une fois (le serveur a refusé avant de garder le fichier).
-        if http.statusCode == 401, avecSession, try await peutRepartir(r, donnees, source: source), let jeton = Session.commun.jeton {
+        if http.statusCode == 401, avecSession, let jeton = try await jetonNeuf(r, donnees, source: source) {
             r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
             progression?(0)
             (donnees, http) = try await envoyer(corps, r, suivi: suivi)
@@ -1386,7 +1396,26 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     var jeton: String? { Coffre.lire(Session.cleJeton).flatMap { String(data: $0, encoding: .utf8) } }
     private var jetonRenouvellement: String? { Coffre.lire(Session.cleRenouvellement).flatMap { String(data: $0, encoding: .utf8) } }
 
+    /** Les jetons courts que cette session a eus avant le sien : une requête partie avec l'un d'eux lui appartient encore. */
+    private var anciensJetons: [String] = []
+    /** Vrai si cette session (et pas celle d'un autre compte, ouverte depuis) a envoyé la requête. */
+    func aEnvoye(_ autorisation: String?) -> Bool {
+        guard let autorisation, let jeton else { return false }
+        return autorisation == "Bearer \(jeton)" || anciensJetons.contains { autorisation == "Bearer \($0)" }
+    }
+    /** Après un 401 : le jeton avec lequel la requête partie avec « autorisation » peut repartir, renouvelé s'il le faut ; rien si le compte a changé. */
+    func jetonNeuf(_ autorisation: String?) async -> String? {
+        guard aEnvoye(autorisation), let jeton else { return nil }
+        // Une autre requête vient de renouveler la session.
+        if autorisation != "Bearer \(jeton)" { return jeton }
+        guard await renouveler(), aEnvoye(autorisation) else { return nil }
+        return self.jeton
+    }
+    /** Les réponses reçues peu à peu avec cette session : elles se ferment avec elle. */
+    var fermerLesReponses: (@MainActor () -> Void)?
+
     private func garder(_ corps: ValeurHumalis) {
+        if case .texte(let v) = corps["token"], let avant = jeton, avant != v { anciensJetons = anciensJetons.suffix(19) + [avant] }
         if case .texte(let v) = corps["token"] { Coffre.ecrire(Session.cleJeton, Data(v.utf8)) }
         if case .texte(let v) = corps["refreshToken"] { Coffre.ecrire(Session.cleRenouvellement, Data(v.utf8)) }
     }
@@ -1395,8 +1424,10 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     var quandSessionFermee: [@MainActor () -> Void] = []
 
     private func oublier() {
+        fermerLesReponses?()
         compteGarde = nil
         personne = nil
+        anciensJetons = []
         Coffre.effacer(Session.cleCompte)
         Coffre.effacer(Session.cleJeton)
         Coffre.effacer(Session.cleRenouvellement)
@@ -1435,10 +1466,13 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
 
     private func relire() async {
         defer { reponseRecue = true }
+        let parti = jeton.map { "Bearer \($0)" }
         guard let r = requete("/auth/me", methode: "GET"), let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(r, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse else {
-            personne = nil
+            if aEnvoye(parti) || (parti == nil && jeton == nil) { personne = nil }
             return
         }
+        // Le compte a changé pendant la lecture : cette réponse est celle d'avant.
+        guard aEnvoye(parti) || (parti == nil && jeton == nil) else { return }
         if http.statusCode == 401, await renouveler() {
             await relire()
             return
@@ -1520,13 +1554,19 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     /** La session reçue (mot de passe, code à six chiffres, clé d'accès). */
     func ouvrirSession(_ corps: ValeurHumalis) async {
         // Tant que la personne n'est pas reconnue, rien de ce qui attendait ne part avec sa session.
+        let avant = compteGarde
+        fermerLesReponses?()
+        personne = nil
         compteGarde = nil
+        anciensJetons = []
         Coffre.effacer(Session.cleCompte)
         // Les jetons du compte d'avant s'effacent d'abord : une session sans renouvellement garderait le sien, et il reviendrait.
         Coffre.effacer(Session.cleJeton)
         Coffre.effacer(Session.cleRenouvellement)
         garder(corps["data"])
         await relire()
+        // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
+        if avant != nil, compteGarde != avant { for fermee in quandSessionFermee { fermee() } }
     }
 
     /** « ouvrir la session avec reponse » : la session qu'une API rend dans une réponse ordinaire. Sans jeton, rien ne change. */
@@ -1535,7 +1575,11 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         // Un champ d'une source se lit en minuscules dans l'application : « refreshToken » y est « refreshtoken ».
         let suite = reponse["refreshToken"].enTexte.isEmpty ? reponse["refreshtoken"].enTexte : reponse["refreshToken"].enTexte
         await ouvrirSession(.fiche(["data": .fiche(["token": .texte(reponse["token"].enTexte)].merging(suite.isEmpty ? [:] : ["refreshToken": .texte(suite)]) { $1 })]))
-        if personne == nil { throw ErreurHumalis.refus("La session n'a pas pu s'ouvrir.") }
+        if personne == nil {
+            // Une session que l'API n'a pas reconnue ne reste pas dans le coffre.
+            if aEnvoye("Bearer \(reponse["token"].enTexte)") { oublier() }
+            throw ErreurHumalis.refus("La session n'a pas pu s'ouvrir.")
+        }
     }
 
     /** Un jeton d'identité (Apple, Google) : le serveur le vérifie et ouvre la session d'un compte déjà connu. */
@@ -1561,11 +1605,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
             if raison.hasSuffix(".") { raison.removeLast() }
             throw ErreurHumalis.refus(raison.prefix(1).uppercased() + raison.dropFirst() + ".")
         }
-        // Tant que la personne n'est pas reconnue, rien de ce qui attendait ne part avec sa session.
-        compteGarde = nil
-        Coffre.effacer(Session.cleCompte)
-        if let corps { garder(corps["token"].enTexte.isEmpty ? corps["data"] : corps) }
-        await relire()
+        if let corps { await ouvrirSession(corps["token"].enTexte.isEmpty ? corps : .fiche(["data": corps])) } else { await relire() }
     }
 
     func changerMotDePasse(actuel: String, nouveau: String) async throws {
@@ -1635,6 +1675,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     var quandCompteSupprime: [@MainActor (String) async -> Void] = []
 
     func seDeconnecter() async {
+        fermerLesReponses?()
         _ = try? await envoyer("/auth/logout", [:])
         oublier()
         await relire()
@@ -2033,9 +2074,10 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
         var demande = try requete(route, methode: "POST", id: nil, envoi: envoi, source: nil, filtres: [])
         demande.timeoutInterval = 300
         demande.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        var (flux, reponse) = try await session.bytes(for: await identifiee(demande))
-        if (reponse as? HTTPURLResponse)?.statusCode == 401, await Session.commun.renouveler() {
-            (flux, reponse) = try await session.bytes(for: await identifiee(demande))
+        let partie = await identifiee(demande)
+        var (flux, reponse) = try await session.bytes(for: partie)
+        if (reponse as? HTTPURLResponse)?.statusCode == 401, let neuve = await repartie(partie) {
+            (flux, reponse) = try await session.bytes(for: neuve)
         }
         guard let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
         guard (200..<300).contains(http.statusCode) else {
@@ -2128,9 +2170,10 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
         var demande = try requete("\(accord.route)/accords/\(echappe)", methode: "POST", id: nil, envoi: ["decision": .texte(decision)], source: nil, filtres: [])
         demande.timeoutInterval = 300
         demande.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        var (flux, reponse) = try await session.bytes(for: await identifiee(demande))
-        if (reponse as? HTTPURLResponse)?.statusCode == 401, await Session.commun.renouveler() {
-            (flux, reponse) = try await session.bytes(for: await identifiee(demande))
+        let partie = await identifiee(demande)
+        var (flux, reponse) = try await session.bytes(for: partie)
+        if (reponse as? HTTPURLResponse)?.statusCode == 401, let neuve = await repartie(partie) {
+            (flux, reponse) = try await session.bytes(for: neuve)
         }
         guard let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
         if (200..<300).contains(http.statusCode) {
@@ -2170,8 +2213,9 @@ export const AGENTS_SERVEUR_SWIFT = String.raw`
     /** Les demandes d'accord encore en attente que ce compte peut trancher (GET /api/<route>/accords?pour=moi). */
     func accordsEnAttente(_ route: String) async -> [ValeurHumalis] {
         guard let demande = try? requete("\(route)/accords", methode: "GET", id: nil, envoi: nil, source: nil, filtres: [("pour", "moi")]) else { return [] }
-        guard var (donnees, reponse) = try? await ReponseBorneeHumalis.lire(await identifiee(demande), session, octetsMax: 8_388_608) else { return [] }
-        if (reponse as? HTTPURLResponse)?.statusCode == 401, await Session.commun.renouveler(), let encore = try? await ReponseBorneeHumalis.lire(await identifiee(demande), session, octetsMax: 8_388_608) {
+        let partie = await identifiee(demande)
+        guard var (donnees, reponse) = try? await ReponseBorneeHumalis.lire(partie, session, octetsMax: 8_388_608) else { return [] }
+        if (reponse as? HTTPURLResponse)?.statusCode == 401, let neuve = await repartie(partie), let encore = try? await ReponseBorneeHumalis.lire(neuve, session, octetsMax: 8_388_608) {
             (donnees, reponse) = encore
         }
         guard (reponse as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) == true,
