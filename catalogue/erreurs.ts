@@ -1103,45 +1103,53 @@ page "accueil" :
         texte "Prêt"
 `),
     'est une variable partagée : une fonction qui rend une valeur'),
-  e('ton-inconnu', 'syntaxe', 'Un ton qui n’existe pas',
+  e('ton-inconnu', 'grammaire', 'Un ton qui n’existe pas',
     '« ton » choisit entre deux formes : « familier » dit « tu », « poli » dit « vous ».',
     'Écris ton familier, ou retire la ligne pour garder le « vous ».',
     p(`
 site :
     nom "Le Comptoir"
+    logo "./logo.svg"
     ton amical
 
 page "accueil" :
-    titre "Accueil"
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
 `),
     p(`
 site :
     nom "Le Comptoir"
+    logo "./logo.svg"
     ton familier
 
 page "accueil" :
-    titre "Accueil"
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
 `),
     '« ton » est suivi de « familier »'),
-  e('ton-en-double', 'syntaxe', 'Le ton donné deux fois',
+  e('ton-en-double', 'grammaire', 'Le ton donné deux fois',
     'Une application parle d’une seule façon à la personne.',
     'Garde une seule des deux lignes.',
     p(`
 site :
     nom "Le Comptoir"
+    logo "./logo.svg"
     ton familier
     ton poli
 
 page "accueil" :
-    titre "Accueil"
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
 `),
     p(`
 site :
     nom "Le Comptoir"
+    logo "./logo.svg"
     ton familier
 
 page "accueil" :
-    titre "Accueil"
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
 `),
     '« ton » est déjà donné'),
   e('interrupteur-hors-case', 'sens', '« interrupteur » ailleurs que sur une case',
@@ -5916,7 +5924,7 @@ page "accueil" :
 `),
     'est suivi de « non »'),
   e('site-ligne-inconnue', 'grammaire', 'Une ligne inconnue dans le bloc site',
-    'Le bloc « site » accepte nom, description, image, logo, adresse, version, numero, indexation, erreurs et hors ligne. Les couleurs se donnent dans le bloc « theme ».',
+    'Le bloc « site » accepte nom, description, image, logo, adresse, ton, version, numero, indexation, erreurs et hors ligne. Les couleurs se donnent dans le bloc « theme ».',
     'Garde seulement les lignes connues ; mets les couleurs dans « theme : ».',
     p(`
 site :
