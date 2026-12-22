@@ -126,7 +126,7 @@ commun/salons-js.ts | iche partagée dépasse 4 Kio : partagez seulement ce que 
 commun/salons-js.ts | w Error('« ' + phrase + ' » : rejoignez un salon d\'abord.'
 commun/son-natif.ts | : vérifiez la connexion, puis recompilez.`);
 commun/son-natif.ts | depuis ${ADRESSE_MINIAUDIO} : vérifiez la connexion, puis
-commun/styles-conditionnels.ts | au plus sur un même élément. Écrivez deux éléments, l'un
+commun/styles-conditionnels.ts | », « mode est egal a "b" »…). Écrivez deux éléments, l'un
 commun/symbolique-js.ts | lique.wasm) est introuvable : recompilez le programme avec H
 commun/symbolique-meta.ts | formule dans le domaine réel. Vérifiez notamment le signe
 commun/symbolique-natif.ts | 'Android NDK est introuvable (définissez ANDROID_NDK_HOME).'

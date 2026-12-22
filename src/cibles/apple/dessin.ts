@@ -83,7 +83,7 @@ extension Array where Element == Double {
 struct DonneesStyleHumalis: Codable, Hashable {
     var d: String?, ix: Bool?, col: Bool?, wr: Bool?, jc: String?, ai: String?, ji: String?, ac: String?, as_: String?, js: String?
     var gl: CGFloat?, gc: CGFloat?, co: [PisteHumalis]?, ro: [PisteHumalis]?, gcs: Int?, gce: Int?, grs: Int?, gre: Int?
-    var pv: [Double]?, an: Bool?, au: Bool?, lr: Bool?
+    var pv: [Double]?, an: Bool?, au: Bool?, lr: Bool?, sn: Bool?
     var pa: [CGFloat]?, pm: [MesureHumalis?]?, ma: [MargeHumalis]?, mk: FondHumalis?
     var la: MesureHumalis?, ha: MesureHumalis?, lm: MesureHumalis?, hm: MesureHumalis?, lM: MesureHumalis?, hM: MesureHumalis?
     var ab: Bool?, to: MesureHumalis?, ri: MesureHumalis?, bo: MesureHumalis?, le: MesureHumalis?, z: Double?
@@ -95,7 +95,7 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 }
@@ -142,6 +142,7 @@ struct StyleHumalis: Codable, Hashable {
     var pv: [Double]? { stockage.v.pv }
     var an: Bool? { stockage.v.an }
     var au: Bool? { stockage.v.au }
+    var sn: Bool? { stockage.v.sn }
     /** « largeur reglable » : la largeur que la personne a choisie, posée par l'application. */
     var lr: Bool? { get { stockage.v.lr } set { ecrire { $0.lr = newValue } } }
     var pm: [MesureHumalis?]? { get { stockage.v.pm } set { ecrire { $0.pm = newValue } } }
@@ -354,9 +355,12 @@ private struct CleVue: EnvironmentKey { static let defaultValue = CGSize(width: 
 private struct CleZoneHaut: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 private struct CleZoneBas: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 private struct CleEchelleFenetre: EnvironmentKey { static let defaultValue: CGFloat? = nil }
+private struct CleHauteurDeZone: EnvironmentKey { static let defaultValue: CGFloat? = nil }
 private struct CleFondEtendu: EnvironmentKey { static let defaultValue = false }
 private struct CleLargeurBarre: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 extension EnvironmentValues {
+    /** La hauteur visible de la zone qui défile autour : la base d'un « min-height: 100% » de son contenu. */
+    var hauteurDeZoneHumalis: CGFloat? { get { self[CleHauteurDeZone.self] } set { self[CleHauteurDeZone.self] = newValue } }
     var echelleHumalis: CGFloat { get { self[CleEchelle.self] } set { self[CleEchelle.self] = newValue } }
     var vueHumalis: CGSize { get { self[CleVue.self] } set { self[CleVue.self] = newValue } }
     var zoneHautHumalis: CGFloat { get { self[CleZoneHaut.self] } set { self[CleZoneHaut.self] = newValue } }
@@ -1420,6 +1424,18 @@ private struct DecorHumalis: View {
     }
 }
 
+/** Le contenu d'une rangée qui défile : sa largeur naturelle, et au moins celle qui se voit (le fond d'une ligne va jusqu'au bord). */
+private struct AuMoinsLaVueHumalis: Layout {
+    var largeur: CGFloat?
+    private func taille(_ p: ProposedViewSize, _ sub: Subviews) -> ProposedViewSize {
+        ProposedViewSize(width: max(largeur ?? 0, sub.first?.sizeThatFits(.unspecified).width ?? 0), height: p.height)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { subviews.first?.sizeThatFits(taille(proposal, subviews)) ?? .zero }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
 /** Une boîte CSS : sa mise en page, puis ce qui la décore. */
 struct BoiteHumalis<Contenu: View>: View {
     let s: StyleHumalis
@@ -1441,9 +1457,15 @@ struct BoiteHumalis<Contenu: View>: View {
     @Environment(\.zoneHautHumalis) private var zoneHaut
     private var x: ContexteDessin { ContexteDessin(z: z, vue: vue, zoneHaut: zoneHaut) }
 
+    @Environment(\.hauteurDeZoneHumalis) private var hauteurDeZone
+    /** Ce qui se voit de la zone qui défile. */
+    @State private var visible: CGSize?
+
     /** Le contenu d'une zone qui défile : toute sa hauteur. */
     private var deroule: some View {
-        LayoutBoiteHumalis(s: { var t = s; t.ha = nil; t.hm = nil; t.hM = nil; return t }(), x: x) { contenu().environment(\.fondEtenduHumalis, false) }
+        LayoutBoiteHumalis(s: { var t = s; t.ha = nil; t.hm = nil; t.hM = nil; return t }(), x: x) {
+            contenu().environment(\.fondEtenduHumalis, false).environment(\.hauteurDeZoneHumalis, visible.map { max(0, $0.height - ((s.pa?[0] ?? 0) + (s.pa?[2] ?? 0)) * z) })
+        }
             .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
@@ -1452,16 +1474,28 @@ struct BoiteHumalis<Contenu: View>: View {
             Group {
                 if depuisLeBas { DefilementDuFilHumalis(suiviPar: suiviPar) { deroule } } else { ScrollView(.vertical) { deroule } }
             }
-            .scrollIndicators(.never)
+            .scrollIndicators(s.sn == true ? .never : .automatic)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { visible = $0 }
         } else if s.sx == true {
             // Une rangée qui défile de gauche à droite : son contenu garde sa largeur, elle garde celle de sa place.
             ScrollView(.horizontal) {
-                LayoutBoiteHumalis(s: { var t = s; t.la = nil; t.lm = nil; t.lM = nil; return t }(), x: x) { contenu().environment(\.fondEtenduHumalis, false) }
+                AuMoinsLaVueHumalis(largeur: visible?.width) {
+                    LayoutBoiteHumalis(s: { var t = s; t.la = nil; t.lm = nil; t.lM = nil; return t }(), x: x) { contenu().environment(\.fondEtenduHumalis, false) }
+                }
             }
-            .scrollIndicators(.never)
+            .scrollIndicators(s.sn == true ? .never : .automatic)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { visible = $0 }
         } else {
-            LayoutBoiteHumalis(s: s, x: x) { contenu().environment(\.fondEtenduHumalis, false) }
+            LayoutBoiteHumalis(s: mesure, x: x) { contenu().environment(\.fondEtenduHumalis, false).environment(\.hauteurDeZoneHumalis, nil) }
         }
+    }
+
+    /** « min-height: 100% » dans une zone qui défile : la hauteur visible de cette zone. */
+    private var mesure: StyleHumalis {
+        guard let hauteurDeZone, let part = s.hm?.c, part > 0 else { return s }
+        var t = s
+        t.hm = MesureHumalis(p: hauteurDeZone * part / 100 / z)
+        return t
     }
 
     private var forme: UnevenRoundedRectangle {
@@ -1648,7 +1682,8 @@ struct StyleTexteHumalis: ViewModifier {
             // Depuis iOS 26 et macOS 26, la hauteur de ligne exacte vaut celle du CSS, sur toutes les lignes.
             if ecart < 0, let voulue {
                 if #available(iOS 26.0, macOS 26.0, *) {
-                    ecrit.lineHeight(.exact(points: voulue))
+                    // Le système garde le haut de la ligne et retire tout en bas ; le navigateur retire autant des deux côtés.
+                    ecrit.lineHeight(.exact(points: voulue)).offset(y: ecart / 2)
                 } else {
                     ecrit.padding(.vertical, ecart / 2)
                 }
@@ -1688,6 +1723,35 @@ private struct FenetreMacDessineeHumalis: NSViewRepresentable {
 #endif
 
 #if os(macOS)
+/**
+ * « dessinee pour 1440 par 900 » : la page a ces 900 points sous la barre de titre, comme dans un navigateur. La fenêtre
+ * s'ouvre donc plus haute de sa barre, dans la limite de l'écran ; une taille choisie par la personne ne change pas.
+ */
+private struct FenetreAuDessinHumalis: NSViewRepresentable {
+    let hauteur: CGFloat
+    @MainActor static var reglees = NSHashTable<NSWindow>.weakObjects()
+    final class Vue: NSView {
+        var hauteur: CGFloat = 0
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            DispatchQueue.main.async { [weak self] in self?.regler() }
+        }
+        func regler() {
+            guard let f = window, !FenetreAuDessinHumalis.reglees.contains(f) else { return }
+            FenetreAuDessinHumalis.reglees.add(f)
+            let barre = f.frame.height - f.contentLayoutRect.height
+            guard barre > 0, abs(f.frame.height - hauteur) < 1 else { return }
+            var cadre = f.frame
+            let ecran = f.screen?.visibleFrame ?? cadre.insetBy(dx: 0, dy: -barre)
+            cadre.size.height = min(hauteur + barre, ecran.height)
+            cadre.origin.y = min(max(ecran.minY, f.frame.maxY - cadre.height), ecran.maxY - cadre.height)
+            f.setFrame(cadre, display: true)
+        }
+    }
+    func makeNSView(context: Context) -> Vue { let v = Vue(); v.hauteur = hauteur; return v }
+    func updateNSView(_ v: Vue, context: Context) {}
+}
+
 /** ⌘[ : la page d'avant, sans rien montrer. */
 private struct RetourClavierHumalis: View {
     @Environment(\.dismiss) private var fermer
@@ -1742,7 +1806,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
     var body: some View {
         // Comme sur iPhone : la page a sa propre navigation. Le bouton retour du système doublait la hauteur de la barre de titre,
         // d'une page à l'autre ; ⌘[ ramène toujours à la page d'avant.
-        if let titre { aSaTaille.navigationTitle(titre).navigationBarBackButtonHidden(true).background(RetourClavierHumalis()) } else { aLEchelle }
+        if let titre { aSaTaille.navigationTitle(titre).navigationBarBackButtonHidden(true).background(RetourClavierHumalis()).background(FenetreAuDessinHumalis(hauteur: hauteur)) } else { aLEchelle }
     }
     private var aSaTaille: some View {
         GeometryReader { g in
