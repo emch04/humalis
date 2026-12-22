@@ -1,4 +1,5 @@
 /** Le transport du moteur : le texte produit reste du JavaScript lisible. */
+import { SUIVRE_SESSION_JS } from '../commun/session-active-web.js';
 import { OUVERTURE_DIRECT_JS, parleEnDirect } from '../commun/voix-web.js';
 import { camel } from '../web/noms.js';
 import { codeAvantEnvoi, limitesDesRoutes } from '../serveur/bornes.js';
@@ -34,7 +35,7 @@ export function serveurJs(o: { application: Application; session: boolean; sessi
   return `// Produit par Humalis : les requêtes et la session des pages.
 import { signal, nettoyer } from './moteur.js';
 import { afficherMessage } from './outils.js';
-${sessionDuServeur ? "import { createSessionClient, SessionExpiredError } from '@astratra/client';\n" : ''}${session && avecSecuriteWeb(application) ? "import { creerCompteSecurise } from './compte-securise.js';\n" : ''}
+${sessionDuServeur ? "import { createSessionClient, SessionExpiredError } from '@astratra/client';\n" : ''}${session && avecSecuriteWeb(application) ? "import { creerCompteSecurise } from './compte-securise.js';\n" : ''}${session && sourceSession ? "import { suivreLaSession } from './session-active.js';\n" : ''}
 /** La langue de la page, envoyée au serveur (Accept-Language) : ses messages arrivent dans la langue affichée, pas dans celle du navigateur. */
 const langueDesRequetes = () => globalThis.document?.documentElement?.lang || 'fr';
 /** Chaque appel de ce module porte la langue de la page, sauf si la source écrit elle-même cet en-tête. */
@@ -58,7 +59,7 @@ ${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeu
 }
 
 function sessionTexte(base: string, source: SourceRI | undefined, renouveler: boolean, securite: boolean, avecAgents = false, routesAgents: [string, string][] = []): string {
-  return ((avecAgents ? SESSION.replace('imageEnvoyee, payer,', 'imageEnvoyee, parlerAgent, payer,') : SESSION) + (avecAgents ? `const ROUTES_AGENTS = ${JSON.stringify(routesAgents)};\n` + AGENTS_SESSION : '') + (securite ? securiteSession(source) : ''))
+  return ((avecAgents ? SESSION.replace('imageEnvoyee, payer,', 'imageEnvoyee, parlerAgent, payer,') : SESSION) + (avecAgents ? `const ROUTES_AGENTS = ${JSON.stringify(routesAgents)};\n` + AGENTS_SESSION : '') + (securite ? securiteSession(source) : '') + (source ? SUIVRE_SESSION_JS : ''))
     .replace('ETAPE_CODE', securite ? "const etape = await reponse.clone().json().catch(() => null);\n  if (etape?.data?.etape === 'code') return securite.demanderCode(etape.data.jeton);" : '')
     .replace('BASE_SESSION', base)
     .replaceAll('CREDENTIALS_SESSION', source ? 'include' : 'same-origin')

@@ -50,6 +50,7 @@ import { realisteJs } from '../commun/rendu-realiste-web.js';
 import { emploieLaRefraction, emploieLeVent, emploieLesMatieresFines } from '../commun/rendu-r4.js';
 import { emploieLaLumiereIndirecte, emploieLEau, emploieLesRayons, emploieLesReflets, emploieLeSuiviDuSoleil, emploieLeR3 } from '../commun/lumiere-indirecte.js';
 import { emploieLesLumieresStudio } from '../commun/lumieres-studio.js';
+import { SESSION_ACTIVE_JS } from '../commun/session-active-web.js';
 import { DIRECT_JS, SONS_JS, suitLesFils, suitLesSons } from '../commun/voix-web.js';
 import { SALONS_JS } from '../commun/salons-js.js';
 import { CHEMINS_JS } from '../commun/navigation3d.js';
@@ -463,6 +464,7 @@ document.title = ${traduit('Page introuvable')};
   // Une donnée synchronisée suit le compte connecté ; un serveur à double authentification change la connexion.
   session ||= avecLocalesSynchro(application);
   if (session && avecSecuriteWeb(application)) fichiers.set('src/humalis/compte-securise.js', COMPTE_SECURISE_JS);
+  if (session && application.sources.some((s) => s.session)) fichiers.set('src/humalis/session-active.js', SESSION_ACTIVE_JS);
   if (session && avecDoubleWeb(application)) fichiers.set('public/humalis/qrcode.js', QRCODE_GENERATOR);
   if (application.partages.some((p) => p.locale)) fichiers.set('src/humalis/donnees-locales.js', DONNEES_LOCALES_JS);
   // Les expériences : le tirage avec @astratra/flags, la clé de la personne, les mesures (src/cibles/commun/experiences-js.ts).

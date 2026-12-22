@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { compiler } from '../../src/compilateur.js';
 import { COMPTE_SECURISE_JS } from '../../src/cibles/commun/donnees-comptes-web.js';
+import { SESSION_ACTIVE_JS } from '../../src/cibles/commun/session-active-web.js';
 import { serveurJs } from '../../src/cibles/moteur/serveur.js';
 
 const programme = `source "boutique" :
@@ -37,6 +38,7 @@ async function charger(code: string) {
     .replace("'./outils.js'", JSON.stringify(outilsUrl))
     .replace("'@astratra/client'", JSON.stringify(clientUrl))
     .replace("'./compte-securise.js'", JSON.stringify('data:text/javascript,' + encodeURIComponent(COMPTE_SECURISE_JS)))
+    .replace("'./session-active.js'", JSON.stringify('data:text/javascript,' + encodeURIComponent(SESSION_ACTIVE_JS)))
     .replaceAll('import.meta.env', '({})');
   return import(/* @vite-ignore */ `data:text/javascript,${encodeURIComponent(prepare)}#${Math.random()}`) as Promise<any>;
 }

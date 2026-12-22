@@ -104,7 +104,7 @@ export async function chargerSite(api: { base: string; origine: string }) {
   if (!compilation.application || fautes.length) throw new Error(fautes.join('\n'));
   const fichiers = genererProjetMoteur(compilation.application, { nom: 'suivi', adresse: api.origine, source: 'suivi.humalis' });
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-site-existante-'));
-  for (const nom of ['serveur.js', 'compte-securise.js']) {
+  for (const nom of ['serveur.js', 'compte-securise.js', 'session-active.js']) {
     const code = fichiers.get(`src/humalis/${nom}`);
     if (code !== undefined) writeFileSync(join(dossier, nom), code.replaceAll('import.meta.env', '({})'));
   }

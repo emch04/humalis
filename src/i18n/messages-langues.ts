@@ -61,6 +61,7 @@ export const AUTRES_LANGUES: Record<string, AutresLangues> = {
   },
   "Ce que vous cherchez n'existe pas.": { es: 'Lo que busca no existe.', pt: 'O que procura não existe.', sw: 'Unachotafuta hakipo.', ln: 'Oyo ozali koluka ezali te.' },
   'Connectez-vous pour continuer.': { es: 'Inicie sesión para continuar.', pt: 'Inicie sessão para continuar.', sw: 'Ingia ili uendelee.', ln: 'Kota mpo na kokoba.' },
+  'Votre session a expiré. Connectez-vous de nouveau.': { es: 'Su sesión ha caducado. Inicie sesión de nuevo.', pt: 'A sua sessão expirou. Inicie sessão novamente.', sw: 'Kipindi chako kimeisha. Ingia tena.', ln: 'Session na yo esili. Kota lisusu.' },
   'Page introuvable': { es: 'Página no encontrada', pt: 'Página não encontrada', sw: 'Ukurasa haupatikani', ln: 'Lokasa ezwami te' },
   "Cette page n'existe pas.": { es: 'Esta página no existe.', pt: 'Esta página não existe.', sw: 'Ukurasa huu haupo.', ln: 'Lokasa oyo ezali te.' },
   "Revenir à l'accueil": { es: 'Volver al inicio', pt: 'Voltar ao início', sw: 'Rudi mwanzo', ln: 'Zonga na ebandeli' },

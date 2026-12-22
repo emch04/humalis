@@ -7986,6 +7986,10 @@ page "product_page" avec parametre id :
 - `session astratra`: the API uses the Astratra packs' login. Its answers are then expected under
   `data`, and its errors in `message`, like those of the packs. If the API answers without a
   wrapper, write `enveloppe ""`.
+- The session lasts **as long as the person is using it**. On the web and the desktop, a click, a key or a scroll renews
+  it; after an hour without one, the page goes back to the sign-in. A page that refreshes itself does not count: a
+  forgotten tab closes too. The API turns this on with `sessionRenewal` in `@astratra/saas-kit`, and caps the total time
+  (twelve hours by default). On iPhone, iPad, Mac and Android, the app already renews its session.
 - An answer the page cannot read is an error, not an empty list: the declared wrapper is
   missing, or it is not JSON (an HTML page, a sound, an image). The variable keeps its value,
   `est en erreur` becomes true, and the message says what is missing. A request without `dans`

@@ -8007,6 +8007,10 @@ page "produit" avec parametre id :
 - `session astratra` : l'API utilise la connexion des packs Astratra. Ses réponses sont alors
   attendues sous `data`, et ses erreurs dans `message`, comme celles des packs. Si l'API répond
   sans enveloppe, écris `enveloppe ""`.
+- La session dure **tant que la personne s'en sert**. Sur le web et le bureau, un clic, une touche ou un défilement la
+  renouvelle ; une heure sans un geste, et la page revient à la connexion. Une page qui se relit toute seule ne compte
+  pas : un onglet oublié se ferme aussi. L'API allume ce renouvellement avec `sessionRenewal` dans `@astratra/saas-kit`,
+  et borne la durée totale (douze heures par défaut). Sur iPhone, iPad, Mac et Android, l'application renouvelle déjà sa session.
 - Une réponse que la page ne sait pas lire est une erreur, pas une liste vide : l'enveloppe
   annoncée n'y est pas, ou ce n'est pas du JSON (une page HTML, un son, une image). La
   variable garde sa valeur, `est en erreur` devient vrai, et le message dit ce qui manque.
