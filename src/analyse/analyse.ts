@@ -677,7 +677,6 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     resultat,
     classes,
   );
-  const partages = globale.declarerPartages(programme.partages, Boolean(programme.micrologiciel));
   // « si projets est en chargement » dans un composant, « envoyer requete … dans projets » dans un autre : la variable est partagée.
   {
     const noms = new Set(programme.partages.map((p) => p.nom));
@@ -772,6 +771,9 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   liens.sources = indexerSources(programme.sources, liens.donnees);
   // Un nom que deux sources (ou un serveur) se partagent ne désigne personne : il reste refusé comme type.
   for (const { source } of liens.sources.values()) for (const d of source.donnees) if (d.cle === d.nom && programme.sources.filter((s) => s.donnees.some((x) => x.nom === d.nom)).length === 1) resultat.donneesDesSources.set(d.nom, { genre: 'donnee', nom: d.nom });
+  // « type point : » : avant les variables partagées, qui peuvent l'écrire (« variable fil (liste de points) = [] avec partagee »).
+  enregistrerTypes(programme.typesDeclares ?? [], resultat);
+  const partages = globale.declarerPartages(programme.partages, Boolean(programme.micrologiciel));
 
   const composants: Composants = {
     externes: new Set(programme.composantsExternes.map((c) => c.nom)),
@@ -797,8 +799,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     }
     fonctions.set(definition.nom, { definition, retour: INCONNU, appels: [] });
   }
-  // « type point : » : les types déclarés, puis les types écrits des fonctions (« avec a (point) rend nombre »).
-  enregistrerTypes(programme.typesDeclares ?? [], resultat);
+  // Les types écrits des fonctions (« avec a (point) rend nombre »).
   resultat.outilsIa = outilsIaDuProgramme(programme);
   for (const info of fonctions.values()) {
     const resoudre = (annote: TypeAnnote) => dateRecue(typeDeAnnote(annote, typesEcrits(resultat), resultat.diagnostics), resultat.avecPages === true);
@@ -7016,8 +7017,12 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
       return TEXTE;
     case 'date':
       return { genre: 'texte', date: true };
-    case 'nombre':
+    case 'nombre': {
+      // « liste de tours », quand le programme a son « type tour : » : ce type, et non l'unité du même nom.
+      const propre = annote.unite && [annote.unite, annote.unite.replace(/[sx]$/, '')].find((n) => declares.has(n));
+      if (propre) return declares.get(propre)!;
       return { genre: 'nombre', ...(annote.entier ? { entier: true as const } : {}), ...(annote.bornes ? { bornes: annote.bornes } : {}), ...(annote.unite ? { unite: mesureEcrite(annote.unite).dimension } : {}) };
+    }
     case 'booleen':
       return BOOLEEN;
     case 'decimal':

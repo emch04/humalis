@@ -778,7 +778,7 @@ class Construction {
       ...(this.page.pleineFenetre ? { pleineFenetre: true } : {}),
       ...(this.page.barreSysteme ? { barreSysteme: this.page.barreSysteme } : {}),
       ...(this.page.appareil ? { appareil: this.page.appareil } : {}),
-      ...(this.page.dessin ? { dessin: this.page.dessin } : {}),
+      ...(this.page.dessin ? { dessin: { ...this.page.dessin, ...(this.page.pleineFenetre ? { pleine: true as const } : {}) } } : {}),
       ...(this.page.sansEntete ? { sansEntete: true } : {}),
       ...(this.page.sansPied ? { sansPied: true } : {}),
       ...(this.page.apercu

@@ -561,7 +561,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["la fenêtre «…» est obligatoire, et rien ne la ferme : ajoutez un bouton qui fait cacher \"…\".", "HUM-0565"],
   ["deux fenêtres s’appellent «…» (ligne 0 et ligne 0) : montrer \"…\" ne saurait pas laquelle ouvrir. Donnez un nom à l’une d’elles : avec nom \"…\".", "HUM-0566"],
   ["«…» n’est pas une option de fenêtre. Options possibles : nom, description, obligatoire, style.", "HUM-0567"],
-  ["la touche «…» n’existe pas dans «…» : écrivez «…». Touches possibles : modificateurs controle, maj, alt ; touches : une lettre, un chiffre, entree, echap, espace, tab, suppr, retour, haut, bas, gauche, droite, debut, fin, plus, moins, f0 à f0, / et ?.", "HUM-0568"],
+  ["la touche «…» n’existe pas dans «…» : écrivez «…». Touches possibles : modificateurs controle, maj, alt ; touches : une lettre, un chiffre, entree, echap, espace, tab, suppr, retour, haut, bas, gauche, droite, debut, fin, plus, moins, f0 à f0, /, ? et \\\\.", "HUM-0568"],
   ["«…» est souvent gardé par le navigateur ou le système : il peut ne pas laisser passer cette touche. Choisissez-en une autre.", "HUM-0569"],
   ["un raccourci d’une seule lettre («…») se déclenche sans le vouloir avec la reconnaissance vocale : ajoutez controle ou alt (par exemple \"…\").", "HUM-0570"],
   ["le raccourci «…» est déjà pris dans cette page (ligne 0) : choisissez d’autres touches.", "HUM-0571"],

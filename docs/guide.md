@@ -800,9 +800,15 @@ page "accueil" :
 
 `dessinee pour 1440 par 900`, après le nom d'une page, donne la taille pour
 laquelle elle a été dessinée. Dans l'application Apple, la page suit alors son CSS
-au point près. Sur le site et les autres cibles, rien ne change.
+au point près. Sur le site et sur Android, rien ne change.
 
-- **Sur Mac**, la page garde la largeur du dessin et grandit avec la fenêtre.
+- **Sur Mac**, la page garde la largeur du dessin et grandit avec la fenêtre, texte compris.
+  Pour qu'elle gagne de la place sans grossir, écris les deux :
+  `page "accueil" en pleine fenetre dessinee pour 1280 par 820 :`. Un pixel du CSS vaut alors
+  un point, `@media` suit la largeur de la fenêtre, une page trop haute défile, et la barre de
+  titre du Mac reste visible.
+- **Sur Windows**, la taille de la page de départ est celle que la fenêtre lui donne en
+  s'ouvrant (jamais plus grande que l'écran). Le texte garde ensuite sa taille.
 - **Sur iPhone et iPad**, elle se rend comme dans Safari sur le même appareil : un
   pixel du CSS pour un point de l'écran. Les règles `@media (min-width: …)` et
   `@media (max-width: …)` suivent la vraie largeur de l'écran, et changent en
@@ -1369,6 +1375,10 @@ web avec un équivalent simple.
 | `page "x" en pleine fenetre :` | page jusqu'aux bords | page jusqu'aux bords | page | page (sans effet) |
 | `page "x" dessinee pour 1440 par 900 :` | son CSS au point près, à la largeur de l'écran | son CSS au point près, à l'échelle de la fenêtre | page (sans effet) | page (son CSS) |
 | `barre d'outils :` | barre du haut | barre d'outils | rangée | rangée |
+
+Sur Windows, `page "x" en pleine fenetre` va aussi jusqu'aux bords, sans marge, largeur limitée
+ni bouton « Revenir » (Alt+← revient toujours). `page "x" dessinee pour 1280 par 820`
+y donne la taille de la fenêtre à l'ouverture.
 
 ### Le fil d'Ariane et le menu
 
@@ -4792,6 +4802,17 @@ page "recherche" :
 ```
 
 `avec annonce` fait lire le texte par les lecteurs d'écran quand il change.
+
+Un raccourci s'écrit avec `controle`, `maj` ou `alt`, puis une touche : une lettre, un
+chiffre, `/`, `?`, `\\`, `plus`, `moins`, `entree`, `echap`, `espace`, `tab`, `suppr`,
+`retour`, `haut`, `bas`, `gauche`, `droite`, `debut`, `fin`, ou `f1` à `f12`.
+
+- `controle` est la touche Commande (⌘) sur un Mac et un iPad, et Ctrl ailleurs : la même
+  ligne convient partout.
+- L'antislash s'écrit deux fois, comme dans tout texte entre guillemets :
+  `raccourci "controle+\\"`. Sur un clavier où il n'a pas sa touche, celle qui est à sa
+  place le remplace.
+- Un signe suit le clavier de la personne : `?` marche avec ou sans Maj.
 
 ### Le défilement infini
 

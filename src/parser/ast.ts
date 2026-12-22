@@ -1182,13 +1182,13 @@ export interface Page {
   nom: string;
   /** « page "x" en reglages : » : la fenêtre Réglages sur Mac. */
   reglages?: boolean;
-  /** « page "x" en pleine fenetre : » : sur Apple, le contenu va jusqu'aux bords de la fenêtre. */
+  /** « page "x" en pleine fenetre : » : sur Apple et Windows, le contenu va jusqu'aux bords de la fenêtre. */
   pleineFenetre?: boolean;
   /** « page "rapide" dans la barre du systeme avec icone "horloge" : » : barre des menus du Mac, zone de notification. */
   barreSysteme?: { icone?: string };
   /** « page "x" sur montre : », « sur tele : » : la page de l'application de la montre ou de la télévision. */
   appareil?: 'montre' | 'tele';
-  /** « page "x" dessinee pour 1440 par 900 : » : sur Mac, le rendu suit le CSS au point près, à l'échelle de la fenêtre. */
+  /** « page "x" dessinee pour 1440 par 900 : » : sur Mac, le rendu suit le CSS au point près, à l'échelle de la fenêtre ; sur Windows, la taille de la fenêtre qui s'ouvre. */
   dessin?: { largeur: number; hauteur: number };
   /** « page "produit" avec parametre id : » : les valeurs lues dans l'adresse de la page. */
   parametres: string[];

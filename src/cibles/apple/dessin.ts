@@ -1547,8 +1547,8 @@ struct StyleTexteHumalis: ViewModifier {
             .strikethrough(s.td == "b")
             .textCase(s.cas == "u" ? .uppercase : s.cas == "l" ? .lowercase : nil)
             .multilineTextAlignment(s.ta == "c" ? .center : s.ta == "e" ? .trailing : .leading)
+            // Sans « truncationMode » : couper par « … » est déjà l'usage, et l'écrire tenait un « champ texte long » sur une ligne.
             .lineLimit(s.nw == true || s.el == true ? 1 : s.lc)
-            .truncationMode(.tail)
         return Group {
             // Un interligne plus serré que la police (« line-height: 0.95 ») : lineSpacing ne descend pas sous zéro.
             // Depuis iOS 26 et macOS 26, la hauteur de ligne exacte vaut celle du CSS, sur toutes les lignes.
@@ -1619,7 +1619,8 @@ func zoneHautEcranHumalis(_ vue: CGFloat) -> CGFloat {
 #endif
 
 /**
- * Une page dessinée. Sur Mac : toute la place, à l'échelle de la fenêtre.
+ * Une page dessinée. Sur Mac : toute la place, à l'échelle de la fenêtre ; « en pleine fenetre », à sa taille, sous la barre
+ * de titre, et la page défile si elle est plus haute.
  * Sur iPhone et iPad : comme Safari, un pixel CSS pour un point, les « @media » suivant la largeur
  * de l'écran ; le contenu reste dans la zone sûre, le fond passe dessous, la page défile.
  */
@@ -1629,11 +1630,33 @@ struct PageDessineeHumalis<Contenu: View>: View {
     var fond: StyleHumalis = .racine
     /** Son CSS lit « env(safe-area-inset-top) » : sur iPhone, la page passe sous la barre d'état. */
     var pleinEcran = false
+    /** « en pleine fenetre », sur Mac : le titre de la fenêtre. Un pixel du CSS vaut alors un point. */
+    var titre: String? = nil
     @ViewBuilder let contenu: () -> Contenu
     @Environment(\.echelleFenetreHumalis) private var fenetre
     @Environment(\.colorScheme) private var theme
     #if os(macOS)
     var body: some View {
+        if let titre { aSaTaille.navigationTitle(titre) } else { aLEchelle }
+    }
+    private var aSaTaille: some View {
+        GeometryReader { g in
+            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.size.width, theme == .dark) : ()
+            ScrollView(.vertical) {
+                BoiteHumalis(StyleHumalis.racine) { contenu() }
+                    .environment(\.echelleHumalis, 1)
+                    .environment(\.vueHumalis, g.size)
+                    .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: 1))
+                    .frame(width: g.size.width, alignment: .topLeading)
+                    .frame(minHeight: g.size.height, alignment: .topLeading)
+            }
+            .coordinateSpace(.named("vueHumalis"))
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background { BoiteHumalis(fond) { EmptyView() } }
+        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width, theme == .dark))) } }
+    }
+    private var aLEchelle: some View {
         GeometryReader { g in
             // Dans la coquille, c'est la fenêtre entière qui choisit la variante.
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.size.width, theme == .dark) : ()
@@ -2028,6 +2051,8 @@ struct BoitePageHumalis<Contenu: View>: View {
 struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
     let largeur: CGFloat
     let hauteur: CGFloat
+    /** « en pleine fenetre » : un pixel du CSS vaut un point, sous la barre de titre du Mac. */
+    var pleineFenetre = false
     let sansBarre: Bool
     @ViewBuilder let barre: () -> Barre
     @ViewBuilder let contenu: () -> Contenu
@@ -2036,7 +2061,7 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
     var body: some View {
         GeometryReader { g in
             #if os(macOS)
-            let z = echelleDessinHumalis(g.size, largeur, hauteur)
+            let z = pleineFenetre ? 1 : echelleDessinHumalis(g.size, largeur, hauteur)
             #else
             let z: CGFloat = 1
             #endif
@@ -2061,8 +2086,8 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
             .modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width, theme == .dark)))
         }
         #if os(macOS)
-        .ignoresSafeArea()
-        .background(FenetreMacDessineeHumalis())
+        .ignoresSafeArea(edges: pleineFenetre ? [] : .all)
+        .background { if !pleineFenetre { FenetreMacDessineeHumalis() } }
         .focusEffectDisabled()
         #endif
     }

@@ -746,14 +746,14 @@ export interface Ecran {
   nom: string;
   /** « page "x" en reglages : ». */
   reglages?: boolean;
-  /** « page "x" en pleine fenetre : » : sur Apple, sans marges ni largeur limitée. */
+  /** « page "x" en pleine fenetre : » : sur Apple et Windows, sans marges ni largeur limitée. */
   pleineFenetre?: boolean;
   /** « dans la barre du systeme avec icone "horloge" » : barre des menus du Mac, zone de notification. */
   barreSysteme?: { icone?: string };
   /** « sur montre », « sur tele » : la page de l'application de la montre ou de la télévision. */
   appareil?: 'montre' | 'tele';
-  /** « dessinee pour 1440 par 900 » : sur Mac, le rendu suit le CSS au point près. */
-  dessin?: { largeur: number; hauteur: number };
+  /** « dessinee pour 1440 par 900 » : sur Mac, le rendu suit le CSS au point près ; sur Windows, la taille de la fenêtre qui s'ouvre. */
+  dessin?: { largeur: number; hauteur: number; /** « en pleine fenetre » aussi : sur Mac, un pixel du CSS vaut un point, et « @media » suit la fenêtre. */ pleine?: true };
   /** Les variables déclarées au premier niveau de la page. */
   etat: Etat[];
   /** Les « calcul x = … » de la page : recalculés à chaque changement de l'état. */

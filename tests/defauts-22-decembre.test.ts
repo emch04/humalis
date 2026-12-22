@@ -186,3 +186,85 @@ describe('Windows', () => {
     expect(r.diagnostics.map((d) => d.message).join()).toContain("la police « ./dessin.woff2 » n'est pas chargée sur Windows");
   });
 });
+
+describe('un raccourci avec « \\ », un signe ou une touche de fonction', () => {
+  const avec = (touches: string) => page(`>bouton "Volet" avec raccourci "${touches}"`, '>quand l\'utilisateur clique sur "Volet" :', '>>afficher "a"');
+  const correspond = (source: string) => {
+    const outils = lire(genererProjetMoteur(application(source), options), /humalis\/outils\.js$/);
+    const [touches, fonction] = [/const TOUCHES = \{[\s\S]*?\n\};/.exec(outils)![0], /function correspond\([\s\S]*?\n\}/.exec(outils)![0]];
+    return new Function(`${touches}\n${fonction}\nreturn correspond;`)() as (e: object, t: string) => boolean;
+  };
+  const touche = (key: string, code: string, plus: object = {}) => ({ key, code, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...plus });
+  it('l’antislash s’écrit deux fois, et la touche qui est à sa place le remplace', () => {
+    expect(erreurs(avec('controle+\\\\'))).toEqual([]);
+    const vrai = correspond(avec('controle+\\\\'));
+    expect(vrai(touche('\\', 'Backslash', { metaKey: true }), 'controle+\\')).toBe(true);
+    expect(vrai(touche('*', 'Backslash', { ctrlKey: true }), 'controle+\\')).toBe(true);
+    expect(vrai(touche('\\', 'Digit8', { ctrlKey: true, altKey: true }), 'controle+\\')).toBe(false);
+    expect(vrai(touche('*', 'Backslash'), '\\')).toBe(false);
+    expect(vrai(touche('k', 'KeyK', { ctrlKey: true }), 'controle+\\')).toBe(false);
+  });
+  it('Apple écrit chaque touche du guide', () => {
+    const vue = (t: string) => /\.keyboardShortcut\(.*\)/.exec(lire(apple(avec(t)), /PageAccueil\.swift$/))?.[0];
+    expect(vue('controle+\\\\')).toBe('.keyboardShortcut(KeyEquivalent(Character("\\\\")), modifiers: [.command])');
+    expect(vue('f1')).toBe('.keyboardShortcut(KeyEquivalent(Character("\\u{F704}")), modifiers: [])');
+    expect(vue('f12')).toContain('\\u{F70F}');
+    expect(vue('controle+moins')).toBe('.keyboardShortcut("-", modifiers: [.command])');
+    expect(vue('debut')).toContain('.home');
+  });
+  it('Android et Windows lisent les signes, les touches de fonction, le début et la fin', () => {
+    const android = lire(genererProjetAndroid(application(avec('controle+\\\\')), options).fichiers, /\.kt$/);
+    expect(android).toContain('correspond(evenement, "controle+\\\\")');
+    expect(android).toContain('"/", "?", "\\\\" -> touche');
+    expect(android).toContain('KEYCODE_F1 + it - 1');
+    const cs = lire(windows(avec('controle+\\\\')).fichiers, /\.cs$/);
+    expect(cs).toContain('case "controle+\\\\":');
+    expect(cs).toContain('\'\\\\\' => "\\\\"');
+    expect(cs).toContain('Key.Home => "debut", Key.End => "fin"');
+  });
+});
+
+describe('la fenêtre sous Windows', () => {
+  const source = (entete: string) => programme(`page "accueil" ${entete}:`, '>titre "A"');
+  it('« en pleine fenetre » enlève la marge, la largeur limitée et « Revenir »', () => {
+    expect(lire(windows(source('en pleine fenetre ')).fichiers, /PageAccueil\.cs$/)).toContain('public override bool PleineFenetre => true;');
+    expect(lire(windows(source('')).fichiers, /PageAccueil\.cs$/)).not.toContain('PleineFenetre');
+  });
+  it('« dessinee pour » donne la taille de la fenêtre qui s’ouvre', () => {
+    expect(lire(windows(source('dessinee pour 1280 par 820 ')).fichiers, /App\.cs$/)).toContain('Configuration.TaillePage = new System.Windows.Size(1280, 820);');
+    expect(lire(windows(source('')).fichiers, /App\.cs$/)).not.toContain('Configuration.TaillePage =');
+  });
+});
+
+describe('les types d’une variable partagée et d’un paramètre', () => {
+  it('une variable partagée peut contenir un type déclaré, ou une donnée d’une source', () => {
+    expect(erreurs(programme('type replique :', '>texte : texte', 'variable fil (liste de repliques) = [] avec partagee', 'page "a" :', '>titre "A"', '>pour chaque r dans fil :', '>>texte r.texte'))).toEqual([]);
+    expect(erreurs(programme('source "s" :', '>adresse "https://exemple.org"', '>donnee replique :', '>>contenu : texte', '>route "r" :', '>>lire une liste de replique', 'variable fil (liste de repliques) = [] avec partagee', 'page "a" :', '>titre "A"', '>quand la page se charge :', '>>envoyer requete vers "r" de la source "s" dans fil', '>pour chaque r dans fil :', '>>texte r.contenu'))).toEqual([]);
+  });
+  it('un type qui porte le nom d’une unité l’emporte sur elle', () => {
+    const source = programme('type tour :', '>qui : texte', 'fonction compter avec l (liste de tours) rend nombre :', '>rendre nombre de l', 'page "a" :', '>titre "A"', '>variable t (liste de tours) = []', '>texte "{compter(t)}"');
+    expect(erreurs(source)).toEqual([]);
+    expect(lire(apple(source), /\.swift$/)).toMatch(/func compter\(\s*l: \[/);
+    expect(erreurs(programme('fonction angle avec g (tours) rend nombre :', '>rendre 1', 'page "a" :', '>titre "A"'))).toEqual([]);
+  });
+});
+
+it('un champ de texte long d’une page dessinée va à la ligne', () => {
+  expect(lire(apple(programme('page "accueil" dessinee pour 900 par 700 :', '>titre "A"', '>champ texte long "Message"')), /\.swift$/)).not.toContain('.truncationMode(.tail)');
+});
+
+describe('une page dessinée « en pleine fenetre », sur Mac', () => {
+  const source = (entete: string) => programme('style :', '>.large { display: none; }', '>@media (min-width: 1100px) { .large { display: block; } }', `page "accueil" ${entete}:`, '>titre "A"', '>texte "Large" avec style "large"');
+  it('garde sa taille, suit « @media » et montre son titre', () => {
+    const swift = lire(apple(source('en pleine fenetre dessinee pour 1280 par 820 ')), /\.swift$/);
+    expect(swift).toMatch(/PageDessineeHumalis\(largeur: 1280, hauteur: 820, titre: /);
+    expect(swift).toContain('.defaultSize(width: 1280, height: 820)');
+    expect(swift.match(/static let debuts: \[CGFloat\] = \[0, 1100\]/g)).toHaveLength(2);
+  });
+  it('seule, « dessinee pour » suit toujours l’échelle de la fenêtre', () => {
+    const swift = lire(apple(source('dessinee pour 1280 par 820 ')), /\.swift$/);
+    expect(swift).not.toMatch(/PageDessineeHumalis\(largeur: 1280, hauteur: 820, titre: /);
+    expect(swift).toContain('.defaultSize(width: 1049, height: 672)');
+    expect(swift).toContain('static let debuts: [CGFloat] = [0]\n');
+  });
+});

@@ -336,7 +336,7 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     ),
     couvre: ['dom:keydown', 'aria:aria-keyshortcuts'],
     description:
-      '« quand l’utilisateur appuie sur "controle+k" : » : un raccourci clavier de la page ; avec « dans "recherche" », seulement quand le focus est dans ce champ. Les touches : controle, maj, alt, une lettre, un chiffre, entree, echap, espace, tab, suppr, retour, haut, bas, gauche, droite, debut, fin, f1 à f12, / et ?. Un téléphone n’a pas de clavier : rien n’y est produit.',
+      '« quand l’utilisateur appuie sur "controle+k" : » : un raccourci clavier de la page ; avec « dans "recherche" », seulement quand le focus est dans ce champ. Les touches : controle, maj, alt, une lettre, un chiffre, entree, echap, espace, tab, suppr, retour, haut, bas, gauche, droite, debut, fin, f1 à f12, /, ? et \\\\ (l’antislash, écrit deux fois). « controle » est la touche Commande sur un Mac. Un téléphone n’a pas de clavier : rien n’y est produit.',
     exemple: PAGE('    variable aide = faux\n    quand l\'utilisateur appuie sur "controle+k" :\n        changer aide par vrai\n    si aide est vrai :\n        texte "Tape / pour chercher."'),
   }),
   mot({

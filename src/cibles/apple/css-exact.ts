@@ -755,9 +755,12 @@ export class CssExact {
     return [...this.styles].some(([json, i]) => numeros.has(i) && /"fx":true|"sk":/.test(json));
   }
 
+  /** Une page dessinée est « en pleine fenetre » : sur Mac aussi, la largeur de la fenêtre choisit la plage. */
+  fenetreMac = false;
+
   /**
    * Les largeurs où les règles changent, pour un appareil : le début de chaque plage.
-   * Sur iPhone et iPad, l'écran choisit la plage en direct ; sur Mac, seule compte la largeur du dessin.
+   * Sur iPhone et iPad, l'écran choisit la plage en direct ; sur Mac, la largeur du dessin, sauf « en pleine fenetre ».
    */
   debutsDesPlages(os: 'ios' | 'macos'): number[] {
     const debuts = new Set<number>([0]);
@@ -770,8 +773,9 @@ export class CssExact {
   }
 
   /** Les façons de voir la page sur cet appareil, dans l'ordre que lit varianteHumalis. */
-  variantes(os: 'ios' | 'macos', dessin: { largeur: number }): Variante[] {
-    const largeurs = os === 'ios' ? this.debutsDesPlages('ios') : [dessin.largeur];
+  variantes(os: 'ios' | 'macos', dessin: { largeur: number; pleine?: true }): Variante[] {
+    // Sur Mac, une page à l'échelle garde la largeur du dessin dans toutes les plages.
+    const largeurs = os === 'ios' ? this.debutsDesPlages('ios') : this.fenetreMac ? this.debutsDesPlages('macos').map((l) => (dessin.pleine ? l : dessin.largeur)) : [dessin.largeur];
     const sombres = this.aDuSombre ? [false, true] : [false];
     return largeurs.flatMap((largeur) => sombres.map((sombre) => ({ largeur, sombre })));
   }
@@ -780,7 +784,7 @@ export class CssExact {
    * Résout une page pour chacune de ses variantes : un style qui change d'une variante à l'autre
    * est choisi à l'écran par « varianteHumalis(…) ».
    */
-  resoudreVariantes(vue: NoeudVue[], dessin: { largeur: number; hauteur: number }, os: 'ios' | 'macos', cadre: Cadre = 'page'): ResolutionPage {
+  resoudreVariantes(vue: NoeudVue[], dessin: { largeur: number; hauteur: number; pleine?: true }, os: 'ios' | 'macos', cadre: Cadre = 'page'): ResolutionPage {
     const variantes = this.variantes(os, dessin);
     const lues = variantes.map((v) => this.resoudre(vue, { largeur: v.largeur, hauteur: dessin.hauteur }, cadre, os, v.sombre));
     if (lues.length === 1) return lues[0];
@@ -929,7 +933,7 @@ export class CssExact {
    * Ce que l'application dessine elle-même, hors des pages : la question oui ou non (« confirmer ») et la pile des messages,
    * comme le site les écrit. Le style de chaque partie, pour chaque variante.
    */
-  systeme(dessin: { largeur: number; hauteur: number }, os: 'ios' | 'macos'): Map<string, string> {
+  systeme(dessin: { largeur: number; hauteur: number; pleine?: true }, os: 'ios' | 'macos'): Map<string, string> {
     const variantes = this.variantes(os, dessin);
     const lues = variantes.map((v) => {
       this.courant = { largeur: v.largeur, sombre: v.sombre, os };
@@ -2033,7 +2037,7 @@ export class CssExact {
     #if os(iOS)
     static let debuts: [CGFloat] = [${liste(this.debutsDesPlages('ios'))}]
     #else
-    static let debuts: [CGFloat] = [0]
+    static let debuts: [CGFloat] = [${this.fenetreMac ? liste(this.debutsDesPlages('macos')) : '0'}]
     #endif
     static let sombre = ${this.aDuSombre}
 }

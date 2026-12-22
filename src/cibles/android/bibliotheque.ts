@@ -1566,8 +1566,15 @@ fun correspond(evenement: androidx.compose.ui.input.key.KeyEvent, touches: Strin
     val controle = mods.any { it in listOf("controle", "ctrl", "commande", "cmd") }
     val maj = mods.any { it in listOf("maj", "majuscule", "shift") }
     val alt = mods.any { it in listOf("alt", "option") }
-    if ((evenement.isCtrlPressed || evenement.isMetaPressed) != controle || evenement.isShiftPressed != maj || evenement.isAltPressed != alt) return false
+    if ((evenement.isCtrlPressed || evenement.isMetaPressed) != controle || evenement.isAltPressed != alt) return false
     val natif = evenement.nativeKeyEvent
+    // Un signe dépend du clavier : la touche qui l'écrit, avec ou sans Maj.
+    val signe = when (touche) { "plus" -> "+"; "moins" -> "-"; "/", "?", "\\" -> touche; else -> null }
+    if (signe != null) {
+        val ecrit = natif.getUnicodeChar(if (evenement.isShiftPressed) android.view.KeyEvent.META_SHIFT_ON else 0)
+        return ecrit == signe[0].code || (signe == "\\" && natif.keyCode == android.view.KeyEvent.KEYCODE_BACKSLASH)
+    }
+    if (evenement.isShiftPressed != maj) return false
     val code = when (touche) {
         "entree" -> android.view.KeyEvent.KEYCODE_ENTER
         "echap" -> android.view.KeyEvent.KEYCODE_ESCAPE
@@ -1579,10 +1586,12 @@ fun correspond(evenement: androidx.compose.ui.input.key.KeyEvent, touches: Strin
         "droite" -> android.view.KeyEvent.KEYCODE_DPAD_RIGHT
         "retour" -> android.view.KeyEvent.KEYCODE_DEL
         "suppr" -> android.view.KeyEvent.KEYCODE_FORWARD_DEL
-        else -> null
+        "debut" -> android.view.KeyEvent.KEYCODE_MOVE_HOME
+        "fin" -> android.view.KeyEvent.KEYCODE_MOVE_END
+        else -> if (touche.length > 1 && touche[0] == 'f') touche.drop(1).toIntOrNull()?.let { android.view.KeyEvent.KEYCODE_F1 + it - 1 } else null
     }
     if (code != null) return natif.keyCode == code
-    // Une lettre, un chiffre ou un signe (« / ») : le caractère que la touche écrit, sans les modificateurs.
+    // Une lettre ou un chiffre : le caractère que la touche écrit, sans les modificateurs.
     val ecrit = natif.getUnicodeChar(0)
     return ecrit != 0 && ecrit.toChar().lowercaseChar() == touche.firstOrNull()
 }

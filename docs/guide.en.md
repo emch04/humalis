@@ -815,9 +815,15 @@ page "home" :
 
 `dessinee pour 1440 par 900`, after a page name, gives the size the page was
 drawn for. In the Apple app, the page then follows its CSS to the point. On the
-website and the other targets, nothing changes.
+website and on Android, nothing changes.
 
-- **On Mac**, the page keeps the width of the drawing and grows with the window.
+- **On Mac**, the page keeps the width of the drawing and grows with the window, text
+  included. To give it more room without enlarging it, write both:
+  `page "home" en pleine fenetre dessinee pour 1280 par 820 :`. One CSS pixel is then one
+  point, `@media` follows the window width, a page that is too tall scrolls, and the Mac
+  title bar stays visible.
+- **On Windows**, the size of the start page is the room the window gives it when it opens
+  (never larger than the screen). Text then keeps its size.
 - **On iPhone and iPad**, it renders as Safari would on the same device: one CSS
   pixel per screen point. `@media (min-width: …)` and `@media (max-width: …)`
   rules follow the real screen width, and change live when the device turns or
@@ -1401,6 +1407,10 @@ equivalent.
 | `barre d'outils :` | top bar | toolbar | row | row |
 
 The application menu has no web equivalent: the compiler refuses it.
+
+On Windows, `page "x" en pleine fenetre` also reaches the edges, with no margin, limited width
+or back button (Alt+← still goes back). There, `page "x" dessinee pour 1280 par 820`
+gives the window size when it opens.
 
 ### Breadcrumb and menu
 
@@ -4795,6 +4805,17 @@ page "search" :
 
 `raccourci` is a keyboard shortcut (`controle` = Ctrl, `maj` = Shift).
 `avec annonce` makes screen readers read the text when it changes.
+
+A shortcut is written with `controle`, `maj` (Shift) or `alt`, then a key: a letter, a
+digit, `/`, `?`, `\\`, `plus`, `moins` (minus), `entree` (Enter), `echap` (Escape), `espace`
+(space), `tab`, `suppr` (Delete), `retour` (Backspace), `haut`, `bas`, `gauche`, `droite`
+(arrows), `debut` (Home), `fin` (End), or `f1` to `f12`.
+
+- `controle` is the Command key (⌘) on a Mac and an iPad, and Ctrl elsewhere: the same line
+  works everywhere.
+- The backslash is written twice, as in any quoted text: `raccourci "controle+\\"`. On a
+  keyboard without a key of its own for it, the key in its place is used.
+- A sign follows the person's keyboard: `?` works with or without Shift.
 
 ### Infinite scroll
 

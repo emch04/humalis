@@ -458,6 +458,7 @@ export class GenerateurBloc implements HoteActions {
         }
         if (ecran.sansEntete) e.ligne('public override bool SansEntete => true;');
         if (ecran.sansPied) e.ligne('public override bool SansPied => true;');
+        if (ecran.pleineFenetre) e.ligne('public override bool PleineFenetre => true;');
         e.ligne();
       }
       e.ligne(`public override FrameworkElement Construire() => ${decaler(vue)};`);

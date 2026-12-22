@@ -532,7 +532,7 @@ page "accueil" :
 
 ### dessinee
 
-Dans « page "accueil" dessinee pour 1440 par 900 : », la taille pour laquelle la page a été dessinée. Dans l’application Apple, elle suit son CSS au point près : sur Mac à l’échelle de la fenêtre, sur iPhone et iPad à la largeur de l’écran, « @media » et mode sombre en direct.
+Dans « page "accueil" dessinee pour 1440 par 900 : », la taille pour laquelle la page a été dessinée. Dans l’application Apple, elle suit son CSS au point près : sur Mac à l’échelle de la fenêtre, sur iPhone et iPad à la largeur de l’écran, « @media » et mode sombre en direct. Avec « en pleine fenetre » aussi, elle garde sa taille sur Mac et gagne de la place. Sous Windows, c’est la taille de la page de départ quand la fenêtre s’ouvre.
 
 ```humalis
 page "accueil" dessinee pour 1440 par 900 :

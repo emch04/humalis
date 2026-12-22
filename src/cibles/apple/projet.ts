@@ -888,7 +888,7 @@ function baseDuSite(application: Application): string {
   return stylesDuSite(formulaires, blocs) + defilement + elements + fenetres + graphiques + cssTheme(theme as ThemeRI | undefined, false);
 }
 
-function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: { titre: string; route: string; icone: string }[]; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number } = {}): string {
+function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; pleine?: true; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: { titre: string; route: string; icone: string }[]; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number } = {}): string {
   // Par la route, et non la page directement : une page d'entrée réservée garde sa protection.
   const racine = entree.reservee ? 'Route.accueilHumalis.vue' : `${nomPage(entree.nom)}()`;
   // Par le nom de la page : une page qui prend un filtre a une route à paramètre, qu'on ne peut pas comparer.
@@ -1100,7 +1100,7 @@ struct ${nom}App: App {${notifications || fonds.formes?.delegue ? `
         .handlesExternalEvents(matching: ["*"])` : ''}${aLaPhase}${tacheFond}
         #if os(macOS)
         .windowResizability(.contentMinSize)
-        .defaultSize(width: ${fonds.dessin ? Math.floor(fonds.dessin.largeur * 0.82) : 1000}, height: ${fonds.dessin ? Math.floor(fonds.dessin.hauteur * 0.82) : 720})
+        .defaultSize(width: ${fonds.dessin ? Math.floor(fonds.dessin.largeur * (fonds.dessin.pleine ? 1 : 0.82)) : 1000}, height: ${fonds.dessin ? Math.floor(fonds.dessin.hauteur * (fonds.dessin.pleine ? 1 : 0.82)) : 720})
         #endif${commandes}${fonds.reglages ? `
         #if os(macOS)
         Settings {
@@ -1122,12 +1122,12 @@ ${entete || pied || menu ? largeur : ''}${fonds.dessin?.barre ? `    #if os(iOS)
 ${fonds.ouverture ? "    /** Pendant l'ouverture, la première page attend sa pause : sa construction ne fait pas sauter les mouvements. */\n    @State private var racineVisible = false\n" : ''}    var body: some View {
 ${fonds.ouverture ? '        ZStack { Color.clear.ignoresSafeArea(); if racineVisible {\n' : ''}${fonds.dessin?.barre ? `        Group {
             #if os(macOS)
-            CoquilleDessineeHumalis(largeur: ${fonds.dessin.largeur}, hauteur: ${fonds.dessin.hauteur}, sansBarre: Routeur.commun.chemin.last?.sansRetour == true) { BarreSite() } contenu: { pile }
+            CoquilleDessineeHumalis(largeur: ${fonds.dessin.largeur}, hauteur: ${fonds.dessin.hauteur}${fonds.dessin.pleine ? ', pleineFenetre: true' : ''}, sansBarre: Routeur.commun.chemin.last?.sansRetour == true) { BarreSite() } contenu: { pile }
             #else
             // Sur iPad en grand, la barre dessinée comme sur le site ; sur iPhone, la navigation native.
             GeometryReader { g in
                 if classeDessin == .regular && barreVisible[min(barreVisible.count - 1, VarianteDessinHumalis.indexPour(g.size.width, themeDessin == .dark))] {
-                    CoquilleDessineeHumalis(largeur: ${fonds.dessin.largeur}, hauteur: ${fonds.dessin.hauteur}, sansBarre: Routeur.commun.chemin.last?.sansRetour == true) { BarreSite() } contenu: { pile }
+                    CoquilleDessineeHumalis(largeur: ${fonds.dessin.largeur}, hauteur: ${fonds.dessin.hauteur}${fonds.dessin.pleine ? ', pleineFenetre: true' : ''}, sansBarre: Routeur.commun.chemin.last?.sansRetour == true) { BarreSite() } contenu: { pile }
                 } else {
     ${contenu.replace(/\n/g, '\n    ')}
                 }
@@ -1283,7 +1283,7 @@ function fichiersDuCss(medias: OptionsApple['medias']): FichiersCss {
 }
 
 /** La question et les messages des pages dessinées, par appareil (Humalis/Dessin.swift). */
-function stylesSysteme(css: CssExact, dessin: { largeur: number; hauteur: number }): string {
+function stylesSysteme(css: CssExact, dessin: { largeur: number; hauteur: number; pleine?: true }): string {
   const table = (os: 'ios' | 'macos') => [...css.systeme(dessin, os)].map(([cle, code]) => `            ${chaineSwift(cle)}: ${code},`).join('\n');
   return `
 /** La question oui ou non et les messages, dessinés comme sur le site. */
@@ -1383,6 +1383,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     ? new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set((application.theme?.polices ?? []).map((p) => p.nom)), baseDuSite(application), fichiersDuCss(options.medias))
     : undefined;
   for (const c of application.composants) if (cssExact && !application.composantsExternes.some((x) => x.nom === c.nom)) cssExact.composants.set(c.nom, c);
+  if (cssExact) cssExact.fenetreMac = application.ecrans.some((e) => e.dessin?.pleine);
   if (cssExact) cssExact.partagees = new Set(application.partages.map((p) => p.nom));
   const ancres = composantsAncres(application);
   const app: ContexteApple = {
