@@ -49,7 +49,9 @@ import { CARTE_CS } from './gpu.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_CS } from './bibliotheque/taches.js';
 import { utiliseTaches } from '../web/taches.js';
-import { paquetWix, OUTILS_DOTNET, scriptPublierWindows, VERSION_WIX } from './installateur.js';
+import { paquetWix, outilsDotnet, scriptPublierWindows, VERSION_WIX } from './installateur.js';
+import { misesAJourNatives } from '../commun/mises-a-jour.js';
+import { misesAJourCs, PAQUET_NETSPARKLE } from './mises-a-jour.js';
 import { finitToujours, listesChangeesSurPlace } from '../../ri/actions.js';
 import { refusDesEnvoisAuServeur } from '../commun/envois-serveur.js';
 import { champsLibres, nomsDeLaSource } from '../commun/noms-de-champs.js';
@@ -138,6 +140,8 @@ export interface OptionsWindows {
   source: string;
   /** L'adresse du serveur que l'application appelle. */
   serveur?: string;
+  /** La clé publique des mises à jour (« mises-a-jour.pub », à côté du fichier principal). */
+  cleMisesAJour?: string;
   /** Option « --mesurer » : active le bandeau et les compteurs sur toutes les scènes. */
   mesurer?: boolean;
   /** Le dossier des données sur l'appareil (« dev.exemple.boutique »). */
@@ -492,7 +496,7 @@ const CONSTRUCTION_TEXTURES = `  <!-- Le transcodeur KTX2 accompagne l'exécutab
   </Target>
 `;
 
-function csproj(nom: string, application: Application, aDesRessources: boolean, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, reunion = false, avecKtx2 = false, icone = false, copieDll = ''): string {
+function csproj(nom: string, application: Application, aDesRessources: boolean, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, reunion = false, avecKtx2 = false, icone = false, copieDll = '', misesAJour = false): string {
   const physique = emploieLaPhysique(application);
   const matrices = utiliseMatrices(application);
   const troisD = JSON.stringify(application.ecrans).includes('"troisD":true');
@@ -552,6 +556,10 @@ ${PAQUETS_3D_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Versio
 ` : ''}${donnees?.sqlite ? `  <!-- « donnee locale » : une base SQLite sur l'appareil. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="${VERSION_SQLITE}" />
+  </ItemGroup>
+` : ''}${misesAJour ? `  <!-- « mises a jour depuis » : NetSparkle (licence MIT) vérifie et installe les nouvelles versions. -->
+  <ItemGroup>
+    <PackageReference Include="${PAQUET_NETSPARKLE.nom}" Version="${PAQUET_NETSPARKLE.version}" />
   </ItemGroup>
 ` : ''}${matrices ? `  <!-- Le calcul matriciel : Math.NET Numerics (licence MIT), ajouté uniquement si le programme utilise des matrices. -->
   <ItemGroup>
@@ -858,6 +866,8 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
 
   const identifiant = options.identifiant ?? `humalis.${options.nom}`;
   const titre = application.site?.nom ?? options.nom;
+  const misesAJour = misesAJourNatives(application, options.cleMisesAJour);
+  if (misesAJour) fichiers.set('Humalis/MisesAJour.cs', misesAJourCs(misesAJour));
   const appCs = `// Produit par Humalis : le démarrage de l'application.
 using System;
 using System.Windows;
@@ -897,8 +907,8 @@ ${iconesADessiner(application).map(([nom, svg]) => `        Icones.Dessins[${cha
         application.MainWindow = fenetre;
 ${application.theme?.polices.some((p) => p.role === 'texte') ? '        fenetre.FontFamily = Polices.Texte;\n' : ''}${(['titres', 'texte'] as const).map((role) => ({ role, graisse: application.theme?.polices.find((p) => p.role === role)?.graisse })).map(({ role, graisse }) => (graisse === undefined ? '' : role === 'titres' ? `        Polices.GraisseTitres = FontWeight.FromOpenTypeWeight(${graisse});\n` : `        fenetre.FontWeight = FontWeight.FromOpenTypeWeight(${graisse});\n`)).join('')}${application.theme?.page || application.theme?.encre ? '        Apparence.PeindreFenetre(fenetre);\n' : ''}${donnees.actif ? '        DonneesComptes.Demarrer(fenetre);\n' : ''}        ${formes.actives ? 'FormesApplication.Demarrer(application, fenetre, arguments);' : 'fenetre.Show();'}
         Routeur.Aller(Pages.Entree);
-        application.Run();
-    }
+${misesAJour ? '        MisesAJour.Demarrer();\n' : ''}        application.Run();
+${misesAJour ? '        MisesAJour.InstallerALaFermeture();\n' : ''}    }
 }
 `;
 
@@ -1202,7 +1212,7 @@ internal static class InitTexturesKtx2Humalis
   ];
   // À la main, la DLL des textures garde sa construction automatique par MSBuild et CMake.
   const texturesConstruites = avecKtx2 && Boolean(options.dllALaMain);
-  let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecDictee || avecReunion || avecParole || enDirect, donnees, avecReunion, texturesConstruites, options.icone !== undefined, copieDllMsbuild(moteurs, options.dllALaMain));
+  let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecDictee || avecReunion || avecParole || enDirect, donnees, avecReunion, texturesConstruites, options.icone !== undefined, copieDllMsbuild(moteurs, options.dllALaMain), misesAJour !== undefined);
   if (avecTableaux && options.donneesTableaux?.size) {
     projetCs = projetCs.replace('</Project>', `  <!-- Les fichiers que lisent les tableaux des pages : à côté de l'application, hors du fichier unique publié. -->
   <ItemGroup>
@@ -1237,8 +1247,8 @@ internal static class InitTexturesKtx2Humalis
   // Publier : l'installateur .msi (WiX) et la signature de code, par publier.ps1.
   const nomAffiche = application.site?.nom ?? options.nom;
   fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, texturesConstruites, application.site?.version, moteurs, options.dllALaMain));
-  fichiers.set('.config/dotnet-tools.json', OUTILS_DOTNET);
-  fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche, texturesConstruites, application.site?.version, nomsDllWindows(moteurs, options.dllALaMain)));
+  fichiers.set('.config/dotnet-tools.json', outilsDotnet(misesAJour !== undefined));
+  fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche, texturesConstruites, application.site?.version, nomsDllWindows(moteurs, options.dllALaMain), misesAJour));
   fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement || avecDictee || avecReunion || avecParole || enDirect, donnees, texturesConstruites, application.site?.version, moteurs) + (fichiers.has('Humalis/Son3D.cs')
     ? lisezmoiSon3d('il est déjà compilé dans le paquet Hexa.NET.MiniAudio, pour Windows x64 (`win-x64`) et ARM64 (`win-arm64`) ; `dotnet publish -r …` met dans le `.exe` la bibliothèque `miniaudio.dll` de cette architecture.', [{ ...PAQUET_SON_WINDOWS, licence: 'MIT' }, { ...PAQUET_RUNTIME_SON_WINDOWS, licence: 'MIT' }])
     : ''));

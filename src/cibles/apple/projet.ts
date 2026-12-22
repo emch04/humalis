@@ -1,3 +1,5 @@
+import { DROITS_MISES_A_JOUR, MISES_A_JOUR_SWIFT, PAQUET_SPARKLE, reglagesMisesAJour } from './mises-a-jour.js';
+import { misesAJourNatives } from '../commun/mises-a-jour.js';
 import { avecTon } from '../commun/ton.js';
 import { accesDesComposants } from '../commun/acces-natifs.js';
 import { entreesDuMenu as pagesEntrees } from '../commun/entrees.js';
@@ -111,6 +113,8 @@ export interface OptionsApple {
   identifiant?: string;
   /** L'équipe Apple Developer, pour signer. */
   equipe?: string;
+  /** La clé publique des mises à jour (« mises-a-jour.pub », à côté du fichier principal). */
+  cleMisesAJour?: string;
   /** Le contenu des fichiers CSS du projet. */
   fichiersStyle?: Map<string, string>;
   medias?: Map<string, InfoMedia>;
@@ -1538,6 +1542,15 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     }
     codeApplication = codeApplication.replace(`struct ${nom}App: App {`, `struct ${nom}App: App {\n    init() { CaptureErreurs.installer() }`);
   }
+  // « mises a jour depuis » : sur Mac, Sparkle cherche la nouvelle version au lancement.
+  const misesAJour = misesAJourNatives(application, options.cleMisesAJour);
+  if (misesAJour) {
+    const demarrer = '#if os(macOS)\n        MisesAJourHumalis.demarrer()\n        #endif';
+    codeApplication = codeApplication.includes('    init() {')
+      ? codeApplication.replace('    init() {', `    init() {\n        ${demarrer}\n       `)
+      : codeApplication.replace(`struct ${nom}App: App {`, `struct ${nom}App: App {\n    init() {\n        ${demarrer}\n    }`);
+    ecrire('Humalis/MisesAJour.swift', MISES_A_JOUR_SWIFT);
+  }
   ecrire(`${nom}App.swift`, codeApplication);
   if (disposition.menu?.length) ecrire('Humalis/Menu.swift', menuSwift(disposition.menu));
   for (const p of policesCopiees) ecrire(`Ressources/${nomFichierPlat(p.fichier)}`, contenuBinaire(options.polices!.get(p.fichier)!));
@@ -1870,7 +1883,8 @@ import TexturesHumalis
   const droitCles = options.equipe ? domaineCles : undefined;
   if (avecClesAcces(application) && !droitCles) avertir(1, "les clés d'accès demandent un serveur en https (--serveur https://…) et une équipe (--equipe) : sans eux, le système les refuse, et l'application le dit à la personne.");
   ecrire(`${nom}.entitlements`, droits(droitsFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, '', captures, droitCles));
-  if ((notifications || jetonActivite) && options.equipe) ecrire(`${nom}-mac.entitlements`, droits(droitsFichiers, 'mac', avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, '', captures, droitCles));
+  const notificationsMac = (notifications || jetonActivite) && options.equipe !== undefined;
+  if (notificationsMac || misesAJour) ecrire(`${nom}-mac.entitlements`, droits(droitsFichiers, notificationsMac ? 'mac' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, misesAJour ? DROITS_MISES_A_JOUR : '', captures, droitCles));
   // CarPlay demande un droit qu'Apple accorde sur demande : sans lui, seul le Simulator d'Xcode 16 montre l'écran de voiture (Xcode 27 : un vrai iPhone).
   if (formes?.droitsSimulateur) ecrire(`${nom}-simulateur.entitlements`, droits(droitsFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes.groupe, formes.droitsSimulateur, captures, droitCles));
   if (application.liensProfonds?.domaine && !options.equipe) avertir(application.liensProfonds.ligne, `« domaine "${application.liensProfonds.domaine}" » : sans --equipe, les liens https:// ouvrent le site et pas l'application. Compilez avec --equipe.`);
@@ -1888,7 +1902,8 @@ import TexturesHumalis
   for (const adresse of new Set(adresses)) {
     if (/^http:\/\//i.test(adresse) && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(adresse)) avertir(1, `l'application Apple ne peut pas appeler « ${adresse} » : le système bloque http://. Utilisez https://.`);
   }
-  fichiers.set('Info.plist', infoSupplementaire(serveurLocal, { acces, reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, dictee: avecDictee, voix: enDirect, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: USAGE_RECONNAISSANCE } : avecDictee ? { reconnaissance: usageDeLaDictee(application) } : {}), identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) }));
+  const info = infoSupplementaire(serveurLocal, { acces, reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, dictee: avecDictee, voix: enDirect, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: USAGE_RECONNAISSANCE } : avecDictee ? { reconnaissance: usageDeLaDictee(application) } : {}), identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) });
+  fichiers.set('Info.plist', misesAJour ? info.replace('\n</dict>\n</plist>', `${reglagesMisesAJour(misesAJour)}\n</dict>\n</plist>`) : info);
   const jeuxExclus = [...fichiersJeux].filter((chemin) => fichiers.has(`${dossier}/${chemin}`));
   if (jeuxExclus.length) {
     for (const chemin of fichiers.keys()) {
@@ -1910,8 +1925,8 @@ import TexturesHumalis
       ...(options.equipe ? { equipe: options.equipe } : {}),
       icone: octetsLogo !== undefined,
       serveurLocal,
-      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : []), ...(avecKtx2 ? [{ adresse: '', version: '', produit: 'TexturesHumalis', local: 'TexturesHumalis' }] : []), ...(avecSon3d ? [{ adresse: '', version: '', produit: PAQUET_SON, local: PAQUET_SON }] : []), ...(avecGgufApple ? [{ adresse: '', version: '', produit: PAQUET_LLAMA_APPLE, local: PAQUET_LLAMA_APPLE }] : []), ...(avecOnnxApple ? [{ adresse: '', version: '', produit: PAQUET_ONNX_APPLE, local: PAQUET_ONNX_APPLE }] : []), ...(whisperApple ? [{ adresse: '', version: '', produit: PAQUET_WHISPER_APPLE, local: PAQUET_WHISPER_APPLE }] : []), ...(avecVisionApple ? [{ adresse: '', version: '', produit: PAQUET_VISION_APPLE, local: PAQUET_VISION_APPLE }] : []), ...(avecOptimApple ? [{ adresse: '', version: '', produit: PAQUET_OPTIM_APPLE, local: PAQUET_OPTIM_APPLE }] : []), ...(avecSymboliqueApple ? [{ adresse: '', version: '', produit: PAQUET_SYMBOLIQUE_APPLE, local: PAQUET_SYMBOLIQUE_APPLE }] : [])],
-      droitsMac: (notifications || jetonActivite) && options.equipe !== undefined,
+      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(misesAJour ? [PAQUET_SPARKLE] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : []), ...(avecKtx2 ? [{ adresse: '', version: '', produit: 'TexturesHumalis', local: 'TexturesHumalis' }] : []), ...(avecSon3d ? [{ adresse: '', version: '', produit: PAQUET_SON, local: PAQUET_SON }] : []), ...(avecGgufApple ? [{ adresse: '', version: '', produit: PAQUET_LLAMA_APPLE, local: PAQUET_LLAMA_APPLE }] : []), ...(avecOnnxApple ? [{ adresse: '', version: '', produit: PAQUET_ONNX_APPLE, local: PAQUET_ONNX_APPLE }] : []), ...(whisperApple ? [{ adresse: '', version: '', produit: PAQUET_WHISPER_APPLE, local: PAQUET_WHISPER_APPLE }] : []), ...(avecVisionApple ? [{ adresse: '', version: '', produit: PAQUET_VISION_APPLE, local: PAQUET_VISION_APPLE }] : []), ...(avecOptimApple ? [{ adresse: '', version: '', produit: PAQUET_OPTIM_APPLE, local: PAQUET_OPTIM_APPLE }] : []), ...(avecSymboliqueApple ? [{ adresse: '', version: '', produit: PAQUET_SYMBOLIQUE_APPLE, local: PAQUET_SYMBOLIQUE_APPLE }] : [])],
+      droitsMac: notificationsMac || misesAJour !== undefined,
       essaisUi: options.essaisUi !== undefined,
       fichiers: avecFichiers,
       ...(formes?.cibles.length ? { cibles: formes.cibles } : {}),
@@ -1935,7 +1950,7 @@ import TexturesHumalis
   });
   if (options.essaisUi !== undefined) fichiers.set(`${nom}Essais/Parcours.swift`, options.essaisUi);
   // Publier : l'IPA (App Store, TestFlight) et l'installateur Mac, en une commande (publier.sh).
-  fichiers.set('publier.sh', scriptPublier(nom));
+  fichiers.set('publier.sh', scriptPublier(nom, misesAJour?.adresse));
   fichiers.set('publier/ipa.plist', reglagesExport('app-store-connect', options.equipe));
   fichiers.set('publier/envoyer.plist', reglagesExport('app-store-connect', options.equipe, 'upload'));
   fichiers.set('publier/mac.plist', reglagesExport('developer-id', options.equipe));
