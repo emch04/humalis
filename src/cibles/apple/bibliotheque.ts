@@ -632,6 +632,7 @@ private func formatFuseauHumalis(_ format: String, _ fuseau: TimeZone) -> DateFo
 }
 
 private func heureLueHumalis(_ instant: String, _ fuseau: TimeZone) throws -> String {
+    if let heure = heureDInstantHumalis(instant, fuseau) { return heure }
     let iso = ISO8601DateFormatter()
     iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     let avecFractions = iso.date(from: instant)
@@ -1546,12 +1547,12 @@ func formaterTaille(_ octets: Double?, _ unite: String, langue: String = "fr") -
 private func jourDe(_ texte: String) -> Date? {
     let morceaux = jourLocalHumalis(texte).split(separator: "-").compactMap { Int($0) }
     guard morceaux.count == 3 else { return nil }
-    return Calendar(identifier: .gregorian).date(from: DateComponents(year: morceaux[0], month: morceaux[1], day: morceaux[2]))
+    return calendrierHumalis.date(from: DateComponents(year: morceaux[0], month: morceaux[1], day: morceaux[2]))
 }
 
 private func ecrireJour(_ date: Date) -> String {
-    let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
-    return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    let c = calendrierHumalis.dateComponents([.year, .month, .day], from: date)
+    return ecrireDateHumalis(c.year ?? 0, c.month ?? 0, c.day ?? 0)
 }
 
 /** Les noms écrits ici, comme sur le web : tous les systèmes n'ont pas ces langues. */
@@ -1569,7 +1570,7 @@ func formaterDate(_ valeur: String?, langue: String = "fr") -> String {
     guard let valeur, !valeur.isEmpty else { return "" }
     guard let date = jourDe(valeur) else { return valeur }
     if let mois = MOIS[langue] {
-        let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        let c = calendrierHumalis.dateComponents([.year, .month, .day], from: date)
         return "\(c.day ?? 1) \(mois[(c.month ?? 1) - 1]) \(c.year ?? 0)"
     }
     return date.formatted(.dateTime.day().month(.wide).year().locale(regionDesDates(langue)))
@@ -1586,7 +1587,7 @@ enum UniteDate { case jours, semaines, mois }
 /** « 2026-10-30 » plus 3 jours → « 2026-11-02 » ; un mois trop court garde son dernier jour. */
 func decalerDate(_ valeur: String?, _ nombre: Double, _ unite: UniteDate) -> String {
     guard let valeur, let date = jourDe(valeur) else { return "" }
-    let calendrier = Calendar(identifier: .gregorian)
+    let calendrier = calendrierHumalis
     let n = Int(nombre)
     let decale: Date?
     switch unite {
@@ -1600,7 +1601,7 @@ func decalerDate(_ valeur: String?, _ nombre: Double, _ unite: UniteDate) -> Str
 /** Le nombre de jours de la première date à la seconde (négatif si elle est avant). */
 func joursEntre(_ debut: String?, _ fin: String?) -> Double {
     guard let debut, let fin, let a = jourDe(debut), let b = jourDe(fin) else { return 0 }
-    return Double(Calendar(identifier: .gregorian).dateComponents([.day], from: a, to: b).day ?? 0)
+    return Double(calendrierHumalis.dateComponents([.day], from: a, to: b).day ?? 0)
 }
 
 /** « 2026-11-09 » → « lundi 9 novembre » (« Monday 9 November », « lunes, 9 de noviembre ») ; un texte qui n'est pas une date reste tel quel. */
@@ -1608,12 +1609,20 @@ func formaterDateLongue(_ valeur: String?, langue: String = "fr") -> String {
     guard let valeur, !valeur.isEmpty else { return "" }
     guard let date = jourDe(valeur) else { return valeur }
     if let jours = JOURS[langue], let mois = MOIS[langue] {
-        let c = Calendar(identifier: .gregorian).dateComponents([.weekday, .month, .day], from: date)
+        let c = calendrierHumalis.dateComponents([.weekday, .month, .day], from: date)
         return "\(jours[(c.weekday ?? 1) - 1])\(langue == "sw" ? "," : "") \(c.day ?? 1) \(mois[(c.month ?? 1) - 1])"
     }
-    let f = DateFormatter()
-    f.locale = regionDesDates(langue)
-    f.dateFormat = ["en": "EEEE d MMMM", "es": "EEEE, d 'de' MMMM", "pt": "EEEE, d 'de' MMMM"][langue] ?? "EEEE d MMMM"
+    // Un DateFormatter coûte cher à créer : un par langue et par fil, gardé.
+    let cle = "humalis.dateLongue.\(langue)"
+    let garde = Thread.current.threadDictionary
+    let f = garde[cle] as? DateFormatter ?? {
+        let neuf = DateFormatter()
+        neuf.locale = regionDesDates(langue)
+        neuf.dateFormat = ["en": "EEEE d MMMM", "es": "EEEE, d 'de' MMMM", "pt": "EEEE, d 'de' MMMM"][langue] ?? "EEEE d MMMM"
+        neuf.timeZone = .autoupdatingCurrent
+        garde[cle] = neuf
+        return neuf
+    }()
     return f.string(from: date)
 }
 

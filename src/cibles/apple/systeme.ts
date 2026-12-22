@@ -694,17 +694,26 @@ ${ADRESSES_SWIFT.trim()}
     static let commun = Serveur()
 
     private static let redirections = RedirectionsSuresHumalis()
-    private let session: URLSession = {
+    /**
+     * Les messages du serveur dans la langue de l'application, pas dans celle de l'appareil : l'en-tête est réglé avec la
+     * session réseau, refaite quand la personne change de langue. Les envois déjà partis finissent avec l'ancienne.
+     */
+    private var ouverte: (langue: String, session: URLSession)?
+    private var session: URLSession {
+        let langue = Configuration.langueEnvoyee
+        if let ouverte, ouverte.langue == langue { return ouverte.session }
+        ouverte?.session.finishTasksAndInvalidate()
         let reglages = URLSessionConfiguration.default
         reglages.httpCookieStorage = nil
         reglages.httpShouldSetCookies = false
         // Pas de cache caché : après un envoi, une lecture doit voir la nouvelle réponse.
         reglages.urlCache = nil
         reglages.requestCachePolicy = .reloadIgnoringLocalCacheData
-        // Les messages du serveur dans la langue de l'application, pas dans celle de l'appareil.
-        reglages.httpAdditionalHeaders = ["Accept-Language": Configuration.langueEnvoyee]
-        return URLSession(configuration: reglages, delegate: redirections, delegateQueue: nil)
-    }()
+        reglages.httpAdditionalHeaders = ["Accept-Language": langue]
+        let neuve = URLSession(configuration: reglages, delegate: Serveur.redirections, delegateQueue: nil)
+        ouverte = (langue, neuve)
+        return neuve
+    }
     /** La session réseau de l'application, que la connexion emploie aussi : les mêmes redirections refusées. */
     var sessionReseau: URLSession { session }
 

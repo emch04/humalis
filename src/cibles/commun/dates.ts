@@ -18,23 +18,75 @@ export const DATES_JS = String.raw`
 `;
 
 export const DATES_SWIFT = String.raw`
-/** Les millisecondes d'un jour ou d'un instant écrit ; « aFuseau » : il dit le sien (« Z », « +02:00 »). */
-private func instantLuHumalis(_ texte: String?) -> (ms: Double, aFuseau: Bool) {
-    guard let texte = texte?.trimmingCharacters(in: .whitespacesAndNewlines),
-          let m = texte.wholeMatch(of: #/([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[Tt ]([0-9]{2}):([0-9]{2})(?::([0-9]{2}))?(?:\.([0-9]{1,9}))?([Zz]|[+-][0-9]{2}:?[0-9]{2})?)?/#) else { return (.nan, false) }
-    let n = { (s: Substring?) in Int(s ?? "0") ?? 0 }
-    var calendrier = Calendar(identifier: .gregorian)
-    if let fuseau = m.output.8 {
-        let chiffres = fuseau.filter(\.isNumber)
-        let secondes = chiffres.isEmpty ? 0 : (n(chiffres.prefix(2)) * 60 + n(chiffres.suffix(2))) * 60 * (fuseau.hasPrefix("-") ? -1 : 1)
-        guard let zone = TimeZone(secondsFromGMT: secondes) else { return (.nan, false) }
-        calendrier.timeZone = zone
+/** Un seul calendrier pour toute l'application : en créer un à chaque date se voyait dans une longue liste. */
+let calendrierHumalis: Calendar = {
+    var c = Calendar(identifier: .gregorian)
+    c.timeZone = .autoupdatingCurrent
+    return c
+}()
+
+/** Le nombre de jours depuis le 1er janvier 1970 ; un jour qui n'existe pas (31 février) déborde sur le mois suivant. */
+private func joursDepuis1970(_ annee: Int, _ mois: Int, _ jour: Int) -> Int {
+    let a = mois <= 2 ? annee - 1 : annee
+    let ere = (a >= 0 ? a : a - 399) / 400, dansEre = a - ere * 400
+    let dansAnnee = (153 * (mois + (mois > 2 ? -3 : 9)) + 2) / 5 + jour - 1
+    return ere * 146097 + dansEre * 365 + dansEre / 4 - dansEre / 100 + dansAnnee - 719468
+}
+
+/** L'année, le mois et le jour d'un nombre de jours depuis le 1er janvier 1970. */
+private func dateDesJours(_ jours: Int) -> (Int, Int, Int) {
+    let z = jours + 719468, ere = (z >= 0 ? z : z - 146096) / 146097, dansEre = z - ere * 146097
+    let an = (dansEre - dansEre / 1460 + dansEre / 36524 - dansEre / 146096) / 365
+    let dansAnnee = dansEre - (365 * an + an / 4 - an / 100), m = (5 * dansAnnee + 2) / 153
+    let mois = m < 10 ? m + 3 : m - 9
+    return (an + ere * 400 + (mois <= 2 ? 1 : 0), mois, dansAnnee - (153 * m + 2) / 5 + 1)
+}
+
+/**
+ * Les millisecondes d'un jour ou d'un instant écrit ; « aFuseau » : il dit le sien (« Z », « +02:00 ») ; « secondes » : il
+ * les écrit. Lu caractère par caractère : une expression régulière coûtait plusieurs millièmes de seconde par date.
+ */
+private func instantLuHumalis(_ texte: String?) -> (ms: Double, aFuseau: Bool, secondes: Bool) {
+    let illisible = (ms: Double.nan, aFuseau: false, secondes: false)
+    guard var texte = texte?.trimmingCharacters(in: .whitespacesAndNewlines) else { return illisible }
+    return texte.withUTF8 { c in
+        var i = 0
+        func chiffres(_ combien: Int) -> Int? {
+            guard i + combien <= c.count else { return nil }
+            var n = 0
+            for k in i..<(i + combien) { guard c[k] >= 48, c[k] <= 57 else { return nil }; n = n * 10 + Int(c[k] - 48) }
+            i += combien
+            return n
+        }
+        func signe(_ s: UInt8) -> Bool { if i < c.count, c[i] == s { i += 1; return true }; return false }
+        guard let annee = chiffres(4), signe(45), let mois = chiffres(2), signe(45), let jour = chiffres(2), (1...12).contains(mois), (1...31).contains(jour) else { return illisible }
+        var heure = 0, minute = 0, seconde = 0, milli = 0, decalage: Int?, aSecondes = false
+        if i < c.count {
+            guard signe(84) || signe(116) || signe(32), let h = chiffres(2), signe(58), let m = chiffres(2), h < 24, m < 60 else { return illisible }
+            (heure, minute) = (h, m)
+            if signe(58) { guard let s = chiffres(2), s < 60 else { return illisible }; seconde = s; aSecondes = true }
+            if signe(46) {
+                var lus = 0
+                while let d = chiffres(1) { if lus < 3 { milli = milli * 10 + d }; lus += 1; if lus > 9 { return illisible } }
+                guard lus > 0 else { return illisible }
+                for _ in min(lus, 3)..<3 { milli *= 10 }
+            }
+            if signe(90) || signe(122) { decalage = 0 } else if i < c.count {
+                let moins = c[i] == 45
+                guard signe(43) || signe(45), let h = chiffres(2) else { return illisible }
+                _ = signe(58)
+                guard let m = chiffres(2), h * 60 + m <= 18 * 60 else { return illisible }
+                decalage = (h * 3600 + m * 60) * (moins ? -1 : 1)
+            }
+            guard i == c.count else { return illisible }
+        }
+        if let decalage {
+            let total = joursDepuis1970(annee, mois, jour) * 86400 + heure * 3600 + minute * 60 + seconde - decalage
+            return (Double(total) * 1000 + Double(milli), true, aSecondes)
+        }
+        guard let date = calendrierHumalis.date(from: DateComponents(year: annee, month: mois, day: jour, hour: heure, minute: minute, second: seconde)) else { return illisible }
+        return ((date.timeIntervalSince1970 * 1000).rounded() + Double(milli), false, aSecondes)
     }
-    let (mois, jour, heure, minute, seconde) = (n(m.output.2), n(m.output.3), n(m.output.4), n(m.output.5), n(m.output.6))
-    guard (1...12).contains(mois), (1...31).contains(jour), heure < 24, minute < 60, seconde < 60,
-          let date = calendrier.date(from: DateComponents(year: n(m.output.1), month: mois, day: jour, hour: heure, minute: minute, second: seconde)) else { return (.nan, false) }
-    let fraction = String(m.output.7 ?? "").padding(toLength: 3, withPad: "0", startingAt: 0)
-    return ((date.timeIntervalSince1970 * 1000).rounded() + (Double(fraction) ?? 0), m.output.8 != nil)
 }
 
 /** L'ordre de deux dates d'une API : -1, 0 ou 1 ; « pas un nombre » si l'une manque ou ne se lit pas. */
@@ -47,8 +99,24 @@ func comparerDatesHumalis(_ gauche: String?, _ droite: String?) -> Double {
 func jourLocalHumalis(_ texte: String) -> String {
     let lu = instantLuHumalis(texte)
     guard lu.aFuseau, !lu.ms.isNaN else { return String(texte.prefix(10)) }
-    let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: lu.ms / 1000))
-    return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    let secondes = Int((lu.ms / 1000).rounded(.down)) + TimeZone.autoupdatingCurrent.secondsFromGMT(for: Date(timeIntervalSince1970: lu.ms / 1000))
+    let (a, m, j) = dateDesJours(Int((Double(secondes) / 86400).rounded(.down)))
+    return ecrireDateHumalis(a, m, j)
+}
+
+/** « 2026-01-07 ». */
+func ecrireDateHumalis(_ annee: Int, _ mois: Int, _ jour: Int) -> String {
+    func deux(_ n: Int) -> String { n < 10 ? "0\(n)" : "\(n)" }
+    return "\(annee < 1000 ? String(repeating: "0", count: max(0, 4 - "\(annee)".count)) : "")\(annee)-\(deux(mois))-\(deux(jour))"
+}
+
+/** « 14:05 », l'heure d'un instant complet dans un fuseau ; rien si le texte n'en est pas un. */
+func heureDInstantHumalis(_ texte: String, _ fuseau: TimeZone) -> String? {
+    let lu = instantLuHumalis(texte)
+    guard lu.aFuseau, lu.secondes, !lu.ms.isNaN else { return nil }
+    let secondes = Int((lu.ms / 1000).rounded(.down)) + fuseau.secondsFromGMT(for: Date(timeIntervalSince1970: lu.ms / 1000))
+    let minutes = ((secondes % 86400 + 86400) % 86400) / 60
+    return "\(minutes / 60 < 10 ? "0" : "")\(minutes / 60):\(minutes % 60 < 10 ? "0" : "")\(minutes % 60)"
 }
 `;
 

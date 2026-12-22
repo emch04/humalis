@@ -536,7 +536,16 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     if (!deja) tout.serveurs.push(serveur);
     else ajouterAuServeur(deja, serveur, diagnostics);
   }
+  // Ce qui se répète : les traductions, les styles, les dessins 3d, les agents sur l'appareil et leurs outils de chaque fichier.
+  for (const cle of ['traductions', 'stylesHumalis', 'dessins3d', 'agentsAppareil', 'definitionsOutils'] as const) {
+    const reunis = programmes.flatMap((p) => (p[cle] ?? []) as unknown[]);
+    if (reunis.length) (tout as unknown as Record<string, unknown[]>)[cle] = reunis;
+  }
   for (const p of autres) {
+    if (p.langues) {
+      if (tout.langues) diagnostics.push({ gravite: 'erreur', message: `un seul bloc « langues » par application : il est déjà déclaré (ligne ${tout.langues.ligne}).`, ligne: p.langues.ligne });
+      else tout.langues = p.langues;
+    }
     for (const page of p.pages) {
       const deja = tout.pages.find((x) => x.nom === page.nom);
       if (deja) {

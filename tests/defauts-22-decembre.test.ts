@@ -308,3 +308,23 @@ it('une icône seule dans son bouton n’a pas de marge à droite', () => {
   expect(lire(fichiers, /index\.html$/).match(/humalis-icone-seule/g)).toHaveLength(1);
   expect(lire(fichiers, /\.css$/)).toMatch(/button \.humalis-icone-seule, a \.humalis-icone-seule \{ margin-right: 0; \}/);
 });
+
+describe('un projet en plusieurs fichiers', () => {
+  const projet = (principal: string, autre: string) => compilerProjet('a.humalis', (chemin: string) => (chemin.endsWith('a.humalis') ? principal : chemin.endsWith('b.humalis') ? autre : undefined) as never);
+  const PRINCIPAL = programme('utiliser fichier "./b.humalis"', 'langues :', '>francais', '>anglais', 'page "accueil" dessinee pour 900 par 700 :', '>variable l = ["x", "y"]', '>titre "Bonjour"', '>liste deroulante "Matière" parmi l avec indice "Choisir une matière"');
+  const TRADUCTIONS = programme('traductions anglais :', '>"Bonjour" : "Hello"', '>"Matière" : "Subject"', '>"Choisir une matière" : "Pick a subject"');
+  it('les traductions d’un autre fichier valent pour tout le projet, l’indice d’une liste compris', () => {
+    const r = projet(PRINCIPAL, TRADUCTIONS);
+    expect(r.diagnostics.filter((d) => /version anglaise/.test(d.message)).map((d) => d.message)).toEqual([]);
+    const swift = lire(genererProjetApple(r.application!, options).fichiers, /PageAccueil\.swift$/);
+    expect(swift).toContain('"en": "Hello"');
+    expect(swift).toContain('indice: t(["fr": "Choisir une matière", "en": "Pick a subject"])');
+  });
+  it('les langues et les styles d’un autre fichier aussi ; deux blocs « langues » sont refusés', () => {
+    const r = projet(programme('utiliser fichier "./b.humalis"', 'page "accueil" :', '>titre "Bonjour" en anglais "Hello"'), programme('langues :', '>francais', '>anglais'));
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    expect(r.application!.langues?.map((l) => l.code)).toEqual(['fr', 'en']);
+    const deux = projet(programme('utiliser fichier "./b.humalis"', 'langues :', '>francais', '>anglais', 'page "accueil" :', '>titre "A"'), programme('langues :', '>francais', '>anglais'));
+    expect(deux.diagnostics.map((d) => d.message).join('\n')).toMatch(/un seul bloc « langues » par application/);
+  });
+});
