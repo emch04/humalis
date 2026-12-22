@@ -56,6 +56,8 @@ export interface Programme {
   liensProfonds?: { schema: string; /** Le site, et éventuellement le début du chemin. */ domaine?: string; ligne: number };
   /** « mises a jour depuis "https://…" » : où l'application de bureau installée cherche ses nouvelles versions. */
   misesAJour?: { adresse: string; ligne: number };
+  /** « mises a jour par le magasin » : sur Android, Google Play télécharge la nouvelle version pendant l'emploi. */
+  misesAJourMagasin?: { ligne: number };
   /** Les « composant "Fiche" : » écrits en Humalis. */
   composants: DefinitionComposant[];
   /** Les « serveur "…" : » : données, routes et règles d'accès. */

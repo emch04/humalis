@@ -9885,7 +9885,28 @@ ligne la liste d'avant, gardée dans `liste-precedente` : les autres ne la reço
 
 À savoir : hors du Mac App Store, une application pour d'autres Mac que les tiens demande un
 certificat « Developer ID » et la notarisation. Sur Windows, l'installateur demande l'accord de
-la personne. Sur iPhone et Android, c'est le magasin qui met à jour.
+la personne.
+
+#### Sur Android et iPhone
+
+Le téléphone ne s'installe que par son magasin. Sur Android, Google Play peut faire le travail
+pendant que la personne se sert de l'application :
+
+```humalis
+mises a jour par le magasin
+
+page "accueil" :
+    titre "Boutique"
+```
+
+Google Play demande l'accord de la personne, télécharge en arrière-plan, et la nouvelle version
+s'installe à la fermeture ou à l'ouverture suivante, jamais au milieu d'une saisie. Après un refus,
+la même version n'est proposée de nouveau qu'au bout de sept jours. Publiée avec la priorité 4 ou 5
+(`inAppUpdatePriority`, dans l'API de Google Play), une correction urgente prend tout l'écran.
+
+Sur iPhone et iPad, l'App Store met à jour lui-même : la phrase n'y change rien. L'arrivée
+progressive se règle dans les deux magasins, au moment de publier. Les deux phrases peuvent
+vivre ensemble : `depuis` pour les ordinateurs, `par le magasin` pour Android.
 
 La ligne `erreurs pendant 5 secondes` du bloc `site :` règle combien de temps
 restent les erreurs du site, celles que tu écris sans durée et celles que

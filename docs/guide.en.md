@@ -9779,7 +9779,28 @@ back online, kept in `liste-precedente`: the others will not receive it. `HUMALI
 
 Good to know: outside the Mac App Store, an application for Macs other than yours needs a
 "Developer ID" certificate and notarization. On Windows, the installer asks for the person's
-approval. On iPhone and Android, the store does the updating.
+approval.
+
+#### On Android and iPhone
+
+A phone only installs through its store. On Android, Google Play can do the work while the person
+uses the application:
+
+```humalis
+mises a jour par le magasin
+
+page "accueil" :
+    titre "Shop"
+```
+
+Google Play asks for the person's approval, downloads in the background, and the new version is
+installed when the application closes or the next time it opens, never in the middle of typing.
+After a refusal, the same version is offered again only after seven days. Published with priority 4
+or 5 (`inAppUpdatePriority`, in the Google Play API), an urgent fix takes the whole screen.
+
+On iPhone and iPad, the App Store updates by itself: the sentence changes nothing there. Gradual
+rollout is set in both stores when publishing. Both sentences can live together: `depuis` for
+computers, `par le magasin` for Android.
 
 The line `erreurs pendant 5 secondes` in the `site :` block sets how long the
 site's errors stay on screen: the ones you write without a duration and the ones

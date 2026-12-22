@@ -26,6 +26,8 @@ const avec = programme(`mises a jour depuis "${ADRESSE}"`, 'page "accueil" :', '
 const sans = programme('page "accueil" :', '>titre "Boutique"');
 const fichiers = (generer: typeof genererProjetApple | typeof genererProjetWindows, source: string, cle?: string) => (generer as (a: unknown, o: unknown) => { fichiers: Map<string, string | Buffer> })(application(source), { ...options, ...(cle ? { cleMisesAJour: cle } : {}) }).fichiers;
 const lire = (f: Map<string, unknown>, motif: RegExp) => [...f].filter(([n]) => motif.test(n)).map(([, v]) => String(v)).join('\n');
+/** Le programme a une ligne de plus : son numéro, écrit dans les commentaires, ne compte pas. */
+const sansLigne = (f: Map<string, unknown>) => tout(f).replace(/\(ligne \d+\)|#line \d+|#sourceLocation\([^)]*\)/g, '');
 const tout = (f: Map<string, unknown>) => [...f.values()].map(String).join('\n');
 
 describe('la clé des mises à jour', () => {
@@ -104,6 +106,38 @@ describe('sur Windows', () => {
     expect(script).toContain('$env:SPARKLE_PRIVATE_KEY');
     expect(script).not.toMatch(/--private-key/);
     expect(JSON.parse(lire(f, /dotnet-tools\.json$/)).tools['netsparkleupdater.tools.appcastgenerator'].version).toBe('2.9.0');
+  });
+});
+
+describe('« mises a jour par le magasin », sur Android', () => {
+  const magasin = programme('mises a jour par le magasin', 'page "accueil" :', '>titre "Boutique"');
+  const android = (s: string) => genererProjetAndroid(application(s), options as never).fichiers as Map<string, string>;
+  it('Google Play télécharge pendant l’emploi, et n’installe qu’à la fermeture ou à l’ouverture', () => {
+    const f = android(magasin);
+    expect(lire(f, /app\/build\.gradle\.kts$/)).toContain('com.google.android.play:app-update-ktx:');
+    expect(lire(f, /MainActivity\.kt$/)).toMatch(/super\.onCreate\(savedInstanceState\)[\s\S]*MisesAJour\.suivre\(this\)[\s\S]*setContent/);
+    const code = lire(f, /MisesAJour\.kt$/);
+    expect(code).toContain('if (ouverture) magasin.completeUpdate()');
+    expect(code).toContain('activite.isFinishing');
+    expect(code).not.toContain('onStop');
+  });
+  it('sans la phrase, rien n’est ajouté ; et elle ne change aucune autre cible', () => {
+    expect(tout(android(sans))).not.toMatch(/app-update|MisesAJour/);
+    for (const generer of [genererProjetApple, genererProjetWindows]) expect(sansLigne(fichiers(generer, magasin))).toBe(sansLigne(fichiers(generer, sans)));
+  });
+  it('les deux phrases vont ensemble : l’adresse pour les ordinateurs, le magasin pour le téléphone', () => {
+    const deux = programme('mises a jour par le magasin', `mises a jour depuis "${ADRESSE}"`, 'page "accueil" :', '>titre "Boutique"');
+    expect(tout(android(deux))).toContain('MisesAJour.suivre');
+    expect(tout(fichiers(genererProjetApple, deux, CLE))).toContain('SUPublicEDKey');
+  });
+  it.each([
+    ['mises a jour par', 'par le magasin'],
+    ['mises a jour par le facteur', 'par le magasin'],
+    ['mises a jour par le magasin demain', 'seul sur sa ligne'],
+    ['mises a jour par le magasin\nmises a jour par le magasin', 'une fois'],
+  ])('« %s » est refusé', (ligne, attendu) => {
+    const r = compiler(`${ligne}\n\npage "accueil" :\n    titre "Boutique"\n`);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message).join(' ')).toContain(attendu);
   });
 });
 
