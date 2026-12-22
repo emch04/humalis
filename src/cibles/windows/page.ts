@@ -33,6 +33,9 @@ import { OPTIONS_NON_DESSINEES, styleDesOptions } from './styles.js';
 import { ExpressionsCs, type ChampPage, type Lieu, type Portee } from './valeurs.js';
 import { utiliseTableaux } from '../commun/tableaux-js.js';
 import { convertir, parametreDe, type VueNatifCs } from './natifs.js';
+import { contenuDeLAppel } from '../commun/composants-dessines.js';
+import type { CssExact, ResolutionPage } from '../commun/css-exact.js';
+import { EcrivainDessin, type DemandeDessinCs } from './page-dessinee.js';
 
 /** Ce que toutes les pages partagent : le reste du programme. */
 export interface ContexteWindows {
@@ -57,6 +60,10 @@ export interface ContexteWindows {
   nonDessinees: Set<string>;
   /** Les codes des langues du bloc « langues », la langue de base en premier. */
   langues?: string[];
+  /** Le CSS du projet, résolu élément par élément, pour les pages « dessinee pour ». */
+  css?: CssExact;
+  /** Les composants dessinés à l'endroit d'un appel, écrits après les pages. */
+  demandes?: DemandeDessinCs[];
 }
 
 interface Methode {
@@ -127,6 +134,8 @@ export class GenerateurBloc implements HoteActions {
     private readonly genre: 'page' | 'composant',
     private readonly classe: string,
     private readonly racine?: { classes: string[]; options: Option[] },
+    /** Un composant dessiné à l'endroit de son appel : les styles résolus là. */
+    private readonly dessin?: ResolutionPage,
   ) {
     this.ligne = ecran.ligne;
     this.portee = { variables: new Map(ctx.partages), champs: new Map(), fonctions: ctx.fonctions };
@@ -359,6 +368,7 @@ export class GenerateurBloc implements HoteActions {
     const initialisations: string[] = [];
 
     // Les paramètres d'un composant : des valeurs lues à chaque dessin.
+    if (this.dessin) champsEtat.push('private readonly (int, int) placeDessin;');
     const parametres = this.genre === 'composant' ? (ecran as ComposantHumalis).parametres ?? [] : [];
     for (const p of parametres) {
       const nom = nomCs(p.nom);
@@ -425,7 +435,10 @@ export class GenerateurBloc implements HoteActions {
     for (const champ of this.portee.champs.values()) champsEtat.push(`private readonly ${champ.lignes ? 'ChampsDeLignes' : 'Signal'} ${champ.lignes ?? champ.signal} = new(${champ.sorte === 'case' ? 'false' : champ.sorte === 'nombre' ? 'null' : '""'});`);
     for (const { suivi } of this.bouclesAChamps.values()) champsEtat.push(`private readonly LignesHumalis ${suivi} = new();`);
     this.ligne = ecran.ligne;
-    const vue = this.racine ? this.styler(this.vue(ecran.vue, [], undefined), this.racine.classes, this.racine.options, 'bloc') : this.vue(ecran.vue, [], undefined);
+    const dessinee = this.genre === 'page' && ecran.dessin && this.ctx.css ? this.ctx.css.resoudreVariantes(ecran.vue, ecran.dessin, 'windows') : this.dessin;
+    const ecrivain = dessinee ? new EcrivainDessin(this.hoteDessin(dessinee), this.genre === 'composant') : undefined;
+    const contenuDessine = ecrivain?.contenu(ecran.vue);
+    const vue = ecrivain ? '' : this.racine ? this.styler(this.vue(ecran.vue, [], undefined), this.racine.classes, this.racine.options, 'bloc') : this.vue(ecran.vue, [], undefined);
 
     e.ligne('// Produit par Humalis : ne pas modifier à la main, recompiler le fichier .humalis.');
     e.ligne('using System;');
@@ -450,11 +463,12 @@ export class GenerateurBloc implements HoteActions {
       if (this.genre === 'page') {
         e.ligne(`public ${this.classe}(Arguments arguments)`);
       } else {
-        e.ligne(`public ${this.classe}(${parametres.map((p) => `Func<object?> ${nomCs(p.nom)}`).join(', ')})`);
+        e.ligne(`public ${this.classe}(${[...parametres.map((p) => `Func<object?> ${nomCs(p.nom)}`), ...(this.dessin ? ['(int, int) placeDessin = default'] : [])].join(', ')})`);
       }
       e.ligne('{');
       e.indenter(() => {
         for (const p of parametres) e.ligne(`this.${nomCs(p.nom)} = ${nomCs(p.nom)};`);
+        if (this.dessin) e.ligne('this.placeDessin = placeDessin;');
         for (const i of initialisations) e.ligne(i);
         for (const c of this.constructeur) e.ligne(c);
       });
@@ -471,7 +485,15 @@ export class GenerateurBloc implements HoteActions {
         if (ecran.pleineFenetre) e.ligne('public override bool PleineFenetre => true;');
         e.ligne();
       }
-      e.ligne(`public override FrameworkElement Construire() => ${decaler(vue)};`);
+      if (ecrivain && this.genre === 'page') {
+        const d = ecran.dessin!;
+        e.ligne('public override bool Dessinee => true;');
+        e.ligne(`public override FrameworkElement Construire() => new PageDessinee(${d.largeur}, ${d.hauteur}, ${ecran.pleineFenetre === true}, () => ${ecrivain.code(dessinee!.fond)}, () => ${ecrivain.code(dessinee!.page)}, () => ${contenuDessine});`);
+      } else if (ecrivain) {
+        // Dessiné à la place de son appel : la boîte qui l'appelle place elle-même ce qu'il contient.
+        e.ligne(`public override object?[] Dessiner() => ${contenuDessine};`);
+        e.ligne('public override FrameworkElement Construire() => new Border();');
+      } else e.ligne(`public override FrameworkElement Construire() => ${decaler(vue)};`);
       // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
       if (parleEnDirect([ecran.vue, ecran.gestionnaires])) this.chargements.unshift('Arreter(ConversationHumalis.DeLaPage);');
       // Une réponse reçue peu à peu aussi : la connexion se ferme.
@@ -526,6 +548,56 @@ export class GenerateurBloc implements HoteActions {
     });
     e.ligne('}');
     return quatreEspaces(e.texte());
+  }
+
+  /** Ce que la page dessinée reprend de la page ordinaire : les événements, les textes, les saisies. */
+  private hoteDessin(exact: ResolutionPage): ConstructorParameters<typeof EcrivainDessin>[0] {
+    const enfonce = messageEnLangues('enfoncé', this.ctx.langues ?? ['fr']);
+    return {
+      x: this.x, css: this.ctx.css!, exact, suitLesFils: Boolean(this.ctx.filsSuivis),
+      demander: (appel, composant) => {
+        const demandes = (this.ctx.demandes ??= []);
+        const vue = contenuDeLAppel(appel, composant);
+        // Le même appel, écrit deux fois (une boucle dans une autre variante) : la même classe.
+        const lue = demandes.find((d) => d.vue === vue && d.exact === exact);
+        if (lue) return lue.classe;
+        const classe = `${nomComposant(composant.nom)}Dessine${demandes.length + 1}`;
+        demandes.push({ composant, vue, exact, classe });
+        return classe;
+      },
+      avertir: (message, ligne) => this.avertir(message, ligne),
+      ordinaire: (n, boucles, formulaire) => this.noeud(n, boucles, formulaire),
+      texteDe: (n) => this.texteDe(n),
+      clics: (id) => this.appelMethodes(this.clics.get(id)),
+      survols: (id) => this.appelMethodes(this.survols.get(id)),
+      soumission: (formulaire) => {
+        const lue = formulaire !== undefined ? this.soumissions.get(formulaire) : undefined;
+        return lue ? this.appelMethodes([lue]) : undefined;
+      },
+      allerDuLien: (n) => this.allerDuLien(n),
+      actionDuLien: (n) => this.appelMethodes(this.clics.get(n.id), this.allerDuLien(n)),
+      image: (n) => this.image(n),
+      saisie: (n, formulaire) => this.champ(n, formulaire).replace(/\)$/, ', nu: true)'),
+      visible: (id) => this.visibles.has(id),
+      libelleEnfonce: () => (enfonce ? `Langues.T(${enfonce.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs('enfoncé')),
+      description: (n) => this.descriptionLue(n),
+      boucleAChamps: (n) => this.bouclesAChamps.get(n),
+      ligneIci: () => this.ligneIci,
+      poserLigne: (cle) => { this.ligneIci = cle; },
+      rang: (nom, code) => { this.rangs.set(nom, code); },
+      gestes: (id) => {
+        const g = id !== undefined ? this.gestes.get(id) : undefined;
+        return g && (['gauche', 'droite', 'haut', 'bas'] as const).map((s) => g[s] ?? 'null').join(', ');
+      },
+      composantNatif: (n) => this.composant(n),
+    };
+  }
+
+  /** « bouton "E" avec description "Ouvrir le profil" » : ce que le Narrateur lit au lieu du texte. */
+  private descriptionLue(n: Extract<NoeudVue, { type: 'element' }>): string | undefined {
+    const r = n.reglages;
+    if (r?.description === undefined) return undefined;
+    return `() => ${r.descriptionValeur ? this.x.enTexte(r.descriptionValeur) : r.descriptionLangues?.length ? `Langues.T(${r.descriptionLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs(r.description)}`;
   }
 
   private signalDeDepart(etat: Etat): string {
@@ -974,10 +1046,8 @@ export class GenerateurBloc implements HoteActions {
         if (n.reglages?.iconeValeur) args.push(`iconeChoisie: () => ${codeDuChoix(n.reglages.iconeValeur, (t) => this.x.condition(t), (nom) => chaineCs(nom), (c, a, b) => `(${c} ? ${a} : ${b})`)}`);
         if (n.reglages?.seule && n.reglages.icone) args.push('iconeSeule: true');
         // « bouton "E" avec description "Ouvrir le profil" » : le Narrateur lit la description au lieu du texte.
-        const r = n.reglages;
-        if (r?.description !== undefined) {
-          args.push(`nom: () => ${r.descriptionValeur ? this.x.enTexte(r.descriptionValeur) : r.descriptionLangues?.length ? `Langues.T(${r.descriptionLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs(r.description)}`);
-        }
+        const lue = this.descriptionLue(n);
+        if (lue) args.push(`nom: ${lue}`);
         // « avec enfonce si … » : le Narrateur lit l'état, et le bouton prend le style d'accent quand il est enfoncé.
         if (n.enfonce !== undefined) {
           const etat = messageEnLangues('enfoncé', this.ctx.langues ?? ['fr']);

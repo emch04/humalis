@@ -1,0 +1,333 @@
+/**
+ * Une page « dessinee pour » en C# : chaque élément dans la boîte que son CSS décrit (Humalis/Dessin.cs), au lieu des éléments
+ * ordinaires de Windows. Comme sur Apple (src/cibles/apple/page.ts), le style de chaque élément vient de commun/css-exact.ts.
+ */
+import type { ComposantHumalis, NoeudVue, Test, Valeur } from '../../ri/types.js';
+import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
+import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
+import { conditionDEtat, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
+import { defilementDe } from '../commun/fil.js';
+import { codeDuChoix } from '../commun/icone-choix.js';
+import { chaineCs, nomCs } from './noms.js';
+import type { ExpressionsCs, Lieu } from './valeurs.js';
+
+type Element = Extract<NoeudVue, { type: 'element' }>;
+type Widget = Extract<NoeudVue, { type: 'widget' }>;
+type Bloc = Extract<NoeudVue, { type: 'bloc' }>;
+type Appel = Extract<NoeudVue, { type: 'composant' }>;
+
+/** Un composant qui garde des données, dessiné pour un appel : ses styles sont ceux de l'endroit où il est écrit. */
+export interface DemandeDessinCs { composant: ComposantHumalis; vue: NoeudVue[]; exact: ResolutionPage; classe: string }
+
+/** Ce que la page ordinaire sait déjà écrire, et que la page dessinée reprend. */
+export interface HoteDessin {
+  x: ExpressionsCs;
+  css: CssExact;
+  exact: ResolutionPage;
+  /** Un nom de classe pour un composant dessiné à cet endroit. */
+  demander(appel: Appel, composant: ComposantHumalis): string;
+  avertir(message: string, ligne: number): void;
+  /** L'élément tel qu'une page ordinaire l'écrit : ce qui n'a pas de dessin à lui. */
+  ordinaire(n: NoeudVue, boucles: string[], formulaire?: string): string | undefined;
+  texteDe(n: Element): string;
+  clics(id: string): string | undefined;
+  survols(id: string): string | undefined;
+  soumission(formulaire: string | undefined): string | undefined;
+  allerDuLien(n: Element): string | undefined;
+  actionDuLien(n: Element): string | undefined;
+  image(n: Element): string;
+  /** Le champ sans son libellé : la saisie seule. */
+  saisie(n: Element, formulaire?: string, libelle?: string): string;
+  visible(id: string): boolean;
+  libelleEnfonce(): string;
+  description(n: Element): string | undefined;
+  /** Le suivi des lignes d'une boucle qui contient un champ. */
+  boucleAChamps(n: NoeudVue): { suivi: string; cle: string } | undefined;
+  ligneIci(): string | undefined;
+  poserLigne(cle: string | undefined): void;
+  rang(nom: string, code: string): void;
+  gestes(id: string | undefined): string | undefined;
+  suitLesFils: boolean;
+  composantNatif(n: Appel): string | undefined;
+}
+
+const BOITES = ['section', 'bloc', 'contenu', 'entete', 'pied', 'colonne', 'ligne', 'grille', 'menu'];
+
+/** Indente la suite d'un morceau de code. */
+const decaler = (code: string) => code.replace(/\n/g, '\n  ');
+const liste = (elements: string[]): string => (elements.length === 0 ? 'Array.Empty<object?>()' : elements.length === 1 && !elements[0]!.includes('\n') && elements[0]!.length < 90 ? `new object?[] { ${elements[0]} }` : `new object?[]\n{\n  ${elements.map(decaler).join(',\n  ')},\n}`);
+const appel = (fonction: string, args: (string | undefined)[]): string => {
+  const lus = args.filter((a): a is string => a !== undefined);
+  const court = `${fonction}(${lus.join(', ')})`;
+  return court.length < 120 && !court.includes('\n') ? court : `${fonction}(\n  ${lus.map(decaler).join(',\n  ')})`;
+};
+
+export class EcrivainDessin {
+  /** La place de la ligne en cours dans sa boucle : son rang et le nombre de lignes. */
+  private readonly rangs: string[] = [];
+  /** Dans un composant écrit à la place de son appel : ses variables de boucle prennent un nom à elles. */
+  private profondeur = 0;
+
+  constructor(private readonly h: HoteDessin, dansUnComposant = false) {
+    if (dansUnComposant) this.rangs.push('placeDessin.Item1, placeDessin.Item2');
+  }
+
+  private get x(): ExpressionsCs { return this.h.x; }
+
+  /** Le code C# d'un style choisi par le compilateur : la variante de l'écran, le rang de la ligne. */
+  code(ecrit: string): string {
+    return ecrit.replaceAll('varianteHumalis(', 'Dessin.varianteHumalis(').replaceAll('rangHumalis(', 'Dessin.rangHumalis(').replaceAll('StyleHumalis.racine', 'StyleDessine.Racine').replaceAll('§', this.rangs.at(-1) ?? '0, 1');
+  }
+
+  private condition(si: Test): string {
+    return conditionDEtat(si) ?? this.x.condition(si);
+  }
+
+  /** Le style d'un élément, dans le cas où sont les conditions vraies (« avec style "choisi" si … »). */
+  private style(entree: Pick<EntreeStyle, 'code' | 'selon'>, visible?: string): string {
+    const choix = (i: number, k: number): string => {
+      const { si, cas } = entree.selon!;
+      if (i === si.length) return this.code(cas[k]!);
+      const alors = choix(i + 1, k | (1 << i)), sinon = choix(i + 1, k);
+      return alors === sinon ? sinon : `(${this.condition(si[i]!)} ? ${alors} : ${sinon})`;
+    };
+    const lu = entree.selon ? choix(0, 0) : this.code(entree.code);
+    return `() => ${visible !== undefined && this.h.visible(visible) ? `EstVisible(${chaineCs(visible)}) ? ${lu} : StyleDessine.Absent` : lu}`;
+  }
+
+  private ornement(entree: EntreeStyle, cle: 'avant' | 'apres'): string[] {
+    const cas = entree.selon?.[cle];
+    const lu = cas ? this.style({ code: entree.code, selon: { si: entree.selon!.si, cas } }) : entree[cle] !== undefined ? `() => ${this.code(entree[cle]!)}` : undefined;
+    return lu === undefined ? [] : [`Dessin.Ornement(${lu})`];
+  }
+
+  private avecOrnements(entree: EntreeStyle, contenu: string[]): string[] {
+    return [...this.ornement(entree, 'avant'), ...contenu, ...this.ornement(entree, 'apres')];
+  }
+
+  /** « :hover », « :focus » : le style de l'élément et de son contenu suivent son état. */
+  private avecEtat(n: NoeudVue, code: string): string {
+    const numero = this.h.exact.etats.get(n);
+    return numero === undefined ? code : `Dessin.AvecEtat(etat${numero} => ${decaler(code)})`;
+  }
+
+  /** Les éléments d'une boîte, dans un tableau. */
+  contenu(noeuds: NoeudVue[], boucles: string[] = [], formulaire?: string): string {
+    return liste(this.elements(noeuds, boucles, formulaire));
+  }
+
+  private elements(noeuds: NoeudVue[], boucles: string[], formulaire?: string): string[] {
+    const lus: string[] = [];
+    for (let i = 0; i < noeuds.length; i++) {
+      const n = noeuds[i]!;
+      if (n.type === 'locale') {
+        // Une variable de la vue : la suite est redessinée quand elle change.
+        const nom = this.nom(n.nom);
+        const valeur = this.x.expr(n.valeur);
+        const reste = this.x.avec([[n.nom, { lire: nom, locale: nom }]], () => this.contenu(noeuds.slice(i + 1), boucles, formulaire));
+        lus.push(`Dessin.Zone(() =>\n{\n  object? ${nom} = ${valeur};\n  return ${decaler(reste)};\n})`);
+        break;
+      }
+      lus.push(...this.noeud(n, boucles, formulaire));
+    }
+    return lus;
+  }
+
+  private nom(nom: string): string {
+    return this.profondeur > 0 ? this.x.nouveauNom(nomCs(nom).replace(/^@/, '')) : nomCs(nom);
+  }
+
+  private noeud(n: NoeudVue, boucles: string[], formulaire?: string): string[] {
+    switch (n.type) {
+      case 'condition': {
+        const sinon = n.sinon.length ? `() => ${this.contenu(n.sinon, boucles, formulaire)}` : undefined;
+        return [appel('Dessin.Si', [`() => ${this.x.condition(n.test)}`, `() => ${this.contenu(n.alors, boucles, formulaire)}`, sinon])];
+      }
+      case 'repetition': return [this.boucle(n, boucles, formulaire)];
+      case 'composant': return this.composant(n, boucles, formulaire);
+      case 'marqueur': case 'locale': case 'forme': return [];
+      case 'element': {
+        const lu = this.element(n, formulaire);
+        return lu === undefined ? [] : [lu];
+      }
+      case 'bloc': {
+        const lu = this.bloc(n, boucles, formulaire);
+        return lu === undefined ? [] : [lu];
+      }
+      case 'formulaire': {
+        const entree = this.h.exact.de(n);
+        if (!entree) return this.elements(n.corps, boucles, n.id);
+        if (entree.masque) return [];
+        return [this.avecEtat(n, appel('Dessin.Boite', [this.style(entree, n.id), ...this.avecOrnements(entree, this.elements(n.corps, boucles, n.id))]))];
+      }
+      case 'widget': {
+        const lu = this.widget(n, boucles, formulaire);
+        return lu === undefined ? [] : [lu];
+      }
+      default: return this.ordinaire(n, boucles, formulaire);
+    }
+  }
+
+  /** Ce que le CSS ne dessine pas encore garde l'allure de Windows, à sa place dans la page. */
+  private ordinaire(n: NoeudVue, boucles: string[], formulaire?: string): string[] {
+    const code = this.h.ordinaire(n, boucles, formulaire);
+    if (code === undefined) return [];
+    // Une fenêtre ne prend aucune place : elle s'ouvre par-dessus la page.
+    if (n.type === 'fenetre') return [code];
+    if (n.type !== 'sousPage') {
+      const nom = n.type === 'bloc' ? `le bloc « ${n.genre} »` : 'genre' in n && typeof n.genre === 'string' ? `« ${n.genre} »` : `« ${n.type} »`;
+      this.h.avertir(`page dessinée : ${nom} n'est pas encore dessiné par le CSS sur Windows ; il garde l'allure de Windows.`, 'ligne' in n && typeof n.ligne === 'number' ? n.ligne : 1);
+    }
+    const entree = this.h.exact.de(n);
+    if (entree?.masque) return [];
+    return [entree ? appel('Dessin.Ordinaire', [this.style(entree), code]) : code];
+  }
+
+  private boucle(n: Extract<NoeudVue, { type: 'repetition' }>, boucles: string[], formulaire?: string): string {
+    const nom = this.nom(n.variable), rang = this.x.nouveauNom('Rang'), total = this.x.nouveauNom('Total');
+    if (n.rang) this.h.rang(n.rang, `(double)(${rang} + 1)`);
+    const aChamps = this.h.boucleAChamps(n), dans = this.h.ligneIci();
+    if (aChamps) this.h.poserLigne(aChamps.cle);
+    this.rangs.push(`${rang}, ${total}`);
+    const corps = this.x.avec([[n.variable, { lire: nom, locale: nom }]], () => this.contenu(n.corps, [...boucles, n.variable, ...(n.rang ? [n.rang] : [])], formulaire));
+    this.rangs.pop();
+    if (aChamps) this.h.poserLigne(dans);
+    const source = this.x.expr(n.liste);
+    return appel('Dessin.Pour', aChamps
+      ? [`() => ${aChamps.suivi}.Suivre(${source}, ${dans ?? 'null'})`, `(${nom}, ${rang}, ${total}) => ${aChamps.suivi}.Ligne(${dans ?? 'null'}, ${rang}, ${aChamps.cle} => ${corps})`]
+      : [`() => ${source}`, `(${nom}, ${rang}, ${total}) => ${corps}`]);
+  }
+
+  private composant(n: Appel, boucles: string[], formulaire?: string): string[] {
+    const composant = this.h.css.composants.get(n.nom);
+    if (!composant) {
+      const natif = this.h.composantNatif(n);
+      if (natif === undefined) return [];
+      const entree = this.h.exact.de(n);
+      return [entree && !entree.masque ? appel('Dessin.Ordinaire', [this.style(entree), natif]) : natif];
+    }
+    if (this.h.exact.de(n)) {
+      this.h.avertir(`page dessinée : le composant « ${n.nom} » se contient lui-même ; au-delà de huit niveaux, il garde l'allure de Windows.`, n.ligne);
+      return this.ordinaire(n, boucles, formulaire);
+    }
+    const valeur = (nom: string): string => {
+      const donnee = n.proprietes.find((p) => p.nom === nom)?.valeur as Valeur | undefined;
+      return donnee ? this.x.expr(donnee) : '(object?)null';
+    };
+    if (!composantDessinable(composant)) return [`Dessin.Composant(() => new ${this.h.demander(n, composant)}(${composant.parametres.map((p) => `() => ${valeur(p.nom)}`).join(', ')}${this.rangs.length ? `${composant.parametres.length ? ', ' : ''}placeDessin: (${this.rangs.at(-1)})` : ''}))`];
+    // Sans données à lui : son contenu est écrit ici, ses paramètres lus là où il est appelé.
+    const lieux = composant.parametres.map((p): [string, Lieu] => [p.nom, { lire: `(${valeur(p.nom)})` }]);
+    this.profondeur++;
+    try {
+      return this.x.avec(lieux, () => this.elements(contenuDeLAppel(n, composant), boucles, formulaire));
+    } finally { this.profondeur--; }
+  }
+
+  private bloc(recu: Bloc, boucles: string[], formulaire?: string): string | undefined {
+    const bouton = boutonDuBloc(recu), n = sansBoutonDuBloc(recu);
+    // Le CSS est rangé sous le bloc tel que la page l'écrit.
+    const entree = this.h.exact.de(recu) ?? this.h.exact.de(n);
+    if (n.natif || !BOITES.includes(n.genre) || !entree) return this.ordinaire(recu, boucles, formulaire)[0];
+    if (entree.masque) return undefined;
+    const contenu = this.avecOrnements(entree, this.elements(n.corps, boucles, formulaire));
+    const style = this.style(entree, n.id);
+    let code = defilementDe(n.options)?.depuisLeBas
+      ? appel('Dessin.Fil', [style, n.id !== undefined && this.h.suitLesFils ? `FilsHumalis.Fil(${chaineCs(n.id)})` : 'null', ...contenu])
+      : appel('Dessin.Boite', [style, ...contenu]);
+    if (bouton) code = appel('Dessin.Cliquable', [code, this.h.texteDe(bouton), this.h.clics(bouton.id) ?? 'null', chaineCs(bouton.id)]);
+    else if (n.id !== undefined) code = `Dessin.Nommer(${code}, ${chaineCs(n.id)})`;
+    const gestes = this.h.gestes(n.id);
+    if (gestes) code = `UI.Glisser(${code}, ${gestes})`;
+    if (n.ancre !== undefined) code = `Routeur.Ancre(${chaineCs(n.ancre)}, ${code})`;
+    return this.avecEtat(recu, code);
+  }
+
+  /** L'icône d'un élément, avec le nom qu'une condition peut choisir. */
+  private icone(n: Element): string[] {
+    const r = n.reglages;
+    if (!r?.icone) return [];
+    const entree = this.h.exact.icone(n);
+    const nom = r.iconeValeur ? codeDuChoix(r.iconeValeur, (t) => this.x.condition(t), (x) => chaineCs(x), (c, a, b) => `(${c} ? ${a} : ${b})`) : chaineCs(r.icone);
+    return [`Dessin.Icone(${entree ? this.style(entree) : '() => StyleDessine.Plein'}, () => ${nom})`];
+  }
+
+  private titre(n: Element): number {
+    return n.genre === 'titre' ? 1 : n.genre === 'soustitre' ? (n.niveau ?? 2) : 0;
+  }
+
+  private element(n: Element, formulaire?: string): string | undefined {
+    const entree = this.h.exact.de(n);
+    if (n.genre === 'champ') return this.champ(n, formulaire);
+    if (!entree) return this.ordinaire(n, [], formulaire)[0];
+    if (entree.masque) return undefined;
+    const style = this.style(entree, n.id), id = chaineCs(n.id), clics = this.h.clics(n.id), survols = this.h.survols(n.id);
+    const contenuTexte = (nu: string): string[] => [...this.icone(n), ...(n.reglages?.seule && n.reglages.icone ? [] : [n.miseEnForme ? `Dessin.Riche(${nu}, TexteMisEnForme.Vue(${this.h.texteDe(n)}, ${id}))` : `Dessin.Texte(${nu}, ${this.h.texteDe(n)}${this.titre(n) ? `, titre: ${this.titre(n)}` : ''})`])];
+    const nu = this.style(entree);
+    let code: string;
+    switch (n.genre) {
+      case 'titre': case 'soustitre': case 'texte':
+        code = `Dessin.Nommer(${appel('Dessin.Boite', [style, ...this.avecOrnements(entree, contenuTexte(nu))])}, ${id})`;
+        if (clics) code = `Dessin.AuClic(${code}, ${clics})`;
+        break;
+      case 'image':
+        code = `Dessin.Image(${style}, ${this.h.image(n)})`;
+        if (clics) code = `Dessin.AuClic(${code}, ${clics})`;
+        break;
+      case 'bouton': case 'lien': {
+        const lien = n.genre === 'lien';
+        const action = lien ? this.h.actionDuLien(n) : clics ?? this.h.soumission(formulaire);
+        // Un lien vers la page ouverte a le style que le CSS donne à « .humalis-actif ».
+        const ici = lien && entree.actif && n.cible !== undefined ? `() => Routeur.EstOuverte(${chaineCs(n.cible)}) ? ${this.code(entree.actif)} : ${style.replace(/^\(\) => /, '')}` : style;
+        const desactive = n.desactive === undefined ? undefined : `desactive: () => ${n.desactive === true ? 'true' : this.x.condition(n.desactive)}`;
+        const enfonce = n.enfonce === undefined ? undefined : `enfonce: () => ${n.enfonce === true ? 'true' : this.x.condition(n.enfonce)}, etatEnfonce: ${this.h.libelleEnfonce()}`;
+        code = appel('Dessin.Bouton', [ici, this.h.description(n) ?? this.h.texteDe(n), action ?? 'null', id, liste(this.avecOrnements(entree, contenuTexte(ici.replace(/EstVisible\("[^"]*"\) \? (.*) : StyleDessine\.Absent$/, '$1')))), desactive, lien ? 'lien: true' : undefined, enfonce]);
+        break;
+      }
+      default: return this.ordinaire(n, [], formulaire)[0];
+    }
+    if (survols) code = `UI.AuSurvol(${code}, ${survols})`;
+    if (n.ancre !== undefined) code = `Routeur.Ancre(${chaineCs(n.ancre)}, ${code})`;
+    return this.avecEtat(n, code);
+  }
+
+  /** Un champ : son <label>, le libellé et la saisie, chacun dans la boîte du CSS, comme sur le site. */
+  private champ(n: Element, formulaire?: string): string | undefined {
+    const label = this.h.exact.enveloppe(n), saisie = this.h.exact.de(n);
+    const sorte = n.saisie?.sorte ?? 'texte';
+    if (!saisie) return this.ordinaire(n, [], formulaire)[0];
+    if (sorte === 'choix' || !label) return this.avecEtat(n, appel('Dessin.Ordinaire', [this.style(saisie, n.id), this.h.ordinaire(n, [], formulaire)]));
+    if (label.masque) return undefined;
+    const style = this.style(saisie), libelle = this.x.enTexte(n.contenu);
+    const span = this.h.exact.libelle(n), etoile = this.h.exact.etoileCachee(n) ? undefined : this.h.exact.etoile(n);
+    const texteLibelle = `() => ${this.code(span?.texte ?? label.texte)}`;
+    const texte = span?.masque ? [] : etoile ? [`Dessin.Boite(${texteLibelle}, Dessin.Texte(${texteLibelle}, () => ${libelle}), Dessin.Texte(() => ${this.code(etoile)}, () => " *"))`] : [`Dessin.Texte(${texteLibelle}, () => ${libelle})`];
+    const indice = n.saisie?.indiceValeur ? this.x.enTexte(n.saisie.indiceValeur) : n.saisie?.indiceLangues?.length ? `Langues.T(${n.saisie.indiceLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : n.saisie?.indice !== undefined ? chaineCs(n.saisie.indice) : 'null';
+    const lu = this.h.saisie(n, formulaire);
+    const controle = sorte === 'case' ? (n.saisie?.interrupteur ? `Dessin.Interrupteur(${style}, ${lu})` : `Dessin.Case(${style}, ${lu})`)
+      : sorte === 'liste' ? `Dessin.Liste(${style}, ${lu})`
+        : sorte === 'date' ? `Dessin.Ordinaire(${style}, ${lu})`
+          : `Dessin.Saisie(${style}, ${lu}, ${indice}${sorte === 'texteLong' ? ', 4' : sorte === 'code' ? ', 12' : ''})`;
+    const pseudo = (code: string | undefined) => (code === undefined ? [] : [`Dessin.Ornement(() => ${this.code(code)})`]);
+    const styleLabel = `() => ${this.h.visible(n.id) ? `EstVisible(${chaineCs(n.id)}) ? ${this.code(label.code)} : StyleDessine.Absent` : this.code(label.code)}`;
+    // Sur le web, la case vient avant son libellé, la saisie après.
+    const dedans = sorte === 'case' ? [controle, ...texte] : [...texte, controle];
+    return this.avecEtat(n, appel('Dessin.Boite', [styleLabel, ...pseudo(label.avant), ...dedans, ...pseudo(label.apres)]));
+  }
+
+  private widget(n: Widget, boucles: string[], formulaire?: string): string | undefined {
+    const entree = this.h.exact.de(n);
+    if (entree?.masque) return undefined;
+    if (entree && n.genre === 'icone') {
+      const nom = n.reglages.icone !== undefined ? chaineCs(n.reglages.icone) : this.x.enTexte(n.contenu);
+      return this.avecEtat(n, `Dessin.Icone(${this.style(entree, n.id)}, () => ${nom})`);
+    }
+    if (entree && n.genre === 'avatar' && !n.reglages.photo) {
+      const nu = this.style(entree);
+      const clics = n.nom !== undefined ? this.h.clics(n.id) : undefined;
+      const texte = `Dessin.Texte(${nu}, () => V.Initiales(${this.x.expr(n.contenu)}))`;
+      const code = clics ? `Dessin.Bouton(${this.style(entree, n.id)}, () => ${this.x.enTexte(n.nomLu ?? n.contenu)}, ${clics}, ${chaineCs(n.id)}, new object?[] { ${texte} })` : `Dessin.Boite(${this.style(entree, n.id)}, ${texte})`;
+      return this.avecEtat(n, code);
+    }
+    return this.ordinaire(n, boucles, formulaire)[0];
+  }
+}

@@ -526,6 +526,8 @@ public abstract class PageHumalis : BlocHumalis
     public virtual bool SansPied => false;
     /// <summary>« en pleine fenetre » : la page va jusqu'aux bords, sans marge, largeur limitée ni bouton « Revenir ».</summary>
     public virtual bool PleineFenetre => false;
+    /// <summary>« dessinee pour 1280 par 820 » : le CSS place tout, dans toute la fenêtre.</summary>
+    public virtual bool Dessinee => false;
 
     /// <summary>« page "profil" dans "espace" » : la page montrée à l'endroit de « sous page ».</summary>
     public virtual PageHumalis? Enfant { get; set; }
@@ -562,6 +564,7 @@ public sealed class PageImbriquee : PageHumalis
     public override bool SansEntete => enfant.SansEntete || parente.SansEntete;
     public override bool SansPied => enfant.SansPied || parente.SansPied;
     public override bool PleineFenetre => enfant.PleineFenetre || parente.PleineFenetre;
+    public override bool Dessinee => parente.Dessinee;
     public override FrameworkElement Construire() => parente.Construire();
 
     public override async Task Charger()
@@ -590,6 +593,9 @@ public sealed class PageImbriquee : PageHumalis
 /// <summary>Un composant écrit en Humalis : il se monte dans la page, et s'arrête avec la partie qui le contient.</summary>
 public abstract class ComposantHumalis : BlocHumalis
 {
+    /// <summary>Dans une page « dessinee pour » : ce qu'il contient, placé par la boîte qui l'appelle.</summary>
+    public virtual object?[] Dessiner() => new object?[] { Construire() };
+
     public FrameworkElement Monter()
     {
         var element = Effet.SansSuivre(Construire);
@@ -627,6 +633,8 @@ public static class Routeur
     public static readonly Signal PeutRevenir = new(false);
     public static PageHumalis? Page { get; private set; }
     public static event Action<PageHumalis>? Montrer;
+    /// <summary>Le lien vers la page montrée porte le style de la page ouverte.</summary>
+    public static bool EstOuverte(string nom) => Page?.Nom == nom;
 
     private static readonly List<(string nom, Arguments arguments)> historique = new();
     private static (string nom, Arguments arguments)? actuelle;
@@ -880,7 +888,9 @@ public sealed class FenetrePrincipale : Window
     private void Afficher(PageHumalis page)
     {
         Title = page.Titre;
-        Cadrer(page.PleineFenetre);
+        Cadrer(page.PleineFenetre || page.Dessinee);
+        // Une page dessinée tient dans la fenêtre : ce sont ses zones qui défilent. « en pleine fenetre », elle défile si elle est plus haute.
+        defilement.VerticalScrollBarVisibility = page.Dessinee && !page.PleineFenetre ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         foreach (var (bouton, nom) in boutonsOnglets) bouton.IsChecked = nom == page.Nom;
         entete.Content = page.SansEntete ? null : construireEntete?.Invoke();
         pied.Content = page.SansPied ? null : construireP?.Invoke();

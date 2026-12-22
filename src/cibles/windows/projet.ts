@@ -66,6 +66,11 @@ import { TABLEAUX_CS, TABLEAUX_PAGE_CS } from './tableaux.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { COULEURS_CSS } from '../web/styles.js';
 import { EcrivainActions, sourceCs } from './actions.js';
+import { DESSIN_CS, tableDesIconesCs } from './bibliotheque/dessin.js';
+import { PEINDRE_DESSIN_CS } from './bibliotheque/peindre-dessin.js';
+import { PLACER_DESSIN_CS } from './bibliotheque/placer-dessin.js';
+import { baseDuSite, fichiersDuCss } from '../commun/base-du-dessin.js';
+import { CssExact } from '../commun/css-exact.js';
 import { INTERFACE_CS } from './bibliotheque/interface.js';
 import { ADRESSE_EXTERNE_CS } from './bibliotheque/adresses.js';
 import { CHAMPS_DE_LIGNES_CS, REACTIF_CS } from './bibliotheque/reactif.js';
@@ -284,6 +289,17 @@ function stylesCs(application: Application, options: OptionsWindows, couleurs: S
     });
   }
   return { code: e.texte(), noms, ignorees };
+}
+
+/** Le CSS des pages « dessinee pour », prêt à être résolu élément par élément ; undefined s'il n'y en a aucune. */
+function cssDesPagesDessinees(application: Application, options: OptionsWindows): CssExact | undefined {
+  if (!application.ecrans.some((e) => e.dessin)) return undefined;
+  const feuilles = application.fichiersStyle.filter((f) => langueDuStyle(f.chemin) === 'css').flatMap((f) => (options.fichiersStyle?.has(f.chemin) ? [{ css: options.fichiersStyle.get(f.chemin)! }] : []));
+  const css = new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set((application.theme?.polices ?? []).map((p) => p.nom)), baseDuSite(application), fichiersDuCss(options.medias, (chemin) => chemin));
+  for (const c of application.composants) if (!application.composantsExternes.some((x) => x.nom === c.nom)) css.composants.set(c.nom, c);
+  css.fenetreLibre = application.ecrans.some((e) => e.dessin?.pleine);
+  css.partagees = new Set(application.partages.map((p) => p.nom));
+  return css;
 }
 
 /** Les fonctions écrites en haut du fichier : des calculs, en méthodes statiques. */
@@ -719,6 +735,8 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
     ...(application.langues?.length ? { langues: application.langues.map((l) => l.code) } : {}),
   };
 
+  const css = cssDesPagesDessinees(application, options);
+  if (css) ctx.css = css;
   for (const ecran of application.ecrans) {
     const classe = classeDe(ecran, 'page');
     fichiers.set(`Pages/${classe}.cs`, new GenerateurBloc(ecran, ctx, 'page', classe).generer(app));
@@ -726,6 +744,18 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
   for (const c of application.composants) {
     const classe = classeDe(c, 'composant');
     fichiers.set(`Composants/${classe}.cs`, new GenerateurBloc(c, ctx, 'composant', classe).generer(app));
+  }
+  if (css) {
+    // Un composant qui garde des données, dessiné à l'endroit de chaque appel ; il peut lui-même en appeler d'autres.
+    const demandes = (ctx.demandes ??= []);
+    for (let i = 0; i < demandes.length; i++) {
+      const { composant, vue, exact, classe } = demandes[i]!;
+      fichiers.set(`Composants/${classe}.cs`, new GenerateurBloc({ ...composant, vue }, ctx, 'composant', classe, undefined, exact).generer(app));
+    }
+    fichiers.set('Humalis/PlacerDessin.cs', PLACER_DESSIN_CS);
+    fichiers.set('Humalis/PeindreDessin.cs', PEINDRE_DESSIN_CS);
+    fichiers.set('Humalis/Dessin.cs', DESSIN_CS + tableDesIconesCs(application.iconesDessinees ?? [], css.iconesDeMasque));
+    fichiers.set('Humalis/StylesDessines.cs', `// Produit par Humalis : les styles des pages « dessinee pour », tels que leur CSS les donne.\nnamespace Humalis;\n\npublic static class StylesDessines\n{\n${css.table.map((j, i) => `    public static readonly StyleDessine s${i} = StyleDessine.Lire(${chaineCs(j)});`).join('\n')}\n}\n`);
   }
   const disposition: { entete?: string; pied?: string } = {};
   for (const partie of ['entete', 'pied'] as const) {
@@ -828,7 +858,7 @@ ${sourceDeSession(application) ? `        Configuration.ErreurDeLApi = ${chaineC
         Configuration.ModeDepart = ${chaineCs(application.theme?.mode ?? 'automatique')};
         Chemins.Registre = System.IO.Path.Combine(Memoire.Dossier, "fichiers-choisis");
         Configuration.LargeurContenu = ${application.theme ? LARGEURS[application.theme.largeur] : 960};
-${entree?.dessin ? `        Configuration.TaillePage = new System.Windows.Size(${entree.dessin.largeur}, ${entree.dessin.hauteur});\n` : ''}${application.theme?.page ? `        Configuration.FondPage = (${chaineCs(application.theme.page.clair)}, ${chaineCs(application.theme.page.sombre)});\n` : ''}${application.theme?.encre ? `        Configuration.EncrePage = (${chaineCs(application.theme.encre.clair)}, ${chaineCs(application.theme.encre.sombre)});\n` : ''}
+${entree?.dessin ? `        Configuration.TaillePage = new System.Windows.Size(${entree.dessin.largeur}, ${entree.dessin.hauteur});\n` : ''}${css ? `        Dessin.Plages = new double[] { ${css.fenetreLibre ? css.debutsDesPlages('windows').join(', ') : '0'} };\n        Dessin.Sombre = ${css.aDuSombre};\n${[...new Set((application.theme?.polices ?? []).map((p) => p.nom))].map((nom) => `        StyleDessine.Familles[${chaineCs(nom)}] = ${familleCs([nom], polices.noms).replace(/new (FontFamily)/, "new System.Windows.Media.$1")};\n`).join('')}` : ''}${application.theme?.page ? `        Configuration.FondPage = (${chaineCs(application.theme.page.clair)}, ${chaineCs(application.theme.page.sombre)});\n` : ''}${application.theme?.encre ? `        Configuration.EncrePage = (${chaineCs(application.theme.encre.clair)}, ${chaineCs(application.theme.encre.sombre)});\n` : ''}
 ${formes.actives ? `        // Les formes de l'application : un seul lancement à la fois, inscrit dans Windows.
         if (FormesApplication.Avant(arguments)) return;
 ` : ''}${application.langues?.length ? `        Langues.Toutes = new[] { ${application.langues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.nom)})`).join(', ')} };

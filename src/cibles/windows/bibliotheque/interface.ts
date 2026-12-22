@@ -970,7 +970,7 @@ public static class UI
         return t;
     }
 
-    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<object?>? etiquettes = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null, Action? change = null, bool interrupteur = false)
+    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<object?>? etiquettes = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null, Action? change = null, bool interrupteur = false, bool nu = false)
     {
         // « quand l'utilisateur change … » : ce que la personne choisit, jamais ce que la page pose dans le champ.
         var posee = false;
@@ -1011,7 +1011,7 @@ public static class UI
         {
             case "case":
             {
-                ToggleButton c = interrupteur ? Interrupteur(libelle) : new CheckBox { Content = libelle };
+                ToggleButton c = interrupteur ? Interrupteur(nu ? "" : libelle) : new CheckBox { Content = libelle };
                 c.Checked += (_, _) => Choisir(true);
                 c.Unchecked += (_, _) => Choisir(false);
                 new Effet(() => { var v = V.B(valeur.Lire()); Poser(() => c.IsChecked = v); });
@@ -1104,6 +1104,8 @@ public static class UI
         if (entree is not null && sorte != "texteLong" && sorte != "code")
             saisie.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; entree(); } };
         if (sorte == "case") return saisie;
+        // Dans une page dessinée, le libellé et l'indice viennent du CSS.
+        if (nu) return saisie is PasswordBox seul ? AvecOeil(seul, seul, valeur, libelle, desactive, entree) : saisie;
         var pile = new PileHumalis { Ecart = 0 };
         pile.Children.Add(Libelle(libelle));
         var lue = AvecIndice(saisie, () => saisie switch { TextBox t => t.Text.Length == 0, PasswordBox p => p.Password.Length == 0, _ => false }, indice);

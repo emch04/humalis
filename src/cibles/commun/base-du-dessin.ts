@@ -33,7 +33,7 @@ export function baseDuSite(application: Application): string {
 }
 
 /** Les images que le CSS nomme, prises dans les fichiers du projet (« utiliser dossier "./images" »). */
-export function fichiersDuCss(medias: ReadonlyMap<string, InfoMedia> | undefined): FichiersCss {
+export function fichiersDuCss(medias: ReadonlyMap<string, InfoMedia> | undefined, nommer = (chemin: string): string => chemin.replace(/[^A-Za-z0-9._-]/g, '_')): FichiersCss {
   const parChemin = new Map([...(medias ?? [])].map(([chemin, info]) => [cheminPropre(chemin), info]));
   const trouver = (url: string) => {
     const chemin = url.replace(/[?#].*$/, '').replace(/^(\.{0,2}\/)+/, '');
@@ -41,6 +41,6 @@ export function fichiersDuCss(medias: ReadonlyMap<string, InfoMedia> | undefined
   };
   return {
     svg: (url) => { const c = trouver(url); const contenu = c && /\.svg$/i.test(c) ? parChemin.get(c)!.contenu : undefined; return contenu === undefined ? undefined : Buffer.from(contenu, 'base64').toString('utf8'); },
-    photo: (url) => { const c = trouver(url); return c && !/\.svg$/i.test(c) && parChemin.get(c)!.dossier ? c.replace(/[^A-Za-z0-9._-]/g, '_') : undefined; },
+    photo: (url) => { const c = trouver(url); return c && !/\.svg$/i.test(c) && parChemin.get(c)!.dossier ? nommer(c) : undefined; },
   };
 }
