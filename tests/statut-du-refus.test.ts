@@ -28,6 +28,22 @@ describe('erreur.statut — la phrase', () => {
   });
 });
 
+describe('erreur.statut — les noms du programme', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const vaut = async (tete: string[], corps: string[]) => {
+    const p = await pageJouable(programme(...SOURCE(), 'page "accueil" :', ...tete, '>variable vu = ""', '>titre "A"', '>bouton "Go"', '>quand l\'utilisateur clique sur "Go" :', '>>essayer :', ENVOI, '>>si erreur :', ...corps, '>texte vu'), () => ({ statut: 429, corps: {} }) as never);
+    await p.jouer('quandCliqueGo');
+    return p.valeur('vu');
+  };
+  it('une variable « statut_erreur » garde sa valeur', async () => {
+    expect(await vaut(['>variable statut_erreur = "la mienne"'], ['>>>changer vu par statut_erreur'])).toBe('la mienne');
+    expect(await vaut(['>variable statut_erreur = "la mienne"'], ['>>>si erreur.statut est 429 :', '>>>>changer vu par statut_erreur'])).toBe('la mienne');
+  });
+  it('une variable « erreur » déclarée dans « si erreur » passe avant', async () => {
+    expect(await vaut([], ['>>>variable erreur = fiche avec statut "locale"', '>>>changer vu par erreur.statut'])).toBe('locale');
+  });
+});
+
 /** Le statut, dit par une comparaison (le dessin des nombres est remplacé dans cet essai). */
 const DIRE = ['401', '422', '429', '500'].flatMap((n) => [`>>>si erreur.statut est ${n} :`, `>>>>afficher "refus ${n}"`]).concat('>>>si erreur.statut est rien :', '>>>>afficher "coupure"');
 const PAGE = clic('>>essayer :', ENVOI, '>>si erreur :', ...DIRE);

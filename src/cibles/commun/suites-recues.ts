@@ -38,9 +38,10 @@ function lecteurDeSuite(enEvenements) {
     if (!enEvenements) return lire(ligne);
     if (!ligne.startsWith('data:')) { garde = ''; return undefined; }
     const texte = ligne.slice(5).trimStart();
-    garde += (garde === '' ? '' : '\n') + texte;
-    const fiche = lire(texte) ?? lire(garde);
-    if (fiche !== undefined) garde = '';
+    // Une fiche écrite sur plusieurs lignes ; ce qui n'en commence pas une (« ping », « [DONE] ») n'attend pas de suite.
+    garde = garde === '' ? texte : garde + '\n' + texte;
+    const fiche = lire(garde);
+    if (fiche !== undefined || !garde.startsWith('{')) garde = '';
     return fiche;
   };
 }
@@ -89,8 +90,11 @@ async function recevoirDeLaSource(adresse, donnees, surFiche, options) {
         if (fiche === undefined) { if (ligne.trim() !== '') illisibles++; continue; }
         lues++;
         duBloc = true;
-        // Une requête du bloc a échoué dans « essayer » : son erreur est déjà gardée, la réponse s'arrête là.
-        if ((await surFiche(source.noms.recus(fiche))) !== undefined) return;
+        // Le bloc s'est arrêté en chemin (un envoi refusé, dont le message est déjà dit ou gardé) : l'événement aussi.
+        if ((await surFiche(source.noms.recus(fiche))) !== true) {
+          if (options.temoin) options.temoin.refuse = true;
+          return;
+        }
         duBloc = false;
         if (suite.arretee) return;
       }

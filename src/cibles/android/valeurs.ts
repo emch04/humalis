@@ -339,7 +339,7 @@ export class Valeurs {
       // Le multijoueur (Salons.kt).
       // Une conversation, un son, un fil remonté (Voix.kt, Sons.kt, fil.ts).
       case 'voix':
-        return v.etat === 'microCoupe' ? 'ConversationHumalis.microCoupe' : v.etat === 'sonJoue' ? 'SonsHumalis.joue' : v.etat === 'enregistre' ? 'EnregistrementHumalis.enCours' : `FilsHumalis.fil(${chaineKotlin(v.fil ?? '')}).remonte`;
+        return v.etat === 'microCoupe' ? 'ConversationHumalis.microCoupe' : v.etat === 'sonJoue' ? 'SonsHumalis.joue' : v.etat === 'enregistre' ? 'EnregistrementHumalis.enCours' : v.etat === 'dicte' ? 'DicteeHumalis.enCours' : v.etat === 'dicteePossible' ? 'DicteeHumalis.possible()' : `FilsHumalis.fil(${chaineKotlin(v.fil ?? '')}).remonte`;
       case 'salon':
         switch (v.operation) {
           case 'joueurs': return `SalonHumalis.joueurs(${defautsKotlin(v.typeValeur?.genre === 'liste' ? v.typeValeur.de : undefined)})`;

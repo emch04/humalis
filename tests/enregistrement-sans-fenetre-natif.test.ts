@@ -44,6 +44,9 @@ describe('le projet produit', () => {
     expect(fichier(apple, 'Captures.swift')).toBe('');
     expect(fichier(apple, 'Fichiers.swift')).toContain('struct FichierChoisi');
   });
+  it('iPhone : la session rendue finit de se fermer avant d’en ouvrir une autre', () => {
+    expect(fichier(apple, 'Enregistrement.swift')).toMatch(/func ouvrirSession\(\) async throws \{[^}]*await fermeture\?\.value[\s\S]*setActive\(true\)[\s\S]*fermeture = Task\.detached/);
+  });
   it('Android', () => {
     const page = fichier(android, 'PageDictee.kt');
     expect(page).toContain('EnregistrementHumalis.enregistrer()?.let { note = it }');

@@ -1,16 +1,16 @@
 /**
  * « dessinee pour 1440 par 900 » : le CSS du projet est résolu ici, élément par élément, comme le
- * ferait un navigateur (sélecteurs complets, priorités, héritage). Sur Mac, chaque élément reçoit le
- * style qui en sort, que le moteur de mise en page de Dessin.swift applique au point près.
+ * ferait un navigateur (sélecteurs complets, priorités, héritage). Chaque élément reçoit le style qui en
+ * sort, que le moteur de mise en page de la cible applique au point près : Dessin.swift sur Apple.
  * Le survol n'est pas repris : sur Mac, seul l'état réel d'un élément le change.
  */
 import type { Valeur, ComposantHumalis, NoeudVue, Test } from '../../ri/types.js';
-import { seExcluent, tropDeStyles } from '../commun/styles-conditionnels.js';
+import { seExcluent, tropDeStyles } from './styles-conditionnels.js';
 import { composantDessinable, contenuDeLAppel } from './composants-dessines.js';
 import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
-import { PARTIES_GRAPHIQUE } from './graphique-dessine.js';
-import { defilementDe } from '../commun/fil.js';
-import { PALETTE_GRAPHIQUE } from '../commun/graphique/geometrie.js';
+import { PARTIES_GRAPHIQUE } from './graphique/parties.js';
+import { defilementDe } from './fil.js';
+import { PALETTE_GRAPHIQUE } from './graphique/geometrie.js';
 
 /**
  * zt et zb : les zones sûres du haut et du bas (« env(safe-area-inset-top) »), lues à l'écran ; mx et mn : le plus grand, le plus
@@ -26,7 +26,8 @@ interface ImageFond { n: string; s?: 'cover' | 'contain'; w?: Mesure; h?: Mesure
 /** t : la place et la taille d'une couche de dégradé (« center / 100% 1px »), sans quoi elle remplit la boîte ; r.ci : un cercle, jamais une ellipse. */
 interface Fond { im?: ImageFond; c?: CouleurJ; l?: { a: number; s: Arret[] }; r?: { x: number; y: number; rx: number; ry: number; ci?: true; s: Arret[] }; t?: { w?: Mesure; h?: Mesure; x: Mesure; y: Mesure } }
 interface Ombre { x: number; y: number; f: number; e: number; c: CouleurJ; i?: boolean }
-interface Piste { m?: Mesure; fr?: number; af?: number; ft?: true }
+/** mi : le minimum d'un « minmax(mi, …) » ; sans lui, une part (« 1fr ») garde la place de son contenu. */
+interface Piste { m?: Mesure; mi?: Mesure; fr?: number; af?: number; ft?: true }
 
 /** Ce qui part vers Swift : seules les valeurs utiles y sont. */
 export interface StyleJ {
@@ -98,11 +99,21 @@ interface Compose { /** « [data-humalis="bouton_pause"] » : l'élément de cet
 /** « :nth-child(2n+1) » : a = 2, b = 1 ; `fin` compte depuis la fin, `memeBalise` ne compte que les éléments de même balise. */
 interface Place { a: number; b: number; fin?: boolean; memeBalise?: boolean; ecrit: string }
 /** Les conditions d'une règle : la largeur (« @media »), le mode sombre et l'appareil de sa feuille. */
-interface Condition { min?: number; max?: number; sombre?: boolean; os?: 'ios' | 'macos'; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean }
+/** Où la page est dessinée. Un ordinateur a une souris, un téléphone et une tablette un doigt. */
+/** Les familles génériques du CSS, dans les polices de Windows ; vide : un nom que seul un autre système connaît. */
+const FAMILLES_WINDOWS: Record<string, string> = {
+  serif: 'Times New Roman', 'sans-serif': 'Arial', 'system-ui': 'Segoe UI Variable Text, Segoe UI', monospace: 'Consolas',
+  cursive: 'Comic Sans MS', fantasy: 'Impact', 'ui-serif': '', 'ui-sans-serif': '', 'ui-rounded': '', 'ui-monospace': '', '-apple-system': '', blinkmacsystemfont: '',
+};
+export type Appareil = 'ios' | 'macos' | 'windows';
+
+interface Condition { /** « (hover: hover) » : avec une souris, ou sans. */ souris?: boolean; min?: number; max?: number; sombre?: boolean; os?: Appareil; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean }
 
 /** Une façon de voir la page : une largeur d'écran, en clair ou en sombre. */
 export interface Variante { largeur: number; sombre: boolean }
 interface Regle { selecteur: Selecteur; specificite: number; rang: number; declarations: [string, string, boolean][]; condition: Condition }
+
+const avecSouris = (os: Appareil): boolean => os !== 'ios';
 
 /** « @media (min-width: 900px) and (max-width: 1200px) » ; undefined : la règle ne vaut jamais pour un dessin. */
 export function conditionMedia(requete: string): Condition | undefined {
@@ -116,7 +127,7 @@ export function conditionMedia(requete: string): Condition | undefined {
     if (theme) { c.sombre = theme[1] === 'dark'; continue; }
     // « (hover: hover) » : une souris ; « (pointer: coarse) » : un doigt.
     const souris = /^\(\s*(?:any-)?(?:hover\s*:\s*(hover|none)|pointer\s*:\s*(fine|coarse))\s*\)$/.exec(m);
-    if (souris) { c.os = souris[1] === 'hover' || souris[2] === 'fine' ? 'macos' : 'ios'; continue; }
+    if (souris) { c.souris = souris[1] === 'hover' || souris[2] === 'fine'; continue; }
     const l = /^\(\s*(min|max)-width\s*:\s*([\d.]+)\s*(px|em|rem)?\s*\)$/.exec(m);
     if (!l) return undefined;
     const v = Number(l[2]) * (l[3] === 'em' || l[3] === 'rem' ? 16 : 1);
@@ -223,7 +234,7 @@ export interface EntreeStyle {
 }
 
 /** Ce que le navigateur donne avant toute feuille : les mêmes valeurs que Chrome et Safari. */
-const BASE = `
+export const BASE_DU_NAVIGATEUR = `
 div,section,header,footer,main,aside,nav,form,fieldset,legend,h1,h2,h3,h4,h5,h6,p,ul,ol,li{display:block}
 h1{font-size:2em;font-weight:700;margin:.67em 0} h2{font-size:1.5em;font-weight:700;margin:.83em 0} h3{font-size:1.17em;font-weight:700;margin:1em 0}
 h4{font-weight:700;margin:1.33em 0} h5{font-size:.83em;font-weight:700;margin:1.67em 0} h6{font-size:.67em;font-weight:700;margin:2.33em 0}
@@ -477,6 +488,9 @@ function couleur(valeur: string, courante?: CouleurJ): CouleurJ | undefined {
 interface Contexte { taille: number; dessin: { largeur: number; hauteur: number }; courante: CouleurJ }
 
 /** Une longueur : pixels, pourcentage, vh, vw, ou une somme calculée de ces valeurs. */
+/** Dans « min(440px, 100% - 32px) », un calcul s'écrit sans « calc ». */
+const enCalcul = (v: string): string => (/\s[-+*/]\s/.test(v) && !/^(calc|min|max|clamp)\(.*\)$/is.test(v.trim()) ? `calc(${v})` : v);
+
 function mesure(v0: string, ctx: Contexte): Mesure | undefined {
   const v = v0.trim();
   if (v === '0') return { p: 0 };
@@ -499,7 +513,7 @@ function mesure(v0: string, ctx: Contexte): Mesure | undefined {
   const f = /^(calc|min|max|clamp)\((.*)\)$/is.exec(v);
   if (!f) return undefined;
   if (f[1].toLowerCase() === 'calc') return calcul(f[2], ctx);
-  const parties = parVirgules(f[2]).map((p) => mesure(p, ctx));
+  const parties = parVirgules(f[2]).map((p) => mesure(enCalcul(p), ctx));
   if (parties.some((p) => !p)) return undefined;
   // Une largeur ou une hauteur d'écran n'est connue qu'à l'écran (un iPhone, un iPad tourné) : « min(520px, 100vw - 32px) » y est choisi.
   const nombre = (m: Mesure) => (m.c !== undefined || m.zt !== undefined || m.zb !== undefined || m.mx || m.mn || m.v || m.w ? undefined : m.p ?? 0);
@@ -696,9 +710,10 @@ function lirePistes(valeur: string, ctx: Contexte): Piste[] {
     }
     const mm = /^minmax\((.*)\)$/is.exec(mot);
     const lu = mm ? (parVirgules(mm[1])[1] ?? '') : mot;
-    if (lu.endsWith('fr')) pistes.push({ fr: parseFloat(lu) });
-    else if (lu === 'auto' || lu.endsWith('content')) pistes.push({});
-    else { const m = mesure(lu, ctx); pistes.push(m ? { m } : {}); }
+    const mini = mm ? mesure(parVirgules(mm[1])[0]!.trim(), ctx) : undefined, mi = mini ? { mi: mini } : {};
+    if (lu.trim().endsWith('fr')) pistes.push({ fr: parseFloat(lu), ...mi });
+    else if (lu.trim() === 'auto' || lu.trim().endsWith('content')) pistes.push({ ...mi });
+    else { const m = mesure(lu.trim(), ctx); pistes.push(m ? { m, ...mi } : { ...mi }); }
   }
   return pistes;
 }
@@ -753,7 +768,7 @@ const SANS_CONDITION: ConditionsDUneBoite = { conds: [], changeantes: AUCUNE_CLA
 /** Ce que le contenu d'un élément reprend de lui : ses conditions, son héritage dans chaque cas. */
 interface CasDUneBoite { conds: ClassesSi[]; herites: Herite[]; changent: Set<ClassesSi> }
 interface CalculDUneBoite { milieu: { style: StyleJ; herite: Herite }; cas: CasDeClasses; pourLesEnfants: CasDUneBoite; entree?: EntreeStyle; zone: boolean; taille?: string }
-interface ArbrePage { vue: NoeudVue[]; cadre: Cadre; os: 'ios' | 'macos'; html: Boite; body: Boite; racine: Boite; page: Boite; rangees: ConditionsRangees; conditionnee: boolean }
+interface ArbrePage { vue: NoeudVue[]; cadre: Cadre; os: Appareil; html: Boite; body: Boite; racine: Boite; page: Boite; rangees: ConditionsRangees; conditionnee: boolean }
 /** Ce dont hérite <html>, avant toute règle. */
 const HERITE_DE_BASE: Herite = { t: 16, g: 400, c: [0, 0, 0, 1], vars: new Map() };
 
@@ -790,18 +805,18 @@ export class CssExact {
   private titreVu = false;
 
   /** Le dessin en cours : sa largeur et son appareil choisissent les règles. */
-  private courant: { largeur: number; sombre: boolean; os: 'ios' | 'macos'; conteneurEtroit?: boolean } = { largeur: 1440, sombre: false, os: 'macos' };
+  private courant: { largeur: number; sombre: boolean; os: Appareil; conteneurEtroit?: boolean } = { largeur: 1440, sombre: false, os: 'macos' };
 
   /**
    * « base » : la feuille que le site pose avant celles du projet (styles.css de Humalis et le thème) ;
    * le dessin part ainsi du même point que le navigateur.
    */
-  constructor(feuilles: { css: string; os?: 'ios' | 'macos' }[], private readonly polices: Set<string>, base = '', private readonly fichiers?: FichiersCss) {
+  constructor(feuilles: { css: string; os?: Appareil }[], private readonly polices: Set<string>, base = '', private readonly fichiers?: FichiersCss) {
     let rang = 0;
-    for (const { css, os, projet } of [{ css: BASE }, { css: base }, ...feuilles.map((f) => ({ ...f, projet: true }))] as { css: string; os?: 'ios' | 'macos'; projet?: boolean }[]) {
+    for (const { css, os, projet } of [{ css: BASE_DU_NAVIGATEUR }, { css: base }, ...feuilles.map((f) => ({ ...f, projet: true }))] as { css: string; os?: Appareil; projet?: boolean }[]) {
       for (const { selecteur, corps, condition: media } of this.blocs(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
         // La feuille d'un appareil, et une règle réservée à l'autre : jamais.
-        const condition: Condition = { ...media, ...(os ? { os } : {}), ...(os && media.os && media.os !== os ? { jamais: true } : {}) };
+        const condition: Condition = { ...media, ...(os ? { os } : {}), ...(os && media.souris !== undefined && media.souris !== avecSouris(os) ? { jamais: true } : {}) };
         const declarations = separer(corps, (c) => c === ';').flatMap((d): [string, string, boolean][] => {
           const deux = d.indexOf(':');
           if (deux <= 0) return [];
@@ -844,7 +859,7 @@ export class CssExact {
           const sombre = c.sombre ?? condition.sombre;
           // « (prefers-color-scheme: dark) » dans « (prefers-color-scheme: light) » : jamais.
           if (c.sombre === undefined || condition.sombre === undefined || c.sombre === condition.sombre) {
-            sortie.push(...this.blocs(corps, { min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(sombre !== undefined ? { sombre } : {}), ...(c.os ?? condition.os ? { os: c.os ?? condition.os } : {}) }));
+            sortie.push(...this.blocs(corps, { min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(sombre !== undefined ? { sombre } : {}), ...((c.souris ?? condition.souris) !== undefined ? { souris: c.souris ?? condition.souris } : {}) }));
           }
         }
       } else if (selecteur.startsWith('@container')) {
@@ -868,8 +883,8 @@ export class CssExact {
     return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.colles.has(nom));
   }
 
-  /** Une page dessinée est « en pleine fenetre » : sur Mac aussi, la largeur de la fenêtre choisit la plage. */
-  fenetreMac = false;
+  /** Une page dessinée est « en pleine fenetre » : sur un ordinateur aussi, la largeur de la fenêtre choisit la plage. */
+  fenetreLibre = false;
 
   /**
    * Les largeurs où les règles changent, pour un appareil : le début de chaque plage.
@@ -878,10 +893,10 @@ export class CssExact {
   /** La plus petite largeur d'une fenêtre de l'application sur Mac : les plages plus étroites n'y servent jamais. */
   fenetreMinimale = 0;
 
-  debutsDesPlages(os: 'ios' | 'macos'): number[] {
+  debutsDesPlages(os: Appareil): number[] {
     const debuts = new Set<number>([0]);
     for (const { condition: c } of this.regles) {
-      if (c.os !== undefined && c.os !== os) continue;
+      if ((c.os !== undefined && c.os !== os) || (c.souris !== undefined && c.souris !== avecSouris(os))) continue;
       if (c.min !== undefined && c.min > 0) debuts.add(c.min);
       if (c.max !== undefined && c.max !== Infinity) debuts.add(arrondir(c.max + 0.01));
     }
@@ -893,9 +908,9 @@ export class CssExact {
   }
 
   /** Les façons de voir la page sur cet appareil, dans l'ordre que lit varianteHumalis. */
-  variantes(os: 'ios' | 'macos', dessin: { largeur: number; pleine?: true }): Variante[] {
+  variantes(os: Appareil, dessin: { largeur: number; pleine?: true }): Variante[] {
     // Sur Mac, une page à l'échelle garde la largeur du dessin dans toutes les plages.
-    const largeurs = os === 'ios' ? this.debutsDesPlages('ios') : this.fenetreMac ? this.debutsDesPlages('macos').map((l) => (dessin.pleine ? l : dessin.largeur)) : [dessin.largeur];
+    const largeurs = os === 'ios' ? this.debutsDesPlages('ios') : this.fenetreLibre ? this.debutsDesPlages(os).map((l) => (dessin.pleine ? l : dessin.largeur)) : [dessin.largeur];
     const sombres = this.aDuSombre ? [false, true] : [false];
     return largeurs.flatMap((largeur) => sombres.map((sombre) => ({ largeur, sombre })));
   }
@@ -904,7 +919,7 @@ export class CssExact {
    * Résout une page pour chacune de ses variantes : un style qui change d'une variante à l'autre
    * est choisi à l'écran par « varianteHumalis(…) ».
    */
-  resoudreVariantes(vue: NoeudVue[], dessin: { largeur: number; hauteur: number; pleine?: true }, os: 'ios' | 'macos', cadre: Cadre = 'page'): ResolutionPage {
+  resoudreVariantes(vue: NoeudVue[], dessin: { largeur: number; hauteur: number; pleine?: true }, os: Appareil, cadre: Cadre = 'page'): ResolutionPage {
     const variantes = this.variantes(os, dessin);
     const lues = variantes.map((v) => this.resoudre(vue, { largeur: v.largeur, hauteur: dessin.hauteur }, cadre, os, v.sombre));
     if (lues.length === 1) return lues[0];
@@ -1035,7 +1050,7 @@ export class CssExact {
   private tailleLue = false;
 
   /** Les boîtes d'une page et ses conditions de style : les mêmes pour toutes les tailles d'écran d'un appareil. Seul le dernier arbre est gardé. */
-  private arbreDe(vue: NoeudVue[], cadre: Cadre, os: 'ios' | 'macos'): ArbrePage {
+  private arbreDe(vue: NoeudVue[], cadre: Cadre, os: Appareil): ArbrePage {
     if (this.arbre?.vue === vue && this.arbre.cadre === cadre && this.arbre.os === os) return this.arbre;
     // Une autre page : ce qui était gardé de la précédente ne sert plus, et remplirait la mémoire d'une grande application.
     this.arbre = undefined;
@@ -1066,7 +1081,7 @@ export class CssExact {
    * Résout une page : à chaque nœud, ses styles. Comme sur le web : html > body > div (la racine),
    * puis main.humalis-page pour une page, ou directement la barre latérale (header.humalis-entete).
    */
-  resoudre(vue: NoeudVue[], dessin: { largeur: number; hauteur: number }, cadre: Cadre = 'page', os: 'ios' | 'macos' = 'macos', sombre = false): ResolutionPage {
+  resoudre(vue: NoeudVue[], dessin: { largeur: number; hauteur: number }, cadre: Cadre = 'page', os: Appareil = 'macos', sombre = false): ResolutionPage {
     this.courant = { largeur: dessin.largeur, sombre, os };
     this.zoneHautLue = false;
     const { html, body, racine, page, rangees, conditionnee } = this.arbreDe(vue, cadre, os);
@@ -1150,7 +1165,7 @@ export class CssExact {
    * Ce que l'application dessine elle-même, hors des pages : la question oui ou non (« confirmer ») et la pile des messages,
    * comme le site les écrit. Le style de chaque partie, pour chaque variante.
    */
-  systeme(dessin: { largeur: number; hauteur: number; pleine?: true }, os: 'ios' | 'macos'): Map<string, string> {
+  systeme(dessin: { largeur: number; hauteur: number; pleine?: true }, os: Appareil): Map<string, string> {
     const variantes = this.variantes(os, dessin);
     const lues = variantes.map((v) => {
       this.courant = { largeur: v.largeur, sombre: v.sombre, os };
@@ -1673,7 +1688,7 @@ export class CssExact {
       switch (n.type) {
         case 'bloc': {
           // « sur ios : », « sur macos : » : seul celui de l'appareil en cours compte.
-          if (n.plateforme === 'ios' || n.plateforme === 'macos') {
+          if (n.plateforme === 'ios' || n.plateforme === 'macos' || n.plateforme === 'windows') {
             if (n.plateforme === this.courant.os) this.construire(n.corps, parent, boucle, branches);
             break;
           }
@@ -1719,9 +1734,14 @@ export class CssExact {
           } else this.ajouter(n, parent, boucle, branches);
           break;
         }
-        case 'element': case 'widget':
-          this.ajouter(n, parent, boucle, branches);
+        case 'element': case 'widget': {
+          const w = this.ajouter(n, parent, boucle, branches);
+          // Comme sur le site : <div class="humalis-compteur"><button>−</button><output>3</output><button>+</button></div>.
+          if (this.courant.os === 'windows' && n.type === 'widget' && n.genre === 'compteur') {
+            for (const [cle, tag] of [['moins', 'button'], ['valeur', 'output'], ['plus', 'button']] as const) w.enfants.push({ partieDe: { noeud: n, cle }, tag, classes: new Set(), parent: w, enfants: [], branches: [] });
+          }
           break;
+        }
         case 'fenetre': {
           // Comme sur le site : <dialog class="humalis-fenetre"><div class="humalis-fenetre-contenu"><h2>…</h2><p>…</p>…<button>×</button>.
           const d = this.ajouter(n, parent, boucle, branches);
@@ -1769,7 +1789,7 @@ export class CssExact {
   private ajouter(n: NoeudVue, parent: Boite, boucle: object | undefined, branches: [object, number][]): Boite {
     // « ios:carte », « macos:carte » : la classe ne vaut que sur son appareil.
     const classes = new Set<string>(((n as { classes?: string[] }).classes ?? []).flatMap((c) => {
-      const lue = /^(ios|macos):(.+)$/.exec(c);
+      const lue = /^(ios|macos|windows):(.+)$/.exec(c);
       return !lue ? [c] : lue[1] === this.courant.os ? [lue[2]] : [];
     }));
     if (n.type === 'element') {
@@ -2001,7 +2021,7 @@ export class CssExact {
   private vaut(c: Condition): boolean {
     const { largeur, sombre, os } = this.courant;
     if (c.jamais || (c.conteneurMax !== undefined && !this.courant.conteneurEtroit)) return false;
-    return (c.os === undefined || c.os === os) && (c.sombre === undefined || c.sombre === sombre) && largeur >= (c.min ?? 0) && largeur <= (c.max ?? Infinity);
+    return (c.os === undefined || c.os === os) && (c.souris === undefined || c.souris === avecSouris(os)) && (c.sombre === undefined || c.sombre === sombre) && largeur >= (c.min ?? 0) && largeur <= (c.max ?? Infinity);
   }
 
   /**
@@ -2194,6 +2214,17 @@ export class CssExact {
       else if (m?.c !== undefined) { h.lp = (m.c * taille) / 100; delete h.li; }
     };
     const famille = (v: string) => {
+      if (this.courant.os === 'windows') {
+        // Windows essaie chaque nom à son tour, comme un navigateur : la liste entière, jusqu'à la première famille générique.
+        const lues: string[] = [];
+        for (const nom of parVirgules(v).map((f) => f.replace(/^["']|["']$/g, '').trim())) {
+          const generique = FAMILLES_WINDOWS[nom.toLowerCase()];
+          if (generique !== undefined) { if (generique) { lues.push(generique); break; } continue; }
+          if (nom) lues.push(nom);
+        }
+        if (lues.length) h.f = [...new Set(lues)].join(', '); else delete h.f;
+        return;
+      }
       // La première famille que l'application a ; une famille générique (« sans-serif ») arrête la recherche : le système.
       const connue = parVirgules(v).map((f) => f.replace(/^["']|["']$/g, '').trim()).find((f) => this.polices.has(f) || POLICES_DU_SYSTEME.has(f) || /^(serif|sans-serif|monospace|system-ui|-apple-system|ui-[a-z-]+|cursive|fantasy)$/.test(f));
       if (connue && (this.polices.has(connue) || POLICES_DU_SYSTEME.has(connue))) h.f = connue;
@@ -2362,7 +2393,7 @@ export class CssExact {
           if (v === 'auto' || v.endsWith('content')) { delete s[taille]; break; }
           // « min(760px, 100%) » : 100 %, au plus 760 ; « max(200px, 50%) » : 50 %, au moins 200.
           const borne = /^(min|max)\((.*)\)$/is.exec(v);
-          const deux = borne ? parVirgules(borne[2]).map(lg) : [];
+          const deux = borne ? parVirgules(borne[2]).map((x) => lg(enCalcul(x))) : [];
           const pourcent = deux.find((m) => m?.c !== undefined && m.p === undefined);
           const fixe = deux.find((m) => m && m.c === undefined);
           if (borne && deux.length === 2 && pourcent && fixe) {
@@ -2553,6 +2584,25 @@ export class CssExact {
     return { style: s, herite: h };
   }
 
+  /** Les styles rencontrés : le nom de chacun dans StylesDessines, et son écriture en JSON. */
+  get table(): { nom: string; json: string }[] { return [...this.styles].map(([json, nom]) => ({ nom: nom.slice('StylesDessines.'.length), json })); }
+
+  /** Chaque choix nommé : la première variante de chaque style, clair et sombre à part quand la page a les deux. */
+  get choixNommes(): { nom: string; themes: { debuts: number[]; styles: string[] }[] }[] {
+    const pas = this.aDuSombre ? 2 : 1;
+    return [...this.choix].map(([cle, nom]) => {
+      const codes = cle.split(' ').map((c) => c.slice('StylesDessines.'.length));
+      return {
+        nom: nom.slice('StylesDessines.'.length),
+        themes: Array.from({ length: pas }, (_, theme) => {
+          const siens = codes.filter((_, i) => i % pas === theme);
+          const debuts = siens.flatMap((c, i) => (i === 0 || c !== siens[i - 1] ? [i] : []));
+          return { debuts, styles: debuts.map((i) => siens[i]!) };
+        }),
+      };
+    });
+  }
+
   /** Le code qui déclare tous les styles rencontrés ; une chaîne par style garde la compilation rapide. */
   swift(): string {
     const lignes = [...this.styles].map(([json, nom]) => `    static let ${nom.slice('StylesDessines.'.length)} = StyleHumalis.lire(#"${json}"#)`);
@@ -2562,22 +2612,12 @@ export class CssExact {
     #if os(iOS)
     static let debuts: [CGFloat] = [${liste(this.debutsDesPlages('ios'))}]
     #else
-    static let debuts: [CGFloat] = [${this.fenetreMac ? liste(this.debutsDesPlages('macos')) : '0'}]
+    static let debuts: [CGFloat] = [${this.fenetreLibre ? liste(this.debutsDesPlages('macos')) : '0'}]
     #endif
     static let sombre = ${this.aDuSombre}
 }
 `;
-    // Chaque choix nommé : la première variante de chaque style, clair et sombre à part quand la page a les deux.
-    const pas = this.aDuSombre ? 2 : 1;
-    const choix = [...this.choix].map(([cle, nom]) => {
-      const codes = cle.split(' ').map((c) => c.slice('StylesDessines.'.length));
-      const themes = Array.from({ length: pas }, (_, theme) => {
-        const siens = codes.filter((_, i) => i % pas === theme);
-        const debuts = siens.flatMap((c, i) => (i === 0 || c !== siens[i - 1] ? [i] : []));
-        return `[${debuts.join(', ')}], [${debuts.map((i) => siens[i]).join(', ')}]`;
-      });
-      return `    @MainActor static var ${nom.slice('StylesDessines.'.length)}: StyleHumalis { choixHumalis(${themes.join(', ')}) }`;
-    });
+    const choix = this.choixNommes.map(({ nom, themes }) => `    @MainActor static var ${nom}: StyleHumalis { choixHumalis(${themes.map((t) => `[${t.debuts.join(', ')}], [${t.styles.join(', ')}]`).join(', ')}) }`);
     return `enum StylesDessines {\n${[...lignes, ...choix].join('\n')}\n}\n\n${plages}`;
   }
 }

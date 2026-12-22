@@ -31,9 +31,9 @@ import { chaineSwift, cleJson, messageSwift, nomComposant, nomPage, nomSwift } f
 import { clavier, modificateurs, touches, ESPACES, type Option } from './styles.js';
 import type { CssApple } from './css.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
-import { conditionDEtat, type CssExact, type EntreeStyle, type ResolutionPage } from './css-exact.js';
+import { conditionDEtat, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
-import { composantDessinable, contenuDeLAppel } from './composants-dessines.js';
+import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
 import { refusStyleConditionnel, seExcluent, tropDeStyles } from '../commun/styles-conditionnels.js';
 
 /** « avec style "choisi" si … » : des classes et leur condition. */
@@ -703,7 +703,7 @@ export class GenerateurPage implements HotePage {
     }
     if (/\bplanificateur\./.test(tout)) e.ligne('@State private var planificateur = Planificateur()');
     if (/\bdirects\./.test(tout)) e.ligne('@State private var directs = ConnexionsDirect()');
-    if (/, page: suites\)/.test(tout)) e.ligne('@State private var suites = ReponsesOuvertesHumalis()');
+    if (/, page: suites[,)]/.test(tout)) e.ligne('@State private var suites = ReponsesOuvertesHumalis()');
     if (this.portee.besoins.has('cheminHumalis')) e.ligne('@Environment(\\.cheminHumalis) private var cheminHumalis');
     if (this.portee.besoins.has('mouvementReduit')) e.ligne('@Environment(\\.accessibilityReduceMotion) private var mouvementReduit');
     if (this.portee.besoins.has('themeSombre')) e.ligne('@Environment(\\.colorScheme) private var apparence');
@@ -987,7 +987,7 @@ export class GenerateurPage implements HotePage {
       }
       for (const { touches: t, fonction } of this.raccourcis) e.ligne(`.background { Button("") { ${this.appel(fonction)} }${touches(t)}.opacity(0).accessibilityHidden(true) }`);
       const code = this.fonctions.map((f) => f.code).join('') + chargements.join('');
-      const fermer = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : []), ...(/, page: suites\)/.test(code) ? ['suites.arreter()'] : []), ...(/\bConversationHumalis\.commune\.parler\(/.test(code) ? ['ConversationHumalis.commune.raccrocher()'] : []), ...(/\bEnregistrementHumalis\.commun\.enregistrer\(/.test(code) ? ['EnregistrementHumalis.commun.jeter()'] : [])];
+      const fermer = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : []), ...(/, page: suites[,)]/.test(code) ? ['suites.arreter()'] : []), ...(/\bConversationHumalis\.commune\.parler\(/.test(code) ? ['ConversationHumalis.commune.raccrocher()'] : []), ...(/\bEnregistrementHumalis\.commun\.enregistrer\(/.test(code) ? ['EnregistrementHumalis.commun.jeter()'] : []), ...(/\bDicteeHumalis\.commune\.dicter/.test(code) ? ['DicteeHumalis.commune.arreter()'] : [])];
       if (fermer.length > 0) e.ligne(`.onDisappear { ${fermer.join('; ')} }`);
     });
     return e.texte();

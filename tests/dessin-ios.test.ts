@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CssExact, conditionMedia } from '../src/cibles/apple/css-exact.js';
+import { CssExact, conditionMedia } from '../src/cibles/commun/css-exact.js';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import type { NoeudVue } from '../src/ri/types.js';

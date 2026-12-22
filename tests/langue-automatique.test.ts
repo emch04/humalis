@@ -34,6 +34,16 @@ describe('changer langue par automatique — la phrase', () => {
     expect(vue).toContain('"gauche":{"type":"langueAutomatique"},"operateur":"vrai"');
     expect(vue).toContain('"gauche":{"type":"langueAutomatique"},"operateur":"faux"');
   });
+  it('deux variables du programme qui portent ces noms se comparent entre elles', () => {
+    const source = (...tete: string[]) => programme(...tete, 'page "a" :', '>variable langue = "x"', '>variable automatique = "x"', '>titre "T"', '>si langue est automatique :', '>>texte "même"', '>si langue n\'est pas automatique :', '>>texte "autre"').replaceAll(/"(T|même|autre)"/g, '"$1" sans traduction');
+    // (Avec un bloc « langues », ce nom est déjà réservé.)
+    for (const s of [source()]) {
+      expect(erreurs(s)).toEqual([]);
+      const vue = JSON.stringify(compiler(s).application!.ecrans[0]!.vue);
+      expect(vue).not.toContain('langueAutomatique');
+      expect(vue).toContain('"gauche":{"type":"variable","nom":"langue"},"operateur":"egal","droite":{"type":"variable","nom":"automatique"}');
+    }
+  });
   it('demande un bloc « langues » ; une langue inconnue propose aussi « automatique »', () => {
     expect(erreurs(programme('page "a" :', '>bouton "B"', '>quand l\'utilisateur clique sur "B" :', '>>changer langue par automatique')).join()).toMatch(/déclarez d'abord les langues/);
     expect(erreurs(programme(...LANGUES, 'page "a" :', '>bouton "B" en anglais "B"', '>quand l\'utilisateur clique sur "B" :', '>>changer langue par klingon')).join()).toMatch(/francais ou anglais, ou automatique/);

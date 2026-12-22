@@ -76,9 +76,10 @@ private struct LecteurDeSuiteHumalis {
             return nil
         }
         let texte = String(ligne.dropFirst(5).drop { $0 == " " })
-        garde += (garde.isEmpty ? "" : "\n") + texte
-        guard let lue = fiche(texte) ?? fiche(garde) else { return nil }
-        garde = ""
+        // Une fiche écrite sur plusieurs lignes ; ce qui n'en commence pas une (« ping », « [DONE] ») n'attend pas de suite.
+        garde = garde.isEmpty ? texte : garde + "\n" + texte
+        let lue = fiche(garde)
+        if lue != nil || !garde.hasPrefix("{") { garde = "" }
         return lue
     }
 }
@@ -104,7 +105,7 @@ extension Serveur {
      * « … et recevoir chaque evenement : » : le bloc se joue à chaque fiche, dans l'ordre. « arreter la reponse », la page
      * quittée ou un autre compte ferment la connexion sans erreur. Rien n'est jamais renvoyé tout seul.
      */
-    func recevoirOuEchouer<T: Decodable>(_ adresse: String, comme type: T.Type, envoi: [String: ValeurHumalis], source: SourceHumalis, filtres: [(String, String)] = [], page: ReponsesOuvertesHumalis, _ surFiche: @MainActor (T) async throws -> Void) async throws {
+    func recevoirOuEchouer<T: Decodable>(_ adresse: String, comme type: T.Type, envoi: [String: ValeurHumalis], source: SourceHumalis, filtres: [(String, String)] = [], page: ReponsesOuvertesHumalis, tantQue: @MainActor () -> Bool = { true }, _ surFiche: @MainActor (T) async throws -> Void) async throws {
         var r = try requete(adresse, methode: "POST", id: nil, envoi: envoi, source: source, filtres: filtres)
         r.timeoutInterval = Swift.max(${SILENCE_DE_SUITE / 1000}, source.delai / 1000)
         if !source.entetes.contains(where: { $0.0.lowercased() == "accept" }) { r.setValue("application/x-ndjson, text/event-stream, application/json", forHTTPHeaderField: "Accept") }
@@ -158,7 +159,8 @@ extension Serveur {
                 duBloc = true
                 try await surFiche(recue)
                 duBloc = false
-                if finie() { return }
+                // Un envoi du bloc est refusé : l'événement s'arrête, la réponse aussi.
+                if finie() || !tantQue() { return }
             }
         } catch {
             // « refuser … » dans le bloc : l'erreur est celle de la page.
@@ -170,8 +172,8 @@ extension Serveur {
     }
 
     /** La même, hors de « essayer » : vrai si la suite de l'événement continue ; sinon un message s'affiche. */
-    func recevoir<T: Decodable>(_ adresse: String, comme type: T.Type, envoi: [String: ValeurHumalis], source: SourceHumalis, filtres: [(String, String)] = [], page: ReponsesOuvertesHumalis, _ surFiche: @MainActor (T) async throws -> Void) async -> Bool {
-        await tenter { try await recevoirOuEchouer(adresse, comme: type, envoi: envoi, source: source, filtres: filtres, page: page, surFiche) } != nil
+    func recevoir<T: Decodable>(_ adresse: String, comme type: T.Type, envoi: [String: ValeurHumalis], source: SourceHumalis, filtres: [(String, String)] = [], page: ReponsesOuvertesHumalis, tantQue: @MainActor () -> Bool = { true }, _ surFiche: @MainActor (T) async throws -> Void) async -> Bool {
+        await tenter { try await recevoirOuEchouer(adresse, comme: type, envoi: envoi, source: source, filtres: filtres, page: page, tantQue: tantQue, surFiche) } != nil
     }
 }
 `;

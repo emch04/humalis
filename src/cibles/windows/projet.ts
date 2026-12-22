@@ -66,6 +66,11 @@ import { TABLEAUX_CS, TABLEAUX_PAGE_CS } from './tableaux.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { COULEURS_CSS } from '../web/styles.js';
 import { EcrivainActions, sourceCs } from './actions.js';
+import { DESSIN_CS, tableDesIconesCs } from './bibliotheque/dessin.js';
+import { PEINDRE_DESSIN_CS } from './bibliotheque/peindre-dessin.js';
+import { PLACER_DESSIN_CS } from './bibliotheque/placer-dessin.js';
+import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
+import { CssExact } from '../commun/css-exact.js';
 import { INTERFACE_CS } from './bibliotheque/interface.js';
 import { ADRESSE_EXTERNE_CS } from './bibliotheque/adresses.js';
 import { CHAMPS_DE_LIGNES_CS, REACTIF_CS } from './bibliotheque/reactif.js';
@@ -75,13 +80,14 @@ import { emploieSonValeur } from '../commun/medias-sources.js';
 import { DIRECT_CS } from './bibliotheque/temps-reel.js';
 import { SYSTEME_CS } from './bibliotheque/systeme.js';
 import { VALEURS_CS } from './bibliotheque/valeurs.js';
-import { SVG_CS } from './bibliotheque/svg.js';
+import { ADRESSE_DATA_CS, SVG_CS } from './bibliotheque/svg.js';
 import { iconesADessiner } from './icones.js';
 import { libellesCaches } from './libelles-caches.js';
 import { GRAPHIQUE_CS } from './bibliotheque/graphique.js';
 import { FICHIERS_CS } from './bibliotheque/fichiers.js';
 import { ENREGISTREMENT_CS, RECADRAGE_CS } from './bibliotheque/captures.js';
 import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
+import { dicteeCs, MOTEUR_DICTEE_CS } from './bibliotheque/dictee.js';
 import { ENREGISTREMENT_SANS_FENETRE_CS } from './bibliotheque/enregistrement.js';
 import { emploieLesSuites } from '../commun/suites-recues.js';
 import { SUITES_CS } from './bibliotheque/suites.js';
@@ -283,7 +289,8 @@ function stylesCs(application: Application, options: OptionsWindows, couleurs: S
     }
   });
   e.ligne('}');
-  if (ignorees.length > 0 || autres > 0) {
+  // Quand toutes les pages sont dessinées, leur CSS est lu en entier ailleurs (DESSIN-SUR-WINDOWS.md).
+  if ((ignorees.length > 0 || autres > 0) && !application.ecrans.every((x) => x.dessin)) {
     const exemples = ignorees.slice(0, 5).join(' ; ');
     diagnostics.push({
       gravite: 'avertissement',
@@ -292,6 +299,24 @@ function stylesCs(application: Application, options: OptionsWindows, couleurs: S
     });
   }
   return { code: e.texte(), noms, ignorees };
+}
+
+/** Le CSS des pages « dessinee pour », prêt à être résolu élément par élément ; undefined s'il n'y en a aucune. */
+function cssDesPagesDessinees(application: Application, options: OptionsWindows): CssExact | undefined {
+  if (!application.ecrans.some((e) => e.dessin)) return undefined;
+  const feuilles = application.fichiersStyle.filter((f) => langueDuStyle(f.chemin) === 'css').flatMap((f) => (options.fichiersStyle?.has(f.chemin) ? [{ css: options.fichiersStyle.get(f.chemin)! }] : []));
+  const css = new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set((application.theme?.polices ?? []).map((p) => p.nom)), baseDuSite(application), fichiersDuCss(options.medias, (chemin) => chemin));
+  for (const c of application.composants) if (!application.composantsExternes.some((x) => x.nom === c.nom)) css.composants.set(c.nom, c);
+  css.fenetreLibre = application.ecrans.some((e) => e.dessin?.pleine);
+  css.partagees = new Set(application.partages.map((p) => p.nom));
+  return css;
+}
+
+/** La question oui ou non et les messages, dessinés comme sur le site : le style de chaque partie. */
+function systemeDessine(application: Application, css: CssExact): string {
+  const dessin = application.ecrans.find((e) => e.dessin)!.dessin!;
+  const lignes = [...css.systeme(dessin, 'windows')].map(([cle, code]) => `        ${chaineCs(cle)} => ${code.replaceAll('varianteHumalis(', 'Dessin.varianteHumalis(')},`);
+  return `\npublic static class StylesSysteme\n{\n    public static StyleDessine De(string partie) => partie switch\n    {\n${lignes.join('\n')}\n        _ => StyleDessine.Racine,\n    };\n}\n`;
 }
 
 /** Les fonctions écrites en haut du fichier : des calculs, en méthodes statiques. */
@@ -728,6 +753,8 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
     ...(application.langues?.length ? { langues: application.langues.map((l) => l.code) } : {}),
   };
 
+  const css = cssDesPagesDessinees(application, options);
+  if (css) ctx.css = css;
   for (const ecran of application.ecrans) {
     const classe = classeDe(ecran, 'page');
     fichiers.set(`Pages/${classe}.cs`, new GenerateurBloc(ecran, ctx, 'page', classe).generer(app));
@@ -735,6 +762,19 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
   for (const c of application.composants) {
     const classe = classeDe(c, 'composant');
     fichiers.set(`Composants/${classe}.cs`, new GenerateurBloc(c, ctx, 'composant', classe).generer(app));
+  }
+  if (css) {
+    // Un composant qui garde des données, dessiné à l'endroit de chaque appel ; il peut lui-même en appeler d'autres.
+    const demandes = (ctx.demandes ??= []);
+    for (let i = 0; i < demandes.length; i++) {
+      const { composant, vue, exact, classe } = demandes[i]!;
+      fichiers.set(`Composants/${classe}.cs`, new GenerateurBloc({ ...composant, vue }, ctx, 'composant', classe, undefined, exact).generer(app));
+    }
+    fichiers.set('Humalis/PlacerDessin.cs', PLACER_DESSIN_CS);
+    fichiers.set('Humalis/PeindreDessin.cs', PEINDRE_DESSIN_CS);
+    fichiers.set('Humalis/Dessin.cs', DESSIN_CS + tableDesIconesCs(application.iconesDessinees ?? [], css.iconesDeMasque, iconesADessiner(application, true)));
+    const systeme = systemeDessine(application, css);
+    fichiers.set('Humalis/StylesDessines.cs', `// Produit par Humalis : les styles des pages « dessinee pour », tels que leur CSS les donne.\nnamespace Humalis;\n\npublic static class StylesDessines\n{\n${[...css.table.map(({ nom, json }) => `    public static readonly StyleDessine ${nom} = StyleDessine.Lire(${chaineCs(json)});`), ...css.choixNommes.map(({ nom, themes }) => `    public static StyleDessine ${nom} => Dessin.choixHumalis(${themes.map((t) => `new[] { ${t.debuts.join(', ')} }, new[] { ${t.styles.join(', ')} }`).join(', ')});`)].join('\n')}\n}\n${systeme}`);
   }
   const disposition: { entete?: string; pied?: string } = {};
   for (const partie of ['entete', 'pied'] as const) {
@@ -837,7 +877,7 @@ ${sourceDeSession(application) ? `        Configuration.ErreurDeLApi = ${chaineC
         Configuration.ModeDepart = ${chaineCs(application.theme?.mode ?? 'automatique')};
         Chemins.Registre = System.IO.Path.Combine(Memoire.Dossier, "fichiers-choisis");
         Configuration.LargeurContenu = ${application.theme ? LARGEURS[application.theme.largeur] : 960};
-${entree?.dessin ? `        Configuration.TaillePage = new System.Windows.Size(${entree.dessin.largeur}, ${entree.dessin.hauteur});\n` : ''}${application.theme?.page ? `        Configuration.FondPage = (${chaineCs(application.theme.page.clair)}, ${chaineCs(application.theme.page.sombre)});\n` : ''}${application.theme?.encre ? `        Configuration.EncrePage = (${chaineCs(application.theme.encre.clair)}, ${chaineCs(application.theme.encre.sombre)});\n` : ''}
+${entree?.dessin ? `        Configuration.TaillePage = new System.Windows.Size(${entree.dessin.largeur}, ${entree.dessin.hauteur});\n` : ''}${css ? `        Dessin.Plages = new double[] { ${css.fenetreLibre ? css.debutsDesPlages('windows').join(', ') : '0'} };\n        Dessin.Sombre = ${css.aDuSombre};\n        Dessin.Systeme = StylesSysteme.De;\n        (Dessinees.Message, Dessinees.Question, Dessinees.Couche) = (Dessin.Message, Dessin.Question, () => Dessin.Couche);\n${[...new Set((application.theme?.polices ?? []).map((p) => p.nom))].map((nom) => `        StyleDessine.Familles[${chaineCs(nom)}] = ${familleCs([nom], polices.noms).replace(/new (FontFamily)/, "new System.Windows.Media.$1")};\n`).join('')}` : ''}${application.theme?.page ? `        Configuration.FondPage = (${chaineCs(application.theme.page.clair)}, ${chaineCs(application.theme.page.sombre)});\n` : ''}${application.theme?.encre ? `        Configuration.EncrePage = (${chaineCs(application.theme.encre.clair)}, ${chaineCs(application.theme.encre.sombre)});\n` : ''}
 ${formes.actives ? `        // Les formes de l'application : un seul lancement à la fois, inscrit dans Windows.
         if (FormesApplication.Avant(arguments)) return;
 ` : ''}${application.langues?.length ? `        Langues.Toutes = new[] { ${application.langues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.nom)})`).join(', ')} };
@@ -873,6 +913,12 @@ ${application.theme?.polices.some((p) => p.role === 'texte') ? '        fenetre.
   const avecEnregistrement = avecFenetre || sansFenetre;
   if (avecFenetre) fichiers.set('Humalis/Enregistrement.cs', ENREGISTREMENT_CS);
   if (sansFenetre) fichiers.set('Humalis/EnregistrementSansFenetre.cs', ENREGISTREMENT_SANS_FENETRE_CS);
+  // « dicter dans champ "Message" sinon en ligne ».
+  const avecDictee = /\bDicteeHumalis\./.test(codePages);
+  if (avecDictee) {
+    fichiers.set('Humalis/Dictee.cs', dicteeCs(application));
+    fichiers.set('Humalis/MoteurDictee.cs', MOTEUR_DICTEE_CS);
+  }
   // « lire a voix haute … » / « transcrire … » : API WinRT de Windows (même TargetFramework).
   const emploiParole = emploiDeLaParole(application);
   const avecParole = /\bParole\.(LireAVoixHaute|Transcrire)\(/.test(codePages);
@@ -966,6 +1012,7 @@ ${application.theme?.polices.some((p) => p.role === 'texte') ? '        fenetre.
   fichiers.set('Humalis/Limites.cs', limitesCsharp(limitesDesRoutes(application.serveurs, camelJson)));
   fichiers.set('Humalis/Direct.cs', DIRECT_CS);
   fichiers.set('Humalis/Svg.cs', SVG_CS);
+  fichiers.set('Humalis/AdresseData.cs', ADRESSE_DATA_CS);
   fichiers.set('Humalis/Graphique.cs', GRAPHIQUE_CS);
   fichiers.set('Humalis/Fichiers.cs', FICHIERS_CS);
   fichiers.set('Humalis/Qr.cs', QR_CS);
@@ -1155,7 +1202,7 @@ internal static class InitTexturesKtx2Humalis
   ];
   // À la main, la DLL des textures garde sa construction automatique par MSBuild et CMake.
   const texturesConstruites = avecKtx2 && Boolean(options.dllALaMain);
-  let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion || avecParole || enDirect, donnees, avecReunion, texturesConstruites, options.icone !== undefined, copieDllMsbuild(moteurs, options.dllALaMain));
+  let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecDictee || avecReunion || avecParole || enDirect, donnees, avecReunion, texturesConstruites, options.icone !== undefined, copieDllMsbuild(moteurs, options.dllALaMain));
   if (avecTableaux && options.donneesTableaux?.size) {
     projetCs = projetCs.replace('</Project>', `  <!-- Les fichiers que lisent les tableaux des pages : à côté de l'application, hors du fichier unique publié. -->
   <ItemGroup>
@@ -1181,6 +1228,10 @@ internal static class InitTexturesKtx2Humalis
     // « utiliser dossier "./images" » : au même chemin, que UI.Image retrouve (pack://…/Ressources/images/…).
     if (info.contenu !== undefined) fichiers.set(`Ressources/${info.dossier ? cheminPropre(chemin) : nomDeLaCopie(chemin)}${info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : info.genre === 'terrain' ? '.hterr' : info.genre === 'etalonnage' ? '.hlut' : ''}`, contenuBinaire(info.contenu));
   }
+  if (css && css.nonRepris.size > 0) {
+    fichiers.set('DESSIN-SUR-WINDOWS.md', rapportDuDessin(css.nonRepris, 'Windows'));
+    diagnostics.push({ gravite: 'avertissement', ligne: application.fichiersStyle[0]?.ligne ?? 1, message: `Pages dessinées : ${css.nonRepris.size} règles ou valeurs CSS ne sont pas reprises. La liste, avec la raison de chacune, est dans DESSIN-SUR-WINDOWS.md.` });
+  }
   const cssPerdu = diagnostics.find((d) => d.message.includes('CSS-SUR-WINDOWS.md'));
   if (cssPerdu) fichiers.set('CSS-SUR-WINDOWS.md', `# Le CSS sur Windows\n\n${cssPerdu.message}\n\n## Les déclarations sans équivalent\n\n${cssIgnore.map((l) => `- \`${l}\``).join('\n')}\n`);
   // Publier : l'installateur .msi (WiX) et la signature de code, par publier.ps1.
@@ -1188,7 +1239,7 @@ internal static class InitTexturesKtx2Humalis
   fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, texturesConstruites, application.site?.version, moteurs, options.dllALaMain));
   fichiers.set('.config/dotnet-tools.json', OUTILS_DOTNET);
   fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche, texturesConstruites, application.site?.version, nomsDllWindows(moteurs, options.dllALaMain)));
-  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement || avecReunion || avecParole || enDirect, donnees, texturesConstruites, application.site?.version, moteurs) + (fichiers.has('Humalis/Son3D.cs')
+  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement || avecDictee || avecReunion || avecParole || enDirect, donnees, texturesConstruites, application.site?.version, moteurs) + (fichiers.has('Humalis/Son3D.cs')
     ? lisezmoiSon3d('il est déjà compilé dans le paquet Hexa.NET.MiniAudio, pour Windows x64 (`win-x64`) et ARM64 (`win-arm64`) ; `dotnet publish -r …` met dans le `.exe` la bibliothèque `miniaudio.dll` de cette architecture.', [{ ...PAQUET_SON_WINDOWS, licence: 'MIT' }, { ...PAQUET_RUNTIME_SON_WINDOWS, licence: 'MIT' }])
     : ''));
   // Le débogueur de Visual Studio (« Uniquement mon code ») ne s'arrête pas dans la bibliothèque produite.

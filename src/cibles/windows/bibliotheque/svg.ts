@@ -1,7 +1,59 @@
+/** Une image écrite dans son adresse (« data:image/png;base64,… ») : sa sorte et ses octets, lus sans WPF. */
+export const ADRESSE_DATA_CS = String.raw`// Produit par Humalis : une adresse « data: », lue comme un navigateur la lit.
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace Humalis;
+
+public static class AdresseData
+{
+    /// <summary>La sorte et les octets d'une adresse « data: », ou null si elle ne se lit pas.</summary>
+    public static (string Sorte, byte[] Octets)? Lire(string adresse)
+    {
+        if (!adresse.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return null;
+        var virgule = adresse.IndexOf(',');
+        if (virgule < 0) return null;
+        var tete = adresse[5..virgule].Split(';').Select(m => m.Trim().ToLowerInvariant()).ToArray();
+        var sorte = tete[0].Length == 0 ? "text/plain" : tete[0];
+        var corps = Decoder(adresse.AsSpan(virgule + 1));
+        if (tete[^1] != "base64" || tete.Length == 1) return (sorte, corps);
+        // Les blancs ne comptent pas, et les « = » de la fin peuvent manquer.
+        var texte = new string(Encoding.Latin1.GetString(corps).Where(c => !char.IsWhiteSpace(c)).ToArray()).TrimEnd('=');
+        try { return (sorte, Convert.FromBase64String(texte.PadRight((texte.Length + 3) / 4 * 4, '='))); }
+        catch (FormatException) { return null; }
+    }
+
+    /// <summary>« %20 » devient son octet ; un « % » tout seul reste lui-même.</summary>
+    private static byte[] Decoder(ReadOnlySpan<char> texte)
+    {
+        var sortie = new MemoryStream(texte.Length);
+        while (texte.Length > 0)
+        {
+            var pour = texte.IndexOf('%');
+            if (pour != 0)
+            {
+                var libre = pour < 0 ? texte : texte[..pour];
+                sortie.Write(Encoding.UTF8.GetBytes(libre.ToString()));
+                texte = texte[libre.Length..];
+            }
+            else if (texte.Length >= 3 && char.IsAsciiHexDigit(texte[1]) && char.IsAsciiHexDigit(texte[2]))
+            {
+                sortie.WriteByte(Convert.ToByte(texte.Slice(1, 2).ToString(), 16));
+                texte = texte[3..];
+            }
+            else { sortie.WriteByte((byte)'%'); texte = texte[1..]; }
+        }
+        return sortie.ToArray();
+    }
+}
+`;
+
 /**
  * Les images SVG en WPF : WPF ne lit pas le SVG, alors ce petit lecteur en fait un dessin
  * vectoriel (chemins, rectangles, cercles, ellipses, lignes, polygones, groupes, couleurs,
- * contours, opacité, transformations simples). Un dégradé prend la couleur de son premier arrêt.
+ * contours pleins ou en tirets, opacité, découpages, transformations simples). Un dégradé prend la couleur de son premier arrêt.
  */
 export const SVG_CS = String.raw`// Produit par Humalis : les images SVG, dessinées par WPF.
 using System;
@@ -29,7 +81,7 @@ public static class Svg
             var racine = document.Root;
             if (racine is null) return null;
             var groupe = new DrawingGroup();
-            Dessiner(racine, groupe, new Contexte(Brushes.Black, null, 1, 1, DegradesDe(racine), Brushes.Black));
+            Dessiner(racine, groupe, new Contexte(Brushes.Black, null, 1, 1, 1, DegradesDe(racine), Brushes.Black));
             // La boîte de dessin (viewBox) fixe la taille et l'origine.
             var boite = ((string?)racine.Attribute("viewBox"))?.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(Nombre).ToArray();
             if (boite is { Length: 4 })
@@ -58,7 +110,7 @@ public static class Svg
         }
         if (racine is null) return;
         var groupe = new DrawingGroup();
-        Dessiner(racine, groupe, new Contexte(null, courante, 2, 1, DegradesDe(racine), courante));
+        Dessiner(racine, groupe, new Contexte(null, courante, 2, 1, 1, DegradesDe(racine), courante));
         dc.PushTransform(new ScaleTransform(cote / 24, cote / 24));
         dc.DrawDrawing(groupe);
         dc.Pop();
@@ -88,7 +140,7 @@ public static class Svg
         return new MatrixTransform(k, 0, 0, k, (l - boite[2] * k) / 2 - boite[0] * k, (h - boite[3] * k) / 2 - boite[1] * k);
     }
 
-    private sealed record Contexte(Brush? Remplissage, Brush? Trait, double Epaisseur, double Opacite, Dictionary<string, Color> Degrades, Brush Courante);
+    private sealed record Contexte(Brush? Remplissage, Brush? Trait, double Epaisseur, double OpaciteFond, double OpaciteTrait, Dictionary<string, Color> Degrades, Brush Courante);
 
     private static string? Style(XElement e, string nom)
     {
@@ -154,10 +206,71 @@ public static class Svg
     {
         var remplissage = Pinceau(Style(e, "fill"), herite.Remplissage, herite);
         var trait = Pinceau(Style(e, "stroke"), herite.Trait, herite);
+        double opaciteFond = Style(e, "fill-opacity") is { } of ? Part(of) : herite.OpaciteFond, opaciteTrait = Style(e, "stroke-opacity") is { } ot ? Part(ot) : herite.OpaciteTrait;
         var epaisseur = Style(e, "stroke-width") is { } w ? Nombre(w) : herite.Epaisseur;
-        var opacite = (Style(e, "opacity") is { } o ? Nombre(o) : 1);
-        var c = new Contexte(remplissage, trait, epaisseur, 1, herite.Degrades, herite.Courante);
-        Geometry? forme = e.Name.LocalName switch
+        var opacite = (Style(e, "opacity") is { } o ? Part(o) : 1);
+        var c = new Contexte(remplissage, trait, epaisseur, opaciteFond, opaciteTrait, herite.Degrades, herite.Courante);
+        var forme = Forme(e);
+        var transformation = Transformation((string?)e.Attribute("transform")) ?? (e.Name.LocalName == "svg" ? Emboite(e) : null);
+        var decoupe = Decoupe(e);
+        if (forme is not null)
+        {
+            var tirets = Tirets(Style(e, "stroke-dasharray"), epaisseur);
+            var bout = Style(e, "stroke-linecap") switch { "butt" => PenLineCap.Flat, "square" => PenLineCap.Square, "round" => PenLineCap.Round, _ => tirets is null ? PenLineCap.Round : PenLineCap.Flat };
+            var crayon = trait is null ? null : new Pen(Voiler(trait, opaciteTrait), epaisseur) { StartLineCap = bout, EndLineCap = bout, DashCap = bout, LineJoin = PenLineJoin.Round };
+            // WPF compte les tirets en épaisseurs de trait, le SVG en points.
+            if (crayon is not null && tirets is not null) crayon.DashStyle = new DashStyle(tirets, epaisseur > 0 ? Nombre(Style(e, "stroke-dashoffset")) / epaisseur : 0);
+            var g = new DrawingGroup { Opacity = opacite, Transform = transformation, ClipGeometry = decoupe };
+            g.Children.Add(new GeometryDrawing(e.Name.LocalName == "line" ? null : Voiler(remplissage, opaciteFond), crayon, forme));
+            parent.Children.Add(g);
+            return;
+        }
+        if (e.Name.LocalName is "defs" or "title" or "desc" or "style" or "linearGradient" or "radialGradient" or "clipPath" or "mask") return;
+        var groupe = new DrawingGroup { Opacity = opacite, Transform = transformation, ClipGeometry = decoupe };
+        foreach (var enfant in e.Elements()) Dessiner(enfant, groupe, c);
+        parent.Children.Add(groupe);
+    }
+
+    /// <summary>Une opacité : « .4 » ou « 40% ».</summary>
+    private static double Part(string texte) => Math.Clamp(texte.Trim().EndsWith('%') ? Nombre(texte) / 100 : Nombre(texte), 0, 1);
+
+    private static Brush? Voiler(Brush? b, double opacite)
+    {
+        if (b is null || opacite >= 1) return b;
+        var voile = b.Clone();
+        voile.Opacity *= opacite;
+        return voile;
+    }
+
+    /// <summary>« stroke-dasharray » : null pour un trait plein. Un nombre impair de valeurs se répète, comme en SVG.</summary>
+    private static double[]? Tirets(string? texte, double epaisseur)
+    {
+        if (string.IsNullOrWhiteSpace(texte) || texte.Trim() == "none" || epaisseur <= 0) return null;
+        var v = texte.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(t => Nombre(t) / epaisseur).ToArray();
+        if (v.Any(n => n < 0) || v.Sum() <= 0) return null;
+        return v.Length % 2 == 0 ? v : v.Concat(v).ToArray();
+    }
+
+    /// <summary>« clip-path: url(#…) » : les formes de ce découpage, ensemble.</summary>
+    private static Geometry? Decoupe(XElement e)
+    {
+        var url = Regex.Match(Style(e, "clip-path") ?? "", @"url\(\s*['""]?#([^'"")]+)['""]?\s*\)");
+        if (!url.Success) return null;
+        var decoupe = e.Document?.Descendants().FirstOrDefault(d => d.Name.LocalName == "clipPath" && (string?)d.Attribute("id") == url.Groups[1].Value);
+        if (decoupe is null) return null;
+        var ensemble = new GeometryGroup { FillRule = FillRule.Nonzero };
+        foreach (var d in decoupe.Elements())
+        {
+            if (Forme(d) is not { } f) continue;
+            if (Transformation((string?)d.Attribute("transform")) is { } t) { f = f.Clone(); f.Transform = t; }
+            ensemble.Children.Add(f);
+        }
+        return ensemble;
+    }
+
+    private static Geometry? Forme(XElement e)
+    {
+        return e.Name.LocalName switch
         {
             "path" => Chemin((string?)e.Attribute("d"), Style(e, "fill-rule")),
             "rect" => new RectangleGeometry(new Rect(Nombre((string?)e.Attribute("x")), Nombre((string?)e.Attribute("y")), Nombre((string?)e.Attribute("width")), Nombre((string?)e.Attribute("height"))), Nombre((string?)e.Attribute("rx")), Nombre((string?)(e.Attribute("ry") ?? e.Attribute("rx")))),
@@ -167,19 +280,6 @@ public static class Svg
             "polyline" or "polygon" => Chemin("M" + ((string?)e.Attribute("points") ?? "") + (e.Name.LocalName == "polygon" ? "Z" : ""), Style(e, "fill-rule")),
             _ => null,
         };
-        var transformation = Transformation((string?)e.Attribute("transform")) ?? (e.Name.LocalName == "svg" ? Emboite(e) : null);
-        if (forme is not null)
-        {
-            var dessin = new GeometryDrawing(e.Name.LocalName == "line" ? null : remplissage, trait is null ? null : new Pen(trait, epaisseur) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, forme);
-            var g = new DrawingGroup { Opacity = opacite, Transform = transformation };
-            g.Children.Add(dessin);
-            parent.Children.Add(g);
-            return;
-        }
-        if (e.Name.LocalName is "defs" or "title" or "desc" or "style" or "linearGradient" or "radialGradient" or "clipPath" or "mask") return;
-        var groupe = new DrawingGroup { Opacity = opacite, Transform = transformation };
-        foreach (var enfant in e.Elements()) Dessiner(enfant, groupe, c);
-        parent.Children.Add(groupe);
     }
 
     private static Geometry? Chemin(string? d, string? regle)

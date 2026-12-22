@@ -864,6 +864,21 @@ public static class UI
             var chemin = source();
             try
             {
+                // L'image est écrite dans son adresse : une photo gardée avec les données, un dessin fait par le programme.
+                if (chemin.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (AdresseData.Lire(chemin) is not { } lue) { image.Source = null; return; }
+                    var octets = new System.IO.MemoryStream(lue.Octets);
+                    if (lue.Sorte == "image/svg+xml") { image.Source = Svg.Lire(octets); return; }
+                    var photo = new BitmapImage();
+                    photo.BeginInit();
+                    photo.CacheOption = BitmapCacheOption.OnLoad;
+                    photo.StreamSource = octets;
+                    photo.EndInit();
+                    photo.Freeze();
+                    image.Source = photo;
+                    return;
+                }
                 var distante = chemin.StartsWith("https://", StringComparison.Ordinal) || chemin.StartsWith("http://", StringComparison.Ordinal);
                 var locale = chemin.StartsWith("file:", StringComparison.Ordinal);
                 var uri = distante || locale ? new Uri(chemin) : new Uri("pack://application:,,,/Ressources/" + chemin.TrimStart('.', '/').Replace('\\', '/'));
@@ -1011,7 +1026,7 @@ public static class UI
         return t;
     }
 
-    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<object?>? etiquettes = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null, Action? change = null, bool interrupteur = false, bool sansLibelle = false)
+    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<object?>? etiquettes = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null, Action? change = null, bool interrupteur = false, bool sansLibelle = false, bool nu = false)
     {
         // « quand l'utilisateur change … » : ce que la personne choisit, jamais ce que la page pose dans le champ.
         var posee = false;
@@ -1047,7 +1062,7 @@ public static class UI
         {
             case "case":
             {
-                ToggleButton c = interrupteur ? Interrupteur(libelle) : new CheckBox { Content = libelle };
+                ToggleButton c = interrupteur ? Interrupteur(nu ? "" : libelle) : new CheckBox { Content = libelle };
                 c.Checked += (_, _) => Choisir(true);
                 c.Unchecked += (_, _) => Choisir(false);
                 new Effet(() => { var v = V.B(valeur.Lire()); Poser(() => c.IsChecked = v); });
@@ -1140,6 +1155,8 @@ public static class UI
         if (entree is not null && sorte != "texteLong" && sorte != "code")
             saisie.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; entree(); } };
         if (sorte == "case") return saisie;
+        // Dans une page dessinée, le libellé et l'indice viennent du CSS.
+        if (nu) return saisie is PasswordBox seul ? AvecOeil(seul, seul, valeur, libelle, desactive, entree) : saisie;
         var pile = new PileHumalis { Ecart = 0 };
         // Un libellé que le style cache : le Narrateur le lit toujours (son nom est sur la saisie).
         if (!sansLibelle) pile.Children.Add(Libelle(libelle));
@@ -1212,6 +1229,24 @@ public static class UI
     {
         new Effet(() => AutomationProperties.SetName(element, nom()));
         return element;
+    }
+
+    /// <summary>« compteur places avec minimum 1 et maximum 10 » : moins, la valeur, plus.</summary>
+    public static FrameworkElement Compteur(Signal valeur, double minimum, double maximum, Func<string> nom, string id)
+    {
+        var ligne = new StackPanel { Orientation = Orientation.Horizontal };
+        AutomationProperties.SetAutomationId(ligne, id);
+        var nombre = Texte(() => V.Nombre(valeur.Lire()), id + "-valeur");
+        (nombre.MinWidth, nombre.TextAlignment, nombre.VerticalAlignment) = (36, TextAlignment.Center, VerticalAlignment.Center);
+        ligne.Children.Add(Bouton(() => "−", () => Pas(valeur, -1, minimum, maximum), id + "-moins", () => V.N(valeur.Lire()) <= minimum, nom: () => "Diminuer : " + nom()));
+        ligne.Children.Add(nombre);
+        ligne.Children.Add(Bouton(() => "+", () => Pas(valeur, 1, minimum, maximum), id + "-plus", () => V.N(valeur.Lire()) >= maximum, nom: () => "Augmenter : " + nom()));
+        return ligne;
+    }
+    internal static Task Pas(Signal valeur, double pas, double minimum, double maximum)
+    {
+        valeur.Ecrire(Math.Clamp(V.N(valeur.Valeur) + pas, minimum, Math.Max(minimum, maximum)));
+        return Task.CompletedTask;
     }
 
     public static FrameworkElement Progression(Func<double> valeur, double maximum = 100, string? nom = null)

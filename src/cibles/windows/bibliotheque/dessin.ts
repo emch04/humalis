@@ -1,0 +1,1033 @@
+/**
+ * « dessinee pour 1280 par 820 » sur Windows : les boîtes du CSS, peintes par WPF. La place de chacune vient de
+ * placer-dessin.ts, le style de commun/css-exact.ts, comme sur Mac (src/cibles/apple/dessin.ts).
+ *
+ * Une page dessinée ne passe pas par les éléments ordinaires (UI.Pile, UI.Bouton…) : leur allure est celle de Windows, la
+ * sienne est celle du CSS. Les boutons et les saisies restent de vrais contrôles : le clavier et le Narrateur s'en servent.
+ */
+import type { IconeDessinee } from '../../../icones-svg.js';
+import { chaineCs } from '../noms.js';
+
+export const DESSIN_CS = String.raw`// Produit par Humalis : les pages « dessinee pour », peintes par WPF d'après leur CSS.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace Humalis;
+
+// ─── L'allure d'un style ───
+
+public sealed record ImageFondDessin(string N, string? S, MesureDessin? W, MesureDessin? H, MesureDessin X, MesureDessin Y);
+/// <summary>Un arrêt d'un dégradé : une part de sa longueur, et des pixels.</summary>
+public sealed record ArretDessin(Color C, double P, double Q);
+/// <summary>La taille et la place d'une couche de dégradé qui ne remplit pas sa boîte.</summary>
+public sealed record TuileDessin(MesureDessin? W, MesureDessin? H, MesureDessin X, MesureDessin Y)
+{
+    public Rect Cadre(Rect r, ContexteDessin x)
+    {
+        double l = Math.Max(0, W?.En(r.Width, x) ?? r.Width), h = Math.Max(0, H?.En(r.Height, x) ?? r.Height);
+        return new Rect(r.X + (X.En(r.Width - l, x) ?? 0), r.Y + (Y.En(r.Height - h, x) ?? 0), l, h);
+    }
+}
+/// <summary>Une couche de fond : une couleur, un dégradé (linéaire, radial, en cercle) ou une image.</summary>
+public sealed record FondDessin(Color? C, double Angle, ArretDessin[]? Lineaire, double[]? Radial, ArretDessin[]? ArretsRadial, ImageFondDessin? Image, bool Cercle = false, TuileDessin? Tuile = null);
+public sealed record OmbreDessin(double X, double Y, double Flou, double Etendue, Color C, bool Dedans);
+
+public sealed partial class StyleDessine
+{
+    public FondDessin[] Fonds = Array.Empty<FondDessin>();
+    public OmbreDessin[] Ombres = Array.Empty<OmbreDessin>();
+    /// <summary>Les rayons des quatre coins, depuis le haut à gauche.</summary>
+    public double[] Coins = new double[4];
+    public Color[] BordsC = new Color[4];
+    public (MesureDessin X, MesureDessin Y)[]? Contour;
+    public ImageFondDessin? PlaceIcone;
+    public int? Masque, IconeFond, Lignes;
+    public double? Opacite, Plan;
+    public double Rotation;
+    public bool Cache, Traverse;
+    public string? Ajustement, Trait;
+    public Color? Indice, Accent;
+    /// <summary>La couleur de la valeur d'une barre de progression.</summary>
+    public Color? Valeur;
+    /// <summary>« mask-image » fait d'un dégradé : il efface ce qui est peint.</summary>
+    public FondDessin? Voile;
+    /// <summary>« appearance: none » d'une liste : le site dessine sa flèche ; « field-sizing: content » : la zone a la hauteur de son texte.</summary>
+    public bool SansAllure, AuContenu;
+    // Le texte.
+    public double Taille = 16, Graisse = 400, Espacement;
+    public double? Interligne, HauteurLigne;
+    public string? Famille, Casse;
+    public Color Encre = Colors.Black;
+    public bool UneLigne, Points, Italique, Tabulaire;
+
+    private static Color Couleur(JsonElement c) => Color.FromArgb(Octet(c[3]), Octet(c[0]), Octet(c[1]), Octet(c[2]));
+    private static byte Octet(JsonElement v) => (byte)Math.Clamp(Math.Round(v.GetDouble() * 255), 0, 255);
+    private static ArretDessin[] Arrets(JsonElement l) => l.EnumerateArray().Select(a => new ArretDessin(Couleur(a.GetProperty("c")), a.GetProperty("p").GetDouble(), MesureDessin.Nombre(a, "q") ?? 0)).ToArray();
+    private static ImageFondDessin Image(JsonElement i) => new(i.GetProperty("n").GetString() ?? "", i.TryGetProperty("s", out var s) ? s.GetString() : null,
+        i.TryGetProperty("w", out var w) ? MesureDessin.Lire(w) : null, i.TryGetProperty("h", out var h) ? MesureDessin.Lire(h) : null, MesureDessin.Lire(i.GetProperty("x"))!, MesureDessin.Lire(i.GetProperty("y"))!);
+
+    private static FondDessin Fond(JsonElement f)
+    {
+        var l = f.TryGetProperty("l", out var lu) ? lu : (JsonElement?)null;
+        var r = f.TryGetProperty("r", out var lr) ? lr : (JsonElement?)null;
+        return new FondDessin(f.TryGetProperty("c", out var c) ? Couleur(c) : null, l?.GetProperty("a").GetDouble() ?? 0, l is { } a ? Arrets(a.GetProperty("s")) : null,
+            r is { } b ? new[] { "x", "y", "rx", "ry" }.Select(k => b.GetProperty(k).GetDouble()).ToArray() : null, r is { } d ? Arrets(d.GetProperty("s")) : null, f.TryGetProperty("im", out var im) ? Image(im) : null,
+            r is { } e && e.TryGetProperty("ci", out var ci) && ci.ValueKind == JsonValueKind.True,
+            f.TryGetProperty("t", out var t) ? new TuileDessin(t.TryGetProperty("w", out var w) ? MesureDessin.Lire(w) : null, t.TryGetProperty("h", out var h) ? MesureDessin.Lire(h) : null, MesureDessin.Lire(t.GetProperty("x"))!, MesureDessin.Lire(t.GetProperty("y"))!) : null);
+    }
+
+    partial void LireAllure(JsonElement j)
+    {
+        double? N(string nom) => MesureDessin.Nombre(j, nom);
+        bool B(string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.True;
+        string? T(string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        Color? C(string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.Array ? Couleur(v) : null;
+        if (j.TryGetProperty("fo", out var fonds)) Fonds = fonds.EnumerateArray().Select(Fond).ToArray();
+        if (j.TryGetProperty("mk", out var mk)) Voile = Fond(mk);
+        if (j.TryGetProperty("om", out var ombres)) Ombres = ombres.EnumerateArray().Select(o =>
+            new OmbreDessin(o.GetProperty("x").GetDouble(), o.GetProperty("y").GetDouble(), o.GetProperty("f").GetDouble(), o.GetProperty("e").GetDouble(), Couleur(o.GetProperty("c")), o.TryGetProperty("i", out var i) && i.ValueKind == JsonValueKind.True)).ToArray();
+        if (j.TryGetProperty("ar", out var coins)) Coins = coins.EnumerateArray().Select(v => v.GetDouble()).ToArray();
+        if (j.TryGetProperty("bd", out var bords))
+        {
+            var i = 0;
+            foreach (var b in bords.EnumerateArray()) BordsC[i++] = b.ValueKind == JsonValueKind.Array ? Couleur(b[1]) : Colors.Transparent;
+        }
+        if (j.TryGetProperty("po", out var points)) Contour = points.EnumerateArray().Select(p => (MesureDessin.Lire(p[0])!, MesureDessin.Lire(p[1])!)).ToArray();
+        if (j.TryGetProperty("fip", out var fip)) PlaceIcone = Image(fip);
+        Masque = (int?)N("ic"); IconeFond = (int?)N("fi"); Lignes = (int?)N("lc");
+        Opacite = N("op"); Plan = N("z"); Rotation = N("ro2") ?? 0;
+        Cache = B("cach"); Traverse = B("pe");
+        Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au");
+        Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
+        Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
+        UneLigne = B("nw"); Points = B("el"); Italique = B("it"); Tabulaire = B("nb");
+    }
+
+    private SolidColorBrush? pinceau;
+    /// <summary>La couleur du texte, en pinceau.</summary>
+    public SolidColorBrush Pinceau => pinceau ??= Geler(new SolidColorBrush(Encre));
+    /// <summary>Le même texte dans une autre couleur (l'indice d'un champ).</summary>
+    internal StyleDessine Teinter(Color encre, bool uneLigne)
+    {
+        var t = Copie();
+        (t.Encre, t.pinceau, t.UneLigne) = (encre, null, uneLigne);
+        return t;
+    }
+    internal static SolidColorBrush Geler(SolidColorBrush b) { b.Freeze(); return b; }
+
+    private Typeface? police;
+    /// <summary>Le nom d'une police du projet et ce que Windows en connaît ; les autres sont celles du système.</summary>
+    public static readonly Dictionary<string, FontFamily> Familles = new();
+    private static readonly Dictionary<string, FontFamily> listes = new();
+    /// <summary>« font-family » : Windows prend la première police de la liste qu'il a ; celles de l'application par leur fichier.</summary>
+    private static FontFamily LireFamille(string liste) => listes.TryGetValue(liste, out var lue) ? lue : listes[liste] = new FontFamily(new Uri("pack://application:,,,/"),
+        string.Join(", ", liste.Split(',').Select(n => n.Trim()).Select(n => Familles.TryGetValue(n, out var livree) ? livree.Source : n)));
+    public Typeface Police => police ??= new Typeface(
+        Famille is { } f ? LireFamille(f) : Polices.Texte ?? new FontFamily("Segoe UI Variable Text, Segoe UI"),
+        Italique ? FontStyles.Italic : FontStyles.Normal, FontWeight.FromOpenTypeWeight((int)Math.Clamp(Graisse, 1, 999)), FontStretches.Normal);
+}
+
+// ─── Assembler une page ───
+
+/// <summary>Des éléments qui changent ensemble (« si … », « pour chaque … », un composant) ; la boîte qui les contient les place elle-même.</summary>
+public sealed class FragmentDessin
+{
+    public IReadOnlyList<object?> Elements { get; private set; } = Array.Empty<object?>();
+    internal event Action? Change;
+    internal void Remplacer(IReadOnlyList<object?> elements) { Elements = elements; Change?.Invoke(); }
+    /// <summary>La page où il est écrit : ce qu'il construit plus tard s'y rattache aussi.</summary>
+    private readonly PageDessinee? page = PageDessinee.EnCours;
+    internal T Dans<T>(Func<T> faire)
+    {
+        var avant = PageDessinee.EnCours;
+        PageDessinee.EnCours = page;
+        try { return faire(); } finally { PageDessinee.EnCours = avant; }
+    }
+}
+
+/// <summary>Un élément dont le CSS suit le pointeur ou le focus (« :hover », « :focus »).</summary>
+public sealed class EtatDessin
+{
+    private readonly Signal pointeur = new(false), clavier = new(false);
+    public bool survol => pointeur.Lire() is true;
+    public bool focus => clavier.Lire() is true;
+    internal void Suivre(FrameworkElement e)
+    {
+        e.MouseEnter += (_, _) => pointeur.Ecrire(true);
+        e.MouseLeave += (_, _) => pointeur.Ecrire(false);
+        e.IsKeyboardFocusWithinChanged += (_, _) => clavier.Ecrire(e.IsKeyboardFocusWithin);
+    }
+}
+
+/// <summary>Un contrôle de Windows dont l'intérieur est une boîte du CSS.</summary>
+public interface IPorteBoite { BoiteDessinee Boite { get; } }
+
+public static class Dessin
+{
+    private static readonly DependencyProperty StyleProperty = DependencyProperty.RegisterAttached("StyleDessine", typeof(StyleDessine), typeof(Dessin), new PropertyMetadata(null));
+    /// <summary>Ce que la boîte parente doit savoir de cet élément ; null : il se place comme un mot dans une ligne.</summary>
+    public static StyleDessine? StyleDe(UIElement e) => (StyleDessine?)e.GetValue(StyleProperty);
+
+    /// <summary>L'échelle du dessin et la place visible, et le numéro de la dernière taille connue.</summary>
+    public static ContexteDessin Contexte { get; internal set; } = new(1, 1280, 820);
+
+    // ─── Les variantes : la largeur (« @media ») et le mode sombre ───
+
+    /// <summary>Le début de chaque plage de largeur ; « sombre » : une règle change en mode sombre.</summary>
+    public static double[] Plages = { 0 };
+    public static bool Sombre;
+    private static readonly Signal variante = new(0.0);
+    internal static void Regler(double largeur)
+    {
+        var plage = Math.Max(0, Array.FindLastIndex(Plages, d => d <= largeur));
+        variante.Ecrire((double)(Sombre ? plage * 2 + (Apparence.Sombre ? 1 : 0) : plage));
+    }
+    public static StyleDessine varianteHumalis(params StyleDessine[] styles) => styles[Math.Min(styles.Length - 1, (int)V.N(variante.Lire()))];
+    /// <summary>Un choix nommé dans StylesDessines : à partir de quelle plage de largeur chaque style vaut, en clair puis en sombre.</summary>
+    public static StyleDessine choixHumalis(int[] debuts, StyleDessine[] styles, int[]? debutsSombres = null, StyleDessine[]? sombres = null)
+    {
+        var i = (int)V.N(variante.Lire());
+        static StyleDessine A(int[] d, StyleDessine[] s, int plage) => s[Math.Max(0, Array.FindLastIndex(d, n => n <= plage))];
+        if (debutsSombres is null || sombres is null) return A(debuts, styles, i);
+        return i % 2 == 0 ? A(debuts, styles, i / 2) : A(debutsSombres, sombres, i / 2);
+    }
+    /// <summary>Le style d'une ligne de boucle selon sa place : seule, première, dernière, ou entre les deux.</summary>
+    public static StyleDessine rangHumalis(int i, int n, StyleDessine seule, StyleDessine premiere, StyleDessine derniere, StyleDessine milieu) =>
+        i == 0 ? (i == n - 1 ? seule : premiere) : i == n - 1 ? derniere : milieu;
+
+    // ─── Ce qui change ───
+
+    public static FragmentDessin Si(Func<bool> test, Func<object?[]> alors, Func<object?[]>? sinon = null)
+    {
+        var f = new FragmentDessin();
+        var choix = new Signal();
+        new Effet(() => choix.Ecrire(test()));
+        new Effet(() => { var oui = V.B(choix.Lire()); f.Remplacer(f.Dans(() => oui ? alors() : sinon?.Invoke() ?? Array.Empty<object?>())); });
+        return f;
+    }
+
+    /// <summary>« pour chaque … dans … : » : la valeur, son rang, et le nombre de lignes.</summary>
+    public static FragmentDessin Pour(Func<object?> liste, Func<object?, int, int, object?[]> ligne)
+    {
+        var f = new FragmentDessin();
+        new Effet(() =>
+        {
+            var elements = V.L(liste());
+            f.Remplacer(f.Dans(() => elements.SelectMany((e, i) => ligne(e, i, elements.Count)).ToArray()));
+        });
+        return f;
+    }
+
+    /// <summary>Une partie redessinée quand une variable de la vue change.</summary>
+    public static FragmentDessin Zone(Func<object?[]> construire)
+    {
+        var f = new FragmentDessin();
+        new Effet(() => f.Remplacer(f.Dans(construire)));
+        return f;
+    }
+
+    /// <summary>Un composant écrit en Humalis, dessiné à la place de son appel ; il s'arrête avec ce qui le contient.</summary>
+    public static FragmentDessin Composant(Func<ComposantHumalis> creer)
+    {
+        var f = new FragmentDessin();
+        new Effet(() =>
+        {
+            var (c, elements) = Effet.SansSuivre(() => f.Dans(() => { var c = creer(); return (c, c.Dessiner()); }));
+            Effet.Attacher(new Fermeture(c.Quitter));
+            Effet.SansSuivre(() => { UI.Lancer(c.Charger); return 0; });
+            f.Remplacer(elements);
+        });
+        return f;
+    }
+
+    /// <summary>« :hover », « :focus » : l'élément et son contenu suivent son état.</summary>
+    public static T AvecEtat<T>(Func<EtatDessin, T> construire) where T : FrameworkElement
+    {
+        var etat = new EtatDessin();
+        var e = construire(etat);
+        etat.Suivre(e);
+        return e;
+    }
+
+    // ─── Les boîtes ───
+
+    /// <summary>Pose un style sur un élément : sa place dans la boîte parente, et ce qui le montre, le cache ou le tourne.</summary>
+    public static T Poser<T>(T element, Func<StyleDessine> style) where T : FrameworkElement
+    {
+        new Effet(() =>
+        {
+            var s = style();
+            if (ReferenceEquals(s, StyleDe(element))) return;
+            element.SetValue(StyleProperty, s);
+            element.Visibility = s.D == "none" ? Visibility.Collapsed : Visibility.Visible;
+            element.Opacity = s.Cache ? 0 : s.Opacite ?? 1;
+            element.IsHitTestVisible = !s.Cache && !s.Traverse;
+            // Un élément placé (« position: absolute ») passe devant ses voisins, même sans « z-index ».
+            Panel.SetZIndex(element, (int)((s.Plan ?? 0) * 2) + (s.Ab || s.Sk is not null ? 1 : 0));
+            if (s.Rotation != 0) { element.RenderTransformOrigin = new Point(0.5, 0.5); element.RenderTransform = new RotateTransform(s.Rotation); }
+            else element.ClearValue(UIElement.RenderTransformProperty);
+            BoiteDessinee.Changer(element);
+        });
+        return element;
+    }
+
+    public static BoiteDessinee Boite(Func<StyleDessine> style, params object?[] contenu) => Poser(new BoiteDessinee(style, contenu), style);
+    /// <summary>« ::before », « ::after » : une boîte vide, que le Narrateur ne lit pas.</summary>
+    public static BoiteDessinee Ornement(Func<StyleDessine> style) => Boite(style);
+    /// <summary>« defilement interne depuis le bas » : la zone s'ouvre sur sa fin et la suit.</summary>
+    public static BoiteDessinee Fil(Func<StyleDessine> style, FilHumalis? fil, params object?[] contenu) => Poser(new BoiteDessinee(style, contenu, true, fil), style);
+
+    public static T Nommer<T>(T element, string id) where T : FrameworkElement { AutomationProperties.SetAutomationId(element, id); return element; }
+
+    // ─── Les éléments ───
+
+    public static TexteDessine Texte(Func<StyleDessine> style, Func<string> texte, string? id = null, int titre = 0)
+    {
+        var t = new TexteDessine();
+        new Effet(() => t.Allure = style());
+        new Effet(() => t.Texte = texte());
+        if (id is not null) AutomationProperties.SetAutomationId(t, id);
+        if (titre > 0) AutomationProperties.SetHeadingLevel(t, (AutomationHeadingLevel)Math.Clamp(titre, 1, 9));
+        return t;
+    }
+
+    /// <summary>L'icône d'un élément : un dessin du projet, sinon celui de Windows, à la taille et à la couleur de sa boîte.</summary>
+    public static BoiteDessinee Icone(Func<StyleDessine> style, Func<string> nom)
+    {
+        var glyphe = new IconeTracee();
+        new Effet(() => glyphe.Regler(nom(), style().Pinceau));
+        return Boite(style, Poser(glyphe, () => StyleDessine.Plein));
+    }
+
+    /// <summary>Un bouton ou un lien : un vrai bouton de Windows, dont tout le dessin vient du CSS.</summary>
+    public static BoutonDessine Bouton(Func<StyleDessine> style, Func<string> nom, Func<Task>? clic, string? id, object?[] contenu, Func<bool>? desactive = null, bool lien = false, Func<bool>? enfonce = null, string etatEnfonce = "enfoncé", bool principal = false)
+    {
+        var b = new BoutonDessine(new BoiteDessinee(style, contenu), lien) { IsDefault = false };
+        if (id is not null) AutomationProperties.SetAutomationId(b, id);
+        new Effet(() => AutomationProperties.SetName(b, nom()));
+        if (desactive is not null) new Effet(() => b.IsEnabled = !desactive());
+        if (enfonce is not null) new Effet(() => AutomationProperties.SetItemStatus(b, enfonce() ? etatEnfonce : ""));
+        b.Click += (_, e) => { e.Handled = true; UI.Lancer(clic); };
+        return Poser(b, style);
+    }
+
+    public static FrameworkElement Image(Func<StyleDessine> style, FrameworkElement image)
+    {
+        if (image is Image i)
+        {
+            i.StretchDirection = StretchDirection.Both;
+            i.HorizontalAlignment = HorizontalAlignment.Stretch;
+            i.VerticalAlignment = VerticalAlignment.Stretch;
+            new Effet(() => i.Stretch = style().Ajustement switch { "cover" => Stretch.UniformToFill, "contain" => Stretch.Uniform, _ => style() is { La: not null, Ha: not null } ? Stretch.Fill : Stretch.Uniform });
+        }
+        return Poser(new BoiteDessinee(style, new object?[] { Poser(image, () => StyleDessine.Plein) }) { CoupeSonContenu = true }, style);
+    }
+
+    /// <summary>Un élément qui garde l'allure de Windows (un composant natif, un lecteur), à sa place dans le CSS.</summary>
+    public static BoiteDessinee Ordinaire(Func<StyleDessine> style, FrameworkElement element)
+    {
+        element.HorizontalAlignment = HorizontalAlignment.Stretch;
+        SuivreSaTaille(element);
+        return Boite(style, Riche(style, element));
+    }
+
+    /// <summary>
+    /// Un composant natif qui change sa propre taille : WPF n'en dit rien à la boîte quand il dépasse la place donnée. On suit donc
+    /// ses mesures, et celles du composant que sa zone contient.
+    /// </summary>
+    private static void SuivreSaTaille(FrameworkElement element)
+    {
+        void Changer(object? s, EventArgs e) => BoiteDessinee.Changer(element);
+        void Suivre(FrameworkElement e)
+        {
+            foreach (var p in new[] { FrameworkElement.WidthProperty, FrameworkElement.HeightProperty, FrameworkElement.MinWidthProperty, FrameworkElement.MinHeightProperty, FrameworkElement.MaxWidthProperty, FrameworkElement.MaxHeightProperty, FrameworkElement.MarginProperty })
+            {
+                var d = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(p, typeof(FrameworkElement));
+                // Attaché à l'écran seulement : cet abonnement garderait sinon l'élément en mémoire.
+                e.Loaded += (_, _) => { d.RemoveValueChanged(e, Changer); d.AddValueChanged(e, Changer); };
+                e.Unloaded += (_, _) => d.RemoveValueChanged(e, Changer);
+            }
+        }
+        if (element is not ContentControl zone) { Suivre(element); return; }
+        FrameworkElement? suivi = null;
+        zone.LayoutUpdated += (_, _) =>
+        {
+            if (ReferenceEquals(zone.Content, suivi) || zone.Content is not FrameworkElement dedans) return;
+            suivi = dedans;
+            Suivre(dedans);
+        };
+    }
+
+    /// <summary>Un texte mis en forme (gras, listes, tableaux) : la couleur, la police et la taille du CSS.</summary>
+    public static FrameworkElement Riche(Func<StyleDessine> style, FrameworkElement element)
+    {
+        new Effet(() =>
+        {
+            var s = style();
+            System.Windows.Documents.TextElement.SetForeground(element, s.Pinceau);
+            System.Windows.Documents.TextElement.SetFontFamily(element, s.Police.FontFamily);
+            System.Windows.Documents.TextElement.SetFontSize(element, Math.Max(1, s.Taille * Contexte.Z));
+        });
+        return Poser(element, () => StyleDessine.Ligne);
+    }
+
+    /// <summary>« quand l'utilisateur clique sur » un texte ou une image : il répond aussi au clavier.</summary>
+    public static T AuClic<T>(T element, Func<Task>? action) where T : FrameworkElement
+    {
+        if (action is null) return element;
+        if (element is BoiteDessinee boite) boite.Touchable = true;
+        UI.AuClic(element, action);
+        return element;
+    }
+
+    /// <summary>« avec nom "…" et cliquable » : tout le bloc se clique, sauf ses propres boutons.</summary>
+    public static BoiteDessinee Cliquable(BoiteDessinee boite, Func<string> nom, Func<Task>? action, string id)
+    {
+        AuClic(boite, action);
+        AutomationProperties.SetAutomationId(boite, id);
+        new Effet(() => AutomationProperties.SetName(boite, nom()));
+        return boite;
+    }
+
+    // ─── Les champs ───
+
+    /// <summary>Le champ sans son libellé : la saisie de Windows, nue, dans la boîte que le CSS lui donne.</summary>
+    public static FrameworkElement Saisie(Func<StyleDessine> style, FrameworkElement champ, string? indice, int lignes = 1)
+    {
+        var saisies = Trouver(champ).ToList();
+        var gris = new TexteDessine { IsHitTestVisible = false, Texte = indice ?? "" };
+        void Montrer() => gris.Visibility = saisies.All(c => c is TextBox t ? t.Text.Length == 0 : c is PasswordBox { Password.Length: 0 }) ? Visibility.Visible : Visibility.Hidden;
+        foreach (var c in saisies)
+        {
+            c.Template = Nue(c is PasswordBox);
+            c.Background = Brushes.Transparent;
+            c.BorderThickness = new Thickness(0);
+            c.MinHeight = c.MinWidth = 0;
+            c.FocusVisualStyle = null;
+            // L'œil d'un mot de passe garde sa place à droite.
+            c.Padding = new Thickness(0, 0, c.Padding.Right > 20 ? c.Padding.Right : 0, 0);
+            c.VerticalContentAlignment = VerticalAlignment.Top;
+            if (c is TextBox tb) tb.TextChanged += (_, _) => Montrer();
+            if (c is PasswordBox pb) pb.PasswordChanged += (_, _) => Montrer();
+        }
+        var couche = new Grid();
+        couche.Children.Add(gris);
+        couche.Children.Add(champ);
+        new Effet(() =>
+        {
+            var s = style();
+            var z = Contexte.Z;
+            var ligne = TexteDessine.HauteurDeLigne(s, z);
+            foreach (var c in saisies)
+            {
+                (c.Foreground, c.FontFamily, c.FontSize, c.FontWeight) = (s.Pinceau, s.Police.FontFamily, Math.Max(1, s.Taille * z), s.Police.Weight);
+                if (c is TextBox { AcceptsReturn: true }) { TextBlock.SetLineHeight(c, ligne); TextBlock.SetLineStackingStrategy(c, LineStackingStrategy.BlockLineHeight); }
+                if (c is TextBoxBase t) t.CaretBrush = s.Pinceau;
+                if (c is PasswordBox p) p.CaretBrush = s.Pinceau;
+            }
+            // « field-sizing: content » : la hauteur du texte, jusqu'à la plus grande que le CSS permet ; il défile au-delà.
+            if (s.AuContenu && lignes > 1)
+            {
+                var (dedans, tour) = (s.Interieur(null, Contexte), (s.BordsEp[0] + s.BordsEp[2]) * z);
+                (couche.Height, couche.MinHeight, couche.MaxHeight) = (double.NaN, ligne, s.HM?.En(null, Contexte) is { } haut ? Math.Max(ligne, haut - dedans[0] - dedans[2] - tour) : double.PositiveInfinity);
+            }
+            else couche.Height = ligne * lignes;
+            gris.Allure = s.Teinter(s.Indice ?? Color.FromRgb(0x75, 0x75, 0x75), lignes == 1);
+        });
+        Montrer();
+        var boite = Boite(style, Poser(couche, () => StyleDessine.Ligne));
+        // Comme dans un navigateur : cliquer dans la boîte, même hors de la ligne de texte, y met le curseur.
+        boite.Touchable = true;
+        boite.MouseLeftButtonDown += (_, e) => { if (saisies.FirstOrDefault(c => c.IsVisible) is { IsKeyboardFocusWithin: false } c) { c.Focus(); e.Handled = true; } };
+        return boite;
+    }
+
+    private static IEnumerable<Control> Trouver(FrameworkElement e) => e switch
+    {
+        TextBox or PasswordBox => new[] { (Control)e },
+        Panel p => p.Children.OfType<FrameworkElement>().SelectMany(Trouver),
+        _ => Array.Empty<Control>(),
+    };
+
+    private static ControlTemplate Nue(bool secret) => (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+        "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" TargetType=\"" + (secret ? "PasswordBox" : "TextBoxBase") + "\"><ScrollViewer x:Name=\"PART_ContentHost\" Padding=\"{TemplateBinding Padding}\" VerticalScrollBarVisibility=\"Hidden\" HorizontalScrollBarVisibility=\"Hidden\" Focusable=\"False\"/></ControlTemplate>");
+
+    /// <summary>Une case dessinée par son CSS : cochée, elle prend la couleur « accent-color ».</summary>
+    public static FrameworkElement Case(Func<StyleDessine> style, FrameworkElement saisie)
+    {
+        var champ = (ToggleButton)saisie;
+        var dessin = new CaseTracee();
+        champ.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse("<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"ToggleButton\"><Border Background=\"Transparent\"><ContentPresenter/></Border></ControlTemplate>");
+        champ.Content = dessin;
+        champ.HorizontalAlignment = champ.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        champ.VerticalAlignment = champ.VerticalContentAlignment = VerticalAlignment.Stretch;
+        champ.Margin = champ.Padding = new Thickness(0);
+        champ.MinHeight = champ.MinWidth = 0;
+        new Effet(() => dessin.Regler(style(), champ.IsChecked == true));
+        champ.Checked += (_, _) => dessin.Regler(null, true);
+        champ.Unchecked += (_, _) => dessin.Regler(null, false);
+        return Boite(style, Poser(champ, () => StyleDessine.Plein));
+    }
+
+    /// <summary>Une liste déroulante, nue dans la boîte que le CSS lui donne : la valeur choisie (ou l'indice), puis la flèche.</summary>
+    public static FrameworkElement Liste(Func<StyleDessine> style, FrameworkElement saisie, string? indice = null)
+    {
+        var champ = (ComboBox)saisie;
+        champ.Tag = indice ?? "";
+        champ.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+            "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" TargetType=\"ComboBox\"><Grid>"
+            + "<ToggleButton Focusable=\"False\" ClickMode=\"Press\" IsChecked=\"{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}\"><ToggleButton.Template><ControlTemplate TargetType=\"ToggleButton\"><Border Background=\"Transparent\"/></ControlTemplate></ToggleButton.Template></ToggleButton>"
+            + "<DockPanel IsHitTestVisible=\"False\"><TextBlock x:Name=\"Fleche\" DockPanel.Dock=\"Right\" Text=\"&#xE70D;\" FontFamily=\"Segoe Fluent Icons, Segoe MDL2 Assets\" FontSize=\"10\" Margin=\"8,0,0,0\" VerticalAlignment=\"Center\"/><Grid VerticalAlignment=\"Center\"><TextBlock x:Name=\"Indice\" Text=\"{TemplateBinding Tag}\" TextTrimming=\"CharacterEllipsis\" Visibility=\"Collapsed\"/><ContentPresenter Content=\"{TemplateBinding SelectionBoxItem}\" ContentTemplate=\"{TemplateBinding SelectionBoxItemTemplate}\"/></Grid></DockPanel>"
+            + "<Popup x:Name=\"PART_Popup\" AllowsTransparency=\"True\" IsOpen=\"{TemplateBinding IsDropDownOpen}\" Placement=\"Bottom\" Focusable=\"False\"><Border Background=\"{DynamicResource {x:Static SystemColors.WindowBrushKey}}\" BorderBrush=\"{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}\" BorderThickness=\"1\" CornerRadius=\"8\" Padding=\"4\" MinWidth=\"{TemplateBinding ActualWidth}\" MaxHeight=\"320\"><ScrollViewer VerticalScrollBarVisibility=\"Auto\"><ItemsPresenter/></ScrollViewer></Border></Popup></Grid><ControlTemplate.Triggers><Trigger Property=\"SelectedItem\" Value=\"{x:Null}\"><Setter TargetName=\"Indice\" Property=\"Visibility\" Value=\"Visible\"/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
+        champ.Loaded += (_, _) => { if (style().SansAllure && champ.Template.FindName("Fleche", champ) is UIElement fleche) fleche.Visibility = Visibility.Collapsed; };
+        champ.MinWidth = champ.MinHeight = 0;
+        champ.Padding = new Thickness(0);
+        champ.HorizontalAlignment = HorizontalAlignment.Stretch;
+        new Effet(() =>
+        {
+            var s = style();
+            champ.Foreground = s.Pinceau; champ.FontFamily = s.Police.FontFamily; champ.FontSize = Math.Max(1, s.Taille * Contexte.Z); champ.FontWeight = s.Police.Weight;
+        });
+        return Boite(style, Poser(champ, () => StyleDessine.Plein));
+    }
+
+    /// <summary>Une jauge : la part faite, dans la couleur que le CSS lui donne, sur le fond que le CSS lui donne.</summary>
+    public static FrameworkElement Jauge(Func<StyleDessine> style, Func<double> valeur, Func<double> maximum, Func<string> nom)
+    {
+        var barre = new ProgressBar { MinWidth = 0, MinHeight = 0, BorderThickness = new Thickness(0), Template = jauge };
+        new Effet(() => AutomationProperties.SetName(barre, nom()));
+        new Effet(() => barre.Foreground = (style().Valeur ?? style().Accent) is { } c ? StyleDessine.Geler(new SolidColorBrush(c)) : Apparence.Accent);
+        new Effet(() =>
+        {
+            var m = maximum();
+            (barre.Maximum, barre.Value) = m > 0 && double.IsFinite(m) ? (m, Math.Clamp(valeur(), 0, m)) : (1, 0);
+        });
+        return Boite(style, Poser(barre, () => StyleDessine.Plein));
+    }
+    private static readonly ControlTemplate jauge = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+        "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" TargetType=\"ProgressBar\"><Grid><Border x:Name=\"PART_Track\"/><Border x:Name=\"PART_Indicator\" HorizontalAlignment=\"Left\" Background=\"{TemplateBinding Foreground}\" CornerRadius=\"3\"/></Grid></ControlTemplate>");
+
+    /// <summary>« compteur places avec minimum 1 et maximum 10 » : moins, la valeur, plus.</summary>
+    public static FrameworkElement Compteur(Func<StyleDessine> style, Func<StyleDessine> moins, Func<StyleDessine> nombre, Func<StyleDessine> plus, Signal valeur, double minimum, double maximum, Func<string> nom, string id) => Nommer(Boite(style,
+        Bouton(moins, () => "Diminuer : " + nom(), () => UI.Pas(valeur, -1, minimum, maximum), id + "-moins", new object?[] { Texte(moins, () => "−") }, () => V.N(valeur.Lire()) <= minimum),
+        Boite(nombre, Texte(nombre, () => V.Nombre(valeur.Lire()), id + "-valeur")),
+        Bouton(plus, () => "Augmenter : " + nom(), () => UI.Pas(valeur, 1, minimum, maximum), id + "-plus", new object?[] { Texte(plus, () => "+") }, () => V.N(valeur.Lire()) >= maximum)), id);
+
+    private static ContextMenu Options((Func<string> texte, Func<Task>? action)[] options)
+    {
+        var menu = new ContextMenu();
+        foreach (var (texte, action) in options)
+        {
+            var o = new MenuItem();
+            new Effet(() => o.Header = texte());
+            o.Click += (_, _) => UI.Lancer(action);
+            menu.Items.Add(o);
+        }
+        return menu;
+    }
+    /// <summary>« menu d'options » après un bouton sans action : le clic l'ouvre, sous le bouton.</summary>
+    public static T Menu<T>(T element, params (Func<string>, Func<Task>?)[] options) where T : FrameworkElement
+    {
+        var menu = Options(options);
+        element.ContextMenu = menu;
+        if (element is ButtonBase b) b.Click += (_, _) => { menu.PlacementTarget = element; menu.Placement = PlacementMode.Bottom; menu.IsOpen = true; };
+        return element;
+    }
+    /// <summary>« menu d'options » après un élément qui agit déjà : au clic droit, ou avec la touche du menu.</summary>
+    public static T MenuDroit<T>(T element, params (Func<string>, Func<Task>?)[] options) where T : FrameworkElement { element.ContextMenu = Options(options); return element; }
+
+    // ─── Les messages et la question oui ou non, comme le site les dessine ───
+
+    /// <summary>Le style de chaque partie ; null dans une application sans page dessinée.</summary>
+    public static Func<string, StyleDessine>? Systeme;
+    private static readonly FragmentDessin messages = new();
+    private static readonly List<BoiteDessinee> montres = new();
+    private static BoiteDessinee? couche;
+    /// <summary>Ce qui se pose par-dessus toutes les pages.</summary>
+    internal static FrameworkElement Couche => couche ??= new BoiteDessinee(() => StyleDessine.Racine, new object?[] { Boite(() => Systeme!("messages"), messages) });
+
+    internal static void Message(string texte, string genre, double millisecondes, bool persistant, string? libelle, Func<Task>? action)
+    {
+        StyleDessine S(string partie) => Systeme!($"message-{genre}{partie}");
+        BoiteDessinee? ici = null;
+        void Retirer() { if (ici is not null && montres.Remove(ici)) messages.Remplacer(montres.ToArray()); }
+        ici = Boite(() => S(""), Texte(() => S("-texte"), () => texte),
+            libelle is not null && action is not null ? Bouton(() => S("-texte"), () => libelle, () => { Retirer(); return action(); }, null, new object?[] { Texte(() => S("-texte"), () => libelle) }) : null,
+            Bouton(() => S("-fermer"), () => "Fermer le message", () => { Retirer(); return Task.CompletedTask; }, null, new object?[] { Texte(() => S("-fermer"), () => "×") }));
+        AutomationProperties.SetLiveSetting(ici, genre == "erreur" ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
+        AutomationProperties.SetName(ici, texte);
+        montres.Add(ici);
+        messages.Remplacer(montres.ToArray());
+        if (persistant) return;
+        var minuterie = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(millisecondes) };
+        minuterie.Tick += (_, _) => { minuterie.Stop(); Retirer(); };
+        minuterie.Start();
+    }
+
+    internal static Task<bool> Question(string question, string oui, string non)
+    {
+        var fin = new TaskCompletionSource<bool>();
+        var hote = FenetrePrincipale.Courante!.Couche;
+        var avant = Keyboard.FocusedElement;
+        var voile = new Border { Background = StyleDessine.Geler(new SolidColorBrush(Color.FromArgb(0x73, 0, 0, 0))) };
+        void Repondre(bool r) { if (!fin.TrySetResult(r)) return; hote.Children.Remove(voile); avant?.Focus(); }
+        BoutonDessine Choix(string partie, string texte, bool r) => Bouton(() => Systeme!(partie), () => texte, () => { Repondre(r); return Task.CompletedTask; }, null, new object?[] { Texte(() => Systeme!(partie), () => texte) });
+        // Au milieu de l'écran, à la taille que son CSS lui donne ; « top » et « left » n'y servent pas.
+        StyleDessine Posee() { var s = Systeme!("question").Copie(); s.Ab = s.Fx = false; s.To = s.Ri = s.Bo = s.Le = s.Tx = s.Ty = null; s.Ma = null; return s; }
+        var refuser = Choix("question-non", non, false);
+        var boite = Boite(Posee, Boite(() => Systeme!("question-texte"), Texte(() => Systeme!("question-texte"), () => question)), Boite(() => Systeme!("question-boutons"), refuser, Choix("question-oui", oui, true)));
+        AutomationProperties.SetName(boite, question);
+        KeyboardNavigation.SetTabNavigation(boite, KeyboardNavigationMode.Cycle);
+        voile.Child = new BoiteDessinee(() => milieu, new object?[] { boite });
+        voile.MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == voile) Repondre(false); };
+        voile.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Repondre(false); } };
+        hote.Children.Add(voile);
+        refuser.Loaded += (_, _) => refuser.Focus();
+        return fin.Task;
+    }
+    private static readonly StyleDessine milieu = StyleDessine.Lire("{\"d\":\"flex\",\"ai\":\"c\",\"jc\":\"c\",\"la\":{\"w\":100},\"ha\":{\"v\":100}}");
+
+    /// <summary>« avec interrupteur » : la glissière de Windows, à la place que le CSS lui donne.</summary>
+    public static FrameworkElement Interrupteur(Func<StyleDessine> style, FrameworkElement champ) => Boite(style, champ);
+
+    // ─── Mesurer ───
+
+    internal static TailleDessin Mesurer(UIElement e, double? l, double? h)
+    {
+        if (e is BoiteDessinee b) return b.MesurerExact(l, h);
+        if (e is IPorteBoite { Boite: var dedans }) return dedans.MesurerExact(l, h);
+        e.Measure(new Size(Math.Max(0, l ?? double.PositiveInfinity), Math.Max(0, h ?? double.PositiveInfinity)));
+        // Un élément à qui le CSS donne une place la prend ; les autres gardent la taille de leur contenu.
+        var placee = StyleDe(e) is { Ix: false };
+        return new TailleDessin(placee && l is { } a ? a : e.DesiredSize.Width, placee && h is { } c ? c : e.DesiredSize.Height);
+    }
+
+    internal static double Minimum(UIElement e, bool hauteur, double? l)
+    {
+        if (e is BoiteDessinee b) return b.Minimum(hauteur, l);
+        if (e is IPorteBoite { Boite: var dedans }) return dedans.Minimum(hauteur, l);
+        if (e is TexteDessine t && !hauteur) return t.PlusLongMot;
+        return hauteur ? Mesurer(e, l, null).H : e is System.Windows.Controls.Image or System.Windows.Controls.Primitives.TextBoxBase or PasswordBox or Grid ? 0 : Mesurer(e, null, null).L;
+    }
+
+    internal static double Base(UIElement e, double? l, double? h) => e switch
+    {
+        TexteDessine t => t.LigneDeBase,
+        BoiteDessinee b => b.LigneDeBase(l, h),
+        IPorteBoite { Boite: var dedans } => dedans.LigneDeBase(l, h),
+        _ => Mesurer(e, l, h).H,
+    };
+}
+
+/// <summary>Une boîte CSS : elle place ses enfants comme un navigateur, et peint son fond, ses bords et ses ombres.</summary>
+public sealed class BoiteDessinee : Panel, IElementDessin
+{
+    private sealed class Enfant(UIElement e) : IElementDessin
+    {
+        public StyleDessine? Style => Dessin.StyleDe(e);
+        public TailleDessin Mesurer(double? l, double? h) => Dessin.Mesurer(e, l, h);
+        public double LigneDeBase(double? l, double? h) => Dessin.Base(e, l, h);
+        public double Minimum(bool hauteur, double? l) => Dessin.Minimum(e, hauteur, l);
+        public void Contenir(double? largeur) => (e as BoiteDessinee ?? (e as IPorteBoite)?.Boite)?.Contenir(largeur);
+    }
+
+    private readonly object?[] contenu;
+    private readonly PageDessinee? page = PageDessinee.EnCours;
+    private readonly HashSet<FragmentDessin> suivis = new();
+    private readonly List<UIElement> fixes = new();
+    private readonly bool depuisLeBas;
+    private readonly FilHumalis? fil;
+    private readonly Dictionary<(double?, double?), TailleDessin> memoire = new();
+    private StyleDessine style = StyleDessine.Racine;
+    private PlacesDessin? places;
+    private ZoneDefilanteHumalis? zone;
+    private BoiteDessinee? deroule;
+    private CadreDessin? impose;
+
+    /// <summary>Le nombre de mesures en cours : ce qu'elles changent ne redemande pas une mise en page.</summary>
+    private static int enMesure;
+
+    /// <summary>La boîte reçoit les clics, même là où elle n'a rien de peint.</summary>
+    public bool Touchable { get; set; }
+    /// <summary>Son contenu suit ses coins arrondis (une image).</summary>
+    public bool CoupeSonContenu { get; init; }
+
+    StyleDessine? IElementDessin.Style => style;
+    TailleDessin IElementDessin.Mesurer(double? l, double? h) => MesurerExact(l, h);
+
+    public BoiteDessinee(Func<StyleDessine> style, object?[] contenu, bool depuisLeBas = false, FilHumalis? fil = null)
+    {
+        (this.contenu, this.depuisLeBas, this.fil) = (contenu, depuisLeBas, fil);
+        SnapsToDevicePixels = true;
+        new Effet(() =>
+        {
+            var s = style();
+            if (ReferenceEquals(s, this.style)) return;
+            var defilait = this.style.Defile || this.style.DefileCote;
+            this.style = s;
+            if (defilait != (s.Defile || s.DefileCote)) Composer();
+            else if (deroule is not null) deroule.style = Deroule(s);
+            Changer(this);
+            InvalidateVisual();
+        });
+        if (zone is null) Composer();
+        // La partie qui l'a écrite est redessinée : ce qu'elle a posé sur la page s'en va avec elle.
+        if (page is not null) Effet.Attacher(new Fermeture(() => { foreach (var e in fixes) page.Fixes.Children.Remove(e); fixes.Clear(); }));
+    }
+
+    /// <summary>Le contenu d'une zone qui défile : le même style, sans la hauteur (ou la largeur) qui le limite.</summary>
+    private static StyleDessine Deroule(StyleDessine s)
+    {
+        var t = s.Copie();
+        if (s.DefileCote) t.La = t.Lm = t.LM = null; else t.Ha = t.Hm = t.HM = null;
+        t.Fonds = Array.Empty<FondDessin>(); t.Ombres = Array.Empty<OmbreDessin>(); t.BordsC = new Color[4];
+        t.Defile = t.DefileCote = t.Coupe = false; t.Masque = t.IconeFond = null; t.Contour = null;
+        return t;
+    }
+
+    private void Composer()
+    {
+        if (style.Defile || style.DefileCote)
+        {
+            if (deroule is null)
+            {
+                Children.Clear();
+                deroule = new BoiteDessinee(() => StyleDessine.Racine, contenu) { style = Deroule(style) };
+                zone = new ZoneDefilanteHumalis(depuisLeBas, fil) { Content = deroule, Focusable = false };
+                if (style.DefileCote) { zone.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden; zone.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled; }
+            }
+            if (Children.Count != 1) { Children.Clear(); Children.Add(zone!); }
+            return;
+        }
+        if (deroule is not null)
+        {
+            // Une condition a rendu la zone fixe : son contenu revient dans la boîte.
+            deroule.Children.Clear();
+            Children.Clear();
+            (deroule, zone) = (null, null);
+        }
+        var voulus = new List<UIElement>();
+        void Lire(IEnumerable<object?> elements)
+        {
+            foreach (var e in elements)
+            {
+                if (e is FragmentDessin f)
+                {
+                    if (suivis.Add(f)) f.Change += Composer;
+                    Lire(f.Elements);
+                }
+                else if (e is UIElement u) voulus.Add(u);
+            }
+        }
+        Lire(contenu);
+        // « position: fixed » : posé sur la page entière, devant ce qui défile et hors de ce qui coupe.
+        var poses = page is null ? new() : voulus.Where(e => Dessin.StyleDe(e)?.Fx == true).ToList();
+        foreach (var e in fixes.Except(poses).ToList()) { fixes.Remove(e); page!.Fixes.Children.Remove(e); }
+        foreach (var e in poses) if (!fixes.Contains(e)) { fixes.Add(e); Children.Remove(e); page!.Fixes.Children.Add(e); }
+        voulus.RemoveAll(poses.Contains);
+        for (var i = Children.Count - 1; i >= 0; i--) if (!voulus.Contains(Children[i])) Children.RemoveAt(i);
+        for (var i = 0; i < voulus.Count; i++)
+        {
+            if (i < Children.Count && ReferenceEquals(Children[i], voulus[i])) continue;
+            var ou = Children.IndexOf(voulus[i]);
+            if (ou >= 0) Children.RemoveAt(ou);
+            Children.Insert(i, voulus[i]);
+        }
+        Changer(this);
+    }
+
+    // ─── La mise en page ───
+
+    /// <summary>L'élément a changé : lui, et les boîtes qui le contiennent, se mesurent de nouveau.</summary>
+    public static void Changer(UIElement element)
+    {
+        if (enMesure > 0) return;
+        for (DependencyObject? d = element; d is not null and not PageDessinee; d = VisualTreeHelper.GetParent(d) ?? (d as FrameworkElement)?.Parent)
+        {
+            if (d is BoiteDessinee b) { b.memoire.Clear(); b.minimums.Clear(); b.places = null; }
+            (d as UIElement)?.InvalidateMeasure();
+        }
+    }
+
+    protected override void OnChildDesiredSizeChanged(UIElement child) => Changer(this);
+
+    /// <summary>La taille voulue, sans rien placer : ce que la boîte parente demande avant de choisir.</summary>
+    public TailleDessin MesurerExact(double? l, double? h)
+    {
+        if (memoire.TryGetValue((l, h), out var lue)) return lue;
+        enMesure++;
+        try { lue = Calculer(l, h, false).Taille; } finally { enMesure--; }
+        return memoire[(l, h)] = lue;
+    }
+
+    private readonly Dictionary<(bool, double?), double> minimums = new();
+    /// <summary>La place que son contenu demande au moins.</summary>
+    public double Minimum(bool hauteur, double? l)
+    {
+        if (deroule is not null) return deroule.Minimum(hauteur, l);
+        if (minimums.TryGetValue((hauteur, l), out var lu)) return lu;
+        enMesure++;
+        try { lu = Placer().Minimum(hauteur, l); } finally { enMesure--; }
+        return minimums[(hauteur, l)] = lu;
+    }
+
+    private PlacerDessin Placer() => new(style, Dessin.Contexte, Children.Cast<UIElement>().Select(e => new Enfant(e)).ToList()) { Contenant = contenant };
+
+    private double? contenant;
+    /// <summary>La largeur de la boîte qui la contient : son espace intérieur en pourcentage en dépend, donc ses mesures aussi.</summary>
+    public void Contenir(double? largeur)
+    {
+        if (contenant == largeur) return;
+        contenant = largeur;
+        memoire.Clear();
+        minimums.Clear();
+        deroule?.Contenir(largeur);
+    }
+
+    private PlacesDessin Calculer(double? l, double? h, bool libre)
+    {
+        var x = Dessin.Contexte;
+        if (deroule is null) return Placer().Calculer(l, h, libre);
+        // Une zone qui défile : son contenu a toute la hauteur qu'il veut, elle garde la sienne.
+        double? Dans(double? v, MesureDessin? mini, MesureDessin? maxi)
+        {
+            if (v is { } a && maxi?.En(null, x) is { } haut) v = Math.Min(a, haut);
+            if (v is { } b && mini?.En(null, x) is { } bas) v = Math.Max(b, bas);
+            return v;
+        }
+        var w = Dans(l ?? style.La?.En(null, x), style.Lm, style.LM);
+        var v = Dans(h ?? style.Ha?.En(null, x), style.Hm, style.HM);
+        if (w is null || v is null)
+        {
+            var dedans = deroule.MesurerExact(style.DefileCote ? null : w, style.DefileCote ? v : null);
+            w ??= Dans(dedans.L, style.Lm, style.LM);
+            v ??= Dans(dedans.H, style.Hm, style.HM);
+        }
+        return new PlacesDessin(new TailleDessin(w!.Value, v!.Value), new() { (0, new CadreDessin(0, 0, w.Value, v.Value)) });
+    }
+
+    /// <summary>La boîte parente donne la place avant de mesurer : elle vaut mieux que « la place disponible » de WPF.</summary>
+    private void Imposer(CadreDessin c)
+    {
+        if (impose is { } avant && avant.L == c.L && avant.H == c.H && avant.Libre == c.Libre) return;
+        impose = c;
+        InvalidateMeasure();
+    }
+
+    protected override Size MeasureOverride(Size dispo)
+    {
+        static double? Fini(double v) => double.IsInfinity(v) ? null : v;
+        // Sans boîte parente qui l'a placée (la racine, une zone qui défile) : la place donnée par WPF.
+        var (l, h, libre) = impose is { } c ? (c.L, c.H, c.Libre) : (Fini(dispo.Width), Fini(dispo.Height), false);
+        enMesure++;
+        try
+        {
+            places = Calculer(l, h, libre);
+            var placees = new HashSet<int>();
+            foreach (var (rang, voulu) in places.Places)
+            {
+                // WPF refuse une taille négative ; un navigateur s'arrête à zéro.
+                var cadre = voulu with { L = Math.Max(0, voulu.L), H = Math.Max(0, voulu.H) };
+                placees.Add(rang);
+                var e = InternalChildren[rang];
+                if (e is BoiteDessinee b) b.Imposer(cadre);
+                else if (e is IPorteBoite { Boite: var dedans }) dedans.Imposer(cadre);
+                e.Measure(new Size(cadre.L, cadre.H));
+            }
+            for (var i = 0; i < InternalChildren.Count; i++) if (!placees.Contains(i)) InternalChildren[i].Measure(new Size(0, 0));
+        }
+        finally { enMesure--; }
+        return new Size(places.Taille.L, places.Taille.H);
+    }
+
+    protected override Size ArrangeOverride(Size taille)
+    {
+        var placees = new HashSet<int>();
+        foreach (var (rang, c) in places?.Places ?? new())
+        {
+            placees.Add(rang);
+            InternalChildren[rang].Arrange(new Rect(c.X, c.Y, Math.Max(0, c.L), Math.Max(0, c.H)));
+        }
+        for (var i = 0; i < InternalChildren.Count; i++) if (!placees.Contains(i)) InternalChildren[i].Arrange(new Rect(0, 0, 0, 0));
+        var z = Dessin.Contexte.Z;
+        // « overflow: hidden » coupe le contenu, pas l'ombre de la boîte : la boîte parente la peint alors.
+        Clip = style.Contour is { } points ? PeintreDessin.Polygone(points, taille, Dessin.Contexte)
+            : style.Coupe || style.Defile || style.DefileCote || CoupeSonContenu && style.Coins.Any(r => r > 0) ? PeintreDessin.Forme(new Rect(taille), style.Coins, z) : null;
+        if (InternalChildren.Cast<UIElement>().Any(e => PeinteParLeParent(Dessin.StyleDe(e)))) InvalidateVisual();
+        return taille;
+    }
+
+    private static bool PeinteParLeParent(StyleDessine? s) => s is { Ombres.Length: > 0 } && (s.Coupe || s.Defile || s.DefileCote || s.Contour is not null);
+
+    public double LigneDeBase(double? l, double? h)
+    {
+        if (deroule is not null) return deroule.LigneDeBase(l, null);
+        var lues = Calculer(l, h, false).Places;
+        if (lues.Count == 0) return MesurerExact(l, h).H;
+        var (rang, c) = lues[0];
+        return c.Y + Dessin.Base(InternalChildren[rang], c.L, c.H);
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        var z = Dessin.Contexte.Z;
+        if (Touchable) dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+        PeintreDessin.Peindre(dc, style, new Rect(RenderSize), VisualTreeHelper.GetDpi(this).DpiScaleX, !PeinteParLeParent(style));
+        foreach (var (rang, c) in places?.Places ?? new())
+            if (rang < InternalChildren.Count && Dessin.StyleDe(InternalChildren[rang]) is { } s && PeinteParLeParent(s)) PeintreDessin.Ombres(dc, s, new Rect(c.X, c.Y, Math.Max(0, c.L), Math.Max(0, c.H)), z);
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Pair(this);
+    /// <summary>Le Narrateur lit le contenu d'une boîte, pas la boîte, sauf si elle porte un nom.</summary>
+    private sealed class Pair(BoiteDessinee b) : FrameworkElementAutomationPeer(b)
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Group;
+        protected override bool IsControlElementCore() => AutomationProperties.GetName(Owner).Length > 0 || AutomationProperties.GetAutomationId(Owner).Length > 0;
+        protected override bool IsContentElementCore() => IsControlElementCore();
+    }
+
+    internal void ToutChanger()
+    {
+        memoire.Clear();
+        minimums.Clear();
+        places = null;
+        InvalidateMeasure();
+        InvalidateVisual();
+    }
+}
+
+/// <summary>Un bouton de Windows sans son allure : le CSS de sa boîte dit tout.</summary>
+public sealed class BoutonDessine : Button, IPorteBoite
+{
+    private static readonly ControlTemplate nu = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+        "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"Button\"><Border Background=\"Transparent\"><ContentPresenter/></Border></ControlTemplate>");
+    private readonly bool lien;
+    public BoiteDessinee Boite { get; }
+
+    public BoutonDessine(BoiteDessinee boite, bool lien)
+    {
+        (Boite, this.lien) = (boite, lien);
+        Template = nu;
+        Content = boite;
+        Padding = new Thickness(0);
+        MinWidth = MinHeight = 0;
+        HorizontalAlignment = HorizontalAlignment.Stretch;
+        VerticalAlignment = VerticalAlignment.Stretch;
+        Cursor = Cursors.Hand;
+    }
+
+    protected override void OnIsPressedChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnIsPressedChanged(e);
+        Boite.Opacity = IsPressed ? 0.75 : 1;
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Pair(this, lien);
+    private sealed class Pair(Button b, bool lien) : ButtonAutomationPeer(b)
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => lien ? AutomationControlType.Hyperlink : AutomationControlType.Button;
+        // Son nom dit déjà ce que son contenu écrit.
+        protected override List<AutomationPeer>? GetChildrenCore() => null;
+    }
+}
+
+/// <summary>La page entière : sa boîte, à l'échelle de la fenêtre, et ce qui est posé dessus (« position: fixed »).</summary>
+public sealed class PageDessinee : Grid
+{
+    /// <summary>La page en train d'être construite.</summary>
+    internal static PageDessinee? EnCours;
+    internal readonly BoiteDessinee Fixes;
+    private readonly BoiteDessinee racine;
+    private readonly double largeur, hauteur;
+    private readonly bool pleine;
+    private Size vue;
+
+    public PageDessinee(double largeur, double hauteur, bool pleine, Func<StyleDessine> fond, Func<StyleDessine> page, Func<object?[]> contenu)
+    {
+        (this.largeur, this.hauteur, this.pleine) = (largeur, hauteur, pleine);
+        ClipToBounds = true;
+        var avant = EnCours;
+        EnCours = this;
+        try
+        {
+            Fixes = new BoiteDessinee(() => StyleDessine.Racine, Array.Empty<object?>());
+            racine = new BoiteDessinee(() => StyleDessine.Racine, new object?[] { Dessin.Boite(page, contenu()) });
+            Children.Add(new BoiteDessinee(fond, Array.Empty<object?>()));
+            Children.Add(racine);
+            Children.Add(Fixes);
+        }
+        finally { EnCours = avant; }
+    }
+
+    protected override Size MeasureOverride(Size dispo)
+    {
+        var haute = double.IsInfinity(dispo.Height) ? ZoneDefilanteHumalis.Page?.ViewportHeight ?? hauteur : dispo.Height;
+        var ici = new Size(double.IsInfinity(dispo.Width) ? largeur : dispo.Width, haute);
+        if (ici != vue)
+        {
+            vue = ici;
+            // « en pleine fenetre » : un pixel du CSS vaut un point. Sinon, le dessin suit la taille de la fenêtre.
+            Dessin.Contexte = new ContexteDessin(pleine ? 1 : Math.Max(0.5, Math.Min(ici.Width / largeur, ici.Height / hauteur)), ici.Width, ici.Height);
+            Dessin.Regler(ici.Width);
+            Rafraichir(this);
+        }
+        var voulue = racine.MesurerExact(ici.Width, null).H;
+        var place = new Size(ici.Width, pleine ? Math.Max(voulue, ici.Height) : ici.Height);
+        foreach (UIElement e in InternalChildren) e.Measure(e == Fixes ? ici : place);
+        return place;
+    }
+
+    protected override Size ArrangeOverride(Size taille)
+    {
+        foreach (UIElement e in InternalChildren) e.Arrange(e == Fixes ? new Rect(vue) : new Rect(taille));
+        return taille;
+    }
+
+    /// <summary>La fenêtre a changé de taille : tout se mesure et se peint de nouveau.</summary>
+    private static void Rafraichir(DependencyObject d)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+        {
+            var e = VisualTreeHelper.GetChild(d, i);
+            if (e is BoiteDessinee b) b.ToutChanger();
+            else if (e is TexteDessine t) t.Relire();
+            Rafraichir(e);
+        }
+    }
+}
+`;
+
+/** La table des dessins du projet : les icônes nommées, puis celles que le CSS donne en fond ou en masque. */
+export function tableDesIconesCs(icones: IconeDessinee[], masques: IconeDessinee[], site: [string, string][] = []): string {
+  const json = (i: IconeDessinee) => chaineCs(JSON.stringify({ largeur: i.largeur, hauteur: i.hauteur, traces: i.traces.map(({ anim: _a, ...t }) => t), ...(i.cadrage ? { cadrage: i.cadrage } : {}), ...(i.alignement ? { alignement: i.alignement } : {}) }));
+  return `
+/// <summary>Les dessins du projet : « utiliser icones », et ceux que nomme le CSS.</summary>
+public static class IconesDessinees
+{
+    public static readonly Dictionary<string, IconeDessin> Table = new()
+    {
+${icones.map((i) => `        [${chaineCs(i.nom)}] = IconeDessin.Lire(${json(i)}),`).join('\n')}
+    };
+    /// <summary>Les icônes du catalogue, telles que le site les trace.</summary>
+    public static readonly Dictionary<string, string> Site = new()
+    {
+${site.map(([nom, svg]) => `        [${chaineCs(nom)}] = ${chaineCs(svg)},`).join('\n')}
+    };
+    public static readonly IconeDessin[] Masques =
+    {
+${masques.map((i) => `        IconeDessin.Lire(${json(i)}),`).join('\n')}
+    };
+}
+`;
+}
