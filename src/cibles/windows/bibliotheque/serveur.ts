@@ -587,7 +587,7 @@ public static class Session
     }
 
     /// <summary>Les réponses reçues peu à peu avec cette session : elles se ferment avec elle.</summary>
-    internal static Action? FermerLesReponses;
+    internal static Action? FermerLesReponses { get; set; }
 
     private static void Garder(object? corps)
     {
@@ -735,6 +735,15 @@ public static class Session
         await demande;
         // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
         if (avant.Length > 0 && (personne.Valeur is Fiche f ? V.T(V.Champ(f, "id")) : "") != avant) SessionFermee?.Invoke();
+    }
+
+    /// <summary>Une réponse de forme inconnue, sans les jetons de la session.</summary>
+    public static object? SansJetons(object? reponse)
+    {
+        if (reponse is not Fiche fiche) return reponse;
+        var reste = new Fiche();
+        foreach (var (cle, valeur) in fiche) if (cle.ToLowerInvariant() is not ("token" or "refreshtoken")) reste[cle] = valeur;
+        return reste;
     }
 
     /// <summary>« ouvrir la session avec reponse » : la session qu'une API rend dans une réponse ordinaire. Sans jeton, rien ne change.</summary>

@@ -465,6 +465,11 @@ export class EcrivainActions {
       }
       case 'connexion':
         return this.compte(e, c, `seConnecter(email: ${this.v.texte(a.email)}, motDePasse: ${this.motDePasse(e, a.motDePasse)})`);
+      case 'retraitJetons': {
+        const lue = this.variable(a.nom);
+        if (lue?.type.genre === 'inconnu') e.ligne(lue.opt ? `${lue.code} = ${lue.code}.map(Session.sansJetons)` : `${lue.code} = Session.sansJetons(${lue.code})`);
+        return;
+      }
       case 'ouvertureSession':
         return this.compte(e, c, `ouvrirAvecReponse(ValeurHumalis(${this.x(a.reponse).code}))`);
       case 'connexionGoogle':
@@ -858,7 +863,7 @@ export class EcrivainActions {
     for (const champ of a.champs) lue = this.v.lireChamp(lue, champ);
     const valeur = this.x(a.valeur, lue.type);
     if (cible.type.genre === 'inconnu') {
-      e.ligne(`${cible.code}${a.champs.map((c) => `[${chaineSwift(cleJson(c))}]`).join('')} = ${this.v.vers(valeur, { genre: 'inconnu' })}`);
+      e.ligne(`${cible.code}${cible.opt ? '?' : ''}${a.champs.map((c) => `[${chaineSwift(cleJson(c))}]`).join('')} = ${this.v.vers(valeur, { genre: 'inconnu' })}`);
       return;
     }
     // « changer accueil.phrase par rien » : le champ lui-même peut ne plus avoir de valeur (`chaine` : seul un maillon d'avant manque).

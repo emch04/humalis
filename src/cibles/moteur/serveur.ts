@@ -710,10 +710,30 @@ export async function relireSession() {
   if (TRACER_SESSION && personne.v) tracer(true);
   pret.v = true;
 }
-/** « ouvrir la session avec reponse » : les cookies de la réponse font la session, elle est seulement relue. */
-async function ouvrirSession(dansUnEssai = false) {
+/**
+ * « ouvrir la session avec reponse » : les cookies de la réponse font la session, elle est relue. Quand le compte est encore
+ * celui d'avant (ou qu'on ne sait pas qui c'était), le jeton de la réponse dit à qui elle est : un cookie bloqué par le
+ * navigateur laisserait la session d'avant, et ce n'est pas un succès.
+ */
+async function ouvrirSession(jeton, dansUnEssai = false) {
+  const avant = pret.v ? personne.v?.id ?? null : undefined;
   await relireSession();
-  return personne.v !== null || refuser("La session n'a pas pu s'ouvrir.", dansUnEssai);
+  const id = personne.v?.id ?? null;
+  let ouverte = id !== null && avant !== undefined && String(id) !== String(avant);
+  if (id !== null && !ouverte) {
+    const compte = await compteDuJeton(jeton);
+    // Sans jeton lisible, seule une session d'avant connue fait douter.
+    ouverte = compte === null ? avant === undefined : compte === String(id);
+  }
+  return ouverte || refuser("La session n'a pas pu s'ouvrir.", dansUnEssai);
+}
+async function compteDuJeton(jeton) {
+  if (typeof jeton !== 'string' || !jeton) return null;
+  try {
+    const reponse = await fetch(BASE_AUTH + '/auth/me', { credentials: 'omit', cache: 'no-store', headers: { Authorization: 'Bearer ' + jeton } });
+    const id = reponse.ok ? (await reponse.json())?.data?.id : undefined;
+    return id === undefined || id === null ? null : String(id);
+  } catch { return null; }
 }
 async function seConnecter(email, motDePasse, dansUnEssai = false) {
   let reponse;

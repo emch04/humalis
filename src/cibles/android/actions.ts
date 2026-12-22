@@ -442,6 +442,11 @@ export class EcrivainActions {
       case 'suppressionCompte':
         // Réussie, la session se ferme comme avec « se deconnecter » ; refusée, le message du serveur.
         return this.compte(e, c, `supprimerMonCompte(${a.motDePasse ? this.v.t(a.motDePasse) : 'null'})`);
+      case 'retraitJetons': {
+        const lue = this.v.portee.variables.get(a.nom);
+        if (lue) e.ligne(`${lue} = Session.sansJetons(${lue})`);
+        return;
+      }
       case 'ouvertureSession':
         return this.compte(e, c, `ouvrirAvecReponse(${this.v.x(a.reponse)})`);
       case 'connexionGoogle':

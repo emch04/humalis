@@ -2618,6 +2618,9 @@ object Session {
         if (avant != null && compteGarde != avant) quandSessionFermee.forEach { it() }
     }
 
+    /** Une réponse de forme inconnue, sans les jetons de la session. */
+    fun sansJetons(reponse: Any?): Any? = if (reponse is Map<*, *>) reponse.filterKeys { it.toString().lowercase() !in listOf("token", "refreshtoken") } else reponse
+
     /** « ouvrir la session avec reponse » : la session qu'une API rend dans une réponse ordinaire. Sans jeton, rien ne change. */
     suspend fun ouvrirAvecReponse(reponse: Any?) {
         if (texte(champ(reponse, "token")).isEmpty()) throw ErreurHumalis("La session n'a pas pu s'ouvrir.")

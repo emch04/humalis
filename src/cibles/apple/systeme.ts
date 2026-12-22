@@ -1569,6 +1569,12 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         if avant != nil, compteGarde != avant { for fermee in quandSessionFermee { fermee() } }
     }
 
+    /** Une réponse de forme inconnue, sans les jetons de la session. */
+    static func sansJetons(_ reponse: ValeurHumalis) -> ValeurHumalis {
+        guard case .fiche(let champs) = reponse else { return reponse }
+        return .fiche(champs.filter { !["token", "refreshtoken"].contains($0.key.lowercased()) })
+    }
+
     /** « ouvrir la session avec reponse » : la session qu'une API rend dans une réponse ordinaire. Sans jeton, rien ne change. */
     func ouvrirAvecReponse(_ reponse: ValeurHumalis) async throws {
         guard !reponse["token"].enTexte.isEmpty else { throw ErreurHumalis.refus("La session n'a pas pu s'ouvrir.") }

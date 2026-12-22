@@ -380,7 +380,7 @@ export interface ResultatAnalyse {
   /** « en base64 de piece » : le fichier que cette opération lit, et le nom de la variable qui reçoit ses octets avant l'action. */
   fichiersLus: Map<Expression, { nom: string; fichier: Expression }>;
   /** « ouvrir la session avec reponse » : les champs de cette variable qui portent un jeton. */
-  jetonsDeSession: Map<Expression, string[]>;
+  jetonsDeSession: Map<Expression, { champs?: string[]; type: TypeValeur }>;
   /** « largeur reglable dans l » : la largeur que la variable déclare (« variable l = 600 »), où un double-clic revient. */
   largeursDeDepart: Map<Bloc, number>;
 }
@@ -2575,7 +2575,7 @@ class AnalysePage {
         } else if (champs && !champs.includes('refreshToken')) {
           this.avertissement('la réponse ne déclare pas « refreshToken : texte » : la personne devra se reconnecter dès que son jeton court finit, même si l\'API lui permet de rester connectée.', instruction.ligne);
         }
-        this.resultat.jetonsDeSession.set(instruction.reponse, ['token', 'refreshToken'].filter((c) => champs?.includes(c)));
+        this.resultat.jetonsDeSession.set(instruction.reponse, { ...(champs ? { champs: ['token', 'refreshToken'].filter((c) => champs.includes(c)) } : {}), type });
         return;
       }
 

@@ -751,8 +751,13 @@ export class GenerateurMoteur extends GenerateurPage {
         e.ligne(`${this.lu(action.resultat)} = $signee${n};`);
         return true;
       }
+      case 'retraitJetons': {
+        const lue = this.lu(action.nom);
+        e.ligne(`if (${lue} && typeof ${lue} === 'object') { const { token: $t, refreshToken: $r, refreshtoken: $s, ...reste } = ${lue}; ${lue} = reste; }`);
+        return true;
+      }
       case 'ouvertureSession':
-        e.ligne(`if (!(await utilisateur.ouvrirSession(${this.dansEssai ? 'true' : ''}))) return;`);
+        e.ligne(`if (!(await utilisateur.ouvrirSession(${expressionJs(action.reponse, this.contexte)}?.token${this.dansEssai ? ', true' : ''}))) return;`);
         return true;
       case 'connexionGoogle':
       case 'connexionApple': {
