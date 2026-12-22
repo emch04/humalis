@@ -1036,6 +1036,25 @@ zone posée hors d'un bloc `hauteur ecran` s'arrête à la hauteur visible de la
 
 ### Un fil qui suit sa fin
 
+La personne peut élargir une colonne : son bord, du côté du voisin, se glisse.
+
+```humalis
+page "messagerie" :
+    variable largeur_liste = rien avec memorisee
+    titre "Messagerie"
+    ligne :
+        colonne avec largeur reglable dans largeur_liste :
+            texte "Les conversations"
+        colonne :
+            texte "La conversation ouverte"
+```
+
+La variable reçoit la largeur en points ; `rien` rend celle du style. `avec memorisee`, elle revient à la prochaine
+visite. Au clavier, les flèches déplacent le bord de 20 points, de 80 avec Majuscule ; un double-clic ou la touche Début
+revient au départ. Les limites sont celles de ton CSS (`min-width`, `max-width`), et le voisin garde sa place. Quand les
+blocs passent l'un sous l'autre, le bord ne se glisse plus. Cela marche sur le web et le bureau ; ailleurs, le bloc garde
+la largeur de son style, et le compilateur le dit.
+
 Une conversation, un journal : le plus récent est en bas. `defilement interne depuis le bas`
 ouvre la zone sur sa fin et suit ce qui s'ajoute.
 
@@ -4532,6 +4551,7 @@ page "accueil" :
 | `quand l'utilisateur ecrit dans "…" :` | à chaque frappe |
 | `quand l'utilisateur arrete d'ecrire dans "…" :` | après une pause dans la frappe |
 | `quand l'utilisateur change "…" :` | quand la personne coche une case, choisit dans une liste, donne une date ou une heure |
+| `quand l'utilisateur colle un fichier dans "…" dans piece :` | à une image ou un fichier collé dans un champ |
 | `quand l'utilisateur appuie sur "controle+k" :` | à un raccourci clavier |
 | `quand l'utilisateur arrive en bas de "…" :` | au bas d'une liste (défilement infini) |
 | `quand l'utilisateur glisse vers la gauche sur "…" :` | à un geste du doigt (ou de la souris) sur un bloc nommé : gauche, droite, haut ou bas |
@@ -9055,6 +9075,24 @@ avec `en corps brut`. La méthode suit la route de la source : `creer photo`
 l'envoie en POST, `modifier photo` en PATCH, `modifier photo par remplacement` en
 PUT. Une route qui dit à la fois `creer` et `modifier` est refusée : gardez-en une
 seule.
+
+Dans une messagerie, une image se colle aussi au clavier, dans le champ où l'on écrit :
+
+```humalis
+page "discussion" :
+    variable piece = rien
+    titre "Discussion"
+    champ texte long "Message"
+    quand l'utilisateur colle un fichier dans "Message" dans piece :
+        afficher "{piece.nom} est joint."
+    si piece est different de rien :
+        texte piece.nom
+```
+
+La variable reçoit un fichier comme les autres : `piece.nom`, `piece.taille`, `piece.apercu`, `envoyer fichier piece`.
+Plusieurs fichiers collés ensemble donnent un événement chacun. Un texte se colle comme d'habitude, même quand une image
+l'accompagne (un tableur copie les deux). Le type et la taille ne sont pas limités ici : vérifie `piece.type` (`image`) et
+`piece.taille`. Cet événement existe sur le web et le bureau ; ailleurs, place-le dans `sur site :`.
 
 Une API veut le contenu dans du JSON ? `en base64 de piece` le donne en texte, et `octets de piece` en octets
 (pour `empreinte de`, ou `texte de (octets de piece)` si c'est un fichier texte). `piece.mime` est son type exact

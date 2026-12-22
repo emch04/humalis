@@ -1079,6 +1079,8 @@ export type NoeudVue =
       classesSi?: { classes: string[]; si: Test }[];
       /** « avec ancre "desserts" » : un endroit de la page où un lien peut mener. */
       ancre?: string;
+      /** « avec largeur reglable dans largeur_menu » : la variable (un nombre de points, ou rien). */
+      largeurReglable?: string;
       corps: NoeudVue[];
       /** `onglet "Avis"`, `deroulant "Détails"` : le titre. */
       titre?: Valeur;
@@ -1206,6 +1208,8 @@ export interface Gestionnaire {
     | 'pauseSaisie'
     /** « change "x" » : le geste de la personne sur une case, un choix, une liste, une date ou une heure ; jamais une valeur posée par la page. */
     | 'changement'
+    /** « colle un fichier dans "x" dans piece » : une fois par fichier collé ; la première action le donne à la variable. */
+    | 'collage'
     /** « arrive en bas de "x" » : le bas du bloc devient visible (et le bouton « Voir plus »). */
     | 'bas'
     /** « l'ordre de taches change » : après chaque déplacement d'un élément de la liste. */
@@ -1509,6 +1513,8 @@ type ActionSeule =
   | { type: 'activationNotifications' }
   /** « photo dans image ». */
   | { type: 'prisePhoto'; variable: string }
+  /** Le fichier que la personne vient de coller, donné à la variable. */
+  | { type: 'fichierColle'; variable: string }
   | { type: 'enregistrerAudio' | 'enregistrerVideo' | 'scannerDocument' | 'recadrerPhoto'; variable: string; sansFenetre?: boolean }
   /** « position dans lieu ». */
   | { type: 'localisation'; variable: string }

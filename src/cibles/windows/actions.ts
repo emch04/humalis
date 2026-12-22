@@ -961,6 +961,7 @@ const NOMS_ACTIONS: Partial<Record<Action['type'], string>> = {
   changementCompte: 'changer compte',
   activationNotifications: 'activer notifications',
   prisePhoto: 'photo dans',
+  fichierColle: 'colle un fichier dans',
   localisation: 'position dans',
   scanCode: 'scanner code',
   verificationIdentite: 'verifier identite',

@@ -160,6 +160,7 @@ export const AUTRES_LANGUES: Record<string, AutresLangues> = {
   'Partage impossible.': { es: 'No se pudo compartir.', pt: 'Não foi possível partilhar.', sw: 'Imeshindikana kushiriki.', ln: 'Ekoki kokabolama te.' },
   'Oui': { es: 'Sí', pt: 'Sim', sw: 'Ndiyo', ln: 'Iyo' },
   'Non': { es: 'No', pt: 'Não', sw: 'Hapana', ln: 'Te' },
+  'Régler la largeur': { es: 'Ajustar el ancho', pt: 'Ajustar a largura', sw: 'Rekebisha upana', ln: 'Kobongisa bonene' },
   'Voir plus': { es: 'Ver más', pt: 'Ver mais', sw: 'Ona zaidi', ln: 'Tala mingi' },
   'Monter': { es: 'Subir', pt: 'Subir', sw: 'Panda juu', ln: 'Mata' },
   'Descendre': { es: 'Bajar', pt: 'Descer', sw: 'Shuka chini', ln: 'Kita' },

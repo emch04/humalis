@@ -785,6 +785,9 @@ export class GenerateurMoteur extends GenerateurPage {
           e.ligne(`if (resultatAppareil) ${this.lu(action.variable)} = resultatAppareil;`);
         }, '}');
         return true;
+      case 'fichierColle':
+        e.ligne(`${this.lu(action.variable)} = fichierColle();`);
+        return true;
       case 'prisePhoto':
         e.bloc('{', () => {
           e.ligne('const $resultat = await appareil.prendrePhoto();');
@@ -1549,7 +1552,10 @@ ${this.avecPlanificateur(corps.texte())}}
     const liaisonGestes = gestes ? [`glisserHumalis(@, { ${Object.entries(gestes).map(([s, f]) => `${s}: ${f}`).join(', ')} });`] : [];
     // « defilement interne depuis le bas » : le fil suit sa fin (commun/fil.ts) ; il s'arrête avec ce qui l'a dessiné.
     const liaisonFil = noeud.options.some((o) => o.nom === 'defilement' && o.valeur === 'bas') ? [noeud.id !== undefined && this.moteur.filsSuivis ? `suivreLeBas(@, signalerFil(${chaine(noeud.id)}, @));` : 'suivreLeBas(@);'] : [];
-    const noeudBloc = el(BALISES_BLOC[noeud.genre] ?? 'div', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['class', this.classesDuBlocM(noeud, env)], ['id', noeud.ancre]], enfants, [...liaisonGestes, ...liaisonFil]);
+    // « largeur reglable dans l » : la poignée, une fois le bloc dessiné.
+    const nomPoignee = this.messageAttr('Régler la largeur', env), reglee = noeud.largeurReglable !== undefined ? this.lu(noeud.largeurReglable) : '';
+    const liaisonLargeur = reglee ? [`blocReglable(@, { lire: () => ${reglee}, ecrire: (n) => { ${reglee} = n; }, nom: ${typeof nomPoignee === 'string' ? chaine(nomPoignee) : (nomPoignee as { js: string }).js}, repere: ${chaine(`largeur_ligne_${noeud.ligne}`)} });`] : [];
+    const noeudBloc = el(BALISES_BLOC[noeud.genre] ?? 'div', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['class', this.classesDuBlocM(noeud, env)], ['id', noeud.ancre]], enfants, [...liaisonGestes, ...liaisonFil, ...liaisonLargeur]);
     if (noeud.id !== undefined) this.enVisibilite(noeud.id, [noeudBloc], env, sortie);
     else sortie.push(noeudBloc);
     const bas = noeud.id !== undefined ? this.basDesBlocs.get(noeud.id) : undefined;
@@ -1919,6 +1925,7 @@ ${this.avecPlanificateur(corps.texte())}}
         if (nom.startsWith('on')) {
           if (typeof v !== 'string') continue;
           if (nom === 'onpause') ecrire(`ecouterLaPause(${r}, ${v});`);
+          else if (nom === 'oncollage') ecrire(`ecouterLeCollage(${r}, ${v});`);
           else ecrire(`ecouter(${r}, ${chaine(nom === 'onfrappe' ? 'input' : nom.slice(2))}, ${v});`);
         } else if (dynamique(v)) ecrire(`attribut(${r}, ${chaine(nom)}, () => ${v.js});`);
       }
@@ -1962,8 +1969,8 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
 export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_DIRECT, ...NOMS_ENREGISTREMENT, ...NOMS_SONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
 
-const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
-const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'suivreLeBas', 'mettreEnForme', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'octetsDuFichierHumalis', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'langueAutomatique', 'definirTheme'];
+const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'ecouterLeCollage', 'fichierColle', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
+const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'blocReglable', 'suivreLeBas', 'mettreEnForme', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'octetsDuFichierHumalis', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'langueAutomatique', 'definirTheme'];
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde'];
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_EXPERIENCES_JS = NOMS_EXPERIENCES;

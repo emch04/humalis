@@ -1277,6 +1277,7 @@ export type Instruction =
   | TelechargementDocument
   | ActivationNotifications
   | PrisePhoto
+  | FichierColle
   | EnregistrementMedia
   | EnregistrerImage
   | EtalonnerCamera
@@ -1728,6 +1729,13 @@ export interface RecadragePhoto {
   ligne: number;
 }
 
+/** Le début du corps de « colle un fichier dans "…" dans piece » : la variable reçoit le fichier collé. */
+export interface FichierColle {
+  type: 'FichierColle';
+  variable: string;
+  ligne: number;
+}
+
 export interface PrisePhoto {
   type: 'PrisePhoto';
   variable: string;
@@ -2169,6 +2177,8 @@ export interface Bloc {
   ancre?: string;
   /** « avec nom "catalogue" » : pour viser le bloc (« quand l'utilisateur arrive en bas de "catalogue" »). */
   nom?: string;
+  /** « avec largeur reglable dans largeur_menu » : la variable qui reçoit la largeur, en points. */
+  largeurReglable?: string;
   /** « menu repliable : » : sur un petit écran, les liens se cachent derrière un bouton « Menu ». */
   repliable?: boolean;
   /** « menu vertical : » : les liens en colonne, sans passer sur une deuxième colonne. */
@@ -2403,6 +2413,8 @@ export type GenreEvenement =
   | 'pauseSaisie'
   /** « change "Niveau" » : une case, un choix, une liste, une date ou une heure que la personne change. */
   | 'changement'
+  /** « colle un fichier dans "Message" dans piece » : une image ou un fichier collé au clavier ; le corps commence par FichierColle. */
+  | 'collage'
   | 'bas'
   | 'ordre'
   /** « glisse vers la gauche sur "livre" » : un geste d'un doigt (ou de la souris) sur le bloc nommé. */

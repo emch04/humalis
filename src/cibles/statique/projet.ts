@@ -15,6 +15,7 @@ import { CHEMIN_RELAIS, RELAIS_APERCU_HTML, vuesDocument } from '../commun/vue-d
 import { GENERALISTE_JS, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { camel } from '../web/noms.js';
 import { gestesJs } from '../commun/gestes-web.js';
+import { largeurJs } from '../commun/largeur-web.js';
 import { codeAvantEnvoi, limitesDesRoutes } from '../serveur/bornes.js';
 import { entetesDuSite, noteEntetes, peutEcrireLesEntetes } from '../commun/entetes-site.js';
 import { adresseDuLienJs, imageDuSiteJs } from '../commun/liens-et-champs.js';
@@ -203,7 +204,7 @@ ${fonctions.join('\n')}`,
   // Copier et partager, les fenêtres et les questions, seulement si une page s'en sert.
   const scriptsDesPages = [...fichiers.entries()].filter(([nom]) => nom.endsWith('.js')).map(([, contenu]) => contenu);
   const emploie = (motif: RegExp) => scriptsDesPages.some((contenu) => motif.test(contenu));
-  const interactions = { pressePapier: emploie(/\b(copier|partager|telechargerCsv)\(/), fenetres: emploie(/\bfenetre\(/), questions: emploie(/\bconfirmer\(/), bas: emploie(/\bonbas:/), gestes: emploie(/\b(glisserHumalis|zoomHumalis)\(/) };
+  const interactions = { pressePapier: emploie(/\b(copier|partager|telechargerCsv)\(/), fenetres: emploie(/\bfenetre\(/), questions: emploie(/\bconfirmer\(/), bas: emploie(/\bonbas:/), gestes: emploie(/\b(glisserHumalis|zoomHumalis)\(/), largeurs: emploie(/\blargeurReglable\(/) };
   fichiers.set('humalis/humalis.js', (application.experiences?.length ? (t: string) => t + experiencesStatiqueJs(application.experiences!) : (t: string) => t)(avecDureeDesErreurs(humalisJs(options.source, pagesFichiers, serveur, session, bascule ? modeTheme ?? '' : undefined, usage, application.langues, interactions, serveur ? codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel)) : '').replace("'humalis:jeu:'", JSON.stringify(site.cle + ':jeu:')), application)));
   // « menu repliable » : un seul écouteur pour tous les menus, ceux du HTML de départ comme ceux redessinés.
   if ([...fichiers.values()].some((contenu) => contenu.includes('humalis-menu-bouton'))) {
@@ -806,7 +807,7 @@ function humalisJs(
   theme?: string,
   elements?: UsageElements,
   langues?: LangueRI[],
-  interactions = { pressePapier: false, fenetres: false, questions: false, bas: false, gestes: false },
+  interactions = { pressePapier: false, fenetres: false, questions: false, bas: false, gestes: false, largeurs: false },
   /** La vérification des limites avant l'envoi (codeAvantEnvoi), quand la page parle à un serveur. */
   avantEnvoi = '',
 ): string {
@@ -824,6 +825,7 @@ function humalisJs(
     'retirerPremier',
     ...NOMS_GENERALISTE,
     'elementHumalis',
+    'fichierColle',
     'raisonHumalis',
     'entierHumalis',
     'bornesHumalis',
@@ -862,6 +864,8 @@ function humalisJs(
     ...(langues ? ['t', 'langue', 'changerLangue', 'langueAutomatique'] : []),
     ...(elements ? exportsElements(elements) : []),
     ...(interactions.pressePapier ? ['copier', 'partager', 'telechargerCsv'] : []),
+    ...(interactions.gestes ? ['glisserHumalis', 'zoomHumalis'] : []),
+    ...(interactions.largeurs ? ['largeurReglable'] : []),
     ...(interactions.fenetres ? ['fenetre'] : []),
     ...(interactions.questions ? ['confirmer'] : []),
     ...(serveur ? ['serveur', 'derniereRequete'] : []),
@@ -905,7 +909,7 @@ ${tablePages}
     const element = document.createElement(balise);
     for (const [nom, valeur] of Object.entries(attributs)) {
       // « ecrit dans », « arrete d'ecrire dans » : posés après la saisie de la valeur, plus bas.
-      if (nom === 'onfrappe' || nom === 'onpause') continue;
+      if (nom === 'onfrappe' || nom === 'onpause' || nom === 'oncollage') continue;
       // « arrive en bas de » : la sentinelle garde sa fonction, observée après chaque dessin.
       if (nom === 'onbas') {
         element.humalisBas = valeur;
@@ -931,6 +935,7 @@ ${tablePages}
     for (const enfant of enfants) element.append(enfant instanceof Node ? enfant : String(enfant));
     if (attributs.onfrappe) element.addEventListener('input', () => executer(attributs.onfrappe));
     if (attributs.onpause) ecouterLaPause(element, attributs.onpause);
+    if (attributs.oncollage) ecouterLeCollage(element, attributs.oncollage);
     return element;
   }
 
@@ -948,6 +953,34 @@ ${tablePages}
       if (evenement.key !== 'Enter') return;
       clearTimeout(attente);
       executer(faire);
+    });
+  }
+
+  /** Le fichier que la personne vient de coller : lu tout de suite par l'événement, avant toute attente. */
+  let colle = null;
+  function fichierColle() {
+    return colle;
+  }
+
+  /**
+   * « quand l'utilisateur colle un fichier dans … » : un tour par fichier. Un texte collé reste un collage ordinaire, même
+   * quand une image l'accompagne (un tableur copie les deux) : c'est le texte que la personne attend dans le champ.
+   */
+  function ecouterLeCollage(el, faire) {
+    el.addEventListener('paste', async (evenement) => {
+      const fichiers = [...(evenement.clipboardData?.files ?? [])];
+      if (fichiers.length === 0 || evenement.clipboardData.getData('text/plain') !== '') return;
+      evenement.preventDefault();
+      for (const f of fichiers) {
+        const mime = f.type || 'application/octet-stream';
+        const image = mime.startsWith('image/');
+        const apercu = ['image', 'audio', 'video'].includes(mime.split('/')[0]) ? URL.createObjectURL(f) : null;
+        const choisi = { nom: f.name || 'fichier', taille: f.size, type: image ? 'image' : 'fichier', mime, apercu, brut: f, ...(image ? { octets: new Uint8Array(await f.arrayBuffer()) } : {}) };
+        await executer(() => {
+          colle = choisi;
+          return faire();
+        });
+      }
     });
   }
 
@@ -1163,7 +1196,7 @@ ${langues ? FORMAT_JS_LANGUES : FORMAT_JS}
 ${TAILLE_JS}
 ${DATES_JS}
 ${FORMES_TEXTE_JS}
-${STOCKAGE_JS}${theme !== undefined ? themeJs(theme) : ''}${langues ? langueJs(langues) : ''}${elements ? elementsJs(elements) : ''}${interactions.pressePapier ? PRESSE_PAPIER_JS : ''}${interactions.bas ? BAS_JS : ''}${interactions.gestes ? gestesJs((faire) => `executer(${faire})`) : ''}${interactions.fenetres ? FENETRES_JS : ''}${interactions.questions ? QUESTIONS_JS : ''}${serveur || session ? SERVEUR_JS : ''}${session ? SESSION_JS : ''}
+${STOCKAGE_JS}${theme !== undefined ? themeJs(theme) : ''}${langues ? langueJs(langues) : ''}${elements ? elementsJs(elements) : ''}${interactions.pressePapier ? PRESSE_PAPIER_JS : ''}${interactions.bas ? BAS_JS : ''}${interactions.gestes ? gestesJs((faire) => `executer(${faire})`) : ''}${interactions.largeurs ? largeurJs('(n) => executer(() => ecrire(n))') : ''}${interactions.fenetres ? FENETRES_JS : ''}${interactions.questions ? QUESTIONS_JS : ''}${serveur || session ? SERVEUR_JS : ''}${session ? SESSION_JS : ''}
   return { ${exportes.join(', ')} };
 })();
 `;

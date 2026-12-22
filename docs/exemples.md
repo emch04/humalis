@@ -927,6 +927,30 @@ page "reglages" :
 Le champ a déjà sa nouvelle valeur. Une valeur posée par la page (`remplir champ`) ne déclenche rien, et un champ où
 l'on écrit garde `ecrit dans` et `arrete d'ecrire dans`.
 
+Une image ou un fichier collé au clavier arrive dans une variable, comme un fichier choisi (web et bureau) :
+
+```humalis
+page "discussion" :
+    variable piece = rien
+    titre "Discussion"
+    champ texte long "Message"
+    quand l'utilisateur colle un fichier dans "Message" dans piece :
+        afficher "{piece.nom} est joint."
+```
+
+Le bord d'un bloc se glisse, et la variable garde sa largeur (web et bureau) :
+
+```humalis
+page "messagerie" :
+    variable largeur_liste = rien avec memorisee
+    titre "Messagerie"
+    ligne :
+        colonne avec largeur reglable dans largeur_liste :
+            texte "Les conversations"
+        colonne :
+            texte "La conversation ouverte"
+```
+
 ## Le même programme en site statique
 
 Rien ne change non plus : `--cible web --statique` écrit un site en HTML, CSS et

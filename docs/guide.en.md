@@ -1054,6 +1054,25 @@ placed outside a `hauteur ecran` block stops at the visible height of the page.
 
 ### A thread that follows its end
 
+People can widen a column: its edge, on the neighbour's side, can be dragged.
+
+```humalis
+page "messaging" :
+    variable list_width = rien avec memorisee
+    titre "Messaging"
+    ligne :
+        colonne avec largeur reglable dans list_width :
+            texte "Conversations"
+        colonne :
+            texte "The open conversation"
+```
+
+The variable receives the width in points; `rien` gives back the one from your style. With `memorisee`, it comes back on
+the next visit. On the keyboard, the arrows move the edge by 20 points, or 80 with Shift; a double click or the Home key
+goes back to the start. The limits are those of your CSS (`min-width`, `max-width`), and the neighbour keeps its room. When
+the blocks stack, the edge can no longer be dragged. This works on the web and on the desktop; elsewhere, the block keeps
+the width of its style, and the compiler says so.
+
 A conversation, a log: the most recent is at the bottom. `defilement interne depuis le bas`
 (inner scrolling from the bottom) opens the area on its end and follows what is added.
 
@@ -4535,6 +4554,7 @@ page "home" :
 | `quand l'utilisateur ecrit dans "…" :` | on every keystroke |
 | `quand l'utilisateur arrete d'ecrire dans "…" :` | after a pause in typing |
 | `quand l'utilisateur change "…" :` | when the person ticks a box, picks from a list, gives a date or a time |
+| `quand l'utilisateur colle un fichier dans "…" dans file :` | when a picture or a file is pasted into a field |
 | `quand l'utilisateur appuie sur "controle+k" :` | on a keyboard shortcut |
 | `quand l'utilisateur arrive en bas de "…" :` | at the bottom of a list (infinite scroll) |
 | `quand l'utilisateur glisse vers la gauche sur "…" :` | on a finger (or mouse) swipe over a named block: gauche, droite, haut or bas |
@@ -8978,6 +8998,24 @@ progress bar (`suivi dans upload`). The file leaves in a form, or alone
 with `en corps brut`. The method follows the source's route: `creer photo` sends it
 with POST, `modifier photo` with PATCH, `modifier photo par remplacement` with PUT.
 A route that says both `creer` and `modifier` is refused: keep only one.
+
+In a chat, a picture can also be pasted from the keyboard, into the field where people write:
+
+```humalis
+page "discussion" :
+    variable attachment = rien
+    titre "Discussion"
+    champ texte long "Message"
+    quand l'utilisateur colle un fichier dans "Message" dans attachment :
+        afficher "{attachment.nom} is attached."
+    si attachment est different de rien :
+        texte attachment.nom
+```
+
+The variable receives a file like any other: `attachment.nom`, `attachment.taille`, `attachment.apercu`,
+`envoyer fichier attachment`. Several files pasted together give one event each. Text pastes as usual, even when a picture
+comes with it (a spreadsheet copies both). Type and size are not limited here: check `attachment.type` (`image`) and
+`attachment.taille`. This event exists on the web and on the desktop; elsewhere, put it inside `sur site :`.
 
 Does an API want the content inside JSON? `en base64 de file` gives it as text, and `octets de file` as bytes (for
 `empreinte de`, or `texte de (octets de file)` for a text file). `file.mime` is its exact type (`image/png`), while

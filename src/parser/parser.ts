@@ -3867,6 +3867,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
   const stylesSi: { classes: string[]; si: Test }[] = [];
   let ancre: string | undefined;
   let nom: string | undefined;
+  let largeurReglable: string | undefined;
   if (GENRES_NOMMES.includes(genre) && flux.verifier('CHAINE')) nom = flux.avancer().valeur;
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
@@ -3885,6 +3886,12 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
         // « avec nom "catalogue" » : pour viser le bloc (« arrive en bas de "catalogue" »).
         flux.avancer();
         nom = flux.avancer().valeur;
+      } else if (estLeMot(flux.actuel(), 'largeur') && estLeMot(flux.regarder(1), 'reglable')) {
+        // « largeur reglable dans largeur_menu » : le bord du bloc se glisse, la variable garde sa largeur.
+        flux.avancer();
+        const mot = flux.avancer();
+        if (!flux.accepter('MOT_CLE', 'dans')) throw new ErreurSyntaxique('il manque la variable qui reçoit la largeur : avec largeur reglable dans largeur_menu', mot.ligne);
+        largeurReglable = flux.attendreNom('la variable qui reçoit la largeur (largeur reglable dans largeur_menu)').nom;
       } else {
         styles.push(analyserStyle(flux));
       }
@@ -3893,7 +3900,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
   // « bloc avec style "tuile" » sans deux-points : une forme purement visuelle, sans contenu.
   const sansContenu = ['bloc', 'ligne', 'colonne'].includes(genre) && (classes.length > 0 || styles.length > 0 || stylesSi.length > 0) && (flux.estFini() || (flux.verifier('FIN_LIGNE') && flux.regarder(1).type !== 'INDENT'));
   if (!sansContenu) flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne « ${genre} », puis son contenu en dessous, décalé`);
-  return { type: 'Bloc', genre, styles, classes, ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
+  return { type: 'Bloc', genre, styles, classes, ...(largeurReglable !== undefined ? { largeurReglable } : {}), ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
 }
 
 function lireNombre(flux: FluxTokens, description: string): number {
@@ -5222,7 +5229,10 @@ function analyserEvenement(flux: FluxTokens): Evenement {
     const suite = lireEvenementUtilisateur(flux, OUTILS);
     if (suite) {
       flux.attendre('PONCTUATION', ':', "deux-points à la fin de l'événement");
-      return { type: 'Evenement', ...suite, corps: analyserBloc(flux), ligne: debut.ligne };
+      const corps = analyserBloc(flux);
+      // « colle un fichier dans "…" dans piece » : la variable reçoit le fichier avant tout le reste.
+      if (suite.genre === 'collage') corps.unshift({ type: 'FichierColle', variable: suite.variable!, ligne: debut.ligne });
+      return { type: 'Evenement', ...suite, corps, ligne: debut.ligne };
     }
     if (flux.accepter('MOT_CLE', 'clique')) {
       genre = 'clic';

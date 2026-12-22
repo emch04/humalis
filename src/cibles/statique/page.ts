@@ -400,6 +400,16 @@ export class GenerateurPage {
       this.evenements.set(id, parAttribut);
       return;
     }
+    // « colle un fichier dans "x" dans piece » : une fois par fichier collé.
+    if (gestionnaire.declencheur === 'collage') {
+      const id = gestionnaire.cibles[0] ?? '';
+      const nom = this.nomUnique(`quandColle${pascal(sansGenre(id))}`, false);
+      this.fonctions.push({ nom, parametres, actions: gestionnaire.actions, ligne: gestionnaire.ligne });
+      const parAttribut = this.evenements.get(id) ?? new Map<string, string[]>();
+      parAttribut.set('oncollage', [nom]);
+      this.evenements.set(id, parAttribut);
+      return;
+    }
     // « quand le formulaire "message" est soumis » : la fonction quandSoumisMessage,
     // appelée par le formulaire (Entrée, bouton), qui vérifie ses champs, puis les vide.
     if (gestionnaire.declencheur === 'soumission') {
@@ -1071,6 +1081,9 @@ ${prise}${code}}
           else e.ligne(vers.startsWith('adresseDe(') ? `{ const vers = ${vers}; if (vers) location.assign(vers); }` : `location.assign(${vers});`);
           break;
         }
+        case 'fichierColle':
+          e.ligne(`${nomJs(action.variable)} = fichierColle();`);
+          break;
         case 'changerTexte':
           for (const id of action.ids) e.ligne(`textes = { ...textes, ${chaine(id)}: ${x(action.texte)} };`);
           break;
@@ -1546,8 +1559,10 @@ ${prise}${code}}
           // « ligne avec style "nuit" si nuit : » : la classe suit la condition.
           const classesJs = [chaine(classesDuBloc(noeud)), ...(noeud.classesSi ?? []).map((c) => `((${conditionJs(c.si, this.contexte)}) ? ${chaine(` ${c.classes.join(' ')}`)} : '')`)].join(' + ');
           const gestes = noeud.id !== undefined ? this.gestesDesBlocs.get(noeud.id) : undefined;
-          const avantGestes = gestes ? 'glisserHumalis(' : '';
-          const apresGestes = gestes ? `, { ${Object.entries(gestes).map(([s, f]) => `${s}: ${f}`).join(', ')} })` : '';
+          const reglee = noeud.largeurReglable !== undefined ? nomJs(noeud.largeurReglable) : undefined;
+          const versions = reglee && this.site.langues && messageEnLangues('Régler la largeur', this.site.langues.map((l) => l.code));
+          const avantGestes = `${reglee ? 'largeurReglable(' : ''}${gestes ? 'glisserHumalis(' : ''}`;
+          const apresGestes = `${gestes ? `, { ${Object.entries(gestes).map(([s, f]) => `${s}: ${f}`).join(', ')} })` : ''}${reglee ? `, { lire: () => ${reglee}, ecrire: (n) => { ${reglee} = n; }, nom: ${versions ? messageEnCode(versions, chaine) : chaine('Régler la largeur')}, repere: ${chaine(`largeur_ligne_${noeud.ligne}`)} })` : ''}`;
           this.ecrireGroupe(e, noeud.corps, `${avantGestes}creer('${balise}', { ${this.repereObjetJs(noeud.ligne)}class: ${classesJs} }, ${bouton}...`, `)${apresGestes},`);
           // « arrive en bas de » ce bloc : la sentinelle observée et le vrai bouton « Voir plus », tant que la condition est vraie.
           const bas = noeud.id !== undefined ? this.basDesBlocs.get(noeud.id) : undefined;
@@ -2315,6 +2330,9 @@ export function attributsRaccourci(noeud: Element): [string, string][] {
 }
 
 const OUTILS_PAGE = [
+  'glisserHumalis',
+  'zoomHumalis',
+  'largeurReglable',
   'mettreEnForme',
   'creer',
   'adresseDuLien',
@@ -2345,6 +2363,7 @@ const OUTILS_PAGE = [
   'retirerPremier',
   ...NOMS_GENERALISTE,
   'elementHumalis',
+  'fichierColle',
   'raisonHumalis',
   'entierHumalis',
   'bornesHumalis',

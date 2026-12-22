@@ -761,6 +761,9 @@ export class EcrivainActions {
       case 'jouerSequence':
         e.ligne(`Sequence3dHumalis.jouer(${chaineSwift(a.nom)})`);
         return;
+      case 'fichierColle':
+        // Coller un fichier vit dans le navigateur : la commande le refuse avant (appareil.ts).
+        return;
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;

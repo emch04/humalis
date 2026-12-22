@@ -201,7 +201,7 @@ export class GenerateurBloc implements HoteActions {
     const base = {
       clic: `QuandClique${cible}`, survol: `QuandSurvole${cible}`, soumission: `QuandEnvoie${cible}`, chargement: 'QuandLaPageSeCharge',
       minuterie: 'QuandLaMinuterieSonne', touche: 'QuandOnAppuie', saisie: `QuandOnEcritDans${cible}`, pauseSaisie: `QuandOnArreteDEcrireDans${cible}`,
-      changement: `QuandChange${cible}`, bas: 'QuandOnArriveEnBas', ordre: 'QuandLOrdreChange', glisse: `QuandOnGlisse${pascalSens(g.sens)}`, commandeMenu: 'QuandLaCommandeEstChoisie', arrierePlan: 'EnArrierePlan',
+      changement: `QuandChange${cible}`, collage: `QuandOnColleDans${cible}`, bas: 'QuandOnArriveEnBas', ordre: 'QuandLOrdreChange', glisse: `QuandOnGlisse${pascalSens(g.sens)}`, commandeMenu: 'QuandLaCommandeEstChoisie', arrierePlan: 'EnArrierePlan',
       adresseVueWeb: 'QuandLAdresseChange', image: 'AChaqueImage', toucheScene: `QuandOnToucheLaScene${nomMethode(simplifier((g.cibles[0] ?? '').replace(/^scene-/, '')) || 'jeu')}`,
       evenementSalon: `QuandLEvenement${nomMethode(simplifier(g.cibles[0] ?? '') || 'evenement')}Arrive`,
       fermetureFenetre: `QuandFermeFenetre${nomMethode(simplifier((g.cibles[0] ?? '').replace(/^fenetre_/, '')) || 'fenetre')}`,

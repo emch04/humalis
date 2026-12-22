@@ -25,7 +25,7 @@ import { langueDuMot } from '../i18n/langues.js';
 import { texteSource } from '../parser/langues.js';
 import { lireExpressionDuTexte } from '../parser/parser.js';
 import { ErreurSyntaxique } from '../parser/erreurs.js';
-import type { AgentAppareil, DeclarationIaAppareil, FaireAction, Localisation, Paiement, ParlerAgent, PrisePhoto, EnregistrementMedia, ScanDocument, RecadragePhoto, ScanCode, TelechargementDocument, VerificationIdentite, Vibration } from '../parser/ast.js';
+import type { AgentAppareil, DeclarationIaAppareil, FaireAction, FichierColle, Localisation, Paiement, ParlerAgent, PrisePhoto, EnregistrementMedia, ScanDocument, RecadragePhoto, ScanCode, TelechargementDocument, VerificationIdentite, Vibration } from '../parser/ast.js';
 import { nomIaValide } from './noms-ia.js';
 import type { InfoMethode, AppelMethode, Affectation as AffectationAst } from '../parser/ast.js';
 import type { PlusProches, Serveur } from '../parser/ast.js';
@@ -2351,6 +2351,7 @@ class AnalysePage {
       }
 
       case 'PrisePhoto':
+      case 'FichierColle':
       case 'EnregistrementMedia':
       case 'ScanDocument':
       case 'RecadragePhoto':
@@ -2836,6 +2837,7 @@ class AnalysePage {
         return;
       }
       case 'saisie':
+      case 'collage':
       case 'pauseSaisie': {
         const nom = evenement.cible ?? '';
         const resolution = this.resoudreChamp(nom, parmi);
@@ -3008,7 +3010,7 @@ class AnalysePage {
   }
 
   /** « photo dans image », « scanner code dans valeur », « verifier identite : », « vibrer » : un geste de la personne les déclenche. */
-  private fonctionAppareil(instruction: PrisePhoto | EnregistrementMedia | ScanDocument | RecadragePhoto | ScanCode | VerificationIdentite | Vibration | Localisation, contexte: Contexte, place: Place): void {
+  private fonctionAppareil(instruction: PrisePhoto | FichierColle | EnregistrementMedia | ScanDocument | RecadragePhoto | ScanCode | VerificationIdentite | Vibration | Localisation, contexte: Contexte, place: Place): void {
     if (contexte === 'vue') this.horsEvenement(actionInterditeDansUneFonction(instruction)!, instruction.ligne);
     if (this.cadre.evenement === 'arrierePlan' && instruction.type !== 'Vibration') {
       this.erreur(`« ${actionInterditeDansUneFonction(instruction)} » demande la personne devant l’écran : cela ne se place pas dans « en arriere plan ».`, instruction.ligne);
@@ -3020,8 +3022,8 @@ class AnalysePage {
     if (instruction.type === 'VerificationIdentite') {
       this.sousBloc(instruction.alors, contexte, place);
       this.sousBloc(instruction.sinon, contexte, place);
-    } else if (['PrisePhoto', 'EnregistrementMedia', 'ScanDocument', 'RecadragePhoto'].includes(instruction.type)) {
-      const fichier = instruction as PrisePhoto | EnregistrementMedia | ScanDocument | RecadragePhoto;
+    } else if (['PrisePhoto', 'FichierColle', 'EnregistrementMedia', 'ScanDocument', 'RecadragePhoto'].includes(instruction.type)) {
+      const fichier = instruction as PrisePhoto | FichierColle | EnregistrementMedia | ScanDocument | RecadragePhoto;
       // Sans fenêtre, rien à l'écran ne demande l'accord de la personne : le micro ne s'ouvre que sur son geste.
       const { sansGeste } = fichier.type === 'EnregistrementMedia' && fichier.sansFenetre ? this.placeGeste(contexte) : { sansGeste: undefined };
       if (sansGeste) this.erreur(`« enregistrer audio … sans fenetre » ouvre le micro : il lui faut le geste de la personne (un clic), pas ${sansGeste === 'chargement' ? 'l’ouverture de la page' : 'une minuterie'}.`, fichier.ligne);
@@ -3368,6 +3370,7 @@ class AnalysePage {
         this.avertissement(`le style « ${sansPlateforme(classe)} » n'est défini dans aucun CSS du projet.${proposerNom(sansPlateforme(classe), [...this.classesDefinies].filter((c) => !c.startsWith('natif:')))}`, bloc.ligne);
       }
     }
+    if (bloc.largeurReglable !== undefined) this.largeurReglable(bloc, bloc.largeurReglable);
     verifierBlocEcran(bloc, this.pileBlocs[this.pileBlocs.length - 1], this.signaler());
     if (bloc.genre === 'carte') verifierCarte(bloc, this.signaler());
     if (verifierMouvement(bloc.styles, bloc.genre, this.formulaireOuvert !== undefined, bloc.ligne, this.signaler())) this.defilements.push(bloc.ligne);
@@ -3376,6 +3379,25 @@ class AnalysePage {
     this.pileBlocs.push(bloc);
     this.sousBloc(bloc.corps, 'vue', place);
     this.pileBlocs.pop();
+  }
+
+  /** « bloc avec largeur reglable dans l » : la variable reçoit un nombre de points, ou rien (la largeur du CSS). */
+  private largeurReglable(bloc: Bloc, nom: string): void {
+    if (!['bloc', 'ligne', 'colonne', 'grille'].includes(bloc.genre)) {
+      this.erreur('« largeur reglable » se règle sur un bloc, une ligne, une colonne ou une grille.', bloc.ligne);
+      return;
+    }
+    const symbole = this.variable(nom, bloc.ligne);
+    if (!symbole || this.estCalcul(symbole, bloc.ligne)) return;
+    // « rien » : la largeur du CSS. Un double-clic y revient, même quand la variable part d'un nombre.
+    this.facultatifs.add(symbole);
+    if (symbole.origine?.type === 'Variable') this.resultat.facultatives.add(symbole.origine);
+    if (!estConnu(symbole.type)) {
+      symbole.type = NOMBRE;
+      if (symbole.origine) this.resultat.types.set(symbole.origine, NOMBRE);
+    } else if (!compatibles(symbole.type, NOMBRE)) {
+      this.erreur(`« ${nom} » est ${decrireType(symbole.type)} ; elle reçoit une largeur en points. Déclarez variable ${nom} = rien.`, bloc.ligne);
+    }
   }
 
   private action(action: Action, contexte: Contexte): void {
@@ -3590,7 +3612,7 @@ class AnalysePage {
       const jeu = this.jeux.evenement(evenement, { auPremierNiveau: place.genre === 'page' && this.pileBlocs.length === 0, dansUneBoucle: place.genre === 'boucle' });
       this.resultat.cibles.set(evenement, jeu.cibles);
       implicite = jeu.implicite;
-    } else if (['touche', 'saisie', 'pauseSaisie', 'bas', 'ordre', 'glisse'].includes(evenement.genre)) {
+    } else if (['touche', 'saisie', 'collage', 'pauseSaisie', 'bas', 'ordre', 'glisse'].includes(evenement.genre)) {
       this.evenementInteraction(evenement, place);
     } else if (evenement.cible !== undefined) {
       if (place.genre === 'boucle' && !place.elements.some((e) => vise(e, evenement.cible!))) {
@@ -6773,6 +6795,8 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return 'activer notifications';
     case 'PrisePhoto':
       return 'photo';
+    case 'FichierColle':
+      return 'coller un fichier';
     case 'EnregistrementMedia':
       return 'enregistrer';
     case 'EnregistrerImage':

@@ -131,6 +131,7 @@ export const MESSAGES: Versions[] = [
   { fr: 'Oui', en: 'Yes' },
   { fr: 'Non', en: 'No' },
   { fr: 'Voir plus', en: 'See more' },
+  { fr: 'Régler la largeur', en: 'Resize the panel' },
   { fr: 'Monter', en: 'Move up' },
   { fr: 'Descendre', en: 'Move down' },
   { fr: 'élément déplaçable', en: 'movable item' },

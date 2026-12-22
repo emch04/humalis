@@ -151,6 +151,7 @@ const DECLENCHEURS: Record<GenreEvenement, Gestionnaire['declencheur']> = {
   saisie: 'saisie',
   pauseSaisie: 'pauseSaisie',
   changement: 'changement',
+  collage: 'collage',
   bas: 'bas',
   ordre: 'ordre',
   glisse: 'glisse',
@@ -1510,6 +1511,9 @@ class Construction {
         case 'ActivationNotifications':
           actions.push({ type: 'activationNotifications' });
           break;
+        case 'FichierColle':
+          actions.push({ type: 'fichierColle', variable: instruction.variable, ligne: instruction.ligne });
+          break;
         case 'PrisePhoto':
           actions.push({ type: 'prisePhoto', variable: instruction.variable });
           break;
@@ -1832,6 +1836,7 @@ class Construction {
       classes: instruction.classes,
       ...(instruction.stylesSi?.length ? { classesSi: instruction.stylesSi.map((s) => ({ classes: s.classes, si: testDe(s.si, this.analyse) })) } : {}),
       ...(instruction.ancre !== undefined ? { ancre: instruction.ancre } : {}),
+      ...(instruction.largeurReglable !== undefined ? { largeurReglable: instruction.largeurReglable } : {}),
       corps: [],
       ...(instruction.titre ? { titre: this.valeur(instruction.titre) } : {}),
       ...(Object.keys(reglages).length > 0 ? { reglages } : {}),

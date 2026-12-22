@@ -560,6 +560,8 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
           if (p.variable.includes('.') && env.lire(p.variable.split('.')[0]) === null) return '';
           // Un vrai ou faux en français, comme le script (même type lu).
           if ((env.types.get(p.variable)?.genre === 'booleen' || p.booleen) && typeof v === 'boolean') return v ? 'vrai' : 'faux';
+          // Une variable encore vide : rien ne s'affiche, comme dans le script, jamais « null ».
+          if (v === null || v === undefined) return '';
           return env.types.get(p.variable)?.genre === 'liste' && Array.isArray(v) ? v.join(', ') : String(v);
         })
         .join('');
