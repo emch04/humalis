@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CssExact, conditionMedia } from '../src/cibles/apple/css-exact.js';
+import { CssExact, conditionMedia } from '../src/cibles/commun/css-exact.js';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import type { NoeudVue } from '../src/ri/types.js';
@@ -116,7 +116,8 @@ describe('le projet Apple d’une page dessinée', () => {
     expect(mac).toContain('#if os(macOS)');
     expect(mac).toContain('PageDessineeHumalis(largeur: 1440, hauteur: 900) {');
     expect(ios).toMatch(/PageDessineeHumalis\(largeur: 1440, hauteur: 900, fond: StylesDessines\.s\d+\) \{/);
-    expect(ios).toContain('varianteHumalis(');
+    // Au-delà de quatre variantes, le choix a un nom dans la table des styles.
+    expect(ios).toMatch(/StylesDessines\.v\d+/);
     expect(page).not.toMatch(/[^e]PageHumalis\(/);
     expect(page).toContain('BoitePageHumalis(');
   });

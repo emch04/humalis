@@ -2500,6 +2500,7 @@ export function contientRequete(actions: Action[]): boolean {
   return actions.some(
     (a) =>
       ATTENTES.has(a.type) ||
+      (a.type === 'voix' && (a.operation === 'dicter' || (a.operation === 'arreterDictee' && a.attendre === true))) ||
       // Les tâches et les canaux : une attente, une boucle sur un canal, ou une valeur qui attend.
       a.type === 'attente' ||
       a.type === 'enMemeTemps' ||

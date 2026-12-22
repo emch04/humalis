@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { lireIconesSvg, lireChemin } from '../src/icones-svg.js';
-import { CssExact } from '../src/cibles/apple/css-exact.js';
+import { CssExact } from '../src/cibles/commun/css-exact.js';
 import { pourLaCible } from '../src/ri/plateforme.js';
 import type { Application, NoeudVue } from '../src/ri/types.js';
 import { connaitreIconesDessinees, chercherIcone } from '../src/vocabulaire/icones.js';

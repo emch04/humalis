@@ -1,8 +1,8 @@
 /**
  * « si erreur.statut est 429 » dans « si erreur : » : le statut de la réponse refusée, ou rien quand il n'y a pas eu de réponse.
- * Les cibles le reçoivent comme « raison » : une variable du bloc, qu'aucun programme ne peut écrire sous ce nom.
+ * Les cibles le reçoivent comme « raison » : une variable du bloc, sous un nom que les programmes n'emploient pas.
  */
-export const STATUT_DE_L_ERREUR = 'statut_erreur';
+export const STATUT_DE_L_ERREUR = 'humalis_statut_erreur';
 
 const DANS_UN_TEXTE = /(^|[^\p{L}\p{N}_.])erreur\.statut(?![\p{L}\p{N}_.])/gu;
 

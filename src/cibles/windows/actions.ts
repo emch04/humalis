@@ -129,6 +129,22 @@ export class EcrivainActions {
             e.ligne(`ConversationHumalis.Parler(${sourceCs(a.source)}, ${this.adresse(a)}, new (string, object?)[] { ${valeurs.join(', ')} }, fiche => ${ecrit.replace(/;$/, '')});`);
             return;
           }
+          // « dicter dans champ "Message" » (Humalis/Dictee.cs) : la suite de l'événement attend la fin de la dictée.
+          case 'dicter': {
+            if (!this.hote.dansUnePage) return this.hote.refuser('« dicter » dans une fonction');
+            const champ = a.champ !== undefined ? this.x.portee.champs.get(a.champ) : undefined;
+            const lieu = a.variable !== undefined ? this.lieu(a.variable) : undefined;
+            const ecrire = champ ? `${champ.signal}.Ecrire(t)` : lieu ? this.affecter(lieu, a.variable!, 't')?.replace(/;$/, '') : undefined;
+            if (!ecrire) return;
+            // La valeur d'à présent, sans s'abonner : la dictée n'est pas un calcul de la page.
+            const lire = champ ? `V.T(${champ.signal}.Valeur)` : `V.T(${lieu!.signal ? `${lieu!.signal}.Valeur` : lieu!.lire})`;
+            const appel = `(${a.suitLaLangue ? 'Langues.Actuelle' : chaineCs(a.langue)}, () => ${lire}, t => ${ecrire}${a.apresConversation ? ', ConversationHumalis.Active' : ''})`;
+            e.ligne(c.essai ? `await DicteeHumalis.DicterOuEchouer${appel};` : `if (!await DicteeHumalis.Dicter${appel}) ${sortie(c)}`);
+            return;
+          }
+          case 'arreterDictee':
+            e.ligne(a.attendre ? 'await DicteeHumalis.Finir();' : 'DicteeHumalis.Arreter();');
+            return;
           case 'basDuFil':
             e.ligne(`FilsHumalis.Fil(${chaineCs(a.fil)}).AllerEnBas();`);
             return;
@@ -592,6 +608,8 @@ export class EcrivainActions {
         if (c.essai) e.ligne(`if (!await Session.SeConnecter(${this.x.enTexte(a.email)}, ${this.x.enTexte(a.motDePasse)})) return;`);
         else this.compte(e, c, `Session.SeConnecter(${this.x.enTexte(a.email)}, ${this.x.enTexte(a.motDePasse)})`);
         return;
+      case 'retraitJetons':
+        return this.ecrireAffectation(e, a.nom, (actuel) => `Session.SansJetons(${actuel})`);
       case 'ouvertureSession':
         if (!this.hote.dansUnePage) return this.hote.refuser('ouvrir la session dans une fonction');
         return this.compte(e, c, `Session.OuvrirAvecReponse(${this.x.expr(a.reponse)})`);
@@ -783,11 +801,16 @@ export class EcrivainActions {
     const nom = nomCs(a.recu!.nom), n = ++this.numero;
     const filtres = (a.filtrant ?? []).map((f) => `(${chaineCs(f.cle)}, ${this.x.expr(f.valeur)})`);
     const reglages = `${this.adresse(a)}, ${this.donnees(a.donnees, a.cles, false)}, ${sourceCs(a.source!)}, hSuites, async ${nom} =>`;
+    // Hors de « essayer », un envoi refusé dans le bloc arrête l'événement : la réponse se ferme, la suite n'est pas jouée.
+    const refus = `hRefus${n}`, bloc = new Ecrivain();
+    this.branche(bloc, a.corps!, { ...c, boucle: false, ensemble: c.essai ? undefined : refus }, [[a.recu!.nom, { lire: nom, locale: nom }]]);
+    const texte = bloc.texte().trimEnd(), arrete = texte.includes(`${refus} = true`);
+    if (arrete) e.ligne(`var ${refus} = false;`);
     e.ligne(`${c.essai ? 'await Serveur.RecevoirOuEchouer' : `var hRecu${n} = await Serveur.Recevoir`}(${reglages}`);
     e.ligne('{');
-    this.branche(e, a.corps!, { ...c, boucle: false, ensemble: undefined }, [[a.recu!.nom, { lire: nom, locale: nom }]]);
-    e.ligne(`}${filtres.length ? `, new (string, object?)[] { ${filtres.join(', ')} }` : ''});`);
-    if (!c.essai) e.ligne(`if (!hRecu${n}) ${sortie(c)}`);
+    if (texte) texte.split('\n').forEach((l) => e.ligne(l));
+    e.ligne(`}${filtres.length ? `, new (string, object?)[] { ${filtres.join(', ')} }` : ''}${arrete ? `, tantQue: () => !${refus}` : ''});`);
+    if (!c.essai) e.ligne(`if (!hRecu${n}${arrete ? ` || ${refus}` : ''}) ${sortie(c)}`);
   }
 
   private requete(e: Ecrivain, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {

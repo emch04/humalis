@@ -1116,8 +1116,8 @@ points. Elle part de la valeur que tu déclares (`variable largeur_liste = 600`)
 elle revient à la prochaine visite. Au clavier, les flèches déplacent le bord de 20 points, de 80 avec Majuscule ; un
 double-clic ou la touche Début revient au départ. Un style donne ses limites à chaque zone : `largeur minimale 320` (ou
 `min-width` en CSS), et `max-width: 50%` en CSS pour la moitié au plus. Le bord s'arrête dès que l'une des deux atteint
-son minimum. Quand les blocs passent l'un sous l'autre, le bord ne se glisse plus. Cela marche sur le web et le bureau ; ailleurs, le bloc garde
-la largeur de son style, et le compilateur le dit.
+son minimum. Quand les blocs passent l'un sous l'autre, le bord ne se glisse plus. Cela marche sur le web, le bureau, et sur Mac dans une page
+dessinée (`dessinee pour 1440 par 900`) ; ailleurs, le bloc garde la largeur de son style, et le compilateur le dit.
 
 Une conversation, un journal : le plus récent est en bas. `defilement interne depuis le bas`
 ouvre la zone sur sa fin et suit ce qui s'ajoute.
@@ -6926,7 +6926,7 @@ Un fichier dont l'empreinte ne correspond pas, dont le téléchargement est coup
 
 #### La parole
 
-Deux phrases font parler l'application et la font écouter, **sur l'appareil** : dans une page, la voix n'est jamais envoyée à un service.
+Ces phrases font parler l'application et la font écouter, **sur l'appareil** : dans une page, la voix n'est jamais envoyée à un service sans `sinon en ligne`, écrit en toutes lettres dans le programme. Pour écrire au fil de la voix, voir **Dicter dans un champ**, plus loin.
 
 ```humalis
 page "dictee" :
@@ -7737,7 +7737,12 @@ page "connexion" :
   ces noms.
 - La session est relue sur le serveur avant la suite. Sans jeton, ou si le serveur ne la reconnaît pas, la phrase
   passe à `si erreur` ; hors d'un `essayer`, un message s'affiche et la suite ne s'exécute pas.
-- Les jetons vont dans le coffre de l'appareil et sortent de la variable. Ceux du compte d'avant s'effacent d'abord.
+- Les jetons sortent de la variable, même si l'ouverture échoue, et vont dans le coffre de l'appareil. Ceux du compte
+  d'avant s'effacent d'abord. Une session que le serveur ne reconnaît pas n'est pas gardée.
+- Une requête garde le compte qui l'a envoyée. Si quelqu'un d'autre se connecte pendant qu'elle est en route, elle ne
+  repart jamais avec son jeton. Se déconnecter ferme aussi les réponses reçues peu à peu.
+- Sur le web, si une session était déjà ouverte et que le compte ne change pas, le jeton de la réponse dit à qui elle est.
+  Sans jeton lisible, la phrase passe à `si erreur`.
 - Une seconde source, sans `session astratra`, porte les routes de connexion : un mauvais mot de passe y garde le
   message de l'API.
 - Sur le web, ce sont les cookies de la réponse qui font la session : la requête doit passer par la source
@@ -8319,6 +8324,9 @@ page "produit" avec parametre id :
         texte "{produit.price en euros}"
 ```
 
+- Une page déjà vue se rouvre tout de suite : les lectures de `quand la page se charge` montrent leur dernière réponse, sans
+  repasser par `est en chargement`, puis la nouvelle la remplace. Ces réponses restent dans la mémoire de l'onglet ; un envoi
+  vers la source et la fin de la session les effacent. (Web et bureau.)
 - `est en chargement`, `est en erreur` et `est introuvable` suivent l'état d'une requête vers une
   source ; `recharger produits` la relance.
 - `est introuvable` : l'API répond 404, la fiche n'existe pas. Ce n'est pas une erreur : `est en erreur` reste faux,
@@ -11215,6 +11223,48 @@ page "message" :
 - **Cibles** : le web, le bureau, Apple (iPhone, iPad, Mac), Android et Windows, avec les mêmes règles. Le fichier est
   un `.m4a` sur les trois dernières. Sur un téléphone, un appel qui arrive ou l'application qui passe derrière finit
   l'enregistrement, et le fichier est rendu. Les jeux refusent la phrase, avec sa ligne.
+
+### Dicter dans un champ
+
+Un bouton « micro » écrit ce que la personne dit, **au fil de sa voix**. Écrivez **`dicter dans champ "…"`**.
+
+```humalis
+page "message" :
+    titre "Message"
+    champ texte long "Message"
+    si la dictee est possible :
+        bouton "Micro"
+    si une dictee est en cours :
+        texte "Je t'écoute…"
+    quand l'utilisateur clique sur "Micro" :
+        si une dictee est en cours :
+            arreter la dictee
+        sinon :
+            dicter dans champ "Message"
+```
+
+- **`dicter dans brouillon`** écrit dans une variable. `dicter en anglais dans champ "Message"` choisit la langue ; sans elle, c'est
+  celle de l'application, celle que la personne a choisie s'il y en a plusieurs.
+- Le texte s'ajoute à la fin de ce qui est écrit. La personne peut corriger ou vider le champ en même temps : ses mots restent, et
+  la suite s'ajoute après.
+- `arreter la dictee` finit. 30 secondes de silence, dix minutes, la page quittée, l'onglet caché ou, sur un téléphone, l'application
+  passée derrière finissent aussi. Ce qui est écrit reste. La ligne d'après s'exécute à la fin.
+- `si la dictee est possible :` ne montre le bouton que là où elle marche. Un refus du micro ou une langue absente s'affiche à la
+  personne, et passe à `si erreur :` dans un bloc `essayer`.
+- Le micro ne s'ouvre que sur un geste, et ne sert qu'à une chose à la fois : enregistrer un son finit la dictée.
+
+**Où va la voix.** Elle reste **sur l'appareil**. Ajoutez **`sinon en ligne`** pour accepter un service extérieur quand l'appareil ne
+sait pas faire seul : `dicter dans champ "Message" sinon en ligne`. La compilation vous rappelle alors de le dire dans votre page de
+confidentialité.
+
+| | Sur l'appareil | Avec `sinon en ligne` |
+| --- | --- | --- |
+| iPhone, iPad, Mac | la reconnaissance du système ; la langue s'installe au premier usage à partir de la version 26 | le service d'Apple, sur un appareil plus ancien |
+| Android | la reconnaissance du téléphone, s'il l'a (Android 12 et plus) | le service du téléphone, souvent celui de Google |
+| Web | Chrome, Edge et Firefox récents, sur ordinateur | le service du navigateur, aussi dans Safari et Chrome sur téléphone |
+| Windows | non : la phrase demande `sinon en ligne` | le service de Microsoft ; la personne active « Reconnaissance vocale en ligne » dans les Paramètres |
+
+L'application de bureau Linux, le site statique, le programme en ligne de commande et les jeux refusent la phrase, avec sa ligne.
 
 ## 36. Déboguer
 

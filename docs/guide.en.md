@@ -1134,7 +1134,7 @@ from the value you declare (`variable list_width = 600`), or from the style with
 the next visit. On the keyboard, the arrows move the edge by 20 points, or 80 with Shift; a double click or the Home key
 goes back to the start. A style gives each area its limits: `largeur minimale 320` (or `min-width` in
 CSS), and `max-width: 50%` in CSS for half at most. The edge stops as soon as one of the two reaches its minimum. When the
-blocks stack, the edge can no longer be dragged. This works on the web and on the desktop; elsewhere, the block keeps
+blocks stack, the edge can no longer be dragged. This works on the web, on the desktop, and on Mac in a drawn page (`dessinee pour 1440 par 900`); elsewhere, the block keeps
 the width of its style, and the compiler says so.
 
 A conversation, a log: the most recent is at the bottom. `defilement interne depuis le bas`
@@ -6910,7 +6910,7 @@ Any file whose hash does not match, whose download is cut short, that exceeds `t
 
 #### Speech
 
-Two sentences make the application speak and listen, **on the device**: in a page, the voice is never sent to a service.
+These sentences make the application speak and listen, **on the device**: in a page, the voice is never sent to a service without `sinon en ligne`, spelled out in the program. To write as the person speaks, see **Dictating into a field**, further on.
 
 ```humalis
 page "dictee" :
@@ -7667,7 +7667,12 @@ second code, or return the session after a sign-up. The request then goes like a
   these names.
 - The session is read again on the server before going on. Without a token, or if the server does not recognise it,
   the sentence goes to `si erreur`; outside `essayer`, a message is shown and the rest does not run.
-- The tokens go into the device's vault and leave the variable. Those of the previous account are erased first.
+- The tokens leave the variable, even if the session cannot open, and go into the device's vault. Those of the previous
+  account are erased first. A session that the server does not recognise is not kept.
+- A request keeps the account that sent it. If someone else signs in while it is on its way, it never goes again with
+  their token. Signing out also closes the answers received little by little.
+- On the web, if a session was already open and the account does not change, the token in the answer tells whose it is.
+  Without a readable token, the sentence goes to `si erreur`.
 - A second source, without `session astratra`, carries the sign-in routes: a wrong password keeps the API's message there.
 - On the web, the cookies of the answer make the session: the request must go through the `session astratra` source,
   and `erreur.statut` tells whether the password was refused (401).
@@ -8243,6 +8248,9 @@ page "product_page" avec parametre id :
         texte "{product.price en euros}"
 ```
 
+- A page already seen reopens at once: the reads in `quand la page se charge` show their last response, without going through
+  `est en chargement` again, then the new one replaces it. These responses stay in the tab's memory; a send to the source and
+  the end of the session clear them. (Web and desktop.)
 - `est en chargement` (is loading), `est en erreur` (has failed) and `est introuvable` (not found) follow a
   request to a source; `recharger products` runs it again.
 - `est introuvable`: the API answers 404, the record does not exist. It is not an error: `est en erreur` stays false,
@@ -11072,6 +11080,47 @@ page "message" :
 - **Targets**: web, desktop, Apple (iPhone, iPad, Mac), Android and Windows, with the same rules. The file is an `.m4a`
   on the last three. On a phone, an incoming call or the app going to the background ends the recording, and the file is
   handed over. Games refuse the sentence, with its line.
+
+### Dictating into a field
+
+A "mic" button writes what the person says, **as they speak**. Write **`dicter dans champ "…"`**.
+
+```humalis
+page "message" :
+    titre "Message"
+    champ texte long "Message"
+    si la dictee est possible :
+        bouton "Micro"
+    si une dictee est en cours :
+        texte "Je t'écoute…"
+    quand l'utilisateur clique sur "Micro" :
+        si une dictee est en cours :
+            arreter la dictee
+        sinon :
+            dicter dans champ "Message"
+```
+
+- **`dicter dans brouillon`** writes into a variable. `dicter en anglais dans champ "Message"` picks the language; without it, it is the
+  application's language, or the one the person chose when there are several.
+- The text is added at the end of what is written. The person can correct or empty the field meanwhile: their words stay, and the rest
+  is added after them.
+- `arreter la dictee` ends it. So do 30 seconds of silence, ten minutes, leaving the page, hiding the tab or, on a phone, the app going
+  to the background. What is written stays. The next line runs at the end.
+- `si la dictee est possible :` shows the button only where it works. A refused mic or a missing language is shown to the person, and
+  goes to `si erreur :` inside an `essayer` block.
+- The mic only opens on a gesture, and does one thing at a time: recording a sound ends the dictation.
+
+**Where the voice goes.** It stays **on the device**. Add **`sinon en ligne`** to accept an outside service when the device cannot do it
+alone: `dicter dans champ "Message" sinon en ligne`. The compiler then reminds you to say so in your privacy page.
+
+| | On the device | With `sinon en ligne` |
+| --- | --- | --- |
+| iPhone, iPad, Mac | the system's recognition; from version 26, the language installs on first use | Apple's service, on an older device |
+| Android | the phone's recognition, if it has it (Android 12 and later) | the phone's service, often Google's |
+| Web | recent Chrome, Edge and Firefox, on a computer | the browser's service, also in Safari and in Chrome on a phone |
+| Windows | no: the sentence needs `sinon en ligne` | Microsoft's service; the person turns on "Online speech recognition" in Settings |
+
+The Linux desktop application, the static site, command-line programs and games refuse the sentence, with its line.
 
 ## 36. Debugging
 

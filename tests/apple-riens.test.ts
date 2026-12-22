@@ -144,3 +144,27 @@ describe('Android et Windows gardaient déjà l’absence', () => {
     expect(lire(/Fonctions\.cs$/)).toContain('object? phrase');
   });
 });
+
+/** « variable pire = rien », changée dans une boucle, puis rendue : la valeur souple prend le type annoncé, Swift refusait le retour. */
+it('Apple : une variable partie de « rien » et rendue prend le type de la fonction', () => {
+  const source = programme(
+    'source "atelier" :', '>adresse "https://api.exemple.org"', '>donnee Commande :', '>>nom : texte', '>>retard : nombre', '>route "commandes" :', '>>lire une liste de Commande', '',
+    'fonction plus_tardive avec commandes (liste de Commande) rend Commande ou rien :', '>variable pire = rien', '>pour chaque c dans commandes :', '>>si pire est rien :', '>>>changer pire par c', '>>sinon :', '>>>si c.retard est superieur a pire.retard :', '>>>>changer pire par c', '>rendre pire', '',
+    'page "accueil" :', '>titre "Accueil"', '>variable commandes = []', '>quand la page se charge :', '>>envoyer requete vers "commandes" de la source "atelier" dans commandes', '>calcul pire = plus_tardive(commandes)', '>si pire n\'est pas rien :', '>>texte pire.nom',
+  );
+  const r = compiler(source);
+  expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+  const { fichiers } = genererProjetApple(r.application!, { nom: 'Essai', source: 'a.humalis' });
+  const code = [...fichiers].filter(([n]) => n.endsWith('.swift')).map(([, c]) => String(c)).find((c) => c.includes('func plusTardive'))!;
+  expect(code).toMatch(/func plusTardive\(commandes: \[Commande\]\) -> Commande\?/);
+  expect(code).toMatch(/return pire\.map \{ \$0\.converti\(sinon: Commande\(\)\) \}/);
+});
+
+/** « cle_commande » du programme et la clé de la ligne « commande » avaient le même nom en Swift : la ligne cachait la fonction. */
+it('Apple : une fonction du programme garde son nom dans une boucle qui en ferait un semblable', () => {
+  const r = compiler(programme('fonction cle_commande avec commande (texte) rend texte :', '>rendre "c-{commande}"', '', 'page "accueil" :', '>titre "Accueil"', '>variable commandes = ["a", "b"]', '>pour chaque commande dans commandes :', '>>texte cle_commande(commande)'));
+  expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+  const page = String(genererProjetApple(r.application!, { nom: 'Essai', source: 'a.humalis' }).fichiers.get('Essai/Pages/PageAccueil.swift'));
+  expect(page).toContain('cleCommande(commande: commande)');
+  expect(page).toMatch(/commande, totalCommande, cleCommandeHumalis in/);
+});

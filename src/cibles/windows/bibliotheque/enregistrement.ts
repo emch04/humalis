@@ -64,7 +64,10 @@ public static class EnregistrementSansFenetre
             capture.Failed += (_, _) => fin.TrySetResult(true);
             finir = g => fin.TrySetResult(g);
             if (!voulu) fin.TrySetResult(false);
-            var voulue = await Task.WhenAny(fin.Task, Task.Delay(DureeMax)) != fin.Task || await fin.Task;
+            // Arrêté avant dix minutes, le minuteur s'arrête aussi.
+            using var delai = new System.Threading.CancellationTokenSource();
+            var voulue = await Task.WhenAny(fin.Task, Task.Delay(DureeMax, delai.Token)) != fin.Task || await fin.Task;
+            delai.Cancel();
             finir = null;
             try { await capture.StopRecordAsync(); }
             catch (Exception)

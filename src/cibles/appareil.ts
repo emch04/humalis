@@ -108,9 +108,11 @@ export function verifierCollagePourLaCible(application: Application, cible: stri
   return [{ gravite: 'erreur', ligne: ligneDansLieu(lieu, motif) ?? lieu.ligne, message: `« colle un fichier dans … » n'existe que sur le web et le bureau pour l'instant : placez cet événement dans « sur site : » (ici, --cible ${nomMontre(cible)}).` }];
 }
 
-/** « largeur reglable » : le bord se glisse sur le web, le bureau et le site statique. Ailleurs, le bloc garde sa mise en page. */
+/** « largeur reglable » : le bord se glisse sur le web, le bureau, le site statique, et sur Mac dans une page dessinée. Ailleurs, le bloc garde sa mise en page. */
 export function verifierLargeurPourLaCible(application: Application, cible: string): Diagnostic[] {
   if (!['apple', 'android', 'windows'].includes(cible)) return [];
+  // Sur Mac, le bord d'une page dessinée se glisse aussi.
+  if (cible === 'apple' && application.ecrans.some((e) => e.dessin)) return [];
   const motif = /"largeurReglable":"/;
   const lieu = [...application.ecrans, ...application.composants].find((e) => motif.test(JSON.stringify(e)));
   if (!lieu) return [];

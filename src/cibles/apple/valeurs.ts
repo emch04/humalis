@@ -393,6 +393,8 @@ export class Valeurs {
 
   /** L'expression convertie, en gardant l'absence de valeur (`T?`). */
   versOpt(e: Expr, cible: TypeValeur): string {
+    // Une valeur souple peut être « rien » sans le dire dans son type.
+    if (!e.opt && e.type.genre === 'inconnu' && cible.genre !== 'inconnu') return `presenteHumalis(${e.code}).map { ${this.vers({ code: '$0', type: e.type, opt: false }, cible)} }`;
     if (!e.opt) return this.vers(e, cible);
     if (e.code === 'nil') return 'nil';
     if (this.types.egaux(e.type, cible)) return e.code;
@@ -641,7 +643,7 @@ export class Valeurs {
         return this.valeurSalon(valeur);
       // Une conversation, un son, un fil remonté (Humalis/Voix.swift).
       case 'voix':
-        return { code: valeur.etat === 'microCoupe' ? 'ConversationHumalis.commune.microCoupe' : valeur.etat === 'sonJoue' ? 'SonsHumalis.communs.joue' : valeur.etat === 'enregistre' ? 'EnregistrementHumalis.commun.enCours' : `FilsHumalis.communs.fil(${chaineSwift(valeur.fil ?? '')}).remonte`, type: BOOLEEN, opt: false };
+        return { code: valeur.etat === 'microCoupe' ? 'ConversationHumalis.commune.microCoupe' : valeur.etat === 'sonJoue' ? 'SonsHumalis.communs.joue' : valeur.etat === 'enregistre' ? 'EnregistrementHumalis.commun.enCours' : valeur.etat === 'dicte' ? 'DicteeHumalis.commune.enCours' : valeur.etat === 'dicteePossible' ? 'dicteePossibleHumalis()' : `FilsHumalis.communs.fil(${chaineSwift(valeur.fil ?? '')}).remonte`, type: BOOLEEN, opt: false };
       case 'localeChargee': {
         const cache = this.expr(valeur.cache);
         const depart = this.expr(valeur.depart, attendu ?? cache.type);

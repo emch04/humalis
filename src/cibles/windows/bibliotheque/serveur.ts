@@ -151,10 +151,12 @@ public static partial class Serveur
     private static async Task<(HttpResponseMessage reponse, string corps)> Lancer(Func<HttpRequestMessage> fabriquer, Source? source)
     {
         var avecSession = source is null || source.Session;
+        // La requête garde le compte qui l'a envoyée, même quand elle repart après une coupure.
+        var parti = avecSession ? Session.Jeton : null;
         async Task<HttpRequestMessage> Preparer()
         {
             var r = fabriquer();
-            if (avecSession && Session.Jeton is { } jeton) r.Headers.TryAddWithoutValidation("Authorization", "Bearer " + jeton);
+            if (parti is { } jeton) r.Headers.TryAddWithoutValidation("Authorization", "Bearer " + jeton);
             else if (avecSession && r.Method != HttpMethod.Get)
             {
                 // Un visiteur : le serveur demande le jeton CSRF qu'il a posé à la première lecture.
@@ -195,8 +197,9 @@ public static partial class Serveur
                     essais++;
                     continue;
                 }
-                if (reponse.StatusCode == HttpStatusCode.Unauthorized && avecSession && await PeutRepartir(requete, reponse, source))
+                if (reponse.StatusCode == HttpStatusCode.Unauthorized && avecSession && await JetonNeuf(requete, reponse, source) is { } neuf)
                 {
+                    parti = neuf;
                     reponse.Dispose();
                     using var deuxieme = await Preparer();
                     annulation.CancelAfter(delai);
@@ -337,22 +340,19 @@ public static partial class Serveur
     }
 
     /// <summary>
-    /// Après un 401 : vrai si la requête peut repartir avec un jeton neuf. Quand la session de l'API est toujours ouverte, le 401
+    /// Après un 401 : le jeton neuf avec lequel la requête peut repartir. Quand la session de l'API est toujours ouverte, le 401
     /// est sa réponse (un mot de passe actuel faux) : elle est levée tout de suite, et un envoi ne part jamais deux fois.
+    /// Une requête garde le compte qui l'a envoyée : sans jeton au départ, ou quand le compte a changé, elle ne repart pas.
     /// </summary>
-    private static async Task<bool> PeutRepartir(HttpRequestMessage envoyee, HttpResponseMessage reponse, Source? source)
+    private static async Task<string?> JetonNeuf(HttpRequestMessage envoyee, HttpResponseMessage reponse, Source? source)
     {
-        if (source is { Session: true } && Session.Jeton is { } jeton)
+        var parti = envoyee.Headers.Authorization?.ToString();
+        if (source is { Session: true } && parti is not null && parti == "Bearer " + Session.Jeton && await SessionOuverte(source))
         {
-            // Une autre requête vient de renouveler la session.
-            if (envoyee.Headers.Authorization?.ToString() != "Bearer " + jeton) return true;
-            if (await SessionOuverte(source))
-            {
-                var corps = await CorpsDuRefus(reponse);
-                throw RefusSessionOuverte(corps, source) ?? Refus(corps, 401, source);
-            }
+            var corps = await CorpsDuRefus(reponse);
+            throw RefusSessionOuverte(corps, source) ?? Refus(corps, 401, source);
         }
-        return await Session.Renouveler();
+        return await Session.JetonNeuf(parti);
     }
 
     /// <summary>Le corps d'un refus ; rien s'il n'arrive pas ou s'il est démesuré.</summary>
@@ -600,9 +600,32 @@ public static class Session
         return r;
     }
 
+    /// <summary>Les jetons courts que cette session a eus avant le sien : une requête partie avec l'un d'eux lui appartient encore.</summary>
+    private static string[] anciensJetons = Array.Empty<string>();
+
+    /// <summary>Vrai si cette session (et pas celle d'un autre compte, ouverte depuis) a envoyé la requête.</summary>
+    internal static bool AEnvoye(string? autorisation) =>
+        autorisation is not null && Jeton is { } jeton && (autorisation == "Bearer " + jeton || anciensJetons.Any(j => autorisation == "Bearer " + j));
+
+    /// <summary>Après un 401 : le jeton avec lequel la requête partie avec « autorisation » peut repartir, renouvelé s'il le faut ; rien si le compte a changé.</summary>
+    internal static async Task<string?> JetonNeuf(string? autorisation)
+    {
+        if (!AEnvoye(autorisation)) return null;
+        // Une autre requête vient de renouveler la session.
+        if (autorisation != "Bearer " + Jeton) return Jeton;
+        return await Renouveler() && AEnvoye(autorisation) ? Jeton : null;
+    }
+
+    /// <summary>Les réponses reçues peu à peu avec cette session : elles se ferment avec elle.</summary>
+    internal static Action? FermerLesReponses { get; set; }
+
     private static void Garder(object? corps)
     {
-        if (V.Champ(corps, "token") is string jeton) Coffre.Ecrire(CleJeton, jeton);
+        if (V.Champ(corps, "token") is string jeton)
+        {
+            if (Jeton is { } avant && avant != jeton) anciensJetons = anciensJetons.TakeLast(19).Append(avant).ToArray();
+            Coffre.Ecrire(CleJeton, jeton);
+        }
         if (V.Champ(corps, "refreshToken") is string suite) Coffre.Ecrire(CleRenouvellement, suite);
     }
 
@@ -612,6 +635,9 @@ public static class Session
     private static void Oublier()
     {
         ouverture++;
+        coupee = false;
+        FermerLesReponses?.Invoke();
+        anciensJetons = Array.Empty<string>();
         Coffre.Effacer(CleJeton);
         Coffre.Effacer(CleRenouvellement);
         Coffre.Effacer(ClePersonne);
@@ -628,10 +654,13 @@ public static class Session
 
     private static async Task<(Lecture, object?)> LireSession(bool renouvelee = false)
     {
+        var numero = ouverture;
         try
         {
             using var r = Requete("/auth/me", HttpMethod.Get);
             using var reponse = await http.SendAsync(r);
+            // Un autre compte s'est ouvert pendant la lecture : cette réponse ne renouvelle pas sa session.
+            if (numero != ouverture) return (Lecture.Coupure, null);
             if (reponse.StatusCode == HttpStatusCode.Unauthorized)
             {
                 if (renouvelee) return (Lecture.Refus, null);
@@ -754,7 +783,7 @@ public static class Session
             var verbe = new HttpMethod(methode);
             using var r = Requete(chemin, verbe, methode == "GET" ? null : corps ?? new Fiche());
             var reponse = await http.SendAsync(r);
-            if (reponse.StatusCode == HttpStatusCode.Unauthorized && renouveler && await Renouveler())
+            if (reponse.StatusCode == HttpStatusCode.Unauthorized && renouveler && await JetonNeuf(r.Headers.Authorization?.ToString()) is not null)
             {
                 using var deuxieme = Requete(chemin, verbe, methode == "GET" ? null : corps ?? new Fiche());
                 reponse = await http.SendAsync(deuxieme);
@@ -788,7 +817,10 @@ public static class Session
     public static async Task Ouvrir(object? donnees)
     {
         ouverture++;
+        var avant = Coffre.Lire(ClePersonne) is { } connue ? V.T(V.Champ(V.LireJson(connue), "id")) : "";
+        FermerLesReponses?.Invoke();
         personne.Ecrire(null);
+        anciensJetons = Array.Empty<string>();
         // Ses jetons aussi : une session sans renouvellement garderait le sien, et il reviendrait.
         Coffre.Effacer(CleJeton);
         Coffre.Effacer(CleRenouvellement);
@@ -796,6 +828,17 @@ public static class Session
         Garder(donnees);
         demande = Relire();
         await demande;
+        // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
+        if (avant.Length > 0 && (personne.Valeur is Fiche f ? V.T(V.Champ(f, "id")) : "") != avant) SessionFermee?.Invoke();
+    }
+
+    /// <summary>Une réponse de forme inconnue, sans les jetons de la session.</summary>
+    public static object? SansJetons(object? reponse)
+    {
+        if (reponse is not Fiche fiche) return reponse;
+        var reste = new Fiche();
+        foreach (var (cle, valeur) in fiche) if (cle.ToLowerInvariant() is not ("token" or "refreshtoken")) reste[cle] = valeur;
+        return reste;
     }
 
     /// <summary>« ouvrir la session avec reponse » : la session qu'une API rend dans une réponse ordinaire. Sans jeton, rien ne change.</summary>
@@ -806,7 +849,12 @@ public static class Session
         var suite = V.T(V.Champ(reponse, "refreshToken"));
         if (suite.Length == 0) suite = V.T(V.Champ(reponse, "refreshtoken"));
         await Ouvrir(suite.Length == 0 ? V.FicheDe(("token", V.T(V.Champ(reponse, "token")))) : V.FicheDe(("token", V.T(V.Champ(reponse, "token"))), ("refreshToken", suite)));
-        if (personne.Valeur is not Fiche) throw new ErreurHumalis("La session n'a pas pu s'ouvrir.");
+        if (personne.Valeur is not Fiche)
+        {
+            // Une session que l'API n'a pas reconnue ne reste pas dans le coffre.
+            if (AEnvoye("Bearer " + V.T(V.Champ(reponse, "token")))) Oublier();
+            throw new ErreurHumalis("La session n'a pas pu s'ouvrir.");
+        }
     }
 
     /// <summary>Vrai si la session est ouverte ; faux si la personne a fermé l'écran du code.</summary>
@@ -879,6 +927,7 @@ public static class Session
 
     public static async Task SeDeconnecter()
     {
+        FermerLesReponses?.Invoke();
         try { await Envoyer("/auth/logout", new Fiche()); } catch (ErreurHumalis) { }
         Oublier();
         demande = Relire();

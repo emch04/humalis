@@ -1195,7 +1195,7 @@ export interface Page {
   barreSysteme?: { icone?: string };
   /** « page "x" sur montre : », « sur tele : » : la page de l'application de la montre ou de la télévision. */
   appareil?: 'montre' | 'tele';
-  /** « page "x" dessinee pour 1440 par 900 : » : sur Mac, le rendu suit le CSS au point près, à l'échelle de la fenêtre ; sur Windows, la taille de la fenêtre qui s'ouvre. */
+  /** « page "x" dessinee pour 1440 par 900 : » : sur Mac et Windows, le rendu suit le CSS au point près, à l'échelle de la fenêtre ; sur Windows, aussi la taille de la fenêtre qui s'ouvre. */
   dessin?: { largeur: number; hauteur: number };
   /** « page "produit" avec parametre id : » : les valeurs lues dans l'adresse de la page. */
   parametres: string[];

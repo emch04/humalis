@@ -303,7 +303,7 @@ page "catalogue" :
 
   it('la session garde ses jetons au coffre et se renouvelle une seule fois', () => {
     const serveur = f.get(`${CODE}/Serveur.kt`)!;
-    expect(serveur).toContain('Coffre.ecrire(CLE_JETON, it)');
+    expect(serveur).toContain('Coffre.ecrire(CLE_JETON, neuf)');
     expect(serveur).toContain('brut("/auth/refresh", "POST"');
     expect(serveur).toContain('entetes["x-csrf-token"] = it');
   });

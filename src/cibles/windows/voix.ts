@@ -130,6 +130,8 @@ public static class ConversationHumalis
         _ = enCours.Demarrer();
     }
 
+    /// <summary>Une conversation tient le micro.</summary>
+    public static bool Active => enCours is { Fini: false };
     public static void Raccrocher() => enCours?.Terminer("raccroche");
     public static void CouperMicro() => enCours?.Micro(true);
     public static void ActiverMicro() => enCours?.Micro(false);
@@ -232,6 +234,9 @@ internal sealed class EchangeHumalis
         }
     }
 
+    /// <summary>Le compte qui a ouvert la conversation : elle ne se rouvre pas avec un autre.</summary>
+    private string? partie;
+
     private async Task Ouvrir()
     {
         while (!Fini)
@@ -248,7 +253,7 @@ internal sealed class EchangeHumalis
                 prete = false;
                 socket = null;
                 var neuve = false;
-                try { neuve = await Session.Renouveler(); } catch (Exception) { }
+                try { neuve = await Session.JetonNeuf(partie) is not null; } catch (Exception) { }
                 if (neuve) continue;
             }
             Terminer(CalculsVoixHumalis.Fin(code, raison, prete, horsLigne));
@@ -270,7 +275,8 @@ internal sealed class EchangeHumalis
             if (source.Session)
             {
                 entetes["x-humalis-mobile"] = "1";
-                if (Session.Jeton is { } jeton) entetes["Authorization"] = "Bearer " + jeton;
+                partie = Session.Jeton is { } jeton ? "Bearer " + jeton : null;
+                if (partie is not null) entetes["Authorization"] = partie;
             }
             else if (source.Jeton is { } cle) entetes[source.PlaceJeton is { } place && place.StartsWith("entete:") ? place[7..] : "Authorization"] = source.PlaceJeton is { } p && p.StartsWith("entete:") ? cle : "Bearer " + cle;
             foreach (var (nom, valeur) in entetes) s.Options.SetRequestHeader(nom, valeur);

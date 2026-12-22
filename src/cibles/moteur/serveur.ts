@@ -279,6 +279,22 @@ async function messageDu401(erreur, source) {
 const SOURCES = String.raw`
 class ErreurSource extends Error { constructor(code, message) { super(message); this.code = code; } }
 const MAXIMUM_SOURCES = 100;
+/**
+ * La dernière réponse de chaque lecture faite à l'ouverture d'une page. Dans la mémoire de l'onglet seulement, jamais dans le
+ * stockage du navigateur ; vidée avec la session, et à chaque envoi vers la source.
+ */
+const dernieresReponses = new Map();
+let ecrituresDesSources = 0;
+function oublierReponses(base) {
+  ecrituresDesSources++;
+  for (const cle of [...dernieresReponses.keys()]) if (cle.split(' ')[1].startsWith(base)) dernieresReponses.delete(cle);
+}
+function retenirReponse(cle, valeur) {
+  dernieresReponses.delete(cle);
+  if (valeur === undefined || valeur === ILLISIBLE) return;
+  dernieresReponses.set(cle, valeur);
+  if (dernieresReponses.size > MAXIMUM_SOURCES) dernieresReponses.delete(dernieresReponses.keys().next().value);
+}
 const cacheDesSources = {
   valeurs: new Map(), enCours: new Map(),
   /** Garde une réponse : ce qui a expiré part d'abord, puis les plus anciennes au-delà du plafond. */
@@ -368,15 +384,23 @@ function appelPret(adresse, options, appel, source) {
 }
 async function appelerSource(adresse, options, actuelle, appel) {
   const source = SOURCES[appel.source], lecture = options.method === 'GET';
-  appel.suivi?.({ statut: 'chargement', message: '' });
+  let montree = actuelle, cle = '';
+  const aMontrer = appel.deja && !appel.contourner;
+  if (!aMontrer) appel.suivi?.({ statut: 'chargement', message: '' });
   try {
     const { url, entetes } = appelPret(adresse, options, appel, source);
-    const cle = (source.session ? 'session' : 'public') + ' ' + url;
+    cle = (source.session ? 'session' : 'public') + ' ' + url;
     if (lecture && source.cache > 0 && !appel.contourner) {
       const garde = cacheDesSources.valeurs.get(cle);
       if (garde && garde.fin > Date.now()) return extraire(garde.valeur, source, appel, actuelle);
     }
-    const epoque = epoqueLectures;
+    // Une page déjà vue s'affiche tout de suite avec sa dernière réponse ; la nouvelle la remplace dès qu'elle arrive.
+    if (aMontrer) {
+      const connue = dernieresReponses.get(cle);
+      if (connue === undefined) appel.suivi?.({ statut: 'chargement', message: '' });
+      else { montree = extraire(connue, source, appel, actuelle); appel.deja(montree); appel.suivi?.(REPOS); }
+    }
+    const epoque = epoqueLectures, ecritures = ecrituresDesSources;
     let attente = lecture && !appel.contourner ? cacheDesSources.enCours.get(cle) : undefined;
     if (!attente) {
       attente = executerSource(url, options, entetes, source, lecture);
@@ -389,8 +413,9 @@ async function appelerSource(adresse, options, actuelle, appel) {
       }
     }
     const brut = await attente;
-    if (!lecture) cacheDesSources.vider(source.base);
+    if (!lecture) { cacheDesSources.vider(source.base); oublierReponses(source.base); }
     const lue = extraire(brut, source, appel, actuelle);
+    if (lecture && (appel.deja || dernieresReponses.has(cle)) && epoque === epoqueLectures && ecritures === ecrituresDesSources) retenirReponse(cle, brut);
     appel.suivi?.(REPOS);
     return lue;
   } catch (erreur) {
@@ -399,7 +424,9 @@ async function appelerSource(adresse, options, actuelle, appel) {
     if (appel.temoin) appel.temoin.refuse = true;
     appel.suivi?.({ statut: erreur instanceof ErreurSource && erreur.code === 404 ? 'introuvable' : 'erreur', message });
     if (!appel.silencieux) dire(message, 'erreur', appel.relancer);
-    return actuelle;
+    // Refusée par le serveur, la réponse montrée s'en va ; sur une coupure, elle reste à l'écran avec le message.
+    if (erreur instanceof ErreurSource && erreur.code < 500 && erreur.code !== 429) { dernieresReponses.delete(cle); return actuelle; }
+    return montree;
   }
 }
 /** Un nom de fichier sûr : ni dossier, ni caractère qu'un système refuse, ni nom vide. */
@@ -457,6 +484,7 @@ async function telechargerDeLaSource(adresse, nom, options) {
   }
 }
 globalThis.addEventListener?.('humalis:cache-session-vide', () => {
+  for (const cle of [...dernieresReponses.keys()]) if (cle.startsWith('session ')) dernieresReponses.delete(cle);
   for (const cle of [...cacheDesSources.valeurs.keys()]) if (cle.startsWith('session ')) cacheDesSources.valeurs.delete(cle);
   for (const cle of [...cacheDesSources.enCours.keys()]) if (cle.startsWith('session ')) cacheDesSources.enCours.delete(cle);
 });
@@ -712,10 +740,30 @@ export async function relireSession() {
   if (TRACER_SESSION && personne.v) tracer(true);
   pret.v = true;
 }
-/** « ouvrir la session avec reponse » : les cookies de la réponse font la session, elle est seulement relue. */
-async function ouvrirSession(dansUnEssai = false) {
+/**
+ * « ouvrir la session avec reponse » : les cookies de la réponse font la session, elle est relue. Quand le compte est encore
+ * celui d'avant (ou qu'on ne sait pas qui c'était), le jeton de la réponse dit à qui elle est : un cookie bloqué par le
+ * navigateur laisserait la session d'avant, et ce n'est pas un succès.
+ */
+async function ouvrirSession(jeton, dansUnEssai = false) {
+  const avant = pret.v ? personne.v?.id ?? null : undefined;
   await relireSession();
-  return personne.v !== null || refuser("La session n'a pas pu s'ouvrir.", dansUnEssai);
+  const id = personne.v?.id ?? null;
+  let ouverte = id !== null && avant !== undefined && String(id) !== String(avant);
+  if (id !== null && !ouverte) {
+    const compte = await compteDuJeton(jeton);
+    // Sans jeton lisible, seule une session d'avant connue fait douter.
+    ouverte = compte === null ? avant === undefined : compte === String(id);
+  }
+  return ouverte || refuser("La session n'a pas pu s'ouvrir.", dansUnEssai);
+}
+async function compteDuJeton(jeton) {
+  if (typeof jeton !== 'string' || !jeton) return null;
+  try {
+    const reponse = await fetch(BASE_AUTH + '/auth/me', { credentials: 'omit', cache: 'no-store', headers: { Authorization: 'Bearer ' + jeton } });
+    const id = reponse.ok ? (await reponse.json())?.data?.id : undefined;
+    return id === undefined || id === null ? null : String(id);
+  } catch { return null; }
 }
 async function seConnecter(email, motDePasse, dansUnEssai = false) {
   let reponse;

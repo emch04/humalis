@@ -33,9 +33,23 @@ export function porteursAncres(application: Application, ancres: ReadonlySet<str
 /** Vrai si l'un de ces composants est montré quelque part ici. */
 export function cite(noeuds: NoeudVue[], noms: ReadonlySet<string>): boolean {
   if (noms.size === 0) return false;
-  const json = JSON.stringify(noeuds);
-  return [...noms].some((nom) => json.includes(`"type":"composant","nom":${JSON.stringify(nom)}`));
+  let places = composantsMontres.get(noeuds);
+  if (!places) {
+    const vus = new Set<string>();
+    const lire = (x: unknown): void => {
+      if (!x || typeof x !== 'object') return;
+      const o = x as { type?: unknown; nom?: unknown };
+      if (o.type === 'composant' && typeof o.nom === 'string') vus.add(o.nom);
+      for (const v of Array.isArray(x) ? x : Object.values(x)) lire(v);
+    };
+    lire(noeuds);
+    composantsMontres.set(noeuds, (places = vus));
+  }
+  for (const nom of places) if (noms.has(nom)) return true;
+  return false;
 }
+/** Les composants montrés dans une suite d'éléments, lus une seule fois. */
+const composantsMontres = new WeakMap<NoeudVue[], Set<string>>();
 
 /** Vrai si l'un de ces éléments, sans bloc autour, est un composant ancré : une pile paresseuse ne le ferait pas vivre hors de l'écran. */
 export const contientAncre = (noeuds: NoeudVue[], ancres: ReadonlySet<string>): boolean =>

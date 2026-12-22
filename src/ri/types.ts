@@ -174,6 +174,10 @@ export interface Application {
 export type ActionVoixRI =
   | { type: 'voix'; operation: 'parler'; source: string; adresse: string; morceaux?: MorceauAdresseRI[]; parametres: { cle: string; valeur: Valeur }[]; variable: string }
   | { type: 'voix'; operation: 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'arreterEnregistrement' | 'arreterReponse' }
+  /** « arreter la dictee » ; `attendre` : la suite attend que le micro soit rendu (src/ri/micro.ts). */
+  | { type: 'voix'; operation: 'arreterDictee'; attendre?: true }
+  /** « dicter dans champ "Message" » : l'identifiant du champ, ou la variable ; la langue par son code ; « sinon en ligne ». */
+  | { type: 'voix'; operation: 'dicter'; champ?: string; variable?: string; langue: string; suitLaLangue?: true; enLigne?: true; apresConversation?: true }
   | { type: 'voix'; operation: 'basDuFil'; fil: string };
 
 /** Une API existante : ce que le code produit doit savoir pour l'appeler. Un jeton secret n'y figure jamais. */
@@ -755,7 +759,7 @@ export interface Ecran {
   barreSysteme?: { icone?: string };
   /** « sur montre », « sur tele » : la page de l'application de la montre ou de la télévision. */
   appareil?: 'montre' | 'tele';
-  /** « dessinee pour 1440 par 900 » : sur Mac, le rendu suit le CSS au point près ; sur Windows, la taille de la fenêtre qui s'ouvre. */
+  /** « dessinee pour 1440 par 900 » : sur Apple et Windows, le rendu suit le CSS au point près ; sur Windows, aussi la taille de la fenêtre qui s'ouvre. */
   dessin?: { largeur: number; hauteur: number; /** « en pleine fenetre » aussi : sur Mac, un pixel du CSS vaut un point, et « @media » suit la fenêtre. */ pleine?: true };
   /** Les variables déclarées au premier niveau de la page. */
   etat: Etat[];
@@ -1209,6 +1213,8 @@ export interface Saisie {
 }
 
 export interface Gestionnaire {
+  /** Écrit dans « sur site : », « sur macos : »… : l'événement ne vaut que là (« site », « ios+macos »). */
+  plateforme?: string;
   declencheur:
     | 'clic'
     | 'survol'
@@ -1497,6 +1503,8 @@ type ActionSeule =
   | { type: 'connexion'; email: Valeur; motDePasse: Valeur }
   /** « ouvrir la session avec reponse » : la réponse d'une API porte la session (token, refreshToken). */
   | { type: 'ouvertureSession'; reponse: Valeur }
+  /** La même, avant d'ouvrir : une réponse de forme inconnue perd ses jetons (token, refreshToken). */
+  | { type: 'retraitJetons'; nom: string }
   /** « se connecter avec google » : la fenêtre de Google, puis la session d'un compte déjà connu. */
   | { type: 'connexionGoogle'; externe?: ConnexionExterneRI }
   /** « se connecter avec apple ». */
@@ -1694,7 +1702,7 @@ export type Valeur =
   /** « mouvement est reduit » : la personne a demandé de réduire les animations. */
   | { type: 'mouvementReduit' }
   /** « micro est coupe » d'une conversation, « un son joue », « "fil" est remonte » (`fil` : l'identifiant du bloc). */
-  | { type: 'voix'; etat: 'microCoupe' | 'sonJoue' | 'filRemonte' | 'enregistre'; fil?: string }
+  | { type: 'voix'; etat: 'microCoupe' | 'sonJoue' | 'filRemonte' | 'enregistre' | 'dicte' | 'dicteePossible'; fil?: string }
   /** « verification humaine » dans une action : le jeton du contrôle anti-robots de la page. */
   | { type: 'jetonVerification' }
   /** « adresse de la source "atelier" » : l'adresse de base de la source, telle que réglée pour la construction. */

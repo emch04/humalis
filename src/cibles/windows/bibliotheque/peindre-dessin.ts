@@ -1,0 +1,546 @@
+/** « dessinee pour » sur Windows : les fonds, les bords, les ombres, les dessins et les textes (Humalis/PeindreDessin.cs). */
+export const PEINDRE_DESSIN_CS = String.raw`// Produit par Humalis : ce que le CSS d'une page « dessinee pour » peint, avec WPF.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Humalis;
+
+public static class PeintreDessin
+{
+    /// <summary>Un rectangle aux coins arrondis, chacun le sien ; des coins trop grands se partagent le côté, comme en CSS.</summary>
+    public static Geometry Forme(Rect r, double[] coins, double z, double ecart = 0)
+    {
+        r = new Rect(r.X - ecart, r.Y - ecart, Math.Max(0, r.Width + 2 * ecart), Math.Max(0, r.Height + 2 * ecart));
+        var c = coins.Select(v => v <= 0 ? 0 : Math.Max(0, v * z + ecart)).ToArray();
+        if (c.All(v => v == 0)) return new RectangleGeometry(r);
+        double Part(double a, double b, double cote) => a + b > cote && a + b > 0 ? cote / (a + b) : 1;
+        var k = new[] { Part(c[0], c[1], r.Width), Part(c[3], c[2], r.Width), Part(c[0], c[3], r.Height), Part(c[1], c[2], r.Height) }.Min();
+        for (var i = 0; i < 4; i++) c[i] *= k;
+        if (c.All(v => v == c[0])) return new RectangleGeometry(r, c[0], c[0]);
+        var g = new StreamGeometry();
+        using (var t = g.Open())
+        {
+            void Coin(double rayon, Point p) { if (rayon > 0) t.ArcTo(p, new Size(rayon, rayon), 0, false, SweepDirection.Clockwise, true, false); }
+            t.BeginFigure(new Point(r.Left + c[0], r.Top), true, true);
+            t.LineTo(new Point(r.Right - c[1], r.Top), true, false); Coin(c[1], new Point(r.Right, r.Top + c[1]));
+            t.LineTo(new Point(r.Right, r.Bottom - c[2]), true, false); Coin(c[2], new Point(r.Right - c[2], r.Bottom));
+            t.LineTo(new Point(r.Left + c[3], r.Bottom), true, false); Coin(c[3], new Point(r.Left, r.Bottom - c[3]));
+            t.LineTo(new Point(r.Left, r.Top + c[0]), true, false); Coin(c[0], new Point(r.Left + c[0], r.Top));
+        }
+        g.Freeze();
+        return g;
+    }
+
+    public static Geometry Polygone((MesureDessin X, MesureDessin Y)[] points, Size t, ContexteDessin x)
+    {
+        var lus = points.Select(p => new Point(p.X.En(t.Width, x) ?? 0, p.Y.En(t.Height, x) ?? 0)).ToList();
+        var g = new StreamGeometry();
+        using (var c = g.Open()) { c.BeginFigure(lus[0], true, true); c.PolyLineTo(lus.Skip(1).ToList(), true, false); }
+        g.Freeze();
+        return g;
+    }
+
+    private static Brush Pinceau(Color c) => StyleDessine.Geler(new SolidColorBrush(c));
+    private static Color Opaque(Color c, double part) => Color.FromArgb((byte)Math.Clamp(Math.Round(255 * part), 0, 255), c.R, c.G, c.B);
+
+    /// <summary>
+    /// Les ombres portées. WPF ne sait flouter qu'un élément entier : l'ombre est peinte en couches, de la plus large à la plus
+    /// serrée, dont les opacités réunies suivent la courbe du flou d'un navigateur. Rien n'est peint sous la boîte.
+    /// </summary>
+    public static void Ombres(DrawingContext dc, StyleDessine s, Rect r, double z)
+    {
+        foreach (var o in s.Ombres.Reverse())
+        {
+            if (o.Dedans || o.C.A == 0) continue;
+            var large = (o.Flou + o.Etendue + Math.Abs(o.X) + Math.Abs(o.Y)) * z + 4;
+            var dehors = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(Rect.Inflate(r, large, large)), Forme(r, s.Coins, z));
+            dc.PushClip(dehors);
+            Couches(dc, o, new Rect(r.X + o.X * z, r.Y + o.Y * z, r.Width, r.Height), s.Coins, z, o.Etendue * z, 1);
+            dc.Pop();
+        }
+    }
+
+    private static void Couches(DrawingContext dc, OmbreDessin o, Rect r, double[] coins, double z, double etendue, int sens)
+    {
+        var flou = o.Flou * z;
+        var force = o.C.A / 255.0;
+        if (flou < 0.5) { dc.DrawGeometry(Pinceau(o.C), null, Forme(r, coins, z, etendue)); return; }
+        var n = (int)Math.Clamp(Math.Ceiling(flou), 6, 32);
+        double avant = 0;
+        for (var i = 0; i <= n; i++)
+        {
+            var d = flou * (1 - 2.0 * i / n);
+            // La part de l'ombre à cette distance du bord : une courbe en cloche, d'écart type égal à la moitié du flou.
+            var voulue = force / (1 + Math.Exp(3.4 * d / flou));
+            var part = avant >= 1 ? 0 : 1 - (1 - voulue) / (1 - avant);
+            avant = voulue;
+            if (part <= 0.0015) continue;
+            if (r.Width + 2 * (etendue + d) <= 0 || r.Height + 2 * (etendue + d) <= 0) break;
+            dc.DrawGeometry(Pinceau(Opaque(o.C, part)), null, Forme(r, coins, z, etendue + d * sens));
+        }
+    }
+
+    private static void OmbresDedans(DrawingContext dc, StyleDessine s, Rect r, double z)
+    {
+        foreach (var o in s.Ombres.Where(o => o.Dedans && o.C.A > 0))
+        {
+            var forme = Forme(r, s.Coins, z);
+            dc.PushClip(forme);
+            var trou = new Rect(r.X + o.X * z, r.Y + o.Y * z, r.Width, r.Height);
+            var grand = new RectangleGeometry(Rect.Inflate(r, 200, 200));
+            var flou = o.Flou * z;
+            var n = flou < 0.5 ? 0 : (int)Math.Clamp(Math.Ceiling(flou), 4, 20);
+            double avant = 0;
+            for (var i = 0; i <= n; i++)
+            {
+                // De la plus serrée (contre le bord) à la plus large.
+                var d = n == 0 ? 0 : flou * (2.0 * i / n - 1);
+                var voulue = n == 0 ? o.C.A / 255.0 : o.C.A / 255.0 / (1 + Math.Exp(3.4 * -d / flou));
+                var part = 1 - (1 - voulue) / (1 - avant);
+                avant = Math.Min(voulue, 0.999);
+                dc.DrawGeometry(Pinceau(Opaque(o.C, part)), null, new CombinedGeometry(GeometryCombineMode.Exclude, grand, Forme(trou, s.Coins, z, -o.Etendue * z + d)));
+            }
+            dc.Pop();
+        }
+    }
+
+    public static void Peindre(DrawingContext dc, StyleDessine s, Rect r, double pixels, bool ombres)
+    {
+        if (r.Width <= 0 || r.Height <= 0) return;
+        var x = Dessin.Contexte;
+        var z = x.Z;
+        if (ombres) Ombres(dc, s, r, z);
+        var forme = Forme(r, s.Coins, z);
+        if (s.Masque is { } m && m < IconesDessinees.Masques.Length) IconesDessinees.Masques[m].Peindre(dc, r, Pinceau(s.Fonds.FirstOrDefault(f => f.C is not null)?.C ?? s.Encre));
+        else
+        {
+            if (s.Voile is { } voile && Degrade(voile, r, z) is { } efface) { dc.PushOpacityMask(efface); Fonds(dc, s, r, x, forme); dc.Pop(); }
+            else Fonds(dc, s, r, x, forme);
+        }
+        // Une image de fond SVG : par-dessus la couleur, sous le contenu, avec ses propres couleurs.
+        if (s.IconeFond is { } fi && fi < IconesDessinees.Masques.Length)
+        {
+            var icone = IconesDessinees.Masques[fi];
+            dc.PushClip(forme);
+            icone.Peindre(dc, s.PlaceIcone is { } place ? Cadre(place, new Size(icone.Largeur, icone.Hauteur), r, x) : r, s.Pinceau);
+            dc.Pop();
+        }
+        OmbresDedans(dc, s, r, z);
+        Bords(dc, s, r, z, pixels, forme);
+    }
+
+    private static void Fonds(DrawingContext dc, StyleDessine s, Rect r, ContexteDessin x, Geometry forme)
+    {
+        foreach (var f in s.Fonds)
+        {
+            if (f.C is { } c) { if (c.A > 0) dc.DrawGeometry(Pinceau(c), null, forme); }
+            else if (f.Lineaire is not null || f.Radial is not null)
+            {
+                var place = f.Tuile?.Cadre(r, x) ?? r;
+                if (place.Width <= 0 || place.Height <= 0 || Degrade(f, place, x.Z) is not { } pinceau) continue;
+                if (f.Tuile is null) { dc.DrawGeometry(pinceau, null, forme); continue; }
+                dc.PushClip(forme);
+                dc.DrawRectangle(pinceau, null, place);
+                dc.Pop();
+            }
+            else if (f.Image is { } i && Photo(i.N) is { } photo)
+            {
+                dc.PushClip(forme);
+                dc.DrawImage(photo, Cadre(i, new Size(photo.PixelWidth, photo.PixelHeight), r, x));
+                dc.Pop();
+            }
+        }
+    }
+
+    /// <summary>Un dégradé dans ce rectangle, comme CSS le décrit : son angle, ou son centre et ses rayons.</summary>
+    private static Brush? Degrade(FondDessin f, Rect r, double z)
+    {
+        if (f.Lineaire is { } l)
+        {
+            var a = f.Angle * Math.PI / 180;
+            var longueur = Math.Abs(r.Width * Math.Sin(a)) + Math.Abs(r.Height * Math.Cos(a));
+            var (arrets, bout) = Arrets(l, longueur, z);
+            var debut = new Point(r.X + r.Width / 2 - Math.Sin(a) * longueur / 2, r.Y + r.Height / 2 + Math.Cos(a) * longueur / 2);
+            return new LinearGradientBrush(arrets, debut, new Point(debut.X + Math.Sin(a) * bout, debut.Y - Math.Cos(a) * bout)) { MappingMode = BrushMappingMode.Absolute };
+        }
+        if (f.Radial is { } p && f.ArretsRadial is { } rayons)
+        {
+            double cx = r.Width * p[0] / 100, cy = r.Height * p[1] / 100, rx = Math.Max(0.1, r.Width * p[2] / 100), ry = Math.Max(0.1, r.Height * p[3] / 100);
+            // Un cercle : le même rayon partout, jusqu'au coin le plus éloigné.
+            if (f.Cercle) rx = ry = Math.Max(0.1, Math.Sqrt(Math.Pow(Math.Max(cx, r.Width - cx), 2) + Math.Pow(Math.Max(cy, r.Height - cy), 2)));
+            var (arrets, bout) = Arrets(rayons, rx, z);
+            var centre = new Point(r.X + cx, r.Y + cy);
+            return new RadialGradientBrush(arrets) { MappingMode = BrushMappingMode.Absolute, Center = centre, GradientOrigin = centre, RadiusX = bout, RadiusY = bout * ry / rx };
+        }
+        return null;
+    }
+
+    /// <summary>Les arrêts sur cette longueur : une part, et des pixels. Un arrêt au-delà du bout allonge le dégradé : on le peint jusqu'à lui.</summary>
+    private static (GradientStopCollection, double) Arrets(ArretDessin[] l, double longueur, double z)
+    {
+        var places = l.Select(a => Math.Max(0, a.P * longueur + a.Q * z)).ToArray();
+        var bout = Math.Max(Math.Max(0.1, longueur), places.DefaultIfEmpty(0).Max());
+        return (new GradientStopCollection(l.Zip(places, (a, p) => new GradientStop(a.C, p / bout))), bout);
+    }
+
+    private static void Bords(DrawingContext dc, StyleDessine s, Rect r, double z, double pixels, Geometry forme)
+    {
+        // Comme un navigateur : une épaisseur tombe sur un pixel entier, jamais à zéro.
+        double Ep(double v) => v <= 0 ? 0 : Math.Max(1, Math.Floor(v * z * pixels + 0.01)) / pixels;
+        var e = s.BordsEp.Select(Ep).ToArray();
+        if (e.All(v => v == 0)) return;
+        if (e.All(v => v == e[0]) && s.BordsC.All(c => c == s.BordsC[0]))
+        {
+            var pen = new Pen(Pinceau(s.BordsC[0]), e[0]);
+            pen.Freeze();
+            dc.DrawGeometry(null, pen, Forme(r, s.Coins, z, -e[0] / 2));
+            return;
+        }
+        dc.PushClip(forme);
+        void Cote(int i, Rect cote) { if (e[i] > 0 && s.BordsC[i].A > 0) dc.DrawRectangle(Pinceau(s.BordsC[i]), null, cote); }
+        Cote(0, new Rect(r.X, r.Y, r.Width, e[0]));
+        Cote(1, new Rect(r.Right - e[1], r.Y, e[1], r.Height));
+        Cote(2, new Rect(r.X, r.Bottom - e[2], r.Width, e[2]));
+        Cote(3, new Rect(r.X, r.Y, e[3], r.Height));
+        dc.Pop();
+    }
+
+    /// <summary>La place d'une image de fond, comme « background-size » et « background-position » la décrivent.</summary>
+    private static Rect Cadre(ImageFondDessin i, Size image, Rect r, ContexteDessin x)
+    {
+        if (image.Width <= 0 || image.Height <= 0) return Rect.Empty;
+        var rapport = image.Width / image.Height;
+        double l = image.Width * x.Z, h = image.Height * x.Z;
+        if (i.S is "cover" or "contain")
+        {
+            double a = r.Width / image.Width, b = r.Height / image.Height, k = i.S == "cover" ? Math.Max(a, b) : Math.Min(a, b);
+            (l, h) = (image.Width * k, image.Height * k);
+        }
+        else if (i.W?.En(r.Width, x) is { } lw) (l, h) = (lw, i.H?.En(r.Height, x) ?? lw / rapport);
+        else if (i.H?.En(r.Height, x) is { } lh) (l, h) = (lh * rapport, lh);
+        return new Rect(r.X + (i.X.En(r.Width - l, x) ?? 0), r.Y + (i.Y.En(r.Height - h, x) ?? 0), l, h);
+    }
+
+    private static readonly Dictionary<string, BitmapSource?> photos = new();
+    private static BitmapSource? Photo(string nom)
+    {
+        if (photos.TryGetValue(nom, out var lue)) return lue;
+        try { lue = new BitmapImage(new Uri("pack://application:,,,/Ressources/" + nom)); lue.Freeze(); }
+        catch (Exception) { lue = null; }
+        return photos[nom] = lue;
+    }
+}
+
+/// <summary>Un dessin du projet (un SVG lu à la compilation) : ses tracés, dans leurs unités.</summary>
+public sealed class IconeDessin
+{
+    private sealed record Trace(Geometry Forme, JsonElement? Remplissage, JsonElement? Trait, double Opacite);
+    public double Largeur { get; private init; }
+    public double Hauteur { get; private init; }
+    private string? cadrage;
+    private double[] range = { 0.5, 0.5 };
+    private List<Trace> traces = new();
+
+    public static IconeDessin Lire(string json)
+    {
+        var j = JsonDocument.Parse(json).RootElement;
+        double[]? Nombres(JsonElement e, string nom) => e.TryGetProperty(nom, out var v) ? v.EnumerateArray().Select(n => n.GetDouble()).ToArray() : null;
+        return new IconeDessin
+        {
+            Largeur = j.GetProperty("largeur").GetDouble(), Hauteur = j.GetProperty("hauteur").GetDouble(),
+            cadrage = j.TryGetProperty("cadrage", out var c) ? c.GetString() : null, range = Nombres(j, "alignement") ?? new[] { 0.5, 0.5 },
+            traces = j.GetProperty("traces").EnumerateArray().Select(t =>
+            {
+                var forme = Chemin(t.GetProperty("commandes").GetString()!, Nombres(t, "valeurs")!);
+                double[]? echelle = Nombres(t, "echelle"), deplace = Nombres(t, "translation");
+                var tourne = MesureDessin.Nombre(t, "rotation");
+                if (echelle is not null || deplace is not null || tourne is not null)
+                {
+                    var m = new Matrix();
+                    m.Scale(echelle?[0] ?? 1, echelle?[1] ?? 1); m.Rotate(tourne ?? 0); m.Translate(deplace?[0] ?? 0, deplace?[1] ?? 0);
+                    forme = forme.Clone(); forme.Transform = new MatrixTransform(m); forme.Freeze();
+                }
+                return new Trace(forme, t.TryGetProperty("remplissage", out var r) ? r : null, t.TryGetProperty("trait", out var s) ? s : null, MesureDessin.Nombre(t, "op") ?? 1);
+            }).ToList(),
+        };
+    }
+
+    private static Geometry Chemin(string commandes, double[] v)
+    {
+        var i = 0;
+        Point P() { i += 2; return new Point(v[i - 2], v[i - 1]); }
+        var g = new PathGeometry { FillRule = FillRule.Nonzero };
+        PathFigure? f = null;
+        foreach (var c in commandes)
+            switch (c)
+            {
+                case 'M': g.Figures.Add(f = new PathFigure { StartPoint = P() }); break;
+                case 'L': f!.Segments.Add(new LineSegment(P(), true)); break;
+                case 'C': f!.Segments.Add(new BezierSegment(P(), P(), P(), true)); break;
+                default:
+                    f!.IsClosed = true;
+                    var depart = f.StartPoint;
+                    g.Figures.Add(f = new PathFigure { StartPoint = depart });
+                    break;
+            }
+        g.Freeze();
+        return g;
+    }
+
+    /// <summary>Peint dans ce cadre, à la couleur du texte là où le SVG dit « currentColor ».</summary>
+    public void Peindre(DrawingContext dc, Rect r, Brush encre)
+    {
+        if (r.IsEmpty || r.Width <= 0 || r.Height <= 0) return;
+        double x = r.Width / Largeur, y = r.Height / Hauteur, e = cadrage == "couvre" ? Math.Max(x, y) : Math.Min(x, y);
+        var etire = cadrage == "etire";
+        double ex = etire ? x : e, ey = etire ? y : e, dx = etire ? 0 : (r.Width - Largeur * e) * range[0], dy = etire ? 0 : (r.Height - Hauteur * e) * range[1];
+        dc.PushClip(new RectangleGeometry(r));
+        dc.PushTransform(new MatrixTransform(ex, 0, 0, ey, r.X + dx, r.Y + dy));
+        foreach (var t in traces)
+        {
+            if (t.Opacite <= 0) continue;
+            Brush? plein = null;
+            Pen? trait = null;
+            if (t.Remplissage is { } p) plein = Couleur(p, encre, t.Opacite);
+            if (t.Trait is { } s)
+            {
+                var k = s.TryGetProperty("fixe", out var fixe) && fixe.ValueKind == JsonValueKind.True ? 1 / Math.Max(0.001, Math.Min(ex, ey)) : 1;
+                var epaisseur = s.GetProperty("epaisseur").GetDouble() * k;
+                var bout = Mot(s, "bout") switch { "butt" => PenLineCap.Flat, "square" => PenLineCap.Square, _ => PenLineCap.Round };
+                trait = new Pen(Couleur(s, encre, t.Opacite), epaisseur) { StartLineCap = bout, EndLineCap = bout, DashCap = bout, LineJoin = Mot(s, "jointure") switch { "miter" => PenLineJoin.Miter, "bevel" => PenLineJoin.Bevel, _ => PenLineJoin.Round } };
+                if (s.TryGetProperty("tirets", out var tirets) && epaisseur > 0) trait.DashStyle = new DashStyle(tirets.EnumerateArray().Select(n => n.GetDouble() * k / epaisseur), (MesureDessin.Nombre(s, "decalage") ?? 0) * k / epaisseur);
+            }
+            dc.DrawGeometry(plein, trait, t.Forme);
+        }
+        dc.Pop();
+        dc.Pop();
+    }
+
+    private static string? Mot(JsonElement j, string nom) => j.TryGetProperty(nom, out var v) ? v.GetString() : null;
+    private static Color Teinte(JsonElement c) { byte O(int i) => (byte)Math.Clamp(Math.Round(c[i].GetDouble() * 255), 0, 255); return Color.FromArgb(O(3), O(0), O(1), O(2)); }
+
+    private static Brush Couleur(JsonElement j, Brush encre, double opacite)
+    {
+        Brush b;
+        GradientStopCollection Arrets(JsonElement d) => new(d.GetProperty("arrets").EnumerateArray().Select(a => new GradientStop(Teinte(a.GetProperty("c")), a.GetProperty("p").GetDouble())));
+        Point P(JsonElement d, string nom) => new(d.GetProperty(nom)[0].GetDouble(), d.GetProperty(nom)[1].GetDouble());
+        if (j.TryGetProperty("degrade", out var l)) b = new LinearGradientBrush(Arrets(l), P(l, "de"), P(l, "a"));
+        else if (j.TryGetProperty("radial", out var r))
+        {
+            var centre = new Point(r.GetProperty("cx").GetDouble(), r.GetProperty("cy").GetDouble());
+            var rayon = r.GetProperty("r").GetDouble();
+            b = new RadialGradientBrush(Arrets(r)) { Center = centre, GradientOrigin = new Point(MesureDessin.Nombre(r, "fx") ?? centre.X, MesureDessin.Nombre(r, "fy") ?? centre.Y), RadiusX = rayon, RadiusY = rayon };
+        }
+        else b = j.TryGetProperty("couleur", out var c) ? new SolidColorBrush(Teinte(c)) : encre.Clone();
+        b.Opacity *= opacite * j.GetProperty("opacite").GetDouble();
+        b.Freeze();
+        return b;
+    }
+}
+
+/// <summary>Un dessin du projet, ou l'icône de Windows du même nom, dans toute sa place.</summary>
+public sealed class IconeTracee : FrameworkElement
+{
+    private string nom = "";
+    private Brush encre = Brushes.Black;
+    public IconeTracee() { AutomationProperties.SetName(this, ""); IsHitTestVisible = false; }
+    public void Regler(string nom, Brush encre) { (this.nom, this.encre) = (nom, encre); InvalidateVisual(); }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        var place = new Rect(RenderSize);
+        if (IconesDessinees.Table.TryGetValue(nom, out var dessin)) { dessin.Peindre(dc, place, encre); return; }
+        var cote = Math.Min(place.Width, place.Height);
+        if (cote <= 0) return;
+        if (IconesDessinees.Site.TryGetValue(nom, out var svg))
+        {
+            dc.PushTransform(new TranslateTransform((place.Width - cote) / 2, (place.Height - cote) / 2));
+            Svg.Tracer(dc, svg, encre, cote);
+            dc.Pop();
+            return;
+        }
+        var glyphe = new FormattedText(Icones.Glyphe(nom), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(Icones.Police, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), cote, encre, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        dc.DrawText(glyphe, new Point((place.Width - glyphe.Width) / 2, (place.Height - glyphe.Height) / 2));
+    }
+}
+
+/// <summary>La case d'un « champ … avec case » : un carré, plein et coché dans la couleur « accent-color ».</summary>
+public sealed class CaseTracee : FrameworkElement
+{
+    private StyleDessine style = StyleDessine.Racine;
+    private bool cochee;
+    public void Regler(StyleDessine? s, bool cochee) { style = s ?? style; this.cochee = cochee; InvalidateVisual(); }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        var cote = Math.Min(ActualWidth, ActualHeight);
+        if (cote <= 2) return;
+        var r = new Rect((ActualWidth - cote) / 2 + 0.5, (ActualHeight - cote) / 2 + 0.5, cote - 1, cote - 1);
+        var accent = StyleDessine.Geler(new SolidColorBrush(style.Accent ?? Color.FromRgb(0x00, 0x75, 0xFF)));
+        if (!cochee) { dc.DrawRoundedRectangle(Brushes.White, new Pen(new SolidColorBrush(Color.FromRgb(0x76, 0x76, 0x76)), 1), r, 2, 2); return; }
+        dc.DrawRoundedRectangle(accent, null, r, 2, 2);
+        var c = accent.Color;
+        var clair = (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255 > 0.6;
+        var pen = new Pen(clair ? Brushes.Black : Brushes.White, cote / 7) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        Point P(double x, double y) => new(r.X + x * r.Width, r.Y + y * r.Height);
+        dc.DrawLine(pen, P(0.22, 0.52), P(0.42, 0.72));
+        dc.DrawLine(pen, P(0.42, 0.72), P(0.78, 0.30));
+    }
+}
+
+/// <summary>
+/// Un texte, posé comme par un navigateur : la hauteur de ligne du CSS, le texte au milieu de sa ligne, l'espacement des lettres
+/// (WPF n'en a pas), et « … » quand la place manque.
+/// </summary>
+public sealed class TexteDessine : FrameworkElement
+{
+    private StyleDessine allure = StyleDessine.Racine;
+    private string texte = "";
+    private readonly Dictionary<double, List<string>> coupes = new();
+    private readonly Dictionary<string, double> largeurs = new();
+
+    public StyleDessine Allure { get => allure; set { if (ReferenceEquals(allure, value)) return; allure = value; Relire(); BoiteDessinee.Changer(this); } }
+    public string Texte { get => texte; set { if (texte == value) return; texte = value; Relire(); BoiteDessinee.Changer(this); } }
+
+    internal void Relire() { coupes.Clear(); largeurs.Clear(); InvalidateMeasure(); InvalidateVisual(); }
+
+    private double Z => Dessin.Contexte.Z;
+    private string Lu => allure.Casse switch { "u" => texte.ToUpper(CultureInfo.CurrentCulture), "l" => texte.ToLower(CultureInfo.CurrentCulture), _ => texte };
+
+    private static double Naturelle(StyleDessine s) => s.Police.FontFamily.LineSpacing;
+    /// <summary>La hauteur d'une ligne (« line-height »), ou celle de la police.</summary>
+    public static double HauteurDeLigne(StyleDessine s, double z) => s.HauteurLigne is { } p ? p * z : s.Interligne is { } i ? i * s.Taille * z : Naturelle(s) * s.Taille * z;
+
+    private FormattedText Mettre(string t)
+    {
+        var f = new FormattedText(t, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, allure.Police, Math.Max(0.1, allure.Taille * Z), allure.Pinceau, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        if (allure.Trait == "u") f.SetTextDecorations(TextDecorations.Underline);
+        else if (allure.Trait == "b") f.SetTextDecorations(TextDecorations.Strikethrough);
+        return f;
+    }
+
+    private double Largeur(string t)
+    {
+        if (t.Length == 0) return 0;
+        if (largeurs.TryGetValue(t, out var l)) return l;
+        return largeurs[t] = Mettre(t).WidthIncludingTrailingWhitespace + allure.Espacement * Z * new StringInfo(t).LengthInTextElements;
+    }
+
+    /// <summary>Le texte coupé en lignes de cette largeur, entre les mots ; un mot plus long que la ligne reste entier.</summary>
+    private List<string> Couper(double large)
+    {
+        if (coupes.TryGetValue(large, out var lues)) return lues;
+        var lignes = new List<string>();
+        foreach (var paragraphe in Lu.Replace("\r", "").Split('\n'))
+        {
+            var mots = paragraphe.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (allure.UneLigne || double.IsInfinity(large)) { lignes.Add(string.Join(" ", mots)); continue; }
+            var ligne = "";
+            foreach (var morceau in mots.SelectMany(Morceaux))
+            {
+                var suite = ligne.Length == 0 ? morceau.Texte : ligne + (morceau.Colle ? "" : " ") + morceau.Texte;
+                if (ligne.Length > 0 && Largeur(suite) > large + 0.05) { lignes.Add(ligne); suite = morceau.Texte; }
+                ligne = suite;
+            }
+            lignes.Add(ligne);
+        }
+        var limite = allure.UneLigne && allure.Points ? 1 : allure.Lignes ?? int.MaxValue;
+        if (lignes.Count > limite)
+        {
+            lignes = lignes.Take(limite).ToList();
+            lignes[^1] = Tronquer(lignes[^1] + " …", large, true);
+        }
+        else if (allure.Points && allure.UneLigne && lignes.Count > 0) lignes[0] = Tronquer(lignes[0], large, false);
+        return coupes[large] = lignes;
+    }
+
+    /// <summary>Un mot se coupe aussi après un trait d'union, comme dans un navigateur.</summary>
+    private static IEnumerable<(string Texte, bool Colle)> Morceaux(string mot)
+    {
+        var debut = 0;
+        for (var i = 1; i < mot.Length - 1; i++)
+        {
+            if (mot[i] is not ('-' or '–' or '—') || !char.IsLetterOrDigit(mot[i + 1]) || !char.IsLetter(mot[i - 1])) continue;
+            yield return (mot[debut..(i + 1)], debut > 0);
+            debut = i + 1;
+        }
+        yield return (mot[debut..], debut > 0);
+    }
+
+    private string Tronquer(string t, double large, bool marque)
+    {
+        if (double.IsInfinity(large) || (!marque && Largeur(t) <= large + 0.5)) return t;
+        var reste = t.TrimEnd('…', ' ');
+        while (reste.Length > 0 && Largeur(reste + "…") > large) reste = reste[..^1].TrimEnd();
+        return reste + "…";
+    }
+
+    /// <summary>La largeur sous laquelle un mot serait coupé ; toute la ligne quand elle ne se coupe pas.</summary>
+    public double PlusLongMot => allure.Taille <= 0 ? 0 : allure.UneLigne ? Couper(double.PositiveInfinity).Select(Largeur).DefaultIfEmpty(0).Max()
+        : Lu.Split(new[] { ' ', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries).SelectMany(Morceaux).Select(m => Largeur(m.Texte)).DefaultIfEmpty(0).Max();
+
+    protected override Size MeasureOverride(Size dispo)
+    {
+        if (allure.Taille <= 0) return new Size(0, 0);
+        var lignes = Couper(dispo.Width);
+        var large = lignes.Count == 0 ? 0 : lignes.Max(Largeur);
+        // Arrondie au centième supérieur : placé dans sa propre largeur, le texte ne se coupe pas une seconde fois.
+        return new Size(Math.Min(Math.Ceiling(large * 100) / 100, dispo.Width), lignes.Count * HauteurDeLigne(allure, Z));
+    }
+
+    /// <summary>La ligne de base de la première ligne, depuis le haut.</summary>
+    public double LigneDeBase
+    {
+        get
+        {
+            var t = allure.Taille * Z;
+            return (HauteurDeLigne(allure, Z) - Naturelle(allure) * t) / 2 + allure.Police.FontFamily.Baseline * t;
+        }
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (allure.Taille <= 0) return;
+        var haut = HauteurDeLigne(allure, Z);
+        var y = 0.0;
+        foreach (var ligne in Couper(ActualWidth))
+        {
+            var x = allure.Ta switch { "c" => (ActualWidth - Largeur(ligne)) / 2, "e" => ActualWidth - Largeur(ligne), _ => 0 };
+            if (ligne.Length > 0) Ecrire(dc, ligne, x, y + LigneDeBase);
+            y += haut;
+        }
+    }
+
+    private void Ecrire(DrawingContext dc, string ligne, double x, double pied)
+    {
+        if (allure.Espacement != 0 && allure.Trait is null && allure.Police.TryGetGlyphTypeface(out var police) && ligne.All(c => police.CharacterToGlyphMap.ContainsKey(c)))
+        {
+            // Lettre à lettre : l'avance de chacune, l'écart du CSS en plus.
+            var t = allure.Taille * Z;
+            var rangs = ligne.Select(c => police.CharacterToGlyphMap[c]).ToArray();
+            var avances = rangs.Select(g => police.AdvanceWidths[g] * t + allure.Espacement * Z).ToArray();
+            dc.DrawGlyphRun(allure.Pinceau, new GlyphRun(police, 0, false, t, (float)VisualTreeHelper.GetDpi(this).PixelsPerDip, rangs, new Point(x, pied), avances, null, null, null, null, null, null));
+            return;
+        }
+        var f = Mettre(ligne);
+        dc.DrawText(f, new Point(x, pied - f.Baseline));
+    }
+
+    protected override HitTestResult HitTestCore(PointHitTestParameters p) => new PointHitTestResult(this, p.HitPoint);
+    protected override AutomationPeer OnCreateAutomationPeer() => new Pair(this);
+    private sealed class Pair(TexteDessine t) : FrameworkElementAutomationPeer(t)
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Text;
+        protected override string GetNameCore() => AutomationProperties.GetName(Owner) is { Length: > 0 } nom ? nom : t.Texte;
+        protected override string GetClassNameCore() => "TextBlock";
+    }
+}
+`;

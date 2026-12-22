@@ -630,7 +630,7 @@ export function droits(fichiers: boolean | 'ecrire', notifications?: 'ios' | 'ma
  * (HTTPS, Keychain) : TestFlight ne repose donc pas la question du chiffrement à chaque envoi.
  * `http://` reste permis sur le réseau local, seulement pour essayer contre un serveur de cet ordinateur.
  */
-export function infoSupplementaire(serveurLocal: boolean, usages: { acces?: Partial<Record<AccesNatif, string>>; reunion?: boolean; voix?: boolean; camera?: boolean; micro?: boolean; reconnaissance?: string; identite?: boolean; position?: boolean; liens?: { schema: string; identifiant: string }; arrierePlan?: string; schemaInterne?: string; formes?: string; fondLancement?: boolean } = {}): string {
+export function infoSupplementaire(serveurLocal: boolean, usages: { acces?: Partial<Record<AccesNatif, string>>; reunion?: boolean; voix?: boolean; camera?: boolean; micro?: boolean; dictee?: boolean; reconnaissance?: string; identite?: boolean; position?: boolean; liens?: { schema: string; identifiant: string }; arrierePlan?: string; schemaInterne?: string; formes?: string; fondLancement?: boolean } = {}): string {
   const schemas = [...(usages.liens ? [{ nom: usages.liens.identifiant, schema: usages.liens.schema }] : []), ...(usages.schemaInterne ? [{ nom: `${usages.schemaInterne}.formes`, schema: usages.schemaInterne }] : [])];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -646,7 +646,7 @@ export function infoSupplementaire(serveurLocal: boolean, usages: { acces?: Part
 	<key>NSCameraUsageDescription</key>
 	<string>${usages.acces?.camera ? xmlEsc(usages.acces.camera) : usages.reunion ? "L'application utilise la caméra pendant les réunions et les appels, et pour prendre une photo, filmer ou scanner." : "L'application utilise l'appareil photo pour prendre une photo, filmer, ou scanner un code ou un document."}</string>` : ''}${usages.micro ? `
 	<key>NSMicrophoneUsageDescription</key>
-	<string>${usages.acces?.microphone ?? usages.acces?.parole ? xmlEsc((usages.acces?.microphone ?? usages.acces?.parole)!) : usages.reunion ? "L'application utilise le micro pendant les réunions et les appels, et pour enregistrer un son ou une vidéo." : usages.voix ? "L'application utilise le micro quand vous lancez une conversation, et pour enregistrer un son." : "L'application utilise le micro pour enregistrer un son ou une vidéo."}</string>` : ''}${usages.acces?.parole ?? usages.reconnaissance ? `
+	<string>${usages.acces?.microphone ?? usages.acces?.parole ? xmlEsc((usages.acces?.microphone ?? usages.acces?.parole)!) : usages.reunion ? "L'application utilise le micro pendant les réunions et les appels, et pour enregistrer un son ou une vidéo." : usages.voix ? "L'application utilise le micro quand vous lancez une conversation, et pour enregistrer un son." : usages.dictee ? "L'application utilise le micro pour écrire ce que vous dictez, ou enregistrer un son." : "L'application utilise le micro pour enregistrer un son ou une vidéo."}</string>` : ''}${usages.acces?.parole ?? usages.reconnaissance ? `
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>${xmlEsc((usages.acces?.parole ?? usages.reconnaissance)!)}</string>` : ''}${usages.identite ? `
 	<key>NSFaceIDUsageDescription</key>

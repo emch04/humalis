@@ -1947,8 +1947,9 @@ object Serveur {
         // Le même numéro à chaque essai : le serveur ne fait le travail qu'une fois.
         if (cleEnvoi != null) entetes["X-Humalis-Envoi"] = cleEnvoi
         var r = essayer(adresse, methode, corps, entetes, source)
-        if (r.code == 401 && (source == null || source.session) && peutRepartir(entetes, r, source)) {
-            Session.jeton?.let { entetes["Authorization"] = "Bearer " + it }
+        val neuf = if (r.code == 401 && (source == null || source.session)) jetonNeuf(entetes, r, source) else null
+        if (neuf != null) {
+            entetes["Authorization"] = "Bearer " + neuf
             r = essayer(adresse, methode, corps, entetes, source)
         }
         retenirCsrf(r)
@@ -1956,17 +1957,14 @@ object Serveur {
     }
 
     /**
-     * Après un 401 : vrai si la requête peut repartir avec un jeton neuf. Quand la session de l'API est toujours ouverte, le 401
+     * Après un 401 : le jeton neuf avec lequel la requête peut repartir. Quand la session de l'API est toujours ouverte, le 401
      * est sa réponse (un mot de passe actuel faux) : elle est levée tout de suite, et un envoi ne part jamais deux fois.
+     * Une requête garde le compte qui l'a envoyée : sans jeton au départ, ou quand le compte a changé, elle ne repart pas.
      */
-    private suspend fun peutRepartir(entetes: Map<String, String>, r: Reponse, source: SourceHumalis?): Boolean {
-        val jeton = Session.jeton
-        if (source != null && source.compte && jeton != null) {
-            // Une autre requête vient de renouveler la session.
-            if (entetes["Authorization"] != "Bearer " + jeton) return true
-            if (sessionOuverte(source)) throw refusSessionOuverte(r, source) ?: refus(r, source)
-        }
-        return Session.renouveler()
+    private suspend fun jetonNeuf(entetes: Map<String, String>, r: Reponse, source: SourceHumalis?): String? {
+        val parti = entetes["Authorization"]
+        if (source != null && source.compte && parti != null && parti == Session.jeton?.let { "Bearer " + it } && sessionOuverte(source)) throw refusSessionOuverte(r, source) ?: refus(r, source)
+        return Session.jetonNeuf(parti)
     }
 
     /** Les en-têtes d'un appel : la session (ou le jeton CSRF d'un visiteur), et ceux de la source. */
@@ -2513,8 +2511,32 @@ object Session {
 
     val jeton: String? get() = Coffre.lire(CLE_JETON)
 
+    /** Les jetons courts que cette session a eus avant le sien : une requête partie avec l'un d'eux lui appartient encore. */
+    private val anciensJetons = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    /** Vrai si cette session (et pas celle d'un autre compte, ouverte depuis) a envoyé la requête. */
+    fun aEnvoye(autorisation: String?): Boolean {
+        val actuel = jeton
+        return autorisation != null && actuel != null && (autorisation == "Bearer " + actuel || anciensJetons.any { autorisation == "Bearer " + it })
+    }
+
+    /** Après un 401 : le jeton avec lequel la requête partie avec « autorisation » peut repartir, renouvelé s'il le faut ; rien si le compte a changé. */
+    suspend fun jetonNeuf(autorisation: String?): String? {
+        if (!aEnvoye(autorisation)) return null
+        // Une autre requête vient de renouveler la session.
+        if (autorisation != "Bearer " + jeton) return jeton
+        return if (renouveler() && aEnvoye(autorisation)) jeton else null
+    }
+
+    /** Les réponses reçues peu à peu avec cette session : elles se ferment avec elle. */
+    var fermerLesReponses: (() -> Unit)? = null
+
     private fun garder(corps: Any?) {
-        (champ(corps, "token") as? String)?.let { Coffre.ecrire(CLE_JETON, it) }
+        (champ(corps, "token") as? String)?.let { neuf ->
+            jeton?.let { if (it != neuf) anciensJetons.add(it) }
+            while (anciensJetons.size > 20) anciensJetons.removeAt(0)
+            Coffre.ecrire(CLE_JETON, neuf)
+        }
         (champ(corps, "refreshToken") as? String)?.let { Coffre.ecrire(CLE_RENOUVELLEMENT, it) }
     }
 
@@ -2523,6 +2545,9 @@ object Session {
 
     private fun oublier() {
         ouverture++
+        coupee = false
+        fermerLesReponses?.invoke()
+        anciensJetons.clear()
         personne = null
         compteDeLAppareil = null
         Coffre.effacer(CLE_COMPTE)
@@ -2598,7 +2623,10 @@ object Session {
     private enum class Lecture { CONNUE, VISITEUR, REFUS, COUPURE }
 
     private suspend fun lireSession(renouvelee: Boolean = false): Pair<Lecture, Map<*, *>?> {
+        val numero = ouverture
         val r = brut("/auth/me", "GET") ?: return Lecture.COUPURE to null
+        // Un autre compte s'est ouvert pendant la lecture : cette réponse ne renouvelle pas sa session.
+        if (numero != ouverture) return Lecture.COUPURE to null
         if (r.first == 401) {
             if (renouvelee) return Lecture.REFUS to null
             if (renouveler()) return lireSession(true)
@@ -2734,16 +2762,25 @@ object Session {
     /** La réponse d'une connexion (mot de passe, code, clé d'accès) : la session s'ouvre. */
     suspend fun ouvrir(donnees: Any?) {
         ouverture++
-        // Tant que la personne n'est pas reconnue, rien de ce qui attendait pour une autre ne part avec sa session.
+        // Rien du compte d'avant ne reste pendant l'ouverture : ni sa personne, ni son compte sur l'appareil, ni ses réponses en cours.
+        val avant = compteGarde
+        fermerLesReponses?.invoke()
         personne = null
+        compteDeLAppareil = null
         Coffre.effacer(CLE_COMPTE)
         Coffre.effacer(CLE_PERSONNE)
-        // Les jetons du compte d'avant s'effacent d'abord : une session sans renouvellement garderait le sien, et il reviendrait.
+        anciensJetons.clear()
+        // Ses jetons aussi : une session sans renouvellement garderait le sien, et il reviendrait.
         Coffre.effacer(CLE_JETON)
         Coffre.effacer(CLE_RENOUVELLEMENT)
         garder(donnees)
         relire()
+        // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
+        if (avant != null && compteGarde != avant) quandSessionFermee.forEach { it() }
     }
+
+    /** Une réponse de forme inconnue, sans les jetons de la session. */
+    fun sansJetons(reponse: Any?): Any? = if (reponse is Map<*, *>) reponse.filterKeys { it.toString().lowercase() !in listOf("token", "refreshtoken") } else reponse
 
     /** « ouvrir la session avec reponse » : la session qu'une API rend dans une réponse ordinaire. Sans jeton, rien ne change. */
     suspend fun ouvrirAvecReponse(reponse: Any?) {
@@ -2751,7 +2788,11 @@ object Session {
         // Un champ d'une source se lit en minuscules dans l'application : « refreshToken » y est « refreshtoken ».
         val suite = texte(champ(reponse, "refreshToken")).ifEmpty { texte(champ(reponse, "refreshtoken")) }
         ouvrir(if (suite.isEmpty()) fiche("token" to texte(champ(reponse, "token"))) else fiche("token" to texte(champ(reponse, "token")), "refreshToken" to suite))
-        if (personne == null) throw ErreurHumalis("La session n'a pas pu s'ouvrir.")
+        if (personne == null) {
+            // Une session que l'API n'a pas reconnue ne reste pas dans le coffre.
+            if (aEnvoye("Bearer " + texte(champ(reponse, "token")))) oublier()
+            throw ErreurHumalis("La session n'a pas pu s'ouvrir.")
+        }
     }
 
     suspend fun changerMotDePasse(actuel: String, nouveau: String) {
@@ -2826,6 +2867,7 @@ object Session {
     var quandCompteSupprime: (suspend (String) -> Unit)? = null
 
     suspend fun seDeconnecter() {
+        fermerLesReponses?.invoke()
         brut("/auth/logout", "POST", fiche())
         oublier()
         // Même sans réseau : les données de ce compte ne restent pas à l'écran.

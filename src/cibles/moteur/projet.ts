@@ -55,6 +55,7 @@ import { emploieLaRefraction, emploieLeVent, emploieLesMatieresFines } from '../
 import { emploieLaLumiereIndirecte, emploieLEau, emploieLesRayons, emploieLesReflets, emploieLeSuiviDuSoleil, emploieLeR3 } from '../commun/lumiere-indirecte.js';
 import { emploieLesLumieresStudio } from '../commun/lumieres-studio.js';
 import { SESSION_ACTIVE_JS } from '../commun/session-active-web.js';
+import { dicteeJs } from '../commun/dictee-web.js';
 import { ENREGISTREMENT_JS } from '../commun/enregistrement-web.js';
 import { DIRECT_JS, SONS_JS, suitLesFils, suitLesSons } from '../commun/voix-web.js';
 import { SALONS_JS } from '../commun/salons-js.js';
@@ -482,6 +483,7 @@ document.title = ${traduit('Page introuvable')};
   // Parler en direct avec une IA : la conversation (commun/voix-web.ts), qui demande son adresse à serveur.js.
   if ([...fichiers.values()].some((c) => typeof c === 'string' && /from '\.\.?\/(?:humalis\/)?direct\.js'/.test(c))) fichiers.set('src/humalis/direct.js', DIRECT_JS);
   if ([...fichiers.values()].some((c) => typeof c === 'string' && /from '\.\.?\/(?:humalis\/)?enregistrement\.js'/.test(c))) fichiers.set('src/humalis/enregistrement.js', ENREGISTREMENT_JS);
+  if ([...fichiers.values()].some((c) => typeof c === 'string' && /from '\.\.?\/(?:humalis\/)?dictee\.js'/.test(c))) fichiers.set('src/humalis/dictee.js', dicteeJs(application));
   const parleAuServeur = [...fichiers.entries()].some(([n, c]) => n.endsWith('.js') && /from '[^']*serveur\.js'/.test(c));
   const sessionDuServeur = session && application.serveurs.length > 0 && !application.sources.some((x) => x.session);
   if (parleAuServeur || session) fichiers.set('src/humalis/serveur.js', serveurJs({ application, session, sessionDuServeur }));

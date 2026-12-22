@@ -41,10 +41,63 @@ describe('ouvrir la session avec … — sur le web', () => {
     let connecte = true;
     const p = await pageJouable(page('http://localhost', ENTRER), (_m, chemin) => (chemin === '/auth/me' ? (connecte ? { corps: { data: { id: 'b' } } } : { statut: 401, corps: {} }) : { corps: { data: { token: 'jeton-b', refreshToken: 'suite-b' } } }));
     expect(await p.jouer('quandCliqueEntrer')).toEqual(['info ouverte']);
-    expect(p.recus.map(([, c]) => c)).toEqual(['/entrer', '/auth/me']);
+    // La seconde lecture demande à qui est le jeton reçu : personne n'avait encore lu la session.
+    expect(p.recus.map(([, c]) => c)).toEqual(['/entrer', '/auth/me', '/auth/me']);
     connecte = false;
     expect(await p.jouer('quandCliqueEntrer')).toEqual(["info La session n'a pas pu s'ouvrir."]);
     expect(p.page).toMatch(/token: ''|"token": ''|, 'token', ''|\['token'\]/);
+  });
+  it('une réponse de forme inconnue perd ses vrais noms, et garde le reste', async () => {
+    const libre = programme('source "api" :', '>adresse "http://localhost"', '>session astratra', 'page "accueil" :', '>variable reponse = rien', '>variable garde = rien', '>titre "A"', '>texte "{reponse.email}"', '>bouton "Entrer"', '>quand l\'utilisateur clique sur "Entrer" :', '>>envoyer requete vers "/entrer" avec email = "x" dans reponse', '>>changer garde par reponse', '>>ouvrir la session avec reponse');
+    const p = await pageJouable(libre, (_m, chemin) => ({ corps: chemin === '/auth/me' ? { data: { id: 'b' } } : { token: 'jeton-b', refreshToken: 'suite-b', email: 'x' } }));
+    await p.jouer('quandCliqueEntrer');
+    expect([p.valeur('reponse'), p.valeur('garde')]).toEqual([{ email: 'x' }, { token: 'jeton-b', refreshToken: 'suite-b', email: 'x' }]);
+  });
+  /** A est connecté ; l'API répond pour B. Le navigateur ne montre pas ses cookies : le jeton de la réponse dit à qui elle est. */
+  it('une session restée celle du compte d’avant n’est pas un succès', async () => {
+    let cookie = 'a';
+    const entetes: (string | null)[] = [];
+    const jouer = async (arrivee: string, jeton: string) => {
+      cookie = 'a';
+      const p = await pageJouable(page('http://localhost', ENTRER), (_m, chemin, _c, h) => {
+        if (chemin === '/entrer') { cookie = arrivee; return { corps: { data: { token: jeton, refreshToken: '' } } }; }
+        const porteur = h?.get('authorization') ?? null;
+        entetes.push(porteur);
+        return { corps: { data: { id: porteur ? porteur.slice(-1) : cookie } } };
+      });
+      await p.preparer();
+      return p.jouer('quandCliqueEntrer');
+    };
+    // Le cookie de B n'est pas passé : la session est encore celle d'A.
+    expect(await jouer('a', 'jeton-b')).toEqual(["info La session n'a pas pu s'ouvrir."]);
+    // B, puis A de nouveau : la réponse et la session sont le même compte.
+    expect(await jouer('b', 'jeton-b')).toEqual(['info ouverte']);
+    expect(await jouer('a', 'jeton-a')).toEqual(['info ouverte']);
+    expect(entetes.filter(Boolean)).toEqual(['Bearer jeton-b', 'Bearer jeton-a']);
+  });
+});
+
+describe('ouvrir la session avec … — les jetons ne restent pas dans la page', () => {
+  const ordre = (source: string) => {
+    const actions = JSON.stringify(compiler(source).application!.ecrans[0]!.gestionnaires);
+    return { vides: [...actions.matchAll(/"(token|refreshToken)"/g)].map((m) => [m[1], m.index]) as [string, number][], ouverture: actions.indexOf('"ouvertureSession"'), actions };
+  };
+  it('ils sortent de la variable avant l’ouverture : ratée, rien ne reste non plus', () => {
+    const { vides, ouverture } = ordre(page(URL_FIXE, ENTRER));
+    expect(vides.map(([nom]) => nom)).toEqual(['token', 'refreshToken']);
+    for (const [, place] of vides) expect(place).toBeLessThan(ouverture);
+  });
+  it('même quand la forme de la réponse n’est pas connue', () => {
+    const libre = programme('source "api" :', `>adresse "${URL_FIXE}"`, '>session astratra', 'page "accueil" :', '>variable reponse = rien', '>titre "A"', '>bouton "Entrer"', '>quand l\'utilisateur clique sur "Entrer" :', '>>envoyer requete vers "/entrer" avec email = "x" dans reponse', '>>ouvrir la session avec reponse');
+    expect(erreurs(libre)).toEqual([]);
+    const { actions, ouverture } = ordre(libre);
+    expect(actions.indexOf('"retraitJetons"')).toBeGreaterThan(0);
+    expect(actions.indexOf('"retraitJetons"')).toBeLessThan(ouverture);
+    const application = compiler(libre).application! as never, o = { nom: 'Essai', source: 'a.humalis' } as never;
+    const page_ = (f: Map<string, unknown>, fin: string) => String([...f].find(([n]) => n.endsWith(fin))![1]);
+    expect(page_(genererProjetApple(application, o).fichiers, 'PageAccueil.swift')).toContain('reponse = reponse.map(Session.sansJetons)');
+    expect(page_(genererProjetAndroid(application, o).fichiers, 'PageAccueil.kt')).toContain('reponse = Session.sansJetons(reponse)');
+    expect(page_(genererProjetWindows(application, o).fichiers, 'PageAccueil.cs')).toContain('Session.SansJetons(');
   });
 });
 
@@ -54,8 +107,8 @@ describe('ouvrir la session avec … — les applications', () => {
   const tout = (f: Map<string, unknown>, fin: string) => [...f].filter(([n]) => n.endsWith(fin)).map(([, c]) => String(c)).join('\n');
   it('chaque projet donne la réponse à sa session', () => {
     expect(tout(genererProjetApple(app(URL_FIXE), o).fichiers, '.swift')).toMatch(/try await Session\.commun\.ouvrirAvecReponse\(/);
-    expect(tout(genererProjetAndroid(app(URL_FIXE), o).fichiers, '.kt')).toMatch(/Session\.ouvrirAvecReponse\(reponse\)/);
-    expect(tout(genererProjetWindows(app(URL_FIXE), o).fichiers, '.cs')).toMatch(/await Session\.OuvrirAvecReponse\(reponse\.Lire\(\)\)/);
+    expect(tout(genererProjetAndroid(app(URL_FIXE), o).fichiers, '.kt')).toMatch(/reponse = avecChamp\(reponse, listOf\("token"\), ""\)[\s\S]*Session\.ouvrirAvecReponse\(sessionRecue/);
+    expect(tout(genererProjetWindows(app(URL_FIXE), o).fichiers, '.cs')).toMatch(/await Session\.OuvrirAvecReponse\(sessionRecue/);
   });
 
   let api: Server, base = '', expires = new Set<string>();

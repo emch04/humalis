@@ -769,10 +769,55 @@ async function aller(url, { historique = true, remplacer = false, garde } = {}) 
     if (document.startViewTransition && document.visibilityState === 'visible' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       await document.startViewTransition(echanger).updateCallbackDone;
     } else echanger();
+    preparerVisibles(800);
   } catch (erreur) {
     console.error(erreur);
     location.assign(cible.href);
   }
+}
+
+function preparerLien(lien) {
+  if (!lien) return undefined;
+  const cible = new URL(lien.href, location.href);
+  if (cible.origin !== location.origin) return undefined;
+  const trouve = trouverRoute(cible.pathname.replace(/\\/+$/, '') || '/');
+  if (!trouve || prepares.has(trouve.route.f)) return undefined;
+  prepares.add(trouve.route.f);
+  // Le HTML et le code de la page visée : quand on clique, tout est déjà là.
+  return chargerDocument(BASE + trouve.route.f).then((texte) => {
+    const source = /<script type="module"[^>]*src="([^"]+)"/.exec(texte)?.[1];
+    if (!source) return;
+    const lien = document.createElement('link');
+    lien.rel = 'modulepreload';
+    lien.href = source;
+    document.head.append(lien);
+  }).catch(() => prepares.delete(trouve.route.f));
+}
+
+/**
+ * Les pages dont le lien est à l'écran se préparent une par une, quand la page ne fait plus rien : le premier clic n'attend que ses
+ * données. Vingt pages au plus par visite, jamais sur une connexion lente ou économe.
+ */
+let aPreparer = 20, preparation;
+function preparerVisibles(delai) {
+  const reseau = navigator.connection;
+  if (reseau?.saveData || /2g/.test(reseau?.effectiveType ?? '')) return;
+  const auCalme = (suite) => (globalThis.requestIdleCallback ? requestIdleCallback(suite, { timeout: 5000 }) : setTimeout(suite, 200));
+  const suivante = async () => {
+    if (aPreparer <= 0 || document.hidden) return;
+    for (const lien of document.querySelectorAll('a[href]')) {
+      const place = lien.getBoundingClientRect();
+      if (place.width === 0 || place.bottom < 0 || place.top > innerHeight) continue;
+      const suite = preparerLien(lien);
+      if (suite === undefined) continue;
+      aPreparer--;
+      await suite;
+      auCalme(suivante);
+      return;
+    }
+  };
+  clearTimeout(preparation);
+  preparation = setTimeout(() => auCalme(suivante), delai);
 }
 
 /** « rediriger vers » : une page du site, ou une adresse https, http, mailto ou tel. */
@@ -872,26 +917,10 @@ function installer() {
     cleEntree = history.state?.cle ?? 0;
     aller(location.href, { historique: false });
   });
-  const preparer = (evenement) => {
-    const lien = evenement.target instanceof Element ? evenement.target.closest('a[href]') : null;
-    if (!lien) return;
-    const cible = new URL(lien.href, location.href);
-    if (cible.origin !== location.origin) return;
-    const trouve = trouverRoute(cible.pathname.replace(/\\/+$/, '') || '/');
-    if (!trouve || prepares.has(trouve.route.f)) return;
-    prepares.add(trouve.route.f);
-    // Le HTML et le code de la page visée : quand on clique, tout est déjà là.
-    chargerDocument(BASE + trouve.route.f).then((texte) => {
-      const source = /<script type="module"[^>]*src="([^"]+)"/.exec(texte)?.[1];
-      if (!source) return;
-      const lien = document.createElement('link');
-      lien.rel = 'modulepreload';
-      lien.href = source;
-      document.head.append(lien);
-    }).catch(() => prepares.delete(trouve.route.f));
-  };
+  const preparer = (evenement) => preparerLien(evenement.target instanceof Element ? evenement.target.closest('a[href]') : null);
   document.addEventListener('pointerover', preparer, { passive: true });
   document.addEventListener('focusin', preparer);
+  preparerVisibles(1500);
   // Dans l'application de bureau (humalis://), naviguer dans le cadre principal déclenche will-navigate (sans noreferrer ni fenêtre externe depuis un sous-cadre).
   if (location.protocol === 'humalis:') {
     document.addEventListener('click', (evenement) => {

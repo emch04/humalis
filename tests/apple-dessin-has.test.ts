@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CssExact } from '../src/cibles/apple/css-exact.js';
+import { CssExact } from '../src/cibles/commun/css-exact.js';
 import type { NoeudVue } from '../src/ri/types.js';
 
 /** « :has(> x) » et « :has(x) » dans une page dessinée : la règle ne vaut que si l'enfant convient. */

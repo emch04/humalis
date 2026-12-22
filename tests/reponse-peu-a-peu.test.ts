@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
@@ -12,6 +12,7 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { verifierVoixPourLaCible } from '../src/cibles/voix.js';
 import { compiler } from '../src/compilateur.js';
 import { erreurs, programme } from './analyse/aide.js';
+import { pageJouable } from './aide-page-web.js';
 import { avecSwift, jouerKotlin, jouerSwift, jvm } from './aide-serveur-natif.js';
 import { avecDotnet, lancerCs } from './api-existante/api-simple.js';
 import { construireWeb, playwright, projetWeb, SANS_NAVIGATEUR, servir, type Site } from './revue-400/aide-z7.js';
@@ -85,6 +86,14 @@ beforeAll(async () => {
           commencer('text/event-stream');
           res.write(`: bonjour\n\nevent: x\nid: 1\n${'data: ' + ligne('text', 'un ')}\n`); await pause();
           return res.end('data:{"type":"text",\ndata: "text":"deux"}\n\ndata: [DONE]\n\n');
+        case 'separes':
+          commencer('text/event-stream');
+          // Une ligne vide finit un événement : ce qui le précède (« ping ») ne se mêle pas au suivant.
+          return res.end('data: ping\n\ndata: {"type":"text",\ndata: "text":"après"}\n\n');
+        case 'imbrique':
+          commencer('text/event-stream');
+          // Une ligne du milieu est elle-même une fiche : elle fait partie de l'événement.
+          return res.end('data: {"type":"text","detail":\ndata: {"type":"text","text":"dedans"}\ndata: ,"text":"dehors"}\n\n');
         case 'coupe':
           // Une coupure nette. Fermée en douceur, la connexion passe pour une réponse finie chez certains clients (URLSession).
           res.writeHead(200, { ...croisees, 'content-type': 'application/x-ndjson' }); res.write(ligne('text', 'un')); await pause(60);
@@ -113,17 +122,17 @@ const app = () => compiler(page(BLOC, SOURCE(base))).application!;
 const o = { nom: 'Essai', source: 'a.humalis' } as never;
 
 /** Le même parcours dans chaque langage : ce qui est reçu, puis la fin. « arret » et « quitte » coupent à la première fiche. */
-const CAS = ['bien', 'evenements', 'coupe', 'plein', 'pause', 'page', 'erreur', 'enorme', 'arret', 'quitte'];
+const CAS = ['bien', 'evenements', 'separes', 'imbrique', 'coupe', 'plein', 'pause', 'page', 'erreur', 'enorme', 'arret', 'quitte', 'refus'];
 const ATTENDU = [
-  'été puis fin, fini', 'un deux, fini', "un, La réponse s'est interrompue avant la fin.",
+  'été puis fin, fini', 'un deux, fini', 'après, fini', 'dehors, fini', "un, La réponse s'est interrompue avant la fin.",
   ', Trop de demandes en peu de temps. Patientez un moment, puis réessayez. 429', ', Une pause est en cours. 503',
-  ", La réponse n'a pas pu être lue : elle n'est pas en JSON.", 'un, Trop long', ', La réponse du serveur est trop volumineuse.', 'un, fini', 'un, fini',
+  ", La réponse n'a pas pu être lue : elle n'est pas en JSON.", 'un, Trop long', ', La réponse du serveur est trop volumineuse.', 'un, fini', 'un, fini', 'un, fini',
 ];
 /** Rien n'est renvoyé tout seul, et chaque arrêt est vu par le serveur. */
 const verifierLeServeur = async () => {
-  expect(envois).toEqual(['bien', 'evenements', 'coupe', 'plein', 'pause', 'page', 'erreur', 'enorme', 'long', 'long']);
-  for (let i = 0; i < 40 && coupes.length < 3; i++) await pause(50);
-  expect(coupes.sort()).toEqual(['erreur', 'long', 'long']);
+  expect(envois).toEqual(['bien', 'evenements', 'separes', 'imbrique', 'coupe', 'plein', 'pause', 'page', 'erreur', 'enorme', 'long', 'long', 'long']);
+  for (let i = 0; i < 40 && coupes.length < 4; i++) await pause(50);
+  expect(coupes.sort()).toEqual(['erreur', 'long', 'long', 'long']);
 };
 
 describe('recevoir chaque … — le transport de chaque cible', () => {
@@ -141,13 +150,14 @@ describe('recevoir chaque … — le transport de chaque cible', () => {
       const suites = m.suitesDeLaPage(), lignes: string[] = [];
       for (const cas of CAS) {
         let recu = '', fin = 'fini';
-        const avant = m.serveur.echecs(), arret = cas === 'arret' || cas === 'quitte';
+        const avant = m.serveur.echecs(), arret = ['arret', 'quitte', 'refus'].includes(cas);
         try {
           await m.serveur.recevoir('/discuter', { message: arret ? 'long' : cas }, async (e: { type: string; text: string }) => {
             if (e.type === 'text') recu += e.text;
             if (e.type === 'erreur') throw new Error(e.text);
             if (cas === 'arret') m.arreterLesReponses();
             if (cas === 'quitte') setTimeout((globalThis as any).__quitter, 20);
+            return cas === 'refus' ? undefined : true;
           }, { source: 'api', page: suites });
           if (m.serveur.echecs() > avant) fin = `${m.serveur.raison()}${m.serveur.statut() ? ` ${m.serveur.statut()}` : ''}`;
         } catch (e) { fin = (e as Error).message; }
@@ -166,7 +176,7 @@ let page = ReponsesOuvertesHumalis()
 for cas in ${JSON.stringify(CAS)} {
     var recu = "", fin = "fini"
     do {
-        try await Serveur.commun.recevoirOuEchouer("/discuter", comme: Evenement.self, envoi: ["message": .texte(cas == "arret" || cas == "quitte" ? "long" : cas)], source: Sources.api, page: page) { e in
+        try await Serveur.commun.recevoirOuEchouer("/discuter", comme: Evenement.self, envoi: ["message": .texte(["arret", "quitte", "refus"].contains(cas) ? "long" : cas)], source: Sources.api, page: page, tantQue: { cas != "refus" || recu.isEmpty }) { e in
             if e.type == "text" { recu += e.text ?? "" }
             if e.type == "erreur" { throw ErreurHumalis.refus(e.text ?? "") }
             if cas == "arret" { ReponsesOuvertesHumalis.arreterTout() }
@@ -185,7 +195,7 @@ for cas in ${JSON.stringify(CAS)} {
         var recu = ""
         var fin = "fini"
         try {
-            Serveur.recevoirOuEchouer("/discuter", mapOf("message" to if (cas == "arret" || cas == "quitte") "long" else cas), Sources.api, page = page) { e ->
+            Serveur.recevoirOuEchouer("/discuter", mapOf("message" to if (cas in listOf("arret", "quitte", "refus")) "long" else cas), Sources.api, page = page, tantQue = { cas != "refus" || recu.isEmpty() }) { e ->
                 if (champ(e, "type") == "text") recu += texte(champ(e, "text"))
                 if (champ(e, "type") == "erreur") throw ErreurHumalis(texte(champ(e, "text")))
                 if (cas == "arret") ReponsesOuvertesHumalis.arreterTout()
@@ -206,20 +216,39 @@ foreach (var cas in new[] { ${CAS.map((c) => `"${c}"`).join(', ')} })
     var recu = ""; var fin = "fini";
     try
     {
-        await Serveur.RecevoirOuEchouer("/discuter", V.FicheDe(("message", cas is "arret" or "quitte" ? "long" : cas)), Sources.Api, page, async e =>
+        await Serveur.RecevoirOuEchouer("/discuter", V.FicheDe(("message", cas is "arret" or "quitte" or "refus" ? "long" : cas)), Sources.Api, page, async e =>
         {
             if (V.T(V.Champ(e, "type")) == "text") recu += V.T(V.Champ(e, "text"));
             if (V.T(V.Champ(e, "type")) == "erreur") throw new ErreurHumalis(V.T(V.Champ(e, "text")));
             if (cas == "arret") ReponsesOuvertesHumalis.ArreterTout();
             if (cas == "quitte") _ = System.Threading.Tasks.Task.Run(async () => { await System.Threading.Tasks.Task.Delay(20); page.Dispose(); });
             await System.Threading.Tasks.Task.CompletedTask;
-        });
+        }, tantQue: () => cas != "refus" || recu == "");
     }
     catch (ErreurHumalis e) { fin = e.Message + (e.Statut is { } s ? " " + s : ""); }
     Console.WriteLine("§" + recu + ", " + fin);
 }`, { 'Suites.cs': prendre('Suites.cs'), 'FluxBornes.cs': prendre('FluxBornes.cs') })).toEqual(ATTENDU);
     await verifierLeServeur();
   }, 240_000);
+});
+
+/** Hors de « essayer », un envoi refusé arrête l'événement : dans le bloc aussi, la réponse se ferme et la suite n'est pas jouée. */
+describe('recevoir chaque … — un envoi du bloc est refusé', () => {
+  const corps = [`>>${ENVOI} et recevoir chaque evenement :`, '>>>envoyer requete vers "notes" de la source "api" avec message = evenement.text', '>>>changer recu par "{recu}{evenement.text}"', '>>changer recu par "{recu} terminé"'];
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it('web : rien n’est lu de plus, et la suite ne s’exécute pas', async () => {
+    const p = await pageJouable(page(corps, SOURCE('http://localhost')), (_m, chemin) => (chemin === '/discuter' ? { texte: ligne('text', 'un') + ligne('text', 'deux') } : { statut: 500, corps: {} }));
+    await p.jouer('quandCliqueAller');
+    expect(p.recus.map(([, c]) => c)).toEqual(['/discuter', '/notes']);
+    expect(p.valeur('recu')).toBe('');
+  });
+  it('les applications le notent, ferment la réponse et s’arrêtent', () => {
+    const a = compiler(page(corps)).application!, tout = (f: Map<string, unknown>, fin: string) => [...f].filter(([n]) => n.endsWith(fin)).map(([, c]) => String(c)).join('\n');
+    expect(tout(genererProjetApple(a, o).fichiers, '.swift')).toMatch(/page: suites, tantQue: \{ !refus\d+\.refuse \}\) \{[\s\S]*?refus(\d+)\.refuse = true; return[\s\S]*?guard reception\d+, !refus\1\.refuse else \{ return \}/);
+    expect(tout(genererProjetAndroid(a, o).fichiers, '.kt')).toMatch(/page = suites, tantQue = \{ !refus(\d+) \}\)[\s\S]*?refus\1 = true[\s\S]*?if \(!recu\1 \|\| refus\1\) return/);
+    expect(tout(genererProjetApple(a, o).fichiers, '.swift')).toContain('@State private var suites = ReponsesOuvertesHumalis()');
+    expect(tout(genererProjetWindows(a, o).fichiers, '.cs')).toMatch(/hSuites, async evenement =>[\s\S]*?hRefus(\d+) = true; return;[\s\S]*?tantQue: \(\) => !hRefus\1\);\s*(?:#line[^\n]*\n\s*)?if \(!hRecu\1 \|\| hRefus\1\) return;/);
+  });
 });
 
 describe('recevoir chaque … — les projets', () => {
@@ -263,7 +292,7 @@ describe.skipIf(SANS_NAVIGATEUR)('recevoir chaque … — dans un navigateur', (
     await aller('long');
     await lu('un, finiun, Trop longun');
     await p.goto('about:blank');
-    for (let i = 0; i < 40 && coupes.length < 3; i++) await pause(50);
+    for (let i = 0; i < 40 && coupes.length < 4; i++) await pause(50);
     expect(coupes).toEqual(['long', 'erreur', 'long']);
     expect(fautes).toEqual([]);
   }, 60_000);

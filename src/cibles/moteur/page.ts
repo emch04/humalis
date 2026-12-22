@@ -33,6 +33,7 @@ import { positionSure } from '../../ri/positions.js';
 import { NOMS_SALONS } from '../commun/salons-js.js';
 import { actionVoixJs, NOMS_DIRECT, NOMS_SONS, parleEnDirect } from '../commun/voix-web.js';
 import { recoitUneSuite } from '../commun/suites-recues.js';
+import { dicte, NOMS_DICTEE } from '../commun/dictee-web.js';
 import { enregistreSansFenetre, NOMS_ENREGISTREMENT } from '../commun/enregistrement-web.js';
 import { NOMS_JEUX, physiqueJs, reglagesSceneJs, sonJs, variablesDesFormes } from '../commun/jeux-web.js';
 import { NOMS_PHYSIQUE } from '../commun/physique-web.js';
@@ -206,6 +207,8 @@ export interface ContexteMoteur extends ContexteSite {
 const ACTIONS_LUES = new Set<Action['type']>(['affectation', 'ajout', 'retrait', 'visibilite', 'changerTexte', 'navigation', 'locale', 'repetition']);
 
 export class GenerateurMoteur extends GenerateurPage {
+  /** Vrai pendant l'écriture de « quand la page se charge ». */
+  private auChargement = false;
   /** Les noms qui ne sont pas des boîtes ici : les paramètres et les variables locales d'une fonction. */
   declare private horsBoites?: Set<string>;
   private gabarits: { nom: string; html: string }[] = [];
@@ -537,6 +540,8 @@ export class GenerateurMoteur extends GenerateurPage {
       const { optimiste, reste, arret } = this;
       Object.assign(this, { optimiste: undefined, reste: false, arret: 'return;' });
       this.avecHors([nom], () => this.ecrireActions(e, corps, new Set([...locales, nom]), modif));
+      // Allé jusqu'au bout : la fiche suivante se lit.
+      e.ligne('return true;');
       Object.assign(this, { optimiste, reste, arret });
     }, `}, { source: ${chaine(a.source ?? '')}, page: $suites${filtres.length ? `, filtres: { ${filtres.join(', ')} }` : ''}${suivi ? `, temoin: ${suivi}` : ''} });`);
     this.apresAppel(e, true, suivi);
@@ -595,6 +600,11 @@ export class GenerateurMoteur extends GenerateurPage {
     }, '}');
   }
 
+  protected override ecrireChargements(e: Ecrivain): void {
+    this.auChargement = true;
+    try { super.ecrireChargements(e); } finally { this.auChargement = false; }
+  }
+
   /** Un envoi gardé sans réseau : la suite continue ; refusé par le serveur, elle s'arrête. */
   private horsLigne(e: Ecrivain, appel: string): void {
     if (this.dansEssai) e.ligne(`await appareil.envoyerHorsLigne(${appel}${appel.startsWith("'DELETE'") ? ', undefined' : ''}, true);`);
@@ -650,6 +660,8 @@ export class GenerateurMoteur extends GenerateurPage {
             ...(action.rend !== undefined ? [`rend: ${chaine(action.rend)}`] : []),
             ...(lecture && action.resultat !== undefined ? ['contourner', `relancer: () => $charger${n}(true)`] : []),
             ...(suivie ? [`suivi: (etat) => { if ($derniere${this.dernieres + 1}()) ${camel(action.resultat!)}Req.v = etat; }`, 'silencieux: true'] : []),
+            // À l'ouverture : la dernière réponse connue s'affiche tout de suite, la nouvelle la remplace.
+            ...(this.auChargement && lecture && action.resultat !== undefined && action.rend === undefined ? [`deja: (connue) => { if ($derniere${this.dernieres + 1}()) ${this.lu(action.resultat)} = connue; }`] : []),
           );
         }
         // Vers une route « avec verification humaine » : le jeton du contrôle part dans l'en-tête que lit le serveur.
@@ -756,8 +768,13 @@ export class GenerateurMoteur extends GenerateurPage {
         e.ligne(`${this.lu(action.resultat)} = $signee${n};`);
         return true;
       }
+      case 'retraitJetons': {
+        const lue = this.lu(action.nom);
+        e.ligne(`if (${lue} && typeof ${lue} === 'object') { const { token: $t, refreshToken: $r, refreshtoken: $s, ...reste } = ${lue}; ${lue} = reste; }`);
+        return true;
+      }
       case 'ouvertureSession':
-        e.ligne(`if (!(await utilisateur.ouvrirSession(${this.dansEssai ? 'true' : ''}))) return;`);
+        e.ligne(`if (!(await utilisateur.ouvrirSession(${expressionJs(action.reponse, this.contexte)}?.token${this.dansEssai ? ', true' : ''}))) return;`);
         return true;
       case 'connexionGoogle':
       case 'connexionApple': {
@@ -816,6 +833,12 @@ export class GenerateurMoteur extends GenerateurPage {
         return true;
       case 'voix':
         if (action.operation === 'parler') this.besoins.serveur = true;
+        if (action.operation === 'dicter') {
+          const cible = action.champ !== undefined ? this.contexte.champs.get(action.champ)! : this.lu(action.variable!);
+          const langue = action.suitLaLangue ? 'langue()' : chaine(action.langue);
+          e.ligne(`if (!(await dicter(() => ${cible}, ($dit) => { ${cible} = $dit; }, { langue: ${langue}${action.enLigne ? ', enLigne: true' : ''}${action.apresConversation ? ', occupe: conversationOuverte' : ''} }${this.dansEssai ? ', true' : ''}))) return;`);
+          return true;
+        }
         e.ligne(actionVoixJs(action, x, (a) => adresseJs(a, x, chaine), (nom) => this.lu(nom)));
         return true;
       case 'vibration':
@@ -1151,6 +1174,7 @@ export class GenerateurMoteur extends GenerateurPage {
       // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
       if (parleEnDirect([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('finirAvecLaPage();');
       if (enregistreSansFenetre([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('jeterAvecLaPage();');
+      if (dicte([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('finirLaDicteeAvecLaPage();');
       if (recoitUneSuite([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('const $suites = suitesDeLaPage();');
       // « a chaque image » : 60 pas par seconde tant que la page est ouverte (humalis/jeux.js).
       const boucle = this.jeu?.boucle;
@@ -1251,6 +1275,7 @@ ${this.gabarits.map((g) => `const ${g.nom} = /*#__PURE__*/ gabarit(${chaine(g.ht
       // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
       if (parleEnDirect([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('finirAvecLaPage();');
       if (enregistreSansFenetre([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('jeterAvecLaPage();');
+      if (dicte([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('finirLaDicteeAvecLaPage();');
       if (recoitUneSuite([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('const $suites = suitesDeLaPage();');
       const options: string[] = [];
       if (this.minuteries.length > 0) this.ecrireMinuteries(corps, options);
@@ -1991,7 +2016,7 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 };
 
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
-export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_DIRECT, ...NOMS_ENREGISTREMENT, ...NOMS_SONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
+export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_DIRECT, ...NOMS_ENREGISTREMENT, ...NOMS_DICTEE, ...NOMS_SONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
 
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'ecouterLeCollage', 'fichierColle', 'modele', 'groupeDeLigne', 'si', 'chaque', 'zone', 'contenu', 'executer'];
 const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'blocReglable', 'suivreLeBas', 'mettreEnForme', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'octetsDuFichierHumalis', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'langueAutomatique', 'definirTheme'];
@@ -2016,7 +2041,7 @@ export function nomsEmployes(code: string): Set<string> {
 }
 
 /** Tous les noms que le code d'une page peut importer du moteur (tests/noms-dans-les-textes.test.ts). */
-export const NOMS_IMPORTES = (): string[] => [...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_DIRECT, ...NOMS_ENREGISTREMENT, ...NOMS_SONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_MESURES_JS, ...NOMS_CARTE, ...NOMS_TABLEAUX, ...NOMS_IA_APPAREIL, ...NOMS_PAROLE, ...NOMS_AGENTS_APPAREIL, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS];
+export const NOMS_IMPORTES = (): string[] => [...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_DIRECT, ...NOMS_ENREGISTREMENT, ...NOMS_DICTEE, ...NOMS_SONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_MESURES_JS, ...NOMS_CARTE, ...NOMS_TABLEAUX, ...NOMS_IA_APPAREIL, ...NOMS_PAROLE, ...NOMS_AGENTS_APPAREIL, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS];
 
 /** La classe « humalis-mise-en-forme », à côté de celles que le programme donne (qui peuvent suivre une condition). */
 function avecClasseMiseEnForme(attrs: [string, Attr | undefined][]): [string, Attr | undefined][] {
@@ -2048,6 +2073,7 @@ function importsDe(codeEntier: string, dossier: string, moteur: ContexteMoteur, 
     ligne(prendre(NOMS_SALONS), `${dossier}/salons.js`) +
     ligne(prendre(NOMS_DIRECT), `${dossier}/direct.js`) +
     ligne(prendre(NOMS_ENREGISTREMENT), `${dossier}/enregistrement.js`) +
+    ligne(prendre(NOMS_DICTEE), `${dossier}/dictee.js`) +
     ligne(prendre(NOMS_SONS), `${dossier}/sons.js`) +
     ligne(prendre(NOMS_JEUX3D), `${dossier}/jeux3d.js`) +
     ligne(prendre(NOMS_SEQUENCE), `${dossier}/sequence.js`) +

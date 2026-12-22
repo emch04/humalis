@@ -444,7 +444,7 @@ public static class AgentsServeur
             {
                 using var req = await Preparer(route, HttpMethod.Post, envoi, "text/event-stream");
                 reponse = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-                if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.Renouveler())
+                if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.JetonNeuf(req.Headers.Authorization?.ToString()) is not null)
                 {
                     reponse.Dispose();
                     using var req2 = await Preparer(route, HttpMethod.Post, envoi, "text/event-stream");
@@ -573,7 +573,7 @@ public static class AgentsServeur
             {
                 using var req = await Preparer(chemin, HttpMethod.Post, envoi, "text/event-stream");
                 reponse = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-                if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.Renouveler())
+                if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.JetonNeuf(req.Headers.Authorization?.ToString()) is not null)
                 {
                     reponse.Dispose();
                     using var req2 = await Preparer(chemin, HttpMethod.Post, envoi, "text/event-stream");
@@ -643,7 +643,7 @@ public static class AgentsServeur
             HttpResponseMessage? seconde = null;
             try
             {
-                if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.Renouveler())
+                if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.JetonNeuf(req.Headers.Authorization?.ToString()) is not null)
                 {
                     using var req2 = await Preparer(chemin, HttpMethod.Get, null, "application/json");
                     finale = seconde = await http.SendAsync(req2, HttpCompletionOption.ResponseHeadersRead, delai.Token);

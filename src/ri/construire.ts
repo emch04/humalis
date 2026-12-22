@@ -119,6 +119,7 @@ import { encreSur } from '../analyse/couleurs.js';
 import { lireCible } from '../analyse/navigation.js';
 import { imageAuChoix, imageDe, REGLAGES_IMAGE, choixFichierDe } from './medias.js';
 import { changerDansLaListe, changerDepuisLaVue } from './boucles.js';
+import { unMicroALaFois } from './micro.js';
 import { avecCalculsDeBloc, departSansCalculsDeBloc, testSansCalculsDeBloc, calculFragile, type CalculDeBloc, sansCalculsMuets } from './calculs-de-bloc.js';
 import { graphiqueDe } from './graphique.js';
 import { messageEnLangues } from '../i18n/messages.js';
@@ -357,7 +358,7 @@ export function construireRepresentation(
   // Les expériences sans source : le serveur reçoit leurs mesures et donne leurs résultats (src/cibles/serveur/experiences.ts).
   const experiencesDuServeur = (application.experiences ?? []).filter((e) => e.source === undefined);
   if (experiencesDuServeur.length) for (const serveur of application.serveurs) serveur.experiences = experiencesDuServeur;
-  return application;
+  return unMicroALaFois(application);
 }
 
 const jetonRI = (j: JetonSource): JetonRI => ({ genre: j.genre, valeur: j.valeur, place: j.place });
@@ -964,9 +965,13 @@ class Construction {
           break;
         }
 
-        case 'Bloc':
+        case 'Bloc': {
+          const dehors = gestionnaires.length;
           noeuds.push(instruction.genre === 'carte' ? this.carte(instruction, gestionnaires) : { ...this.bloc(instruction, gestionnaires), ...(instruction.plateforme ? { plateforme: instruction.plateforme } : {}), ...(instruction.natif ? { natif: instruction.natif } : {}) } as NoeudVue);
+          // « sur site : » : ses événements ne valent que là aussi, même quand l'élément qu'ils écoutent est écrit dehors.
+          if (instruction.plateforme) for (const g of gestionnaires.slice(dehors)) g.plateforme ??= instruction.plateforme;
           break;
+        }
 
         case 'CodeDocumentation':
           noeuds.push({ type: 'codeDocumentation', ...(instruction.langage ? { langage: instruction.langage } : {}), ...(instruction.frappe ? { frappe: instruction.frappe } : {}), code: instruction.code, ligne: instruction.ligne });
@@ -1142,10 +1147,16 @@ class Construction {
     });
   }
 
-  /** Une fois la session ouverte, ses jetons sont dans le coffre de l'appareil : ils ne restent pas dans la variable de la page. */
-  private sansSesJetons(reponse: Expression): Action[] {
-    const champs = this.analyse.jetonsDeSession.get(reponse) ?? [];
-    return champs.flatMap((champ) => this.actionsSansLigne([{ type: 'Affectation', nom: (reponse as { nom: string }).nom, champs: [champ], valeur: { type: 'Chaine', parties: [], ligne: reponse.ligne }, ligne: reponse.ligne }]));
+  /**
+   * « ouvrir la session avec reponse » : la réponse est prise à part et ses jetons sortent de la variable de la page, puis la
+   * session s'ouvre. Ratée, « si erreur » ne les voit pas non plus.
+   */
+  private ouvertureSession(reponse: Expression): Action[] {
+    const { champs, type } = this.analyse.jetonsDeSession.get(reponse)!;
+    const nom = `session_recue_${reponse.ligne}`;
+    // Une réponse de forme inconnue garde ses clés telles que l'API les écrit : elles en sont retirées à l'exécution.
+    const vides: Action[] = !champs ? [{ type: 'retraitJetons', nom: (reponse as { nom: string }).nom }] : champs.flatMap((champ) => this.actionsSansLigne([{ type: 'Affectation', nom: (reponse as { nom: string }).nom, champs: [champ], valeur: { type: 'Chaine', parties: [], ligne: reponse.ligne }, ligne: reponse.ligne }]));
+    return [{ type: 'locale', nom, typeValeur: type, valeur: this.valeur(reponse) }, ...vides, { type: 'ouvertureSession', reponse: { type: 'variable', nom } }];
   }
 
   private actionsSansLigne(instructions: Instruction[]): Action[] {
@@ -1197,7 +1208,15 @@ class Construction {
               parametres: (instruction.parametres ?? []).map((p) => ({ cle: p.cle, valeur: this.valeur(p.valeur) })), variable: instruction.variable!,
             });
           } else if (instruction.operation === 'basDuFil') actions.push({ type: 'voix', operation: 'basDuFil', fil: instruction.bloc ?? '' });
-          else actions.push({ type: 'voix', operation: instruction.operation });
+          else if (instruction.operation === 'dicter') {
+            const champ = instruction.champ ? this.valeur(instruction.champ) : undefined;
+            actions.push({
+              type: 'voix', operation: 'dicter', ...(champ?.type === 'champ' ? { champ: champ.id } : { variable: instruction.variable! }),
+              langue: instruction.langue ?? this.analyse.langues.langues[0]?.code ?? 'fr',
+              // Sans langue écrite, la voix suit celle que la personne a choisie.
+              ...(!instruction.langue && this.analyse.langues.langues.length > 1 ? { suitLaLangue: true as const } : {}), ...(instruction.enLigne ? { enLigne: true as const } : {}),
+            });
+          } else actions.push({ type: 'voix', operation: instruction.operation });
           break;
         case 'ActionPersistance':
           actions.push({ type: 'persistance', valeur: { type: 'generaliste', operation: instruction.valeur.operation, arguments: instruction.valeur.arguments.map((argument) => this.valeur(argument)) } });
@@ -1426,7 +1445,7 @@ class Construction {
           break;
 
         case 'OuvertureSession':
-          actions.push({ type: 'ouvertureSession', reponse: this.valeur(instruction.reponse) }, ...this.sansSesJetons(instruction.reponse));
+          actions.push(...this.ouvertureSession(instruction.reponse));
           break;
 
         case 'ConnexionCleAcces':

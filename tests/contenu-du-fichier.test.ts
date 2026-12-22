@@ -22,6 +22,10 @@ describe('le contenu d’un fichier choisi — la phrase', () => {
       '>>variable o = octets de piece', '>>changer vu par texte de (octets de piece)'))).toEqual([]);
     expect(erreurs(page(undefined, '>>si piece n\'est pas rien :', '>>>changer vu par "data:{piece.mime};base64,{en base64 de piece}"'))).toEqual([]);
   });
+  it('se donne aussi à une fonction', () => {
+    const source = page(undefined, '>>changer vu par preparer(en base64 de piece)');
+    expect(erreurs(`fonction preparer avec contenu :\n    rendre "data:;base64,{contenu}"\n\n${source}`)).toEqual([]);
+  });
   it('s’écrit dans une action : ni dans ce que la page affiche, ni dans une condition, ni dans une fonction', () => {
     expect(erreurs(programme('page "a" :', '>variable piece = rien', '>titre "A"', '>fichier "J" dans piece', '>texte en base64 de piece')).join()).toMatch(/lit un fichier : écrivez-le directement dans une action/);
     expect(erreurs(page(undefined, '>>si en base64 de piece est "x" :', '>>>afficher "x"')).join()).toMatch(/lit un fichier/);
@@ -41,11 +45,16 @@ describe('le contenu d’un fichier choisi — les applications', () => {
   it('le fichier est lu juste avant l’action ; raté, il passe à « si erreur » ou arrête l’événement', () => {
     const seul = ['>>changer vu par en base64 de piece'];
     const swift = (c: string[]) => tout(genererProjetApple(app(c), o).fichiers, '.swift');
-    expect(swift(EVENEMENT)).toMatch(/let contenuDuFichier1: OctetsHumalis = try octetsDuFichierHumalis\(piece\)/);
-    expect(swift(seul)).toMatch(/guard let contenuDuFichier1 = octetsDuFichierOuDire\(piece\) else \{ return \}/);
+    expect(swift(EVENEMENT)).toMatch(/let contenuDuFichier1: OctetsHumalis = try await octetsDuFichierHumalis\(piece\)/);
+    expect(swift(seul)).toMatch(/guard let contenuDuFichier1 = await octetsDuFichierOuDire\(piece\) else \{ return \}/);
     const kotlin = (c: string[]) => tout(genererProjetAndroid(app(c), o).fichiers, '.kt');
     expect(kotlin(EVENEMENT)).toMatch(/contenuDuFichier1: Any\? = octetsDuFichierHumalis\(piece\)/);
     expect(kotlin(seul)).toMatch(/contenuDuFichier1: Any\? = octetsDuFichierOuDire\(piece\) \?: return/);
+    // Dans « en meme temps », la sortie est une suite d'instructions, pas une fonction oubliée.
+    expect(kotlin(['>>en meme temps :', '>>>changer vu par en base64 de piece', '>>>afficher "x"'])).toMatch(/octetsDuFichierOuDire\(piece\) \?: run \{ refuse\d+ = true; return@/);
+    // Un gros fichier se lit hors du fil de l'écran.
+    expect(kotlin(seul)).toMatch(/suspend fun octetsDuFichierHumalis\(fiche: Any\?\): ByteArray = withContext\(Dispatchers\.IO\)/);
+    expect(swift(seul)).toMatch(/func octetsDuFichierHumalis\(_ fichier: FichierChoisi\?\) async throws[\s\S]{0,300}Task\.detached/);
     const cs = (c: string[]) => tout(genererProjetWindows(app(c), o).fichiers, '.cs');
     expect(cs(EVENEMENT)).toMatch(/object\? contenuDuFichier1 = await Fichiers\.Octets\(piece\.Lire\(\)\);/);
     expect(cs(seul)).toMatch(/if \(contenuDuFichier1 is null\) return;/);
@@ -57,17 +66,17 @@ describe('le contenu d’un fichier choisi — les applications', () => {
     try {
       writeFileSync(join(d, 'main.swift'), `import Foundation
 enum ErreurHumalis: Error { case refus(String) }
-struct OctetsHumalis { let donnees: Data; init(_ d: Data) { donnees = d } }
-struct FichierChoisi { var url: URL }
+struct OctetsHumalis: Sendable { let donnees: Data; init(_ d: Data) { donnees = d } }
+struct FichierChoisi: Sendable { var url: URL }
 func raisonDe(_ e: Error) -> String { if case ErreurHumalis.refus(let r) = e { return r }; return "?" }
 @MainActor final class Messages { static let commun = Messages(); enum G { case erreur }; func afficher(_ t: String, _ g: G) { print("dit " + t) } }
 ${/\/\*\* « en base64 de piece[\s\S]*?\n\}\n[\s\S]*?\n\}\n/.exec(elements)![0]}
-@MainActor func jouer() {
+@MainActor func jouer() async {
     let u = URL(fileURLWithPath: "a.txt"); try! Data("été".utf8).write(to: u)
-    print(octetsDuFichierOuDire(FichierChoisi(url: u))!.donnees.base64EncodedString())
-    _ = octetsDuFichierOuDire(nil)
-    _ = octetsDuFichierOuDire(FichierChoisi(url: URL(fileURLWithPath: "absent")))
-    try! Data(count: 26 * 1024 * 1024).write(to: u); _ = octetsDuFichierOuDire(FichierChoisi(url: u))
+    print(await octetsDuFichierOuDire(FichierChoisi(url: u))!.donnees.base64EncodedString())
+    _ = await octetsDuFichierOuDire(nil)
+    _ = await octetsDuFichierOuDire(FichierChoisi(url: URL(fileURLWithPath: "absent")))
+    try! Data(count: 26 * 1024 * 1024).write(to: u); _ = await octetsDuFichierOuDire(FichierChoisi(url: u))
 }
 await jouer()
 `);
