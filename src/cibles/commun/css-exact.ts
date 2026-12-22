@@ -205,7 +205,7 @@ export interface EntreeStyle {
 }
 
 /** Ce que le navigateur donne avant toute feuille : les mêmes valeurs que Chrome et Safari. */
-const BASE = `
+export const BASE_DU_NAVIGATEUR = `
 div,section,header,footer,main,aside,nav,form,fieldset,legend,h1,h2,h3,h4,h5,h6,p,ul,ol,li{display:block}
 h1{font-size:2em;font-weight:700;margin:.67em 0} h2{font-size:1.5em;font-weight:700;margin:.83em 0} h3{font-size:1.17em;font-weight:700;margin:1em 0}
 h4{font-weight:700;margin:1.33em 0} h5{font-size:.83em;font-weight:700;margin:1.67em 0} h6{font-size:.67em;font-weight:700;margin:2.33em 0}
@@ -457,6 +457,9 @@ function couleur(valeur: string, courante?: CouleurJ): CouleurJ | undefined {
 interface Contexte { taille: number; dessin: { largeur: number; hauteur: number }; courante: CouleurJ }
 
 /** Une longueur : pixels, pourcentage, vh, vw, ou une somme calculée de ces valeurs. */
+/** Dans « min(440px, 100% - 32px) », un calcul s'écrit sans « calc ». */
+const enCalcul = (v: string): string => (/\s[-+*/]\s/.test(v) && !/^(calc|min|max|clamp)\(.*\)$/is.test(v.trim()) ? `calc(${v})` : v);
+
 function mesure(v0: string, ctx: Contexte): Mesure | undefined {
   const v = v0.trim();
   if (v === '0') return { p: 0 };
@@ -477,7 +480,7 @@ function mesure(v0: string, ctx: Contexte): Mesure | undefined {
   const f = /^(calc|min|max|clamp)\((.*)\)$/is.exec(v);
   if (!f) return undefined;
   if (f[1].toLowerCase() === 'calc') return calcul(f[2], ctx);
-  const parties = parVirgules(f[2]).map((p) => mesure(p, ctx));
+  const parties = parVirgules(f[2]).map((p) => mesure(enCalcul(p), ctx));
   if (parties.some((p) => !p)) return undefined;
   // Une largeur ou une hauteur d'écran n'est connue qu'à l'écran (un iPhone, un iPad tourné) : « min(520px, 100vw - 32px) » y est choisi.
   const nombre = (m: Mesure) => (m.c !== undefined || m.zt !== undefined || m.zb !== undefined || m.mx || m.mn || m.v || m.w ? undefined : m.p ?? 0);
@@ -710,7 +713,7 @@ export class CssExact {
    */
   constructor(feuilles: { css: string; os?: Appareil }[], private readonly polices: Set<string>, base = '', private readonly fichiers?: FichiersCss) {
     let rang = 0;
-    for (const { css, os, projet } of [{ css: BASE }, { css: base }, ...feuilles.map((f) => ({ ...f, projet: true }))] as { css: string; os?: Appareil; projet?: boolean }[]) {
+    for (const { css, os, projet } of [{ css: BASE_DU_NAVIGATEUR }, { css: base }, ...feuilles.map((f) => ({ ...f, projet: true }))] as { css: string; os?: Appareil; projet?: boolean }[]) {
       for (const { selecteur, corps, condition: media } of this.blocs(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
         // La feuille d'un appareil, et une règle réservée à l'autre : jamais.
         const condition: Condition = { ...media, ...(os ? { os } : {}), ...(os && media.souris !== undefined && media.souris !== avecSouris(os) ? { jamais: true } : {}) };
@@ -1930,7 +1933,7 @@ export class CssExact {
           if (v === 'auto' || v.endsWith('content')) { delete s[taille]; break; }
           // « min(760px, 100%) » : 100 %, au plus 760 ; « max(200px, 50%) » : 50 %, au moins 200.
           const borne = /^(min|max)\((.*)\)$/is.exec(v);
-          const deux = borne ? parVirgules(borne[2]).map(lg) : [];
+          const deux = borne ? parVirgules(borne[2]).map((x) => lg(enCalcul(x))) : [];
           const pourcent = deux.find((m) => m?.c !== undefined && m.p === undefined);
           const fixe = deux.find((m) => m && m.c === undefined);
           if (borne && deux.length === 2 && pourcent && fixe) {
@@ -2117,6 +2120,9 @@ export class CssExact {
     if (h.nb) s.nb = true;
     return { style: s, herite: h };
   }
+
+  /** Les styles rencontrés, dans l'ordre de leur numéro : leur écriture en JSON. */
+  get table(): string[] { return [...this.styles.keys()]; }
 
   /** Le code qui déclare tous les styles rencontrés ; une chaîne par style garde la compilation rapide. */
   swift(): string {

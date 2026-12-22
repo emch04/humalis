@@ -1,0 +1,621 @@
+/**
+ * « dessinee pour 1280 par 820 » sur Windows : la mise en page du CSS (flot, flex, grille, placement absolu), au point près.
+ * Les mêmes calculs que Dessin.swift (src/cibles/apple/dessin.ts), écrits sans WPF : l'essai les joue sur n'importe quel
+ * système et les compare à un navigateur (tests/windows-dessin-placer.test.ts). Les styles viennent de commun/css-exact.ts.
+ */
+export const PLACER_DESSIN_CS = String.raw`// Produit par Humalis : la mise en page des pages « dessinee pour », sans rien dessiner.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+
+namespace Humalis;
+
+public readonly record struct TailleDessin(double L, double H);
+/// <summary>La place d'un élément. « Libre » : sa hauteur est celle de son contenu ; un pourcentage de ses enfants ne s'y mesure pas.</summary>
+public readonly record struct CadreDessin(double X, double Y, double L, double H, bool Libre = false);
+
+/// <summary>L'échelle du dessin, et la place visible (« 100vh », « 100vw »).</summary>
+public sealed record ContexteDessin(double Z, double VueL, double VueH);
+
+/// <summary>Une mesure du CSS : des points, un pourcentage, une part de l'écran, ou la plus grande et la plus petite de plusieurs.</summary>
+public sealed class MesureDessin
+{
+    public double P, V, W;
+    public double? C;
+    public MesureDessin[]? Mx, Mn;
+
+    /// <summary>Null : un pourcentage sans base connue vaut « auto ».</summary>
+    public double? En(double? place, ContexteDessin x)
+    {
+        if (Mx is not null) return Mx.Select(m => m.En(place, x)).Where(v => v is not null).Max();
+        if (Mn is not null) return Mn.Select(m => m.En(place, x)).Where(v => v is not null).Min();
+        var t = P * x.Z + V * x.VueH / 100 + W * x.VueL / 100;
+        if (C is not { } c) return t;
+        return place is { } b ? t + b * c / 100 : null;
+    }
+
+    public static MesureDessin? Lire(JsonElement? lu)
+    {
+        if (lu is not { ValueKind: JsonValueKind.Object } j) return null;
+        MesureDessin[]? Liste(string nom) => j.TryGetProperty(nom, out var l) ? l.EnumerateArray().Select(e => Lire(e)!).ToArray() : null;
+        return new MesureDessin { P = Nombre(j, "p") ?? 0, C = Nombre(j, "c"), V = Nombre(j, "v") ?? 0, W = Nombre(j, "w") ?? 0, Mx = Liste("mx"), Mn = Liste("mn") };
+    }
+
+    internal static double? Nombre(JsonElement j, string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+}
+
+public sealed record PisteDessin(MesureDessin? M, double? Fr, double? Af);
+
+/// <summary>Un style d'une page dessinée, tel que le CSS résolu le donne (une écriture courte, en JSON).</summary>
+public sealed partial class StyleDessine
+{
+    // La boîte et sa mise en page.
+    public string? D, Jc, Ai, Ji, Ac, As, Js, Ta;
+    public bool Ix, Col, Wr, Ab, Fx, Cv, Ins, Dn;
+    public double Gl, Gc;
+    public PisteDessin[]? Co, Ro, Ra;
+    public int? Gcs, Gce, Grs, Gre;
+    public int Or;
+    public double[]? Pa;
+    /// <summary>Les quatre marges ; null : « auto ».</summary>
+    public MesureDessin?[]? Ma;
+    public MesureDessin? La, Ha, Lm, Hm, LM, HM, To, Ri, Bo, Le, Fb, Tx, Ty, Sk;
+    public double? Fg, Fs, Rt;
+    /// <summary>L'épaisseur des quatre bords.</summary>
+    public double[] BordsEp = new double[4];
+
+    public static readonly StyleDessine Racine = new() { D = "block" };
+    /// <summary>Un élément qui prend toute la largeur, et la hauteur de son contenu.</summary>
+    public static readonly StyleDessine Ligne = Lire("{\"d\":\"block\",\"la\":{\"c\":100}}");
+    /// <summary>Ce qui remplit sa boîte : une icône, une image.</summary>
+    public static readonly StyleDessine Plein = Lire("{\"d\":\"block\",\"la\":{\"c\":100},\"ha\":{\"c\":100}}");
+    /// <summary>Ce qui ne prend aucune place.</summary>
+    public static readonly StyleDessine Absent = new() { D = "none" };
+
+    public StyleDessine Copie() => (StyleDessine)MemberwiseClone();
+
+    public static StyleDessine Lire(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var j = document.RootElement;
+        string? T(string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        bool B(string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.True;
+        double? N(string nom) => MesureDessin.Nombre(j, nom);
+        int? E(string nom) => N(nom) is { } n ? (int)n : null;
+        MesureDessin? M(string nom) => j.TryGetProperty(nom, out var v) ? MesureDessin.Lire(v) : null;
+        PisteDessin[]? P(string nom) => j.TryGetProperty(nom, out var l) ? l.EnumerateArray().Select(p => new PisteDessin(p.TryGetProperty("m", out var m) ? MesureDessin.Lire(m) : null, MesureDessin.Nombre(p, "fr"), MesureDessin.Nombre(p, "af"))).ToArray() : null;
+        var s = new StyleDessine
+        {
+            D = T("d"), Jc = T("jc"), Ai = T("ai"), Ji = T("ji"), Ac = T("ac"), As = T("as"), Js = T("js"), Ta = T("ta"),
+            Ix = B("ix"), Col = B("col"), Wr = B("wr"), Ab = B("ab"), Fx = B("fx"), Cv = B("cv"), Ins = B("ins"), Dn = B("dn"),
+            Gl = N("gl") ?? 0, Gc = N("gc") ?? 0, Co = P("co"), Ro = P("ro"), Ra = P("ra"),
+            Gcs = E("gcs"), Gce = E("gce"), Grs = E("grs"), Gre = E("gre"), Or = E("or") ?? 0,
+            Pa = j.TryGetProperty("pa", out var pa) ? pa.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null,
+            Ma = j.TryGetProperty("ma", out var ma) ? ma.EnumerateArray().Select(v => MesureDessin.Lire(v)).ToArray() : null,
+            La = M("la"), Ha = M("ha"), Lm = M("lm"), Hm = M("hm"), LM = M("lM"), HM = M("hM"),
+            To = M("to"), Ri = M("ri"), Bo = M("bo"), Le = M("le"), Fb = M("fb"), Tx = M("tx"), Ty = M("ty"), Sk = M("sk"),
+            Fg = N("fg"), Fs = N("fs"), Rt = N("rt"),
+        };
+        if (j.TryGetProperty("bd", out var bords))
+        {
+            var i = 0;
+            foreach (var b in bords.EnumerateArray()) s.BordsEp[i++] = b.ValueKind == JsonValueKind.Array ? b[0].GetDouble() : 0;
+        }
+        s.LireAllure(j);
+        return s;
+    }
+
+    /// <summary>Les couleurs et les textes, lus par la partie qui dessine.</summary>
+    partial void LireAllure(JsonElement j);
+}
+
+/// <summary>Un enfant d'une boîte, tel que la mise en page le voit. Une mesure absente : l'élément choisit la sienne.</summary>
+public interface IElementDessin
+{
+    /// <summary>Null : un élément qui ne vient pas du CSS ; il se place comme un mot dans une ligne.</summary>
+    StyleDessine? Style { get; }
+    TailleDessin Mesurer(double? l, double? h);
+    /// <summary>La ligne de base de son premier texte, depuis son haut.</summary>
+    double LigneDeBase(double? l, double? h);
+}
+
+public sealed record PlacesDessin(TailleDessin Taille, List<(int Rang, CadreDessin Cadre)> Places);
+
+/// <summary>La place de chaque enfant d'une boîte, comme un navigateur la calcule.</summary>
+public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList<IElementDessin> sub)
+{
+    /// <summary>La hauteur vient du contenu, ou de « min-height » : elle place les enfants, mais leurs pourcentages ne s'y mesurent pas.</summary>
+    private bool hauteurMinimale;
+    private double? HauteurDe(StyleDessine? t, double? h) => t?.Ha?.En(hauteurMinimale ? null : h, x);
+
+    private sealed record Disposition(double L, double H, List<(int Rang, CadreDessin Cadre)> Places);
+
+    private double Borner(double v, MesureDessin? mini, MesureDessin? maxi, double? place)
+    {
+        if (maxi?.En(place, x) is { } haut) v = Math.Min(v, haut);
+        if (mini?.En(place, x) is { } bas) v = Math.Max(v, bas);
+        return v;
+    }
+
+    private static double? Moins(double? v, double n) => v is { } a ? Math.Max(0, a - n) : null;
+
+    public PlacesDessin Calculer(double? voulueL, double? voulueH, bool libre = false)
+    {
+        hauteurMinimale = libre;
+        var pa = (s.Pa ?? new double[4]).Select(v => v * x.Z).ToArray();
+        var bd = s.BordsEp.Select(v => v * x.Z).ToArray();
+        double horiz = pa[1] + pa[3] + bd[1] + bd[3], vert = pa[0] + pa[2] + bd[0] + bd[2];
+        // La boîte parente a déjà résolu largeur et hauteur : une taille proposée est la taille voulue.
+        var w = voulueL ?? s.La?.En(null, x);
+        var h = voulueH ?? s.Ha?.En(null, x);
+        if (w is { } l0) w = Borner(l0, s.Lm, s.LM, null);
+        // « aspect-ratio » : sans hauteur donnée, elle suit la largeur.
+        if (h is null && s.Rt is > 0 and { } r && w is { } l1) h = l1 / r;
+        if (h is { } h0) h = Borner(h0, s.Hm, s.HM, null);
+        var dedans = Disposer(Moins(w, horiz), Moins(h, vert));
+        // Une hauteur minimale compte comme une hauteur : on dispose à nouveau, ses enfants s'en servent.
+        if (h is null)
+        {
+            var voulue = Borner(dedans.H + vert, s.Hm, s.HM, null);
+            if (voulue != dedans.H + vert) { h = voulue; hauteurMinimale = true; dedans = Disposer(Moins(w, horiz), Math.Max(0, voulue - vert)); }
+        }
+        if (w is null)
+        {
+            var voulue = Borner(dedans.L + horiz, s.Lm, s.LM, null);
+            if (voulue != dedans.L + horiz) { w = voulue; dedans = Disposer(Math.Max(0, voulue - horiz), Moins(h, vert)); }
+        }
+        double tw = w ?? dedans.L + horiz, th = h ?? dedans.H + vert;
+        // Le contenu d'un bouton : centré en hauteur dans la place libre, comme dans un navigateur.
+        var centre = s.Cv ? Math.Max(0, th - vert - dedans.H) / 2 : 0;
+        double ox = pa[3] + bd[3], oy = pa[0] + bd[0];
+        var places = dedans.Places.Select(p => (p.Rang, p.Cadre with { X = p.Cadre.X + ox, Y = p.Cadre.Y + oy + centre })).ToList();
+        PlacerAbsolus(places, tw, th, bd, ox, oy);
+        // « transform: translate(…) » : un pourcentage vise la taille de l'élément lui-même.
+        for (var i = 0; i < places.Count; i++)
+        {
+            var (rang, c) = places[i];
+            if (sub[rang].Style is { } t && (t.Tx is not null || t.Ty is not null)) places[i] = (rang, c with { X = c.X + (t.Tx?.En(c.L, x) ?? 0), Y = c.Y + (t.Ty?.En(c.H, x) ?? 0) });
+        }
+        return new PlacesDessin(new TailleDessin(tw, th), places);
+    }
+
+    private Disposition Disposer(double? w, double? h)
+    {
+        var flot = Enumerable.Range(0, sub.Count).Where(i => sub[i].Style is not { Ab: true } && sub[i].Style?.D != "none").ToList();
+        // « order » : l'ordre de la rangée ou de la grille ; à égalité, celui de la page.
+        if (s.D is "flex" or "grid" && flot.Any(i => (sub[i].Style?.Or ?? 0) != 0)) flot = flot.OrderBy(i => sub[i].Style?.Or ?? 0).ToList();
+        return s.D switch { "flex" => Flex(w, h, flot), "grid" => Grille(w, h, flot), _ => Bloc(w, h, flot) };
+    }
+
+    private double[] Marges(StyleDessine? t, double? place) => t?.Ma is { } m ? m.Select(v => v?.En(place, x) ?? 0).ToArray() : new double[4];
+    private static bool Auto(StyleDessine? t, int cote) => t?.Ma is { } m && m[cote] is null;
+
+    // ─── Le flot normal ───
+
+    private Disposition Bloc(double? w, double? h, List<int> flot)
+    {
+        var places = new List<(int, CadreDessin)>();
+        double y = 0, largeur = 0, margeBas = 0;
+        // Un élément en ligne et ses marges de gauche et de droite (l'icône d'un bouton et son écart).
+        var ligne = new List<(int Rang, TailleDessin T, double G, double D)>();
+        void ViderLigne()
+        {
+            if (ligne.Count == 0) return;
+            var lignes = new List<List<(int Rang, TailleDessin T, double G, double D)>> { new() };
+            double cumul = 0;
+            foreach (var it in ligne)
+            {
+                var large = it.T.L + it.G + it.D;
+                if (w is { } place && cumul + large > place + 0.5 && lignes[^1].Count > 0) { lignes.Add(new()); cumul = 0; }
+                lignes[^1].Add(it);
+                cumul += large;
+            }
+            foreach (var l in lignes)
+            {
+                double total = l.Sum(e => e.T.L + e.G + e.D), haut = l.Max(e => e.T.H);
+                var cx = w is { } place ? s.Ta switch { "c" => (place - total) / 2, "e" => place - total, _ => 0 } : 0;
+                // Centrés sur la hauteur de la ligne : l'icône d'un bouton suit son texte, comme sur le site.
+                foreach (var (rang, t, g, d) in l)
+                {
+                    cx += g;
+                    places.Add((rang, new CadreDessin(cx, y + (haut - t.H) / 2, t.L, t.H, HauteurDe(sub[rang].Style, h) is null)));
+                    cx += t.L + d;
+                }
+                y += haut;
+                largeur = Math.Max(largeur, total);
+            }
+            ligne.Clear();
+            margeBas = 0;
+        }
+        foreach (var i in flot)
+        {
+            var t = sub[i].Style;
+            var m = Marges(t, w);
+            var fh = HauteurDe(t, h);
+            if (t is null || t.Ix)
+            {
+                var voulue = t?.La?.En(w, x);
+                var taille = sub[i].Mesurer(voulue, fh);
+                if (voulue is null && w is { } place && taille.L > place) taille = sub[i].Mesurer(place, fh);
+                ligne.Add((i, taille, m[3], m[1]));
+                continue;
+            }
+            ViderLigne();
+            var pris = sub[i].Mesurer(t.La?.En(w, x) ?? Moins(w, m[1] + m[3]), fh);
+            var ox = m[3];
+            if (w is { } la && Auto(t, 3))
+            {
+                var reste = la - pris.L - m[1];
+                ox = Auto(t, 1) ? reste / 2 : reste;
+            }
+            // La fusion des marges, comme le CSS : la plus grande de deux positives, la plus négative de deux négatives, sinon
+            // leur somme. La marge du bas d'avant est déjà comptée.
+            var fusion = margeBas >= 0 && m[0] >= 0 ? Math.Max(margeBas, m[0]) : margeBas < 0 && m[0] < 0 ? Math.Min(margeBas, m[0]) : margeBas + m[0];
+            y += fusion - margeBas;
+            places.Add((i, new CadreDessin(ox, y, pris.L, pris.H, fh is null)));
+            y += pris.H + m[2];
+            margeBas = m[2];
+            largeur = Math.Max(largeur, pris.L + m[1] + m[3]);
+        }
+        ViderLigne();
+        return new Disposition(largeur, y, places);
+    }
+
+    // ─── Flex ───
+
+    private sealed class ItemFlex
+    {
+        public int Rang;
+        public StyleDessine? T;
+        public double[] M = new double[4];
+        /// <summary>La taille d'où il part (« flex-basis »), et la même dans ses bornes.</summary>
+        public double Depart;
+        public double Mp, Mc, Base, Taille, Ct;
+        public double? FixeC;
+        public bool Etire;
+    }
+
+    private Disposition Flex(double? w, double? h, List<int> flot)
+    {
+        var colonne = s.Col;
+        double? principal = colonne ? h : w, croise = colonne ? w : h;
+        double ecartP = (colonne ? s.Gl : s.Gc) * x.Z, ecartC = (colonne ? s.Gc : s.Gl) * x.Z;
+        TailleDessin Mesurer(int i, double? p, double? c) => colonne ? sub[i].Mesurer(c, p) : sub[i].Mesurer(p, c);
+        double AxeP(TailleDessin t) => colonne ? t.H : t.L;
+        double AxeC(TailleDessin t) => colonne ? t.L : t.H;
+        var aligne = s.Ai ?? "x";
+        var items = flot.Select(i =>
+        {
+            var t = sub[i].Style;
+            var m = Marges(t, w);
+            double mp = colonne ? m[0] + m[2] : m[1] + m[3], mc = colonne ? m[1] + m[3] : m[0] + m[2];
+            var fixeP = colonne ? HauteurDe(t, h) : t?.La?.En(w, x);
+            var fixeC = colonne ? t?.La?.En(w, x) : HauteurDe(t, h);
+            if (fixeC is { } donnee) fixeC = Borner(donnee, colonne ? t!.Lm : t!.Hm, colonne ? t.LM : t.HM, croise);
+            var etire = (t?.As ?? aligne) == "x" && (colonne ? t?.La : t?.Ha) is null;
+            double depart;
+            if (t?.Fb?.En(principal, x) is { } b && !(t.Fb.C == 0 && principal is null)) depart = b;
+            else if (fixeP is { } fp) depart = fp;
+            else
+            {
+                var cx = fixeC ?? (colonne && etire ? Moins(croise, mc) : null);
+                var mesure = Mesurer(i, null, cx);
+                if (colonne && cx is null && croise is { } large && AxeC(mesure) > large - mc) mesure = Mesurer(i, null, large - mc);
+                depart = AxeP(mesure);
+            }
+            var dansSesBornes = Borner(depart, colonne ? t?.Hm : t?.Lm, colonne ? t?.HM : t?.LM, principal);
+            return new ItemFlex { Rang = i, T = t, M = m, Mp = mp, Mc = mc, Depart = depart, Base = dansSesBornes, Taille = dansSesBornes, FixeC = fixeC, Etire = etire };
+        }).ToList();
+
+        // Les lignes : une seule, sauf « flex-wrap: wrap ».
+        var lignes = new List<List<ItemFlex>> { new() };
+        if (s.Wr && principal is { } limite)
+        {
+            double cumul = 0;
+            foreach (var it in items)
+            {
+                var t = it.Base + it.Mp;
+                if (lignes[^1].Count > 0 && cumul + ecartP + t > limite + 0.5) { lignes.Add(new()); cumul = 0; }
+                cumul += (lignes[^1].Count == 0 ? 0 : ecartP) + t;
+                lignes[^1].Add(it);
+            }
+        }
+        else lignes[0] = items;
+
+        var places = new List<(int, CadreDessin)>();
+        double cy = 0, largeurP = 0;
+        var hauteurs = new List<double>();
+        for (var nl = 0; nl < lignes.Count; nl++)
+        {
+            var l = lignes[nl];
+            if (l.Count == 0) continue;
+            var ecarts = (l.Count - 1) * ecartP;
+            if (principal is { } total) Etirer(l, total - ecarts, colonne, principal);
+            foreach (var k in l)
+            {
+                var cx = k.FixeC ?? (colonne && k.Etire ? Moins(croise, k.Mc) : null);
+                var mesure = Mesurer(k.Rang, k.Taille, cx);
+                if (colonne && cx is null && croise is { } large && AxeC(mesure) > large - k.Mc) mesure = Mesurer(k.Rang, k.Taille, large - k.Mc);
+                k.Ct = k.FixeC ?? AxeC(mesure);
+            }
+            var hl = l.Max(k => k.Ct + k.Mc);
+            if (lignes.Count == 1 && croise is { } entiere) hl = entiere;
+            foreach (var k in l) if (k.Etire) k.Ct = Borner(Math.Max(0, hl - k.Mc), colonne ? k.T?.Lm : k.T?.Hm, colonne ? k.T?.LM : k.T?.HM, croise);
+            var utilise = ecarts + l.Sum(k => k.Taille + k.Mp);
+            var reste = (principal ?? utilise) - utilise;
+            // Les marges « auto » prennent la place libre.
+            int avantAuto = colonne ? 0 : 3, apresAuto = colonne ? 2 : 1;
+            var autos = l.Sum(k => (Auto(k.T, avantAuto) ? 1 : 0) + (Auto(k.T, apresAuto) ? 1 : 0));
+            var parAuto = autos == 0 ? 0 : Math.Max(0, reste) / autos;
+            if (autos > 0) reste = 0;
+            double debut = 0, entre = ecartP, place = Math.Max(0, reste);
+            switch (s.Jc)
+            {
+                case "e": debut = reste; break;
+                case "c": debut = reste / 2; break;
+                case "b": if (l.Count > 1) entre += place / (l.Count - 1); break;
+                case "a": debut = place / l.Count / 2; entre += place / l.Count; break;
+                case "v": debut = place / (l.Count + 1); entre += place / (l.Count + 1); break;
+            }
+            // Les lignes de base, si des éléments s'alignent sur elles.
+            var bases = colonne ? new() : l.Where(k => (k.T?.As ?? aligne) == "l").ToDictionary(k => k, k => sub[k.Rang].LigneDeBase(k.Taille, null));
+            var baseMax = bases.Count == 0 ? 0 : bases.Max(p => p.Value + p.Key.M[0]);
+            var pos = debut;
+            foreach (var k in l)
+            {
+                if (Auto(k.T, avantAuto)) pos += parAuto;
+                pos += k.M[avantAuto];
+                var debutC = colonne ? k.M[3] : k.M[0];
+                var cpos = (k.T?.As ?? aligne) switch
+                {
+                    "e" => hl - k.Ct - (colonne ? k.M[1] : k.M[2]),
+                    "c" => (hl - k.Ct - k.Mc) / 2 + debutC,
+                    "l" => bases.TryGetValue(k, out var b) ? baseMax - b : debutC,
+                    _ => debutC,
+                };
+                places.Add((k.Rang, colonne ? new CadreDessin(cy + cpos, pos, k.Ct, k.Taille, principal is null && HauteurDe(k.T, h) is null) : new CadreDessin(pos, cy + cpos, k.Taille, k.Ct, !k.Etire && k.FixeC is null)));
+                pos += k.Taille + k.M[apresAuto] + entre;
+                if (Auto(k.T, apresAuto)) pos += parAuto;
+            }
+            largeurP = Math.Max(largeurP, utilise);
+            hauteurs.Add(hl);
+            cy += hl + (nl < lignes.Count - 1 ? ecartC : 0);
+        }
+        var croiseTotal = hauteurs.Sum() + Math.Max(0, hauteurs.Count - 1) * ecartC;
+        return colonne ? new Disposition(croise ?? croiseTotal, principal ?? largeurP, places) : new Disposition(principal ?? largeurP, croise ?? croiseTotal, places);
+    }
+
+    /// <summary>
+    /// Comme en CSS : la place qui reste (ou qui manque) se partage selon flex-grow (ou flex-shrink et la base). Un élément qui
+    /// atteint sa largeur maximale ou minimale s'y arrête, et le reste va aux autres. Un bouton ne descend pas sous sa largeur
+    /// naturelle (« min-width: auto »).
+    /// </summary>
+    private void Etirer(List<ItemFlex> l, double place, bool colonne, double? principal)
+    {
+        (double Bas, double Haut) Bornes(ItemFlex k) => (
+            (colonne ? k.T?.Hm : k.T?.Lm)?.En(principal, x) ?? (!colonne && k.T is { Ins: true } ? k.Base : 0),
+            (colonne ? k.T?.HM : k.T?.LM)?.En(principal, x) ?? double.PositiveInfinity);
+        var grandit = l.Sum(k => k.Base + k.Mp) < place;
+        double Part(ItemFlex k) => grandit ? k.T?.Fg ?? 0 : (k.T?.Fs ?? 1) * k.Depart;
+        var libres = l.Where(k => Part(k) > 0).ToList();
+        while (libres.Count > 0)
+        {
+            var reste = place - l.Sum(k => k.Mp) - l.Sum(k => libres.Contains(k) ? k.Depart : k.Taille);
+            var parts = libres.Sum(Part);
+            // Des parts dont la somme est sous 1 (« flex-grow: .5 ») ne prennent que cette fraction de la place.
+            if (grandit && parts < 1) reste *= parts;
+            if (grandit ? reste <= 0 : reste >= 0) { foreach (var k in libres) k.Taille = k.Depart; reste = 0; }
+            else foreach (var k in libres) k.Taille = k.Depart + reste * Part(k) / parts;
+            double depasse = 0;
+            var bornes = libres.ToDictionary(k => k, Bornes);
+            foreach (var k in libres)
+            {
+                var voulue = k.Taille;
+                k.Taille = Math.Max(bornes[k].Bas, Math.Min(bornes[k].Haut, Math.Max(0, voulue)));
+                depasse += k.Taille - voulue;
+            }
+            // Trop donné : ceux qui sont à leur minimum s'arrêtent là ; trop peu : ceux qui sont à leur maximum.
+            if (Math.Abs(depasse) < 0.001) return;
+            libres = libres.Where(k => depasse > 0 ? k.Taille > bornes[k].Bas : k.Taille < bornes[k].Haut).ToList();
+        }
+    }
+
+    // ─── Grille ───
+
+    private sealed record CaseGrille(int Rang, StyleDessine? T, int C, int Nc, int L, int Nl);
+
+    /// <summary>
+    /// Les colonnes « auto » d'une grille trop étroite, comme en CSS : chacune part de son contenu minimal, puis la place restante
+    /// se partage à parts égales, sans dépasser son contenu écrit sur une seule ligne.
+    /// </summary>
+    private static double[] PistesAuto(double[] minis, double[] maxis, double place)
+    {
+        var tailles = minis.Zip(maxis, Math.Min).ToArray();
+        var reste = place - tailles.Sum();
+        var ouvertes = Enumerable.Range(0, tailles.Length).Where(k => tailles[k] < Math.Max(minis[k], maxis[k])).ToList();
+        while (reste > 0.5 && ouvertes.Count > 0)
+        {
+            var part = reste / ouvertes.Count;
+            foreach (var k in ouvertes)
+            {
+                var ajout = Math.Min(part, Math.Max(minis[k], maxis[k]) - tailles[k]);
+                tailles[k] += ajout;
+                reste -= ajout;
+            }
+            ouvertes = ouvertes.Where(k => tailles[k] < Math.Max(minis[k], maxis[k]) - 0.5).ToList();
+        }
+        return tailles;
+    }
+
+    private Disposition Grille(double? w, double? h, List<int> flot)
+    {
+        double ecartC = s.Gc * x.Z, ecartL = s.Gl * x.Z;
+        var rien = new PisteDessin(null, null, null);
+        var pistes = s.Co is { Length: > 0 } co ? co : new[] { rien };
+        if (pistes[0].Af is { } af)
+        {
+            var mini = af * x.Z;
+            pistes = Enumerable.Repeat(new PisteDessin(null, 1, null), Math.Max(1, (int)(((w ?? mini) + ecartC) / (mini + ecartC)))).ToArray();
+        }
+        var nc = pistes.Length;
+        var cases = new List<CaseGrille>();
+        var occupe = new HashSet<(int, int)>();
+        int cl = 0, cc = 0;
+        foreach (var i in flot)
+        {
+            var t = sub[i].Style;
+            int? debutC = t?.Gcs - 1, debutL = t?.Grs - 1;
+            var nC = 1;
+            if (t?.Gce is { } fin) nC = fin >= 1000 ? fin / 1000 : fin == -1 ? nc - (debutC ?? 0) : fin < 0 ? Math.Max(1, nc + fin + 1 - (debutC ?? 0)) : Math.Max(1, fin - 1 - (debutC ?? 0));
+            nC = Math.Clamp(nC, 1, nc);
+            var nL = t?.Gre is { } bas ? (bas >= 1000 ? bas / 1000 : Math.Max(1, bas - 1 - (debutL ?? 0))) : 1;
+            // « dense » : chaque case cherche la première place libre depuis le début.
+            int l = debutL ?? (s.Dn ? 0 : cl), c = debutC ?? (s.Dn ? 0 : cc);
+            if (debutC is null)
+            {
+                while (c + nC > nc || Enumerable.Range(0, nC).Any(k => occupe.Contains((l, c + k)))) if (c + nC > nc) { c = 0; l++; } else c++;
+            }
+            else if (debutL is null) while (occupe.Contains((l, c))) l++;
+            for (var a = 0; a < nL; a++) for (var b = 0; b < nC; b++) occupe.Add((l + a, c + b));
+            cases.Add(new CaseGrille(i, t, c, nC, l, nL));
+            if (debutL is null) { cl = l; cc = c + nC; }
+        }
+        // Les colonnes.
+        var largeurs = new double[nc];
+        double totalFr = 0;
+        for (var k = 0; k < nc; k++)
+        {
+            if (pistes[k].M?.En(w, x) is { } fixe) largeurs[k] = fixe;
+            else if (pistes[k].Fr is { } fr) totalFr += fr;
+        }
+        double Contenu(int k, double? dans) => cases.Where(c => c.C == k && c.Nc == 1).Select(c => { var m = Marges(c.T, w); return (c.T?.La?.En(null, x) ?? sub[c.Rang].Mesurer(dans, null).L) + m[1] + m[3]; }).DefaultIfEmpty(0).Max();
+        for (var k = 0; k < nc; k++) if (pistes[k].M is null && pistes[k].Fr is null) largeurs[k] = Contenu(k, null);
+        var ecartsC = (nc - 1) * ecartC;
+        if (w is { } place)
+        {
+            var libre = place - ecartsC - largeurs.Sum();
+            var autos = Enumerable.Range(0, nc).Where(k => pistes[k].M is null && pistes[k].Fr is null).ToList();
+            if (totalFr > 0)
+            {
+                for (var k = 0; k < nc; k++) if (pistes[k].Fr is { } fr) largeurs[k] = Math.Max(0, libre) * fr / totalFr;
+            }
+            else if (libre > 0 && s.Jc is null or "x")
+            {
+                foreach (var k in autos) largeurs[k] += libre / autos.Count;
+            }
+            else if (libre < 0)
+            {
+                // Trop large : comme en CSS, une piste « auto » se resserre vers son contenu minimal pour tenir dans la place.
+                var reste = Math.Max(0, place - ecartsC - Enumerable.Range(0, nc).Where(k => pistes[k].M is not null).Sum(k => largeurs[k]));
+                var resserrees = PistesAuto(autos.Select(k => Contenu(k, 0)).ToArray(), autos.Select(k => largeurs[k]).ToArray(), reste);
+                for (var k = 0; k < autos.Count; k++) largeurs[autos[k]] = resserrees[k];
+            }
+        }
+        else if (totalFr > 0) for (var k = 0; k < nc; k++) if (pistes[k].Fr is not null) largeurs[k] = Contenu(k, null);
+        // Les rangées.
+        var definies = s.Ro ?? Array.Empty<PisteDessin>();
+        var hauteurs = new double[Math.Max(cases.Count == 0 ? 0 : cases.Max(c => c.L + c.Nl), definies.Length)];
+        // Une rangée au-delà de grid-template-rows : grid-auto-rows, en boucle.
+        PisteDessin Piste(int k) => k < definies.Length ? definies[k] : s.Ra is { Length: > 0 } ra ? ra[(k - definies.Length) % ra.Length] : rien;
+        double LargeurCase(CaseGrille c) => largeurs.Skip(c.C).Take(c.Nc).Sum() + (c.Nc - 1) * ecartC;
+        TailleDessin TailleItem(CaseGrille c, double lc)
+        {
+            var fw = c.T?.La?.En(lc, x);
+            var fh = c.T?.Ha?.En(null, x);
+            if ((c.T?.Js ?? s.Ji ?? "x") == "x" || fw is not null) return sub[c.Rang].Mesurer(fw ?? Math.Max(0, lc), fh);
+            var t = sub[c.Rang].Mesurer(null, fh);
+            return t.L > lc ? sub[c.Rang].Mesurer(lc, fh) : t;
+        }
+        for (var k = 0; k < hauteurs.Length; k++)
+        {
+            var p = Piste(k);
+            if (p.M?.En(h, x) is { } fixe) { hauteurs[k] = fixe; continue; }
+            if (p.Fr is not null && h is not null) continue;
+            hauteurs[k] = cases.Where(c => c.L == k && c.Nl == 1).Select(c =>
+            {
+                var m = Marges(c.T, w);
+                return TailleItem(c, Math.Max(0, LargeurCase(c) - m[1] - m[3])).H + m[0] + m[2];
+            }).DefaultIfEmpty(0).Max();
+        }
+        var ecartsL = Math.Max(0, hauteurs.Length - 1) * ecartL;
+        if (h is { } haute)
+        {
+            var frs = Enumerable.Range(0, hauteurs.Length).Where(k => Piste(k).Fr is not null).ToList();
+            var totalFrL = frs.Sum(k => Piste(k).Fr!.Value);
+            var libre = haute - ecartsL - hauteurs.Sum();
+            if (totalFrL > 0) foreach (var k in frs) hauteurs[k] = Math.Max(0, libre) * Piste(k).Fr!.Value / totalFrL;
+            else if (libre > 0 && (s.Ac ?? "x") == "x")
+            {
+                var autos = Enumerable.Range(0, hauteurs.Length).Where(k => Piste(k).M is null).ToList();
+                foreach (var k in autos) hauteurs[k] += libre / autos.Count;
+            }
+        }
+        // « justify-content », « align-content » : la grille entière dans la place qui reste.
+        double Decalage(string? sens, double reste) => sens switch { "c" => reste / 2, "e" => reste, _ => 0 };
+        var dx = w is { } l2 ? Decalage(s.Jc, l2 - ecartsC - largeurs.Sum()) : 0;
+        var dy = h is { } h2 ? Decalage(s.Ac, h2 - ecartsL - hauteurs.Sum()) : 0;
+        var places = new List<(int, CadreDessin)>();
+        foreach (var c in cases)
+        {
+            var lc = LargeurCase(c);
+            var hc = hauteurs.Skip(c.L).Take(c.Nl).Sum() + (c.Nl - 1) * ecartL;
+            var m = Marges(c.T, lc);
+            double px = dx + largeurs.Take(c.C).Sum() + c.C * ecartC, py = dy + hauteurs.Take(c.L).Sum() + c.L * ecartL;
+            string enL = c.T?.Js ?? s.Ji ?? "x", enH = c.T?.As ?? s.Ai ?? "x";
+            double dispoL = Math.Max(0, lc - m[1] - m[3]), dispoH = Math.Max(0, hc - m[0] - m[2]);
+            double? fw = c.T?.La?.En(lc, x), fh = c.T?.Ha?.En(hc, x);
+            double tw = fw ?? dispoL, th = fh ?? dispoH;
+            var sansStyle = c.T is null;
+            if ((enL != "x" && fw is null) || sansStyle)
+            {
+                var t = sub[c.Rang].Mesurer(null, fh);
+                if (t.L > dispoL) t = sub[c.Rang].Mesurer(dispoL, fh);
+                tw = t.L;
+                if (sansStyle && enH == "x") th = t.H;
+            }
+            // Une largeur maximale s'applique aussi à un élément étiré : il reste alors au début de sa case.
+            if (fw is null && c.T is not null) tw = Borner(tw, c.T.Lm, c.T.LM, lc);
+            if (enH != "x" && fh is null) th = sub[c.Rang].Mesurer(tw, null).H;
+            var ou = sansStyle && enL == "x" ? s.Ta : enL;
+            var ox = Auto(c.T, 3) ? (Auto(c.T, 1) ? (dispoL - tw) / 2 : dispoL - tw) : Decalage(ou, dispoL - tw);
+            var oy = Auto(c.T, 0) ? (Auto(c.T, 2) ? (dispoH - th) / 2 : dispoH - th) : Decalage(enH, dispoH - th);
+            places.Add((c.Rang, new CadreDessin(px + m[3] + ox, py + m[0] + oy, tw, th, enH != "x" && fh is null)));
+        }
+        return new Disposition(w ?? largeurs.Sum() + ecartsC, h ?? hauteurs.Sum() + ecartsL, places);
+    }
+
+    // ─── Placement absolu : par rapport à la boîte, marges intérieures comprises ───
+
+    private void PlacerAbsolus(List<(int, CadreDessin)> places, double l, double hauteur, double[] bd, double ox, double oy)
+    {
+        for (var i = 0; i < sub.Count; i++)
+        {
+            if (sub[i].Style is not { Ab: true } t || t.D == "none") continue;
+            // « position: fixed » : mesuré dans l'écran ; la page l'y pose.
+            double bw = t.Fx ? x.VueL : l - bd[1] - bd[3], bh = t.Fx ? x.VueH : hauteur - bd[0] - bd[2];
+            double? g = t.Le?.En(bw, x), d = t.Ri?.En(bw, x), haut = t.To?.En(bh, x), bas = t.Bo?.En(bh, x);
+            var m = Marges(t, bw);
+            double? tw = t.La?.En(bw, x), th = t.Ha?.En(bh, x);
+            // Les marges « auto » d'un élément tenu des deux côtés se partagent la place : il est centré.
+            var centreL = tw is not null && g is not null && d is not null && Auto(t, 3) && Auto(t, 1);
+            var centreH = th is not null && haut is not null && bas is not null && Auto(t, 0) && Auto(t, 2);
+            if (tw is null && g is { } g1 && d is { } d1) tw = Math.Max(0, bw - g1 - d1 - m[1] - m[3]);
+            if (th is null && haut is { } h1 && bas is { } b1) th = Math.Max(0, bh - h1 - b1 - m[0] - m[2]);
+            if (tw is { } large) tw = Borner(large, t.Lm, t.LM, bw);
+            if (th is { } haute) th = Borner(haute, t.Hm, t.HM, bh);
+            var mesure = sub[i].Mesurer(tw, th);
+            // Rétrécie à son contenu, comme un navigateur, dans la place qui reste ; arrondie au point supérieur, le texte ne se coupe pas.
+            if (tw is null)
+            {
+                var reste = Math.Max(0, bw - (g ?? 0) - (d ?? 0) - m[1] - m[3]);
+                if (mesure.L > reste) mesure = sub[i].Mesurer(reste, th);
+            }
+            double w = tw ?? Math.Ceiling(mesure.L - 0.001), h = th ?? mesure.H;
+            var px = centreL ? g!.Value + (bw - g.Value - d!.Value - w) / 2 + bd[3] : g is { } a ? a + m[3] + bd[3] : d is { } b ? bw - b - w - m[1] + bd[3] : ox + m[3];
+            var py = centreH ? haut!.Value + (bh - haut.Value - bas!.Value - h) / 2 + bd[0] : haut is { } c ? c + m[0] + bd[0] : bas is { } e ? bh - e - h - m[2] + bd[0] : oy + m[0];
+            places.Add((i, new CadreDessin(px, py, w, h, th is null)));
+        }
+    }
+}
+`;
