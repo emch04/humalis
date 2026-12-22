@@ -67,7 +67,7 @@ import { COULEURS_CSS } from '../web/styles.js';
 import { EcrivainActions, sourceCs } from './actions.js';
 import { INTERFACE_CS } from './bibliotheque/interface.js';
 import { ADRESSE_EXTERNE_CS } from './bibliotheque/adresses.js';
-import { REACTIF_CS } from './bibliotheque/reactif.js';
+import { CHAMPS_DE_LIGNES_CS, REACTIF_CS } from './bibliotheque/reactif.js';
 import { sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { SERVEUR_CS, serveurCs } from './bibliotheque/serveur.js';
 import { emploieSonValeur } from '../commun/medias-sources.js';
@@ -928,6 +928,7 @@ ${application.theme?.polices.some((p) => p.role === 'texte') ? '        fenetre.
   // Les tâches et les canaux : seulement quand le programme en lance.
   if (utiliseTaches(application)) fichiers.set('Humalis/Taches.cs', TACHES_CS);
   fichiers.set('Humalis/Reactif.cs', REACTIF_CS);
+  if ([...fichiers.values()].some((c) => typeof c === 'string' && /\b(ChampsDeLignes|LignesHumalis)\b/.test(c))) fichiers.set('Humalis/ChampsDeLignes.cs', CHAMPS_DE_LIGNES_CS);
   fichiers.set('Humalis/Interface.cs', INTERFACE_CS);
   fichiers.set('Humalis/AdresseExterne.cs', ADRESSE_EXTERNE_CS);
   fichiers.set('Humalis/Systeme.cs', SYSTEME_CS);

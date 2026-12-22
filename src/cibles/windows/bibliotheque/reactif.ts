@@ -155,6 +155,15 @@ public sealed class Effet : IDisposable
         finally { lot--; }
     }
 }
+`;
+
+/** Les champs écrits dans un « pour chaque » : une valeur par ligne, et l'identité de chaque ligne. */
+export const CHAMPS_DE_LIGNES_CS = String.raw`// Produit par Humalis : les champs écrits dans une liste, une valeur par ligne.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Humalis;
 
 /// <summary>Les valeurs d'un champ écrit dans un « pour chaque » : un signal par ligne, à la valeur de départ.</summary>
 public sealed class ChampsDeLignes

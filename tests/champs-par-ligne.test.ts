@@ -176,7 +176,7 @@ fun main() {
     const { fichiers } = genererProjetWindows(application(), options);
     const d = ecrire({
       'Essai.csproj': '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup></Project>',
-      'Valeurs.cs': lire(fichiers, /\/Valeurs\.cs$/), 'Reactif.cs': lire(fichiers, /\/Reactif\.cs$/),
+      'Valeurs.cs': lire(fichiers, /\/Valeurs\.cs$/), 'Reactif.cs': lire(fichiers, /\/Reactif\.cs$/), 'ChampsDeLignes.cs': lire(fichiers, /\/ChampsDeLignes\.cs$/),
       'Langues.cs': 'namespace Humalis;\npublic static class Langues\n{\n    public static string Actuelle => "fr";\n    public static System.Globalization.CultureInfo Culture => V.Fr;\n    public static string T(params (string code, string texte)[] v) => v.Length > 0 ? v[0].texte : "";\n}\n',
       'Programme.cs': `using Humalis; using System; using System.Linq;
 var l = new LignesHumalis();
