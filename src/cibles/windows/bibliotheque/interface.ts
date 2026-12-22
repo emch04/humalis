@@ -523,9 +523,11 @@ public static class UI
     public static FrameworkElement Pour(Func<object?> liste, Func<object?, int, UIElement?> ligne, Panel? panneau = null, Action? avant = null, Action? apres = null)
     {
         var pile = panneau ?? new PileHumalis();
+        // Refaite avec les mêmes valeurs, la liste ne remonte pas ses lignes.
+        var lue = new Calcul(liste);
         new Effet(() =>
         {
-            var elements = V.L(liste());
+            var elements = V.L(lue.Lire());
             pile.Children.Clear();
             avant?.Invoke();
             for (var i = 0; i < elements.Count; i++)

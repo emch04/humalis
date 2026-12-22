@@ -226,18 +226,18 @@ public static class Dessin
     }
 
     /// <summary>« pour chaque … dans … : » : la valeur, son rang, et le nombre de lignes.</summary>
-    public static FragmentDessin Pour(Func<object?> liste, Func<object?, int, int, object?[]> ligne)
+    /// <remarks>« rang », « total » : la ligne dépend de sa place, ou du nombre de lignes. Une ligne inchangée n'est pas refaite.</remarks>
+    public static FragmentDessin Pour(Func<object?> liste, Func<object?, int, int, object?[]> ligne, bool rang = true, bool total = true)
     {
         var f = new FragmentDessin();
-        new Effet(() =>
-        {
-            var elements = V.L(liste());
-            f.Remplacer(f.Dans(() => elements.SelectMany((e, i) => ligne(e, i, elements.Count)).ToArray()));
-        });
+        var lue = new Calcul(liste);
+        var lignes = new LignesTenues<FragmentDessin>(rang, total);
+        Effet.Attacher(lignes);
+        new Effet(() => f.Remplacer(lignes.Refaire(V.L(lue.Lire()), () => f.Dans(() => new FragmentDessin()), (r, e, i, n) => r.Remplacer(r.Dans(() => ligne(e, i, n))))));
         return f;
     }
 
-    /// <summary>Une partie redessinée quand une variable de la vue change.</summary>
+    /// <summary>Le bloc où un calcul est écrit : le calcul est suivi par ce qui le lit.</summary>
     public static FragmentDessin Zone(Func<object?[]> construire)
     {
         var f = new FragmentDessin();

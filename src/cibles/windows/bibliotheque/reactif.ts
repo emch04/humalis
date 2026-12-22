@@ -41,12 +41,16 @@ public sealed class Signal
     /// <summary>La valeur, sans s'abonner.</summary>
     public object? Valeur => valeur;
 
+    /// <summary>L'effet qui la calcule, quand c'est un calcul.</summary>
+    internal Effet? CalculePar { get; set; }
+
     public void Ecrire(object? nouvelle)
     {
         if (Equals(valeur, nouvelle)) return;
         valeur = nouvelle;
         Change?.Invoke(nouvelle);
-        foreach (var e in abonnes.ToArray()) e.Planifier();
+        // Tous prévenus avant que le premier ne reparte : chacun une fois, avec des valeurs à jour.
+        Effet.Lot(() => { foreach (var e in abonnes.ToArray()) e.Planifier(); });
     }
 
     internal void Abonner(Effet e) => abonnes.Add(e);
@@ -81,19 +85,24 @@ public sealed class Effet : IDisposable, ISuspendre
     private bool enRetard;
     private readonly bool racine;
 
-    public Effet(Action corps) : this(corps, false) { }
+    public Effet(Action corps) : this(corps, false, courant is null ? 0 : courant.profondeur + 1) { courant?.enfants.Add(this); }
 
-    private Effet(Action corps, bool racine)
+    private Effet(Action corps, bool racine, int profondeur)
     {
         this.corps = corps;
         this.racine = racine;
-        profondeur = courant is null || racine ? 0 : courant.profondeur + 1;
-        if (!racine) courant?.enfants.Add(this);
+        this.profondeur = profondeur;
         Executer();
     }
 
     /// <summary>La vie d'une page : ce qu'elle crée s'arrête avec elle. Elle-même n'appartient à personne, et rien de ce qu'elle lit ne la refait.</summary>
-    public static Effet Racine(Action corps) => new(corps, true);
+    public static Effet Racine(Action corps) => new(corps, true, 0);
+
+    /// <summary>Ce qui est créé ici lui appartient ; rien hors d'une réaction.</summary>
+    internal static Effet? Proprietaire => courant;
+
+    /// <summary>Un effet que son créateur garde et arrête lui-même (une ligne de liste) ; il passe après « sous », et ce qui y est créé d'abord.</summary>
+    internal static Effet Tenu(Action corps, Effet? sous) => new(corps, false, sous is null ? 0 : sous.profondeur + 2);
 
     /// <summary>Ce qui doit s'arrêter quand la zone qui l'a créé est redessinée (une minuterie).</summary>
     public static void Attacher(IDisposable chose) => courant?.enfants.Add(chose);
@@ -124,6 +133,21 @@ public sealed class Effet : IDisposable, ISuspendre
         if (fini) return;
         planifie = false;
         if (suspendu) { enRetard = true; return; }
+        Jouer();
+    }
+
+    /// <summary>Un calcul lu avant son tour : ce dont il dépend, puis lui, se mettent à jour tout de suite.</summary>
+    internal void MettreAJour()
+    {
+        if (fini) return;
+        foreach (var s in sources.ToArray()) s.CalculePar?.MettreAJour();
+        if (!planifie && !enRetard) return;
+        (planifie, enRetard) = (false, false);
+        Jouer();
+    }
+
+    private void Jouer()
+    {
         Nettoyer();
         var (avant, lisait) = (courant, lecteur);
         (courant, lecteur) = (this, racine ? null : this);
@@ -203,11 +227,88 @@ public sealed class Effet : IDisposable, ISuspendre
             {
                 var tries = file.OrderBy(e => e.profondeur).ToList();
                 file.Clear();
-                foreach (var e in tries) e.Executer();
+                foreach (var e in tries) if (e.planifie) e.Executer();
             }
         }
         finally { lot--; }
     }
+}
+
+/// <summary>« calcul … » écrit dans un bloc : une valeur suivie. Quand elle change, seul ce qui la lit est refait.</summary>
+public sealed class Calcul
+{
+    private readonly Signal valeur = new();
+    private readonly Effet effet;
+
+    public Calcul(Func<object?> lire)
+    {
+        effet = new Effet(() => { var lue = lire(); if (!Pareil(valeur.Valeur, lue)) valeur.Ecrire(lue); });
+        valeur.CalculePar = effet;
+    }
+
+    public object? Lire()
+    {
+        effet.MettreAJour();
+        return valeur.Lire();
+    }
+
+    /// <summary>La même valeur, jusqu'au fond des listes et des fiches. Un texte vide n'est pas rien, « 1 » n'est pas 1.</summary>
+    public static bool Pareil(object? a, object? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null) return false;
+        if (a is IDictionary<string, object?> fa && b is IDictionary<string, object?> fb)
+        {
+            if (fa.Count != fb.Count) return false;
+            foreach (var (cle, v) in fa) if (!fb.TryGetValue(cle, out var autre) || !Pareil(v, autre)) return false;
+            return true;
+        }
+        if (a is IList<object?> la && b is IList<object?> lb)
+        {
+            if (la.Count != lb.Count) return false;
+            for (var i = 0; i < la.Count; i++) if (!Pareil(la[i], lb[i])) return false;
+            return true;
+        }
+        return Equals(a, b);
+    }
+}
+
+/// <summary>Les lignes d'un « pour chaque » : celle dont la valeur n'a pas changé reste, avec ce qu'elle contient ; les autres sont refaites.</summary>
+public sealed class LignesTenues<T>(bool rang, bool total) : IDisposable, ISuspendre where T : class
+{
+    private sealed record Ligne(object? Valeur, int Rang, int Total, T Rendu, Effet Vie);
+    private readonly Effet? sous = Effet.Proprietaire;
+    private List<Ligne> lignes = new();
+
+    /// <summary>« rang », « total » : la ligne lit sa place, ou le nombre de lignes ; elle est refaite quand ils changent.</summary>
+    public List<T> Refaire(IReadOnlyList<object?> valeurs, Func<T> creer, Action<T, object?, int, int> remplir)
+    {
+        var (avant, n) = (new List<Ligne?>(lignes), valeurs.Count);
+        var gardees = new Ligne?[n];
+        bool Convient(Ligne? l, int i) => l is not null && (!rang || l.Rang == i) && (!total || l.Total == n) && Calcul.Pareil(l.Valeur, valeurs[i]);
+        // À la même place d'abord, puis ailleurs dans la liste.
+        for (var i = 0; i < n && i < avant.Count; i++) if (Convient(avant[i], i)) (gardees[i], avant[i]) = (avant[i], null);
+        if (!rang && avant.Count(l => l is not null) * (long)n < 250_000)
+            for (var i = 0; i < n; i++)
+            {
+                if (gardees[i] is not null) continue;
+                var j = avant.FindIndex(l => Convient(l, i));
+                if (j >= 0) (gardees[i], avant[j]) = (avant[j], null);
+            }
+        foreach (var l in avant) l?.Vie.Dispose();
+        lignes = new List<Ligne>(n);
+        for (var k = 0; k < n; k++)
+        {
+            if (gardees[k] is { } gardee) { lignes.Add(gardee); continue; }
+            var (rendu, i) = (creer(), k);
+            lignes.Add(new Ligne(valeurs[i], i, n, rendu, Effet.Tenu(() => remplir(rendu, valeurs[i], i, n), sous)));
+        }
+        return lignes.ConvertAll(l => l.Rendu);
+    }
+
+    public void Dispose() { foreach (var l in lignes) l.Vie.Dispose(); lignes.Clear(); }
+    public void Suspendre() { foreach (var l in lignes) l.Vie.Suspendre(); }
+    public void Reprendre() { foreach (var l in lignes.ToArray()) l.Vie.Reprendre(); }
 }
 `;
 

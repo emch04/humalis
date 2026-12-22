@@ -633,11 +633,11 @@ export class GenerateurBloc implements HoteActions {
     for (let i = 0; i < noeuds.length; i++) {
       const n = noeuds[i];
       if (n.type === 'locale') {
-        // Une variable de la vue : la suite est redessinée quand elle change.
+        // Un calcul du bloc : une valeur suivie, lue là où elle sert ; le reste du bloc ne se refait pas avec elle.
         const nom = nomCs(n.nom);
         const valeur = this.x.expr(n.valeur);
-        const reste = this.x.avec([[n.nom, { lire: nom, locale: nom }]], () => this.vue(noeuds.slice(i + 1), boucles, formulaire, conteneur));
-        elements.push(`UI.Zone(() =>\n{\n  object? ${nom} = ${valeur};\n  return ${decaler(reste)};\n})`);
+        const reste = this.x.avec([[n.nom, { lire: `${nom}.Lire()` }]], () => this.vue(noeuds.slice(i + 1), boucles, formulaire, conteneur));
+        elements.push(`UI.Zone(() =>\n{\n  var ${nom} = new Calcul(() => ${valeur});\n  return ${decaler(reste)};\n})`);
         break;
       }
       // « menu d'options » : le bouton écrit juste au-dessus l'ouvre, s'il n'a pas d'action à lui ; sinon un bouton « … ».
