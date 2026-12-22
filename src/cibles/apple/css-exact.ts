@@ -5,7 +5,7 @@
  * Le survol n'est pas repris : sur Mac, seul l'état réel d'un élément le change.
  */
 import type { Valeur, ComposantHumalis, NoeudVue, Test } from '../../ri/types.js';
-import { tropDeStyles } from '../commun/styles-conditionnels.js';
+import { seExcluent, tropDeStyles } from '../commun/styles-conditionnels.js';
 import { composantDessinable, contenuDeLAppel } from './composants-dessines.js';
 import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
 import { PARTIES_GRAPHIQUE } from './graphique-dessine.js';
@@ -181,7 +181,7 @@ const enEtat = (si: Test): EtatVue | undefined => ((si as unknown as EtatVue).ty
 export const conditionDEtat = (si: Test): string | undefined => { const lu = enEtat(si); return lu && `etat${lu.numero}.${lu.etat}`; };
 
 /** Les conditions de style qui touchent un élément, et le calcul d'un de leurs cas (le cas n° k : les conditions dont le bit est à 1). */
-interface CasDeClasses { conds: ClassesSi[]; avec: <T>(k: number, faire: () => T) => T; hParent: (k: number) => Herite; milieux: { style: StyleJ; herite: Herite }[] }
+interface CasDeClasses { conds: ClassesSi[]; avec: <T>(k: number, faire: () => T) => T; hParent: (k: number) => Herite; /** Le cas à la place de celui-ci, quand deux de ses conditions ne sont jamais vraies ensemble. */ possible: (k: number) => number; milieux: { style: StyleJ; herite: Herite }[] }
 
 /** Ce dont hérite le contenu, en un texte : deux héritages égaux ont le même. */
 const cleHerite = (h: Herite): string => {
@@ -973,8 +973,10 @@ export class CssExact {
     this.zoneHautLue = false;
     this.tailleLue = false;
     const milieu = this.calculer(enfant, DEDANS, h, dessin);
+    const exclusives = conds.flatMap((c, i) => conds.slice(i + 1).flatMap((d, j) => (seExcluent(c.si, d.si) ? [[i, i + 1 + j] as const] : [])));
     const cas: CasDeClasses = {
       conds,
+      possible: (k) => exclusives.reduce((n, [i, j]) => ((n >> i) & 1 && (n >> j) & 1 ? n & ~(1 << j) : n), k),
       milieux: [milieu],
       hParent: (k) => duParent.herites[duParent.conds.reduce((acc, c, j) => { const i = conds.indexOf(c); return i >= 0 && (k >> i) & 1 ? acc | (1 << j) : acc; }, 0)]!,
       avec: (k, faire) => {
@@ -983,7 +985,7 @@ export class CssExact {
         try { return faire(); } finally { for (const [bo, cl] of ajoutees) bo.classes.delete(cl); }
       },
     };
-    for (let k = 1; k < 2 ** conds.length; k++) cas.milieux.push(cas.avec(k, () => this.calculer(enfant, DEDANS, cas.hParent(k), dessin)));
+    for (let k = 1; k < 2 ** conds.length; k++) cas.milieux.push(cas.possible(k) !== k ? cas.milieux[cas.possible(k)]! : cas.avec(k, () => this.calculer(enfant, DEDANS, cas.hParent(k), dessin)));
     // Les conditions qui changent ce dont hérite le contenu : il les suit aussi, même si aucune règle ne le vise.
     const cles = cas.milieux.map((m) => m.herite === milieu.herite ? '' : cleHerite(m.herite));
     if (cles.some((c) => c !== '')) cas.milieux.forEach((m, k) => { cles[k] = cleHerite(m.herite); });
@@ -1218,6 +1220,8 @@ export class CssExact {
     // Une ligne de boucle, et ce qu'elle contient, peut changer de style selon sa place : première, dernière.
     let boucle: object | undefined;
     for (let p: Boite | undefined = b; p && !boucle; p = p.parent) boucle = p.boucle;
+    // Aucune règle ne regarde la place (« :first-child », « + »…) : toutes les lignes ont le même style.
+    if (boucle && !this.regardeLaPlace(b)) boucle = undefined;
     const selon = (lire: (rang: Rang) => StyleJ): string => {
       if (!boucle) return this.ref(lire(DEDANS));
       const code = (premier: boolean, dernier: boolean) => this.ref(lire({ premier, dernier, boucle }));
@@ -1227,7 +1231,13 @@ export class CssExact {
     // Le cas n° k des conditions de style (« avec style "choisi" si … », ici ou plus haut) : les classes de chaque condition vraie.
     const dans = <T>(k: number, faire: (h: Herite) => T): T => (k === 0 || !cas ? faire(h) : cas.avec(k, () => faire(cas.hParent(k))));
     const nCas = 2 ** (cas?.conds.length ?? 0);
-    const codes = Array.from({ length: nCas }, (_, k) => (!boucle && cas ? this.ref(cas.milieux[k]!.style) : dans(k, (hk) => selon((rang) => this.calculer(b, rang, hk, dessin).style))));
+    /** Un cas impossible reprend celui qu'il remplace : il ne se lira jamais. */
+    const parCas = (faire: (k: number) => string): string[] => {
+      const lus: string[] = [];
+      for (let k = 0; k < nCas; k++) { const p = cas?.possible(k) ?? k; lus.push(p !== k ? lus[p]! : faire(k)); }
+      return lus;
+    };
+    const codes = parCas((k) => (!boucle && cas ? this.ref(cas.milieux[k]!.style) : dans(k, (hk) => selon((rang) => this.calculer(b, rang, hk, dessin).style))));
     entree.code = codes[0]!;
     if (nCas > 1) {
       if (new Set(codes).size > 1) entree.selon = { si: cas!.conds.map((c) => c.si), cas: codes };
@@ -1242,7 +1252,7 @@ export class CssExact {
     const aucun = this.ref({ d: 'none' });
     for (const quoi of ['before', 'after'] as const) {
       const cle = quoi === 'before' ? 'avant' : 'apres';
-      const lus = Array.from({ length: nCas }, (_, k) => dans(k, (hk) => {
+      const lus = parCas((k) => dans(k, () => {
         const sien = k === 0 || !cas ? herite : cas.milieux[k]!.herite;
         return selon((rang) => this.pseudo(b, quoi, sien, dessin, rang) ?? { d: 'none' });
       }));
@@ -1306,7 +1316,7 @@ export class CssExact {
     const { toutes } = this.classesVisees();
     const etats: ClassesSi[] = [];
     for (const [classe, etat] of [[SURVOL, 'survol'], [FOCUS, 'focus']] as const) {
-      if (toutes.has(classe) && this.reglesNommant(classe).some((r) => this.litEtat(r, classe, b))) etats.push({ boite: b, classes: [classe], si: { type: 'etatVue', numero: this.numeroDEtat(n), etat } as unknown as Test });
+      if (toutes.has(classe) && this.reglesNommant(classe).some((r) => this.litEtat(r, classe, b, true) || this.litEtat(r, classe, b, false))) etats.push({ boite: b, classes: [classe], si: { type: 'etatVue', numero: this.numeroDEtat(n), etat } as unknown as Test });
     }
     if (n.type === 'element') {
       if (n.desactive && n.desactive !== true && toutes.has(BLOQUE)) etats.push({ boite: b, classes: [BLOQUE], si: n.desactive });
@@ -1329,11 +1339,14 @@ export class CssExact {
   }
   private readonly nommantes = new Map<string, { sur: number; regles: Regle[] }>();
 
-  /** Vrai si une partie de cette règle lit cet état, et convient à cet élément dans cet état ou hors de lui. */
-  private litEtat(r: Regle, classe: string, b: Boite): boolean {
+  /**
+   * Vrai si une partie de cette règle lit cet état, et convient à cet élément dans cet état ou hors de lui. L'élément visé se lit
+   * dans la fin du sélecteur, un parent dans ce qui la précède : « :focus-visible » seul ne dit rien des parents.
+   */
+  private litEtat(r: Regle, classe: string, b: Boite, vise: boolean): boolean {
     if (!this.classesDeRegle(r).has(classe)) return false;
     const nomme = (c: Compose): boolean => c.classes.includes(classe) || c.non.some(nomme) || (c.ou?.some(nomme) ?? false);
-    return r.selecteur.parties.some((p) => {
+    return (vise ? r.selecteur.parties.slice(-1) : r.selecteur.parties.slice(0, -1)).some((p) => {
       if (!nomme(p)) return false;
       if (this.convient(p, b, DEDANS)) return true;
       const ajoutees = [SURVOL, FOCUS, BLOQUE, ENFONCE].filter((c) => !b.classes.has(c));
@@ -1495,7 +1508,17 @@ export class CssExact {
     // Les classes qu'il peut recevoir lui-même comptent aussi : « .sombre { … } » le vise quand « sombre » lui est ajoutée.
     const siennesClasses = (toutes.parBoite.get(b) ?? []).flatMap((c) => c.classes);
     const cles = ['*', b.tag, ...[...b.classes, ...siennesClasses].map((c) => `.${c}`)];
-    for (const cle of cles) for (const r of this.parFin.get(cle) ?? []) for (const cl of this.classesDeRegle(r)) nommees.add(cl);
+    // Seulement celles qui le viseraient dans un cas au moins : « .menu-replie .flottant a » ne dit rien d'un lien du pied de page.
+    let mobiles = this.mobilesDe.get(toutes);
+    if (!mobiles) this.mobilesDe.set(toutes, (mobiles = new Set([...toutes.parBoite.values()].flatMap((l) => l.flatMap((c) => c.classes)))));
+    const avant = this.changeantes;
+    this.changeantes = mobiles;
+    try {
+      for (const cle of cles) for (const r of this.parFin.get(cle) ?? []) {
+        const siennesDeRegle = [...this.classesDeRegle(r)].filter((cl) => mobiles.has(cl) && !nommees.has(cl));
+        if (siennesDeRegle.length && this.correspond(this.sansCeQuiBouge(r), b, DEDANS)) for (const cl of siennesDeRegle) nommees.add(cl);
+      }
+    } finally { this.changeantes = avant; }
     const ancetres = new Set<Boite>();
     for (let p: Boite | undefined = b; p; p = p.parent) ancetres.add(p);
     const porteeDe = (x: Boite) => { for (let p: Boite | undefined = x; p; p = p.parent) if (p.portee) return p.portee; return undefined; };
@@ -1531,7 +1554,7 @@ export class CssExact {
       }
       // Un état ne compte que si une règle le lit sur l'élément qui le porte, et change celui-ci.
       const etat = enEtat(c.si);
-      if (etat && !duParent.has(c) && !cles.some((cle) => (this.parFin.get(cle) ?? []).some((r) => this.litEtat(r, c.classes[0]!, c.boite)))) continue;
+      if (etat && !duParent.has(c) && !cles.some((cle) => (this.parFin.get(cle) ?? []).some((r) => this.litEtat(r, c.classes[0]!, c.boite, c.boite === b)))) continue;
       if (c.boite === b) siennes.push(c);
       else if (ancetres.has(c.boite)) plusHaut.unshift(c);
       else if (!etat && (marque || c.classes.some((cl) => visees.aHas.has(cl)))) {
@@ -1554,6 +1577,8 @@ export class CssExact {
   }
 
   private readonly classesParRegle = new WeakMap<Regle, Set<string>>();
+  /** Les classes qu'une condition pose quelque part dans la page. */
+  private readonly mobilesDe = new WeakMap<ConditionsRangees, Set<string>>();
   /** Les classes que nomme une règle, à toutes ses places. */
   private classesDeRegle(r: Regle): Set<string> {
     let lu = this.classesParRegle.get(r);
@@ -1787,6 +1812,17 @@ export class CssExact {
 
   /** Ce qui peut précéder cet élément parmi ses frères. */
   private precedents(b: Boite, rang: Rang): Boite[] {
+    // L'arbre ne change plus une fois construit : les mêmes voisins à chaque règle, sauf pour la première ligne d'une boucle.
+    const premier = Boolean(b.boucle && rang.premier), connus = (premier ? this.precedentsDuPremier : this.precedentsDe).get(b);
+    if (connus) return connus;
+    const lus = this.chercherPrecedents(b, rang);
+    (premier ? this.precedentsDuPremier : this.precedentsDe).set(b, lus);
+    return lus;
+  }
+  private readonly precedentsDe = new WeakMap<Boite, Boite[]>();
+  private readonly precedentsDuPremier = new WeakMap<Boite, Boite[]>();
+
+  private chercherPrecedents(b: Boite, rang: Rang): Boite[] {
     const freres = b.parent?.enfants ?? [];
     const i = this.rangParmi(b);
     const possibles: Boite[] = [];
@@ -1955,6 +1991,11 @@ export class CssExact {
   private changeantes: ReadonlySet<string> = AUCUNE_CLASSE;
   /** Les règles qui lisent une place (« :first-child », « + »…) ou un « :has(…) » ; les autres ne dépendent que des classes qu'elles nomment. */
   private readonly liseusesDePlace = new WeakMap<Regle, boolean>();
+  /** Une règle qui peut viser l'élément, ou l'un de ses pseudo-éléments, lit la place d'une ligne parmi ses sœurs. */
+  private regardeLaPlace(b: Boite): boolean {
+    return ([undefined, 'before', 'after', 'placeholder', 'valeur', 'piste'] as const).some((quoi) => this.triees(b, DEDANS, quoi).mouvantes.some((r) => { this.estMouvante(r); return this.liseusesDePlace.get(r); }));
+  }
+
   /** Une règle « mouvante » pour cet élément peut répondre autrement d'un de ses cas à l'autre, ou selon sa place dans une liste. */
   private estMouvante(r: Regle): boolean {
     let places = this.liseusesDePlace.get(r);
@@ -2083,6 +2124,9 @@ export class CssExact {
       let mesuree = false;
       const espion = { get largeur() { mesuree = true; return dessin.largeur; }, get hauteur() { mesuree = true; return dessin.hauteur; } };
       const fait = this.appliquerEntier(declarations, parent, espion, defaut);
+      // Deux héritages égaux sont le même objet : leurs enfants partagent les styles déjà calculés.
+      const cle = cleHerite(fait.herite), pareil = this.heritages.get(cle);
+      if (pareil) fait.herite = pareil; else this.heritages.set(cle, fait.herite);
       parTaille.set(mesuree ? taille : '', (lu = { ...fait, zone: this.zoneHautLue, mesuree }));
       this.zoneHautLue = zone;
     }
@@ -2090,6 +2134,7 @@ export class CssExact {
     if (lu.mesuree) this.tailleLue = true;
     return { style: { ...lu.style }, herite: lu.herite };
   }
+  private readonly heritages = new Map<string, Herite>();
   private appliquees = new WeakMap<Herite, Map<[string, string][], Map<string, { style: StyleJ; herite: Herite; zone: boolean; mesuree: boolean }>>>();
 
   private appliquerEntier(declarations: [string, string][], parent: Herite, dessin: { largeur: number; hauteur: number }, _defaut: string): { style: StyleJ; herite: Herite } {
