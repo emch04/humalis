@@ -1836,7 +1836,7 @@ ${this.avecPlanificateur(corps.texte())}}
     };
     switch (sorte) {
       case 'case':
-        return el('label', [['class', 'humalis-case']], [el('input', options(this.communM(noeud, [['type', 'checkbox']])), [], [`modele(@, ${boite}, 'checked');`]), ...libelle]);
+        return el('label', [['class', saisie?.interrupteur ? 'humalis-case humalis-interrupteur' : 'humalis-case']], [el('input', options(this.communM(noeud, [['type', 'checkbox'], ...(saisie?.interrupteur ? [['role', 'switch'] as [string, Attr]] : [])])), [], [`modele(@, ${boite}, 'checked');`]), ...libelle]);
       case 'choix': {
         const classes = this.classes(noeud);
         const radios = parmi((v, initial, texte, texteInitial) => el('label', [], [

@@ -1038,6 +1038,7 @@ export class GenerateurBloc implements HoteActions {
     if (soumission) nommes.push(`entree: () => UI.Lancer(${this.appelMethodes([soumission])})`);
     const changements = this.appelMethodes(this.changements.get(n.id));
     if (changements) nommes.push(`change: () => UI.Lancer(${changements})`);
+    if (saisie?.interrupteur) nommes.push('interrupteur: true');
     if (saisie?.valeur) nommes.push(`depart: () => ${this.x.expr(saisie.valeur)}`);
     return `UI.Champ(${[...args, ...nommes].join(', ')})`;
   }

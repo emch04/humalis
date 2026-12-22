@@ -1,4 +1,5 @@
 import { avecTon } from '../commun/ton.js';
+import { accesDesComposants } from '../commun/acces-natifs.js';
 import { entreesDuMenu as pagesEntrees } from '../commun/entrees.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { composantsAncres, porteursAncres } from './ancres.js';
@@ -1889,10 +1890,13 @@ import TexturesHumalis
   const droitsFichiers = /"type":"telechargement(Csv|Bon|Source)"/.test(JSON.stringify([application.ecrans, application.composants, application.fonctions])) ? 'ecrire' as const : avecFichiers;
   // Une réunion prend la caméra et le micro.
   const reunion = avecReunion(application);
-  const appareilsCaptures = reunion ? { ...besoinsCaptures(tout), camera: true, micro: true } : enDirect ? { ...besoinsCaptures(tout), micro: true } : besoinsCaptures(tout);
+  const acces = accesDesComposants(application, 'apple');
+  const pourElle = reunion ? { ...besoinsCaptures(tout), camera: true, micro: true } : enDirect ? { ...besoinsCaptures(tout), micro: true } : besoinsCaptures(tout);
+  // Une vue écrite à la main demande le micro ou la caméra : le Mac a besoin du droit, et tous de la raison.
+  const appareilsCaptures = { ...pourElle, ...(acces.microphone || acces.parole ? { micro: true } : {}), ...(acces.camera ? { camera: true } : {}) };
   // « se connecter avec google » sur Mac : le navigateur rend son code à l'application sur 127.0.0.1.
   const captures = { ...appareilsCaptures, ...(/\bseConnecterAvecGoogle\(|\bseConnecterParAPI\("google"/.test(codeAvecNatifs) ? { retourLocal: true } : {}) };
-  const avecPosition = /\blirePosition\(/.test(tout);
+  const avecPosition = /\blirePosition\(/.test(tout) || acces.position !== undefined;
   // Sans équipe, l'application ne peut pas être signée avec ce droit : elle ne se construirait plus.
   const domaineLiens = options.equipe ? application.liensProfonds?.domaine : undefined;
   const avecConnexionApple = /\bseConnecterAvecApple\(|\bseConnecterParAPI\("apple"/.test(codeAvecNatifs);
@@ -1921,7 +1925,7 @@ import TexturesHumalis
   for (const adresse of new Set(adresses)) {
     if (/^http:\/\//i.test(adresse) && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(adresse)) avertir(1, `l'application Apple ne peut pas appeler « ${adresse} » : le système bloque http://. Utilisez https://.`);
   }
-  fichiers.set('Info.plist', infoSupplementaire(serveurLocal, { reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, voix: enDirect, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: USAGE_RECONNAISSANCE } : {}), identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) }));
+  fichiers.set('Info.plist', infoSupplementaire(serveurLocal, { acces, reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, voix: enDirect, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: USAGE_RECONNAISSANCE } : {}), identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) }));
   const jeuxExclus = [...fichiersJeux].filter((chemin) => fichiers.has(`${dossier}/${chemin}`));
   if (jeuxExclus.length) {
     for (const chemin of fichiers.keys()) {

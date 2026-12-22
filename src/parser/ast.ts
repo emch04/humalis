@@ -619,6 +619,8 @@ export interface RegleSource {
   /** « lire une liste de … » : une liste ; « lire un … » : un seul élément. */
   liste: boolean;
   donnee: string;
+  /** « supprimer tout » : la route vide la liste ; `donnee` est alors vide. */
+  tout?: true;
   /** « modifier produit par remplacement » : la route remplace tout (PUT) au lieu de changer des champs (PATCH). */
   remplacement?: boolean;
   /** Le chemin de la valeur utile dans la réponse (« products »). */
@@ -1139,6 +1141,8 @@ export interface ComposantExterne {
   android?: string;
   /** « sur windows "Carte.cs" » : la vue WPF écrite à la main, pour la cible Windows. */
   windows?: string;
+  /** « avec microphone "Pour écrire ce que tu dis." » : l'accès demandé à l'appareil, et sa raison. */
+  acces?: Partial<Record<'microphone' | 'camera' | 'position' | 'parole', string>>;
 }
 
 /** « composant "Fiche" : » : un morceau de page réutilisable, avec ses paramètres. */
@@ -1571,6 +1575,8 @@ export type MorceauAdresse = { texte: string } | { valeur: Expression; ecrit: st
 /** « supprimer p de "produits" » : la donnée est supprimée sur le serveur. */
 export interface Suppression {
   type: 'Suppression';
+  /** « supprimer tout dans "souvenirs" » : la route elle-même, sans élément. */
+  tout?: true;
   objet: Expression;
   adresse: string;
   /** « organisations/{organisation}/problemes » : les morceaux de l'adresse ; absent quand elle n'a pas de valeur. */
@@ -2224,6 +2230,8 @@ export interface Element {
   etiquettes?: LitteralListe;
   /** « avec obligatoire » : le formulaire n'est pas envoyé sans ce champ. */
   obligatoire?: boolean;
+  /** « case a cocher "…" avec interrupteur » : la même case, dessinée en glissière. */
+  interrupteur?: boolean;
   /** « avec indice "…" » : le texte gris d'un champ vide. */
   indice?: string;
   /** « avec indice "Votre nom" en anglais "Your name" » : l'indice avec ses versions, seulement quand il en a. */

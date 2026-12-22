@@ -212,6 +212,7 @@ button,select{box-sizing:border-box}
 fieldset{margin:0 2px;padding:.35em .75em .625em;border:2px solid #c0c0c0}
 legend{padding:0 2px}
 .humalis-case > input{box-sizing:border-box;width:13px;height:13px;margin:3px 3px 3px 4px;padding:0;border:none;background:transparent}
+.humalis-interrupteur > input{width:auto;height:auto;margin:0}
 dialog{display:block;padding:1em;border:2px solid #000000;background:#ffffff;color:#000000}
 svg{display:inline-block;width:1em;height:1em} button{display:inline-block;text-align:center} a,span,label{display:inline} img,input,textarea,select{display:inline-block}
 .humalis-ligne{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem}
@@ -1509,7 +1510,7 @@ export class CssExact {
         parent.enfants.push(f);
         return f;
       }
-      const label: Boite = { champDe: n, tag: 'label', classes: new Set([sorte === 'case' ? 'humalis-case' : 'humalis-champ']), parent, enfants: [], ...(boucle ? { boucle } : {}), branches, locales: this.localesVues };
+      const label: Boite = { champDe: n, tag: 'label', classes: new Set(sorte === 'case' ? ['humalis-case', ...(n.saisie?.interrupteur ? ['humalis-interrupteur'] : [])] : ['humalis-champ']), parent, enfants: [], ...(boucle ? { boucle } : {}), branches, locales: this.localesVues };
       parent.enfants.push(label);
       // Obligatoire : le libellé et son étoile sont dans un <span> (avant la saisie, après la case), comme sur le web.
       const libelle: Boite | undefined = n.saisie?.obligatoire ? { libelleDe: n, tag: 'span', classes: new Set(), parent: label, enfants: [], branches: [] } : undefined;

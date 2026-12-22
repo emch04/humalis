@@ -1385,8 +1385,8 @@ export class GenerateurPage implements HoteActions {
     const indice = saisie?.indiceValeur ? this.valeurs.t(saisie.indiceValeur) : saisie?.indice ? this.enLangues(saisie.indice, saisie.indiceLangues) : undefined;
     switch (sorte) {
       case 'case':
-        e.bloc(`Row(Modifier.toggleable(value = ${v}, role = Role.Checkbox, ${desactive}onValueChange = ${changer})${m}, verticalAlignment = Alignment.CenterVertically) {`, () => {
-          e.ligne(`Checkbox(checked = ${v}, onCheckedChange = null${desactive ? `, ${desactive.replace(/, $/, '')}` : ''})`);
+        e.bloc(`Row(Modifier.toggleable(value = ${v}, role = Role.${saisie?.interrupteur ? 'Switch' : 'Checkbox'}, ${desactive}onValueChange = ${changer})${m}, verticalAlignment = Alignment.CenterVertically) {`, () => {
+          e.ligne(`${saisie?.interrupteur ? 'Switch' : 'Checkbox'}(checked = ${v}, onCheckedChange = null${desactive ? `, ${desactive.replace(/, $/, '')}` : ''})`);
           e.ligne('Spacer(Modifier.width(8.dp))');
           e.ligne(`Text(${libelle})`);
         });

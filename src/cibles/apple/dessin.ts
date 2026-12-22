@@ -2058,6 +2058,18 @@ struct CaseDessineeHumalis: View {
     }
 }
 
+/** « avec interrupteur » dans une page dessinée : l'interrupteur du système, à la place et à la couleur du site. */
+struct InterrupteurDessineHumalis: View {
+    let s: StyleHumalis
+    @Binding var coche: Bool
+    var body: some View {
+        Toggle(isOn: $coche) { EmptyView() }
+            .labelsHidden().toggleStyle(.switch)
+            .tint(s.aa.map(\.couleurHumalis))
+            .itemHumalis(s)
+    }
+}
+
 /** Une liste déroulante dessinée par son CSS : la valeur choisie, la flèche, puis le menu du système. */
 struct ListeDessineeHumalis: View {
     let s: StyleHumalis

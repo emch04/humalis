@@ -98,7 +98,7 @@ export interface Application {
   partages: Etat[];
   /** Les modules JavaScript (« utiliser module … depuis … ») et les vues natives (« utiliser composant … sur … »). */
   /** « utiliser composant » et « utiliser module » : le fichier du web (« depuis ») et les vues natives écrites à la main. */
-  composantsExternes: { nom: string; /** Absent : le composant n'a que des vues natives. */ chemin?: string; ligne: number; module?: true; /** « sur apple "Carte.swift" ». */ apple?: string; /** « sur android "Carte.kt" ». */ android?: string; /** « sur windows "Carte.cs" ». */ windows?: string }[];
+  composantsExternes: { nom: string; /** Absent : le composant n'a que des vues natives. */ chemin?: string; ligne: number; module?: true; /** « sur apple "Carte.swift" ». */ apple?: string; /** « sur android "Carte.kt" ». */ android?: string; /** « sur windows "Carte.cs" ». */ windows?: string; /** « avec microphone "Pour écrire ce que tu dis." » : l'accès, et la raison lue par la personne. */ acces?: Partial<Record<AccesNatif, string>> }[];
   /** « paquet swift "https://…" version "1.2" ». */
   paquetsSwift?: { adresse: string; version: string; produit?: string; ligne: number }[];
   /** « paquet android "groupe:nom" version "1.2" ». */
@@ -793,6 +793,9 @@ export interface Ecran {
 }
 
 /** Le bloc « site : ». Les chemins d'images sont ceux du projet (« ./logo.svg »). */
+/** Ce qu'une vue écrite à la main peut demander à l'appareil. */
+export type AccesNatif = 'microphone' | 'camera' | 'position' | 'parole';
+
 export interface SiteRI {
   /** « ton familier » : les phrases que Humalis dit lui-même tutoient la personne. */
   ton?: 'familier';
@@ -1187,6 +1190,8 @@ export interface Saisie {
   etiquettes?: Valeur;
   /** Vérifié avant l'envoi du formulaire, comme les bornes d'un nombre. */
   obligatoire?: boolean;
+  /** Une case dessinée en glissière (« avec interrupteur »). */
+  interrupteur?: true;
   /** Le texte gris d'un champ vide. */
   indice?: string;
   /** Le même texte dans chaque langue du site, s'il en a plusieurs versions. */

@@ -691,6 +691,21 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
         if (p !== 'godot' && !minuscule.endsWith(extension)) throw new ErreurSyntaxique(`« ${fichierNatif} » : sur ${p}, la vue s'écrit en ${langue}, dans un fichier ${extension}.`, jeton.ligne);
         natifs[p] = fichierNatif;
       }
+      // « avec microphone "Pour écrire ce que tu dis." et camera "…" » : ce que la vue demande à l'appareil.
+      const acces: NonNullable<ComposantExterne['acces']> = {};
+      if (flux.accepter('MOT_CLE', 'avec')) {
+        do {
+          const jeton = flux.avancer();
+          const lu = normaliser(jeton.original ?? jeton.valeur);
+          const demande = lu === 'micro' ? 'microphone' : lu;
+          if (demande !== 'microphone' && demande !== 'camera' && demande !== 'position' && demande !== 'parole') throw new ErreurSyntaxique(`« ${jeton.original ?? jeton.valeur} » : une vue écrite à la main demande « microphone », « camera », « position » ou « parole » (la reconnaissance de la voix), suivi de sa raison : avec microphone "Pour écrire ce que tu dis."`, jeton.ligne);
+          if (acces[demande] !== undefined) throw new ErreurSyntaxique(`« ${demande} » est demandé deux fois pour « ${nom} ».`, jeton.ligne);
+          const raison = flux.actuel().type === 'CHAINE' ? flux.avancer().valeur.trim() : '';
+          if (raison === '') throw new ErreurSyntaxique(`« avec ${demande} » donne sa raison entre guillemets, que l'appareil montre à la personne : avec ${demande} "Pour écrire ce que tu dis."`, jeton.ligne);
+          acces[demande] = raison;
+        } while (flux.accepter('MOT_CLE', 'et'));
+        if (natifs.apple === undefined && natifs.android === undefined && natifs.windows === undefined) throw new ErreurSyntaxique(`« avec ${Object.keys(acces)[0]} » va avec une vue écrite pour apple, android ou windows ; dans un navigateur, c'est la page qui demande l'accès.`, debut.ligne);
+      }
       if (!estModule && (natifs.web !== undefined || natifs.godot !== undefined || natifs.unreal !== undefined)) {
         // Le composant d'une scène : il rejoint les dessins écrits à la main (même place, mêmes réglages).
         if (!/^[A-Z][A-Za-z0-9]*$/.test(nom)) throw new ErreurSyntaxique(`un composant posé dans une scène a un nom qui commence par une majuscule, sans espace ni accent (« Ocean », « Fanion ») : c'est aussi son nom dans la scène (« ${nom.charAt(0).toUpperCase()}${nom.slice(1)} a 0, 0, 0 »).`, debut.ligne);
@@ -699,7 +714,7 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
         continue;
       }
       if (natifs.web !== undefined || natifs.godot !== undefined || natifs.unreal !== undefined) throw new ErreurSyntaxique(`« sur web », « sur godot » et « sur unreal » vont avec « utiliser composant » : un module a déjà son fichier JavaScript (depuis "…").`, debut.ligne);
-      composantsExternes.push({ type: 'ComposantExterne', nom, ...(chemin !== undefined ? { chemin } : {}), ligne: debut.ligne, ...(estModule ? { module: true as const } : {}), ...natifs });
+      composantsExternes.push({ type: 'ComposantExterne', nom, ...(chemin !== undefined ? { chemin } : {}), ligne: debut.ligne, ...(estModule ? { module: true as const } : {}), ...natifs, ...(Object.keys(acces).length > 0 ? { acces } : {}) });
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -3983,7 +3998,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   let nom: string | undefined;
   let ancre: string | undefined;
   let nouvelOnglet = false;
-  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'maximumValeur' | 'raccourci' | 'annonce' | 'miseEnForme' | 'desactive' | 'enfonce' | 'stylesSi'> = {};
+  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'maximumValeur' | 'raccourci' | 'annonce' | 'miseEnForme' | 'desactive' | 'enfonce' | 'interrupteur' | 'stylesSi'> = {};
   let niveau: number | undefined;
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
@@ -4058,6 +4073,10 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
         // « avec enfonce si gras » : un bouton à deux états ; la condition s'arrête au prochain « et ».
         flux.avancer();
         saisie.enfonce = flux.accepter('MOT_CLE', 'si') ? analyserTestCombine(flux, () => flux.verifier('MOT_CLE', 'ou')) : true;
+      } else if (option === 'interrupteur') {
+        // « case a cocher "Notifications" avec interrupteur » : la même case, en glissière.
+        flux.avancer();
+        saisie.interrupteur = true;
       } else if (option === 'annonce' || option === 'annonces') {
         // « avec annonce » : un lecteur d'écran lit ce texte quand il change.
         flux.avancer();
@@ -4113,7 +4132,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
 }
 
 /** Les options d'un élément (« couleur bleu », « nom "…" ») : tout autre nom est un paramètre de page. */
-const NOMS_OPTIONS = new Set([...Object.keys(OPTIONS), 'nom', 'desactive', 'enfonce', 'style', 'ancre', 'nouvel', 'obligatoire', 'obligatoires', 'indice', 'indices', 'minimum', 'maximum', 'raccourci', 'annonce', 'mise']);
+const NOMS_OPTIONS = new Set([...Object.keys(OPTIONS), 'nom', 'desactive', 'enfonce', 'style', 'ancre', 'nouvel', 'obligatoire', 'obligatoires', 'indice', 'indices', 'minimum', 'maximum', 'raccourci', 'annonce', 'mise', 'interrupteur']);
 
 function estArgumentPage(flux: FluxTokens): boolean {
   const token = flux.actuel();
@@ -4436,6 +4455,15 @@ function lireChampsEnvoyes(flux: FluxTokens, attendu: (champ: string) => string)
 function analyserOperationServeur(flux: FluxTokens): Suppression | Modification {
   const debut = flux.avancer();
   const suppression = estLeMot(debut, 'supprimer');
+  // « supprimer tout dans "souvenirs" de la source "api" » : la route entière.
+  if (suppression && estLeMot(flux.actuel(), 'tout') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'dans') {
+    flux.avancer();
+    flux.avancer();
+    const visee = lireAdresse(flux, 'la route entre guillemets');
+    const source = analyserSourceSeule(flux);
+    const confirmations = flux.accepter('MOT_CLE', 'avec') ? lireChampsEnvoyes(flux, (champ) => `« = » suivi de la valeur de « ${champ} »`) : undefined;
+    return { type: 'Suppression', tout: true, objet: { type: 'Rien', ligne: debut.ligne }, adresse: visee.adresse, ...(visee.morceaux ? { morceaux: visee.morceaux } : {}), ...(source !== undefined ? { source } : {}), ...(confirmations ? { confirmations } : {}), ligne: debut.ligne };
+  }
   const { nom } = flux.attendreNom('le nom de la donnée');
   const objet: Expression = { type: 'Reference', nom, ligne: debut.ligne };
   // « de » est un mot de liaison, déjà écarté ; « dans » est attendu après « modifier ».

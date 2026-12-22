@@ -57,7 +57,7 @@ describe('une icône au choix : le même bouton sur chaque cible', () => {
     const fichiers = genererProjetMoteur(application(), { nom: 'essai', source: 'a.humalis' });
     const code = tout(fichiers);
     expect(code).toMatch(/zone\(r\[\d+\], \(\) => \[\(\(lecture_?\.v\) \? icone\('pause', 'humalis-icone humalis-icone-seule'\) : icone\('play', 'humalis-icone humalis-icone-seule'\)\)\]\)/);
-    expect(code).toMatch(/themeSombre\(\)\)? \? icone\('sun', 'humalis-icone'\) : icone\('moon', 'humalis-icone'\)/);
+    expect(code).toMatch(/themeSombre\(\)\)? \? icone\('sun', 'humalis-icone humalis-icone-seule'\) : icone\('moon', 'humalis-icone humalis-icone-seule'\)/);
     // Le HTML de départ : l'icône « pause » (la lecture est en cours), dans le bouton, avec son nom lu.
     const html = [...fichiers].find(([c]) => c.endsWith('index.html'))![1] as string;
     expect(html).toMatch(/<button[^>]*aria-label="Mettre en pause"[^>]*><!--\[\d+--><svg[^>]*>.*?<\/svg><!--\]-->/s);

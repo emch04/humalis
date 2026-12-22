@@ -1764,9 +1764,9 @@ ${prise}${code}}
     const rang = saisie?.etiquettes ? ', $rang' : '', texteLu = saisie?.etiquettes ? `(${expressionJs(saisie.etiquettes, this.contexte)})[$rang]` : '$valeur';
     switch (sorte) {
       case 'case': {
-        const liste = options(commun([['type', "'checkbox'"]]));
+        const liste = options(commun([['type', "'checkbox'"], ...(saisie?.interrupteur ? [['role', "'switch'"] as [string, string]] : [])]));
         liste.push(['checked', variable], ['oninput', `(evenement) => { ${variable} = evenement.target.checked; }`]);
-        return `creer('label', { class: 'humalis-case' }, creer('input', ${objet(liste)}), ${libelle})`;
+        return `creer('label', { class: 'humalis-case${saisie?.interrupteur ? ' humalis-interrupteur' : ''}' }, creer('input', ${objet(liste)}), ${libelle})`;
       }
       case 'choix': {
         const parmi = saisie?.parmi ? expressionJs(saisie.parmi, this.contexte) : '[]';
@@ -2280,7 +2280,7 @@ ${prise}${code}}
     };
     switch (sorte) {
       case 'case':
-        return `<label class="humalis-case"><input${attributs(options([['type', 'checkbox'], ...base, ['checked', depart === true ? 'true' : undefined]]))}>${libelle}</label>`;
+        return `<label class="humalis-case${saisie?.interrupteur ? ' humalis-interrupteur' : ''}"><input${attributs(options([['type', 'checkbox'], ...(saisie?.interrupteur ? [['role', 'switch'] as [string, string]] : []), ...base, ['checked', depart === true ? 'true' : undefined]]))}>${libelle}</label>`;
       case 'choix': {
         const radios = parmi()
           .map(({ v, texte }) => `<label><input${attributs([['type', 'radio'], ['name', noeud.id], ['value', v]])}>${echapperTexte(texte)}</label>`)

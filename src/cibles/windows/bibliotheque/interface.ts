@@ -917,7 +917,38 @@ public static class UI
         t.LostKeyboardFocus += (_, _) => sortie = false;
     }
 
-    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<object?>? etiquettes = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null, Action? change = null)
+    /// <summary>« avec interrupteur » : une glissière et son texte ; le Narrateur dit son nom et son état.</summary>
+    private static ToggleButton Interrupteur(string libelle)
+    {
+        var rond = new System.Windows.Shapes.Ellipse { Width = 12, Height = 12, Margin = new Thickness(3, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
+        var piste = new Border { Width = 40, Height = 20, CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Child = rond, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        var contenu = new StackPanel { Orientation = Orientation.Horizontal };
+        contenu.Children.Add(piste);
+        contenu.Children.Add(new TextBlock { Text = libelle, VerticalAlignment = VerticalAlignment.Center });
+        var t = new ToggleButton
+        {
+            Content = contenu, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(2),
+            Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse("<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"ToggleButton\"><Border Background=\"Transparent\" Padding=\"{TemplateBinding Padding}\"><ContentPresenter/></Border></ControlTemplate>"),
+        };
+        AutomationProperties.SetName(t, libelle);
+        void Dessiner()
+        {
+            var allume = t.IsChecked == true;
+            rond.HorizontalAlignment = allume ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            piste.Background = allume ? Apparence.Accent : Brushes.Transparent;
+            // Hors service, tout pâlit ; sinon le rond et le bord gardent un contraste franc avec la page.
+            piste.BorderBrush = allume ? Apparence.Accent : SystemColors.GrayTextBrush;
+            rond.Fill = allume ? Brushes.White : SystemColors.GrayTextBrush;
+            contenu.Opacity = t.IsEnabled ? 1 : 0.5;
+        }
+        t.Checked += (_, _) => Dessiner();
+        t.Unchecked += (_, _) => Dessiner();
+        t.IsEnabledChanged += (_, _) => Dessiner();
+        Dessiner();
+        return t;
+    }
+
+    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<object?>? etiquettes = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null, Action? change = null, bool interrupteur = false)
     {
         // « quand l'utilisateur change … » : ce que la personne choisit, jamais ce que la page pose dans le champ.
         var posee = false;
@@ -958,7 +989,7 @@ public static class UI
         {
             case "case":
             {
-                var c = new CheckBox { Content = libelle };
+                ToggleButton c = interrupteur ? Interrupteur(libelle) : new CheckBox { Content = libelle };
                 c.Checked += (_, _) => Choisir(true);
                 c.Unchecked += (_, _) => Choisir(false);
                 new Effet(() => { var v = V.B(valeur.Lire()); Poser(() => c.IsChecked = v); });

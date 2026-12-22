@@ -2979,6 +2979,7 @@ class AnalysePage {
       if (element.element !== 'bouton' && element.element !== 'champ') this.erreur(`« avec desactive » s'applique à un bouton ou à un champ, pas à un ${element.element}.`, element.ligne);
       if (element.desactive !== true) this.comparaison(element.desactive);
     }
+    if (element.interrupteur && element.sorte !== 'case') this.erreur('« avec interrupteur » s’applique à une case à cocher : case a cocher "Notifications" avec interrupteur', element.ligne);
     if (element.enfonce !== undefined) {
       if (element.element !== 'bouton') this.erreur(`« avec enfonce » s'applique à un bouton, pas à un ${element.element}.`, element.ligne);
       if (element.enfonce !== true) this.comparaison(element.enfonce);
@@ -6377,6 +6378,11 @@ class AnalysePage {
   private operationServeur(operation: Suppression | Modification): void {
     const verbe = operation.type === 'Suppression' ? 'supprimer' : 'modifier';
     if (!this.valeursDansLAdresse(operation)) return;
+    if (operation.type === 'Suppression' && operation.tout) {
+      if (operation.source === undefined) return void this.erreur('« supprimer tout » vide la liste d’une API existante : ajoutez « de la source "…" ». Avec le serveur de ce fichier, supprimez les fiches une par une.', operation.ligne);
+      // Une faute de frappe ne doit pas vider une liste : la personne répond d'abord à une question.
+      if (this.cadre.questions === 0) this.erreur(`« supprimer tout » se place dans une question, sous « confirmer » : confirmer "Tout effacer ?" : puis supprimer tout dans "${operation.adresse}" de la source "${operation.source}".`, operation.ligne);
+    }
     if (operation.enAttente && operation.source !== undefined) this.erreur(`« ${verbe} … hors ligne » ne marche qu’avec une route du serveur de ce fichier.`, operation.ligne);
     const typeObjet = this.typeDe(operation.objet);
     const types = (operation.type === 'Modification' ? operation.changements : operation.confirmations ?? []).map((c) => this.typeDe(c.valeur));

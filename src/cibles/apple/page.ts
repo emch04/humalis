@@ -2212,7 +2212,7 @@ export class GenerateurPage implements HotePage {
       if (sorte === 'case' || (span?.masque && sorte === 'liste')) apres.unshift(`.accessibilityLabel(Text(verbatim: ${libelle}))`);
       const indiceLu = saisie?.indice !== undefined || saisie?.indiceValeur || saisie?.indiceLangues ? indice.replace(/^, indice: /, '') : 'nil';
       const saisieCode = sorte === 'case'
-        ? `CaseDessineeHumalis(s: ${s}, coche: ${lien})`
+        ? `${saisie?.interrupteur ? 'InterrupteurDessineHumalis' : 'CaseDessineeHumalis'}(s: ${s}, coche: ${lien})`
         : sorte === 'liste'
           ? `ListeDessineeHumalis(s: ${s}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}, indice: ${indiceLu === 'nil' ? messageSwift('Choisissez…', this.app) : indiceLu})`
           : sorte === 'date' || sorte === 'heure'
@@ -2233,6 +2233,7 @@ export class GenerateurPage implements HotePage {
     switch (sorte) {
       case 'case':
         e.ligne(`Toggle(isOn: ${lien}) { Text(verbatim: ${libelle}${saisie?.obligatoire ? ' + " *"' : ''}) }`);
+        if (saisie?.interrupteur) e.indenter(() => e.ligne('.toggleStyle(.switch)'));
         break;
       case 'choix':
         e.ligne(`ChoixHumalis(libelle: ${libelle}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}${obligatoire})`);
