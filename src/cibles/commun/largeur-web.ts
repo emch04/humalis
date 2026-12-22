@@ -127,7 +127,8 @@ function largeurReglable(bloc, { lire, ecrire, depart: largeurDeDepart, nom, rep
 
 export const CSS_LARGEUR = `.humalis-largeur { position: absolute; top: 0; bottom: 0; z-index: 2; width: 10px; cursor: col-resize; touch-action: none; user-select: none; }
 .humalis-largeur[hidden] { display: none; }
-.humalis-largeur::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: currentColor; opacity: 0; transition: opacity .15s; }
+.humalis-largeur::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: currentColor; opacity: 0; }
 .humalis-largeur:is(:hover, :active)::after { opacity: .35; }
 .humalis-largeur:focus { outline: none; }
-.humalis-largeur:focus-visible::after { left: 3px; width: 3px; opacity: .8; }`;
+.humalis-largeur:focus-visible::after { left: 3px; width: 3px; opacity: .8; }
+@media (prefers-reduced-motion: no-preference) { .humalis-largeur::after { transition: opacity .15s; } }`;
