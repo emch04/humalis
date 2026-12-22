@@ -1,3 +1,4 @@
+import { avecTon } from '../commun/ton.js';
 import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { experiencesStatiqueJs } from '../commun/experiences-js.js';
@@ -105,6 +106,10 @@ export function fichiersDesPages(application: Application): Map<string, string> 
 
 /** Les fichiers du site statique, prêts à déposer chez un hébergeur. */
 export function genererProjetStatique(complete: Application, options: OptionsStatique): Map<string, string> {
+  return avecTon(complete.site?.ton, complete, options, produireProjetStatique);
+}
+
+function produireProjetStatique(complete: Application, options: OptionsStatique): Map<string, string> {
   const application = avecRefusDits(sansCalculsFragiles(complete));
   const fichiers = new Map<string, string>();
   const captureErreurs = application.formes?.erreurArrive ? codeCaptureNavigateur(captureClient(application.formes), application.site?.version ?? '1.0.0') : undefined;

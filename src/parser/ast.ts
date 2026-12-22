@@ -3055,6 +3055,8 @@ export interface Site {
   /** « erreurs pendant 2 secondes » : combien de temps reste une erreur sans durée propre. */
   erreurs?: Duree;
   /** « hors ligne » (sa ligne) : un service worker garde les pages ouvertes, et le site s'installe. */
+  /** « ton familier » : les phrases de Humalis tutoient. */
+  ton?: { valeur: 'familier' | 'poli'; ligne: number };
   horsLigne?: number;
   /** « nom "Le Fleuve" en anglais "The River" » : le texte avec ses versions, seulement quand il en a. */
   textes?: Partial<Record<'nom' | 'description', LitteralChaine>>;

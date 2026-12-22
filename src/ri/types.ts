@@ -549,6 +549,8 @@ export interface ProjetServicesRI {
 }
 
 export interface ServeurRI {
+  /** « ton familier » du bloc « site » : ses messages et ses e-mails tutoient. */
+  ton?: 'familier';
   calculsNatifs?: FonctionRI[];
   /** Les expériences dont ce serveur reçoit les mesures (POST /api/experiences/mesures) et donne les résultats. */
   experiences?: ExperienceRI[];
@@ -792,6 +794,8 @@ export interface Ecran {
 
 /** Le bloc « site : ». Les chemins d'images sont ceux du projet (« ./logo.svg »). */
 export interface SiteRI {
+  /** « ton familier » : les phrases que Humalis dit lui-même tutoient la personne. */
+  ton?: 'familier';
   nom?: string;
   version?: string;
   numero?: number;

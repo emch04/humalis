@@ -1,3 +1,4 @@
+import { avecTon } from '../commun/ton.js';
 import { etatsPartagesCs } from './noms.js';
 import { CONNEXION_GOOGLE_CS } from './bibliotheque/connexion-google.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
@@ -670,6 +671,10 @@ ${nomApplication(nom)}.exe --desinstaller
 }
 
 export function genererProjetWindows(complete: Application, options: OptionsWindows): { fichiers: Map<string, string>; diagnostics: Diagnostic[]; moteurs: MoteurWindows[] } {
+  return avecTon(complete.site?.ton, complete, options, produireProjetWindows);
+}
+
+function produireProjetWindows(complete: Application, options: OptionsWindows): { fichiers: Map<string, string>; diagnostics: Diagnostic[]; moteurs: MoteurWindows[] } {
   const application = avecRefusDits(sansCalculsFragiles(complete));
   const { diagnostics, natifs } = verifier(application, options);
   etatsPartagesCs.clear();

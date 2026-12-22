@@ -1,3 +1,4 @@
+import { avecTon } from '../commun/ton.js';
 import type { Application, Etat } from '../../ri/types.js';
 import { POLITIQUE_RELAIS, vuesDocument } from '../commun/vue-document.js';
 import type { InfoMedia } from '../../ri/medias.js';
@@ -87,6 +88,10 @@ export const SERVEUR_PAR_DEFAUT = 'http://localhost:3000';
  *, et le processus principal qui les ouvre dans une fenêtre.
  */
 export function genererProjetDesktop(application: Application, options: OptionsDesktop): Map<string, string> {
+  return avecTon(application.site?.ton, application, options, produireProjetDesktop);
+}
+
+function produireProjetDesktop(application: Application, options: OptionsDesktop): Map<string, string> {
   // Les formes spéciales (barre du système, fichiers ouverts, démarrage, menu clic droit) : des pages de plus pour le moteur.
   const formes = formesDuBureau(application);
   const avecFormes = applicationAvecFormes(application, formes);

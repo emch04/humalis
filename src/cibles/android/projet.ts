@@ -1,3 +1,4 @@
+import { avecTon } from '../commun/ton.js';
 import { entreesDuMenu } from '../commun/entrees.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { experiencesKotlin } from '../commun/experiences-natif.js';
@@ -855,6 +856,10 @@ export const identifiantDe = (nom: string, donne?: string): string => identifian
 const TYPES_ENTIERS_KOTLIN = { entier: 'Long', entierOuRien: 'Long?', listeEntiers: 'List<Long>' } as const;
 
 export function genererProjetAndroid(recue: Application, options: OptionsAndroid): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
+  return avecTon(recue.site?.ton, recue, options, produireProjetAndroid);
+}
+
+function produireProjetAndroid(recue: Application, options: OptionsAndroid): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   const complete = sansCalculsFragiles(recue);
   // Le téléphone n'a que ses pages ; celles de la montre et de la télévision vont dans leur module.
   const application = avecRefusDits(pourAppareil(complete, options.appareil));

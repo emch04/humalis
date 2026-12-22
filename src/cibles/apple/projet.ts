@@ -1,3 +1,4 @@
+import { avecTon } from '../commun/ton.js';
 import { entreesDuMenu as pagesEntrees } from '../commun/entrees.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { composantsAncres, porteursAncres } from './ancres.js';
@@ -1333,6 +1334,10 @@ function composantsAvecListe(application: Application): Set<string> {
 
 /** Les fichiers du projet, ou les refus : rien n'est écrit tant qu'une construction manque. */
 export function genererProjetApple(complete: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
+  return avecTon(complete.site?.ton, complete, options, produireProjetApple);
+}
+
+function produireProjetApple(complete: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   const application = avecRefusDits(sansCalculsFragiles(complete));
   // Ce qui est comparé à « rien » se découvre en écrivant : on recommence tant qu'il s'en ajoute (riens.ts).
   const riens = new Riens();

@@ -1,3 +1,4 @@
+import { avecTon } from '../commun/ton.js';
 import { experiencesServeurTs } from './experiences.js';
 import { genererCalculsServeur } from '../programme/projet.js';
 import { avecVerificationHumaine, ENV_VERIFICATION, VERIFICATION_TS } from './verification.js';
@@ -206,6 +207,10 @@ const avecCache = (serveur: ServeurRI): boolean => serveur.routes.some((r) => r.
 const avecModuleCache = (_serveur: ServeurRI): boolean => true;
 
 export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur): Map<string, string> {
+  return avecTon(complet.ton, complet, options, produireProjetServeur);
+}
+
+function produireProjetServeur(complet: ServeurRI, options: OptionsServeur): Map<string, string> {
   // Les routes du temps réel sont servies à part : le reste du générateur ne les voit pas.
   const serveur = serveurOrdinaire(complet);
   const fichiers = new Map<string, string>();

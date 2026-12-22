@@ -236,6 +236,7 @@ export function construireRepresentation(
             indexation: programme.site.indexation,
             ...(programme.site.erreurs ? { dureeErreurs: millisecondesDe(programme.site.erreurs) } : {}),
             ...(programme.site.horsLigne !== undefined ? { horsLigne: true } : {}),
+            ...(programme.site.ton?.valeur === 'familier' ? { ton: 'familier' as const } : {}),
             ligne: programme.site.ligne,
           },
         }
@@ -328,6 +329,7 @@ export function construireRepresentation(
   const relais = captureDesPages && capturePour(captureDesPages, estRelayee);
   const relaisDans = application.serveurs.find((s) => s.nom === (serviceDesComptes(programme.serveurs)?.nom ?? programme.serveurs[0]?.nom));
   if (relais?.requetes.length && relaisDans) relaisDans.relaisErreurs = relais;
+  if (application.site?.ton) for (const serveur of application.serveurs) serveur.ton = application.site.ton;
   if (application.site?.version) {
     for (const serveur of application.serveurs) serveur.version = application.site.version;
   }

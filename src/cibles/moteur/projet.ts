@@ -2,6 +2,7 @@
  * Le projet produit par le moteur : une page HTML par adresse, écrite par le
  * compilateur, un petit script par couche, et Vite pour assembler le tout.
  */
+import { avecTon } from '../commun/ton.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { experiencesNavigateurJs } from '../commun/experiences-js.js';
 import { SIMULATION_JS } from '../../robotique/simulation-js.js';
@@ -136,6 +137,10 @@ const dossierDe = (chemin: string) => chemin.replace(/^\/+|\/+$/g, '').replace(/
 const htmlDe = (chemin: string) => (dossierDe(chemin) ? `${dossierDe(chemin)}/index.html` : 'index.html');
 
 export function genererProjetMoteur(application: Application, options: OptionsMoteur): Map<string, string> {
+  return avecTon(application.site?.ton, application, options, produireProjetMoteur);
+}
+
+function produireProjetMoteur(application: Application, options: OptionsMoteur): Map<string, string> {
   reserverNoms(NOMS_RESERVES());
   try {
     return produire(application, options);

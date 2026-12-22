@@ -56,7 +56,7 @@ describe('une icône au choix : le même bouton sur chaque cible', () => {
   it('le site : une zone suivie dans le bouton, les deux icônes embarquées, la bonne au départ', () => {
     const fichiers = genererProjetMoteur(application(), { nom: 'essai', source: 'a.humalis' });
     const code = tout(fichiers);
-    expect(code).toMatch(/zone\(r\[\d+\], \(\) => \[\(\(lecture_?\.v\) \? icone\('pause', 'humalis-icone'\) : icone\('play', 'humalis-icone'\)\)\]\)/);
+    expect(code).toMatch(/zone\(r\[\d+\], \(\) => \[\(\(lecture_?\.v\) \? icone\('pause', 'humalis-icone humalis-icone-seule'\) : icone\('play', 'humalis-icone humalis-icone-seule'\)\)\]\)/);
     expect(code).toMatch(/themeSombre\(\)\)? \? icone\('sun', 'humalis-icone'\) : icone\('moon', 'humalis-icone'\)/);
     // Le HTML de départ : l'icône « pause » (la lecture est en cours), dans le bouton, avec son nom lu.
     const html = [...fichiers].find(([c]) => c.endsWith('index.html'))![1] as string;
@@ -66,7 +66,7 @@ describe('une icône au choix : le même bouton sur chaque cible', () => {
   it('le site statique : le choix dans le script qui redessine, la bonne icône dans le HTML', () => {
     const fichiers = genererProjetStatique(application(), { nom: 'essai', source: 'a.humalis' });
     const code = tout(fichiers);
-    expect(code).toMatch(/\(lecture\)\) \? icone\('pause', 'humalis-icone'\) : icone\('play', 'humalis-icone'\)|lecture\) \? icone\('pause', 'humalis-icone'\) : icone\('play', 'humalis-icone'\)/);
+    expect(code).toMatch(/\(lecture\)\) \? icone\('pause', 'humalis-icone humalis-icone-seule'\) : icone\('play', 'humalis-icone humalis-icone-seule'\)|lecture\) \? icone\('pause', 'humalis-icone humalis-icone-seule'\) : icone\('play', 'humalis-icone humalis-icone-seule'\)/);
     expect(code).toContain('"pause":');
     expect(code).toContain('"play":');
     expect(code).toContain('"sun":');
