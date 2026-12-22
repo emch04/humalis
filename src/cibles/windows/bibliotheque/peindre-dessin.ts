@@ -120,28 +120,10 @@ public static class PeintreDessin
         if (ombres) Ombres(dc, s, r, z);
         var forme = Forme(r, s.Coins, z);
         if (s.Masque is { } m && m < IconesDessinees.Masques.Length) IconesDessinees.Masques[m].Peindre(dc, r, Pinceau(s.Fonds.FirstOrDefault(f => f.C is not null)?.C ?? s.Encre));
-        else foreach (var f in s.Fonds)
+        else
         {
-            if (f.C is { } c) { if (c.A > 0) dc.DrawGeometry(Pinceau(c), null, forme); }
-            else if (f.Lineaire is { } l)
-            {
-                var a = f.Angle * Math.PI / 180;
-                var longueur = Math.Abs(r.Width * Math.Sin(a)) + Math.Abs(r.Height * Math.Cos(a));
-                var (dx, dy) = (Math.Sin(a) * longueur / 2, Math.Cos(a) * longueur / 2);
-                var milieu = new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
-                dc.DrawGeometry(new LinearGradientBrush(Arrets(l), new Point(milieu.X - dx, milieu.Y + dy), new Point(milieu.X + dx, milieu.Y - dy)) { MappingMode = BrushMappingMode.Absolute }, null, forme);
-            }
-            else if (f.Radial is { } p && f.ArretsRadial is { } arrets)
-            {
-                var centre = new Point(r.X + r.Width * p[0] / 100, r.Y + r.Height * p[1] / 100);
-                dc.DrawGeometry(new RadialGradientBrush(Arrets(arrets)) { MappingMode = BrushMappingMode.Absolute, Center = centre, GradientOrigin = centre, RadiusX = Math.Max(0.1, r.Width * p[2] / 100), RadiusY = Math.Max(0.1, r.Height * p[3] / 100) }, null, forme);
-            }
-            else if (f.Image is { } i && Photo(i.N) is { } photo)
-            {
-                dc.PushClip(forme);
-                dc.DrawImage(photo, Cadre(i, new Size(photo.PixelWidth, photo.PixelHeight), r, x));
-                dc.Pop();
-            }
+            if (s.Voile is { } voile && Degrade(voile, r, z) is { } efface) { dc.PushOpacityMask(efface); Fonds(dc, s, r, x, forme); dc.Pop(); }
+            else Fonds(dc, s, r, x, forme);
         }
         // Une image de fond SVG : par-dessus la couleur, sous le contenu, avec ses propres couleurs.
         if (s.IconeFond is { } fi && fi < IconesDessinees.Masques.Length)
@@ -155,7 +137,59 @@ public static class PeintreDessin
         Bords(dc, s, r, z, pixels, forme);
     }
 
-    private static GradientStopCollection Arrets(ArretDessin[] l) => new(l.Select(a => new GradientStop(a.C, Math.Clamp(a.P, 0, 1))));
+    private static void Fonds(DrawingContext dc, StyleDessine s, Rect r, ContexteDessin x, Geometry forme)
+    {
+        foreach (var f in s.Fonds)
+        {
+            if (f.C is { } c) { if (c.A > 0) dc.DrawGeometry(Pinceau(c), null, forme); }
+            else if (f.Lineaire is not null || f.Radial is not null)
+            {
+                var place = f.Tuile?.Cadre(r, x) ?? r;
+                if (place.Width <= 0 || place.Height <= 0 || Degrade(f, place, x.Z) is not { } pinceau) continue;
+                if (f.Tuile is null) { dc.DrawGeometry(pinceau, null, forme); continue; }
+                dc.PushClip(forme);
+                dc.DrawRectangle(pinceau, null, place);
+                dc.Pop();
+            }
+            else if (f.Image is { } i && Photo(i.N) is { } photo)
+            {
+                dc.PushClip(forme);
+                dc.DrawImage(photo, Cadre(i, new Size(photo.PixelWidth, photo.PixelHeight), r, x));
+                dc.Pop();
+            }
+        }
+    }
+
+    /// <summary>Un dégradé dans ce rectangle, comme CSS le décrit : son angle, ou son centre et ses rayons.</summary>
+    private static Brush? Degrade(FondDessin f, Rect r, double z)
+    {
+        if (f.Lineaire is { } l)
+        {
+            var a = f.Angle * Math.PI / 180;
+            var longueur = Math.Abs(r.Width * Math.Sin(a)) + Math.Abs(r.Height * Math.Cos(a));
+            var (arrets, bout) = Arrets(l, longueur, z);
+            var debut = new Point(r.X + r.Width / 2 - Math.Sin(a) * longueur / 2, r.Y + r.Height / 2 + Math.Cos(a) * longueur / 2);
+            return new LinearGradientBrush(arrets, debut, new Point(debut.X + Math.Sin(a) * bout, debut.Y - Math.Cos(a) * bout)) { MappingMode = BrushMappingMode.Absolute };
+        }
+        if (f.Radial is { } p && f.ArretsRadial is { } rayons)
+        {
+            double cx = r.Width * p[0] / 100, cy = r.Height * p[1] / 100, rx = Math.Max(0.1, r.Width * p[2] / 100), ry = Math.Max(0.1, r.Height * p[3] / 100);
+            // Un cercle : le même rayon partout, jusqu'au coin le plus éloigné.
+            if (f.Cercle) rx = ry = Math.Max(0.1, Math.Sqrt(Math.Pow(Math.Max(cx, r.Width - cx), 2) + Math.Pow(Math.Max(cy, r.Height - cy), 2)));
+            var (arrets, bout) = Arrets(rayons, rx, z);
+            var centre = new Point(r.X + cx, r.Y + cy);
+            return new RadialGradientBrush(arrets) { MappingMode = BrushMappingMode.Absolute, Center = centre, GradientOrigin = centre, RadiusX = bout, RadiusY = bout * ry / rx };
+        }
+        return null;
+    }
+
+    /// <summary>Les arrêts sur cette longueur : une part, et des pixels. Un arrêt au-delà du bout allonge le dégradé : on le peint jusqu'à lui.</summary>
+    private static (GradientStopCollection, double) Arrets(ArretDessin[] l, double longueur, double z)
+    {
+        var places = l.Select(a => Math.Max(0, a.P * longueur + a.Q * z)).ToArray();
+        var bout = Math.Max(Math.Max(0.1, longueur), places.DefaultIfEmpty(0).Max());
+        return (new GradientStopCollection(l.Zip(places, (a, p) => new GradientStop(a.C, p / bout))), bout);
+    }
 
     private static void Bords(DrawingContext dc, StyleDessine s, Rect r, double z, double pixels, Geometry forme)
     {

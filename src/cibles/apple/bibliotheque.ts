@@ -433,6 +433,9 @@ func retirerCleHumalis(_ dictionnaire: inout ValeurHumalis, _ cle: ValeurHumalis
     dictionnaire = .fiche(champs)
 }
 
+/** Une valeur souple, ou rien : « null » d'une API reste une absence, jamais un zéro ou un texte vide. */
+func presenteHumalis(_ v: ValeurHumalis) -> ValeurHumalis? { v.estRien ? nil : v }
+
 func changerValeurHumalis(_ dictionnaire: inout ValeurHumalis, _ cle: ValeurHumalis, _ valeur: ValeurHumalis) {
     var champs = dictionnaireLuHumalis(dictionnaire, "changer valeur de … dans")
     // La valeur lâche son dictionnaire avant le changement : Swift le change alors sur place.

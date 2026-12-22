@@ -73,14 +73,23 @@ describe('les listes, les champs et les composants', () => {
   it('une liste vide montre son indice, dans la langue de l’application', () => {
     expect(page(projet(programme('titre "T"', 'liste deroulante "Ville" parmi ["Lyon"] avec indice "Votre ville"')).fichiers)).toMatch(/Dessin\.Liste\([^\n]*nu: true\), "Votre ville"\)/);
   });
-  it('la jauge et la case prennent « accent-color », comme sur le site', () => {
-    const { fichiers } = projet(programme('titre "T"', 'bloc avec style "b" :', '    progression 3 avec maximum 10 et description "A"', 'progression 4 avec maximum 10 et style "j" et description "B"', 'progression 5 avec maximum 10 et description "C"', 'case a cocher "Accord"'), '.b,.j,.humalis-case{accent-color:#ff0000}');
+  it('au-delà de quatre façons de voir la page, le choix d’un style a un nom', () => {
+    const largeurs = [600, 800, 1000, 1200].map((l) => `@media (min-width:${l}px){.a{font-size:${l / 50}px}}`).join('');
+    const { fichiers } = projet('page "accueil" dessinee pour 1280 par 820 en pleine fenetre :\n    texte "A" avec style "a"\n', `.a{font-size:10px;color:#111111}${largeurs}@media (prefers-color-scheme:dark){.a{color:#eeeeee}}`);
+    const styles = String(fichiers.get('Humalis/StylesDessines.cs'));
+    const nom = /Dessin\.Texte\(\(\) => StylesDessines\.(v\d+)/.exec(page(fichiers))![1]!;
+    const choix = new RegExp(`StyleDessine ${nom} => Dessin\\.choixHumalis\\(new\\[\\] \\{ ([\\d, ]+) \\}, new\\[\\] \\{ ([^}]+) \\}, new\\[\\] \\{ ([\\d, ]+) \\}, new\\[\\] \\{ ([^}]+) \\}\\);`).exec(styles)!;
+    expect([choix[1], choix[3]]).toEqual(['0, 1, 2, 3, 4', '0, 1, 2, 3, 4']);
+    const lire = (l: string) => l.split(', ').map((n) => style(fichiers, n));
+    expect(lire(choix[2]!).map((s) => s.t)).toEqual([10, 12, 16, 20, 24]);
+    expect(lire(choix[4]!).map((s) => (s.c as number[])[0])).toEqual(Array(5).fill(0.933));
+  });
+  it('la jauge prend la couleur de sa valeur, la case « accent-color », comme sur le site', () => {
+    const { fichiers } = projet(programme('titre "T"', 'progression 4 avec maximum 10 et style "j" et description "B"', 'case a cocher "Accord"'), '.j::-webkit-progress-value{background:#00ff00}.j::-webkit-progress-bar{background:#0000ff}.humalis-case{accent-color:#ff0000}');
     const lu = page(fichiers);
-    const accents = [...lu.matchAll(/Dessin\.(?:Jauge|Case)\(\(\) => (?:Dessin\.varianteHumalis\()?StylesDessines\.(s\d+)/g)].map((m) => style(fichiers, m[1]!).aa);
-    // Sans rien de posé sur elle, la jauge a la couleur que Humalis lui donne sur le site.
-    const deBase = accents[2];
-    expect(deBase).toBeDefined();
-    expect(accents).toEqual([deBase, [1, 0, 0, 1], deBase, [1, 0, 0, 1]]);
+    const de = (quoi: string) => style(fichiers, new RegExp(`Dessin\\.${quoi}\\(\\(\\) => (?:Dessin\\.varianteHumalis\\()?StylesDessines\\.(s\\d+)`).exec(lu)![1]!);
+    expect(de('Jauge')).toMatchObject({ pv: [0, 1, 0, 1], fo: [{ c: [0, 0, 1, 1] }] });
+    expect(de('Case')).toMatchObject({ aa: [1, 0, 0, 1] });
   });
   it('un composant sans données est écrit sur place ; un autre reçoit les styles de l’endroit où il est appelé', () => {
     const { fichiers } = projet(`composant "Pastille" :\n    parametre nom\n    texte nom avec style "p"\n\ncomposant "Plus" :\n    parametre depart\n    variable n = 0\n    texte "{n} {depart}" avec style "p"\n    bouton "Encore"\n    quand l'utilisateur clique sur "Encore" :\n        changer n par n + 1\n\n${programme('titre "T"', 'ligne avec style "a" :', '    Pastille avec nom "x"', '    Plus avec depart 3')}`, '.a .p{color:#ff0000}.p{color:#0000ff}');

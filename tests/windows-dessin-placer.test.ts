@@ -20,6 +20,8 @@ const f = (n: number, classes = 'f') => Array.from({ length: n }, () => b(classe
 /** `f` : une boîte de 60 sur 30, qui tient lieu de contenu. */
 const COMMUN = '*{box-sizing:border-box}.f{width:60px;height:30px}.g{width:140px;height:50px}';
 const CAS: Record<string, { css: string; vue: Bloc[] }> = {
+  'un espace intérieur qui suit l’écran ou la largeur': { css: '.a{padding:10px max(16px, 6vw)}.c{display:flex;width:400px;padding:5% 0 0 10%}.d{flex:1;padding:0 clamp(4px, 2vw, 12px)}', vue: [b('a', ...f(2)), b('c', b('d', b('f')), b('d', b('g')))] },
+  '« auto-fit » : les colonnes sans élément disparaissent': { css: '.a{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.b{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}.h{height:20px}', vue: [b('a', ...f(2, 'h')), b('b', ...f(2, 'h')), b('a', ...f(7, 'h'))] },
   'une rangée : écart, centrée en hauteur, un élément qui pousse les autres': { css: '.r{display:flex;align-items:center;gap:12px;padding:10px 20px;height:80px}.p{margin-left:auto}', vue: [b('r', b('f'), b('g'), b('f p'))] },
   'une rangée : répartie, puis centrée': { css: '.r{display:flex;justify-content:space-between}.s{display:flex;justify-content:center;gap:8px;margin-top:20px}.t{display:flex;justify-content:space-evenly}.u{display:flex;justify-content:space-around;align-items:flex-end;height:90px}', vue: [b('r', ...f(3)), b('s', ...f(3)), b('t', ...f(3)), b('u', b('f'), b('g'), b('f'))] },
   'flex : grandir, rétrécir, partir de zéro, bornes': { css: '.r{display:flex;gap:10px;width:500px}.a{flex:1;height:20px}.d{flex:2 1 0;height:20px}.l{flex:0 0 200px;height:20px}.m{flex:1;max-width:120px;height:20px}.n{width:400px;height:20px}', vue: [b('r', b('a'), b('d')), b('r', b('l'), b('a'), b('m')), b('r', b('n'), b('n')), b('r', b('l'), b('n'))] },
@@ -48,7 +50,7 @@ interface Arbre { i: number; s: string; e: Arbre[] }
 const arbres = Object.fromEntries(Object.entries(CAS).map(([nom, { css, vue }]) => {
   const exact = new CssExact([{ css: COMMUN + css }], new Set());
   const lu = exact.resoudre(vue, DESSIN, 'page', 'windows');
-  const json = (code: string) => exact.table[Number(/s(\d+)$/.exec(code)![1])]!;
+  const json = (code: string) => exact.table.find((t) => code.endsWith(`.${t.nom}`))!.json;
   let n = 0;
   const arbre = (x: Bloc): Arbre => ({ i: n++, s: json(lu.de(x)!.code), e: (x.corps as Bloc[]).map(arbre) });
   return [nom, { i: -1, s: json(lu.page), e: vue.map(arbre) } as Arbre];
@@ -83,10 +85,12 @@ sealed class Boite : IElementDessin
     public readonly List<Boite> Enfants;
     public StyleDessine? Style { get; }
     public Boite(JsonElement j, ContexteDessin x) { this.x = x; Numero = j.GetProperty("i").GetInt32(); Style = StyleDessine.Lire(j.GetProperty("s").GetString()!); Enfants = j.GetProperty("e").EnumerateArray().Select(e => new Boite(e, x)).ToList(); }
-    public PlacesDessin Placer(double? l, double? h, bool libre = false) => new PlacerDessin(Style!, x, Enfants).Calculer(l, h, libre);
+    public PlacesDessin Placer(double? l, double? h, bool libre = false) => new PlacerDessin(Style!, x, Enfants) { Contenant = contenant }.Calculer(l, h, libre);
     public TailleDessin Mesurer(double? l, double? h) => Placer(l, h).Taille;
     public double LigneDeBase(double? l, double? h) => 0;
-    public double Minimum(bool hauteur, double? l) => new PlacerDessin(Style!, x, Enfants).Minimum(hauteur, l);
+    public double Minimum(bool hauteur, double? l) => new PlacerDessin(Style!, x, Enfants) { Contenant = contenant }.Minimum(hauteur, l);
+    private double? contenant;
+    public void Contenir(double? largeur) => contenant = largeur;
 }
 `;
 

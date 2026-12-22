@@ -45,7 +45,8 @@ public sealed class MesureDessin
     internal static double? Nombre(JsonElement j, string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
 }
 
-public sealed record PisteDessin(MesureDessin? M, double? Fr, double? Af);
+/// <summary>« Af » : « repeat(auto-fill, minmax(af, 1fr)) » ; « Ft » : « auto-fit », sans colonne vide.</summary>
+public sealed record PisteDessin(MesureDessin? M, double? Fr, double? Af, bool Ft = false);
 
 /// <summary>Un style d'une page dessinée, tel que le CSS résolu le donne (une écriture courte, en JSON).</summary>
 public sealed partial class StyleDessine
@@ -60,6 +61,10 @@ public sealed partial class StyleDessine
     public int? Gcs, Gce, Grs, Gre;
     public int Or;
     public double[]? Pa;
+    /// <summary>L'espace intérieur d'un côté qui suit l'écran ou la largeur de la boîte ; null : celui de « Pa ».</summary>
+    public MesureDessin?[]? Pm;
+    /// <summary>L'espace intérieur des quatre côtés, à l'échelle.</summary>
+    public double[] Interieur(double? largeur, ContexteDessin x) => Enumerable.Range(0, 4).Select(i => Pm?[i]?.En(largeur, x) is { } m ? Math.Max(0, m) : (Pa?[i] ?? 0) * x.Z).ToArray();
     /// <summary>Les quatre marges ; null : « auto ».</summary>
     public MesureDessin?[]? Ma;
     public MesureDessin? La, Ha, Lm, Hm, LM, HM, To, Ri, Bo, Le, Fb, Tx, Ty, Sk;
@@ -86,7 +91,7 @@ public sealed partial class StyleDessine
         double? N(string nom) => MesureDessin.Nombre(j, nom);
         int? E(string nom) => N(nom) is { } n ? (int)n : null;
         MesureDessin? M(string nom) => j.TryGetProperty(nom, out var v) ? MesureDessin.Lire(v) : null;
-        PisteDessin[]? P(string nom) => j.TryGetProperty(nom, out var l) ? l.EnumerateArray().Select(p => new PisteDessin(p.TryGetProperty("m", out var m) ? MesureDessin.Lire(m) : null, MesureDessin.Nombre(p, "fr"), MesureDessin.Nombre(p, "af"))).ToArray() : null;
+        PisteDessin[]? P(string nom) => j.TryGetProperty(nom, out var l) ? l.EnumerateArray().Select(p => new PisteDessin(p.TryGetProperty("m", out var m) ? MesureDessin.Lire(m) : null, MesureDessin.Nombre(p, "fr"), MesureDessin.Nombre(p, "af"), p.TryGetProperty("ft", out var ft) && ft.ValueKind == JsonValueKind.True)).ToArray() : null;
         var s = new StyleDessine
         {
             D = T("d"), Jc = T("jc"), Ai = T("ai"), Ji = T("ji"), Ac = T("ac"), As = T("as"), Js = T("js"), Ta = T("ta"),
@@ -94,6 +99,7 @@ public sealed partial class StyleDessine
             Gl = N("gl") ?? 0, Gc = N("gc") ?? 0, Co = P("co"), Ro = P("ro"), Ra = P("ra"),
             Gcs = E("gcs"), Gce = E("gce"), Grs = E("grs"), Gre = E("gre"), Or = E("or") ?? 0,
             Pa = j.TryGetProperty("pa", out var pa) ? pa.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null,
+            Pm = j.TryGetProperty("pm", out var pm) ? pm.EnumerateArray().Select(v => MesureDessin.Lire(v)).ToArray() : null,
             Ma = j.TryGetProperty("ma", out var ma) ? ma.EnumerateArray().Select(v => MesureDessin.Lire(v)).ToArray() : null,
             La = M("la"), Ha = M("ha"), Lm = M("lm"), Hm = M("hm"), LM = M("lM"), HM = M("hM"),
             To = M("to"), Ri = M("ri"), Bo = M("bo"), Le = M("le"), Fb = M("fb"), Tx = M("tx"), Ty = M("ty"), Sk = M("sk"),
@@ -122,6 +128,8 @@ public interface IElementDessin
     double LigneDeBase(double? l, double? h);
     /// <summary>La place que son contenu demande au moins : la hauteur qu'il prend dans cette largeur, ou la largeur de son plus long mot.</summary>
     double Minimum(bool hauteur, double? l);
+    /// <summary>La largeur de la boîte qui le contient : son espace intérieur en pourcentage s'y mesure.</summary>
+    void Contenir(double? largeur);
 }
 
 public sealed record PlacesDessin(TailleDessin Taille, List<(int Rang, CadreDessin Cadre)> Places);
@@ -131,6 +139,8 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
 {
     /// <summary>La hauteur vient du contenu, ou de « min-height » : elle place les enfants, mais leurs pourcentages ne s'y mesurent pas.</summary>
     private bool hauteurMinimale;
+    /// <summary>La largeur de la boîte qui contient celle-ci.</summary>
+    public double? Contenant { get; init; }
     private double? HauteurDe(StyleDessine? t, double? h) => t?.Ha?.En(hauteurMinimale ? null : h, x);
 
     private sealed record Disposition(double L, double H, List<(int Rang, CadreDessin Cadre)> Places);
@@ -147,7 +157,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
     public PlacesDessin Calculer(double? voulueL, double? voulueH, bool libre = false)
     {
         hauteurMinimale = libre;
-        var pa = (s.Pa ?? new double[4]).Select(v => v * x.Z).ToArray();
+        var pa = s.Interieur(Contenant ?? voulueL, x);
         var bd = s.BordsEp.Select(v => v * x.Z).ToArray();
         double horiz = pa[1] + pa[3] + bd[1] + bd[3], vert = pa[0] + pa[2] + bd[0] + bd[2];
         // La boîte parente a déjà résolu largeur et hauteur : une taille proposée est la taille voulue.
@@ -189,8 +199,8 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
     /// <summary>La place que le contenu demande au moins, espace intérieur et bords compris (« min-width: auto » d'un élément flexible).</summary>
     public double Minimum(bool hauteur, double? l)
     {
-        var pa = s.Pa ?? new double[4];
-        double horiz = (pa[1] + pa[3] + s.BordsEp[1] + s.BordsEp[3]) * x.Z, vert = (pa[0] + pa[2] + s.BordsEp[0] + s.BordsEp[2]) * x.Z;
+        var pa = s.Interieur(Contenant ?? l, x);
+        double horiz = pa[1] + pa[3] + (s.BordsEp[1] + s.BordsEp[3]) * x.Z, vert = pa[0] + pa[2] + (s.BordsEp[0] + s.BordsEp[2]) * x.Z;
         if (hauteur) return Disposer(Moins(l, horiz), null).H + vert;
         double Chacun(int i)
         {
@@ -207,6 +217,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
 
     private Disposition Disposer(double? w, double? h)
     {
+        foreach (var e in sub) if (e.Style?.Pm is not null) e.Contenir(w);
         var flot = Flot();
         // « order » : l'ordre de la rangée ou de la grille ; à égalité, celui de la page.
         if (s.D is "flex" or "grid" && flot.Any(i => (sub[i].Style?.Or ?? 0) != 0)) flot = flot.OrderBy(i => sub[i].Style?.Or ?? 0).ToList();
@@ -435,7 +446,7 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
             (colonne ? k.T?.HM : k.T?.LM)?.En(principal, x) ?? double.PositiveInfinity);
         var grandit = l.Sum(k => k.Base + k.Mp) < place;
         // Ce qui rétrécit est le contenu : l'espace intérieur et les bords n'y comptent pas.
-        double Autour(StyleDessine? t) => t is null ? 0 : ((t.Pa is { } p ? p[colonne ? 0 : 1] + p[colonne ? 2 : 3] : 0) + t.BordsEp[colonne ? 0 : 1] + t.BordsEp[colonne ? 2 : 3]) * x.Z;
+        double Autour(StyleDessine? t) => t?.Interieur(colonne ? croise : principal, x) is not { } p ? 0 : p[colonne ? 0 : 1] + p[colonne ? 2 : 3] + (t.BordsEp[colonne ? 0 : 1] + t.BordsEp[colonne ? 2 : 3]) * x.Z;
         double Part(ItemFlex k) => grandit ? k.T?.Fg ?? 0 : (k.T?.Fs ?? 1) * Math.Max(0, k.Depart - Autour(k.T));
         var libres = l.Where(k => Part(k) > 0).ToList();
         while (libres.Count > 0)
@@ -495,7 +506,10 @@ public sealed class PlacerDessin(StyleDessine s, ContexteDessin x, IReadOnlyList
         if (pistes[0].Af is { } af)
         {
             var mini = af * x.Z;
-            pistes = Enumerable.Repeat(new PisteDessin(null, 1, null), Math.Max(1, (int)(((w ?? mini) + ecartC) / (mini + ecartC)))).ToArray();
+            var n = Math.Max(1, (int)(((w ?? mini) + ecartC) / (mini + ecartC)));
+            // « auto-fit » : les colonnes sans élément disparaissent, les autres prennent leur place.
+            if (pistes[0].Ft) n = Math.Min(n, Math.Max(1, flot.Count));
+            pistes = Enumerable.Repeat(new PisteDessin(null, 1, null), n).ToArray();
         }
         var nc = pistes.Length;
         var cases = new List<CaseGrille>();

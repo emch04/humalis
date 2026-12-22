@@ -49,9 +49,23 @@ describe('« avec style … si … » sur Windows', () => {
   });
 });
 
-it('plus de quatre conditions sur un même élément : refusé avec la ligne, sur Apple et Android', () => {
-  const cinq = `>texte "A" avec ${['a', 'b', 'c', 'd', 'e'].map((c, i) => `style "choisi" si n est égal à ${i}`).join(' et ')}`;
+it('plus de quatre conditions libres sur un même élément : refusé avec la ligne, sur Apple et Android', () => {
+  const cinq = `>texte "A" avec ${['a', 'b', 'c', 'd', 'e'].map((c, i) => `style "choisi" si n est supérieur à ${i}`).join(' et ')}`;
   for (const cible of [genererProjetApple, genererProjetAndroid]) expect(produire(cible, page(cinq)).erreurs.join('\n')).toMatch(/^7 : .*quatre conditions au plus sur un même élément/);
+});
+
+it('des conditions qui s’excluent (« n est égal à 1 », « n est égal à 2 »…) : autant qu’on veut, un choix chacune', () => {
+  const sept = `>texte "A" avec style "ici" si nuit et ${[0, 1, 2, 3, 4, 5].map((i) => `style "choisi" si n est égal à ${i}`).join(' et ')}`;
+  for (const cible of [genererProjetApple, genererProjetAndroid]) {
+    const { code, erreurs } = produire(cible, page(sept));
+    expect(erreurs).toEqual([]);
+    for (const i of [0, 1, 2, 3, 4, 5]) expect(code).toMatch(new RegExp(`\\bn\\b[^\\n]*\\b${i}\\b`));
+    // Sans les cas impossibles : deux fois sept styles, jamais cent vingt-huit.
+    expect(code.length).toBeLessThan(12_000);
+  }
+  // Deux variables différentes, ou un texte à trou, ne s'excluent pas.
+  const libres = `>texte "A" avec ${[0, 1, 2, 3, 4].map((i) => `style "choisi" si "{n}" est égal à "{n}${i}"`).join(' et ')}`;
+  expect(produire(genererProjetApple, page(libres)).erreurs.join('\n')).toContain('quatre conditions au plus');
 });
 
 it('Android : une fonction qui rend le mot « Serveur » n’appelle pas le serveur', () => {

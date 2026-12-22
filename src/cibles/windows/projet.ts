@@ -772,7 +772,7 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
     fichiers.set('Humalis/PeindreDessin.cs', PEINDRE_DESSIN_CS);
     fichiers.set('Humalis/Dessin.cs', DESSIN_CS + tableDesIconesCs(application.iconesDessinees ?? [], css.iconesDeMasque, iconesADessiner(application, true)));
     const systeme = systemeDessine(application, css);
-    fichiers.set('Humalis/StylesDessines.cs', `// Produit par Humalis : les styles des pages « dessinee pour », tels que leur CSS les donne.\nnamespace Humalis;\n\npublic static class StylesDessines\n{\n${css.table.map((j, i) => `    public static readonly StyleDessine s${i} = StyleDessine.Lire(${chaineCs(j)});`).join('\n')}\n}\n${systeme}`);
+    fichiers.set('Humalis/StylesDessines.cs', `// Produit par Humalis : les styles des pages « dessinee pour », tels que leur CSS les donne.\nnamespace Humalis;\n\npublic static class StylesDessines\n{\n${[...css.table.map(({ nom, json }) => `    public static readonly StyleDessine ${nom} = StyleDessine.Lire(${chaineCs(json)});`), ...css.choixNommes.map(({ nom, themes }) => `    public static StyleDessine ${nom} => Dessin.choixHumalis(${themes.map((t) => `new[] { ${t.debuts.join(', ')} }, new[] { ${t.styles.join(', ')} }`).join(', ')});`)].join('\n')}\n}\n${systeme}`);
   }
   const disposition: { entete?: string; pied?: string } = {};
   for (const partie of ['entete', 'pied'] as const) {

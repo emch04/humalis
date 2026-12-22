@@ -28,9 +28,19 @@ namespace Humalis;
 // ─── L'allure d'un style ───
 
 public sealed record ImageFondDessin(string N, string? S, MesureDessin? W, MesureDessin? H, MesureDessin X, MesureDessin Y);
-public sealed record ArretDessin(Color C, double P);
-/// <summary>Une couche de fond : une couleur, un dégradé (linéaire, radial) ou une image.</summary>
-public sealed record FondDessin(Color? C, double Angle, ArretDessin[]? Lineaire, double[]? Radial, ArretDessin[]? ArretsRadial, ImageFondDessin? Image);
+/// <summary>Un arrêt d'un dégradé : une part de sa longueur, et des pixels.</summary>
+public sealed record ArretDessin(Color C, double P, double Q);
+/// <summary>La taille et la place d'une couche de dégradé qui ne remplit pas sa boîte.</summary>
+public sealed record TuileDessin(MesureDessin? W, MesureDessin? H, MesureDessin X, MesureDessin Y)
+{
+    public Rect Cadre(Rect r, ContexteDessin x)
+    {
+        double l = Math.Max(0, W?.En(r.Width, x) ?? r.Width), h = Math.Max(0, H?.En(r.Height, x) ?? r.Height);
+        return new Rect(r.X + (X.En(r.Width - l, x) ?? 0), r.Y + (Y.En(r.Height - h, x) ?? 0), l, h);
+    }
+}
+/// <summary>Une couche de fond : une couleur, un dégradé (linéaire, radial, en cercle) ou une image.</summary>
+public sealed record FondDessin(Color? C, double Angle, ArretDessin[]? Lineaire, double[]? Radial, ArretDessin[]? ArretsRadial, ImageFondDessin? Image, bool Cercle = false, TuileDessin? Tuile = null);
 public sealed record OmbreDessin(double X, double Y, double Flou, double Etendue, Color C, bool Dedans);
 
 public sealed partial class StyleDessine
@@ -48,6 +58,12 @@ public sealed partial class StyleDessine
     public bool Cache, Traverse;
     public string? Ajustement, Trait;
     public Color? Indice, Accent;
+    /// <summary>La couleur de la valeur d'une barre de progression.</summary>
+    public Color? Valeur;
+    /// <summary>« mask-image » fait d'un dégradé : il efface ce qui est peint.</summary>
+    public FondDessin? Voile;
+    /// <summary>« appearance: none » d'une liste : le site dessine sa flèche ; « field-sizing: content » : la zone a la hauteur de son texte.</summary>
+    public bool SansAllure, AuContenu;
     // Le texte.
     public double Taille = 16, Graisse = 400, Espacement;
     public double? Interligne, HauteurLigne;
@@ -57,9 +73,19 @@ public sealed partial class StyleDessine
 
     private static Color Couleur(JsonElement c) => Color.FromArgb(Octet(c[3]), Octet(c[0]), Octet(c[1]), Octet(c[2]));
     private static byte Octet(JsonElement v) => (byte)Math.Clamp(Math.Round(v.GetDouble() * 255), 0, 255);
-    private static ArretDessin[] Arrets(JsonElement l) => l.EnumerateArray().Select(a => new ArretDessin(Couleur(a.GetProperty("c")), a.GetProperty("p").GetDouble())).ToArray();
+    private static ArretDessin[] Arrets(JsonElement l) => l.EnumerateArray().Select(a => new ArretDessin(Couleur(a.GetProperty("c")), a.GetProperty("p").GetDouble(), MesureDessin.Nombre(a, "q") ?? 0)).ToArray();
     private static ImageFondDessin Image(JsonElement i) => new(i.GetProperty("n").GetString() ?? "", i.TryGetProperty("s", out var s) ? s.GetString() : null,
         i.TryGetProperty("w", out var w) ? MesureDessin.Lire(w) : null, i.TryGetProperty("h", out var h) ? MesureDessin.Lire(h) : null, MesureDessin.Lire(i.GetProperty("x"))!, MesureDessin.Lire(i.GetProperty("y"))!);
+
+    private static FondDessin Fond(JsonElement f)
+    {
+        var l = f.TryGetProperty("l", out var lu) ? lu : (JsonElement?)null;
+        var r = f.TryGetProperty("r", out var lr) ? lr : (JsonElement?)null;
+        return new FondDessin(f.TryGetProperty("c", out var c) ? Couleur(c) : null, l?.GetProperty("a").GetDouble() ?? 0, l is { } a ? Arrets(a.GetProperty("s")) : null,
+            r is { } b ? new[] { "x", "y", "rx", "ry" }.Select(k => b.GetProperty(k).GetDouble()).ToArray() : null, r is { } d ? Arrets(d.GetProperty("s")) : null, f.TryGetProperty("im", out var im) ? Image(im) : null,
+            r is { } e && e.TryGetProperty("ci", out var ci) && ci.ValueKind == JsonValueKind.True,
+            f.TryGetProperty("t", out var t) ? new TuileDessin(t.TryGetProperty("w", out var w) ? MesureDessin.Lire(w) : null, t.TryGetProperty("h", out var h) ? MesureDessin.Lire(h) : null, MesureDessin.Lire(t.GetProperty("x"))!, MesureDessin.Lire(t.GetProperty("y"))!) : null);
+    }
 
     partial void LireAllure(JsonElement j)
     {
@@ -67,13 +93,8 @@ public sealed partial class StyleDessine
         bool B(string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.True;
         string? T(string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         Color? C(string nom) => j.TryGetProperty(nom, out var v) && v.ValueKind == JsonValueKind.Array ? Couleur(v) : null;
-        if (j.TryGetProperty("fo", out var fonds)) Fonds = fonds.EnumerateArray().Select(f =>
-        {
-            var l = f.TryGetProperty("l", out var lu) ? lu : (JsonElement?)null;
-            var r = f.TryGetProperty("r", out var lr) ? lr : (JsonElement?)null;
-            return new FondDessin(f.TryGetProperty("c", out var c) ? Couleur(c) : null, l?.GetProperty("a").GetDouble() ?? 0, l is { } a ? Arrets(a.GetProperty("s")) : null,
-                r is { } b ? new[] { "x", "y", "rx", "ry" }.Select(k => b.GetProperty(k).GetDouble()).ToArray() : null, r is { } d ? Arrets(d.GetProperty("s")) : null, f.TryGetProperty("im", out var im) ? Image(im) : null);
-        }).ToArray();
+        if (j.TryGetProperty("fo", out var fonds)) Fonds = fonds.EnumerateArray().Select(Fond).ToArray();
+        if (j.TryGetProperty("mk", out var mk)) Voile = Fond(mk);
         if (j.TryGetProperty("om", out var ombres)) Ombres = ombres.EnumerateArray().Select(o =>
             new OmbreDessin(o.GetProperty("x").GetDouble(), o.GetProperty("y").GetDouble(), o.GetProperty("f").GetDouble(), o.GetProperty("e").GetDouble(), Couleur(o.GetProperty("c")), o.TryGetProperty("i", out var i) && i.ValueKind == JsonValueKind.True)).ToArray();
         if (j.TryGetProperty("ar", out var coins)) Coins = coins.EnumerateArray().Select(v => v.GetDouble()).ToArray();
@@ -87,7 +108,7 @@ public sealed partial class StyleDessine
         Masque = (int?)N("ic"); IconeFond = (int?)N("fi"); Lignes = (int?)N("lc");
         Opacite = N("op"); Plan = N("z"); Rotation = N("ro2") ?? 0;
         Cache = B("cach"); Traverse = B("pe");
-        Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa");
+        Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
         UneLigne = B("nw"); Points = B("el"); Italique = B("it"); Tabulaire = B("nb");
@@ -173,6 +194,14 @@ public static class Dessin
         variante.Ecrire((double)(Sombre ? plage * 2 + (Apparence.Sombre ? 1 : 0) : plage));
     }
     public static StyleDessine varianteHumalis(params StyleDessine[] styles) => styles[Math.Min(styles.Length - 1, (int)V.N(variante.Lire()))];
+    /// <summary>Un choix nommé dans StylesDessines : à partir de quelle plage de largeur chaque style vaut, en clair puis en sombre.</summary>
+    public static StyleDessine choixHumalis(int[] debuts, StyleDessine[] styles, int[]? debutsSombres = null, StyleDessine[]? sombres = null)
+    {
+        var i = (int)V.N(variante.Lire());
+        static StyleDessine A(int[] d, StyleDessine[] s, int plage) => s[Math.Max(0, Array.FindLastIndex(d, n => n <= plage))];
+        if (debutsSombres is null || sombres is null) return A(debuts, styles, i);
+        return i % 2 == 0 ? A(debuts, styles, i / 2) : A(debutsSombres, sombres, i / 2);
+    }
     /// <summary>Le style d'une ligne de boucle selon sa place : seule, première, dernière, ou entre les deux.</summary>
     public static StyleDessine rangHumalis(int i, int n, StyleDessine seule, StyleDessine premiere, StyleDessine derniere, StyleDessine milieu) =>
         i == 0 ? (i == n - 1 ? seule : premiere) : i == n - 1 ? derniere : milieu;
@@ -379,7 +408,13 @@ public static class Dessin
                 if (c is TextBoxBase t) t.CaretBrush = s.Pinceau;
                 if (c is PasswordBox p) p.CaretBrush = s.Pinceau;
             }
-            couche.Height = ligne * lignes;
+            // « field-sizing: content » : la hauteur du texte, jusqu'à la plus grande que le CSS permet ; il défile au-delà.
+            if (s.AuContenu && lignes > 1)
+            {
+                var (dedans, tour) = (s.Interieur(null, Contexte), (s.BordsEp[0] + s.BordsEp[2]) * z);
+                (couche.Height, couche.MinHeight, couche.MaxHeight) = (double.NaN, ligne, s.HM?.En(null, Contexte) is { } haut ? Math.Max(ligne, haut - dedans[0] - dedans[2] - tour) : double.PositiveInfinity);
+            }
+            else couche.Height = ligne * lignes;
             gris.Allure = s.Teinter(s.Indice ?? Color.FromRgb(0x75, 0x75, 0x75), lignes == 1);
         });
         Montrer();
@@ -425,8 +460,9 @@ public static class Dessin
         champ.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
             "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" TargetType=\"ComboBox\"><Grid>"
             + "<ToggleButton Focusable=\"False\" ClickMode=\"Press\" IsChecked=\"{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}\"><ToggleButton.Template><ControlTemplate TargetType=\"ToggleButton\"><Border Background=\"Transparent\"/></ControlTemplate></ToggleButton.Template></ToggleButton>"
-            + "<DockPanel IsHitTestVisible=\"False\"><TextBlock DockPanel.Dock=\"Right\" Text=\"&#xE70D;\" FontFamily=\"Segoe Fluent Icons, Segoe MDL2 Assets\" FontSize=\"10\" Margin=\"8,0,0,0\" VerticalAlignment=\"Center\"/><Grid VerticalAlignment=\"Center\"><TextBlock x:Name=\"Indice\" Text=\"{TemplateBinding Tag}\" TextTrimming=\"CharacterEllipsis\" Visibility=\"Collapsed\"/><ContentPresenter Content=\"{TemplateBinding SelectionBoxItem}\" ContentTemplate=\"{TemplateBinding SelectionBoxItemTemplate}\"/></Grid></DockPanel>"
+            + "<DockPanel IsHitTestVisible=\"False\"><TextBlock x:Name=\"Fleche\" DockPanel.Dock=\"Right\" Text=\"&#xE70D;\" FontFamily=\"Segoe Fluent Icons, Segoe MDL2 Assets\" FontSize=\"10\" Margin=\"8,0,0,0\" VerticalAlignment=\"Center\"/><Grid VerticalAlignment=\"Center\"><TextBlock x:Name=\"Indice\" Text=\"{TemplateBinding Tag}\" TextTrimming=\"CharacterEllipsis\" Visibility=\"Collapsed\"/><ContentPresenter Content=\"{TemplateBinding SelectionBoxItem}\" ContentTemplate=\"{TemplateBinding SelectionBoxItemTemplate}\"/></Grid></DockPanel>"
             + "<Popup x:Name=\"PART_Popup\" AllowsTransparency=\"True\" IsOpen=\"{TemplateBinding IsDropDownOpen}\" Placement=\"Bottom\" Focusable=\"False\"><Border Background=\"{DynamicResource {x:Static SystemColors.WindowBrushKey}}\" BorderBrush=\"{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}\" BorderThickness=\"1\" CornerRadius=\"8\" Padding=\"4\" MinWidth=\"{TemplateBinding ActualWidth}\" MaxHeight=\"320\"><ScrollViewer VerticalScrollBarVisibility=\"Auto\"><ItemsPresenter/></ScrollViewer></Border></Popup></Grid><ControlTemplate.Triggers><Trigger Property=\"SelectedItem\" Value=\"{x:Null}\"><Setter TargetName=\"Indice\" Property=\"Visibility\" Value=\"Visible\"/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
+        champ.Loaded += (_, _) => { if (style().SansAllure && champ.Template.FindName("Fleche", champ) is UIElement fleche) fleche.Visibility = Visibility.Collapsed; };
         champ.MinWidth = champ.MinHeight = 0;
         champ.Padding = new Thickness(0);
         champ.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -438,12 +474,12 @@ public static class Dessin
         return Boite(style, Poser(champ, () => StyleDessine.Plein));
     }
 
-    /// <summary>Une jauge : la part faite, dans la couleur « accent-color », sur le fond que le CSS lui donne.</summary>
+    /// <summary>Une jauge : la part faite, dans la couleur que le CSS lui donne, sur le fond que le CSS lui donne.</summary>
     public static FrameworkElement Jauge(Func<StyleDessine> style, Func<double> valeur, Func<double> maximum, Func<string> nom)
     {
         var barre = new ProgressBar { MinWidth = 0, MinHeight = 0, BorderThickness = new Thickness(0), Template = jauge };
         new Effet(() => AutomationProperties.SetName(barre, nom()));
-        new Effet(() => barre.Foreground = style().Accent is { } c ? StyleDessine.Geler(new SolidColorBrush(c)) : Apparence.Accent);
+        new Effet(() => barre.Foreground = (style().Valeur ?? style().Accent) is { } c ? StyleDessine.Geler(new SolidColorBrush(c)) : Apparence.Accent);
         new Effet(() =>
         {
             var m = maximum();
@@ -575,6 +611,7 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         public TailleDessin Mesurer(double? l, double? h) => Dessin.Mesurer(e, l, h);
         public double LigneDeBase(double? l, double? h) => Dessin.Base(e, l, h);
         public double Minimum(bool hauteur, double? l) => Dessin.Minimum(e, hauteur, l);
+        public void Contenir(double? largeur) => (e as BoiteDessinee ?? (e as IPorteBoite)?.Boite)?.Contenir(largeur);
     }
 
     private readonly object?[] contenu;
@@ -717,7 +754,18 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         return minimums[(hauteur, l)] = lu;
     }
 
-    private PlacerDessin Placer() => new(style, Dessin.Contexte, Children.Cast<UIElement>().Select(e => new Enfant(e)).ToList());
+    private PlacerDessin Placer() => new(style, Dessin.Contexte, Children.Cast<UIElement>().Select(e => new Enfant(e)).ToList()) { Contenant = contenant };
+
+    private double? contenant;
+    /// <summary>La largeur de la boîte qui la contient : son espace intérieur en pourcentage en dépend, donc ses mesures aussi.</summary>
+    public void Contenir(double? largeur)
+    {
+        if (contenant == largeur) return;
+        contenant = largeur;
+        memoire.Clear();
+        minimums.Clear();
+        deroule?.Contenir(largeur);
+    }
 
     private PlacesDessin Calculer(double? l, double? h, bool libre)
     {

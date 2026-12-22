@@ -826,8 +826,11 @@ export class EcrivainActions {
   private retour(valeur: Valeur): string {
     const e = this.x(valeur);
     // Une fonction qui rend toujours une valeur : l'absence y devient une valeur vide.
-    const facultative = this.hote.nomFonction === undefined || (this.v.portee.fonctions.get(this.hote.nomFonction)?.opt ?? true);
-    return !e.opt ? e.code : facultative ? this.v.versOpt(e, e.type) : this.v.vers(e, e.type);
+    const fonction = this.hote.nomFonction === undefined ? undefined : this.v.portee.fonctions.get(this.hote.nomFonction);
+    const facultative = fonction?.opt ?? true;
+    // « rend commande ou rien », la variable rendue étant partie de « rien » : elle prend le type annoncé.
+    const type = fonction && fonction.retour.genre !== 'inconnu' && e.type.genre === 'inconnu' && !this.hote.retourSouple ? fonction.retour : e.type;
+    return facultative ? this.v.versOpt(e, type) : this.v.vers(e, type);
   }
 
   private affectation(e: Ecrivain, a: Extract<Action, { type: 'affectation' }>): void {
