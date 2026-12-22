@@ -66,6 +66,8 @@ export interface StyleJ {
   or?: number; td?: string; pe?: boolean;
   /** La couleur du texte indicatif (« ::placeholder »). */
   ph?: CouleurJ;
+  /** « accent-color » : la couleur d'une case cochée. */
+  aa?: CouleurJ;
   /** Le trait et le remplissage d'une partie de graphique (« stroke », « stroke-width », « fill ») ; fl transparent : « fill: none ». */
   st?: CouleurJ; sw?: number; fl?: CouleurJ;
   // Texte
@@ -160,7 +162,7 @@ const cleHerite = (h: Herite): string => JSON.stringify({ ...h, vars: [...h.vars
 interface Rang { premier: boolean; dernier: boolean; boucle?: object }
 const DEDANS: Rang = { premier: false, dernier: false };
 
-interface Herite { t: number; g: number; f?: string; c: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; vars: Map<string, string> }
+interface Herite { t: number; g: number; f?: string; c: CouleurJ; li?: number; lp?: number; tr?: number; ta?: string; cas?: string; nw?: boolean; it?: boolean; nb?: boolean; aa?: CouleurJ; vars: Map<string, string> }
 
 export interface EntreeStyle {
   /** Le code Swift du style. */
@@ -176,6 +178,8 @@ export interface EntreeStyle {
   apres?: string;
   /** « object-fit » d'une image : remplir (cover) ou contenir (contain). */
   ajustement?: 'remplir' | 'contenir';
+  /** « font-size: 0 » : le texte ne se voit pas, et reste le nom que lit VoiceOver. */
+  texteCache?: true;
   masque: boolean;
 }
 
@@ -644,9 +648,9 @@ function iconeDUnMasque(valeur: string, fichiers?: FichiersCss): IconeDessinee |
 export interface FichiersCss { svg(url: string): string | undefined; photo(url: string): string | undefined }
 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
-const SANS_OBJET = /^(--.*|cursor|transition.*|animation.*|appearance|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|user-select|-webkit-user-select|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|accent-color|mask-(size|position|repeat)|-webkit-mask-(size|position|repeat)|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
+const SANS_OBJET = /^(--.*|cursor|transition.*|animation.*|appearance|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|user-select|-webkit-user-select|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|mask-(size|position|repeat)|-webkit-mask-(size|position|repeat)|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template-(columns|rows)|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|fill)$/;
+const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template-(columns|rows)|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|fill|accent-color)$/;
 
 export class CssExact {
   /** Ce que les feuilles du projet demandent et que le dessin ne reprend pas : la règle, puis la raison. */
@@ -799,6 +803,7 @@ export class CssExact {
       const entree: EntreeStyle = { code, masque: entrees.every((x) => x.masque) };
       const ajustement = entrees.find((x) => x.ajustement)?.ajustement;
       if (ajustement) entree.ajustement = ajustement;
+      if (entrees.some((x) => x.texteCache)) entree.texteCache = true;
       const actif = choisir(entrees.map((x) => x.actif ?? x.code));
       if (actif !== code) entree.actif = actif;
       const selon = entrees.find((x) => x.selon)?.selon;
@@ -816,7 +821,7 @@ export class CssExact {
     }
     for (const [noeud] of lues[0].toutesLesIcones()) resolution.ajouterIcone(noeud, choisir(lues.map((l) => l.icone(noeud)!)));
     for (const [noeud, parties] of lues[0].toutesLesParties()) for (const cle of parties.keys()) resolution.ajouterPartie(noeud, cle, choisir(lues.map((l) => l.partiesDe(noeud)?.get(cle) ?? aucun)));
-    for (const [noeud] of lues[0].toutesLesEtoiles()) resolution.ajouterEtoile(noeud, choisir(lues.map((l) => l.etoile(noeud)!)));
+    for (const [noeud] of lues[0].toutesLesEtoiles()) resolution.ajouterEtoile(noeud, choisir(lues.map((l) => l.etoile(noeud)!)), lues.every((l) => l.etoileCachee(noeud)));
     for (const [noeud] of lues[0].tousLesLibelles()) resolution.ajouterLibelle(noeud, { texte: choisir(lues.map((l) => l.libelle(noeud)!.texte)), masque: lues.every((l) => l.libelle(noeud)!.masque) });
     for (const [noeud] of lues[0].tousLesBoutonsFichier()) resolution.ajouterBoutonFichier(noeud, choisir(lues.map((l) => l.boutonFichier(noeud)!)));
     return resolution;
@@ -880,7 +885,7 @@ export class CssExact {
         if (enfant.noeud) resolution.ajouter(enfant.noeud, this.entree(enfant, h, milieu.style, dessin, milieu.herite, cas));
         if (enfant.iconeDe) resolution.ajouterIcone(enfant.iconeDe, this.ref(milieu.style));
         if (enfant.boutonFichierDe) resolution.ajouterBoutonFichier(enfant.boutonFichierDe, this.ref(milieu.style));
-        if (enfant.etoileDe) resolution.ajouterEtoile(enfant.etoileDe, this.ref(milieu.style));
+        if (enfant.etoileDe) resolution.ajouterEtoile(enfant.etoileDe, this.ref(milieu.style), invisible(milieu.style));
         if (enfant.libelleDe) resolution.ajouterLibelle(enfant.libelleDe, { texte: this.ref(styleDuTexte(milieu.style)), masque: invisible(milieu.style) });
         if (enfant.partieDe) {
           resolution.ajouterPartie(enfant.partieDe.noeud, enfant.partieDe.cle, this.ref(milieu.style));
@@ -966,6 +971,7 @@ export class CssExact {
   private entree(b: Boite, h: Herite, style: StyleJ, dessin: { largeur: number; hauteur: number }, herite: Herite, cas?: CasDeClasses): EntreeStyle {
     const n = b.noeud!;
     const entree: EntreeStyle = { code: this.ref(style), masque: style.d === 'none' };
+    if ([style, ...(cas?.milieux.map((m) => m.style) ?? [])].some((s) => s.t !== undefined && s.t <= 0)) entree.texteCache = true;
     if (style.of) entree.ajustement = style.of === 'cover' ? 'remplir' : 'contenir';
     // Une ligne de boucle, et ce qu'elle contient, peut changer de style selon sa place : première, dernière.
     let boucle: object | undefined;
@@ -1620,6 +1626,7 @@ export class CssExact {
     const r = this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block');
     // La barre latérale : la coquille la met à côté de la page ; son placement (« position: fixed ») n'y sert pas.
     if (b.tag === 'header' && b.classes.has('humalis-barre-laterale')) for (const k of ['ab', 'fx', 'sk', 'to', 'ri', 'bo', 'le', 'z'] as const) delete r.style[k];
+    if (b.tag === 'input' && b.parent?.classes.has('humalis-case') && r.herite.aa) r.style.aa = r.herite.aa;
     if (b.tag === 'input' || b.tag === 'textarea' || b.tag === 'select') {
       const indice = this.declarationsDe(b, rang, 'placeholder');
       if (indice.length) r.style.ph = this.appliquer(indice, r.herite, dessin, 'inline').style.c!;
@@ -1670,7 +1677,7 @@ export class CssExact {
     };
     const graisse = (v: string) => { const n = v === 'bold' ? 700 : v === 'normal' ? 400 : v === 'bolder' ? 700 : v === 'lighter' ? 300 : parseFloat(v); if (!Number.isNaN(n)) h.g = n; };
     // « inherit » : la valeur du parent, à son rang dans la cascade (après une règle plus faible).
-    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw'] };
+    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw'], 'accent-color': ['aa'] };
     const heriter = (p: string) => {
       const lu = h as unknown as Record<string, unknown>, du = parent as unknown as Record<string, unknown>;
       for (const k of HERITEES[p] ?? []) { if (du[k] === undefined) delete lu[k]; else lu[k] = du[k]; }
@@ -1703,6 +1710,7 @@ export class CssExact {
       if (v === 'inherit') { heriter(p); continue; }
       switch (p) {
         case 'color': { const c = couleur(v, parent.c); if (c) h.c = c; break; }
+        case 'accent-color': { const c = v === 'auto' ? undefined : couleur(v, h.c); if (c) h.aa = c; else delete h.aa; break; }
         case 'font-weight': graisse(v); break;
         case 'font-family': famille(v); break;
         case 'font-style': if (v === 'italic') h.it = true; else delete h.it; break;
@@ -2084,7 +2092,10 @@ export class ResolutionPage {
   partiesDe(noeud: NoeudVue): Map<string, string> | undefined { return this.parties.get(noeud); }
   toutesLesParties(): IterableIterator<[NoeudVue, Map<string, string>]> { return this.parties.entries(); }
   private readonly etoiles = new Map<NoeudVue, string>();
-  ajouterEtoile(noeud: NoeudVue, code: string): void { this.etoiles.set(noeud, code); }
+  private readonly etoilesCachees = new Set<NoeudVue>();
+  ajouterEtoile(noeud: NoeudVue, code: string, cachee = false): void { this.etoiles.set(noeud, code); if (cachee) this.etoilesCachees.add(noeud); }
+  /** « .humalis-obligatoire { display: none } » : le champ reste obligatoire, son étoile ne se voit pas. */
+  etoileCachee(noeud: NoeudVue): boolean { return this.etoilesCachees.has(noeud); }
   etoile(noeud: NoeudVue): string | undefined { return this.etoiles.get(noeud); }
   toutesLesEtoiles(): IterableIterator<[NoeudVue, string]> { return this.etoiles.entries(); }
   private readonly libelles = new Map<NoeudVue, LibelleChamp>();

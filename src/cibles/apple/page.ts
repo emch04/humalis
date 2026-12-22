@@ -13,7 +13,7 @@ import { nomsChanges } from '../../ri/actions.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { simplifier } from '../../analyse/elements.js';
 import { verificationsDuChamp, libellesEnLangues } from '../../i18n/messages.js';
-import type { ComposantHumalis, Ecran, Etat, Gestionnaire, LangueRI, NoeudVue, Saisie, Test, TypeValeur, Valeur } from '../../ri/types.js';
+import type { ComposantHumalis, Ecran, Etat, Gestionnaire, LangueRI, NoeudVue, Reglages, Saisie, Test, TypeValeur, Valeur } from '../../ri/types.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
 import { GENRES_3D } from '../../analyse/jeux3d.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
@@ -1480,7 +1480,7 @@ export class GenerateurPage implements HotePage {
     const clics = this.clics.get(noeud.id) ?? [];
     switch (noeud.genre) {
       case 'titre': case 'soustitre': case 'texte':
-        this.visible(e, noeud.id, () => this.boiteExacte(e, noeud, () => this.texteExact(e, noeud, code), [...this.toucher(clics), ...(noeud.genre === 'texte' ? [] : ['.accessibilityAddTraits(.isHeader)']), id]));
+        this.visible(e, noeud.id, () => this.boiteExacte(e, noeud, () => this.texteExact(e, noeud, code), [...(entree.texteCache ? ['.accessibilityElement(children: .ignore)', `.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : []), ...this.toucher(clics), ...(noeud.genre === 'texte' ? [] : ['.accessibilityAddTraits(.isHeader)']), id]));
         return true;
       case 'image':
         this.visible(e, noeud.id, () => this.ecrireImage(e, noeud, id, [], clics, []));
@@ -1510,7 +1510,8 @@ export class GenerateurPage implements HotePage {
             e.indenter(() => e.ligne('.modifier(CibleTactileHumalis())'));
           });
           e.ligne('}');
-          const nomSeul = noeud.reglages?.seule && noeud.reglages.icone ? [`.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : [];
+          // Un texte que le CSS cache (« font-size: 0 », le logo venant d'un ::before) reste le nom lu par VoiceOver.
+          const nomSeul = noeud.reglages?.description !== undefined ? this.descriptionLue(noeud.reglages) : (noeud.reglages?.seule && noeud.reglages.icone) || entree.texteCache ? [`.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : [];
           e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), `.buttonStyle(.plain)`, `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
         });
         return true;
@@ -1985,6 +1986,11 @@ export class GenerateurPage implements HotePage {
     } else e.ligne(texte);
   }
 
+  /** « avec description "Ouvrir le profil" » : ce que VoiceOver lit au lieu du texte. */
+  private descriptionLue(r: Reglages): string[] {
+    return [`.accessibilityLabel(Text(verbatim: ${r.descriptionValeur ? this.valeurs.enTexte(r.descriptionValeur) : r.descriptionLangues ? `t([${r.descriptionLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : chaineSwift(r.description!)}))`];
+  }
+
   private ecrireBouton(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, id: string, ancre: string[], survol: string[]): void {
     const clics = this.clics.get(noeud.id) ?? [];
     const formulaire = this.formulaireDe.get(noeud.id);
@@ -1997,9 +2003,7 @@ export class GenerateurPage implements HotePage {
     const raccourci = noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : [];
     // « bouton "E" avec description "Ouvrir le profil" » : VoiceOver lit la description au lieu du texte.
     const r = noeud.reglages;
-    const nomLu = r?.description !== undefined
-      ? [`.accessibilityLabel(Text(verbatim: ${r.descriptionValeur ? this.valeurs.enTexte(r.descriptionValeur) : r.descriptionLangues ? `t([${r.descriptionLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : chaineSwift(r.description)}))`]
-      : [];
+    const nomLu = r?.description !== undefined ? this.descriptionLue(r) : [];
     // « avec enfonce si … » : VoiceOver annonce « sélectionné », et le bouton prend le fond de la marque.
     const enfonce = noeud.enfonce === undefined ? undefined : noeud.enfonce === true ? 'true' : this.valeurs.condition(noeud.enfonce);
     this.modifieurs(e, noeud.options, 'bouton', [
@@ -2129,13 +2133,15 @@ export class GenerateurPage implements HotePage {
       if (lu!.masque) return;
       const s = this.codeExact(saisieLue);
       // L'étoile d'un champ obligatoire a sa propre couleur (« .humalis-obligatoire »), comme sur le site.
-      const etoile = this.exact.etoile(origine);
+      const etoile = this.exact.etoileCachee(origine) ? undefined : this.exact.etoile(origine);
+      const marque = saisie?.obligatoire && !this.exact.etoileCachee(origine) ? ' + " *"' : '';
       // Le <span> du libellé d'un champ obligatoire : son style ; caché à l'œil, il reste le nom lu par VoiceOver.
       const span = this.exact.libelle(origine);
-      const libelleLu = span?.masque ? undefined : `${etoile ? `(Text(verbatim: ${libelle}) + Text(verbatim: " *").foregroundStyle(couleurHumalis(${etoile})))` : `Text(verbatim: ${libelle}${saisie?.obligatoire ? ' + " *"' : ''})`}.modifier(StyleTexteHumalis(${span?.texte ?? lu!.texte}))`;
+      const libelleLu = span?.masque ? undefined : `${etoile ? `(Text(verbatim: ${libelle}) + Text(verbatim: " *").foregroundStyle(couleurHumalis(${etoile})))` : `Text(verbatim: ${libelle}${marque})`}.modifier(StyleTexteHumalis(${span?.texte ?? lu!.texte}))`;
       const nom = span?.masque ? `, nom: ${libelle}` : '';
-      // La case et la liste portent ce nom elles-mêmes ; la date le porte déjà (« libelle »).
-      if (span?.masque && (sorte === 'case' || sorte === 'liste')) apres.unshift(`.accessibilityLabel(Text(verbatim: ${libelle}))`);
+      // La case porte toujours son nom (sinon VoiceOver lit celui de son dessin, « carré ») ; la liste, quand il est caché ;
+      // la date le porte déjà (« libelle »).
+      if (sorte === 'case' || (span?.masque && sorte === 'liste')) apres.unshift(`.accessibilityLabel(Text(verbatim: ${libelle}))`);
       const indiceLu = saisie?.indice !== undefined || saisie?.indiceValeur || saisie?.indiceLangues ? indice.replace(/^, indice: /, '') : 'nil';
       const saisieCode = sorte === 'case'
         ? `CaseDessineeHumalis(s: ${s}, coche: ${lien})`

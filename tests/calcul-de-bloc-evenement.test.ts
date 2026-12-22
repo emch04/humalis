@@ -46,6 +46,8 @@ const PAGE = programme(
   '>bloc :', '>>calcul noms = transformer dossiers avec (d donne d.nom)',
   '>>bouton "Bloc"', '>>quand l\'utilisateur clique sur "Bloc" :', '>>>changer vu par "bloc"', '>>>pour chaque n dans noms :', '>>>>changer vu par "{vu} {n}"',
   '>>calcul dernier = element 2 de noms', '>>bouton "Voir" vers "detail" avec id dernier',
+  // Une variable du bloc, changée par un événement du bloc.
+  '>bloc :', '>>variable saisie = ""', '>>champ "Chercher"', '>>quand l\'utilisateur ecrit dans "Chercher" :', '>>>changer saisie par champ "Chercher"', '>>texte "Cherché : [{saisie}]"',
 );
 const options = { nom: 'Essai', source: 'a.humalis', adresse: 'https://s.exemple.org' } as never;
 const accueil = (fichiers: Map<string, unknown>) => [...fichiers].filter(([n]) => /PageAccueil\.(swift|kt|cs)$/.test(n)).map(([, v]) => String(v)).join('\n');
@@ -86,6 +88,9 @@ describe.skipIf(SANS_NAVIGATEUR)('un calcul de bloc lu par un événement : dans
       expect(await cliquer('Ligne b')).toBe('ligne b 40');
       expect(await cliquer('Plus b')).toBe('plus 41');
       expect(await cliquer('Bloc')).toBe('bloc a b');
+      await page.getByLabel('Chercher').fill('livre');
+      await page.waitForTimeout(120);
+      expect(await page.locator('main').innerText()).toMatch(/Cherché\s: \[livre\]/);
       expect(await cliquer('Change')).toBe('14 puis 200');
       await cliquer('Baisser');
       expect(await cliquer('Sinon')).toBe('sinon 2');
