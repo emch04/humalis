@@ -62,3 +62,38 @@ describe('Apple, page dessinée : ce que le style écrit arrive dans l’applica
     expect(dessin).toMatch(/"cv":true/);
   });
 });
+
+/** Un calcul écrit en haut du programme se recopie dans chaque composant : tous partaient dans une vue à part, sans les styles de l'appelant. */
+describe('Apple, page dessinée : un calcul du haut du programme', () => {
+  const fichiersDe = (vue: string) => {
+    const r = compiler(programme('utiliser style "./page.css"', 'variable compte = 0 avec partagee', 'calcul occupe = compte est superieur a 3', '', 'composant "PointVu" :', '>parametre teinte', vue, '', 'page "accueil" dessinee pour 1440 par 900 :', '>titre "A"', '>variable en_panne = vrai', '>bloc avec style "etat" et style "rouge" si en_panne :', '>>PointVu avec teinte "x"'));
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    return genererProjetApple(r.application!, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./page.css', '.point{width:9px;height:9px;background:currentColor}.etat .point{color:inherit}.rouge{color:#ff0000}']]) }).fichiers;
+  };
+  it('ne met pas à part un composant qui ne le lit pas : il garde la couleur de l’appelant', () => {
+    const f = fichiersDe('>texte "" sans traduction avec style "point"');
+    expect([...f.keys()].filter((n) => /ComposantPointvuDessin/.test(n))).toEqual([]);
+    expect(String(f.get('Essai/Humalis/Dessin.swift'))).toMatch(/"fo":\[\{"c":\[1,0,0,1\]\}\]/);
+  });
+  it('un composant qui le lit garde sa vue à part', () => {
+    expect([...fichiersDe('>texte "{occupe}" avec style "point"').keys()].some((n) => /ComposantPointvuDessin/.test(n))).toBe(true);
+  });
+});
+
+describe('Apple, page dessinée : « largeur reglable »', () => {
+  const lire = (declaration: string, ...blocs: string[]) => page('.rang{display:flex}.menu{width:280px;min-width:220px;max-width:440px}.suite{flex:1}', `>variable l = ${declaration}`, '>bloc avec style "rang" :', ...blocs).code;
+  it('sur Mac, le bord se glisse du côté du voisin et la variable garde la largeur', () => {
+    const code = lire('rien', '>>bloc avec style "menu" et largeur reglable dans l :', '>>>texte "A"', '>>bloc avec style "suite" :', '>>>texte "B"');
+    expect(code).toMatch(/BoiteHumalis\([^\n]*\.deLargeurHumalis\(l\)\) \{/);
+    expect(code).toMatch(/\.itemHumalis\([^\n]*\.deLargeurHumalis\(l\)\)/);
+    expect(code).toMatch(/PoigneeLargeurHumalis\([^\n]*depart: nil, droite: true, nom: "Régler la largeur"\)/);
+    expect(code.match(/PoigneeLargeurHumalis/g)).toHaveLength(1);
+  });
+  it('à droite, le bord est à gauche ; une largeur déclarée est celle où revient un double-clic', () => {
+    const code = lire('300', '>>bloc avec style "suite" :', '>>>texte "B"', '>>bloc avec style "menu" et largeur reglable dans l :', '>>>texte "A"');
+    expect(code).toMatch(/set: \{ l = \$0 \}\), depart: 300, droite: false/);
+  });
+  it('seul dans sa ligne, il n’a pas de bord', () => {
+    expect(lire('rien', '>>bloc avec style "menu" et largeur reglable dans l :', '>>>texte "A"')).not.toContain('PoigneeLargeurHumalis');
+  });
+});

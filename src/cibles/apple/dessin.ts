@@ -83,7 +83,7 @@ extension Array where Element == Double {
 struct DonneesStyleHumalis: Codable, Hashable {
     var d: String?, ix: Bool?, col: Bool?, wr: Bool?, jc: String?, ai: String?, ji: String?, ac: String?, as_: String?, js: String?
     var gl: CGFloat?, gc: CGFloat?, co: [PisteHumalis]?, ro: [PisteHumalis]?, gcs: Int?, gce: Int?, grs: Int?, gre: Int?
-    var pv: [Double]?, an: Bool?, au: Bool?
+    var pv: [Double]?, an: Bool?, au: Bool?, lr: Bool?
     var pa: [CGFloat]?, pm: [MesureHumalis?]?, ma: [MargeHumalis]?, mk: FondHumalis?
     var la: MesureHumalis?, ha: MesureHumalis?, lm: MesureHumalis?, hm: MesureHumalis?, lM: MesureHumalis?, hM: MesureHumalis?
     var ab: Bool?, to: MesureHumalis?, ri: MesureHumalis?, bo: MesureHumalis?, le: MesureHumalis?, z: Double?
@@ -95,7 +95,7 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 }
@@ -142,6 +142,8 @@ struct StyleHumalis: Codable, Hashable {
     var pv: [Double]? { stockage.v.pv }
     var an: Bool? { stockage.v.an }
     var au: Bool? { stockage.v.au }
+    /** « largeur reglable » : la largeur que la personne a choisie, posée par l'application. */
+    var lr: Bool? { get { stockage.v.lr } set { ecrire { $0.lr = newValue } } }
     var pm: [MesureHumalis?]? { get { stockage.v.pm } set { ecrire { $0.pm = newValue } } }
     var mk: FondHumalis? { get { stockage.v.mk } set { ecrire { $0.mk = newValue } } }
     var pa: [CGFloat]? { get { stockage.v.pa } set { ecrire { $0.pa = newValue } } }
@@ -587,7 +589,16 @@ struct LayoutBoiteHumalis: Layout {
                 if colonne, cx == nil, let croise, axeC(mesure) > croise - mc { mesure = sub[i].sizeThatFits(prop(nil, croise - mc)) }
                 base = axeP(mesure)
             }
-            let mini = (colonne ? t?.hm : t?.lm)?.en(principal, x), maxi = (colonne ? t?.hM : t?.lM)?.en(principal, x)
+            let mini = (colonne ? t?.hm : t?.lm)?.en(principal, x)
+            var maxi = (colonne ? t?.hM : t?.lM)?.en(principal, x)
+            // « largeur reglable » : elle laisse aux voisins leur largeur minimale.
+            if t?.lr == true, !colonne, let principal {
+                let voisins = flot.filter { $0 != i }.reduce(CGFloat(0)) { somme, j in
+                    let v = sub[j][CleItemHumalis.self], mv = marges(v, w)
+                    return somme + ecartP + mv[1] + mv[3] + (v?.lm?.en(principal, x).flatMap { $0 > 0 ? $0 : nil } ?? 120 * x.z)
+                }
+                maxi = min(maxi ?? .infinity, max(0, principal - voisins - mp))
+            }
             if let maxi { base = min(base, maxi) }
             if let mini { base = max(base, mini) }
             return It(i: i, t: t, m: m, mp: mp, mc: mc, base: base, taille: base, fixeC: fixeC, etire: etire)
@@ -615,6 +626,8 @@ struct LayoutBoiteHumalis: Layout {
                 if libre > 0 {
                     let g = l.reduce(0) { $0 + (items[$1].t?.fg ?? 0) }
                     if g > 0 { for k in l { items[k].taille += libre * (items[k].t?.fg ?? 0) / max(g, 1) } }
+                    // « largeur reglable » : sans élément qui s'étire, le voisin prend la place qui reste.
+                    else if !colonne, let reglee = l.firstIndex(where: { items[$0].t?.lr == true }), l.count > 1 { items[l[reglee + 1 < l.count ? reglee + 1 : reglee - 1]].taille += libre }
                 } else if libre < 0 {
                     // Comme en CSS : chacun rétrécit selon flex-shrink et sa base ; un élément qui atteint son plancher
                     // (un bouton : sa largeur naturelle, « min-width: auto ») est figé, et le reste du manque va aux autres.
@@ -774,6 +787,11 @@ struct LayoutBoiteHumalis: Layout {
         /** Le contenu le plus étroit d'une colonne (le mot le plus long) : une piste « auto » ne descend pas en dessous. */
         func minAuto(_ k: Int) -> CGFloat { cases.filter { $0.c == k && $0.nc == 1 }.map { $0.t?.la?.en(nil, x) ?? sub[$0.i].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width }.max() ?? 0 }
         for (k, p) in pistes.enumerated() where p.m == nil && p.fr == nil { largeurs[k] = auto(k) }
+        // « largeur reglable » : sa colonne suit la largeur choisie, dans les limites de son style et de ses voisines.
+        for c in cases where c.t?.lr == true && c.nc == 1 {
+            guard let l = c.t?.la?.en(nil, x) else { continue }
+            largeurs[c.c] = borne(min(l, w.map { max(0, $0 - CGFloat(nc - 1) * (ecartC + 120 * x.z)) } ?? l), c.t?.lm, c.t?.lM, w)
+        }
         let ecartsC = CGFloat(nc - 1) * ecartC
         if let w {
             let libre = w - ecartsC - largeurs.reduce(0, +)
@@ -1671,6 +1689,15 @@ private struct FenetreMacDessineeHumalis: NSViewRepresentable {
 #endif
 
 #if os(macOS)
+/** ⌘[ : la page d'avant, sans rien montrer. */
+private struct RetourClavierHumalis: View {
+    @Environment(\.dismiss) private var fermer
+    @Environment(\.isPresented) private var ouverte
+    var body: some View {
+        Button("") { fermer() }.keyboardShortcut("[", modifiers: .command).disabled(!ouverte).opacity(0).accessibilityHidden(true)
+    }
+}
+
 /** Sur les Mac récents, le titre de la fenêtre se montre malgré « titleVisibility ». */
 private struct SansTitreHumalis: ViewModifier {
     func body(content: Content) -> some View {
@@ -1714,7 +1741,9 @@ struct PageDessineeHumalis<Contenu: View>: View {
     @Environment(\.colorScheme) private var theme
     #if os(macOS)
     var body: some View {
-        if let titre { aSaTaille.navigationTitle(titre) } else { aLEchelle }
+        // Comme sur iPhone : la page a sa propre navigation. Le bouton retour du système doublait la hauteur de la barre de titre,
+        // d'une page à l'autre ; ⌘[ ramène toujours à la page d'avant.
+        if let titre { aSaTaille.navigationTitle(titre).navigationBarBackButtonHidden(true).background(RetourClavierHumalis()) } else { aLEchelle }
     }
     private var aSaTaille: some View {
         GeometryReader { g in
@@ -2118,6 +2147,73 @@ struct BarreDessineeHumalis: View {
             .accessibilityValue(Text(verbatim: "\(Int((part * 100).rounded())) %"))
     }
 }
+
+extension StyleHumalis {
+    /** « largeur reglable dans l » : le style avec la largeur gardée ; « rien », celle du CSS. */
+    func deLargeurHumalis(_ n: Double?) -> StyleHumalis {
+        guard let n, n > 0, n.isFinite else { return self }
+        var s = self
+        s.la = MesureHumalis(p: n); s.fg = 0; s.fs = 0; s.fb = nil; s.lr = true
+        return s
+    }
+}
+
+#if os(macOS)
+/**
+ * « largeur reglable » : le bord du bloc, du côté de son voisin, se glisse. Les flèches font pareil (20 points, 80 avec
+ * Majuscule) ; un double-clic ou la touche Début rend la largeur de départ.
+ */
+struct PoigneeLargeurHumalis: View {
+    let s: StyleHumalis
+    @Binding var largeur: Double?
+    let depart: Double?
+    let droite: Bool
+    let nom: String
+    @Environment(\.echelleHumalis) private var z
+    @Environment(\.vueHumalis) private var vue
+    @State private var auDebut: CGFloat?
+    @State private var survol = false
+    @FocusState private var focus: Bool
+
+    private func tenir(_ v: CGFloat) -> Double {
+        let x = ContexteDessin(z: z, vue: vue)
+        let maxi = s.lM?.en(vue.width, x) ?? .infinity, mini = s.lm?.en(vue.width, x) ?? 120 * z
+        return Double((Swift.max(mini, Swift.min(maxi, v)) / z).rounded())
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            Rectangle().fill(couleurHumalis(s)).opacity(focus ? 0.8 : survol || auDebut != nil ? 0.35 : 0).frame(width: focus ? 3 : 2)
+                .frame(width: 10, height: g.size.height)
+                .contentShape(Rectangle())
+                .onHover { dessus in survol = dessus; if dessus { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+                .onTapGesture(count: 2) { largeur = depart }
+                .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .onChanged { t in
+                        let debut = auDebut ?? g.size.width
+                        auDebut = debut
+                        largeur = tenir(debut + (droite ? 1 : -1) * t.translation.width)
+                    }
+                    // Un voisin a pu arrêter le bord avant : la largeur gardée est celle qui se voit.
+                    .onEnded { _ in auDebut = nil; largeur = tenir(g.size.width) })
+                .focusable()
+                .focusEffectDisabled()
+                .focused($focus)
+                .onKeyPress(keys: [.leftArrow, .rightArrow, .home]) { touche in
+                    guard touche.key != .home else { largeur = depart; return .handled }
+                    let sens: CGFloat = (touche.key == .rightArrow) == droite ? 1 : -1
+                    largeur = tenir(g.size.width + sens * (touche.modifiers.contains(.shift) ? 80 : 20) * z)
+                    return .handled
+                }
+                .accessibilityElement()
+                .accessibilityLabel(Text(verbatim: nom))
+                .accessibilityValue(Text(verbatim: "\(Int((g.size.width / z).rounded()))"))
+                .accessibilityAdjustableAction { sens in largeur = tenir(g.size.width + (sens == .increment ? 20 : -20) * z) }
+                .frame(width: g.size.width, alignment: droite ? .trailing : .leading)
+        }
+    }
+}
+#endif
 
 /** Une liste déroulante dessinée par son CSS : la valeur choisie, la flèche, puis le menu du système. */
 struct ListeDessineeHumalis: View {

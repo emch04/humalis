@@ -214,6 +214,8 @@ export interface EntreeStyle {
   /** « font-size: 0 » : le texte ne se voit pas, et reste le nom que lit VoiceOver. */
   texteCache?: true;
   masque: boolean;
+  /** « largeur reglable » : le côté du voisin, d'où le bord se glisse ; absent sans voisin. */
+  bord?: 'droite' | 'gauche';
 }
 
 /** Ce que le navigateur donne avant toute feuille : les mêmes valeurs que Chrome et Safari. */
@@ -916,6 +918,8 @@ export class CssExact {
       const entrees = lues.map((l) => l.de(noeud)!);
       const code = choisir(entrees.map((x) => x.code));
       const entree: EntreeStyle = { code, masque: entrees.every((x) => x.masque) };
+      const bord = entrees.find((x) => x.bord)?.bord;
+      if (bord) entree.bord = bord;
       const ajustement = entrees.find((x) => x.ajustement)?.ajustement;
       if (ajustement) entree.ajustement = ajustement;
       if (entrees.some((x) => x.texteCache)) entree.texteCache = true;
@@ -1205,6 +1209,11 @@ export class CssExact {
     const n = b.noeud!;
     const entree: EntreeStyle = { code: this.ref(style), masque: style.d === 'none' };
     if ([style, ...(cas?.milieux.map((m) => m.style) ?? [])].some((s) => s.t !== undefined && s.t <= 0)) entree.texteCache = true;
+    if (n.type === 'bloc' && n.largeurReglable !== undefined) {
+      const freres = b.parent?.enfants ?? [], i = this.rangParmi(b), voisin = (f: Boite) => f.noeud !== undefined && f.noeud !== n && !this.exclus(f, b);
+      if (freres.slice(i + 1).some(voisin)) entree.bord = 'droite';
+      else if (freres.slice(0, i).some(voisin)) entree.bord = 'gauche';
+    }
     if (style.of) entree.ajustement = style.of === 'cover' ? 'remplir' : 'contenir';
     // Une ligne de boucle, et ce qu'elle contient, peut changer de style selon sa place : première, dernière.
     let boucle: object | undefined;

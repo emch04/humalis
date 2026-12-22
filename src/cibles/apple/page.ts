@@ -1367,13 +1367,21 @@ export class GenerateurPage implements HotePage {
   private boiteExacte(e: Ecrivain, noeud: NoeudVue, interieur: () => void, extra: string[] = [], code?: string, reglages = ''): void {
     const entree = this.exact!.de(noeud);
     if (entree?.masque) return;
-    const style = code ?? (entree ? this.codeExact(entree) : 'StyleHumalis.racine');
+    let style = code ?? (entree ? this.codeExact(entree) : 'StyleHumalis.racine');
+    // « largeur reglable dans l » : sur Mac, le bord se glisse ; sur un téléphone ou une tablette, le bloc garde sa mise en page.
+    if (noeud.type === 'bloc' && noeud.largeurReglable !== undefined && entree?.bord && this.osExact === 'macos') {
+      const l = this.valeurs.expr({ type: 'variable', nom: noeud.largeurReglable });
+      const nu = style, depart = noeud.largeurDeDepart === undefined ? 'nil' : String(noeud.largeurDeDepart);
+      style = `${nu}.deLargeurHumalis(${l.code})`;
+      const ecrire = l.opt ? `${l.code} = $0` : `if let n = $0 { ${l.code} = n }`;
+      extra = [...extra, `§.overlay { PoigneeLargeurHumalis(s: ${nu}, largeur: Binding(get: { ${l.code} }, set: { ${ecrire} }), depart: ${depart}, droite: ${entree.bord === 'droite'}, nom: ${messageSwift('Régler la largeur', this.app)}) }`];
+    }
     e.bloc(`BoiteHumalis(${style}${reglages}) {`, () => {
       if (entree && this.pseudoDe(entree, 'avant')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'avant')!));
       interieur();
       if (entree && this.pseudoDe(entree, 'apres')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'apres')!));
     });
-    e.indenter(() => [`.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.type === 'bloc' || noeud.type === 'element' ? noeud.classes : []).natives, ...extra].forEach((l) => e.ligne(l)));
+    e.indenter(() => [...extra.filter((x) => x.startsWith('§')).map((x) => x.slice(1)), `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.type === 'bloc' || noeud.type === 'element' ? noeud.classes : []).natives, ...extra.filter((x) => !x.startsWith('§'))].forEach((l) => e.ligne(l)));
   }
 
   private texteExact(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, code: string): void {

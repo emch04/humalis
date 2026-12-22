@@ -8,10 +8,21 @@ import type { ComposantHumalis, NoeudVue } from '../../ri/types.js';
 
 const copies = new WeakMap<object, NoeudVue[]>();
 
-/** Un composant sans état, sans calcul ni événement : son contenu peut être écrit à sa place. */
+const dessinables = new WeakMap<ComposantHumalis, boolean>();
+
+/**
+ * Un composant sans état, sans calcul ni événement : son contenu peut être écrit à sa place. Un calcul ou une constante du
+ * haut du programme est recopié dans chaque composant : celui que sa vue ne lit pas n'y change rien.
+ */
 export function composantDessinable(c: ComposantHumalis): boolean {
-  // Une fenêtre, un champ ou un formulaire gardent leur vue à part : la page ne les a pas recensés.
-  return c.etat.length === 0 && c.calculs.length === 0 && c.gestionnaires.length === 0 && !/"type":"(fenetre|formulaire)"|"genre":"champ"/.test(JSON.stringify(c.vue));
+  let lu = dessinables.get(c);
+  if (lu === undefined) {
+    const vue = JSON.stringify(c.vue);
+    // Une fenêtre, un champ ou un formulaire gardent leur vue à part : la page ne les a pas recensés.
+    lu = c.etat.length === 0 && c.gestionnaires.length === 0 && !c.calculs.some((x) => new RegExp(`\\b${x.nom}\\b`).test(vue)) && !/"type":"(fenetre|formulaire)"|"genre":"champ"/.test(vue);
+    dessinables.set(c, lu);
+  }
+  return lu;
 }
 
 /** Le contenu du composant pour cet appel : toujours la même copie pour le même appel. */
