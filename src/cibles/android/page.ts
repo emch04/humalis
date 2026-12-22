@@ -7,7 +7,7 @@ import { enregistreSansFenetre } from '../commun/enregistrement-web.js';
 import { parleEnDirect } from '../commun/voix-web.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import { versUneEntree } from '../commun/entrees.js';
-import { champsAffiches } from '../commun/champs-affiches.js';
+import { champsAffiches, contientUnChamp } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
 import { styleSelon } from './css.js';
 import { refusStyleConditionnel, type ClassesSi } from '../commun/styles-conditionnels.js';
@@ -88,6 +88,8 @@ interface Fonction {
 interface Champ {
   id: string;
   variable: string;
+  /** Dans un « pour chaque » : le nom de ses valeurs, une par ligne (ChampsDeLignes) ; `variable` y lit celle de la ligne. */
+  lignes?: string;
   libelle: string;
   /** Le libellé dans chaque langue du site. */
   libelles: Map<string, string>;
@@ -127,6 +129,10 @@ export class GenerateurPage implements HoteActions {
   private readonly fermetures: { id: string; fonction: Fonction }[] = [];
   private readonly jeu: { boucle?: { fonction: Fonction; tantQue?: import('../../ri/types.js').Test }; touches: Map<string, Fonction> } = { touches: new Map() };
   private readonly champs: Champ[] = [];
+  /** Les boucles qui contiennent un champ : leur suivi des lignes (LignesHumalis), et l'identité de la ligne dans le code produit. */
+  private readonly bouclesAChamps = new Map<NoeudVue, { suivi: string; cle: string }>();
+  /** L'identité de la ligne autour de ce qui s'écrit. */
+  private ligneIci?: string;
   private readonly formulaireDe = new Map<string, string>();
   private readonly champsDuFormulaire = new Map<string, string[]>();
   private readonly visibilites = new Map<string, boolean>();
@@ -227,7 +233,7 @@ export class GenerateurPage implements HoteActions {
             const id = noeud.id;
             this.raccourcis.push({ touches: noeud.raccourci, action: () => (this.clics.get(id) ?? []).map((f) => this.appelFonction(f)).join('; ') });
           }
-          if (noeud.genre === 'champ') this.recenserChamp(noeud, formulaire);
+          if (noeud.genre === 'champ') this.recenserChamp(noeud, formulaire, [...boucles].reverse().find((b) => b.startsWith('cle_ligne_')));
           if (formulaire !== undefined && (noeud.genre === 'champ' || noeud.genre === 'bouton')) this.formulaireDe.set(noeud.id, formulaire);
           break;
         case 'formulaire':
@@ -250,7 +256,10 @@ export class GenerateurPage implements HoteActions {
         case 'repetition': {
           const avant = this.portee.variables.get(noeud.variable);
           this.portee.variables.set(noeud.variable, nomKotlin(noeud.variable));
-          const dedans = [...boucles, noeud.variable, ...(noeud.rang ? [noeud.rang] : [])];
+          // Un champ de la boucle a une valeur par ligne : ses événements reçoivent aussi l'identité de la ligne.
+          const cle = contientUnChamp(noeud.corps) ? `cle_ligne_${noeud.variable}` : undefined;
+          if (cle) this.bouclesAChamps.set(noeud, { suivi: this.nomUnique(nomKotlin(`lignes_${noeud.variable}`)), cle: nomKotlin(cle) });
+          const dedans = [...boucles, noeud.variable, ...(noeud.rang ? [noeud.rang] : []), ...(cle ? [cle] : [])];
           this.recenser(noeud.corps, dedans, formulaire);
           for (const g of noeud.gestionnaires) this.enregistrer(g, dedans);
           if (avant !== undefined) this.portee.variables.set(noeud.variable, avant);
@@ -263,12 +272,13 @@ export class GenerateurPage implements HoteActions {
     }
   }
 
-  private recenserChamp(noeud: Extract<NoeudVue, { type: 'element' }>, formulaire?: string): void {
+  private recenserChamp(noeud: Extract<NoeudVue, { type: 'element' }>, formulaire?: string, cle?: string): void {
     const libelle = noeud.contenu.type === 'texte' && noeud.contenu.parties.every((p) => 'texte' in p) ? noeud.contenu.parties.map((p) => ('texte' in p ? p.texte : '')).join('') : noeud.id;
     const variable = this.nomUnique(nomKotlin(`champ_${simplifier(libelle) || noeud.id}`));
     const sorte = noeud.saisie?.sorte === 'nombre' || noeud.saisie?.sorte === 'case' ? noeud.saisie.sorte : undefined;
-    this.portee.champs.set(noeud.id, { variable, ...(sorte ? { sorte } : {}) });
-    this.champs.push({ id: noeud.id, variable, libelle, libelles: libellesEnLangues(noeud.contenu), ...(noeud.saisie ? { saisie: noeud.saisie } : {}), ...(sorte ? { sorte } : {}) });
+    const lue = cle ? `${variable}[${nomKotlin(cle)}]` : variable;
+    this.portee.champs.set(noeud.id, { variable: lue, ...(sorte ? { sorte } : {}) });
+    this.champs.push({ id: noeud.id, variable: lue, ...(cle ? { lignes: variable } : {}), libelle, libelles: libellesEnLangues(noeud.contenu), ...(noeud.saisie ? { saisie: noeud.saisie } : {}), ...(sorte ? { sorte } : {}) });
     this.clesChamps.set(noeud.id, cleJson(libelle));
     if (formulaire !== undefined) this.champsDuFormulaire.get(formulaire)?.push(noeud.id);
   }
@@ -435,9 +445,11 @@ export class GenerateurPage implements HoteActions {
       }
       // « avec valeur … » : écrites après les calculs, qu'elles peuvent lire (une fonction locale se déclare avant d'être appelée).
       const departs: string[] = [];
+      for (const { suivi } of this.bouclesAChamps.values()) e.ligne(`val ${suivi} = remember { LignesHumalis() }`);
       for (const c of this.champs) {
         const depart = c.sorte === 'case' ? 'false' : '""';
-        e.ligne(`var ${c.variable} by remember { mutableStateOf(${depart}) }`);
+        if (c.lignes) e.ligne(`val ${c.lignes} = remember { ChampsDeLignes(${depart}) }`);
+        else e.ligne(`var ${c.variable} by remember { mutableStateOf(${depart}) }`);
         if (c.saisie?.valeur) {
           // La valeur de départ, suivie tant que la personne n'y a rien changé.
           const valeur = c.sorte === 'case' ? `vrai(${this.valeurs.x(c.saisie.valeur)})` : this.valeurs.t(c.saisie.valeur);
@@ -696,6 +708,9 @@ export class GenerateurPage implements HoteActions {
         const nom = nomKotlin(noeud.variable);
         const puce = this.puceDesLignes;
         this.puceDesLignes = undefined;
+        const aChamps = this.bouclesAChamps.get(noeud);
+        const dansLigne = this.ligneIci ?? '""', ligneAvant = this.ligneIci;
+        if (aChamps) this.ligneIci = aChamps.cle;
         const avant = this.portee.variables.get(noeud.variable);
         const lue = noeud.liste.type === 'variable' ? this.portee.variables.get(noeud.liste.nom) : undefined;
         if (noeud.deplacement && noeud.liste.type === 'variable' && lue !== undefined) {
@@ -704,10 +719,12 @@ export class GenerateurPage implements HoteActions {
           e.bloc(`ListeDeplacableHumalis(liste(${lue}), { ${lue} = it }, { ${ordre ? `portee.launch { ${this.appelFonction(ordre)} }` : ''} }) { ${nom} ->`, () => {
             this.portee.variables.set(noeud.variable, nom);
             const place = `liste(${lue}).indexOfFirst { it === ${nom} }`;
+            if (aChamps) e.ligne(`val ${aChamps.cle} = ${aChamps.suivi}.cles(liste(${lue}), ${dansLigne}).getOrElse(${place}) { "" }`);
             if (noeud.rang) e.ligne(`val ${nomKotlin(noeud.rang)}: Any? = (${place} + 1).toDouble()`);
             if (puce) this.ecrirePuce(e, puce(`(${place})`), () => this.ecrireCorps(e, noeud.corps));
             else this.ecrireCorps(e, noeud.corps);
           });
+          this.ligneIci = ligneAvant;
           if (avant !== undefined) this.portee.variables.set(noeud.variable, avant);
           else this.portee.variables.delete(noeud.variable);
           return;
@@ -726,21 +743,26 @@ export class GenerateurPage implements HoteActions {
           } else this.ecrireCorps(e, noeud.corps);
         };
         const ligne = () => (puce ? this.ecrirePuce(e, puce('depuisZero'), contenu) : contenu());
-        const boucle = () =>
-          e.bloc(noeud.rang || puce ? `for ((depuisZero, ${nom}) in liste(${this.valeurs.x(noeud.liste)}).withIndex()) {` : `for (${nom} in liste(${this.valeurs.x(noeud.liste)})) {`, () => {
+        const boucle = () => {
+          if (aChamps) e.ligne(`val ${aChamps.suivi}Lues = liste(${this.valeurs.x(noeud.liste)})`).ligne(`val ${aChamps.suivi}Cles = ${aChamps.suivi}.cles(${aChamps.suivi}Lues, ${dansLigne})`);
+          const lignes = aChamps ? `${aChamps.suivi}Lues` : `liste(${this.valeurs.x(noeud.liste)})`;
+          e.bloc(noeud.rang || puce || aChamps ? `for ((depuisZero, ${nom}) in ${lignes}.withIndex()) {` : `for (${nom} in ${lignes}) {`, () => {
             this.portee.variables.set(noeud.variable, nom);
             // La position de la ligne, pour les événements qui la lisent : 1 pour la première.
             if (noeud.rang) e.ligne(`val ${nomKotlin(noeud.rang)}: Any? = (depuisZero + 1).toDouble()`);
             // Une ligne que ses événements changent garde son identité : sa place, jamais son contenu.
-            e.bloc(`key(identifiant(${nom}).ifEmpty { ${noeud.rang ? 'depuisZero' : `${nom}.hashCode()`}.toString() }) {`, () => {
+            if (aChamps) e.ligne(`val ${aChamps.cle} = ${aChamps.suivi}Cles[depuisZero]`);
+            e.bloc(aChamps ? `key(${aChamps.cle}) {` : `key(identifiant(${nom}).ifEmpty { ${noeud.rang ? 'depuisZero' : `${nom}.hashCode()`}.toString() }) {`, () => {
               // « avec animation » : une ligne qui arrive apparaît en fondu.
               if (noeud.animation) e.bloc('Column(Modifier.animeHumalis("apparition", 300, 0)) {', ligne);
               else ligne();
             });
           });
+        };
         // La liste garde sa place en douceur quand des lignes arrivent ou partent.
         if (noeud.animation) e.bloc('ColonneHumalis(Modifier.animateContentSize()) {', boucle);
         else boucle();
+        this.ligneIci = ligneAvant;
         if (avant !== undefined) this.portee.variables.set(noeud.variable, avant);
         else this.portee.variables.delete(noeud.variable);
         return;
@@ -1327,18 +1349,20 @@ export class GenerateurPage implements HoteActions {
     const champ = this.champs.find((c) => c.id === noeud.id);
     if (!champ) return;
     const v = champ.variable;
+    // Le nom de ce qui accompagne le champ : sans la ligne (« champNote[cle] »).
+    const base = champ.lignes ?? v;
     const saisie = noeud.saisie;
     const sorte = saisie?.sorte ?? 'texte';
     const suivies = this.saisiesSuivies.get(noeud.id) ?? [];
     const apres = [
       ...(saisie?.valeur ? [`${v}Touche = true`] : []),
       ...suivies.filter((s) => s.pause === undefined).map((s) => `portee.launch { ${s.fonction.nom}() }`),
-      ...(suivies.some((s) => s.pause !== undefined) ? [`frappes${majuscule(v)}++`] : []),
+      ...(suivies.some((s) => s.pause !== undefined) ? [`frappes${majuscule(base)}++`] : []),
     ];
     // « champ code » : une tabulation tapée (clavier branché) devient quatre espaces.
     // « quand l'utilisateur change … » : au geste, quand la valeur est nouvelle ; une date ou une heure, une fois entière.
     const changements = (this.changements.get(noeud.id) ?? []).map((f) => this.appelFonction(f));
-    const change = `change${majuscule(v)}`;
+    const change = `change${majuscule(base)}`;
     const entiere = sorte === 'date' ? ' && (it.isEmpty() || Regex("\\\\d{4}-\\\\d{2}-\\\\d{2}").matches(it))' : sorte === 'heure' ? ' && (it.isEmpty() || Regex("\\\\d{2}:\\\\d{2}").matches(it))' : '';
     if (changements.length) apres.push(`if (${change}) portee.launch { ${changements.join('; ')} }`);
     const changer = `{ ${changements.length ? `val ${change} = ${v} != it${entiere}; ` : ''}${v} = it${sorte === 'code' ? '.replace("\\t", "    ")' : ''}${apres.map((a) => `; ${a}`).join('')} }`;
@@ -1371,7 +1395,7 @@ export class GenerateurPage implements HoteActions {
         });
         return;
       case 'liste': {
-        const ouvert = this.nomUnique(`${v}Ouvert`);
+        const ouvert = this.nomUnique(`${base}Ouvert`);
         e.ligne(`var ${ouvert} by remember { mutableStateOf(false) }`);
         e.bloc(`ExposedDropdownMenuBox(expanded = ${ouvert}, onExpandedChange = { ${ouvert} = it }${m ? `, modifier = Modifier${m}` : ''}) {`, () => {
           e.ligne(`OutlinedTextField(${choix ? `${choix}.firstOrNull { it.first == ${v} }?.second ?: ${v}` : v}, {}, readOnly = true, ${desactive}label = { Text(${libelle}) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(${ouvert}) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth())`);

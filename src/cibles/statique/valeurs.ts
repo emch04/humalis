@@ -173,6 +173,8 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
   switch (valeur.type) {
     case 'test':
       return `(${conditionJs(valeur.test, contexte)})`;
+    case 'nomsDeLApi':
+      return `nomsDeLApi(${JSON.stringify(valeur.source)}, ${expressionJs(valeur.valeur, contexte)})`;
     case 'choix':
       return `((${conditionJs(valeur.test, contexte)}) ? ${expressionJs(valeur.alors, contexte)} : ${expressionJs(valeur.sinon, contexte)})`;
     case 'texte':
@@ -666,6 +668,8 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
       const liste = evaluer(valeur.liste, env);
       return Array.isArray(liste) ? liste.slice(0, Number(evaluer(valeur.nombre, env))) : [];
     }
+    case 'nomsDeLApi':
+      return evaluer(valeur.valeur, env);
     case 'localeChargee':
       return evaluer(valeur.cache, env) ?? evaluer(valeur.depart, env);
     case 'salon':

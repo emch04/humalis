@@ -30,6 +30,8 @@ export interface Lieu {
 /** Un champ de la page : son Signal et sa sorte. */
 export interface ChampPage {
   signal: string;
+  /** Dans un « pour chaque » : le nom de ses signaux, un par ligne (ChampsDeLignes) ; `signal` est celui de la ligne. */
+  lignes?: string;
   sorte: string;
   libelle: string;
   cle: string;
@@ -206,6 +208,8 @@ export class ExpressionsCs {
 
   expr(v: Valeur): string {
     switch (v.type) {
+      case 'nomsDeLApi':
+        return `Sources.${v.source.replace(/(^|[_-])(\w)/g, (_, __, c: string) => c.toUpperCase())}.Noms!.DeLApi(${this.expr(v.valeur)})`;
       case 'texte':
         return this.texte(v);
       case 'nombre':

@@ -2,8 +2,11 @@
 export const MISE_EN_FORME_KT = String.raw`/** « avec mise en forme » : un morceau de texte et ce qu'il porte. Le lien est une adresse vérifiée (https, mailto, tel), vide sinon. */
 data class MorceauMisEnForme(val texte: String, val gras: Boolean, val italique: Boolean, val code: Boolean, val lien: String)
 
-/** Un bloc : paragraphe, titre, point, code ou trait. nombre : le niveau d'un titre, le numéro d'un point numéroté. */
-data class BlocMisEnForme(val genre: String, val retrait: Int, val nombre: Int, val numerote: Boolean, val code: String, val morceaux: List<MorceauMisEnForme>)
+/**
+ * Un bloc : paragraphe, titre, point, code, trait ou tableau. nombre : le niveau d'un titre, le numéro d'un point numéroté, les
+ * colonnes d'un tableau. Un tableau : le côté de chaque colonne, et ses rangées ; la première porte les titres.
+ */
+data class BlocMisEnForme(val genre: String, val retrait: Int, val nombre: Int, val numerote: Boolean, val code: String, val morceaux: List<MorceauMisEnForme>, val colonnes: List<String> = emptyList(), val rangees: List<List<List<MorceauMisEnForme>>> = emptyList())
 
 /**
  * Le texte d'une IA ou d'un serveur : rien de ce qu'il contient n'est cru. L'analyse ne rend que des textes et quelques
@@ -336,7 +339,55 @@ object MiseEnForme {
         return sortie.map { MorceauMisEnForme(it.texte.toString(), it.gras, it.italique, it.code, it.lien) }
     }
 
-    /** Les blocs d'un texte : paragraphes, titres, points de liste, blocs de code et traits de séparation. */
+    private fun vide(c: Char) = c == ' ' || c == '\t'
+    private fun rogne(t: String) = t.trim { vide(it) }
+
+    /** Les cellules d'une ligne « | a | b | ». Au-delà de 64, ce n'est plus un tableau qu'on lit. */
+    private fun cellules(ligne: String): List<String> {
+        val sortie = ArrayList<String>()
+        val cellule = StringBuilder()
+        var fermee = false
+        var i = if (ligne.startsWith('|')) 1 else 0
+        while (i < ligne.length && sortie.size <= 64) {
+            fermee = false
+            if (ligne[i] == '\\' && i + 1 < ligne.length && ligne[i + 1] == '|') {
+                cellule.append('|')
+                i++
+            } else if (ligne[i] == '|') {
+                sortie.add(rogne(cellule.toString()))
+                cellule.setLength(0)
+                fermee = true
+            } else cellule.append(ligne[i])
+            i++
+        }
+        if (!fermee && sortie.size <= 64) sortie.add(rogne(cellule.toString()))
+        return sortie
+    }
+
+    /** Le côté d'une colonne, lu dans la ligne sous les titres (« :--- », « :-: », « ---: ») ; vide : ce n'est pas cette ligne. */
+    private fun cote(cellule: String): String {
+        val debut = if (cellule.startsWith(':')) 1 else 0
+        val fin = if (cellule.length > debut && cellule.endsWith(':')) cellule.length - 1 else cellule.length
+        if (fin <= debut || (debut until fin).any { cellule[it] != '-' }) return ""
+        return if (fin == cellule.length) "gauche" else if (debut == 1) "centre" else "droite"
+    }
+
+    /** Les colonnes d'un tableau qui commencerait à cette ligne ; vide : ce n'en est pas un. En fin de texte, une ligne « | a | b | » en est déjà un. */
+    private fun colonnes(titres: String, suite: String?, derniere: Boolean): List<String> {
+        if ('|' !in titres) return emptyList()
+        val lues = cellules(titres)
+        if (lues.size > 64) return emptyList()
+        if (suite == null || (derniere && suite.isEmpty())) return if (titres[0] == '|' && titres.length > 1 && (titres[1] == ' ' || titres.endsWith('|'))) lues.map { "gauche" } else emptyList()
+        if ('|' !in suite) return emptyList()
+        if (derniere && titres[0] == '|' && suite[0] == '|' && suite.all { it in "|-: \t" }) {
+            val cotes = cellules(suite)
+            return lues.indices.map { cote(cotes.getOrElse(it) { "" }).ifEmpty { "gauche" } }
+        }
+        val cotes = cellules(suite).map { cote(it) }
+        return if (cotes.size == lues.size && "" !in cotes && (cotes.size > 1 || titres[0] == '|')) cotes else emptyList()
+    }
+
+    /** Les blocs d'un texte : paragraphes, titres, points de liste, blocs de code, tableaux et traits de séparation. */
     fun analyser(source: String): List<BlocMisEnForme> {
         val lignes = source.replace("\r\n", "\n").replace('\r', '\n').replace("\u0000", "").split('\n')
         val blocs = ArrayList<BlocMisEnForme>()
@@ -344,8 +395,6 @@ object MiseEnForme {
         val listes = ArrayList<Int>()
         val numeros = ArrayList<Int>()
         var ouvert = -1
-        fun vide(c: Char) = c == ' ' || c == '\t'
-        fun rogne(t: String) = t.trim { vide(it) }
         fun poser(genre: String, retrait: Int, nombre: Int, numerote: Boolean, texte: String, code: String = ""): Int {
             blocs.add(BlocMisEnForme(genre, retrait, nombre, numerote, code, emptyList()))
             textes.add(StringBuilder(texte))
@@ -378,7 +427,7 @@ object MiseEnForme {
             val c = reste[0]
             var memes = 0
             while (memes < reste.length && reste[memes] == c) memes++
-            if (derniere && memes == reste.length && memes <= 2 && c in "${'`'}~-_*") continue
+            if (derniere && memes == reste.length && memes <= 2 && c in "${'`'}~-_*|") continue
 
             if ((c == '${'`'}' || c == '~') && memes >= 3 && (c == '~' || reste.indexOf('${'`'}', memes) < 0)) {
                 val retrait = retraitDe(decalage)
@@ -451,11 +500,24 @@ object MiseEnForme {
                 ouvert = poser("point", rang, valeur, numerote, rogne(reste.substring(marque)))
                 continue
             }
+            // Un tableau : une ligne de titres, une ligne de tirets, puis une rangée par ligne qui a une barre.
+            val cotes = colonnes(reste, lignes.getOrNull(i + 1)?.let { rogne(it) }, i + 2 >= lignes.size)
+            if (cotes.isNotEmpty()) {
+                val b = poser("tableau", retraitDe(decalage), cotes.size, false, "")
+                val rangees = arrayListOf(cellules(reste))
+                i += 2
+                while (i < lignes.size && '|' in lignes[i]) rangees.add(cellules(rogne(lignes[i++])).take(cotes.size))
+                val fini = i < lignes.size
+                i--
+                blocs[b] = blocs[b].copy(colonnes = cotes, rangees = rangees.mapIndexed { y, r -> r.mapIndexed { x, t -> morceaux(t, !fini && y == rangees.size - 1 && x == r.size - 1) } })
+                ouvert = -1
+                continue
+            }
             if (ouvert >= 0) textes[ouvert].append('\n').append(reste)
             else ouvert = poser("paragraphe", retraitDe(decalage), 0, false, reste)
         }
         return blocs.mapIndexed { b, bloc -> bloc.copy(morceaux = morceaux(textes[b].toString(), b == blocs.size - 1)) }
-            .filter { it.genre == "code" || it.genre == "trait" || it.genre == "point" || it.morceaux.isNotEmpty() }
+            .filter { it.genre == "code" || it.genre == "trait" || it.genre == "point" || it.genre == "tableau" || it.morceaux.isNotEmpty() }
     }
 }
 `;

@@ -6,6 +6,8 @@ import { experiencesCs } from '../commun/experiences-natif.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
 import { FICHIER_ICONE_WINDOWS } from './icone.js';
 import { utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
+import { familleDeLaPolice } from '../../medias/police.js';
+import { avecRefusDits } from '../../ri/refus.js';
 import { modelesVisionDeclares } from '../commun/modeles-vision.js';
 import { fichiersVisionWindows, visionCs } from './vision.js';
 import { OPTIM_CS, fichiersOptimWindows } from './optim.js';
@@ -58,7 +60,7 @@ import { aDesReperes } from '../lignes-humalis.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Application, Ecran, ThemeRI } from '../../ri/types.js';
-import { contenuBinaire } from '../binaire.js';
+import { contenuBinaire, octetsAEcrire } from '../binaire.js';
 import { TABLEAUX_CS, TABLEAUX_PAGE_CS } from './tableaux.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { COULEURS_CSS } from '../web/styles.js';
@@ -97,7 +99,7 @@ import { formesWindows, type FormesWindows } from './formes.js';
 import { donneesComptesWindows, lisezmoiDonneesComptes, VERSION_SQLITE, type DonneesComptesWindows } from './donnees-comptes.js';
 import { bibliothequeEnLangues, chaineCs, cleJson, commentaireCs, nomApplication, nomCs, nomMethode } from './noms.js';
 import { GenerateurBloc, classeDe, quatreEspaces, type ContexteWindows } from './page.js';
-import { reglesDeClasses, styleDesDeclarations } from './styles.js';
+import { familleCs, reglesDeClasses, styleDesDeclarations } from './styles.js';
 import { ExpressionsCs, type Lieu } from './valeurs.js';
 import { lireVueNatifCs, type VueNatifCs } from './natifs.js';
 import { langueDuStyle, stylesXamlDu } from '../commun/styles-natifs.js';
@@ -117,6 +119,8 @@ export const DOTNET_WINRT = 'net10.0-windows10.0.19041.0';
 export interface OptionsWindows {
   /** Le nom du projet, tiré du fichier Humalis (« boutique »). */
   nom: string;
+  /** Les fichiers de police du thème (« police … depuis »), en base 64. */
+  polices?: Map<string, string>;
   /** Les fichiers de données lus par les pages (« lire tableau "ventes.csv" »), copiés à côté de l'application. */
   donneesTableaux?: ReadonlyMap<string, Buffer>;
   source: string;
@@ -199,7 +203,24 @@ function couleursCs(theme: ThemeRI | undefined): { code: string; noms: Set<strin
 }
 
 /** Les styles nommés : « style "carte" : » et les règles CSS qui visent une seule classe. */
-function stylesCs(application: Application, options: OptionsWindows, couleurs: Set<string>, diagnostics: Diagnostic[]): { code: string; noms: Set<string>; ignorees: string[] } {
+/** Les polices livrées avec le projet (« police texte "Geist" depuis "./geist.ttf" ») : WPF lit les .ttf et les .otf. */
+function policesLivrees(application: Application, options: OptionsWindows, diagnostics: Diagnostic[]): { fichiers: Map<string, string>; noms: Map<string, string> } {
+  const fichiers = new Map<string, string>(), noms = new Map<string, string>();
+  for (const p of application.theme?.polices ?? []) {
+    const contenu = p.fichier === undefined ? undefined : options.polices?.get(p.fichier);
+    if (p.fichier === undefined || contenu === undefined) continue;
+    const famille = /\.(ttf|otf)$/i.test(p.fichier) ? familleDeLaPolice(octetsAEcrire(contenuBinaire(contenu)) as Uint8Array) : undefined;
+    if (famille === undefined) {
+      diagnostics.push({ gravite: 'avertissement', ligne: 1, message: `la police « ${p.fichier} » n'est pas chargée sur Windows, qui lit les fichiers .ttf et .otf : la police du système est utilisée à la place.` });
+      continue;
+    }
+    fichiers.set(`Ressources/polices/${p.fichier.split(/[\\/]/).pop()!.replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(contenu));
+    noms.set(p.nom.toLowerCase(), famille);
+  }
+  return { fichiers, noms };
+}
+
+function stylesCs(application: Application, options: OptionsWindows, couleurs: Set<string>, diagnostics: Diagnostic[], polices: ReadonlyMap<string, string>): { code: string; noms: Set<string>; ignorees: string[] } {
   const declarations = new Map<string, [string, string][]>();
   let autres = 0;
   const textes = [...application.css];
@@ -233,7 +254,7 @@ function stylesCs(application: Application, options: OptionsWindows, couleurs: S
     e.ligne('/// <summary>Le bloc « carte » : un cadre sur le fond des cartes de Windows.</summary>');
     e.ligne('public static StyleHumalis CarteHumalis => new() { Fond = Apparence.FondCarte, CouleurBordure = Apparence.BordureCarte, Bordure = new Thickness(1), Arrondi = 8, Remplissage = new Thickness(16), Pleine = true };');
     for (const [nom, liste] of declarations) {
-      const { proprietes, ignorees: perdues } = styleDesDeclarations(liste, couleurs);
+      const { proprietes, ignorees: perdues } = styleDesDeclarations(liste, couleurs, polices);
       ignorees.push(...perdues.map((p) => `.${nom} { ${p} }`));
       const cs = nomMethode(nom);
       if (cs === 'CarteHumalis') continue;
@@ -454,7 +475,10 @@ function csproj(nom: string, application: Application, aDesRessources: boolean, 
     <!-- Le thème Fluent de Windows 11 est encore marqué « à l'essai » par .NET. -->
     <NoWarn>$(NoWarn);WPF0001;CS1998;WFO0003</NoWarn>
     <!-- Le PDB dans l'application, même publiée : les piles d'exceptions nomment les lignes Humalis (#line). -->
-    <DebugType>embedded</DebugType>${son3d ? `
+    <DebugType>embedded</DebugType>
+    <!-- Les lignes suffisent : dans un dépôt Git, .NET recopierait sinon les fichiers .humalis et l'adresse du dépôt dans l'application. -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <EmbedUntrackedSources>false</EmbedUntrackedSources>${son3d ? `
     <!-- Le son 3d (miniaudio) : ses voix et sa réverbération sont en mémoire native. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>` : ''}
   </PropertyGroup>
@@ -635,6 +659,7 @@ ${nomApplication(nom)}.exe --desinstaller
 }
 
 export function genererProjetWindows(application: Application, options: OptionsWindows): { fichiers: Map<string, string>; diagnostics: Diagnostic[]; moteurs: MoteurWindows[] } {
+  application = avecRefusDits(application);
   const { diagnostics, natifs } = verifier(application, options);
   etatsPartagesCs.clear();
   for (const p of application.partages) if ([...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(p.nom))) etatsPartagesCs.add(p.nom);
@@ -656,7 +681,9 @@ export function genererProjetWindows(application: Application, options: OptionsW
     dictionnaires.push({ nom: f.chemin.split(/[/\\]/).pop()!.replace(/[\r\n\0]/g, '_'), contenu });
   }
   const { code: couleurs, noms: nomsCouleurs } = couleursCs(application.theme);
-  const { code: styles, noms: nomsStyles, ignorees: cssIgnore } = stylesCs(application, options, nomsCouleurs, diagnostics);
+  const polices = policesLivrees(application, options, diagnostics);
+  for (const [chemin, contenu] of polices.fichiers) fichiers.set(chemin, contenu);
+  const { code: styles, noms: nomsStyles, ignorees: cssIgnore } = stylesCs(application, options, nomsCouleurs, diagnostics, polices.noms);
 
   const partages = new Map<string, Lieu>(application.partages.map((p) => [p.nom, { lire: `Partage.${nomCs(p.nom)}.Lire()`, signal: `Partage.${nomCs(p.nom)}` }]));
   // « si langue est anglais » : la langue choisie par la personne.
@@ -801,16 +828,16 @@ ${dictionnaires.map((d) => `        // « utiliser style "${commentaireCs(d.nom)
         application.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(${chaineCs(`/${app};component/Styles/${d.nom}`)}, UriKind.Relative) });
 `).join('')}${ongletsWindows.length ? `        FenetrePrincipale.Onglets = new (string, string, string?)[] { ${ongletsWindows.map((o) => `(${chaineCs(o.titre)}, ${chaineCs(o.page)}, ${o.icone ? chaineCs(o.icone) : 'null'})`).join(', ')} };\n` : ''}        Routeur.Fabrique = Pages.Creer;
         Routeur.ParAdresse = Pages.ParAdresse;
-        var fenetre = new FenetrePrincipale(${disposition.entete ? `() => new ${disposition.entete}().Monter()` : 'null'}, ${disposition.pied ? `() => new ${disposition.pied}().Monter()` : 'null'});
+${(application.theme?.polices ?? []).map((p) => `        Polices.${{ titres: 'Titres', texte: 'Texte', code: 'Code' }[p.role]} = ${familleCs([p.nom, ...(p.role === 'code' ? ['Cascadia Mono', 'Consolas'] : ['Segoe UI'])], polices.noms).replace('new FontFamily', 'new System.Windows.Media.FontFamily')};\n`).join('')}        var fenetre = new FenetrePrincipale(${disposition.entete ? `() => new ${disposition.entete}().Monter()` : 'null'}, ${disposition.pied ? `() => new ${disposition.pied}().Monter()` : 'null'});
         application.MainWindow = fenetre;
-${application.theme?.page || application.theme?.encre ? '        Apparence.PeindreFenetre(fenetre);\n' : ''}${donnees.actif ? '        DonneesComptes.Demarrer(fenetre);\n' : ''}        ${formes.actives ? 'FormesApplication.Demarrer(application, fenetre, arguments);' : 'fenetre.Show();'}
+${application.theme?.polices.some((p) => p.role === 'texte') ? '        fenetre.FontFamily = Polices.Texte;\n' : ''}${application.theme?.page || application.theme?.encre ? '        Apparence.PeindreFenetre(fenetre);\n' : ''}${donnees.actif ? '        DonneesComptes.Demarrer(fenetre);\n' : ''}        ${formes.actives ? 'FormesApplication.Demarrer(application, fenetre, arguments);' : 'fenetre.Show();'}
         Routeur.Aller(Pages.Entree);
         application.Run();
     }
 }
 `;
 
-  const aDesRessources = (options.medias?.size ?? 0) > 0;
+  const aDesRessources = (options.medias?.size ?? 0) > 0 || polices.fichiers.size > 0;
   fichiers.set(MARQUE_WINDOWS, 'Ce dossier a été produit par Humalis (cible Windows). Recompiler le fichier .humalis le remplace.\n');
   // « enregistrer audio dans … » : Windows.Media.Capture demande un .NET qui connaît les API de Windows.
   const codePages = [...fichiers.values()].join('\n');

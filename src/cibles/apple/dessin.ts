@@ -1338,34 +1338,42 @@ private struct DecorHumalis: View {
 /** Une boîte CSS : sa mise en page, puis ce qui la décore. */
 struct BoiteHumalis<Contenu: View>: View {
     let s: StyleHumalis
+    /** « defilement interne depuis le bas » : la zone s'ouvre sur sa fin et la suit ; nommée, le fil dit si la personne est remontée. */
+    let depuisLeBas: Bool
+    let suiviPar: FilHumalis?
     @ViewBuilder let contenu: () -> Contenu
     @Environment(\.echelleHumalis) private var z
     @Environment(\.vueHumalis) private var vue
     @Environment(\.fondEtenduHumalis) private var fondEtendu
 
-    init(_ s: StyleHumalis, @ViewBuilder contenu: @escaping () -> Contenu) {
+    init(_ s: StyleHumalis, depuisLeBas: Bool = false, suiviPar: FilHumalis? = nil, @ViewBuilder contenu: @escaping () -> Contenu) {
         self.s = s
+        self.depuisLeBas = depuisLeBas
+        self.suiviPar = suiviPar
         self.contenu = contenu
     }
 
     @Environment(\.zoneHautHumalis) private var zoneHaut
     private var x: ContexteDessin { ContexteDessin(z: z, vue: vue, zoneHaut: zoneHaut) }
 
+    /** Le contenu d'une zone qui défile : toute sa hauteur. */
+    private var deroule: some View {
+        LayoutBoiteHumalis(s: { var t = s; t.ha = nil; t.hm = nil; t.hM = nil; return t }(), x: x) { contenu().environment(\.fondEtenduHumalis, false) }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
     @ViewBuilder private var corps: some View {
         if s.sc == true {
-            ScrollView(.vertical) {
-                LayoutBoiteHumalis(s: { var t = s; t.ha = nil; t.hm = nil; t.hM = nil; return t }(), x: x) { contenu().environment(\.fondEtenduHumalis, false) }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            Group {
+                if depuisLeBas { DefilementDuFilHumalis(suiviPar: suiviPar) { deroule } } else { ScrollView(.vertical) { deroule } }
             }
             .scrollIndicators(.never)
-            .scrollClipDisabled()
         } else if s.sx == true {
             // Une rangée qui défile de gauche à droite : son contenu garde sa largeur, elle garde celle de sa place.
             ScrollView(.horizontal) {
                 LayoutBoiteHumalis(s: { var t = s; t.la = nil; t.lm = nil; t.lM = nil; return t }(), x: x) { contenu().environment(\.fondEtenduHumalis, false) }
             }
             .scrollIndicators(.never)
-            .scrollClipDisabled()
         } else {
             LayoutBoiteHumalis(s: s, x: x) { contenu().environment(\.fondEtenduHumalis, false) }
         }
@@ -1382,7 +1390,8 @@ struct BoiteHumalis<Contenu: View>: View {
 
     private var boite: some View {
         corps
-            .modifier(CoupeHumalis(actif: s.oh == true, forme: forme))
+            // Une zone qui défile coupe ce qui en sort, coins arrondis compris, comme sur le site.
+            .modifier(CoupeHumalis(actif: s.oh == true || s.sc == true || s.sx == true, forme: forme))
             .background { DecorHumalis(s: s, x: x).ignoresSafeArea(.container, edges: fondEtendu ? .vertical : []) }
             .modifier(PolygoneCoupe(points: s.po, x: x))
             .opacity(s.cach == true ? 0 : (s.op ?? 1))

@@ -324,6 +324,14 @@ public sealed record ChoixPossible(string Valeur, string Texte)
     public override string ToString() => Texte;
 }
 
+/// <summary>Les polices du thème (« police texte … »). Sans elles : celles de Windows.</summary>
+public static class Polices
+{
+    public static FontFamily? Titres;
+    public static FontFamily? Texte;
+    public static FontFamily Code = new("Cascadia Mono, Consolas, Courier New");
+}
+
 public static class UI
 {
     // ─── Assembler ───────────────────────────────────────────────────────
@@ -571,6 +579,7 @@ public static class UI
         var t = Texte(texte, id);
         t.FontSize = taillesTitres[Math.Clamp(niveau, 1, 6) - 1];
         t.FontWeight = niveau <= 2 ? FontWeights.Bold : FontWeights.SemiBold;
+        if (Polices.Titres is { } police) t.FontFamily = police;
         AutomationProperties.SetHeadingLevel(t, (AutomationHeadingLevel)Math.Clamp(niveau, 1, 9));
         return t;
     }
@@ -587,7 +596,7 @@ public static class UI
     public static FrameworkElement Code(string code) => new Border
     {
         Padding = new Thickness(12), CornerRadius = new CornerRadius(6), Background = Apparence.FondDiscret,
-        Child = new TextBlock { Text = code, FontFamily = new FontFamily("Cascadia Mono, Consolas"), TextWrapping = TextWrapping.Wrap },
+        Child = new TextBlock { Text = code, FontFamily = Polices.Code, TextWrapping = TextWrapping.Wrap },
     };
 
     // ─── Agir ────────────────────────────────────────────────────────────
@@ -855,6 +864,9 @@ public static class UI
         return grille;
     }
 
+    /// <summary>« avec valeur … » : ce que le champ contient au départ, selon sa sorte.</summary>
+    public static object? Depart(object? v, string sorte) => sorte == "case" ? V.B(v) : sorte == "nombre" ? (v is null ? null : V.N(v)) : V.T(v);
+
     /// <summary>
     /// Un champ : son libellé au-dessus, et la saisie qui convient à sa sorte. La valeur vit dans un Signal :
     /// la page la lit, « vider champ » ou « avec valeur » l'écrivent.
@@ -869,7 +881,7 @@ public static class UI
         t.VerticalContentAlignment = VerticalAlignment.Top;
         t.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
         t.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-        t.FontFamily = new FontFamily("Cascadia Mono, Consolas, Courier New");
+        t.FontFamily = Polices.Code;
         SpellCheck.SetIsEnabled(t, false);
         var sortie = false;
         t.PreviewKeyDown += (_, e) =>
@@ -926,13 +938,15 @@ public static class UI
             // « avec valeur … » : la valeur de départ est suivie tant que la personne n'a rien changé.
             var touche = false;
             var ecriture = false;
-            valeur.Change += _ => { if (!ecriture) touche = true; };
+            object? valeurDeDepart = null;
+            // Revenu à sa valeur de départ (un formulaire envoyé), le champ la suit de nouveau.
+            valeur.Change += v => { if (!ecriture) touche = !V.Egal(v, valeurDeDepart); };
             new Effet(() =>
             {
-                var v = depart();
+                valeurDeDepart = Depart(depart(), sorte);
                 if (touche) return;
                 ecriture = true;
-                try { valeur.Ecrire(sorte == "case" ? V.B(v) : sorte == "nombre" ? (v is null ? null : V.N(v)) : V.T(v)); }
+                try { valeur.Ecrire(valeurDeDepart); }
                 finally { ecriture = false; }
             });
         }

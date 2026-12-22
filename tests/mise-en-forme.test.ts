@@ -13,11 +13,12 @@ import { outilsJvm } from './aide-kotlin-jvm.js';
  * « texte m.contenu avec mise en forme » : l'analyse, ses attaques, et la même réponse en Swift, en Kotlin et en C#.
  * Le texte vient d'une IA ou d'un serveur : il peut tout contenir.
  */
-const ligne = (b: BlocMisEnForme) => `${'  '.repeat(b.retrait)}${b.genre}${b.genre === 'titre' || b.numerote ? b.nombre : ''}${b.genre === 'code' ? ` ${JSON.stringify(b.code)}` : ''}${b.morceaux.map((m) => ` ${m.gras ? 'G' : ''}${m.italique ? 'I' : ''}${m.code ? 'C' : ''}${m.lien ? `<${m.lien}>` : ''}${JSON.stringify(m.texte)}`).join('')}`;
+const morceau = (m: BlocMisEnForme['morceaux'][number]) => ` ${m.gras ? 'G' : ''}${m.italique ? 'I' : ''}${m.code ? 'C' : ''}${m.lien ? `<${m.lien}>` : ''}${JSON.stringify(m.texte)}`;
+const ligne = (b: BlocMisEnForme) => `${'  '.repeat(b.retrait)}${b.genre}${b.genre === 'titre' || b.genre === 'tableau' || b.numerote ? b.nombre : ''}${b.genre === 'code' ? ` ${JSON.stringify(b.code)}` : ''}${b.morceaux.map(morceau).join('')}${b.genre === 'tableau' ? ` ${b.colonnes.map((c) => c[0]).join('')}${b.rangees.map((r) => ` /${r.map((c) => c.map(morceau).join('') || ' ·').join(' |')}`).join('')}` : ''}`;
 const lu = (texte: string) => analyserMiseEnForme(texte).map(ligne);
-const liens = (texte: string) => analyserMiseEnForme(texte).flatMap((b) => b.morceaux).filter((m) => m.lien).map((m) => m.lien);
+const liens = (texte: string) => analyserMiseEnForme(texte).flatMap((b) => [...b.morceaux, ...b.rangees.flat(2)]).filter((m) => m.lien).map((m) => m.lien);
 /** Ce que la personne lit. */
-const visible = (texte: string) => analyserMiseEnForme(texte).map((b) => b.code + b.morceaux.map((m) => m.texte).join('')).join('\n');
+const visible = (texte: string) => analyserMiseEnForme(texte).map((b) => b.code + b.morceaux.map((m) => m.texte).join('') + b.rangees.map((r) => r.map((c) => c.map((m) => m.texte).join('')).join(' ')).join('\n')).join('\n');
 
 const CAS: [string, string[]][] = [
   ['Un **gras**, un *italique*, un `code` et ***les deux***.', ['paragraphe "Un " G"gras" ", un " I"italique" ", un " C"code" " et " GI"les deux" "."']],
@@ -38,12 +39,21 @@ const CAS: [string, string[]][] = [
   ['Image ![secret](https://pisteur.example/x.png) ignorée', ['paragraphe "Image  ignorée"']],
   ['``un ` accent`` et ` a `', ['paragraphe C"un ` accent" " et " C"a"']],
   ['\r\n- a\r\n- b\r', ['point "a"', 'point "b"']],
+  // Les tableaux : les côtés, le gras et les liens d'une cellule, une barre écrite, une rangée plus courte ou trop longue.
+  ['| Série | Points |\n|---|---:|\n| **A** | 12 |\n| `b` | [ici](https://a.b) |\n\nFin', ['tableau2 gd / "Série" | "Points" / G"A" | "12" / C"b" | <https://a.b>"ici"', 'paragraphe "Fin"']],
+  ['Voici :\na | b | c\n:- | :-: | -:\n1 | 2\n1 | 2 | 3 | 4\nFin', ['paragraphe "Voici :"', 'tableau3 gcd / "a" | "b" | "c" / "1" | "2" / "1" | "2" | "3"', 'paragraphe "Fin"']],
+  ['| a \\| b |  |\n| --- | --- |\n|| x |', ['tableau2 gg / "a | b" | · / · | "x"']],
+  ['- point\n\n  | a | b |\n  |---|---|\n  | 1 | 2 |\n- suite', ['point "point"', '  tableau2 gg / "a" | "b" / "1" | "2"', 'point "suite"']],
+  ['a | b\nc | d', ['paragraphe "a | b\\nc | d"']],
+  ['| a | b |\n|---|\nfin', ['paragraphe "| a | b |\\n|---|\\nfin"']],
+  ['a\n---|---\nb', ['paragraphe "a\\n---|---\\nb"']],
+  ['| a |\n|:--|\n| 1 |', ['tableau1 g / "a" / "1"']],
   ['', []],
 ];
 
 /** Chaque texte de la page, les attaques et un tirage de fragments : le même au même départ. */
 function corpus(): string[] {
-  const fragments = ['**', '*', '_', '__', '***', '`', '``', '```', '\n```\n', '~~~', '[', ']', '](', '(', ')', '![', '<', '>', '"', '\\', ' ', '  ', '\n', '\n\n', '\r\n', '\t', '# ', '#', '- ', '-', '+ ', '1. ', '12) ', '7.', '---', '    ', 'a', 'mot', 'é', '日本', '🙂', '5', '.', ',', '!', 'https://a.b', 'https://', 'HTTPS://x.y/_z_', 'mailto:a@b', 'tel:12', 'javascript:alert(1)', ' ', '‮', '\u0000', '&lt;', '<b>'];
+  const fragments = ['**', '*', '_', '__', '***', '`', '``', '```', '\n```\n', '~~~', '[', ']', '](', '(', ')', '![', '<', '>', '"', '\\', ' ', '  ', '\n', '\n\n', '\r\n', '\t', '# ', '#', '- ', '-', '+ ', '1. ', '12) ', '7.', '---', '    ', 'a', 'mot', 'é', '日本', '🙂', '5', '.', ',', '!', 'https://a.b', 'https://', 'HTTPS://x.y/_z_', 'mailto:a@b', 'tel:12', 'javascript:alert(1)', ' ', '‮', '\u0000', '&lt;', '<b>', '|', ' | ', '\n|', '|\n', '\n|---|---|\n', '\n|:-:|--:|\n', '\\|'];
   let graine = 20_261_217;
   const hasard = (n: number) => { graine = (Math.imul(graine, 1_103_515_245) + 12_345) & 0x7fffffff; return (graine >> 8) % n; };
   const tires = Array.from({ length: 4000 }, () => Array.from({ length: 1 + hasard(24) }, () => fragments[hasard(fragments.length)]).join(''));
@@ -58,7 +68,7 @@ function corpus(): string[] {
     '[[a](https://b.c) d](https://e.f)', '[![a](b)](https://c.d)', '![a](b', 'x ![a\nb', '[a](<https://b.c>)', '[a](<>)', '[a](  https://b.c  "t"  )', '[a](https://b.c "t" x)', '[a](https://b.c "t', '[a](https://b.c\n)', 'xhttps://a.b', 'HTTPS://A.B/C).', 'https://a.b/c*d', 'https://a.b/(c)).', 'https://a.b?!\u00bb',
   ];
   limites.push(...['subject=x', 'SUBJECT=x&body=y', 'body=', 'subject=x&', 'subjectx=1', 'body=a=b'].map((q) => `[x](mailto:a@b.c?${q})`));
-  const lignes = ['- a', '* b', '+ c', '1. d', '3) e', 'f', '', '```', '~~~', '# g', '---', '**h', '> i'];
+  const lignes = ['- a', '* b', '+ c', '1. d', '3) e', 'f', '', '```', '~~~', '# g', '---', '**h', '> i', '| a | b |', '|---|---|', 'a | **b**', '|:-:|', '--- | ---:'];
   const listes = Array.from({ length: 2500 }, () => Array.from({ length: 2 + hasard(12) }, () => ' '.repeat(hasard(9)) + lignes[hasard(lignes.length)]).join('\n'));
   return [...limites, ...listes, ...CAS.map(([t]) => t), ...ADRESSES.map((a) => `[x](${a})`), ...Array.from(phrase, (_, i) => phrase.slice(0, i + 1)), ...tires];
 }
@@ -92,6 +102,14 @@ describe('« avec mise en forme » : un texte pas encore fini', () => {
     expect(lu('a **b\n\nc')).toEqual(['paragraphe "a **b"', 'paragraphe "c"']);
     expect(lu('l`été\nest là')).toEqual(['paragraphe "l`été\\nest là"']);
   });
+  it('un tableau se dessine dès sa première ligne, sans montrer ses barres', () => {
+    const t = 'Voici :\n\n| Série | Points |\n|:--|--:|\n| **A** | 12 |\n| B | 7 |';
+    for (let i = t.indexOf('|') + 1; i <= t.length; i++) expect(visible(t.slice(0, i)), t.slice(0, i)).not.toMatch(/[|*]|--/);
+    expect(lu('| Série | Poi')).toEqual(['tableau2 gg / "Série" | "Poi"']);
+    expect(lu('| Série | Points |\n|:--|--')).toEqual(['tableau2 gg / "Série" | "Points"']);
+    // Une ligne finie qui n'a qu'une barre au début reste du texte.
+    expect(lu('|x| = 3')).toEqual(['paragraphe "|x| = 3"']);
+  });
   it('lettre après lettre, ce qui est déjà écrit ne bouge plus', () => {
     const t = 'Bonjour, voici **le point** du *jour* :\n\n- `a` puis **b**\n- fin\n\n```js\nlet x = `y`;\n```\n\nMerci **à toi**.';
     let avant = '';
@@ -120,6 +138,17 @@ describe('« avec mise en forme » : une différence dans un bloc de code', () =
   });
 });
 
+describe('« avec mise en forme » : un tableau dans la page', () => {
+  it('de vrais titres de colonne, les côtés, et le HTML d’une cellule reste du texte', () => {
+    expect(htmlMisEnForme('| a | b |\n|---|:-:|\n| <b> |')).toBe('<div class="humalis-mef-tableau" tabindex="0"><table><thead><tr><th scope="col">a</th><th scope="col" class="humalis-mef-centre">b</th></tr></thead><tbody><tr><td>&lt;b&gt;</td><td class="humalis-mef-centre"></td></tr></tbody></table></div>');
+  });
+  it('un tableau de plus de 64 colonnes reste du texte', () => {
+    const large = (n: number) => `${'|a'.repeat(n)}|\n${'|-'.repeat(n)}|\n`;
+    expect(analyserMiseEnForme(large(64))[0]!.genre).toBe('tableau');
+    expect(analyserMiseEnForme(large(65))[0]!.genre).toBe('paragraphe');
+  });
+});
+
 describe('« avec mise en forme » : les attaques', () => {
   it('aucune adresse piégée ne devient un lien, et son texte se lit quand même', () => {
     for (const a of ADRESSES) {
@@ -140,6 +169,7 @@ describe('« avec mise en forme » : les attaques', () => {
       ['étoiles', (n) => '*a '.repeat(n)], ['emphases mêlées', (n) => '**a *b _c __d '.repeat(n / 4)], ['longue suite', (n) => '*'.repeat(n) + 'a'], ['crochets', (n) => '['.repeat(n)], ['crochets fermés', (n) => '['.repeat(n) + ']'.repeat(n)],
       ['liens ouverts', (n) => '[a]('.repeat(n)], ['images', (n) => '![a'.repeat(n) + '](b)'.repeat(n)], ['titres de lien', (n) => '[](a "'.repeat(n)], ['accents', (n) => Array.from({ length: Math.floor(Math.sqrt(n)) }, (_, i) => `${'`'.repeat(i + 1)} `).join('')],
       ['adresses collées', (n) => 'https://'.repeat(n)], ['listes profondes', (n) => Array.from({ length: n / 20 }, (_, i) => `${' '.repeat(i % 400)}- x`).join('\n')], ['clôtures', (n) => '```\n'.repeat(n)], ['dièses', (n) => `# ${'#'.repeat(n)}a`], ['barres inversées', (n) => '\\'.repeat(n)], ['lignes', (n) => 'a\n'.repeat(n)], ['espaces', (n) => ' '.repeat(n)],
+      ['barres', (n) => '|'.repeat(n)], ['lignes de barres', (n) => '|a|b\n'.repeat(n / 5)], ['tableau long', (n) => `${'|a'.repeat(60)}\n${'|-'.repeat(60)}\n${'|\n'.repeat(n)}`], ['tirets de tableau', (n) => `a|b\n${'-'.repeat(n)}|-x\n`],
     ];
     for (const [nom, f] of faire) {
       const duree = (n: number) => { const t = f(n); return Math.min(...[0, 1].map(() => { const d = performance.now(); analyserMiseEnForme(t); return performance.now() - d; })); };
@@ -148,7 +178,7 @@ describe('« avec mise en forme » : les attaques', () => {
       // Huit fois plus long : bien loin des soixante-quatre fois d'un temps au carré, sur une machine chargée aussi.
       expect(grand, `${nom} : ${petit.toFixed(1)} ms puis ${grand.toFixed(1)} ms`).toBeLessThan(Math.max(250, petit * 30));
     }
-  });
+  }, 60_000);
   it('un tirage de 4 000 textes : jamais d’erreur, jamais un lien hors des trois sortes', () => {
     for (const t of corpus()) for (const l of liens(t)) expect(l, JSON.stringify(t)).toMatch(/^(https:\/\/|mailto:|tel:)/i);
   });
@@ -156,8 +186,9 @@ describe('« avec mise en forme » : les attaques', () => {
 
 describe('« avec mise en forme » : la même réponse dans chaque langue', () => {
   const hexa = (t: string) => Array.from({ length: t.length }, (_, i) => t.charCodeAt(i).toString(16).padStart(4, '0')).join('');
+  const ecrit = (m: BlocMisEnForme['morceaux'][number]) => `${m.gras ? 'G' : ''}${m.italique ? 'I' : ''}${m.code ? 'C' : ''}:${hexa(m.texte)}:${hexa(m.lien)}`;
   const textes = corpus();
-  const attendu = textes.map((t) => analyserMiseEnForme(t).map((b) => [b.genre, b.retrait, b.nombre, b.numerote ? 1 : 0, hexa(b.code), ...b.morceaux.map((m) => `${m.gras ? 'G' : ''}${m.italique ? 'I' : ''}${m.code ? 'C' : ''}:${hexa(m.texte)}:${hexa(m.lien)}`)].join(' ')).join('|'));
+  const attendu = textes.map((t) => analyserMiseEnForme(t).map((b) => [b.genre, b.retrait, b.nombre, b.numerote ? 1 : 0, hexa(b.code), ...b.morceaux.map((m) => ecrit(m)), ...(b.genre === 'tableau' ? [b.colonnes.join(','), ...b.rangees.map((r) => `/${r.map((c) => c.map(ecrit).join('+')).join(';')}`)] : [])].join(' ')).join('|'));
   const comparer = (nom: string, preparer: (dossier: string) => [string, string[]]) => {
     const dossier = mkdtempSync(join(tmpdir(), `humalis-mef-${nom}-`));
     try {
@@ -177,11 +208,12 @@ describe('« avec mise en forme » : la même réponse dans chaque langue', () =
   it.skipIf(spawnSync('swiftc', ['--version']).status !== 0)('Swift', () => comparer('swift', (d) => {
     writeFileSync(join(d, 'main.swift'), `import Foundation
 ${MISE_EN_FORME_SWIFT}
+func ecrit(_ m: MorceauMisEnForme) -> String { "\\(m.gras ? "G" : "")\\(m.italique ? "I" : "")\\(m.code ? "C" : ""):\\(hexa(m.texte)):\\(hexa(m.lien))" }
 func hexa(_ t: String) -> String { t.utf16.map { String(format: "%04x", $0) }.joined() }
 for ligne in try! String(contentsOfFile: "textes.txt", encoding: .utf8).split(separator: "\\n", omittingEmptySubsequences: false) {
     let c = Array(ligne)
     let t = String(decoding: stride(from: 0, to: c.count, by: 4).map { UInt16(String(c[$0..<($0 + 4)]), radix: 16)! }, as: UTF16.self)
-    print(MiseEnFormeHumalis.analyser(t).map { b in (["\\(b.genre)", "\\(b.retrait)", "\\(b.nombre)", b.numerote ? "1" : "0", hexa(b.code)] + b.morceaux.map { m in "\\(m.gras ? "G" : "")\\(m.italique ? "I" : "")\\(m.code ? "C" : ""):\\(hexa(m.texte)):\\(hexa(m.lien))" }).joined(separator: " ") }.joined(separator: "|"))
+    print(MiseEnFormeHumalis.analyser(t).map { b in (["\\(b.genre)", "\\(b.retrait)", "\\(b.nombre)", b.numerote ? "1" : "0", hexa(b.code)] + b.morceaux.map(ecrit) + (b.genre == "tableau" ? [b.colonnes.joined(separator: ",")] + b.rangees.map { r in "/" + r.map { c in c.map(ecrit).joined(separator: "+") }.joined(separator: ";") } : [])).joined(separator: " ") }.joined(separator: "|"))
 }
 `);
     construire('swiftc', ['-swift-version', '6', '-module-cache-path', join(d, 'cache'), 'main.swift', '-o', 'essai'], d);
@@ -191,12 +223,13 @@ for ligne in try! String(contentsOfFile: "textes.txt", encoding: .utf8).split(se
   it.skipIf('raison' in jvm)('Kotlin', () => comparer('kotlin', (d) => {
     if ('raison' in jvm) return ['true', []];
     writeFileSync(join(d, 'Essai.kt'), `${MISE_EN_FORME_KT}
+fun ecrit(m: MorceauMisEnForme) = (if (m.gras) "G" else "") + (if (m.italique) "I" else "") + (if (m.code) "C" else "") + ":" + hexa(m.texte) + ":" + hexa(m.lien)
 fun hexa(t: String) = t.map { it.code.toString(16).padStart(4, '0') }.joinToString("")
 fun main() {
     val sortie = StringBuilder()
     for (ligne in java.io.File("textes.txt").readText().split('\\n')) {
         val t = ligne.chunked(4).filter { it.isNotEmpty() }.map { it.toInt(16).toChar() }.joinToString("")
-        sortie.append(MiseEnForme.analyser(t).joinToString("|") { b -> (listOf(b.genre, "\${b.retrait}", "\${b.nombre}", if (b.numerote) "1" else "0", hexa(b.code)) + b.morceaux.map { m -> (if (m.gras) "G" else "") + (if (m.italique) "I" else "") + (if (m.code) "C" else "") + ":" + hexa(m.texte) + ":" + hexa(m.lien) }).joinToString(" ") }).append('\\n')
+        sortie.append(MiseEnForme.analyser(t).joinToString("|") { b -> (listOf(b.genre, "\${b.retrait}", "\${b.nombre}", if (b.numerote) "1" else "0", hexa(b.code)) + b.morceaux.map { ecrit(it) } + (if (b.genre == "tableau") listOf(b.colonnes.joinToString(",")) + b.rangees.map { r -> "/" + r.joinToString(";") { c -> c.joinToString("+") { ecrit(it) } } } else emptyList())).joinToString(" ") }).append('\\n')
     }
     print(sortie)
 }
@@ -210,12 +243,13 @@ fun main() {
     writeFileSync(join(d, 'Program.cs'), `using System;
 using System.Collections.Generic;
 using System.Linq;
+static string Ecrit(MorceauMisEnForme m) => (m.Gras ? "G" : "") + (m.Italique ? "I" : "") + (m.Code ? "C" : "") + ":" + Hexa(m.Texte) + ":" + Hexa(m.Lien);
 static string Hexa(string t) => string.Concat(t.Select(c => ((int)c).ToString("x4")));
 var sortie = new System.Text.StringBuilder();
 foreach (var ligne in System.IO.File.ReadAllText("textes.txt").Split('\\n'))
 {
     var t = string.Concat(Enumerable.Range(0, ligne.Length / 4).Select(i => (char)Convert.ToInt32(ligne.Substring(i * 4, 4), 16)));
-    sortie.Append(string.Join("|", MiseEnForme.Analyser(t).Select(b => string.Join(" ", new[] { b.Genre, b.Retrait.ToString(), b.Nombre.ToString(), b.Numerote ? "1" : "0", Hexa(b.Code) }.Concat(b.Morceaux.Select(m => (m.Gras ? "G" : "") + (m.Italique ? "I" : "") + (m.Code ? "C" : "") + ":" + Hexa(m.Texte) + ":" + Hexa(m.Lien))))))).Append('\\n');
+    sortie.Append(string.Join("|", MiseEnForme.Analyser(t).Select(b => string.Join(" ", new[] { b.Genre, b.Retrait.ToString(), b.Nombre.ToString(), b.Numerote ? "1" : "0", Hexa(b.Code) }.Concat(b.Morceaux.Select(Ecrit)).Concat(b.Genre == "tableau" ? new[] { string.Join(",", b.Colonnes) }.Concat(b.Rangees.Select(r => "/" + string.Join(";", r.Select(c => string.Join("+", c.Select(Ecrit)))))) : Array.Empty<string>()))))).Append('\\n');
 }
 Console.Write(sortie);
 ${MISE_EN_FORME_CS}`);

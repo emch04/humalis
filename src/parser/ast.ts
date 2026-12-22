@@ -1827,6 +1827,8 @@ export interface ChangementMotDePasse {
 /** « telecharger commandes en csv » : le fichier se fait dans l'appareil, à partir de la liste. */
 export interface TelechargementCsv {
   type: 'TelechargementCsv';
+  /** Le nom écrit de la liste, quand la fonction qui la télécharge a été recopiée dans l'événement (fonctionsActions.ts). */
+  fichier?: string;
   liste: Expression;
   ligne: number;
 }

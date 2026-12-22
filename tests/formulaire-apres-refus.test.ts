@@ -78,6 +78,9 @@ describe('un formulaire garde ses champs après « si erreur »', () => {
   it('Windows ne vide pas un formulaire refusé', () => {
     const texte = page(genererProjetWindows(application(), options).fichiers, /PageAccueil\.cs$/);
     const corps = /Task QuandEnvoieFormulaireConnecter\(\)[\s\S]*?\n {4}\}/.exec(texte)![0];
-    expect(corps).not.toMatch(/champVille\w*\.(Ecrire|Valeur =)/);
+    // Le retour d'un refus vient avant les champs vidés.
+    const vide = corps.search(/champVille\w*\.Ecrire/);
+    expect(vide).toBeGreaterThan(0);
+    expect(corps.slice(0, vide)).toMatch(/\breturn\b/);
   });
 });

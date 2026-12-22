@@ -2,8 +2,13 @@
 export const MISE_EN_FORME_CS = String.raw`/// <summary>« avec mise en forme » : un morceau de texte et ce qu'il porte. Le lien est une adresse vérifiée (https, mailto, tel), vide sinon.</summary>
 public sealed record MorceauMisEnForme(string Texte, bool Gras, bool Italique, bool Code, string Lien);
 
-/// <summary>Un bloc : paragraphe, titre, point, code ou trait. Nombre : le niveau d'un titre, le numéro d'un point numéroté.</summary>
-public sealed record BlocMisEnForme(string Genre, int Retrait, int Nombre, bool Numerote, string Code, List<MorceauMisEnForme> Morceaux);
+/// <summary>Un bloc : paragraphe, titre, point, code, trait ou tableau. Nombre : le niveau d'un titre, le numéro d'un point numéroté, les colonnes d'un tableau.</summary>
+public sealed record BlocMisEnForme(string Genre, int Retrait, int Nombre, bool Numerote, string Code, List<MorceauMisEnForme> Morceaux)
+{
+    /// <summary>Un tableau : le côté de chaque colonne (gauche, centre ou droite), et ses rangées ; la première porte les titres.</summary>
+    public List<string> Colonnes { get; init; } = new();
+    public List<List<List<MorceauMisEnForme>>> Rangees { get; init; } = new();
+}
 
 /// <summary>
 /// Le texte d'une IA ou d'un serveur : rien de ce qu'il contient n'est cru. L'analyse ne rend que des textes et quelques
@@ -319,7 +324,50 @@ public static class MiseEnForme
         return sortie.Select(m => new MorceauMisEnForme(m.Texte.ToString(), m.Gras, m.Italique, m.Code, m.Lien)).ToList();
     }
 
-    /// <summary>Les blocs d'un texte : paragraphes, titres, points de liste, blocs de code et traits de séparation.</summary>
+    /// <summary>Les cellules d'une ligne « | a | b | ». Au-delà de 64, ce n'est plus un tableau qu'on lit.</summary>
+    private static List<string> Cellules(string ligne)
+    {
+        var sortie = new List<string>();
+        var cellule = new System.Text.StringBuilder();
+        var fermee = false;
+        for (var i = ligne.StartsWith('|') ? 1 : 0; i < ligne.Length && sortie.Count <= 64; i++)
+        {
+            fermee = false;
+            if (ligne[i] == '\\' && i + 1 < ligne.Length && ligne[i + 1] == '|') { cellule.Append('|'); i++; }
+            else if (ligne[i] == '|') { sortie.Add(cellule.ToString().Trim(' ', '\t')); cellule.Clear(); fermee = true; }
+            else cellule.Append(ligne[i]);
+        }
+        if (!fermee && sortie.Count <= 64) sortie.Add(cellule.ToString().Trim(' ', '\t'));
+        return sortie;
+    }
+
+    /// <summary>Le côté d'une colonne, lu dans la ligne sous les titres (« :--- », « :-: », « ---: ») ; vide : ce n'est pas cette ligne.</summary>
+    private static string Cote(string cellule)
+    {
+        var debut = cellule.StartsWith(':') ? 1 : 0;
+        var fin = cellule.Length > debut && cellule.EndsWith(':') ? cellule.Length - 1 : cellule.Length;
+        if (fin <= debut || cellule[debut..fin].Any(c => c != '-')) return "";
+        return fin == cellule.Length ? "gauche" : debut == 1 ? "centre" : "droite";
+    }
+
+    /// <summary>Les colonnes d'un tableau qui commencerait à cette ligne ; vide : ce n'en est pas un. En fin de texte, une ligne « | a | b | » en est déjà un.</summary>
+    private static List<string> ColonnesDe(string titres, string? suite, bool derniere)
+    {
+        if (!titres.Contains('|')) return new();
+        var lues = Cellules(titres);
+        if (lues.Count > 64) return new();
+        if (suite is null || (derniere && suite == "")) return titres[0] == '|' && titres.Length > 1 && (titres[1] == ' ' || titres[^1] == '|') ? lues.Select(_ => "gauche").ToList() : new();
+        if (!suite.Contains('|')) return new();
+        if (derniere && titres[0] == '|' && suite[0] == '|' && suite.All(c => "|-: \t".Contains(c)))
+        {
+            var partiels = Cellules(suite);
+            return lues.Select((_, k) => k < partiels.Count && Cote(partiels[k]) is { Length: > 0 } c ? c : "gauche").ToList();
+        }
+        var cotes = Cellules(suite).Select(Cote).ToList();
+        return cotes.Count == lues.Count && !cotes.Contains("") && (cotes.Count > 1 || titres[0] == '|') ? cotes : new();
+    }
+
+    /// <summary>Les blocs d'un texte : paragraphes, titres, points de liste, blocs de code, tableaux et traits de séparation.</summary>
     public static List<BlocMisEnForme> Analyser(string source)
     {
         var lignes = source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Replace("\0", "", StringComparison.Ordinal).Split('\n');
@@ -357,7 +405,7 @@ public static class MiseEnForme
             var c = reste[0];
             var memes = 0;
             while (memes < reste.Length && reste[memes] == c) memes++;
-            if (derniere && memes == reste.Length && memes <= 2 && "${'`'}~-_*".Contains(c)) continue;
+            if (derniere && memes == reste.Length && memes <= 2 && "${'`'}~-_*|".Contains(c)) continue;
 
             if (c is '${'`'}' or '~' && memes >= 3 && (c == '~' || reste.IndexOf('${'`'}', memes) < 0))
             {
@@ -424,11 +472,24 @@ public static class MiseEnForme
                 ouvert = Poser("point", rang, valeur, numerote, reste[marque..].Trim(' ', '\t'));
                 continue;
             }
+            // Un tableau : une ligne de titres, une ligne de tirets, puis une rangée par ligne qui a une barre.
+            var cotes = ColonnesDe(reste, i + 1 < lignes.Length ? lignes[i + 1].Trim(' ', '\t') : null, i + 2 >= lignes.Length);
+            if (cotes.Count > 0)
+            {
+                var b = Poser("tableau", RetraitDe(decalage), cotes.Count, false, "");
+                var rangees = new List<List<string>> { Cellules(reste) };
+                for (i += 2; i < lignes.Length && lignes[i].Contains('|'); i++) rangees.Add(Cellules(lignes[i].Trim(' ', '\t')).Take(cotes.Count).ToList());
+                var fini = i < lignes.Length;
+                i--;
+                blocs[b] = blocs[b] with { Colonnes = cotes, Rangees = rangees.Select((r, y) => r.Select((t, x) => Morceaux(t, !fini && y == rangees.Count - 1 && x == r.Count - 1)).ToList()).ToList() };
+                ouvert = -1;
+                continue;
+            }
             if (ouvert >= 0) textes[ouvert].Append('\n').Append(reste);
             else ouvert = Poser("paragraphe", RetraitDe(decalage), 0, false, reste);
         }
         return blocs.Select((b, i) => b with { Morceaux = Morceaux(textes[i].ToString(), i == blocs.Count - 1) })
-            .Where(b => b.Genre is "code" or "trait" or "point" || b.Morceaux.Count > 0).ToList();
+            .Where(b => b.Genre is "code" or "trait" or "point" or "tableau" || b.Morceaux.Count > 0).ToList();
     }
 }
 `;

@@ -3625,7 +3625,7 @@ function estConstante(flux: FluxTokens): boolean {
  */
 export function analyserValeurOuTest(flux: FluxTokens, lire: (f: FluxTokens) => Expression = analyserExpression): Expression {
   const ligne = flux.actuel().ligne;
-  if (estLeMot(flux.actuel(), 'non')) return { type: 'TestValeur', test: analyserTestCombine(flux), ligne };
+  if (estLeMot(flux.actuel(), 'non') || conditionEntreParentheses(flux)) return { type: 'TestValeur', test: analyserTestCombine(flux), ligne };
   const m = flux.marque();
   const lue = lire(flux);
   // « calcul etat = "Lecture" si lecture sinon "Pause" » : en bout de ligne, la valeur au choix s'écrit sans parenthèses.
@@ -3876,7 +3876,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
         flux.avancer();
         const valeur = flux.attendre('CHAINE', undefined, 'le nom de la classe CSS entre guillemets').valeur;
         // « ligne avec style "livre" et style "nuit" si nuit : » : comme sur un élément, la condition s'arrête au prochain « et » ou aux deux-points.
-        if (flux.accepter('MOT_CLE', 'si')) stylesSi.push({ classes: valeur.split(/\s+/).filter(Boolean), si: analyserTestCombine(flux, () => false) });
+        if (flux.accepter('MOT_CLE', 'si')) stylesSi.push({ classes: valeur.split(/\s+/).filter(Boolean), si: analyserTestCombine(flux, () => flux.verifier('MOT_CLE', 'ou')) });
         else classes.push(...valeur.split(/\s+/).filter(Boolean));
       } else if (estLeMot(flux.actuel(), 'ancre')) {
         flux.avancer();
@@ -3991,7 +3991,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
         flux.avancer();
         const valeur = flux.attendre('CHAINE', undefined, 'le nom de la classe CSS entre guillemets').valeur;
         // « avec style "allume" si nuit » : comme « avec desactive si … », la condition s'arrête au prochain « et ».
-        if (flux.accepter('MOT_CLE', 'si')) (saisie.stylesSi ??= []).push({ classes: valeur.split(/\s+/).filter(Boolean), si: analyserTestCombine(flux, () => false) });
+        if (flux.accepter('MOT_CLE', 'si')) (saisie.stylesSi ??= []).push({ classes: valeur.split(/\s+/).filter(Boolean), si: analyserTestCombine(flux, () => flux.verifier('MOT_CLE', 'ou')) });
         else classes.push(...valeur.split(/\s+/).filter(Boolean));
       } else if (option === 'ancre') {
         flux.avancer();
@@ -4041,13 +4041,13 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
         flux.avancer();
         saisie.raccourci = flux.avancer().valeur;
       } else if (option === 'desactive' || option === 'desactivee' || option === 'desactives' || option === 'desactivees') {
-        // « avec desactive si panier est vide » : la condition s'arrête au prochain « et », qui ouvre une autre option.
+        // « avec desactive si panier est vide » : la condition s'arrête au prochain « et », qui ouvre une autre option ; « ou » la continue.
         flux.avancer();
-        saisie.desactive = flux.accepter('MOT_CLE', 'si') ? analyserTestCombine(flux, () => false) : true;
+        saisie.desactive = flux.accepter('MOT_CLE', 'si') ? analyserTestCombine(flux, () => flux.verifier('MOT_CLE', 'ou')) : true;
       } else if (option === 'enfonce' || option === 'enfoncee' || option === 'enfonces' || option === 'enfoncees') {
         // « avec enfonce si gras » : un bouton à deux états ; la condition s'arrête au prochain « et ».
         flux.avancer();
-        saisie.enfonce = flux.accepter('MOT_CLE', 'si') ? analyserTestCombine(flux, () => false) : true;
+        saisie.enfonce = flux.accepter('MOT_CLE', 'si') ? analyserTestCombine(flux, () => flux.verifier('MOT_CLE', 'ou')) : true;
       } else if (option === 'annonce' || option === 'annonces') {
         // « avec annonce » : un lecteur d'écran lit ce texte quand il change.
         flux.avancer();
@@ -4637,6 +4637,7 @@ function comparaisonDeMots(flux: FluxTokens, i: number): boolean {
  */
 function groupeDeComparaisons(flux: FluxTokens): boolean {
   if (!flux.verifier('PONCTUATION', '(')) return false;
+  if (valeursJointes(flux)) return true;
   let profondeur = 0;
   let compare = false;
   for (let i = 0; ; i++) {
@@ -4648,6 +4649,56 @@ function groupeDeComparaisons(flux: FluxTokens): boolean {
       if (profondeur === 0) return compare && !motDeComparaison(flux.regarder(i + 1));
     } else if (motDeComparaison(token) || comparaisonDeMots(flux, i)) compare = true;
   }
+}
+
+/** La place après la parenthèse (ou le crochet) ouverte en `i` ; -1 si elle ne se ferme pas sur la ligne. */
+function apresLaParenthese(flux: FluxTokens, i: number): number {
+  for (let profondeur = 0; ; i++) {
+    const token = flux.regarder(i);
+    if (['FIN_LIGNE', 'FIN_FICHIER', 'DEDENT', 'INDENT'].includes(token.type)) return -1;
+    if (token.type !== 'PONCTUATION') continue;
+    if (token.valeur === '(' || token.valeur === '[') profondeur++;
+    else if ((token.valeur === ')' || token.valeur === ']') && --profondeur === 0) return i + 1;
+  }
+}
+
+/**
+ * « (actif et n est egal a 32) », « (paye ou vrai) », « (non ouvert et pret) » : une parenthèse qui joint des valeurs vrai ou
+ * faux. Pas « (a et b donne a + b) », une fonction, ni « (statut et binaire 1) », un calcul sur les bits.
+ */
+function valeursJointes(flux: FluxTokens): boolean {
+  const est = (i: number, signe: string) => flux.regarder(i).type === 'PONCTUATION' && flux.regarder(i).valeur === signe;
+  const fin = apresLaParenthese(flux, 0);
+  if (fin < 0 || motDeComparaison(flux.regarder(fin))) return false;
+  let i = estLeMot(flux.regarder(1), 'non') ? 2 : 1;
+  if (est(i, '(')) i = apresLaParenthese(flux, i);
+  else {
+    const premier = flux.regarder(i);
+    if (premier.type !== 'BOOLEEN' && !estUnNom(premier)) return false;
+    i++;
+    while (est(i, '.') && estMot(flux.regarder(i + 1))) i += 2;
+    if (est(i, '(')) i = apresLaParenthese(flux, i);
+  }
+  const lien = flux.regarder(i);
+  if (lien.type !== 'MOT_CLE' || (lien.valeur !== 'et' && lien.valeur !== 'ou') || estLeMot(flux.regarder(i + 1), 'binaire')) return false;
+  for (let j = i; j < fin; j++) if (estLeMot(flux.regarder(j), 'donne')) return false;
+  return true;
+}
+
+/** « (n est egal a 32 et actif) » en tête d'une valeur : une condition ; pas « ("a" si n est egal a 1 sinon "b") » ni « (l dont n est egal a 1) ». */
+function conditionEntreParentheses(flux: FluxTokens): boolean {
+  if (!flux.verifier('PONCTUATION', '(')) return false;
+  if (valeursJointes(flux)) return true;
+  const fin = apresLaParenthese(flux, 0);
+  if (fin < 0 || motDeComparaison(flux.regarder(fin))) return false;
+  let compare = false;
+  for (let i = 1; i < fin - 1; i++) {
+    const token = flux.regarder(i);
+    if (token.type === 'PONCTUATION' && (token.valeur === '(' || token.valeur === '[')) i = apresLaParenthese(flux, i) - 1;
+    else if ((token.type === 'MOT_CLE' && token.valeur === 'si') || ['sinon', 'dont', 'donne'].some((mot) => estLeMot(token, mot))) return false;
+    else if (motDeComparaison(token)) compare = true;
+  }
+  return compare;
 }
 
 /** Une comparaison, ou des comparaisons regroupées entre parenthèses. */

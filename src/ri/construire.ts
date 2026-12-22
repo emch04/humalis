@@ -117,7 +117,7 @@ function projetServices(serveur: Serveur, serveurs: Serveur[]): ProjetServicesRI
 }
 import { encreSur } from '../analyse/couleurs.js';
 import { lireCible } from '../analyse/navigation.js';
-import { imageDe, REGLAGES_IMAGE, choixFichierDe } from './medias.js';
+import { imageAuChoix, imageDe, REGLAGES_IMAGE, choixFichierDe } from './medias.js';
 import { changerDansLaListe, changerDepuisLaVue } from './boucles.js';
 import { avecCalculsDeBloc, departSansCalculsDeBloc, testSansCalculsDeBloc, type CalculDeBloc } from './calculs-de-bloc.js';
 import { graphiqueDe } from './graphique.js';
@@ -842,7 +842,7 @@ class Construction {
       switch (instruction.type) {
         case 'Element': {
           const noeud = instruction.element === 'marqueur' ? this.marqueur(instruction) : this.element(instruction);
-          noeuds.push(noeud);
+          noeuds.push(...(noeud.type === 'element' && noeud.genre === 'image' ? imageAuChoix(noeud) : [noeud]));
           // « bouton "Reprendre" vers "lecteur" » : un clic qui fait « rediriger vers "lecteur" », avec ses paramètres.
           if (instruction.element === 'bouton' && instruction.cible !== undefined && noeud.type === 'element') {
             // « bouton "Acheter" vers "https://…" » : le site s'ouvre à côté ; ses {…} lisent les variables de la page.
@@ -1437,7 +1437,7 @@ class Construction {
           actions.push({
             type: 'telechargementCsv',
             liste: this.valeur(instruction.liste),
-            fichier: `${instruction.liste.type === 'Reference' ? instruction.liste.nom : 'donnees'}.csv`,
+            fichier: `${instruction.fichier ?? (instruction.liste.type === 'Reference' ? instruction.liste.nom : 'donnees')}.csv`,
           });
           break;
 
@@ -2274,6 +2274,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
         const octets: Valeur = { type: 'variable', nom: lu.nom };
         return expression.operation === 'octetsDe' ? octets : { type: 'generaliste', operation: expression.operation, arguments: [octets] };
       }
+      const source = analyse.jsonDesSources.get(expression);
+      if (source !== undefined) return { type: 'generaliste', operation: 'enJson', arguments: [{ type: 'nomsDeLApi', source, valeur: valeur(expression.arguments[0]!) }] };
       return { type: 'generaliste', operation: expression.operation, arguments: [
         ...expression.arguments.map(valeur),
         ...(SIGNATURES_XML_ARCHIVES[expression.operation] ? [{ type: 'nombre' as const, valeur: expression.ligne }] : []),

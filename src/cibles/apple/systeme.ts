@@ -405,11 +405,12 @@ import UIKit
 }
 
 /**
- * « telecharger commandes en csv » : le fichier se fait sur l'appareil, puis se partage. Les mêmes règles que le
+ * « telecharger commandes en csv » : le fichier se fait sur l'appareil, puis la personne choisit où l'enregistrer. Les mêmes règles que le
  * web : toutes les colonnes de toutes les fiches, le point-virgule et la marque UTF-8 pour Excel en français, et une
  * apostrophe devant un texte qui commence par = + - ou @ (le tableur ne le lira pas comme une formule).
  */
-@MainActor func telechargerCsv<T: Encodable>(_ liste: [T], fichier: String) async {
+@discardableResult
+@MainActor func telechargerCsv<T: Encodable>(_ liste: [T], fichier: String) async -> Bool {
     let lignes: [[String: ValeurHumalis]] = liste.map {
         let v = ValeurHumalis($0)
         if case .fiche(let f) = v { return f }
@@ -417,7 +418,7 @@ import UIKit
     }
     if lignes.isEmpty {
         Messages.commun.afficher("Il n'y a rien à télécharger.", .info)
-        return
+        return false
     }
     var colonnes: [String] = []
     for ligne in lignes { for cle in ligne.keys.sorted() where !colonnes.contains(cle) { colonnes.append(cle) } }
@@ -426,9 +427,10 @@ import UIKit
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(fichier)
     do {
         try texte.write(to: url, atomically: true, encoding: .utf8)
-        partagerFichier(url)
+        return try await enregistrerFichier(url)
     } catch {
         Messages.commun.afficher("Le fichier n'a pas pu être écrit.", .erreur)
+        return false
     }
 }
 
@@ -441,22 +443,62 @@ func celluleCsv(_ v: ValeurHumalis) -> String {
     return sur.unicodeScalars.contains(where: { ";\"\n\r".unicodeScalars.contains($0) }) ? "\"" + sur.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : sur
 }
 
-/** Montre un fichier : la feuille de partage sur iPhone et iPad, le Finder sur Mac. */
-@MainActor func partagerFichier(_ url: URL) {
+/**
+ * La personne garde un fichier déjà prêt : « Enregistrer sous » sur Mac, la feuille de partage sur iPhone et iPad. Vrai une fois
+ * le fichier rangé ; faux si elle renonce : la suite de l'événement ne s'exécute pas, et rien n'annonce un fichier qui n'existe pas.
+ */
+@MainActor func enregistrerFichier(_ url: URL) async throws -> Bool {
     #if HUMALIS_SANS_FENETRE
     _ = url
+    return true
     #elseif os(macOS)
-    NSWorkspace.shared.activateFileViewerSelecting([url])
+    let panneau = NSSavePanel()
+    panneau.nameFieldStringValue = url.lastPathComponent
+    panneau.canCreateDirectories = true
+    panneau.isExtensionHidden = false
+    let choix: NSApplication.ModalResponse
+    if let fenetre = NSApplication.shared.keyWindow { choix = await panneau.beginSheetModal(for: fenetre) } else { choix = await panneau.begin() }
+    guard choix == .OK, let destination = panneau.url else {
+        try? FileManager.default.removeItem(at: url)
+        return false
+    }
+    // « Remplacer » a déjà été demandé par le panneau. L'ancien fichier ne disparaît que si le nouveau est complet.
+    do { try copierFichierSur(url, vers: destination) } catch { throw ErreurHumalis.refus("Le fichier n'a pas pu être écrit.") }
+    try? FileManager.default.removeItem(at: url)
+    return true
     #else
     let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-    guard var haut = scene?.keyWindow?.rootViewController else { return }
+    guard var haut = scene?.keyWindow?.rootViewController else { return false }
     while let suivante = haut.presentedViewController { haut = suivante }
     let feuille = UIActivityViewController(activityItems: [url], applicationActivities: nil)
     feuille.popoverPresentationController?.sourceView = haut.view
     feuille.popoverPresentationController?.sourceRect = CGRect(x: haut.view.bounds.midX, y: haut.view.bounds.midY, width: 0, height: 0)
     feuille.popoverPresentationController?.permittedArrowDirections = []
-    haut.present(feuille, animated: true)
+    // La feuille se rappelle à chaque action : « completed » dit si le fichier est parti ; une action refermée laisse la feuille ouverte.
+    return await withCheckedContinuation { suite in
+        var rendue = false
+        feuille.completionWithItemsHandler = { action, faite, _, _ in
+            guard !rendue, faite || action == nil else { return }
+            rendue = true
+            suite.resume(returning: faite)
+        }
+        haut.present(feuille, animated: true)
+    }
     #endif
+}
+
+/** Un fichier recopié en flux sur celui que la personne a choisi (dont le dossier n'est pas forcément permis à l'application). */
+func copierFichierSur(_ source: URL, vers destination: URL) throws {
+    if !FileManager.default.fileExists(atPath: destination.path) {
+        try FileManager.default.copyItem(at: source, to: destination)
+        return
+    }
+    let entree = try FileHandle(forReadingFrom: source)
+    defer { try? entree.close() }
+    let sortie = try FileHandle(forWritingTo: destination)
+    defer { try? sortie.close() }
+    try sortie.truncate(atOffset: 0)
+    while let morceau = try entree.read(upToCount: 1_048_576), !morceau.isEmpty { try sortie.write(contentsOf: morceau) }
 }
 `;
 
@@ -1076,17 +1118,17 @@ ${ADRESSES_SWIFT.trim()}
         String(id.prefix(80).map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" ? $0 : "_" })
     }
 
-    func telechargerBonOuEchouer(_ adresse: String, id: String) async throws {
+    func telechargerBonOuEchouer(_ adresse: String, id: String) async throws -> Bool {
         let r = try requete(adresse + "/" + id + "/bon", methode: "GET", id: nil, envoi: nil, source: nil, filtres: [])
         let (donnees, reponse) = try await envoyerRequete(r, source: nil)
         guard (200..<300).contains(reponse.statusCode) else { throw refus(donnees, code: reponse.statusCode, source: nil) }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("bon-\(Serveur.nomDeFichier(id)).pdf")
         do { try donnees.write(to: url) } catch { throw ErreurHumalis.refus("Le fichier n'a pas pu être écrit.") }
-        partagerFichier(url)
+        return try await enregistrerFichier(url)
     }
 
     func telechargerBon(_ adresse: String, id: String) async -> Bool {
-        await tenter { try await telechargerBonOuEchouer(adresse, id: id) } != nil
+        await tenter { try await telechargerBonOuEchouer(adresse, id: id) } == true
     }
 
     /** Un nom de fichier sûr : ni dossier, ni caractère qu'un système refuse, ni nom vide (comme sur le web). */
@@ -1101,10 +1143,10 @@ ${ADRESSES_SWIFT.trim()}
 
     /**
      * « telecharger "…" de la source "…" dans le fichier "…" » : la réponse arrive en flux dans un fichier (jamais en mémoire),
-     * puis la feuille de partage propose de l'enregistrer. Une preuve récente demandée fait confirmer la personne, puis repartir
+     * puis la personne choisit où l'enregistrer (faux si elle renonce). Une preuve récente demandée fait confirmer la personne, puis repartir
      * une seule fois ; un refus ou une coupure ne laisse aucun fichier.
      */
-    func telechargerDeLaSourceOuEchouer(_ adresse: String, source: SourceHumalis, fichier nom: String) async throws {
+    func telechargerDeLaSourceOuEchouer(_ adresse: String, source: SourceHumalis, fichier nom: String) async throws -> Bool {
         var r = try requete(adresse, methode: "GET", id: nil, envoi: nil, source: source, filtres: [])
         if source.session { r = await identifiee(r) }
         let depuis = PreuveRecenteHumalis.commun.combien
@@ -1134,11 +1176,11 @@ ${ADRESSES_SWIFT.trim()}
             try? FileManager.default.removeItem(at: recu)
             throw ErreurHumalis.refus("Le fichier n'a pas pu être écrit.")
         }
-        partagerFichier(destination)
+        return try await enregistrerFichier(destination)
     }
 
     func telechargerDeLaSource(_ adresse: String, source: SourceHumalis, fichier nom: String) async -> Bool {
-        await tenter { try await telechargerDeLaSourceOuEchouer(adresse, source: source, fichier: nom) } != nil
+        await tenter { try await telechargerDeLaSourceOuEchouer(adresse, source: source, fichier: nom) } == true
     }
 
     /** La réponse écrite par morceaux dans un fichier temporaire, que l'appelant déplace ou efface. */

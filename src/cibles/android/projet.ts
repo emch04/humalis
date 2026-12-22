@@ -3,6 +3,7 @@ import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { experiencesKotlin } from '../commun/experiences-natif.js';
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
+import { avecRefusDits } from '../../ri/refus.js';
 import { utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
 import { modelesVisionDeclares } from '../commun/modeles-vision.js';
 import { fichiersVisionAndroid, visionKotlin } from './vision.js';
@@ -841,7 +842,7 @@ const TYPES_ENTIERS_KOTLIN = { entier: 'Long', entierOuRien: 'Long?', listeEntie
 
 export function genererProjetAndroid(complete: Application, options: OptionsAndroid): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   // Le téléphone n'a que ses pages ; celles de la montre et de la télévision vont dans leur module.
-  const application = pourAppareil(complete, options.appareil);
+  const application = avecRefusDits(pourAppareil(complete, options.appareil));
   const diagnostics = verifier(application);
   // Les variables partagées dont l'état de requête est suivi : leur état est dans Partage (nomEtatRequete).
   etatsPartages.clear();

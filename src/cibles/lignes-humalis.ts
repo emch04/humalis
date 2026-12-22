@@ -623,9 +623,10 @@ export function appliquerLignesHumalis(fichiers: Map<string, string>, options: O
       const dossier = dossierDe(chemin);
       resultat.set(chemin, dossier === '' ? versC(lu, options.fichiers, (f) => depuis('', versSource(f)), nomDe(chemin)) : lu.code);
     } else if (langage === 'csharp') {
-      // Un chemin relatif au fichier C# : le compilateur le résout, et le projet peut être construit ailleurs (Windows).
+      // Un chemin relatif au fichier C# : le compilateur le résout, et le projet peut être construit ailleurs. Avec des « / »,
+      // que Windows accepte aussi : depuis un Mac, un chemin en « \\ » n'était pas trouvé.
       const dossier = dossierDe(chemin);
-      resultat.set(chemin, versCSharp(lu, options.fichiers, (f) => depuis(dossier, versSource(f)).split('/').join('\\')));
+      resultat.set(chemin, versCSharp(lu, options.fichiers, (f) => depuis(dossier, versSource(f))));
     } else {
       resultat.set(chemin, lu.code);
       const plages = plagesKotlin(lu, options.fichiers, (f) => {

@@ -1592,6 +1592,46 @@ fun correspond(evenement: androidx.compose.ui.input.key.KeyEvent, touches: Strin
 /** « produits est en chargement », « erreur de produits ». */
 data class EtatRequete(val statut: String = "repos", val message: String = "")
 
+/** Les valeurs d'un champ écrit dans un « pour chaque » : une par ligne, celle de départ tant que la personne n'y a rien mis. */
+class ChampsDeLignes<T : Any>(private val depart: T) {
+    private val valeurs = androidx.compose.runtime.mutableStateMapOf<Any?, T>()
+    operator fun get(ligne: Any?): T = valeurs[ligne] ?: depart
+    operator fun set(ligne: Any?, valeur: T) { valeurs[ligne] = valeur }
+}
+
+/**
+ * L'identité des lignes d'une boucle qui contient des champs. Une ligne garde la sienne quand la liste change autour d'elle,
+ * et quand un événement change son contenu : par son identifiant, sinon par son contenu, sinon par sa place. Ce que la
+ * personne a écrit dans une ligne la suit donc, et une ligne ajoutée part vide.
+ */
+class LignesHumalis {
+    private val gardees = HashMap<String, List<Pair<Any?, String>>>()
+    private var dernier = 0
+
+    fun cles(liste: List<Any?>, dans: String): List<String> {
+        // Une fiche avec un identifiant est cette ligne, quel que soit son contenu ; les autres se reconnaissent à leur contenu.
+        val contenus = liste.map { v -> (v as? Map<*, *>)?.let { identifiant(it) }?.ifEmpty { null }?.let { IdentifiantDeLigne(it) } ?: v }
+        val avant = gardees[dans] ?: emptyList()
+        if (avant.size == contenus.size && avant.indices.all { avant[it].first == contenus[it] }) return avant.map { it.second }
+        val prises = arrayOfNulls<String>(contenus.size)
+        val libres = BooleanArray(avant.size) { true }
+        val parContenu = HashMap<Any?, ArrayDeque<Int>>()
+        avant.forEachIndexed { i, ligne -> parContenu.getOrPut(ligne.first) { ArrayDeque() }.addLast(i) }
+        contenus.forEachIndexed { i, contenu ->
+            val place = parContenu[contenu]?.removeFirstOrNull() ?: return@forEachIndexed
+            prises[i] = avant[place].second
+            libres[place] = false
+        }
+        // Le contenu d'une ligne a changé sur place. Avec un identifiant, une autre valeur est une autre ligne.
+        if (avant.size == contenus.size) for (i in contenus.indices) if (prises[i] == null && libres[i] && contenus[i] !is IdentifiantDeLigne) prises[i] = avant[i].second
+        val cles = prises.map { it ?: "$dans#{++dernier}/" }
+        gardees[dans] = contenus.mapIndexed { i, contenu -> contenu to cles[i] }
+        return cles
+    }
+
+    private data class IdentifiantDeLigne(val id: String)
+}
+
 /** « La dernière requête gagne » : chaque demande reçoit un numéro ; seule la dernière partie écrit la valeur et son état. */
 class JetonsRequetes {
     private val derniers = HashMap<String, Int>()

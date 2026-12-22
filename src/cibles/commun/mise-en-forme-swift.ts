@@ -7,14 +7,17 @@ struct MorceauMisEnForme: Equatable {
 }
 
 struct BlocMisEnForme: Equatable {
-    /** paragraphe, titre, point, code ou trait. */
+    /** paragraphe, titre, point, code, trait ou tableau. */
     var genre: String
     var retrait: Int
-    /** Le niveau d'un titre, le numéro d'un point numéroté. */
+    /** Le niveau d'un titre, le numéro d'un point numéroté, le nombre de colonnes d'un tableau. */
     var nombre: Int
     var numerote: Bool
     var code = ""
     var morceaux: [MorceauMisEnForme] = []
+    /** Un tableau : le côté de chaque colonne (gauche, centre ou droite), et ses rangées ; la première porte les titres. */
+    var colonnes: [String] = []
+    var rangees: [[[MorceauMisEnForme]]] = []
 }
 
 /**
@@ -284,7 +287,64 @@ enum MiseEnFormeHumalis {
         return sortie
     }
 
-    /** Les blocs d'un texte : paragraphes, titres, points de liste, blocs de code et traits de séparation. */
+    private static func rogner(_ t: ArraySlice<UInt16>) -> [UInt16] {
+        var d = t.startIndex, f = t.endIndex
+        while d < f, t[d] == 32 || t[d] == 9 { d += 1 }
+        while f > d, t[f - 1] == 32 || t[f - 1] == 9 { f -= 1 }
+        return Array(t[d..<f])
+    }
+
+    /** Les cellules d'une ligne « | a | b | ». Au-delà de 64, ce n'est plus un tableau qu'on lit. */
+    private static func cellules(_ ligne: [UInt16]) -> [[UInt16]] {
+        var sortie: [[UInt16]] = []
+        var cellule: [UInt16] = []
+        var fermee = false
+        var i = ligne.first == 124 ? 1 : 0
+        while i < ligne.count, sortie.count <= 64 {
+            fermee = false
+            if ligne[i] == 92, i + 1 < ligne.count, ligne[i + 1] == 124 {
+                cellule.append(124)
+                i += 1
+            } else if ligne[i] == 124 {
+                sortie.append(rogner(cellule[...]))
+                cellule = []
+                fermee = true
+            } else { cellule.append(ligne[i]) }
+            i += 1
+        }
+        if !fermee, sortie.count <= 64 { sortie.append(rogner(cellule[...])) }
+        return sortie
+    }
+
+    /** Le côté d'une colonne, lu dans la ligne sous les titres (« :--- », « :-: », « ---: ») ; vide : ce n'est pas cette ligne. */
+    private static func cote(_ cellule: [UInt16]) -> String {
+        let debut = cellule.first == 58 ? 1 : 0
+        let fin = cellule.count > debut && cellule.last == 58 ? cellule.count - 1 : cellule.count
+        if fin <= debut || cellule[debut..<fin].contains(where: { $0 != 45 }) { return "" }
+        return fin == cellule.count ? "gauche" : debut == 1 ? "centre" : "droite"
+    }
+
+    /** Les colonnes d'un tableau qui commencerait à cette ligne ; vide : ce n'en est pas un. En fin de texte, une ligne « | a | b | » en est déjà un. */
+    private static func colonnes(_ titres: [UInt16], _ suite: [UInt16]?, derniere: Bool) -> [String] {
+        if !titres.contains(124) { return [] }
+        let lues = cellules(titres)
+        if lues.count > 64 { return [] }
+        guard let suite, !(derniere && suite.isEmpty) else {
+            return titres[0] == 124 && titres.count > 1 && (titres[1] == 32 || titres.last == 124) ? lues.map { _ in "gauche" } : []
+        }
+        if !suite.contains(124) { return [] }
+        if derniere, titres[0] == 124, suite[0] == 124, suite.allSatisfy({ [124, 45, 58, 32, 9].contains($0) }) {
+            let cotes = cellules(suite)
+            return lues.indices.map { k in
+                let c = k < cotes.count ? cote(cotes[k]) : ""
+                return c.isEmpty ? "gauche" : c
+            }
+        }
+        let cotes = cellules(suite).map { cote($0) }
+        return cotes.count == lues.count && !cotes.contains("") && (cotes.count > 1 || titres[0] == 124) ? cotes : []
+    }
+
+    /** Les blocs d'un texte : paragraphes, titres, points de liste, blocs de code, tableaux et traits de séparation. */
     static func analyser(_ source: String) -> [BlocMisEnForme] {
         var lignes: [[UInt16]] = [[]]
         var avantRetour = false
@@ -292,12 +352,6 @@ enum MiseEnFormeHumalis {
             if c == 13 { lignes.append([]); avantRetour = true; continue }
             if c == 10 { if !avantRetour { lignes.append([]) } } else if c != 0 { lignes[lignes.count - 1].append(c) }
             avantRetour = false
-        }
-        func rogne(_ t: ArraySlice<UInt16>) -> [UInt16] {
-            var d = t.startIndex, f = t.endIndex
-            while d < f, t[d] == 32 || t[d] == 9 { d += 1 }
-            while f > d, t[f - 1] == 32 || t[f - 1] == 9 { f -= 1 }
-            return Array(t[d..<f])
         }
         var blocs: [BlocMisEnForme] = []
         var textes: [[UInt16]] = []
@@ -322,12 +376,12 @@ enum MiseEnFormeHumalis {
             let derniere = i == lignes.count - 1
             var decalage = 0
             for c in ligne { if c == 32 { decalage += 1 } else if c == 9 { decalage += 4 } else { break } }
-            let reste = rogne(ligne[...])
+            let reste = rogner(ligne[...])
             if reste.isEmpty { ouvert = -1; continue }
             let c = reste[0]
             var memes = 0
             while memes < reste.count, reste[memes] == c { memes += 1 }
-            if derniere, memes == reste.count, memes <= 2, [96, 126, 45, 95, 42].contains(c) { continue }
+            if derniere, memes == reste.count, memes <= 2, [96, 126, 45, 95, 42, 124].contains(c) { continue }
 
             if c == 96 || c == 126, memes >= 3, c == 126 || !reste[memes...].contains(96) {
                 let b = poser("code", retraitDe(decalage), 0, false, [])
@@ -367,7 +421,7 @@ enum MiseEnFormeHumalis {
                 while f > memes, reste[f - 1] == 35 { f -= 1 }
                 if f > memes, reste[f - 1] != 32, reste[f - 1] != 9 { f = reste.count }
                 refermer(0)
-                _ = poser("titre", 0, memes, false, rogne(reste[memes..<f]))
+                _ = poser("titre", 0, memes, false, rogner(reste[memes..<f]))
                 ouvert = -1
                 continue
             }
@@ -389,13 +443,27 @@ enum MiseEnFormeHumalis {
                 let rang = listes.count - 1
                 let valeur = !numerote ? 0 : numeros[rang] > 0 ? numeros[rang] + 1 : numero
                 numeros[rang] = valeur
-                ouvert = poser("point", rang, valeur, numerote, rogne(reste[marque...]))
+                ouvert = poser("point", rang, valeur, numerote, rogner(reste[marque...]))
+                continue
+            }
+            // Un tableau : une ligne de titres, une ligne de tirets, puis une rangée par ligne qui a une barre.
+            let cotes = colonnes(reste, i + 1 < lignes.count ? rogner(lignes[i + 1][...]) : nil, derniere: i + 2 >= lignes.count)
+            if !cotes.isEmpty {
+                let b = poser("tableau", retraitDe(decalage), cotes.count, false, [])
+                var rangees = [cellules(reste)]
+                i += 2
+                while i < lignes.count, lignes[i].contains(124) { rangees.append(Array(cellules(rogner(lignes[i][...])).prefix(cotes.count))); i += 1 }
+                let fini = i < lignes.count
+                i -= 1
+                blocs[b].colonnes = cotes
+                blocs[b].rangees = rangees.enumerated().map { y, r in r.enumerated().map { x, t in morceaux(t, enCours: !fini && y == rangees.count - 1 && x == r.count - 1) } }
+                ouvert = -1
                 continue
             }
             if ouvert >= 0 { textes[ouvert].append(10); textes[ouvert].append(contentsOf: reste) } else { ouvert = poser("paragraphe", retraitDe(decalage), 0, false, reste) }
         }
         for b in blocs.indices { blocs[b].morceaux = morceaux(textes[b], enCours: b == blocs.count - 1) }
-        return blocs.filter { $0.genre == "code" || $0.genre == "trait" || $0.genre == "point" || !$0.morceaux.isEmpty }
+        return blocs.filter { $0.genre == "code" || $0.genre == "trait" || $0.genre == "point" || $0.genre == "tableau" || !$0.morceaux.isEmpty }
     }
 }
 `;

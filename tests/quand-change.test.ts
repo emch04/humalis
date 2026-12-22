@@ -45,11 +45,11 @@ describe('quand l’utilisateur change — les applications', () => {
     const swift = tout(genererProjetApple(app(), o).fichiers, '.swift');
     expect(swift).toMatch(/choisi: suiviHumalis\(\$champNiveau\) \{ quandChangeNiveau\(\) \}/);
     expect(swift).toMatch(/Toggle\(isOn: suiviHumalis\(\$champSeul\) \{ quandChangeSeul\(\) \}\)/);
-    expect(swift).toMatch(/suiviHumalis\(\$champFait\w*\) \{ quandChangeFait\w*\(l\w*\) \}/);
+    expect(swift).toMatch(/suiviHumalis\(\$champFait\w*\[cleLigneL\]\) \{ quandChangeFait\w*\(l\w*, cleLigneL\) \}/);
     expect(swift).not.toMatch(/onChange\(of: champ(Niveau|Seul)/);
     const kotlin = tout(genererProjetAndroid(app(), o).fichiers, '.kt');
     expect(kotlin).toMatch(/val changeChampNiveau = champNiveau != it; champNiveau = it; if \(changeChampNiveau\) portee\.launch \{ quandChangeNiveau\(\) \}/);
-    expect(kotlin).toMatch(/quandChangeFait\w*\(l\)/);
+    expect(kotlin).toMatch(/quandChangeFait\w*\(l, cleLigneL\)/);
     const cs = tout(genererProjetWindows(app(), o).fichiers, '.cs');
     expect(cs).toMatch(/UI\.Champ\("[^"]+", "Niveau".*change: \(\) => UI\.Lancer\(\(\) => QuandChange\w*Niveau\(\)\)/);
     expect(cs).not.toMatch(/champNiveau\.Change \+=/);

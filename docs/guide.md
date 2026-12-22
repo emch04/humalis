@@ -1103,6 +1103,7 @@ page "reponse" :
 | `- point`, `* point`, `1. point` | une liste, avec ses sous-listes |
 | `# Titre` à `###### Titre` | un titre, placé sous ceux de la page |
 | `---` | un trait de séparation |
+| `\| Série \| Points \|`, puis `\|---\|---:\|` | un tableau, qui défile de côté s'il est trop large ; `:` range une colonne à droite ou au centre |
 | `[le guide](https://exemple.org)`, ou l'adresse seule | un lien |
 
 - **Un texte pas encore fini se lit aussi.** Pendant que la réponse s'écrit, un gras ou un
@@ -1110,7 +1111,7 @@ page "reponse" :
 - **Rien de ce texte n'est exécuté.** Le HTML s'affiche comme du texte. Un lien ne s'ouvre
   qu'en `https`, `mailto` ou `tel` ; un autre devient du texte. Les images sont ignorées : le
   texte ne peut pas prévenir un autre serveur qu'il a été lu.
-- Les tableaux et les citations (`>`) restent écrits tels quels.
+- Les citations (`>`) restent écrites telles quelles.
 
 L'option se met sur un `texte`, avec les autres : `texte m.contenu avec mise en forme et style
 "bulle"`. Le résultat est le même sur le web, le bureau, iPhone, iPad, Mac, Android et Windows.
@@ -3480,8 +3481,9 @@ page "compte" :
             changer message par raison
 ```
 
-Sans `essayer`, c'est une erreur de l'application, comme une position hors de la liste ; un
-programme s'arrête avec le code 1 et écrit le message.
+Sans `essayer`, dans un événement, le message s'affiche et l'événement s'arrête, comme après un
+envoi refusé par le serveur ; un formulaire garde ce qui est écrit. Un programme s'arrête avec le
+code 1 et écrit le message.
 
 ### Attendre, et faire plusieurs choses en même temps
 
@@ -4922,6 +4924,32 @@ du formulaire, le champ reprend sa valeur de départ au lieu d'être vidé.
 La valeur suit la sorte du champ : un nombre s'écrit tel quel, une date au format
 `AAAA-MM-JJ`, et une case à cocher attend `vrai` ou `faux`. Un champ placé dans
 `pour chaque` ne prend pas de valeur de départ.
+
+### Un champ par ligne
+
+Un champ écrit dans `pour chaque` a une valeur par ligne : cocher une case ne coche
+que la sienne. Les événements de la boucle lisent la ligne où la personne a agi.
+
+```humalis
+page "courses" :
+    variable articles = ["Pain", "Lait"]
+    variable note = ""
+    titre "Courses"
+    pour chaque article dans articles :
+        case a cocher "Acheté"
+        champ "Remarque"
+        si champ "Acheté" est vrai :
+            texte "{article} : c'est fait"
+        bouton "Garder"
+        quand l'utilisateur clique sur "Garder" :
+            changer note par "{article} : {champ "Remarque"}"
+    texte note
+```
+
+Ce que la personne a écrit suit sa ligne quand la liste change : une ligne ajoutée part
+vide, une ligne retirée n'emporte que la sienne. Hors de la boucle, rien ne dit de quelle
+ligne il s'agit : le compilateur demande de lire le champ dans la boucle, ou de garder sa
+valeur dans une variable. Pour un formulaire, mettez-le tout entier dans la boucle.
 
 ### La vérification anti-robots
 
@@ -7857,8 +7885,9 @@ perd sa transparence (le JPEG n'en a pas).
 ### Télécharger une liste en CSV
 
 Dans un événement, `telecharger commandes en csv` enregistre la liste dans un
-fichier `commandes.csv`, lisible par Excel en français. Sur un téléphone, le
-texte passe par la feuille de partage.
+fichier `commandes.csv`, lisible par Excel en français. Sur Mac et sur Windows, la
+personne choisit où l'enregistrer ; sur un téléphone, le texte passe par la feuille
+de partage.
 
 ### Télécharger le bon d'une fiche
 
@@ -8464,6 +8493,9 @@ page "reglages" :
   seule fois, comme les autres requêtes.
 - Un refus ou une coupure va à `si erreur`, avec la raison ; aucun fichier n'est
   enregistré.
+- Sur Mac et sur Windows, « Enregistrer sous » s'ouvre ; sur iPhone et iPad, la feuille de
+  partage. Si la personne renonce, l'événement s'arrête là : rien n'annonce un fichier
+  qui n'existe pas.
 - Le nom proposé est nettoyé : ni dossier, ni caractère interdit (`/`, `\`, `:`,
   `*`, `?`, `"`, `<`, `>`, `|`), 150 caractères au plus, `telechargement` s'il ne
   reste rien.

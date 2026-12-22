@@ -3,12 +3,12 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
-import { codeDuChoix } from '../commun/icone-choix.js';
+import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import { versUneEntree } from '../commun/entrees.js';
 import { cite, contientAncre, montreToujours } from './ancres.js';
 import { origineEtat, origineParametre, originePartage } from './riens.js';
-import { champsAffiches } from '../commun/champs-affiches.js';
-import { contientEssai } from '../../ri/actions.js';
+import { champsAffiches, contientUnChamp } from '../commun/champs-affiches.js';
+import { contientEssai, finitToujours } from '../../ri/actions.js';
 import { nomsChanges } from '../../ri/actions.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { simplifier } from '../../analyse/elements.js';
@@ -114,7 +114,8 @@ export interface DemandeDessin {
 
 interface Fonction {
   nom: string;
-  parametres: { nom: string; type: TypeValeur; opt: boolean }[];
+  /** `cleDeLigne` : l'identité de la ligne, pour les champs d'une boucle. */
+  parametres: { nom: string; type: TypeValeur; opt: boolean; cleDeLigne?: true }[];
   gestionnaire: Gestionnaire;
   formulaire?: string;
   asynchrone?: boolean;
@@ -139,7 +140,10 @@ export class GenerateurPage implements HotePage {
   private readonly libelles = new Map<string, string>();
   private readonly libellesLangues = new Map<string, Map<string, string>>();
   private readonly saisies = new Map<string, Saisie>();
-  private readonly champsEtat: { id: string; variable: string; sorte?: 'nombre' | 'case'; depart?: string }[] = [];
+  /** `lignes` : un champ dans un « pour chaque », une valeur par ligne (ChampsDeLignes). */
+  private readonly champsEtat: { id: string; variable: string; sorte?: 'nombre' | 'case'; depart?: string; lignes?: true }[] = [];
+  /** Les boucles qui contiennent un champ : leur suivi des lignes (LignesHumalis), et l'identité de la ligne dans le code produit. */
+  private readonly bouclesAChamps = new Map<NoeudVue, { suivi: string; cle: string }>();
   private readonly formulaires = new Map<string, { nom: string; champs: string[]; fonction?: Fonction; parametres: string[] }>();
   private readonly formulaireDe = new Map<string, string>();
   private readonly montres = new Set<string>();
@@ -285,7 +289,7 @@ export class GenerateurPage implements HotePage {
       this.ligne = noeud.ligne;
       switch (noeud.type) {
         case 'element':
-          if (noeud.genre === 'champ') this.recenserChamp(noeud, formulaire);
+          if (noeud.genre === 'champ') this.recenserChamp(noeud, formulaire, [...boucles].reverse().find((b) => b.cleDeLigne)?.nom);
           if (formulaire !== undefined && (noeud.genre === 'champ' || noeud.genre === 'bouton')) this.formulaireDe.set(noeud.id, formulaire);
           break;
         case 'formulaire':
@@ -307,7 +311,10 @@ export class GenerateurPage implements HotePage {
           const liste = this.valeurs.listePresente(noeud.liste);
           const type = plusPrecis(noeud.typeVariable, this.valeurs.elementDe(liste.type));
           this.portee.variables.set(noeud.variable, { code: nomSwift(noeud.variable), type, opt: false });
-          const dedans = [...boucles, { nom: noeud.variable, type, opt: false }, ...(noeud.rang ? [{ nom: noeud.rang, type: { genre: 'nombre' } as const, opt: false }] : [])];
+          // Un champ de la boucle a une valeur par ligne : ses événements reçoivent aussi l'identité de la ligne.
+          const cle = contientUnChamp(noeud.corps) ? `cle_ligne_${noeud.variable}` : undefined;
+          if (cle) this.bouclesAChamps.set(noeud, { suivi: this.nomUnique(nomSwift(`lignes_${noeud.variable}`)), cle: nomSwift(cle) });
+          const dedans = [...boucles, { nom: noeud.variable, type, opt: false }, ...(noeud.rang ? [{ nom: noeud.rang, type: { genre: 'nombre' } as const, opt: false }] : []), ...(cle ? [{ nom: cle, type: TEXTE, opt: false, cleDeLigne: true as const }] : [])];
           this.recenser(noeud.corps, dedans, formulaire);
           for (const g of noeud.gestionnaires) this.enregistrer(g, dedans);
           break;
@@ -323,14 +330,14 @@ export class GenerateurPage implements HotePage {
     }
   }
 
-  private recenserChamp(noeud: Extract<NoeudVue, { type: 'element' }>, formulaire?: string): void {
+  private recenserChamp(noeud: Extract<NoeudVue, { type: 'element' }>, formulaire?: string, cle?: string): void {
     const libelle = noeud.contenu.type === 'texte' && noeud.contenu.parties.every((p) => 'texte' in p) ? noeud.contenu.parties.map((p) => ('texte' in p ? p.texte : '')).join('') : noeud.id;
     const variable = this.nomUnique(nomSwift(`champ_${simplifier(libelle) || noeud.id}`));
     const sorte = noeud.saisie?.sorte === 'nombre' || noeud.saisie?.sorte === 'case' ? noeud.saisie.sorte : undefined;
-    this.portee.champs.set(noeud.id, { variable, ...(sorte ? { sorte } : {}) });
+    this.portee.champs.set(noeud.id, { variable: cle ? `${variable}[${nomSwift(cle)}]` : variable, ...(sorte ? { sorte } : {}) });
     // « avec valeur … » : la dernière valeur de départ posée dans le champ.
     const depart = noeud.saisie?.valeur ? this.nomUnique(`${variable}Depart`) : undefined;
-    this.champsEtat.push({ id: noeud.id, variable, ...(sorte ? { sorte } : {}), ...(depart ? { depart } : {}) });
+    this.champsEtat.push({ id: noeud.id, variable, ...(sorte ? { sorte } : {}), ...(depart ? { depart } : {}), ...(cle ? { lignes: true } : {}) });
     this.clesChamps.set(noeud.id, cleJson(libelle));
     this.libelles.set(noeud.id, libelle);
     this.libellesLangues.set(noeud.id, libellesEnLangues(noeud.contenu));
@@ -562,7 +569,7 @@ export class GenerateurPage implements HotePage {
       this.actions.ecrire(corps, f.gestionnaire.actions, { formulaire: f.formulaire !== undefined });
       // Une erreur rattrapée : la suite s'est exécutée, mais les champs restent remplis pour corriger.
       if (rattrape) corps.ligne('if garder.refuse { return }');
-      if (f.formulaire !== undefined) {
+      if (f.formulaire !== undefined && !finitToujours(f.gestionnaire.actions)) {
         for (const id of this.formulaires.get(f.formulaire)?.champs ?? []) {
           const champ = this.portee.champs.get(id);
           // Un champ « avec valeur … » revient à sa valeur de départ ; les autres sont vidés.
@@ -661,7 +668,8 @@ export class GenerateurPage implements HotePage {
       if (initialisation.has(etat.nom)) e.ligne(`@State private var ${nomSwift(etat.nom)}: ${types.swift(etat.type, etat.facultatif ?? false)}`);
       else this.ecrireEtat(e, etat);
     }
-    for (const champ of this.champsEtat) e.ligne(`@State private var ${champ.variable} = ${champ.sorte === 'case' ? 'false' : '""'}`);
+    for (const champ of this.champsEtat) e.ligne(`@State private var ${champ.variable} = ${champ.lignes ? 'ChampsDeLignes(' : ''}${champ.sorte === 'case' ? 'false' : '""'}${champ.lignes ? ')' : ''}`);
+    for (const { suivi } of this.bouclesAChamps.values()) e.ligne(`@State private var ${suivi} = LignesHumalis()`);
     for (const champ of this.champsEtat) if (champ.depart) e.ligne(`@State private var ${champ.depart}: ${champ.sorte === 'case' ? 'Bool' : 'String'}? = nil`);
     const visibles = [...new Set([...this.montres, ...this.caches, ...this.fenetres])];
     if (visibles.length > 0) {
@@ -1316,17 +1324,22 @@ export class GenerateurPage implements HotePage {
     return `BoiteHumalis(${lu}) { EmptyView() }.itemHumalis(${lu})`;
   }
 
+  /** « defilement interne depuis le bas » : les réglages de la zone ; un fil nommé dit si la personne est remontée. */
+  private filSuivi(noeud: { id?: string }): string {
+    return `depuisLeBas: true${noeud.id !== undefined && this.app.filsSuivis ? `, suiviPar: FilsHumalis.communs.fil(${chaineSwift(noeud.id)})` : ''}`;
+  }
+
   /** « position: fixed » ou « sticky » : l'élément garde sa place dans l'écran pendant que la page défile. */
   private colle(style: string): string[] {
     return this.app.cssExact!.estColle(style) ? [`.modifier(ColleHumalis(${style}))`] : [];
   }
 
   /** La boîte d'un élément, ses éléments ::before et ::after autour de ce qu'elle contient. */
-  private boiteExacte(e: Ecrivain, noeud: NoeudVue, interieur: () => void, extra: string[] = [], code?: string): void {
+  private boiteExacte(e: Ecrivain, noeud: NoeudVue, interieur: () => void, extra: string[] = [], code?: string, reglages = ''): void {
     const entree = this.exact!.de(noeud);
     if (entree?.masque) return;
     const style = code ?? (entree ? this.codeExact(entree) : 'StyleHumalis.racine');
-    e.bloc(`BoiteHumalis(${style}) {`, () => {
+    e.bloc(`BoiteHumalis(${style}${reglages}) {`, () => {
       if (entree && this.pseudoDe(entree, 'avant')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'avant')!));
       interieur();
       if (entree && this.pseudoDe(entree, 'apres')) e.ligne(this.pseudoExact(this.pseudoDe(entree, 'apres')!));
@@ -1338,8 +1351,7 @@ export class GenerateurPage implements HotePage {
     const icone = noeud.reglages?.icone;
     if (icone) {
       const style = this.exact!.icone(noeud) ?? 'StyleHumalis.racine';
-      const dessin = this.app.iconesDessinees?.has(icone) ? `IconeDessineeHumalis(nom: ${chaineSwift(icone)})` : `Image(systemName: ${chaineSwift(nomIcone(icone))}).resizable().scaledToFit()`;
-      e.ligne(`BoiteHumalis(${style}) { ${dessin}.foregroundStyle(couleurHumalis(${style})).accessibilityHidden(true).itemHumalis(StyleHumalis.plein) }.itemHumalis(${style})`);
+      e.ligne(`BoiteHumalis(${style}) { ${this.dessinIcone(noeud.reglages!, '.resizable().scaledToFit()')}.foregroundStyle(couleurHumalis(${style})).accessibilityHidden(true).itemHumalis(StyleHumalis.plein) }.itemHumalis(${style})`);
     }
     // « bouton icone "…" avec nom "…" » : l'icône seule, comme sur le site ; le nom est donné à VoiceOver par le bouton.
     if (icone && noeud.reglages?.seule) return;
@@ -1418,7 +1430,7 @@ export class GenerateurPage implements HotePage {
         return true;
       }
       if (!['section', 'bloc', 'contenu', 'entete', 'pied', 'colonne', 'ligne', 'grille', 'menu'].includes(noeud.genre)) return false;
-      this.boiteExacte(e, noeud, () => this.ecrireCorps(e, noeud.corps), [...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id)]);
+      this.boiteExacte(e, noeud, () => this.ecrireCorps(e, noeud.corps), [...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id)], undefined, defilementDe(noeud.options)?.depuisLeBas ? `, ${this.filSuivi(noeud)}` : '');
       return true;
     }
     if (noeud.type === 'widget' && noeud.genre === 'icone') {
@@ -1520,7 +1532,7 @@ export class GenerateurPage implements HotePage {
           e.ligne('}');
           // Un texte que le CSS cache (« font-size: 0 », le logo venant d'un ::before) reste le nom lu par VoiceOver.
           const nomSeul = noeud.reglages?.description !== undefined ? this.descriptionLue(noeud.reglages) : (noeud.reglages?.seule && noeud.reglages.icone) || entree.texteCache ? [`.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : [];
-          e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), `.buttonStyle(.plain)`, `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
+          e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), `.buttonStyle(.plain)`, `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...this.desactive(noeud), ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
         });
         return true;
       }
@@ -1570,6 +1582,7 @@ export class GenerateurPage implements HotePage {
     const index = `index${majuscule(nom)}`;
     const total = `total${majuscule(nom)}`;
     const deplacable = noeud.deplacement && noeud.liste.type === 'variable';
+    const aChamps = this.bouclesAChamps.get(noeud);
     // La position de la ligne, pour les événements qui la lisent : 1 pour la première.
     const ecrireRang = () => {
       if (noeud.rang) e.ligne(`let ${nomSwift(noeud.rang)} = Double(${index} + 1)`);
@@ -1581,6 +1594,7 @@ export class GenerateurPage implements HotePage {
       const ordre = this.ordres.get(noeud.liste.nom);
       e.bloc(`ForEach(Array(${liste.code}.enumerated()), id: \\.offset) { ${index}, ${nom} in`, () => {
         ecrireRang();
+        if (aChamps) e.ligne(`let ${aChamps.cle} = ${aChamps.suivi}.cles(${liste.code})[${index}]`);
         e.bloc(`LigneDeplacableHumalis(index: ${index}, total: ${liste.code}.count) { depart, arrivee in`, () => {
           e.ligne(`${lue!.code}.swapAt(depart, arrivee)`);
           if (ordre) e.ligne(this.appel(ordre));
@@ -1592,9 +1606,9 @@ export class GenerateurPage implements HotePage {
       // Une donnée du serveur a son identifiant : une ligne garde son état quand la liste change.
       const identifiant = type.genre === 'donnee' && this.app.types.champ(type, 'id') ? ' { String(describing: $0.id) }' : '';
       const dans = this.placeIci();
-      const cle = `cle${majuscule(nom)}`;
+      const cle = aChamps?.cle ?? `cle${majuscule(nom)}`;
       this.clesDeLignes.push(cle);
-      e.bloc(`ForEach(enumererHumalis(${liste.code}, boucle: ${this.numeroDe(noeud)}${dans ? `, dans: ${dans}` : ''})${identifiant}, id: \\.cle) { ${index}, ${nom}, ${total}, ${cle} in`, () => {
+      e.bloc(`ForEach(enumererHumalis(${liste.code}, boucle: ${this.numeroDe(noeud)}${dans ? `, dans: ${dans}` : ''}${aChamps ? `, suivi: ${aChamps.suivi}` : ''})${identifiant}, id: \\.cle) { ${index}, ${nom}, ${total}, ${cle} in`, () => {
         e.ligne(`let _ = (${index}, ${total}, ${cle})`);
         ecrireRang();
         this.ecrireLigneDeBoucle(e, noeud);
@@ -1761,7 +1775,7 @@ export class GenerateurPage implements HotePage {
     const defilement = defilementDe(options);
     const borne = contientZoneDefilante(noeudLu);
     if (borne) for (const o of options) if (o.nom === 'hauteur' && o.valeur === 'ecran') options[options.indexOf(o)] = { nom: 'hauteur', valeur: 'ecran_exact' };
-    const zone = (ecrire: () => void) => (defilement ? e.bloc(`ZoneDefilanteHumalis${defilement.depuisLeBas ? `(depuisLeBas: true${noeud.id !== undefined && this.app.filsSuivis ? `, suiviPar: FilsHumalis.communs.fil(${chaineSwift(noeud.id)})` : ''})` : ''} {`, ecrire) : ecrire());
+    const zone = (ecrire: () => void) => (defilement ? e.bloc(`ZoneDefilanteHumalis${defilement.depuisLeBas ? `(${this.filSuivi(noeud)})` : ''} {`, ecrire) : ecrire());
     const avecAncre = [...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id), ...(borne ? ['.layoutValue(key: BorneeHumalis.self, value: true)'] : [])];
     const dansLigneAvant = this.dansLigne;
     switch (noeud.genre) {
@@ -1969,6 +1983,23 @@ export class GenerateurPage implements HotePage {
     return [`.onTapGesture { ${clics.map((f) => this.appel(f)).join('; ')} }`, '.accessibilityAddTraits(.isButton)'];
   }
 
+  /**
+   * L'icône d'un élément : un symbole du système, un dessin du projet (« utiliser icones »), ou celle du choix
+   * « icone ("soleil" si theme est sombre sinon "lune") », dont les deux peuvent se mêler. `symbole` : les réglages d'un symbole.
+   */
+  private dessinIcone(reglages: Reglages, symbole = ''): string {
+    const propre = (nom: string) => this.app.iconesDessinees?.has(nom) === true;
+    const seule = (nom: string) => (propre(nom) ? `IconeDessineeHumalis(nom: ${chaineSwift(nom)})` : `Image(systemName: ${chaineSwift(nomIcone(nom))})${symbole}`);
+    const choix = reglages.iconeValeur;
+    if (!choix) return seule(reglages.icone ?? 'aide');
+    const noms = iconesDuChoix(choix);
+    const nomChoisi = (ecrire: (nom: string) => string) => codeDuChoix(choix, (t) => this.valeurs.condition(t), ecrire, (c, a, b) => `(${c} ? ${a} : ${b})`);
+    // La même vue, dont seul le nom suit le choix.
+    if (noms.every(propre)) return `IconeDessineeHumalis(nom: ${nomChoisi(chaineSwift)})`;
+    if (!noms.some(propre)) return `Image(systemName: ${nomChoisi((nom) => chaineSwift(nomIcone(nom)))})${symbole}`;
+    return `Group { ${codeDuChoix(choix, (t) => this.valeurs.condition(t), seule, (c, a, b) => `if ${c} { ${a} } else { ${b} }`)} }`;
+  }
+
   private icone(nom: string | undefined): string {
     if (nom && this.app.iconesDessinees?.has(nom)) return `IconeDessineeHumalis(nom: ${chaineSwift(nom)}).accessibilityHidden(true)`;
     return nom ? `Image(systemName: ${chaineSwift(nomIcone(nom))}).accessibilityHidden(true)` : '';
@@ -1977,13 +2008,11 @@ export class GenerateurPage implements HotePage {
   /** Le libellé d'un bouton ou d'un lien, avec son icône ; une icône seule garde son nom pour le lecteur d'écran. */
   private ecrireLibelle(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>): void {
     // « icone ("soleil" si theme est sombre sinon "lune") » : la même Image, dont le symbole suit le choix.
-    const choix = noeud.reglages?.iconeValeur;
-    const symbole = choix ? codeDuChoix(choix, (t) => this.valeurs.condition(t), (nom) => chaineSwift(nomIcone(nom)), (c, a, b) => `(${c} ? ${a} : ${b})`) : undefined;
-    const icone = symbole ? `Image(systemName: ${symbole}).accessibilityHidden(true)` : this.icone(noeud.reglages?.icone);
+    const icone = noeud.reglages?.iconeValeur ? `${this.dessinIcone(noeud.reglages)}.accessibilityHidden(true)` : this.icone(noeud.reglages?.icone);
     const texte = this.contenuTexte(noeud.contenu, noeud.id);
     // « bouton icone "…" avec nom "…" » : l'icône seule, et son nom pour VoiceOver.
     if (noeud.reglages?.seule && noeud.reglages.icone) {
-      e.ligne(`Image(systemName: ${symbole ?? chaineSwift(nomIcone(noeud.reglages.icone))}).accessibilityLabel(${texte})`);
+      e.ligne(`${this.dessinIcone(noeud.reglages)}.accessibilityLabel(${texte})`);
       return;
     }
     if (icone) {

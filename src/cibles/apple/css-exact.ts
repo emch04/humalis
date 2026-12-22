@@ -8,6 +8,7 @@ import type { ComposantHumalis, NoeudVue, Test } from '../../ri/types.js';
 import { composantDessinable, contenuDeLAppel } from './composants-dessines.js';
 import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
 import { PARTIES_GRAPHIQUE } from './graphique-dessine.js';
+import { defilementDe } from '../commun/fil.js';
 import { PALETTE_GRAPHIQUE } from '../commun/graphique/geometrie.js';
 
 /**
@@ -1391,6 +1392,8 @@ export class CssExact {
     if (n.type === 'bloc') {
       // Comme sur le site : le contenu d'un onglet est son panneau ; « .humalis-onglet » est le bouton.
       classes.add(n.genre === 'onglet' ? 'humalis-onglets-panneau' : `humalis-${n.genre}`);
+      // « avec defilement interne » : le bloc défile seul, avec la règle que le site lui donne.
+      if (defilementDe(n.options)) classes.add('humalis-defilement-interne');
       if (n.natif?.genre === 'recherche') tag = 'input';
       else tag = ({ section: 'section', entete: 'header', pied: 'footer', menu: 'nav' } as Record<string, string>)[n.genre] ?? 'div';
     } else if (n.type === 'element') {

@@ -43,6 +43,25 @@ export function imageDe(element: Element, valeur: (e: Expression) => Valeur): Im
   return image;
 }
 
+/**
+ * « image ("./clair.svg" si theme est clair sinon "./sombre.svg") » : une image par fichier écrit, sous la condition. Chacune est
+ * alors une image comme les autres : recopiée dans le projet, à ses dimensions. Sans fichier écrit, la valeur reste telle quelle.
+ */
+export function imageAuChoix(noeud: Extract<NoeudVue, { type: 'element' }>): NoeudVue[] {
+  const fichierDe = (v: Valeur): string | undefined => (v.type === 'texte' && v.parties.every((p) => 'texte' in p) ? v.parties.map((p) => ('texte' in p ? p.texte : '')).join('') : undefined);
+  const enEcrit = (v: Valeur): boolean => {
+    if (v.type === 'choix') return enEcrit(v.alors) || enEcrit(v.sinon);
+    const fichier = fichierDe(v);
+    return fichier !== undefined && estFichierLocal(fichier);
+  };
+  const deplier = (v: Valeur): NoeudVue => {
+    if (v.type === 'choix') return { type: 'condition', test: v.test, alors: [deplier(v.alors)], sinon: [deplier(v.sinon)], ligne: noeud.ligne };
+    const fichier = fichierDe(v);
+    return { ...noeud, contenu: v, image: { ...noeud.image, ...(fichier !== undefined && estFichierLocal(fichier) ? { locale: fichier } : {}) } };
+  };
+  return noeud.contenu.type === 'choix' && enEcrit(noeud.contenu) ? [deplier(noeud.contenu)] : [noeud];
+}
+
 /** Un fichier local employé par le programme : une image ou un son. */
 export interface MediaLocal {
   chemin: string;

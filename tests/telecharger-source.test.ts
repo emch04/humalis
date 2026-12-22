@@ -158,14 +158,51 @@ describe('Apple, Android et Windows', () => {
     expect(executerKotlinJvm(jvm, d, ['Nom.kt'], 'NomKt').split('\n').slice(0, NOMS.length)).toEqual(NOMS.map(([, a]) => a));
   }, 400_000);
 
-  it('Apple : en flux vers un fichier, la preuve récente, puis la feuille de partage', () => {
+  it('Apple : en flux vers un fichier, la preuve récente, puis l’enregistrement', () => {
     const f = genererProjetApple(app(ESSAI) as never, options).fichiers;
     const swift = tout(f, /\.swift$/);
     expect(swift).toContain('try await Serveur.commun.telechargerDeLaSourceOuEchouer(');
-    expect(swift).toContain('func telechargerDeLaSourceOuEchouer(_ adresse: String, source: SourceHumalis, fichier nom: String) async throws {');
+    expect(swift).toContain('func telechargerDeLaSourceOuEchouer(_ adresse: String, source: SourceHumalis, fichier nom: String) async throws -> Bool {');
     expect(swift).toMatch(/session\.download\(for: r\)/);
     expect(swift).toContain('PreuveRecenteHumalis.commun.demandee(');
     expect(swift).toContain('static func nomDeFichierSur(_ nom: String) -> String {');
+  });
+  it('Apple : « Enregistrer sous » sur Mac, avec le droit d’écrire ; si la personne renonce, la suite ne s’exécute pas', () => {
+    const { fichiers } = genererProjetApple(app(ESSAI) as never, options);
+    const swift = tout(fichiers, /\.swift$/);
+    expect(swift).toMatch(/guard try await Serveur\.commun\.telechargerDeLaSourceOuEchouer\(.*\) else \{ return \}\s+(#sourceLocation.*\s+)?Messages\.commun\.afficher\("Exporté"/);
+    expect(swift).toContain('NSSavePanel()');
+    expect(swift).not.toContain('activateFileViewerSelecting');
+    const droits = tout(fichiers, /\.entitlements$/);
+    expect(droits).toContain('com.apple.security.files.user-selected.read-write');
+    // Une application qui n'enregistre rien ne demande pas ce droit.
+    expect(tout(genererProjetApple(app(PAGE(['afficher "x"'])) as never, options).fichiers, /\.entitlements$/)).not.toContain('user-selected');
+  });
+  it('Apple : une liste en CSV et un bon passent par le même « Enregistrer sous »', () => {
+    const swift = tout(genererProjetApple(app(programme('page "p" :', '>titre "P"', '>variable notes = [1, 2]', '>bouton "X"', '>quand l\'utilisateur clique sur "X" :', '>>telecharger notes en csv', '>>afficher "Fait"')) as never, options).fichiers, /\.swift$/);
+    expect(swift).toMatch(/guard await telechargerCsv\(notes, fichier: "notes\.csv"\) else \{ return \}/);
+  });
+  it.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)('Apple : le fichier choisi reçoit tout le contenu, même plus court que l’ancien (exécuté)', () => {
+    const swift = tout(genererProjetApple(app(ESSAI) as never, options).fichiers, /\.swift$/);
+    const corps = /func copierFichierSur\([\s\S]*?\n\}\n/.exec(swift)![0];
+    const d = mkdtempSync(join(tmpdir(), 'humalis-copie-'));
+    writeFileSync(join(d, 'main.swift'), `import Foundation\n${corps}
+let d = URL(fileURLWithPath: CommandLine.arguments[1]), a = d.appendingPathComponent("a"), b = d.appendingPathComponent("b")
+try Data(repeating: 7, count: 3_000_000).write(to: a)
+try copierFichierSur(a, vers: b)
+print(try Data(contentsOf: b) == Data(contentsOf: a))
+try Data("court".utf8).write(to: a)
+try copierFichierSur(a, vers: b)
+print(String(decoding: try Data(contentsOf: b), as: UTF8.self))
+`);
+    const r = spawnSync('swiftc', ['-module-cache-path', join(d, 'cache'), join(d, 'main.swift'), '-o', join(d, 'programme')], { encoding: 'utf8', timeout: 300_000 });
+    expect(r.status, r.stderr).toBe(0);
+    expect(spawnSync(join(d, 'programme'), [d], { encoding: 'utf8' }).stdout.trim().split('\n')).toEqual(['true', 'court']);
+  }, 400_000);
+  it('Windows : si la personne renonce, la suite ne s’exécute pas', () => {
+    const cs = tout(genererProjetWindows(app(ESSAI) as never, options).fichiers, /\.cs$/);
+    expect(cs).toMatch(/if \(!await Serveur\.TelechargerDeLaSource\(.*Messages\.CheminPourEnregistrer\)\) return;/);
+    expect(cs).toContain('is not { } chemin) return false;');
   });
   it('Android : recopié par morceaux, la preuve récente, puis le partage', () => {
     const kt = tout(genererProjetAndroid(app(ESSAI) as never, options).fichiers, /\.kt$/);

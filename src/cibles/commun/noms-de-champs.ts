@@ -130,6 +130,9 @@ struct NomsDeSource: Sendable {
 
     func recus(_ valeur: ValeurHumalis) -> ValeurHumalis { dedans.isEmpty ? valeur : traduire(valeur, dedans) }
 
+    /** « en json de reponse » : une valeur entière, avec les noms de l'API. */
+    func deLApi(_ valeur: ValeurHumalis) -> ValeurHumalis { dehors.isEmpty ? valeur : traduire(valeur, dehors) }
+
     /** Les champs écrits dans la requête ont déjà le nom de l'API : seul leur contenu est traduit. */
     func envoyes(_ champs: [String: ValeurHumalis]) -> [String: ValeurHumalis] {
         if dehors.isEmpty { return champs }
@@ -159,6 +162,9 @@ class NomsDeSource(noms: List<Pair<String, String>> = emptyList(), libres: Set<S
     }
 
     fun recus(valeur: Any?): Any? = if (dedans.isEmpty()) valeur else traduire(valeur, dedans)
+
+    /** « en json de reponse » : une valeur entière, avec les noms de l'API. */
+    fun deLApi(valeur: Any?): Any? = if (dehors.isEmpty()) valeur else traduire(valeur, dehors)
 
     /** Les champs écrits dans la requête ont déjà le nom de l'API : seul leur contenu est traduit. */
     fun envoyes(champs: Map<String, Any?>): Map<String, Any?> = if (dehors.isEmpty()) champs else champs.mapValues { if (it.key in gardes) it.value else traduire(it.value, dehors) }
@@ -200,6 +206,9 @@ public sealed class NomsDeSource
     }
 
     public object? Recus(object? valeur) => dedans.Count == 0 ? valeur : Traduire(valeur, dedans);
+
+    /// <summary>« en json de reponse » : une valeur entière, avec les noms de l'API.</summary>
+    public object? DeLApi(object? valeur) => dehors.Count == 0 ? valeur : Traduire(valeur, dehors);
 
     /// <summary>Les champs écrits dans la requête ont déjà le nom de l'API : seul leur contenu est traduit.</summary>
     public Fiche Envoyes(Fiche champs)

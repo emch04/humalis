@@ -8,6 +8,7 @@ import { NOM_TELECHARGEMENT_SWIFT, TELECHARGEMENT_BORNE_SWIFT } from './telechar
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { emploieLaRefraction, emploieLesMatieresFines } from '../commun/rendu-r4.js';
 import { utiliseFourier, utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
+import { avecRefusDits } from '../../ri/refus.js';
 import { modelesVisionDeclares } from '../commun/modeles-vision.js';
 import { PAQUET_VISION_APPLE, paquetVisionApple, visionSwift } from './vision.js';
 import { OPTIM_SWIFT, PAQUET_OPTIM_APPLE, paquetOptimApple } from './optim.js';
@@ -34,6 +35,7 @@ import { emploieDesTexturesKtx2, TEXTURES_CPP, TEXTURES_H, VERSION_BASIS } from 
 import { VERSION_IOS, VERSION_MACOS } from './xcode.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { scriptPublier, reglagesExport } from './publier.js';
+import { cssEcran } from '../web/css-ecran.js';
 import { cssElements } from '../web/css-elements.js';
 import { champsLibres, nomsDeLaSource } from '../commun/noms-de-champs.js';
 import { camel as camelJson } from '../web/noms.js';
@@ -882,7 +884,8 @@ function baseDuSite(application: Application): string {
   // Les fenêtres et la question oui ou non, comme le site les pose.
   const fenetres = cssInteractions(['humalis-fenetre confirmer(']);
   const graphiques = cssGraphique([vues.includes('"type":"graphique"') ? 'humalis-graphique' : ''], application.theme?.couleurs.map((c) => c.nom));
-  return stylesDuSite(formulaires, blocs) + elements + fenetres + graphiques + cssTheme(theme as ThemeRI | undefined, false);
+  const defilement = vues.includes('"nom":"defilement"') ? cssEcran(['humalis-defilement-interne']) : '';
+  return stylesDuSite(formulaires, blocs) + defilement + elements + fenetres + graphiques + cssTheme(theme as ThemeRI | undefined, false);
 }
 
 function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: { titre: string; route: string; icone: string }[]; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number } = {}): string {
@@ -1326,6 +1329,7 @@ function composantsAvecListe(application: Application): Set<string> {
 
 /** Les fichiers du projet, ou les refus : rien n'est écrit tant qu'une construction manque. */
 export function genererProjetApple(application: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
+  application = avecRefusDits(application);
   // Ce qui est comparé à « rien » se découvre en écrivant : on recommence tant qu'il s'en ajoute (riens.ts).
   const riens = new Riens();
   // Les tours de recherche se font sans les pages dessinées, qui ne lisent pas d'autres valeurs et coûtent le plus ;
@@ -1871,6 +1875,8 @@ import TexturesHumalis
   // « couleur fond … » : l'écran de lancement du système prend le fond des pages, en clair et en sombre (pas d'éclair blanc).
   if (application.theme?.page) ecrire('Assets.xcassets/FondLancement.colorset/Contents.json', couleurDuCatalogue(application.theme.page.clair, application.theme.page.sombre));
   const avecFichiers = /\b(ChoixFichierHumalis|prendrePhoto)\b|\bawait scannerDocument\(/.test(tout);
+  // « telecharger … » : « Enregistrer sous » écrit dans le fichier choisi.
+  const droitsFichiers = /"type":"telechargement(Csv|Bon|Source)"/.test(JSON.stringify([application.ecrans, application.composants, application.fonctions])) ? 'ecrire' as const : avecFichiers;
   // Une réunion prend la caméra et le micro.
   const reunion = avecReunion(application);
   const appareilsCaptures = reunion ? { ...besoinsCaptures(tout), camera: true, micro: true } : enDirect ? { ...besoinsCaptures(tout), micro: true } : besoinsCaptures(tout);
@@ -1884,10 +1890,10 @@ import TexturesHumalis
   const domaineCles = avecClesAcces(application) ? domaineDesCles(options.serveur ?? application.sources.find((x) => x.session)?.adresse) : undefined;
   const droitCles = options.equipe ? domaineCles : undefined;
   if (avecClesAcces(application) && !droitCles) avertir(1, "les clés d'accès demandent un serveur en https (--serveur https://…) et une équipe (--equipe) : sans eux, le système les refuse, et l'application le dit à la personne.");
-  ecrire(`${nom}.entitlements`, droits(avecFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, '', appareilsCaptures, droitCles));
-  if ((notifications || jetonActivite) && options.equipe) ecrire(`${nom}-mac.entitlements`, droits(avecFichiers, 'mac', avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, '', appareilsCaptures, droitCles));
+  ecrire(`${nom}.entitlements`, droits(droitsFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, '', appareilsCaptures, droitCles));
+  if ((notifications || jetonActivite) && options.equipe) ecrire(`${nom}-mac.entitlements`, droits(droitsFichiers, 'mac', avecPosition, domaineLiens, droitConnexionApple, formes?.groupe, '', appareilsCaptures, droitCles));
   // CarPlay demande un droit qu'Apple accorde sur demande : sans lui, seul le Simulator d'Xcode 16 montre l'écran de voiture (Xcode 27 : un vrai iPhone).
-  if (formes?.droitsSimulateur) ecrire(`${nom}-simulateur.entitlements`, droits(avecFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes.groupe, formes.droitsSimulateur, appareilsCaptures, droitCles));
+  if (formes?.droitsSimulateur) ecrire(`${nom}-simulateur.entitlements`, droits(droitsFichiers, (notifications || jetonActivite) && options.equipe ? 'ios' : undefined, avecPosition, domaineLiens, droitConnexionApple, formes.groupe, formes.droitsSimulateur, appareilsCaptures, droitCles));
   if (application.liensProfonds?.domaine && !options.equipe) avertir(application.liensProfonds.ligne, `« domaine "${application.liensProfonds.domaine}" » : sans --equipe, les liens https:// ouvrent le site et pas l'application. Compilez avec --equipe.`);
   if (domaineLiens) {
     fichiers.set('a-publier-sur-le-site/.well-known/apple-app-site-association', associationSite(options.equipe!, identifiantApp, domaineLiens));

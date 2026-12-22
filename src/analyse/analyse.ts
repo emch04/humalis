@@ -109,6 +109,7 @@ import { verifierAccessibilite, verifierContrasteDuTheme } from './accessibilite
 import { niveauxDesSousTitres } from './niveaux.js';
 import { verifierElementEcran, verifierBlocEcran, texteSimple, type Signaler } from './ecran.js';
 import { connaitreIconesDessinees } from '../vocabulaire/icones.js';
+import { ligneLocale } from '../fichiers.js';
 import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, estFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, TYPE_FICHIER_DU_SERVEUR, type FichiersDeLaPage } from './fichiers.js';
 import { verifierCarte, verifierMarqueur } from './carte.js';
 import { JeuxDeLaPage, MOUVEMENTS, sceneDuTest, TYPE_POINT } from './jeux.js';
@@ -123,7 +124,7 @@ import { deplierRoles } from './roles-langage.js';
 import { simplifier } from './elements.js';
 import { analyserNavigation, lireCible } from './navigation.js';
 import { verifierRoles } from './roles.js';
-import { nomsDansLApi, fusionnerSources, lireAdressesConstantes, analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, trancherLesOperations, routeDeSource, verifierNomsDansLAdresse, type OperationDeSource, type InfoSource } from './sources.js';
+import { nomDansLaPage, nomsDansLApi, fusionnerSources, lireAdressesConstantes, analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, trancherLesOperations, routeDeSource, verifierNomsDansLAdresse, type OperationDeSource, type InfoSource } from './sources.js';
 import { avertirNomsDuLangage, refuserNomsSurPlusieursLignes } from './noms.js';
 import { avertirBarresEcrites } from './barres-ecrites.js';
 import { Portees, type Symbole } from './portees.js';
@@ -282,6 +283,8 @@ export interface ResultatAnalyse {
   datesDesFonctions: { partie: PartieChaine; info: InfoFonction; rang: number }[];
   /** Les champs « depuis "…" » de chaque source : leur nom dans les pages (simplifié) → leur nom dans l'API. */
   nomsDansLesApis: Map<string, Map<string, string>>;
+  /** « en json de reponse », reponse étant la donnée d'une source dont des noms s'écrivent autrement dans l'API : la source. */
+  jsonDesSources: Map<Expression, string>;
   /** « calcul proches = les 5 plus proches de … parmi article » d'une page : l'adresse de la route qui lit la donnée. */
   recherchesSens: Map<Expression, string>;
   /** Les outils IA du programme : les formes demandées et les listes d'étiquettes, dans l'ordre de lecture. */
@@ -593,6 +596,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     typesDeclares: new Map(),
     donneesDesSources: new Map(),
     datesDesFonctions: [],
+    jsonDesSources: new Map(),
     nomsDansLesApis: new Map(programme.sources.flatMap((s) => { const noms = nomsDansLApi(s); return noms.size ? [[s.nom, noms] as const] : []; })),
     recherchesSens: new Map(),
     methodes: programme.methodes ?? new Map(),
@@ -1085,8 +1089,8 @@ class AnalysePage {
 
   /** Le nombre de boucles ouvertes dans un événement ou une fonction (pour « arreter »). */
   private boucles = 0;
-  /** Les « pour chaque » de la page autour de l'élément lu (un champ y reste un seul champ de la page). */
-  private bouclesDeVue = 0;
+  /** Les « pour chaque » de la page autour de ce qui est lu, du plus large au plus proche (un champ y a une valeur par ligne). */
+  private readonly bouclesDeVue: Boucle[] = [];
   /** Les éléments de chaque branche « si / sinon » ouverte : un événement y vise d'abord ceux de sa branche. */
   private branches: ElementRecense[][] = [];
 
@@ -2022,7 +2026,7 @@ class AnalysePage {
 
       // Les jeux (jeux.ts).
       case 'Scene':
-        this.jeux.scene(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined, dansUneBoucle: this.bouclesDeVue > 0, corps: () => this.sousBloc(instruction.corps, 'vue', place) });
+        this.jeux.scene(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined, dansUneBoucle: this.bouclesDeVue.length > 0, corps: () => this.sousBloc(instruction.corps, 'vue', place) });
         return;
       case 'ParDessusScene':
         this.jeux.parDessus(instruction, { corps: () => this.sousBloc(instruction.corps, 'vue', place) });
@@ -2051,7 +2055,7 @@ class AnalysePage {
         this.jeux.son(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });
         return;
       case 'Sequence':
-        this.jeux.sequence(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined, dansUneBoucle: this.bouclesDeVue > 0 });
+        this.jeux.sequence(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined, dansUneBoucle: this.bouclesDeVue.length > 0 });
         return;
       case 'JouerSequence':
         this.jeux.jouerSequence(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });
@@ -3157,8 +3161,8 @@ class AnalysePage {
    */
   private valeurDeChamp(element: Element, valeur: Expression): void {
     const type = this.typeDe(valeur);
-    if (this.bouclesDeVue > 0) {
-      this.erreur('« avec valeur » ne s’écrit pas pour un champ placé dans « pour chaque » : le champ est un seul champ de la page. Placez-le hors de la boucle.', element.ligne);
+    if (this.bouclesDeVue.length > 0) {
+      this.erreur('« avec valeur » ne s’écrit pas pour un champ placé dans « pour chaque ». Placez-le hors de la boucle.', element.ligne);
       return;
     }
     if (!estConnu(type)) return;
@@ -3248,6 +3252,14 @@ class AnalysePage {
         this.erreur(`le formulaire « ${formulaire.nom} » existe déjà dans cette page (ligne ${deja}).`, formulaire.ligne);
       } else {
         this.formulairesVus.set(formulaire.nom, formulaire.ligne);
+      }
+      // Un champ répété dans le formulaire a une valeur par ligne : l'envoi, unique, ne saurait ni la vérifier ni la vider.
+      for (const id of this.elements.formulaires.find((f) => f.noeud === formulaire)?.champs ?? []) {
+        const boucle = this.elements.boucleDe(id);
+        const champ = this.elements.parId(id);
+        if (champ && boucle?.type === 'Boucle' && !this.bouclesDeVue.includes(boucle)) {
+          this.erreur(`le champ « ${champ.nom ?? champ.libelle ?? id} » est répété dans le formulaire « ${formulaire.nom} » : chaque ligne a le sien, et l'envoi n'en lit qu'un. Mettez le formulaire dans la boucle, ou le champ hors de la boucle.`, champ.ligne);
+        }
       }
     }
 
@@ -3527,10 +3539,10 @@ class AnalysePage {
         ? { genre: 'boucle', elements: this.elements.elementsDe(boucle.corps), formulaires: this.elements.formulairesDe(boucle.corps) }
         : parent;
     if (contexte === 'evenement') this.boucles++;
-    else this.bouclesDeVue++;
+    else this.bouclesDeVue.push(boucle);
     this.bloc(boucle.corps, contexte, place);
     if (contexte === 'evenement') this.boucles--;
-    else this.bouclesDeVue--;
+    else this.bouclesDeVue.pop();
     if (!boucle.carteGraphique) {
       const calcul = (nom: string) => {
         const origine = this.portees.chercher(nom)?.origine;
@@ -3642,7 +3654,7 @@ class AnalysePage {
       if (vus.has(nom)) return false;
       vus.add(nom);
       const origine = this.portees.chercher(nom)?.origine;
-      return origine?.type === 'Boucle' || (origine?.type === 'Variable' && this.bouclesDeVue > 0 && !origine.constante && [...nomsDansUneValeur(origine.valeur)].some((lu) => dUneLigne(lu, vus)));
+      return origine?.type === 'Boucle' || (origine?.type === 'Variable' && this.bouclesDeVue.length > 0 && !origine.constante && [...nomsDansUneValeur(origine.valeur)].some((lu) => dUneLigne(lu, vus)));
     };
     const lu = [...nomsDansUneValeur(evenement.corps)].find((nom) => dUneLigne(nom, new Set()));
     if (lu === undefined) return;
@@ -4274,6 +4286,10 @@ class AnalysePage {
         const resolution = this.resoudreChamp(expression.nom);
         if ('ids' in resolution) {
           this.resultat.champs.set(expression, resolution.ids[0]);
+          const boucle = this.elements.boucleDe(resolution.ids[0]);
+          if (boucle?.type === 'Boucle' && !this.bouclesDeVue.includes(boucle)) {
+            this.erreur(`le champ « ${expression.nom} » est dans un « pour chaque » : chaque ligne a le sien. Lisez-le dans la boucle (ligne ${ligneLocale(boucle.ligne)}), ou gardez sa valeur dans une variable de la page.`, expression.ligne);
+          }
         } else {
           this.erreur(
             `aucun champ « ${expression.nom} » dans la page « ${this.page.nom} ».${proposerNom(expression.nom, this.elements.elements.filter((e) => e.noeud.element === 'champ').flatMap((e) => [e.nom, e.libelle].filter((nom): nom is string => nom !== undefined)))}`,
@@ -5047,8 +5063,11 @@ class AnalysePage {
       case 'lireJson':
         attendre(0, 'texte', 'un texte écrit en JSON');
         return INCONNU;
-      case 'enJson':
+      case 'enJson': {
+        const source = types[0] && this.sourceDeLaDonnee(types[0]);
+        if (source !== undefined) this.resultat.jsonDesSources.set(expression, source);
         return TEXTE;
+      }
       case 'puissance':
         if (types[0]?.genre === 'formule' || types[1]?.genre === 'formule') {
           for (let i = 0; i < 2; i++) {
@@ -6498,6 +6517,19 @@ class AnalysePage {
   }
 
   /** Un champ par son nom ; s'il existe dans deux branches qui ne coexistent pas, celui de la branche en cours. */
+  /** La source d'une donnée (ou d'une liste, d'une fiche qui en contient), si son API écrit des noms autrement ; undefined s'il y en a deux. */
+  private sourceDeLaDonnee(type: TypeValeur): string | undefined {
+    const donnees = new Set<string>();
+    const voir = (t: TypeValeur): void => {
+      if (t.genre === 'donnee') donnees.add(t.nom);
+      else if (t.genre === 'liste') voir(t.de);
+      else if (t.genre === 'fiche' && !('recursif' in t && t.recursif)) t.champs.forEach((c) => voir(c.type));
+    };
+    voir(type);
+    const sources = [...this.liens.sources.values()].filter((s) => s.source.donnees.some((d) => d.champs.some((c) => (c.depuis ?? c.nom) !== nomDansLaPage(c.nom))) && [...s.cles.values()].some((cle) => donnees.has(cle)));
+    return sources.length === 1 ? sources[0]!.source.nom : undefined;
+  }
+
   private resoudreChamp(nom: string, parmi?: ElementRecense[]) {
     const resolution = this.elements.resoudre(nom, 'champ', parmi);
     if (!('erreur' in resolution) || resolution.erreur === 'inconnu') return resolution;

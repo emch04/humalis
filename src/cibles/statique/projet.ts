@@ -1,6 +1,7 @@
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { experiencesStatiqueJs } from '../commun/experiences-js.js';
 import { destinationDesMesures } from '../../ri/experiences.js';
+import { avecRefusDits } from '../../ri/refus.js';
 import { CARTE_JS } from '../commun/gpu-web.js';
 import { emploiDeLaParole } from '../commun/parole.js';
 import { utiliseVision } from '../../ri/actions.js';
@@ -102,6 +103,7 @@ export function fichiersDesPages(application: Application): Map<string, string> 
 
 /** Les fichiers du site statique, prêts à déposer chez un hébergeur. */
 export function genererProjetStatique(application: Application, options: OptionsStatique): Map<string, string> {
+  application = avecRefusDits(application);
   const fichiers = new Map<string, string>();
   const captureErreurs = application.formes?.erreurArrive ? codeCaptureNavigateur(captureClient(application.formes), application.site?.version ?? '1.0.0') : undefined;
   if (captureErreurs) fichiers.set('humalis/capture-erreurs.js', captureErreurs);
@@ -852,6 +854,7 @@ function humalisJs(
     'adresseDe',
     'adresseDuLien',
     'imageDuSite',
+    'suivreLignes',
     'lirePartage',
     'garderPartage',
     'lireMemoire',
@@ -897,7 +900,7 @@ ${tablePages}
    * Le texte passe par des nœuds texte et les attributs par setAttribute,
    * jamais comme du HTML : une valeur ne peut pas devenir une balise.
    * onclick, onmouseenter : la page est redessinée après le gestionnaire.
-   * oninput : seulement le gestionnaire (on garde ce qui est tapé).
+   * oninput : le gestionnaire ; la page n'est redessinée que si elle lit un champ ailleurs que dans sa saisie.
    */
   function creer(balise, attributs, ...enfants) {
     const element = document.createElement(balise);
@@ -913,7 +916,14 @@ ${tablePages}
       // La valeur d'une option ou d'un bouton radio est un attribut ; celle d'une saisie, ce qui y est écrit.
       if (nom === 'value' && (balise === 'option' || attributs.type === 'radio')) element.setAttribute('value', String(valeur));
       else if (nom === 'value') element.value = String(valeur);
-      else if (nom === 'oninput') element.addEventListener('input', valeur);
+      else if (nom === 'oninput') {
+        element.addEventListener('input', (evenement) => {
+          valeur(evenement);
+          if (page?.suivreSaisie) actualiserLaSaisie(evenement);
+        });
+        // Une lettre composée (accents, chinois…) : la page suit une fois la lettre finie.
+        element.addEventListener('compositionend', (evenement) => { if (page?.suivreSaisie) actualiserLaSaisie(evenement); });
+      }
       // Un formulaire s'envoie sans recharger la page.
       else if (nom === 'onsubmit') {
         element.addEventListener('submit', (evenement) => {
@@ -993,6 +1003,58 @@ ${
     } finally {
       actualiser();
     }
+  }
+
+  /**
+   * Pendant la saisie, ce que la page montre du champ se redessine autour de lui : le champ lui-même reste en place, avec son
+   * curseur et ce qui y est tapé.
+   */
+  function actualiserLaSaisie(evenement) {
+    if (evenement.isComposing) return;
+    const champ = evenement.target;
+    const saisies = () => [...document.querySelectorAll('main input, main select, main textarea')];
+    const rang = saisies().indexOf(champ);
+    if (rang < 0) return;
+    const repere = champ.getAttribute('data-humalis');
+    const place = repere ? saisies().filter((s) => s.getAttribute('data-humalis') === repere).indexOf(champ) : -1;
+    let debut = null, fin = null;
+    // Certaines saisies (nombre, email) n'ont pas de curseur à lire.
+    try { debut = champ.selectionStart; fin = champ.selectionEnd; } catch {}
+    actualiser();
+    const nouveau = repere ? saisies().filter((s) => s.getAttribute('data-humalis') === repere)[place] : saisies()[rang];
+    if (!nouveau) return;
+    nouveau.replaceWith(champ);
+    champ.focus();
+    if (debut !== null) try { champ.setSelectionRange(debut, fin); } catch {}
+  }
+
+  /**
+   * Les lignes d'un « pour chaque » qui contient des champs, avec leur identité : une ligne garde la sienne quand la liste change
+   * autour d'elle, et quand un événement change son contenu. champs : [[valeurs par ligne, valeur de départ], …].
+   */
+  function suivreLignes(champs) {
+    const gardees = new Map();
+    let dernier = 0;
+    const contenuDe = (v) => (v !== null && typeof v === 'object' ? (v.id !== undefined && v.id !== null ? 'i' + v.id : 'o' + JSON.stringify(v)) : typeof v + v);
+    return (liste, dans = '') => {
+      const contenus = liste.map(contenuDe), avant = gardees.get(dans) ?? [];
+      const cles = [], libres = new Set(avant.keys());
+      contenus.forEach((contenu, i) => {
+        const place = [...libres].find((j) => avant[j].contenu === contenu);
+        if (place === undefined) return;
+        cles[i] = avant[place].cle;
+        libres.delete(place);
+      });
+      contenus.forEach((contenu, i) => {
+        // Le contenu a changé sur place. Avec un identifiant, une autre valeur est une autre ligne.
+        if (cles[i] === undefined && avant.length === contenus.length && libres.has(i) && contenu[0] !== 'i') cles[i] = avant[i].cle;
+        if (cles[i] !== undefined) return;
+        cles[i] = dans + ++dernier + '/';
+        for (const [valeurs, depart] of champs) valeurs[cles[i]] = depart;
+      });
+      gardees.set(dans, contenus.map((contenu, i) => ({ contenu, cle: cles[i] })));
+      return liste.map((v, i) => [v, cles[i]]);
+    };
   }
 
   /** Garde l'état, puis redessine la page ; l'élément qui avait le focus le retrouve. */

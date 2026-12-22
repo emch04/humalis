@@ -1459,7 +1459,8 @@ type ActionSeule =
   /** « tant que … : », « repeter n fois : », « arreter », « passer au suivant » (tâche 1). */
   | { type: 'tantQue'; test: Test; corps: Action[] }
   /** « essayer : … si erreur : … » : la première erreur arrête « corps » ; « siErreur » lit « raison ». */
-  | { type: 'essayer'; corps: Action[]; siErreur: Action[] }
+  /** `implicite` : écrit par Humalis autour d'un événement qui peut refuser (refus.ts) ; les envois y gardent leur propre message, et l'événement s'arrête après « siErreur ». */
+  | { type: 'essayer'; corps: Action[]; siErreur: Action[]; implicite?: true }
   | { type: 'repeter'; fois: Valeur; corps: Action[] }
   | { type: 'arreter' }
   | { type: 'passer' }
@@ -1655,6 +1656,8 @@ export type Valeur =
   | { type: 'operationNombre'; operation: 'racine' | 'reste' | 'quotient'; valeur: Valeur; diviseur?: Valeur }
   /** Le texte, le JSON et les dictionnaires : les arguments sont décrits avec `OperationGeneraliste` (src/parser/ast.ts). */
   | { type: 'generaliste'; operation: OperationGeneralisteNom; arguments: Valeur[] }
+  /** « en json de reponse » : la donnée d'une source, avec les noms que son API leur donne (« refreshToken »). */
+  | { type: 'nomsDeLApi'; source: string; valeur: Valeur }
   /** « p.prix » : le champ d'une donnée du serveur. */
   | { type: 'champDonnee'; objet: Valeur; champ: string }
   /** « utilisateur est connecte » (ou « admin ») : vrai ou faux, selon la session. */

@@ -280,11 +280,12 @@ public static class Messages
         return choix.ShowDialog() == true ? choix.FileName : null;
     }
 
-    public static Task TelechargerCsv(object? liste, string fichier)
+    public static Task<bool> TelechargerCsv(object? liste, string fichier)
     {
         var choix = new Microsoft.Win32.SaveFileDialog { FileName = fichier, Filter = "Fichier CSV|*.csv" };
-        if (choix.ShowDialog() == true) File.WriteAllText(choix.FileName, V.EnCsv(liste), new UTF8Encoding(true));
-        return Task.CompletedTask;
+        if (choix.ShowDialog() != true) return Task.FromResult(false);
+        File.WriteAllText(choix.FileName, V.EnCsv(liste), new UTF8Encoding(true));
+        return Task.FromResult(true);
     }
 }
 

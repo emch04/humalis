@@ -5,8 +5,10 @@ export const MISE_EN_FORME_ANDROID = String.raw`// Produit par Humalis : un text
 package PAQUET
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -18,9 +20,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -37,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 
@@ -62,7 +67,43 @@ fun TexteMisEnFormeHumalis(
                 }
                 "code" -> Text(bloc.code, place.clip(RoundedCornerShape(8.dp)).background(discret).horizontalScroll(rememberScrollState()).padding(12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, softWrap = false)
                 "trait" -> HorizontalDivider(place)
+                "tableau" -> TableauMisEnForme(bloc, place, base, lien, discret)
                 else -> Text(contenu, place, style = base)
+            }
+        }
+    }
+}
+
+/** Ses colonnes prennent la largeur de leur contenu, 280 points au plus ; trop large pour l'écran, il défile de côté. */
+@Composable
+private fun TableauMisEnForme(bloc: BlocMisEnForme, modifier: Modifier, style: TextStyle, lien: Color, discret: Color) {
+    val trait = MaterialTheme.colorScheme.outlineVariant
+    val colonnes = bloc.colonnes.size
+    Layout(modifier = modifier.horizontalScroll(rememberScrollState()), content = {
+        bloc.rangees.forEachIndexed { y, rangee ->
+            bloc.colonnes.forEachIndexed { x, cote ->
+                Box(
+                    (if (y == 0) Modifier.background(discret).semantics { heading() } else Modifier).border(0.5.dp, trait).padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = if (cote == "droite") Alignment.TopEnd else if (cote == "centre") Alignment.TopCenter else Alignment.TopStart,
+                ) {
+                    Text(enLigne(rangee.getOrElse(x) { emptyList() }, lien, discret), style = style, fontWeight = if (y == 0) FontWeight.SemiBold else null, textAlign = if (cote == "droite") TextAlign.End else if (cote == "centre") TextAlign.Center else TextAlign.Start)
+                }
+            }
+        }
+    }) { cellules, _ ->
+        // Une cellule ne se mesure qu'une fois : ses dimensions voulues d'abord, puis la place de sa colonne et de sa rangée.
+        val largeurs = IntArray(colonnes) { x -> (x until cellules.size step colonnes).maxOf { minOf(cellules[it].maxIntrinsicWidth(Constraints.Infinity), 280.dp.roundToPx()) } }
+        val hauteurs = IntArray(cellules.size / colonnes) { y -> (0 until colonnes).maxOf { x -> cellules[y * colonnes + x].minIntrinsicHeight(largeurs[x]) } }
+        val posees = cellules.mapIndexed { i, cellule -> cellule.measure(Constraints.fixed(largeurs[i % colonnes], hauteurs[i / colonnes])) }
+        layout(largeurs.sum(), hauteurs.sum()) {
+            var haut = 0
+            for (y in hauteurs.indices) {
+                var gauche = 0
+                for (x in 0 until colonnes) {
+                    posees[y * colonnes + x].placeRelative(gauche, haut)
+                    gauche += largeurs[x]
+                }
+                haut += hauteurs[y]
             }
         }
     }

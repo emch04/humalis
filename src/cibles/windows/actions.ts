@@ -41,6 +41,8 @@ interface Cadre {
   minuterie?: string;
   /** Dans une boucle : « arreter » en sort. */
   boucle: boolean;
+  /** Dans la soumission d'un formulaire qui rattrape une erreur : « garderLesChamps » les laisse remplis. */
+  formulaire?: boolean;
   /** Dans un outil déplié d'un agent de l'appareil : « rendre » rend du JSON. */
   outil?: boolean;
 }
@@ -60,8 +62,9 @@ export class EcrivainActions {
     return this.hote.x;
   }
 
-  ecrire(e: Ecrivain, actions: Action[]): void {
-    this.suite(e, actions, { essai: false, boucle: false });
+  /** `formulaire` : la soumission d'un formulaire ; après « si erreur », ses champs restent remplis. */
+  ecrire(e: Ecrivain, actions: Action[], formulaire = false): void {
+    this.suite(e, actions, { essai: false, boucle: false, ...(formulaire ? { formulaire } : {}) });
   }
 
   private suite(e: Ecrivain, actions: Action[], c: Cadre): void {
@@ -251,17 +254,21 @@ export class EcrivainActions {
         const erreur = this.x.nouveauNom('Erreur');
         e.ligne('try');
         e.ligne('{');
-        this.branche(e, a.corps, { ...c, essai: true });
+        this.branche(e, a.corps, a.implicite ? c : { ...c, essai: true });
         e.ligne('}');
         // Toute erreur, comme sur le web : un refus, une position hors de la liste, une division par zéro… L'arrêt d'une
         // tâche (la page quittée) n'en est pas une : il continue son chemin.
         e.ligne(`catch (Exception ${erreur}) when (${erreur} is not OperationCanceledException)`);
         e.ligne('{');
-        e.indenter(() => e.ligne(`object? raison = ${erreur}.Message;`));
+        // Un nom à elle : C# refuse une seconde « raison » dans le « si erreur » d'un « essayer » écrit dans un « si erreur ».
+        const raison = this.x.nouveauNom('Raison');
+        e.indenter(() => e.ligne(`object? ${raison} = ${erreur}.Message;`));
         // « erreur.statut » : écrit seulement si « si erreur » le lit.
         const statut = litLeStatut(a.siErreur) ? `statut${erreur.charAt(0).toUpperCase()}${erreur.slice(1)}` : undefined;
         if (statut) e.indenter(() => e.ligne(`object? ${statut} = V.StatutDe(${erreur});`));
-        this.branche(e, a.siErreur, c, [['raison', { lire: 'raison', locale: 'raison' }], ...(statut ? [[STATUT_DE_L_ERREUR, { lire: statut, locale: statut }] as [string, { lire: string; locale: string }]] : [])]);
+        if (c.formulaire) e.indenter(() => e.ligne('garderLesChamps = true;'));
+        this.branche(e, a.siErreur, c, [['raison', { lire: raison, locale: raison }], ...(statut ? [[STATUT_DE_L_ERREUR, { lire: statut, locale: statut }] as [string, { lire: string; locale: string }]] : [])]);
+        if (a.implicite) e.indenter(() => e.ligne(sortie(c)));
         e.ligne('}');
         return;
       }
@@ -400,7 +407,7 @@ export class EcrivainActions {
         return;
       }
       case 'telechargementSource': {
-        const appel = `await Serveur.TelechargerDeLaSource(${this.adresse(a)}, ${sourceCs(a.source)}, ${this.x.enTexte(a.fichier)}, Messages.CheminPourEnregistrer);`;
+        const appel = `if (!await Serveur.TelechargerDeLaSource(${this.adresse(a)}, ${sourceCs(a.source)}, ${this.x.enTexte(a.fichier)}, Messages.CheminPourEnregistrer)) ${sortie(c)}`;
         if (c.essai) { e.ligne(appel); return; }
         const n = ++this.numero;
         e.ligne('try');
@@ -410,7 +417,7 @@ export class EcrivainActions {
         return;
       }
       case 'telechargementCsv':
-        e.ligne(`await Messages.TelechargerCsv(${this.x.expr(a.liste)}, ${chaineCs(a.fichier)});`);
+        e.ligne(`if (!await Messages.TelechargerCsv(${this.x.expr(a.liste)}, ${chaineCs(a.fichier)})) ${sortie(c)}`);
         return;
       case 'enregistrerImage':
         e.ligne(`V.VisionEnregistrer(${this.x.expr(a.image)}, ${this.x.enTexte(a.chemin)});`);

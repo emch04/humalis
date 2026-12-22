@@ -1640,6 +1640,61 @@ func enumererHumalis<C: Collection>(_ c: C, boucle: Int, dans: String = "", _ id
     }
 }
 
+/** Les mêmes lignes, quand elles ont des champs : leur identité est suivie d'une liste à la suivante. */
+@MainActor func enumererHumalis<C: Collection>(_ c: C, boucle: Int, dans: String = "", suivi: LignesHumalis, _ identifiant: ((C.Element) -> String)? = nil) -> [(offset: Int, element: C.Element, total: Int, cle: String)] {
+    let cles = suivi.cles(c, dans: "\(dans)\(boucle).", identifiant)
+    return c.enumerated().map { rang, element in (rang, element, cles.count, cles[rang]) }
+}
+
+/**
+ * L'identité des lignes d'une boucle qui contient des champs. Une ligne garde la sienne quand la liste change autour d'elle,
+ * et quand un événement change son contenu : par son identifiant, sinon par son contenu, sinon par sa place. Ce que la
+ * personne a écrit dans une ligne la suit donc, et une ligne ajoutée part vide.
+ */
+@MainActor final class LignesHumalis {
+    private var gardees: [String: [(contenu: AnyHashable?, cle: String)]] = [:]
+    private var dernier = 0
+
+    func cles<C: Collection>(_ c: C, dans: String = "", _ identifiant: ((C.Element) -> String)? = nil) -> [String] {
+        let contenus = c.map { element in identifiant.map { AnyHashable($0(element)) } ?? (element as? any Hashable).map { AnyHashable($0) } }
+        let avant = gardees[dans] ?? []
+        if avant.count == contenus.count, zip(avant, contenus).allSatisfy({ $0.contenu == $1 }) { return avant.map(\.cle) }
+        var prises = [String?](repeating: nil, count: contenus.count)
+        var libres = Array(repeating: true, count: avant.count)
+        var parContenu: [AnyHashable: [Int]] = [:]
+        for (i, ligne) in avant.enumerated().reversed() { if let contenu = ligne.contenu { parContenu[contenu, default: []].append(i) } }
+        for (i, contenu) in contenus.enumerated() {
+            guard let contenu, let place = parContenu[contenu]?.popLast() else { continue }
+            prises[i] = avant[place].cle
+            libres[place] = false
+        }
+        // Le contenu d'une ligne a changé sur place. Avec un identifiant, une autre valeur est une autre ligne.
+        if identifiant == nil, avant.count == contenus.count {
+            for i in contenus.indices where prises[i] == nil && libres[i] { prises[i] = avant[i].cle }
+        }
+        let cles = prises.map { prise -> String in
+            if let prise { return prise }
+            dernier += 1
+            return "\(dans)\(dernier)/"
+        }
+        gardees[dans] = zip(contenus, cles).map { ($0, $1) }
+        return cles
+    }
+}
+
+/** Les valeurs d'un champ écrit dans un « pour chaque » : une par ligne, celle de départ tant que la personne n'y a rien mis. */
+struct ChampsDeLignes<Valeur> {
+    private let depart: Valeur
+    private var valeurs: [String: Valeur] = [:]
+
+    init(_ depart: Valeur) { self.depart = depart }
+
+    subscript(ligne: String) -> Valeur {
+        get { valeurs[ligne] ?? depart }
+        set { valeurs[ligne] = newValue }
+    }
+}
+
 /** Un nombre entier en lettres, dans la langue (comme src/cibles/format.ts) ; un nombre à virgule, trop grand ou en lingala reste en chiffres. */
 func formaterEnLettres(_ valeur: Double?, langue: String = "fr") -> String {
     guard let valeur, valeur.isFinite else { return "" }
@@ -2065,9 +2120,28 @@ struct ZoneDefilanteHumalis<Contenu: View>: View {
     var suiviPar: FilHumalis? = nil
     @ViewBuilder var contenu: () -> Contenu
     @State private var plafond: CGFloat = 480
+
+    var body: some View {
+        HauteurBorneeHumalis(plafond: plafond) {
+            if depuisLeBas { DefilementDuFilHumalis(suiviPar: suiviPar, contenu: contenu) } else { ScrollView(.vertical) { contenu() } }
+        }
+        .background(alignment: .top) {
+            Color.clear
+                .containerRelativeFrame(.vertical)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { if $0 > 0 { plafond = $0 } }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/** Le défilement d'un fil, dans une page ordinaire ou dessinée : ouvert sur sa fin, il la suit tant que la personne y est. */
+struct DefilementDuFilHumalis<Contenu: View>: View {
+    var suiviPar: FilHumalis? = nil
+    @ViewBuilder var contenu: () -> Contenu
     @State private var suivi = SuiviDuFilHumalis()
 
-    private var fil: some View {
+    var body: some View {
         ScrollViewReader { lecteur in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) { contenu() }
@@ -2085,19 +2159,6 @@ struct ZoneDefilanteHumalis<Contenu: View>: View {
                 lecteur.scrollTo("humalis-fil", anchor: .bottom)
             }
             .onDisappear { suiviPar?.remonte = false }
-        }
-    }
-
-    var body: some View {
-        HauteurBorneeHumalis(plafond: plafond) {
-            if depuisLeBas { fil } else { ScrollView(.vertical) { contenu() } }
-        }
-        .background(alignment: .top) {
-            Color.clear
-                .containerRelativeFrame(.vertical)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { if $0 > 0 { plafond = $0 } }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
         }
     }
 }

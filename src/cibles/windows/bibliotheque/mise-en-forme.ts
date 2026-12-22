@@ -43,7 +43,9 @@ public static class TexteMisEnForme
         return pile;
     }
 
-    private static string Cle(BlocMisEnForme b) => string.Join("\u0001", new[] { b.Genre, b.Retrait.ToString(), b.Nombre.ToString(), b.Numerote.ToString(), b.Code }.Concat(b.Morceaux.Select(m => $"{m.Gras}{m.Italique}{m.Code}{m.Lien}\u0002{m.Texte}")));
+    private static string Cle(BlocMisEnForme b) => string.Join("\u0001", new[] { b.Genre, b.Retrait.ToString(), b.Nombre.ToString(), b.Numerote.ToString(), b.Code }.Concat(b.Morceaux.Select(Cle)).Concat(b.Colonnes).Concat(b.Rangees.SelectMany(r => r.Select(c => string.Join("\u0002", c.Select(Cle))).Append("\u0003"))));
+
+    private static string Cle(MorceauMisEnForme m) => $"{m.Gras}{m.Italique}{m.Code}{m.Lien}\u0002{m.Texte}";
 
     private static FrameworkElement Bloc(BlocMisEnForme b)
     {
@@ -63,9 +65,35 @@ public static class TexteMisEnForme
                 ligne.Children.Add(EnLigne(b.Morceaux));
                 return ligne;
             case "code": return UI.Code(b.Code);
+            case "tableau": return Tableau(b);
             case "trait": return new Border { Height = 1, Background = Brushes.Gray, Opacity = 0.35 };
             default: return EnLigne(b.Morceaux);
         }
+    }
+
+    /// <summary>Ses colonnes prennent la largeur de leur contenu, 320 points au plus ; trop large pour la place, il défile de côté.</summary>
+    private static FrameworkElement Tableau(BlocMisEnForme b)
+    {
+        var grille = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
+        foreach (var _ in b.Colonnes) grille.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        for (var y = 0; y < b.Rangees.Count; y++)
+        {
+            grille.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            for (var x = 0; x < b.Colonnes.Count; x++)
+            {
+                var texte = EnLigne(x < b.Rangees[y].Count ? b.Rangees[y][x] : new());
+                texte.MaxWidth = 320;
+                texte.TextAlignment = b.Colonnes[x] switch { "droite" => TextAlignment.Right, "centre" => TextAlignment.Center, _ => TextAlignment.Left };
+                texte.HorizontalAlignment = b.Colonnes[x] switch { "droite" => HorizontalAlignment.Right, "centre" => HorizontalAlignment.Center, _ => HorizontalAlignment.Left };
+                var cellule = new Border { Child = texte, Padding = new Thickness(10, 6, 10, 6), BorderThickness = new Thickness(x == 0 ? 1 : 0, y == 0 ? 1 : 0, 1, 1) };
+                cellule.SetResourceReference(Border.BorderBrushProperty, "ControlStrokeColorDefaultBrush");
+                if (y == 0) { texte.FontWeight = FontWeights.SemiBold; cellule.Background = Apparence.FondDiscret; }
+                Grid.SetRow(cellule, y);
+                Grid.SetColumn(cellule, x);
+                grille.Children.Add(cellule);
+            }
+        }
+        return new ScrollViewer { Content = grille, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalAlignment = HorizontalAlignment.Left };
     }
 
     private static TextBlock EnLigne(List<MorceauMisEnForme> morceaux)
@@ -76,7 +104,7 @@ public static class TexteMisEnForme
             var run = new Run(m.Texte);
             if (m.Gras) run.FontWeight = FontWeights.Bold;
             if (m.Italique) run.FontStyle = FontStyles.Italic;
-            if (m.Code) { run.FontFamily = new FontFamily("Cascadia Mono, Consolas"); run.Background = Apparence.FondDiscret; }
+            if (m.Code) { run.FontFamily = Polices.Code; run.Background = Apparence.FondDiscret; }
             if (m.Lien == "") { t.Inlines.Add(run); continue; }
             // L'adresse a été vérifiée (https, mailto, tel) ; elle l'est encore avant de quitter l'application.
             var lien = new Hyperlink(run);

@@ -245,7 +245,8 @@ public static class Serveur
     /// choisit, jamais en mémoire. Une preuve récente demandée fait confirmer la personne, puis repartir une seule fois ; un refus
     /// n'ouvre pas de fenêtre, et une coupure en route efface le fichier commencé.
     /// </summary>
-    public static async Task TelechargerDeLaSource(string adresse, Source source, string nom, Func<string, string?> choisirChemin)
+    /// <summary>Faux si la personne renonce à enregistrer : la suite de l'événement ne s'exécute pas.</summary>
+    public static async Task<bool> TelechargerDeLaSource(string adresse, Source source, string nom, Func<string, string?> choisirChemin)
     {
         var uri = Adresse(adresse, null, source, null);
         var depuis = PreuveRecente.Combien;
@@ -269,12 +270,13 @@ public static class Serveur
         using (reponse)
         {
             // La personne choisit où l'enregistrer ; si elle renonce, rien n'est écrit.
-            if (choisirChemin(NomDeFichierSur(nom)) is not { } chemin) return;
+            if (choisirChemin(NomDeFichierSur(nom)) is not { } chemin) return false;
             try
             {
                 await using var entree = await reponse.Content.ReadAsStreamAsync();
                 await using var sortie = System.IO.File.Create(chemin);
                 await entree.CopyToAsync(sortie);
+                return true;
             }
             catch (Exception)
             {

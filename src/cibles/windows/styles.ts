@@ -128,7 +128,17 @@ export function couleurCss(texte: string, couleurs: Set<string>): string | undef
 }
 
 /** Les déclarations CSS d'un style nommé : les propriétés de son StyleHumalis, et ce qui ne se traduit pas. */
-export function styleDesDeclarations(declarations: [string, string][], couleurs: Set<string>): { proprietes: string[]; ignorees: string[] } {
+/**
+ * Une liste de polices en C#. `livrees` : le nom du thème (en minuscules) → le nom que porte le fichier, livré dans
+ * « Ressources/polices » ; les autres sont cherchées parmi celles de Windows.
+ */
+export function familleCs(noms: string[], livrees: ReadonlyMap<string, string> = new Map()): string {
+  const chemins = noms.map((nom) => (livrees.has(nom.toLowerCase()) ? `./Ressources/polices/#${livrees.get(nom.toLowerCase())}` : nom));
+  const liste = chaineCs(chemins.join(', '));
+  return chemins.some((c, i) => c !== noms[i]) ? `new FontFamily(new Uri("pack://application:,,,/"), ${liste})` : `new FontFamily(${liste})`;
+}
+
+export function styleDesDeclarations(declarations: [string, string][], couleurs: Set<string>, polices?: ReadonlyMap<string, string>): { proprietes: string[]; ignorees: string[] } {
   const p: string[] = [];
   const ignorees: string[] = [];
   for (const [nomBrut, valeurBrute] of declarations) {
@@ -144,7 +154,11 @@ export function styleDesDeclarations(declarations: [string, string][], couleurs:
       case 'font-size': { const l = longueur(valeur); if (l !== undefined) p.push(`Taille = ${nombre(l)}`); break; }
       case 'font-weight': if (POIDS[valeur]) p.push(`Graisse = FontWeights.${POIDS[valeur]}`); break;
       case 'font-style': if (valeur === 'italic') p.push('Italique = FontStyles.Italic'); else if (valeur === 'normal') p.push('Italique = FontStyles.Normal'); break;
-      case 'font-family': p.push(`Police = new FontFamily(${chaineCs(valeur.split(',').map((f) => f.trim().replace(/^["']|["']$/g, '')).filter((f) => !/^(sans-serif|serif|monospace|system-ui|-apple-system)$/.test(f)).join(', ') || 'Segoe UI')})`); break;
+      case 'font-family': {
+        const noms = valeur.split(',').map((f) => f.trim().replace(/^["']|["']$/g, '')).filter((f) => !/^(sans-serif|serif|monospace|system-ui|-apple-system)$/.test(f));
+        p.push(`Police = ${familleCs(noms.length ? noms : ['Segoe UI'], polices)}`);
+        break;
+      }
       case 'border-radius': { const l = longueur(valeur.split(/\s+/)[0]); if (l !== undefined) p.push(`Arrondi = ${nombre(l)}`); break; }
       case 'border': {
         if (valeur === 'none' || valeur === '0') { p.push('Bordure = new Thickness(0)'); break; }

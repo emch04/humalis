@@ -1121,6 +1121,7 @@ page "reponse" :
 | `- item`, `* item`, `1. item` | a list, with its nested lists |
 | `# Title` to `###### Title` | a heading, placed under those of the page |
 | `---` | a separating line |
+| `\| Series \| Points \|`, then `\|---\|---:\|` | a table, which scrolls sideways if it is too wide; `:` puts a column on the right or in the centre |
 | `[the guide](https://example.org)`, or the address alone | a link |
 
 - **A text that is not finished yet can be read too.** While the answer is being written, an
@@ -1128,7 +1129,7 @@ page "reponse" :
 - **Nothing in this text is executed.** HTML is shown as text. A link only opens in `https`,
   `mailto` or `tel`; any other becomes text. Images are ignored: the text cannot tell another
   server that it has been read.
-- Tables and quotes (`>`) stay as they are written.
+- Quotes (`>`) stay as they are written.
 
 The option goes on a `texte`, with the others: `texte m.contenu avec mise en forme et style
 "bulle"`. The result is the same on the web, the desktop, iPhone, iPad, Mac, Android and
@@ -3527,8 +3528,8 @@ page "account" :
             changer message par raison
 ```
 
-Without `essayer`, it is an application error, like a position outside the list; a program stops
-with code 1 and writes the message.
+Without `essayer`, in an event, the message is shown and the event stops, as after a request the
+server refused; a form keeps what was typed. A program stops with code 1 and writes the message.
 
 ### Waiting, and doing several things at once
 
@@ -4925,6 +4926,32 @@ emptied.
 The value follows the kind of field: a number is written as is, a date as
 `YYYY-MM-DD`, and a checkbox expects `vrai` or `faux`. A field inside
 `pour chaque` takes no starting value.
+
+### One field per row
+
+A field written in `pour chaque` has one value per row: ticking a box only ticks its
+own. The events of the loop read the row where the person acted.
+
+```humalis
+page "shopping" :
+    variable items = ["Bread", "Milk"]
+    variable saved = ""
+    titre "Shopping"
+    pour chaque i dans items :
+        case a cocher "Bought"
+        champ "Remark"
+        si champ "Bought" est vrai :
+            texte "{i}: done"
+        bouton "Keep"
+        quand l'utilisateur clique sur "Keep" :
+            changer saved par "{i}: {champ "Remark"}"
+    texte saved
+```
+
+What the person typed follows its row when the list changes: an added row starts empty,
+a removed row only takes its own. Outside the loop, nothing says which row is meant: the
+compiler asks you to read the field in the loop, or to keep its value in a variable. For
+a form, put the whole form in the loop.
 
 ### The anti-bot check
 
@@ -7787,8 +7814,8 @@ there (JPEG has none).
 ### Downloading a list as CSV
 
 In an event, `telecharger orders en csv` saves the list to an `orders.csv` file
-that French-language Excel opens correctly. On a phone, the text goes through
-the share sheet.
+that French-language Excel opens correctly. On Mac and Windows, the person chooses
+where to save it; on a phone, the text goes through the share sheet.
 
 ### Downloading a record's slip
 
@@ -8388,6 +8415,8 @@ page "reglages" :
   sensitive action asks the person to confirm (passkey) then retries once, like
   other requests.
 - A refusal or a cut goes to `si erreur`, with the reason; no file is saved.
+- On Mac and Windows, "Save as" opens; on iPhone and iPad, the share sheet. If the person
+  gives up, the event stops there: nothing announces a file that does not exist.
 - The proposed name is cleaned: no folder, no forbidden character (`/`, `\`, `:`,
   `*`, `?`, `"`, `<`, `>`, `|`), 150 characters at most, `telechargement` if
   nothing is left.

@@ -200,8 +200,8 @@ describe('les lignes Humalis du code natif', () => {
 
   it('C# : #line devant chaque ligne reliée, tout le reste caché au débogueur', () => {
     const lu = lireReperes(['void F()', '{', `    ${R(8)}a();`, '    b();', '}', 'void G() { }'].join('\n'));
-    const cs = versCSharp(lu, ['app.humalis'], (f) => `..\\${f}`);
-    expect(cs).toBe('#line hidden\nvoid F()\n{\n#line 8 "..\\\\app.humalis"\n    a();\n#line hidden\n    b();\n}\nvoid G() { }\n#line default');
+    const cs = versCSharp(lu, ['app.humalis'], (f) => `../${f}`);
+    expect(cs).toBe('#line hidden\nvoid F()\n{\n#line 8 "../app.humalis"\n    a();\n#line hidden\n    b();\n}\nvoid G() { }\n#line default');
   });
 
   it('C# : rien n’est glissé dans une chaîne brute sur plusieurs lignes', () => {

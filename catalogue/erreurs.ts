@@ -4928,7 +4928,7 @@ page "accueil" :
 `),
     "un lien vers une variable attend une adresse en texte"),
   e("valeur-champ-dans-une-boucle", "sens", "« avec valeur » sur un champ répété par « pour chaque »",
-    "Un champ placé dans « pour chaque » reste un seul champ de la page : il ne peut pas prendre la valeur de chaque élément.",
+    "Un champ placé dans « pour chaque » a une valeur par ligne, vide au départ : il ne prend pas encore celle de l’élément.",
     "Place le champ hors de la boucle, avec la valeur de départ voulue.",
     p(`
 page "accueil" :
@@ -4942,6 +4942,48 @@ page "accueil" :
     champ "Ville" avec valeur ville
 `),
     "ne s’écrit pas pour un champ placé dans « pour chaque »"),
+  e("champ-lu-hors-de-sa-boucle", "sens", "Un champ répété, lu hors de « pour chaque »",
+    "Un champ placé dans « pour chaque » a une valeur par ligne. Hors de la boucle, rien ne dit de quelle ligne il s’agit.",
+    "Lis le champ dans la boucle, ou garde sa valeur dans une variable de la page.",
+    p(`
+page "accueil" :
+    variable villes = ["Lyon", "Nantes"]
+    pour chaque v dans villes :
+        champ "Note"
+    texte "Note : {champ "Note"}"
+`),
+    p(`
+page "accueil" :
+    variable villes = ["Lyon", "Nantes"]
+    pour chaque v dans villes :
+        champ "Note"
+        texte "Note : {champ "Note"}"
+`),
+    "chaque ligne a le sien. Lisez-le dans la boucle"),
+  e("champ-repete-dans-un-formulaire", "sens", "Un champ répété dans un seul formulaire",
+    "Un champ placé dans « pour chaque » a une valeur par ligne ; un formulaire, lui, ne s’envoie qu’une fois.",
+    "Mets le formulaire dans la boucle : chaque ligne a le sien.",
+    p(`
+page "accueil" :
+    variable villes = ["Lyon", "Nantes"]
+    formulaire "avis" :
+        pour chaque v dans villes :
+            champ "Note"
+        bouton "Envoyer"
+    quand le formulaire "avis" est soumis :
+        afficher "Merci"
+`),
+    p(`
+page "accueil" :
+    variable villes = ["Lyon", "Nantes"]
+    pour chaque v dans villes :
+        formulaire "avis" :
+            champ "Note"
+            bouton "Envoyer"
+        quand le formulaire "avis" est soumis :
+            afficher "Merci pour {v}"
+`),
+    "est répété dans le formulaire"),
   e("valeur-case-pas-vrai-faux", "sens", "Une case à cocher qui part d’un texte",
     "Une case à cocher est cochée ou non : sa valeur de départ est vrai ou faux.",
     "Donne une valeur vrai ou faux, par exemple case a cocher \"Actif\" avec valeur actif, où actif vaut vrai.",

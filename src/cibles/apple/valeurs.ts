@@ -427,6 +427,8 @@ export class Valeurs {
     switch (valeur.type) {
       case 'test':
         return { code: `(${this.condition(valeur.test)})`, type: BOOLEEN, opt: false };
+      case 'nomsDeLApi':
+        return { code: `Sources.${nomSwift(valeur.source)}.noms.deLApi(${this.vers(this.expr(valeur.valeur), INCONNU)})`, type: INCONNU, opt: false };
       case 'choix': {
         const alors = this.expr(valeur.alors, attendu);
         const sinon = this.expr(valeur.sinon, attendu ?? alors.type);
@@ -944,7 +946,7 @@ export class Valeurs {
         const { corps: rendu } = this.dansUneFermeture(recues, () => this.expr(corps));
         const codeCorps = this.vers(rendu, nombres);
         const leve = /\btry\b(?!!)/.test(codeCorps);
-        const fermeture = `{ ${this.captures(codeCorps)}(${signature})${leve ? ' throws' : ''} -> [Double] in ${codeCorps} }`;
+        const fermeture = `{ ${this.captures(codeCorps, true)}(${signature})${leve ? ' throws' : ''} -> [Double] in ${codeCorps} }`;
         const point: TypeValeur = { genre: 'fiche', champs: [{ nom: 't', type: NOMBRE }, { nom: 'y', type: nombres }] };
         const nomP = this.types.swift(point);
         const raide = a[5]?.type === 'booleen' && a[5].valeur ? 'true' : 'false';
@@ -1249,7 +1251,7 @@ export class Valeurs {
     const { corps: rendu } = this.dansUneFermeture(recues, () => this.expr(corps));
     const fermeture = (retour: TypeValeur, code: string) => {
       const leve = /\btry\b(?!!)/.test(code);
-      return { texte: `{ ${this.captures(code)}(${signature})${leve ? ' throws' : ''} -> ${this.types.swift(retour)} in ${code} }`, leve };
+      return { texte: `{ ${this.captures(code, true)}(${signature})${leve ? ' throws' : ''} -> ${this.types.swift(retour)} in ${code} }`, leve };
     };
     let resultat: { code: string; type: TypeValeur; leve: boolean };
     switch (valeur.operation) {
@@ -1576,11 +1578,12 @@ export class Valeurs {
    * Les calculs de la page lus dans le test d'un « dont » : capturés une fois avant le filtre (« [meilleur =
    * meilleur] in »). Sinon, la propriété Swift serait recalculée pour chaque élément de la liste.
    */
-  private captures(test: string): string {
+  private captures(test: string, signee = false): string {
     const lus = [...this.portee.variables.values()]
       .filter((l) => l.calcul && new RegExp(`(?<![\\w.$\`])${l.code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w(\`])`).test(test))
       .map((l) => `${l.code} = ${l.code}`);
-    return lus.length ? `[${[...new Set(lus)].join(', ')}] in ` : '';
+    // Une fermeture signée (« (x: Double) -> Bool in ») prend sa capture devant sa signature : un seul « in ».
+    return lus.length ? `[${[...new Set(lus)].join(', ')}] ${signee ? '' : 'in '}` : '';
   }
 
   private testElement(test: Test, champs: string[], de: TypeValeur): string {

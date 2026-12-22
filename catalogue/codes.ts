@@ -280,6 +280,8 @@ export const CODES: Record<string, string> = {
   "vers-variable-pas-un-lien": "HUM-0246",
   "lien-vers-pas-un-texte": "HUM-0247",
   "valeur-champ-dans-une-boucle": "HUM-0248",
+  "champ-lu-hors-de-sa-boucle": "HUM-3742",
+  "champ-repete-dans-un-formulaire": "HUM-3743",
   "valeur-case-pas-vrai-faux": "HUM-0249",
   "valeur-champ-pas-un-texte": "HUM-0250",
   "rediriger-avec-sans-page": "HUM-0251",

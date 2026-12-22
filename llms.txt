@@ -902,6 +902,8 @@ serveur "boutique" :
 - HUM-0246 Une adresse lue dans une variable, ailleurs que sur un lien : (une adresse lue dans une variable) s'applique à un lien
 - HUM-0247 Un lien vers une variable qui n’est pas une adresse : un lien vers une variable attend une adresse en texte
 - HUM-0248 « avec valeur » sur un champ répété par « pour chaque » : ne s’écrit pas pour un champ placé dans « pour chaque »
+- HUM-3742 Un champ répété, lu hors de « pour chaque » : chaque ligne a le sien. Lisez-le dans la boucle
+- HUM-3743 Un champ répété dans un seul formulaire : est répété dans le formulaire
 - HUM-0249 Une case à cocher qui part d’un texte : la valeur de départ d’une case à cocher est vrai ou faux
 - HUM-0250 Un champ qui part d’une liste ou d’une fiche : la valeur de départ d’un champ est un texte ou un nombre
 - HUM-0251 Des paramètres donnés à une adresse externe : demande une page

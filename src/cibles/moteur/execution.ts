@@ -404,6 +404,14 @@ export function modele(el, boite, propriete = 'value') {
   });
 }
 
+/** Les boutons radio d'une ligne forment leur propre groupe : sans cela, choisir dans une ligne viderait les autres. */
+const groupes = new WeakMap();
+let dernierGroupe = 0;
+export function groupeDeLigne(boite, nom) {
+  if (!groupes.has(boite)) groupes.set(boite, nom + '-' + ++dernierGroupe);
+  return groupes.get(boite);
+}
+
 /**
  * Une condition : test rend le numéro de la branche à montrer, ou -1. blocs : [gabarit, liaisons], ou null pour une
  * branche qui n'affiche rien à cet endroit.
@@ -547,7 +555,21 @@ export function chaque(debut, liste, g, lier, animer) {
     if (positions) animer.apres(lignes, fin, positions);
   }
 
+  /** Le contenu d'une ligne a changé sur place (« changer t.fait ») : c'est la même ligne, avec ce que la personne y a écrit. */
+  function reprendreSurPlace(cles) {
+    if (lignes.length !== cles.length) return;
+    let nouvelles, anciennes;
+    for (let i = 0; i < cles.length; i++) {
+      // Avec un identifiant, une autre valeur est une autre ligne.
+      if (lignes[i].k === cles[i] || cles[i][0] === 'i' || lignes[i].k[0] === 'i') continue;
+      nouvelles ??= new Set(cles);
+      anciennes ??= new Set(lignes.map((l) => l.k));
+      if (!nouvelles.has(lignes[i].k) && !anciennes.has(cles[i])) lignes[i].k = cles[i];
+    }
+  }
+
   function miseAJour(valeurs, cles) {
+    reprendreSurPlace(cles);
     // Le cas le plus courant : le début n'a pas bougé, seules des lignes s'ajoutent ou partent à la fin.
     let communes = 0;
     while (communes < lignes.length && communes < valeurs.length && lignes[communes].k === cles[communes]) communes++;

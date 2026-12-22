@@ -27,6 +27,8 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
       return { genre: 'booleen' };
     case 'choix':
       return typeDe(valeur.alors, contexte);
+    case 'nomsDeLApi':
+      return typeDe(valeur.valeur, contexte);
     case 'champ': {
       const sorte = contexte.sortes?.get(valeur.id);
       return sorte === 'nombre' ? { genre: 'nombre' } : sorte === 'case' ? { genre: 'booleen' } : { genre: 'texte' };

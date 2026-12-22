@@ -63,6 +63,15 @@ function renommer<T>(valeur: T, noms: Map<string, string>): T {
     if (objet.type === 'FonctionAnonyme' && Array.isArray(objet.parametres)) {
       resultat.parametres = (objet.parametres as { nom: string; ligne: number }[]).map((p) => ({ ...p, nom: noms.get(p.nom) ?? p.nom }));
     }
+    // « envoyer requete … avec decisions » : le nom de la variable est celui de la donnée envoyée ; il reste celui qui est écrit.
+    if (objet.type === 'Requete' && !objet.parId && Array.isArray(objet.donnees)) {
+      const cles = objet.cles as (string | undefined)[] | undefined;
+      const gardees = (objet.donnees as { type: string; nom?: string }[]).map((d, i) => cles?.[i] ?? (d.type === 'Reference' && noms.has(d.nom!) ? d.nom : undefined));
+      if (gardees.some((c) => c !== undefined)) resultat.cles = gardees;
+    }
+    // « telecharger notes en csv » : le fichier s'appelle toujours « notes.csv ».
+    const liste = objet.liste as { type?: string; nom?: string } | undefined;
+    if (objet.type === 'TelechargementCsv' && liste?.type === 'Reference' && noms.has(liste.nom!)) resultat.fichier ??= liste.nom;
     // « {nom} », « {client.ville} », « {prix en FC} » dans un texte.
     if (objet.type === 'variable' && typeof objet.valeur === 'string') {
       resultat.valeur = objet.valeur.replace(/^[^.\s]+/, (debut) => noms.get(debut) ?? debut);

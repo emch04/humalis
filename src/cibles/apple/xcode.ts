@@ -120,6 +120,15 @@ const xmlEsc = (valeur: string): string => valeur
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&apos;');
 
+/**
+ * La barre des menus du Mac montre le nom du produit (« Masquer Boutique »), pas le nom affiché : il prend celui du bloc
+ * « site : ». Le fichier .app, le programme et le module Swift gardent celui du projet, que les scripts connaissent.
+ */
+function nomDuProduit(o: OptionsXcode): string[] {
+  if (o.nomAffiche === o.nom) return ['PRODUCT_NAME = "$(TARGET_NAME)";'];
+  return ['EXECUTABLE_NAME = "$(TARGET_NAME)";', 'PRODUCT_MODULE_NAME = "$(TARGET_NAME)";', `PRODUCT_NAME = ${pb(o.nomAffiche.replace(/[/:]+/g, '-'))};`, 'WRAPPER_NAME = "$(TARGET_NAME).app";'];
+}
+
 function reglagesCible(o: OptionsXcode, debug: boolean): string[] {
   const infos = Object.entries(o.infos ?? {}).map(([cle, valeur]) => `INFOPLIST_KEY_${cle} = ${pb(valeur)};`);
   return [
@@ -149,7 +158,7 @@ function reglagesCible(o: OptionsXcode, debug: boolean): string[] {
     '"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";',
     `MARKETING_VERSION = ${o.version ?? "1.0"};`,
     `PRODUCT_BUNDLE_IDENTIFIER = ${pb(o.identifiant)};`,
-    'PRODUCT_NAME = "$(TARGET_NAME)";',
+    ...nomDuProduit(o),
     'SDKROOT = auto;',
     'SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";',
     'SUPPORTS_MACCATALYST = NO;',
@@ -573,9 +582,9 @@ export function schemaXcode(nom: string, essais = false, autre?: { nom: string; 
 
 /**
  * Les droits de l'application : le Mac l'enferme dans son bac à sable, et lui
- * ouvre seulement le réseau sortant (et les fichiers choisis, s'il en faut).
+ * ouvre seulement le réseau sortant (et les fichiers choisis, s'il en faut : lus, ou écrits par « Enregistrer sous »).
  */
-export function droits(fichiers: boolean, notifications?: 'ios' | 'mac', position = false, domaine?: string, connexionApple = false, groupe?: string, autres = '', appareils: { micro?: boolean; camera?: boolean } = {}, domaineCles?: string): string {
+export function droits(fichiers: boolean | 'ecrire', notifications?: 'ios' | 'mac', position = false, domaine?: string, connexionApple = false, groupe?: string, autres = '', appareils: { micro?: boolean; camera?: boolean } = {}, domaineCles?: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -584,7 +593,7 @@ export function droits(fichiers: boolean, notifications?: 'ios' | 'mac', positio
 	<true/>
 	<key>com.apple.security.network.client</key>
 	<true/>${fichiers ? `
-	<key>com.apple.security.files.user-selected.read-only</key>
+	<key>com.apple.security.files.user-selected.${fichiers === 'ecrire' ? 'read-write' : 'read-only'}</key>
 	<true/>` : ''}${appareils.micro ? `
 	<key>com.apple.security.device.audio-input</key>
 	<true/>` : ''}${appareils.camera ? `

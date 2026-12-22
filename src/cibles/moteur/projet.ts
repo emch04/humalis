@@ -13,6 +13,7 @@ import { entetesDuSite, noteEntetes, peutEcrireLesEntetes } from '../commun/ente
 import { avecLangueDeRendu } from '../statique/valeurs.js';
 import { TRAVAILLEUR_NOTIFICATIONS } from '../serveur/logique.js';
 import type { Application, ComposantHumalis, DispositionRI, Ecran, NoeudVue } from '../../ri/types.js';
+import { avecRefusDits } from '../../ri/refus.js';
 import { captureClient, codeCaptureNavigateur } from '../capture-erreurs.js';
 import { copiesDesDossiers, copiesDesMedias, type InfoMedia } from '../../ri/medias.js';
 import { simplifier } from '../../analyse/elements.js';
@@ -144,6 +145,7 @@ export function genererProjetMoteur(application: Application, options: OptionsMo
 }
 
 function produire(application: Application, options: OptionsMoteur): Map<string, string> {
+  application = avecRefusDits(application);
   const fichiers = new Map<string, string>();
   const chemins = cheminsDesPages(application);
   const externes: ContexteMoteur['externes'] = new Map();
