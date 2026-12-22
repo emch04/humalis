@@ -324,6 +324,16 @@ public sealed record ChoixPossible(string Valeur, string Texte)
     public override string ToString() => Texte;
 }
 
+/// <summary>Les polices du thème (« police texte … »). Sans elles : celles de Windows.</summary>
+public static class Polices
+{
+    public static FontFamily? Titres;
+    /// <summary>« police titres "…" graisse 500 » : la graisse des titres. Sans elle : celle de leur style.</summary>
+    public static FontWeight? GraisseTitres;
+    public static FontFamily? Texte;
+    public static FontFamily Code = new("Cascadia Mono, Consolas, Courier New");
+}
+
 public static class UI
 {
     // ─── Assembler ───────────────────────────────────────────────────────
@@ -518,6 +528,28 @@ public static class UI
         return zone;
     }
 
+    /// <summary>« ligne avec nom "…" et cliquable : » : tout le bloc se clique. Derrière lui, un vrai bouton pour le clavier et le Narrateur ;
+    /// un bouton, un lien ou un champ du bloc garde son propre clic.</summary>
+    public static FrameworkElement Cliquable(FrameworkElement contenu, Func<string> nom, Func<Task>? action, string id)
+    {
+        var bouton = new Button
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
+            Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse("<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"Button\"><Border Background=\"Transparent\"/></ControlTemplate>"),
+        };
+        AutomationProperties.SetAutomationId(bouton, id);
+        new Effet(() => AutomationProperties.SetName(bouton, nom()));
+        var grille = new Grid { Cursor = Cursors.Hand, Background = Brushes.Transparent, HorizontalAlignment = contenu.HorizontalAlignment, VerticalAlignment = contenu.VerticalAlignment, Margin = contenu.Margin };
+        contenu.Margin = new Thickness(0);
+        grille.Children.Add(bouton);
+        grille.Children.Add(contenu);
+        if (action is null) return grille;
+        bouton.Click += (_, e) => { e.Handled = true; Lancer(action); };
+        // Un texte ou une image du bloc est devant le bouton : son clic remonte jusqu'ici. Celui d'un bouton ou d'un champ est déjà pris.
+        contenu.MouseLeftButtonUp += (_, e) => { if (e.Handled) return; e.Handled = true; Lancer(action); };
+        return grille;
+    }
+
     /// <summary>« quand l'utilisateur clique sur » une image ou un texte : il devient un bouton pour le clavier aussi.</summary>
     public static FrameworkElement AuClic(FrameworkElement element, Func<Task> action)
     {
@@ -571,6 +603,8 @@ public static class UI
         var t = Texte(texte, id);
         t.FontSize = taillesTitres[Math.Clamp(niveau, 1, 6) - 1];
         t.FontWeight = niveau <= 2 ? FontWeights.Bold : FontWeights.SemiBold;
+        if (Polices.Titres is { } police) t.FontFamily = police;
+        if (Polices.GraisseTitres is { } graisse) t.FontWeight = graisse;
         AutomationProperties.SetHeadingLevel(t, (AutomationHeadingLevel)Math.Clamp(niveau, 1, 9));
         return t;
     }
@@ -587,7 +621,7 @@ public static class UI
     public static FrameworkElement Code(string code) => new Border
     {
         Padding = new Thickness(12), CornerRadius = new CornerRadius(6), Background = Apparence.FondDiscret,
-        Child = new TextBlock { Text = code, FontFamily = new FontFamily("Cascadia Mono, Consolas"), TextWrapping = TextWrapping.Wrap },
+        Child = new TextBlock { Text = code, FontFamily = Polices.Code, TextWrapping = TextWrapping.Wrap },
     };
 
     // ─── Agir ────────────────────────────────────────────────────────────
@@ -612,11 +646,11 @@ public static class UI
     }
 
     /// <summary>Un élément qui se clique (un avatar visé par son nom) : un vrai bouton, sans cadre, lu sous ce nom.</summary>
-    public static Button BoutonAutour(FrameworkElement contenu, Func<Task>? clic, string nom, string? id = null)
+    public static Button BoutonAutour(FrameworkElement contenu, Func<Task>? clic, Func<string> nom, string? id = null)
     {
         var b = new Button { Content = contenu, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = Brushes.Transparent, Cursor = Cursors.Hand };
         if (id is not null) AutomationProperties.SetAutomationId(b, id);
-        AutomationProperties.SetName(b, nom);
+        new Effet(() => AutomationProperties.SetName(b, nom()));
         b.Click += (_, _) => Lancer(clic);
         return b;
     }
@@ -855,6 +889,9 @@ public static class UI
         return grille;
     }
 
+    /// <summary>« avec valeur … » : ce que le champ contient au départ, selon sa sorte.</summary>
+    public static object? Depart(object? v, string sorte) => sorte == "case" ? V.B(v) : sorte == "nombre" ? (v is null ? null : V.N(v)) : V.T(v);
+
     /// <summary>
     /// Un champ : son libellé au-dessus, et la saisie qui convient à sa sorte. La valeur vit dans un Signal :
     /// la page la lit, « vider champ » ou « avec valeur » l'écrivent.
@@ -869,7 +906,7 @@ public static class UI
         t.VerticalContentAlignment = VerticalAlignment.Top;
         t.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
         t.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-        t.FontFamily = new FontFamily("Cascadia Mono, Consolas, Courier New");
+        t.FontFamily = Polices.Code;
         SpellCheck.SetIsEnabled(t, false);
         var sortie = false;
         t.PreviewKeyDown += (_, e) =>
@@ -902,7 +939,38 @@ public static class UI
         t.LostKeyboardFocus += (_, _) => sortie = false;
     }
 
-    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<object?>? etiquettes = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null, Action? change = null)
+    /// <summary>« avec interrupteur » : une glissière et son texte ; le Narrateur dit son nom et son état.</summary>
+    private static ToggleButton Interrupteur(string libelle)
+    {
+        var rond = new System.Windows.Shapes.Ellipse { Width = 12, Height = 12, Margin = new Thickness(3, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center };
+        var piste = new Border { Width = 40, Height = 20, CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Child = rond, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        var contenu = new StackPanel { Orientation = Orientation.Horizontal };
+        contenu.Children.Add(piste);
+        contenu.Children.Add(new TextBlock { Text = libelle, VerticalAlignment = VerticalAlignment.Center });
+        var t = new ToggleButton
+        {
+            Content = contenu, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(2),
+            Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse("<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" TargetType=\"ToggleButton\"><Border Background=\"Transparent\" Padding=\"{TemplateBinding Padding}\"><ContentPresenter/></Border></ControlTemplate>"),
+        };
+        AutomationProperties.SetName(t, libelle);
+        void Dessiner()
+        {
+            var allume = t.IsChecked == true;
+            rond.HorizontalAlignment = allume ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            piste.Background = allume ? Apparence.Accent : Brushes.Transparent;
+            // Hors service, tout pâlit ; sinon le rond et le bord gardent un contraste franc avec la page.
+            piste.BorderBrush = allume ? Apparence.Accent : SystemColors.GrayTextBrush;
+            rond.Fill = allume ? Brushes.White : SystemColors.GrayTextBrush;
+            contenu.Opacity = t.IsEnabled ? 1 : 0.5;
+        }
+        t.Checked += (_, _) => Dessiner();
+        t.Unchecked += (_, _) => Dessiner();
+        t.IsEnabledChanged += (_, _) => Dessiner();
+        Dessiner();
+        return t;
+    }
+
+    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<object?>? etiquettes = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null, Action? change = null, bool interrupteur = false)
     {
         // « quand l'utilisateur change … » : ce que la personne choisit, jamais ce que la page pose dans le champ.
         var posee = false;
@@ -926,13 +994,15 @@ public static class UI
             // « avec valeur … » : la valeur de départ est suivie tant que la personne n'a rien changé.
             var touche = false;
             var ecriture = false;
-            valeur.Change += _ => { if (!ecriture) touche = true; };
+            object? valeurDeDepart = null;
+            // Revenu à sa valeur de départ (un formulaire envoyé), le champ la suit de nouveau.
+            valeur.Change += v => { if (!ecriture) touche = !V.Egal(v, valeurDeDepart); };
             new Effet(() =>
             {
-                var v = depart();
+                valeurDeDepart = Depart(depart(), sorte);
                 if (touche) return;
                 ecriture = true;
-                try { valeur.Ecrire(sorte == "case" ? V.B(v) : sorte == "nombre" ? (v is null ? null : V.N(v)) : V.T(v)); }
+                try { valeur.Ecrire(valeurDeDepart); }
                 finally { ecriture = false; }
             });
         }
@@ -941,7 +1011,7 @@ public static class UI
         {
             case "case":
             {
-                var c = new CheckBox { Content = libelle };
+                ToggleButton c = interrupteur ? Interrupteur(libelle) : new CheckBox { Content = libelle };
                 c.Checked += (_, _) => Choisir(true);
                 c.Unchecked += (_, _) => Choisir(false);
                 new Effet(() => { var v = V.B(valeur.Lire()); Poser(() => c.IsChecked = v); });
@@ -1036,8 +1106,48 @@ public static class UI
         if (sorte == "case") return saisie;
         var pile = new PileHumalis { Ecart = 0 };
         pile.Children.Add(Libelle(libelle));
-        pile.Children.Add(AvecIndice(saisie, () => saisie switch { TextBox t => t.Text.Length == 0, PasswordBox p => p.Password.Length == 0, _ => false }, indice));
+        var lue = AvecIndice(saisie, () => saisie switch { TextBox t => t.Text.Length == 0, PasswordBox p => p.Password.Length == 0, _ => false }, indice);
+        pile.Children.Add(saisie is PasswordBox secret ? AvecOeil(secret, lue, valeur, libelle, desactive, entree) : lue);
         return pile;
+    }
+
+    private static readonly Signal tourSecrets = new(0.0);
+    /// <summary>Un mot de passe montré se cache de nouveau dès qu'un événement le lit (l'envoi du formulaire, la connexion).</summary>
+    public static void CacherSecrets() => tourSecrets.Ecrire(V.N(tourSecrets.Valeur) + 1);
+
+    /// <summary>L'œil d'un mot de passe : montrer ce qu'on a tapé, puis le cacher.</summary>
+    private static FrameworkElement AvecOeil(PasswordBox cache, FrameworkElement lue, Signal valeur, string libelle, Func<bool>? desactive, Action? entree)
+    {
+        var grille = new Grid();
+        cache.Padding = new Thickness(cache.Padding.Left, cache.Padding.Top, 40, cache.Padding.Bottom);
+        var clair = new TextBox { Visibility = Visibility.Collapsed, Padding = cache.Padding };
+        AutomationProperties.SetName(clair, libelle);
+        clair.TextChanged += (_, _) => { if (clair.Visibility == Visibility.Visible) valeur.Ecrire(clair.Text); };
+        new Effet(() => { var v = V.T(valeur.Lire()); if (clair.Visibility == Visibility.Visible && clair.Text != v) clair.Text = v; });
+        if (entree is not null) clair.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; entree(); } };
+        var dessin = new TextBlock { FontFamily = Icones.Police, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+        var oeil = new Button { Content = dessin, Width = 32, Height = 28, Padding = new Thickness(0), Margin = new Thickness(0, 0, 4, 0), Background = Brushes.Transparent, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        void Montrer(bool visible)
+        {
+            var avaitLeFocus = cache.IsKeyboardFocusWithin || clair.IsKeyboardFocusWithin;
+            // Caché, le texte en clair ne reste nulle part dans la fenêtre.
+            clair.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            clair.Text = visible ? V.T(valeur.Valeur) : "";
+            lue.Visibility = visible ? Visibility.Hidden : Visibility.Visible;
+            dessin.Text = visible ? "\uED1A" : "\uE890";
+            var nom = visible ? "Masquer le mot de passe" : "Afficher le mot de passe";
+            oeil.ToolTip = nom;
+            AutomationProperties.SetName(oeil, nom);
+            if (!avaitLeFocus) return;
+            if (visible) { clair.Focus(); clair.CaretIndex = clair.Text.Length; } else cache.Focus();
+        }
+        oeil.Click += (_, _) => Montrer(clair.Visibility != Visibility.Visible);
+        new Effet(() => { tourSecrets.Lire(); Montrer(false); });
+        if (desactive is not null) new Effet(() => { clair.IsEnabled = !desactive(); oeil.IsEnabled = !desactive(); });
+        grille.Children.Add(lue);
+        grille.Children.Add(clair);
+        grille.Children.Add(oeil);
+        return grille;
     }
 
     // ─── Éléments d'une ligne ────────────────────────────────────────────

@@ -244,6 +244,11 @@ export class GenerateurMoteur extends GenerateurPage {
   }
 
   /** « l'ordre de taches change » : appelé après chaque déplacement. */
+  /** Chaque ligne que le moteur crée a ses propres signaux. */
+  protected override get valeursParLigne(): boolean {
+    return false;
+  }
+
   protected override enregistrer(gestionnaire: Gestionnaire, parametres: Parametre[], champsBoucle: string[] = []): void {
     // « quand un evenement "tour" arrive » : une fonction, inscrite auprès du salon tant que la page est ouverte.
     if (gestionnaire.declencheur === 'evenementSalon') {
@@ -702,7 +707,7 @@ export class GenerateurMoteur extends GenerateurPage {
             : action.type === 'suppression'
               ? `await serveur.supprimer(${adresseJs(action, x, chaine)}, ${action.seul ? 'null' : `${x(action.objet)}.id`}${options}${action.confirmations ? `, { ${action.confirmations.map((c) => `${chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }` : ''});`
               : `await serveur.modifier(${adresseJs(action, x, chaine)}, ${action.seul ? 'null' : `${x(action.objet)}.id`}, { ${action.changements.map((c) => `${action.source === undefined ? camel(c.champ) : chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }${options});`;
-        const facultatif = action.objet.type === 'variable' && this.contexte.facultatives?.has(action.objet.nom);
+        const facultatif = action.type === 'telechargementBon' && action.objet.type === 'variable' && this.contexte.facultatives?.has(action.objet.nom);
         if (facultatif) e.bloc(`if (${x(action.objet)} !== null) {`, () => e.ligne(appel));
         else e.ligne(appel);
         this.apresAppel(e, true, suivi);
@@ -940,6 +945,20 @@ export class GenerateurMoteur extends GenerateurPage {
         e.ligne(`revenir(${action.vers !== undefined ? chaine(this.fichier(action.vers)) : ''});`);
         return true;
       case 'essayer': {
+        // Autour d'un événement qui peut refuser : le refus s'affiche et l'événement s'arrête. Une faute du code produit, elle, sort.
+        if (action.implicite) {
+          e.bloc('try {', () => this.ecrireActions(e, action.corps, locales, modif), '} catch (erreur) {');
+          e.indenter(() => {
+            e.ligne("if (erreur?.name !== 'Error') throw erreur;");
+            if (action.siErreur.length) {
+              e.ligne('const raison = erreur.message;');
+              this.avecHors(['raison'], () => this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modif));
+            }
+            e.ligne(this.arret);
+          });
+          e.ligne('}');
+          return true;
+        }
         const n = ++this.compteurs.essais;
         const echecs = `$echecsEssai${n}`;
         const raison = `$raison${n}`;
@@ -1402,7 +1421,7 @@ ${this.avecPlanificateur(corps.texte())}}
           sortie.push(el('div', [], [], [`choixFichier(@, { ${reglages.join(', ')} });`]));
           break;
         }
-        sortie.push(...this.enfantM(this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aideMoteur(noeud, env))), env));
+        sortie.push(...this.enfantM(this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aideMoteur(noeud, env)), env), env));
         break;
       case 'carte': {
         const e = new Ecrivain();
@@ -1662,16 +1681,18 @@ ${this.avecPlanificateur(corps.texte())}}
   private elementM(noeud: Element, env: Environnement | null): MElement {
     const lucideIcone = noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
     // « bouton icone "…" avec nom "…" » : l'icône seule ; le nom va dans aria-label.
-    const seule = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
+    const seule = noeud.reglages?.seule === true;
     // « icone ("soleil" si theme est sombre sinon "lune") » : une zone suivie dans le même élément ; seul le dessin change.
     const choix = noeud.reglages?.iconeValeur;
+    // Sans texte à côté, l'icône n'a pas de marge.
+    const classeIcone = seule ? 'humalis-icone humalis-icone-seule' : 'humalis-icone';
     const icone: M | undefined = choix
       ? {
-          zone: `[${codeDuChoix(choix, (t) => conditionJs(t, this.contexte), (nom) => `icone(${chaine(lucideDe(nom))}, 'humalis-icone')`)}]`,
-          initial: env ? iconeHtml(lucideDe(String(evaluer(choix, env))), 'humalis-icone') : '',
+          zone: `[${codeDuChoix(choix, (t) => conditionJs(t, this.contexte), (nom) => `icone(${chaine(lucideDe(nom))}, ${chaine(classeIcone)})`)}]`,
+          initial: env ? iconeHtml(lucideDe(String(evaluer(choix, env))), classeIcone) : '',
         }
-      : lucideIcone ? { brut: iconeHtml(lucideIcone, 'humalis-icone') } : undefined;
-    const contenu: M[] = [...(icone ? [icone] : []), ...(seule !== undefined ? [] : this.contenuM(noeud.contenu, noeud.genre, env, noeud.id))];
+      : lucideIcone ? { brut: iconeHtml(lucideIcone, classeIcone) } : undefined;
+    const contenu: M[] = [...(icone ? [icone] : []), ...(seule ? [] : this.contenuM(noeud.contenu, noeud.genre, env, noeud.id))];
     switch (noeud.genre) {
       case 'titre':
       case 'soustitre': {
@@ -1707,12 +1728,15 @@ ${this.avecPlanificateur(corps.texte())}}
    * Le nom lu par le lecteur d'écran : « bouton "E" avec description "…" » (dans la langue courante),
    * sinon celui d'un « bouton icone "…" avec nom "…" ».
    */
-  private nomLuM(noeud: Element, seule: string | undefined, env: Environnement | null): [string, Attr][] {
+  private nomLuM(noeud: Element, seule: boolean, env: Environnement | null): [string, Attr][] {
     const r = noeud.reglages;
     const lue = this.descriptionLue(r, env ?? new Environnement(this.contexte.types)).description;
     if (lue) return [['aria-label', lue]];
     if (r?.description !== undefined) return [['aria-label', r.descriptionLangues ? { js: messageEnCode(r.descriptionLangues, chaine), initial: r.description } : r.description]];
-    return seule !== undefined ? [['aria-label', seule]] : [];
+    if (!seule) return [];
+    // « avec nom "Supprimer {p.nom}" » : le nom suit sa valeur, dans la langue courante.
+    const fixe = texteLitteral(noeud.contenu);
+    return [['aria-label', fixe ?? { js: contenuJs(noeud.contenu, this.contexte), initial: env ? this.txt(noeud.contenu, env) : '' }]];
   }
 
   /** Les classes d'un bloc ; « ligne avec style "nuit" si nuit : » : la classe suit la condition pendant que la page vit. */
@@ -1829,11 +1853,11 @@ ${this.avecPlanificateur(corps.texte())}}
     };
     switch (sorte) {
       case 'case':
-        return el('label', [['class', 'humalis-case']], [el('input', options(this.communM(noeud, [['type', 'checkbox']])), [], [`modele(@, ${boite}, 'checked');`]), ...libelle]);
+        return el('label', [['class', saisie?.interrupteur ? 'humalis-case humalis-interrupteur' : 'humalis-case']], [el('input', options(this.communM(noeud, [['type', 'checkbox'], ...(saisie?.interrupteur ? [['role', 'switch'] as [string, Attr]] : [])])), [], [`modele(@, ${boite}, 'checked');`]), ...libelle]);
       case 'choix': {
         const classes = this.classes(noeud);
         const radios = parmi((v, initial, texte, texteInitial) => el('label', [], [
-          el('input', [['type', 'radio'], ['name', noeud.id], ['value', { js: v, initial }], ['checked', { js: `${boite}.v === ${v}`, initial: false }], ['oninput', `() => { ${boite}.v = ${v}; }`]]),
+          el('input', [['type', 'radio'], ['name', this.champsDeBoucle.has(noeud.id) ? { js: `groupeDeLigne(${boite}, ${chaine(noeud.id)})`, initial: noeud.id } : noeud.id], ['value', { js: v, initial }], ['checked', { js: `${boite}.v === ${v}`, initial: false }], ['oninput', `() => { ${boite}.v = ${v}; }`]]),
           { js: texte, initial: texteInitial },
         ]));
         return el('fieldset', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['data-humalis', noeud.id], ['class', classes ? `${classes} humalis-choix` : 'humalis-choix'], ...this.evenementsDe(noeud.id), ...this.desactiveM(noeud, env)], [el('legend', [], libelle), radios]);
@@ -1983,12 +2007,12 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
 export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_DIRECT, ...NOMS_ENREGISTREMENT, ...NOMS_SONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
 
-const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'ecouterLeCollage', 'fichierColle', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
+const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'ecouterLeCollage', 'fichierColle', 'modele', 'groupeDeLigne', 'si', 'chaque', 'zone', 'contenu', 'executer'];
 const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'blocReglable', 'suivreLeBas', 'mettreEnForme', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'octetsDuFichierHumalis', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'langueAutomatique', 'definirTheme'];
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde'];
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_EXPERIENCES_JS = NOMS_EXPERIENCES;
-const NOMS_SERVEUR = ['serveur', 'suitesDeLaPage', 'arreterLesReponses', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche', 'ADRESSES_DES_SOURCES'];
+const NOMS_SERVEUR = ['serveur', 'nomsDeLApi', 'suitesDeLaPage', 'arreterLesReponses', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche', 'ADRESSES_DES_SOURCES'];
 /** Les tableaux de données (tableaux.js). */
 /** Ce que la page prend de tableaux.js : le moteur, et les fonctions qu'appellent les descripteurs de tableaux. */
 export const NOMS_TABLEAUX = ['tableauHumalis', 'calculAttenduHumalis', 'tableauDonneesHumalis', 'REPOS_TABLEAU', 'agregerHumalis', 'calculLigneHumalis', 'compareLigneHumalis', 'decalerLigneHumalis', 'fonctionLigneHumalis'];

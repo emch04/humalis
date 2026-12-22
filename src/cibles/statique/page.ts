@@ -1,6 +1,6 @@
 import { litLeStatut, STATUT_DE_L_ERREUR } from '../../analyse/statut-erreur.js';
 import { codeDuChoix, lucideDe } from '../commun/icone-choix.js';
-import { champsAffiches, type Affichage } from '../commun/champs-affiches.js';
+import { champsAffiches, contientUnChamp, type Affichage } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
 import { htmlMisEnForme } from '../commun/mise-en-forme.js';
 import { litUneExperience } from '../../ri/experiences.js';
@@ -266,6 +266,12 @@ export class GenerateurPage {
 
   protected readonly champsDeBoucle = new Set<string>();
   protected readonly champsParRepetition = new Map<NoeudVue, string[]>();
+  /** Site statique : les boucles qui contiennent un champ. Leurs lignes ont une identité (suivreLignes), où leurs champs rangent une valeur par ligne. */
+  private readonly bouclesAChamps = new Map<NoeudVue, { suivi: string; cle: string; dans?: string }>();
+  /** Un champ de boucle a sa valeur dans un objet, par ligne ; le moteur, lui, donne un signal à chaque ligne qu'il crée. */
+  protected get valeursParLigne(): boolean {
+    return true;
+  }
 
   // ─── Recensement ────────────────────────────────────────────────────────
 
@@ -291,7 +297,7 @@ export class GenerateurPage {
             if (formulaire !== undefined) this.formulaires.get(formulaire)?.champs.push(noeud.id);
             if (boucles.length > 0) {
               this.champsDeBoucle.add(noeud.id);
-              champsBoucle.push(noeud.id);
+              if (!this.valeursParLigne) champsBoucle.push(noeud.id);
             }
           }
           if (formulaire !== undefined && (noeud.genre === 'champ' || noeud.genre === 'bouton')) {
@@ -334,6 +340,10 @@ export class GenerateurPage {
         case 'repetition': {
           this.contexte.types.set(noeud.variable, noeud.typeVariable);
           const dedans = [...boucles, { nom: noeud.variable, type: noeud.typeVariable }, ...(noeud.rang ? [{ nom: noeud.rang, type: { genre: 'nombre' } as const }] : [])];
+          if (this.valeursParLigne) {
+            this.recenserLignes(noeud, dedans, formulaire, champsBoucle);
+            break;
+          }
           const champsLocaux = [...champsBoucle];
           this.recenser(noeud.corps, dedans, formulaire, champsLocaux);
           const propres = champsLocaux.slice(champsBoucle.length);
@@ -350,6 +360,21 @@ export class GenerateurPage {
           break;
       }
     }
+  }
+
+  /** Une boucle du site statique : `cles`, l'identité des lignes autour, arrive aux événements avec leurs variables. */
+  private recenserLignes(noeud: Extract<NoeudVue, { type: 'repetition' }>, dedans: Parametre[], formulaire: string | undefined, cles: string[]): void {
+    const cle = contientUnChamp(noeud.corps) ? nomJs(`cle_ligne_${noeud.variable}`) : undefined;
+    if (cle) this.bouclesAChamps.set(noeud, { suivi: this.nomUnique(`lignes_${noeud.variable}`), cle, ...(cles.length > 0 ? { dans: cles.at(-1)! } : {}) });
+    const autour = cle ? [...cles, cle] : cles;
+    const avant = new Set(this.champsDeBoucle);
+    this.recenser(noeud.corps, dedans, formulaire, autour);
+    if (cle) {
+      const propres = [...this.champsDeBoucle].filter((id) => !avant.has(id) && !this.contexte.champs.get(id)!.includes('['));
+      for (const id of propres) this.contexte.champs.set(id, `${this.contexte.champs.get(id)!}[${cle}]`);
+      this.champsParRepetition.set(noeud, propres);
+    }
+    for (const g of noeud.gestionnaires) this.enregistrer(g, dedans, autour);
   }
 
   protected enregistrer(gestionnaire: Gestionnaire, parametres: Parametre[], champsBoucle: string[] = []): void {
@@ -572,6 +597,8 @@ export class GenerateurPage {
     if (this.raccourcis.length > 0) options.push('raccourcis');
     this.besoins.session = /\butilisateur\.(connecte|admin|personne|seConnecter|seDeconnecter|supprimerMonCompte|creerMonCompte|confirmerMonAdresse)\b/.test(corps);
     if (this.besoins.session) options.push('session: true');
+    // Un champ que la page lit ailleurs que dans sa saisie (« si champ … », « Bonjour {champ …} ») : elle suit la frappe.
+    if (litUnChamp([this.ecran.vue.map(sansEvenements), this.ecran.calculs])) options.push('suivreSaisie: true');
 
     // Un écrivain vide rend une ligne vide : elle est laissée de côté.
     const code = [etat.texte(), fonctions.texte(), memoire.texte(), dessin.texte(), `\nhumalis.demarrer({ ${options.join(', ')} });\n`]
@@ -660,7 +687,14 @@ ${prise}${code}}
     }
     if (this.contexte.champs.size > 0) {
       e.ligne('// Ce qui est tapé dans les champs.');
-      for (const [id, variable] of this.contexte.champs) e.ligne(`let ${variable} = ${this.contexte.sortes?.get(id) === 'case' ? 'false' : "''"};`);
+      const depart = (id: string) => (this.contexte.sortes?.get(id) === 'case' ? 'false' : "''");
+      for (const [id, variable] of this.contexte.champs) if (!variable.includes('[')) e.ligne(`let ${variable} = ${depart(id)};`);
+      // Un champ dans un « pour chaque » : une valeur par ligne, rangée sous l'identité de la ligne.
+      for (const [noeud, { suivi }] of this.bouclesAChamps) {
+        const champs = (this.champsParRepetition.get(noeud) ?? []).map((id) => ({ nom: this.contexte.champs.get(id)!.replace(/\[.*$/, ''), depart: depart(id) }));
+        for (const c of champs) e.ligne(`const ${c.nom} = {};`);
+        e.ligne(`const ${suivi} = suivreLignes([${champs.map((c) => `[${c.nom}, ${c.depart}]`).join(', ')}]);`);
+      }
       // « avec valeur … » : la dernière valeur de départ posée dans le champ (dessiner() la pose).
       for (const [id, { suivi }] of this.departs) e.ligne(`let ${suivi} = ${this.contexte.sortes?.get(id) === 'case' ? 'false' : "''"};`);
     }
@@ -940,6 +974,8 @@ ${prise}${code}}
   /** Les lignes d'une boucle de la vue, avec la position de chacune (1 pour la première) si un événement la lit. */
   private enteteDeLignes(noeud: Extract<NoeudVue, { type: 'repetition' }>): string {
     const rang = noeud.rang ? `, depuisZero, _, ${nomJs(noeud.rang)} = depuisZero + 1` : '';
+    const lignes = this.bouclesAChamps.get(noeud);
+    if (lignes) return `...${lignes.suivi}(${expressionJs(noeud.liste, this.contexte)}${lignes.dans ? `, ${lignes.dans}` : ''}).flatMap(([${nomJs(noeud.variable)}, ${lignes.cle}]${rang}) => `;
     return `...${expressionJs(noeud.liste, this.contexte)}.flatMap((${nomJs(noeud.variable)}${rang}) => `;
   }
 
@@ -1183,10 +1219,7 @@ ${prise}${code}}
               : `await serveur.modifier(${chaine(action.adresse)}, ${x(action.objet)}.id, { ${action.changements
                   .map((c) => (camel(c.champ) === x(c.valeur) ? x(c.valeur) : `${camel(c.champ)}: ${x(c.valeur)}`))
                   .join(', ')} }${options});`;
-          // Une variable « = rien » pas encore lue n'a pas d'identifiant : rien n'est envoyé.
-          const facultatif = action.objet.type === 'variable' && this.contexte.facultatives?.has(action.objet.nom);
-          if (facultatif) e.bloc(`if (${x(action.objet)} !== null) {`, () => e.ligne(appel));
-          else e.ligne(appel);
+          e.ligne(appel);
           if (this.essaiEnCours) e.ligne(`if (serveur.echecs() > ${this.essaiEnCours}) return serveur.raison();`);
           else if (suivi) e.ligne(`if (${suivi}.refuse) ${this.arret}`);
           break;
@@ -1207,6 +1240,20 @@ ${prise}${code}}
           break;
         }
         case 'essayer': {
+          // Autour d'un événement qui peut refuser : le refus s'affiche et l'événement s'arrête. Une faute du code produit, elle, sort.
+          if (action.implicite) {
+            e.bloc('try {', () => this.ecrireActions(e, action.corps, locales, modifiees), '} catch (erreur) {');
+            e.indenter(() => {
+              e.ligne("if (erreur?.name !== 'Error') throw erreur;");
+              if (action.siErreur.length) {
+                e.ligne('const raison = erreur.message;');
+                this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modifiees);
+              }
+              e.ligne(this.arret);
+            });
+            e.ligne('}');
+            break;
+          }
           // « essayer : … si erreur : … », comme sur le web : le bloc est une fonction qui rend la raison d'un échec.
           const n = ++this.essaisEcrits;
           const echecs = `echecsEssai${n > 1 ? n : ''}`;
@@ -1501,7 +1548,7 @@ ${prise}${code}}
           break;
         }
         case 'widget':
-          this.ecrireEnfantJs(e, this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aide(noeud, this.environnement()))));
+          this.ecrireEnfantJs(e, this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aide(noeud, this.environnement())), this.environnement()));
           break;
         case 'carte':
           this.carteJs(e, noeud);
@@ -1614,15 +1661,17 @@ ${prise}${code}}
     const objet = (liste: [string, string][]) => `{ ${liste.map(([n, v]) => `${n}: ${v}`).join(', ')} }`;
     // Une icône avant le texte (avec icone "panier") : un enfant de plus, avant le contenu.
     const lucideIcone = noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
-    const seule = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
+    const seule = noeud.reglages?.seule === true;
     // « bouton "E" avec description "Ouvrir le profil" » : le nom lu, dans la langue courante ; sinon celui d'une icône seule.
     const nomLu = noeud.genre === 'bouton' && noeud.reglages?.description !== undefined
       ? (noeud.reglages.descriptionValeur ? contenuJs(noeud.reglages.descriptionValeur, this.contexte) : noeud.reglages.descriptionLangues ? messageEnCode(noeud.reglages.descriptionLangues, chaine) : chaine(noeud.reglages.description))
-      : seule !== undefined ? chaine(seule) : undefined;
+      : seule ? contenuJs(noeud.contenu, this.contexte) : undefined;
     // « icone ("soleil" si theme est sombre sinon "lune") » : le choix, refait à chaque dessin.
     const choix = noeud.reglages?.iconeValeur;
-    const iconeJs = choix ? codeDuChoix(choix, (t) => conditionJs(t, this.contexte), (nom) => `icone(${chaine(lucideDe(nom))}, 'humalis-icone')`) : lucideIcone ? `icone(${chaine(lucideIcone)}, 'humalis-icone')` : undefined;
-    const contenu = seule !== undefined && iconeJs ? iconeJs :
+    // Sans texte à côté, l'icône n'a pas de marge.
+    const classeIcone = chaine(seule ? 'humalis-icone humalis-icone-seule' : 'humalis-icone');
+    const iconeJs = choix ? codeDuChoix(choix, (t) => conditionJs(t, this.contexte), (nom) => `icone(${chaine(lucideDe(nom))}, ${classeIcone})`) : lucideIcone ? `icone(${chaine(lucideIcone)}, ${classeIcone})` : undefined;
+    const contenu = seule && iconeJs ? iconeJs :
       (iconeJs ? `${iconeJs}, ` : '') +
       (this.textesChanges.has(noeud.id)
         ? `textes[${chaine(noeud.id)}] ?? ${contenuJs(noeud.contenu, this.contexte)}`
@@ -1715,13 +1764,16 @@ ${prise}${code}}
     const rang = saisie?.etiquettes ? ', $rang' : '', texteLu = saisie?.etiquettes ? `(${expressionJs(saisie.etiquettes, this.contexte)})[$rang]` : '$valeur';
     switch (sorte) {
       case 'case': {
-        const liste = options(commun([['type', "'checkbox'"]]));
+        const liste = options(commun([['type', "'checkbox'"], ...(saisie?.interrupteur ? [['role', "'switch'"] as [string, string]] : [])]));
         liste.push(['checked', variable], ['oninput', `(evenement) => { ${variable} = evenement.target.checked; }`]);
-        return `creer('label', { class: 'humalis-case' }, creer('input', ${objet(liste)}), ${libelle})`;
+        return `creer('label', { class: 'humalis-case${saisie?.interrupteur ? ' humalis-interrupteur' : ''}' }, creer('input', ${objet(liste)}), ${libelle})`;
       }
       case 'choix': {
         const parmi = saisie?.parmi ? expressionJs(saisie.parmi, this.contexte) : '[]';
-        const radio = `creer('input', { type: 'radio', name: ${chaine(noeud.id)}, value: $valeur, checked: ${variable} === $valeur, oninput: () => { ${variable} = $valeur; } })`;
+        // Les boutons radio d'une ligne forment leur propre groupe.
+        const ligne = /\[(\w+)\]$/.exec(variable)?.[1];
+        const groupe_ = ligne ? `${chaine(`${noeud.id}-`)} + ${ligne}` : chaine(noeud.id);
+        const radio = `creer('input', { type: 'radio', name: ${groupe_}, value: $valeur, checked: ${variable} === $valeur, oninput: () => { ${variable} = $valeur; } })`;
         const classes = this.classes(noeud);
         const groupe: [string, string][] = [...this.repereJs(noeud.ligne), ["'data-humalis'", chaine(noeud.id)], ['class', chaine(classes ? `${classes} humalis-choix` : 'humalis-choix')], ...this.evenementsDe(noeud.id), ...this.desactiveJs(noeud)];
         return `creer('fieldset', ${objet(groupe)}, creer('legend', {}, ${libelle}), ...${parmi}.map(($valeur${rang}) => creer('label', {}, ${radio}, ${texteLu})))`;
@@ -1825,7 +1877,7 @@ ${prise}${code}}
           break;
         }
         case 'widget':
-          this.ecrireEnfantHtml(this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aide(noeud, env))), env, lignes);
+          this.ecrireEnfantHtml(this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aide(noeud, env)), env), env, lignes);
           break;
         case 'carte':
           this.carteHtml(noeud, env, lignes);
@@ -2132,12 +2184,12 @@ ${prise}${code}}
    * « quand l'utilisateur clique sur "Ouvrir le profil" » vise un avatar par son nom : il devient un bouton
    * qui porte ce nom pour le lecteur d'écran. Les autres widgets restent tels quels.
    */
-  protected avatarCliquable(noeud: Extract<NoeudVue, { type: 'widget' }>, enfant: Enfant): Enfant {
+  protected avatarCliquable(noeud: Extract<NoeudVue, { type: 'widget' }>, enfant: Enfant, env: Environnement | null): Enfant {
     const appels = noeud.genre === 'avatar' && noeud.nom !== undefined ? this.evenements.get(noeud.id)?.get('onclick') : undefined;
     if (!appels?.length) return enfant;
     const reference = appels.length === 1 && !appels[0].includes('(');
     const clic = reference ? appels[0] : appels.length === 1 ? `() => ${appels[0]}` : `async () => { ${appels.map((a) => `await ${a.includes('(') ? a : `${a}()`};`).join(' ')} }`;
-    return { tag: 'button', attrs: [['type', 'button'], ['class', 'humalis-avatar-bouton'], ['aria-label', noeud.nom!], ['onclick', clic]], enfants: [enfant] };
+    return { tag: 'button', attrs: [['type', 'button'], ['class', 'humalis-avatar-bouton'], ['aria-label', texteLitteral(noeud.nomLu!) ?? { js: contenuJs(noeud.nomLu!, this.contexte), initial: env ? String(evaluer(noeud.nomLu!, env) ?? '') : '' }], ['onclick', clic]], enfants: [enfant] };
   }
 
   /** Un arbre de widgets.ts, en JavaScript : `creer('tag', { … }, enfants…),`. */
@@ -2228,7 +2280,7 @@ ${prise}${code}}
     };
     switch (sorte) {
       case 'case':
-        return `<label class="humalis-case"><input${attributs(options([['type', 'checkbox'], ...base, ['checked', depart === true ? 'true' : undefined]]))}>${libelle}</label>`;
+        return `<label class="humalis-case${saisie?.interrupteur ? ' humalis-interrupteur' : ''}"><input${attributs(options([['type', 'checkbox'], ...(saisie?.interrupteur ? [['role', 'switch'] as [string, string]] : []), ...base, ['checked', depart === true ? 'true' : undefined]]))}>${libelle}</label>`;
       case 'choix': {
         const radios = parmi()
           .map(({ v, texte }) => `<label><input${attributs([['type', 'radio'], ['name', noeud.id], ['value', v]])}>${echapperTexte(texte)}</label>`)
@@ -2274,9 +2326,9 @@ ${prise}${code}}
     const commun = (avant: [string, string | undefined][] = []) =>
       attributs([this.repereHtml(noeud.ligne), ...avant, ['data-humalis', noeud.id], ['class', classes], ...(noeud.annonce ? ([['aria-live', 'polite'], ['aria-atomic', 'true']] as [string, string][]) : []), ...attributsRaccourci(noeud)]);
     const lucideHtml = noeud.reglages?.iconeValeur ? lucideDe(String(evaluer(noeud.reglages.iconeValeur, env))) : noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
-    const seuleHtml = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
+    const seuleHtml = noeud.reglages?.seule ? texteLitteral(noeud.contenu) ?? String(evaluer(noeud.contenu, env) ?? '') : undefined;
     const nomLuHtml = noeud.genre === 'bouton' && noeud.reglages?.description !== undefined ? this.descriptionLue(noeud.reglages, env).description?.initial ?? noeud.reglages.description : seuleHtml;
-    const contenu = (lucideHtml ? iconeHtml(lucideHtml, 'humalis-icone') : '') + (seuleHtml !== undefined && lucideHtml ? '' : this.contenuAccentHtml(noeud.contenu, noeud.genre, env));
+    const contenu = (lucideHtml ? iconeHtml(lucideHtml, seuleHtml !== undefined ? 'humalis-icone humalis-icone-seule' : 'humalis-icone') : '') + (seuleHtml !== undefined && lucideHtml ? '' : this.contenuAccentHtml(noeud.contenu, noeud.genre, env));
     switch (noeud.genre) {
       case 'titre':
       case 'soustitre': {
@@ -2330,6 +2382,7 @@ export function attributsRaccourci(noeud: Element): [string, string][] {
 }
 
 const OUTILS_PAGE = [
+  'suivreLignes',
   'glisserHumalis',
   'zoomHumalis',
   'largeurReglable',
@@ -2482,4 +2535,14 @@ export function modifiees(actions: Action[], noms = new Set<string>()): Set<stri
 /** « humalis-ligne humalis-fond-vert fiche » : la classe du bloc, ses styles nommés, puis les classes CSS de l'utilisateur. */
 export function classesDuBloc(noeud: Extract<NoeudVue, { type: 'bloc' }>): string {
   return [`humalis-${noeud.genre}`, ...noeud.options.map((o) => `humalis-${o.nom}-${o.valeur}`), ...noeud.classes].join(' ');
+}
+
+/** Les gestionnaires d'une boucle ne se dessinent pas : seul ce que la page affiche compte. */
+const sansEvenements = (noeud: NoeudVue): unknown => JSON.parse(JSON.stringify(noeud, (cle, v: unknown) => (cle === 'gestionnaires' ? undefined : v)));
+
+/** Vrai si une valeur affichée lit un champ (« si champ "Oui" est vrai », « Bonjour {champ "Nom"} »). */
+function litUnChamp(objet: unknown): boolean {
+  if (Array.isArray(objet)) return objet.some(litUnChamp);
+  if (!objet || typeof objet !== 'object') return false;
+  return (objet as { type?: unknown }).type === 'champ' || Object.values(objet).some(litUnChamp);
 }

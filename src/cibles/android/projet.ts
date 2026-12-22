@@ -1,8 +1,11 @@
+import { avecTon } from '../commun/ton.js';
+import { accesDesComposants } from '../commun/acces-natifs.js';
 import { entreesDuMenu } from '../commun/entrees.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { experiencesKotlin } from '../commun/experiences-natif.js';
 import { parametresNoyau } from '../commun/calcul-natif.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
+import { avecRefusDits } from '../../ri/refus.js';
 import { utiliseMatrices, utilisePersistance, utiliseVision, utiliseXml } from '../../ri/actions.js';
 import { modelesVisionDeclares } from '../commun/modeles-vision.js';
 import { fichiersVisionAndroid, visionKotlin } from './vision.js';
@@ -191,11 +194,20 @@ const hex = (c: string) => `0xFF${c.slice(1, 7).toUpperCase()}`;
 const nomRessource = (nom: string): string => `police_${nom.toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}`;
 
 /** La famille d'une police du thème : son fichier, sinon la famille du système qui lui ressemble. */
-function familleKotlin(p: ThemeRI['polices'][number], fichiers: Set<string>): string {
+function familleKotlin(p: ThemeRI['polices'][number], fichiers: Set<string>, toutes: ThemeRI['polices'] = [p]): string {
+  // Les autres graisses du même nom : Compose prend le fichier de la graisse voulue, sinon le plus proche.
+  const siennes = toutes.filter((q, i) => q.nom === p.nom && q.fichier && fichiers.has(q.fichier) && toutes.findIndex((r) => r.nom === q.nom && r.fichier === q.fichier) === i);
+  if (siennes.some((q) => q.graisse !== undefined)) return `FontFamily(${siennes.map((q) => `Font(R.font.${nomRessource(q.fichier!)}, androidx.compose.ui.text.font.FontWeight(${q.graisse ?? 400}))`).join(', ')})`;
   if (p.fichier && fichiers.has(p.fichier)) return `FontFamily(Font(R.font.${nomRessource(p.fichier)}))`;
   if (p.role === 'code' || /mono|code|courier/i.test(p.nom)) return 'FontFamily.Monospace';
   if (/serif|georgia|times|garamond|playfair|merriweather|lora|baskerville/i.test(p.nom) && !/sans/i.test(p.nom)) return 'FontFamily.Serif';
   return 'FontFamily.Default';
+}
+
+/** Les polices livrées, par leur nom : « Polices.geist » pour « font-family: "Geist" ». */
+function policesNommees(theme: ThemeRI | undefined, fichiers: ReadonlySet<string>): Map<string, string> {
+  const noms = [...new Set((theme?.polices ?? []).filter((p) => p.fichier && fichiers.has(p.fichier)).map((p) => p.nom))];
+  return new Map(noms.map((nom) => [nom, `Polices.${nomRessource(nom)}`]));
 }
 
 function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<string> = new Set()): string {
@@ -241,21 +253,23 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
     e.ligne('fun automatique(): Boolean = mode != "clair" && mode != "sombre"');
   });
   e.ligne();
+  const enPlus = policesNommees(theme, polices);
   const titres = theme?.polices.find((p) => p.role === 'titres');
   const texte = theme?.polices.find((p) => p.role === 'texte');
-  if (titres || texte) {
+  if (titres || texte || enPlus.size) {
     e.ligne();
-    e.ligne('/** Les polices du thème : celle des titres, celle du texte. */');
+    e.ligne('/** Les polices du thème : celle des titres, celle du texte, et celles que le CSS nomme. */');
     e.bloc('object Polices {', () => {
-      e.ligne(`val titres: FontFamily = ${titres ? familleKotlin(titres, polices) : texte ? familleKotlin(texte, polices) : 'FontFamily.Default'}`);
-      e.ligne(`val texte: FontFamily = ${texte ? familleKotlin(texte, polices) : 'FontFamily.Default'}`);
+      e.ligne(`val titres: FontFamily = ${titres ? familleKotlin(titres, polices, theme!.polices) : texte ? familleKotlin(texte, polices, theme!.polices) : 'FontFamily.Default'}`);
+      e.ligne(`val texte: FontFamily = ${texte ? familleKotlin(texte, polices, theme!.polices) : 'FontFamily.Default'}`);
+      for (const [nom, code] of enPlus) e.ligne(`val ${code.replace('Polices.', '')}: FontFamily = ${familleKotlin(theme!.polices.find((p) => p.nom === nom && p.fichier && polices.has(p.fichier))!, polices, theme!.polices)}`);
     });
     e.ligne();
-    e.bloc('private val typographie: Typography = Typography().let { t ->', () => {
+    if (titres || texte) e.bloc('private val typographie: Typography = Typography().let { t ->', () => {
       e.ligne('t.copy(');
       e.indenter(() => {
-        for (const s of ['displayLarge', 'displayMedium', 'displaySmall', 'headlineLarge', 'headlineMedium', 'headlineSmall', 'titleLarge', 'titleMedium', 'titleSmall']) e.ligne(`${s} = t.${s}.copy(fontFamily = Polices.titres),`);
-        for (const s of ['bodyLarge', 'bodyMedium', 'bodySmall', 'labelLarge', 'labelMedium', 'labelSmall']) e.ligne(`${s} = t.${s}.copy(fontFamily = Polices.texte),`);
+        for (const s of ['displayLarge', 'displayMedium', 'displaySmall', 'headlineLarge', 'headlineMedium', 'headlineSmall', 'titleLarge', 'titleMedium', 'titleSmall']) e.ligne(`${s} = t.${s}.copy(fontFamily = Polices.titres${titres?.graisse !== undefined ? `, fontWeight = androidx.compose.ui.text.font.FontWeight(${titres.graisse})` : ''}),`);
+        for (const s of ['bodyLarge', 'bodyMedium', 'bodySmall', 'labelLarge', 'labelMedium', 'labelSmall']) e.ligne(`${s} = t.${s}.copy(fontFamily = Polices.texte${texte?.graisse !== undefined ? `, fontWeight = androidx.compose.ui.text.font.FontWeight(${texte.graisse})` : ''}),`);
       });
       e.ligne(')');
     });
@@ -843,9 +857,13 @@ export const identifiantDe = (nom: string, donne?: string): string => identifian
 const TYPES_ENTIERS_KOTLIN = { entier: 'Long', entierOuRien: 'Long?', listeEntiers: 'List<Long>' } as const;
 
 export function genererProjetAndroid(recue: Application, options: OptionsAndroid): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
+  return avecTon(recue.site?.ton, recue, options, produireProjetAndroid);
+}
+
+function produireProjetAndroid(recue: Application, options: OptionsAndroid): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   const complete = sansCalculsFragiles(recue);
   // Le téléphone n'a que ses pages ; celles de la montre et de la télévision vont dans leur module.
-  const application = pourAppareil(complete, options.appareil);
+  const application = avecRefusDits(pourAppareil(complete, options.appareil));
   const diagnostics = verifier(application);
   // Les variables partagées dont l'état de requête est suivi : leur état est dans Partage (nomEtatRequete).
   etatsPartages.clear();
@@ -903,7 +921,8 @@ export function genererProjetAndroid(recue: Application, options: OptionsAndroid
   });
   // « un son joue », « "fil" est remonte » : suivis seulement quand le programme le demande.
   const sonsSuivis = suitLesSons([application.ecrans, application.composants, application.disposition]);
-  const css = new CssAndroid([...application.css.map((c) => ({ css: c, portee: 'commun' as PorteeCss })), ...feuilles]);
+  const policesLues = new Set((application.theme?.polices ?? []).flatMap((p) => (p.fichier && /\.(ttf|otf)$/i.test(p.fichier) && options.polices?.has(p.fichier) ? [p.fichier] : [])));
+  const css = new CssAndroid([...application.css.map((c) => ({ css: c, portee: 'commun' as PorteeCss })), ...feuilles], policesNommees(application.theme, policesLues));
   if (css.total > 0) {
     avertir(application.fichiersStyle[0]?.ligne ?? 1, `CSS : ${css.traduites} déclarations sur ${css.total} traduites en Compose (${Math.round((css.traduites * 100) / css.total)} %). Le reste est listé, avec sa raison, dans CSS-SUR-ANDROID.md.`);
     fichiers.set('CSS-SUR-ANDROID.md', css.rapport());
@@ -1535,7 +1554,8 @@ export function genererProjetAndroid(recue: Application, options: OptionsAndroid
   fichiers.set('gradle.properties', PROPRIETES_GRADLE);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
   fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(whisperAndroid ? { whisper: true } : {}), ...(avecVisionAndroid ? { vision: true } : {}), ...(avecOptimAndroid ? { optim: true } : {}), ...(avecSymboliqueAndroid ? { symbolique: true } : {}), ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons || enDirect ? [DEPENDANCE_SALONS] : [])])] }));
-  fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, onnx: avecIaOnnx, notifications: avecNotifications, micro: captures.son || captures.video || sansFenetre || avecReunion || enDirect, camera: captures.video || avecReunion, audio: avecReunion || enDirect, ecranCapture: captures.son || captures.video || captures.recadrage, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: true } : {}), ...(emploiDeLaParole(application).lire !== undefined ? { voix: true } : {}) }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
+  const acces = accesDesComposants(application, 'android');
+  fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, ...(acces.position ? { position: true } : {}), onnx: avecIaOnnx, notifications: avecNotifications, micro: acces.microphone !== undefined || acces.parole !== undefined || captures.son || captures.video || sansFenetre || avecReunion || enDirect, camera: acces.camera !== undefined || captures.video || avecReunion, audio: avecReunion || enDirect, ecranCapture: captures.son || captures.video || captures.recadrage, ...(emploiDeLaParole(application).transcrire !== undefined || acces.parole ? { reconnaissance: true } : {}), ...(emploiDeLaParole(application).lire !== undefined ? { voix: true } : {}) }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
   if (besoins.fichiers) fichiers.set('app/src/main/res/xml/chemins_fichiers.xml', CHEMINS_FICHIERS);
   const domaine = application.liensProfonds?.domaine;
   if (domaine && options.empreinte) {

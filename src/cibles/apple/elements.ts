@@ -69,6 +69,39 @@ struct ChampHumalis: View {
     }
 }
 
+/** Un mot de passe montré se cache de nouveau dès qu'un événement le lit (l'envoi du formulaire, la connexion). */
+@MainActor @Observable final class SecretsHumalis {
+    static let commun = SecretsHumalis()
+    private(set) var tour = 0
+    func cacher() { tour += 1 }
+}
+
+/** L'œil d'un mot de passe : montrer ce qu'on a tapé, puis le cacher. */
+struct BlocCliquableHumalis: ViewModifier {
+    let nom: String
+    let identifiant: String
+    let action: () -> Void
+    init(nom: String, identifiant: String, action: @escaping () -> Void) { self.nom = nom; self.identifiant = identifiant; self.action = action }
+    func body(content: Content) -> some View {
+        content
+            // Derrière le contenu : le bouton que trouvent VoiceOver et la touche Tab. Un bouton du bloc garde son toucher.
+            .background { Button(action: action) { Color.clear.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(Text(verbatim: nom)).accessibilityIdentifier(identifiant) }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: action)
+            .accessibilityElement(children: .contain)
+    }
+}
+
+struct OeilHumalis: View {
+    @Binding var visible: Bool
+    var body: some View {
+        Button { visible.toggle() } label: { Image(systemName: visible ? "eye.slash" : "eye").contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(visible ? "Masquer le mot de passe" : "Afficher le mot de passe")
+            .onChange(of: SecretsHumalis.commun.tour) { visible = false }
+    }
+}
+
 /** Un mot de passe a son œil : pour vérifier ce qu'on a tapé. */
 struct MotDePasseHumalis: View {
     let libelle: String
@@ -93,9 +126,7 @@ struct MotDePasseHumalis: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 #endif
-                Button { visible.toggle() } label: { Image(systemName: visible ? "eye.slash" : "eye") }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(visible ? "Masquer le mot de passe" : "Afficher le mot de passe")
+                OeilHumalis(visible: $visible)
             }
         }
     }

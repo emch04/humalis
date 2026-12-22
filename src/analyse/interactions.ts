@@ -282,7 +282,7 @@ export function avertirFenetre(hote: Hote, fenetre: Fenetre, ouverte: boolean, f
 
 const MODIFICATEURS = ['controle', 'maj', 'alt'] as const;
 const NOMMEES = ['entree', 'echap', 'espace', 'tab', 'suppr', 'retour', 'haut', 'bas', 'gauche', 'droite', 'debut', 'fin', 'plus', 'moins'];
-const SIGNES = ['/', '?'];
+const SIGNES = ['/', '?', '\\'];
 /** Les combinaisons que le navigateur ou le système gardent souvent pour eux. */
 const RESERVEES = ['controle+t', 'controle+w', 'controle+n', 'controle+l', 'controle+r', 'controle+q', 'controle+tab', 'controle+maj+t', 'controle+maj+n', 'alt+f4', 'f5', 'f11', 'f12'];
 
@@ -292,8 +292,9 @@ const RESERVEES = ['controle+t', 'controle+w', 'controle+n', 'controle+l', 'cont
  * message qui dit ce qui ne va pas.
  */
 export function lireTouches(texte: string): { touches: string } | { erreur: string } {
-  const possibles = `modificateurs ${MODIFICATEURS.join(', ')} ; touches : une lettre, un chiffre, ${NOMMEES.join(', ')}, f1 à f12, / et ?`;
-  const morceaux = normaliser(texte.trim()).split(/\s*\+\s*/).map((m) => (m === '' ? '+' : m));
+  const possibles = `modificateurs ${MODIFICATEURS.join(', ')} ; touches : une lettre, un chiffre, ${NOMMEES.join(', ')}, f1 à f12, /, ? et \\\\`;
+  // Dans un texte entre guillemets, l'antislash s'écrit « \\ » : « controle+\\ ».
+  const morceaux = normaliser(texte.trim().replace(/\\\\$/, '\\')).split(/\s*\+\s*/).map((m) => (m === '' ? '+' : m));
   // « controle++ » : la touche plus s'écrit « plus ».
   if (texte.trim() === '' || morceaux.some((m) => m === '+')) {
     return { erreur: `« ${texte} » n’est pas une touche : écrivez par exemple "controle+k" (${possibles}).` };

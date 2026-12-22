@@ -265,8 +265,22 @@ export const ENTREES_ECRAN: readonly EntreeVocabulaire[] = [
     cibles: ecran('@font-face (fichier recopié dans le CSS) et font-family', '@font-face et font-family'),
     couvre: ['css:font-family', 'css:@font-face'],
     description:
-      'Dans le bloc « theme : », une police pour les titres, le texte ou le code : « police titres "Playfair Display" depuis "./playfair.woff2" ». Sans « depuis », le nom est utilisé tel quel avec la police du système en secours ; Humalis n’appelle aucun service de polices en ligne.',
+      'Dans le bloc « theme : », une police pour les titres, le texte ou le code : « police titres "Playfair Display" depuis "./playfair.woff2" ». Sans « depuis », le nom est utilisé tel quel avec la police du système en secours ; Humalis n’appelle aucun service de polices en ligne. Un fichier par graisse : « police "Geist" graisse 600 depuis "./geist-600.ttf" » ; sans rôle, la police s’ajoute, et le CSS la nomme.',
     exemple: 'theme :\n    police texte "Georgia"\n\npage "accueil" :\n    titre "Bienvenue"',
+    statut: 'supporte',
+    etape: 9,
+  },
+  {
+    mot: 'graisse',
+    variantes: [],
+    categorie: 'structure',
+    concept: 'structure.policeGraisse',
+    contextes: ['declaration'],
+    cibles: ecran('font-weight dans @font-face', 'font-weight dans @font-face'),
+    couvre: [],
+    description:
+      'Dans une ligne « police » du thème, la graisse que porte le fichier, de 100 à 900 (400 : normale, 700 : grasse). Chaque texte prend le fichier de sa graisse, ou le plus proche.',
+    exemple: 'theme :\n    police texte "Atelier" graisse 400 depuis "./atelier.ttf"\n\npage "accueil" :\n    titre "Bienvenue"',
     statut: 'supporte',
     etape: 9,
   },
@@ -353,7 +367,7 @@ export const ENTREES_ECRAN: readonly EntreeVocabulaire[] = [
   elementEcran({
     mot: 'icone',
     accentue: 'icône',
-    description: 'Une icône, un dessin vectoriel qui suit la couleur du texte (jamais un émoji) : « icone "panier" ». Sur un bouton ou un lien : « avec icone "panier" ».',
+    description: 'Une icône, un dessin vectoriel qui suit la couleur du texte (jamais un émoji) : « icone "panier" ». Sur un bouton ou un lien : « avec icone "panier" ». Un composant peut recevoir la sienne : « icone dessin ».',
     exemple: PAGE('    icone "panier" avec taille grande et description "Panier"\n    bouton "Ajouter" avec icone "plus"'),
     web: '<svg class="humalis-icone" …> en ligne (tracés de Lucide recopiés)',
     statique: '<svg class="humalis-icone" …> en ligne',

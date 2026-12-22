@@ -41,6 +41,14 @@ function sansVariablesDeBloc(test: Test, blocs: Map<string, Valeur>): Test | und
   return sure ? remplace : undefined;
 }
 
+/** Vrai si un champ est écrit dans ces éléments : dans une boucle, il a une valeur par ligne, et chaque ligne une identité. */
+export function contientUnChamp(noeuds: unknown): boolean {
+  if (Array.isArray(noeuds)) return noeuds.some(contientUnChamp);
+  if (!noeuds || typeof noeuds !== 'object') return false;
+  const n = noeuds as { type?: string; genre?: string };
+  return (n.type === 'element' && n.genre === 'champ') || Object.values(n).some(contientUnChamp);
+}
+
 /** Pour chaque champ d'un formulaire : quand il est affiché. Le formulaire lui-même est à l'écran, puisqu'on l'envoie. */
 export function champsAffiches(vue: NoeudVue[]): Map<string, Affichage> {
   const trouves = new Map<string, Affichage>();

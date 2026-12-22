@@ -235,7 +235,7 @@ export class EcrivainActions {
         const erreur = `erreur${++this.numero}`;
         // Toute erreur, comme sur le web : un refus, une position hors de la liste, une division par zéro… L'arrêt d'une
         // coroutine (la page quittée) n'en est pas une : il continue son chemin.
-        e.bloc('try {', () => this.branche(e, a.corps, { ...c, essai: true }), `} catch (${erreur}: Exception) {`);
+        e.bloc('try {', () => this.branche(e, a.corps, a.implicite ? c : { ...c, essai: true }), `} catch (${erreur}: Exception) {`);
         e.indenter(() => {
           const avant = this.v.portee.variables.get('raison');
           e.ligne(`if (${erreur} is java.util.concurrent.CancellationException) throw ${erreur}`);
@@ -250,6 +250,7 @@ export class EcrivainActions {
           // Dans un formulaire, la suite s'exécute, mais les champs restent remplis pour corriger.
           if (c.formulaire) e.ligne('garderLesChamps = true');
           this.branche(e, a.siErreur, c);
+          if (a.implicite) e.ligne(sortie(c));
           if (statutAvant !== undefined) this.v.portee.variables.set(STATUT_DE_L_ERREUR, statutAvant);
           else this.v.portee.variables.delete(STATUT_DE_L_ERREUR);
           if (avant !== undefined) this.v.portee.variables.set('raison', avant);

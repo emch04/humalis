@@ -1,3 +1,4 @@
+import { deplierIconesRecues } from './icones-recues.js';
 import { nomsLus as nomsDansUneValeur, remonterVariablesDesBlocs } from './variables-des-blocs.js';
 import { analyserExperiences } from './experiences.js';
 import { analyserRobots } from './robots.js';
@@ -16,7 +17,7 @@ import { estChargement, estEssaiPersistance } from '../parser/persistance.js';
 import { verifierFuseaux } from './fuseaux.js';
 import { verifierFonctionParallele } from './parallele.js';
 import { analyserPublication } from './site.js';
-import { nomsLances } from '../parser/fonctionsActions.js';
+import { nomsLances, renommer } from '../parser/fonctionsActions.js';
 import { analyserFormes } from './formes.js';
 import { analyserTempsReel, estRouteTempsReel } from './temps-reel.js';
 import { estStyleDefini } from '../cibles/commun/styles-natifs.js';
@@ -109,6 +110,7 @@ import { verifierAccessibilite, verifierContrasteDuTheme } from './accessibilite
 import { niveauxDesSousTitres } from './niveaux.js';
 import { verifierElementEcran, verifierBlocEcran, texteSimple, type Signaler } from './ecran.js';
 import { connaitreIconesDessinees } from '../vocabulaire/icones.js';
+import { ligneLocale } from '../fichiers.js';
 import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, estFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, TYPE_FICHIER_DU_SERVEUR, type FichiersDeLaPage } from './fichiers.js';
 import { verifierCarte, verifierMarqueur } from './carte.js';
 import { JeuxDeLaPage, MOUVEMENTS, sceneDuTest, TYPE_POINT } from './jeux.js';
@@ -123,7 +125,7 @@ import { deplierRoles } from './roles-langage.js';
 import { simplifier } from './elements.js';
 import { analyserNavigation, lireCible } from './navigation.js';
 import { verifierRoles } from './roles.js';
-import { nomsDansLApi, fusionnerSources, lireAdressesConstantes, analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, trancherLesOperations, routeDeSource, verifierNomsDansLAdresse, type OperationDeSource, type InfoSource } from './sources.js';
+import { nomDansLaPage, nomsDansLApi, fusionnerSources, lireAdressesConstantes, analyserSources, indexerSources, verifierRequeteSource, verifierOperationSource, trancherLesOperations, routeDeSource, verifierNomsDansLAdresse, type OperationDeSource, type InfoSource } from './sources.js';
 import { avertirNomsDuLangage, refuserNomsSurPlusieursLignes } from './noms.js';
 import { avertirBarresEcrites } from './barres-ecrites.js';
 import { Portees, type Symbole } from './portees.js';
@@ -163,6 +165,10 @@ import { lireStatutDeLErreur, STATUT_DE_L_ERREUR } from './statut-erreur.js';
 import { type Dimension, DIMENSION_ANGLE, SANS_UNITE, mesureEcrite, uniteComposee, multiplierDimensions, diviserDimensions, memesDimensions, sansDimension, decrireDimension, symboleDe, motDeLUnite } from './unites.js';
 
 /** Un nombre de cette dimension ; un nombre sans unité quand la dimension s'annule (« distance / distance »). */
+/** Le calcul d'un texte, dans une fonction d'actions recopiée : il lit ses valeurs sous leur nouveau nom. */
+const avecNoms = (expression: Expression, partie: PartieChaine): Expression =>
+  (partie.renommes ?? []).reduce((lue, noms) => renommer(lue, new Map(Object.entries(noms))), expression);
+
 function nombreEn(dimension: Dimension | undefined): TypeValeur {
   return dimension && !sansDimension(dimension) ? { genre: 'nombre', unite: dimension } : NOMBRE;
 }
@@ -284,6 +290,8 @@ export interface ResultatAnalyse {
   datesDesFonctions: { partie: PartieChaine; info: InfoFonction; rang: number }[];
   /** Les champs « depuis "…" » de chaque source : leur nom dans les pages (simplifié) → leur nom dans l'API. */
   nomsDansLesApis: Map<string, Map<string, string>>;
+  /** « en json de reponse », reponse étant la donnée d'une source dont des noms s'écrivent autrement dans l'API : la source. */
+  jsonDesSources: Map<Expression, string>;
   /** « calcul proches = les 5 plus proches de … parmi article » d'une page : l'adresse de la route qui lit la donnée. */
   recherchesSens: Map<Expression, string>;
   /** Les outils IA du programme : les formes demandées et les listes d'étiquettes, dans l'ordre de lecture. */
@@ -431,6 +439,8 @@ interface Liens {
   ia?: { noms: string[]; serveur: string; droit?: boolean; donnees?: Donnee[] };
   /** Les IA déclarées sur l'appareil, par nom. */
   iasAppareil?: Map<string, DeclarationIaAppareil>;
+  /** Les variables partagées du programme : une fonction qui rend une valeur ne les lit pas. */
+  partagees?: Set<string>;
   /** Les agents déclarés en haut du fichier, qui tournent sur l'appareil, par nom. */
   agentsAppareil?: Map<string, AgentAppareil>;
   /** Les agents déclarés sur les serveurs et leurs routes ouvertes (« connecte peut parler a agent "…" »). */
@@ -558,6 +568,9 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   const diagnosticsDesRoles = deplierRoles(programme);
   // Une variable de bloc changée par un événement devient une variable de la page (variables-des-blocs.ts).
   const diagnosticsDesBlocs = remonterVariablesDesBlocs(programme);
+  // « icone dessin », où « dessin » est un paramètre : un choix entre les icônes que ses appels donnent.
+  const iconesRecues = deplierIconesRecues(programme);
+  diagnosticsDesBlocs.push(...iconesRecues.diagnostics);
   // « … sur la carte graphique » enveloppe son opération entière (gpu.ts).
   normaliserCarteGraphique(programme);
   // Une source peut être répartie sur plusieurs blocs (ou fichiers) : on les fusionne avant l'analyse.
@@ -598,6 +611,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     typesDeclares: new Map(),
     donneesDesSources: new Map(),
     datesDesFonctions: [],
+    jsonDesSources: new Map(),
     nomsDansLesApis: new Map(programme.sources.flatMap((s) => { const noms = nomsDansLApi(s); return noms.size ? [[s.nom, noms] as const] : []; })),
     recherchesSens: new Map(),
     methodes: programme.methodes ?? new Map(),
@@ -679,7 +693,6 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     resultat,
     classes,
   );
-  const partages = globale.declarerPartages(programme.partages, Boolean(programme.micrologiciel));
   // « si projets est en chargement » dans un composant, « envoyer requete … dans projets » dans un autre : la variable est partagée.
   {
     const noms = new Set(programme.partages.map((p) => p.nom));
@@ -699,6 +712,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   const comptesDuProjet = serviceDesComptes(programme.serveurs) ?? programme.serveurs[0];
   const liens: Liens = { actionsParametres: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, (a.parametres ?? []).map((p) => p.nom)] as [string, string[]])))), resumes: new Set(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.resumes ?? []).map((x) => `${adresseNormalisee(r.adresse)}/${simplifier(x.nom).replace(/_/g, '-')}`)))), champsCompte: programme.serveurs.flatMap((s) => (s.champsCompte ?? []).map((c) => c.nom)), payees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.apresPaiement ? [[r.apresPaiement.donnee, r.adresse] as [string, string]] : [])))), ia: ((s) => (s ? { noms: [...(s.ia ? [''] : []), ...(s.iasNommees ?? []).map((n) => n.nom)], serveur: s.nom, droit: s.droitIa !== undefined, donnees: s.donnees } : undefined))(programme.serveurs.find((s) => s.ia || s.iasNommees?.length)), agents: (() => { const noms: string[] = []; const routes = new Map<string, string>(); let serveur = ''; for (const s of programme.serveurs) { if (s.agents?.length) { if (!serveur) serveur = s.nom; for (const a of s.agents) noms.push(a.nom); } for (const r of s.routes) if (r.droitAgent) routes.set(r.droitAgent.agent, adresseRouteAgent(r.adresse)); } return noms.length ? { noms, routes, serveur } : undefined; })(), typesIa: programme.typesDeclares ?? [], serveursSens: programme.serveurs, actionsDonnees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, a.donnee] as [string, string])))), documentsDonnees: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).map((d) => [d.nom, d.donnee] as [string, string]))), documents: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).flatMap((d) => { const route = s.routes.find((r) => r.regles.some((x) => x.donnee === d.donnee && x.actions.includes('lire'))); return route ? [[d.nom, route.adresse] as [string, string]] : []; }))), actions: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, r.adresse] as [string, string])))), sources: new Map(), parleEnDirect: parleEnDirect(programme), serveur: programme.serveurs[0]?.nom, connexionGoogle: comptesDuProjet?.connexionGoogle !== undefined, connexionApple: comptesDuProjet?.connexionApple !== undefined, connexionCleAcces: comptesDuProjet?.connexionCleAcces !== undefined, doubleAuthentification: comptesDuProjet?.doubleAuthentification !== undefined, suppressionCompte: (comptesDuProjet?.routes ?? []).some((r) => r.regles.some((x) => x.soi && x.actions.includes('supprimer'))), comptes: { invitations: comptesDuProjet?.invitations !== undefined, oublie: comptesDuProjet?.motDePasseOublie !== undefined, inscription: comptesDuProjet?.inscriptionLibre !== undefined }, fidelite: programme.serveurs[0]?.fidelite, routes: new Map(), donnees: new Map() };
   liens.services = programme.serveurs.map((s) => s.nom);
+  liens.partagees = new Set(programme.partages.map((p) => p.nom));
   liens.salons = new Map(programme.serveurs.flatMap((s) => (s.salons ?? []).map((x) => [x.nom, s.nom] as [string, string])));
   liens.servicesDesRoutes = new Map(programme.serveurs.flatMap((s) => s.routes.map((r) => [adresseNormalisee(r.adresse), s.nom] as [string, string])));
   for (const serveur of programme.serveurs) {
@@ -774,6 +788,9 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   liens.sources = indexerSources(programme.sources, liens.donnees);
   // Un nom que deux sources (ou un serveur) se partagent ne désigne personne : il reste refusé comme type.
   for (const { source } of liens.sources.values()) for (const d of source.donnees) if (d.cle === d.nom && programme.sources.filter((s) => s.donnees.some((x) => x.nom === d.nom)).length === 1) resultat.donneesDesSources.set(d.nom, { genre: 'donnee', nom: d.nom });
+  // « type point : » : avant les variables partagées, qui peuvent l'écrire (« variable fil (liste de points) = [] avec partagee »).
+  enregistrerTypes(programme.typesDeclares ?? [], resultat);
+  const partages = globale.declarerPartages(programme.partages, Boolean(programme.micrologiciel));
 
   const composants: Composants = {
     externes: new Set(programme.composantsExternes.map((c) => c.nom)),
@@ -799,8 +816,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     }
     fonctions.set(definition.nom, { definition, retour: INCONNU, appels: [] });
   }
-  // « type point : » : les types déclarés, puis les types écrits des fonctions (« avec a (point) rend nombre »).
-  enregistrerTypes(programme.typesDeclares ?? [], resultat);
+  // Les types écrits des fonctions (« avec a (point) rend nombre »).
   resultat.outilsIa = outilsIaDuProgramme(programme);
   for (const info of fonctions.values()) {
     const resoudre = (annote: TypeAnnote) => dateRecue(typeDeAnnote(annote, typesEcrits(resultat), resultat.diagnostics), resultat.avecPages === true);
@@ -971,6 +987,16 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   // Un nom déjà refusé pour sa ligne (« utilisateur » pris par la session) n'a pas besoin d'un avertissement en plus.
   const refuses = new Set(resultat.diagnostics.filter((d) => d.message.startsWith('le nom « ')).map((d) => d.ligne));
   resultat.diagnostics.push(...avertirNomsDuLangage(programme).filter((d) => !refuses.has(d.ligne)), ...avertirBarresEcrites(programme));
+  // Une police en plus que rien ne nomme alourdit l'application pour rien. Une feuille à part peut la nommer : on ne la lit pas ici.
+  if (programme.theme && programme.fichiersStyle.length === 0) {
+    const css = programme.styles.map((s) => s.css).join('\n').toLowerCase();
+    for (const police of programme.theme.polices) {
+      const nom = police.nom.toLowerCase();
+      if (police.role === undefined && !css.includes(nom) && !programme.theme.polices.some((p) => p.role !== undefined && p.nom.toLowerCase() === nom)) resultat.diagnostics.push({ gravite: 'avertissement', message: `la police « ${police.nom} » est livrée, mais aucun style ne la nomme : ajoutez font-family: "${police.nom}" à un style, ou retirez-la.`, ligne: police.ligne });
+    }
+  }
+  // Un composant récrit pour chaque icône qu'il peut recevoir : le même avis ne se dit qu'une fois.
+  if (iconesRecues.recrits) resultat.diagnostics = resultat.diagnostics.filter((d, i, tous) => tous.findIndex((x) => x.ligne === d.ligne && x.message === d.message) === i);
   resultat.diagnostics.sort((a, b) => a.ligne - b.ligne);
   return resultat;
 }
@@ -1091,8 +1117,8 @@ class AnalysePage {
 
   /** Le nombre de boucles ouvertes dans un événement ou une fonction (pour « arreter »). */
   private boucles = 0;
-  /** Les « pour chaque » de la page autour de l'élément lu (un champ y reste un seul champ de la page). */
-  private bouclesDeVue = 0;
+  /** Les « pour chaque » de la page autour de ce qui est lu, du plus large au plus proche (un champ y a une valeur par ligne). */
+  private readonly bouclesDeVue: Boucle[] = [];
   /** Les éléments de chaque branche « si / sinon » ouverte : un événement y vise d'abord ceux de sa branche. */
   private branches: ElementRecense[][] = [];
 
@@ -2038,7 +2064,7 @@ class AnalysePage {
 
       // Les jeux (jeux.ts).
       case 'Scene':
-        this.jeux.scene(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined, dansUneBoucle: this.bouclesDeVue > 0, corps: () => this.sousBloc(instruction.corps, 'vue', place) });
+        this.jeux.scene(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined, dansUneBoucle: this.bouclesDeVue.length > 0, corps: () => this.sousBloc(instruction.corps, 'vue', place) });
         return;
       case 'ParDessusScene':
         this.jeux.parDessus(instruction, { corps: () => this.sousBloc(instruction.corps, 'vue', place) });
@@ -2067,7 +2093,7 @@ class AnalysePage {
         this.jeux.son(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });
         return;
       case 'Sequence':
-        this.jeux.sequence(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined, dansUneBoucle: this.bouclesDeVue > 0 });
+        this.jeux.sequence(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined, dansUneBoucle: this.bouclesDeVue.length > 0 });
         return;
       case 'JouerSequence':
         this.jeux.jouerSequence(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });
@@ -2953,6 +2979,7 @@ class AnalysePage {
       if (element.element !== 'bouton' && element.element !== 'champ') this.erreur(`« avec desactive » s'applique à un bouton ou à un champ, pas à un ${element.element}.`, element.ligne);
       if (element.desactive !== true) this.comparaison(element.desactive);
     }
+    if (element.interrupteur && element.sorte !== 'case') this.erreur('« avec interrupteur » s’applique à une case à cocher : case a cocher "Notifications" avec interrupteur', element.ligne);
     if (element.enfonce !== undefined) {
       if (element.element !== 'bouton') this.erreur(`« avec enfonce » s'applique à un bouton, pas à un ${element.element}.`, element.ligne);
       if (element.enfonce !== true) this.comparaison(element.enfonce);
@@ -3175,8 +3202,8 @@ class AnalysePage {
    */
   private valeurDeChamp(element: Element, valeur: Expression): void {
     const type = this.typeDe(valeur);
-    if (this.bouclesDeVue > 0) {
-      this.erreur('« avec valeur » ne s’écrit pas pour un champ placé dans « pour chaque » : le champ est un seul champ de la page. Placez-le hors de la boucle.', element.ligne);
+    if (this.bouclesDeVue.length > 0) {
+      this.erreur('« avec valeur » ne s’écrit pas pour un champ placé dans « pour chaque ». Placez-le hors de la boucle.', element.ligne);
       return;
     }
     if (!estConnu(type)) return;
@@ -3266,6 +3293,14 @@ class AnalysePage {
         this.erreur(`le formulaire « ${formulaire.nom} » existe déjà dans cette page (ligne ${deja}).`, formulaire.ligne);
       } else {
         this.formulairesVus.set(formulaire.nom, formulaire.ligne);
+      }
+      // Un champ répété dans le formulaire a une valeur par ligne : l'envoi, unique, ne saurait ni la vérifier ni la vider.
+      for (const id of this.elements.formulaires.find((f) => f.noeud === formulaire)?.champs ?? []) {
+        const boucle = this.elements.boucleDe(id);
+        const champ = this.elements.parId(id);
+        if (champ && boucle?.type === 'Boucle' && !this.bouclesDeVue.includes(boucle)) {
+          this.erreur(`le champ « ${champ.nom ?? champ.libelle ?? id} » est répété dans le formulaire « ${formulaire.nom} » : chaque ligne a le sien, et l'envoi n'en lit qu'un. Mettez le formulaire dans la boucle, ou le champ hors de la boucle.`, champ.ligne);
+        }
       }
     }
 
@@ -3566,10 +3601,10 @@ class AnalysePage {
         ? { genre: 'boucle', elements: this.elements.elementsDe(boucle.corps), formulaires: this.elements.formulairesDe(boucle.corps) }
         : parent;
     if (contexte === 'evenement') this.boucles++;
-    else this.bouclesDeVue++;
+    else this.bouclesDeVue.push(boucle);
     this.bloc(boucle.corps, contexte, place);
     if (contexte === 'evenement') this.boucles--;
-    else this.bouclesDeVue--;
+    else this.bouclesDeVue.pop();
     if (!boucle.carteGraphique) {
       const calcul = (nom: string) => {
         const origine = this.portees.chercher(nom)?.origine;
@@ -3681,7 +3716,7 @@ class AnalysePage {
       if (vus.has(nom)) return false;
       vus.add(nom);
       const origine = this.portees.chercher(nom)?.origine;
-      return origine?.type === 'Boucle' || (origine?.type === 'Variable' && this.bouclesDeVue > 0 && !origine.constante && [...nomsDansUneValeur(origine.valeur)].some((lu) => dUneLigne(lu, vus)));
+      return origine?.type === 'Boucle' || (origine?.type === 'Variable' && this.bouclesDeVue.length > 0 && !origine.constante && [...nomsDansUneValeur(origine.valeur)].some((lu) => dUneLigne(lu, vus)));
     };
     const lu = [...nomsDansUneValeur(evenement.corps)].find((nom) => dUneLigne(nom, new Set()));
     if (lu === undefined) return;
@@ -4313,6 +4348,10 @@ class AnalysePage {
         const resolution = this.resoudreChamp(expression.nom);
         if ('ids' in resolution) {
           this.resultat.champs.set(expression, resolution.ids[0]);
+          const boucle = this.elements.boucleDe(resolution.ids[0]);
+          if (boucle?.type === 'Boucle' && !this.bouclesDeVue.includes(boucle)) {
+            this.erreur(`le champ « ${expression.nom} » est dans un « pour chaque » : chaque ligne a le sien. Lisez-le dans la boucle (ligne ${ligneLocale(boucle.ligne)}), ou gardez sa valeur dans une variable de la page.`, expression.ligne);
+          }
         } else {
           this.erreur(
             `aucun champ « ${expression.nom} » dans la page « ${this.page.nom} ».${proposerNom(expression.nom, this.elements.elements.filter((e) => e.noeud.element === 'champ').flatMap((e) => [e.nom, e.libelle].filter((nom): nom is string => nom !== undefined)))}`,
@@ -5086,8 +5125,11 @@ class AnalysePage {
       case 'lireJson':
         attendre(0, 'texte', 'un texte écrit en JSON');
         return INCONNU;
-      case 'enJson':
+      case 'enJson': {
+        const source = types[0] && this.sourceDeLaDonnee(types[0]);
+        if (source !== undefined) this.resultat.jsonDesSources.set(expression, source);
         return TEXTE;
+      }
       case 'puissance':
         if (types[0]?.genre === 'formule' || types[1]?.genre === 'formule') {
           for (let i = 0; i < 2; i++) {
@@ -5784,7 +5826,7 @@ class AnalysePage {
   private calculDuTexte(partie: PartieChaine, habillage: { chemin: string; devise?: FormatDevise; forme?: 'dateLongue' | 'lettres' }, ligne: number): void {
     let expression: Expression;
     try {
-      expression = lireExpressionDuTexte(habillage.chemin, ligne, this.typesConstructibles());
+      expression = avecNoms(lireExpressionDuTexte(habillage.chemin, ligne, this.typesConstructibles()), partie);
     } catch (erreur) {
       if (!(erreur instanceof ErreurSyntaxique)) throw erreur;
       this.erreur(`le texte utilise {${partie.valeur}}, que Humalis ne sait pas lire : ${erreur.message}.`, ligne);
@@ -5812,7 +5854,7 @@ class AnalysePage {
     if (!lu || !unite) return false;
     let expression: Expression;
     try {
-      expression = lireExpressionDuTexte(lu[1]!, ligne, this.typesConstructibles());
+      expression = avecNoms(lireExpressionDuTexte(lu[1]!, ligne, this.typesConstructibles()), partie);
     } catch (erreur) {
       if (!(erreur instanceof ErreurSyntaxique)) throw erreur;
       this.erreur(`le texte utilise {${partie.valeur}}, que Humalis ne sait pas lire : ${erreur.message}.`, ligne);
@@ -6336,6 +6378,11 @@ class AnalysePage {
   private operationServeur(operation: Suppression | Modification): void {
     const verbe = operation.type === 'Suppression' ? 'supprimer' : 'modifier';
     if (!this.valeursDansLAdresse(operation)) return;
+    if (operation.type === 'Suppression' && operation.tout) {
+      if (operation.source === undefined) return void this.erreur('« supprimer tout » vide la liste d’une API existante : ajoutez « de la source "…" ». Avec le serveur de ce fichier, supprimez les fiches une par une.', operation.ligne);
+      // Une faute de frappe ne doit pas vider une liste : la personne répond d'abord à une question.
+      if (this.cadre.questions === 0) this.erreur(`« supprimer tout » se place dans une question, sous « confirmer » : confirmer "Tout effacer ?" : puis supprimer tout dans "${operation.adresse}" de la source "${operation.source}".`, operation.ligne);
+    }
     if (operation.enAttente && operation.source !== undefined) this.erreur(`« ${verbe} … hors ligne » ne marche qu’avec une route du serveur de ce fichier.`, operation.ligne);
     const typeObjet = this.typeDe(operation.objet);
     const types = (operation.type === 'Modification' ? operation.changements : operation.confirmations ?? []).map((c) => this.typeDe(c.valeur));
@@ -6530,6 +6577,9 @@ class AnalysePage {
       );
     } else if (boucle !== undefined) {
       this.erreur(`« ${nom} » n'existe que dans la boucle de la ligne ${boucle}.`, ligne);
+    } else if (this.fonctionOuverte && this.liens.partagees?.has(nom)) {
+      const fonction = this.fonctionOuverte.info.definition.nom;
+      this.erreur(`« ${nom} » est une variable partagée : une fonction qui rend une valeur ne lit que ce qu'on lui donne. Ajoutez-la à ses valeurs (« fonction ${fonction} avec … et ${nom} … »), et donnez-la à chaque appel.`, ligne);
     } else if (languesActives.size === 0 && (simplifier(nom) === 'langue' || langueDuMot(nom)?.disponible)) {
       // « si langue est anglais » sans bloc « langues » : le bloc manque, pas une variable.
       this.sansBlocLangues(nom, ligne);
@@ -6543,6 +6593,19 @@ class AnalysePage {
   }
 
   /** Un champ par son nom ; s'il existe dans deux branches qui ne coexistent pas, celui de la branche en cours. */
+  /** La source d'une donnée (ou d'une liste, d'une fiche qui en contient), si son API écrit des noms autrement ; undefined s'il y en a deux. */
+  private sourceDeLaDonnee(type: TypeValeur): string | undefined {
+    const donnees = new Set<string>();
+    const voir = (t: TypeValeur): void => {
+      if (t.genre === 'donnee') donnees.add(t.nom);
+      else if (t.genre === 'liste') voir(t.de);
+      else if (t.genre === 'fiche' && !('recursif' in t && t.recursif)) t.champs.forEach((c) => voir(c.type));
+    };
+    voir(type);
+    const sources = [...this.liens.sources.values()].filter((s) => s.source.donnees.some((d) => d.champs.some((c) => (c.depuis ?? c.nom) !== nomDansLaPage(c.nom))) && [...s.cles.values()].some((cle) => donnees.has(cle)));
+    return sources.length === 1 ? sources[0]!.source.nom : undefined;
+  }
+
   private resoudreChamp(nom: string, parmi?: ElementRecense[]) {
     const resolution = this.elements.resoudre(nom, 'champ', parmi);
     if (!('erreur' in resolution) || resolution.erreur === 'inconnu') return resolution;
@@ -7032,8 +7095,12 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
       return TEXTE;
     case 'date':
       return { genre: 'texte', date: true };
-    case 'nombre':
+    case 'nombre': {
+      // « liste de tours », quand le programme a son « type tour : » : ce type, et non l'unité du même nom.
+      const propre = annote.unite && [annote.unite, annote.unite.replace(/[sx]$/, '')].find((n) => declares.has(n));
+      if (propre) return declares.get(propre)!;
       return { genre: 'nombre', ...(annote.entier ? { entier: true as const } : {}), ...(annote.bornes ? { bornes: annote.bornes } : {}), ...(annote.unite ? { unite: mesureEcrite(annote.unite).dimension } : {}) };
+    }
     case 'booleen':
       return BOOLEEN;
     case 'decimal':

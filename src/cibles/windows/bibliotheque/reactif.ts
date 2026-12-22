@@ -156,3 +156,83 @@ public sealed class Effet : IDisposable
     }
 }
 `;
+
+/** Les champs écrits dans un « pour chaque » : une valeur par ligne, et l'identité de chaque ligne. */
+export const CHAMPS_DE_LIGNES_CS = String.raw`// Produit par Humalis : les champs écrits dans une liste, une valeur par ligne.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Humalis;
+
+/// <summary>Les valeurs d'un champ écrit dans un « pour chaque » : un signal par ligne, à la valeur de départ.</summary>
+public sealed class ChampsDeLignes
+{
+    private readonly object? depart;
+    private readonly Dictionary<string, Signal> signaux = new();
+
+    public ChampsDeLignes(object? depart) { this.depart = depart; }
+
+    public Signal this[object? ligne]
+    {
+        get
+        {
+            var cle = ligne as string ?? "";
+            if (!signaux.TryGetValue(cle, out var signal)) signaux[cle] = signal = new Signal(depart);
+            return signal;
+        }
+    }
+}
+
+/// <summary>
+/// L'identité des lignes d'une boucle qui contient des champs. Une ligne garde la sienne quand la liste change autour d'elle,
+/// et quand un événement change son contenu : par son identifiant, sinon par son contenu, sinon par sa place. Ce que la
+/// personne a écrit dans une ligne la suit donc, et une ligne ajoutée part vide.
+/// </summary>
+public sealed class LignesHumalis
+{
+    private readonly Dictionary<string, List<(object? contenu, string cle)>> gardees = new();
+    private int dernier;
+
+    /// <summary>La liste telle quelle ; l'identité de chacune de ses lignes est retenue pour « Ligne ».</summary>
+    public Liste Suivre(object? valeur, object? dans)
+    {
+        var liste = V.L(valeur);
+        var place = dans as string ?? "";
+        var avant = gardees.TryGetValue(place, out var lignes) ? lignes : new();
+        var prises = new string?[liste.Count];
+        var libres = Enumerable.Repeat(true, avant.Count).ToArray();
+        for (var i = 0; i < liste.Count && i < avant.Count; i++)
+        {
+            if (!Memes(liste[i], avant[i].contenu)) continue;
+            prises[i] = avant[i].cle;
+            libres[i] = false;
+        }
+        for (var i = 0; i < liste.Count; i++)
+        {
+            if (prises[i] is not null) continue;
+            var j = avant.FindIndex(a => Memes(liste[i], a.contenu));
+            while (j >= 0 && !libres[j]) j = avant.FindIndex(j + 1, a => Memes(liste[i], a.contenu));
+            if (j < 0) continue;
+            prises[i] = avant[j].cle;
+            libres[j] = false;
+        }
+        // Le contenu d'une ligne a changé sur place. Avec un identifiant, une autre valeur est une autre ligne.
+        if (avant.Count == liste.Count)
+            for (var i = 0; i < liste.Count; i++) if (prises[i] is null && libres[i] && Identifiant(liste[i]).Length == 0) prises[i] = avant[i].cle;
+        gardees[place] = liste.Select((v, i) => (v, prises[i] ?? $"{place}{++dernier}/")).ToList();
+        return liste;
+    }
+
+    /// <summary>Une ligne de la vue, avec son identité.</summary>
+    public T Ligne<T>(object? dans, int rang, Func<string, T> ligne) => ligne(gardees[dans as string ?? ""][rang].cle);
+
+    private static bool Memes(object? a, object? b)
+    {
+        var id = Identifiant(a);
+        return id.Length > 0 ? id == Identifiant(b) : Identifiant(b).Length == 0 && V.Egal(a, b);
+    }
+
+    private static string Identifiant(object? v) => v is Fiche f && f.TryGetValue("id", out var id) ? V.T(id) : "";
+}
+`;

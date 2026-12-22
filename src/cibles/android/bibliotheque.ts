@@ -1308,6 +1308,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -1315,6 +1317,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -1359,6 +1362,19 @@ object Messages {
     fun afficher(texte: String, genre: String = "info", duree: Long = 4000, persistant: Boolean = false, action: Pair<String, suspend () -> Unit>? = null) {
         enCours.add(MessageHumalis(texte, genre, duree, persistant, action))
     }
+}
+
+/** Un mot de passe montré se cache de nouveau dès qu'un événement le lit (l'envoi du formulaire, la connexion). */
+object SecretsHumalis {
+    var tour by mutableIntStateOf(0)
+        private set
+    fun cacher() { tour += 1 }
+}
+
+/** L'œil d'un mot de passe : montrer ce qu'on a tapé, puis le cacher. */
+@Composable
+fun OeilHumalis(visible: MutableState<Boolean>, dessin: androidx.compose.ui.graphics.vector.ImageVector) {
+    IconButton(onClick = { visible.value = !visible.value }) { Icon(dessin, if (visible.value) "Masquer le mot de passe" else "Afficher le mot de passe") }
 }
 
 /** Le dernier message, en bas de l'écran, lu par TalkBack ; il disparaît seul, sauf « sans disparaitre ». */
@@ -1566,8 +1582,15 @@ fun correspond(evenement: androidx.compose.ui.input.key.KeyEvent, touches: Strin
     val controle = mods.any { it in listOf("controle", "ctrl", "commande", "cmd") }
     val maj = mods.any { it in listOf("maj", "majuscule", "shift") }
     val alt = mods.any { it in listOf("alt", "option") }
-    if ((evenement.isCtrlPressed || evenement.isMetaPressed) != controle || evenement.isShiftPressed != maj || evenement.isAltPressed != alt) return false
+    if ((evenement.isCtrlPressed || evenement.isMetaPressed) != controle || evenement.isAltPressed != alt) return false
     val natif = evenement.nativeKeyEvent
+    // Un signe dépend du clavier : la touche qui l'écrit, avec ou sans Maj.
+    val signe = when (touche) { "plus" -> "+"; "moins" -> "-"; "/", "?", "\\" -> touche; else -> null }
+    if (signe != null) {
+        val ecrit = natif.getUnicodeChar(if (evenement.isShiftPressed) android.view.KeyEvent.META_SHIFT_ON else 0)
+        return ecrit == signe[0].code || (signe == "\\" && natif.keyCode == android.view.KeyEvent.KEYCODE_BACKSLASH)
+    }
+    if (evenement.isShiftPressed != maj) return false
     val code = when (touche) {
         "entree" -> android.view.KeyEvent.KEYCODE_ENTER
         "echap" -> android.view.KeyEvent.KEYCODE_ESCAPE
@@ -1579,10 +1602,12 @@ fun correspond(evenement: androidx.compose.ui.input.key.KeyEvent, touches: Strin
         "droite" -> android.view.KeyEvent.KEYCODE_DPAD_RIGHT
         "retour" -> android.view.KeyEvent.KEYCODE_DEL
         "suppr" -> android.view.KeyEvent.KEYCODE_FORWARD_DEL
-        else -> null
+        "debut" -> android.view.KeyEvent.KEYCODE_MOVE_HOME
+        "fin" -> android.view.KeyEvent.KEYCODE_MOVE_END
+        else -> if (touche.length > 1 && touche[0] == 'f') touche.drop(1).toIntOrNull()?.let { android.view.KeyEvent.KEYCODE_F1 + it - 1 } else null
     }
     if (code != null) return natif.keyCode == code
-    // Une lettre, un chiffre ou un signe (« / ») : le caractère que la touche écrit, sans les modificateurs.
+    // Une lettre ou un chiffre : le caractère que la touche écrit, sans les modificateurs.
     val ecrit = natif.getUnicodeChar(0)
     return ecrit != 0 && ecrit.toChar().lowercaseChar() == touche.firstOrNull()
 }
@@ -1591,6 +1616,46 @@ fun correspond(evenement: androidx.compose.ui.input.key.KeyEvent, touches: Strin
 
 /** « produits est en chargement », « erreur de produits ». */
 data class EtatRequete(val statut: String = "repos", val message: String = "")
+
+/** Les valeurs d'un champ écrit dans un « pour chaque » : une par ligne, celle de départ tant que la personne n'y a rien mis. */
+class ChampsDeLignes<T : Any>(private val depart: T) {
+    private val valeurs = androidx.compose.runtime.mutableStateMapOf<Any?, T>()
+    operator fun get(ligne: Any?): T = valeurs[ligne] ?: depart
+    operator fun set(ligne: Any?, valeur: T) { valeurs[ligne] = valeur }
+}
+
+/**
+ * L'identité des lignes d'une boucle qui contient des champs. Une ligne garde la sienne quand la liste change autour d'elle,
+ * et quand un événement change son contenu : par son identifiant, sinon par son contenu, sinon par sa place. Ce que la
+ * personne a écrit dans une ligne la suit donc, et une ligne ajoutée part vide.
+ */
+class LignesHumalis {
+    private val gardees = HashMap<String, List<Pair<Any?, String>>>()
+    private var dernier = 0
+
+    fun cles(liste: List<Any?>, dans: String): List<String> {
+        // Une fiche avec un identifiant est cette ligne, quel que soit son contenu ; les autres se reconnaissent à leur contenu.
+        val contenus = liste.map { v -> (v as? Map<*, *>)?.let { identifiant(it) }?.ifEmpty { null }?.let { IdentifiantDeLigne(it) } ?: v }
+        val avant = gardees[dans] ?: emptyList()
+        if (avant.size == contenus.size && avant.indices.all { avant[it].first == contenus[it] }) return avant.map { it.second }
+        val prises = arrayOfNulls<String>(contenus.size)
+        val libres = BooleanArray(avant.size) { true }
+        val parContenu = HashMap<Any?, ArrayDeque<Int>>()
+        avant.forEachIndexed { i, ligne -> parContenu.getOrPut(ligne.first) { ArrayDeque() }.addLast(i) }
+        contenus.forEachIndexed { i, contenu ->
+            val place = parContenu[contenu]?.removeFirstOrNull() ?: return@forEachIndexed
+            prises[i] = avant[place].second
+            libres[place] = false
+        }
+        // Le contenu d'une ligne a changé sur place. Avec un identifiant, une autre valeur est une autre ligne.
+        if (avant.size == contenus.size) for (i in contenus.indices) if (prises[i] == null && libres[i] && contenus[i] !is IdentifiantDeLigne) prises[i] = avant[i].second
+        val cles = prises.map { it ?: "$dans#{++dernier}/" }
+        gardees[dans] = contenus.mapIndexed { i, contenu -> contenu to cles[i] }
+        return cles
+    }
+
+    private data class IdentifiantDeLigne(val id: String)
+}
 
 /** « La dernière requête gagne » : chaque demande reçoit un numéro ; seule la dernière partie écrit la valeur et son état. */
 class JetonsRequetes {

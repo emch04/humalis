@@ -632,6 +632,7 @@ private func formatFuseauHumalis(_ format: String, _ fuseau: TimeZone) -> DateFo
 }
 
 private func heureLueHumalis(_ instant: String, _ fuseau: TimeZone) throws -> String {
+    if let heure = heureDInstantHumalis(instant, fuseau) { return heure }
     let iso = ISO8601DateFormatter()
     iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     let avecFractions = iso.date(from: instant)
@@ -1546,12 +1547,12 @@ func formaterTaille(_ octets: Double?, _ unite: String, langue: String = "fr") -
 private func jourDe(_ texte: String) -> Date? {
     let morceaux = jourLocalHumalis(texte).split(separator: "-").compactMap { Int($0) }
     guard morceaux.count == 3 else { return nil }
-    return Calendar(identifier: .gregorian).date(from: DateComponents(year: morceaux[0], month: morceaux[1], day: morceaux[2]))
+    return calendrierHumalis.date(from: DateComponents(year: morceaux[0], month: morceaux[1], day: morceaux[2]))
 }
 
 private func ecrireJour(_ date: Date) -> String {
-    let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
-    return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    let c = calendrierHumalis.dateComponents([.year, .month, .day], from: date)
+    return ecrireDateHumalis(c.year ?? 0, c.month ?? 0, c.day ?? 0)
 }
 
 /** Les noms écrits ici, comme sur le web : tous les systèmes n'ont pas ces langues. */
@@ -1569,7 +1570,7 @@ func formaterDate(_ valeur: String?, langue: String = "fr") -> String {
     guard let valeur, !valeur.isEmpty else { return "" }
     guard let date = jourDe(valeur) else { return valeur }
     if let mois = MOIS[langue] {
-        let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        let c = calendrierHumalis.dateComponents([.year, .month, .day], from: date)
         return "\(c.day ?? 1) \(mois[(c.month ?? 1) - 1]) \(c.year ?? 0)"
     }
     return date.formatted(.dateTime.day().month(.wide).year().locale(regionDesDates(langue)))
@@ -1586,7 +1587,7 @@ enum UniteDate { case jours, semaines, mois }
 /** « 2026-10-30 » plus 3 jours → « 2026-11-02 » ; un mois trop court garde son dernier jour. */
 func decalerDate(_ valeur: String?, _ nombre: Double, _ unite: UniteDate) -> String {
     guard let valeur, let date = jourDe(valeur) else { return "" }
-    let calendrier = Calendar(identifier: .gregorian)
+    let calendrier = calendrierHumalis
     let n = Int(nombre)
     let decale: Date?
     switch unite {
@@ -1600,7 +1601,7 @@ func decalerDate(_ valeur: String?, _ nombre: Double, _ unite: UniteDate) -> Str
 /** Le nombre de jours de la première date à la seconde (négatif si elle est avant). */
 func joursEntre(_ debut: String?, _ fin: String?) -> Double {
     guard let debut, let fin, let a = jourDe(debut), let b = jourDe(fin) else { return 0 }
-    return Double(Calendar(identifier: .gregorian).dateComponents([.day], from: a, to: b).day ?? 0)
+    return Double(calendrierHumalis.dateComponents([.day], from: a, to: b).day ?? 0)
 }
 
 /** « 2026-11-09 » → « lundi 9 novembre » (« Monday 9 November », « lunes, 9 de noviembre ») ; un texte qui n'est pas une date reste tel quel. */
@@ -1608,12 +1609,20 @@ func formaterDateLongue(_ valeur: String?, langue: String = "fr") -> String {
     guard let valeur, !valeur.isEmpty else { return "" }
     guard let date = jourDe(valeur) else { return valeur }
     if let jours = JOURS[langue], let mois = MOIS[langue] {
-        let c = Calendar(identifier: .gregorian).dateComponents([.weekday, .month, .day], from: date)
+        let c = calendrierHumalis.dateComponents([.weekday, .month, .day], from: date)
         return "\(jours[(c.weekday ?? 1) - 1])\(langue == "sw" ? "," : "") \(c.day ?? 1) \(mois[(c.month ?? 1) - 1])"
     }
-    let f = DateFormatter()
-    f.locale = regionDesDates(langue)
-    f.dateFormat = ["en": "EEEE d MMMM", "es": "EEEE, d 'de' MMMM", "pt": "EEEE, d 'de' MMMM"][langue] ?? "EEEE d MMMM"
+    // Un DateFormatter coûte cher à créer : un par langue et par fil, gardé.
+    let cle = "humalis.dateLongue.\(langue)"
+    let garde = Thread.current.threadDictionary
+    let f = garde[cle] as? DateFormatter ?? {
+        let neuf = DateFormatter()
+        neuf.locale = regionDesDates(langue)
+        neuf.dateFormat = ["en": "EEEE d MMMM", "es": "EEEE, d 'de' MMMM", "pt": "EEEE, d 'de' MMMM"][langue] ?? "EEEE d MMMM"
+        neuf.timeZone = .autoupdatingCurrent
+        garde[cle] = neuf
+        return neuf
+    }()
     return f.string(from: date)
 }
 
@@ -1637,6 +1646,61 @@ func enumererHumalis<C: Collection>(_ c: C, boucle: Int, dans: String = "", _ id
             fois[ligne] = 1
         }
         return (rang, element, n, "\(dans)\(boucle).\(ligne)/")
+    }
+}
+
+/** Les mêmes lignes, quand elles ont des champs : leur identité est suivie d'une liste à la suivante. */
+@MainActor func enumererHumalis<C: Collection>(_ c: C, boucle: Int, dans: String = "", suivi: LignesHumalis, _ identifiant: ((C.Element) -> String)? = nil) -> [(offset: Int, element: C.Element, total: Int, cle: String)] {
+    let cles = suivi.cles(c, dans: "\(dans)\(boucle).", identifiant)
+    return c.enumerated().map { rang, element in (rang, element, cles.count, cles[rang]) }
+}
+
+/**
+ * L'identité des lignes d'une boucle qui contient des champs. Une ligne garde la sienne quand la liste change autour d'elle,
+ * et quand un événement change son contenu : par son identifiant, sinon par son contenu, sinon par sa place. Ce que la
+ * personne a écrit dans une ligne la suit donc, et une ligne ajoutée part vide.
+ */
+@MainActor final class LignesHumalis {
+    private var gardees: [String: [(contenu: AnyHashable?, cle: String)]] = [:]
+    private var dernier = 0
+
+    func cles<C: Collection>(_ c: C, dans: String = "", _ identifiant: ((C.Element) -> String)? = nil) -> [String] {
+        let contenus = c.map { element in identifiant.map { AnyHashable($0(element)) } ?? (element as? any Hashable).map { AnyHashable($0) } }
+        let avant = gardees[dans] ?? []
+        if avant.count == contenus.count, zip(avant, contenus).allSatisfy({ $0.contenu == $1 }) { return avant.map(\.cle) }
+        var prises = [String?](repeating: nil, count: contenus.count)
+        var libres = Array(repeating: true, count: avant.count)
+        var parContenu: [AnyHashable: [Int]] = [:]
+        for (i, ligne) in avant.enumerated().reversed() { if let contenu = ligne.contenu { parContenu[contenu, default: []].append(i) } }
+        for (i, contenu) in contenus.enumerated() {
+            guard let contenu, let place = parContenu[contenu]?.popLast() else { continue }
+            prises[i] = avant[place].cle
+            libres[place] = false
+        }
+        // Le contenu d'une ligne a changé sur place. Avec un identifiant, une autre valeur est une autre ligne.
+        if identifiant == nil, avant.count == contenus.count {
+            for i in contenus.indices where prises[i] == nil && libres[i] { prises[i] = avant[i].cle }
+        }
+        let cles = prises.map { prise -> String in
+            if let prise { return prise }
+            dernier += 1
+            return "\(dans)\(dernier)/"
+        }
+        gardees[dans] = zip(contenus, cles).map { ($0, $1) }
+        return cles
+    }
+}
+
+/** Les valeurs d'un champ écrit dans un « pour chaque » : une par ligne, celle de départ tant que la personne n'y a rien mis. */
+struct ChampsDeLignes<Valeur> {
+    private let depart: Valeur
+    private var valeurs: [String: Valeur] = [:]
+
+    init(_ depart: Valeur) { self.depart = depart }
+
+    subscript(ligne: String) -> Valeur {
+        get { valeurs[ligne] ?? depart }
+        set { valeurs[ligne] = newValue }
     }
 }
 
@@ -1767,8 +1831,29 @@ import SwiftUI
 
 /** Le nom réel de chaque police du thème, lu dans son fichier au lancement. */
 enum PolicesHumalis {
-    nonisolated(unsafe) static var noms: [String: String] = [:]
-    static func vrai(_ nom: String) -> String { noms[nom] ?? nom }
+    /** Pour chaque nom du thème, ses fichiers : la graisse écrite, et le nom réel. */
+    nonisolated(unsafe) static var fichiers: [String: [(graisse: Double, vrai: String)]] = [:]
+
+    /** Le fichier de la graisse voulue, sinon la plus proche, comme un navigateur (à partir de 600 : d'abord plus gras). */
+    static func fichier(_ nom: String, _ graisse: Double = 400) -> (graisse: Double, vrai: String)? {
+        fichiers[nom]?.min { a, b in
+            func ecart(_ g: Double) -> Double { abs(g - graisse) + ((graisse > 500 ? g < graisse : g > graisse) ? 1000 : 0) }
+            return ecart(a.graisse) < ecart(b.graisse)
+        }
+    }
+    static func vrai(_ nom: String, _ graisse: Double = 400) -> String { fichier(nom, graisse)?.vrai ?? nom }
+
+    /**
+     * Une police du thème, de cette graisse. Le fichier qui la porte, ou le plus proche, s'emploie tel quel : lui
+     * redemander une graisse ferait chercher au système un autre fichier de la même famille. Le système ne grossit
+     * qu'un fichier trop maigre, comme un navigateur, ou un fichier seul (il peut porter toutes les graisses).
+     */
+    static func police(_ nom: String, _ graisse: Double, _ taille: CGFloat, _ poids: Font.Weight) -> Font {
+        guard let lu = fichier(nom, graisse) else { return Font.custom(nom, fixedSize: taille).weight(poids) }
+        let base = Font.custom(lu.vrai, fixedSize: taille)
+        if lu.graisse == graisse { return base }
+        return fichiers[nom]!.count == 1 || (graisse >= 600 && lu.graisse < 600) ? base.weight(poids) : base
+    }
 }
 
 /** « avec fond translucide » : le verre des systèmes récents, sinon le matériau translucide. */
@@ -2065,9 +2150,28 @@ struct ZoneDefilanteHumalis<Contenu: View>: View {
     var suiviPar: FilHumalis? = nil
     @ViewBuilder var contenu: () -> Contenu
     @State private var plafond: CGFloat = 480
+
+    var body: some View {
+        HauteurBorneeHumalis(plafond: plafond) {
+            if depuisLeBas { DefilementDuFilHumalis(suiviPar: suiviPar, contenu: contenu) } else { ScrollView(.vertical) { contenu() } }
+        }
+        .background(alignment: .top) {
+            Color.clear
+                .containerRelativeFrame(.vertical)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { if $0 > 0 { plafond = $0 } }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/** Le défilement d'un fil, dans une page ordinaire ou dessinée : ouvert sur sa fin, il la suit tant que la personne y est. */
+struct DefilementDuFilHumalis<Contenu: View>: View {
+    var suiviPar: FilHumalis? = nil
+    @ViewBuilder var contenu: () -> Contenu
     @State private var suivi = SuiviDuFilHumalis()
 
-    private var fil: some View {
+    var body: some View {
         ScrollViewReader { lecteur in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) { contenu() }
@@ -2085,19 +2189,6 @@ struct ZoneDefilanteHumalis<Contenu: View>: View {
                 lecteur.scrollTo("humalis-fil", anchor: .bottom)
             }
             .onDisappear { suiviPar?.remonte = false }
-        }
-    }
-
-    var body: some View {
-        HauteurBorneeHumalis(plafond: plafond) {
-            if depuisLeBas { fil } else { ScrollView(.vertical) { contenu() } }
-        }
-        .background(alignment: .top) {
-            Color.clear
-                .containerRelativeFrame(.vertical)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { if $0 > 0 { plafond = $0 } }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
         }
     }
 }

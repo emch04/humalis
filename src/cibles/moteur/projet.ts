@@ -2,6 +2,9 @@
  * Le projet produit par le moteur : une page HTML par adresse, écrite par le
  * compilateur, un petit script par couche, et Vite pour assembler le tout.
  */
+import { avecTon } from '../commun/ton.js';
+import { cssInterrupteur } from '../commun/interrupteur.js';
+import { cssBlocCliquable } from '../commun/bloc-cliquable.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { experiencesNavigateurJs } from '../commun/experiences-js.js';
 import { SIMULATION_JS } from '../../robotique/simulation-js.js';
@@ -13,6 +16,7 @@ import { entetesDuSite, noteEntetes, peutEcrireLesEntetes } from '../commun/ente
 import { avecLangueDeRendu } from '../statique/valeurs.js';
 import { TRAVAILLEUR_NOTIFICATIONS } from '../serveur/logique.js';
 import type { Application, ComposantHumalis, DispositionRI, Ecran, NoeudVue } from '../../ri/types.js';
+import { avecRefusDits } from '../../ri/refus.js';
 import { captureClient, codeCaptureNavigateur } from '../capture-erreurs.js';
 import { copiesDesDossiers, copiesDesMedias, type InfoMedia } from '../../ri/medias.js';
 import { simplifier } from '../../analyse/elements.js';
@@ -135,6 +139,10 @@ const dossierDe = (chemin: string) => chemin.replace(/^\/+|\/+$/g, '').replace(/
 const htmlDe = (chemin: string) => (dossierDe(chemin) ? `${dossierDe(chemin)}/index.html` : 'index.html');
 
 export function genererProjetMoteur(application: Application, options: OptionsMoteur): Map<string, string> {
+  return avecTon(application.site?.ton, application, options, produireProjetMoteur);
+}
+
+function produireProjetMoteur(application: Application, options: OptionsMoteur): Map<string, string> {
   reserverNoms(NOMS_RESERVES());
   try {
     return produire(application, options);
@@ -144,6 +152,7 @@ export function genererProjetMoteur(application: Application, options: OptionsMo
 }
 
 function produire(application: Application, options: OptionsMoteur): Map<string, string> {
+  application = avecRefusDits(application);
   const fichiers = new Map<string, string>();
   const chemins = cheminsDesPages(application);
   const externes: ContexteMoteur['externes'] = new Map();
@@ -650,7 +659,7 @@ document.title = ${traduit('Page introuvable')};
   const formulaires = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue)).match(/"type":"formulaire"|"saisie":/) !== null;
   // L'en-tête, le pied et la barre comptent aussi : un menu posé seulement dans l'en-tête reste en ligne.
   const blocs = JSON.stringify([...application.ecrans, ...application.composants, ...[application.disposition?.entete, application.disposition?.pied, application.disposition?.barre].filter((x) => x).map((x) => x!.ecran)].map((e: { vue: NoeudVue[] }) => e.vue)).includes('"type":"bloc"');
-  fichiers.set('src/humalis/styles.css', styles(formulaires, blocs) + cssEcran(tout) + cssElements(tout) + cssSautsDeLigne(application) + cssMouvement(tout) + cssInteractions(tout) + cssGraphique(tout, application.theme?.couleurs.map((c) => c.nom)) + (tout.some((c) => c.includes('humalis-scene')) ? JEUX_CSS + (avecMesures ? MESURES_CSS : '') : '') + cssTheme(application.theme, bascule, options.polices) + (application.ouverture ? OUVERTURE_CSS : '') + '\n@media (prefers-reduced-motion: no-preference) { ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.15s; } }\n');
+  fichiers.set('src/humalis/styles.css', styles(formulaires, blocs) + cssInterrupteur(application) + cssBlocCliquable(application) + cssEcran(tout) + cssElements(tout) + cssSautsDeLigne(application) + cssMouvement(tout) + cssInteractions(tout) + cssGraphique(tout, application.theme?.couleurs.map((c) => c.nom)) + (tout.some((c) => c.includes('humalis-scene')) ? JEUX_CSS + (avecMesures ? MESURES_CSS : '') : '') + cssTheme(application.theme, bascule, options.polices) + (application.ouverture ? OUVERTURE_CSS : '') + '\n@media (prefers-reduced-motion: no-preference) { ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.15s; } }\n');
 
   if (application.site) {
     fichiers.set('public/robots.txt', robotsTxt(application.site, application.site.indexation ? adresse : undefined));

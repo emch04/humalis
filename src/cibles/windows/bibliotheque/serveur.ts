@@ -91,16 +91,23 @@ public static partial class Serveur
 
     private static string? jetonCsrf;
 
-    private static void RetenirCsrf(HttpResponseMessage reponse)
+    /// <summary>Le jeton CSRF qu'une réponse pose, s'il y en a un.</summary>
+    internal static string? LireCsrf(HttpResponseMessage reponse)
     {
-        if (!reponse.Headers.TryGetValues("Set-Cookie", out var cookies)) return;
+        if (!reponse.Headers.TryGetValues("Set-Cookie", out var cookies)) return null;
         foreach (var cookie in cookies)
         {
             var debut = cookie.IndexOf("astratra_csrf=", StringComparison.Ordinal);
             if (debut < 0) continue;
             var valeur = new string(cookie[(debut + 14)..].TakeWhile(c => c != ';' && c != ',').ToArray());
-            if (valeur.Length > 0) jetonCsrf = valeur;
+            if (valeur.Length > 0) return valeur;
         }
+        return null;
+    }
+
+    private static void RetenirCsrf(HttpResponseMessage reponse)
+    {
+        if (LireCsrf(reponse) is { } valeur) jetonCsrf = valeur;
     }
 
     private static Uri Adresse(string adresse, string? id, Source? source, IEnumerable<(string cle, object? valeur)>? filtres)
@@ -248,7 +255,8 @@ public static partial class Serveur
     /// choisit, jamais en mémoire. Une preuve récente demandée fait confirmer la personne, puis repartir une seule fois ; un refus
     /// n'ouvre pas de fenêtre, et une coupure en route efface le fichier commencé.
     /// </summary>
-    public static async Task TelechargerDeLaSource(string adresse, Source source, string nom, Func<string, string?> choisirChemin)
+    /// <summary>Faux si la personne renonce à enregistrer : la suite de l'événement ne s'exécute pas.</summary>
+    public static async Task<bool> TelechargerDeLaSource(string adresse, Source source, string nom, Func<string, string?> choisirChemin)
     {
         var uri = Adresse(adresse, null, source, null);
         var depuis = PreuveRecente.Combien;
@@ -272,12 +280,13 @@ public static partial class Serveur
         using (reponse)
         {
             // La personne choisit où l'enregistrer ; si elle renonce, rien n'est écrit.
-            if (choisirChemin(NomDeFichierSur(nom)) is not { } chemin) return;
+            if (choisirChemin(NomDeFichierSur(nom)) is not { } chemin) return false;
             try
             {
                 await using var entree = await reponse.Content.ReadAsStreamAsync();
                 await using var sortie = System.IO.File.Create(chemin);
                 await entree.CopyToAsync(sortie);
+                return true;
             }
             catch (Exception)
             {
@@ -714,6 +723,26 @@ public static class Session
                 using var deuxieme = Requete(chemin, verbe, methode == "GET" ? null : corps ?? new Fiche());
                 reponse = await http.SendAsync(deuxieme);
             }
+            return ((int)reponse.StatusCode, V.LireJson(await reponse.Content.ReadAsStringAsync()));
+        }
+        catch (Exception e) when (e is not ErreurHumalis) { throw new ErreurHumalis(Serveur.PasDeReponse, sansReseau: true); }
+    }
+
+    /// <summary>Un envoi d'un visiteur : le serveur demande le jeton CSRF qu'il pose à la première lecture (« amorce »).</summary>
+    public static async Task<(int statut, object? corps)> DirectVisiteur(string amorce, string chemin, Fiche corps)
+    {
+        try
+        {
+            string? jeton = null;
+            using (var lecture = Requete(amorce, HttpMethod.Get))
+            using (var premiere = await http.SendAsync(lecture)) jeton = Serveur.LireCsrf(premiere);
+            using var r = Requete(chemin, HttpMethod.Post, corps);
+            if (jeton is not null)
+            {
+                r.Headers.TryAddWithoutValidation("Cookie", "astratra_csrf=" + jeton);
+                r.Headers.TryAddWithoutValidation("x-csrf-token", jeton);
+            }
+            using var reponse = await http.SendAsync(r);
             return ((int)reponse.StatusCode, V.LireJson(await reponse.Content.ReadAsStringAsync()));
         }
         catch (Exception e) when (e is not ErreurHumalis) { throw new ErreurHumalis(Serveur.PasDeReponse, sansReseau: true); }

@@ -361,7 +361,8 @@ page "accueil" :
 `);
     const p = page(g, 'PageConnexion');
     expect(p).toContain('if (!Session.afficherSiRefus { Session.seConnecter(champEmail, champMotDePasse) }) return');
-    expect(p).toContain('visualTransformation = PasswordVisualTransformation()');
+    // Caché au départ : l'œil seul le montre.
+    expect(p).toMatch(/val (\w+) = remember\(SecretsHumalis\.tour\S*\) \{ mutableStateOf\(false\) \}[\s\S]*visualTransformation = if \(\1\.value\) VisualTransformation\.None else PasswordVisualTransformation\(\)/);
   });
 
   it('une page réservée renvoie vers la connexion, puis revient', () => {

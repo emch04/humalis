@@ -89,6 +89,15 @@ describe('le jour d’un instant est celui de l’appareil', () => {
     construire('swiftc', ['-module-cache-path', join(d, 'cache'), 'main.swift', '-o', 'essai'], d);
     return [join(d, 'essai'), []];
   }), 240_000);
+  it.skipIf(spawnSync('swiftc', ['--version']).status !== 0)('Swift : une longue liste se lit d’un trait', () => {
+    const d = mkdtempSync(join(tmpdir(), 'humalis-jour-vite-'));
+    try {
+      // 20 000 dates : 8 secondes avec une expression régulière et un calendrier par date, un dixième de seconde sans.
+      writeFileSync(join(d, 'main.swift'), `import Foundation\n${DATES_SWIFT}\nlet debut = DispatchTime.now().uptimeNanoseconds\nfor i in 0..<20_000 { precondition(jourLocalHumalis("2026-12-10T10:\\(10 + i % 50):00.000Z").count == 10) }\nprint((DispatchTime.now().uptimeNanoseconds - debut) / 1_000_000)\n`);
+      construire('swiftc', ['-module-cache-path', join(d, 'cache'), '-Onone', 'main.swift', '-o', 'essai'], d);
+      expect(Number(spawnSync(join(d, 'essai'), { encoding: 'utf8' }).stdout)).toBeLessThan(2_000);
+    } finally { rmSync(d, { recursive: true, force: true }); }
+  }, 240_000);
   const jvm = outilsJvm();
   it.skipIf('raison' in jvm)('Kotlin', () => dansUnDossier('kotlin', (d) => {
     if ('raison' in jvm) return ['true', []];

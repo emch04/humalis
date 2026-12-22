@@ -1338,34 +1338,42 @@ private struct DecorHumalis: View {
 /** Une boîte CSS : sa mise en page, puis ce qui la décore. */
 struct BoiteHumalis<Contenu: View>: View {
     let s: StyleHumalis
+    /** « defilement interne depuis le bas » : la zone s'ouvre sur sa fin et la suit ; nommée, le fil dit si la personne est remontée. */
+    let depuisLeBas: Bool
+    let suiviPar: FilHumalis?
     @ViewBuilder let contenu: () -> Contenu
     @Environment(\.echelleHumalis) private var z
     @Environment(\.vueHumalis) private var vue
     @Environment(\.fondEtenduHumalis) private var fondEtendu
 
-    init(_ s: StyleHumalis, @ViewBuilder contenu: @escaping () -> Contenu) {
+    init(_ s: StyleHumalis, depuisLeBas: Bool = false, suiviPar: FilHumalis? = nil, @ViewBuilder contenu: @escaping () -> Contenu) {
         self.s = s
+        self.depuisLeBas = depuisLeBas
+        self.suiviPar = suiviPar
         self.contenu = contenu
     }
 
     @Environment(\.zoneHautHumalis) private var zoneHaut
     private var x: ContexteDessin { ContexteDessin(z: z, vue: vue, zoneHaut: zoneHaut) }
 
+    /** Le contenu d'une zone qui défile : toute sa hauteur. */
+    private var deroule: some View {
+        LayoutBoiteHumalis(s: { var t = s; t.ha = nil; t.hm = nil; t.hM = nil; return t }(), x: x) { contenu().environment(\.fondEtenduHumalis, false) }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
     @ViewBuilder private var corps: some View {
         if s.sc == true {
-            ScrollView(.vertical) {
-                LayoutBoiteHumalis(s: { var t = s; t.ha = nil; t.hm = nil; t.hM = nil; return t }(), x: x) { contenu().environment(\.fondEtenduHumalis, false) }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            Group {
+                if depuisLeBas { DefilementDuFilHumalis(suiviPar: suiviPar) { deroule } } else { ScrollView(.vertical) { deroule } }
             }
             .scrollIndicators(.never)
-            .scrollClipDisabled()
         } else if s.sx == true {
             // Une rangée qui défile de gauche à droite : son contenu garde sa largeur, elle garde celle de sa place.
             ScrollView(.horizontal) {
                 LayoutBoiteHumalis(s: { var t = s; t.la = nil; t.lm = nil; t.lM = nil; return t }(), x: x) { contenu().environment(\.fondEtenduHumalis, false) }
             }
             .scrollIndicators(.never)
-            .scrollClipDisabled()
         } else {
             LayoutBoiteHumalis(s: s, x: x) { contenu().environment(\.fondEtenduHumalis, false) }
         }
@@ -1382,12 +1390,23 @@ struct BoiteHumalis<Contenu: View>: View {
 
     private var boite: some View {
         corps
-            .modifier(CoupeHumalis(actif: s.oh == true, forme: forme))
+            // Une zone qui défile coupe ce qui en sort, coins arrondis compris, comme sur le site.
+            .modifier(CoupeHumalis(actif: s.oh == true || s.sc == true || s.sx == true, forme: forme))
             .background { DecorHumalis(s: s, x: x).ignoresSafeArea(.container, edges: fondEtendu ? .vertical : []) }
             .modifier(PolygoneCoupe(points: s.po, x: x))
             .opacity(s.cach == true ? 0 : (s.op ?? 1))
             .rotationEffect(.degrees(s.ro2 ?? 0))
             .allowsHitTesting(s.cach != true && s.pe != true)
+    }
+}
+
+/** Une image dans sa boîte : coupée par ses coins arrondis, moins l'épaisseur de sa bordure. */
+struct CoinsImageHumalis: ViewModifier {
+    let s: StyleHumalis
+    @Environment(\.echelleHumalis) private var z
+    func body(content: Content) -> some View {
+        let a = (s.ar ?? [0, 0, 0, 0]).enumerated().map { max(0, $1 - (s.bd?[$0]?.e ?? 0) - (s.pa?[$0] ?? 0)) * z }
+        content.clipShape(UnevenRoundedRectangle(topLeadingRadius: a[0], bottomLeadingRadius: a[3], bottomTrailingRadius: a[2], topTrailingRadius: a[1], style: .circular))
     }
 }
 
@@ -1484,11 +1503,11 @@ private func graisseHumalis(_ g: Double) -> Font.Weight {
 func hauteurNaturelleHumalis(_ s: StyleHumalis, _ z: CGFloat) -> CGFloat {
     let t = (s.t ?? 16) * z
     #if os(macOS)
-    let p = s.f.flatMap { NSFont(name: PolicesHumalis.vrai($0), size: t) } ?? NSFont.systemFont(ofSize: t)
+    let p = s.f.flatMap { NSFont(name: PolicesHumalis.vrai($0, s.g ?? 400), size: t) } ?? NSFont.systemFont(ofSize: t)
     // Sur Mac, SwiftUI arrondit une ligne au point entier supérieur (mesuré : 11,54 donne 12, 18,84 donne 19).
     return (p.ascender - p.descender + p.leading).rounded(.up)
     #else
-    let p = s.f.flatMap { UIFont(name: PolicesHumalis.vrai($0), size: t) } ?? UIFont.systemFont(ofSize: t)
+    let p = s.f.flatMap { UIFont(name: PolicesHumalis.vrai($0, s.g ?? 400), size: t) } ?? UIFont.systemFont(ofSize: t)
     return p.lineHeight
     #endif
 }
@@ -1524,8 +1543,7 @@ struct StyleTexteHumalis: ViewModifier {
 
     private func texte(_ content: Content) -> some View {
         let t = (s.t ?? 16) * z
-        let base: Font = s.f.map { .custom(PolicesHumalis.vrai($0), fixedSize: t) } ?? .system(size: t)
-        var police = base.weight(graisseHumalis(s.g ?? 400))
+        var police: Font = s.f.map { PolicesHumalis.police($0, s.g ?? 400, t, graisseHumalis(s.g ?? 400)) } ?? .system(size: t).weight(graisseHumalis(s.g ?? 400))
         if s.it == true { police = police.italic() }
         if s.nb == true { police = police.monospacedDigit() }
         let voulue: CGFloat? = s.lp.map { $0 * z } ?? s.li.map { $0 * t }
@@ -1538,8 +1556,8 @@ struct StyleTexteHumalis: ViewModifier {
             .strikethrough(s.td == "b")
             .textCase(s.cas == "u" ? .uppercase : s.cas == "l" ? .lowercase : nil)
             .multilineTextAlignment(s.ta == "c" ? .center : s.ta == "e" ? .trailing : .leading)
+            // Sans « truncationMode » : couper par « … » est déjà l'usage, et l'écrire tenait un « champ texte long » sur une ligne.
             .lineLimit(s.nw == true || s.el == true ? 1 : s.lc)
-            .truncationMode(.tail)
         return Group {
             // Un interligne plus serré que la police (« line-height: 0.95 ») : lineSpacing ne descend pas sous zéro.
             // Depuis iOS 26 et macOS 26, la hauteur de ligne exacte vaut celle du CSS, sur toutes les lignes.
@@ -1610,7 +1628,8 @@ func zoneHautEcranHumalis(_ vue: CGFloat) -> CGFloat {
 #endif
 
 /**
- * Une page dessinée. Sur Mac : toute la place, à l'échelle de la fenêtre.
+ * Une page dessinée. Sur Mac : toute la place, à l'échelle de la fenêtre ; « en pleine fenetre », à sa taille, sous la barre
+ * de titre, et la page défile si elle est plus haute.
  * Sur iPhone et iPad : comme Safari, un pixel CSS pour un point, les « @media » suivant la largeur
  * de l'écran ; le contenu reste dans la zone sûre, le fond passe dessous, la page défile.
  */
@@ -1620,11 +1639,33 @@ struct PageDessineeHumalis<Contenu: View>: View {
     var fond: StyleHumalis = .racine
     /** Son CSS lit « env(safe-area-inset-top) » : sur iPhone, la page passe sous la barre d'état. */
     var pleinEcran = false
+    /** « en pleine fenetre », sur Mac : le titre de la fenêtre. Un pixel du CSS vaut alors un point. */
+    var titre: String? = nil
     @ViewBuilder let contenu: () -> Contenu
     @Environment(\.echelleFenetreHumalis) private var fenetre
     @Environment(\.colorScheme) private var theme
     #if os(macOS)
     var body: some View {
+        if let titre { aSaTaille.navigationTitle(titre) } else { aLEchelle }
+    }
+    private var aSaTaille: some View {
+        GeometryReader { g in
+            let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.size.width, theme == .dark) : ()
+            ScrollView(.vertical) {
+                BoiteHumalis(StyleHumalis.racine) { contenu() }
+                    .environment(\.echelleHumalis, 1)
+                    .environment(\.vueHumalis, g.size)
+                    .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: 1))
+                    .frame(width: g.size.width, alignment: .topLeading)
+                    .frame(minHeight: g.size.height, alignment: .topLeading)
+            }
+            .coordinateSpace(.named("vueHumalis"))
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background { BoiteHumalis(fond) { EmptyView() } }
+        .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width, theme == .dark))) } }
+    }
+    private var aLEchelle: some View {
         GeometryReader { g in
             // Dans la coquille, c'est la fenêtre entière qui choisit la variante.
             let _ = fenetre == nil ? VarianteDessinHumalis.commune.regler(g.size.width, theme == .dark) : ()
@@ -1733,6 +1774,8 @@ struct QuestionDessineeHumalis: View {
                         .itemHumalis(st["question-boutons"] ?? .racine)
                     }
                     .frame(width: boite.la?.en(g.size.width, ContexteDessin(z: 1, vue: g.size)))
+                    // La hauteur de son contenu, comme un <dialog>.
+                    .fixedSize(horizontal: boite.la == nil, vertical: boite.ha == nil)
                     .accessibilityElement(children: .contain)
                     .accessibilityAddTraits(.isModal)
                 }
@@ -1900,8 +1943,17 @@ struct SaisieDessineeHumalis: View {
     /** Le gris du texte indicatif d'un navigateur. */
     private var invite: Text? { indice.map { Text(verbatim: $0).foregroundStyle(s.ph?.couleurHumalis ?? Color(white: 0.46)) } }
 
+    @State private var visible = false
+    /** Comme sur le site : l'œil est dans le champ, à droite, et le texte s'arrête avant lui. */
+    private var placeDeLOeil: CGFloat { max(0, 44 - (s.pa?[1] ?? 0) - (s.bd?[1]?.e ?? 0)) * z }
+
     @ViewBuilder private var saisie: some View {
-        if secret {
+        if secret && visible {
+            TextField("", text: $texte, prompt: invite)
+                #if os(iOS)
+                .textContentType(nouveau ? .newPassword : .password).textInputAutocapitalization(.never).autocorrectionDisabled()
+                #endif
+        } else if secret {
             SecureField("", text: $texte, prompt: invite)
                 #if os(iOS)
                 .textContentType(nouveau ? .newPassword : .password)
@@ -1926,13 +1978,58 @@ struct SaisieDessineeHumalis: View {
                 .focused($actif)
                 .modifier(StyleTexteHumalis(s))
                 .frame(height: hauteurLigneHumalis(s, z) * CGFloat(lignes))
+                .padding(.trailing, secret ? placeDeLOeil : 0)
+                // Un champ prend toute sa boîte, une vingtaine de lettres quand rien ne dit sa largeur. À la taille de
+                // son texte, un mot de passe caché n'aurait aucune place : le système lui donne une largeur nulle.
+                .frame(minWidth: 0, idealWidth: 10 * (s.t ?? 16) * z, maxWidth: .infinity, alignment: .leading)
+                .itemHumalis(.ligne)
         }
         // Comme dans le navigateur : toucher la boîte, même hors de la ligne de texte, y met le curseur. Un geste
         // simultané laisse au champ les siens (le menu Coller, la loupe, la sélection).
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded { actif = true })
+        .overlay(alignment: .trailing) {
+            if secret {
+                OeilHumalis(visible: $visible)
+                    .font(.system(size: 15 * z)).foregroundStyle(couleurHumalis(s).opacity(visible ? 1 : 0.7))
+                    .frame(width: 36 * z, height: 36 * z).padding(.trailing, 4 * z)
+                    // Le champ montré n'est pas le même que le champ caché : le curseur y revient, à la fin du texte.
+                    .onChange(of: visible) {
+                        guard actif else { return }
+                        Task {
+                            actif = true
+                            #if os(macOS)
+                            // Un champ du Mac qui prend le focus sélectionne tout : la frappe suivante effacerait le mot de passe.
+                            try? await Task.sleep(for: .milliseconds(50))
+                            if let editeur = NSApp.keyWindow?.firstResponder as? NSTextView, editeur.isFieldEditor { editeur.setSelectedRange(NSRange(location: editeur.string.utf16.count, length: 0)) }
+                            #endif
+                        }
+                    }
+            }
+        }
         .itemHumalis(s)
     }
+}
+
+/** L'état d'un élément dont un style dépend : le pointeur est dessus, ou il a le focus. */
+struct EtatDeVueHumalis { var survol = false; var focus = false }
+
+/** L'élément et ce qu'il contient, écrits d'après son état (« :hover », « :focus », « :focus-within »). */
+struct EtatVueHumalis<Contenu: View>: View {
+    @ViewBuilder let contenu: (EtatDeVueHumalis) -> Contenu
+    @State private var survol = false
+    @FocusState private var focus: Bool
+    var body: some View {
+        contenu(EtatDeVueHumalis(survol: survol, focus: focus))
+            .contentShape(Rectangle())
+            .onHover { survol = $0 }
+            .focused($focus)
+    }
+}
+
+/** Un bouton qui peut être bloqué : son CSS (« :disabled ») dit son allure, le système n'y ajoute rien. */
+struct BoutonDessineHumalis: ButtonStyle {
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.75 : 1) }
 }
 
 /** Le nom d'une saisie dont le libellé est caché à l'œil : VoiceOver le lit à sa place. */
@@ -1958,6 +2055,18 @@ struct CaseDessineeHumalis: View {
         .buttonStyle(.plain)
         .itemHumalis(s)
         .accessibilityAddTraits(coche ? .isSelected : [])
+    }
+}
+
+/** « avec interrupteur » dans une page dessinée : l'interrupteur du système, à la place et à la couleur du site. */
+struct InterrupteurDessineHumalis: View {
+    let s: StyleHumalis
+    @Binding var coche: Bool
+    var body: some View {
+        Toggle(isOn: $coche) { EmptyView() }
+            .labelsHidden().toggleStyle(.switch)
+            .tint(s.aa.map(\.couleurHumalis))
+            .itemHumalis(s)
     }
 }
 
@@ -2019,6 +2128,8 @@ struct BoitePageHumalis<Contenu: View>: View {
 struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
     let largeur: CGFloat
     let hauteur: CGFloat
+    /** « en pleine fenetre » : un pixel du CSS vaut un point, sous la barre de titre du Mac. */
+    var pleineFenetre = false
     let sansBarre: Bool
     @ViewBuilder let barre: () -> Barre
     @ViewBuilder let contenu: () -> Contenu
@@ -2027,7 +2138,7 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
     var body: some View {
         GeometryReader { g in
             #if os(macOS)
-            let z = echelleDessinHumalis(g.size, largeur, hauteur)
+            let z = pleineFenetre ? 1 : echelleDessinHumalis(g.size, largeur, hauteur)
             #else
             let z: CGFloat = 1
             #endif
@@ -2052,8 +2163,8 @@ struct CoquilleDessineeHumalis<Barre: View, Contenu: View>: View {
             .modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width, theme == .dark)))
         }
         #if os(macOS)
-        .ignoresSafeArea()
-        .background(FenetreMacDessineeHumalis())
+        .ignoresSafeArea(edges: pleineFenetre ? [] : .all)
+        .background { if !pleineFenetre { FenetreMacDessineeHumalis() } }
         .focusEffectDisabled()
         #endif
     }

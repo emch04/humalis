@@ -300,7 +300,7 @@ export function analyserSources(sources: Source[], serveurs: Serveur[], diagnost
       if (deja) erreur(`la route « ${route.adresse} » est déjà déclarée dans la source « ${source.nom} » (ligne ${deja.ligne}).`, route.ligne);
       adresses.set(formeDeRoute(route.adresse), route);
       for (const regle of route.regles) {
-        if (!donnees.has(regle.donnee)) {
+        if (!regle.tout && !donnees.has(regle.donnee)) {
           erreur(
             `la donnée « ${regle.donnee} » n'existe pas dans la source « ${source.nom} ». Données : ${[...donnees.keys()].join(', ') || 'aucune'}.${proposerNom(regle.donnee, donnees.keys())}`,
             regle.ligne,
@@ -460,7 +460,7 @@ function objetQuiContientLaListe(source: Source, route: RouteSource): boolean {
 
 /** La règle d'une route pour une action (liste ou un seul élément). */
 export function regleDeRoute(route: RouteSource, action: ActionDonnee, liste?: boolean): RegleSource | undefined {
-  return route.regles.find((r) => r.action === action && (liste === undefined || r.liste === liste));
+  return route.regles.find((r) => r.action === action && !r.tout && (liste === undefined || r.liste === liste));
 }
 
 /**
@@ -604,6 +604,13 @@ export function verifierOperationSource(
     return undefined;
   }
   if (!verifierNomsDansLAdresse(operation.adresse, true, operation.ligne, erreur)) return undefined;
+  if (operation.type === 'Suppression' && (operation as Suppression).tout) {
+    if (info.source.routes.length === 0) return undefined;
+    const route = routeDeSource(info.source, operation.adresse, operation.morceaux);
+    const regle = route?.regles.find((r) => r.tout);
+    if (!regle) erreur(`${route ? `la route « ${route.adresse} » de la source « ${info.source.nom} » ne dit pas « supprimer tout »` : `aucune route « ${operation.adresse} » dans la source « ${info.source.nom} »`} : ajoutez route "${operation.adresse}" : puis supprimer tout, si l'API le permet.`, operation.ligne);
+    return regle ? { regle, seul: true } : undefined;
+  }
   // « supprimer p de "projets/{p.id}" » : sans route qui désigne l'élément, l'identifiant partirait deux fois.
   const identifiantEnDouble = (): boolean => {
     const derniere = operation.morceaux?.at(-1);

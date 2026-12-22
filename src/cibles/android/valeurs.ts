@@ -167,6 +167,8 @@ export class Valeurs {
 
   x(v: Valeur): string {
     switch (v.type) {
+      case 'nomsDeLApi':
+        return `Sources.${nomKotlin(v.source)}.noms.deLApi(${this.x(v.valeur)})`;
       case 'texte':
         return this.texteLitteral(v);
       case 'nombre':

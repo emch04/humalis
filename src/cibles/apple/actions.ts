@@ -437,7 +437,7 @@ export class EcrivainActions {
         return this.partage(e, a);
       case 'telechargementCsv': {
         const liste = this.x(a.liste);
-        e.ligne(`await telechargerCsv(${liste.opt ? `${liste.code} ?? []` : liste.code}, fichier: ${chaineSwift(a.fichier)})`);
+        e.ligne(`guard await telechargerCsv(${liste.opt ? `${liste.code} ?? []` : liste.code}, fichier: ${chaineSwift(a.fichier)}) else { ${sortie(c)} }`);
         return;
       }
       case 'requete':
@@ -455,12 +455,12 @@ export class EcrivainActions {
       case 'telechargementSource': {
         const adresse = a.morceaux ? this.adresse(a) : chaineSwift(a.adresse);
         const args = `(${adresse}, source: Sources.${nomSwift(a.source)}, fichier: ${this.v.texte(a.fichier)})`;
-        e.ligne(c.essai ? `try await Serveur.commun.telechargerDeLaSourceOuEchouer${args}` : `guard await Serveur.commun.telechargerDeLaSource${args} else { ${sortie(c)} }`);
+        e.ligne(`guard ${c.essai ? `try await Serveur.commun.telechargerDeLaSourceOuEchouer${args}` : `await Serveur.commun.telechargerDeLaSource${args}`} else { ${sortie(c)} }`);
         return;
       }
       case 'telechargementBon': {
         const appel = `await Serveur.commun.telechargerBon(${chaineSwift(a.adresse)}, id: ${this.identifiant(a.objet)})`;
-        e.ligne(c.essai ? `try ${appel.replace('telechargerBon', 'telechargerBonOuEchouer')}` : `guard ${appel} else { ${sortie(c)} }`);
+        e.ligne(`guard ${c.essai ? `try ${appel.replace('telechargerBon', 'telechargerBonOuEchouer')}` : appel} else { ${sortie(c)} }`);
         return;
       }
       case 'connexion':
@@ -856,7 +856,9 @@ export class EcrivainActions {
       const valeur = this.x(a.valeur, cible.type);
       // « changer note par rien » : la variable peut ne plus avoir de valeur.
       if (valeur.code === 'nil') this.v.types.riens.noter(cible.origine);
-      e.ligne(`${cible.code} = ${cible.opt ? this.v.versRien(valeur, cible.type) : this.v.vers(valeur, cible.type)}`);
+      const code = cible.opt ? this.v.versRien(valeur, cible.type) : this.v.vers(valeur, cible.type);
+      // « changer x par x » ne change rien, et Swift refuse d'affecter une variable à elle-même.
+      if (code !== cible.code) e.ligne(`${cible.code} = ${code}`);
       return;
     }
     let lue: Expr = cible;
@@ -868,7 +870,8 @@ export class EcrivainActions {
     }
     // « changer accueil.phrase par rien » : le champ lui-même peut ne plus avoir de valeur (`chaine` : seul un maillon d'avant manque).
     if (valeur.code === 'nil') this.v.types.riens.noter(lue.origine);
-    e.ligne(`${lue.code} = ${lue.opt && !lue.chaine ? this.v.versRien(valeur, lue.type) : this.v.vers(valeur, lue.type)}`);
+    const code = lue.opt && !lue.chaine ? this.v.versRien(valeur, lue.type) : this.v.vers(valeur, lue.type);
+    if (code !== lue.code) e.ligne(`${lue.code} = ${code}`);
   }
 
   private selon(e: Ecrivain, a: Extract<Action, { type: 'selon' }>, c: Cadre, vars: Set<string>): void {
@@ -893,13 +896,13 @@ export class EcrivainActions {
     // Dans le « do », un appel qui peut échouer (« refuser ») s'écrit « try » : « catch » le reçoit.
     const leveAvant = this.v.peutLever;
     this.v.peutLever = true;
-    e.indenter(() => this.dansBranche(e, a.corps, { ...c, essai: true }, vars));
+    e.indenter(() => this.dansBranche(e, a.corps, a.implicite ? c : { ...c, essai: true }, vars));
     this.v.peutLever = leveAvant;
     // Swift refuse un « catch » que rien ne peut atteindre : un corps sans appel au serveur ni « refuser » ne lève rien.
     const leve = actionsQuiLevent(a.corps, (nom) => this.v.portee.fonctions.get(nom)?.leve === true);
     if (!leve && !/^\s*(try|.*\btry await\b)/m.test(this.dernierCorps(a.corps))) e.indenter(() => e.ligne('if false { throw ErreurHumalis.refus("") }'));
     // La personne a fermé la fenêtre du code : ce n'est pas une erreur à traiter.
-    if (contient(a.corps, ['connexion'])) {
+    if (!a.implicite && contient(a.corps, ['connexion'])) {
       e.ligne('} catch ErreurHumalis.annulee {');
       e.indenter(() => e.ligne('return'));
     }
@@ -917,6 +920,7 @@ export class EcrivainActions {
       // Dans un formulaire, la suite s'exécute, mais les champs restent remplis pour corriger.
       if (c.formulaire) e.ligne('garder.refuse = true');
       this.dansBranche(e, a.siErreur, c, vars);
+      if (a.implicite) e.ligne(sortie(c));
     });
     this.v.portee.variables.delete(STATUT_DE_L_ERREUR);
     if (avant) this.v.portee.variables.set('raison', avant);
@@ -926,7 +930,7 @@ export class EcrivainActions {
 
   /** Vrai si le corps fait un appel qui peut échouer : on écrit donc « try ». */
   private dernierCorps(actions: Action[]): string {
-    return contient(actions, ['requete', 'suppression', 'modification', 'connexion', 'ouvertureSession', 'connexionGoogle', 'connexionApple', 'compteSecurise', 'changementMotDePasse', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'envoiFichier', 'telechargementBon']) ? 'try await' : '';
+    return contient(actions, ['requete', 'suppression', 'modification', 'connexion', 'ouvertureSession', 'connexionGoogle', 'connexionApple', 'compteSecurise', 'changementMotDePasse', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'envoiFichier', 'telechargementBon', 'telechargementSource']) ? 'try await' : '';
   }
 
   private message(e: Ecrivain, a: Extract<Action, { type: 'message' }>, c: Cadre): void {
@@ -1141,9 +1145,7 @@ export class EcrivainActions {
       else if (c.essai) e.ligne(`try await Serveur.commun.appelSansReponse(${adresse}, ${appel})`);
       else e.ligne(`guard await Serveur.commun.appelReussi(${adresse}, ${appel}) else { ${sortie(c)} }`);
     };
-    if (objet.opt && a.seul) {
-      e.bloc(`if ${objet.code} != nil {`, ecrire);
-    } else if (objet.opt) {
+    if (objet.opt && !a.seul) {
       const lu = this.v.vers(this.v.lireChamp({ code: 'objet', type: objet.type, opt: false }, 'id'), TEXTE);
       e.bloc(`if let objet = ${objet.code} {`, () => {
         e.ligne(`let ${id} = ${lu}`);

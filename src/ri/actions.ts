@@ -134,6 +134,9 @@ export function finitToujours(actions: Action[]): boolean {
     case 'rendre':
     case 'refus':
       return true;
+    // L'événement s'arrête après un refus qu'il dit lui-même.
+    case 'essayer':
+      return derniere.implicite === true && finitToujours(derniere.corps);
     case 'si':
       return derniere.sinon.length > 0 && finitToujours(derniere.alors) && finitToujours(derniere.sinon);
     case 'selon':

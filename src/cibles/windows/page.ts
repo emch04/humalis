@@ -3,11 +3,12 @@
  * des Signal, les calculs des propriétés, les événements des méthodes `async Task`, et
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
+import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
 import { recoitUneSuite } from '../commun/suites-recues.js';
 import { enregistreSansFenetre } from '../commun/enregistrement-web.js';
 import { parleEnDirect } from '../commun/voix-web.js';
 import { codeDuChoix } from '../commun/icone-choix.js';
-import { champsAffiches } from '../commun/champs-affiches.js';
+import { champsAffiches, contientUnChamp } from '../commun/champs-affiches.js';
 import type { ClassesSi } from '../commun/styles-conditionnels.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import type { FonctionsConnues } from '../commun/entiers-natifs.js';
@@ -18,10 +19,11 @@ import { placeBandeauMesures } from '../commun/mesures-scene.js';
 import type { ComposantHumalis, Ecran, Etat, Gestionnaire, NoeudVue, Option, Saisie, Valeur } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { simplifier } from '../../analyse/elements.js';
-import { sousActions } from '../../ri/actions.js';
+import { contientEssai, finitToujours, sousActions } from '../../ri/actions.js';
 import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
 import { GENRES_3D } from '../../analyse/jeux3d.js';
+import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
@@ -88,6 +90,7 @@ export class GenerateurBloc implements HoteActions {
   private readonly survols = new Map<string, Methode[]>();
   private readonly changements = new Map<string, Methode[]>();
   private readonly soumissions = new Map<string, Methode>();
+  private secrets?: Set<string>;
   private readonly formulaires = new Map<string, string[]>();
   private readonly saisies = new Map<string, Saisie | undefined>();
   private readonly libellesLangues = new Map<string, Map<string, string>>();
@@ -110,6 +113,10 @@ export class GenerateurBloc implements HoteActions {
   /** Les variables reçues du système (« fichier », « partage » d'une forme) : lues dans les arguments, sinon leur valeur de départ. */
   readonly depuisArguments = new Set<string>();
   /** Les événements écrits dans une boucle : enregistrés quand tous les champs sont connus. */
+  /** Les boucles qui contiennent un champ : leur suivi des lignes (LignesHumalis), et l'identité de la ligne dans le code produit. */
+  private readonly bouclesAChamps = new Map<NoeudVue, { suivi: string; cle: string }>();
+  /** L'identité de la ligne autour de ce qui s'écrit. */
+  private ligneIci?: string;
   private readonly enAttente: { g: Gestionnaire; boucles: string[] }[] = [];
   /** Ce qui donne la position de la ligne à un événement d'une boucle. */
   private readonly rangs = new Map<string, string>();
@@ -157,7 +164,7 @@ export class GenerateurBloc implements HoteActions {
     for (const n of noeuds) {
       switch (n.type) {
         case 'element':
-          if (n.genre === 'champ') this.recenserChamp(n, formulaire);
+          if (n.genre === 'champ') this.recenserChamp(n, formulaire, [...boucles].reverse().find((b) => b.startsWith('cle_ligne_')));
           if (n.raccourci) this.raccourcis.set(n.id, n.raccourci);
           break;
         case 'formulaire':
@@ -177,7 +184,10 @@ export class GenerateurBloc implements HoteActions {
           this.recenser(n.sinon, boucles, formulaire);
           break;
         case 'repetition': {
-          const dedans = [...boucles, n.variable, ...(n.rang ? [n.rang] : [])];
+          // Un champ de la boucle a une valeur par ligne : ses événements reçoivent aussi l'identité de la ligne.
+          const cle = contientUnChamp(n.corps) ? `cle_ligne_${n.variable}` : undefined;
+          if (cle) this.bouclesAChamps.set(n, { suivi: this.nomUnique(nomCs(`lignes_${n.variable}`)), cle: nomCs(cle) });
+          const dedans = [...boucles, n.variable, ...(n.rang ? [n.rang] : []), ...(cle ? [cle] : [])];
           for (const g of n.gestionnaires) this.enAttente.push({ g, boucles: dedans });
           this.recenser(n.corps, dedans, formulaire);
           break;
@@ -186,10 +196,10 @@ export class GenerateurBloc implements HoteActions {
     }
   }
 
-  private recenserChamp(n: Extract<NoeudVue, { type: 'element' }>, formulaire?: string): void {
+  private recenserChamp(n: Extract<NoeudVue, { type: 'element' }>, formulaire?: string, cle?: string): void {
     const libelle = n.contenu.type === 'texte' && n.contenu.parties.every((p) => 'texte' in p) ? n.contenu.parties.map((p) => ('texte' in p ? p.texte : '')).join('') : n.id;
     const signal = this.nomUnique(nomCs(`champ_${simplifier(libelle) || n.id}`));
-    this.portee.champs.set(n.id, { signal, sorte: n.saisie?.sorte ?? 'texte', libelle, cle: cleJson(libelle) });
+    this.portee.champs.set(n.id, { signal: cle ? `${signal}[${nomCs(cle)}]` : signal, ...(cle ? { lignes: signal } : {}), sorte: n.saisie?.sorte ?? 'texte', libelle, cle: cleJson(libelle) });
     this.saisies.set(n.id, n.saisie);
     this.libellesLangues.set(n.id, libellesEnLangues(n.contenu));
     if (formulaire !== undefined) this.formulaires.get(formulaire)?.push(n.id);
@@ -280,16 +290,33 @@ export class GenerateurBloc implements HoteActions {
     e.indenter(() => {
       const noms: [string, Lieu][] = m.boucles.map((b) => [b, { lire: nomCs(b), locale: nomCs(b) }]);
       this.x.avec(noms, () => {
+        if (litUnSecret(g, (this.secrets ??= champsSecrets(this.ecran.vue)))) e.ligne('UI.CacherSecrets();');
         if (g.declencheur === 'soumission') for (const id of g.cibles) this.verifications(e, id);
         // Une page qui lit la session attend de savoir qui est connecté.
         const corps = new Ecrivain();
-        this.actions.ecrire(corps, g.actions);
+        const formulaires = g.declencheur === 'soumission' && !finitToujours(g.actions) ? g.cibles : [];
+        // Après un envoi réussi, les champs du formulaire sont vidés, comme sur le web ; « avec valeur … » : la valeur de départ.
+        const vider = formulaires.flatMap((f) => this.formulaires.get(f) ?? []).flatMap((id) => {
+          const champ = this.portee.champs.get(id);
+          const depart = this.saisies.get(id)?.valeur;
+          return champ ? [`${champ.signal}.Ecrire(${depart ? `UI.Depart(${this.x.expr(depart)}, ${chaineCs(champ.sorte)})` : champ.sorte === 'case' ? 'false' : champ.sorte === 'nombre' ? '(object?)null' : '""'});`] : [];
+        });
+        const rattrape = vider.length > 0 && contientEssai(g.actions);
+        if (rattrape) corps.ligne('var garderLesChamps = false;');
+        this.actions.ecrire(corps, g.actions, rattrape);
+        if (rattrape) {
+          // Une erreur rattrapée : la suite s'est exécutée, mais les champs restent remplis pour corriger.
+          corps.ligne('if (!garderLesChamps)');
+          corps.ligne('{');
+          corps.indenter(() => vider.forEach((l) => corps.ligne(l)));
+          corps.ligne('}');
+        } else for (const l of vider) corps.ligne(l);
         const texte = corps.texte();
         if (/\bSession\.(Connecte|Admin|ARole)\b/.test(texte)) e.ligne('await Session.Attendre();');
         if (g.tantQue) e.ligne(`if (!(${this.x.condition(g.tantQue)})) return;`);
         for (const l of texte.trimEnd().split('\n')) if (l.length) e.ligne(l);
       });
-      e.ligne('await Task.CompletedTask;');
+      if (!finitToujours(g.actions)) e.ligne('await Task.CompletedTask;');
     });
     e.ligne('}');
     this.methodes.push(e.texte());
@@ -395,7 +422,8 @@ export class GenerateurBloc implements HoteActions {
         `Arreter(new Effet(() => { _ = ${texte}; ${pause}.Relancer(); }));`,
       );
     }
-    for (const champ of this.portee.champs.values()) champsEtat.push(`private readonly Signal ${champ.signal} = new(${champ.sorte === 'case' ? 'false' : champ.sorte === 'nombre' ? 'null' : '""'});`);
+    for (const champ of this.portee.champs.values()) champsEtat.push(`private readonly ${champ.lignes ? 'ChampsDeLignes' : 'Signal'} ${champ.lignes ?? champ.signal} = new(${champ.sorte === 'case' ? 'false' : champ.sorte === 'nombre' ? 'null' : '""'});`);
+    for (const { suivi } of this.bouclesAChamps.values()) champsEtat.push(`private readonly LignesHumalis ${suivi} = new();`);
     this.ligne = ecran.ligne;
     const vue = this.racine ? this.styler(this.vue(ecran.vue, [], undefined), this.racine.classes, this.racine.options, 'bloc') : this.vue(ecran.vue, [], undefined);
 
@@ -440,6 +468,7 @@ export class GenerateurBloc implements HoteActions {
         }
         if (ecran.sansEntete) e.ligne('public override bool SansEntete => true;');
         if (ecran.sansPied) e.ligne('public override bool SansPied => true;');
+        if (ecran.pleineFenetre) e.ligne('public override bool PleineFenetre => true;');
         e.ligne();
       }
       e.ligne(`public override FrameworkElement Construire() => ${decaler(vue)};`);
@@ -796,7 +825,14 @@ export class GenerateurBloc implements HoteActions {
     const rang = this.x.nouveauNom('Rang');
     // La position de la ligne, pour les événements qui la lisent : 1 pour la première.
     if (n.rang) this.rangs.set(n.rang, `(double)(${rang} + 1)`);
+    const aChamps = this.bouclesAChamps.get(n);
+    const dans = this.ligneIci ?? 'null';
+    if (aChamps) this.ligneIci = aChamps.cle;
     const corps = this.x.avec([[n.variable, { lire: nom, locale: nom }]], () => this.vue(n.corps, [...boucles, n.variable, ...(n.rang ? [n.rang] : [])], formulaire));
+    if (aChamps) {
+      this.ligneIci = dans === 'null' ? undefined : dans;
+      return `() => ${aChamps.suivi}.Suivre(${this.x.expr(n.liste)}, ${dans}), (${nom}, ${rang}) => ${aChamps.suivi}.Ligne(${dans}, ${rang}, ${aChamps.cle} => ${decaler(corps)})`;
+    }
     return `() => ${this.x.expr(n.liste)}, (${nom}, ${rang}) => ${decaler(corps)}`;
   }
 
@@ -1003,6 +1039,7 @@ export class GenerateurBloc implements HoteActions {
     if (soumission) nommes.push(`entree: () => UI.Lancer(${this.appelMethodes([soumission])})`);
     const changements = this.appelMethodes(this.changements.get(n.id));
     if (changements) nommes.push(`change: () => UI.Lancer(${changements})`);
+    if (saisie?.interrupteur) nommes.push('interrupteur: true');
     if (saisie?.valeur) nommes.push(`depart: () => ${this.x.expr(saisie.valeur)}`);
     return `UI.Champ(${[...args, ...nommes].join(', ')})`;
   }
@@ -1082,11 +1119,12 @@ export class GenerateurBloc implements HoteActions {
     }
     // « quand l'utilisateur clique sur "…" » vise un avatar par son nom : un bouton que le Narrateur lit sous ce nom.
     const clics = n.genre === 'avatar' && n.nom !== undefined ? this.appelMethodes(this.clics.get(n.id)) : undefined;
-    if (clics) return this.styler(`UI.BoutonAutour(${code}, ${clics}, ${chaineCs(n.nom!)}, ${chaineCs(n.id)})`, n.classes, n.options, 'bouton');
+    if (clics) return this.styler(`UI.BoutonAutour(${code}, ${clics}, () => ${this.x.enTexte(n.nomLu!)}, ${chaineCs(n.id)})`, n.classes, n.options, 'bouton');
     return this.styler(code, n.classes, n.options, 'texte');
   }
 
-  private bloc(n: Extract<NoeudVue, { type: 'bloc' }>, boucles: string[], formulaire: string | undefined): string | undefined {
+  private bloc(recu: Extract<NoeudVue, { type: 'bloc' }>, boucles: string[], formulaire: string | undefined): string | undefined {
+    const bouton = boutonDuBloc(recu), n = sansBoutonDuBloc(recu);
     if (n.natif && !['vide', 'groupe', 'outils', 'actualiser', 'recherche', 'options'].includes(n.natif.genre)) {
       this.refuser(n.natif.genre === 'table' ? 'une table native' : `« ${n.natif.genre} »`);
       return undefined;
@@ -1157,6 +1195,8 @@ export class GenerateurBloc implements HoteActions {
     if (defilement) code = `UI.ZoneDefilante(${defilement.depuisLeBas}, ${code}${defilement.depuisLeBas && n.id !== undefined && this.ctx.filsSuivis ? `, FilsHumalis.Fil(${chaineCs(n.id)})` : ''})`;
     const hauteurEcran = n.options.some((o) => o.nom === 'hauteur' && o.valeur === 'ecran');
     code = this.styler(code, n.classes, hauteurEcran ? n.options.filter((o) => o.nom !== 'hauteur') : n.options, 'bloc', n.classesSi);
+    // « ligne avec nom "…" et cliquable : » : tout le bloc se clique, sauf ses propres boutons.
+    if (bouton) code = `UI.Cliquable(${code}, ${this.texteDe(bouton)}, ${this.appelMethodes(this.clics.get(bouton.id)) ?? 'null'}, ${chaineCs(bouton.id)})`;
     if (hauteurEcran) code = `UI.HauteurEcran(${code}${borne ? ', exacte: true' : ''})`;
     if (borne) code = `UI.Bornee(${code})`;
     if (n.ancre !== undefined) code = `Routeur.Ancre(${chaineCs(n.ancre)}, ${code})`;

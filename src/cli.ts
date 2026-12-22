@@ -1718,7 +1718,9 @@ function compileWindows(application: Application, chemin: string, sortie: string
   const whisperWindows = emploiDeLaParole(application).transcrire !== undefined && modeleDeTranscription(modelesIa) !== undefined;
   const modelesVision = modelesVisionSiBesoin(application, chemin, modelesIa);
   if (modelesVision === null) return 1;
-  const { fichiers, diagnostics, moteurs } = genererProjetWindows(application, { nom, source: basename(chemin), ...(dllALaMain ? { dllALaMain } : {}), fichiersStyle, medias, natifs, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(modelesVision.size ? { modelesVision } : {}), ...(whisperWindows ? { whisperWindows: true } : {}), ...(icone ? { icone } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(basis ? { basis } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
+  const polices = lirePolices(application, chemin);
+  if (!polices) return 1;
+  const { fichiers, diagnostics, moteurs } = genererProjetWindows(application, { nom, source: basename(chemin), polices, ...(dllALaMain ? { dllALaMain } : {}), fichiersStyle, medias, natifs, ...(donneesTableaux.size ? { donneesTableaux } : {}), ...(modelesIa ? { modelesIa } : {}), ...(modelesVision.size ? { modelesVision } : {}), ...(whisperWindows ? { whisperWindows: true } : {}), ...(icone ? { icone } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(basis ? { basis } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Windows : rien n\'a été écrit.');

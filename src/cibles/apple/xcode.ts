@@ -1,3 +1,5 @@
+import type { AccesNatif } from '../../ri/types.js';
+
 /**
  * Le projet Xcode produit : une seule application native pour iPhone, iPad et
  * Mac. Le fichier du projet est écrit directement, pour ne dépendre que
@@ -120,6 +122,15 @@ const xmlEsc = (valeur: string): string => valeur
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&apos;');
 
+/**
+ * La barre des menus du Mac montre le nom du produit (« Masquer Boutique »), pas le nom affiché : il prend celui du bloc
+ * « site : ». Le fichier .app, le programme et le module Swift gardent celui du projet, que les scripts connaissent.
+ */
+function nomDuProduit(o: OptionsXcode): string[] {
+  if (o.nomAffiche === o.nom) return ['PRODUCT_NAME = "$(TARGET_NAME)";'];
+  return ['EXECUTABLE_NAME = "$(TARGET_NAME)";', 'PRODUCT_MODULE_NAME = "$(TARGET_NAME)";', `PRODUCT_NAME = ${pb(o.nomAffiche.replace(/[/:]+/g, '-'))};`, 'WRAPPER_NAME = "$(TARGET_NAME).app";'];
+}
+
 function reglagesCible(o: OptionsXcode, debug: boolean): string[] {
   const infos = Object.entries(o.infos ?? {}).map(([cle, valeur]) => `INFOPLIST_KEY_${cle} = ${pb(valeur)};`);
   return [
@@ -149,7 +160,7 @@ function reglagesCible(o: OptionsXcode, debug: boolean): string[] {
     '"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";',
     `MARKETING_VERSION = ${o.version ?? "1.0"};`,
     `PRODUCT_BUNDLE_IDENTIFIER = ${pb(o.identifiant)};`,
-    'PRODUCT_NAME = "$(TARGET_NAME)";',
+    ...nomDuProduit(o),
     'SDKROOT = auto;',
     'SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";',
     'SUPPORTS_MACCATALYST = NO;',
@@ -573,9 +584,9 @@ export function schemaXcode(nom: string, essais = false, autre?: { nom: string; 
 
 /**
  * Les droits de l'application : le Mac l'enferme dans son bac à sable, et lui
- * ouvre seulement le réseau sortant (et les fichiers choisis, s'il en faut).
+ * ouvre seulement le réseau sortant (et les fichiers choisis, s'il en faut : lus, ou écrits par « Enregistrer sous »).
  */
-export function droits(fichiers: boolean, notifications?: 'ios' | 'mac', position = false, domaine?: string, connexionApple = false, groupe?: string, autres = '', appareils: { micro?: boolean; camera?: boolean } = {}, domaineCles?: string): string {
+export function droits(fichiers: boolean | 'ecrire', notifications?: 'ios' | 'mac', position = false, domaine?: string, connexionApple = false, groupe?: string, autres = '', appareils: { micro?: boolean; camera?: boolean; retourLocal?: boolean } = {}, domaineCles?: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -583,8 +594,10 @@ export function droits(fichiers: boolean, notifications?: 'ios' | 'mac', positio
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
 	<key>com.apple.security.network.client</key>
-	<true/>${fichiers ? `
-	<key>com.apple.security.files.user-selected.read-only</key>
+	<true/>${appareils.retourLocal ? `
+	<key>com.apple.security.network.server</key>
+	<true/>` : ''}${fichiers ? `
+	<key>com.apple.security.files.user-selected.${fichiers === 'ecrire' ? 'read-write' : 'read-only'}</key>
 	<true/>` : ''}${appareils.micro ? `
 	<key>com.apple.security.device.audio-input</key>
 	<true/>` : ''}${appareils.camera ? `
@@ -617,7 +630,7 @@ export function droits(fichiers: boolean, notifications?: 'ios' | 'mac', positio
  * (HTTPS, Keychain) : TestFlight ne repose donc pas la question du chiffrement à chaque envoi.
  * `http://` reste permis sur le réseau local, seulement pour essayer contre un serveur de cet ordinateur.
  */
-export function infoSupplementaire(serveurLocal: boolean, usages: { reunion?: boolean; voix?: boolean; camera?: boolean; micro?: boolean; reconnaissance?: string; identite?: boolean; position?: boolean; liens?: { schema: string; identifiant: string }; arrierePlan?: string; schemaInterne?: string; formes?: string; fondLancement?: boolean } = {}): string {
+export function infoSupplementaire(serveurLocal: boolean, usages: { acces?: Partial<Record<AccesNatif, string>>; reunion?: boolean; voix?: boolean; camera?: boolean; micro?: boolean; reconnaissance?: string; identite?: boolean; position?: boolean; liens?: { schema: string; identifiant: string }; arrierePlan?: string; schemaInterne?: string; formes?: string; fondLancement?: boolean } = {}): string {
   const schemas = [...(usages.liens ? [{ nom: usages.liens.identifiant, schema: usages.liens.schema }] : []), ...(usages.schemaInterne ? [{ nom: `${usages.schemaInterne}.formes`, schema: usages.schemaInterne }] : [])];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -631,17 +644,17 @@ export function infoSupplementaire(serveurLocal: boolean, usages: { reunion?: bo
 		<string>FondLancement</string>
 	</dict>` : ''}${usages.camera ? `
 	<key>NSCameraUsageDescription</key>
-	<string>${usages.reunion ? "L'application utilise la caméra pendant les réunions et les appels, et pour prendre une photo, filmer ou scanner." : "L'application utilise l'appareil photo pour prendre une photo, filmer, ou scanner un code ou un document."}</string>` : ''}${usages.micro ? `
+	<string>${usages.acces?.camera ? xmlEsc(usages.acces.camera) : usages.reunion ? "L'application utilise la caméra pendant les réunions et les appels, et pour prendre une photo, filmer ou scanner." : "L'application utilise l'appareil photo pour prendre une photo, filmer, ou scanner un code ou un document."}</string>` : ''}${usages.micro ? `
 	<key>NSMicrophoneUsageDescription</key>
-	<string>${usages.reunion ? "L'application utilise le micro pendant les réunions et les appels, et pour enregistrer un son ou une vidéo." : usages.voix ? "L'application utilise le micro quand vous lancez une conversation, et pour enregistrer un son." : "L'application utilise le micro pour enregistrer un son ou une vidéo."}</string>` : ''}${usages.reconnaissance ? `
+	<string>${usages.acces?.microphone ?? usages.acces?.parole ? xmlEsc((usages.acces?.microphone ?? usages.acces?.parole)!) : usages.reunion ? "L'application utilise le micro pendant les réunions et les appels, et pour enregistrer un son ou une vidéo." : usages.voix ? "L'application utilise le micro quand vous lancez une conversation, et pour enregistrer un son." : "L'application utilise le micro pour enregistrer un son ou une vidéo."}</string>` : ''}${usages.acces?.parole ?? usages.reconnaissance ? `
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>${xmlEsc(usages.reconnaissance)}</string>` : ''}${usages.identite ? `
+	<string>${xmlEsc((usages.acces?.parole ?? usages.reconnaissance)!)}</string>` : ''}${usages.identite ? `
 	<key>NSFaceIDUsageDescription</key>
 	<string>L'application vérifie qu'il s'agit bien de vous.</string>` : ''}${usages.position ? `
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>L'application utilise votre position quand vous le demandez.</string>
+	<string>${usages.acces?.position ? xmlEsc(usages.acces.position) : "L'application utilise votre position quand vous le demandez."}</string>
 	<key>NSLocationUsageDescription</key>
-	<string>L'application utilise votre position quand vous le demandez.</string>` : ''}${schemas.length ? `
+	<string>${usages.acces?.position ? xmlEsc(usages.acces.position) : "L'application utilise votre position quand vous le demandez."}</string>` : ''}${schemas.length ? `
 	<key>CFBundleURLTypes</key>
 	<array>${schemas.map((s) => `
 		<dict>

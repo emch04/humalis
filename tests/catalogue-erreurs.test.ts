@@ -58,6 +58,8 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/analyse/parallele.ts'), /\berreur\(\s*[`'"]/g) +
       compter(lire('src/analyse/analyse.ts'), /this\.(erreur|avertissement|horsEvenement)\(/g) +
       compter(lire('src/analyse/boucles.ts'), /hote\.erreur\(/g) +
+      compter(lire('src/analyse/ecran.ts'), /s\.erreur\('une icône s’écrit par son nom/g) +
+      compter(lire('src/analyse/icones-recues.ts'), /dessine une icône avec/g) +
       compter(lire('src/analyse/noms.ts'), /gravite: '(avertissement|erreur)'/g) +
       // Un même « gravite » pour deux messages (« \n » et « \t »).
       2 * compter(lire('src/analyse/barres-ecrites.ts'), /gravite: 'avertissement'/g) +

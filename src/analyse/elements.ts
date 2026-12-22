@@ -48,10 +48,14 @@ export function simplifier(texte: string): string {
 export class ElementsPage {
   readonly elements: ElementRecense[] = [];
   readonly formulaires: FormulaireRecense[] = [];
+  private boucle?: Instruction;
   private readonly ids = new Map<Element, string>();
   private readonly idsPris = new Set<string>();
   /** Les branches « si » / « sinon » qui contiennent chaque élément : deux branches d'un même « si » ne coexistent jamais. */
   private readonly branchesDe = new Map<string, { condition: Instruction; cote: 'alors' | 'sinon' }[]>();
+
+  /** Le « pour chaque » le plus proche de chaque élément : un champ y a une valeur par ligne. */
+  private readonly bouclesDe = new Map<string, Instruction>();
 
   constructor(page: Page, diagnostics: Diagnostic[]) {
     this.recenser(page.corps, diagnostics);
@@ -64,6 +68,11 @@ export class ElementsPage {
   /** L'élément recensé sous cet identifiant. */
   parId(id: string): ElementRecense | undefined {
     return this.elements.find((e) => e.id === id);
+  }
+
+  /** Le « pour chaque » qui répète cet élément, s'il y en a un. */
+  boucleDe(id: string): Instruction | undefined {
+    return this.bouclesDe.get(id);
   }
 
   /** Les éléments affichés par un bloc (le corps d'une boucle, par exemple). */
@@ -115,12 +124,16 @@ export class ElementsPage {
       if (instruction.type === 'Element') {
         const id = this.ajouter(instruction, diagnostics);
         if (branches.length > 0) this.branchesDe.set(id, branches);
+        if (this.boucle) this.bouclesDe.set(id, this.boucle);
         if (formulaire && instruction.element === 'champ') formulaire.champs.push(id);
       } else if (instruction.type === 'Condition') {
         this.recenser(instruction.alors, diagnostics, formulaire, [...branches, { condition: instruction, cote: 'alors' }]);
         this.recenser(instruction.sinon, diagnostics, formulaire, [...branches, { condition: instruction, cote: 'sinon' }]);
       } else if (instruction.type === 'Boucle' || instruction.type === 'Bloc' || instruction.type === 'Fenetre') {
+        const avant = this.boucle;
+        if (instruction.type === 'Boucle') this.boucle = instruction;
         this.recenser(instruction.corps, diagnostics, formulaire, branches);
+        this.boucle = avant;
       } else if (instruction.type === 'Scene' || instruction.type === 'ParDessusScene') {
         // Les éléments de « par-dessus la scene » (une scène ne contient pas d'autre élément) : visés par les événements.
         this.recenser(instruction.corps, diagnostics, formulaire, branches);

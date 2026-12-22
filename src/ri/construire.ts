@@ -117,7 +117,7 @@ function projetServices(serveur: Serveur, serveurs: Serveur[]): ProjetServicesRI
 }
 import { encreSur } from '../analyse/couleurs.js';
 import { lireCible } from '../analyse/navigation.js';
-import { imageDe, REGLAGES_IMAGE, choixFichierDe } from './medias.js';
+import { imageAuChoix, imageDe, REGLAGES_IMAGE, choixFichierDe } from './medias.js';
 import { changerDansLaListe, changerDepuisLaVue } from './boucles.js';
 import { avecCalculsDeBloc, departSansCalculsDeBloc, testSansCalculsDeBloc, calculFragile, type CalculDeBloc, sansCalculsMuets } from './calculs-de-bloc.js';
 import { graphiqueDe } from './graphique.js';
@@ -236,6 +236,7 @@ export function construireRepresentation(
             indexation: programme.site.indexation,
             ...(programme.site.erreurs ? { dureeErreurs: millisecondesDe(programme.site.erreurs) } : {}),
             ...(programme.site.horsLigne !== undefined ? { horsLigne: true } : {}),
+            ...(programme.site.ton?.valeur === 'familier' ? { ton: 'familier' as const } : {}),
             ligne: programme.site.ligne,
           },
         }
@@ -263,7 +264,7 @@ export function construireRepresentation(
     ...(programme.barreLaterale ? { barreLaterale: programme.barreLaterale } : {}),
     ...(programme.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}),
     ...(programme.dessins3d?.length ? { dessins3d: programme.dessins3d.map(({ type: _type, ...d }) => d) } : {}),
-    composantsExternes: programme.composantsExternes.map((c) => ({ nom: c.nom, ...(c.chemin !== undefined ? { chemin: c.chemin } : {}), ligne: c.ligne, ...(c.module ? { module: true as const } : {}), ...(c.apple !== undefined ? { apple: c.apple } : {}), ...(c.android !== undefined ? { android: c.android } : {}), ...(c.windows !== undefined ? { windows: c.windows } : {}) })),
+    composantsExternes: programme.composantsExternes.map((c) => ({ nom: c.nom, ...(c.chemin !== undefined ? { chemin: c.chemin } : {}), ligne: c.ligne, ...(c.module ? { module: true as const } : {}), ...(c.apple !== undefined ? { apple: c.apple } : {}), ...(c.android !== undefined ? { android: c.android } : {}), ...(c.windows !== undefined ? { windows: c.windows } : {}), ...(c.acces ? { acces: c.acces } : {}) })),
     fonctions: [...analyse.fonctions.values()].map(({ definition, retour, appels, types }) => ({
       nom: definition.nom,
       // Le type écrit (« avec a (point) ») passe avant celui des appels.
@@ -328,6 +329,7 @@ export function construireRepresentation(
   const relais = captureDesPages && capturePour(captureDesPages, estRelayee);
   const relaisDans = application.serveurs.find((s) => s.nom === (serviceDesComptes(programme.serveurs)?.nom ?? programme.serveurs[0]?.nom));
   if (relais?.requetes.length && relaisDans) relaisDans.relaisErreurs = relais;
+  if (application.site?.ton) for (const serveur of application.serveurs) serveur.ton = application.site.ton;
   if (application.site?.version) {
     for (const serveur of application.serveurs) serveur.version = application.site.version;
   }
@@ -416,7 +418,7 @@ function passerelleDe(source: Source, lusSansId: Set<RegleSource>, viseesSeules:
       const droits: Record<'lire' | 'lireUn' | 'creer' | 'modifier' | 'supprimer', QuiPeut | null> = { lire: null, lireUn: null, creer: null, modifier: null, supprimer: null };
       for (const r of route.regles) if (r.qui !== undefined) droits[r.action === 'lire' && !r.liste ? 'lireUn' : r.action] = r.qui as QuiPeut;
       const objetUnique = route.regles.some((r) => r.action === 'lire' && !r.liste && lusSansId.has(r));
-      return { adresse: route.adresse, droits, ...(objetUnique ? { objetUnique } : {}), seuls: route.regles.filter((r) => viseesSeules.has(r)).map((r) => r.action), remplacement: route.regles.some((r) => r.action === 'modifier' && r.remplacement) };
+      return { adresse: route.adresse, droits, ...(objetUnique ? { objetUnique } : {}), seuls: route.regles.filter((r) => viseesSeules.has(r) || r.tout).map((r) => r.action), remplacement: route.regles.some((r) => r.action === 'modifier' && r.remplacement) };
     }),
     ...(source.cacheServeur !== undefined ? { cache: source.cacheServeur } : {}),
   }];
@@ -442,7 +444,7 @@ function themeRI(theme: NonNullable<Programme['theme']>): ThemeRI {
     }),
     ...(theme.fond ? { page: { clair: theme.fond.clair, sombre: theme.fond.sombre } } : {}),
     ...(theme.texte ? { encre: { clair: theme.texte.clair, sombre: theme.texte.sombre } } : {}),
-    polices: theme.polices.map((p) => ({ role: p.role as ThemeRI['polices'][number]['role'], nom: p.nom, ...(p.fichier ? { fichier: p.fichier } : {}) })),
+    polices: theme.polices.map((p) => ({ ...(p.role ? { role: p.role as NonNullable<ThemeRI['polices'][number]['role']> } : {}), nom: p.nom, ...(p.graisse !== undefined ? { graisse: p.graisse } : {}), ...(p.fichier ? { fichier: p.fichier } : {}) })),
     mode: (theme.mode?.valeur ?? 'automatique') as ThemeRI['mode'],
     largeur: (theme.largeur?.valeur ?? 'pleine') as ThemeRI['largeur'],
   };
@@ -657,7 +659,7 @@ function etatDe(declaration: DeclarationVariable, analyse: ResultatAnalyse): Eta
 /** Les éléments d'écran d'une ligne. */
 const WIDGETS = new Set(['reunion', 'icone', 'badge', 'avatar', 'progression', 'chargement', 'etoiles', 'compteur', 'qr', 'signature', 'fichier', 'audio', 'video', 'selecteurLangue', 'vueWeb', 'vueDocument', 'verificationHumaine']);
 /** Les options qui ne sont pas des styles (elles ne font pas de classe CSS). */
-const REGLAGES = new Set(['icone', 'seule', 'commandes', 'description', 'decoratif', 'photo', 'modifiable', 'ouvert', 'plusieurs', 'pourcentage', 'automatique', 'visibles', 'transcription', 'boucle', 'scripts']);
+const REGLAGES = new Set(['icone', 'seule', 'couvre', 'commandes', 'description', 'decoratif', 'photo', 'modifiable', 'ouvert', 'plusieurs', 'pourcentage', 'automatique', 'visibles', 'transcription', 'boucle', 'scripts']);
 
 /** Un texte qui a des {valeurs}, dans l'une de ses langues. */
 const avecDesValeurs = (texte: LitteralChaine): boolean => texte.parties.some((p) => p.type !== 'texte') || (texte.versions ?? []).some((v) => v.parties.some((p) => p.type !== 'texte'));
@@ -779,7 +781,7 @@ class Construction {
       ...(this.page.pleineFenetre ? { pleineFenetre: true } : {}),
       ...(this.page.barreSysteme ? { barreSysteme: this.page.barreSysteme } : {}),
       ...(this.page.appareil ? { appareil: this.page.appareil } : {}),
-      ...(this.page.dessin ? { dessin: this.page.dessin } : {}),
+      ...(this.page.dessin ? { dessin: { ...this.page.dessin, ...(this.page.pleineFenetre ? { pleine: true as const } : {}) } } : {}),
       ...(this.page.sansEntete ? { sansEntete: true } : {}),
       ...(this.page.sansPied ? { sansPied: true } : {}),
       ...(this.page.apercu
@@ -843,7 +845,7 @@ class Construction {
       switch (instruction.type) {
         case 'Element': {
           const noeud = instruction.element === 'marqueur' ? this.marqueur(instruction) : this.element(instruction);
-          noeuds.push(noeud);
+          noeuds.push(...(noeud.type === 'element' && noeud.genre === 'image' ? imageAuChoix(noeud) : [noeud]));
           // « bouton "Reprendre" vers "lecteur" » : un clic qui fait « rediriger vers "lecteur" », avec ses paramètres.
           if (instruction.element === 'bouton' && instruction.cible !== undefined && noeud.type === 'element') {
             // « bouton "Acheter" vers "https://…" » : le site s'ouvre à côté ; ses {…} lisent les variables de la page.
@@ -1045,6 +1047,7 @@ class Construction {
       ...(element.parmi ? { parmi: this.valeur(element.parmi) } : {}),
       ...(element.etiquettes ? { etiquettes: this.valeur(element.etiquettes) } : {}),
       ...(element.obligatoire ? { obligatoire: true } : {}),
+      ...(element.interrupteur ? { interrupteur: true as const } : {}),
       ...(element.indice !== undefined ? { indice: element.indice } : {}),
       ...(indiceLangues && !element.indiceTexte?.parties.some((p) => p.type === 'variable') ? { indiceLangues } : {}),
       ...(element.indiceTexte?.parties.some((p) => p.type === 'variable') ? { indiceValeur: this.valeur(element.indiceTexte) } : {}),
@@ -1073,7 +1076,7 @@ class Construction {
         ...(element.maximumValeur ? { maximumValeur: this.valeur(element.maximumValeur) } : {}),
         ...(element.fichier ? { fichier: choixFichierDe(element.fichier) } : {}),
         ...(element.element === 'audio' || element.element === 'video' ? { textes: this.textesAudio(element) } : {}),
-        ...(element.element === 'avatar' && element.nom !== undefined ? { nom: element.nom } : {}),
+        ...(element.element === 'avatar' && element.nom !== undefined ? { nom: element.nom, nomLu: this.valeur(element.nomLu ?? { type: 'Chaine', parties: [{ type: 'texte', valeur: element.nom }], ligne: element.ligne }) } : {}),
         ligne: element.ligne,
       };
     }
@@ -1086,7 +1089,7 @@ class Construction {
       ...(element.niveau !== undefined ? { niveau: element.niveau } : {}),
       contenu: element.miseEnForme ? aLireMisEnForme(this.valeur(element.contenu)) : this.valeur(element.contenu),
       options: styles,
-      classes: element.classes,
+      classes: element.styles.some((s) => s.propriete === 'couvre') ? ['humalis-couvre'] : element.classes,
       ...cibleDe(element.cible),
       ...(element.cibleParties && cibleDe(element.cible).externe ? { externeValeur: this.valeur({ type: 'Chaine', parties: element.cibleParties, ligne: element.ligne }) } : {}),
       ...(element.cibleValeur ? { adresseValeur: this.valeur(element.cibleValeur) } : {}),
@@ -1446,7 +1449,7 @@ class Construction {
           actions.push({
             type: 'telechargementCsv',
             liste: this.valeur(instruction.liste),
-            fichier: `${instruction.liste.type === 'Reference' ? instruction.liste.nom : 'donnees'}.csv`,
+            fichier: `${instruction.fichier ?? (instruction.liste.type === 'Reference' ? instruction.liste.nom : 'donnees')}.csv`,
           });
           break;
 
@@ -1839,7 +1842,7 @@ class Construction {
       type: 'bloc',
       genre: instruction.genre,
       options,
-      classes: instruction.classes,
+      classes: instruction.cliquable ? ['humalis-cliquable', ...instruction.classes] : instruction.classes,
       ...(instruction.stylesSi?.length ? { classesSi: instruction.stylesSi.map((s) => ({ classes: s.classes, si: testDe(s.si, this.analyse) })) } : {}),
       ...(instruction.ancre !== undefined ? { ancre: instruction.ancre } : {}),
       ...(instruction.largeurReglable !== undefined ? { largeurReglable: instruction.largeurReglable } : {}),
@@ -2288,6 +2291,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
         const octets: Valeur = { type: 'variable', nom: lu.nom };
         return expression.operation === 'octetsDe' ? octets : { type: 'generaliste', operation: expression.operation, arguments: [octets] };
       }
+      const source = analyse.jsonDesSources.get(expression);
+      if (source !== undefined) return { type: 'generaliste', operation: 'enJson', arguments: [{ type: 'nomsDeLApi', source, valeur: valeur(expression.arguments[0]!) }] };
       return { type: 'generaliste', operation: expression.operation, arguments: [
         ...expression.arguments.map(valeur),
         ...(SIGNATURES_XML_ARCHIVES[expression.operation] ? [{ type: 'nombre' as const, valeur: expression.ligne }] : []),

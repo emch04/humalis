@@ -3,12 +3,13 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
 import { recoitUneSuite } from '../commun/suites-recues.js';
 import { enregistreSansFenetre } from '../commun/enregistrement-web.js';
 import { parleEnDirect } from '../commun/voix-web.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import { versUneEntree } from '../commun/entrees.js';
-import { champsAffiches } from '../commun/champs-affiches.js';
+import { champsAffiches, contientUnChamp } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
 import { styleSelon } from './css.js';
 import { refusStyleConditionnel, type ClassesSi } from '../commun/styles-conditionnels.js';
@@ -18,6 +19,7 @@ import type { FonctionsConnues } from '../commun/entiers-natifs.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { simplifier } from '../../analyse/elements.js';
 import { lireCible } from '../../analyse/navigation.js';
+import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
@@ -89,6 +91,8 @@ interface Fonction {
 interface Champ {
   id: string;
   variable: string;
+  /** Dans un « pour chaque » : le nom de ses valeurs, une par ligne (ChampsDeLignes) ; `variable` y lit celle de la ligne. */
+  lignes?: string;
   libelle: string;
   /** Le libellé dans chaque langue du site. */
   libelles: Map<string, string>;
@@ -128,6 +132,10 @@ export class GenerateurPage implements HoteActions {
   private readonly fermetures: { id: string; fonction: Fonction }[] = [];
   private readonly jeu: { boucle?: { fonction: Fonction; tantQue?: import('../../ri/types.js').Test }; touches: Map<string, Fonction> } = { touches: new Map() };
   private readonly champs: Champ[] = [];
+  /** Les boucles qui contiennent un champ : leur suivi des lignes (LignesHumalis), et l'identité de la ligne dans le code produit. */
+  private readonly bouclesAChamps = new Map<NoeudVue, { suivi: string; cle: string }>();
+  /** L'identité de la ligne autour de ce qui s'écrit. */
+  private ligneIci?: string;
   private readonly formulaireDe = new Map<string, string>();
   private readonly champsDuFormulaire = new Map<string, string[]>();
   private readonly visibilites = new Map<string, boolean>();
@@ -228,7 +236,7 @@ export class GenerateurPage implements HoteActions {
             const id = noeud.id;
             this.raccourcis.push({ touches: noeud.raccourci, action: () => (this.clics.get(id) ?? []).map((f) => this.appelFonction(f)).join('; ') });
           }
-          if (noeud.genre === 'champ') this.recenserChamp(noeud, formulaire);
+          if (noeud.genre === 'champ') this.recenserChamp(noeud, formulaire, [...boucles].reverse().find((b) => b.startsWith('cle_ligne_')));
           if (formulaire !== undefined && (noeud.genre === 'champ' || noeud.genre === 'bouton')) this.formulaireDe.set(noeud.id, formulaire);
           break;
         case 'formulaire':
@@ -251,7 +259,10 @@ export class GenerateurPage implements HoteActions {
         case 'repetition': {
           const avant = this.portee.variables.get(noeud.variable);
           this.portee.variables.set(noeud.variable, nomKotlin(noeud.variable));
-          const dedans = [...boucles, noeud.variable, ...(noeud.rang ? [noeud.rang] : [])];
+          // Un champ de la boucle a une valeur par ligne : ses événements reçoivent aussi l'identité de la ligne.
+          const cle = contientUnChamp(noeud.corps) ? `cle_ligne_${noeud.variable}` : undefined;
+          if (cle) this.bouclesAChamps.set(noeud, { suivi: this.nomUnique(nomKotlin(`lignes_${noeud.variable}`)), cle: nomKotlin(cle) });
+          const dedans = [...boucles, noeud.variable, ...(noeud.rang ? [noeud.rang] : []), ...(cle ? [cle] : [])];
           this.recenser(noeud.corps, dedans, formulaire);
           for (const g of noeud.gestionnaires) this.enregistrer(g, dedans);
           if (avant !== undefined) this.portee.variables.set(noeud.variable, avant);
@@ -264,12 +275,13 @@ export class GenerateurPage implements HoteActions {
     }
   }
 
-  private recenserChamp(noeud: Extract<NoeudVue, { type: 'element' }>, formulaire?: string): void {
+  private recenserChamp(noeud: Extract<NoeudVue, { type: 'element' }>, formulaire?: string, cle?: string): void {
     const libelle = noeud.contenu.type === 'texte' && noeud.contenu.parties.every((p) => 'texte' in p) ? noeud.contenu.parties.map((p) => ('texte' in p ? p.texte : '')).join('') : noeud.id;
     const variable = this.nomUnique(nomKotlin(`champ_${simplifier(libelle) || noeud.id}`));
     const sorte = noeud.saisie?.sorte === 'nombre' || noeud.saisie?.sorte === 'case' ? noeud.saisie.sorte : undefined;
-    this.portee.champs.set(noeud.id, { variable, ...(sorte ? { sorte } : {}) });
-    this.champs.push({ id: noeud.id, variable, libelle, libelles: libellesEnLangues(noeud.contenu), ...(noeud.saisie ? { saisie: noeud.saisie } : {}), ...(sorte ? { sorte } : {}) });
+    const lue = cle ? `${variable}[${nomKotlin(cle)}]` : variable;
+    this.portee.champs.set(noeud.id, { variable: lue, ...(sorte ? { sorte } : {}) });
+    this.champs.push({ id: noeud.id, variable: lue, ...(cle ? { lignes: variable } : {}), libelle, libelles: libellesEnLangues(noeud.contenu), ...(noeud.saisie ? { saisie: noeud.saisie } : {}), ...(sorte ? { sorte } : {}) });
     this.clesChamps.set(noeud.id, cleJson(libelle));
     if (formulaire !== undefined) this.champsDuFormulaire.get(formulaire)?.push(noeud.id);
   }
@@ -441,9 +453,11 @@ export class GenerateurPage implements HoteActions {
       }
       // « avec valeur … » : écrites après les calculs, qu'elles peuvent lire (une fonction locale se déclare avant d'être appelée).
       const departs: string[] = [];
+      for (const { suivi } of this.bouclesAChamps.values()) e.ligne(`val ${suivi} = remember { LignesHumalis() }`);
       for (const c of this.champs) {
         const depart = c.sorte === 'case' ? 'false' : '""';
-        e.ligne(`var ${c.variable} by remember { mutableStateOf(${depart}) }`);
+        if (c.lignes) e.ligne(`val ${c.lignes} = remember { ChampsDeLignes(${depart}) }`);
+        else e.ligne(`var ${c.variable} by remember { mutableStateOf(${depart}) }`);
         if (c.saisie?.valeur) {
           // La valeur de départ, suivie tant que la personne n'y a rien changé.
           const valeur = c.sorte === 'case' ? `vrai(${this.valeurs.x(c.saisie.valeur)})` : this.valeurs.t(c.saisie.valeur);
@@ -559,6 +573,7 @@ export class GenerateurPage implements HoteActions {
   }
 
   /** Chaque événement devient une fonction `suspend` locale ; dans une boucle, elle reçoit ses variables. */
+  private secrets?: Set<string>;
   private ecrireFonctions(): string[] {
     const lignes: string[] = [];
     for (const f of this.fonctions) {
@@ -567,6 +582,7 @@ export class GenerateurPage implements HoteActions {
       for (const p of f.parametres) this.portee.variables.set(p, nomKotlin(p));
       const corps = new EcrivainKotlin();
       corps.indenter(() => {
+        if (litUnSecret(f.gestionnaire, (this.secrets ??= champsSecrets(this.ecran.vue)))) corps.ligne('SecretsHumalis.cacher()');
         if (f.gestionnaire.declencheur === 'soumission') this.ecrireVerifications(corps, f.gestionnaire.cibles[0] ?? '');
         if (f.gestionnaire.tantQue) corps.ligne(`if (!(${this.valeurs.b(f.gestionnaire.tantQue)})) return`);
         const rattrape = f.gestionnaire.declencheur === 'soumission' && contientEssai(f.gestionnaire.actions);
@@ -702,6 +718,9 @@ export class GenerateurPage implements HoteActions {
         const nom = nomKotlin(noeud.variable);
         const puce = this.puceDesLignes;
         this.puceDesLignes = undefined;
+        const aChamps = this.bouclesAChamps.get(noeud);
+        const dansLigne = this.ligneIci ?? '""', ligneAvant = this.ligneIci;
+        if (aChamps) this.ligneIci = aChamps.cle;
         const avant = this.portee.variables.get(noeud.variable);
         const lue = noeud.liste.type === 'variable' ? this.portee.variables.get(noeud.liste.nom) : undefined;
         if (noeud.deplacement && noeud.liste.type === 'variable' && lue !== undefined) {
@@ -710,10 +729,12 @@ export class GenerateurPage implements HoteActions {
           e.bloc(`ListeDeplacableHumalis(liste(${lue}), { ${lue} = it }, { ${ordre ? `portee.launch { ${this.appelFonction(ordre)} }` : ''} }) { ${nom} ->`, () => {
             this.portee.variables.set(noeud.variable, nom);
             const place = `liste(${lue}).indexOfFirst { it === ${nom} }`;
+            if (aChamps) e.ligne(`val ${aChamps.cle} = ${aChamps.suivi}.cles(liste(${lue}), ${dansLigne}).getOrElse(${place}) { "" }`);
             if (noeud.rang) e.ligne(`val ${nomKotlin(noeud.rang)}: Any? = (${place} + 1).toDouble()`);
             if (puce) this.ecrirePuce(e, puce(`(${place})`), () => this.ecrireCorps(e, noeud.corps));
             else this.ecrireCorps(e, noeud.corps);
           });
+          this.ligneIci = ligneAvant;
           if (avant !== undefined) this.portee.variables.set(noeud.variable, avant);
           else this.portee.variables.delete(noeud.variable);
           return;
@@ -732,21 +753,26 @@ export class GenerateurPage implements HoteActions {
           } else this.ecrireCorps(e, noeud.corps);
         };
         const ligne = () => (puce ? this.ecrirePuce(e, puce('depuisZero'), contenu) : contenu());
-        const boucle = () =>
-          e.bloc(noeud.rang || puce ? `for ((depuisZero, ${nom}) in liste(${this.valeurs.x(noeud.liste)}).withIndex()) {` : `for (${nom} in liste(${this.valeurs.x(noeud.liste)})) {`, () => {
+        const boucle = () => {
+          if (aChamps) e.ligne(`val ${aChamps.suivi}Lues = liste(${this.valeurs.x(noeud.liste)})`).ligne(`val ${aChamps.suivi}Cles = ${aChamps.suivi}.cles(${aChamps.suivi}Lues, ${dansLigne})`);
+          const lignes = aChamps ? `${aChamps.suivi}Lues` : `liste(${this.valeurs.x(noeud.liste)})`;
+          e.bloc(noeud.rang || puce || aChamps ? `for ((depuisZero, ${nom}) in ${lignes}.withIndex()) {` : `for (${nom} in ${lignes}) {`, () => {
             this.portee.variables.set(noeud.variable, nom);
             // La position de la ligne, pour les événements qui la lisent : 1 pour la première.
             if (noeud.rang) e.ligne(`val ${nomKotlin(noeud.rang)}: Any? = (depuisZero + 1).toDouble()`);
             // Une ligne que ses événements changent garde son identité : sa place, jamais son contenu.
-            e.bloc(`key(identifiant(${nom}).ifEmpty { ${noeud.rang ? 'depuisZero' : `${nom}.hashCode()`}.toString() }) {`, () => {
+            if (aChamps) e.ligne(`val ${aChamps.cle} = ${aChamps.suivi}Cles[depuisZero]`);
+            e.bloc(aChamps ? `key(${aChamps.cle}) {` : `key(identifiant(${nom}).ifEmpty { ${noeud.rang ? 'depuisZero' : `${nom}.hashCode()`}.toString() }) {`, () => {
               // « avec animation » : une ligne qui arrive apparaît en fondu.
               if (noeud.animation) e.bloc('Column(Modifier.animeHumalis("apparition", 300, 0)) {', ligne);
               else ligne();
             });
           });
+        };
         // La liste garde sa place en douceur quand des lignes arrivent ou partent.
         if (noeud.animation) e.bloc('ColonneHumalis(Modifier.animateContentSize()) {', boucle);
         else boucle();
+        this.ligneIci = ligneAvant;
         if (avant !== undefined) this.portee.variables.set(noeud.variable, avant);
         else this.portee.variables.delete(noeud.variable);
         return;
@@ -1333,18 +1359,20 @@ export class GenerateurPage implements HoteActions {
     const champ = this.champs.find((c) => c.id === noeud.id);
     if (!champ) return;
     const v = champ.variable;
+    // Le nom de ce qui accompagne le champ : sans la ligne (« champNote[cle] »).
+    const base = champ.lignes ?? v;
     const saisie = noeud.saisie;
     const sorte = saisie?.sorte ?? 'texte';
     const suivies = this.saisiesSuivies.get(noeud.id) ?? [];
     const apres = [
       ...(saisie?.valeur ? [`${v}Touche = true`] : []),
       ...suivies.filter((s) => s.pause === undefined).map((s) => `portee.launch { ${s.fonction.nom}() }`),
-      ...(suivies.some((s) => s.pause !== undefined) ? [`frappes${majuscule(v)}++`] : []),
+      ...(suivies.some((s) => s.pause !== undefined) ? [`frappes${majuscule(base)}++`] : []),
     ];
     // « champ code » : une tabulation tapée (clavier branché) devient quatre espaces.
     // « quand l'utilisateur change … » : au geste, quand la valeur est nouvelle ; une date ou une heure, une fois entière.
     const changements = (this.changements.get(noeud.id) ?? []).map((f) => this.appelFonction(f));
-    const change = `change${majuscule(v)}`;
+    const change = `change${majuscule(base)}`;
     const entiere = sorte === 'date' ? ' && (it.isEmpty() || Regex("\\\\d{4}-\\\\d{2}-\\\\d{2}").matches(it))' : sorte === 'heure' ? ' && (it.isEmpty() || Regex("\\\\d{2}:\\\\d{2}").matches(it))' : '';
     if (changements.length) apres.push(`if (${change}) portee.launch { ${changements.join('; ')} }`);
     const changer = `{ ${changements.length ? `val ${change} = ${v} != it${entiere}; ` : ''}${v} = it${sorte === 'code' ? '.replace("\\t", "    ")' : ''}${apres.map((a) => `; ${a}`).join('')} }`;
@@ -1358,8 +1386,8 @@ export class GenerateurPage implements HoteActions {
     const indice = saisie?.indiceValeur ? this.valeurs.t(saisie.indiceValeur) : saisie?.indice ? this.enLangues(saisie.indice, saisie.indiceLangues) : undefined;
     switch (sorte) {
       case 'case':
-        e.bloc(`Row(Modifier.toggleable(value = ${v}, role = Role.Checkbox, ${desactive}onValueChange = ${changer})${m}, verticalAlignment = Alignment.CenterVertically) {`, () => {
-          e.ligne(`Checkbox(checked = ${v}, onCheckedChange = null${desactive ? `, ${desactive.replace(/, $/, '')}` : ''})`);
+        e.bloc(`Row(Modifier.toggleable(value = ${v}, role = Role.${saisie?.interrupteur ? 'Switch' : 'Checkbox'}, ${desactive}onValueChange = ${changer})${m}, verticalAlignment = Alignment.CenterVertically) {`, () => {
+          e.ligne(`${saisie?.interrupteur ? 'Switch' : 'Checkbox'}(checked = ${v}, onCheckedChange = null${desactive ? `, ${desactive.replace(/, $/, '')}` : ''})`);
           e.ligne('Spacer(Modifier.width(8.dp))');
           e.ligne(`Text(${libelle})`);
         });
@@ -1377,7 +1405,7 @@ export class GenerateurPage implements HoteActions {
         });
         return;
       case 'liste': {
-        const ouvert = this.nomUnique(`${v}Ouvert`);
+        const ouvert = this.nomUnique(`${base}Ouvert`);
         e.ligne(`var ${ouvert} by remember { mutableStateOf(false) }`);
         e.bloc(`ExposedDropdownMenuBox(expanded = ${ouvert}, onExpandedChange = { ${ouvert} = it }${m ? `, modifier = Modifier${m}` : ''}) {`, () => {
           e.ligne(`OutlinedTextField(${choix ? `${choix}.firstOrNull { it.first == ${v} }?.second ?: ${v}` : v}, {}, readOnly = true, ${desactive}label = { Text(${libelle}) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(${ouvert}) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth())`);
@@ -1390,6 +1418,12 @@ export class GenerateurPage implements HoteActions {
         return;
       }
       default: {
+        // L'œil : montrer ce qu'on a tapé, jusqu'à l'envoi.
+        const oeil = this.nomUnique(`${base}Visible`);
+        if (sorte === 'motDePasse') {
+          this.app.icones.add('oeil').add('oeil_barre');
+          e.ligne(`val ${oeil} = remember(SecretsHumalis.tour) { mutableStateOf(false) }`);
+        }
         const clavier = { email: 'KeyboardType.Email', telephone: 'KeyboardType.Phone', nombre: 'KeyboardType.Decimal', motDePasse: 'KeyboardType.Password', adresseWeb: 'KeyboardType.Uri', date: 'KeyboardType.Number', heure: 'KeyboardType.Number' }[sorte as string];
         const reglages = [
           `label = { Text(${libelle}) }`,
@@ -1397,7 +1431,7 @@ export class GenerateurPage implements HoteActions {
           ...(clavier ? [`keyboardOptions = KeyboardOptions(keyboardType = ${clavier})`] : []),
           // « champ code » : chasse fixe, ni correction ni majuscule.
           ...(sorte === 'code' ? ['keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii)', 'textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace)'] : []),
-          ...(sorte === 'motDePasse' ? ['visualTransformation = PasswordVisualTransformation()'] : []),
+          ...(sorte === 'motDePasse' ? [`visualTransformation = if (${oeil}.value) VisualTransformation.None else PasswordVisualTransformation()`, `trailingIcon = { OeilHumalis(${oeil}, if (${oeil}.value) Icones.${nomKotlin('oeil_barre')} else Icones.oeil) }`] : []),
           sorte === 'texteLong' ? 'minLines = 3' : sorte === 'code' ? 'minLines = 8' : 'singleLine = true',
         ];
         e.ligne(`OutlinedTextField(${v}, ${changer}, ${desactive}${reglages.join(', ')}, modifier = Modifier.fillMaxWidth()${m})`);
@@ -1427,7 +1461,7 @@ export class GenerateurPage implements HoteActions {
         });
         // « quand l'utilisateur clique sur "…" » vise l'avatar par son nom : un bouton que TalkBack lit sous ce nom.
         const action = noeud.nom !== undefined ? this.auClic(noeud.id) : undefined;
-        if (action) e.bloc(`Box(Modifier.clickable(role = Role.Button) { ${action} }.semantics { contentDescription = ${chaineKotlin(noeud.nom!)} }) {`, avatar);
+        if (action) e.bloc(`Box(Modifier.clickable(role = Role.Button) { ${action} }.semantics { contentDescription = ${this.valeurs.t(noeud.nomLu!)} }) {`, avatar);
         else avatar();
         return;
       }
@@ -1526,8 +1560,11 @@ export class GenerateurPage implements HoteActions {
     }
   }
 
-  private ecrireBloc(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'bloc' }>): void {
-    if (noeud.natif && this.ecrireNatif(e, noeud)) return;
+  private ecrireBloc(e: EcrivainKotlin, noeudRecu: Extract<NoeudVue, { type: 'bloc' }>): void {
+    if (noeudRecu.natif && this.ecrireNatif(e, noeudRecu)) return;
+    // « ligne avec nom "…" et cliquable : » : le bloc entier reçoit le toucher, et TalkBack lit son nom.
+    const bouton = boutonDuBloc(noeudRecu), noeud = sansBoutonDuBloc(noeudRecu);
+    const auClic = bouton ? `.semantics { contentDescription = ${this.valeurs.t(bouton.contenu)} }.clickable(role = Role.Button) { ${(this.clics.get(bouton.id) ?? []).map((f) => `portee.launch { ${this.appelFonction(f)} }`).join('; ')} }` : '';
     // « defilement interne » : la zone défile seule. Elle, et les blocs qui la tiennent, prennent la place qui reste.
     const defilement = defilementDe(noeud.options);
     const borne = contientZoneDefilante(noeud);
@@ -1537,7 +1574,7 @@ export class GenerateurPage implements HoteActions {
     const espace = { aucune: 0, petite: 8, moyenne: 16, grande: 32 }[valeur('espacement') ?? ''] ?? (css.ecartSelon ? css.ecartSelon(noeud.genre === 'grille' ? 16 : 12) : css.ecart !== undefined ? Number(css.ecart.toFixed(2)) : noeud.genre === 'grille' ? 16 : 12);
     const gestes = noeud.id !== undefined ? this.gestes.get(noeud.id) : undefined;
     const sens = (['gauche', 'droite', 'haut', 'bas'] as const).filter((s) => gestes?.[s]);
-    const exterieur = (borne ? '.borneeHumalis()' : '') + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '');
+    const exterieur = (borne ? '.borneeHumalis()' : '') + auClic + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '');
     // Le style entoure la zone ; ce qui défile est dedans, avec sa propre colonne.
     const m = defilement ? '' : exterieur;
     const zone = (ecrire: () => void, plein = '') => (defilement ? e.bloc(`ZoneDefilanteHumalis(Modifier${plein}${exterieur}${defilement.depuisLeBas ? `, depuisLeBas = true${noeud.id !== undefined && this.app.filsSuivis ? `, suiviPar = FilsHumalis.fil(${chaineKotlin(noeud.id)})` : ''}` : ''}) {`, ecrire) : ecrire());
@@ -1894,6 +1931,7 @@ export const IMPORTS = [
   'androidx.compose.ui.text.input.KeyboardCapitalization',
   'androidx.compose.ui.text.input.KeyboardType',
   'androidx.compose.ui.text.input.PasswordVisualTransformation',
+  'androidx.compose.ui.text.input.VisualTransformation',
   'androidx.compose.ui.text.style.TextAlign',
   'androidx.compose.ui.text.style.TextDecoration',
   'androidx.compose.ui.unit.dp',

@@ -114,6 +114,10 @@ const TOUCHES_NOMMEES: Record<string, string> = {
   droite: '.rightArrow',
   retour: '.delete',
   suppr: '.deleteForward',
+  debut: '.home',
+  fin: '.end',
+  plus: '"+"',
+  moins: '"-"',
 };
 
 /** « controle+maj+k » → `.keyboardShortcut("k", modifiers: [.command, .shift])` : « controle » est la touche Commande sur Apple. */
@@ -121,6 +125,9 @@ export function touches(texte: string): string {
   const morceaux = texte.split('+');
   const touche = morceaux.pop() ?? '';
   const mods = morceaux.map((m) => ({ controle: '.command', ctrl: '.command', commande: '.command', maj: '.shift', majuscule: '.shift', alt: '.option', option: '.option' })[m] ?? '.command');
-  const cle = TOUCHES_NOMMEES[touche] ?? `KeyEquivalent(Character("${touche.charAt(0)}"))`;
+  // Les touches de fonction ont leur caractère réservé, à partir de U+F704 pour F1.
+  const fonction = /^f(\d+)$/.exec(touche);
+  const ecrite = fonction ? `\\u{${(0xf703 + Number(fonction[1])).toString(16).toUpperCase()}}` : touche.charAt(0) === '\\' ? '\\\\' : touche.charAt(0);
+  const cle = TOUCHES_NOMMEES[touche] ?? `KeyEquivalent(Character("${ecrite}"))`;
   return `.keyboardShortcut(${cle}, modifiers: [${mods.join(', ')}])`;
 }

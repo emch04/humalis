@@ -22,7 +22,7 @@ export interface MorceauMisEnForme {
 }
 
 export interface BlocMisEnForme {
-  genre: 'paragraphe' | 'titre' | 'point' | 'code' | 'trait';
+  genre: 'paragraphe' | 'titre' | 'point' | 'code' | 'trait' | 'tableau';
   /** La profondeur dans une liste : 0 hors d'une liste, ou pour un point de premier niveau. */
   retrait: number;
   /** Un titre : 1 à 6. Un point numéroté : son numéro ; 0 pour une puce. */
@@ -32,6 +32,10 @@ export interface BlocMisEnForme {
   /** Un bloc de code : son texte. */
   code: string;
   morceaux: MorceauMisEnForme[];
+  /** Un tableau : le côté où se range chaque colonne (gauche, centre ou droite). `nombre` les compte. */
+  colonnes: string[];
+  /** Un tableau : ses rangées, la première pour les titres ; une rangée peut être plus courte que les titres. */
+  rangees: MorceauMisEnForme[][][];
 }
 
 /**
@@ -384,7 +388,59 @@ function rogner(t: string): string {
   return t.slice(debut, fin);
 }
 
-/** Les blocs d'un texte : paragraphes, titres, points de liste, blocs de code et traits de séparation. */
+/**
+ * Les cellules d'une ligne « | a | b | » : « \| » est une barre dans une cellule. Au-delà de 64, ce n'est plus un tableau qu'on
+ * lit, et la soixante-cinquième suffit à le dire.
+ */
+function cellulesDe(ligne: string): string[] {
+  const cellules: string[] = [];
+  let cellule = '';
+  let fermee = false;
+  for (let i = ligne[0] === '|' ? 1 : 0; i < ligne.length && cellules.length <= 64; i++) {
+    fermee = false;
+    if (ligne[i] === '\\' && ligne[i + 1] === '|') {
+      cellule += '|';
+      i++;
+    } else if (ligne[i] === '|') {
+      cellules.push(rogner(cellule));
+      cellule = '';
+      fermee = true;
+    } else cellule += ligne[i];
+  }
+  if (!fermee && cellules.length <= 64) cellules.push(rogner(cellule));
+  return cellules;
+}
+
+/** Le côté d'une colonne, lu dans la ligne sous les titres (« :--- », « :-: », « ---: ») ; vide : ce n'est pas cette ligne. */
+function coteDe(cellule: string): string {
+  const debut = cellule[0] === ':' ? 1 : 0;
+  const fin = cellule.length > debut && cellule[cellule.length - 1] === ':' ? cellule.length - 1 : cellule.length;
+  if (fin <= debut) return '';
+  for (let i = debut; i < fin; i++) if (cellule[i] !== '-') return '';
+  return fin === cellule.length ? 'gauche' : debut === 1 ? 'centre' : 'droite';
+}
+
+/**
+ * Les colonnes d'un tableau qui commencerait à cette ligne ; vide : ce n'en est pas un. Sans la ligne des tirets, encore à
+ * écrire, une ligne « | a | b | » en fin de texte est déjà un tableau : ses barres n'apparaissent pas pour disparaître ensuite.
+ */
+function colonnesDuTableau(titres: string, suite: string | undefined, derniere: boolean): string[] {
+  if (titres.indexOf('|') < 0) return [];
+  const cellules = cellulesDe(titres);
+  if (cellules.length > 64) return [];
+  const pasEncore = suite === undefined || (derniere && suite === '');
+  if (pasEncore) return titres[0] === '|' && titres.length > 1 && (titres[1] === ' ' || titres[titres.length - 1] === '|') ? cellules.map(() => 'gauche') : [];
+  if (suite.indexOf('|') < 0) return [];
+  if (derniere && titres[0] === '|') {
+    let i = 0;
+    while (i < suite.length && '|-: \t'.includes(suite[i])) i++;
+    if (i === suite.length && suite[0] === '|') return cellules.map((_, k) => coteDe(cellulesDe(suite)[k] ?? '') || 'gauche');
+  }
+  const cotes = cellulesDe(suite).map(coteDe);
+  return cotes.length === cellules.length && cotes.every((c) => c !== '') && (cotes.length > 1 || titres[0] === '|') ? cotes : [];
+}
+
+/** Les blocs d'un texte : paragraphes, titres, points de liste, blocs de code, tableaux et traits de séparation. */
 export function analyserMiseEnForme(source: string): BlocMisEnForme[] {
   const lignes = source.replaceAll('\r\n', '\n').replaceAll('\r', '\n').replaceAll('\0', '').split('\n');
   const blocs: BlocMisEnForme[] = [];
@@ -394,7 +450,7 @@ export function analyserMiseEnForme(source: string): BlocMisEnForme[] {
   const numeros: number[] = [];
   let ouvert = -1;
   const poser = (genre: BlocMisEnForme['genre'], retrait: number, nombre: number, numerote: boolean, texte: string[]): number => {
-    blocs.push({ genre, retrait, nombre, numerote, code: '', morceaux: [] });
+    blocs.push({ genre, retrait, nombre, numerote, code: '', morceaux: [], colonnes: [], rangees: [] });
     textes.push(texte);
     return blocs.length - 1;
   };
@@ -430,7 +486,7 @@ export function analyserMiseEnForme(source: string): BlocMisEnForme[] {
     while (memes < reste.length && reste[memes] === c) memes++;
 
     // La dernière ligne n'est qu'un signe à moitié écrit : il attend la suite.
-    if (derniere && memes === reste.length && memes <= 2 && '`~-_*'.includes(c)) continue;
+    if (derniere && memes === reste.length && memes <= 2 && '`~-_*|'.includes(c)) continue;
 
     // Un bloc de code : jusqu'à la même clôture, ou jusqu'à la fin si elle n'est pas encore écrite.
     if ((c === '`' || c === '~') && memes >= 3 && (c === '~' || reste.indexOf('`', memes) < 0)) {
@@ -517,12 +573,27 @@ export function analyserMiseEnForme(source: string): BlocMisEnForme[] {
       continue;
     }
 
+    // Un tableau : une ligne de titres, une ligne de tirets, puis une rangée par ligne qui a une barre.
+    const suite = i + 1 < lignes.length ? rogner(lignes[i + 1]) : undefined;
+    const colonnes = colonnesDuTableau(reste, suite, i + 2 >= lignes.length);
+    if (colonnes.length > 0) {
+      const b = poser('tableau', retraitDe(decalage), colonnes.length, false, []);
+      const rangees: string[][] = [cellulesDe(reste)];
+      for (i += 2; i < lignes.length && lignes[i].indexOf('|') >= 0; i++) rangees.push(cellulesDe(rogner(lignes[i])).slice(0, colonnes.length));
+      const fini = i < lignes.length;
+      i--;
+      blocs[b].colonnes = colonnes;
+      blocs[b].rangees = rangees.map((r, y) => r.map((t, x) => morceauxDuTexte(t, !fini && y === rangees.length - 1 && x === r.length - 1)));
+      ouvert = -1;
+      continue;
+    }
+
     // Du texte : la suite du paragraphe ou du point ouvert, sinon un paragraphe.
     if (ouvert >= 0) textes[ouvert].push(reste);
     else ouvert = poser('paragraphe', retraitDe(decalage), 0, false, [reste]);
   }
   for (let b = 0; b < blocs.length; b++) blocs[b].morceaux = morceauxDuTexte(textes[b].join('\n'), b === blocs.length - 1);
-  return blocs.filter((b) => b.genre === 'code' || b.genre === 'trait' || b.genre === 'point' || b.morceaux.length > 0);
+  return blocs.filter((b) => b.genre === 'code' || b.genre === 'trait' || b.genre === 'point' || b.genre === 'tableau' || b.morceaux.length > 0);
 }
 
 /** Un nœud de page : sa balise, ses attributs, et ses enfants (des textes ou d'autres nœuds). */
@@ -594,6 +665,16 @@ export function arbreMisEnForme(blocs: BlocMisEnForme[]): NoeudMisEnForme[] {
     }
     listes = listes.slice(0, bloc.retrait);
     if (bloc.genre === 'trait') poser(n('hr', {}, []));
+    else if (bloc.genre === 'tableau') {
+      const rangee = (r: MorceauMisEnForme[][], balise: string) => n('tr', {}, bloc.colonnes.map((cote, x) => {
+        const a: { [nom: string]: string } = balise === 'th' ? { scope: 'col' } : {};
+        if (cote !== 'gauche') a.class = `humalis-mef-${cote}`;
+        return n(balise, a, enLigne(r[x] ?? []));
+      }));
+      const parties = [n('thead', {}, [rangee(bloc.rangees[0], 'th')])];
+      if (bloc.rangees.length > 1) parties.push(n('tbody', {}, bloc.rangees.slice(1).map((r) => rangee(r, 'td'))));
+      poser(n('div', { class: 'humalis-mef-tableau', tabindex: '0' }, [n('table', {}, parties)]));
+    }
     else if (bloc.genre === 'code') poser(n('pre', { tabindex: '0' }, [n('code', {}, lignesDuCode(bloc.code))]));
     else if (bloc.genre === 'titre') poser(n(`h${Math.min(6, bloc.nombre + 2)}`, { class: `humalis-mef-titre-${bloc.nombre}` }, enLigne(bloc.morceaux)));
     else poser(n('p', {}, enLigne(bloc.morceaux)));
@@ -617,7 +698,7 @@ export function htmlMisEnForme(texte: string): string {
  */
 export const MISE_EN_FORME_JS = `const mettreEnForme = (() => {
   const __name = (f) => f;
-${[adresseDeLien, estMot, estBlanc, estSigne, lireDestination, finDAdresse, morceauxDuTexte, rogner, analyserMiseEnForme, lignesDuCode, arbreMisEnForme].map((f) => `  ${f.toString()}\n`).join('')}
+${[adresseDeLien, estMot, estBlanc, estSigne, lireDestination, finDAdresse, morceauxDuTexte, rogner, cellulesDe, coteDe, colonnesDuTableau, analyserMiseEnForme, lignesDuCode, arbreMisEnForme].map((f) => `  ${f.toString()}\n`).join('')}
   const creerNoeud = (x) => {
     if (typeof x === 'string') return document.createTextNode(x);
     const element = document.createElement(x.b);

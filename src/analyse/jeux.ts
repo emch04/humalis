@@ -80,7 +80,7 @@ export function toucheTenue(texte: string): string | undefined {
   const seul = normaliser(texte.trim());
   if (['maj', 'controle', 'alt'].includes(seul)) return seul;
   const lu = lireTouches(texte);
-  return 'touches' in lu && !lu.touches.includes('+') ? lu.touches : undefined;
+  return 'touches' in lu && !lu.touches.includes('+') && lu.touches !== '\\' ? lu.touches : undefined;
 }
 
 /** « si l'utilisateur touche "terrain" : » : la scène, si le test est cette seule condition (sa branche lit « point »). */

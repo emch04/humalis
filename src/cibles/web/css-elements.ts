@@ -13,7 +13,8 @@ import { CSS_VERIFICATION } from '../commun/verification-humaine.js';
 const BASE: Record<string, string> = {
   carte: CARTE_CSS,
   icone: `.humalis-icone { width: 1.25em; height: 1.25em; vertical-align: -0.25em; flex: none; }
-button .humalis-icone, a .humalis-icone { margin-right: 0.4em; }`,
+button .humalis-icone, a .humalis-icone { margin-right: 0.4em; }
+button .humalis-icone-seule, a .humalis-icone-seule { margin-right: 0; }`,
   badge: `.humalis-badge { display: inline-block; min-width: 1.5em; padding: 0.1em 0.6em; border-radius: 999px; background: var(--humalis-rouge); color: var(--humalis-rouge-encre); font-size: 0.8em; font-weight: 600; line-height: 1.5; text-align: center; }`,
   avatar: `.humalis-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.5em; height: 2.5em; border-radius: 50%; overflow: hidden; background: var(--humalis-bleu); color: var(--humalis-bleu-encre); font-weight: 600; font-size: 1rem; user-select: none; }
 .humalis-avatar img { width: 100%; height: 100%; object-fit: cover; max-width: none; }
@@ -117,6 +118,12 @@ button.humalis-etoile { cursor: pointer; }
 .humalis-mise-en-forme .humalis-mef-titre-1 { font-size: 1.35em; }
 .humalis-mise-en-forme .humalis-mef-titre-2 { font-size: 1.2em; }
 .humalis-mise-en-forme .humalis-mef-titre-3 { font-size: 1.1em; }
+.humalis-mise-en-forme .humalis-mef-tableau { max-width: 100%; overflow-x: auto; }
+.humalis-mise-en-forme table { border-collapse: collapse; }
+.humalis-mise-en-forme th, .humalis-mise-en-forme td { padding: 0.35em 0.75em; border: 1px solid rgb(127 127 127 / 0.35); text-align: start; vertical-align: top; min-width: 3em; }
+.humalis-mise-en-forme th { font-weight: 600; background: rgb(127 127 127 / 0.1); }
+.humalis-mise-en-forme .humalis-mef-centre { text-align: center; }
+.humalis-mise-en-forme .humalis-mef-droite { text-align: end; }
 .humalis-mise-en-forme .humalis-mef-ajoute { background: rgba(46, 160, 67, .16); }
 .humalis-mise-en-forme .humalis-mef-retire { background: rgba(218, 54, 51, .16); }
 .humalis-mise-en-forme ul, .humalis-mise-en-forme ol { padding-inline-start: 1.5em; }

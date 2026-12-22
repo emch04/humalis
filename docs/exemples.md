@@ -39,6 +39,17 @@ page "accueil" :
     lien "En savoir plus" vers "apropos"
 ```
 
+Dans une application, une page dessinée pour une taille : elle garde celle de son
+texte et prend la place de la fenêtre, sans marge (Mac et Windows).
+
+```humalis
+page "atelier" en pleine fenetre dessinee pour 1280 par 820 :
+    titre "Atelier"
+    bouton "Volet" avec raccourci "controle+\\"
+    quand l'utilisateur clique sur "Volet" :
+        afficher "Le volet s'ouvre"
+```
+
 ## Style visuel
 
 ```humalis
@@ -2774,3 +2785,119 @@ programme :
     afficher "{df} ; {q} ; {s} ; {joindre r avec ", "} ; x={valeur de "x" dans sys} ; {prim} ; {aire} ; {dl} ; {lim} ; {en latex de f}"
 ```
 
+## Plusieurs cas à la suite
+
+```humalis
+page "commande" :
+    variable etat = "partie"
+    variable adresse = "12 rue des Lilas"
+    titre "Ta commande"
+    si etat est egal a "prete" :
+        texte "Elle attend le livreur."
+    sinon si etat est egal a "partie" et adresse ne contient pas "Lilas" :
+        texte "Elle est en route."
+    sinon si etat ne commence pas par "p" :
+        texte "Elle est arrivée."
+    sinon :
+        texte "Elle se prépare."
+```
+
+## Un composant qui reçoit son icône
+
+```humalis
+composant "Raccourci" :
+    parametre dessin
+    parametre nom
+    icone dessin
+    bouton icone dessin avec nom "Ouvrir"
+    quand l'utilisateur clique sur "Ouvrir" :
+        afficher nom
+
+page "bureau" :
+    variable nuit = faux
+    titre "Bureau"
+    Raccourci avec dessin "maison" et nom "Accueil"
+    Raccourci avec dessin ("lune" si nuit sinon "soleil") et nom "Thème"
+```
+
+## Une police, un fichier par graisse
+
+```humalis
+theme :
+    police titres "Atelier" graisse 500 depuis "./polices/atelier-500.ttf"
+    police texte "Atelier" depuis "./polices/atelier-400.ttf"
+    police "Atelier" graisse 600 depuis "./polices/atelier-600.ttf"
+
+style :
+    .prix { font-weight: 600; }
+
+page "menu" :
+    titre "Le menu"
+    texte "12 €" avec style "prix"
+```
+
+## Un bloc qui se clique, avec son propre bouton
+
+```humalis
+page "planetes" :
+    variable vu = ""
+    titre "Planètes"
+    pour chaque p dans ["Lune", "Mars"] :
+        ligne avec nom "Ouvrir {p}" et cliquable :
+            texte p
+            bouton icone "corbeille" avec nom "Supprimer {p}"
+            quand l'utilisateur clique sur "Supprimer {p}" :
+                changer vu par "Supprimé : {p}"
+        quand l'utilisateur clique sur "Ouvrir {p}" :
+            changer vu par "Ouvert : {p}"
+    texte vu
+```
+
+## Un interrupteur
+
+```humalis
+page "reglages" :
+    titre "Réglages"
+    case a cocher "Notifications" avec interrupteur
+    si champ "Notifications" est vrai :
+        texte "Tu recevras un message par jour."
+```
+
+## Vider une liste d'une API, après une question
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+        texte : texte
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "souvenirs" :
+    titre "Souvenirs"
+    variable liste = []
+    quand la page se charge :
+        envoyer requete vers "souvenirs" de la source "atelier" dans liste
+    pour chaque s dans liste :
+        texte s.texte
+    bouton "Tout effacer"
+    quand l'utilisateur clique sur "Tout effacer" :
+        confirmer "Effacer tous les souvenirs ?" avec oui "Effacer" et non "Garder" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+            changer liste par []
+```
+
+## Des phrases qui tutoient
+
+```humalis
+site :
+    nom "Le Comptoir"
+    ton familier
+
+page "accueil" :
+    titre "Bienvenue"
+```

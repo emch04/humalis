@@ -33,6 +33,8 @@ public static class Configuration
     public static string Identifiant = "humalis.application";
     public static string ModeDepart = "automatique";
     public static double LargeurContenu = 960;
+    /// <summary>« dessinee pour 1280 par 820 » sur la page de départ : la place de la page dans la fenêtre qui s'ouvre.</summary>
+    public static Size TaillePage;
     /// <summary>« couleur fond clair "…" sombre "…" » du thème : le fond de toutes les pages (null : celui de Windows).</summary>
     public static (string clair, string sombre)? FondPage;
     /// <summary>« couleur texte clair "…" sombre "…" » du thème : l'encre de toutes les pages.</summary>
@@ -280,11 +282,12 @@ public static class Messages
         return choix.ShowDialog() == true ? choix.FileName : null;
     }
 
-    public static Task TelechargerCsv(object? liste, string fichier)
+    public static Task<bool> TelechargerCsv(object? liste, string fichier)
     {
         var choix = new Microsoft.Win32.SaveFileDialog { FileName = fichier, Filter = "Fichier CSV|*.csv" };
-        if (choix.ShowDialog() == true) File.WriteAllText(choix.FileName, V.EnCsv(liste), new UTF8Encoding(true));
-        return Task.CompletedTask;
+        if (choix.ShowDialog() != true) return Task.FromResult(false);
+        File.WriteAllText(choix.FileName, V.EnCsv(liste), new UTF8Encoding(true));
+        return Task.FromResult(true);
     }
 }
 
@@ -521,6 +524,8 @@ public abstract class PageHumalis : BlocHumalis
     public virtual string? Sinon => null;
     public virtual bool SansEntete => false;
     public virtual bool SansPied => false;
+    /// <summary>« en pleine fenetre » : la page va jusqu'aux bords, sans marge, largeur limitée ni bouton « Revenir ».</summary>
+    public virtual bool PleineFenetre => false;
 
     /// <summary>« page "profil" dans "espace" » : la page montrée à l'endroit de « sous page ».</summary>
     public virtual PageHumalis? Enfant { get; set; }
@@ -556,6 +561,7 @@ public sealed class PageImbriquee : PageHumalis
     public override string? Sinon => enfant.Reservee is not null ? enfant.Sinon : parente.Sinon;
     public override bool SansEntete => enfant.SansEntete || parente.SansEntete;
     public override bool SansPied => enfant.SansPied || parente.SansPied;
+    public override bool PleineFenetre => enfant.PleineFenetre || parente.PleineFenetre;
     public override FrameworkElement Construire() => parente.Construire();
 
     public override async Task Charger()
@@ -755,6 +761,9 @@ public sealed class FenetrePrincipale : Window
     private readonly ContentControl pied = new() { Focusable = false, IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly ContentControl contenu = new() { Focusable = false, IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly ScrollViewer defilement = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    private readonly DockPanel barre = new();
+    private readonly Border cadre = new();
+    private readonly Signal pleineFenetre = new(false);
     private readonly Func<FrameworkElement?>? construireEntete;
     private readonly Func<FrameworkElement?>? construireP;
 
@@ -775,12 +784,11 @@ public sealed class FenetrePrincipale : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         var racine = new Grid();
-        var barre = new DockPanel { Margin = new Thickness(8, 8, 8, 0) };
         var retour = new Button { Content = Icones.Element("retour", 14), Padding = new Thickness(10, 6, 10, 6), ToolTip = "Revenir (Alt+←)" };
         AutomationProperties.SetName(retour, "Revenir");
         AutomationProperties.SetAutomationId(retour, "humalis_revenir");
         retour.Click += (_, _) => Routeur.Revenir();
-        new Effet(() => retour.Visibility = V.B(Routeur.PeutRevenir.Lire()) ? Visibility.Visible : Visibility.Collapsed);
+        new Effet(() => retour.Visibility = V.B(Routeur.PeutRevenir.Lire()) && !V.B(pleineFenetre.Lire()) ? Visibility.Visible : Visibility.Collapsed);
         DockPanel.SetDock(retour, Dock.Left);
         barre.Children.Add(retour);
         if (Onglets.Length > 0)
@@ -808,7 +816,8 @@ public sealed class FenetrePrincipale : Window
         page.Children.Add(barre);
         DockPanel.SetDock(pied, Dock.Bottom);
         page.Children.Add(pied);
-        var cadre = new Border { Padding = new Thickness(24), MaxWidth = Configuration.LargeurContenu + 48, Child = contenu };
+        cadre.Child = contenu;
+        Cadrer(false);
         defilement.Content = cadre;
         ZoneDefilanteHumalis.Page = defilement;
         page.Children.Add(defilement);
@@ -819,6 +828,19 @@ public sealed class FenetrePrincipale : Window
         Messages.Zone = zoneMessages;
         racine.Children.Add(zoneMessages);
         Content = racine;
+        if (Configuration.TaillePage is { Width: > 0 } taille)
+        {
+            // La page a la place demandée, le bord et le titre de la fenêtre en plus ; jamais plus grand que l'écran.
+            racine.Width = Math.Min(taille.Width, SystemParameters.WorkArea.Width - 24);
+            racine.Height = Math.Min(taille.Height, SystemParameters.WorkArea.Height - 48);
+            (Width, Height) = (double.NaN, double.NaN);
+            SizeToContent = SizeToContent.WidthAndHeight;
+            Loaded += (_, _) =>
+            {
+                SizeToContent = SizeToContent.Manual;
+                (racine.Width, racine.Height) = (double.NaN, double.NaN);
+            };
+        }
 
         Routeur.Montrer += Afficher;
         // De retour d'un paiement ouvert dans le navigateur : la page relit ses données (la fiche payée).
@@ -842,9 +864,23 @@ public sealed class FenetrePrincipale : Window
         MouseDown += (_, e) => { if (e.ChangedButton == MouseButton.XButton1) Routeur.Revenir(); };
     }
 
+    /// <summary>Une page ordinaire garde sa marge et sa largeur limitée ; « en pleine fenetre », elle remplit la fenêtre.</summary>
+    private void Cadrer(bool pleine)
+    {
+        pleineFenetre.Ecrire(pleine);
+        barre.Margin = pleine ? new Thickness(0) : new Thickness(8, 8, 8, 0);
+        cadre.Padding = new Thickness(pleine ? 0 : 24);
+        cadre.MaxWidth = pleine ? double.PositiveInfinity : Configuration.LargeurContenu + 48;
+        contenu.VerticalContentAlignment = pleine ? VerticalAlignment.Stretch : VerticalAlignment.Top;
+        // Une page plus courte que la fenêtre va jusqu'en bas ; plus longue, elle défile.
+        if (pleine) cadre.SetBinding(MinHeightProperty, new System.Windows.Data.Binding(nameof(ScrollViewer.ViewportHeight)) { Source = defilement });
+        else cadre.ClearValue(MinHeightProperty);
+    }
+
     private void Afficher(PageHumalis page)
     {
         Title = page.Titre;
+        Cadrer(page.PleineFenetre);
         foreach (var (bouton, nom) in boutonsOnglets) bouton.IsChecked = nom == page.Nom;
         entete.Content = page.SansEntete ? null : construireEntete?.Invoke();
         pied.Content = page.SansPied ? null : construireP?.Invoke();
@@ -867,11 +903,37 @@ public sealed class FenetrePrincipale : Window
             Key.Left => "gauche", Key.Right => "droite", Key.Back => "retour", Key.Delete => "suppr",
             >= Key.A and <= Key.Z => touche.ToString().ToLowerInvariant(),
             >= Key.D0 and <= Key.D9 => ((int)(touche - Key.D0)).ToString(),
+            >= Key.NumPad0 and <= Key.NumPad9 => ((int)(touche - Key.NumPad0)).ToString(),
+            >= Key.F1 and <= Key.F12 => "f" + ((int)(touche - Key.F1) + 1),
+            Key.Home => "debut", Key.End => "fin",
             _ => null,
         };
+        // Un signe dépend du clavier : la touche qui l'écrit, avec ou sans Maj.
+        foreach (var signe in SignesDe(touche))
+        {
+            var sansMaj = morceaux.Where(m => m != "maj").Append(signe).ToList();
+            if (Routeur.Page.Touche(string.Join("+", sansMaj)) || Routeur.Page.Touche(string.Join("+", sansMaj.Take(sansMaj.Count - 1).Append("maj").Append(signe)))) { e.Handled = true; return; }
+        }
         if (nom is null) return;
         morceaux.Add(nom);
         if (Routeur.Page.Touche(string.Join("+", morceaux))) e.Handled = true;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int ToUnicode(uint touche, uint position, byte[] etat, [System.Runtime.InteropServices.Out] char[] ecrit, int taille, uint reglages);
+
+    /// <summary>« / », « ? », « \\ », « plus » ou « moins » : ce que la touche écrit sur ce clavier, sans Ctrl ni Alt.</summary>
+    private static IEnumerable<string> SignesDe(Key touche)
+    {
+        var etat = new byte[256];
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) etat[0x10] = 0x80;
+        var ecrit = new char[4];
+        // 4 : la question ne change pas l'état du clavier (une touche morte en attente le reste).
+        var nombre = ToUnicode((uint)KeyInterop.VirtualKeyFromKey(touche), 0, etat, ecrit, ecrit.Length, 4);
+        var signe = nombre == 1 ? ecrit[0] switch { '/' => "/", '?' => "?", '+' => "plus", '-' => "moins", '\\' => "\\", _ => null } : null;
+        if (signe is not null) yield return signe;
+        // « \\ » n'a pas sa touche sur tous les claviers : avec Ctrl ou Alt, celle qui est à sa place compte aussi.
+        else if (touche == Key.Oem5 && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) yield return "\\";
     }
 }
 

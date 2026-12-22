@@ -98,7 +98,7 @@ export interface Application {
   partages: Etat[];
   /** Les modules JavaScript (« utiliser module … depuis … ») et les vues natives (« utiliser composant … sur … »). */
   /** « utiliser composant » et « utiliser module » : le fichier du web (« depuis ») et les vues natives écrites à la main. */
-  composantsExternes: { nom: string; /** Absent : le composant n'a que des vues natives. */ chemin?: string; ligne: number; module?: true; /** « sur apple "Carte.swift" ». */ apple?: string; /** « sur android "Carte.kt" ». */ android?: string; /** « sur windows "Carte.cs" ». */ windows?: string }[];
+  composantsExternes: { nom: string; /** Absent : le composant n'a que des vues natives. */ chemin?: string; ligne: number; module?: true; /** « sur apple "Carte.swift" ». */ apple?: string; /** « sur android "Carte.kt" ». */ android?: string; /** « sur windows "Carte.cs" ». */ windows?: string; /** « avec microphone "Pour écrire ce que tu dis." » : l'accès, et la raison lue par la personne. */ acces?: Partial<Record<AccesNatif, string>> }[];
   /** « paquet swift "https://…" version "1.2" ». */
   paquetsSwift?: { adresse: string; version: string; produit?: string; ligne: number }[];
   /** « paquet android "groupe:nom" version "1.2" ». */
@@ -247,7 +247,8 @@ export interface ThemeRI {
   page?: { clair: string; sombre: string };
   /** « couleur texte clair "…" sombre "…" » : l'encre (le texte) de toutes les pages. */
   encre?: { clair: string; sombre: string };
-  polices: { role: 'titres' | 'texte' | 'code'; nom: string; fichier?: string }[];
+  /** Sans `role` : une police en plus, que le CSS nomme. `graisse` : celle de ce fichier (400 sans rien). */
+  polices: { role?: 'titres' | 'texte' | 'code'; nom: string; graisse?: number; fichier?: string }[];
   /** Le mode au départ : « automatique » suit le système. */
   mode: 'automatique' | 'clair' | 'sombre';
   largeur: 'etroite' | 'normale' | 'large' | 'pleine';
@@ -548,6 +549,8 @@ export interface ProjetServicesRI {
 }
 
 export interface ServeurRI {
+  /** « ton familier » du bloc « site » : ses messages et ses e-mails tutoient. */
+  ton?: 'familier';
   calculsNatifs?: FonctionRI[];
   /** Les expériences dont ce serveur reçoit les mesures (POST /api/experiences/mesures) et donne les résultats. */
   experiences?: ExperienceRI[];
@@ -746,14 +749,14 @@ export interface Ecran {
   nom: string;
   /** « page "x" en reglages : ». */
   reglages?: boolean;
-  /** « page "x" en pleine fenetre : » : sur Apple, sans marges ni largeur limitée. */
+  /** « page "x" en pleine fenetre : » : sur Apple et Windows, sans marges ni largeur limitée. */
   pleineFenetre?: boolean;
   /** « dans la barre du systeme avec icone "horloge" » : barre des menus du Mac, zone de notification. */
   barreSysteme?: { icone?: string };
   /** « sur montre », « sur tele » : la page de l'application de la montre ou de la télévision. */
   appareil?: 'montre' | 'tele';
-  /** « dessinee pour 1440 par 900 » : sur Mac, le rendu suit le CSS au point près. */
-  dessin?: { largeur: number; hauteur: number };
+  /** « dessinee pour 1440 par 900 » : sur Mac, le rendu suit le CSS au point près ; sur Windows, la taille de la fenêtre qui s'ouvre. */
+  dessin?: { largeur: number; hauteur: number; /** « en pleine fenetre » aussi : sur Mac, un pixel du CSS vaut un point, et « @media » suit la fenêtre. */ pleine?: true };
   /** Les variables déclarées au premier niveau de la page. */
   etat: Etat[];
   /** Les « calcul x = … » de la page : recalculés à chaque changement de l'état. */
@@ -790,7 +793,12 @@ export interface Ecran {
 }
 
 /** Le bloc « site : ». Les chemins d'images sont ceux du projet (« ./logo.svg »). */
+/** Ce qu'une vue écrite à la main peut demander à l'appareil. */
+export type AccesNatif = 'microphone' | 'camera' | 'position' | 'parole';
+
 export interface SiteRI {
+  /** « ton familier » : les phrases que Humalis dit lui-même tutoient la personne. */
+  ton?: 'familier';
   nom?: string;
   version?: string;
   numero?: number;
@@ -890,6 +898,8 @@ export interface Reglages {
   commandes?: boolean;
   /** « bouton icone "fermer" avec nom "…" » : seule l'icône se voit ; le texte reste pour le lecteur d'écran. */
   seule?: boolean;
+  /** Le bouton d'un bloc « cliquable » : il le couvre, et porte son nom. */
+  couvre?: boolean;
   /** L'image d'un avatar. */
   photo?: Valeur;
   modifiable?: boolean;
@@ -1053,6 +1063,8 @@ export type NoeudVue =
       textes?: { description?: Valeur; transcription?: Valeur };
       /** « avatar … avec nom "Ouvrir le profil" » : le nom qu'un clic vise, lu sur le bouton que l'avatar devient alors. */
       nom?: string;
+      /** Ce nom, avec ses {valeurs} : ce que lit le lecteur d'écran. */
+      nomLu?: Valeur;
       ligne: number;
     }
   /**
@@ -1182,6 +1194,8 @@ export interface Saisie {
   etiquettes?: Valeur;
   /** Vérifié avant l'envoi du formulaire, comme les bornes d'un nombre. */
   obligatoire?: boolean;
+  /** Une case dessinée en glissière (« avec interrupteur »). */
+  interrupteur?: true;
   /** Le texte gris d'un champ vide. */
   indice?: string;
   /** Le même texte dans chaque langue du site, s'il en a plusieurs versions. */
@@ -1468,7 +1482,8 @@ type ActionSeule =
   /** « tant que … : », « repeter n fois : », « arreter », « passer au suivant » (tâche 1). */
   | { type: 'tantQue'; test: Test; corps: Action[] }
   /** « essayer : … si erreur : … » : la première erreur arrête « corps » ; « siErreur » lit « raison ». */
-  | { type: 'essayer'; corps: Action[]; siErreur: Action[] }
+  /** `implicite` : écrit par Humalis autour d'un événement qui peut refuser (refus.ts) ; les envois y gardent leur propre message, et l'événement s'arrête après « siErreur ». */
+  | { type: 'essayer'; corps: Action[]; siErreur: Action[]; implicite?: true }
   | { type: 'repeter'; fois: Valeur; corps: Action[] }
   | { type: 'arreter' }
   | { type: 'passer' }
@@ -1668,6 +1683,8 @@ export type Valeur =
   | { type: 'operationNombre'; operation: 'racine' | 'reste' | 'quotient'; valeur: Valeur; diviseur?: Valeur }
   /** Le texte, le JSON et les dictionnaires : les arguments sont décrits avec `OperationGeneraliste` (src/parser/ast.ts). */
   | { type: 'generaliste'; operation: OperationGeneralisteNom; arguments: Valeur[] }
+  /** « en json de reponse » : la donnée d'une source, avec les noms que son API leur donne (« refreshToken »). */
+  | { type: 'nomsDeLApi'; source: string; valeur: Valeur }
   /** « p.prix » : le champ d'une donnée du serveur. */
   | { type: 'champDonnee'; objet: Valeur; champ: string }
   /** « utilisateur est connecte » (ou « admin ») : vrai ou faux, selon la session. */

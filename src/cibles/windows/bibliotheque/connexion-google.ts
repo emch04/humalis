@@ -1,11 +1,12 @@
 /**
  * « se connecter avec google par "…" de la source "…" » sur Windows : la connexion d'une application installée (RFC 8252).
  * Le navigateur du système s'ouvre sur la page de Google ; Google renvoie un code sur une écoute locale (127.0.0.1, un port
- * libre), avec le défi PKCE émis par l'API et un « state » tiré au hasard, vérifié au retour ; le code s'échange contre le
- * jeton d'identité, que l'API vérifie elle-même (signature, audience, nonce). Rien n'est journalisé.
+ * libre), avec un défi PKCE et un « state » tiré au hasard, vérifié au retour. Le code part au serveur, qui l'échange et
+ * vérifie le jeton ; une API qui donne son propre défi et le secret de son client reçoit le jeton d'identité, qu'elle vérifie
+ * elle-même (signature, audience, nonce). Rien n'est journalisé.
  */
 export const CONNEXION_GOOGLE_CS = String.raw`#line hidden
-// Produit par Humalis : se connecter avec Google par une API existante, depuis Windows.
+// Produit par Humalis : se connecter avec Google depuis Windows, dans le navigateur du système.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -32,7 +33,8 @@ public static class ConnexionGoogleHumalis
     /// <summary>Le navigateur du système (les essais en passent un faux).</summary>
     internal static Action<string> OuvrirNavigateur = adresse => Process.Start(new ProcessStartInfo(adresse) { UseShellExecute = true });
     /// <summary>Au-delà, rien ne part : la personne a fermé la fenêtre, ou ne l'a pas terminée.</summary>
-    internal static TimeSpan Delai = TimeSpan.FromMinutes(3);
+    internal static TimeSpan Delai = TimeSpan.FromMinutes(5);
+    private static CancellationTokenSource? enCours;
     private static readonly HttpClient http = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) };
 
     private const string NonRegle = "La connexion avec Google n'est pas encore réglée sur le serveur.";
@@ -46,6 +48,12 @@ public static class ConnexionGoogleHumalis
         var (statutReglage, reglage) = await Session.Direct(routes + "/fournisseurs", "GET", null);
         if (statutReglage is < 200 or >= 300 || V.Champ(reglage, "disponible") is not true) throw new ErreurHumalis(NonRegle);
         var google = V.Champ(reglage, "google");
+        var bureau = V.T(V.Champ(google, "bureau"));
+        if (bureau.Length > 0)
+        {
+            await ParLeServeur(bureau, routes + "/fournisseurs", routes + "/google/echange", code);
+            return;
+        }
         var identifiant = V.T(V.Champ(google, "windows"));
         var secret = V.T(V.Champ(google, "windowsSecret"));
         if (identifiant.Length == 0 || secret.Length == 0) throw new ErreurHumalis(NonProposee);
@@ -66,6 +74,32 @@ public static class ConnexionGoogleHumalis
         var envoi = V.FicheDe(("idToken", jeton), ("nonce", nonce));
         if (!string.IsNullOrEmpty(code)) envoi["code"] = code;
         var (statut, reponse) = await Session.Direct(routes + "/google", "POST", envoi);
+        await Entrer(statut, reponse);
+    }
+
+    /// <summary>« se connecter avec google » avec un serveur Humalis : un compte déjà connu de lui.</summary>
+    public static async Task SeConnecter()
+    {
+        var (statut, reglage) = await Session.Direct("/auth/google", "GET", null);
+        var bureau = V.T(V.Champ(reglage, "clientIdBureau"));
+        if (statut is < 200 or >= 300 || bureau.Length == 0) throw new ErreurHumalis(NonProposee);
+        await ParLeServeur(bureau, "/auth/google", "/auth/google/echange", null);
+    }
+
+    /// <summary>Le code rendu au navigateur part au serveur, qui l'échange chez Google et vérifie le jeton.</summary>
+    private static async Task ParLeServeur(string identifiant, string amorce, string chemin, string? invitation)
+    {
+        var verificateur = Base64Url(RandomNumberGenerator.GetBytes(32));
+        var nonce = Base64Url(RandomNumberGenerator.GetBytes(32));
+        var (rendu, retour) = await CodeGoogle(identifiant, nonce, Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verificateur))));
+        var envoi = V.FicheDe(("code", rendu), ("codeVerifier", verificateur), ("redirectUri", retour), ("nonce", nonce));
+        if (!string.IsNullOrEmpty(invitation)) envoi["invitation"] = invitation;
+        var (statut, reponse) = await Session.DirectVisiteur(amorce, chemin, envoi);
+        await Entrer(statut, reponse);
+    }
+
+    private static async Task Entrer(int statut, object? reponse)
+    {
         if (statut == 429) throw new ErreurHumalis(TropDeTentatives);
         if (statut is < 200 or >= 300)
         {
@@ -75,12 +109,16 @@ public static class ConnexionGoogleHumalis
             if (raison.Length == 0) raison = "la connexion avec Google a été refusée";
             throw new ErreurHumalis(char.ToUpperInvariant(raison[0]) + raison[1..].TrimEnd('.') + ".");
         }
-        await Session.Ouvrir(V.Champ(reponse, "data"));
+        await Session.Ouvrir(V.T(V.Champ(reponse, "token")).Length > 0 ? reponse : V.Champ(reponse, "data"));
     }
 
-    /// <summary>La page de Google dans le navigateur, le code reçu sur 127.0.0.1, puis son échange contre le jeton d'identité.</summary>
-    internal static async Task<string> JetonGoogle(string identifiant, string secret, string nonce, string defi, string verificateur)
+    /// <summary>La page de Google dans le navigateur, et le code reçu sur 127.0.0.1 avec l'adresse où il est revenu.</summary>
+    internal static async Task<(string code, string retour)> CodeGoogle(string identifiant, string nonce, string defi)
     {
+        // Une seule connexion à la fois : la relancer abandonne la précédente.
+        enCours?.Cancel();
+        using var abandon = new CancellationTokenSource();
+        enCours = abandon;
         var ecoute = new TcpListener(IPAddress.Loopback, 0);
         ecoute.Start();
         try
@@ -89,49 +127,59 @@ public static class ConnexionGoogleHumalis
             var state = Base64Url(RandomNumberGenerator.GetBytes(32));
             var adresse = PageGoogle + "?" + Formulaire(
                 ("client_id", identifiant), ("response_type", "code"), ("scope", "openid email profile"), ("redirect_uri", retour),
-                ("code_challenge", defi), ("code_challenge_method", "S256"), ("nonce", nonce), ("state", state));
+                ("code_challenge", defi), ("code_challenge_method", "S256"), ("nonce", nonce), ("state", state), ("prompt", "select_account"));
             try { OuvrirNavigateur(adresse); }
             catch (Exception) { throw new ErreurHumalis("Le navigateur n'a pas pu s'ouvrir pour la connexion avec Google."); }
 
             Dictionary<string, string> recus;
-            using (var fin = new CancellationTokenSource(Delai))
+            using (var fin = CancellationTokenSource.CreateLinkedTokenSource(abandon.Token))
             {
-                try { recus = await AttendreRetour(ecoute, fin.Token); }
+                fin.CancelAfter(Delai);
+                try { recus = await AttendreRetour(ecoute, state, fin.Token); }
+                catch (OperationCanceledException) when (abandon.IsCancellationRequested) { throw new ErreurHumalis("La connexion avec Google a été annulée."); }
                 catch (OperationCanceledException) { throw new ErreurHumalis("La connexion avec Google n'a pas abouti à temps (la fenêtre a peut-être été fermée) : rien n'est parti."); }
             }
-            // L'écoute se ferme dès le premier retour : un second appel sur ce port ne trouve plus personne.
+            // L'écoute se ferme dès ce retour : un second appel sur ce port ne trouve plus personne.
             ecoute.Stop();
-            if (!recus.TryGetValue("state", out var lu) || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(lu), Encoding.ASCII.GetBytes(state)))
-                throw new ErreurHumalis("La réponse reçue ne correspond pas à cette connexion avec Google : rien n'est parti.");
             if (recus.TryGetValue("error", out var erreur))
                 throw new ErreurHumalis(erreur == "access_denied" ? "La connexion avec Google a été annulée." : "Google a refusé la connexion.");
             if (!recus.TryGetValue("code", out var code) || code.Length == 0) throw new ErreurHumalis("Google n'a pas donné de code de connexion : rien n'est parti.");
-
-            using var demande = new HttpRequestMessage(HttpMethod.Post, JetonsGoogle)
-            {
-                Content = new StringContent(Formulaire(("code", code), ("client_id", identifiant), ("client_secret", secret), ("code_verifier", verificateur), ("redirect_uri", retour), ("grant_type", "authorization_code")), Encoding.ASCII, "application/x-www-form-urlencoded"),
-            };
-            HttpResponseMessage reponse;
-            try { reponse = await http.SendAsync(demande); }
-            catch (Exception) { throw new ErreurHumalis("Google n'a pas répondu : rien n'est parti."); }
-            using (reponse)
-            {
-                string? jeton = null;
-                try
-                {
-                    using var lus = JsonDocument.Parse(await reponse.Content.ReadAsStringAsync());
-                    if (lus.RootElement.ValueKind == JsonValueKind.Object && lus.RootElement.TryGetProperty("id_token", out var id) && id.ValueKind == JsonValueKind.String) jeton = id.GetString();
-                }
-                catch (JsonException) { }
-                if (!reponse.IsSuccessStatusCode || string.IsNullOrEmpty(jeton)) throw new ErreurHumalis("Google n'a pas donné de jeton de connexion : rien n'est parti.");
-                return jeton;
-            }
+            return (code, retour);
         }
-        finally { ecoute.Stop(); }
+        finally
+        {
+            ecoute.Stop();
+            if (enCours == abandon) enCours = null;
+        }
     }
 
-    /// <summary>Le premier retour sur « / » : ses paramètres. Une autre adresse (l'icône du site) reçoit 404 et l'attente continue.</summary>
-    private static async Task<Dictionary<string, string>> AttendreRetour(TcpListener ecoute, CancellationToken fin)
+    /// <summary>Le code échangé contre le jeton d'identité, pour une API qui donne le secret de son client de bureau.</summary>
+    internal static async Task<string> JetonGoogle(string identifiant, string secret, string nonce, string defi, string verificateur)
+    {
+        var (code, retour) = await CodeGoogle(identifiant, nonce, defi);
+        using var demande = new HttpRequestMessage(HttpMethod.Post, JetonsGoogle)
+        {
+            Content = new StringContent(Formulaire(("code", code), ("client_id", identifiant), ("client_secret", secret), ("code_verifier", verificateur), ("redirect_uri", retour), ("grant_type", "authorization_code")), Encoding.ASCII, "application/x-www-form-urlencoded"),
+        };
+        HttpResponseMessage reponse;
+        try { reponse = await http.SendAsync(demande); }
+        catch (Exception) { throw new ErreurHumalis("Google n'a pas répondu : rien n'est parti."); }
+        using (reponse)
+        {
+            string? jeton = null;
+            try
+            {
+                using var lus = JsonDocument.Parse(await reponse.Content.ReadAsStringAsync());
+                if (lus.RootElement.ValueKind == JsonValueKind.Object && lus.RootElement.TryGetProperty("id_token", out var id) && id.ValueKind == JsonValueKind.String) jeton = id.GetString();
+            }
+            catch (JsonException) { }
+            if (!reponse.IsSuccessStatusCode || string.IsNullOrEmpty(jeton)) throw new ErreurHumalis("Google n'a pas donné de jeton de connexion : rien n'est parti.");
+            return jeton;
+        }
+    }
+
+    /// <summary>Le premier retour qui porte notre « state ». Un autre programme, une page d'avant ou l'icône du site ne changent rien : l'attente continue.</summary>
+    private static async Task<Dictionary<string, string>> AttendreRetour(TcpListener ecoute, string state, CancellationToken fin)
     {
         while (true)
         {
@@ -171,15 +219,22 @@ public static class ConnexionGoogleHumalis
                 var valeur = egal < 0 ? "" : Uri.UnescapeDataString(paire[(egal + 1)..].Replace('+', ' '));
                 parametres.TryAdd(nom, valeur);
             }
-            await Repondre(flux, "200 OK", "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><title>Connexion</title></head><body style=\"font-family:system-ui;margin:3em\"><p>Vous pouvez revenir à l'application.</p></body></html>");
+            if (!parametres.TryGetValue("state", out var lu) || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(lu), Encoding.UTF8.GetBytes(state)))
+            {
+                await Repondre(flux, "400 Bad Request", Page("Cette page ne correspond à aucune connexion en cours. Revenez à l'application, puis recommencez."));
+                continue;
+            }
+            await Repondre(flux, "200 OK", Page("Vous pouvez fermer cet onglet et revenir à l'application."));
             return parametres;
         }
     }
 
+    private static string Page(string message) => "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Connexion</title></head><body style=\"font-family:system-ui;margin:3em;color-scheme:light dark\"><p>" + message + "</p></body></html>";
+
     private static async Task Repondre(NetworkStream flux, string statut, string page)
     {
         var corps = Encoding.UTF8.GetBytes(page);
-        var entete = Encoding.ASCII.GetBytes("HTTP/1.1 " + statut + "\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: " + corps.Length + "\r\n\r\n");
+        var entete = Encoding.ASCII.GetBytes("HTTP/1.1 " + statut + "\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: " + corps.Length + "\r\n\r\n");
         try
         {
             await flux.WriteAsync(entete);

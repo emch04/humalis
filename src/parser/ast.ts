@@ -493,7 +493,8 @@ export interface Theme {
   fond?: { clair: string; sombre: string; ligne: number };
   /** « couleur texte clair "…" sombre "…" » : l'encre de toutes les pages. */
   texte?: { clair: string; sombre: string; ligne: number };
-  polices: { role: string; nom: string; fichier?: string; ligne: number }[];
+  /** Sans `role` : une police en plus, que le CSS nomme. `graisse` : celle de ce fichier (400 sans rien). */
+  polices: { role?: string; nom: string; graisse?: number; fichier?: string; ligne: number }[];
   mode?: { valeur: string; ligne: number };
   largeur?: { valeur: string; ligne: number };
   ligne: number;
@@ -618,6 +619,8 @@ export interface RegleSource {
   /** « lire une liste de … » : une liste ; « lire un … » : un seul élément. */
   liste: boolean;
   donnee: string;
+  /** « supprimer tout » : la route vide la liste ; `donnee` est alors vide. */
+  tout?: true;
   /** « modifier produit par remplacement » : la route remplace tout (PUT) au lieu de changer des champs (PATCH). */
   remplacement?: boolean;
   /** Le chemin de la valeur utile dans la réponse (« products »). */
@@ -1138,6 +1141,8 @@ export interface ComposantExterne {
   android?: string;
   /** « sur windows "Carte.cs" » : la vue WPF écrite à la main, pour la cible Windows. */
   windows?: string;
+  /** « avec microphone "Pour écrire ce que tu dis." » : l'accès demandé à l'appareil, et sa raison. */
+  acces?: Partial<Record<'microphone' | 'camera' | 'position' | 'parole', string>>;
 }
 
 /** « composant "Fiche" : » : un morceau de page réutilisable, avec ses paramètres. */
@@ -1184,13 +1189,13 @@ export interface Page {
   nom: string;
   /** « page "x" en reglages : » : la fenêtre Réglages sur Mac. */
   reglages?: boolean;
-  /** « page "x" en pleine fenetre : » : sur Apple, le contenu va jusqu'aux bords de la fenêtre. */
+  /** « page "x" en pleine fenetre : » : sur Apple et Windows, le contenu va jusqu'aux bords de la fenêtre. */
   pleineFenetre?: boolean;
   /** « page "rapide" dans la barre du systeme avec icone "horloge" : » : barre des menus du Mac, zone de notification. */
   barreSysteme?: { icone?: string };
   /** « page "x" sur montre : », « sur tele : » : la page de l'application de la montre ou de la télévision. */
   appareil?: 'montre' | 'tele';
-  /** « page "x" dessinee pour 1440 par 900 : » : sur Mac, le rendu suit le CSS au point près, à l'échelle de la fenêtre. */
+  /** « page "x" dessinee pour 1440 par 900 : » : sur Mac, le rendu suit le CSS au point près, à l'échelle de la fenêtre ; sur Windows, la taille de la fenêtre qui s'ouvre. */
   dessin?: { largeur: number; hauteur: number };
   /** « page "produit" avec parametre id : » : les valeurs lues dans l'adresse de la page. */
   parametres: string[];
@@ -1570,6 +1575,8 @@ export type MorceauAdresse = { texte: string } | { valeur: Expression; ecrit: st
 /** « supprimer p de "produits" » : la donnée est supprimée sur le serveur. */
 export interface Suppression {
   type: 'Suppression';
+  /** « supprimer tout dans "souvenirs" » : la route elle-même, sans élément. */
+  tout?: true;
   objet: Expression;
   adresse: string;
   /** « organisations/{organisation}/problemes » : les morceaux de l'adresse ; absent quand elle n'a pas de valeur. */
@@ -1837,6 +1844,8 @@ export interface ChangementMotDePasse {
 /** « telecharger commandes en csv » : le fichier se fait dans l'appareil, à partir de la liste. */
 export interface TelechargementCsv {
   type: 'TelechargementCsv';
+  /** Le nom écrit de la liste, quand la fonction qui la télécharge a été recopiée dans l'événement (fonctionsActions.ts). */
+  fichier?: string;
   liste: Expression;
   ligne: number;
 }
@@ -2179,6 +2188,8 @@ export interface Bloc {
   nom?: string;
   /** « avec largeur reglable dans largeur_menu » : la variable qui reçoit la largeur, en points. */
   largeurReglable?: string;
+  /** « avec nom "Ouvrir {p.nom}" et cliquable » : tout le bloc reçoit le clic ; son premier élément est le bouton qui le porte. */
+  cliquable?: true;
   /** « menu repliable : » : sur un petit écran, les liens se cachent derrière un bouton « Menu ». */
   repliable?: boolean;
   /** « menu vertical : » : les liens en colonne, sans passer sur une deuxième colonne. */
@@ -2221,6 +2232,10 @@ export interface Element {
   etiquettes?: LitteralListe;
   /** « avec obligatoire » : le formulaire n'est pas envoyé sans ce champ. */
   obligatoire?: boolean;
+  /** Le nom d'un avatar, avec ses {valeurs} et ses langues. */
+  nomLu?: Expression;
+  /** « case a cocher "…" avec interrupteur » : la même case, dessinée en glissière. */
+  interrupteur?: boolean;
   /** « avec indice "…" » : le texte gris d'un champ vide. */
   indice?: string;
   /** « avec indice "Votre nom" en anglais "Your name" » : l'indice avec ses versions, seulement quand il en a. */
@@ -3052,6 +3067,8 @@ export interface Site {
   /** « erreurs pendant 2 secondes » : combien de temps reste une erreur sans durée propre. */
   erreurs?: Duree;
   /** « hors ligne » (sa ligne) : un service worker garde les pages ouvertes, et le site s'installe. */
+  /** « ton familier » : les phrases de Humalis tutoient. */
+  ton?: { valeur: 'familier' | 'poli'; ligne: number };
   horsLigne?: number;
   /** « nom "Le Fleuve" en anglais "The River" » : le texte avec ses versions, seulement quand il en a. */
   textes?: Partial<Record<'nom' | 'description', LitteralChaine>>;

@@ -355,6 +355,8 @@ function extraire(brut, source, appel, actuelle) {
   return Array.isArray(actuelle) && !Array.isArray(valeur) ? actuelle : source.noms.recus(valeur);
 }
 const versLaSource = (donnees, options) => (options?.source ? SOURCES[options.source].noms.envoyes(donnees) : donnees);
+/** « en json de reponse » : une valeur entière, avec les noms que l'API de la source leur donne. */
+export const nomsDeLApi = (source, valeur) => SOURCES[source].noms.envoyes({ valeur }).valeur;
 async function messageDeLErreur(erreur, source) {
   if (erreur instanceof AdresseRefusee || erreur instanceof ReponseIllisible) return erreur.message;
   if (erreur instanceof ErreurSource) {

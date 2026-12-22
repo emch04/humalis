@@ -1,4 +1,5 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -68,13 +69,38 @@ describe('les autres cibles', () => {
   it('Apple : la langue de l’application, dans la session et à chaque requête', () => {
     const seule = tout(genererProjetApple(app(PAGE()), options).fichiers, /\.swift$/);
     expect(seule).toContain('static let langueEnvoyee = "fr"');
-    expect(seule).toContain('reglages.httpAdditionalHeaders = ["Accept-Language": Configuration.langueEnvoyee]');
+    expect(seule).toContain('reglages.httpAdditionalHeaders = ["Accept-Language": langue]');
     expect(seule).toContain('if r.value(forHTTPHeaderField: "Accept-Language") == nil { r.setValue(Configuration.langueEnvoyee, forHTTPHeaderField: "Accept-Language") }');
     expect(seule).toContain('r.setValue(Configuration.langueEnvoyee, forHTTPHeaderField: "Accept-Language")');
     const multi = tout(genererProjetApple(app(PAGE(MULTI)), options).fichiers, /\.swift$/);
     expect(multi).toContain('static var langueEnvoyee: String {');
     expect(multi).toContain('let gardee = UserDefaults.standard.string(forKey: "humalis:langue")');
   });
+
+  it.skipIf(spawnSync('swiftc', ['--version']).status !== 0)('Apple : une langue changée dans l’application vaut dès la requête suivante (exécuté)', () => {
+    const swift = tout(genererProjetApple(app(PAGE(MULTI)), options).fichiers, /\.swift$/);
+    const session = /    private var ouverte: \(langue: String, session: URLSession\)\?\n[\s\S]*?\n    \}\n/.exec(swift)![0];
+    const d = mkdtempSync(join(tmpdir(), 'humalis-langue-'));
+    try {
+      writeFileSync(join(d, 'main.swift'), `import Foundation
+@MainActor enum Configuration { static var langueEnvoyee = "fr" }
+@MainActor final class Serveur {
+    private static let redirections: URLSessionDelegate? = nil
+${session}
+    var envoyee: String { session.configuration.httpAdditionalHeaders?["Accept-Language"] as? String ?? "" }
+    var laMeme: Bool { session === session }
+}
+@MainActor func jouer() {
+    let s = Serveur()
+    print(s.envoyee, s.laMeme); Configuration.langueEnvoyee = "en"; print(s.envoyee, s.laMeme); Configuration.langueEnvoyee = "fr"; print(s.envoyee)
+}
+MainActor.assumeIsolated { jouer() }
+`);
+      const construit = spawnSync('swiftc', ['-module-cache-path', join(d, 'cache'), 'main.swift', '-o', 'essai'], { cwd: d, encoding: 'utf8' });
+      expect(construit.status, construit.stderr).toBe(0);
+      expect(spawnSync(join(d, 'essai'), { encoding: 'utf8' }).stdout.trim().split('\n')).toEqual(['fr true', 'en true', 'fr']);
+    } finally { rmSync(d, { recursive: true, force: true }); }
+  }, 240_000);
 
   it('Android : la langue de l’application, sources et session', () => {
     const seule = tout(genererProjetAndroid(app(PAGE()), options as never).fichiers, /\.kt$/);
