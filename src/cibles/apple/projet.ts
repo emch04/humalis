@@ -63,6 +63,7 @@ import { dessins3dSwift } from './jeux3d.js';
 import { fichiersElements } from './elements.js';
 import { emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
 import { besoinsCaptures } from './captures.js';
+import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
 import { emploieLesSuites } from '../commun/suites-recues.js';
 import { SUITES_SWIFT } from './suites.js';
 import { SALONS_SWIFT } from './salons.js';
@@ -1327,7 +1328,8 @@ function composantsAvecListe(application: Application): Set<string> {
 }
 
 /** Les fichiers du projet, ou les refus : rien n'est écrit tant qu'une construction manque. */
-export function genererProjetApple(application: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
+export function genererProjetApple(complete: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
+  const application = sansCalculsFragiles(complete);
   // Ce qui est comparé à « rien » se découvre en écrivant : on recommence tant qu'il s'en ajoute (riens.ts).
   const riens = new Riens();
   // Les tours de recherche se font sans les pages dessinées, qui ne lisent pas d'autres valeurs et coûtent le plus ;

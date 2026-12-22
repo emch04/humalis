@@ -1,5 +1,5 @@
-import { sousActions } from './actions.js';
-import type { Action, NoeudVue, Test, Valeur } from './types.js';
+import { actionsQuiLevent, sousActions } from './actions.js';
+import type { Action, Application, NoeudVue, Test, Valeur } from './types.js';
 
 /**
  * Un « calcul » écrit dans un « si », une boucle ou un bloc vit dans l'affichage de ce bloc. Ce qui le lit ailleurs ne le
@@ -47,6 +47,8 @@ function declares(actions: Action[], dans = new Set<string>()): Set<string> {
   for (const a of actions) {
     if (a.type === 'locale') dans.add(a.nom);
     if (a.type === 'repetition') for (const [cle, v] of Object.entries(a)) if (['variable', 'nom', 'index'].includes(cle) && typeof v === 'string') dans.add(v);
+    // « … et recevoir chaque evenement : » nomme ce qui arrive.
+    if (a.type === 'requete' && a.recu) dans.add(a.recu.nom);
     for (const bloc of sousActions(a)) declares(bloc, dans);
   }
   return dans;
@@ -114,4 +116,34 @@ export function sansCalculsMuets<T extends { type: string }>(noeuds: T[]): T[] {
     gardes.unshift(noeud);
     return gardes;
   }, []);
+}
+
+/** Vrai pour un calcul qui peut s'arrêter en chemin : une position hors de la liste, une division par zéro, une fonction. */
+export const calculFragile = (valeur: Valeur): boolean => actionsQuiLevent([{ type: 'locale', nom: '', typeValeur: { genre: 'inconnu' }, valeur }], () => true);
+
+/**
+ * L'affichage d'une cible qui évalue les calculs d'un bloc en l'ouvrant : ceux qui peuvent échouer s'y lisent là où ils
+ * servent, derrière le « si » qui les protège, comme un calcul de la page. Les autres gardent leur nom et ne se font
+ * qu'une fois. Le moteur du web n'en a pas besoin : il ne calcule que ce qui est lu.
+ */
+export function sansCalculsFragiles(application: Application): Application {
+  if (!JSON.stringify([application.ecrans, application.composants, application.disposition]).includes('"fragile":true')) return application;
+  const passer = (x: unknown): unknown => {
+    if (Array.isArray(x)) {
+      const fragiles: CalculDeBloc[] = [];
+      return x.flatMap((v: unknown) => {
+        // Les calculs d'avant d'abord : un calcul fragile peut en lire un autre.
+        const lu = fragiles.length ? deplier(v, fragiles) : v;
+        // Un calcul qui en lit un fragile le devient.
+        if ((lu as CalculDeBloc | null)?.type === 'locale' && ((lu as CalculDeBloc).fragile || (lu !== v && calculFragile((lu as CalculDeBloc).valeur)))) {
+          fragiles.push(lu as CalculDeBloc);
+          return [];
+        }
+        return [passer(lu)];
+      });
+    }
+    return x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([cle, v]) => [cle, passer(v)])) : x;
+  };
+  const { ecrans, composants, disposition } = application;
+  return { ...application, ...(passer({ ecrans, composants, disposition }) as Pick<Application, 'ecrans' | 'composants' | 'disposition'>) };
 }

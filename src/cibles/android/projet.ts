@@ -64,6 +64,7 @@ import { DEPOT_JITPACK, REUNION_KT, VERSION_LIVEKIT_ANDROID } from './reunion.js
 import { langueDuStyle } from '../commun/styles-natifs.js';
 import { CARTES_KT, GRAPHIQUES_KT, LECTEURS_KT, MENUS_KT, MOUVEMENT_KT, NATIFS_KT, QR_KT, VUE_WEB_KT } from './medias.js';
 import { ENREGISTREMENT_KT } from './enregistrement.js';
+import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
 import { emploieLesSuites } from '../commun/suites-recues.js';
 import { SUITES_KT, SUITES_SERVEUR_KT } from './suites.js';
 import { besoinsCaptures, capturesKotlin, dependancesCaptures } from './captures.js';
@@ -841,7 +842,8 @@ export const identifiantDe = (nom: string, donne?: string): string => identifian
 /** Le type Kotlin d'un paramètre « nombre entier » (src/cibles/commun/entiers-natifs.ts). */
 const TYPES_ENTIERS_KOTLIN = { entier: 'Long', entierOuRien: 'Long?', listeEntiers: 'List<Long>' } as const;
 
-export function genererProjetAndroid(complete: Application, options: OptionsAndroid): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
+export function genererProjetAndroid(recue: Application, options: OptionsAndroid): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
+  const complete = sansCalculsFragiles(recue);
   // Le téléphone n'a que ses pages ; celles de la montre et de la télévision vont dans leur module.
   const application = pourAppareil(complete, options.appareil);
   const diagnostics = verifier(application);

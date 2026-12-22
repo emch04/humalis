@@ -1149,7 +1149,7 @@ export type NoeudVue =
   /** Un composant placé dans la vue : « Carte avec titre "…" ». */
   | { type: 'composant'; nom: string; proprietes: { nom: string; valeur: Valeur }[]; ligne: number }
   /** Une variable déclarée dans un bloc de la vue (si, pour chaque). */
-  | { type: 'locale'; nom: string; typeValeur: TypeValeur; valeur: Valeur; ligne: number };
+  | { type: 'locale'; nom: string; typeValeur: TypeValeur; valeur: Valeur; ligne: number; /** Ce calcul peut échouer (« element 1 de lignes ») : il ne se lit que là où il sert (calculs-de-bloc.ts). */ fragile?: true };
 
 /**
  * La sorte d'un champ (une idée, pas une balise) : chaque cible choisit sa

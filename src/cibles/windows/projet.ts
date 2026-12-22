@@ -76,6 +76,7 @@ import { SVG_CS } from './bibliotheque/svg.js';
 import { GRAPHIQUE_CS } from './bibliotheque/graphique.js';
 import { FICHIERS_CS } from './bibliotheque/fichiers.js';
 import { ENREGISTREMENT_CS, RECADRAGE_CS } from './bibliotheque/captures.js';
+import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
 import { ENREGISTREMENT_SANS_FENETRE_CS } from './bibliotheque/enregistrement.js';
 import { emploieLesSuites } from '../commun/suites-recues.js';
 import { SUITES_CS } from './bibliotheque/suites.js';
@@ -636,7 +637,8 @@ ${nomApplication(nom)}.exe --desinstaller
 ` : ''}`;
 }
 
-export function genererProjetWindows(application: Application, options: OptionsWindows): { fichiers: Map<string, string>; diagnostics: Diagnostic[]; moteurs: MoteurWindows[] } {
+export function genererProjetWindows(complete: Application, options: OptionsWindows): { fichiers: Map<string, string>; diagnostics: Diagnostic[]; moteurs: MoteurWindows[] } {
+  const application = sansCalculsFragiles(complete);
   const { diagnostics, natifs } = verifier(application, options);
   etatsPartagesCs.clear();
   for (const p of application.partages) if ([...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(p.nom))) etatsPartagesCs.add(p.nom);

@@ -119,7 +119,7 @@ import { encreSur } from '../analyse/couleurs.js';
 import { lireCible } from '../analyse/navigation.js';
 import { imageDe, REGLAGES_IMAGE, choixFichierDe } from './medias.js';
 import { changerDansLaListe, changerDepuisLaVue } from './boucles.js';
-import { avecCalculsDeBloc, departSansCalculsDeBloc, testSansCalculsDeBloc, type CalculDeBloc, sansCalculsMuets } from './calculs-de-bloc.js';
+import { avecCalculsDeBloc, departSansCalculsDeBloc, testSansCalculsDeBloc, calculFragile, type CalculDeBloc, sansCalculsMuets } from './calculs-de-bloc.js';
 import { graphiqueDe } from './graphique.js';
 import { messageEnLangues } from '../i18n/messages.js';
 import type { PartieChaine } from '../lexer/types.js';
@@ -1018,6 +1018,7 @@ class Construction {
             valeur: this.initialeLocale(instruction),
             ligne: instruction.ligne,
           };
+          if (calculFragile(calcul.valeur)) calcul.fragile = true;
           noeuds.push(calcul);
           this.calculsDeBloc.push(calcul);
           break;

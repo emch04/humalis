@@ -26,6 +26,7 @@ const REFUS: Record<string, [number, string]> = {
   '/504-dit': [504, '{"message":"amont 10.0.0.4 muet"}'],
   '/401-dit': [401, JSON.stringify({ message: MOT_DE_PASSE })],
   '/401-nu': [401, '{}'],
+  '/401-ensemble': [401, JSON.stringify({ message: MOT_DE_PASSE })],
 };
 /** L'état de la session, l'adresse demandée, et ce que la personne lit (« GENERAL » : le message général de la plateforme). */
 const CAS: [session: string, adresse: string, attendu: string][] = [
@@ -53,6 +54,7 @@ const application = (base: string) => {
 
 let api: Server, base = '', session = 'ouverte';
 let recus: string[] = [];
+const ensemble: (() => void)[] = [];
 beforeAll(async () => {
   api = createServer((req, res) => {
     req.resume().on('end', () => {
@@ -64,8 +66,14 @@ beforeAll(async () => {
       const perime = session === 'perimee' && req.headers.authorization !== 'Bearer jeton-2';
       recus.push(`${req.method} ${adresse}`);
       if (adresse === '/permis') return perime ? repondre(401, JSON.stringify({ message: 'Jeton périmé' })) : repondre(200, '{"data":{}}');
-      if (adresse === '/auth/me') return session === 'ouverte' || (session === 'perimee' && !perime) ? repondre(200, '{"data":{"id":"p1"}}') : session === 'panne' ? repondre(500, '{}') : repondre(401, '{"message":"Non connecté"}');
+      if (adresse === '/auth/me') return session === 'ouverte' || (session === 'perimee' && !perime) ? void setTimeout(() => repondre(200, '{"data":{"id":"p1"}}'), 60) : session === 'panne' ? repondre(500, '{}') : repondre(401, '{"message":"Non connecté"}');
       if (adresse === '/auth/refresh') return session === 'finie' ? repondre(401, '{}') : repondre(200, '{"data":{"token":"jeton-2","refreshToken":"suite-2"}}');
+      // Trois envois partis ensemble sont refusés ensemble, quelle que soit la vitesse de la machine.
+      if (adresse === '/401-ensemble') {
+        ensemble.push(() => repondre(...REFUS[adresse]!));
+        if (ensemble.length === 3) for (const f of ensemble.splice(0)) f();
+        return;
+      }
       return repondre(...(REFUS[adresse] ?? [404, '{}']));
     });
   });
@@ -91,7 +99,7 @@ const verifierLesRequetes = () => {
     if (p.some((r) => r.startsWith('GET /401'))) expect(p.filter((r) => /^(POST|GET) \/401/.test(r)).length).toBe(3);
   }
   // Trois refus ensemble : une seule relecture de la session.
-  expect(parts.at(-4)!.toSorted()).toEqual(['GET /auth/me', 'POST /401-dit', 'POST /401-dit', 'POST /401-dit', 'session ouverte']);
+  expect(parts.at(-4)!.toSorted()).toEqual(['GET /auth/me', 'POST /401-ensemble', 'POST /401-ensemble', 'POST /401-ensemble', 'session ouverte']);
   const renouvele = ['session perimee', 'POST /permis', 'GET /auth/me', 'POST /auth/refresh', 'POST /permis'];
   expect(parts.at(-3)).toEqual(renouvele);
   expect(parts.at(-2)).toEqual(['session ouverte', 'POST /401-dit', 'GET /auth/me']);
@@ -181,7 +189,7 @@ await Serveur.Appel("/session-ouverte", source: Sources.Publique);
 foreach (var adresse in new[] { "/401-dit", "/503-dit" }) await Dire(Serveur.Appel(adresse, envoi: new Fiche(), source: Sources.Publique));
 Coffre.Ecrire("humalis.jeton", "jeton-1");
 await Serveur.Appel("/session-ouverte", source: Sources.Publique);
-await System.Threading.Tasks.Task.WhenAll(Dire(Serveur.Appel("/401-dit", envoi: new Fiche(), source: Sources.Api)), Dire(Serveur.Appel("/401-dit", envoi: new Fiche(), source: Sources.Api)), Dire(Serveur.Appel("/401-dit", envoi: new Fiche(), source: Sources.Api)));
+await System.Threading.Tasks.Task.WhenAll(Dire(Serveur.Appel("/401-ensemble", envoi: new Fiche(), source: Sources.Api)), Dire(Serveur.Appel("/401-ensemble", envoi: new Fiche(), source: Sources.Api)), Dire(Serveur.Appel("/401-ensemble", envoi: new Fiche(), source: Sources.Api)));
 Coffre.Ecrire("humalis.jeton", "jeton-1");
 Coffre.Ecrire("humalis.renouvellement", "suite-1");
 await Serveur.Appel("/session-perimee", source: Sources.Publique);
@@ -215,7 +223,7 @@ try await Serveur.commun.appelSansReponse("/session-ouverte", source: Sources.pu
 for adresse in ["/401-dit", "/503-dit"] { await dire { try await Serveur.commun.appelSansReponse(adresse, envoi: ["id": .texte("x")], source: Sources.publique) } }
 Coffre.ecrire("humalis.jeton", Data("jeton-1".utf8))
 try await Serveur.commun.appelSansReponse("/session-ouverte", source: Sources.publique)
-await withTaskGroup(of: Void.self) { g in for _ in 1...3 { g.addTask { @MainActor in await dire { try await Serveur.commun.appelSansReponse("/401-dit", envoi: ["id": .texte("x")], source: Sources.api) } } } }
+await withTaskGroup(of: Void.self) { g in for _ in 1...3 { g.addTask { @MainActor in await dire { try await Serveur.commun.appelSansReponse("/401-ensemble", envoi: ["id": .texte("x")], source: Sources.api) } } } }
 Coffre.ecrire("humalis.jeton", Data("jeton-1".utf8))
 Coffre.ecrire("humalis.renouvellement", Data("suite-1".utf8))
 try await Serveur.commun.appelSansReponse("/session-perimee", source: Sources.publique)
@@ -247,7 +255,7 @@ for (etat, adresse) in [("ouverte", "/401-dit"), ("perimee", "/permis")] {
     dire { Serveur.appel("/401-dit", envoi = mapOf("id" to "x"), source = Sources.api.copy(compte = false)) }
     Coffre.ecrire("humalis.jeton", "jeton-1")
     Serveur.appel("/session-ouverte", source = Sources.publique)
-    kotlinx.coroutines.coroutineScope { for (i in 1..3) launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { dire { Serveur.appel("/401-dit", envoi = mapOf("id" to "x"), source = Sources.api) } } }
+    kotlinx.coroutines.coroutineScope { for (i in 1..3) launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { dire { Serveur.appel("/401-ensemble", envoi = mapOf("id" to "x"), source = Sources.api) } } }
     Coffre.ecrire("humalis.jeton", "jeton-1")
     Coffre.ecrire("humalis.renouvellement", "suite-1")
     Serveur.appel("/session-perimee", source = Sources.publique)
