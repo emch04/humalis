@@ -1,15 +1,15 @@
 /**
  * « dessinee pour 1440 par 900 » : le CSS du projet est résolu ici, élément par élément, comme le
- * ferait un navigateur (sélecteurs complets, priorités, héritage). Sur Mac, chaque élément reçoit le
- * style qui en sort, que le moteur de mise en page de Dessin.swift applique au point près.
+ * ferait un navigateur (sélecteurs complets, priorités, héritage). Chaque élément reçoit le style qui en
+ * sort, que le moteur de mise en page de la cible applique au point près : Dessin.swift sur Apple.
  * Le survol n'est pas repris : sur Mac, seul l'état réel d'un élément le change.
  */
 import type { ComposantHumalis, NoeudVue, Test } from '../../ri/types.js';
 import { composantDessinable, contenuDeLAppel } from './composants-dessines.js';
 import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
-import { PARTIES_GRAPHIQUE } from './graphique-dessine.js';
-import { defilementDe } from '../commun/fil.js';
-import { PALETTE_GRAPHIQUE } from '../commun/graphique/geometrie.js';
+import { PARTIES_GRAPHIQUE } from './graphique/parties.js';
+import { defilementDe } from './fil.js';
+import { PALETTE_GRAPHIQUE } from './graphique/geometrie.js';
 
 /**
  * zt et zb : les zones sûres du haut et du bas (« env(safe-area-inset-top) »), lues à l'écran ; mx et mn : le plus grand, le plus
@@ -86,11 +86,16 @@ interface Compose { /** « [data-humalis="bouton_pause"] » : l'élément de cet
 /** « :nth-child(2n+1) » : a = 2, b = 1 ; `fin` compte depuis la fin, `memeBalise` ne compte que les éléments de même balise. */
 interface Place { a: number; b: number; fin?: boolean; memeBalise?: boolean; ecrit: string }
 /** Les conditions d'une règle : la largeur (« @media »), le mode sombre et l'appareil de sa feuille. */
-interface Condition { min?: number; max?: number; sombre?: boolean; os?: 'ios' | 'macos'; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean }
+/** Où la page est dessinée. Un ordinateur a une souris, un téléphone et une tablette un doigt. */
+export type Appareil = 'ios' | 'macos' | 'windows';
+
+interface Condition { /** « (hover: hover) » : avec une souris, ou sans. */ souris?: boolean; min?: number; max?: number; sombre?: boolean; os?: Appareil; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean }
 
 /** Une façon de voir la page : une largeur d'écran, en clair ou en sombre. */
 export interface Variante { largeur: number; sombre: boolean }
 interface Regle { selecteur: Selecteur; specificite: number; rang: number; declarations: [string, string, boolean][]; condition: Condition }
+
+const avecSouris = (os: Appareil): boolean => os !== 'ios';
 
 /** « @media (min-width: 900px) and (max-width: 1200px) » ; undefined : la règle ne vaut jamais pour un dessin. */
 export function conditionMedia(requete: string): Condition | undefined {
@@ -104,7 +109,7 @@ export function conditionMedia(requete: string): Condition | undefined {
     if (theme) { c.sombre = theme[1] === 'dark'; continue; }
     // « (hover: hover) » : une souris ; « (pointer: coarse) » : un doigt.
     const souris = /^\(\s*(?:any-)?(?:hover\s*:\s*(hover|none)|pointer\s*:\s*(fine|coarse))\s*\)$/.exec(m);
-    if (souris) { c.os = souris[1] === 'hover' || souris[2] === 'fine' ? 'macos' : 'ios'; continue; }
+    if (souris) { c.souris = souris[1] === 'hover' || souris[2] === 'fine'; continue; }
     const l = /^\(\s*(min|max)-width\s*:\s*([\d.]+)\s*(px|em|rem)?\s*\)$/.exec(m);
     if (!l) return undefined;
     const v = Number(l[2]) * (l[3] === 'em' || l[3] === 'rem' ? 16 : 1);
@@ -697,18 +702,18 @@ export class CssExact {
   private titreVu = false;
 
   /** Le dessin en cours : sa largeur et son appareil choisissent les règles. */
-  private courant: { largeur: number; sombre: boolean; os: 'ios' | 'macos'; conteneurEtroit?: boolean } = { largeur: 1440, sombre: false, os: 'macos' };
+  private courant: { largeur: number; sombre: boolean; os: Appareil; conteneurEtroit?: boolean } = { largeur: 1440, sombre: false, os: 'macos' };
 
   /**
    * « base » : la feuille que le site pose avant celles du projet (styles.css de Humalis et le thème) ;
    * le dessin part ainsi du même point que le navigateur.
    */
-  constructor(feuilles: { css: string; os?: 'ios' | 'macos' }[], private readonly polices: Set<string>, base = '', private readonly fichiers?: FichiersCss) {
+  constructor(feuilles: { css: string; os?: Appareil }[], private readonly polices: Set<string>, base = '', private readonly fichiers?: FichiersCss) {
     let rang = 0;
-    for (const { css, os, projet } of [{ css: BASE }, { css: base }, ...feuilles.map((f) => ({ ...f, projet: true }))] as { css: string; os?: 'ios' | 'macos'; projet?: boolean }[]) {
+    for (const { css, os, projet } of [{ css: BASE }, { css: base }, ...feuilles.map((f) => ({ ...f, projet: true }))] as { css: string; os?: Appareil; projet?: boolean }[]) {
       for (const { selecteur, corps, condition: media } of this.blocs(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
         // La feuille d'un appareil, et une règle réservée à l'autre : jamais.
-        const condition: Condition = { ...media, ...(os ? { os } : {}), ...(os && media.os && media.os !== os ? { jamais: true } : {}) };
+        const condition: Condition = { ...media, ...(os ? { os } : {}), ...(os && media.souris !== undefined && media.souris !== avecSouris(os) ? { jamais: true } : {}) };
         const declarations = separer(corps, (c) => c === ';').flatMap((d): [string, string, boolean][] => {
           const deux = d.indexOf(':');
           if (deux <= 0) return [];
@@ -751,7 +756,7 @@ export class CssExact {
           const sombre = c.sombre ?? condition.sombre;
           // « (prefers-color-scheme: dark) » dans « (prefers-color-scheme: light) » : jamais.
           if (c.sombre === undefined || condition.sombre === undefined || c.sombre === condition.sombre) {
-            sortie.push(...this.blocs(corps, { min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(sombre !== undefined ? { sombre } : {}), ...(c.os ?? condition.os ? { os: c.os ?? condition.os } : {}) }));
+            sortie.push(...this.blocs(corps, { min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(sombre !== undefined ? { sombre } : {}), ...((c.souris ?? condition.souris) !== undefined ? { souris: c.souris ?? condition.souris } : {}) }));
           }
         }
       } else if (selecteur.startsWith('@container')) {
@@ -776,17 +781,17 @@ export class CssExact {
     return [...this.styles].some(([json, i]) => numeros.has(i) && /"fx":true|"sk":/.test(json));
   }
 
-  /** Une page dessinée est « en pleine fenetre » : sur Mac aussi, la largeur de la fenêtre choisit la plage. */
-  fenetreMac = false;
+  /** Une page dessinée est « en pleine fenetre » : sur un ordinateur aussi, la largeur de la fenêtre choisit la plage. */
+  fenetreLibre = false;
 
   /**
    * Les largeurs où les règles changent, pour un appareil : le début de chaque plage.
    * Sur iPhone et iPad, l'écran choisit la plage en direct ; sur Mac, la largeur du dessin, sauf « en pleine fenetre ».
    */
-  debutsDesPlages(os: 'ios' | 'macos'): number[] {
+  debutsDesPlages(os: Appareil): number[] {
     const debuts = new Set<number>([0]);
     for (const { condition: c } of this.regles) {
-      if (c.os !== undefined && c.os !== os) continue;
+      if ((c.os !== undefined && c.os !== os) || (c.souris !== undefined && c.souris !== avecSouris(os))) continue;
       if (c.min !== undefined && c.min > 0) debuts.add(c.min);
       if (c.max !== undefined && c.max !== Infinity) debuts.add(arrondir(c.max + 0.01));
     }
@@ -794,9 +799,9 @@ export class CssExact {
   }
 
   /** Les façons de voir la page sur cet appareil, dans l'ordre que lit varianteHumalis. */
-  variantes(os: 'ios' | 'macos', dessin: { largeur: number; pleine?: true }): Variante[] {
+  variantes(os: Appareil, dessin: { largeur: number; pleine?: true }): Variante[] {
     // Sur Mac, une page à l'échelle garde la largeur du dessin dans toutes les plages.
-    const largeurs = os === 'ios' ? this.debutsDesPlages('ios') : this.fenetreMac ? this.debutsDesPlages('macos').map((l) => (dessin.pleine ? l : dessin.largeur)) : [dessin.largeur];
+    const largeurs = os === 'ios' ? this.debutsDesPlages('ios') : this.fenetreLibre ? this.debutsDesPlages(os).map((l) => (dessin.pleine ? l : dessin.largeur)) : [dessin.largeur];
     const sombres = this.aDuSombre ? [false, true] : [false];
     return largeurs.flatMap((largeur) => sombres.map((sombre) => ({ largeur, sombre })));
   }
@@ -805,7 +810,7 @@ export class CssExact {
    * Résout une page pour chacune de ses variantes : un style qui change d'une variante à l'autre
    * est choisi à l'écran par « varianteHumalis(…) ».
    */
-  resoudreVariantes(vue: NoeudVue[], dessin: { largeur: number; hauteur: number; pleine?: true }, os: 'ios' | 'macos', cadre: Cadre = 'page'): ResolutionPage {
+  resoudreVariantes(vue: NoeudVue[], dessin: { largeur: number; hauteur: number; pleine?: true }, os: Appareil, cadre: Cadre = 'page'): ResolutionPage {
     const variantes = this.variantes(os, dessin);
     const lues = variantes.map((v) => this.resoudre(vue, { largeur: v.largeur, hauteur: dessin.hauteur }, cadre, os, v.sombre));
     if (lues.length === 1) return lues[0];
@@ -862,7 +867,7 @@ export class CssExact {
    * Résout une page : à chaque nœud, ses styles. Comme sur le web : html > body > div (la racine),
    * puis main.humalis-page pour une page, ou directement la barre latérale (header.humalis-entete).
    */
-  resoudre(vue: NoeudVue[], dessin: { largeur: number; hauteur: number }, cadre: Cadre = 'page', os: 'ios' | 'macos' = 'macos', sombre = false): ResolutionPage {
+  resoudre(vue: NoeudVue[], dessin: { largeur: number; hauteur: number }, cadre: Cadre = 'page', os: Appareil = 'macos', sombre = false): ResolutionPage {
     this.courant = { largeur: dessin.largeur, sombre, os };
     this.porteeCourante = {};
     this.titreVu = false;
@@ -967,7 +972,7 @@ export class CssExact {
    * Ce que l'application dessine elle-même, hors des pages : la question oui ou non (« confirmer ») et la pile des messages,
    * comme le site les écrit. Le style de chaque partie, pour chaque variante.
    */
-  systeme(dessin: { largeur: number; hauteur: number; pleine?: true }, os: 'ios' | 'macos'): Map<string, string> {
+  systeme(dessin: { largeur: number; hauteur: number; pleine?: true }, os: Appareil): Map<string, string> {
     const variantes = this.variantes(os, dessin);
     const lues = variantes.map((v) => {
       this.courant = { largeur: v.largeur, sombre: v.sombre, os };
@@ -1377,7 +1382,7 @@ export class CssExact {
       switch (n.type) {
         case 'bloc': {
           // « sur ios : », « sur macos : » : seul celui de l'appareil en cours compte.
-          if (n.plateforme === 'ios' || n.plateforme === 'macos') {
+          if (n.plateforme === 'ios' || n.plateforme === 'macos' || n.plateforme === 'windows') {
             if (n.plateforme === this.courant.os) this.construire(n.corps, parent, boucle, branches);
             break;
           }
@@ -1469,7 +1474,7 @@ export class CssExact {
   private ajouter(n: NoeudVue, parent: Boite, boucle: object | undefined, branches: [object, number][]): Boite {
     // « ios:carte », « macos:carte » : la classe ne vaut que sur son appareil.
     const classes = new Set<string>(((n as { classes?: string[] }).classes ?? []).flatMap((c) => {
-      const lue = /^(ios|macos):(.+)$/.exec(c);
+      const lue = /^(ios|macos|windows):(.+)$/.exec(c);
       return !lue ? [c] : lue[1] === this.courant.os ? [lue[2]] : [];
     }));
     if (n.type === 'element') {
@@ -1683,7 +1688,7 @@ export class CssExact {
   private vaut(c: Condition): boolean {
     const { largeur, sombre, os } = this.courant;
     if (c.jamais || (c.conteneurMax !== undefined && !this.courant.conteneurEtroit)) return false;
-    return (c.os === undefined || c.os === os) && (c.sombre === undefined || c.sombre === sombre) && largeur >= (c.min ?? 0) && largeur <= (c.max ?? Infinity);
+    return (c.os === undefined || c.os === os) && (c.souris === undefined || c.souris === avecSouris(os)) && (c.sombre === undefined || c.sombre === sombre) && largeur >= (c.min ?? 0) && largeur <= (c.max ?? Infinity);
   }
 
   /**
@@ -2122,7 +2127,7 @@ export class CssExact {
     #if os(iOS)
     static let debuts: [CGFloat] = [${liste(this.debutsDesPlages('ios'))}]
     #else
-    static let debuts: [CGFloat] = [${this.fenetreMac ? liste(this.debutsDesPlages('macos')) : '0'}]
+    static let debuts: [CGFloat] = [${this.fenetreLibre ? liste(this.debutsDesPlages('macos')) : '0'}]
     #endif
     static let sombre = ${this.aDuSombre}
 }

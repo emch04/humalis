@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CssExact } from '../src/cibles/apple/css-exact.js';
+import { CssExact } from '../src/cibles/commun/css-exact.js';
 import type { NoeudVue } from '../src/ri/types.js';
 
 /**

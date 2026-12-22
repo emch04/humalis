@@ -31,9 +31,9 @@ import { chaineSwift, cleJson, messageSwift, nomComposant, nomPage, nomSwift } f
 import { clavier, modificateurs, touches, ESPACES, type Option } from './styles.js';
 import type { CssApple } from './css.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
-import { conditionDEtat, type CssExact, type EntreeStyle, type ResolutionPage } from './css-exact.js';
+import { conditionDEtat, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
-import { composantDessinable, contenuDeLAppel } from './composants-dessines.js';
+import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
 import { refusStyleConditionnel } from '../commun/styles-conditionnels.js';
 
 /** « avec style "choisi" si … » : des classes et leur condition. */

@@ -37,8 +37,6 @@ import { emploieDesTexturesKtx2, TEXTURES_CPP, TEXTURES_H, VERSION_BASIS } from 
 import { VERSION_IOS, VERSION_MACOS } from './xcode.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { scriptPublier, reglagesExport } from './publier.js';
-import { cssEcran } from '../web/css-ecran.js';
-import { cssElements } from '../web/css-elements.js';
 import { champsLibres, nomsDeLaSource } from '../commun/noms-de-champs.js';
 import { camel as camelJson } from '../web/noms.js';
 import { limitesSwift } from '../commun/limites-natives.js';
@@ -55,10 +53,7 @@ import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Action, Application, Ecran, Etat, NoeudVue, ThemeRI } from '../../ri/types.js';
 import { contenuBinaire } from '../binaire.js';
 import { Ecrivain } from '../web/ecrivain.js';
-import { cheminsDesPages, donneesDesPages, styles as stylesDuSite } from '../web/projet.js';
-import { cssTheme } from '../web/theme.js';
-import { cssGraphique } from '../web/graphique.js';
-import { cssInteractions } from '../web/interactions.js';
+import { cheminsDesPages, donneesDesPages } from '../web/projet.js';
 import { COULEURS_CSS } from '../web/styles.js';
 import { EcrivainActions, modifies, type HotePage } from './actions.js';
 import { FORMATS_SWIFT, INTERFACE_SWIFT, VALEURS_SWIFT } from './bibliotheque.js';
@@ -77,8 +72,9 @@ import { nomIcone } from './icones.js';
 import { bibliothequeEnLangues, chaineSwift, cleJson, nomApplication, nomComposant, nomPage, nomRoute, nomSwift } from './noms.js';
 import { GenerateurPage, type ContexteApple } from './page.js';
 import { CssApple } from './css.js';
-import { CssExact, type FichiersCss } from './css-exact.js';
-import { contenuDeLAppel } from './composants-dessines.js';
+import { baseDuSite, fichiersDuCss } from '../commun/base-du-dessin.js';
+import { CssExact } from '../commun/css-exact.js';
+import { contenuDeLAppel } from '../commun/composants-dessines.js';
 import { DESSIN_SWIFT, tablesDessin } from './dessin.js';
 import { touches } from './styles.js';
 import { langueDuStyle, stylesSwiftDu } from '../commun/styles-natifs.js';
@@ -874,26 +870,6 @@ export function avecPoliceDuTheme(code: string, police: string): string {
       `.font(.custom(${nom}, size: ${STYLES_POLICE[style]}, relativeTo: .${style})${style === 'headline' ? '.weight(.semibold)' : ''})`);
 }
 
-/**
- * La feuille que le site pose avant celles du projet : styles.css de Humalis (avec les règles des
- * formulaires et des blocs quand le site les a), puis le thème. Les fichiers de police n'y servent pas.
- */
-function baseDuSite(application: Application): string {
-  const vues = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue));
-  const formulaires = /"type":"formulaire"|"saisie":/.test(vues);
-  const blocs = vues.includes('"type":"bloc"');
-  const theme = application.theme ? { ...application.theme, polices: application.theme.polices.map(({ fichier: _f, ...p }) => p) } : undefined;
-  // La base des éléments d'écran que la page utilise (icône, badge, avatar…), comme le site la pose.
-  const elements = cssElements([vues.replace(/"genre":"([\w-]+)"/g, ' humalis-$1 '), /"icone":/.test(vues) ? 'humalis-icone' : '']);
-  // Les graphiques, comme le site les pose (le dessin large, puis l'étroit dans un conteneur étroit).
-  // Les fenêtres et la question oui ou non, comme le site les pose.
-  const fenetres = cssInteractions(['humalis-fenetre confirmer(']);
-  const graphiques = cssGraphique([vues.includes('"type":"graphique"') ? 'humalis-graphique' : ''], application.theme?.couleurs.map((c) => c.nom));
-  // « avec desactive », « avec enfonce » : l'allure que le site leur donne.
-  const defilement = cssEcran([vues.includes('"nom":"defilement"') ? 'humalis-defilement-interne' : '', vues.includes('"desactive":') ? "'disabled'" : '']) + cssElements([vues.includes('"enfonce":') ? 'aria-pressed="' : '']);
-  return stylesDuSite(formulaires, blocs) + defilement + elements + fenetres + graphiques + cssTheme(theme as ThemeRI | undefined, false);
-}
-
 function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string; graisse?: number }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; pleine?: true; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: { titre: string; route: string; icone: string }[]; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number } = {}): string {
   // Par la route, et non la page directement : une page d'entrée réservée garde sa protection.
   const racine = entree.reservee ? 'Route.accueilHumalis.vue' : `${nomPage(entree.nom)}()`;
@@ -1275,19 +1251,6 @@ function lisezmoiFormes(nom: string, application: Application, formes: FormesPro
   return `\n## Formes de l'application\n\n${lignes.join('\n')}\n`;
 }
 
-/** Les images que le CSS nomme, prises dans les fichiers du projet (« utiliser dossier "./images" »). */
-function fichiersDuCss(medias: OptionsApple['medias']): FichiersCss {
-  const parChemin = new Map([...(medias ?? [])].map(([chemin, info]) => [cheminPropre(chemin), info]));
-  const trouver = (url: string) => {
-    const chemin = url.replace(/[?#].*$/, '').replace(/^(\.{0,2}\/)+/, '');
-    return parChemin.has(chemin) ? chemin : undefined;
-  };
-  return {
-    svg: (url) => { const c = trouver(url); const contenu = c && /\.svg$/i.test(c) ? parChemin.get(c)!.contenu : undefined; return contenu === undefined ? undefined : Buffer.from(contenu, 'base64').toString('utf8'); },
-    photo: (url) => { const c = trouver(url); return c && !/\.svg$/i.test(c) && parChemin.get(c)!.dossier ? c.replace(/[^A-Za-z0-9._-]/g, '_') : undefined; },
-  };
-}
-
 /** La question et les messages des pages dessinées, par appareil (Humalis/Dessin.swift). */
 function stylesSysteme(css: CssExact, dessin: { largeur: number; hauteur: number; pleine?: true }): string {
   const table = (os: 'ios' | 'macos') => [...css.systeme(dessin, os)].map(([cle, code]) => `            ${chaineSwift(cle)}: ${code},`).join('\n');
@@ -1393,7 +1356,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     ? new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set((application.theme?.polices ?? []).map((p) => p.nom)), baseDuSite(application), fichiersDuCss(options.medias))
     : undefined;
   for (const c of application.composants) if (cssExact && !application.composantsExternes.some((x) => x.nom === c.nom)) cssExact.composants.set(c.nom, c);
-  if (cssExact) cssExact.fenetreMac = application.ecrans.some((e) => e.dessin?.pleine);
+  if (cssExact) cssExact.fenetreLibre = application.ecrans.some((e) => e.dessin?.pleine);
   if (cssExact) cssExact.partagees = new Set(application.partages.map((p) => p.nom));
   const ancres = composantsAncres(application);
   const app: ContexteApple = {
