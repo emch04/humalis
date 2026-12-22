@@ -532,6 +532,21 @@ export interface NoeudMisEnForme {
   e: (string | NoeudMisEnForme)[];
 }
 
+/**
+ * Le texte d'un bloc de code. Une différence (des lignes « + », « - », « @@ » ou décalées d'une espace, dont une au moins
+ * est ajoutée) reçoit une ligne par élément : l'application colore ce qui part et ce qui arrive. Le texte, lui, reste
+ * exactement le même, copie comprise. Une simple liste de tirets n'est pas une différence.
+ */
+export function lignesDuCode(code: string): (NoeudMisEnForme | string)[] {
+  const lignes = code.split('\n');
+  if (!lignes.some((l) => l.startsWith('+')) || !lignes.every((l) => l === '' || '+-@ '.includes(l[0]))) return [code];
+  return lignes.map((l, i): string | NoeudMisEnForme => {
+    const fin = i < lignes.length - 1 ? '\n' : '';
+    const sorte = l.startsWith('+') ? 'ajoute' : l.startsWith('-') ? 'retire' : '';
+    return sorte === '' ? l + fin : { b: 'span', a: { class: `humalis-mef-${sorte}` }, e: [l + fin] };
+  });
+}
+
 /** Les blocs en éléments de page : de vraies listes imbriquées, des titres sous ceux de la page, des liens vérifiés. */
 export function arbreMisEnForme(blocs: BlocMisEnForme[]): NoeudMisEnForme[] {
   const racine: NoeudMisEnForme[] = [];
@@ -579,7 +594,7 @@ export function arbreMisEnForme(blocs: BlocMisEnForme[]): NoeudMisEnForme[] {
     }
     listes = listes.slice(0, bloc.retrait);
     if (bloc.genre === 'trait') poser(n('hr', {}, []));
-    else if (bloc.genre === 'code') poser(n('pre', { tabindex: '0' }, [n('code', {}, [bloc.code])]));
+    else if (bloc.genre === 'code') poser(n('pre', { tabindex: '0' }, [n('code', {}, lignesDuCode(bloc.code))]));
     else if (bloc.genre === 'titre') poser(n(`h${Math.min(6, bloc.nombre + 2)}`, { class: `humalis-mef-titre-${bloc.nombre}` }, enLigne(bloc.morceaux)));
     else poser(n('p', {}, enLigne(bloc.morceaux)));
   }
@@ -602,7 +617,7 @@ export function htmlMisEnForme(texte: string): string {
  */
 export const MISE_EN_FORME_JS = `const mettreEnForme = (() => {
   const __name = (f) => f;
-${[adresseDeLien, estMot, estBlanc, estSigne, lireDestination, finDAdresse, morceauxDuTexte, rogner, analyserMiseEnForme, arbreMisEnForme].map((f) => `  ${f.toString()}\n`).join('')}
+${[adresseDeLien, estMot, estBlanc, estSigne, lireDestination, finDAdresse, morceauxDuTexte, rogner, analyserMiseEnForme, lignesDuCode, arbreMisEnForme].map((f) => `  ${f.toString()}\n`).join('')}
   const creerNoeud = (x) => {
     if (typeof x === 'string') return document.createTextNode(x);
     const element = document.createElement(x.b);

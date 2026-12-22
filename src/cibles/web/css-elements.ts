@@ -117,6 +117,8 @@ button.humalis-etoile { cursor: pointer; }
 .humalis-mise-en-forme .humalis-mef-titre-1 { font-size: 1.35em; }
 .humalis-mise-en-forme .humalis-mef-titre-2 { font-size: 1.2em; }
 .humalis-mise-en-forme .humalis-mef-titre-3 { font-size: 1.1em; }
+.humalis-mise-en-forme .humalis-mef-ajoute { background: rgba(46, 160, 67, .16); }
+.humalis-mise-en-forme .humalis-mef-retire { background: rgba(218, 54, 51, .16); }
 .humalis-mise-en-forme ul, .humalis-mise-en-forme ol { padding-inline-start: 1.5em; }
 .humalis-mise-en-forme li > ul, .humalis-mise-en-forme li > ol, .humalis-mise-en-forme li > p, .humalis-mise-en-forme li > pre { margin: 0.3em 0; }
 .humalis-mise-en-forme pre { max-width: 100%; box-sizing: border-box; overflow-x: auto; padding: 0.75em 1em; border-radius: 0.5em; background: rgb(127 127 127 / 0.14); white-space: pre; overflow-wrap: normal; tab-size: 4; }

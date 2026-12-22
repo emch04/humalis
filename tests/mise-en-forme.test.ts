@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { adresseDeLien, analyserMiseEnForme, type BlocMisEnForme } from '../src/cibles/commun/mise-en-forme.js';
+import { adresseDeLien, analyserMiseEnForme, htmlMisEnForme, lignesDuCode, type BlocMisEnForme } from '../src/cibles/commun/mise-en-forme.js';
 import { MISE_EN_FORME_CS } from '../src/cibles/commun/mise-en-forme-cs.js';
 import { MISE_EN_FORME_KT } from '../src/cibles/commun/mise-en-forme-kotlin.js';
 import { MISE_EN_FORME_SWIFT } from '../src/cibles/commun/mise-en-forme-swift.js';
@@ -102,6 +102,21 @@ describe('« avec mise en forme » : un texte pas encore fini', () => {
       expect(v.startsWith(avant.trimEnd()), `${JSON.stringify(avant)} → ${JSON.stringify(v)}`).toBe(true);
       avant = v;
     }
+  });
+});
+
+describe('« avec mise en forme » : une différence dans un bloc de code', () => {
+  const texteDe = (x: ReturnType<typeof lignesDuCode>[number]): string => (typeof x === 'string' ? x : x.e.map((e) => texteDe(e)).join(''));
+  it('ce qui part et ce qui arrive ont chacun leur classe, et le texte ne change pas', () => {
+    const code = '@@ -1,2 +1,3 @@\n const a = 1;\n- return a.b;\n+ if (!a) return 0;\n+ return a.b;';
+    expect(lignesDuCode(code).map(texteDe).join('')).toBe(code);
+    expect(lignesDuCode(code).filter((x) => typeof x !== 'string').map((x) => (x as { a: { class: string } }).a.class)).toEqual(['humalis-mef-retire', 'humalis-mef-ajoute', 'humalis-mef-ajoute']);
+  });
+  it('un autre code, ou une liste de tirets, reste d’un seul tenant', () => {
+    for (const code of ['', 'const a = 1;\n+ 2', '- un\n- deux', 'total\n+ 1']) expect(lignesDuCode(code)).toEqual([code]);
+  });
+  it('une ligne piégée reste du texte', () => {
+    expect(htmlMisEnForme('```diff\n+ <img src=x onerror=alert(1)>\n```')).toBe('<pre tabindex="0"><code><span class="humalis-mef-ajoute">+ &lt;img src=x onerror=alert(1)&gt;</span></code></pre>');
   });
 });
 

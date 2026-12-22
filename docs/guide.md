@@ -1084,7 +1084,7 @@ page "reponse" :
 | `**texte**` ou `__texte__` | en gras |
 | `*texte*` ou `_texte_` | en italique |
 | du texte entre deux accents graves | en police de code |
-| un passage entre deux lignes de trois accents graves | un bloc de code, qui défile de côté |
+| un passage entre deux lignes de trois accents graves | un bloc de code, qui défile de côté ; sur le web, une différence (`+ ajouté`, `- retiré`) montre ses lignes en couleur |
 | `- point`, `* point`, `1. point` | une liste, avec ses sous-listes |
 | `# Titre` à `###### Titre` | un titre, placé sous ceux de la page |
 | `---` | un trait de séparation |

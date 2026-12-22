@@ -1102,7 +1102,7 @@ page "reponse" :
 | `**text**` or `__text__` | in bold |
 | `*text*` or `_text_` | in italics |
 | text between two backticks | in a code font |
-| a passage between two lines of three backticks | a code block, which scrolls sideways |
+| a passage between two lines of three backticks | a code block, which scrolls sideways; on the web, a diff (`+ added`, `- removed`) shows its lines in colour |
 | `- item`, `* item`, `1. item` | a list, with its nested lists |
 | `# Title` to `###### Title` | a heading, placed under those of the page |
 | `---` | a separating line |
