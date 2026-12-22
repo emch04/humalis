@@ -2118,6 +2118,8 @@ export class GenerateurPage implements HotePage {
     const indice = saisie?.indiceValeur ? `, indice: ${this.valeurs.enTexte(saisie.indiceValeur)}` : saisie?.indiceLangues ? `, indice: t([${saisie.indiceLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : saisie?.indice !== undefined ? `, indice: ${chaineSwift(saisie.indice)}` : '';
     const parmi = saisie?.parmi ? this.valeurs.listePresente(saisie.parmi) : undefined;
     const valeurs = parmi ? (parmi.type.genre === 'liste' && parmi.type.de.genre === 'texte' ? parmi.code : `${parmi.code}.map { texteDe($0) }`) : '[]';
+    // « "Haute" valeur "haute" » : ce que la personne lit, au rang de sa valeur.
+    const etiquettes = saisie?.etiquettes ? `, etiquettes: ${this.valeurs.listePresente(saisie.etiquettes).code}` : '';
     const envoi: string[] = [];
     if (soumission && UNE_LIGNE.has(sorte)) envoi.push(`.onSubmit { ${this.appel(soumission)} }`, '.submitLabel(.send)');
     const pause = this.saisiesSuivies.find((s) => s.gestionnaire.cibles[0] === noeud.id && s.gestionnaire.declencheur === 'pauseSaisie');
@@ -2129,7 +2131,7 @@ export class GenerateurPage implements HotePage {
     if (this.exact && saisieLue && (lu || sorte === 'choix')) {
       const apres = [...this.desactive(noeud), ...envoi, id];
       if (sorte === 'choix') {
-        this.boiteExacte(e, origine, () => e.ligne(`ChoixHumalis(libelle: ${libelle}, valeurs: ${valeurs}, choisi: ${lien}${obligatoire}).itemHumalis(StyleHumalis.plein)`), apres);
+        this.boiteExacte(e, origine, () => e.ligne(`ChoixHumalis(libelle: ${libelle}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}${obligatoire}).itemHumalis(StyleHumalis.plein)`), apres);
         return;
       }
       if (lu!.masque) return;
@@ -2148,7 +2150,7 @@ export class GenerateurPage implements HotePage {
       const saisieCode = sorte === 'case'
         ? `CaseDessineeHumalis(s: ${s}, coche: ${lien})`
         : sorte === 'liste'
-          ? `ListeDessineeHumalis(s: ${s}, valeurs: ${valeurs}, choisi: ${lien}, indice: ${saisie?.indice !== undefined ? chaineSwift(saisie.indice) : '"Choisissez…"'})`
+          ? `ListeDessineeHumalis(s: ${s}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}, indice: ${saisie?.indice !== undefined ? chaineSwift(saisie.indice) : '"Choisissez…"'})`
           : sorte === 'date' || sorte === 'heure'
             ? `BoiteHumalis(${s}) { ChampDateHumalis(libelle: ${libelle}, texte: ${lien}, genre: .${sorte}).labelsHidden().itemHumalis(StyleHumalis.plein) }.itemHumalis(${s})`
             : `SaisieDessineeHumalis(s: ${s}, texte: ${lien}, indice: ${indiceLu}${sorte === 'texteLong' ? ', lignes: 4' : sorte === 'code' ? ', lignes: 12, code: true' : `, clavier: .${clavier(sorte, this.champsEmail.has(noeud.id))}`}${estMotDePasse ? `, secret: true, nouveau: ${!this.champsMotDePasse.has(noeud.id)}` : ''}${nom})`;
@@ -2169,10 +2171,10 @@ export class GenerateurPage implements HotePage {
         e.ligne(`Toggle(isOn: ${lien}) { Text(verbatim: ${libelle}${saisie?.obligatoire ? ' + " *"' : ''}) }`);
         break;
       case 'choix':
-        e.ligne(`ChoixHumalis(libelle: ${libelle}, valeurs: ${valeurs}, choisi: ${lien}${obligatoire})`);
+        e.ligne(`ChoixHumalis(libelle: ${libelle}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}${obligatoire})`);
         break;
       case 'liste':
-        e.ligne(`ListeHumalis(libelle: ${libelle}, valeurs: ${valeurs}, choisi: ${lien}${obligatoire}${indice})`);
+        e.ligne(`ListeHumalis(libelle: ${libelle}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}${obligatoire}${indice})`);
         break;
       case 'texteLong':
       case 'code':

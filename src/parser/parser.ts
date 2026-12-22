@@ -100,7 +100,9 @@ import type {
   DeclarationRole,
   OptionProgramme,
   FonctionAnonyme,
+  LitteralChaine,
   LitteralFiche,
+  LitteralListe,
   TypeAnnote,
   CasTest,
   Selon,
@@ -3923,13 +3925,15 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
 
   // « choix "Taille" parmi ["S", "M", "L"] » : les valeurs possibles.
   let parmi: Expression | undefined;
+  let etiquettes: LitteralListe | undefined;
   if (sorte === 'choix' || sorte === 'liste') {
     if (!estLeMot(flux.actuel(), 'parmi')) {
       const exemple = sorte === 'choix' ? 'choix "Taille" parmi ["S", "M", "L"]' : 'liste deroulante "Pays" parmi pays';
       throw new ErreurSyntaxique(`il manque « parmi » suivi des valeurs possibles, par exemple : ${exemple}`, flux.actuel().ligne);
     }
     flux.avancer();
-    parmi = analyserExpression(flux);
+    if (listeAvecValeurs(flux)) ({ valeurs: parmi, etiquettes } = analyserChoixAvecValeurs(flux));
+    else parmi = analyserExpression(flux);
   }
 
   let cible: string | undefined;
@@ -4078,6 +4082,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
     ...(nouvelOnglet ? { nouvelOnglet } : {}),
     ...(sorte ? { sorte } : {}),
     ...(parmi ? { parmi } : {}),
+    ...(etiquettes ? { etiquettes } : {}),
     ...saisie,
     ...(place ? { place } : {}),
     ligne: debut.ligne,
@@ -6309,6 +6314,52 @@ export function commenceUneValeur(token: Token): boolean {
     (token.type === 'MOT_CLE' && (!token.reserve || ['vrai', 'faux'].includes(token.valeur))) ||
     (token.type === 'PONCTUATION' && token.valeur === '[')
   );
+}
+
+/** « ["Haute" valeur "haute", …] » : au moins un choix donne sa valeur. « [valeur, "M"] » reste une liste : « valeur » y est un nom. */
+function listeAvecValeurs(flux: FluxTokens): boolean {
+  if (!flux.verifier('PONCTUATION', '[')) return false;
+  for (let i = 1, niveau = 1; niveau > 0; i++) {
+    const token = flux.regarder(i);
+    if (token.type === 'FIN_FICHIER') return false;
+    if (token.type === 'PONCTUATION' && ['[', '('].includes(token.valeur)) niveau++;
+    else if (token.type === 'PONCTUATION' && [']', ')'].includes(token.valeur)) niveau--;
+    else if (niveau === 1 && estLeMot(token, 'valeur') && ['CHAINE', 'NOMBRE'].includes(flux.regarder(i + 1).type)) return true;
+  }
+  return false;
+}
+
+/** « ["Haute" en anglais "High" valeur "haute", "Basse" en anglais "Low" valeur "basse"] » : le texte montré, puis la valeur gardée et envoyée. */
+function analyserChoixAvecValeurs(flux: FluxTokens): { valeurs: LitteralListe; etiquettes: LitteralListe } {
+  const debut = flux.avancer();
+  const valeurs: LitteralChaine[] = [], etiquettes: Expression[] = [];
+  const vues = new Set<string>();
+  do {
+    const texte = analyserExpression(flux);
+    let valeur: LitteralChaine;
+    if (estLeMot(flux.actuel(), 'valeur')) {
+      flux.avancer();
+      const ecrite = flux.avancer();
+      if (ecrite.type !== 'CHAINE' || (ecrite.parties ?? []).some((p) => p.type !== 'texte')) {
+        throw new ErreurSyntaxique('la valeur d\'un choix s\'écrit entre guillemets, sans {variable} : "Haute" valeur "haute"', ecrite.ligne);
+      }
+      if (ecrite.valeur.trim() === '') throw new ErreurSyntaxique('une valeur vide est déjà celle de la liste quand rien n\'est choisi : pour nommer ce cas, écrivez avec indice "Toutes".', ecrite.ligne);
+      if (lireVersions(flux)) throw new ErreurSyntaxique('la traduction s\'écrit avant la valeur : "Haute" en anglais "High" valeur "haute"', ecrite.ligne);
+      valeur = { type: 'Chaine', parties: [{ type: 'texte', valeur: ecrite.valeur }], sansTraduction: true, ligne: ecrite.ligne };
+    } else if (texte.type === 'Chaine' && texte.parties.every((p) => p.type === 'texte')) {
+      // Sans « valeur », le texte écrit est la valeur ; traduit, il lui en faut une (l'analyse le dit).
+      valeur = { ...texte, sansTraduction: true };
+    } else {
+      throw new ErreurSyntaxique('dans cette liste, ce choix n\'a pas de valeur : écrivez-la après son texte, par exemple "Haute" valeur "haute".', texte.ligne);
+    }
+    const cle = valeur.parties.map((p) => p.valeur).join('');
+    if (vues.has(cle)) throw new ErreurSyntaxique(`deux choix ont la valeur « ${cle} » : donnez à chacun la sienne.`, valeur.ligne);
+    vues.add(cle);
+    valeurs.push(valeur);
+    etiquettes.push(texte);
+  } while (flux.accepter('PONCTUATION', ','));
+  flux.attendre('PONCTUATION', ']', 'un crochet fermant ] pour la liste');
+  return { valeurs: { type: 'Liste', elements: valeurs, ligne: debut.ligne }, etiquettes: { type: 'Liste', elements: etiquettes, ligne: debut.ligne } };
 }
 
 function analyserListe(flux: FluxTokens): Expression {

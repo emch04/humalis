@@ -2200,6 +2200,8 @@ export interface Element {
   sorte?: SorteChamp;
   /** « parmi ["S", "M"] » : les valeurs d'un choix ou d'une liste déroulante. */
   parmi?: Expression;
+  /** « parmi ["Haute" en anglais "High" valeur "haute"] » : ce que la personne lit, dans l'ordre des valeurs de `parmi`. */
+  etiquettes?: LitteralListe;
   /** « avec obligatoire » : le formulaire n'est pas envoyé sans ce champ. */
   obligatoire?: boolean;
   /** « avec indice "…" » : le texte gris d'un champ vide. */

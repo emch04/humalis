@@ -1040,6 +1040,7 @@ class Construction {
         : undefined;
     const options = {
       ...(element.parmi ? { parmi: this.valeur(element.parmi) } : {}),
+      ...(element.etiquettes ? { etiquettes: this.valeur(element.etiquettes) } : {}),
       ...(element.obligatoire ? { obligatoire: true } : {}),
       ...(element.indice !== undefined ? { indice: element.indice } : {}),
       ...(indiceLangues && !element.indiceTexte?.parties.some((p) => p.type === 'variable') ? { indiceLangues } : {}),
@@ -2340,7 +2341,7 @@ function textesEnLangues(chaine: LitteralChaine, analyse: ResultatAnalyse): Text
  */
 function versionsDe(chaine: LitteralChaine, analyse: ResultatAnalyse): { code: string; parties: PartieChaine[] }[] | undefined {
   const [base, ...autres] = analyse.langues.langues;
-  if (!base) return undefined;
+  if (!base || chaine.sansTraduction) return undefined;
   const duBloc = analyse.langues.traductions.get(texteSource(chaine.parties));
   const versions = autres.flatMap((langue) => {
     const ecrite = chaine.versions?.find((v) => langueDuMot(v.langue) === langue);

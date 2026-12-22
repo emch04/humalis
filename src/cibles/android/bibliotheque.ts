@@ -98,6 +98,9 @@ fun vrai(v: Any?): Boolean = when (v) {
 
 @Suppress("UNCHECKED_CAST")
 fun liste(v: Any?): List<Any?> = (v as? List<Any?>) ?: emptyList()
+/** « "Haute" valeur "haute" » : chaque valeur d'un choix, et ce que la personne lit. */
+fun choixAvecEtiquettes(valeurs: Any?, etiquettes: Any?): List<Pair<String, String>> =
+    liste(valeurs).mapIndexed { i, v -> texte(v) to texte(liste(etiquettes).getOrElse(i) { v }) }
 
 /** Une suite paresseuse (« rend suite de … », « produire n ») : parcourue à la demande sans la matérialiser. */
 fun suite(v: Any?): Sequence<Any?> = when (v) {

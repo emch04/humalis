@@ -3149,6 +3149,11 @@ class AnalysePage {
       }
     }
 
+    for (const texte of element.etiquettes?.elements ?? []) {
+      const type = this.typeDe(texte);
+      if (estConnu(type) && type.genre !== 'texte') this.erreur(`ce que la personne lit dans un choix est un texte ; ici, c’est ${decrireType(type)}.`, texte.ligne);
+    }
+
     for (const borne of ['minimum', 'maximum'] as const) {
       if (element[borne] !== undefined && element.sorte !== 'nombre' && !avecBornes) {
         this.erreur(`l’option « ${borne} » s’applique à un champ nombre : écrivez champ nombre "…" avec ${borne} ….`, element.ligne);

@@ -627,6 +627,20 @@ page "commande" :
         afficher "Commande envoyée"
 ```
 
+Le champ vaut le texte choisi. Pour montrer un texte et en garder un autre, écris sa valeur après :
+
+```humalis
+page "alerte" :
+    titre "Alerte"
+    liste deroulante "Gravité" parmi ["Haute" valeur "haute", "Basse" valeur "basse"]
+    si champ "Gravité" est "haute" :
+        texte "Quelqu'un sera prévenu tout de suite."
+```
+
+La personne lit « Haute » ; la page compare et envoie `haute`. Dans une application en plusieurs
+langues, la valeur ne change pas avec la langue :
+`parmi ["Haute" en anglais "High" valeur "haute", "Basse" en anglais "Low" valeur "basse"]`.
+
 ---
 
 ## 5. Les styles
@@ -9122,6 +9136,8 @@ page "catalogue" :
   propre : `lien "GitHub" sans traduction vers "https://github.com"`. Le texte reste tel que tu
   l'écris, ponctuation comprise : `texte "return total(somme);" sans traduction`.
 - `traductions anglais :` traduit une seule fois un texte répété.
+- Un choix traduit donne sa valeur, celle qui part au serveur dans toutes les langues :
+  `choix "Taille" parmi ["Petit" en anglais "Small" valeur "S", "Grand" en anglais "Large" valeur "L"]`.
 - `selecteur de langue` affiche le choix de la langue ; `changer langue par
   anglais` et `si langue est anglais :` s'utilisent dans les événements.
 - Le message de `copier` se traduit comme les autres textes :

@@ -298,7 +298,7 @@ const CHAMPS: EntreeVocabulaire[] = [
     mot: 'parmi',
     web: 'les <option> ou les boutons radio',
     couvre: [],
-    description: 'Après un choix ou une liste déroulante : la liste des valeurs possibles, écrite ou dans une variable (une liste de textes).',
+    description: 'Après un choix ou une liste déroulante : la liste des valeurs possibles, écrite ou dans une variable (une liste de textes). « ["Haute" en anglais "High" valeur "haute"] » sépare le texte que la personne lit de la valeur gardée et envoyée, la même dans toutes les langues.',
     ligne: 'choix "Livraison" parmi ["Retrait", "À domicile"]',
   }),
   {

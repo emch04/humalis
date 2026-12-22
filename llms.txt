@@ -1354,6 +1354,14 @@ serveur "boutique" :
 - HUM-3545 Un bouton de « confirmer » sans version : de « confirmer » n'a pas de version
 - HUM-0615 Un bloc « traductions » sans bloc « langues » : le bloc « traductions » demande d'abord un bloc « langues : »
 - HUM-0616 Une traduction donnée deux fois : a déjà une version anglaise dans ce bloc
+- HUM-3725 La valeur d’un choix n’est pas un texte écrit : la valeur d'un choix s'écrit entre guillemets
+- HUM-3726 Un choix a une valeur vide : une valeur vide est déjà celle de la liste
+- HUM-3727 La traduction est écrite après la valeur : la traduction s'écrit avant la valeur
+- HUM-3728 Un choix composé n’a pas de valeur : ce choix n'a pas de valeur
+- HUM-3729 Deux choix ont la même valeur : deux choix ont la valeur
+- HUM-3730 Ce que la personne lit dans un choix n’est pas un texte : ce que la personne lit dans un choix est un texte
+- HUM-3731 Un choix traduit par le bloc « traductions » n’a pas sa valeur : la valeur envoyée change avec la langue
+- HUM-3732 La valeur d’un choix est aussi un texte traduit : est aussi un texte traduit
 - HUM-0617 Une traduction qui ne sert à rien : cette traduction ne sert à rien
 - HUM-0618 « selecteur de langue » sans bloc « langues » : « selecteur de langue » demande un bloc « langues : »
 - HUM-0619 « changer langue par » une langue non déclarée : attend une langue du bloc « langues »

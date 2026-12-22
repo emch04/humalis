@@ -1174,6 +1174,8 @@ export interface Saisie {
   sorte: SorteSaisie;
   /** Un choix ou une liste déroulante : la liste des valeurs possibles (des textes). */
   parmi?: Valeur;
+  /** Ce que la personne lit pour chaque valeur de `parmi`, dans le même ordre ; sans elles, la valeur elle-même. */
+  etiquettes?: Valeur;
   /** Vérifié avant l'envoi du formulaire, comme les bornes d'un nombre. */
   obligatoire?: boolean;
   /** Le texte gris d'un champ vide. */

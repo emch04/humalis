@@ -986,6 +986,7 @@ export class GenerateurBloc implements HoteActions {
     else if (saisie?.indiceLangues?.length) nommes.push(`indice: Langues.T(${saisie.indiceLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})`);
     else if (saisie?.indice) nommes.push(`indice: ${chaineCs(saisie.indice)}`);
     if (saisie?.parmi) nommes.push(`parmi: () => ${this.x.expr(saisie.parmi)}`);
+    if (saisie?.etiquettes) nommes.push(`etiquettes: () => ${this.x.expr(saisie.etiquettes)}`);
     if (n.desactive !== undefined) nommes.push(`desactive: ${n.desactive === true ? '() => true' : `() => ${this.x.condition(n.desactive)}`}`);
     const soumission = formulaire !== undefined ? this.soumissions.get(formulaire) : undefined;
     if (soumission) nommes.push(`entree: () => UI.Lancer(${this.appelMethodes([soumission])})`);

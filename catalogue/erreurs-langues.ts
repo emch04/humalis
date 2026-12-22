@@ -304,7 +304,7 @@ page "panier" :
     'n\'utilise pas {total}', { gravite: 'avertissement' }),
   e('version-dans-un-choix', 'sens', 'Une version dans les valeurs d’un choix',
     'Les valeurs d’un choix ou d’une liste déroulante partent au serveur telles qu’elles sont écrites : si elles changeaient avec la langue, le serveur recevrait tantôt l’une, tantôt l’autre.',
-    'Retire la version de la valeur ; traduis seulement le libellé du champ.',
+    'Donne à chaque choix traduit sa valeur, écrite après la traduction : elle reste la même dans toutes les langues.',
     p(`
 ${LANGUES}
 page "commande" :
@@ -315,7 +315,7 @@ page "commande" :
 ${LANGUES}
 page "commande" :
     titre "Commander" en anglais "Order"
-    choix "Taille" en anglais "Size" parmi ["S", "M", "L"]
+    choix "Taille" en anglais "Size" parmi ["Petit" en anglais "Small" valeur "S", "Grand" en anglais "Large" valeur "L"]
 `),
     'la valeur d\'un choix est envoyée au serveur'),
   e('texte-sans-version', 'avertissement', 'Un texte sans version',
@@ -403,6 +403,146 @@ page "accueil" :
     titre "Bienvenue"
 `),
     'a déjà une version anglaise dans ce bloc'),
+  e('choix-valeur-entre-guillemets', 'grammaire', 'La valeur d’un choix n’est pas un texte écrit',
+    'La valeur d’un choix est gardée et envoyée telle quelle : c’est un texte entre guillemets, sans valeur insérée.',
+    'Mets la valeur entre guillemets.',
+    p(`
+${LANGUES}
+page "alerte" :
+    titre "Alerte" en anglais "Alert"
+    liste deroulante "Gravité" en anglais "Severity" parmi ["Haute" en anglais "High" valeur 3, "Basse" en anglais "Low" valeur "basse"]
+`),
+    p(`
+${LANGUES}
+page "alerte" :
+    titre "Alerte" en anglais "Alert"
+    liste deroulante "Gravité" en anglais "Severity" parmi ["Haute" en anglais "High" valeur "haute", "Basse" en anglais "Low" valeur "basse"]
+`),
+    'la valeur d\'un choix s\'écrit entre guillemets'),
+  e('choix-valeur-vide', 'grammaire', 'Un choix a une valeur vide',
+    'Une liste où rien n’est choisi vaut déjà un texte vide : un choix qui aurait cette valeur ne se distinguerait pas.',
+    'Donne une valeur au choix, ou nomme la liste sans choix avec « avec indice "Toutes" ».',
+    p(`
+${LANGUES}
+page "alerte" :
+    titre "Alerte" en anglais "Alert"
+    liste deroulante "Gravité" en anglais "Severity" parmi ["Toutes" en anglais "All" valeur "", "Basse" en anglais "Low" valeur "basse"]
+`),
+    p(`
+${LANGUES}
+page "alerte" :
+    titre "Alerte" en anglais "Alert"
+    liste deroulante "Gravité" en anglais "Severity" parmi ["Haute" en anglais "High" valeur "haute", "Basse" en anglais "Low" valeur "basse"] avec indice "Toutes" en anglais "All"
+`),
+    'une valeur vide est déjà celle de la liste'),
+  e('choix-traduction-apres-valeur', 'grammaire', 'La traduction est écrite après la valeur',
+    'La traduction suit le texte qu’elle traduit. La valeur, elle, ne se traduit pas : elle vient en dernier.',
+    'Écris la traduction juste après le texte, puis la valeur.',
+    p(`
+${LANGUES}
+page "alerte" :
+    titre "Alerte" en anglais "Alert"
+    liste deroulante "Gravité" en anglais "Severity" parmi ["Haute" valeur "haute" en anglais "High", "Basse" en anglais "Low" valeur "basse"]
+`),
+    p(`
+${LANGUES}
+page "alerte" :
+    titre "Alerte" en anglais "Alert"
+    liste deroulante "Gravité" en anglais "Severity" parmi ["Haute" en anglais "High" valeur "haute", "Basse" en anglais "Low" valeur "basse"]
+`),
+    'la traduction s\'écrit avant la valeur'),
+  e('choix-valeur-manquante', 'grammaire', 'Un choix composé n’a pas de valeur',
+    'Un texte qui contient une valeur insérée change pendant que la page vit : il ne peut pas servir de valeur à envoyer.',
+    'Écris la valeur après le texte.',
+    p(`
+page "alerte" :
+    variable n = 2
+    titre "Alerte"
+    choix "Gravité" parmi ["Haute ({n})", "Basse" valeur "basse"]
+`),
+    p(`
+page "alerte" :
+    variable n = 2
+    titre "Alerte"
+    choix "Gravité" parmi ["Haute ({n})" valeur "haute", "Basse" valeur "basse"]
+`),
+    'ce choix n\'a pas de valeur'),
+  e('choix-valeur-en-double', 'grammaire', 'Deux choix ont la même valeur',
+    'La page ne saurait pas lequel des deux est choisi.',
+    'Donne une valeur différente à chaque choix.',
+    p(`
+${LANGUES}
+page "alerte" :
+    titre "Alerte" en anglais "Alert"
+    liste deroulante "Gravité" en anglais "Severity" parmi ["Haute" en anglais "High" valeur "haute", "Basse" en anglais "Low" valeur "haute"]
+`),
+    p(`
+${LANGUES}
+page "alerte" :
+    titre "Alerte" en anglais "Alert"
+    liste deroulante "Gravité" en anglais "Severity" parmi ["Haute" en anglais "High" valeur "haute", "Basse" en anglais "Low" valeur "basse"]
+`),
+    'deux choix ont la valeur'),
+  e('choix-texte-pas-texte', 'sens', 'Ce que la personne lit dans un choix n’est pas un texte',
+    'Dans une liste où les choix ont leur valeur, ce qui s’écrit avant « valeur » est montré à la personne : c’est un texte.',
+    'Mets-le entre guillemets.',
+    p(`
+page "taille" :
+    titre "Taille"
+    choix "Taille" parmi [42 valeur "m", "44" valeur "l"]
+`),
+    p(`
+page "taille" :
+    titre "Taille"
+    choix "Taille" parmi ["42" valeur "m", "44" valeur "l"]
+`),
+    'ce que la personne lit dans un choix est un texte'),
+  e('choix-traduit-par-le-bloc', 'avertissement', 'Un choix traduit par le bloc « traductions » n’a pas sa valeur',
+    'Sans valeur à lui, un choix envoie le texte que la personne lit : « Haute » en français, « High » en anglais. Le serveur reçoit deux valeurs pour la même chose.',
+    'Donne à chaque choix sa valeur, la même dans toutes les langues.',
+    p(`
+${LANGUES}
+traductions anglais :
+    "Haute" : "High"
+
+page "alerte" :
+    titre "Alerte" en anglais "Alert"
+    liste deroulante "Gravité" en anglais "Severity" parmi ["Haute", "B2"]
+`),
+    p(`
+${LANGUES}
+traductions anglais :
+    "Haute" : "High"
+
+page "alerte" :
+    titre "Alerte" en anglais "Alert"
+    liste deroulante "Gravité" en anglais "Severity" parmi ["Haute" valeur "haute", "Basse" en anglais "Low" valeur "basse"]
+`),
+    'la valeur envoyée change avec la langue', { gravite: 'avertissement' }),
+  e('choix-valeur-traduite', 'avertissement', 'La valeur d’un choix est aussi un texte traduit',
+    'Le bloc « traductions » traduit ce texte partout où il est écrit, aussi quand la page compare le choix : dans l’autre langue, la comparaison serait fausse.',
+    'Donne au choix une valeur qui ne s’affiche nulle part.',
+    p(`
+${LANGUES}
+traductions anglais :
+    "Haute" : "High"
+    "Basse" : "Low"
+
+page "alerte" :
+    titre "Alerte" en anglais "Alert"
+    liste deroulante "Gravité" en anglais "Severity" parmi ["Haute" valeur "Haute", "Basse" valeur "basse"]
+`),
+    p(`
+${LANGUES}
+traductions anglais :
+    "Haute" : "High"
+    "Basse" : "Low"
+
+page "alerte" :
+    titre "Alerte" en anglais "Alert"
+    liste deroulante "Gravité" en anglais "Severity" parmi ["Haute" valeur "haute", "Basse" valeur "basse"]
+`),
+    'est aussi un texte traduit', { gravite: 'avertissement' }),
   e('traduction-inutilisee', 'avertissement', 'Une traduction qui ne sert à rien',
     'Une ligne du bloc « traductions » vise un texte écrit exactement de la même façon dans le programme. Aucun texte ne correspond : c’est souvent une faute de frappe.',
     'Corrige le texte de la ligne (le message propose le plus proche), ou retire la ligne.',

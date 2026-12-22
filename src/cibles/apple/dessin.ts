@@ -1965,15 +1965,16 @@ struct CaseDessineeHumalis: View {
 struct ListeDessineeHumalis: View {
     let s: StyleHumalis
     let valeurs: [String]
+    var etiquettes: [String]? = nil
     @Binding var choisi: String
     var indice = "Choisissez…"
     var body: some View {
         Menu {
-            ForEach(valeurs, id: \.self) { v in Button(v) { choisi = v } }
+            ForEach(valeurs, id: \.self) { v in Button(texteDuChoixHumalis(v, valeurs, etiquettes)) { choisi = v } }
         } label: {
             BoiteHumalis(s) {
                 HStack(spacing: 4) {
-                    Text(verbatim: choisi.isEmpty ? indice : choisi).modifier(StyleTexteHumalis(s))
+                    Text(verbatim: choisi.isEmpty ? indice : texteDuChoixHumalis(choisi, valeurs, etiquettes)).modifier(StyleTexteHumalis(s))
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(couleurHumalis(s))
                 }

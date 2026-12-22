@@ -637,6 +637,20 @@ page "order" :
 `choix` is a set of options, `liste deroulante` a drop-down list, `case a
 cocher` a checkbox; `parmi` means "among".
 
+The field's value is the chosen text. To show one text and keep another, write its `valeur` (value) after it:
+
+```humalis
+page "alert" :
+    titre "Alert"
+    liste deroulante "Severity" parmi ["High" valeur "high", "Low" valeur "low"]
+    si champ "Severity" est "high" :
+        texte "Someone will be told right away."
+```
+
+The person reads "High"; the page compares and sends `high`. In an app in several languages, the value
+does not change with the language:
+`parmi ["High" en francais "Haute" valeur "high", "Low" en francais "Basse" valeur "low"]`.
+
 ---
 
 ## 5. Styles
@@ -9100,6 +9114,8 @@ page "catalogue" :
   language, for a proper noun: `lien "GitHub" sans traduction vers "https://github.com"`. The text
   stays as you write it, punctuation included: `texte "return total(somme);" sans traduction`.
 - `traductions francais :` translates a repeated text once.
+- A translated choice gives its value, the one sent to the server in every language:
+  `choix "Size" parmi ["Small" en francais "Petit" valeur "S", "Large" en francais "Grand" valeur "L"]`.
 - `selecteur de langue` shows the language switcher; `changer langue par
   anglais` and `si langue est anglais :` are used in events.
 - The message of `copier` is translated like any other text:
