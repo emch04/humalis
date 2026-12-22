@@ -134,7 +134,7 @@ describe('le projet Apple d’une page dessinée', () => {
   // retour, avec un grand vide en haut (la barre comptait dans la zone sûre). Comme le site au téléphone : pas de barre ;
   // le balayage depuis le bord gauche ramène toujours à la page d'avant.
   it('une page dessinée n’a pas la barre de navigation du système, et garde le balayage pour revenir', () => {
-    const ios = dessin.slice(dessin.indexOf('struct PageDessineeHumalis'), dessin.indexOf('struct PageDessineeHumalis') + 4000).split('#else')[1]!;
+    const ios = dessin.slice(dessin.indexOf('struct PageDessineeHumalis'), dessin.indexOf('struct PageDessineeHumalis') + 6000).split('#else')[1]!;
     expect(ios).toContain('.toolbar(.hidden, for: .navigationBar)');
     expect(ios).toContain('.background(BalayageRetourHumalis())');
     expect(ios).not.toContain('.toolbarBackground(.hidden, for: .navigationBar)');

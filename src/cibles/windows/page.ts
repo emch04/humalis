@@ -290,17 +290,22 @@ export class GenerateurBloc implements HoteActions {
         // Une page qui lit la session attend de savoir qui est connecté.
         const corps = new Ecrivain();
         const formulaires = g.declencheur === 'soumission' && !finitToujours(g.actions) ? g.cibles : [];
-        const rattrape = formulaires.length > 0 && contientEssai(g.actions);
-        if (rattrape) corps.ligne('var garderLesChamps = false;');
-        this.actions.ecrire(corps, g.actions, rattrape);
-        // Une erreur rattrapée : la suite s'est exécutée, mais les champs restent remplis pour corriger.
-        if (rattrape) corps.ligne('if (garderLesChamps) return;');
         // Après un envoi réussi, les champs du formulaire sont vidés, comme sur le web ; « avec valeur … » : la valeur de départ.
-        for (const id of formulaires.flatMap((f) => this.formulaires.get(f) ?? [])) {
+        const vider = formulaires.flatMap((f) => this.formulaires.get(f) ?? []).flatMap((id) => {
           const champ = this.portee.champs.get(id);
           const depart = this.saisies.get(id)?.valeur;
-          if (champ) corps.ligne(`${champ.signal}.Ecrire(${depart ? `UI.Depart(${this.x.expr(depart)}, ${chaineCs(champ.sorte)})` : champ.sorte === 'case' ? 'false' : champ.sorte === 'nombre' ? '(object?)null' : '""'});`);
-        }
+          return champ ? [`${champ.signal}.Ecrire(${depart ? `UI.Depart(${this.x.expr(depart)}, ${chaineCs(champ.sorte)})` : champ.sorte === 'case' ? 'false' : champ.sorte === 'nombre' ? '(object?)null' : '""'});`] : [];
+        });
+        const rattrape = vider.length > 0 && contientEssai(g.actions);
+        if (rattrape) corps.ligne('var garderLesChamps = false;');
+        this.actions.ecrire(corps, g.actions, rattrape);
+        if (rattrape) {
+          // Une erreur rattrapée : la suite s'est exécutée, mais les champs restent remplis pour corriger.
+          corps.ligne('if (!garderLesChamps)');
+          corps.ligne('{');
+          corps.indenter(() => vider.forEach((l) => corps.ligne(l)));
+          corps.ligne('}');
+        } else for (const l of vider) corps.ligne(l);
         const texte = corps.texte();
         if (/\bSession\.(Connecte|Admin|ARole)\b/.test(texte)) e.ligne('await Session.Attendre();');
         if (g.tantQue) e.ligne(`if (!(${this.x.condition(g.tantQue)})) return;`);
