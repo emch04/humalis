@@ -45,4 +45,34 @@ dire(pistesAutoHumalis(minis: [50, 100], maxis: [80, 120], place: 300))
       rmSync(d, { recursive: true, force: true });
     }
   }, 400_000);
+
+  it('« minmax(320px, 600px) » garde son minimum dans le dessin, et la grille s’en sert', () => {
+    const { application } = compiler(`utiliser style "./site.css"\n\n${source}`);
+    const lu = genererProjetApple(application!, { nom: 'essai', source: 'essai.humalis', fichiersStyle: new Map([['./site.css', '.saisie{display:grid;grid-template-columns:minmax(320px,600px) minmax(360px,1fr)}']]) }).fichiers.get('Essai/Humalis/Dessin.swift')!;
+    expect(lu).toMatch(/"co":\[\{"m":\{"p":600\},"mi":\{"p":320\}\},\{"fr":1,"mi":\{"p":360\}\}\]/);
+    expect(lu).toContain('pistesBorneesHumalis(bases: largeurs,');
+  });
+
+  // Les largeurs de Chromium pour « minmax(320px, 600px) minmax(360px, 1fr) », puis d'autres pistes bornées.
+  it.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)('les pistes bornées, exécutées (Swift)', () => {
+    const corps = /func pistesBorneesHumalis\([\s\S]*?\n\}\n/.exec(dessin())![0];
+    const d = mkdtempSync(join(tmpdir(), 'humalis-bornees-'));
+    try {
+      writeFileSync(join(d, 'main.swift'), `import Foundation\n${corps}\nfunc dire(_ t: [CGFloat]) { print(t.map { String(Int($0.rounded())) }.joined(separator: ",")) }
+let deux: (CGFloat) -> [CGFloat] = { pistesBorneesHumalis(bases: [320, 0], maxis: [600, nil], parts: [0, 1], planchers: [0, 360], place: $0) }
+dire(deux(980)); dire(deux(740)); dire(deux(500)); dire(deux(1300))
+// Sans minimum : la part prend ce qui reste, comme avant.
+dire(pistesBorneesHumalis(bases: [80, 0, 0], maxis: [nil, nil, nil], parts: [0, 1, 2], planchers: [0, 0, 0], place: 380))
+// Une part arrêtée par son plancher laisse le reste aux autres.
+dire(pistesBorneesHumalis(bases: [0, 0], maxis: [nil, nil], parts: [1, 1], planchers: [250, 0], place: 400))
+// Deux pistes bornées grandissent à parts égales, chacune jusqu'à son maximum.
+dire(pistesBorneesHumalis(bases: [100, 50, 80], maxis: [200, 400, nil], parts: [0, 0, 0], planchers: [0, 0, 0], place: 420))
+`);
+      const r = spawnSync('swiftc', ['-module-cache-path', join(d, 'cache'), join(d, 'main.swift'), '-o', join(d, 'programme')], { encoding: 'utf8', timeout: 300_000 });
+      expect(r.status, r.stderr).toBe(0);
+      expect(spawnSync(join(d, 'programme'), { encoding: 'utf8' }).stdout.trim().split('\n')).toEqual(['600,380', '380,360', '320,360', '600,700', '80,100,200', '250,150', '195,145,80']);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  }, 400_000);
 });

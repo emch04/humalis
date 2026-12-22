@@ -48,8 +48,8 @@ struct MargeHumalis: Codable, Hashable {
     var auto: Bool { m == nil }
 }
 
-/** af : « repeat(auto-fill, minmax(af, 1fr)) » ; ft : « auto-fit », sans colonne vide. */
-struct PisteHumalis: Codable, Hashable { var m: MesureHumalis?; var fr: CGFloat?; var af: CGFloat?; var ft: Bool? }
+/** af : « repeat(auto-fill, minmax(af, 1fr)) » ; ft : « auto-fit », sans colonne vide ; mi : le minimum d'un « minmax(mi, …) ». */
+struct PisteHumalis: Codable, Hashable { var m: MesureHumalis?; var mi: MesureHumalis?; var fr: CGFloat?; var af: CGFloat?; var ft: Bool? }
 struct ArretHumalis: Codable, Hashable { var c: [Double]; var p: CGFloat; var q: CGFloat? }
 struct LineaireHumalis: Codable, Hashable { var a: Double; var s: [ArretHumalis] }
 struct RadialHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var rx: CGFloat; var ry: CGFloat; var ci: Bool?; var s: [ArretHumalis] }
@@ -316,6 +316,35 @@ func pistesAutoHumalis(minis: [CGFloat], maxis: [CGFloat], place: CGFloat) -> [C
             reste -= ajout
         }
         ouvertes = ouvertes.filter { tailles[$0] < max(minis[$0], maxis[$0]) - 0.5 }
+    }
+    return tailles
+}
+
+/**
+ * Les colonnes « minmax(320px, 600px) » et « minmax(360px, 1fr) », comme en CSS : une piste bornée part de son minimum et grandit
+ * jusqu'à son maximum, puis les parts (« fr ») se partagent le reste, chacune au moins à son plancher.
+ */
+func pistesBorneesHumalis(bases: [CGFloat], maxis: [CGFloat?], parts: [CGFloat], planchers: [CGFloat], place: CGFloat) -> [CGFloat] {
+    var tailles = bases
+    var reste = place - bases.reduce(0, +) - planchers.reduce(0, +)
+    var ouvertes = bases.indices.filter { k in maxis[k].map { tailles[k] < $0 } ?? false }
+    while reste > 0.01, !ouvertes.isEmpty {
+        let part = reste / CGFloat(ouvertes.count)
+        for k in ouvertes {
+            let ajout = min(part, (maxis[k] ?? 0) - tailles[k])
+            tailles[k] += ajout
+            reste -= ajout
+        }
+        ouvertes = ouvertes.filter { tailles[$0] < (maxis[$0] ?? 0) - 0.001 }
+    }
+    var libre = place - tailles.reduce(0, +)
+    var souples = bases.indices.filter { parts[$0] > 0 }
+    while !souples.isEmpty {
+        let unite = max(0, libre) / max(1, souples.reduce(0) { $0 + parts[$1] })
+        let arretees = souples.filter { unite * parts[$0] < planchers[$0] }
+        if arretees.isEmpty { for k in souples { tailles[k] = unite * parts[k] }; break }
+        for k in arretees { tailles[k] = planchers[k]; libre -= planchers[k] }
+        souples.removeAll { arretees.contains($0) }
     }
     return tailles
 }
@@ -784,23 +813,29 @@ struct LayoutBoiteHumalis: Layout {
         var largeurs = [CGFloat](repeating: 0, count: nc)
         var totalFr: CGFloat = 0
         for (k, p) in pistes.enumerated() {
-            if let m = p.m?.en(w, x) { largeurs[k] = m }
+            // « minmax(320px, 600px) » part de son minimum.
+            if let m = p.m?.en(w, x) { largeurs[k] = w == nil ? m : p.mi?.en(w, x) ?? m }
             else if let fr = p.fr { totalFr += fr }
         }
         func auto(_ k: Int) -> CGFloat { cases.filter { $0.c == k && $0.nc == 1 }.map { $0.t?.la?.en(nil, x) ?? sub[$0.i].sizeThatFits(.unspecified).width }.max() ?? 0 }
         /** Le contenu le plus étroit d'une colonne (le mot le plus long) : une piste « auto » ne descend pas en dessous. */
         func minAuto(_ k: Int) -> CGFloat { cases.filter { $0.c == k && $0.nc == 1 }.map { $0.t?.la?.en(nil, x) ?? sub[$0.i].sizeThatFits(ProposedViewSize(width: 0, height: nil)).width }.max() ?? 0 }
-        for (k, p) in pistes.enumerated() where p.m == nil && p.fr == nil { largeurs[k] = auto(k) }
+        for (k, p) in pistes.enumerated() where p.m == nil && p.fr == nil { largeurs[k] = max(auto(k), p.mi?.en(w, x) ?? 0) }
+        // La colonne d'un bloc réglable a sa largeur : elle ne grandit plus.
+        var reglees = Set<Int>()
         // « largeur reglable » : sa colonne suit la largeur choisie, dans les limites de son style et de ses voisines.
         for c in cases where c.t?.lr == true && c.nc == 1 {
             guard let l = c.t?.la?.en(nil, x) else { continue }
+            reglees.insert(c.c)
             largeurs[c.c] = borne(min(l, w.map { max(0, $0 - CGFloat(nc - 1) * (ecartC + 120 * x.z)) } ?? l), c.t?.lm, c.t?.lM, w)
         }
         let ecartsC = CGFloat(nc - 1) * ecartC
         if let w {
+            largeurs = pistesBorneesHumalis(bases: largeurs, maxis: pistes.indices.map { reglees.contains($0) || pistes[$0].mi == nil ? nil : pistes[$0].m?.en(w, x) }, parts: pistes.indices.map { reglees.contains($0) ? 0 : pistes[$0].fr ?? 0 },
+                planchers: pistes.indices.map { reglees.contains($0) || pistes[$0].fr == nil ? 0 : max(0, pistes[$0].mi?.en(w, x) ?? 0) }, place: w - ecartsC)
             let libre = w - ecartsC - largeurs.reduce(0, +)
             if totalFr > 0 {
-                for (k, p) in pistes.enumerated() { if let fr = p.fr { largeurs[k] = max(0, libre) * fr / totalFr } }
+                // Les parts ont déjà pris ce qui restait.
             } else if libre > 0 {
                 let autos = pistes.indices.filter { pistes[$0].m == nil }
                 for k in autos { largeurs[k] += libre / CGFloat(autos.count) }
