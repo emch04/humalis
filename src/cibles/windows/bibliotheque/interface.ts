@@ -728,6 +728,9 @@ public static class UI
 
     // ─── Agir ────────────────────────────────────────────────────────────
 
+    /// <summary>L'application revient devant : la suite ne se passe plus dans le navigateur.</summary>
+    public static void PasserDevant() => FenetrePrincipale.Courante?.PasserDevant();
+
     /// <summary>Lance une action : les changements du début sont regroupés, une erreur devient un message.</summary>
     public static async void Lancer(Func<Task>? action)
     {
@@ -735,7 +738,7 @@ public static class UI
         try
         {
             Task? tache = null;
-            Effet.Lot(() => tache = action());
+            Effet.APart(() => Effet.Lot(() => tache = action()));
             if (tache is not null) await tache;
         }
         catch (ErreurHumalis e) { Messages.Afficher(e.Message, "erreur"); }

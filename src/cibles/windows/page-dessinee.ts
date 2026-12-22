@@ -346,7 +346,7 @@ export class EcrivainDessin {
     const styleLabel = `() => ${this.h.visible(n.id) ? `EstVisible(${chaineCs(n.id)}) ? ${this.code(label.code)} : StyleDessine.Absent` : this.code(label.code)}`;
     // Sur le web, la case vient avant son libellé, la saisie après.
     const dedans = sorte === 'case' ? [controle, ...texte] : [...texte, controle];
-    return this.avecEtat(n, appel('Dessin.Boite', [styleLabel, ...pseudo(label.avant), ...dedans, ...pseudo(label.apres)]));
+    return this.avecEtat(n, appel(sorte === 'case' ? 'Dessin.Etiquette' : 'Dessin.Boite', [styleLabel, ...pseudo(label.avant), ...dedans, ...pseudo(label.apres)]));
   }
 
   private widget(n: Widget, boucles: string[], formulaire?: string): string | undefined {

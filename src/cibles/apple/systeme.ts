@@ -1586,7 +1586,8 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         return .visiteur
     }
 
-    private func relire() async {
+    /// « voulue » : la personne vient de se déconnecter elle-même ; le refus attendu du serveur ne se dit pas.
+    private func relire(voulue: Bool = false) async {
         defer { reponseRecue = true }
         let numero = ouverture
         let lecture = await lireSession()
@@ -1606,7 +1607,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
             let etaitConnecte = personne != nil
             if jeton != nil || jetonRenouvellement != nil || compteGarde != nil { oublier() }
             personne = nil
-            if etaitConnecte { Messages.commun.afficher("Votre session a expiré. Connectez-vous de nouveau.", .avertissement) }
+            if etaitConnecte, !voulue { Messages.commun.afficher("Votre session a expiré. Connectez-vous de nouveau.", .avertissement) }
         case .coupure:
             coupee = true
             let gardee = personneGardee
@@ -1830,7 +1831,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         oublier()
         // Ce que l'appareil gardait pour ce compte (ses données locales) s'en va aussi.
         if let compte { for oublierAussi in quandCompteSupprime { await oublierAussi(compte) } }
-        await relire()
+        await relire(voulue: true)
     }
 
     /** Ce que « supprimer mon compte » efface en plus sur l'appareil : les données locales de ce compte. */
@@ -1840,7 +1841,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         fermerLesReponses?()
         _ = try? await envoyer("/auth/logout", [:])
         oublier()
-        await relire()
+        await relire(voulue: true)
     }
 }
 

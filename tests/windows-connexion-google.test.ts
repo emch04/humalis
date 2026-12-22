@@ -62,7 +62,7 @@ describe('Windows : se connecter avec Google par une API', () => {
         '§ accord : code=code-google preuve=oui retour=oui sans nonce=oui ; un seul appel, /auth/google ; session ouverte : non',
         '§ accord d’une API : client_id=id-api appels=0 ; vide : La connexion avec Google n’est pas proposée sur Windows par ce serveur.',
         '§ accord refusé : rendu=rien, dit « La connexion avec Google a été annulée. » ; dans essayer : La connexion avec Google a été annulée.',
-        '§ refus : La connexion avec Google a été annulée.',
+        '§ refus : La connexion avec Google a été annulée. ; l’application revient devant : 1',
         '§ délai : La connexion avec Google n’a pas abouti à temps (la fenêtre a peut-être été fermée) : rien n’est parti.',
         '§ sans identifiant Windows : La connexion avec Google n’est pas proposée sur Windows par ce serveur.',
       ].map((l) => l.replaceAll('’', "'")));
@@ -84,6 +84,7 @@ public static class V
     public static string T(object? o) => o?.ToString() ?? "";
     public static Fiche FicheDe(params (string, object?)[] paires) { var f = new Fiche(); foreach (var (k, v) in paires) f[k] = v; return f; }
 }
+public static class UI { public static int Devant; public static void PasserDevant() => Devant++; }
 public static class Messages { public static List<string> Dits = new(); public static void Afficher(string t, string g) => Dits.Add(t); }
 public static class Session
 {
@@ -241,7 +242,8 @@ public static class Programme
         reglage["google"] = F(("web", "id-web"), ("windows", "id-windows"), ("windowsSecret", "secret-windows"));
 
         reponse = p => "?error=access_denied&state=" + Uri.EscapeDataString(p["state"]);
-        Console.WriteLine("§ refus : " + await Echec(() => ConnexionGoogleHumalis.SeConnecterParAPI("auth/externe", null)));
+        UI.Devant = 0;
+        Console.WriteLine("§ refus : " + await Echec(() => ConnexionGoogleHumalis.SeConnecterParAPI("auth/externe", null)) + " ; l'application revient devant : " + UI.Devant);
 
         ConnexionGoogleHumalis.Delai = TimeSpan.FromSeconds(1);
         ConnexionGoogleHumalis.OuvrirNavigateur = _ => { };

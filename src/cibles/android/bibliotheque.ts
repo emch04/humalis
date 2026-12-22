@@ -2640,7 +2640,8 @@ object Session {
         return if (lue?.get("id") != null) Lecture.CONNUE to lue else Lecture.VISITEUR to null
     }
 
-    private suspend fun relire() {
+    /** « voulue » : la personne vient de se déconnecter elle-même ; le refus attendu du serveur ne se dit pas. */
+    private suspend fun relire(voulue: Boolean = false) {
         val numero = ouverture
         val (lecture, lue) = lireSession()
         // Une session s'est ouverte ou fermée pendant la demande : cette réponse est celle d'avant.
@@ -2665,7 +2666,7 @@ object Session {
                 val etaitConnecte = personne != null
                 if (sessionGardee() || compteGarde != null) oublier()
                 personne = null
-                if (etaitConnecte) Messages.afficher("Votre session a expiré. Connectez-vous de nouveau.", "avertissement")
+                if (etaitConnecte && !voulue) Messages.afficher("Votre session a expiré. Connectez-vous de nouveau.", "avertissement")
             }
             Lecture.COUPURE -> {
                 coupee = true
@@ -2862,7 +2863,7 @@ object Session {
         Coffre.effacer(CLE_COMPTE)
         // Ce que l'appareil gardait pour ce compte (ses données locales) s'en va aussi.
         compte?.let { quandCompteSupprime?.invoke(it) }
-        relire()
+        relire(voulue = true)
     }
 
     /** Ce que « supprimer mon compte » efface en plus sur l'appareil : les données locales de ce compte. */
@@ -2874,7 +2875,7 @@ object Session {
         oublier()
         // Même sans réseau : les données de ce compte ne restent pas à l'écran.
         Coffre.effacer(CLE_COMPTE)
-        relire()
+        relire(voulue = true)
     }
 
     /** Une action sur le compte : refusée, le message s'affiche ; vrai si elle a réussi. */

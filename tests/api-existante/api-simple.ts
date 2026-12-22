@@ -98,7 +98,7 @@ namespace Humalis;
 public static class Langues { public static System.Globalization.CultureInfo Culture => V.Fr; public static string Actuelle => "fr"; }
 public static class Configuration { public static string Serveur = "http://127.0.0.1:9"; public static string? ErreurDeLApi; }
 public static class Coffre { static readonly Dictionary<string, string> d = new(); public static string? Lire(string c) => d.GetValueOrDefault(c); public static void Ecrire(string c, string v) => d[c] = v; public static void Effacer(string c) => d.Remove(c); }
-public static class Messages { public static void Afficher(string t, string g = "info") => Console.WriteLine("message : " + t); }
+public static class Messages { public static readonly List<string> Dits = new(); public static void Afficher(string t, string g = "info") { Dits.Add(t); Console.WriteLine("message : " + t); } }
 public static class UI { public static Task OuvrirExterne(string u) => Task.CompletedTask; }
 public static class Limites { public static string? Faute(string a, string v, string? i, Fiche e) => null; }
 public sealed class Signal { public object? Valeur; public Signal(object? v = null) { Valeur = v; } public object? Lire() => Valeur; public void Ecrire(object? v) { Valeur = v; } }

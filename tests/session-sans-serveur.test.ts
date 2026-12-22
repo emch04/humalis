@@ -72,7 +72,7 @@ describe('la session quand le serveur ne répond pas', () => {
   ];
   const ATTENDU = CAS.map(([e, , a]) => `${e} : ${a}`);
   /** Le serveur ne répond jamais : la page s'ouvre quand même. Puis il revient, et refuse : la session se ferme d'elle-même. */
-  const SUITE = ['muet : 7 g jeton, vite', 'revenu : personne vide', 'visiteur : personne vide', 'autre compte : personne jeton', 'autre compte, revenu : 7 g jeton'];
+  const SUITE = ['muet : 7 g jeton, vite', 'revenu : personne vide, dit', 'visiteur : personne vide', 'autre compte : personne jeton', 'autre compte, revenu : 7 g jeton', 'déconnexion voulue : personne vide, sans un mot'];
 
   it.skipIf(!avecSwift)('Swift', async () => {
     const lignes = await jouerSwift(app(base), `
@@ -102,7 +102,7 @@ let r = Session()
 await r.attendre()
 await serveur("refuse")
 for _ in 0..<80 where r.connecte { try? await Task.sleep(for: .milliseconds(100)) }
-dire("revenu : " + montrer(r))
+dire("revenu : " + montrer(r) + (Messages.commun.liste.contains { $0.texte.contains("expiré") } ? ", dit" : ", tu"))
 await serveur("panne")
 let v = Session()
 await v.attendre()
@@ -115,7 +115,12 @@ await b.ouvrirSession(.fiche(["data": .fiche(["token": .texte("jeton-b")])]))
 dire("autre compte : " + montrer(b))
 await serveur("marche")
 for _ in 0..<80 where !b.connecte { try? await Task.sleep(for: .milliseconds(100)) }
-dire("autre compte, revenu : " + montrer(b))`);
+dire("autre compte, revenu : " + montrer(b))
+@MainActor func expirees() -> Int { Messages.commun.liste.filter { $0.texte.contains("expiré") }.reduce(0) { $0 + 1 + $1.repetitions } }
+let dejaDites = expirees()
+await serveur("refuse")
+await b.seDeconnecter()
+dire("déconnexion voulue : " + montrer(b) + (expirees() <= dejaDites ? ", sans un mot" : ", session dite expirée"))`);
     expect(lignes).toEqual([...ATTENDU, ...SUITE]);
   }, 300_000);
 
@@ -149,7 +154,7 @@ dire("autre compte, revenu : " + montrer(b))`);
     Session.attendre()
     serveur("refuse")
     for (i in 0 until 80) if (Session.connecte) kotlinx.coroutines.delay(100)
-    ecrit("revenu : " + montrer())
+    ecrit("revenu : " + montrer() + (if (Messages.dits.any { "expiré" in it }) ", dit" else ", tu"))
     serveur("panne")
     relancer()
     Session.attendre()
@@ -160,7 +165,11 @@ dire("autre compte, revenu : " + montrer(b))`);
     ecrit("autre compte : " + montrer())
     serveur("marche")
     for (i in 0 until 80) if (!Session.connecte) kotlinx.coroutines.delay(100)
-    ecrit("autre compte, revenu : " + montrer())`);
+    ecrit("autre compte, revenu : " + montrer())
+    Messages.dits.clear()
+    serveur("refuse")
+    Session.seDeconnecter()
+    ecrit("déconnexion voulue : " + montrer() + (if (Messages.dits.isEmpty()) ", sans un mot" else ", " + Messages.dits[0]))`);
     expect(lignes).toEqual([...ATTENDU, ...SUITE]);
   }, 300_000);
 
@@ -198,7 +207,7 @@ Relancer();
 await Session.Attendre();
 await Etat("refuse");
 for (var i = 0; i < 80 && Session.Connecte; i++) await System.Threading.Tasks.Task.Delay(100);
-Console.WriteLine("§revenu : " + Montrer());
+Console.WriteLine("§revenu : " + Montrer() + (Messages.Dits.Exists(m => m.Contains("expiré")) ? ", dit" : ", tu"));
 await Etat("panne");
 Relancer();
 await Session.Attendre();
@@ -209,7 +218,11 @@ await Session.Ouvrir(V.FicheDe(("token", "jeton-b")));
 Console.WriteLine("§autre compte : " + Montrer());
 await Etat("marche");
 for (var i = 0; i < 80 && !Session.Connecte; i++) await System.Threading.Tasks.Task.Delay(100);
-Console.WriteLine("§autre compte, revenu : " + Montrer());`);
+Console.WriteLine("§autre compte, revenu : " + Montrer());
+Messages.Dits.Clear();
+await Etat("refuse");
+await Session.SeDeconnecter();
+Console.WriteLine("§déconnexion voulue : " + Montrer() + (Messages.Dits.Count == 0 ? ", sans un mot" : ", " + Messages.Dits[0]));`);
     expect(lignes).toEqual([...ATTENDU, ...SUITE]);
   }, 240_000);
 });

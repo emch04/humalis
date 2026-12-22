@@ -677,7 +677,8 @@ public static class Session
         catch (Exception) { return (Lecture.Coupure, null); }
     }
 
-    private static async Task Relire()
+    /// <param name="voulue">La personne vient de se déconnecter elle-même : le refus attendu du serveur ne se dit pas.</param>
+    private static async Task Relire(bool voulue = false)
     {
         try
         {
@@ -700,7 +701,7 @@ public static class Session
                     var etaitConnecte = personne.Valeur is Fiche;
                     if (SessionGardee) Oublier();
                     personne.Ecrire(null);
-                    if (etaitConnecte) Messages.Afficher("Votre session a expiré. Connectez-vous de nouveau.", "avertissement");
+                    if (etaitConnecte && !voulue) Messages.Afficher("Votre session a expiré. Connectez-vous de nouveau.", "avertissement");
                     break;
                 default:
                     coupee = true;
@@ -918,7 +919,7 @@ public static class Session
         Oublier();
         // Ce que l'appareil gardait pour ce compte (ses données locales) s'en va aussi.
         if (!string.IsNullOrEmpty(compte)) foreach (var oublierAussi in QuandCompteSupprime) await oublierAussi(compte);
-        demande = Relire();
+        demande = Relire(voulue: true);
         await demande;
     }
 
@@ -930,7 +931,7 @@ public static class Session
         FermerLesReponses?.Invoke();
         try { await Envoyer("/auth/logout", new Fiche()); } catch (ErreurHumalis) { }
         Oublier();
-        demande = Relire();
+        demande = Relire(voulue: true);
         await demande;
     }
 

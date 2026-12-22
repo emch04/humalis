@@ -283,8 +283,8 @@ describe('le code produit pour Windows', () => {
     expect([...fichiers].find(([n]) => n.endsWith('.csproj'))![1]).toContain('ExcludeFromSingleFile="true"');
     const page = [...fichiers].find(([n]) => n.startsWith('Pages/') && n.includes('Analyse'))![1];
     expect(page).toContain('private readonly Signal bilan = new(null);');
-    expect(page).toContain('new Effet(() => TableauxPage.Calculer(() => new TableauHumalis(');
-    expect(page).toContain('Etat("bilan"), () => new EtatRequete[] { Etat("ventes") }));');
+    expect(page).toContain('Arreter(new Effet(() => TableauxPage.Calculer(() => new TableauHumalis(');
+    expect(page).toContain('Etat("bilan"), () => new EtatRequete[] { Etat("ventes") })));');
     expect(page).toContain('TableauxPage.Element(() => bilan.Lire() as TableauHumalis, Etat("bilan"), 3)');
     expect(page).toContain('TableauxPage.Chemin(choisi.Lire())');
   });

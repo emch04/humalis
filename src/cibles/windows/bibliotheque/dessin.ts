@@ -474,6 +474,23 @@ public static class Dessin
         return boite;
     }
 
+    /// <summary>Le &lt;label&gt; d'une case : cliquer son texte la coche, comme cliquer la case.</summary>
+    public static BoiteDessinee Etiquette(Func<StyleDessine> style, params object?[] contenu)
+    {
+        var boite = Boite(style, contenu);
+        boite.Touchable = true;
+        boite.MouseLeftButtonUp += (_, e) =>
+        {
+            if (e.Handled || Bascule(boite) is not { IsEnabled: true } saisie) return;
+            e.Handled = true;
+            saisie.Focus();
+            saisie.IsChecked = saisie.IsChecked != true;
+        };
+        return boite;
+    }
+
+    private static ToggleButton? Bascule(UIElement e) => e as ToggleButton ?? (e as Panel)?.Children.OfType<UIElement>().Select(Bascule).FirstOrDefault(b => b is not null);
+
     private static IEnumerable<Control> Trouver(FrameworkElement e) => e switch
     {
         TextBox or PasswordBox => new[] { (Control)e },
@@ -957,10 +974,11 @@ public sealed class BoiteDessinee : Panel, IElementDessin
     protected override Size ArrangeOverride(Size taille)
     {
         var placees = new HashSet<int>();
+        var ppp = VisualTreeHelper.GetDpi(this).DpiScaleX;
         foreach (var (rang, c) in places?.Places ?? new())
         {
             placees.Add(rang);
-            InternalChildren[rang].Arrange(new Rect(c.X, c.Y, Math.Max(0, c.L), Math.Max(0, c.H)));
+            InternalChildren[rang].Arrange(new Rect(c.X, c.Y, Visible(c.L, ppp), Visible(c.H, ppp)));
         }
         for (var i = 0; i < InternalChildren.Count; i++) if (!placees.Contains(i)) InternalChildren[i].Arrange(new Rect(0, 0, 0, 0));
         var z = Dessin.Contexte.Z;
@@ -973,6 +991,9 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         if (InternalChildren.Cast<UIElement>().Any(e => PeinteParLeParent(Dessin.StyleDe(e)))) InvalidateVisual();
         return taille;
     }
+
+    /// <summary>Comme un navigateur : un trait plus fin qu'un pixel de l'écran en garde un ; arrondi à zéro, il disparaîtrait par endroits.</summary>
+    private static double Visible(double cote, double ppp) => cote > 0 && cote * ppp < 1 ? 1 / ppp : Math.Max(0, cote);
 
     private static bool PeinteParLeParent(StyleDessine? s) => s is { Ombres.Length: > 0 } && (s.Coupe || s.Defile || s.DefileCote || s.Contour is not null);
 

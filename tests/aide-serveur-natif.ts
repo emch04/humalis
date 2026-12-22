@@ -90,7 +90,7 @@ object Coffre {
     fun effacer(nom: String) { garde.remove(nom) }
 }
 object Configuration { const val SERVEUR = "${base}"; const val LANGUE_ENVOYEE = "fr"; val ERREUR_DE_L_API: String? = "message" }
-object Messages { fun afficher(t: String, g: String) {} }
+object Messages { val dits = mutableListOf<String>(); fun afficher(t: String, g: String) { dits.add(t) } }
 data class EtatRequete(val statut: String = "repos", val message: String = "")
 object Limites { fun faute(a: String, v: String, id: String?, e: Map<String, Any?>): String? = null }
 fun ouvrirExterne(u: String) {}

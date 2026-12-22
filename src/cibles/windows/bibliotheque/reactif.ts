@@ -34,7 +34,7 @@ public sealed class Signal
 
     public object? Lire()
     {
-        Effet.Courant?.Suivre(this);
+        Effet.Lecteur?.Suivre(this);
         return valeur;
     }
 
@@ -56,8 +56,10 @@ public sealed class Signal
 /// <summary>Un calcul qui suit les variables qu'il lit, relancé quand l'une change.</summary>
 public sealed class Effet : IDisposable
 {
+    // Deux questions à part : à qui appartient ce qui est créé ici, et qui suit ce qui est lu ici.
     [ThreadStatic] private static Effet? courant;
-    public static Effet? Courant => courant;
+    [ThreadStatic] private static Effet? lecteur;
+    internal static Effet? Lecteur => lecteur;
 
     private readonly Action corps;
     private readonly HashSet<Signal> sources = new();
@@ -65,24 +67,39 @@ public sealed class Effet : IDisposable
     private readonly int profondeur;
     private bool fini;
     private bool planifie;
+    private readonly bool racine;
 
-    public Effet(Action corps)
+    public Effet(Action corps) : this(corps, false) { }
+
+    private Effet(Action corps, bool racine)
     {
         this.corps = corps;
-        profondeur = courant is null ? 0 : courant.profondeur + 1;
-        courant?.enfants.Add(this);
+        this.racine = racine;
+        profondeur = courant is null || racine ? 0 : courant.profondeur + 1;
+        if (!racine) courant?.enfants.Add(this);
         Executer();
     }
+
+    /// <summary>La vie d'une page : ce qu'elle crée s'arrête avec elle. Elle-même n'appartient à personne, et rien de ce qu'elle lit ne la refait.</summary>
+    public static Effet Racine(Action corps) => new(corps, true);
 
     /// <summary>Ce qui doit s'arrêter quand la zone qui l'a créé est redessinée (une minuterie).</summary>
     public static void Attacher(IDisposable chose) => courant?.enfants.Add(chose);
 
-    /// <summary>Exécute sans rien suivre : ce qui est lu ici n'abonne pas l'effet courant.</summary>
+    /// <summary>Exécute sans rien suivre : ce qui est lu ici n'abonne pas l'effet courant. Ce qui est créé ici lui appartient toujours.</summary>
     public static T SansSuivre<T>(Func<T> lire)
     {
-        var avant = courant;
-        courant = null;
-        try { return lire(); } finally { courant = avant; }
+        var avant = lecteur;
+        lecteur = null;
+        try { return lire(); } finally { lecteur = avant; }
+    }
+
+    /// <summary>Exécute une action partie d'une réaction : elle n'abonne pas l'effet courant, et ce qu'elle crée ne lui appartient pas.</summary>
+    public static void APart(Action action)
+    {
+        var (avant, lisait) = (courant, lecteur);
+        (courant, lecteur) = (null, null);
+        try { action(); } finally { (courant, lecteur) = (avant, lisait); }
     }
 
     internal void Suivre(Signal s)
@@ -95,9 +112,15 @@ public sealed class Effet : IDisposable
         if (fini) return;
         planifie = false;
         Nettoyer();
-        var avant = courant;
-        courant = this;
-        try { corps(); } finally { courant = avant; }
+        var (avant, lisait) = (courant, lecteur);
+        (courant, lecteur) = (this, racine ? null : this);
+        try { corps(); }
+        finally
+        {
+            (courant, lecteur) = (avant, lisait);
+            // Arrêté pendant qu'il s'exécutait (une page qui en ouvre une autre) : ce qu'il a créé depuis s'arrête aussi.
+            if (fini) Nettoyer();
+        }
     }
 
     private void Nettoyer()

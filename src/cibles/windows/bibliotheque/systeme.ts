@@ -861,6 +861,7 @@ public sealed class FenetrePrincipale : Window
             };
         }
 
+        Loaded += (_, _) => Dispatcher.InvokeAsync(Rentrer, DispatcherPriority.Loaded);
         Routeur.Montrer += Afficher;
         // De retour d'un paiement ouvert dans le navigateur : la page relit ses données (la fiche payée).
         Activated += async (_, _) =>
@@ -896,6 +897,9 @@ public sealed class FenetrePrincipale : Window
         else cadre.ClearValue(MinHeightProperty);
     }
 
+    /// <summary>Tout ce que la page montrée suit, son en-tête et son pied compris.</summary>
+    private Effet? vie;
+
     private void Afficher(PageHumalis page)
     {
         Title = page.Titre;
@@ -903,10 +907,39 @@ public sealed class FenetrePrincipale : Window
         // Une page dessinée tient dans la fenêtre : ce sont ses zones qui défilent. « en pleine fenetre », elle défile si elle est plus haute.
         defilement.VerticalScrollBarVisibility = page.Dessinee && !page.PleineFenetre ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         foreach (var (bouton, nom) in boutonsOnglets) bouton.IsChecked = nom == page.Nom;
-        entete.Content = page.SansEntete ? null : construireEntete?.Invoke();
-        pied.Content = page.SansPied ? null : construireP?.Invoke();
-        contenu.Content = page.Construire();
+        // Ce que la page d'avant suivait s'arrête : sinon elle répondrait encore, derrière celle-ci.
+        vie?.Dispose();
+        vie = Effet.Racine(() =>
+        {
+            entete.Content = page.SansEntete ? null : construireEntete?.Invoke();
+            pied.Content = page.SansPied ? null : construireP?.Invoke();
+            contenu.Content = page.Construire();
+        });
         defilement.ScrollToTop();
+    }
+
+    /// <summary>La fenêtre revient devant (après une page ouverte dans le navigateur) ; réduite, elle le reste.</summary>
+    public void PasserDevant()
+    {
+        if (IsActive || WindowState == WindowState.Minimized) return;
+        // Windows laisse rarement une application passer devant une autre : « au premier plan », un instant, le permet.
+        var toujours = Topmost;
+        Topmost = true;
+        Activate();
+        Topmost = toujours;
+    }
+
+    /// <summary>À l'ouverture : la fenêtre qui dépasse de la place libre (la barre des tâches la prend) revient en son milieu.</summary>
+    private void Rentrer()
+    {
+        if (WindowState != WindowState.Normal || ActualWidth <= 0) return;
+        var place = SystemParameters.WorkArea;
+        if (ActualHeight > place.Height) Height = place.Height;
+        if (ActualWidth > place.Width) Width = place.Width;
+        var (l, h) = (Math.Min(ActualWidth, place.Width), Math.Min(ActualHeight, place.Height));
+        if (Left >= place.Left && Top >= place.Top && Left + l <= place.Right && Top + h <= place.Bottom) return;
+        Left = place.Left + (place.Width - l) / 2;
+        Top = place.Top + (place.Height - h) / 2;
     }
 
     private void QuandTouche(object sender, KeyEventArgs e)

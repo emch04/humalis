@@ -160,6 +160,8 @@ public static class ConnexionGoogleHumalis
             }
             // L'écoute se ferme dès ce retour : un second appel sur ce port ne trouve plus personne.
             ecoute.Stop();
+            // La personne est encore dans le navigateur : l'application revient devant.
+            UI.PasserDevant();
             if (recus.TryGetValue("error", out var erreur))
                 throw new ErreurHumalis(erreur == "access_denied" ? "La connexion avec Google a été annulée." : "Google a refusé la connexion.");
             if (!recus.TryGetValue("code", out var code) || code.Length == 0) throw new ErreurHumalis("Google n'a pas donné de code de connexion : rien n'est parti.");

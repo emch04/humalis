@@ -422,7 +422,7 @@ export class GenerateurBloc implements HoteActions {
       champsEtat.push(`private readonly Signal ${nomsCalculs[i]} = new(null);`);
       const construction = c.valeur.type === 'tableau' ? this.x.tableauCs(c.valeur.noeud) : `TableauxPage.Present(${this.x.expr(c.valeur)})`;
       const attente = this.variablesLues(c.valeur).filter((nom) => tableaux.has(nom)).map((nom) => `Etat(${chaineCs(nom)})`);
-      this.constructeur.push(`new Effet(() => TableauxPage.Calculer(() => ${construction}, ${nomsCalculs[i]}, Etat(${chaineCs(c.nom)}), () => new EtatRequete[] { ${attente.join(', ')} }));`);
+      this.constructeur.push(`Arreter(new Effet(() => TableauxPage.Calculer(() => ${construction}, ${nomsCalculs[i]}, Etat(${chaineCs(c.nom)}), () => new EtatRequete[] { ${attente.join(', ')} })));`);
     });
     for (const { g, boucles } of this.enAttente) this.enregistrer(g, boucles);
     for (const g of ecran.gestionnaires) this.enregistrer(g, []);
