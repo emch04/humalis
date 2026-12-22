@@ -6,6 +6,7 @@
 import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
 import { recoitUneSuite } from '../commun/suites-recues.js';
 import { dicte } from '../commun/dictee-web.js';
+import { reglablesDeLaLigne } from '../commun/largeur-native.js';
 import { enregistreSansFenetre } from '../commun/enregistrement-web.js';
 import { parleEnDirect } from '../commun/voix-web.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
@@ -32,7 +33,7 @@ import type { Reglages, Action, ArgumentsPage, Ecran, Gestionnaire, NoeudVue, Op
 import { EcrivainActions, type HoteActions } from './actions.js';
 import { sequencesKotlin } from './sequence.js';
 import { EcrivainKotlin } from './ecrivain.js';
-import { chaineKotlin, cleJson, nomComposant, nomKotlin } from './noms.js';
+import { chaineKotlin, cleJson, messageKotlin, nomComposant, nomKotlin } from './noms.js';
 import type { CssAndroid, StyleCompose } from './css.js';
 import { modificateurs, styleTexte, type SorteVue } from './styles.js';
 import { etatsPartages, nomEtatRequete, Valeurs, type Portee } from './valeurs.js';
@@ -1238,7 +1239,7 @@ export class GenerateurPage implements HoteActions {
       const fonction = table?.get(nomStyleNatif(c.replace(/^android:/, '')));
       return fonction ? [{ classe: c, fonction }] : [];
     });
-    const style = this.app.css.style((classes ?? []).filter((c) => !natives.some((n) => n.classe === c)), sorte);
+    const style = this.app.css.style((classes ?? []).filter((c) => !natives.some((n) => n.classe === c)), sorte, sorte === 'bloc' && this.blocPlein);
     return natives.length ? { ...style, dehors: natives.map((n) => `.${n.fonction}()`).join('') + style.dehors } : style;
   }
 
@@ -1562,7 +1563,22 @@ export class GenerateurPage implements HoteActions {
     }
   }
 
-  private ecrireBloc(e: EcrivainKotlin, noeudRecu: Extract<NoeudVue, { type: 'bloc' }>): void {
+  /** Le bloc en cours remplit la largeur que sa ligne lui donne (il est réglable, ou à côté d'un bloc réglable). */
+  private blocPlein = false;
+  /** Les blocs d'une ligne qui a un bord réglable. */
+  private readonly rangeesReglees = new Set<NoeudVue>();
+
+  /** « largeur reglable dans l », directement dans une ligne : son bord se glisse, son voisin prend la place qui reste. */
+  private ecrireBloc(e: EcrivainKotlin, recu: Extract<NoeudVue, { type: 'bloc' }>): void {
+    const lue = recu.largeurReglable !== undefined && this.rangeesReglees.has(recu) ? this.portee.variables.get(recu.largeurReglable) : undefined;
+    if (!lue) { this.ecrireBlocNu(e, recu); return; }
+    const { naturelle, minimum, maximum } = this.app.css.largeurs(recu.classes);
+    const dp = (nom: string, n?: number) => (n ? [`${nom} = ${n}.dp`] : []);
+    const reglages = [lue, `{ ${lue} = it }`, `depart = ${recu.largeurDeDepart === undefined ? 'null' : nombreKt(recu.largeurDeDepart)}`, ...dp('naturelle', naturelle), ...dp('minimum', minimum), ...dp('maximum', maximum), `nom = ${messageKotlin('Régler la largeur', { langues: (this.app.langues ?? ['fr']).map((code) => ({ code })) } as never)}`];
+    e.bloc(`BlocReglableHumalis(${reglages.join(', ')}) {`, () => this.ecrireBlocNu(e, recu));
+  }
+
+  private ecrireBlocNu(e: EcrivainKotlin, noeudRecu: Extract<NoeudVue, { type: 'bloc' }>): void {
     if (noeudRecu.natif && this.ecrireNatif(e, noeudRecu)) return;
     // « ligne avec nom "…" et cliquable : » : le bloc entier reçoit le toucher, et TalkBack lit son nom.
     const bouton = boutonDuBloc(noeudRecu), noeud = sansBoutonDuBloc(noeudRecu);
@@ -1572,11 +1588,15 @@ export class GenerateurPage implements HoteActions {
     const borne = contientZoneDefilante(noeud);
     const options = borne ? noeud.options.map((o) => (o.nom === 'hauteur' && o.valeur === 'ecran' ? { nom: 'hauteur', valeur: 'ecran_exact' } : o)) : noeud.options;
     const valeur = (nom: string) => options.find((o) => o.nom === nom)?.valeur;
+    const plein = this.rangeesReglees.has(noeudRecu);
+    this.blocPlein = plein;
     const css = this.css(noeud.classes, 'bloc', noeud.classesSi);
+    this.blocPlein = false;
+    const minimum = plein && noeud.largeurReglable === undefined ? this.app.css.largeurs(noeud.classes).minimum : undefined;
     const espace = { aucune: 0, petite: 8, moyenne: 16, grande: 32 }[valeur('espacement') ?? ''] ?? (css.ecartSelon ? css.ecartSelon(noeud.genre === 'grille' ? 16 : 12) : css.ecart !== undefined ? Number(css.ecart.toFixed(2)) : noeud.genre === 'grille' ? 16 : 12);
     const gestes = noeud.id !== undefined ? this.gestes.get(noeud.id) : undefined;
     const sens = (['gauche', 'droite', 'haut', 'bas'] as const).filter((s) => gestes?.[s]);
-    const exterieur = (borne ? '.borneeHumalis()' : '') + auClic + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '');
+    const exterieur = (minimum ? `.minimumHumalis(${minimum}.dp)` : '') + (borne ? '.borneeHumalis()' : '') + auClic + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '');
     // Le style entoure la zone ; ce qui défile est dedans, avec sa propre colonne.
     const m = defilement ? '' : exterieur;
     const zone = (ecrire: () => void, plein = '') => (defilement ? e.bloc(`ZoneDefilanteHumalis(Modifier${plein}${exterieur}${defilement.depuisLeBas ? `, depuisLeBas = true${noeud.id !== undefined && this.app.filsSuivis ? `, suiviPar = FilsHumalis.fil(${chaineKotlin(noeud.id)})` : ''}` : ''}) {`, ecrire) : ecrire());
@@ -1593,7 +1613,9 @@ export class GenerateurPage implements HoteActions {
           const alignement = { debut: 'Alignment.Top', centree: 'Alignment.CenterVertically', fin: 'Alignment.Bottom' }[valeur('alignement') ?? (borne ? 'debut' : 'centree')] ?? 'Alignment.CenterVertically';
           const avant = this.dansLigne;
           this.dansLigne = true;
-          zone(() => e.bloc(`LigneHumalis(Modifier${m}, espacement = ${noeud.genre === 'filAriane' ? 8 : espace}.dp, repartition = ${chaineKotlin(valeur('repartition') ?? 'debut')}, alignement = ${alignement}) {`, () => {
+          const reglee = reglablesDeLaLigne(noeudRecu).length > 0;
+          if (reglee) for (const c of noeud.corps) this.rangeesReglees.add(c);
+          zone(() => e.bloc(`${reglee ? 'LigneRegleeHumalis' : 'LigneHumalis'}(Modifier${m}, espacement = ${noeud.genre === 'filAriane' ? 8 : espace}.dp${reglee ? '' : `, repartition = ${chaineKotlin(valeur('repartition') ?? 'debut')}`}, alignement = ${alignement}) {`, () => {
             noeud.corps.forEach((enfant, i) => {
               if (noeud.genre === 'filAriane' && i > 0) e.ligne('Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clearAndSetSemantics { })');
               this.ecrireNoeud(e, enfant);

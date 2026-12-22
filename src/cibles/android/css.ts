@@ -396,8 +396,16 @@ export class CssAndroid {
   }
 
   /** Ce que donnent les classes ; un bloc garde la hauteur de son contenu, une taille fixe pensée pour une page web le ferait déborder. */
-  style(classes: string[], sorte: 'texte' | 'bouton' | 'bloc' | 'autre'): StyleCompose {
+  /** « width », « min-width » et « max-width » de ces classes, en points. */
+  largeurs(classes: string[]): { naturelle?: number; minimum?: number; maximum?: number } {
     const r = this.vise(classes) ? this.rendu(classes) : {};
+    return { ...(typeof r.largeur === 'number' ? { naturelle: r.largeur } : {}), ...(r.largeurMin ? { minimum: r.largeurMin } : {}), ...(typeof r.largeurMax === 'number' ? { maximum: r.largeurMax } : {}) };
+  }
+
+  style(classes: string[], sorte: 'texte' | 'bouton' | 'bloc' | 'autre', plein = false): StyleCompose {
+    const r = this.vise(classes) ? this.rendu(classes) : {};
+    // À côté d'un bord réglable, la ligne donne sa largeur au bloc : il la remplit.
+    if (plein) Object.assign(r, { largeur: 'infini', largeurMin: undefined, largeurMax: undefined });
     if (sorte === 'bloc') Object.assign(r, { hauteur: undefined, hauteurMin: undefined, hauteurMax: undefined });
     const texte = new Map<string, string>();
     if (r.taille !== undefined) texte.set('fontSize', `${nombre(r.taille)}.sp`);

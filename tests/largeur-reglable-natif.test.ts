@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { verifierLargeurPourLaCible } from '../src/cibles/appareil.js';
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { compiler } from '../src/compilateur.js';
@@ -89,5 +90,23 @@ describe('Apple', () => {
   });
   it('un programme sans bord réglable ne change pas', () => {
     expect(swift(ORDINAIRE('>ligne :', '>>bloc :', '>>>texte "{l}"', '>>bloc :', '>>>texte "B"'), CSS)).not.toMatch(/Reglable|alignment: \.leading\)/);
+  });
+});
+
+describe('Android', () => {
+  const kotlin = (a: Parameters<typeof genererProjetAndroid>[0], css = '') => (genererProjetAndroid({ ...a, css: [css] }, O) as { fichiers: Map<string, string> }).fichiers;
+  const page = (f: Map<string, string>) => String([...f].find(([n]) => n.endsWith('PageAccueil.kt'))![1]);
+  it('dans une ligne, le bord se glisse, dans les limites de son style', () => {
+    const f = kotlin(LIGNE, `${CSS}.voisin{min-width:180px}`);
+    expect(page(f)).toMatch(/LigneRegleeHumalis\(Modifier, espacement = 12\.dp, alignement = Alignment\.CenterVertically\) \{/);
+    expect(page(f)).toMatch(/BlocReglableHumalis\(l, \{ l = it \}, depart = 300\.0, naturelle = 280\.dp, minimum = 220\.dp, maximum = 440\.dp, nom = "Régler la largeur"\) \{/);
+    expect(page(f).match(/ColonneHumalis\(Modifier\.fillMaxWidth\(\)/g)).toHaveLength(2);
+    expect(page(f)).not.toMatch(/\.width\(280\.dp\)|widthIn\(min = 220/);
+    expect([...f.keys()].some((n) => n.endsWith('/LargeurReglable.kt'))).toBe(true);
+  });
+  it('un programme sans bord réglable ne change pas', () => {
+    const f = kotlin(ORDINAIRE('>ligne :', '>>bloc :', '>>>texte "{l}"', '>>bloc :', '>>>texte "B"'), CSS);
+    expect(page(f)).not.toMatch(/Reglable|LigneReglee/);
+    expect([...f.keys()].some((n) => n.endsWith('/LargeurReglable.kt'))).toBe(false);
   });
 });

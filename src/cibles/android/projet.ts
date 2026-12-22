@@ -80,6 +80,7 @@ import { avecSonsSuivisKotlin, SONS_KT, VOIX_KT } from './voix.js';
 import { suitLesFils, suitLesSons } from '../commun/voix-web.js';
 import { sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { FIL_KT } from './fil.js';
+import { LARGEUR_KT } from './largeur.js';
 import { MISE_EN_FORME_ANDROID } from './mise-en-forme.js';
 import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, lecteurMediaSourceKotlin, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, serveurKotlin, VALEURS_KT, kotlin } from './bibliotheque.js';
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
@@ -1227,6 +1228,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   const codePages = [...fichiers.values()].join('\n');
   if (/TexteMisEnFormeHumalis\(/.test(codePages)) ecrireCode('MiseEnForme.kt', kotlin(paquet, MISE_EN_FORME_ANDROID));
   if (/ZoneDefilanteHumalis\(/.test(codePages)) ecrireCode('Fil.kt', kotlin(paquet, FIL_KT));
+  if (/BlocReglableHumalis\(/.test(codePages)) ecrireCode('LargeurReglable.kt', kotlin(paquet, LARGEUR_KT));
   if (/\.(gesteHumalis|zoomHumalis)\(/.test(codePages)) ecrireCode('Gestes.kt', kotlin(paquet, GESTES_KT));
   const avecParlerAgent = /\bparlerAgent(?:OuEchouer)?\(/.test(codePages);
   if (avecParlerAgent) {
