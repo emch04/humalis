@@ -902,7 +902,7 @@ public sealed class PageDessinee : Grid
 `;
 
 /** La table des dessins du projet : les icônes nommées, puis celles que le CSS donne en fond ou en masque. */
-export function tableDesIconesCs(icones: IconeDessinee[], masques: IconeDessinee[]): string {
+export function tableDesIconesCs(icones: IconeDessinee[], masques: IconeDessinee[], site: [string, string][] = []): string {
   const json = (i: IconeDessinee) => chaineCs(JSON.stringify({ largeur: i.largeur, hauteur: i.hauteur, traces: i.traces.map(({ anim: _a, ...t }) => t), ...(i.cadrage ? { cadrage: i.cadrage } : {}), ...(i.alignement ? { alignement: i.alignement } : {}) }));
   return `
 /// <summary>Les dessins du projet : « utiliser icones », et ceux que nomme le CSS.</summary>
@@ -911,6 +911,11 @@ public static class IconesDessinees
     public static readonly Dictionary<string, IconeDessin> Table = new()
     {
 ${icones.map((i) => `        [${chaineCs(i.nom)}] = IconeDessin.Lire(${json(i)}),`).join('\n')}
+    };
+    /// <summary>Les icônes du catalogue, telles que le site les trace.</summary>
+    public static readonly Dictionary<string, string> Site = new()
+    {
+${site.map(([nom, svg]) => `        [${chaineCs(nom)}] = ${chaineCs(svg)},`).join('\n')}
     };
     public static readonly IconeDessin[] Masques =
     {

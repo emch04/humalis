@@ -33,11 +33,12 @@ function iconesEmployees(valeur: unknown, noms = new Set<string>()): Set<string>
 
 /**
  * Les icônes à dessiner : celles du projet (« utiliser icones »), qui passent devant celles de Windows, et celles du
- * catalogue que la police n'a pas. Nom → intérieur du SVG.
+ * catalogue que la police n'a pas. Nom → intérieur du SVG. `toutes` : aussi celles de la police, pour une page dessinée, qui a
+ * les mêmes icônes que le site.
  */
-export function iconesADessiner(application: Application): [string, string][] {
+export function iconesADessiner(application: Application, toutes = false): [string, string][] {
   return [...iconesEmployees(application)].sort().flatMap((nom): [string, string][] => {
-    if (GLYPHES.has(nom) && !estIconeDuProjet(nom)) return [];
+    if (!toutes && GLYPHES.has(nom) && !estIconeDuProjet(nom)) return [];
     const lucide = chercherIcone(nom)?.lucide;
     const forme = lucide ? FORMES_LUCIDE[lucide] : undefined;
     return forme ? [[nom, forme]] : [];

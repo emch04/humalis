@@ -770,7 +770,7 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
     }
     fichiers.set('Humalis/PlacerDessin.cs', PLACER_DESSIN_CS);
     fichiers.set('Humalis/PeindreDessin.cs', PEINDRE_DESSIN_CS);
-    fichiers.set('Humalis/Dessin.cs', DESSIN_CS + tableDesIconesCs(application.iconesDessinees ?? [], css.iconesDeMasque));
+    fichiers.set('Humalis/Dessin.cs', DESSIN_CS + tableDesIconesCs(application.iconesDessinees ?? [], css.iconesDeMasque, iconesADessiner(application, true)));
     const systeme = systemeDessine(application, css);
     fichiers.set('Humalis/StylesDessines.cs', `// Produit par Humalis : les styles des pages « dessinee pour », tels que leur CSS les donne.\nnamespace Humalis;\n\npublic static class StylesDessines\n{\n${css.table.map((j, i) => `    public static readonly StyleDessine s${i} = StyleDessine.Lire(${chaineCs(j)});`).join('\n')}\n}\n${systeme}`);
   }

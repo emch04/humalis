@@ -255,12 +255,17 @@ export class EcrivainDessin {
     return this.avecEtat(recu, code);
   }
 
+  /** Le nom d'une icône qu'une condition choisit. */
+  private choixDIcone(choix: Valeur): string {
+    return codeDuChoix(choix, (t) => this.x.condition(t), (nom) => chaineCs(nom), (c, a, b) => `(${c} ? ${a} : ${b})`);
+  }
+
   /** L'icône d'un élément, avec le nom qu'une condition peut choisir. */
   private icone(n: Element): string[] {
     const r = n.reglages;
     if (!r?.icone) return [];
     const entree = this.h.exact.icone(n);
-    const nom = r.iconeValeur ? codeDuChoix(r.iconeValeur, (t) => this.x.condition(t), (x) => chaineCs(x), (c, a, b) => `(${c} ? ${a} : ${b})`) : chaineCs(r.icone);
+    const nom = r.iconeValeur ? this.choixDIcone(r.iconeValeur) : chaineCs(r.icone);
     return [`Dessin.Icone(${entree ? this.style(entree) : '() => StyleDessine.Plein'}, () => ${nom})`];
   }
 
@@ -331,7 +336,7 @@ export class EcrivainDessin {
     const entree = this.h.exact.de(n);
     if (entree?.masque) return undefined;
     if (entree && n.genre === 'icone') {
-      const nom = n.reglages.icone !== undefined ? chaineCs(n.reglages.icone) : this.x.enTexte(n.contenu);
+      const nom = n.reglages.iconeValeur ? this.choixDIcone(n.reglages.iconeValeur) : n.reglages.icone !== undefined ? chaineCs(n.reglages.icone) : this.x.enTexte(n.contenu);
       return this.avecEtat(n, `Dessin.Icone(${this.style(entree, n.id)}, () => ${nom})`);
     }
     if (entree && n.genre === 'avatar' && !n.reglages.photo) {

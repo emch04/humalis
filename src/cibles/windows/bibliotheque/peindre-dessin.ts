@@ -326,6 +326,13 @@ public sealed class IconeTracee : FrameworkElement
         if (IconesDessinees.Table.TryGetValue(nom, out var dessin)) { dessin.Peindre(dc, place, encre); return; }
         var cote = Math.Min(place.Width, place.Height);
         if (cote <= 0) return;
+        if (IconesDessinees.Site.TryGetValue(nom, out var svg))
+        {
+            dc.PushTransform(new TranslateTransform((place.Width - cote) / 2, (place.Height - cote) / 2));
+            Svg.Tracer(dc, svg, encre, cote);
+            dc.Pop();
+            return;
+        }
         var glyphe = new FormattedText(Icones.Glyphe(nom), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(Icones.Police, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), cote, encre, VisualTreeHelper.GetDpi(this).PixelsPerDip);
         dc.DrawText(glyphe, new Point((place.Width - glyphe.Width) / 2, (place.Height - glyphe.Height) / 2));
     }
