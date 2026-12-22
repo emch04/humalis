@@ -20,7 +20,19 @@ const app = (s: string) => compiler(s).application!;
 const options = { nom: 'Essai', source: 'a.humalis' } as never;
 const tout = (f: Map<string, unknown>, motif: RegExp) => [...f].filter(([n]) => motif.test(n)).map(([, c]) => String(c)).join('\n');
 
+/** Une API qui a ses propres règles : elle donne l'identifiant public de Google, et échange elle-même le code. */
+const API = ['source "api" :', '>adresse "https://api.exemple.org"', '>donnee reglage :', '>>googleClientId : texte', '>route "externes" :', '>>lire reglage', '>donnee demande :', '>>code : texte', '>>preuve : texte', '>>retour : texte', '>>resterConnecte : booleen', '>route "google/echange" :', '>>creer demande', ''];
+const PAR_API = programme(...API, 'page "accueil" :', '>variable accord = rien', '>variable externes = rien', '>variable rester = vrai', '>quand la page se charge :', '>>envoyer requete vers "externes" de la source "api" dans externes', '>titre "Connexion"', '>bouton "Entrer"', '>quand l\'utilisateur clique sur "Entrer" :', '>>si externes est different de rien :',
+  '>>>demander un accord a google avec identifiant externes.googleClientId dans accord', '>>>envoyer requete vers "google/echange" de la source "api" avec code = accord.code et preuve = accord.preuve et retour = accord.retour et resterConnecte = rester');
+
 describe('demander un accord a google — la phrase', () => {
+  it('avec l’identifiant donné par une API : sans serveur Humalis', () => {
+    expect(erreurs(PAR_API)).toEqual([]);
+    expect(dits(PAGE(['demander un accord a google avec identifiant dans accord']))).toContain('avec identifiant externes.googleClientId dans accord');
+    expect(dits(PAGE(['demander un accord a google avec code "x" dans accord']))).toContain('avec identifiant externes.googleClientId dans accord');
+    expect(erreurs(PAGE(['demander un accord a google avec identifiant 12 dans accord'])).join()).toContain("l'identifiant de Google est un nombre");
+    expect(erreurs(PAR_API.replace(' avec identifiant externes.googleClientId', '')).join()).toMatch(/un bloc serveur "…" :\. Une API le donne elle-même/);
+  });
   it('se lit dans un événement, et ses trois valeurs partent dans une requête', () => {
     expect(erreurs(SIMPLE)).toEqual([]);
     expect(erreurs(ESSAI)).toEqual([]);
@@ -43,6 +55,10 @@ describe('demander un accord a google — la phrase', () => {
 });
 
 describe('demander un accord a google — les applications', () => {
+  it('l’identifiant de l’API part au navigateur, sans rien demander d’autre', () => {
+    expect(tout(genererProjetApple(app(PAR_API), options).fichiers, /\.swift$/)).toMatch(/await Session\.commun\.accordGoogleOuDire\(identifiant: .*googleclientid.*\) else/i);
+    expect(tout(genererProjetWindows(app(PAR_API), options).fichiers as never, /\.cs$/)).toMatch(/ConnexionGoogleHumalis\.Accord\(false, .*googleclientid.*\);/i);
+  });
   it('Mac : le navigateur, l’écoute locale et son droit ; refusée, la suite s’arrête', () => {
     const { fichiers } = genererProjetApple(app(SIMPLE), options);
     expect(tout(fichiers, /\.swift$/)).toMatch(/guard let (accord\d+) = await Session\.commun\.accordGoogleOuDire\(\) else \{ return \}\n\s+accord = \1/);

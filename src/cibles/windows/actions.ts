@@ -644,7 +644,7 @@ export class EcrivainActions {
         const lieu = this.lieu(a.resultat);
         if (!lieu) return;
         const n = ++this.numero;
-        e.ligne(`var hAccord${n} = await ConnexionGoogleHumalis.Accord(${c.essai ? 'true' : 'false'});`);
+        e.ligne(`var hAccord${n} = await ConnexionGoogleHumalis.Accord(${c.essai ? 'true' : 'false'}${a.identifiant ? `, ${this.x.enTexte(a.identifiant)}` : ''});`);
         e.ligne(`if (hAccord${n} is null) return;`);
         e.ligne(this.affecter(lieu, a.resultat, `hAccord${n}`));
         return;

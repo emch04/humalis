@@ -2600,9 +2600,12 @@ class AnalysePage {
         const nom = 'demander un accord a google';
         if (contexte === 'vue') this.horsEvenement(nom, instruction.ligne);
         if (contexte === 'evenement') this.cadre.attente = true;
-        // L'identifiant de client de l'application est public, et réglé sur le serveur : l'application le lui demande.
-        if (!this.liens.connexionGoogle) {
-          this.erreur(`« ${nom} » lit sur le serveur l'identifiant que Google a donné à l'application : ajoutez la ligne « connexion google » dans ${this.liens.serveur !== undefined ? `le serveur "${this.liens.serveur}"` : 'un bloc serveur "…" :'}.`, instruction.ligne);
+        // L'identifiant de client de l'application est public : une API le donne, ou il est réglé sur le serveur Humalis, qui le dit.
+        if (instruction.identifiant) {
+          const type = this.typeDe(instruction.identifiant);
+          if (estConnu(type) && type.genre !== 'texte') this.erreur(`l'identifiant de Google est ${decrireType(type)} : donnez le texte que l'API rend, par exemple avec identifiant externes.googleClientId.`, instruction.ligne);
+        } else if (!this.liens.connexionGoogle) {
+          this.erreur(`« ${nom} » lit sur le serveur l'identifiant que Google a donné à l'application : ajoutez la ligne « connexion google » dans ${this.liens.serveur !== undefined ? `le serveur "${this.liens.serveur}"` : 'un bloc serveur "…" :'}. Une API le donne elle-même : demander un accord a google avec identifiant externes.googleClientId dans ${instruction.resultat}.`, instruction.ligne);
         }
         const recoit = this.variable(instruction.resultat, instruction.ligne);
         if (recoit && estConnu(recoit.type) && ['texte', 'nombre', 'booleen', 'liste', 'date'].includes(recoit.type.genre)) {

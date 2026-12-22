@@ -86,14 +86,13 @@ public static class ConnexionGoogleHumalis
         await ParLeServeur(bureau, "/auth/google", "/auth/google/echange", null);
     }
 
-    /// <summary>« demander un accord a google dans accord » : le code, sa preuve et l'adresse de retour, à échanger par le serveur ; null si la personne renonce.</summary>
-    public static async Task<object?> Accord(bool dansUnEssai)
+    /// <summary>« demander un accord a google dans accord » : le code, sa preuve et l'adresse de retour, à échanger par le serveur ; null si la personne renonce. L'identifiant de client est public : une API le donne, sinon le serveur Humalis.</summary>
+    public static async Task<object?> Accord(bool dansUnEssai, string? identifiant = null)
     {
         try
         {
-            var (statut, reglage) = await Session.Direct("/auth/google", "GET", null);
-            var bureau = V.T(V.Champ(reglage, "clientIdBureau"));
-            if (statut is < 200 or >= 300 || bureau.Length == 0) throw new ErreurHumalis(NonProposee);
+            var bureau = identifiant ?? V.T(V.Champ((await Session.Direct("/auth/google", "GET", null)).corps, "clientIdBureau"));
+            if (bureau.Length == 0) throw new ErreurHumalis(NonProposee);
             var verificateur = Base64Url(RandomNumberGenerator.GetBytes(32));
             var (code, retour) = await CodeGoogle(bureau, null, Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verificateur))));
             return V.FicheDe(("code", code), ("preuve", verificateur), ("retour", retour));

@@ -71,6 +71,7 @@ page "essai" :
     variable categorie = "robes"
     variable actif = vrai
     variable photo = rien
+    variable accord = rien
     variable panier = []
     variable produits = [fiche avec nom "Livre" et prix 12]
     variable articles = []

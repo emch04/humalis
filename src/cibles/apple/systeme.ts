@@ -2189,11 +2189,15 @@ extension Session {
     /**
      * « demander un accord a google dans accord » : la page de Google dans le navigateur de l'ordinateur, puis le code, sa preuve
      * et l'adresse de retour. Le serveur les échange avec son secret et vérifie le jeton : aucun jeton n'arrive ici.
+     * L'identifiant de client est public : une API le donne, sinon le serveur Humalis.
      */
-    func accordGoogle() async throws -> ValeurHumalis {
+    func accordGoogle(identifiant: String? = nil) async throws -> ValeurHumalis {
         #if os(macOS)
-        guard let url = URL(string: Serveur.base + "/auth/google"), let (donnees, _) = try? await ReponseBorneeHumalis.lire(URLRequest(url: url), octetsMax: 1_048_576), let lu = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { throw ErreurHumalis.refus(pasDeReponse) }
-        let bureau = lu["clientIdBureau"].enTexte
+        var bureau = identifiant ?? ""
+        if identifiant == nil {
+            guard let url = URL(string: Serveur.base + "/auth/google"), let (donnees, _) = try? await ReponseBorneeHumalis.lire(URLRequest(url: url), octetsMax: 1_048_576), let lu = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { throw ErreurHumalis.refus(pasDeReponse) }
+            bureau = lu["clientIdBureau"].enTexte
+        }
         if bureau.isEmpty { throw ErreurHumalis.refus("La connexion avec Google n'est pas encore réglée pour l'application.") }
         let rendu = try await RetourLocalHumalis.code(identifiant: bureau, avecNonce: false)
         NSApplication.shared.activate()
@@ -2204,8 +2208,8 @@ extension Session {
     }
 
     /** La même, hors de « essayer » : un refus est dit, et rien n'est rendu. */
-    func accordGoogleOuDire() async -> ValeurHumalis? {
-        do { return try await accordGoogle() } catch {
+    func accordGoogleOuDire(identifiant: String? = nil) async -> ValeurHumalis? {
+        do { return try await accordGoogle(identifiant: identifiant) } catch {
             Messages.commun.afficher(raisonDe(error) == pasDeReponse ? "Le serveur n'a pas répondu. Réessayez dans un instant." : raisonDe(error), .erreur)
             return nil
         }

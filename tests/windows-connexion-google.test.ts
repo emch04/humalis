@@ -60,6 +60,7 @@ describe('Windows : se connecter avec Google par une API', () => {
         '§ serveur : code=code-google PKCE=oui nonce=oui retour=oui invitation=INVITE-2 ; session ouverte : oui ; aucun secret, aucun jeton dans l’application : oui',
         '§ serveur Humalis : /auth/google puis /auth/google/echange ; session ouverte : oui',
         '§ accord : code=code-google preuve=oui retour=oui sans nonce=oui ; un seul appel, /auth/google ; session ouverte : non',
+        '§ accord d’une API : client_id=id-api appels=0 ; vide : La connexion avec Google n’est pas proposée sur Windows par ce serveur.',
         '§ accord refusé : rendu=rien, dit « La connexion avec Google a été annulée. » ; dans essayer : La connexion avec Google a été annulée.',
         '§ refus : La connexion avec Google a été annulée.',
         '§ délai : La connexion avec Google n’a pas abouti à temps (la fenêtre a peut-être été fermée) : rien n’est parti.',
@@ -228,6 +229,9 @@ public static class Programme
         var accord = (Fiche)(await ConnexionGoogleHumalis.Accord(true))!;
         Preuve(F(("codeVerifier", accord["preuve"])));
         Console.WriteLine($"§ accord : code={accord["code"]} preuve={Oui(defi == page!["code_challenge"])} retour={Oui(V.T(accord["retour"]) == retour && accord.Count == 3)} sans nonce={Oui(!page.ContainsKey("nonce"))} ; un seul appel, {string.Join(" puis ", Session.Appels.Select(a => a.chemin))} ; session ouverte : {Oui(Session.Ouverte is not null)}");
+        Session.Appels.Clear();
+        await ConnexionGoogleHumalis.Accord(true, "id-api");
+        Console.WriteLine($"§ accord d'une API : client_id={page!["client_id"]} appels={Session.Appels.Count} ; vide : {await Echec(() => ConnexionGoogleHumalis.Accord(true, ""))}");
         var bonne = reponse;
         reponse = p => "?error=access_denied&state=" + Uri.EscapeDataString(p["state"]);
         var rendu = await ConnexionGoogleHumalis.Accord(false);

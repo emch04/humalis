@@ -1467,7 +1467,7 @@ class Construction {
           break;
 
         case 'AccordGoogle':
-          actions.push({ type: 'accordGoogle', resultat: instruction.resultat });
+          actions.push({ type: 'accordGoogle', ...(instruction.identifiant ? { identifiant: this.valeur(instruction.identifiant) } : {}), resultat: instruction.resultat });
           break;
 
         case 'SignatureDefi':

@@ -655,10 +655,11 @@ export class EcrivainActions {
         const cible = this.variable(a.resultat);
         if (!cible) return;
         const ecrire = (lu: string) => `${cible.code} = ${this.v.vers({ code: lu, type: INCONNU_SWIFT, opt: false }, cible.type)}`;
-        if (c.essai) e.ligne(ecrire('try await Session.commun.accordGoogle()'));
+        const identifiant = a.identifiant ? `identifiant: ${this.v.enTexte(a.identifiant)}` : '';
+        if (c.essai) e.ligne(ecrire(`try await Session.commun.accordGoogle(${identifiant})`));
         else {
           const n = `accord${++this.numero}`;
-          e.ligne(`guard let ${n} = await Session.commun.accordGoogleOuDire() else { ${sortie(c)} }`);
+          e.ligne(`guard let ${n} = await Session.commun.accordGoogleOuDire(${identifiant}) else { ${sortie(c)} }`);
           e.ligne(ecrire(n));
         }
         return;

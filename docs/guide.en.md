@@ -7652,11 +7652,86 @@ an address only this computer can see. Create a "desktop app" client ID, then se
 - `GOOGLE_CLIENT_ID_BUREAU`: that client ID;
 - `GOOGLE_CLIENT_SECRET_BUREAU`: its secret. It stays on the server: the app never gets it.
 
+Without them, the Windows app says that sign-in is not offered; the Mac app keeps the system
+window and `GOOGLE_CLIENT_ID_APPLE`. The person has five minutes to finish.
+
 When Google refuses, the person only sees that the login could not be verified. The server log says why, for
 example `401 invalid_client` for a secret copied wrong. The secret is never written there.
 
-Without them, the Windows app says that sign-in is not offered; the Mac app keeps the system
-window and `GOOGLE_CLIENT_ID_APPLE`. The person has five minutes to finish.
+### Asking Google's agreement for an API
+
+`se connecter avec google` does everything at once. An API may have its own rules: "stay signed in", a second code, a
+route of its own. In a Mac or Windows app, then ask only for Google's agreement
+(`demander un accord a google`, "ask Google for an agreement"):
+
+```humalis
+source "api" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee note :
+        id : texte
+        titre : texte
+    route "notes" :
+        lire une liste de note
+
+source "entrees" :
+    adresse "https://api.exemple.org"
+    donnee externes :
+        googleClientId : texte
+    route "auth/externes" :
+        lire externes
+    donnee ouverture :
+        code : texte
+        preuve : texte
+        retour : texte
+        resterConnecte : booleen
+        token : texte
+        refreshToken : texte
+    route "auth/google/echange" :
+        creer ouverture
+
+page "connexion" :
+    variable externes = rien
+    variable accord = rien
+    variable reponse = rien
+    quand la page se charge :
+        envoyer requete vers "auth/externes" de la source "entrees" dans externes
+    titre "Connexion"
+    texte "La page de Google s’ouvre dans ton navigateur."
+    case a cocher "Rester connecté"
+    bouton "Continuer avec Google" avec desactive si externes est rien
+    quand l'utilisateur clique sur "Continuer avec Google" :
+        si externes est different de rien :
+            essayer :
+                demander un accord a google avec identifiant externes.googleClientId dans accord
+                envoyer requete vers "auth/google/echange" de la source "entrees" avec code = accord.code et preuve = accord.preuve et retour = accord.retour et resterConnecte = champ "Rester connecté" dans reponse
+                ouvrir la session avec reponse
+                rediriger vers "notes"
+            si erreur :
+                afficher erreur "Connexion refusée : {raison}"
+
+page "notes" reservee a connecte sinon vers "connexion" :
+    variable notes = []
+    titre "Notes"
+    quand la page se charge :
+        envoyer requete vers "notes" de la source "api" dans notes
+    pour chaque n dans notes :
+        texte n.titre
+```
+
+- `demander un accord a google avec identifiant … dans accord` opens Google's page in the browser. The identifier is the
+  client ID of a "desktop app". It is public: the API may give it to anyone.
+- `accord` receives three texts: `accord.code`, `accord.preuve` (the PKCE proof) and `accord.retour` (the local address
+  Google came back to). Declare it with `variable accord = rien`.
+- The app receives no token. The API exchanges the code with Google, using its secret and the two other values, then
+  verifies the token.
+- With a Humalis server that has the line `connexion google`, write `demander un accord a google dans accord`: the app
+  asks that server for the identifier.
+- If the person gives up, or waits more than five minutes, it is an error that `essayer` catches. Without `essayer`, a
+  message says it and the event stops.
+
+This sentence exists on Mac and Windows only. If the same page is also used on the web or on a phone, put it inside
+`sur macos et windows :`, and keep `se connecter avec google` elsewhere.
 
 ### A session returned by an existing API
 
