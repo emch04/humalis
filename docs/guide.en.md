@@ -8078,6 +8078,9 @@ page "product_page" avec parametre id :
         texte "{product.price en euros}"
 ```
 
+- A page already seen reopens at once: the reads in `quand la page se charge` show their last response, without going through
+  `est en chargement` again, then the new one replaces it. These responses stay in the tab's memory; a send to the source and
+  the end of the session clear them. (Web and desktop.)
 - `est en chargement` (is loading), `est en erreur` (has failed) and `est introuvable` (not found) follow a
   request to a source; `recharger products` runs it again.
 - `est introuvable`: the API answers 404, the record does not exist. It is not an error: `est en erreur` stays false,
