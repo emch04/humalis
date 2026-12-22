@@ -44,3 +44,34 @@ describe('« :last-child » et un calcul local déclaré plus loin', () => {
     expect(ligne).not.toContain('chiffreLu');
   });
 });
+
+/**
+ * La fin d'une carte écrite sous plusieurs conditions, l'une dans l'autre, ou dans un composant : l'élément d'avant n'est le dernier
+ * que si rien ne se montre après lui. Au-delà de quelques conditions, il passait pour le dernier et perdait sa marge du haut.
+ */
+describe('« :last-child » et des conditions l’une dans l’autre', () => {
+  const carte = (...fin: string[]) => programme('utiliser style "./page.css"', '', 'composant "Retour" :', '>parametre courant', '>bouton "Revenir"', '', 'composant "Carte" :', '>parametre cle', '>parametre formule', '>parametre payable',
+    '>bloc avec style "carte" :', '>>bloc avec style "inclus" :', '>>>texte "Inclus"',
+    '>>si cle est egal a formule :', '>>>texte "Actuelle"', '>>sinon :', '>>>si cle est egal a "gratuit" :', '>>>>si formule est egal a "essai" :', '>>>>>texte "Après"', '>>>>sinon :', '>>>>>Retour avec courant formule',
+    '>>>sinon :', ...fin, '', 'page "accueil" dessinee pour 1200 par 760 :', '>variable formule = "pro"', '>variable payable = vrai', '>titre "T"', '>Carte avec cle "gratuit" et formule formule et payable payable');
+  const inclus = (source: string) => {
+    const r = compiler(source);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    const f = genererProjetApple(r.application!, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./page.css', '.carte{display:flex;flex-direction:column}.inclus{flex:1;margin:10px 0 18px}.carte > :last-child{margin-top:auto}']]) }).fichiers;
+    const marges = new Map([...String(f.get('Essai/Humalis/Dessin.swift')).matchAll(/static let (s\d+) = StyleHumalis\.lire\(#"(.*?)"#\)/g)].map((m) => [m[1]!, (JSON.parse(m[2]!) as { ma?: unknown[] }).ma?.[0]]));
+    const code = String(f.get('Essai/Pages/PageAccueil.swift'));
+    const ligne = code.split('\n').find((l) => l.includes('BoiteHumalis(') && [...l.matchAll(/StylesDessines\.(s\d+)/g)].some((m) => (marges.get(m[1]!) as { p?: number })?.p === 10))!;
+    return { ligne, marges: [...new Set([...ligne.matchAll(/StylesDessines\.(s\d+)/g)].map((m) => JSON.stringify(marges.get(m[1]!))))] };
+  };
+  it('toujours suivi : il garde sa marge, sans condition', () => {
+    const { ligne, marges } = inclus(carte('>>>>bouton "Choisir"'));
+    expect(marges).toEqual(['{"p":10}']);
+    expect(ligne).not.toContain('?');
+  });
+  it('suivi sauf dans un cas : la condition exacte, une seule fois', () => {
+    const { ligne, marges } = inclus(carte('>>>>si payable :', '>>>>>bouton "Choisir"'));
+    expect(marges.sort()).toEqual(['"auto"', '{"p":10}']);
+    expect(ligne).toContain('payable');
+    expect(ligne.match(/ \? /g)).toHaveLength(1);
+  });
+});

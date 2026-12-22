@@ -1319,6 +1319,7 @@ export class CssExact {
     const viseDedans = (b: Boite): boolean => [...b.classes].some((cl) => aHas.has(cl)) || (Boolean(b.noeud) && !b.partieDe && idsHas.has(String((b.noeud as { id?: string }).id))) || b.enfants.some(viseDedans);
     const vues = new Set<string>();
     this.presenceSi = new Map();
+    this.marquesDeCote = new WeakMap();
     const presences = (b: Boite) => {
       // Toute branche : un « :has » peut la viser, un « :last-child » peut dépendre d'elle (ses marques ne sont suivies que là où elles servent).
       if (b.branches.length) {
@@ -1481,6 +1482,9 @@ export class CssExact {
               }
               return false;
             };
+            // Des conditions l'une dans l'autre : une seule question, « est-il suivi (ou précédé) d'un frère montré ? », au lieu d'une par branche.
+            const seules = [...(compose.premier || compose.seul ? [false] : []), ...(compose.dernier || compose.seul ? [true] : [])].map((cote) => this.marqueDeCote(vise, cote));
+            if (seules.every((m) => m !== undefined)) { for (const m of seules) if (m) utiles.add(m); continue; }
             const cote = (liste: Boite[]) => (liste.some(certain) || paireComplete(liste) ? [] : liste);
             const autour = [...(compose.premier || compose.seul ? cote(avant) : []), ...(compose.dernier || compose.seul ? cote(apres) : [])];
             for (const f of autour) {
@@ -1496,6 +1500,58 @@ export class CssExact {
     }
     return utiles;
   }
+
+  /**
+   * Un frère est-il montré avant (ou après) cette boîte ? Vrai ou faux quand rien n'en décide, sinon la condition exacte, tirée des
+   * « si … sinon » l'un dans l'autre. Une boucle peut être vide : elle ne compte pas.
+   */
+  private montreDeCote(b: Boite, apres: boolean): { test: Test | boolean; conditions: Set<object> } {
+    const freres = b.parent?.enfants ?? [], i = this.rangParmi(b), conditions = new Set<object>();
+    const ou = (x: Test | boolean, y: Test | boolean): Test | boolean => (x === true || y === true ? true : x === false ? y : y === false ? x : { operateur: 'ou', gauche: x, droite: y });
+    const montre = (chemins: [object, number][][]): Test | boolean => {
+      if (chemins.some((c) => c.length === 0)) return true;
+      let total: Test | boolean = false;
+      for (const condition of new Set(chemins.map((c) => c[0]![0]))) {
+        conditions.add(condition);
+        const test = (condition as { test: Test }).test;
+        const cote = (k: number) => montre(chemins.filter((c) => c[0]![0] === condition && c[0]![1] === k).map((c) => c.slice(1)));
+        const si = cote(0), sinon = cote(1);
+        const alors = si === false ? false : si === true ? test : { operateur: 'et' as const, gauche: test, droite: si };
+        // « c, ou bien (pas c, et x) » se dit « c ou x ».
+        const autrement = sinon === false ? false : sinon === true ? nier(test) : si === true ? sinon : { operateur: 'et' as const, gauche: nier(test), droite: sinon };
+        total = ou(total, si === true && sinon === true ? true : sinon === true && typeof si === 'object' ? { operateur: 'ou', gauche: nier(test), droite: si } : ou(alors, autrement));
+      }
+      return total;
+    };
+    const chemins = (apres ? freres.slice(i + 1) : freres.slice(0, Math.max(0, i))).filter((f) => !f.boucle && !this.exclus(f, b)).map((f) => f.branches.filter(([c]) => !b.branches.some(([d]) => d === c)));
+    return { test: montre(chemins), conditions };
+  }
+
+  /**
+   * La marque unique de ce côté, quand plus de deux conditions en décident : « null » si rien n'est à suivre, « undefined » si les
+   * marques des branches suffisent, ou si leurs conditions ne se lisent pas au même endroit.
+   */
+  private marqueDeCote(b: Boite, apres: boolean): Boite | null | undefined {
+    let gardees = this.marquesDeCote.get(b);
+    if (!gardees) this.marquesDeCote.set(b, (gardees = new Map()));
+    if (gardees.has(apres)) return gardees.get(apres);
+    const { test, conditions } = this.montreDeCote(b, apres);
+    let marque: Boite | null | undefined;
+    if (conditions.size > 2) {
+      const [premiere] = conditions;
+      const ici = [this.porteeDesConditions.get(premiere!), this.boucleDesConditions.get(premiere!)];
+      if ([...conditions].every((c) => this.porteeDesConditions.get(c) === ici[0] && this.boucleDesConditions.get(c) === ici[1])) {
+        if (typeof test === 'boolean') marque = null;
+        else {
+          marque = { tag: '§', classes: new Set(), parent: this.boiteDesConditions.get(premiere!) ?? b, enfants: [], branches: [], ...(ici[1] ? { boucle: ici[1] } : {}), ...(ici[0] ? { portee: ici[0] } : {}), instance: this.instanceDesConditions.get(premiere!) ?? null };
+          this.presenceSi.set(marque, { boite: marque, classes: [MARQUE_PRESENCE], si: test });
+        }
+      }
+    }
+    gardees.set(apres, marque);
+    return marque;
+  }
+  private marquesDeCote = new WeakMap<Boite, Map<boolean, Boite | null | undefined>>();
 
   /** Sous ce sujet, les porteuses des branches qui mènent à un élément répondant au « :has » de ce composé (gardées par calcul). */
   private marquesSous(sujet: Boite, compose: Compose): Set<Boite> {
@@ -1960,8 +2016,14 @@ export class CssExact {
   }
   private voisinsMemo = new WeakMap<Boite, Map<string, [number, number]>>();
 
-  private estPremier(b: Boite, rang: Rang): boolean { return this.voisins(b, rang, false, false, true)[0] === 0; }
-  private estDernier(b: Boite, rang: Rang): boolean { return this.voisins(b, rang, true, false, true)[0] === 0; }
+  private estPremier(b: Boite, rang: Rang): boolean { return this.estAuBout(b, rang, false); }
+  private estDernier(b: Boite, rang: Rang): boolean { return this.estAuBout(b, rang, true); }
+  private estAuBout(b: Boite, rang: Rang, apres: boolean): boolean {
+    const marque = this.marqueDeCote(b, apres);
+    if (marque === undefined || (marque && !this.suivies.has(marque))) return this.voisins(b, rang, apres, false, true)[0] === 0;
+    if (b.boucle && !(apres ? rang.dernier : rang.premier)) return false;
+    return marque ? !marque.classes.has(MARQUE_PRESENCE) : this.montreDeCote(b, apres).test === false;
+  }
 
   /**
    * « :nth-child(3) » : une condition ou une boucle avant l'élément peut changer sa place. La règle vaut si toutes les places
