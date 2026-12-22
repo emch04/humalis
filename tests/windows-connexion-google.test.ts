@@ -59,6 +59,8 @@ describe('Windows : se connecter avec Google par une API', () => {
         '§ relancée : La connexion avec Google a été annulée. ; la seconde aboutit : oui',
         '§ serveur : code=code-google PKCE=oui nonce=oui retour=oui invitation=INVITE-2 ; session ouverte : oui ; aucun secret, aucun jeton dans l’application : oui',
         '§ serveur Humalis : /auth/google puis /auth/google/echange ; session ouverte : oui',
+        '§ accord : code=code-google preuve=oui retour=oui sans nonce=oui ; un seul appel, /auth/google ; session ouverte : non',
+        '§ accord refusé : rendu=rien, dit « La connexion avec Google a été annulée. » ; dans essayer : La connexion avec Google a été annulée.',
         '§ refus : La connexion avec Google a été annulée.',
         '§ délai : La connexion avec Google n’a pas abouti à temps (la fenêtre a peut-être été fermée) : rien n’est parti.',
         '§ sans identifiant Windows : La connexion avec Google n’est pas proposée sur Windows par ce serveur.',
@@ -81,6 +83,7 @@ public static class V
     public static string T(object? o) => o?.ToString() ?? "";
     public static Fiche FicheDe(params (string, object?)[] paires) { var f = new Fiche(); foreach (var (k, v) in paires) f[k] = v; return f; }
 }
+public static class Messages { public static List<string> Dits = new(); public static void Afficher(string t, string g) => Dits.Add(t); }
 public static class Session
 {
     public static Func<string, (int, object?)> Repondre = _ => (404, null);
@@ -220,6 +223,16 @@ public static class Programme
         Session.Repondre = chemin => chemin switch { "/auth/google" => (200, F(("clientId", null), ("clientIdBureau", "id-humalis"))), "/auth/google/echange" => (200, F(("token", "t"))), _ => (404, null) };
         await ConnexionGoogleHumalis.SeConnecter();
         Console.WriteLine("§ serveur Humalis : " + string.Join(" puis ", Session.Appels.Select(a => a.chemin)) + " ; session ouverte : " + Oui(V.T(V.Champ(Session.Ouverte, "token")) == "t"));
+        // L'accord : les trois valeurs reviennent à la page ; rien d'autre ne part, et aucune session ne s'ouvre.
+        Session.Appels.Clear(); Session.Ouverte = null;
+        var accord = (Fiche)(await ConnexionGoogleHumalis.Accord(true))!;
+        Preuve(F(("codeVerifier", accord["preuve"])));
+        Console.WriteLine($"§ accord : code={accord["code"]} preuve={Oui(defi == page!["code_challenge"])} retour={Oui(V.T(accord["retour"]) == retour && accord.Count == 3)} sans nonce={Oui(!page.ContainsKey("nonce"))} ; un seul appel, {string.Join(" puis ", Session.Appels.Select(a => a.chemin))} ; session ouverte : {Oui(Session.Ouverte is not null)}");
+        var bonne = reponse;
+        reponse = p => "?error=access_denied&state=" + Uri.EscapeDataString(p["state"]);
+        var rendu = await ConnexionGoogleHumalis.Accord(false);
+        Console.WriteLine($"§ accord refusé : rendu={(rendu is null ? "rien" : "?")}, dit « {string.Join("", Messages.Dits)} » ; dans essayer : {await Echec(() => ConnexionGoogleHumalis.Accord(true))}");
+        reponse = bonne;
         Session.Repondre = avant;
         reglage["google"] = F(("web", "id-web"), ("windows", "id-windows"), ("windowsSecret", "secret-windows"));
 

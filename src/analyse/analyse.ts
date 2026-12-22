@@ -2596,6 +2596,21 @@ class AnalysePage {
         return;
       }
 
+      case 'AccordGoogle': {
+        const nom = 'demander un accord a google';
+        if (contexte === 'vue') this.horsEvenement(nom, instruction.ligne);
+        if (contexte === 'evenement') this.cadre.attente = true;
+        // L'identifiant de client de l'application est public, et réglé sur le serveur : l'application le lui demande.
+        if (!this.liens.connexionGoogle) {
+          this.erreur(`« ${nom} » lit sur le serveur l'identifiant que Google a donné à l'application : ajoutez la ligne « connexion google » dans ${this.liens.serveur !== undefined ? `le serveur "${this.liens.serveur}"` : 'un bloc serveur "…" :'}.`, instruction.ligne);
+        }
+        const recoit = this.variable(instruction.resultat, instruction.ligne);
+        if (recoit && estConnu(recoit.type) && ['texte', 'nombre', 'booleen', 'liste', 'date'].includes(recoit.type.genre)) {
+          this.erreur(`« ${instruction.resultat} » est ${decrireType(recoit.type)} ; elle reçoit l'accord, un objet avec code, preuve et retour. Déclarez variable ${instruction.resultat} = rien.`, instruction.ligne);
+        }
+        return;
+      }
+
       // « ouvrir la session avec reponse » : la réponse d'une API porte la session.
       case 'OuvertureSession': {
         this.litLaSession = true;
@@ -6882,6 +6897,8 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return "se connecter par cle d'acces";
     case 'AjoutCleAcces':
       return "ajouter cle d'acces";
+    case 'AccordGoogle':
+      return 'demander un accord a google';
     case 'SignatureDefi':
       return "signer … avec cle d'acces";
     case 'ActivationDoubleAuthentification':

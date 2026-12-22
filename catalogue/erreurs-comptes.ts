@@ -24,6 +24,10 @@ const e = (
   atteignable: options.atteignable ?? true,
 });
 
+/** Une page qui demande l'accord de Google, avec ou sans la ligne « connexion google » dans son serveur. */
+const accordGoogle = (ligne: string, regle = true, depart = 'rien') =>
+  ['serveur "carnet" :', ...(regle ? ['    connexion google'] : []), '    donnee demande :', '        code : texte', '    route "echange" :', '        tout le monde peut creer demande', '', 'page "connexion" :', `    variable accord = ${depart}`, '    titre "Connexion"', '    bouton "Entrer"', '    quand l\'utilisateur clique sur "Entrer" :', `        ${ligne}`, ''].join('\n');
+
 const PAGES = 'page "accueil" :\n    titre "Accueil"\n\npage "bienvenue" :\n    titre "Bienvenue"\n';
 
 /** Un serveur avec les lignes données, et deux pages. */
@@ -1128,4 +1132,22 @@ export const ENTREES_ERREURS_COMPTES: readonly EntreeErreur[] = [
     ['source "api" :', '    adresse "https://api.exemple.org"', '    session astratra', 'source "entrees" :', '    adresse "https://api.exemple.org"', '    donnee ouverture :', '        email : texte', '        token : texte', '        refreshToken : texte', '    route "entrer" :', '        creer ouverture', 'page "connexion" :', '    variable reponse = rien', '    titre "Connexion"', '    bouton "Entrer"', '    quand l\'utilisateur clique sur "Entrer" :', '        envoyer requete vers "entrer" de la source "entrees" avec email = "x" dans reponse', '        ouvrir la session avec "abc"'].join('\n'),
     ['source "api" :', '    adresse "https://api.exemple.org"', '    session astratra', 'source "entrees" :', '    adresse "https://api.exemple.org"', '    donnee ouverture :', '        email : texte', '        token : texte', '        refreshToken : texte', '    route "entrer" :', '        creer ouverture', 'page "connexion" :', '    variable reponse = rien', '    titre "Connexion"', '    bouton "Entrer"', '    quand l\'utilisateur clique sur "Entrer" :', '        envoyer requete vers "entrer" de la source "entrees" avec email = "x" dans reponse', '        ouvrir la session avec reponse'].join('\n'),
     'attend la réponse de l'),
+  e('accord-google-ecriture', 'syntaxe', 'Un accord de Google mal écrit',
+    'La phrase ouvre la page de Google dans le navigateur, puis range trois valeurs dans une variable : code, preuve et retour.',
+    'Écris : demander un accord a google dans accord.',
+    accordGoogle('demander un accord a google'),
+    accordGoogle('demander un accord a google dans accord'),
+    'on écrit : demander un accord a google dans accord'),
+  e('accord-google-serveur', 'sens', 'Un accord de Google sans serveur réglé',
+    'L’application demande au serveur l’identifiant que Google lui a donné. Le serveur le garde seulement avec la ligne « connexion google ».',
+    'Ajoute connexion google dans le bloc serveur.',
+    accordGoogle('demander un accord a google dans accord', false),
+    accordGoogle('demander un accord a google dans accord'),
+    'lit sur le serveur l\'identifiant que Google a donné à l\'application'),
+  e('accord-google-variable', 'sens', 'Un accord de Google rangé dans un texte ou un nombre',
+    'L’accord est un objet : la page y lit accord.code, accord.preuve et accord.retour.',
+    'Déclare la variable avec « = rien ».',
+    accordGoogle('demander un accord a google dans accord', true, '""'),
+    accordGoogle('demander un accord a google dans accord'),
+    'elle reçoit l\'accord, un objet avec code, preuve et retour'),
 ];

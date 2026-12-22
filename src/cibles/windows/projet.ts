@@ -974,7 +974,7 @@ ${application.theme?.polices.some((p) => p.role === 'texte') ? '        fenetre.
   // La capture des erreurs nomme elle-même les fichiers Humalis de la pile (erreur.appels).
   fichiers.set('Humalis/HumalisLignes.cs', application.formes?.erreurArrive ? HUMALIS_LIGNES_CS.replace('private static string NomDe(', 'internal static string NomDe(') : HUMALIS_LIGNES_CS);
   // « se connecter avec google par … » : navigateur du système, retour local, PKCE et « state » (RFC 8252).
-  if (/\bConnexionGoogleHumalis\.SeConnecter(ParAPI)?\(/.test(codePages)) fichiers.set('Humalis/ConnexionGoogle.cs', CONNEXION_GOOGLE_CS);
+  if (/\bConnexionGoogleHumalis\.(SeConnecter(ParAPI)?|Accord)\(/.test(codePages)) fichiers.set('Humalis/ConnexionGoogle.cs', CONNEXION_GOOGLE_CS);
   // Les bibliothèques natives : System32 ou le dossier de l'application, jamais une DLL posée ailleurs.
   fichiers.set('Humalis/ChargementNatif.cs', CHARGEMENT_NATIF_CS);
   if ([...fichiers.values()].some((code) => code.includes('HumalisJournal.Ecrire('))) fichiers.set('Humalis/HumalisJournal.cs', JOURNAL_CS);

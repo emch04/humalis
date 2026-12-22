@@ -2186,6 +2186,31 @@ extension Session {
         try await ouvrirAvecJeton("/auth/google", jeton: jeton, nonce: nonce, fournisseur: "Google")
     }
 
+    /**
+     * « demander un accord a google dans accord » : la page de Google dans le navigateur de l'ordinateur, puis le code, sa preuve
+     * et l'adresse de retour. Le serveur les échange avec son secret et vérifie le jeton : aucun jeton n'arrive ici.
+     */
+    func accordGoogle() async throws -> ValeurHumalis {
+        #if os(macOS)
+        guard let url = URL(string: Serveur.base + "/auth/google"), let (donnees, _) = try? await ReponseBorneeHumalis.lire(URLRequest(url: url), octetsMax: 1_048_576), let lu = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { throw ErreurHumalis.refus(pasDeReponse) }
+        let bureau = lu["clientIdBureau"].enTexte
+        if bureau.isEmpty { throw ErreurHumalis.refus("La connexion avec Google n'est pas encore réglée pour l'application.") }
+        let rendu = try await RetourLocalHumalis.code(identifiant: bureau, avecNonce: false)
+        NSApplication.shared.activate()
+        return .fiche(["code": .texte(rendu.code), "preuve": .texte(rendu.preuve), "retour": .texte(rendu.retour)])
+        #else
+        throw ErreurHumalis.refus("Cette connexion avec Google se fait sur un ordinateur.")
+        #endif
+    }
+
+    /** La même, hors de « essayer » : un refus est dit, et rien n'est rendu. */
+    func accordGoogleOuDire() async -> ValeurHumalis? {
+        do { return try await accordGoogle() } catch {
+            Messages.commun.afficher(raisonDe(error) == pasDeReponse ? "Le serveur n'a pas répondu. Réessayez dans un instant." : raisonDe(error), .erreur)
+            return nil
+        }
+    }
+
     #if os(macOS)
     /** Le code rendu au navigateur part au serveur, qui l'échange chez Google et vérifie le jeton. */
     private func connexionDeBureau(_ identifiant: String, _ chemin: String, amorce: String, invitation: String?) async throws {

@@ -79,6 +79,9 @@ try await Task.sleep(for: .milliseconds(600))
 for l in await notes.lignes { print(l) }
 print("rendu \\(rendu.code) \\(rendu.preuve) \\(rendu.nonce) \\(rendu.retour)")
 print("fermée \\(await demander(rendu.retour + "/?code=x&state=y").0)")
+let sansNonce = Notes()
+RetourLocalHumalis.ouvrir = { page in let p = lire(page); await sansNonce.noter(p["nonce"] ?? "sans nonce"); Task { _ = await demander(p["redirect_uri"]! + "/?code=c2&state=" + p["state"]!) }; return true }
+print("accord \\(try await RetourLocalHumalis.code(identifiant: "i", avecNonce: false).code) \\(await sansNonce.lignes)")
 RetourLocalHumalis.ouvrir = { page in let p = lire(page); Task { _ = await demander(p["redirect_uri"]! + "/?error=access_denied&state=" + p["state"]!) }; return true }
 print("refus \\(await echec { _ = try await RetourLocalHumalis.code(identifiant: "i") })")
 RetourLocalHumalis.ouvrir = { _ in false }
@@ -106,6 +109,7 @@ print("relancée \\(await premiere.value)")
       expect(preuve!.length).toBeGreaterThanOrEqual(43);
       expect(lignes.slice(5)).toEqual([
         'fermée 0',
+        'accord c2 ["sans nonce"]',
         'refus La connexion avec Google a été annulée.',
         "navigateur Le navigateur n'a pas pu s'ouvrir pour la connexion avec Google.",
         "délai La connexion avec Google n'a pas abouti à temps (la fenêtre a peut-être été fermée) : rien n'est parti.",
