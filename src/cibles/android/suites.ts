@@ -129,7 +129,7 @@ export const SUITES_SERVEUR_KT = String.raw`
                     throw ErreurHumalis(PAS_DE_REPONSE, sansReseau = true)
                 }
                 if (finie()) return
-                if (r.code in 200..299) return lireSuite(connexion, source, ::finie, tantQue, surFiche)
+                if (r.code in 200..299) return lireSuite(connexion, source, ::finie, tantQue) { page.devant?.invoke(); if (!finie()) surFiche(it) }
                 val neuf = if (r.code == 401 && source.session && !renouvelee) jetonNeuf(entetes, r, source) else null
                 if (neuf != null) {
                     renouvelee = true
@@ -160,7 +160,7 @@ export const SUITES_SERVEUR_KT = String.raw`
             }
             lues++
             // Un envoi du bloc est refusé : l'événement s'arrête, la réponse aussi.
-            val suit = withContext(Dispatchers.Main) recue@{ page.devant?.invoke(); if (finie()) return@recue false; surFiche(source.noms.recus(fiche)); tantQue() }
+            val suit = withContext(Dispatchers.Main) { surFiche(source.noms.recus(fiche)); tantQue() }
             if (finie() || !suit) return@withContext
         }
         if (lignes.tropLong) throw ErreurHumalis("${SUITE_TROP_LONGUE}")

@@ -260,7 +260,7 @@ page "catalogue" :
     expect(direct).toContain('if (ligne == "data: change") Demander();');
     expect(direct).toContain('if (dejaOuvert) Demander();');
     expect(direct).toContain('await Session.Renouveler();');
-    expect(fichiers.get('Humalis/Systeme.cs')).toContain('aArreter.Add(direct);');
+    expect(fichiers.get('Humalis/Systeme.cs')).toMatch(/directs\[adresse\] = direct;\s*Arreter\(direct\);/);
   });
 
   it('la première page peut lire le serveur : le fil de l\'interface est prêt avant application.Run()', () => {
