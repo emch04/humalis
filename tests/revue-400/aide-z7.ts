@@ -200,13 +200,14 @@ export const RAISON_SANS_NAVIGATEUR = 'Playwright est introuvable (NODE_PATH doi
  * Un Chromium sans fenêtre ; HUMALIS_MOTEUR_ESSAI=firefox ou webkit rejoue les mêmes scénarios dans Firefox ou WebKit
  * (les navigateurs de Playwright, sur la machine).
  */
-export async function chromium(): Promise<any> {
+export async function chromium(reglages: string[] = []): Promise<any> {
   const p = playwright();
   if (!p) throw new Error(RAISON_SANS_NAVIGATEUR);
   const moteur = process.env.HUMALIS_MOTEUR_ESSAI;
   const autre = moteur === 'firefox' ? p.firefox : moteur === 'webkit' ? p.webkit : undefined;
   if (moteur && !autre) throw new Error(`HUMALIS_MOTEUR_ESSAI=${moteur} : firefox ou webkit attendu.`);
-  return (autre ?? p.chromium).launch();
+  // Les réglages en ligne de commande sont ceux de Chromium : les autres navigateurs ne les connaissent pas.
+  return autre ? autre.launch() : p.chromium.launch(reglages.length ? { args: reglages } : undefined);
 }
 
 /** Les lignes d'un programme : « > » en tête vaut quatre espaces. */

@@ -50,7 +50,9 @@ describe.skipIf(SANS_NAVIGATEUR)('R400-Z7-2 : un document isolé ne mène nulle 
   beforeAll(async () => {
     dossiers.statique = ecrireStatique('z7-2-statique', siteStatique(SOURCE));
     dossiers.web = await construireWeb('z7-2-web', projetWeb(SOURCE));
-    navigateur = await chromium();
+    // Chromium range un cadre bridé dans un processus à part, que Playwright ne voit pas : les liens du document ne seraient
+    // jamais cliqués, et l'essai passerait sans rien prouver. Ici, tout reste dans le même processus.
+    navigateur = await chromium(['--disable-features=IsolateSandboxedIframes']);
   }, 600_000);
   afterAll(async () => { await navigateur?.close(); });
 
@@ -63,10 +65,13 @@ describe.skipIf(SANS_NAVIGATEUR)('R400-Z7-2 : un document isolé ne mène nulle 
     await page.goto(`${SITE}/`);
     await page.getByLabel('Modèle').fill(PRIVE + morceau);
     await page.waitForTimeout(1500);
+    let cliques = 0;
     for (const cadre of page.frames()) {
       if (cadre === page.mainFrame()) continue;
-      try { await cadre.click('#lien', { timeout: 300 }); } catch { /* Pas de lien dans ce cadre. */ }
+      try { await cadre.click('#lien', { timeout: 300 }); cliques++; } catch { /* Pas de lien dans ce cadre. */ }
     }
+    // Les deux vues (sans et avec scripts) montrent le lien : s'il n'est pas cliqué, l'attaque n'a pas eu lieu.
+    if (morceau.includes('id="lien"')) expect(cliques, 'le lien du document a été cliqué dans les deux vues').toBe(2);
     await page.waitForTimeout(700);
     return { recues, cadres: page.frames().map((c: any) => c.url()), page, contexte };
   }
