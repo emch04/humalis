@@ -53,7 +53,7 @@ public static class Session
     public static bool Autorise(string q) => Qui.Lire() is string;
 }
 public sealed class Direct(string adresse, Func<Task> relire) : IDisposable { public string Adresse => adresse; public Func<Task> Relire { get; set; } = relire; public void Dispose() { } }
-public static class V { public static bool B(object? v) => v is true; }
+public static class V { public static bool B(object? v) => v is true; public static bool EstNombre(object? v) => v is double; public static double N(object? v) => v is double d ? d : 0; }
 `;
 
 const PROGRAMME = `using Humalis; using System; using System.Collections.Generic; using System.Linq; using System.Threading.Tasks;

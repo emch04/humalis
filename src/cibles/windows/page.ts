@@ -393,7 +393,7 @@ export class GenerateurBloc implements HoteActions {
     for (const f of ecran.filtres ?? []) {
       const nom = this.nomUnique(nomCs(f.nom));
       champsEtat.push(`private readonly Signal ${nom};`);
-      initialisations.push(`${nom} = new Signal(${f.nombre ? `V.N(arguments.Lire(${chaineCs(f.nom)}))` : `arguments.Lire(${chaineCs(f.nom)}) ?? ""`});`);
+      initialisations.push(`${nom} = new Signal(arguments.Filtre(${chaineCs(f.nom)}${f.nombre ? ', nombre: true' : ''}));`);
       this.portee.variables.set(f.nom, { lire: `${nom}.Lire()`, signal: nom });
     }
     // Les variables : des Signal ; leur valeur de départ peut lire les précédentes.

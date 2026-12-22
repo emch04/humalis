@@ -360,6 +360,14 @@ public sealed class Minuterie : IDisposable, ISuspendre
 public sealed class Arguments : Dictionary<string, object?>
 {
     public object? Lire(string nom) => TryGetValue(nom, out var v) ? v : null;
+
+    /// <summary>« avec filtre … » : absent de l'adresse, ou vide, il est rien ; un filtre de nombre qui n'en est pas un aussi.</summary>
+    public object? Filtre(string nom, bool nombre = false)
+    {
+        var lu = Lire(nom);
+        if (lu is null or "") return null;
+        return !nombre ? lu : V.EstNombre(lu) ? V.N(lu) : null;
+    }
 }
 
 /// <summary>L'état de la requête qui remplit une variable : en chargement, en erreur, introuvable.</summary>
