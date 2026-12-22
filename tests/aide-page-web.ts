@@ -12,7 +12,7 @@ export type Reponse = { statut?: number; corps?: unknown; coupure?: true; attent
  * Une page du site produit, jouée sans navigateur : ses événements et son vrai transport (src/humalis/serveur.js), devant
  * des réponses choisies. Le dessin est remplacé par le strict nécessaire ; les signaux, eux, gardent leur valeur.
  */
-export async function pageJouable(source: string, repondre: (methode: string, chemin: string, corps: unknown) => Reponse, nom = 'accueil', composant?: { nom: string; proprietes: Record<string, unknown> }) {
+export async function pageJouable(source: string, repondre: (methode: string, chemin: string, corps: unknown, entetes?: Headers) => Reponse, nom = 'accueil', composant?: { nom: string; proprietes: Record<string, unknown> }) {
   const compilation = compiler(source);
   const fautes = compilation.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message);
   if (!compilation.application || fautes.length) throw new Error(fautes.join('\n'));
@@ -31,6 +31,10 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
   const module = (liste: string[]) => [...new Set(liste)].map((n) => `export const ${n} = ${bouchons[n] ?? '(...a) => undefined'};`).join('\n');
   ecrire('package.json', '{ "type": "module" }');
   ecrire('serveur.js', (fichiers.get('src/humalis/serveur.js') as string).replaceAll('import.meta.env', '({})').replace(/^import \{ createSessionClient, SessionExpiredError \} from '@astratra\/client';$/m, 'class SessionExpiredError extends Error {}\nconst createSessionClient = (o) => ({ request: (c, f) => o.request(c, f), fetch: (c, f) => f(), call: (c, f) => f() });'));
+  // Ce que le transport importe d'autre (les fenêtres du compte, la session suivie) ne se joue pas ici.
+  for (const [, importes, nomModule] of (fichiers.get('src/humalis/serveur.js') as string).matchAll(/import \{([^}]*)\} from '\.\/([\w-]+)\.js'/g)) {
+    if (!['moteur', 'outils'].includes(nomModule!)) ecrire(`${nomModule}.js`, importes!.split(',').map((x) => `export const ${x.trim().split(' as ')[0]} = () => ({});`).join('\n'));
+  }
   ecrire('moteur.js', module([...noms('moteur'), 'signal', 'nettoyer']));
   ecrire('outils.js', module([...noms('outils'), 'afficherMessage']));
   for (const autre of [...page.matchAll(/from '\.\.\/humalis\/([\w-]+)\.js'/g)].map((m) => m[1]!)) if (!['serveur', 'moteur', 'outils'].includes(autre)) ecrire(`${autre}.js`, module(noms(autre)));
@@ -52,7 +56,7 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
   vi.stubGlobal('fetch', async (url: string, o: RequestInit = {}) => {
     const chemin = new URL(url, 'http://localhost').pathname, corps = typeof o.body === 'string' ? JSON.parse(o.body) : undefined;
     recus.push([o.method ?? 'GET', chemin, corps]);
-    const r = repondre(o.method ?? 'GET', chemin, corps);
+    const r = repondre(o.method ?? 'GET', chemin, corps, new Headers(o.headers));
     if (r.attente) await new Promise((fin) => setTimeout(fin, r.attente));
     if (r.coupure) throw new TypeError('Failed to fetch');
     return new Response(r.corps === undefined ? (r.statut ?? 200) < 400 ? '{}' : '{"erreur":"refusé"}' : JSON.stringify(r.corps), { status: r.statut ?? 200 });
@@ -65,6 +69,10 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
   const options = importe[composant?.nom ?? 'default']!(new Proxy({}, { get: () => ({}) }), composant ? proprietes : {});
   return {
     ...etat, recus, page, boites: etat.boites.filter((_, i) => /^champ/.test([...page.matchAll(/const (\w+) = signal\(/g)][i]?.[1] ?? '')), fichiers, proprietes,
+    /** Ce que garde une variable de la page. */
+    valeur: (nom: string) => etat.boites[[...page.matchAll(/const (\w+) = signal\(/g)].findIndex((m) => m[1] === nom)]?.v,
+    /** La session lue une première fois, comme au chargement du site. */
+    preparer: async () => { await ((await import(/* @vite-ignore */ pathToFileURL(join(dossier, 'serveur.js')).href)) as { relireSession?: () => Promise<void> }).relireSession?.(); },
     /** « quand la page se charge », que le moteur joue une fois la page posée. */
     charger: async () => options?.auChargement?.(),
     /** Joue l'événement d'un bouton ou d'un formulaire, par le nom de sa fonction (« quandCliqueCreer »). */

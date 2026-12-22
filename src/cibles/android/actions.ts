@@ -3,6 +3,7 @@
  * page, qui lit et change ses variables. Une requête attend sa réponse sans
  * bloquer l'écran.
  */
+import { litLeStatut, STATUT_DE_L_ERREUR } from '../../analyse/statut-erreur.js';
 import { decouperAdresse } from '../commun/adresses.js';
 import { ecrireNoyau } from '../commun/gpu.js';
 import { lireCible } from '../../analyse/navigation.js';
@@ -114,7 +115,7 @@ export class EcrivainActions {
             e.ligne(`FilsHumalis.fil(${chaineKotlin(a.fil)}).allerEnBas()`);
             return;
           default:
-            e.ligne({ raccrocher: 'ConversationHumalis.raccrocher()', couperMicro: 'ConversationHumalis.couperMicro()', activerMicro: 'ConversationHumalis.activerMicro()', couperParole: 'ConversationHumalis.couperParole()', arreterSons: 'SonsHumalis.arreter()', arreterEnregistrement: '' }[a.operation]);
+            e.ligne({ raccrocher: 'ConversationHumalis.raccrocher()', couperMicro: 'ConversationHumalis.couperMicro()', activerMicro: 'ConversationHumalis.activerMicro()', couperParole: 'ConversationHumalis.couperParole()', arreterSons: 'SonsHumalis.arreter()', arreterEnregistrement: 'EnregistrementHumalis.arreter()', arreterReponse: 'ReponsesOuvertesHumalis.arreterTout()' }[a.operation]);
             return;
         }
       case 'affectation': {
@@ -140,6 +141,12 @@ export class EcrivainActions {
       case 'locale': {
         const nom = this.nomLocal(a.nom);
         e.ligne(`var ${nom}: Any? = ${this.v.pourListeEnPlace(a.nom, a.valeur)}`);
+        this.v.portee.variables.set(a.nom, nom);
+        return;
+      }
+      case 'lectureFichier': {
+        const nom = this.nomLocal(a.nom), fichier = this.v.x(a.fichier);
+        e.ligne(`val ${nom}: Any? = ${c.essai ? `octetsDuFichierHumalis(${fichier})` : `octetsDuFichierOuDire(${fichier}) ?: ${sortie(c)}`}`);
         this.v.portee.variables.set(a.nom, nom);
         return;
       }
@@ -234,9 +241,17 @@ export class EcrivainActions {
           e.ligne(`if (${erreur} is java.util.concurrent.CancellationException) throw ${erreur}`);
           e.ligne(`val raisonErreur${this.numero} = raisonDe(${erreur})`);
           this.v.portee.variables.set('raison', `raisonErreur${this.numero}`);
+          // « erreur.statut » : écrit seulement si « si erreur » le lit.
+          const statutAvant = this.v.portee.variables.get(STATUT_DE_L_ERREUR);
+          if (litLeStatut(a.siErreur)) {
+            e.ligne(`val statutErreur${this.numero}: Any? = statutDe(${erreur})`);
+            this.v.portee.variables.set(STATUT_DE_L_ERREUR, `statutErreur${this.numero}`);
+          }
           // Dans un formulaire, la suite s'exécute, mais les champs restent remplis pour corriger.
           if (c.formulaire) e.ligne('garderLesChamps = true');
           this.branche(e, a.siErreur, c);
+          if (statutAvant !== undefined) this.v.portee.variables.set(STATUT_DE_L_ERREUR, statutAvant);
+          else this.v.portee.variables.delete(STATUT_DE_L_ERREUR);
           if (avant !== undefined) this.v.portee.variables.set('raison', avant);
           else this.v.portee.variables.delete('raison');
         });
@@ -329,7 +344,7 @@ export class EcrivainActions {
         const cible = this.variable(a.variable);
         const phrase = { enregistrerAudio: `enregistrer audio dans ${a.variable}`, enregistrerVideo: `enregistrer video dans ${a.variable}`, scannerDocument: `scanner document dans ${a.variable}`, recadrerPhoto: `recadrer ${a.variable}` }[a.type];
         if (!cible) return this.hote.refuser(`« ${phrase} » : cette variable est inconnue ici`);
-        const appel = { enregistrerAudio: 'enregistrerMedia("audio")', enregistrerVideo: 'enregistrerMedia("video")', scannerDocument: 'scannerDocument()', recadrerPhoto: `recadrerPhoto(${cible})` }[a.type];
+        const appel = { enregistrerAudio: a.type === 'enregistrerAudio' && a.sansFenetre ? 'EnregistrementHumalis.enregistrer()' : 'enregistrerMedia("audio")', enregistrerVideo: 'enregistrerMedia("video")', scannerDocument: 'scannerDocument()', recadrerPhoto: `recadrerPhoto(${cible})` }[a.type];
         e.ligne(`${appel}?.let { ${cible} = it }`);
         return;
       }
@@ -387,7 +402,7 @@ export class EcrivainActions {
         e.ligne(`telechargerCsv(${this.v.x(a.liste)}, ${chaineKotlin(a.fichier)})`);
         return;
       case 'langue':
-        e.ligne(`Langues.changer(${chaineKotlin(a.code)})`);
+        e.ligne(a.code === 'automatique' ? 'Langues.suivreAppareil()' : `Langues.changer(${chaineKotlin(a.code)})`);
         return;
       case 'theme':
         e.ligne(`Apparence.changer(${chaineKotlin(a.valeur)})`);
@@ -427,6 +442,13 @@ export class EcrivainActions {
       case 'suppressionCompte':
         // Réussie, la session se ferme comme avec « se deconnecter » ; refusée, le message du serveur.
         return this.compte(e, c, `supprimerMonCompte(${a.motDePasse ? this.v.t(a.motDePasse) : 'null'})`);
+      case 'retraitJetons': {
+        const lue = this.v.portee.variables.get(a.nom);
+        if (lue) e.ligne(`${lue} = Session.sansJetons(${lue})`);
+        return;
+      }
+      case 'ouvertureSession':
+        return this.compte(e, c, `ouvrirAvecReponse(${this.v.x(a.reponse)})`);
       case 'connexionGoogle':
       case 'connexionApple': {
         // « par "auth/externe" de la source "…" » : les routes d'une API existante, et le code d'une invitation.
@@ -683,6 +705,9 @@ export class EcrivainActions {
       case 'jouerSequence':
         e.ligne(`Sequence3dHumalis.jouer(${chaineKotlin(a.nom)})`);
         return;
+      case 'fichierColle':
+        // Coller un fichier vit dans le navigateur : la commande le refuse avant (appareil.ts).
+        return;
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;
@@ -799,7 +824,25 @@ export class EcrivainActions {
     return `adresseAvec(listOf(${textes.map(chaineKotlin).join(', ')}), ${valeurs.map((v) => this.v.x(v)).join(', ')})`;
   }
 
+  /** « … et recevoir chaque evenement : » : le bloc se joue à chaque fiche ; la page ferme la réponse en partant. */
+  private recevoirChaque(e: EcrivainKotlin, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
+    const nom = this.nomLocal(a.recu!.nom), n = ++this.numero, corps = a.corps!;
+    const filtres = (a.filtrant ?? []).map((f) => `${chaineKotlin(f.cle)} to ${f.valeur.type === 'texte' ? this.v.t(f.valeur) : `parametre(${this.v.x(f.valeur)})`}`);
+    const reglages = `${this.adresse(a)}, ${this.donnees(a.donnees, a.cles, false)}, Sources.${nomKotlin(a.source!)}${filtres.length ? `, filtres = listOf(${filtres.join(', ')})` : ''}, page = suites`;
+    e.ligne(`${c.essai ? 'Serveur.recevoirOuEchouer' : `val recu${n} = Serveur.recevoir`}(${reglages}) suite${n}@{ ${nom} ->`);
+    e.indenter(() => {
+      const avant = this.v.portee.variables.get(a.recu!.nom);
+      this.v.portee.variables.set(a.recu!.nom, nom);
+      this.branche(e, corps, { ...c, formulaire: false, ensemble: undefined, etiquette: `suite${n}` });
+      if (avant !== undefined) this.v.portee.variables.set(a.recu!.nom, avant);
+      else this.v.portee.variables.delete(a.recu!.nom);
+    });
+    e.ligne('}');
+    if (!c.essai) e.ligne(`if (!recu${n}) ${sortie(c)}`);
+  }
+
   private requete(e: EcrivainKotlin, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
+    if (a.corps) return this.recevoirChaque(e, a, c);
     const resultat = a.resultat !== undefined ? this.variable(a.resultat) : undefined;
     if (a.resultat !== undefined && !resultat) return this.hote.refuser(`« dans ${a.resultat} » : cette variable est inconnue ici`);
     const suivie = a.resultat !== undefined && this.v.portee.etatsRequetes.has(a.resultat);

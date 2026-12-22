@@ -10,13 +10,13 @@ import { programme } from './analyse/aide.js';
 
 /**
  * Un élément caché par le CSS (« display: none ») recevait encore le toucher sur iPhone : sans place dans sa boîte, SwiftUI le posait
- * au milieu, et sa zone tactile de 44 points couvrait le bouton voisin (Curie ouvrait Clés). Il est maintenant posé sans taille dans le
+ * au milieu, et sa zone tactile de 44 points couvrait le bouton voisin (un bouton ouvrait celui d’à côté). Il est maintenant posé sans taille dans le
  * coin, et ne reçoit ni le toucher ni VoiceOver.
  */
 const SOURCE = programme('utiliser style "./page.css"', '',
   'page "accueil" dessinee pour 390 par 800 :', '>variable masquer = vrai', '>titre "Essai"',
-  '>bloc avec style "navigation" :', '>>bouton "Un"', '>>bouton "Curie"', '>>bouton "Cles" avec style "cache" si masquer',
-  '>quand l\'utilisateur clique sur "Curie" :', '>>afficher "curie"', '>quand l\'utilisateur clique sur "Cles" :', '>>afficher "cles"');
+  '>bloc avec style "navigation" :', '>>bouton "Un"', '>>bouton "Assistant"', '>>bouton "Cles" avec style "cache" si masquer',
+  '>quand l\'utilisateur clique sur "Assistant" :', '>>afficher "assistant"', '>quand l\'utilisateur clique sur "Cles" :', '>>afficher "cles"');
 const CSS = '.navigation { display:grid; grid-template-columns:1fr 66px 1fr; height:60px; }\n.cache { display:none; }\n.navigation button { height:60px; }';
 
 describe('Apple, page dessinée : un élément caché ne reçoit pas le toucher', () => {
@@ -26,7 +26,7 @@ describe('Apple, page dessinée : un élément caché ne reçoit pas le toucher'
     expect(DESSIN_SWIFT).toContain('for i in subviews.indices where !places.contains(i) { subviews[i].place(at: bounds.origin, anchor: .topLeading, proposal: .zero) }');
   });
 
-  it.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)('dans une vraie fenêtre Mac, avec la zone tactile de l’iPhone : le bouton caché ne couvre pas Curie', () => {
+  it.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)('dans une vraie fenêtre Mac, avec la zone tactile de l’iPhone : le bouton caché ne couvre pas Assistant', () => {
     const c = compiler(SOURCE);
     expect(c.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
     const { fichiers } = genererProjetApple(c.application!, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./page.css', CSS]]) });
@@ -40,7 +40,7 @@ describe('Apple, page dessinée : un élément caché ne reçoit pas le toucher'
         if (nom.endsWith('/Dessin.swift')) t = t.replace('struct CibleTactileHumalis: ViewModifier {\n    #if os(iOS)', 'struct CibleTactileHumalis: ViewModifier {\n    #if true');
         // Chaque bouton dit sa place dans la fenêtre.
         // (avant « itemHumalis », qui doit rester le dernier : sa valeur ne traverse pas onGeometryChange).
-        if (nom.endsWith('/PageAccueil.swift')) t = t.replace(/(\n\s*)(\.itemHumalis\([^\n]*\)\n\s*\.accessibilityIdentifier\("(bouton_(?:curie|cles))"\))/g, '$1.onGeometryChange(for: CGRect.self, of: { $$0.frame(in: .global) }) { print("$3", Int($$0.minX), Int($$0.minY), Int($$0.width), Int($$0.height)) }$1$2');
+        if (nom.endsWith('/PageAccueil.swift')) t = t.replace(/(\n\s*)(\.itemHumalis\([^\n]*\)\n\s*\.accessibilityIdentifier\("(bouton_(?:assistant|cles))"\))/g, '$1.onGeometryChange(for: CGRect.self, of: { $$0.frame(in: .global) }) { print("$3", Int($$0.minX), Int($$0.minY), Int($$0.width), Int($$0.height)) }$1$2');
         const f = join(d, nom);
         mkdirSync(dirname(f), { recursive: true });
         writeFileSync(f, t);
@@ -58,7 +58,7 @@ app.run()
       expect(r.status, r.stderr.slice(-3000)).toBe(0);
       const lu = spawnSync(join(d, 'programme'), { encoding: 'utf8', timeout: 30_000 }).stdout;
       const place = (id: string) => lu.trim().split('\n').filter((l) => l.startsWith(`${id} `)).at(-1)!.split(' ').slice(1).map(Number) as [number, number, number, number];
-      const [cx, cy, cw, ch] = place('bouton_curie');
+      const [cx, cy, cw, ch] = place('bouton_assistant');
       const [kx, ky, kw, kh] = place('bouton_cles');
       expect(cw).toBeGreaterThan(0);
       expect(ch).toBeGreaterThan(0);

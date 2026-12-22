@@ -173,7 +173,7 @@ export interface Application {
 /** Une phrase de conversation en direct, de son ou de fil. `parler` porte la source, l'adresse, les valeurs et la variable qui suit l'appel. */
 export type ActionVoixRI =
   | { type: 'voix'; operation: 'parler'; source: string; adresse: string; morceaux?: MorceauAdresseRI[]; parametres: { cle: string; valeur: Valeur }[]; variable: string }
-  | { type: 'voix'; operation: 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'arreterEnregistrement' }
+  | { type: 'voix'; operation: 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'arreterEnregistrement' | 'arreterReponse' }
   | { type: 'voix'; operation: 'basDuFil'; fil: string };
 
 /** Une API existante : ce que le code produit doit savoir pour l'appeler. Un jeton secret n'y figure jamais. */
@@ -1079,6 +1079,10 @@ export type NoeudVue =
       classesSi?: { classes: string[]; si: Test }[];
       /** « avec ancre "desserts" » : un endroit de la page où un lien peut mener. */
       ancre?: string;
+      /** « avec largeur reglable dans largeur_menu » : la variable (un nombre de points, ou rien). */
+      largeurReglable?: string;
+      /** La largeur que cette variable déclare : un double-clic y revient. Sans elle, celle du CSS. */
+      largeurDeDepart?: number;
       corps: NoeudVue[];
       /** `onglet "Avis"`, `deroulant "Détails"` : le titre. */
       titre?: Valeur;
@@ -1149,7 +1153,7 @@ export type NoeudVue =
   /** Un composant placé dans la vue : « Carte avec titre "…" ». */
   | { type: 'composant'; nom: string; proprietes: { nom: string; valeur: Valeur }[]; ligne: number }
   /** Une variable déclarée dans un bloc de la vue (si, pour chaque). */
-  | { type: 'locale'; nom: string; typeValeur: TypeValeur; valeur: Valeur; ligne: number };
+  | { type: 'locale'; nom: string; typeValeur: TypeValeur; valeur: Valeur; ligne: number; /** Ce calcul peut échouer (« element 1 de lignes ») : il ne se lit que là où il sert (calculs-de-bloc.ts). */ fragile?: true };
 
 /**
  * La sorte d'un champ (une idée, pas une balise) : chaque cible choisit sa
@@ -1204,6 +1208,10 @@ export interface Gestionnaire {
     | 'saisie'
     /** « arrete d'ecrire dans "x" » : après `millisecondes` sans frappe. */
     | 'pauseSaisie'
+    /** « change "x" » : le geste de la personne sur une case, un choix, une liste, une date ou une heure ; jamais une valeur posée par la page. */
+    | 'changement'
+    /** « colle un fichier dans "x" dans piece » : une fois par fichier collé ; la première action le donne à la variable. */
+    | 'collage'
     /** « arrive en bas de "x" » : le bas du bloc devient visible (et le bouton « Voir plus »). */
     | 'bas'
     /** « l'ordre de taches change » : après chaque déplacement d'un élément de la liste. */
@@ -1255,7 +1263,7 @@ export type MorceauAdresseRI = { texte: string } | { valeur: Valeur };
  * projet, voir src/fichiers.ts) : les cibles s'en servent pour relier le code
  * produit au fichier Humalis (cartes de sources, tables de lignes).
  */
-/** « se connecter avec google par "auth/externe" de la source "centrale" avec code … » : les routes d'une API existante. */
+/** « se connecter avec google par "auth/externe" de la source "atelier" avec code … » : les routes d'une API existante. */
 export interface ConnexionExterneRI {
   prefixe: string;
   source: string;
@@ -1328,6 +1336,7 @@ type ActionSeule =
   /** « changer theme par sombre » : le choix du visiteur, gardé par son appareil. */
   | { type: 'theme'; valeur: 'clair' | 'sombre' | 'automatique' | 'bascule' }
   /** « changer langue par anglais » : le choix de la personne, gardé par son appareil. */
+  /** Le code d'une langue du bloc « langues », ou « automatique » : le choix gardé s'efface. */
   | { type: 'langue'; code: string }
   /** « rendre … » : la valeur d'une fonction. */
   | { type: 'rendre'; valeur: Valeur }
@@ -1418,6 +1427,9 @@ type ActionSeule =
       dans?: string;
       /** « et rend un son / une image / un fichier » : réponse binaire gardée en mémoire. */
       rend?: 'son' | 'image' | 'fichier';
+      /** « … et recevoir chaque evenement : » : la réponse arrive peu à peu ; `corps` se joue à chaque fiche, nommée `recu`. */
+      recu?: { nom: string; type: TypeValeur };
+      corps?: Action[];
     }
   /** « supprimer p de "produits" » : sur le serveur, par l'identifiant de la donnée. */
   | { type: 'suppression'; adresse: string; morceaux?: MorceauAdresseRI[]; objet: Valeur; source?: string; /** Le corps que demande l'API : « avec confirmation = nom_tape ». */ confirmations?: { champ: string; valeur: Valeur }[]; /** L'adresse désigne déjà l'objet : son identifiant ne s'y ajoute pas. */ seul?: true; enAttente?: boolean }
@@ -1468,6 +1480,10 @@ type ActionSeule =
    * actions ne s'exécute pas. La session est gardée par le serveur.
    */
   | { type: 'connexion'; email: Valeur; motDePasse: Valeur }
+  /** « ouvrir la session avec reponse » : la réponse d'une API porte la session (token, refreshToken). */
+  | { type: 'ouvertureSession'; reponse: Valeur }
+  /** La même, avant d'ouvrir : une réponse de forme inconnue perd ses jetons (token, refreshToken). */
+  | { type: 'retraitJetons'; nom: string }
   /** « se connecter avec google » : la fenêtre de Google, puis la session d'un compte déjà connu. */
   | { type: 'connexionGoogle'; externe?: ConnexionExterneRI }
   /** « se connecter avec apple ». */
@@ -1476,6 +1492,8 @@ type ActionSeule =
   | { type: 'compteSecurise'; quoi: 'connexionCle' | 'ajoutCle' | 'doubleAuthentification' }
   /** « signer defi.options avec cle d'acces dans signature » : la réponse WebAuthn d'une clé de l'appareil. */
   | { type: 'signatureDefi'; options: Valeur; resultat: string }
+  /** « en base64 de piece », « octets de piece » : les octets du fichier choisi, lus juste avant l'action qui les emploie. Raté : comme un envoi refusé. */
+  | { type: 'lectureFichier'; nom: string; fichier: Valeur }
   /** « changer le mot de passe avec … et … » : celui du compte connecté, vérifié par le serveur. */
   | { type: 'changementMotDePasse'; actuel: Valeur; nouveau: Valeur }
   /** « inviter champ "Adresse" comme admin » : un lien par e-mail. */
@@ -1499,6 +1517,8 @@ type ActionSeule =
   | { type: 'activationNotifications' }
   /** « photo dans image ». */
   | { type: 'prisePhoto'; variable: string }
+  /** Le fichier que la personne vient de coller, donné à la variable. */
+  | { type: 'fichierColle'; variable: string }
   | { type: 'enregistrerAudio' | 'enregistrerVideo' | 'scannerDocument' | 'recadrerPhoto'; variable: string; sansFenetre?: boolean }
   /** « position dans lieu ». */
   | { type: 'localisation'; variable: string }
@@ -1662,11 +1682,13 @@ export type Valeur =
   | { type: 'voix'; etat: 'microCoupe' | 'sonJoue' | 'filRemonte' | 'enregistre'; fil?: string }
   /** « verification humaine » dans une action : le jeton du contrôle anti-robots de la page. */
   | { type: 'jetonVerification' }
-  /** « adresse de la source "centrale" » : l'adresse de base de la source, telle que réglée pour la construction. */
+  /** « adresse de la source "atelier" » : l'adresse de base de la source, telle que réglée pour la construction. */
   | { type: 'adresseSource'; source: string }
   | { type: 'themeSombre' }
   /** « theme est automatique » : le thème suit celui du système. */
   | { type: 'themeAutomatique' }
+  /** « langue est automatique » : la personne n'a pas choisi sa langue, l'application suit celle de l'appareil. */
+  | { type: 'langueAutomatique' }
   /** « l'experience "connexion" » : le nom de la variante tirée pour cette personne (src/ri/experiences.ts). */
   | { type: 'experience'; nom: string }
   /** « rien » : pas encore de valeur. */

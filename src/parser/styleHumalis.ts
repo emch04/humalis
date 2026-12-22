@@ -53,7 +53,7 @@ const OMBRES: Record<string, string> = {
   forte: '0 4px 10px rgb(0 0 0 / 0.12), 0 16px 32px rgb(0 0 0 / 0.14)',
 };
 
-const PROPRIETES = ['fond', 'couleur', 'bord', 'arrondi', 'espace interieur', 'marge', 'ombre', 'taille', 'gras', 'largeur maximale', 'alignement'];
+const PROPRIETES = ['fond', 'couleur', 'bord', 'arrondi', 'espace interieur', 'marge', 'ombre', 'taille', 'gras', 'largeur maximale', 'largeur minimale', 'alignement'];
 
 /** « style "carte" : » en haut du fichier. */
 export function estStyleHumalis(flux: FluxTokens): boolean {
@@ -154,6 +154,8 @@ function declaration(propriete: string, mots: LigneStyle['mots'], ligne: number,
         return `font-size: ${nombres(mots, ligne, propriete, 1)}`;
       case 'largeur maximale':
         return `max-width: ${nombres(mots, ligne, propriete, 1)}`;
+      case 'largeur minimale':
+        return `min-width: ${nombres(mots, ligne, propriete, 1)}`;
       case 'gras':
         if (mots.length) throw new ErreurSyntaxique('« gras » s’écrit seul sur sa ligne.', ligne);
         return 'font-weight: 700';

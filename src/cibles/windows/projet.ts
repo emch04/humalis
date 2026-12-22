@@ -76,6 +76,10 @@ import { SVG_CS } from './bibliotheque/svg.js';
 import { GRAPHIQUE_CS } from './bibliotheque/graphique.js';
 import { FICHIERS_CS } from './bibliotheque/fichiers.js';
 import { ENREGISTREMENT_CS, RECADRAGE_CS } from './bibliotheque/captures.js';
+import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
+import { ENREGISTREMENT_SANS_FENETRE_CS } from './bibliotheque/enregistrement.js';
+import { emploieLesSuites } from '../commun/suites-recues.js';
+import { SUITES_CS } from './bibliotheque/suites.js';
 import { paroleCs } from './bibliotheque/parole.js';
 import { avertissementModeleNatif, emploiDeLaParole, modeleDeTranscription } from '../commun/parole.js';
 import type { TableModelesIa } from '../commun/ia-appareil.js';
@@ -633,7 +637,8 @@ ${nomApplication(nom)}.exe --desinstaller
 ` : ''}`;
 }
 
-export function genererProjetWindows(application: Application, options: OptionsWindows): { fichiers: Map<string, string>; diagnostics: Diagnostic[]; moteurs: MoteurWindows[] } {
+export function genererProjetWindows(complete: Application, options: OptionsWindows): { fichiers: Map<string, string>; diagnostics: Diagnostic[]; moteurs: MoteurWindows[] } {
+  const application = sansCalculsFragiles(complete);
   const { diagnostics, natifs } = verifier(application, options);
   etatsPartagesCs.clear();
   for (const p of application.partages) if ([...application.ecrans, ...application.composants].some((e) => e.etatsRequetes?.includes(p.nom))) etatsPartagesCs.add(p.nom);
@@ -815,8 +820,11 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const codePages = [...fichiers.values()].join('\n');
   const enDirect = /\bConversationHumalis\./.test(codePages);
   const sonsSuivis = suitLesSons([application.ecrans, application.composants, application.disposition]);
-  const avecEnregistrement = /\bEnregistrement\.Media\(/.test(codePages);
-  if (avecEnregistrement) fichiers.set('Humalis/Enregistrement.cs', ENREGISTREMENT_CS);
+  const avecFenetre = /\bEnregistrement\.Media\(/.test(codePages);
+  const sansFenetre = /\bEnregistrementSansFenetre\./.test(codePages);
+  const avecEnregistrement = avecFenetre || sansFenetre;
+  if (avecFenetre) fichiers.set('Humalis/Enregistrement.cs', ENREGISTREMENT_CS);
+  if (sansFenetre) fichiers.set('Humalis/EnregistrementSansFenetre.cs', ENREGISTREMENT_SANS_FENETRE_CS);
   // « lire a voix haute … » / « transcrire … » : API WinRT de Windows (même TargetFramework).
   const emploiParole = emploiDeLaParole(application);
   const avecParole = /\bParole\.(LireAVoixHaute|Transcrire)\(/.test(codePages);
@@ -839,7 +847,9 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const avecTelechargement = avecIaAppareil || avecWhisper;
 
   if (avecIaServeur) fichiers.set('Humalis/IaServeur.cs', IA_SERVEUR_CS);
-  if (avecIaServeur || avecParlerAgent) fichiers.set(NOM_FLUX_BORNES_CS, FLUX_BORNES_CS);
+  const avecSuites = emploieLesSuites(application);
+  if (avecSuites) fichiers.set('Humalis/Suites.cs', SUITES_CS);
+  if (avecIaServeur || avecParlerAgent || avecSuites) fichiers.set(NOM_FLUX_BORNES_CS, FLUX_BORNES_CS);
   if (avecParlerAgent) {
     const routesAgents = new Map<string, string>();
     JSON.stringify([application.ecrans, application.composants], (_cle, v: unknown) => {

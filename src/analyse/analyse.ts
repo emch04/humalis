@@ -25,7 +25,7 @@ import { langueDuMot } from '../i18n/langues.js';
 import { texteSource } from '../parser/langues.js';
 import { lireExpressionDuTexte } from '../parser/parser.js';
 import { ErreurSyntaxique } from '../parser/erreurs.js';
-import type { AgentAppareil, DeclarationIaAppareil, FaireAction, Localisation, Paiement, ParlerAgent, PrisePhoto, EnregistrementMedia, ScanDocument, RecadragePhoto, ScanCode, TelechargementDocument, VerificationIdentite, Vibration } from '../parser/ast.js';
+import type { AgentAppareil, DeclarationIaAppareil, FaireAction, FichierColle, Localisation, Paiement, ParlerAgent, PrisePhoto, EnregistrementMedia, ScanDocument, RecadragePhoto, ScanCode, TelechargementDocument, VerificationIdentite, Vibration } from '../parser/ast.js';
 import { nomIaValide } from './noms-ia.js';
 import type { InfoMethode, AppelMethode, Affectation as AffectationAst } from '../parser/ast.js';
 import type { PlusProches, Serveur } from '../parser/ast.js';
@@ -84,6 +84,7 @@ import {
   verifierFenetre,
   avertirFenetre,
   verifierTouches,
+  verifierChangement,
   verifierSaisie,
   avertirBas,
   fenetreEnDouble,
@@ -108,7 +109,7 @@ import { verifierAccessibilite, verifierContrasteDuTheme } from './accessibilite
 import { niveauxDesSousTitres } from './niveaux.js';
 import { verifierElementEcran, verifierBlocEcran, texteSimple, type Signaler } from './ecran.js';
 import { connaitreIconesDessinees } from '../vocabulaire/icones.js';
-import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, TYPE_FICHIER_DU_SERVEUR, type FichiersDeLaPage } from './fichiers.js';
+import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, estFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, TYPE_FICHIER_DU_SERVEUR, type FichiersDeLaPage } from './fichiers.js';
 import { verifierCarte, verifierMarqueur } from './carte.js';
 import { JeuxDeLaPage, MOUVEMENTS, sceneDuTest, TYPE_POINT } from './jeux.js';
 import { normaliserCarteGraphique, verifierBoucleCarteGraphique, verifierCarteGraphique, type HoteNoyau } from './gpu.js';
@@ -158,6 +159,7 @@ import {
 import { restaurerBranchements } from '../parser/embarque.js';
 import { nomsLisibles, typeValeurRos, verifierActionRos } from './ros.js';
 import { analyserMicrologiciel, analyserPilotes, typeAppelPilote, typeValeurBroche, verifierActionBroche, verifierActionBus, verifierActionCarte, type InfoCarte, type PiloteConnu } from './embarque.js';
+import { lireStatutDeLErreur, STATUT_DE_L_ERREUR } from './statut-erreur.js';
 import { type Dimension, DIMENSION_ANGLE, SANS_UNITE, mesureEcrite, uniteComposee, multiplierDimensions, diviserDimensions, memesDimensions, sansDimension, decrireDimension, symboleDe, motDeLUnite } from './unites.js';
 
 /** Un nombre de cette dimension ; un nombre sans unité quand la dimension s'annule (« distance / distance »). */
@@ -258,6 +260,8 @@ export interface ResultatAnalyse {
   reglesOperations: Map<Suppression | Modification, OperationDeSource>;
   /** Les requêtes qui lisent un seul élément par son identifiant (« avec id » d'une page à paramètre). */
   lecturesUn: Set<Requete>;
+  /** « … et recevoir chaque evenement : » : le type de ce qui arrive. */
+  typesRecus: Map<Requete, TypeValeur>;
   /** Les envois vers une route « avec verification humaine » : la page y joint le jeton du contrôle. */
   requetesVerifiees: Set<Requete>;
   /** Le format français d'un « {…} » de texte : un nombre, la date d'un champ du serveur (F1), ou une devise. */
@@ -373,6 +377,12 @@ export interface ResultatAnalyse {
   referencesLangue: Map<Expression, string>;
   /** « changer langue par anglais » : le code de la langue choisie. */
   changementsLangue: Map<Instruction, string>;
+  /** « en base64 de piece » : le fichier que cette opération lit, et le nom de la variable qui reçoit ses octets avant l'action. */
+  fichiersLus: Map<Expression, { nom: string; fichier: Expression }>;
+  /** « ouvrir la session avec reponse » : les champs de cette variable qui portent un jeton. */
+  jetonsDeSession: Map<Expression, { champs?: string[]; type: TypeValeur }>;
+  /** « largeur reglable dans l » : la largeur que la variable déclare (« variable l = 600 »), où un double-clic revient. */
+  largeursDeDepart: Map<Bloc, number>;
 }
 
 /** Ce que l'analyse sait d'une fonction : ce qu'elle rend, et les types reçus à chaque appel. */
@@ -568,6 +578,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     typesParametres: new Map(),
     facultatives: new Set(),
     lecturesUn: new Set(),
+    typesRecus: new Map(),
     bons: new Set(),
     directs: new Set(),
     reglesSources: new Map(),
@@ -634,6 +645,9 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     langues: { langues: [], traductions: new Map(), suiventLaLangue: new Set() },
     referencesLangue: new Map(),
     changementsLangue: new Map(),
+    fichiersLus: new Map(),
+    jetonsDeSession: new Map(),
+    largeursDeDepart: new Map(),
   };
   verifierDossiersMedias(programme.dossiersMedias ?? [], (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }));
   // « couleur fond » et « couleur texte » du thème : le texte des pages doit se lire sur leur fond.
@@ -981,6 +995,9 @@ const NOMS_OPERATEURS: Record<string, string> = {
   inferieurOuEgal: 'est inférieur ou égal à',
   superieurOuEgal: 'est supérieur ou égal à',
 };
+
+/** Les valeurs qui se calculent toujours, une fois : un fichier peut s'y lire (« lecturePermise »). */
+const VALEURS_QUI_LISENT = new Set<Expression['type']>(['Chaine', 'Calcul', 'OperationGeneraliste', 'OperationTexte', 'Remplacement', 'Fiche', 'Liste']);
 
 class AnalysePage {
   private readonly portees = new Portees();
@@ -1499,6 +1516,12 @@ class AnalysePage {
   }
 
   private instruction(instruction: Instruction, contexte: Contexte, place: Place): void {
+    const avant = this.lecturePermise;
+    this.lecturePermise = contexte === 'evenement' && this.fonctionOuverte === undefined && !this.dansProgramme;
+    try { this.uneInstruction(instruction, contexte, place); } finally { this.lecturePermise = avant; }
+  }
+
+  private uneInstruction(instruction: Instruction, contexte: Contexte, place: Place): void {
     // Une fonction calcule : elle n'affiche rien, n'envoie rien, ne change pas de page.
     const interdite = this.fonctionOuverte ? actionInterditeDansUneFonction(instruction) : undefined;
     // Une tâche ou une suite d'un programme (« lancer tache f(x) », « rend suite de … ») écrit dans le terminal, comme le programme.
@@ -1518,6 +1541,12 @@ class AnalysePage {
         // « raison » : le message de l'erreur, lisible seulement dans « si erreur ».
         this.portees.ouvrir();
         this.declarer('raison', instruction.ligne, TEXTE);
+        // « erreur.statut » : le statut de la réponse refusée (401, 429…), ou rien sans réponse. Une variable « erreur » du programme passe avant.
+        if (!this.portees.chercher('erreur') && lireStatutDeLErreur(instruction.siErreur)) {
+          this.portees.declarerSymbole({ nom: STATUT_DE_L_ERREUR, ligne: instruction.ligne, type: NOMBRE });
+          const symbole = this.portees.chercher(STATUT_DE_L_ERREUR);
+          if (symbole) this.facultatifs.add(symbole);
+        }
         this.sousBloc(instruction.siErreur, execution, place);
         this.portees.fermer();
         return;
@@ -1695,10 +1724,11 @@ class AnalysePage {
         }
         // « changer langue par anglais » : la langue choisie par la personne.
         if (this.valeurDeLangue(instruction.nom) === 'langue' && !instruction.champs) {
-          const choisie = instruction.valeur.type === 'Reference' ? languesActives.get(simplifier(instruction.valeur.nom)) : undefined;
+          // « changer langue par automatique » : le choix gardé s'efface, la langue de l'appareil revient.
+          const choisie = instruction.valeur.type !== 'Reference' ? undefined : this.estAutomatique(instruction.valeur) ? 'automatique' : languesActives.get(simplifier(instruction.valeur.nom));
           if (choisie === undefined) {
             const mots = [...languesActives.keys()];
-            this.erreur(`« changer langue par » attend une langue du bloc « langues » : ${mots.join(' ou ')} (sans guillemets).`, instruction.ligne);
+            this.erreur(`« changer langue par » attend une langue du bloc « langues » : ${mots.join(' ou ')}, ou automatique (sans guillemets).`, instruction.ligne);
           } else {
             this.resultat.changementsLangue.set(instruction, choisie);
           }
@@ -1965,6 +1995,16 @@ class AnalysePage {
           );
         }
         this.requete(instruction);
+        if (instruction.corps) {
+          // Chaque fiche reçue : le bloc est joué à part, « arreter » et « passer au suivant » n'y visent pas la boucle d'autour.
+          const boucles = this.boucles;
+          this.boucles = 0;
+          this.portees.ouvrir();
+          this.declarer(instruction.variable!, instruction.ligne, this.resultat.typesRecus.get(instruction) ?? INCONNU);
+          this.bloc(instruction.corps, contexte, place);
+          this.portees.fermer();
+          this.boucles = boucles;
+        }
         if (instruction.suite) {
           // La suite s'exécute à l'arrivée de la réponse : le résultat a une valeur.
           this.surs.push(new Map(instruction.resultat ? [[instruction.resultat, true]] : []));
@@ -2314,6 +2354,7 @@ class AnalysePage {
       }
 
       case 'PrisePhoto':
+      case 'FichierColle':
       case 'EnregistrementMedia':
       case 'ScanDocument':
       case 'RecadragePhoto':
@@ -2514,6 +2555,27 @@ class AnalysePage {
         if (recoit && estConnu(recoit.type) && ['texte', 'nombre', 'booleen', 'liste', 'date'].includes(recoit.type.genre)) {
           this.erreur(`« ${instruction.resultat} » est ${decrireType(recoit.type)} ; elle reçoit la signature, un objet à renvoyer au serveur. Déclarez variable ${instruction.resultat} = rien.`, instruction.ligne);
         }
+        return;
+      }
+
+      // « ouvrir la session avec reponse » : la réponse d'une API porte la session.
+      case 'OuvertureSession': {
+        this.litLaSession = true;
+        if (contexte === 'vue') this.horsEvenement('ouvrir la session', instruction.ligne);
+        if (contexte === 'evenement') this.cadre.attente = true;
+        this.demandeUnServeur('ouvrir la session', instruction.ligne);
+        const type = this.typeDe(instruction.reponse);
+        if (instruction.reponse.type !== 'Reference' || (estConnu(type) && type.genre !== 'donnee' && type.genre !== 'fiche')) {
+          this.erreur('« ouvrir la session avec … » attend la réponse de l\'API, dans une variable : envoyer requete vers "…" … dans reponse, puis ouvrir la session avec reponse.', instruction.ligne);
+          return;
+        }
+        const champs = type.genre === 'fiche' ? type.champs.map((c) => c.nom) : type.genre === 'donnee' ? this.liens.donnees.get(type.nom)?.champs.map((c) => c.nom) : undefined;
+        if (champs && !champs.includes('token')) {
+          this.erreur(`${type.genre === 'donnee' ? `la donnée « ${type.nom} »` : 'cette fiche'} n'a pas de champ « token » : c'est là que l'API donne la session. Déclarez-le : token : texte.`, instruction.ligne);
+        } else if (champs && !champs.includes('refreshToken')) {
+          this.avertissement('la réponse ne déclare pas « refreshToken : texte » : la personne devra se reconnecter dès que son jeton court finit, même si l\'API lui permet de rester connectée.', instruction.ligne);
+        }
+        this.resultat.jetonsDeSession.set(instruction.reponse, { ...(champs ? { champs: ['token', 'refreshToken'].filter((c) => champs.includes(c)) } : {}), type });
         return;
       }
 
@@ -2778,6 +2840,7 @@ class AnalysePage {
         return;
       }
       case 'saisie':
+      case 'collage':
       case 'pauseSaisie': {
         const nom = evenement.cible ?? '';
         const resolution = this.resoudreChamp(nom, parmi);
@@ -2950,7 +3013,7 @@ class AnalysePage {
   }
 
   /** « photo dans image », « scanner code dans valeur », « verifier identite : », « vibrer » : un geste de la personne les déclenche. */
-  private fonctionAppareil(instruction: PrisePhoto | EnregistrementMedia | ScanDocument | RecadragePhoto | ScanCode | VerificationIdentite | Vibration | Localisation, contexte: Contexte, place: Place): void {
+  private fonctionAppareil(instruction: PrisePhoto | FichierColle | EnregistrementMedia | ScanDocument | RecadragePhoto | ScanCode | VerificationIdentite | Vibration | Localisation, contexte: Contexte, place: Place): void {
     if (contexte === 'vue') this.horsEvenement(actionInterditeDansUneFonction(instruction)!, instruction.ligne);
     if (this.cadre.evenement === 'arrierePlan' && instruction.type !== 'Vibration') {
       this.erreur(`« ${actionInterditeDansUneFonction(instruction)} » demande la personne devant l’écran : cela ne se place pas dans « en arriere plan ».`, instruction.ligne);
@@ -2962,8 +3025,8 @@ class AnalysePage {
     if (instruction.type === 'VerificationIdentite') {
       this.sousBloc(instruction.alors, contexte, place);
       this.sousBloc(instruction.sinon, contexte, place);
-    } else if (['PrisePhoto', 'EnregistrementMedia', 'ScanDocument', 'RecadragePhoto'].includes(instruction.type)) {
-      const fichier = instruction as PrisePhoto | EnregistrementMedia | ScanDocument | RecadragePhoto;
+    } else if (['PrisePhoto', 'FichierColle', 'EnregistrementMedia', 'ScanDocument', 'RecadragePhoto'].includes(instruction.type)) {
+      const fichier = instruction as PrisePhoto | FichierColle | EnregistrementMedia | ScanDocument | RecadragePhoto;
       // Sans fenêtre, rien à l'écran ne demande l'accord de la personne : le micro ne s'ouvre que sur son geste.
       const { sansGeste } = fichier.type === 'EnregistrementMedia' && fichier.sansFenetre ? this.placeGeste(contexte) : { sansGeste: undefined };
       if (sansGeste) this.erreur(`« enregistrer audio … sans fenetre » ouvre le micro : il lui faut le geste de la personne (un clic), pas ${sansGeste === 'chargement' ? 'l’ouverture de la page' : 'une minuterie'}.`, fichier.ligne);
@@ -3310,6 +3373,7 @@ class AnalysePage {
         this.avertissement(`le style « ${sansPlateforme(classe)} » n'est défini dans aucun CSS du projet.${proposerNom(sansPlateforme(classe), [...this.classesDefinies].filter((c) => !c.startsWith('natif:')))}`, bloc.ligne);
       }
     }
+    if (bloc.largeurReglable !== undefined) this.largeurReglable(bloc, bloc.largeurReglable);
     verifierBlocEcran(bloc, this.pileBlocs[this.pileBlocs.length - 1], this.signaler());
     if (bloc.genre === 'carte') verifierCarte(bloc, this.signaler());
     if (verifierMouvement(bloc.styles, bloc.genre, this.formulaireOuvert !== undefined, bloc.ligne, this.signaler())) this.defilements.push(bloc.ligne);
@@ -3318,6 +3382,26 @@ class AnalysePage {
     this.pileBlocs.push(bloc);
     this.sousBloc(bloc.corps, 'vue', place);
     this.pileBlocs.pop();
+  }
+
+  /** « bloc avec largeur reglable dans l » : la variable reçoit un nombre de points, ou rien (la largeur du CSS). */
+  private largeurReglable(bloc: Bloc, nom: string): void {
+    if (!['bloc', 'ligne', 'colonne', 'grille'].includes(bloc.genre)) {
+      this.erreur('« largeur reglable » se règle sur un bloc, une ligne, une colonne ou une grille.', bloc.ligne);
+      return;
+    }
+    const symbole = this.variable(nom, bloc.ligne);
+    if (!symbole || this.estCalcul(symbole, bloc.ligne)) return;
+    if (symbole.origine?.type === 'Variable' && symbole.origine.valeur.type === 'Nombre') this.resultat.largeursDeDepart.set(bloc, symbole.origine.valeur.valeur);
+    // « rien » : la largeur du CSS.
+    this.facultatifs.add(symbole);
+    if (symbole.origine?.type === 'Variable') this.resultat.facultatives.add(symbole.origine);
+    if (!estConnu(symbole.type)) {
+      symbole.type = NOMBRE;
+      if (symbole.origine) this.resultat.types.set(symbole.origine, NOMBRE);
+    } else if (!compatibles(symbole.type, NOMBRE)) {
+      this.erreur(`« ${nom} » est ${decrireType(symbole.type)} ; elle reçoit une largeur en points. Déclarez variable ${nom} = rien.`, bloc.ligne);
+    }
   }
 
   private action(action: Action, contexte: Contexte): void {
@@ -3532,7 +3616,7 @@ class AnalysePage {
       const jeu = this.jeux.evenement(evenement, { auPremierNiveau: place.genre === 'page' && this.pileBlocs.length === 0, dansUneBoucle: place.genre === 'boucle' });
       this.resultat.cibles.set(evenement, jeu.cibles);
       implicite = jeu.implicite;
-    } else if (['touche', 'saisie', 'pauseSaisie', 'bas', 'ordre', 'glisse'].includes(evenement.genre)) {
+    } else if (['touche', 'saisie', 'collage', 'pauseSaisie', 'bas', 'ordre', 'glisse'].includes(evenement.genre)) {
       this.evenementInteraction(evenement, place);
     } else if (evenement.cible !== undefined) {
       if (place.genre === 'boucle' && !place.elements.some((e) => vise(e, evenement.cible!))) {
@@ -3543,6 +3627,7 @@ class AnalysePage {
       } else {
         this.cible(evenement, evenement.cible, place.genre === 'boucle' ? place.elements : undefined);
       }
+      if (evenement.genre === 'changement') verifierChangement(this.hote(), evenement, this.elements.parId((this.resultat.cibles.get(evenement) ?? [])[0] ?? '')?.noeud);
       // Un avatar se clique par son nom : c'est lui que le lecteur d'écran lit sur le bouton qu'il devient.
       if (evenement.genre === 'clic' && (this.resultat.cibles.get(evenement) ?? []).some((id) => {
         const vu = this.elements.parId(id);
@@ -3683,6 +3768,12 @@ class AnalysePage {
   }
 
   private comparaison(test: Test): void {
+    const avant = this.lecturePermise;
+    this.lecturePermise = false;
+    try { this.laComparaison(test); } finally { this.lecturePermise = avant; }
+  }
+
+  private laComparaison(test: Test): void {
     // « … et … », « … ou … » : chaque morceau est vérifié.
     if (test.type === 'Combinaison') {
       this.comparaison(test.gauche);
@@ -3864,7 +3955,16 @@ class AnalysePage {
     return liste;
   }
 
+  /** Les valeurs d'une action où un fichier peut se lire : tout le reste (une condition, un choix, une fonction) se recalcule, ou ne se calcule pas toujours. */
+  private lecturePermise = false;
+
   private typeDe(expression: Expression): TypeValeur {
+    if (!this.lecturePermise || VALEURS_QUI_LISENT.has(expression.type)) return this.typeDeLaValeur(expression);
+    this.lecturePermise = false;
+    try { return this.typeDeLaValeur(expression); } finally { this.lecturePermise = true; }
+  }
+
+  private typeDeLaValeur(expression: Expression): TypeValeur {
     switch (expression.type) {
       case 'PlusProches':
         return this.plusProches(expression);
@@ -4162,6 +4262,9 @@ class AnalysePage {
       case 'MouvementReduit':
       case 'ThemeSombre':
       case 'ThemeAutomatique':
+        return BOOLEEN;
+      case 'LangueAutomatique':
+        if (languesActives.size === 0) this.sansBlocLangues('langue', expression.ligne);
         return BOOLEEN;
       // « l'experience "connexion" » : le nom de la variante tirée.
       case 'VarianteExperience':
@@ -4778,6 +4881,12 @@ class AnalysePage {
       if (i === 0 && expression.operation === 'resoudreEdo' && a.type === 'FonctionAnonyme') return this.fonctionAnonyme(a, [NOMBRE, listeDe(NOMBRE)]);
       return this.typeDe(a);
     });
+    // « en base64 de piece », « octets de piece », « empreinte de piece » : le contenu d'un fichier choisi, lu juste avant l'action.
+    if (['octetsDe', 'enBase64', 'enHexadecimal', 'empreinte'].includes(expression.operation) && estFichierChoisi(types[0])) {
+      if (!this.lecturePermise) this.erreur(`${mot} lit un fichier : écrivez-le directement dans une action (envoyer requete …, changer … par), hors d'une condition, d'un choix entre parenthèses et d'une fonction.`, expression.ligne);
+      this.resultat.fichiersLus.set(expression, { nom: `contenu_du_fichier_${this.resultat.fichiersLus.size + 1}`, fichier: expression.arguments[0]! });
+      return expression.operation === 'octetsDe' ? OCTETS : TEXTE;
+    }
     const attendre = (i: number, genre: 'texte' | 'nombre' | 'liste' | 'octets', quoi: string) => {
       const type = types[i];
       if (type && estConnu(type) && type.genre !== genre) this.erreur(`${mot} attend ${quoi} ; ${decrire(expression.arguments[i])} est ${decrireType(type)}.`, expression.ligne);
@@ -5915,6 +6024,11 @@ class AnalysePage {
       if (!(this.liens.services ?? []).includes(requete.serveur)) this.erreur(`le serveur « ${requete.serveur} » n'existe pas dans le projet. Serveurs : ${(this.liens.services ?? []).join(', ') || 'aucun'}.${proposerNom(requete.serveur, this.liens.services ?? [])}`, requete.ligne);
       else if (service !== undefined && service !== requete.serveur) this.erreur(`la route « ${requete.adresse} » est celle du serveur « ${service} », pas de « ${requete.serveur} ».`, requete.ligne);
     }
+    if (requete.corps && requete.source === undefined) {
+      this.erreur(`« recevoir chaque ${requete.variable} » lit une API déclarée : ajoutez « de la source "…" », et « creer … et rend une suite de … » dans sa route.`, requete.ligne);
+      requete.donnees.forEach((d) => this.typeDe(d));
+      return;
+    }
     if (requete.enAttente && (requete.source !== undefined || requete.donnees.length === 0 || requete.resultat !== undefined)) {
       this.erreur('« hors ligne » se met sur un envoi vers une route du serveur de ce fichier, sans « dans » : la réponse n’arrivera que plus tard.', requete.ligne);
     }
@@ -6208,6 +6322,7 @@ class AnalysePage {
     const signaler = (gravite: 'erreur' | 'avertissement') => (message: string, ligne: number) => void this.resultat.diagnostics.push({ gravite, message, ligne });
     const verifie = verifierRequeteSource(requete, this.liens.sources, parUnId, symbole?.type.genre === 'liste', signaler('erreur'), signaler('avertissement'));
     if (verifie?.regle) this.resultat.reglesSources.set(requete, verifie.regle);
+    if (requete.corps && verifie?.type) this.resultat.typesRecus.set(requete, verifie.type);
     const type = verifie?.type;
     if (!type || !symbole) return;
     if (parUnId) this.resultat.lecturesUn.add(requete);
@@ -6387,6 +6502,19 @@ class AnalysePage {
     return simple === 'langue' ? 'langue' : languesActives.get(simple);
   }
 
+  /** « langue » ou « anglais » dans un programme qui ne déclare pas ses langues. */
+  private sansBlocLangues(nom: string, ligne: number): void {
+    this.erreur(
+      `« ${nom} » ${simplifier(nom) === 'langue' ? 'est la langue choisie par la personne' : 'est une langue'} : déclarez d'abord les langues en haut du fichier, avec « langues : » puis « francais » et « anglais » sur deux lignes décalées.`,
+      ligne,
+    );
+  }
+
+  /** « automatique » après « langue » : le mot, sauf si une variable visible porte ce nom. */
+  private estAutomatique(reference: { nom: string }): boolean {
+    return simplifier(reference.nom) === 'automatique' && !this.portees.chercher(reference.nom);
+  }
+
   /** Une variable utilisée : visible ici, ou une erreur qui dit pourquoi. */
   private variable(nom: string, ligne: number) {
     const symbole = this.portees.chercher(nom);
@@ -6404,10 +6532,7 @@ class AnalysePage {
       this.erreur(`« ${nom} » n'existe que dans la boucle de la ligne ${boucle}.`, ligne);
     } else if (languesActives.size === 0 && (simplifier(nom) === 'langue' || langueDuMot(nom)?.disponible)) {
       // « si langue est anglais » sans bloc « langues » : le bloc manque, pas une variable.
-      this.erreur(
-        `« ${nom} » ${simplifier(nom) === 'langue' ? 'est la langue choisie par la personne' : 'est une langue'} : déclarez d'abord les langues en haut du fichier, avec « langues : » puis « francais » et « anglais » sur deux lignes décalées.`,
-        ligne,
-      );
+      this.sansBlocLangues(nom, ligne);
     } else {
       this.erreur(
         `la variable « ${nom} » n'est pas déclarée. Déclarez-la avec : variable ${nom} = …${proposerNom(nom, this.portees.nomsVisibles())}${this.elementEnCours ? ` Si c'est un texte, mettez-le entre guillemets : ${this.elementEnCours} "${nom}"` : ''}`,
@@ -6493,7 +6618,7 @@ class AnalysePage {
       this.fil(action);
       return;
     }
-    if (action.operation === 'arreterSons' || action.operation === 'arreterEnregistrement') return;
+    if (action.operation === 'arreterSons' || action.operation === 'arreterEnregistrement' || action.operation === 'arreterReponse') return;
     if (action.operation !== 'parler') {
       this.conversationAttendue(phrase, action.ligne);
       return;
@@ -6634,6 +6759,7 @@ const TYPE_FIDELITE: TypeValeur = {
 const PHRASES_VOIX: Record<ActionVoix['operation'], string> = {
   parler: 'parler en direct', raccrocher: 'raccrocher', couperMicro: 'couper micro', activerMicro: 'activer micro',
   couperParole: 'couper la parole', arreterSons: 'arreter le son', basDuFil: 'aller en bas de', arreterEnregistrement: 'arreter l\'enregistrement',
+  arreterReponse: 'arreter la reponse',
 };
 
 /** Ce qu'une fonction ne peut pas faire (elle calcule une valeur) : le nom de l'action, ou rien. */
@@ -6649,6 +6775,8 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return 'se connecter avec google';
     case 'ConnexionApple':
       return 'se connecter avec apple';
+    case 'OuvertureSession':
+      return 'ouvrir la session';
     case 'ConnexionCleAcces':
       return "se connecter par cle d'acces";
     case 'AjoutCleAcces':
@@ -6671,6 +6799,8 @@ function actionInterditeDansUneFonction(instruction: Instruction): string | unde
       return 'activer notifications';
     case 'PrisePhoto':
       return 'photo';
+    case 'FichierColle':
+      return 'coller un fichier';
     case 'EnregistrementMedia':
       return 'enregistrer';
     case 'EnregistrerImage':

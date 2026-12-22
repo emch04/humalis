@@ -1,3 +1,4 @@
+import { litLeStatut, STATUT_DE_L_ERREUR } from '../../analyse/statut-erreur.js';
 import { codeDuChoix, lucideDe } from '../commun/icone-choix.js';
 import { champsAffiches, type Affichage } from '../commun/champs-affiches.js';
 import { contientEssai } from '../../ri/actions.js';
@@ -126,7 +127,7 @@ const TYPES_SAISIE: Partial<Record<SorteSaisie, { type: string; autocomplete?: s
   adresseWeb: { type: 'url', autocomplete: 'url' },
 };
 
-const EVENEMENTS = { clic: 'onclick', survol: 'onmouseenter' } as const;
+const EVENEMENTS = { clic: 'onclick', survol: 'onmouseenter', changement: 'onchange' } as const;
 
 /** L'étoile d'un champ obligatoire, lue « obligatoire » par le libellé seulement. */
 const ETOILE_JS = "creer('span', { class: 'humalis-obligatoire', 'aria-hidden': 'true' }, ' *')";
@@ -399,6 +400,16 @@ export class GenerateurPage {
       this.evenements.set(id, parAttribut);
       return;
     }
+    // « colle un fichier dans "x" dans piece » : une fois par fichier collé.
+    if (gestionnaire.declencheur === 'collage') {
+      const id = gestionnaire.cibles[0] ?? '';
+      const nom = this.nomUnique(`quandColle${pascal(sansGenre(id))}`, false);
+      this.fonctions.push({ nom, parametres, actions: gestionnaire.actions, ligne: gestionnaire.ligne });
+      const parAttribut = this.evenements.get(id) ?? new Map<string, string[]>();
+      parAttribut.set('oncollage', [nom]);
+      this.evenements.set(id, parAttribut);
+      return;
+    }
     // « quand le formulaire "message" est soumis » : la fonction quandSoumisMessage,
     // appelée par le formulaire (Entrée, bouton), qui vérifie ses champs, puis les vide.
     if (gestionnaire.declencheur === 'soumission') {
@@ -412,9 +423,9 @@ export class GenerateurPage {
       return;
     }
 
-    if (gestionnaire.declencheur !== 'clic' && gestionnaire.declencheur !== 'survol') return;
+    if (gestionnaire.declencheur !== 'clic' && gestionnaire.declencheur !== 'survol' && gestionnaire.declencheur !== 'changement') return;
     const attribut = EVENEMENTS[gestionnaire.declencheur];
-    const verbe = gestionnaire.declencheur === 'clic' ? 'Clique' : 'Survole';
+    const verbe = { clic: 'Clique', survol: 'Survole', changement: 'Change' }[gestionnaire.declencheur];
     const nom = this.nomUnique(`quand${verbe}${pascal(sansGenre(gestionnaire.cibles[0] ?? ''))}`, false);
     this.fonctions.push({ nom, parametres, ...(champsBoucle.length > 0 ? { champs: champsBoucle } : {}), actions: gestionnaire.actions, ligne: gestionnaire.ligne });
     const args = [...parametres.map((p) => this.lu(p.nom)), ...champsBoucle];
@@ -424,6 +435,18 @@ export class GenerateurPage {
       parAttribut.set(attribut, [...(parAttribut.get(attribut) ?? []), appel]);
       this.evenements.set(id, parAttribut);
     }
+  }
+
+  /** Ce que la page écoute sur un élément : l'attribut (« onclick », « onchange »…) et la fonction qui répond. */
+  protected evenementsDe(id: string): [string, string][] {
+    return [...(this.evenements.get(id) ?? [])].map(([attribut, appels]) => [
+      attribut,
+      (appels.length === 1 && !appels[0].includes('(')) || attribut === 'onpause'
+        ? appels[0]
+        : appels.length === 1
+          ? `() => ${appels[0]}`
+          : `async () => { ${appels.map((a) => `await ${a.includes('(') ? a : `${a}()`};`).join(' ')} }`,
+    ]);
   }
 
   protected parcourirActions(actions: Action[]): void {
@@ -448,6 +471,9 @@ export class GenerateurPage {
         case 'locale':
           this.contexte.types.set(action.nom, action.typeValeur);
           break;
+        case 'lectureFichier':
+          this.contexte.types.set(action.nom, { genre: 'octets' });
+          break;
         case 'si':
           this.parcourirActions(action.alors);
           this.parcourirActions(action.sinon);
@@ -468,6 +494,7 @@ export class GenerateurPage {
         case 'essayer':
           // « si erreur » lit « raison » : un texte.
           this.contexte.types.set('raison', { genre: 'texte' });
+          this.contexte.types.set(STATUT_DE_L_ERREUR, { genre: 'nombre' });
           for (const liste of sousActions(action)) this.parcourirActions(liste);
           break;
       }
@@ -1054,6 +1081,9 @@ ${prise}${code}}
           else e.ligne(vers.startsWith('adresseDe(') ? `{ const vers = ${vers}; if (vers) location.assign(vers); }` : `location.assign(${vers});`);
           break;
         }
+        case 'fichierColle':
+          e.ligne(`${nomJs(action.variable)} = fichierColle();`);
+          break;
         case 'changerTexte':
           for (const id of action.ids) e.ligne(`textes = { ...textes, ${chaine(id)}: ${x(action.texte)} };`);
           break;
@@ -1182,6 +1212,9 @@ ${prise}${code}}
           const echecs = `echecsEssai${n > 1 ? n : ''}`;
           const raison = `raisonEssai${n > 1 ? n : ''}`;
           const requetes = contientAppelServeur(action.corps);
+          // « erreur.statut » : écrit seulement si « si erreur » le lit.
+          const avecStatut = litLeStatut(action.siErreur), statut = `statutEssai${n > 1 ? n : ''}`;
+          const lus = avecStatut ? ['raison', STATUT_DE_L_ERREUR] : ['raison'];
           // Dans une fonction ou un programme (code sans « await ») : un « try » ordinaire, où « rendre », « arreter »
           // et « passer au suivant » gardent leur sens.
           if (this.dansFonctionGlobale && (!requetes || this.requetesDirectes)) {
@@ -1195,7 +1228,8 @@ ${prise}${code}}
               const relance = this.erreursARelancer();
               if (relance) e.ligne(`if (${relance}) throw erreur;`);
               e.ligne(`const raison = raisonHumalis(erreur);`);
-              this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modifiees);
+              if (avecStatut) e.ligne(`const ${nomJs(STATUT_DE_L_ERREUR)} = erreur?.statut ?? null;`);
+              this.ecrireActions(e, action.siErreur, new Set([...locales, ...lus]), modifiees);
             });
             e.ligne('}');
             break;
@@ -1205,7 +1239,7 @@ ${prise}${code}}
             // Le message automatique se tait : c'est « si erreur » qui parle.
             e.ligne('serveur.taire(true);');
           }
-          e.ligne(`let ${raison};`);
+          e.ligne(`let ${raison}${avecStatut ? `, ${statut}` : ''};`);
           e.ligne('try {');
           e.indenter(() =>
             e.bloc(`${raison} = ${contientRequete(action.corps) ? 'await (async ' : '('}() => {`, () => {
@@ -1220,7 +1254,7 @@ ${prise}${code}}
             }, '})();'),
           );
           e.ligne('} catch (erreur) {');
-          e.indenter(() => e.ligne(`${raison} = erreur instanceof Error ? erreur.message : String(erreur);`));
+          e.indenter(() => e.ligne(`${raison} = erreur instanceof Error ? erreur.message : String(erreur);${avecStatut ? ` ${statut} = erreur?.statut ?? null;` : ''}`));
           if (requetes) {
             e.ligne('} finally {');
             e.indenter(() => e.ligne('serveur.taire(false);'));
@@ -1230,7 +1264,9 @@ ${prise}${code}}
             e.bloc(`if (${raison} !== undefined) {`, () => {
               if (this.formulaireEnCours) e.ligne('$garder = true;');
               e.ligne(`const raison = ${raison};`);
-              this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modifiees);
+              // Un envoi refusé n'est pas levé : le transport garde son statut avec sa raison.
+              if (avecStatut) e.ligne(`const ${nomJs(STATUT_DE_L_ERREUR)} = ${requetes ? `${statut} === undefined ? serveur.statut() : ${statut}` : statut};`);
+              this.ecrireActions(e, action.siErreur, new Set([...locales, ...lus]), modifiees);
             });
           }
           break;
@@ -1523,8 +1559,10 @@ ${prise}${code}}
           // « ligne avec style "nuit" si nuit : » : la classe suit la condition.
           const classesJs = [chaine(classesDuBloc(noeud)), ...(noeud.classesSi ?? []).map((c) => `((${conditionJs(c.si, this.contexte)}) ? ${chaine(` ${c.classes.join(' ')}`)} : '')`)].join(' + ');
           const gestes = noeud.id !== undefined ? this.gestesDesBlocs.get(noeud.id) : undefined;
-          const avantGestes = gestes ? 'glisserHumalis(' : '';
-          const apresGestes = gestes ? `, { ${Object.entries(gestes).map(([s, f]) => `${s}: ${f}`).join(', ')} })` : '';
+          const reglee = noeud.largeurReglable !== undefined ? nomJs(noeud.largeurReglable) : undefined;
+          const versions = reglee && this.site.langues && messageEnLangues('Régler la largeur', this.site.langues.map((l) => l.code));
+          const avantGestes = `${reglee ? 'largeurReglable(' : ''}${gestes ? 'glisserHumalis(' : ''}`;
+          const apresGestes = `${gestes ? `, { ${Object.entries(gestes).map(([s, f]) => `${s}: ${f}`).join(', ')} })` : ''}${reglee ? `, { lire: () => ${reglee}, ecrire: (n) => { ${reglee} = n; }, depart: ${noeud.largeurDeDepart ?? 'null'}, nom: ${versions ? messageEnCode(versions, chaine) : chaine('Régler la largeur')}, repere: ${chaine(`largeur_ligne_${noeud.ligne}`)} })` : ''}`;
           this.ecrireGroupe(e, noeud.corps, `${avantGestes}creer('${balise}', { ${this.repereObjetJs(noeud.ligne)}class: ${classesJs} }, ${bouton}...`, `)${apresGestes},`);
           // « arrive en bas de » ce bloc : la sentinelle observée et le vrai bouton « Voir plus », tant que la condition est vraie.
           const bas = noeud.id !== undefined ? this.basDesBlocs.get(noeud.id) : undefined;
@@ -1570,15 +1608,7 @@ ${prise}${code}}
       // « avec annonce » : un lecteur d'écran lit l'élément quand il change.
       if (noeud.annonce) liste.push(["'aria-live'", "'polite'"], ["'aria-atomic'", "'true'"]);
       for (const [nom, valeur] of attributsRaccourci(noeud)) liste.push([chaine(nom), chaine(valeur)]);
-      for (const [attribut, appels] of this.evenements.get(noeud.id) ?? []) {
-        const reference = appels.length === 1 && !appels[0].includes('(');
-        const valeur = reference
-          ? appels[0]
-          : appels.length === 1
-            ? `() => ${appels[0]}`
-            : `async () => { ${appels.map((a) => `await ${a.includes('(') ? a : `${a}()`};`).join(' ')} }`;
-        liste.push([attribut, valeur]);
-      }
+      liste.push(...this.evenementsDe(noeud.id));
       return liste;
     };
     const objet = (liste: [string, string][]) => `{ ${liste.map(([n, v]) => `${n}: ${v}`).join(', ')} }`;
@@ -1693,7 +1723,7 @@ ${prise}${code}}
         const parmi = saisie?.parmi ? expressionJs(saisie.parmi, this.contexte) : '[]';
         const radio = `creer('input', { type: 'radio', name: ${chaine(noeud.id)}, value: $valeur, checked: ${variable} === $valeur, oninput: () => { ${variable} = $valeur; } })`;
         const classes = this.classes(noeud);
-        const groupe: [string, string][] = [...this.repereJs(noeud.ligne), ["'data-humalis'", chaine(noeud.id)], ['class', chaine(classes ? `${classes} humalis-choix` : 'humalis-choix')], ...this.desactiveJs(noeud)];
+        const groupe: [string, string][] = [...this.repereJs(noeud.ligne), ["'data-humalis'", chaine(noeud.id)], ['class', chaine(classes ? `${classes} humalis-choix` : 'humalis-choix')], ...this.evenementsDe(noeud.id), ...this.desactiveJs(noeud)];
         return `creer('fieldset', ${objet(groupe)}, creer('legend', {}, ${libelle}), ...${parmi}.map(($valeur${rang}) => creer('label', {}, ${radio}, ${texteLu})))`;
       }
       case 'liste': {
@@ -2300,6 +2330,9 @@ export function attributsRaccourci(noeud: Element): [string, string][] {
 }
 
 const OUTILS_PAGE = [
+  'glisserHumalis',
+  'zoomHumalis',
+  'largeurReglable',
   'mettreEnForme',
   'creer',
   'adresseDuLien',
@@ -2313,6 +2346,7 @@ const OUTILS_PAGE = [
   't',
   'langue',
   'changerLangue',
+  'langueAutomatique',
   'afficherMessage',
   'planifier',
   'mouvementReduit',
@@ -2329,6 +2363,7 @@ const OUTILS_PAGE = [
   'retirerPremier',
   ...NOMS_GENERALISTE,
   'elementHumalis',
+  'fichierColle',
   'raisonHumalis',
   'entierHumalis',
   'bornesHumalis',
@@ -2423,7 +2458,7 @@ export function contientRequete(actions: Action[]): boolean {
 }
 
 
-const ATTENTES = new Set<Action['type']>(['salon', 'parallele', 'gesteReunion', 'compteSecurise', 'prisePhoto', 'enregistrerAudio', 'enregistrerVideo', 'recadrerPhoto', 'scannerDocument', 'scanCode', 'localisation', 'verificationIdentite', 'changementCompte', 'paiement', 'demandeIa', 'parlerAgent', 'classerIa', 'transcription', 'lectureVoix', 'changementRole', 'activationNotifications', 'requete', 'suppression', 'modification', 'connexion', 'deconnexion', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'confirmation', 'copie', 'partage', 'telechargementCsv', 'recharger', 'envoiFichier', 'telechargementBon', 'telechargementSource', 'signatureDefi', 'connexionGoogle', 'connexionApple', 'changementMotDePasse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'essayer']);
+const ATTENTES = new Set<Action['type']>(['ouvertureSession', 'lectureFichier', 'salon', 'parallele', 'gesteReunion', 'compteSecurise', 'prisePhoto', 'enregistrerAudio', 'enregistrerVideo', 'recadrerPhoto', 'scannerDocument', 'scanCode', 'localisation', 'verificationIdentite', 'changementCompte', 'paiement', 'demandeIa', 'parlerAgent', 'classerIa', 'transcription', 'lectureVoix', 'changementRole', 'activationNotifications', 'requete', 'suppression', 'modification', 'connexion', 'deconnexion', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'confirmation', 'copie', 'partage', 'telechargementCsv', 'recharger', 'envoiFichier', 'telechargementBon', 'telechargementSource', 'signatureDefi', 'connexionGoogle', 'connexionApple', 'changementMotDePasse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'essayer']);
 
 /** Vrai si le bloc d'une minuterie contient « arreter » pour elle (hors d'une boucle). */
 export function arrete(actions: Action[]): boolean {

@@ -134,9 +134,23 @@ public static class Langues
     public static void Initialiser()
     {
         var gardee = Memoire.Lire("humalis:langue") as string;
-        var systeme = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-        var choisie = new[] { gardee, systeme }.FirstOrDefault(c => c is not null && Toutes.Any(l => l.code == c)) ?? Toutes[0].code;
-        Code.Ecrire(choisie);
+        var connue = gardee is not null && Toutes.Any(l => l.code == gardee);
+        suitWindows.Ecrire(!connue);
+        Code.Ecrire(connue ? gardee : DeWindows);
+    }
+
+    private static readonly Signal suitWindows = new(true);
+
+    /// <summary>La personne n'a pas choisi : la langue suit celle de Windows.</summary>
+    public static bool Automatique => suitWindows.Lire() is true;
+
+    private static string DeWindows
+    {
+        get
+        {
+            var systeme = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            return Toutes.Any(l => l.code == systeme) ? systeme : Toutes[0].code;
+        }
     }
 
     public static string Actuelle => Code.Lire() as string ?? Toutes[0].code;
@@ -155,8 +169,18 @@ public static class Langues
     /// <summary>« changer langue par anglais » : toute la page se redessine dans la nouvelle langue.</summary>
     public static void Changer(string code)
     {
+        suitWindows.Ecrire(false);
         Code.Ecrire(code);
         Memoire.Ecrire("humalis:langue", code);
+        Routeur.Redessiner();
+    }
+
+    /// <summary>« changer langue par automatique » : le choix gardé s'efface.</summary>
+    public static void SuivreAppareil()
+    {
+        Memoire.Ecrire("humalis:langue", null);
+        suitWindows.Ecrire(true);
+        Code.Ecrire(DeWindows);
         Routeur.Redessiner();
     }
 

@@ -306,6 +306,9 @@ export function analyserSources(sources: Source[], serveurs: Serveur[], diagnost
             regle.ligne,
           );
         }
+        if (regle.suite !== undefined && !donnees.has(regle.suite)) {
+          erreur(`« rend une suite de ${regle.suite} » : la donnée « ${regle.suite} » n'existe pas dans la source « ${source.nom} ». Données : ${[...donnees.keys()].join(', ')}.${proposerNom(regle.suite, donnees.keys())}`, regle.ligne);
+        }
         if (regle.qui !== undefined && jeton?.genre !== 'secret') {
           erreur(
             `« qui peut » n'a de sens que pour une source à jeton secret, où le serveur Humalis est la porte. Pour « ${source.nom} », c'est l'API qui décide qui peut.`,
@@ -483,6 +486,10 @@ export function verifierRequeteSource(
     erreur(`aucune source « ${requete.source} ». Sources : ${[...sources.keys()].join(', ') || 'aucune'}.${proposerNom(requete.source, sources.keys())}`, requete.ligne);
     return undefined;
   }
+  if (requete.corps && info.source.jeton?.genre === 'secret') {
+    erreur(`la source « ${info.source.nom} » a un jeton secret : la passerelle du serveur attend toute la réponse avant de la rendre. « recevoir chaque … » demande une source que l'application appelle elle-même.`, requete.ligne);
+    return undefined;
+  }
   if (requete.filtrant && requete.donnees.length > 0) {
     erreur("une requête ne lit et n'envoie pas à la fois : « filtrant par » sert à lire, « avec » à envoyer.", requete.ligne);
   }
@@ -523,6 +530,18 @@ export function verifierRequeteSource(
     const attendu = envoi ? 'creer …' : parUnId ? 'lire un …' : 'lire une liste de …';
     erreur(`${nommerRoutes(routes, info.source.nom, attendu)} : la requête n'est pas permise.`, requete.ligne);
     return undefined;
+  }
+  if (requete.corps && !regle.suite) {
+    erreur(`la route « ${route.adresse} » de la source « ${info.source.nom} » rend une seule réponse : gardez-la avec « dans reponse ». Si elle répond peu à peu, déclarez : creer ${regle.donnee} et rend une suite de evenement.`, requete.ligne);
+    return undefined;
+  }
+  if (regle.suite) {
+    if (!requete.corps) {
+      erreur(`la route « ${route.adresse} » de la source « ${info.source.nom} » rend une suite de ${regle.suite} : lisez-la avec « et recevoir chaque ${regle.suite} : », et ce qui se fait à chaque fois en dessous.`, requete.ligne);
+      return undefined;
+    }
+    const cleSuite = info.cles.get(regle.suite);
+    return { regle, ...(cleSuite !== undefined ? { type: { genre: 'donnee' as const, nom: cleSuite } } : {}) };
   }
   // « et rend un son / une image / un fichier » : la réponse est binaire (octets et type gardés), pas une fiche JSON.
   if (regle.rend) return { regle };

@@ -70,7 +70,7 @@ public static class PreuveRecente
     }
 }
 
-public static class Serveur
+public static partial class Serveur
 {
     public const string PasDeReponse = "Le serveur n'a pas répondu. Réessayez dans un instant.";
 
@@ -144,10 +144,12 @@ public static class Serveur
     private static async Task<(HttpResponseMessage reponse, string corps)> Lancer(Func<HttpRequestMessage> fabriquer, Source? source)
     {
         var avecSession = source is null || source.Session;
+        // La requête garde le compte qui l'a envoyée, même quand elle repart après une coupure.
+        var parti = avecSession ? Session.Jeton : null;
         async Task<HttpRequestMessage> Preparer()
         {
             var r = fabriquer();
-            if (avecSession && Session.Jeton is { } jeton) r.Headers.TryAddWithoutValidation("Authorization", "Bearer " + jeton);
+            if (parti is { } jeton) r.Headers.TryAddWithoutValidation("Authorization", "Bearer " + jeton);
             else if (avecSession && r.Method != HttpMethod.Get)
             {
                 // Un visiteur : le serveur demande le jeton CSRF qu'il a posé à la première lecture.
@@ -188,8 +190,9 @@ public static class Serveur
                     essais++;
                     continue;
                 }
-                if (reponse.StatusCode == HttpStatusCode.Unauthorized && avecSession && await Session.Renouveler())
+                if (reponse.StatusCode == HttpStatusCode.Unauthorized && avecSession && await JetonNeuf(requete, reponse, source) is { } neuf)
                 {
+                    parti = neuf;
                     reponse.Dispose();
                     using var deuxieme = await Preparer();
                     annulation.CancelAfter(delai);
@@ -293,16 +296,18 @@ public static class Serveur
         catch (Exception) { throw new ErreurHumalis(PasDeReponse, sansReseau: true); }
     }
 
-    private static ErreurHumalis Refus(string corps, int code, Source? source)
+    private static ErreurHumalis Refus(string corps, int code, Source? source) => new(RaisonDuRefus(corps, code, source), statut: code);
+
+    private static string RaisonDuRefus(string corps, int code, Source? source)
     {
-        if (source is not null && code == 429) return new ErreurHumalis("Trop de demandes en peu de temps. Patientez un moment, puis réessayez.");
-        if (source is not null && code == 401) return new ErreurHumalis("Connectez-vous pour continuer.");
+        if (source is not null && code == 429) return "Trop de demandes en peu de temps. Patientez un moment, puis réessayez.";
+        if (source is not null && code == 401) return "Connectez-vous pour continuer.";
         var texte = V.T(Suivre(V.LireJson(corps), source?.ErreurDans ?? "erreur"));
-        if (source is not null && code == 404 && texte.Length == 0) return new ErreurHumalis("Ce que vous cherchez n'existe pas.");
+        if (source is not null && code == 404 && texte.Length == 0) return "Ce que vous cherchez n'existe pas.";
         // Un 503 porte une phrase écrite pour la personne (une pause, un plafond) ; le texte des autres 5xx est un détail interne.
-        if (texte.Length == 0 || (source is not null && code >= 500 && code != 503)) return new ErreurHumalis(PasDeReponse);
+        if (texte.Length == 0 || (source is not null && code >= 500 && code != 503)) return PasDeReponse;
         texte = V.AvecMajuscule(texte);
-        return new ErreurHumalis(texte.EndsWith('.') ? texte : texte + ".");
+        return texte.EndsWith('.') ? texte : texte + ".";
     }
 
     /// <summary>
@@ -311,16 +316,62 @@ public static class Serveur
     /// </summary>
     internal static async Task<ErreurHumalis> RefusDe(string corps, int code, Source? source)
     {
-        if (code == 401 && source is { Session: true, ErreurDans: { } chemin })
+        if (code == 401 && source is { Session: true })
         {
-            var texte = V.T(Suivre(V.LireJson(corps), chemin));
-            if (texte.Length > 0 && await SessionOuverte(source)) return new ErreurHumalis(V.AvecMajuscule(texte) + (texte.EndsWith('.') ? "" : "."));
+            if (RefusSessionOuverte(corps, source) is { } erreur && await SessionOuverte(source)) return erreur;
         }
         return Refus(corps, code, source);
     }
 
-    /// <summary>La session de cette API est-elle toujours ouverte ? Une coupure ne le prouve pas.</summary>
+    /// <summary>Ce que l'API dit d'un 401 quand la session est ouverte ; rien sans phrase d'elle.</summary>
+    private static ErreurHumalis? RefusSessionOuverte(string corps, Source source)
+    {
+        var texte = source.ErreurDans is { } chemin ? V.T(Suivre(V.LireJson(corps), chemin)) : "";
+        return texte.Length == 0 ? null : new ErreurHumalis(V.AvecMajuscule(texte) + (texte.EndsWith('.') ? "" : "."), statut: 401);
+    }
+
+    /// <summary>
+    /// Après un 401 : le jeton neuf avec lequel la requête peut repartir. Quand la session de l'API est toujours ouverte, le 401
+    /// est sa réponse (un mot de passe actuel faux) : elle est levée tout de suite, et un envoi ne part jamais deux fois.
+    /// Une requête garde le compte qui l'a envoyée : sans jeton au départ, ou quand le compte a changé, elle ne repart pas.
+    /// </summary>
+    private static async Task<string?> JetonNeuf(HttpRequestMessage envoyee, HttpResponseMessage reponse, Source? source)
+    {
+        var parti = envoyee.Headers.Authorization?.ToString();
+        if (source is { Session: true } && parti is not null && parti == "Bearer " + Session.Jeton && await SessionOuverte(source))
+        {
+            var corps = await CorpsDuRefus(reponse);
+            throw RefusSessionOuverte(corps, source) ?? Refus(corps, 401, source);
+        }
+        return await Session.JetonNeuf(parti);
+    }
+
+    /// <summary>Le corps d'un refus ; rien s'il n'arrive pas ou s'il est démesuré.</summary>
+    private static async Task<string> CorpsDuRefus(HttpResponseMessage reponse)
+    {
+        try
+        {
+            await reponse.Content.LoadIntoBufferAsync(1_048_576);
+            return await reponse.Content.ReadAsStringAsync();
+        }
+        catch (Exception) { return ""; }
+    }
+
+    private static readonly Dictionary<string, Task<bool>> relectures = new();
+
+    /// <summary>La session de cette API est-elle toujours ouverte ? Des refus arrivés ensemble partagent une seule relecture.</summary>
     private static async Task<bool> SessionOuverte(Source source)
+    {
+        Task<bool>? relecture;
+        lock (relectures)
+        {
+            if (!relectures.TryGetValue(source.Adresse, out relecture) || relecture.IsCompleted) relectures[source.Adresse] = relecture = RelireLaSession(source);
+        }
+        return await relecture;
+    }
+
+    /// <summary>Une coupure ne prouve pas que la session est ouverte.</summary>
+    private static async Task<bool> RelireLaSession(Source source)
     {
         if (Session.Jeton is not { } jeton) return false;
         try
@@ -362,7 +413,7 @@ public static class Serveur
                 suivi?.Changer("introuvable");
                 return null;
             }
-            if (code == 401 && source is null) throw new ErreurHumalis("Connectez-vous pour continuer.");
+            if (code == 401 && source is null) throw new ErreurHumalis("Connectez-vous pour continuer.", statut: 401);
             if (code < 200 || code >= 300)
             {
                 var erreur = await RefusDe(corps, code, source);
@@ -519,9 +570,32 @@ public static class Session
         return r;
     }
 
+    /// <summary>Les jetons courts que cette session a eus avant le sien : une requête partie avec l'un d'eux lui appartient encore.</summary>
+    private static string[] anciensJetons = Array.Empty<string>();
+
+    /// <summary>Vrai si cette session (et pas celle d'un autre compte, ouverte depuis) a envoyé la requête.</summary>
+    internal static bool AEnvoye(string? autorisation) =>
+        autorisation is not null && Jeton is { } jeton && (autorisation == "Bearer " + jeton || anciensJetons.Any(j => autorisation == "Bearer " + j));
+
+    /// <summary>Après un 401 : le jeton avec lequel la requête partie avec « autorisation » peut repartir, renouvelé s'il le faut ; rien si le compte a changé.</summary>
+    internal static async Task<string?> JetonNeuf(string? autorisation)
+    {
+        if (!AEnvoye(autorisation)) return null;
+        // Une autre requête vient de renouveler la session.
+        if (autorisation != "Bearer " + Jeton) return Jeton;
+        return await Renouveler() && AEnvoye(autorisation) ? Jeton : null;
+    }
+
+    /// <summary>Les réponses reçues peu à peu avec cette session : elles se ferment avec elle.</summary>
+    internal static Action? FermerLesReponses { get; set; }
+
     private static void Garder(object? corps)
     {
-        if (V.Champ(corps, "token") is string jeton) Coffre.Ecrire(CleJeton, jeton);
+        if (V.Champ(corps, "token") is string jeton)
+        {
+            if (Jeton is { } avant && avant != jeton) anciensJetons = anciensJetons.TakeLast(19).Append(avant).ToArray();
+            Coffre.Ecrire(CleJeton, jeton);
+        }
         if (V.Champ(corps, "refreshToken") is string suite) Coffre.Ecrire(CleRenouvellement, suite);
     }
 
@@ -530,6 +604,8 @@ public static class Session
 
     private static void Oublier()
     {
+        FermerLesReponses?.Invoke();
+        anciensJetons = Array.Empty<string>();
         Coffre.Effacer(CleJeton);
         Coffre.Effacer(CleRenouvellement);
         Coffre.Effacer(ClePersonne);
@@ -541,10 +617,14 @@ public static class Session
 
     private static async Task Relire()
     {
+        var parti = Jeton is { } jeton ? "Bearer " + jeton : null;
+        // Le compte a changé pendant la lecture : cette réponse est celle d'avant.
+        bool Perimee() => parti is null ? Jeton is not null : !AEnvoye(parti);
         try
         {
             using var r = Requete("/auth/me", HttpMethod.Get);
             using var reponse = await http.SendAsync(r);
+            if (Perimee()) return;
             if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Renouveler())
             {
                 await Relire();
@@ -567,22 +647,26 @@ public static class Session
             if (connue) Coffre.Ecrire(ClePersonne, V.EnJson(lue));
             personne.Ecrire(connue ? lue : null);
         }
-        catch (Exception) { personne.Ecrire(PersonneConnue()); }
+        catch (Exception) { if (!Perimee()) personne.Ecrire(PersonneConnue()); }
         finally { recue.Ecrire(true); }
     }
 
     /// <summary>Le jeton d'accès dure 15 minutes ; le jeton de renouvellement en donne un autre. Plusieurs refus, un seul renouvellement.</summary>
     public static Task<bool> Renouveler()
     {
-        return renouvellement ??= Faire();
+        // Sans jeton de renouvellement, il n'y a rien à demander : cette réponse immédiate ne se garde pas pour la session d'après.
+        return Coffre.Lire(CleRenouvellement) is null ? Task.FromResult(false) : renouvellement ??= Faire();
 
         static async Task<bool> Faire()
         {
+            await Task.Yield();
             try
             {
                 if (Coffre.Lire(CleRenouvellement) is not { } suite) return false;
                 using var r = Requete("/auth/refresh", HttpMethod.Post, V.FicheDe(("refreshToken", suite)));
                 using var reponse = await http.SendAsync(r);
+                // Une autre session s'est ouverte pendant la demande : cette réponse est celle du compte d'avant.
+                if (Coffre.Lire(CleRenouvellement) != suite) return false;
                 if (!reponse.IsSuccessStatusCode)
                 {
                     // Une coupure ou une limite ne ferme pas la session ; un refus, si.
@@ -625,7 +709,7 @@ public static class Session
             var verbe = new HttpMethod(methode);
             using var r = Requete(chemin, verbe, methode == "GET" ? null : corps ?? new Fiche());
             var reponse = await http.SendAsync(r);
-            if (reponse.StatusCode == HttpStatusCode.Unauthorized && renouveler && await Renouveler())
+            if (reponse.StatusCode == HttpStatusCode.Unauthorized && renouveler && await JetonNeuf(r.Headers.Authorization?.ToString()) is not null)
             {
                 using var deuxieme = Requete(chemin, verbe, methode == "GET" ? null : corps ?? new Fiche());
                 reponse = await http.SendAsync(deuxieme);
@@ -638,19 +722,53 @@ public static class Session
     /// <summary>Une session vient d'être donnée : on oublie d'abord le compte d'avant, pour que ses données ne partent pas avec ce jeton.</summary>
     public static async Task Ouvrir(object? donnees)
     {
+        var avant = Coffre.Lire(ClePersonne) is { } connue ? V.T(V.Champ(V.LireJson(connue), "id")) : "";
+        FermerLesReponses?.Invoke();
         personne.Ecrire(null);
+        anciensJetons = Array.Empty<string>();
+        // Ses jetons aussi : une session sans renouvellement garderait le sien, et il reviendrait.
+        Coffre.Effacer(CleJeton);
+        Coffre.Effacer(CleRenouvellement);
+        Coffre.Effacer(ClePersonne);
         Garder(donnees);
         demande = Relire();
         await demande;
+        // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
+        if (avant.Length > 0 && (personne.Valeur is Fiche f ? V.T(V.Champ(f, "id")) : "") != avant) SessionFermee?.Invoke();
+    }
+
+    /// <summary>Une réponse de forme inconnue, sans les jetons de la session.</summary>
+    public static object? SansJetons(object? reponse)
+    {
+        if (reponse is not Fiche fiche) return reponse;
+        var reste = new Fiche();
+        foreach (var (cle, valeur) in fiche) if (cle.ToLowerInvariant() is not ("token" or "refreshtoken")) reste[cle] = valeur;
+        return reste;
+    }
+
+    /// <summary>« ouvrir la session avec reponse » : la session qu'une API rend dans une réponse ordinaire. Sans jeton, rien ne change.</summary>
+    public static async Task OuvrirAvecReponse(object? reponse)
+    {
+        if (V.T(V.Champ(reponse, "token")).Length == 0) throw new ErreurHumalis("La session n'a pas pu s'ouvrir.");
+        // Un champ d'une source se lit en minuscules dans l'application : « refreshToken » y est « refreshtoken ».
+        var suite = V.T(V.Champ(reponse, "refreshToken"));
+        if (suite.Length == 0) suite = V.T(V.Champ(reponse, "refreshtoken"));
+        await Ouvrir(suite.Length == 0 ? V.FicheDe(("token", V.T(V.Champ(reponse, "token")))) : V.FicheDe(("token", V.T(V.Champ(reponse, "token"))), ("refreshToken", suite)));
+        if (personne.Valeur is not Fiche)
+        {
+            // Une session que l'API n'a pas reconnue ne reste pas dans le coffre.
+            if (AEnvoye("Bearer " + V.T(V.Champ(reponse, "token")))) Oublier();
+            throw new ErreurHumalis("La session n'a pas pu s'ouvrir.");
+        }
     }
 
     /// <summary>Vrai si la session est ouverte ; faux si la personne a fermé l'écran du code.</summary>
     public static async Task<bool> SeConnecter(string email, string motDePasse)
     {
         var (reponse, corps) = await Envoyer("/auth/login", V.FicheDe(("email", email), ("password", motDePasse)));
-        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.");
+        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut: 429);
         // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
-        if (!reponse.IsSuccessStatusCode) throw new ErreurHumalis("Email ou mot de passe incorrect.");
+        if (!reponse.IsSuccessStatusCode) throw new ErreurHumalis("Email ou mot de passe incorrect.", statut: (int)reponse.StatusCode);
         var donnees = V.Champ(corps, "data");
         if (V.T(V.Champ(donnees, "etape")) == "code")
         {
@@ -664,7 +782,7 @@ public static class Session
     public static async Task ChangerMotDePasse(string actuel, string nouveau)
     {
         var (reponse, corps) = await Envoyer("/auth/mot-de-passe", V.FicheDe(("actuel", actuel), ("nouveau", nouveau)));
-        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.");
+        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut: 429);
         if (!reponse.IsSuccessStatusCode)
         {
             var raison = V.T(V.Champ(corps, "erreur"));
@@ -679,7 +797,7 @@ public static class Session
         var envoi = V.FicheDe(("email", email), ("motDePasse", motDePasse));
         if (champs is { Count: > 0 }) envoi["champs"] = champs;
         var (reponse, corps) = await Envoyer("/auth/inscription", envoi);
-        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.");
+        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut: 429);
         if (!reponse.IsSuccessStatusCode)
         {
             var raison = V.T(V.Champ(corps, "erreur"));
@@ -696,7 +814,7 @@ public static class Session
     {
         var compte = personne.Lire() is Fiche f ? V.T(V.Champ(f, "id")) : null;
         var (reponse, corps) = await Envoyer("/auth/suppression-compte", motDePasse is null ? new Fiche() : V.FicheDe(("motDePasse", motDePasse)));
-        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.");
+        if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut: 429);
         if (!reponse.IsSuccessStatusCode)
         {
             var raison = V.T(V.Champ(corps, "erreur"));
@@ -714,6 +832,7 @@ public static class Session
 
     public static async Task SeDeconnecter()
     {
+        FermerLesReponses?.Invoke();
         try { await Envoyer("/auth/logout", new Fiche()); } catch (ErreurHumalis) { }
         Oublier();
         demande = Relire();
@@ -817,10 +936,10 @@ public static partial class MediasSources
     }
 }
 
-public static class Serveur`;
+public static partial class Serveur`;
 
   return SERVEUR_CS
-    .replace('public static class Serveur', () => blocMedias)
+    .replace('public static partial class Serveur', () => blocMedias)
     .replace(
       'public static async Task<object?> Appel(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, EtatRequete? suivi = null, bool sansReponse = false)',
       'public static async Task<object?> Appel(string adresse, string? methode = null, Fiche? envoi = null, string? id = null, Source? source = null, IEnumerable<(string, object?)>? filtres = null, string? dans = null, string? rend = null, EtatRequete? suivi = null, bool sansReponse = false)',

@@ -3074,6 +3074,13 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
 
   // « se connecter avec … », « se deconnecter » : « se » est un petit mot
   // déjà sauté, comme dans « la page se charge ».
+  // « ouvrir la session avec reponse » : la session qu'une API rend dans une réponse ordinaire.
+  if (estLeMot(flux.actuel(), 'ouvrir') && estLeMot(flux.regarder(1), 'session')) {
+    const debut = flux.avancer();
+    flux.avancer();
+    flux.attendre('MOT_CLE', 'avec', '« avec » suivi de la variable qui a reçu la réponse : ouvrir la session avec reponse');
+    return { type: 'OuvertureSession', reponse: analyserExpression(flux), ligne: debut.ligne };
+  }
   // « se connecter par cle d'acces » : sans mot de passe.
   if (estLeMot(flux.actuel(), 'connecter') && estLeMot(flux.regarder(1), 'par') && estLeMot(flux.regarder(2), 'cle') && estLeMot(flux.regarder(3), 'acces')) {
     const debut = flux.avancer();
@@ -3259,7 +3266,7 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     return { type: 'ActivationNotifications', ligne: debut.ligne };
   }
 
-  // « telecharger "organisations/{o}/export" de la source "centrale" dans le fichier "export.json" » : la réponse d'une route.
+  // « telecharger "organisations/{o}/export" de la source "atelier" dans le fichier "export.json" » : la réponse d'une route.
   if (estLeMot(flux.actuel(), 'telecharger') && flux.regarder(1).type === 'CHAINE') {
     const debut = flux.avancer();
     const { adresse, morceaux } = lireAdresse(flux, 'la route entre guillemets');
@@ -3860,6 +3867,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
   const stylesSi: { classes: string[]; si: Test }[] = [];
   let ancre: string | undefined;
   let nom: string | undefined;
+  let largeurReglable: string | undefined;
   if (GENRES_NOMMES.includes(genre) && flux.verifier('CHAINE')) nom = flux.avancer().valeur;
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
@@ -3878,6 +3886,12 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
         // « avec nom "catalogue" » : pour viser le bloc (« arrive en bas de "catalogue" »).
         flux.avancer();
         nom = flux.avancer().valeur;
+      } else if (estLeMot(flux.actuel(), 'largeur') && estLeMot(flux.regarder(1), 'reglable')) {
+        // « largeur reglable dans largeur_menu » : le bord du bloc se glisse, la variable garde sa largeur.
+        flux.avancer();
+        const mot = flux.avancer();
+        if (!flux.accepter('MOT_CLE', 'dans')) throw new ErreurSyntaxique('il manque la variable qui reçoit la largeur : avec largeur reglable dans largeur_menu', mot.ligne);
+        largeurReglable = flux.attendreNom('la variable qui reçoit la largeur (largeur reglable dans largeur_menu)').nom;
       } else {
         styles.push(analyserStyle(flux));
       }
@@ -3886,7 +3900,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
   // « bloc avec style "tuile" » sans deux-points : une forme purement visuelle, sans contenu.
   const sansContenu = ['bloc', 'ligne', 'colonne'].includes(genre) && (classes.length > 0 || styles.length > 0 || stylesSi.length > 0) && (flux.estFini() || (flux.verifier('FIN_LIGNE') && flux.regarder(1).type !== 'INDENT'));
   if (!sansContenu) flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne « ${genre} », puis son contenu en dessous, décalé`);
-  return { type: 'Bloc', genre, styles, classes, ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
+  return { type: 'Bloc', genre, styles, classes, ...(largeurReglable !== undefined ? { largeurReglable } : {}), ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
 }
 
 function lireNombre(flux: FluxTokens, description: string): number {
@@ -4344,7 +4358,7 @@ function analyserRequete(flux: FluxTokens, ligne: number): Requete {
       cles.push(cle ? cle.original ?? cle.valeur : undefined);
       if (nomme) flux.avancer();
       donnees.push(nomme ? analyserExpression(flux) : analyserOperande(flux));
-    } while (flux.accepter('MOT_CLE', 'et'));
+    } while (!recoitChaque(flux) && flux.accepter('MOT_CLE', 'et'));
   }
 
   let resultat: string | undefined;
@@ -4361,7 +4375,25 @@ function analyserRequete(flux: FluxTokens, ligne: number): Requete {
 
   const requete: Requete = { type: 'Requete', adresse, ...(morceaux ? { morceaux } : {}), ...(adresseEnvironnement !== undefined ? { adresseEnvironnement } : {}), ...clauses, donnees, ...(direct ? { direct } : {}), ...(enAttente ? { enAttente } : {}), ...(parId ? { parId } : {}), ...(cles.some((c) => c !== undefined) ? { cles } : {}), resultat, ...(morceau !== undefined ? { morceau } : {}), ligne };
   if (morceau !== undefined) requeteParMorceaux(requete);
+  if (recoitChaque(flux)) recevoirChaque(flux, requete);
   return requete;
+}
+
+/** « … et recevoir chaque evenement : » commence ici : la réponse arrive peu à peu. */
+const recoitChaque = (flux: FluxTokens): boolean => estLeMot(flux.actuel(), 'et') && estLeMot(flux.regarder(1), 'recevoir');
+
+function recevoirChaque(flux: FluxTokens, requete: Requete): void {
+  flux.avancer();
+  flux.avancer();
+  const modele = `envoyer requete vers "${requete.adresse}" de la source "…" avec … et recevoir chaque evenement :`;
+  if (!estLeMot(flux.actuel(), 'chaque')) throw new ErreurSyntaxique(`après « recevoir », écrivez « chaque » et un nom : ${modele}`, requete.ligne);
+  flux.avancer();
+  requete.variable = flux.attendreNom(`le nom de ce qui arrive : ${modele}`).nom;
+  flux.attendre('PONCTUATION', ':', `deux-points, puis ce qui se fait à chaque fois, décalé en dessous : ${modele}`);
+  if (requete.resultat !== undefined || requete.enAttente || requete.direct || requete.tranche || requete.parId) {
+    throw new ErreurSyntaxique(`« recevoir chaque ${requete.variable} » donne la réponse ligne par ligne : écrivez-la sans « dans », « en direct », « hors ligne », « par » ni « avec id ».`, requete.ligne);
+  }
+  requete.corps = analyserBloc(flux);
 }
 
 /** « … hors ligne » à la fin d'un envoi : il attendra le retour du réseau. */
@@ -4751,6 +4783,13 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
     if (estLeMot(mot, 'automatique')) return { type: 'Comparaison', gauche: { type: 'ThemeAutomatique', ligne: debut.ligne }, operateur: pas ? 'faux' : 'vrai', ligne: debut.ligne };
     const sombre = estLeMot(mot, 'sombre');
     return { type: 'Comparaison', gauche: { type: 'ThemeSombre', ligne: debut.ligne }, operateur: sombre !== Boolean(pas) ? 'vrai' : 'faux', ligne: debut.ligne };
+  }
+
+  // « langue est automatique » : la personne n'a pas choisi, la langue suit celle de l'appareil.
+  if (estLeMot(flux.actuel(), 'langue') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'est' && estLeMot(flux.regarder(2 + pas), 'automatique')) {
+    const debut = flux.avancer();
+    for (let i = 0; i < 2 + pas; i++) flux.avancer();
+    return { type: 'Comparaison', gauche: { type: 'LangueAutomatique', ligne: debut.ligne }, operateur: pas ? 'faux' : 'vrai', ligne: debut.ligne };
   }
 
   const gauche = analyserOperande(flux);
@@ -5190,7 +5229,10 @@ function analyserEvenement(flux: FluxTokens): Evenement {
     const suite = lireEvenementUtilisateur(flux, OUTILS);
     if (suite) {
       flux.attendre('PONCTUATION', ':', "deux-points à la fin de l'événement");
-      return { type: 'Evenement', ...suite, corps: analyserBloc(flux), ligne: debut.ligne };
+      const corps = analyserBloc(flux);
+      // « colle un fichier dans "…" dans piece » : la variable reçoit le fichier avant tout le reste.
+      if (suite.genre === 'collage') corps.unshift({ type: 'FichierColle', variable: suite.variable!, ligne: debut.ligne });
+      return { type: 'Evenement', ...suite, corps, ligne: debut.ligne };
     }
     if (flux.accepter('MOT_CLE', 'clique')) {
       genre = 'clic';
@@ -6163,7 +6205,7 @@ function analyserValeur(flux: FluxTokens): Expression {
     return { type: 'Rien', ligne: token.ligne };
   }
 
-  // « adresse de la source "centrale" » : l'adresse de base de la source (« de la » sont des petits mots, déjà sautés).
+  // « adresse de la source "atelier" » : l'adresse de base de la source (« de la » sont des petits mots, déjà sautés).
   if (estLeMot(token, 'adresse') && estLeMot(flux.regarder(1), 'source') && flux.regarder(2).type === 'CHAINE') {
     flux.avancer();
     flux.avancer();

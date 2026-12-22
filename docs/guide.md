@@ -932,8 +932,8 @@ page "boutique" :
 
 Les propriétés : `fond`, `couleur`, `bord` (une épaisseur puis une couleur),
 `arrondi`, `espace interieur`, `marge`, `ombre` (`douce`, `forte` ou `aucune`),
-`taille`, `gras`, `largeur maximale` et `alignement` (`centre`, `gauche` ou
-`droite`).
+`taille`, `gras`, `largeur maximale`, `largeur minimale` et `alignement` (`centre`,
+`gauche` ou `droite`).
 
 Les mesures sont en points. `arrondi`, `espace interieur` et `marge` prennent de
 un à quatre nombres, comme en CSS.
@@ -1035,6 +1035,27 @@ l'application Windows aussi, à la molette. Sur un téléphone, une tablette ou 
 zone posée hors d'un bloc `hauteur ecran` s'arrête à la hauteur visible de la page.
 
 ### Un fil qui suit sa fin
+
+La personne peut élargir une colonne : son bord, du côté du voisin, se glisse.
+
+```humalis
+page "messagerie" :
+    variable largeur_liste = rien avec memorisee
+    titre "Messagerie"
+    ligne :
+        colonne avec largeur reglable dans largeur_liste :
+            texte "Les conversations"
+        colonne :
+            texte "La conversation ouverte"
+```
+
+Les deux zones se partagent la ligne : quand l'une s'élargit, l'autre rétrécit d'autant. La variable reçoit la largeur en
+points. Elle part de la valeur que tu déclares (`variable largeur_liste = 600`), ou du style avec `rien`. `avec memorisee`,
+elle revient à la prochaine visite. Au clavier, les flèches déplacent le bord de 20 points, de 80 avec Majuscule ; un
+double-clic ou la touche Début revient au départ. Un style donne ses limites à chaque zone : `largeur minimale 320` (ou
+`min-width` en CSS), et `max-width: 50%` en CSS pour la moitié au plus. Le bord s'arrête dès que l'une des deux atteint
+son minimum. Quand les blocs passent l'un sous l'autre, le bord ne se glisse plus. Cela marche sur le web et le bureau ; ailleurs, le bloc garde
+la largeur de son style, et le compilateur le dit.
 
 Une conversation, un journal : le plus récent est en bas. `defilement interne depuis le bas`
 ouvre la zone sur sa fin et suit ce qui s'ajoute.
@@ -4531,9 +4552,28 @@ page "accueil" :
 | `quand le formulaire "…" est soumis :` | à l'envoi d'un formulaire valide |
 | `quand l'utilisateur ecrit dans "…" :` | à chaque frappe |
 | `quand l'utilisateur arrete d'ecrire dans "…" :` | après une pause dans la frappe |
+| `quand l'utilisateur change "…" :` | quand la personne coche une case, choisit dans une liste, donne une date ou une heure |
+| `quand l'utilisateur colle un fichier dans "…" dans piece :` | à une image ou un fichier collé dans un champ |
 | `quand l'utilisateur appuie sur "controle+k" :` | à un raccourci clavier |
 | `quand l'utilisateur arrive en bas de "…" :` | au bas d'une liste (défilement infini) |
 | `quand l'utilisateur glisse vers la gauche sur "…" :` | à un geste du doigt (ou de la souris) sur un bloc nommé : gauche, droite, haut ou bas |
+
+Une case, un choix, une liste, une date ou une heure agit dès que la personne la change ; `champ "…"` a déjà
+sa nouvelle valeur :
+
+```humalis
+page "reglages" :
+    variable niveau = "facile"
+    titre "Réglages"
+    liste deroulante "Niveau" parmi ["Facile" valeur "facile", "Difficile" valeur "difficile"]
+    case a cocher "Continue seul"
+    quand l'utilisateur change "Niveau" :
+        changer niveau par champ "Niveau"
+    quand l'utilisateur change "Continue seul" :
+        si champ "Continue seul" est vrai :
+            afficher "La suite viendra sans demander."
+    texte "Niveau : {niveau}"
+```
 
 Dans une boucle, un événement vise l'élément de **son** tour :
 
@@ -4604,8 +4644,8 @@ page "taches" :
 
 `remplir champ "Libellé" avec …` écrit une valeur dans un champ, convertie
 comme `avec valeur` (un nombre, une date `AAAA-MM-JJ`, `vrai` ou `faux` pour une
-case). Ce n'est pas la personne qui écrit : `quand l'utilisateur ecrit dans` et
-`arrete d'ecrire dans` ne partent pas.
+case). Ce n'est pas la personne qui écrit : `quand l'utilisateur ecrit dans`,
+`arrete d'ecrire dans` et `change` ne partent pas.
 
 ```humalis
 page "livraison" :
@@ -7407,6 +7447,28 @@ Dans `si erreur :`, `raison` dit ce qui n'a pas marché. Dans un formulaire, les
 champs restent remplis, quoi qu'on ait essayé ; seul un mot de passe s'efface, dès la connexion.
 L'erreur est traitée : ce qui suit `essayer` s'exécute, par exemple `changer en_route par faux`.
 
+`erreur.statut` donne le statut de la réponse refusée (401, 429, 503…) : la page choisit quoi faire sans comparer
+des phrases, qui changent avec la langue. Il vaut `rien` quand il n'y a pas eu de réponse (le réseau est coupé, le
+serveur est arrêté), ou quand l'erreur ne vient pas d'un serveur.
+
+```humalis
+page "commande" :
+    variable attendre = faux
+    titre "Commande"
+    champ "Nom"
+    bouton "Envoyer"
+    quand l'utilisateur clique sur "Envoyer" :
+        essayer :
+            envoyer requete vers "commandes" avec champ "Nom"
+        si erreur :
+            si erreur.statut est 429 :
+                changer attendre par vrai
+            sinon :
+                afficher erreur "{raison}"
+    si attendre :
+        texte "Beaucoup de monde en ce moment. Réessaie dans une minute."
+```
+
 Sans `essayer`, un envoi refusé affiche sa raison, et la suite de l'événement ne s'exécute pas : jamais
 « Commande envoyée » après un refus. C'est vrai de `envoyer requete`, `modifier`, `supprimer`, `faire`,
 `envoyer fichier`, `payer` et des actions de compte, sur toutes les cibles.
@@ -7468,6 +7530,58 @@ variable `GOOGLE_CLIENT_ID` du serveur, avec l'adresse de redirection
 fenêtre du système : crée aussi un ID client de type « Android » (le nom de l'application
 et l'empreinte SHA-1 de son certificat) ; le serveur garde l'ID client Web.
 
+### Une session rendue par une API existante
+
+`se connecter avec champ … et champ …` envoie l'email et le mot de passe. Une API peut demander plus (« rester
+connecté »), un second code, ou rendre la session après une inscription. La requête part alors comme les autres, et
+`ouvrir la session avec reponse` ouvre la session que la réponse contient :
+
+```humalis
+source "api" :
+    adresse "https://api.exemple.org"
+    session astratra
+
+source "entrees" :
+    adresse "https://api.exemple.org"
+    enveloppe "data"
+    erreur dans "message"
+    donnee ouverture :
+        token : texte
+        refreshToken : texte
+    route "auth/login" :
+        creer ouverture
+
+page "connexion" :
+    variable reponse = rien
+    titre "Connexion"
+    champ email "Email"
+    champ mot de passe "Mot de passe"
+    case a cocher "Rester connecté"
+    bouton "Entrer"
+    quand l'utilisateur clique sur "Entrer" :
+        essayer :
+            envoyer requete vers "auth/login" de la source "entrees" avec email = champ "Email" et password = champ "Mot de passe" et rester = champ "Rester connecté" dans reponse
+            ouvrir la session avec reponse
+            afficher "Bienvenue."
+        si erreur :
+            afficher erreur "{raison}"
+```
+
+- La réponse porte `token`, et `refreshToken` si la personne reste connectée. Déclare les deux dans la donnée, sous
+  ces noms.
+- La session est relue sur le serveur avant la suite. Sans jeton, ou si le serveur ne la reconnaît pas, la phrase
+  passe à `si erreur` ; hors d'un `essayer`, un message s'affiche et la suite ne s'exécute pas.
+- Les jetons sortent de la variable, même si l'ouverture échoue, et vont dans le coffre de l'appareil. Ceux du compte
+  d'avant s'effacent d'abord. Une session que le serveur ne reconnaît pas n'est pas gardée.
+- Une requête garde le compte qui l'a envoyée. Si quelqu'un d'autre se connecte pendant qu'elle est en route, elle ne
+  repart jamais avec son jeton. Se déconnecter ferme aussi les réponses reçues peu à peu.
+- Sur le web, si une session était déjà ouverte et que le compte ne change pas, le jeton de la réponse dit à qui elle est.
+  Sans jeton lisible, la phrase passe à `si erreur`.
+- Une seconde source, sans `session astratra`, porte les routes de connexion : un mauvais mot de passe y garde le
+  message de l'API.
+- Sur le web, ce sont les cookies de la réponse qui font la session : la requête doit passer par la source
+  `session astratra`, et `erreur.statut` dit si le mot de passe est refusé (401).
+
 ### Google et Apple par une API existante
 
 Quand la connexion Google ou Apple est faite par une API qui existe déjà (une
@@ -7475,7 +7589,7 @@ Quand la connexion Google ou Apple est faite par une API qui existe déjà (une
 ses routes ; `avec code …` ajoute, si on veut, le code d'une invitation.
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
 
@@ -7485,9 +7599,9 @@ page "connexion" :
     bouton "Continuer avec Google"
     bouton "Continuer avec Apple"
     quand l'utilisateur clique sur "Continuer avec Google" :
-        se connecter avec google par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+        se connecter avec google par "auth/externe" de la source "atelier" avec code champ "Code d'invitation"
     quand l'utilisateur clique sur "Continuer avec Apple" :
-        se connecter avec apple par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+        se connecter avec apple par "auth/externe" de la source "atelier" avec code champ "Code d'invitation"
 ```
 
 Sous le préfixe, l'API répond à trois routes :
@@ -8290,7 +8404,7 @@ serveur, valider une livraison. `signer … avec cle d'acces dans …` fait sign
 WebAuthn et range la réponse dans une variable, qui repart telle quelle dans un envoi.
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee ordre :
@@ -8307,10 +8421,10 @@ page "serveur" :
     titre "Serveur"
     bouton "Redémarrer"
     quand l'utilisateur clique sur "Redémarrer" :
-        envoyer requete vers "actions/defi" de la source "centrale" avec action = "redemarrer" dans defi
+        envoyer requete vers "actions/defi" de la source "atelier" avec action = "redemarrer" dans defi
         essayer :
             signer defi.options avec cle d'acces dans signature
-            envoyer requete vers "actions/signer" de la source "centrale" avec reponse = signature
+            envoyer requete vers "actions/signer" de la source "atelier" avec reponse = signature
             afficher reussite "Redémarrage demandé"
         si erreur :
             afficher erreur "Rien n'est parti : {raison}"
@@ -8329,7 +8443,7 @@ page "serveur" :
   réponse en JSON puis en hexadécimal :
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee ordre :
@@ -8345,7 +8459,7 @@ page "serveur" :
     quand l'utilisateur clique sur "Signer" :
         signer defi avec cle d'acces dans signature
         calcul reponse_hex = en hexadecimal de (en json de signature)
-        envoyer requete vers "actions/signer" de la source "centrale" avec reponseHex = reponse_hex
+        envoyer requete vers "actions/signer" de la source "atelier" avec reponseHex = reponse_hex
 ```
 
 ### Télécharger la réponse d'une route
@@ -8355,7 +8469,7 @@ et enregistre sa réponse telle quelle dans un fichier : un export, un PDF, une
 archive.
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee export :
@@ -8369,7 +8483,7 @@ page "reglages" :
     bouton "Exporter"
     quand l'utilisateur clique sur "Exporter" :
         essayer :
-            telecharger "organisations/{organisation}/export" de la source "centrale" dans le fichier "export {organisation}.json"
+            telecharger "organisations/{organisation}/export" de la source "atelier" dans le fichier "export {organisation}.json"
             afficher reussite "Exporté"
         si erreur :
             afficher erreur "Export impossible : {raison}"
@@ -8395,7 +8509,7 @@ seule fois (ou deux fois à l'identique) ; deux valeurs différentes donnent une
 erreur citant les deux lignes. Les `donnee` et les `route` s'additionnent :
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee probleme :
@@ -8403,7 +8517,7 @@ source "centrale" :
     route "problemes" :
         lire une liste de probleme
 
-source "centrale" :
+source "atelier" :
     donnee machine :
         id : texte
     route "serveurs" :
@@ -8477,6 +8591,58 @@ page "assistant" :
   est retiré par le navigateur ou le système ; là où il ne sait pas le faire, le micro attend que
   l'IA ait fini, et `couper la parole` reste là pour l'interrompre.
 
+### Lire une réponse peu à peu
+
+Une API d'IA écrit souvent sa réponse au fil de l'eau : une fiche JSON par ligne (NDJSON), ou des événements
+(`text/event-stream`). Dites-le dans la route avec `et rend une suite de …`, puis lisez chaque fiche avec
+`et recevoir chaque … :` :
+
+```humalis
+source "assistant" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee question :
+        message : texte
+    donnee evenement :
+        type : texte
+        text : texte
+    route "discuter" :
+        creer question et rend une suite de evenement
+
+page "conversation" :
+    variable reponse = ""
+    titre "Assistant"
+    champ "Message"
+    bouton "Envoyer"
+    bouton "Arrêter"
+    texte reponse avec mise en forme
+    quand l'utilisateur clique sur "Envoyer" :
+        changer reponse par ""
+        essayer :
+            envoyer requete vers "discuter" de la source "assistant" avec message = champ "Message" et recevoir chaque evenement :
+                si evenement.type est "text" :
+                    changer reponse par "{reponse}{evenement.text}"
+                si evenement.type est "error" :
+                    refuser evenement.text
+        si erreur :
+            afficher erreur "{raison}"
+    quand l'utilisateur clique sur "Arrêter" :
+        arreter la reponse
+```
+
+- Le bloc se joue à chaque fiche, dans l'ordre. La suite de l'événement attend la fin de la réponse.
+- `arreter la reponse` ferme la connexion sans erreur, et ce qui est arrivé reste à l'écran. Quitter la page ou se
+  déconnecter la ferme aussi.
+- Une coupure, un refus ou `refuser …` dans le bloc passe à `si erreur`. Hors d'un `essayer`, un message s'affiche.
+- Une ligne illisible est sautée. Deux minutes sans rien recevoir (ou le `delai` de la source, s'il est plus long), ou
+  plus de 8 Mo, arrêtent la lecture avec une erreur.
+- L'envoi ne repart jamais tout seul après une coupure.
+- Si l'API envoie une dernière fiche (`type` à `"result"`, par exemple), servez-vous-en pour savoir que la réponse est
+  complète : une connexion fermée trop tôt peut ressembler à une fin normale.
+- Le nom des champs vient de la donnée ; l'`enveloppe` de la source ne s'applique pas à ces fiches.
+- **Cibles** : le web, le bureau, Apple (iPhone, iPad, Mac), Android et Windows. Le site statique refuse la phrase, et une
+  source à `jeton secret` aussi : sa passerelle attend toute la réponse.
+
 ### Recevoir un son, une image ou un fichier dans une variable
 
 Quand une route renvoie des octets plutôt que du JSON, annoncez-le à la fin de
@@ -8485,21 +8651,21 @@ variable reçue garde les octets et leur type (`audio/wav`, `image/png`…) et
 s'emploie directement avec `audio …`, `image …` ou `jouer le son …` :
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     donnee demande :
         texte : texte
     route "voix" :
         creer demande et rend un son
 
-page "curie" :
+page "assistant" :
     variable reponse_voix = rien
-    titre "Curie"
+    titre "Assistant"
     bouton "Écouter"
     quand l'utilisateur clique sur "Écouter" :
-        envoyer requete vers "voix" de la source "centrale" avec texte = "Bonjour" dans reponse_voix
+        envoyer requete vers "voix" de la source "atelier" avec texte = "Bonjour" dans reponse_voix
         jouer le son reponse_voix
-    audio reponse_voix avec description "Réponse de Curie"
+    audio reponse_voix avec description "Réponse de l’assistant"
 ```
 
 - `et rend une image` vérifie que la réponse est bien une image (JPEG, PNG, WebP
@@ -8513,18 +8679,18 @@ page "curie" :
 
 ### L'adresse d'une source dans une page
 
-`adresse de la source "centrale"` est un texte : l'adresse de base de la source, telle
+`adresse de la source "atelier"` est un texte : l'adresse de base de la source, telle
 qu'elle est réglée pour la construction (sur le web, `VITE_HUMALIS_SOURCE_…` la remplace),
 sinon celle écrite dans le fichier. Rien de secret : un jeton ne s'y trouve jamais. Utile
 pour montrer une commande à copier :
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
 
 page "aide" :
     titre "Brancher un serveur"
-    texte "curl -fsS {adresse de la source "centrale"}/collecteur/installer | sh"
+    texte "curl -fsS {adresse de la source "atelier"}/collecteur/installer | sh"
 ```
 
 Web, iPhone, iPad, Mac, Android et Windows ; le site statique refuse la phrase.
@@ -8920,6 +9086,54 @@ l'envoie en POST, `modifier photo` en PATCH, `modifier photo par remplacement` e
 PUT. Une route qui dit à la fois `creer` et `modifier` est refusée : gardez-en une
 seule.
 
+Dans une messagerie, une image se colle aussi au clavier, dans le champ où l'on écrit :
+
+```humalis
+page "discussion" :
+    variable piece = rien
+    titre "Discussion"
+    champ texte long "Message"
+    quand l'utilisateur colle un fichier dans "Message" dans piece :
+        afficher "{piece.nom} est joint."
+    si piece est different de rien :
+        texte piece.nom
+```
+
+La variable reçoit un fichier comme les autres : `piece.nom`, `piece.taille`, `piece.apercu`, `envoyer fichier piece`.
+Plusieurs fichiers collés ensemble donnent un événement chacun. Un texte se colle comme d'habitude, même quand une image
+l'accompagne (un tableur copie les deux). Le type et la taille ne sont pas limités ici : vérifie `piece.type` (`image`) et
+`piece.taille`. Cet événement existe sur le web et le bureau ; ailleurs, place-le dans `sur site :`.
+
+Une API veut le contenu dans du JSON ? `en base64 de piece` le donne en texte, et `octets de piece` en octets
+(pour `empreinte de`, ou `texte de (octets de piece)` si c'est un fichier texte). `piece.mime` est son type exact
+(`image/png`), quand `piece.type` n'est que sa famille (`image`).
+
+```humalis
+source "api" :
+    adresse "https://api.exemple.fr"
+    donnee piece_jointe :
+        nom : texte
+        contenu : texte
+    route "pieces" :
+        creer piece_jointe
+
+page "message" :
+    variable piece = rien
+    titre "Joindre un fichier"
+    fichier "Joindre" dans piece accepte images ou pdf avec maximum 5 Mo
+    bouton "Envoyer"
+    quand l'utilisateur clique sur "Envoyer" :
+        si piece n'est pas rien :
+            essayer :
+                envoyer requete vers "pieces" de la source "api" avec nom = piece.nom et contenu = en base64 de piece
+            si erreur :
+                afficher erreur "{raison}"
+```
+
+Le fichier est lu juste avant l'action, 25 Mo au plus : au-delà, `envoyer fichier` reste le bon choix. Un fichier
+absent ou illisible arrête l'événement comme un envoi refusé, ou passe à `si erreur`. Cela s'écrit dans une action
+d'un événement, pas dans une condition ni dans ce que la page affiche.
+
 `avec icone "photo"` montre une icône seule sur le bouton ; le libellé reste
 lu par les lecteurs d'écran et s'affiche au survol.
 
@@ -9147,6 +9361,10 @@ page "catalogue" :
   `choix "Taille" parmi ["Petit" en anglais "Small" valeur "S", "Grand" en anglais "Large" valeur "L"]`.
 - `selecteur de langue` affiche le choix de la langue ; `changer langue par
   anglais` et `si langue est anglais :` s'utilisent dans les événements.
+- `changer langue par automatique` efface le choix de la personne : la langue de l'appareil revient
+  aussitôt, sinon la première du bloc. `si langue est automatique :` dit si elle suit l'appareil ; `si langue
+  est anglais` reste vrai quand l'appareil est en anglais. Avec une adresse par langue, le site va à
+  l'adresse de la langue du navigateur.
 - Le message de `copier` se traduit comme les autres textes :
   `copier code avec message "Copié" en anglais "Copied"`.
 - Humalis signale à la compilation tout texte qui n'a pas sa traduction. Les
@@ -10759,7 +10977,9 @@ page "message" :
 - Micro refusé, ou rien d'enregistré : la variable ne change pas, et la personne lit pourquoi si le micro est refusé.
   Quitter la page jette l'enregistrement et éteint le micro.
 - Le micro ne s'ouvre que sur un geste de la personne : jamais à l'ouverture de la page, ni par une minuterie.
-- **Cibles** : le web et le bureau. Les autres refusent la phrase, avec sa ligne ; `enregistrer audio dans note` y marche.
+- **Cibles** : le web, le bureau, Apple (iPhone, iPad, Mac), Android et Windows, avec les mêmes règles. Le fichier est
+  un `.m4a` sur les trois dernières. Sur un téléphone, un appel qui arrive ou l'application qui passe derrière finit
+  l'enregistrement, et le fichier est rendu. Les jeux refusent la phrase, avec sa ligne.
 
 ## 36. Déboguer
 

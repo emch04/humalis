@@ -14,6 +14,7 @@ import { MESURES_SWIFT, filtrerMesures, filtrerEffetsMesures } from '../commun/m
 import { NAVIGATION_SWIFT } from '../commun/navigation3d.js';
 import { CARTE_SWIFT } from './gpu.js';
 import { CAPTURES, emploieCaptures } from './captures.js';
+import { ENREGISTREMENT_SWIFT } from './enregistrement.js';
 
 const CHAMPS = String.raw`// Produit par Humalis : les champs d'un formulaire.
 import SwiftUI
@@ -153,6 +154,15 @@ struct TexteLongHumalis: View {
 }
 
 /** Un choix parmi quelques valeurs : des boutons ronds. */
+/** Le même lien, qui prévient quand la personne change la valeur (« quand l'utilisateur change "Niveau" »). */
+@MainActor func suiviHumalis<Valeur: Equatable>(_ lien: Binding<Valeur>, _ faire: @escaping @MainActor () -> Void) -> Binding<Valeur> {
+    Binding(get: { lien.wrappedValue }, set: { nouvelle in
+        let change = lien.wrappedValue != nouvelle
+        lien.wrappedValue = nouvelle
+        if change { faire() }
+    })
+}
+
 /** Ce que la personne lit pour une valeur (« "Haute" valeur "haute" ») ; sans texte à part, la valeur elle-même. */
 func texteDuChoixHumalis(_ valeur: String, _ valeurs: [String], _ etiquettes: [String]?) -> String {
     guard let etiquettes, let i = valeurs.firstIndex(of: valeur), i < etiquettes.count else { return valeur }
@@ -791,6 +801,23 @@ struct FichierChoisi: Codable, Hashable, Sendable, AffichableHumalis {
     var mime: String = "application/octet-stream"
     var url: URL = URL(fileURLWithPath: "/")
     var enTexteHumalis: String { nom }
+}
+
+/** « en base64 de piece », « octets de piece » : le contenu d'un fichier choisi, 25 Mo au plus. */
+func octetsDuFichierHumalis(_ fichier: FichierChoisi?) throws -> OctetsHumalis {
+    guard let fichier else { throw ErreurHumalis.refus("Choisissez d'abord un fichier.") }
+    let taille = (try? FileManager.default.attributesOfItem(atPath: fichier.url.path)[.size] as? Int) ?? 0
+    if taille > 25 * 1024 * 1024 { throw ErreurHumalis.refus("Ce fichier est trop gros : 25 Mo au plus.") }
+    guard let donnees = try? Data(contentsOf: fichier.url) else { throw ErreurHumalis.refus("Le fichier n'a pas pu être lu.") }
+    return OctetsHumalis(donnees)
+}
+
+/** Le même, hors d'un « essayer » : la raison s'affiche, et l'événement s'arrête. */
+@MainActor func octetsDuFichierOuDire(_ fichier: FichierChoisi?) -> OctetsHumalis? {
+    do { return try octetsDuFichierHumalis(fichier) } catch {
+        Messages.commun.afficher(raisonDe(error), .erreur)
+        return nil
+    }
 }
 
 private let motsDesFamilles = ["images": "image", "audio": "audio", "videos": "video", "pdf": "pdf", "documents": "document"]
@@ -1771,7 +1798,7 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
   const emploie = (motif: RegExp) => motif.test(code);
   const fichiers = new Map<string, string>();
   fichiers.set('Humalis/Blocs.swift', BLOCS);
-  if (emploie(/\b(ChampHumalis|MotDePasseHumalis|TexteLongHumalis|ChoixHumalis|ListeHumalis|ChampDateHumalis|estVideHumalis|SaisieDessineeHumalis|CaseDessineeHumalis|ListeDessineeHumalis)\b/)) fichiers.set('Humalis/Champs.swift', CHAMPS);
+  if (emploie(/\b(suiviHumalis|ChampHumalis|MotDePasseHumalis|TexteLongHumalis|ChoixHumalis|ListeHumalis|ChampDateHumalis|estVideHumalis|SaisieDessineeHumalis|CaseDessineeHumalis|ListeDessineeHumalis)\b/)) fichiers.set('Humalis/Champs.swift', CHAMPS);
   if (emploie(/\b(BadgeHumalis|AvatarHumalis|ProgressionHumalis|ChargementHumalis|EtoilesHumalis|CompteurHumalis)\b/)) fichiers.set('Humalis/Widgets.swift', WIDGETS);
   if (emploie(/\b(AnimeHumalis|EffetSurvolHumalis)\b/)) fichiers.set('Humalis/Mouvement.swift', MOUVEMENT);
   if (emploie(/\b(ImageHumalis|BadgeHumalis|AvatarHumalis|ProgressionHumalis|ChargementHumalis|EtoilesHumalis|CompteurHumalis|LecteurHumalis|VideoHumalis|SceneHumalis|Scene3dHumalis|JeuHumalis)\b/)) fichiers.set('Humalis/Images.swift', IMAGES);
@@ -1809,6 +1836,11 @@ export function fichiersElements(code: string, avecMesures = false, avecFines = 
   }
   if (emploieCaptures(code)) {
     fichiers.set('Humalis/Captures.swift', CAPTURES);
+    fichiers.set('Humalis/Fichiers.swift', FICHIERS);
+  }
+  // « enregistrer audio dans note sans fenetre ».
+  if (emploie(/\bEnregistrementHumalis\b/)) {
+    fichiers.set('Humalis/Enregistrement.swift', ENREGISTREMENT_SWIFT);
     fichiers.set('Humalis/Fichiers.swift', FICHIERS);
   }
   if (emploie(/\blirePosition\(/)) fichiers.set('Humalis/Position.swift', POSITION);

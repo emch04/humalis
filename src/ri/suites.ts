@@ -113,6 +113,7 @@ function valeurPure(v: Valeur, fonctions: ReadonlyMap<string, FonctionRI>, visit
     case 'voix':
     case 'themeSombre':
     case 'themeAutomatique':
+    case 'langueAutomatique':
       return true;
     case 'texte': {
       const ok = (parties: typeof v.parties) => parties.every((p) => ('texte' in p) || !p.expression || valeurPure(p.expression, fonctions, visitees));

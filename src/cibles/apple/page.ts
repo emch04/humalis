@@ -25,7 +25,7 @@ import { titreEtDescription } from '../web/titres.js';
 import { EcrivainActions, type HotePage } from './actions.js';
 import { sequencesSwift } from './sequence.js';
 import { nomIcone } from './icones.js';
-import { chaineSwift, cleJson, nomComposant, nomPage, nomSwift } from './noms.js';
+import { chaineSwift, cleJson, messageSwift, nomComposant, nomPage, nomSwift } from './noms.js';
 import { clavier, modificateurs, touches, ESPACES, type Option } from './styles.js';
 import type { CssApple } from './css.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
@@ -149,6 +149,7 @@ export class GenerateurPage implements HotePage {
   private readonly fonctions: Fonction[] = [];
   private readonly clics = new Map<string, Fonction[]>();
   private readonly survols = new Map<string, Fonction[]>();
+  private readonly changements = new Map<string, Fonction[]>();
   private readonly chargements: Gestionnaire[] = [];
   private readonly minuteries: Gestionnaire[] = [];
   /** « a chaque image » (sa fonction, sa condition), et une fonction par scène qu'on touche. */
@@ -371,6 +372,11 @@ export class GenerateurPage implements HotePage {
       case 'pauseSaisie':
         this.saisiesSuivies.push({ gestionnaire: g, fonction: this.fonction(`${g.declencheur === 'saisie' ? 'quandEcrit' : 'quandPause'}${nomCible}`, parametres, g) });
         return;
+      case 'changement': {
+        const f = this.fonction(`quandChange${nomCible}`, parametres, g);
+        for (const id of g.cibles) this.changements.set(id, [...(this.changements.get(id) ?? []), f]);
+        return;
+      }
       case 'soumission': {
         const formulaire = this.formulaires.get(cible);
         if (formulaire) formulaire.fonction = this.fonction(`quandSoumis${majuscule(nomSwift(formulaire.nom))}`, parametres, g, cible);
@@ -674,6 +680,7 @@ export class GenerateurPage implements HotePage {
     }
     if (/\bplanificateur\./.test(tout)) e.ligne('@State private var planificateur = Planificateur()');
     if (/\bdirects\./.test(tout)) e.ligne('@State private var directs = ConnexionsDirect()');
+    if (/, page: suites\)/.test(tout)) e.ligne('@State private var suites = ReponsesOuvertesHumalis()');
     if (this.portee.besoins.has('cheminHumalis')) e.ligne('@Environment(\\.cheminHumalis) private var cheminHumalis');
     if (this.portee.besoins.has('mouvementReduit')) e.ligne('@Environment(\\.accessibilityReduceMotion) private var mouvementReduit');
     if (this.portee.besoins.has('themeSombre')) e.ligne('@Environment(\\.colorScheme) private var apparence');
@@ -953,7 +960,7 @@ export class GenerateurPage implements HotePage {
       }
       for (const { touches: t, fonction } of this.raccourcis) e.ligne(`.background { Button("") { ${this.appel(fonction)} }${touches(t)}.opacity(0).accessibilityHidden(true) }`);
       const code = this.fonctions.map((f) => f.code).join('') + chargements.join('');
-      const fermer = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : []), ...(/\bConversationHumalis\.commune\.parler\(/.test(code) ? ['ConversationHumalis.commune.raccrocher()'] : [])];
+      const fermer = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : []), ...(/, page: suites\)/.test(code) ? ['suites.arreter()'] : []), ...(/\bConversationHumalis\.commune\.parler\(/.test(code) ? ['ConversationHumalis.commune.raccrocher()'] : []), ...(/\bEnregistrementHumalis\.commun\.enregistrer\(/.test(code) ? ['EnregistrementHumalis.commun.jeter()'] : [])];
       if (fermer.length > 0) e.ligne(`.onDisappear { ${fermer.join('; ')} }`);
     });
     return e.texte();
@@ -2111,15 +2118,21 @@ export class GenerateurPage implements HotePage {
     const saisie = noeud.saisie;
     const sorte = saisie?.sorte ?? 'texte';
     const libelle = this.valeurs.enTexte(noeud.contenu);
-    const lien = `$${champ.variable}`;
+    // « quand l'utilisateur change … » : le lien prévient quand la personne choisit, jamais quand la page pose une valeur.
+    const changements = this.changements.get(noeud.id);
+    const lien = changements ? `suiviHumalis($${champ.variable}) { ${changements.map((f) => this.appel(f)).join('; ')} }` : `$${champ.variable}`;
     const formulaire = this.formulaireDe.get(noeud.id);
     const soumission = formulaire !== undefined ? this.formulaires.get(formulaire)?.fonction : undefined;
     const obligatoire = saisie?.obligatoire ? ', obligatoire: true' : '';
     const indice = saisie?.indiceValeur ? `, indice: ${this.valeurs.enTexte(saisie.indiceValeur)}` : saisie?.indiceLangues ? `, indice: t([${saisie.indiceLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : saisie?.indice !== undefined ? `, indice: ${chaineSwift(saisie.indice)}` : '';
-    const parmi = saisie?.parmi ? this.valeurs.listePresente(saisie.parmi) : undefined;
-    const valeurs = parmi ? (parmi.type.genre === 'liste' && parmi.type.de.genre === 'texte' ? parmi.code : `${parmi.code}.map { texteDe($0) }`) : '[]';
+    // Une valeur dont le type n'est pas connu (un champ d'une fiche reçue) devient un texte.
+    const enTextes = (liste: Valeur): string => {
+      const lue = this.valeurs.listePresente(liste);
+      return lue.type.genre === 'liste' && lue.type.de.genre === 'texte' ? lue.code : `${lue.code}.map { texteDe($0) }`;
+    };
+    const valeurs = saisie?.parmi ? enTextes(saisie.parmi) : '[]';
     // « "Haute" valeur "haute" » : ce que la personne lit, au rang de sa valeur.
-    const etiquettes = saisie?.etiquettes ? `, etiquettes: ${this.valeurs.listePresente(saisie.etiquettes).code}` : '';
+    const etiquettes = saisie?.etiquettes ? `, etiquettes: ${enTextes(saisie.etiquettes)}` : '';
     const envoi: string[] = [];
     if (soumission && UNE_LIGNE.has(sorte)) envoi.push(`.onSubmit { ${this.appel(soumission)} }`, '.submitLabel(.send)');
     const pause = this.saisiesSuivies.find((s) => s.gestionnaire.cibles[0] === noeud.id && s.gestionnaire.declencheur === 'pauseSaisie');
@@ -2150,7 +2163,7 @@ export class GenerateurPage implements HotePage {
       const saisieCode = sorte === 'case'
         ? `CaseDessineeHumalis(s: ${s}, coche: ${lien})`
         : sorte === 'liste'
-          ? `ListeDessineeHumalis(s: ${s}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}, indice: ${saisie?.indice !== undefined ? chaineSwift(saisie.indice) : '"Choisissez…"'})`
+          ? `ListeDessineeHumalis(s: ${s}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}, indice: ${indiceLu === 'nil' ? messageSwift('Choisissez…', this.app) : indiceLu})`
           : sorte === 'date' || sorte === 'heure'
             ? `BoiteHumalis(${s}) { ChampDateHumalis(libelle: ${libelle}, texte: ${lien}, genre: .${sorte}).labelsHidden().itemHumalis(StyleHumalis.plein) }.itemHumalis(${s})`
             : `SaisieDessineeHumalis(s: ${s}, texte: ${lien}, indice: ${indiceLu}${sorte === 'texteLong' ? ', lignes: 4' : sorte === 'code' ? ', lignes: 12, code: true' : `, clavier: .${clavier(sorte, this.champsEmail.has(noeud.id))}`}${estMotDePasse ? `, secret: true, nouveau: ${!this.champsMotDePasse.has(noeud.id)}` : ''}${nom})`;

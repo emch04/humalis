@@ -98,6 +98,26 @@ public static class Fichiers
         return ligne;
     }
 
+    /// <summary>« en base64 de piece », « octets de piece » : le contenu d'un fichier choisi, 25 Mo au plus.</summary>
+    public static async Task<byte[]> Octets(object? fichier)
+    {
+        if (V.Champ(fichier, "chemin") is not string chemin) throw new ErreurHumalis("Choisissez d'abord un fichier.");
+        try
+        {
+            chemin = Chemins.DUneFiche(chemin);
+            if (new FileInfo(chemin).Length <= 25L * 1024 * 1024) return await File.ReadAllBytesAsync(chemin);
+        }
+        catch (Exception) { throw new ErreurHumalis("Le fichier n'a pas pu être lu."); }
+        throw new ErreurHumalis("Ce fichier est trop gros : 25 Mo au plus.");
+    }
+
+    /// <summary>Le même, hors d'un « essayer » : la raison s'affiche, et l'événement s'arrête.</summary>
+    public static async Task<byte[]?> OctetsOuDire(object? fichier)
+    {
+        try { return await Octets(fichier); }
+        catch (ErreurHumalis e) { Messages.Afficher(e.Message, "erreur"); return null; }
+    }
+
     /// <summary>Un contenu qui dit combien il a déjà envoyé.</summary>
     private sealed class ContenuSuivi(byte[] octets, Action<double>? progression) : HttpContent
     {

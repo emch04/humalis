@@ -119,7 +119,7 @@ import { encreSur } from '../analyse/couleurs.js';
 import { lireCible } from '../analyse/navigation.js';
 import { imageDe, REGLAGES_IMAGE, choixFichierDe } from './medias.js';
 import { changerDansLaListe, changerDepuisLaVue } from './boucles.js';
-import { avecCalculsDeBloc, departSansCalculsDeBloc, testSansCalculsDeBloc, type CalculDeBloc, sansCalculsMuets } from './calculs-de-bloc.js';
+import { avecCalculsDeBloc, departSansCalculsDeBloc, testSansCalculsDeBloc, calculFragile, type CalculDeBloc, sansCalculsMuets } from './calculs-de-bloc.js';
 import { graphiqueDe } from './graphique.js';
 import { messageEnLangues } from '../i18n/messages.js';
 import type { PartieChaine } from '../lexer/types.js';
@@ -150,6 +150,8 @@ const DECLENCHEURS: Record<GenreEvenement, Gestionnaire['declencheur']> = {
   touche: 'touche',
   saisie: 'saisie',
   pauseSaisie: 'pauseSaisie',
+  changement: 'changement',
+  collage: 'collage',
   bas: 'bas',
   ordre: 'ordre',
   glisse: 'glisse',
@@ -1017,6 +1019,7 @@ class Construction {
             valeur: this.initialeLocale(instruction),
             ligne: instruction.ligne,
           };
+          if (calculFragile(calcul.valeur)) calcul.fragile = true;
           noeuds.push(calcul);
           this.calculsDeBloc.push(calcul);
           break;
@@ -1115,12 +1118,37 @@ class Construction {
   private actions(instructions: Instruction[]): Action[] {
     const resultat: Action[] = [];
     for (const instruction of instructions) {
-      for (const action of this.actionsSansLigne([instruction])) {
+      const faites = this.actionsSansLigne([instruction]);
+      for (const action of [...this.lecturesDe(faites), ...faites]) {
         if (action.ligne === undefined && instruction.ligne > 0) action.ligne = instruction.ligne;
         resultat.push(action);
       }
     }
     return resultat;
+  }
+
+  /** Les fichiers que ces actions emploient, à lire avant elles ; ceux d'un bloc intérieur y sont déjà lus. */
+  private readonly fichiersPlaces = new Set<string>();
+  private lecturesDe(actions: Action[]): Action[] {
+    if (this.analyse.fichiersLus.size === 0) return [];
+    const ecrites = JSON.stringify(actions);
+    return [...this.analyse.fichiersLus.values()].flatMap(({ nom, fichier }): Action[] => {
+      if (this.fichiersPlaces.has(nom) || !ecrites.includes(`"${nom}"`)) return [];
+      this.fichiersPlaces.add(nom);
+      return [{ type: 'lectureFichier', nom, fichier: this.valeur(fichier) }];
+    });
+  }
+
+  /**
+   * « ouvrir la session avec reponse » : la réponse est prise à part et ses jetons sortent de la variable de la page, puis la
+   * session s'ouvre. Ratée, « si erreur » ne les voit pas non plus.
+   */
+  private ouvertureSession(reponse: Expression): Action[] {
+    const { champs, type } = this.analyse.jetonsDeSession.get(reponse)!;
+    const nom = `session_recue_${reponse.ligne}`;
+    // Une réponse de forme inconnue garde ses clés telles que l'API les écrit : elles en sont retirées à l'exécution.
+    const vides: Action[] = !champs ? [{ type: 'retraitJetons', nom: (reponse as { nom: string }).nom }] : champs.flatMap((champ) => this.actionsSansLigne([{ type: 'Affectation', nom: (reponse as { nom: string }).nom, champs: [champ], valeur: { type: 'Chaine', parties: [], ligne: reponse.ligne }, ligne: reponse.ligne }]));
+    return [{ type: 'locale', nom, typeValeur: type, valeur: this.valeur(reponse) }, ...vides, { type: 'ouvertureSession', reponse: { type: 'variable', nom } }];
   }
 
   private actionsSansLigne(instructions: Instruction[]): Action[] {
@@ -1304,12 +1332,13 @@ class Construction {
             // L'adresse réelle quand la requête vise une route du serveur du fichier.
             adresse: this.analyse.adressesRequetes.get(instruction) ?? depuisLaRacine(instruction.adresse),
             ...this.morceauxAdresse(instruction),
-            mode: this.analyse.lecturesUn.has(instruction) ? 'lireUn' : instruction.donnees.length > 0 || this.analyse.reglesSources.get(instruction)?.action === 'creer' ? 'envoyer' : 'lire',
+            mode: this.analyse.lecturesUn.has(instruction) ? 'lireUn' : instruction.corps || instruction.donnees.length > 0 || this.analyse.reglesSources.get(instruction)?.action === 'creer' ? 'envoyer' : 'lire',
             donnees: instruction.donnees.map((d) => this.valeur(d)),
             ...this.clesDeLaRequete(instruction),
             resultat: instruction.resultat,
             ...(instruction.direct ? { direct: true } : {}),
             ...(instruction.suite ? { suite: this.actions(instruction.suite) } : {}),
+            ...(instruction.corps ? { recu: { nom: instruction.variable!, type: this.analyse.typesRecus.get(instruction) ?? INCONNU }, corps: this.actions(instruction.corps) } : {}),
             ...(instruction.enAttente ? { enAttente: true } : {}),
             ...(this.analyse.requetesVerifiees.has(instruction) ? { verificationHumaine: true } : {}),
             // « par 20 » : le morceau demandé, dans les paramètres de l'adresse (« ?limite=21&depuis=40 »).
@@ -1399,6 +1428,10 @@ class Construction {
           actions.push({ type: 'connexionApple', ...(instruction.externe ? { externe: this.externe(instruction.externe) } : {}) });
           break;
 
+        case 'OuvertureSession':
+          actions.push(...this.ouvertureSession(instruction.reponse));
+          break;
+
         case 'ConnexionCleAcces':
           actions.push({ type: 'compteSecurise', quoi: 'connexionCle' });
           break;
@@ -1483,6 +1516,9 @@ class Construction {
           break;
         case 'ActivationNotifications':
           actions.push({ type: 'activationNotifications' });
+          break;
+        case 'FichierColle':
+          actions.push({ type: 'fichierColle', variable: instruction.variable, ligne: instruction.ligne });
           break;
         case 'PrisePhoto':
           actions.push({ type: 'prisePhoto', variable: instruction.variable });
@@ -1806,6 +1842,8 @@ class Construction {
       classes: instruction.classes,
       ...(instruction.stylesSi?.length ? { classesSi: instruction.stylesSi.map((s) => ({ classes: s.classes, si: testDe(s.si, this.analyse) })) } : {}),
       ...(instruction.ancre !== undefined ? { ancre: instruction.ancre } : {}),
+      ...(instruction.largeurReglable !== undefined ? { largeurReglable: instruction.largeurReglable } : {}),
+      ...(this.analyse.largeursDeDepart.has(instruction) ? { largeurDeDepart: this.analyse.largeursDeDepart.get(instruction)! } : {}),
       corps: [],
       ...(instruction.titre ? { titre: this.valeur(instruction.titre) } : {}),
       ...(Object.keys(reglages).length > 0 ? { reglages } : {}),
@@ -2245,6 +2283,11 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       if (analyse.symbolique.expressionsFormules.has(expression)) {
         return traduireEnFormuleExacte(expression, analyse, valeur);
       }
+      const lu = analyse.fichiersLus.get(expression);
+      if (lu) {
+        const octets: Valeur = { type: 'variable', nom: lu.nom };
+        return expression.operation === 'octetsDe' ? octets : { type: 'generaliste', operation: expression.operation, arguments: [octets] };
+      }
       return { type: 'generaliste', operation: expression.operation, arguments: [
         ...expression.arguments.map(valeur),
         ...(SIGNATURES_XML_ARCHIVES[expression.operation] ? [{ type: 'nombre' as const, valeur: expression.ligne }] : []),
@@ -2272,6 +2315,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'experience', nom: expression.nom };
     case 'ThemeAutomatique':
       return { type: 'themeAutomatique' };
+    case 'LangueAutomatique':
+      return { type: 'langueAutomatique' };
     case 'ValeurSalon':
       return valeurDuSalon(expression);
     case 'ValeurVoix':

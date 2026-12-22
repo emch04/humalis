@@ -51,6 +51,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 class Contexte(val filesDir: File, val cacheDir: File)
+object Messages { fun afficher(texte: String, genre: String) {} }
 object Appli { lateinit var contexte: Contexte }
 class Noms { fun recus(v: Any?) = v }
 class SourceHumalis { val enveloppe: String? = null; val noms = Noms() }

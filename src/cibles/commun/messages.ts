@@ -17,7 +17,7 @@ export const REPLI_AGENT = "L'IA de l'appareil n'est pas disponible : l'agent r�
  * Un message intégré dans le code d'une cible native : une chaîne, ou un appel à « t » avec chaque langue de l'application.
  * (Le web passe tous ses fichiers par `traduireMessages`.)
  */
-export function messageNatif(fr: string, application: Application, ecrire: { chaine: (texte: string) => string; langues: (versions: { code: string; texte: string }[]) => string }): string {
+export function messageNatif(fr: string, application: Pick<Application, 'langues'>, ecrire: { chaine: (texte: string) => string; langues: (versions: { code: string; texte: string }[]) => string }): string {
   const versions = messageEnLangues(fr, (application.langues ?? []).map((l) => l.code));
   return versions ? ecrire.langues(versions) : ecrire.chaine(fr);
 }

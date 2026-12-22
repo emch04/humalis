@@ -271,7 +271,7 @@ public static class Session
 {
     public static int Renouvellements;
     public static string? Jeton => "jeton-secret-" + (Renouvellements + 1);
-    public static Task<bool> Renouveler() { Renouvellements++; return Task.FromResult(true); }
+    public static Task<string?> JetonNeuf(string? parti) { Renouvellements++; return Task.FromResult(Jeton); }
 }
 `;
 
@@ -410,7 +410,7 @@ enum Configuration { static let langueEnvoyee = "fr" }
     static let commun = Session()
     var renouvellements = 0
     var jeton: String? { "jeton-secret-\(renouvellements + 1)" }
-    func renouveler() async -> Bool { renouvellements += 1; return true }
+    func jetonNeuf(_ parti: String?) async -> String? { renouvellements += 1; return jeton }
 }
 @MainActor final class Serveur { static let commun = Serveur(); let sessionReseau = URLSession(configuration: .ephemeral) }
 `;

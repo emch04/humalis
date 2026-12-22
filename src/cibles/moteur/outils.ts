@@ -6,6 +6,7 @@
 import { NOTER_NAVIGATEUR_JS } from '../commun/noter.js';
 import { JOURNAL_NAVIGATEUR_JS } from '../commun/journal.js';
 import { gestesJs } from '../commun/gestes-web.js';
+import { largeurJs } from '../commun/largeur-web.js';
 import { MESSAGES_JS, LISTES_JS, STOCKAGE_JS, PRESSE_PAPIER_JS, QUESTIONS_JS } from '../statique/projet.js';
 import { GENERALISTE_JS, NOMS_GENERALISTE, NOMS_MATHS_EXACTES } from '../web/generaliste.js';
 import { elementsJs, exportsElements, type UsageElements } from '../statique/elements-js.js';
@@ -43,20 +44,32 @@ function elementsMoteur(usage: UsageElements): string {
 export function outilsJs(b: BesoinsOutils): string {
   const { usage, langues, theme, parAdresse } = b;
   const exportes = [
-    'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'suivreLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage',
+    'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'blocReglable', 'suivreLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage',
     'retirerPremier', ...NOMS_GENERALISTE, ...NOMS_MATHS_EXACTES, 'estDecimalHumalis', 'decimalHumalis', 'bornerQuotientDecimalHumalis', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', ...NOMS_FORMES_TEXTE,
-    'lireMemoire', 'garderMemoire', 'memoriserSecret', 'lirePartage', 'garderPartage', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', 'imageDuSite',
+    'lireMemoire', 'garderMemoire', 'memoriserSecret', 'lirePartage', 'garderPartage', 'copier', 'partager', 'telechargerCsv', 'octetsDuFichierHumalis', 'confirmer', 'noter', 'journalHumalis', 'imageDuSite',
     ...exportsElements(usage),
     ...(usage.carrousel ? ['activerCarrousel'] : []),
     ...(usage.motDePasse ? ['activerMotDePasse'] : []),
     ...(usage.zoneCode ? ['activerZoneDeCode'] : []),
     ...(usage.vueDocument ? ['activerVueDocument'] : []),
     ...(usage.verification ? NOMS_VERIFICATION : []),
-    ...(langues ? ['t', 'langue', 'changerLangue', 'relireLangue'] : []),
+    ...(langues ? ['t', 'langue', 'changerLangue', 'langueAutomatique', 'relireLangue'] : []),
     ...(theme !== undefined ? ['definirTheme'] : []),
   ];
   return `// Produit par Humalis : les outils des pages. L'assembleur ne garde que ce qui sert.
 import { signal, effet, nettoyer, executer } from './moteur.js';
+
+/** « en base64 de piece », « octets de piece » : le contenu d'un fichier choisi. Raté, l'erreur est levée, ou dite avec « dire ». */
+async function octetsDuFichierHumalis(fichier, dire) {
+  const lire = async () => {
+    const brut = fichier?.brut;
+    if (!(brut instanceof Blob)) throw new Error("Choisissez d'abord un fichier.");
+    if (brut.size > 25 * 1024 * 1024) throw new Error('Ce fichier est trop gros : 25 Mo au plus.');
+    try { return new Uint8Array(await brut.arrayBuffer()); } catch { throw new Error("Le fichier n'a pas pu être lu."); }
+  };
+  if (!dire) return lire();
+  try { return await lire(); } catch (erreur) { dire(erreur.message, 'erreur'); return null; }
+}
 
 /** Crée un élément, pour les zones dessinées d'un bloc (cartes, étoiles…). */
 function creer(balise, attributs, ...enfants) {
@@ -296,7 +309,17 @@ function observerLeBas(sentinelle, faire) {
   observateur.observe(sentinelle);
   nettoyer(() => observateur.disconnect());
 }
-${gestesJs((faire) => `executer(${faire})`)}
+${gestesJs((faire) => `executer(${faire})`)}${largeurJs('ecrire')}
+/** La largeur suit sa variable, et la poignée s'en va avec ce qui l'a dessinée. */
+function blocReglable(bloc, reglage) {
+  largeurReglable(bloc, reglage);
+  effet(() => {
+    reglage.lire();
+    bloc.largeurHumalis.placer();
+  });
+  nettoyer(bloc.largeurHumalis.arreter);
+}
+
 ${MESSAGES_JS}${LISTES_JS}${GENERALISTE_JS}
 ${langues ? FORMAT_JS_LANGUES : FORMAT_JS}
 ${TAILLE_JS}
@@ -352,6 +375,15 @@ function langueMoteur(langues: LangueRI[], parAdresse = false): string {
   return `
 const LANGUES = [${langues.map((l) => chaine(l.code)).join(', ')}];
 const langueCourante = signal(LANGUES[0]);
+
+/** La première langue du site que demande le navigateur, sinon la première du site. */
+function langueDuNavigateur() {
+  for (const demandee of navigator.languages ?? [navigator.language]) {
+    const code = String(demandee).slice(0, 2).toLowerCase();
+    if (LANGUES.includes(code)) return code;
+  }
+  return LANGUES[0];
+}
 ${parAdresse ? `
 /** « avec adresse par langue » : la langue écrite au début de l'adresse (/en/…), sinon la première. */
 function langueDeDepart() {
@@ -368,25 +400,28 @@ function cheminEnLangue(chemin, code) {
 
 /** Change de langue : la même page, à l'adresse de cette langue. */
 function changerLangue(code) {
+  if (code === 'automatique') code = langueDuNavigateur();
   if (code === langueCourante.v) return;
   location.assign(cheminEnLangue(location.pathname, code) + location.search + location.hash);
 }
 
-function langueDeDepartGardee() {` : `
-function langueDeDepart() {`}
+/** L'adresse dit la langue : elle est automatique quand c'est celle du navigateur. */
+const langueAutomatique = () => langueCourante.v === langueDuNavigateur();
+` : `
+/** La personne n'a pas choisi : la langue suit le navigateur. */
+const suitLeNavigateur = signal(true);
+const langueAutomatique = () => suitLeNavigateur.v;
+
+function langueDeDepart() {
   try {
     const gardee = localStorage.getItem(${chaine(CLE_LANGUE)});
-    if (LANGUES.includes(gardee)) return gardee;
+    if (LANGUES.includes(gardee)) { suitLeNavigateur.v = false; return gardee; }
   } catch {
     // Stockage refusé : on suit le navigateur.
   }
-  for (const demandee of navigator.languages ?? [navigator.language]) {
-    const code = String(demandee).slice(0, 2).toLowerCase();
-    if (LANGUES.includes(code)) return code;
-  }
-  return LANGUES[0];
+  return langueDuNavigateur();
 }
-
+`}
 /** Après la reprise : la page est écrite dans la langue de base, on passe à celle de la personne. */
 function relireLangue() {
   langueCourante.v = langueDeDepart();
@@ -402,16 +437,19 @@ function langue() {
   return langueCourante.v;
 }
 
-function ${parAdresse ? 'changerLangueGardee' : 'changerLangue'}(code) {
-  langueCourante.v = code;
-  document.documentElement.lang = code;
+${parAdresse ? '' : `/** Change la langue et garde le choix ; « automatique » l'efface, et la langue du navigateur revient. */
+function changerLangue(code) {
+  suitLeNavigateur.v = code === 'automatique';
+  langueCourante.v = suitLeNavigateur.x ? langueDuNavigateur() : code;
+  document.documentElement.lang = langueCourante.x;
   try {
-    localStorage.setItem(${chaine(CLE_LANGUE)}, code);
+    if (suitLeNavigateur.x) localStorage.removeItem(${chaine(CLE_LANGUE)});
+    else localStorage.setItem(${chaine(CLE_LANGUE)}, code);
   } catch {
     // Sans stockage, le choix vaut jusqu'au rechargement.
   }
 }
-`;
+`}`;
 }
 
 function themeMoteur(defaut: string): string {

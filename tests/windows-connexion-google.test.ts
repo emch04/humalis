@@ -12,10 +12,10 @@ import { programme } from './analyse/aide.js';
  * 127.0.0.1, le défi PKCE de l'API et un « state » vérifié, l'échange du code chez Google, puis le jeton à l'API (qui le
  * vérifie). Apple garde son refus clair : ces routes n'ont pas de retour https pour Windows.
  */
-const SOURCE = ['source "centrale" :', '>adresse "https://api.exemple.org"', '>session astratra', ''];
+const SOURCE = ['source "atelier" :', '>adresse "https://api.exemple.org"', '>session astratra', ''];
 const PAGE = (ligne: string) => programme(...SOURCE, 'page "connexion" :', '>titre "Connexion"', '>champ texte "Code d\'invitation"', '>bouton "Entrer"', '>quand l\'utilisateur clique sur "Entrer" :', `>>${ligne}`, '>>rediriger vers "accueil"', 'page "accueil" :', '>titre "Accueil"');
-const GOOGLE = PAGE('se connecter avec google par "auth/externe" de la source "centrale" avec code champ "Code d\'invitation"');
-const APPLE = PAGE('se connecter avec apple par "auth/externe" de la source "centrale"');
+const GOOGLE = PAGE('se connecter avec google par "auth/externe" de la source "atelier" avec code champ "Code d\'invitation"');
+const APPLE = PAGE('se connecter avec apple par "auth/externe" de la source "atelier"');
 const options = { nom: 'Essai', source: 'a.humalis' } as never;
 const projet = (source: string) => genererProjetWindows(compiler(source).application! as never, options);
 const tout = (f: Map<string, unknown>) => [...f].filter(([n, c]) => n.endsWith('.cs') && typeof c === 'string').map(([, c]) => String(c)).join('\n');

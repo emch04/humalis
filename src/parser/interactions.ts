@@ -336,6 +336,22 @@ export function lireEvenementUtilisateur(flux: FluxTokens, outils: OutilsParser)
     flux.attendre('MOT_CLE', 'sur', `« sur » suivi du nom du bloc : ${exemple}`);
     return { genre: 'glisse', sens, cible: flux.attendre('CHAINE', undefined, `le nom du bloc entre guillemets : ${exemple}`).valeur };
   }
+  // « change "Niveau" » : une case, un choix, une liste, une date, une heure.
+  if (estLeMot(mot, 'change')) {
+    flux.avancer();
+    return { genre: 'changement', cible: flux.attendre('CHAINE', undefined, 'le nom de la case ou de la liste entre guillemets (change "Niveau")').valeur };
+  }
+  // « colle un fichier dans "Message" dans piece » : le champ, puis la variable qui reçoit le fichier.
+  if (estLeMot(mot, 'colle') || estLeMot(mot, 'colles')) {
+    const refus = () => new ErreurSyntaxique('on écrit : quand l\'utilisateur colle un fichier dans "Message" dans piece : (le champ, puis la variable qui reçoit le fichier).', mot.ligne);
+    flux.avancer();
+    if (!estLeMot(flux.actuel(), 'fichier')) throw refus();
+    flux.avancer();
+    if (!flux.accepter('MOT_CLE', 'dans') || flux.actuel().type !== 'CHAINE') throw refus();
+    const cible = flux.avancer().valeur;
+    if (!flux.accepter('MOT_CLE', 'dans') || !estNom(flux.actuel())) throw refus();
+    return { genre: 'collage', cible, variable: flux.attendreNom('la variable qui reçoit le fichier').nom };
+  }
   if (estLeMot(mot, 'ecrit') || estLeMot(mot, 'ecrire')) {
     flux.avancer();
     flux.attendre('MOT_CLE', 'dans', '« dans » suivi du nom du champ (ecrit dans "recherche")');

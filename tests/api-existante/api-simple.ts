@@ -55,7 +55,7 @@ export async function apiSimple(reponses: Record<string, Reponse>): Promise<{ ba
   return { base, enfant, recus: () => fetch(`${base}/__recus`, { headers: { connection: 'close' } }).then((r) => r.json()) as Promise<Recu[]> };
 }
 
-const DOTNET = process.env.HUMALIS_DOTNET ?? 'dotnet';
+export const DOTNET = process.env.HUMALIS_DOTNET ?? 'dotnet';
 export const avecDotnet = spawnSync(DOTNET, ['--list-sdks'], { encoding: 'utf8' }).stdout?.split('\n').some((l) => /^10\./.test(l)) ?? false;
 
 /** Le Serveur.cs produit, sans WPF : `programme` est le corps de Program.cs. Rend ses lignes écrites. */

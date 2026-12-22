@@ -154,7 +154,7 @@ describe('Apple : le formulaire produit (Serveur.televerser)', () => {
     // Le serveur du projet, et une source « session astratra » : jamais une autre API.
     expect(fonction).toContain('let avecSession = source == nil || source?.session == true');
     expect(fonction).toContain('if avecSession { r = await identifiee(r) }');
-    expect(fonction).toMatch(/statusCode == 401, avecSession, await Session\.commun\.renouveler\(\)/);
+    expect(fonction).toMatch(/statusCode == 401, avecSession, let jeton = try await jetonNeuf\(r, donnees, source: source\)/);
   });
 });
 

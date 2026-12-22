@@ -3,6 +3,7 @@
  * devient une méthode `async Task` ; une variable de la page s'écrit par son Signal,
  * et ce qui la lit se redessine seul.
  */
+import { litLeStatut, STATUT_DE_L_ERREUR } from '../../analyse/statut-erreur.js';
 import { decouperAdresse } from '../commun/adresses.js';
 import { ecrireNoyau } from '../commun/gpu.js';
 import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
@@ -129,7 +130,7 @@ export class EcrivainActions {
             e.ligne(`FilsHumalis.Fil(${chaineCs(a.fil)}).AllerEnBas();`);
             return;
           default:
-            e.ligne({ raccrocher: 'ConversationHumalis.Raccrocher();', couperMicro: 'ConversationHumalis.CouperMicro();', activerMicro: 'ConversationHumalis.ActiverMicro();', couperParole: 'ConversationHumalis.CouperParole();', arreterSons: 'SonsHumalis.Arreter();', arreterEnregistrement: '' }[a.operation]);
+            e.ligne({ raccrocher: 'ConversationHumalis.Raccrocher();', couperMicro: 'ConversationHumalis.CouperMicro();', activerMicro: 'ConversationHumalis.ActiverMicro();', couperParole: 'ConversationHumalis.CouperParole();', arreterSons: 'SonsHumalis.Arreter();', arreterEnregistrement: 'EnregistrementSansFenetre.Arreter();', arreterReponse: 'ReponsesOuvertesHumalis.ArreterTout();' }[a.operation]);
             return;
         }
       case 'affectation': {
@@ -151,6 +152,13 @@ export class EcrivainActions {
       case 'locale': {
         const nom = nomCs(a.nom);
         e.ligne(`object? ${nom} = ${this.x.pourListeEnPlace(a.nom, a.valeur)};`);
+        this.x.portee.variables.set(a.nom, { lire: nom, locale: nom });
+        return;
+      }
+      case 'lectureFichier': {
+        const nom = nomCs(a.nom);
+        e.ligne(`object? ${nom} = await Fichiers.${c.essai ? 'Octets' : 'OctetsOuDire'}(${this.x.expr(a.fichier)});`);
+        if (!c.essai) e.ligne(`if (${nom} is null) return;`);
         this.x.portee.variables.set(a.nom, { lire: nom, locale: nom });
         return;
       }
@@ -250,7 +258,10 @@ export class EcrivainActions {
         e.ligne(`catch (Exception ${erreur}) when (${erreur} is not OperationCanceledException)`);
         e.ligne('{');
         e.indenter(() => e.ligne(`object? raison = ${erreur}.Message;`));
-        this.branche(e, a.siErreur, c, [['raison', { lire: 'raison', locale: 'raison' }]]);
+        // « erreur.statut » : écrit seulement si « si erreur » le lit.
+        const statut = litLeStatut(a.siErreur) ? `statut${erreur.charAt(0).toUpperCase()}${erreur.slice(1)}` : undefined;
+        if (statut) e.indenter(() => e.ligne(`object? ${statut} = V.StatutDe(${erreur});`));
+        this.branche(e, a.siErreur, c, [['raison', { lire: 'raison', locale: 'raison' }], ...(statut ? [[STATUT_DE_L_ERREUR, { lire: statut, locale: statut }] as [string, { lire: string; locale: string }]] : [])]);
         e.ligne('}');
         return;
       }
@@ -543,7 +554,7 @@ export class EcrivainActions {
         if (!this.hote.dansUnePage) return this.hote.refuser('un enregistrement ou un recadrage dans une fonction');
         const lieu = this.lieu(a.variable);
         if (!lieu) return;
-        const appel = a.type === 'recadrerPhoto' ? `Recadrage.Photo(${lieu.lire})` : `Enregistrement.Media(${chaineCs(a.type === 'enregistrerAudio' ? 'audio' : 'video')})`;
+        const appel = a.type === 'recadrerPhoto' ? `Recadrage.Photo(${lieu.lire})` : a.type === 'enregistrerAudio' && a.sansFenetre ? 'EnregistrementSansFenetre.Commencer()' : `Enregistrement.Media(${chaineCs(a.type === 'enregistrerAudio' ? 'audio' : 'video')})`;
         const n = ++this.numero;
         e.ligne(`var hMedia${n} = await ${appel};`);
         const ecrire = this.affecter(lieu, a.variable, `hMedia${n}`);
@@ -574,6 +585,11 @@ export class EcrivainActions {
         if (c.essai) e.ligne(`if (!await Session.SeConnecter(${this.x.enTexte(a.email)}, ${this.x.enTexte(a.motDePasse)})) return;`);
         else this.compte(e, c, `Session.SeConnecter(${this.x.enTexte(a.email)}, ${this.x.enTexte(a.motDePasse)})`);
         return;
+      case 'retraitJetons':
+        return this.ecrireAffectation(e, a.nom, (actuel) => `Session.SansJetons(${actuel})`);
+      case 'ouvertureSession':
+        if (!this.hote.dansUnePage) return this.hote.refuser('ouvrir la session dans une fonction');
+        return this.compte(e, c, `Session.OuvrirAvecReponse(${this.x.expr(a.reponse)})`);
       case 'connexionGoogle':
       case 'connexionApple': {
         if (!a.externe) return this.hote.refuser(`« ${NOMS_ACTIONS[a.type]} »`);
@@ -619,7 +635,7 @@ export class EcrivainActions {
         // Réussie, la session se ferme comme avec « se deconnecter » ; refusée, le message du serveur.
         return this.compte(e, c, `Session.SupprimerMonCompte(${a.motDePasse ? this.x.enTexte(a.motDePasse) : 'null'})`);
       case 'langue':
-        e.ligne(`Langues.Changer(${chaineCs(a.code)});`);
+        e.ligne(a.code === 'automatique' ? 'Langues.SuivreAppareil();' : `Langues.Changer(${chaineCs(a.code)});`);
         return;
       // Les réunions et les appels (Humalis/Reunion.cs, par LiveKit).
       case 'gesteReunion':
@@ -756,7 +772,20 @@ export class EcrivainActions {
     return `AdresseHumalis.Avec(new[] { ${textes.map(chaineCs).join(', ')} }, ${valeurs.map((v) => this.x.expr(v)).join(', ')})`;
   }
 
+  /** « … et recevoir chaque evenement : » : le bloc se joue à chaque fiche ; la page ferme la réponse en partant. */
+  private recevoirChaque(e: Ecrivain, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
+    const nom = nomCs(a.recu!.nom), n = ++this.numero;
+    const filtres = (a.filtrant ?? []).map((f) => `(${chaineCs(f.cle)}, ${this.x.expr(f.valeur)})`);
+    const reglages = `${this.adresse(a)}, ${this.donnees(a.donnees, a.cles, false)}, ${sourceCs(a.source!)}, hSuites, async ${nom} =>`;
+    e.ligne(`${c.essai ? 'await Serveur.RecevoirOuEchouer' : `var hRecu${n} = await Serveur.Recevoir`}(${reglages}`);
+    e.ligne('{');
+    this.branche(e, a.corps!, { ...c, boucle: false, ensemble: undefined }, [[a.recu!.nom, { lire: nom, locale: nom }]]);
+    e.ligne(`}${filtres.length ? `, new (string, object?)[] { ${filtres.join(', ')} }` : ''});`);
+    if (!c.essai) e.ligne(`if (!hRecu${n}) ${sortie(c)}`);
+  }
+
   private requete(e: Ecrivain, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
+    if (a.corps) return this.recevoirChaque(e, a, c);
     if (!this.hote.dansUnePage) return this.hote.refuser('une requête dans une fonction');
     const options: string[] = [];
     if (a.mode === 'envoyer') options.push(`envoi: ${this.donnees(a.donnees, a.cles, a.source === undefined)}`);
@@ -934,6 +963,7 @@ const NOMS_ACTIONS: Partial<Record<Action['type'], string>> = {
   changementCompte: 'changer compte',
   activationNotifications: 'activer notifications',
   prisePhoto: 'photo dans',
+  fichierColle: 'colle un fichier dans',
   localisation: 'position dans',
   scanCode: 'scanner code',
   verificationIdentite: 'verifier identite',

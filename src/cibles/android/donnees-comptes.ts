@@ -1073,7 +1073,7 @@ suspend fun demanderCodeDeConnexion(jeton: String): Boolean = demanderDansFenetr
 /** « activer double authentification » : l'activation, ou la gestion quand elle est déjà active. */
 suspend fun activerDoubleAuthentification(): Boolean {
     val etat = Serveur.echange("/auth/double", "GET")
-    if (etat.first == 401) throw ErreurHumalis("Connectez-vous pour continuer.")
+    if (etat.first == 401) throw ErreurHumalis("Connectez-vous pour continuer.", statut = 401)
     if (Configuration.ERREUR_DE_L_API != null && etat.first in listOf(404, 405, 501)) throw ErreurHumalis("Cette API ne propose pas la double authentification.")
     if (etat.first !in 200..299) throw ErreurHumalis(raisonRefus(etat, SANS_REPONSE))
     if (vrai(champ(etat.second, "actif"))) return gererDoubleAuthentification(nombre(champ(etat.second, "codesRestants")).toInt())
@@ -1226,7 +1226,7 @@ private suspend fun signerPourLeCompte(annulee: String): String? {
     if (Build.VERSION.SDK_INT < 28) throw ErreurHumalis(NON_GEREE)
     val defi = Serveur.echange("/auth/webauthn/authenticate/options", "POST", fiche(), listOf("x-humalis-origine" to origineDeLApplication()))
     if (defi.first == 400 || (defi.first == 409 && champ(defi.second, "code") == null)) return null
-    if (defi.first == 401) throw ErreurHumalis("Connectez-vous pour continuer.")
+    if (defi.first == 401) throw ErreurHumalis("Connectez-vous pour continuer.", statut = 401)
     if (defi.first !in 200..299) throw ErreurHumalis(raisonRefus(defi, PREUVE_REFUSEE))
     return signer(versJson(donneesDe(defi.second)), annulee)
 }
@@ -1274,7 +1274,7 @@ suspend fun ajouterCleAcces(): Boolean {
         val saisi = demanderMotDePasse("Confirmez votre mot de passe") ?: return false
         options = Serveur.echange("/auth/cle-acces/inscription/options", "POST", fiche("motDePasse" to saisi), origine)
     }
-    if (options.first == 401) throw ErreurHumalis("Connectez-vous pour continuer.")
+    if (options.first == 401) throw ErreurHumalis("Connectez-vous pour continuer.", statut = 401)
     if (absente(options)) throw ErreurHumalis("Cette API ne propose pas les clés d'accès.")
     if (options.first !in 200..299) throw ErreurHumalis(raisonRefus(options, "La clé d'accès n'a pas pu être préparée."))
     val activite = activiteOuRefus()

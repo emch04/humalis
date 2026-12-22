@@ -368,6 +368,9 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'themeAutomatique':
       // Le thème suit celui du système (humalis.js), relu à chaque dessin.
       return 'themeAutomatique()';
+    case 'langueAutomatique':
+      // La personne n'a pas choisi sa langue (humalis.js), relu à chaque dessin.
+      return 'langueAutomatique()';
     case 'etatRequete':
     case 'erreurRequete':
       // Le moteur lit l'état de la requête dans sa boîte.
@@ -557,6 +560,8 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
           if (p.variable.includes('.') && env.lire(p.variable.split('.')[0]) === null) return '';
           // Un vrai ou faux en français, comme le script (même type lu).
           if ((env.types.get(p.variable)?.genre === 'booleen' || p.booleen) && typeof v === 'boolean') return v ? 'vrai' : 'faux';
+          // Une variable encore vide : rien ne s'affiche, comme dans le script, jamais « null ».
+          if (v === null || v === undefined) return '';
           return env.types.get(p.variable)?.genre === 'liste' && Array.isArray(v) ? v.join(', ') : String(v);
         })
         .join('');
@@ -737,6 +742,7 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
     case 'mouvementReduit':
     case 'themeSombre':
     case 'themeAutomatique':
+    case 'langueAutomatique':
       return false;
     // La variante dépend de la personne : le HTML de départ ne la connaît pas (la place reste vide).
     case 'experience':

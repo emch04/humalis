@@ -11,6 +11,7 @@
  * variable (`compteur.v`) et la façon de dessiner.
  */
 
+import { litLeStatut, STATUT_DE_L_ERREUR } from '../../analyse/statut-erreur.js';
 import { codeDuChoix, lucideDe } from '../commun/icone-choix.js';
 import { htmlMisEnForme } from '../commun/mise-en-forme.js';
 import { sansTextes } from '../commun/sans-textes.js';
@@ -31,6 +32,7 @@ import { changementDeCle, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { positionSure } from '../../ri/positions.js';
 import { NOMS_SALONS } from '../commun/salons-js.js';
 import { actionVoixJs, NOMS_DIRECT, NOMS_SONS, parleEnDirect } from '../commun/voix-web.js';
+import { recoitUneSuite } from '../commun/suites-recues.js';
 import { enregistreSansFenetre, NOMS_ENREGISTREMENT } from '../commun/enregistrement-web.js';
 import { NOMS_JEUX, physiqueJs, reglagesSceneJs, sonJs, variablesDesFormes } from '../commun/jeux-web.js';
 import { NOMS_PHYSIQUE } from '../commun/physique-web.js';
@@ -461,6 +463,17 @@ export class GenerateurMoteur extends GenerateurPage {
           e.ligne(`naviguer(${action.continuer ? `apresLaGarde() ?? ${vers}` : vers});`);
           break;
         }
+        case 'lectureFichier': {
+          this.hors().add(action.nom);
+          locales.add(action.nom);
+          const lu = nomJs(action.nom), lire = `await octetsDuFichierHumalis(${expressionJs(action.fichier, this.contexte)}`;
+          if (this.dansEssai) e.ligne(`const ${lu} = ${lire});`);
+          else {
+            e.ligne(`const ${lu} = ${lire}, afficherMessage);`);
+            e.ligne(`if (!${lu}) return;`);
+          }
+          break;
+        }
         case 'locale':
           this.hors().add(action.nom);
           super.ecrireActions(e, [action], locales, modif);
@@ -510,6 +523,20 @@ export class GenerateurMoteur extends GenerateurPage {
       e.ligne(`if (!${derniere}()) return;`);
       e.ligne(`${this.lu(variable)} = $reponse${n};`);
     } else e.ligne(`if (${derniere}()) ${this.lu(variable)} = $reponse${n};`);
+  }
+
+  /** « … et recevoir chaque evenement : » : le bloc se joue à chaque fiche ; la page ferme la réponse en partant. */
+  private recevoirChaque(e: Ecrivain, a: Extract<Action, { type: 'requete' }>, nom: string, corps: Action[], locales: Set<string>, modif: Set<string>): void {
+    const x = (v: Valeur) => expressionJs(v, this.contexte);
+    const suivi = this.suivreEnvoi(e);
+    const filtres = (a.filtrant ?? []).map((f) => `${chaine(f.cle)}: ${x(f.valeur)}`);
+    e.bloc(`await serveur.recevoir(${adresseJs(a, x, chaine)}, ${this.donnees(a.donnees, a.cles, false)}, async (${nomJs(nom)}) => {`, () => {
+      const { optimiste, reste, arret } = this;
+      Object.assign(this, { optimiste: undefined, reste: false, arret: 'return;' });
+      this.avecHors([nom], () => this.ecrireActions(e, corps, new Set([...locales, nom]), modif));
+      Object.assign(this, { optimiste, reste, arret });
+    }, `}, { source: ${chaine(a.source ?? '')}, page: $suites${filtres.length ? `, filtres: { ${filtres.join(', ')} }` : ''}${suivi ? `, temoin: ${suivi}` : ''} });`);
+    this.apresAppel(e, true, suivi);
   }
 
   private estPartagee(nom: string): boolean {
@@ -596,6 +623,10 @@ export class GenerateurMoteur extends GenerateurPage {
         return true;
       }
       case 'requete': {
+        if (action.corps) {
+          this.recevoirChaque(e, action, action.recu!.nom, action.corps, locales, modif);
+          return true;
+        }
         if (action.enAttente) {
           this.horsLigne(e, `'POST', ${chaine(action.adresse)}, ${this.donnees(action.donnees, action.cles, action.source === undefined)}`);
           return true;
@@ -729,6 +760,14 @@ export class GenerateurMoteur extends GenerateurPage {
         e.ligne(`${this.lu(action.resultat)} = $signee${n};`);
         return true;
       }
+      case 'retraitJetons': {
+        const lue = this.lu(action.nom);
+        e.ligne(`if (${lue} && typeof ${lue} === 'object') { const { token: $t, refreshToken: $r, refreshtoken: $s, ...reste } = ${lue}; ${lue} = reste; }`);
+        return true;
+      }
+      case 'ouvertureSession':
+        e.ligne(`if (!(await utilisateur.ouvrirSession(${expressionJs(action.reponse, this.contexte)}?.token${this.dansEssai ? ', true' : ''}))) return;`);
+        return true;
       case 'connexionGoogle':
       case 'connexionApple': {
         const methode = action.type === 'connexionGoogle' ? 'seConnecterAvecGoogle' : 'seConnecterAvecApple';
@@ -759,6 +798,9 @@ export class GenerateurMoteur extends GenerateurPage {
           e.ligne(`const resultatAppareil = await appareil.recadrerPhoto(${this.lu(action.variable)});`);
           e.ligne(`if (resultatAppareil) ${this.lu(action.variable)} = resultatAppareil;`);
         }, '}');
+        return true;
+      case 'fichierColle':
+        e.ligne(`${this.lu(action.variable)} = fichierColle();`);
         return true;
       case 'prisePhoto':
         e.bloc('{', () => {
@@ -901,6 +943,9 @@ export class GenerateurMoteur extends GenerateurPage {
         const n = ++this.compteurs.essais;
         const echecs = `$echecsEssai${n}`;
         const raison = `$raison${n}`;
+        // « erreur.statut » : écrit seulement si « si erreur » le lit.
+        const avecStatut = litLeStatut(action.siErreur), statut = `$statut${n}`;
+        const lus = avecStatut ? ['raison', STATUT_DE_L_ERREUR] : ['raison'];
         const requetes = JSON.stringify(action.corps).match(/"type":"(requete|suppression|modification|envoiFichier|telechargementSource)"/) !== null;
         // Dans une fonction (code sans « await ») : un « try » ordinaire, où « rendre », « arreter » et
         // « passer au suivant » gardent leur sens ; « si erreur » s'écrit dans le « catch ».
@@ -913,7 +958,8 @@ export class GenerateurMoteur extends GenerateurPage {
           }, '} catch (erreur) {');
           e.indenter(() => {
             e.ligne('const raison = erreur instanceof Error ? erreur.message : String(erreur);');
-            this.avecHors(['raison'], () => this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modif));
+            if (avecStatut) e.ligne(`const ${nomJs(STATUT_DE_L_ERREUR)} = erreur?.statut ?? null;`);
+            this.avecHors(lus, () => this.ecrireActions(e, action.siErreur, new Set([...locales, ...lus]), modif));
           });
           e.ligne('}');
           return true;
@@ -922,7 +968,7 @@ export class GenerateurMoteur extends GenerateurPage {
           e.ligne(`const ${echecs} = serveur.echecs();`);
           e.ligne('serveur.taire(true);');
         }
-        e.ligne(`let ${raison};`);
+        e.ligne(`let ${raison}${avecStatut ? `, ${statut}` : ''};`);
         e.ligne('try {');
         e.indenter(() => e.bloc(`${raison} = ${contientRequete(action.corps) ? 'await (async ' : '('}() => {`, () => {
           const avant = this.essai;
@@ -935,7 +981,7 @@ export class GenerateurMoteur extends GenerateurPage {
           e.ligne('return undefined;');
         }, '})();'));
         e.ligne('} catch (erreur) {');
-        e.indenter(() => e.ligne(`${raison} = erreur instanceof Error ? erreur.message : String(erreur);`));
+        e.indenter(() => e.ligne(`${raison} = erreur instanceof Error ? erreur.message : String(erreur);${avecStatut ? ` ${statut} = erreur?.statut ?? null;` : ''}`));
         if (requetes) {
           e.ligne('} finally {');
           e.indenter(() => e.ligne('serveur.taire(false);'));
@@ -945,7 +991,9 @@ export class GenerateurMoteur extends GenerateurPage {
           e.bloc(`if (${raison} !== undefined) {`, () => {
             if (this.formulaireEnCours) e.ligne('$garder = true;');
             e.ligne(`const raison = ${raison};`);
-            this.avecHors(['raison'], () => this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modif));
+            // Un envoi refusé n'est pas levé : le transport garde son statut avec sa raison.
+            if (avecStatut) e.ligne(`const ${nomJs(STATUT_DE_L_ERREUR)} = ${requetes ? `${statut} === undefined ? serveur.statut() : ${statut}` : statut};`);
+            this.avecHors(lus, () => this.ecrireActions(e, action.siErreur, new Set([...locales, ...lus]), modif));
           });
         }
         return true;
@@ -1098,6 +1146,7 @@ export class GenerateurMoteur extends GenerateurPage {
       // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
       if (parleEnDirect([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('finirAvecLaPage();');
       if (enregistreSansFenetre([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('jeterAvecLaPage();');
+      if (recoitUneSuite([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('const $suites = suitesDeLaPage();');
       // « a chaque image » : 60 pas par seconde tant que la page est ouverte (humalis/jeux.js).
       const boucle = this.jeu?.boucle;
       if (boucle) corps.ligne(`boucleDeJeu({ pas: ${boucle.fonction}${boucle.tantQue ? `, actif: () => ${conditionJs(boucle.tantQue, this.contexte)}` : ''} });`);
@@ -1197,6 +1246,7 @@ ${this.gabarits.map((g) => `const ${g.nom} = /*#__PURE__*/ gabarit(${chaine(g.ht
       // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
       if (parleEnDirect([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('finirAvecLaPage();');
       if (enregistreSansFenetre([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('jeterAvecLaPage();');
+      if (recoitUneSuite([this.ecran.vue, this.ecran.gestionnaires])) corps.ligne('const $suites = suitesDeLaPage();');
       const options: string[] = [];
       if (this.minuteries.length > 0) this.ecrireMinuteries(corps, options);
       if (options.length > 0) corps.ligne('minuteriesDeCouche(minuteries);');
@@ -1516,7 +1566,10 @@ ${this.avecPlanificateur(corps.texte())}}
     const liaisonGestes = gestes ? [`glisserHumalis(@, { ${Object.entries(gestes).map(([s, f]) => `${s}: ${f}`).join(', ')} });`] : [];
     // « defilement interne depuis le bas » : le fil suit sa fin (commun/fil.ts) ; il s'arrête avec ce qui l'a dessiné.
     const liaisonFil = noeud.options.some((o) => o.nom === 'defilement' && o.valeur === 'bas') ? [noeud.id !== undefined && this.moteur.filsSuivis ? `suivreLeBas(@, signalerFil(${chaine(noeud.id)}, @));` : 'suivreLeBas(@);'] : [];
-    const noeudBloc = el(BALISES_BLOC[noeud.genre] ?? 'div', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['class', this.classesDuBlocM(noeud, env)], ['id', noeud.ancre]], enfants, [...liaisonGestes, ...liaisonFil]);
+    // « largeur reglable dans l » : la poignée, une fois le bloc dessiné.
+    const nomPoignee = this.messageAttr('Régler la largeur', env), reglee = noeud.largeurReglable !== undefined ? this.lu(noeud.largeurReglable) : '';
+    const liaisonLargeur = reglee ? [`blocReglable(@, { lire: () => ${reglee}, ecrire: (n) => { ${reglee} = n; }, depart: ${noeud.largeurDeDepart ?? 'null'}, nom: ${typeof nomPoignee === 'string' ? chaine(nomPoignee) : (nomPoignee as { js: string }).js}, repere: ${chaine(`largeur_ligne_${noeud.ligne}`)} });`] : [];
+    const noeudBloc = el(BALISES_BLOC[noeud.genre] ?? 'div', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['class', this.classesDuBlocM(noeud, env)], ['id', noeud.ancre]], enfants, [...liaisonGestes, ...liaisonFil, ...liaisonLargeur]);
     if (noeud.id !== undefined) this.enVisibilite(noeud.id, [noeudBloc], env, sortie);
     else sortie.push(noeudBloc);
     const bas = noeud.id !== undefined ? this.basDesBlocs.get(noeud.id) : undefined;
@@ -1590,15 +1643,7 @@ ${this.avecPlanificateur(corps.texte())}}
     const liste: [string, Attr | undefined][] = [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ...avant, ['data-humalis', noeud.id], ['class', this.classesM(noeud, env)]];
     if (noeud.annonce) liste.push(['aria-live', 'polite'], ['aria-atomic', 'true']);
     for (const a of attributsRaccourci(noeud)) liste.push(a);
-    for (const [attribut, appels] of this.evenements.get(noeud.id) ?? []) {
-      const reference = appels.length === 1 && !appels[0].includes('(') || attribut === 'onpause';
-      const valeur = reference
-        ? appels[0]
-        : appels.length === 1
-          ? `() => ${appels[0]}`
-          : `async () => { ${appels.map((a) => `await ${a.includes('(') ? a : `${a}()`};`).join(' ')} }`;
-      liste.push([attribut, valeur]);
-    }
+    liste.push(...this.evenementsDe(noeud.id));
     return liste;
   }
 
@@ -1791,7 +1836,7 @@ ${this.avecPlanificateur(corps.texte())}}
           el('input', [['type', 'radio'], ['name', noeud.id], ['value', { js: v, initial }], ['checked', { js: `${boite}.v === ${v}`, initial: false }], ['oninput', `() => { ${boite}.v = ${v}; }`]]),
           { js: texte, initial: texteInitial },
         ]));
-        return el('fieldset', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['data-humalis', noeud.id], ['class', classes ? `${classes} humalis-choix` : 'humalis-choix'], ...this.desactiveM(noeud, env)], [el('legend', [], libelle), radios]);
+        return el('fieldset', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['data-humalis', noeud.id], ['class', classes ? `${classes} humalis-choix` : 'humalis-choix'], ...this.evenementsDe(noeud.id), ...this.desactiveM(noeud, env)], [el('legend', [], libelle), radios]);
       }
       case 'liste': {
         const premiere = el('option', [['value', ''], ['selected', 'true']], saisie?.indiceLangues ? [{ js: messageEnCode(saisie.indiceLangues, chaine), initial: env ? (saisie.indice ?? '') : '' }] : [this.messageM(saisie?.indice ?? 'Choisissez…', env)]);
@@ -1894,6 +1939,7 @@ ${this.avecPlanificateur(corps.texte())}}
         if (nom.startsWith('on')) {
           if (typeof v !== 'string') continue;
           if (nom === 'onpause') ecrire(`ecouterLaPause(${r}, ${v});`);
+          else if (nom === 'oncollage') ecrire(`ecouterLeCollage(${r}, ${v});`);
           else ecrire(`ecouter(${r}, ${chaine(nom === 'onfrappe' ? 'input' : nom.slice(2))}, ${v});`);
         } else if (dynamique(v)) ecrire(`attribut(${r}, ${chaine(nom)}, () => ${v.js});`);
       }
@@ -1937,12 +1983,12 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
 export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, ...NOMS_EXPERIENCES_JS, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_DIRECT, ...NOMS_ENREGISTREMENT, ...NOMS_SONS, ...NOMS_JEUX3D, ...NOMS_SEQUENCE, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS, ...NOMS_TABLEAUX, ...NOMS_OPTIM_JS]);
 
-const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
-const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'suivreLeBas', 'mettreEnForme', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
+const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'ecouterLeCollage', 'fichierColle', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
+const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'blocReglable', 'suivreLeBas', 'mettreEnForme', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'activerZoneDeCode', 'activerVueDocument', ...NOMS_VERIFICATION, 'bibliothequeHumalis', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'octetsDuFichierHumalis', 'confirmer', 'noter', 'journalHumalis', ...NOMS_GENERALISTE, 'retirerPremier', 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'jourLocal', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'langueAutomatique', 'definirTheme'];
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde'];
 const NOMS_ADAPT = ['monterModule'];
 const NOMS_EXPERIENCES_JS = NOMS_EXPERIENCES;
-const NOMS_SERVEUR = ['serveur', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche', 'ADRESSES_DES_SOURCES'];
+const NOMS_SERVEUR = ['serveur', 'suitesDeLaPage', 'arreterLesReponses', 'adresseAvec', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche', 'ADRESSES_DES_SOURCES'];
 /** Les tableaux de données (tableaux.js). */
 /** Ce que la page prend de tableaux.js : le moteur, et les fonctions qu'appellent les descripteurs de tableaux. */
 export const NOMS_TABLEAUX = ['tableauHumalis', 'calculAttenduHumalis', 'tableauDonneesHumalis', 'REPOS_TABLEAU', 'agregerHumalis', 'calculLigneHumalis', 'compareLigneHumalis', 'decalerLigneHumalis', 'fonctionLigneHumalis'];

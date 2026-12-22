@@ -397,7 +397,7 @@ export class ExpressionsCs {
         return this.valeurJeu(v);
       // Une conversation, un son, un fil remonté (Humalis/Voix.cs, Humalis/Sons.cs, Interface.cs).
       case 'voix':
-        return `V.B(${v.etat === 'microCoupe' ? 'ConversationHumalis.MicroCoupe' : v.etat === 'sonJoue' ? 'SonsHumalis.Joue' : `FilsHumalis.Fil(${chaineCs(v.fil ?? '')}).Remonte`}.Lire())`;
+        return `V.B(${v.etat === 'microCoupe' ? 'ConversationHumalis.MicroCoupe' : v.etat === 'sonJoue' ? 'SonsHumalis.Joue' : v.etat === 'enregistre' ? 'EnregistrementSansFenetre.EnCours' : `FilsHumalis.Fil(${chaineCs(v.fil ?? '')}).Remonte`}.Lire())`;
       // Le multijoueur (Humalis/Salons.cs).
       case 'salon':
         switch (v.operation) {
@@ -434,6 +434,8 @@ export class ExpressionsCs {
         return 'Apparence.Sombre';
       case 'themeAutomatique':
         return 'Apparence.Automatique';
+      case 'langueAutomatique':
+        return 'Langues.Automatique';
       case 'experience':
         // La variante tirée pour cette personne (Humalis/Experiences.cs) ; la première lecture compte l'affichage.
         return `ExperiencesHumalis.Variante(${chaineCs(v.nom)})`;

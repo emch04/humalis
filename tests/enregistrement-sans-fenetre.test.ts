@@ -40,14 +40,12 @@ describe('les phrases', () => {
     expect(erreurs(PROGRAMME.replace('audio dans note', 'video dans note')).join()).toContain('une vidéo montre ce que la caméra voit');
     expect(erreurs('page "p" :\n    titre "P"\n    variable note = rien\n    quand la page se charge :\n        enregistrer audio dans note sans fenetre').join()).toContain('il lui faut le geste de la personne');
   });
-  it('les cibles qui ne savent pas encore le faire le disent, avec la ligne', () => {
+  it('les cibles qui ont un micro la prennent ; les autres le disent, avec la ligne', () => {
     const { application } = compiler(PROGRAMME);
-    for (const cible of ['web', 'desktop', 'serveur']) expect(verifierVoixPourLaCible(application!, cible)).toEqual([]);
-    for (const cible of ['apple', 'android', 'windows']) {
-      const [d] = verifierVoixPourLaCible(application!, cible);
-      expect(d!.message).toContain('sans fenetre » n\'est pas encore produit');
-      expect(d!.ligne).toBe(10);
-    }
+    for (const cible of ['web', 'desktop', 'serveur', 'apple', 'android', 'windows']) expect(verifierVoixPourLaCible(application!, cible)).toEqual([]);
+    const [d] = verifierVoixPourLaCible(application!, 'godot');
+    expect(d!.message).toContain('sans fenetre » n\'est pas produit');
+    expect(d!.ligne).toBe(10);
   });
 });
 

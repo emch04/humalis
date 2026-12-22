@@ -946,7 +946,7 @@ The properties: `fond` (background), `couleur` (text colour), `bord` (border: a
 width, then a colour), `arrondi` (corner radius), `espace interieur` (padding),
 `marge` (margin), `ombre` (shadow: `douce`, `forte` or `aucune` for soft, strong
 or none), `taille` (font size), `gras` (bold), `largeur maximale` (maximum
-width) and `alignement` (`centre`, `gauche` or `droite`).
+width), `largeur minimale` (minimum width) and `alignement` (`centre`, `gauche` or `droite`).
 
 Sizes are in points. `arrondi`, `espace interieur` and `marge` take one to four
 numbers, as in CSS.
@@ -1053,6 +1053,27 @@ does in the Windows application, with the wheel. On a phone, a tablet or Windows
 placed outside a `hauteur ecran` block stops at the visible height of the page.
 
 ### A thread that follows its end
+
+People can widen a column: its edge, on the neighbour's side, can be dragged.
+
+```humalis
+page "messaging" :
+    variable list_width = rien avec memorisee
+    titre "Messaging"
+    ligne :
+        colonne avec largeur reglable dans list_width :
+            texte "Conversations"
+        colonne :
+            texte "The open conversation"
+```
+
+Both areas share the row: when one grows, the other shrinks by as much. The variable receives the width in points. It starts
+from the value you declare (`variable list_width = 600`), or from the style with `rien`. With `memorisee`, it comes back on
+the next visit. On the keyboard, the arrows move the edge by 20 points, or 80 with Shift; a double click or the Home key
+goes back to the start. A style gives each area its limits: `largeur minimale 320` (or `min-width` in
+CSS), and `max-width: 50%` in CSS for half at most. The edge stops as soon as one of the two reaches its minimum. When the
+blocks stack, the edge can no longer be dragged. This works on the web and on the desktop; elsewhere, the block keeps
+the width of its style, and the compiler says so.
 
 A conversation, a log: the most recent is at the bottom. `defilement interne depuis le bas`
 (inner scrolling from the bottom) opens the area on its end and follows what is added.
@@ -4534,9 +4555,24 @@ page "home" :
 | `quand le formulaire "…" est soumis :` | when a valid form is sent |
 | `quand l'utilisateur ecrit dans "…" :` | on every keystroke |
 | `quand l'utilisateur arrete d'ecrire dans "…" :` | after a pause in typing |
+| `quand l'utilisateur change "…" :` | when the person ticks a box, picks from a list, gives a date or a time |
+| `quand l'utilisateur colle un fichier dans "…" dans file :` | when a picture or a file is pasted into a field |
 | `quand l'utilisateur appuie sur "controle+k" :` | on a keyboard shortcut |
 | `quand l'utilisateur arrive en bas de "…" :` | at the bottom of a list (infinite scroll) |
 | `quand l'utilisateur glisse vers la gauche sur "…" :` | on a finger (or mouse) swipe over a named block: gauche, droite, haut or bas |
+
+A box, a choice, a list, a date or a time acts as soon as the person changes it; `champ "…"` already has its
+new value:
+
+```humalis
+page "settings" :
+    variable level = "easy"
+    titre "Settings"
+    liste deroulante "Level" parmi ["Easy" valeur "easy", "Hard" valeur "hard"]
+    quand l'utilisateur change "Level" :
+        changer level par champ "Level"
+    texte "Level: {level}"
+```
 
 Inside a loop, an event targets the element of **its own** turn:
 
@@ -4607,8 +4643,8 @@ page "tasks" :
 
 `remplir champ "Label" avec …` (fill field) writes a value into a field,
 converted like `avec valeur` (a number, a `YYYY-MM-DD` date, `vrai` or `faux` for
-a checkbox). The person is not typing: `quand l'utilisateur ecrit dans` and
-`arrete d'ecrire dans` do not fire.
+a checkbox). The person is not typing: `quand l'utilisateur ecrit dans`,
+`arrete d'ecrire dans` and `change` do not fire.
 
 ```humalis
 page "delivery" :
@@ -7392,6 +7428,11 @@ went wrong. In a form, the fields stay filled in, whatever was tried; only a pas
 cleared, as soon as the sign-in starts.
 The error is handled: what follows `essayer` runs, for example `changer en_route par faux`.
 
+`erreur.statut` gives the status of the refused answer (401, 429, 503…): the page decides what to do without
+comparing sentences, which change with the language. It is `rien` when there was no answer (the network is down, the
+server is stopped), or when the error does not come from a server: `si erreur.statut est 429 :`,
+`si erreur.statut est rien :`.
+
 Without `essayer`, a refused request shows its reason and the rest of the event does not run: never "Order sent"
 after a refusal. This holds for `envoyer requete`, `modifier`, `supprimer`, `faire`, `envoyer fichier`, `payer` and the
 account actions, on every target.
@@ -7451,6 +7492,28 @@ You need a Google OAuth client ID ("Web application"), in the server's
 system window: also create an "Android" client ID (the application's name and the SHA-1
 fingerprint of its certificate); the server keeps the Web client ID.
 
+### A session returned by an existing API
+
+`se connecter avec champ … et champ …` sends the email and the password. An API may want more ("stay signed in"), a
+second code, or return the session after a sign-up. The request then goes like any other, and
+`ouvrir la session avec reponse` ("open the session with the answer") opens the session that the answer contains:
+`envoyer requete vers "auth/login" de la source "entrees" avec email = champ "Email" … dans reponse`, then
+`ouvrir la session avec reponse`.
+
+- The answer carries `token`, and `refreshToken` if the person stays signed in. Declare both in the data type, under
+  these names.
+- The session is read again on the server before going on. Without a token, or if the server does not recognise it,
+  the sentence goes to `si erreur`; outside `essayer`, a message is shown and the rest does not run.
+- The tokens leave the variable, even if the session cannot open, and go into the device's vault. Those of the previous
+  account are erased first. A session that the server does not recognise is not kept.
+- A request keeps the account that sent it. If someone else signs in while it is on its way, it never goes again with
+  their token. Signing out also closes the answers received little by little.
+- On the web, if a session was already open and the account does not change, the token in the answer tells whose it is.
+  Without a readable token, the sentence goes to `si erreur`.
+- A second source, without `session astratra`, carries the sign-in routes: a wrong password keeps the API's message there.
+- On the web, the cookies of the answer make the session: the request must go through the `session astratra` source,
+  and `erreur.statut` tells whether the password was refused (401).
+
 ### Google and Apple through an existing API
 
 When Google or Apple sign-in is handled by an API that already exists (a `source` with
@@ -7458,7 +7521,7 @@ When Google or Apple sign-in is handled by an API that already exists (a `source
 optionally adds an invitation code.
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
 
@@ -7468,9 +7531,9 @@ page "connexion" :
     bouton "Continuer avec Google"
     bouton "Continuer avec Apple"
     quand l'utilisateur clique sur "Continuer avec Google" :
-        se connecter avec google par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+        se connecter avec google par "auth/externe" de la source "atelier" avec code champ "Code d'invitation"
     quand l'utilisateur clique sur "Continuer avec Apple" :
-        se connecter avec apple par "auth/externe" de la source "centrale" avec code champ "Code d'invitation"
+        se connecter avec apple par "auth/externe" de la source "atelier" avec code champ "Code d'invitation"
 ```
 
 Under the prefix, the API answers three routes:
@@ -8267,7 +8330,7 @@ delivery. `signer … avec cle d'acces dans …` has these WebAuthn options sign
 answer in a variable, which goes back as is in a request.
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee ordre :
@@ -8284,10 +8347,10 @@ page "serveur" :
     titre "Serveur"
     bouton "Redémarrer"
     quand l'utilisateur clique sur "Redémarrer" :
-        envoyer requete vers "actions/defi" de la source "centrale" avec action = "redemarrer" dans defi
+        envoyer requete vers "actions/defi" de la source "atelier" avec action = "redemarrer" dans defi
         essayer :
             signer defi.options avec cle d'acces dans signature
-            envoyer requete vers "actions/signer" de la source "centrale" avec reponse = signature
+            envoyer requete vers "actions/signer" de la source "atelier" avec reponse = signature
             afficher reussite "Redémarrage demandé"
         si erreur :
             afficher erreur "Rien n'est parti : {raison}"
@@ -8306,7 +8369,7 @@ page "serveur" :
   answer as JSON, then in hexadecimal:
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee ordre :
@@ -8322,7 +8385,7 @@ page "serveur" :
     quand l'utilisateur clique sur "Signer" :
         signer defi avec cle d'acces dans signature
         calcul reponse_hex = en hexadecimal de (en json de signature)
-        envoyer requete vers "actions/signer" de la source "centrale" avec reponseHex = reponse_hex
+        envoyer requete vers "actions/signer" de la source "atelier" avec reponseHex = reponse_hex
 ```
 
 ### Downloading a route's response
@@ -8331,7 +8394,7 @@ page "serveur" :
 and saves its response as is in a file: an export, a PDF, an archive.
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee export :
@@ -8345,7 +8408,7 @@ page "reglages" :
     bouton "Exporter"
     quand l'utilisateur clique sur "Exporter" :
         essayer :
-            telecharger "organisations/{organisation}/export" de la source "centrale" dans le fichier "export {organisation}.json"
+            telecharger "organisations/{organisation}/export" de la source "atelier" dans le fichier "export {organisation}.json"
             afficher reussite "Exporté"
         si erreur :
             afficher erreur "Export impossible : {raison}"
@@ -8370,7 +8433,7 @@ repeated with the exact same value); conflicting values raise an error citing
 both lines. `donnee` and `route` entries are merged together:
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     session astratra
     donnee probleme :
@@ -8378,7 +8441,7 @@ source "centrale" :
     route "problemes" :
         lire une liste de probleme
 
-source "centrale" :
+source "atelier" :
     donnee machine :
         id : texte
     route "serveurs" :
@@ -8452,6 +8515,58 @@ page "assistant" :
   system removes the speaker's echo; where it cannot, the microphone waits until the AI has
   finished, and `couper la parole` is there to interrupt it.
 
+### Reading an answer as it arrives
+
+An AI API often writes its answer bit by bit: one JSON record per line (NDJSON), or events (`text/event-stream`). Say so in
+the route with `et rend une suite de …` ("and returns a series of"), then read each record with `et recevoir chaque … :`
+("and receive each"):
+
+```humalis
+source "assistant" :
+    adresse "https://api.exemple.org"
+    session astratra
+    donnee question :
+        message : texte
+    donnee evenement :
+        type : texte
+        text : texte
+    route "discuter" :
+        creer question et rend une suite de evenement
+
+page "conversation" :
+    variable reponse = ""
+    titre "Assistant"
+    champ "Message"
+    bouton "Envoyer"
+    bouton "Arrêter"
+    texte reponse avec mise en forme
+    quand l'utilisateur clique sur "Envoyer" :
+        changer reponse par ""
+        essayer :
+            envoyer requete vers "discuter" de la source "assistant" avec message = champ "Message" et recevoir chaque evenement :
+                si evenement.type est "text" :
+                    changer reponse par "{reponse}{evenement.text}"
+                si evenement.type est "error" :
+                    refuser evenement.text
+        si erreur :
+            afficher erreur "{raison}"
+    quand l'utilisateur clique sur "Arrêter" :
+        arreter la reponse
+```
+
+- The block runs for each record, in order. The rest of the event waits for the end of the answer.
+- `arreter la reponse` ("stop the answer") closes the connection without an error, and what has arrived stays on screen.
+  Leaving the page or signing out closes it too.
+- A cut, a refusal or `refuser …` in the block goes to `si erreur`. Outside `essayer`, a message is shown.
+- An unreadable line is skipped. Two minutes without receiving anything (or the source's `delai`, if longer), or more than
+  8 MB, stop the reading with an error.
+- The request is never sent again on its own after a cut.
+- If the API sends a last record (`type` set to `"result"`, for example), use it to know that the answer is complete: a
+  connection closed too early can look like a normal end.
+- Field names come from the data type; the source's `enveloppe` does not apply to these records.
+- **Targets**: web, desktop, Apple (iPhone, iPad, Mac), Android and Windows. The static site refuses the sentence, and so
+  does a source with a `jeton secret`: its gateway waits for the whole answer.
+
 ### Receiving audio, an image or a file in a variable
 
 When a route returns binary bytes instead of JSON, declare it at the end of the
@@ -8460,21 +8575,21 @@ The variable keeps both the bytes and their MIME type (`audio/wav`, `image/png`�
 and works directly with `audio …`, `image …` or `jouer le son …`:
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
     donnee demande :
         texte : texte
     route "voix" :
         creer demande et rend un son
 
-page "curie" :
+page "assistant" :
     variable reponse_voix = rien
-    titre "Curie"
+    titre "Assistant"
     bouton "Écouter"
     quand l'utilisateur clique sur "Écouter" :
-        envoyer requete vers "voix" de la source "centrale" avec texte = "Bonjour" dans reponse_voix
+        envoyer requete vers "voix" de la source "atelier" avec texte = "Bonjour" dans reponse_voix
         jouer le son reponse_voix
-    audio reponse_voix avec description "Réponse de Curie"
+    audio reponse_voix avec description "Réponse de l’assistant"
 ```
 
 - `et rend une image` checks that the response is actually an image (JPEG, PNG,
@@ -8489,17 +8604,17 @@ page "curie" :
 
 ### A source's address in a page
 
-`adresse de la source "centrale"` is a text: the source's base address, as set for the
+`adresse de la source "atelier"` is a text: the source's base address, as set for the
 build (on the web, `VITE_HUMALIS_SOURCE_…` replaces it), otherwise the one written in the
 file. Nothing secret: a token is never in it. Useful to show a command to copy:
 
 ```humalis
-source "centrale" :
+source "atelier" :
     adresse "https://api.exemple.org"
 
 page "aide" :
     titre "Connect a server"
-    texte "curl -fsS {adresse de la source "centrale"}/collecteur/installer | sh"
+    texte "curl -fsS {adresse de la source "atelier"}/collecteur/installer | sh"
 ```
 
 Web, iPhone, iPad, Mac, Android and Windows; the static site refuses the sentence.
@@ -8894,6 +9009,30 @@ with `en corps brut`. The method follows the source's route: `creer photo` sends
 with POST, `modifier photo` with PATCH, `modifier photo par remplacement` with PUT.
 A route that says both `creer` and `modifier` is refused: keep only one.
 
+In a chat, a picture can also be pasted from the keyboard, into the field where people write:
+
+```humalis
+page "discussion" :
+    variable attachment = rien
+    titre "Discussion"
+    champ texte long "Message"
+    quand l'utilisateur colle un fichier dans "Message" dans attachment :
+        afficher "{attachment.nom} is attached."
+    si attachment est different de rien :
+        texte attachment.nom
+```
+
+The variable receives a file like any other: `attachment.nom`, `attachment.taille`, `attachment.apercu`,
+`envoyer fichier attachment`. Several files pasted together give one event each. Text pastes as usual, even when a picture
+comes with it (a spreadsheet copies both). Type and size are not limited here: check `attachment.type` (`image`) and
+`attachment.taille`. This event exists on the web and on the desktop; elsewhere, put it inside `sur site :`.
+
+Does an API want the content inside JSON? `en base64 de file` gives it as text, and `octets de file` as bytes (for
+`empreinte de`, or `texte de (octets de file)` for a text file). `file.mime` is its exact type (`image/png`), while
+`file.type` is only its family (`image`): `envoyer requete vers "files" de la source "api" avec content = en base64 de file`.
+The file is read just before the action, 25 MB at most; a missing or unreadable file stops the event like a refused
+request, or goes to `si erreur`. This is written in an action of an event, not in a condition nor in what the page shows.
+
 `avec icone "photo"` shows the icon alone on the button; the label is still
 read by screen readers and shown on hover.
 
@@ -9125,6 +9264,10 @@ page "catalogue" :
   `choix "Size" parmi ["Small" en francais "Petit" valeur "S", "Large" en francais "Grand" valeur "L"]`.
 - `selecteur de langue` shows the language switcher; `changer langue par
   anglais` and `si langue est anglais :` are used in events.
+- `changer langue par automatique` clears the person's choice: the device's language comes back at once,
+  or else the first one of the block. `si langue est automatique :` tells whether it follows the device;
+  `si langue est anglais` stays true when the device is in English. With one address per language, the site
+  goes to the address of the browser's language.
 - The message of `copier` is translated like any other text:
   `copier code avec message "Copied" en francais "Copié"`.
 - Humalis reports at compile time every text that lacks its translation.
@@ -10695,7 +10838,9 @@ page "message" :
 - Mic refused, or nothing recorded: the variable does not change, and the person reads why if the mic is refused.
   Leaving the page throws the recording away and turns the mic off.
 - The mic only opens on a gesture from the person: never when the page opens, nor from a timer.
-- **Targets**: web and desktop. The others refuse the sentence, with its line; `enregistrer audio dans note` works there.
+- **Targets**: web, desktop, Apple (iPhone, iPad, Mac), Android and Windows, with the same rules. The file is an `.m4a`
+  on the last three. On a phone, an incoming call or the app going to the background ends the recording, and the file is
+  handed over. Games refuse the sentence, with its line.
 
 ## 36. Debugging
 

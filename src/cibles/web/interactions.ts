@@ -3,6 +3,7 @@
  * programme, le nom des touches d'un raccourci, et les styles des fenêtres, du « Voir plus » et du glisser-déposer.
  */
 
+import { CSS_LARGEUR } from '../commun/largeur-web.js';
 import { sousActions } from '../../ri/actions.js';
 import type { Action, Application, Gestionnaire, NoeudVue } from '../../ri/types.js';
 
@@ -66,6 +67,7 @@ export function cssInteractions(codes: string[]): string {
   const parties: string[] = [];
   if (/humalis-fenetre|confirmer\(/.test(tout)) parties.push(CSS_FENETRE);
   if (/humalis-voir-plus/.test(tout)) parties.push('.humalis-voir-plus { display: block; margin: 1rem auto; }\n.humalis-sentinelle { height: 1px; }');
+  if (/largeurReglable\(/.test(tout)) parties.push(CSS_LARGEUR);
   if (/humalis-deplacable/.test(tout)) parties.push(CSS_DEPLACER);
   if (/humalis-annonce-cachee/.test(tout)) parties.push(CSS_CACHE);
   if (/humalis-accords-agent/.test(tout)) parties.push(CSS_ACCORDS_AGENT);

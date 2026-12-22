@@ -55,7 +55,10 @@ import org.json.JSONTokener
  */
 
 /** Une erreur dite à la personne : le serveur a refusé, ou n'a pas répondu. */
-class ErreurHumalis(val raison: String, val sansReseau: Boolean = false) : Exception(raison)
+class ErreurHumalis(val raison: String, val sansReseau: Boolean = false, /** Le statut d'une réponse refusée (« erreur.statut » : 401, 429…). */ val statut: Int? = null) : Exception(raison)
+
+/** « erreur.statut » : le statut de la réponse refusée ; rien sans réponse, ou pour une autre erreur. */
+fun statutDe(erreur: Throwable): Any? = (erreur as? ErreurHumalis)?.statut?.toDouble()
 
 /** Le message d'une erreur rattrapée par « essayer » : celui d'un refus, sinon celui de l'outil qui a échoué. */
 fun raisonDe(erreur: Exception): String = (erreur as? ErreurHumalis)?.raison ?: erreur.message ?: "Une erreur est survenue."
@@ -1746,6 +1749,8 @@ data class SourceHumalis(
     val enveloppe: String? = null,
     val erreurDans: String? = null,
     val session: Boolean = false,
+    /** « session astratra » : l'API donne elle-même la session. Une passerelle du serveur emploie seulement la sienne. */
+    val compte: Boolean = session,
     val essais: Int = 2,
     val delai: Int = 10000,
     val noms: NomsDeSource = NomsDeSource(),
@@ -1778,7 +1783,7 @@ object PreuveRecente {
     private var enCours: Deferred<String?>? = null
 
     fun demandee(code: Int, corps: String, source: SourceHumalis?): Boolean =
-        demander != null && source?.session == true && code == 403 && texte(champ(lireJson(corps), "code")) == "preuve_recente_requise"
+        demander != null && source?.compte == true && code == 403 && texte(champ(lireJson(corps), "code")) == "preuve_recente_requise"
 
     /** Attend une preuve donnée après « depuis » ; lève la raison si la personne renonce. */
     suspend fun assurer(depuis: Int) {
@@ -1875,12 +1880,24 @@ object Serveur {
         // Le même numéro à chaque essai : le serveur ne fait le travail qu'une fois.
         if (cleEnvoi != null) entetes["X-Humalis-Envoi"] = cleEnvoi
         var r = essayer(adresse, methode, corps, entetes, source)
-        if (r.code == 401 && (source == null || source.session) && Session.renouveler()) {
-            Session.jeton?.let { entetes["Authorization"] = "Bearer " + it }
+        val neuf = if (r.code == 401 && (source == null || source.session)) jetonNeuf(entetes, r, source) else null
+        if (neuf != null) {
+            entetes["Authorization"] = "Bearer " + neuf
             r = essayer(adresse, methode, corps, entetes, source)
         }
         retenirCsrf(r)
         return r
+    }
+
+    /**
+     * Après un 401 : le jeton neuf avec lequel la requête peut repartir. Quand la session de l'API est toujours ouverte, le 401
+     * est sa réponse (un mot de passe actuel faux) : elle est levée tout de suite, et un envoi ne part jamais deux fois.
+     * Une requête garde le compte qui l'a envoyée : sans jeton au départ, ou quand le compte a changé, elle ne repart pas.
+     */
+    private suspend fun jetonNeuf(entetes: Map<String, String>, r: Reponse, source: SourceHumalis?): String? {
+        val parti = entetes["Authorization"]
+        if (source != null && source.compte && parti != null && parti == Session.jeton?.let { "Bearer " + it } && sessionOuverte(source)) throw refusSessionOuverte(r, source) ?: refus(r, source)
+        return Session.jetonNeuf(parti)
     }
 
     /** Les en-têtes d'un appel : la session (ou le jeton CSRF d'un visiteur), et ceux de la source. */
@@ -2229,15 +2246,17 @@ object Serveur {
     private fun suivre(depart: Any?, chemin: String?): Any? =
         (chemin ?: "").split('.').filter { it.isNotEmpty() }.fold(depart) { v, cle -> champ(v, cle) }
 
-    private fun refus(r: Reponse, source: SourceHumalis?): ErreurHumalis {
-        if (source != null && r.code == 429) return ErreurHumalis("Trop de demandes en peu de temps. Patientez un moment, puis réessayez.")
-        if (source != null && r.code == 401) return ErreurHumalis("Connectez-vous pour continuer.")
+    private fun refus(r: Reponse, source: SourceHumalis?): ErreurHumalis = ErreurHumalis(raisonDuRefus(r, source), statut = r.code)
+
+    private fun raisonDuRefus(r: Reponse, source: SourceHumalis?): String {
+        if (source != null && r.code == 429) return "Trop de demandes en peu de temps. Patientez un moment, puis réessayez."
+        if (source != null && r.code == 401) return "Connectez-vous pour continuer."
         var t = texte(suivre(lireJson(r.corps), source?.erreurDans ?: "erreur"))
-        if (source != null && r.code == 404 && t.isEmpty()) return ErreurHumalis("Ce que vous cherchez n'existe pas.")
+        if (source != null && r.code == 404 && t.isEmpty()) return "Ce que vous cherchez n'existe pas."
         // Un 503 porte une phrase écrite pour la personne (une pause, un plafond) ; le texte des autres 5xx est un détail interne.
-        if (t.isEmpty() || (source != null && r.code >= 500 && r.code != 503)) return ErreurHumalis(PAS_DE_REPONSE)
+        if (t.isEmpty() || (source != null && r.code >= 500 && r.code != 503)) return PAS_DE_REPONSE
         t = t.substring(0, 1).uppercase() + t.substring(1)
-        return ErreurHumalis(if (t.endsWith(".")) t else "#{t}.")
+        return if (t.endsWith(".")) t else "#{t}."
     }
 
     /**
@@ -2245,15 +2264,30 @@ object Serveur {
      * toujours ouverte, l'API refuse autre chose (un mot de passe actuel faux) et sa phrase le dit.
      */
     private suspend fun refusDe(r: Reponse, source: SourceHumalis?): ErreurHumalis {
-        if (source != null && r.code == 401 && source.session && source.erreurDans != null) {
-            val t = texte(suivre(lireJson(r.corps), source.erreurDans))
-            if (t.isNotEmpty() && sessionOuverte(source)) return ErreurHumalis(t.substring(0, 1).uppercase() + t.substring(1) + if (t.endsWith(".")) "" else ".")
-        }
+        if (source != null && r.code == 401 && source.compte) refusSessionOuverte(r, source)?.let { if (sessionOuverte(source)) return it }
         return refus(r, source)
     }
 
-    /** La session de cette API est-elle toujours ouverte ? Une coupure ne le prouve pas. */
+    /** Ce que l'API dit d'un 401 quand la session est ouverte ; rien sans phrase d'elle. */
+    private fun refusSessionOuverte(r: Reponse, source: SourceHumalis): ErreurHumalis? {
+        if (source.erreurDans == null) return null
+        val t = texte(suivre(lireJson(r.corps), source.erreurDans))
+        return if (t.isEmpty()) null else ErreurHumalis(t.substring(0, 1).uppercase() + t.substring(1) + (if (t.endsWith(".")) "" else "."), statut = r.code)
+    }
+
+    private val relectures = HashMap<String, Deferred<Boolean>>()
+    private val porteeDesRelectures = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** La session de cette API est-elle toujours ouverte ? Des refus arrivés ensemble partagent une seule relecture. */
     private suspend fun sessionOuverte(source: SourceHumalis): Boolean {
+        val relecture = synchronized(relectures) {
+            relectures[source.adresse]?.takeIf { it.isActive } ?: porteeDesRelectures.async { relireLaSession(source) }.also { relectures[source.adresse] = it }
+        }
+        return relecture.await()
+    }
+
+    /** Une coupure ne prouve pas que la session est ouverte. */
+    private suspend fun relireLaSession(source: SourceHumalis): Boolean {
         if (Session.jeton == null) return false
         val adresse = adresseComplete("/auth/me", null, source, emptyList())
         val lue = try { lancer(adresse, "GET", null, entetesDe(adresse, "GET", source), source.delai) } catch (e: IOException) { return false }
@@ -2296,7 +2330,7 @@ object Serveur {
                 suivi?.invoke(EtatRequete("introuvable"))
                 return null
             }
-            if (r.code == 401 && source == null) throw ErreurHumalis("Connectez-vous pour continuer.")
+            if (r.code == 401 && source == null) throw ErreurHumalis("Connectez-vous pour continuer.", statut = 401)
             if (r.code !in 200..299) {
                 val erreur = refusDe(r, source)
                 if (r.code == 404 && suivi != null) {
@@ -2404,8 +2438,32 @@ object Session {
 
     val jeton: String? get() = Coffre.lire(CLE_JETON)
 
+    /** Les jetons courts que cette session a eus avant le sien : une requête partie avec l'un d'eux lui appartient encore. */
+    private val anciensJetons = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    /** Vrai si cette session (et pas celle d'un autre compte, ouverte depuis) a envoyé la requête. */
+    fun aEnvoye(autorisation: String?): Boolean {
+        val actuel = jeton
+        return autorisation != null && actuel != null && (autorisation == "Bearer " + actuel || anciensJetons.any { autorisation == "Bearer " + it })
+    }
+
+    /** Après un 401 : le jeton avec lequel la requête partie avec « autorisation » peut repartir, renouvelé s'il le faut ; rien si le compte a changé. */
+    suspend fun jetonNeuf(autorisation: String?): String? {
+        if (!aEnvoye(autorisation)) return null
+        // Une autre requête vient de renouveler la session.
+        if (autorisation != "Bearer " + jeton) return jeton
+        return if (renouveler() && aEnvoye(autorisation)) jeton else null
+    }
+
+    /** Les réponses reçues peu à peu avec cette session : elles se ferment avec elle. */
+    var fermerLesReponses: (() -> Unit)? = null
+
     private fun garder(corps: Any?) {
-        (champ(corps, "token") as? String)?.let { Coffre.ecrire(CLE_JETON, it) }
+        (champ(corps, "token") as? String)?.let { neuf ->
+            jeton?.let { if (it != neuf) anciensJetons.add(it) }
+            while (anciensJetons.size > 20) anciensJetons.removeAt(0)
+            Coffre.ecrire(CLE_JETON, neuf)
+        }
         (champ(corps, "refreshToken") as? String)?.let { Coffre.ecrire(CLE_RENOUVELLEMENT, it) }
     }
 
@@ -2413,6 +2471,8 @@ object Session {
     val quandSessionFermee = mutableListOf<() -> Unit>()
 
     private fun oublier() {
+        fermerLesReponses?.invoke()
+        anciensJetons.clear()
         personne = null
         compteDeLAppareil = null
         Coffre.effacer(CLE_COMPTE)
@@ -2459,7 +2519,10 @@ object Session {
     }
 
     private suspend fun relire() {
+        val parti = jeton?.let { "Bearer " + it }
         val r = brut("/auth/me", "GET")
+        // Le compte a changé pendant la lecture : cette réponse est celle d'avant.
+        if (!(if (parti == null) jeton == null else aEnvoye(parti))) return
         if (r?.first == 401 && renouveler()) return relire()
         val lue = champ(r?.second, "data") as? Map<*, *>
         personne = if (lue?.get("id") != null) lue else null
@@ -2497,6 +2560,8 @@ object Session {
             try {
                 val jetonRenouvellement = Coffre.lire(CLE_RENOUVELLEMENT) ?: return@async false
                 val r = brut("/auth/refresh", "POST", fiche("refreshToken" to jetonRenouvellement)) ?: return@async false
+                // Une autre session s'est ouverte pendant la demande : cette réponse est celle du compte d'avant.
+                if (Coffre.lire(CLE_RENOUVELLEMENT) != jetonRenouvellement) return@async false
                 if (r.first !in 200..299) {
                     // Une coupure ou une limite ne ferme pas la session ; un refus, si.
                     if (r.first in listOf(400, 401, 403)) {
@@ -2519,9 +2584,9 @@ object Session {
 
     suspend fun seConnecter(email: String, motDePasse: String) {
         val r = brut("/auth/login", "POST", fiche("email" to email, "password" to motDePasse)) ?: throw ErreurHumalis(PAS_DE_REPONSE)
-        if (r.first == 429) throw ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.")
+        if (r.first == 429) throw ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut = 429)
         // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
-        if (r.first !in 200..299) throw ErreurHumalis("Email ou mot de passe incorrect.")
+        if (r.first !in 200..299) throw ErreurHumalis("Email ou mot de passe incorrect.", statut = r.first)
         val donnees = champ(r.second, "data")
         // Le compte a le code à six chiffres : pas encore de session, l'écran du code l'ouvrira.
         if (texte(champ(donnees, "etape")) == "code") {
@@ -2537,13 +2602,41 @@ object Session {
 
     /** La réponse d'une connexion (mot de passe, code, clé d'accès) : la session s'ouvre. */
     suspend fun ouvrir(donnees: Any?) {
+        // Rien du compte d'avant ne reste pendant l'ouverture : ni sa personne, ni son compte sur l'appareil, ni ses réponses en cours.
+        val avant = compteGarde
+        fermerLesReponses?.invoke()
+        personne = null
+        compteDeLAppareil = null
+        Coffre.effacer(CLE_COMPTE)
+        anciensJetons.clear()
+        // Ses jetons aussi : une session sans renouvellement garderait le sien, et il reviendrait.
+        Coffre.effacer(CLE_JETON)
+        Coffre.effacer(CLE_RENOUVELLEMENT)
         garder(donnees)
         relire()
+        // Un autre compte que celui d'avant : ce qui était lu pour lui s'efface.
+        if (avant != null && compteGarde != avant) quandSessionFermee.forEach { it() }
+    }
+
+    /** Une réponse de forme inconnue, sans les jetons de la session. */
+    fun sansJetons(reponse: Any?): Any? = if (reponse is Map<*, *>) reponse.filterKeys { it.toString().lowercase() !in listOf("token", "refreshtoken") } else reponse
+
+    /** « ouvrir la session avec reponse » : la session qu'une API rend dans une réponse ordinaire. Sans jeton, rien ne change. */
+    suspend fun ouvrirAvecReponse(reponse: Any?) {
+        if (texte(champ(reponse, "token")).isEmpty()) throw ErreurHumalis("La session n'a pas pu s'ouvrir.")
+        // Un champ d'une source se lit en minuscules dans l'application : « refreshToken » y est « refreshtoken ».
+        val suite = texte(champ(reponse, "refreshToken")).ifEmpty { texte(champ(reponse, "refreshtoken")) }
+        ouvrir(if (suite.isEmpty()) fiche("token" to texte(champ(reponse, "token"))) else fiche("token" to texte(champ(reponse, "token")), "refreshToken" to suite))
+        if (personne == null) {
+            // Une session que l'API n'a pas reconnue ne reste pas dans le coffre.
+            if (aEnvoye("Bearer " + texte(champ(reponse, "token")))) oublier()
+            throw ErreurHumalis("La session n'a pas pu s'ouvrir.")
+        }
     }
 
     suspend fun changerMotDePasse(actuel: String, nouveau: String) {
         val r = brut("/auth/mot-de-passe", "POST", fiche("actuel" to actuel, "nouveau" to nouveau)) ?: throw ErreurHumalis(PAS_DE_REPONSE)
-        if (r.first == 429) throw ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.")
+        if (r.first == 429) throw ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut = 429)
         if (r.first !in 200..299) {
             val raison = texte(champ(r.second, "erreur")).ifEmpty { "le mot de passe n'a pas été changé" }
             throw ErreurHumalis(raison.substring(0, 1).uppercase() + raison.substring(1).removeSuffix(".") + ".")
@@ -2560,7 +2653,7 @@ object Session {
     suspend fun choisirMotDePasse(nouveau: String) {
         val lien = jetonDeLien ?: throw ErreurHumalis("Ouvrez le lien reçu par e-mail pour choisir votre mot de passe.")
         val code = Serveur.statut("/auth/reset-password", "POST", fiche("token" to lien, "password" to nouveau))
-        if (code == 429) throw ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.")
+        if (code == 429) throw ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut = 429)
         if (code !in 200..299) throw ErreurHumalis("Ce lien n'est plus valable. Demandez-en un nouveau.")
         jetonDeLien = null
     }
@@ -2590,15 +2683,14 @@ object Session {
     /** Un jeton d'identité (Google, Apple) : le serveur le vérifie et ouvre la session d'un compte déjà connu. */
     suspend fun ouvrirAvecJeton(chemin: String, jeton: String, nonce: String) {
         val corps = Serveur.appel(chemin, "POST", fiche("idToken" to jeton, "nonce" to nonce))
-        garder(if (texte(champ(corps, "token")).isEmpty()) champ(corps, "data") else corps)
-        relire()
+        ouvrir(if (texte(champ(corps, "token")).isEmpty()) champ(corps, "data") else corps)
     }
 
     /** « supprimer mon compte » : le mot de passe s'il y en a un ; réussie, la session se ferme comme avec « se deconnecter ». */
     suspend fun supprimerMonCompte(motDePasse: String?) {
         val compte = compteGarde
         val r = brut("/auth/suppression-compte", "POST", if (motDePasse == null) fiche() else fiche("motDePasse" to motDePasse)) ?: throw ErreurHumalis(PAS_DE_REPONSE)
-        if (r.first == 429) throw ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.")
+        if (r.first == 429) throw ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut = 429)
         if (r.first !in 200..299) {
             val raison = texte(champ(r.second, "erreur")).ifEmpty { "le compte n'a pas été supprimé" }
             throw ErreurHumalis(raison.substring(0, 1).uppercase() + raison.substring(1).removeSuffix(".") + ".")
@@ -2614,6 +2706,7 @@ object Session {
     var quandCompteSupprime: (suspend (String) -> Unit)? = null
 
     suspend fun seDeconnecter() {
+        fermerLesReponses?.invoke()
         brut("/auth/logout", "POST", fiche())
         oublier()
         // Même sans réseau : les données de ce compte ne restent pas à l'écran.
@@ -2665,8 +2758,16 @@ object Langues {
             return if (disponibles.any { it.first == appareil }) appareil else disponibles[0].first
         }
 
+    /** La personne n'a pas choisi : la langue suit celle de l'appareil. */
+    val automatique: Boolean get() = disponibles.none { it.first == gardee }
+
     fun changer(nouvelle: String) {
         gardee = nouvelle
+    }
+
+    /** « changer langue par automatique » : le choix gardé s'efface. */
+    fun suivreAppareil() {
+        gardee = null
     }
 }
 

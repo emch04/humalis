@@ -3,6 +3,8 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { recoitUneSuite } from '../commun/suites-recues.js';
+import { enregistreSansFenetre } from '../commun/enregistrement-web.js';
 import { parleEnDirect } from '../commun/voix-web.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import { versUneEntree } from '../commun/entrees.js';
@@ -109,6 +111,7 @@ export class GenerateurPage implements HoteActions {
   private readonly clics = new Map<string, Fonction[]>();
   /** « quand l'utilisateur survole … » : par élément, ses fonctions ; l'élément est entouré d'une boîte qui écoute. */
   private readonly survols = new Map<string, Fonction[]>();
+  private readonly changements = new Map<string, Fonction[]>();
   private readonly survolsEcrits = new Set<string>();
   private readonly soumissions = new Map<string, Fonction>();
   private readonly saisiesSuivies = new Map<string, { fonction: Fonction; pause?: number }[]>();
@@ -292,6 +295,11 @@ export class GenerateurPage implements HoteActions {
         for (const id of g.cibles) this.clics.set(id, [...(this.clics.get(id) ?? []), f]);
         return;
       }
+      case 'changement': {
+        const f = this.fonction(`quandChange${nomCible}`, boucles, g);
+        for (const id of g.cibles) this.changements.set(id, [...(this.changements.get(id) ?? []), f]);
+        return;
+      }
       case 'soumission':
         this.soumissions.set(cible, this.fonction(`quandSoumis${nomCible}`, boucles, g));
         return;
@@ -405,6 +413,13 @@ export class GenerateurPage implements HoteActions {
       e.ligne('val portee = rememberCoroutineScope()');
       // Une conversation en direct finit avec la page (ou le composant) qui l'a ouverte.
       if (parleEnDirect([this.ecran.vue, this.ecran.gestionnaires])) e.ligne('DisposableEffect(Unit) { onDispose { ConversationHumalis.raccrocher() } }');
+      // Une réponse reçue peu à peu aussi : la connexion se ferme.
+      if (recoitUneSuite([this.ecran.vue, this.ecran.gestionnaires])) {
+        e.ligne('val suites = remember { ReponsesOuvertesHumalis() }');
+        e.ligne('DisposableEffect(Unit) { onDispose { suites.arreter() } }');
+      }
+      // Un enregistrement sans fenêtre aussi : rien n'est gardé, le micro s'éteint.
+      if (enregistreSansFenetre([this.ecran.vue, this.ecran.gestionnaires])) e.ligne('DisposableEffect(Unit) { onDispose { EnregistrementHumalis.jeter() } }');
       e.ligne('val relances = remember { HashMap<String, suspend () -> Unit>() }');
       e.ligne('val jetons = remember { JetonsRequetes() }');
       for (const f of this.ecran.filtres ?? []) {
@@ -1327,7 +1342,12 @@ export class GenerateurPage implements HoteActions {
       ...(suivies.some((s) => s.pause !== undefined) ? [`frappes${majuscule(v)}++`] : []),
     ];
     // « champ code » : une tabulation tapée (clavier branché) devient quatre espaces.
-    const changer = `{ ${v} = it${sorte === 'code' ? '.replace("\\t", "    ")' : ''}${apres.map((a) => `; ${a}`).join('')} }`;
+    // « quand l'utilisateur change … » : au geste, quand la valeur est nouvelle ; une date ou une heure, une fois entière.
+    const changements = (this.changements.get(noeud.id) ?? []).map((f) => this.appelFonction(f));
+    const change = `change${majuscule(v)}`;
+    const entiere = sorte === 'date' ? ' && (it.isEmpty() || Regex("\\\\d{4}-\\\\d{2}-\\\\d{2}").matches(it))' : sorte === 'heure' ? ' && (it.isEmpty() || Regex("\\\\d{2}:\\\\d{2}").matches(it))' : '';
+    if (changements.length) apres.push(`if (${change}) portee.launch { ${changements.join('; ')} }`);
+    const changer = `{ ${changements.length ? `val ${change} = ${v} != it${entiere}; ` : ''}${v} = it${sorte === 'code' ? '.replace("\\t", "    ")' : ''}${apres.map((a) => `; ${a}`).join('')} }`;
     const desactive = noeud.desactive === true ? 'enabled = false, ' : noeud.desactive ? `enabled = !(${this.valeurs.b(noeud.desactive)}), ` : '';
     const libelle = this.valeurs.t(noeud.contenu);
     const m = modificateurs(noeud.options, 'champ', this.css(noeud.classes, 'autre', noeud.classesSi));

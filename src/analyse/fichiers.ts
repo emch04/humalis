@@ -50,7 +50,7 @@ export const familleDe = (mot: string): string | undefined => {
   return nom in FAMILLES_FICHIER ? nom : undefined;
 };
 
-/** Le type d'un fichier choisi : une fiche de quatre champs, ou une liste avec « plusieurs ». */
+/** Le type d'un fichier choisi : une fiche de cinq champs, ou une liste avec « plusieurs ». */
 export function typeFichierChoisi(plusieurs: boolean | undefined): TypeValeur {
   const fiche: TypeValeur = {
     genre: 'fiche',
@@ -59,10 +59,16 @@ export function typeFichierChoisi(plusieurs: boolean | undefined): TypeValeur {
       { nom: 'taille', type: NOMBRE },
       { nom: 'type', type: TEXTE },
       { nom: 'apercu', type: TEXTE },
+      // Le type exact (« image/png ») ; « type » n'est que la famille (« image »).
+      { nom: 'mime', type: TEXTE },
     ],
   };
   return plusieurs ? listeDe(fiche) : fiche;
 }
+
+/** Un fichier choisi, pris ou enregistré dans la page : son contenu se lit (« en base64 de piece »). */
+export const estFichierChoisi = (type: TypeValeur | undefined): boolean =>
+  type?.genre === 'fiche' && type.modele === undefined && type.champs.length === 5 && ['nom', 'taille', 'type', 'apercu', 'mime'].every((nom) => type.champs.some((c) => c.nom === nom));
 
 /** Un champ « fichier » d'une donnée du serveur, tel que la page le lit : la clé de rangement ne sort jamais. */
 export const TYPE_FICHIER_DU_SERVEUR: TypeValeur = {
@@ -226,7 +232,7 @@ export function recenserCaptures(valeur: unknown, trouves: Set<string> = new Set
   if (Array.isArray(valeur)) for (const v of valeur) recenserCaptures(v, trouves);
   else if (valeur && typeof valeur === 'object') {
     const noeud = valeur as Record<string, unknown>;
-    if (typeof noeud.variable === 'string' && (noeud.type === 'PrisePhoto' || noeud.type === 'EnregistrementMedia' || noeud.type === 'ScanDocument')) trouves.add(noeud.variable);
+    if (typeof noeud.variable === 'string' && (noeud.type === 'PrisePhoto' || noeud.type === 'FichierColle' || noeud.type === 'EnregistrementMedia' || noeud.type === 'ScanDocument')) trouves.add(noeud.variable);
     for (const v of Object.values(noeud)) recenserCaptures(v, trouves);
   }
   return trouves;

@@ -898,6 +898,59 @@ page "inscription" :
 ne valent que pour un champ `nombre` ; `indice` n'a pas de sens sur une
 case à cocher ni sur un choix : le compilateur le dit.
 
+Un choix montre un texte et en garde un autre, le même dans toutes les langues :
+
+```humalis
+langues :
+    francais
+    anglais
+
+page "alerte" :
+    titre "Alerte" en anglais "Alert"
+    liste deroulante "Gravité" en anglais "Severity" parmi ["Haute" en anglais "High" valeur "haute", "Basse" en anglais "Low" valeur "basse"]
+    si champ "Gravité" est "haute" :
+        texte "Urgent" en anglais "Urgent now"
+```
+
+Une case, un choix, une liste, une date ou une heure agit dès que la personne la change :
+
+```humalis
+page "reglages" :
+    variable niveau = "facile"
+    titre "Réglages"
+    liste deroulante "Niveau" parmi ["Facile" valeur "facile", "Difficile" valeur "difficile"]
+    quand l'utilisateur change "Niveau" :
+        changer niveau par champ "Niveau"
+    texte "Niveau : {niveau}"
+```
+
+Le champ a déjà sa nouvelle valeur. Une valeur posée par la page (`remplir champ`) ne déclenche rien, et un champ où
+l'on écrit garde `ecrit dans` et `arrete d'ecrire dans`.
+
+Une image ou un fichier collé au clavier arrive dans une variable, comme un fichier choisi (web et bureau) :
+
+```humalis
+page "discussion" :
+    variable piece = rien
+    titre "Discussion"
+    champ texte long "Message"
+    quand l'utilisateur colle un fichier dans "Message" dans piece :
+        afficher "{piece.nom} est joint."
+```
+
+Le bord d'un bloc se glisse, et la variable garde sa largeur (web et bureau) :
+
+```humalis
+page "messagerie" :
+    variable largeur_liste = rien avec memorisee
+    titre "Messagerie"
+    ligne :
+        colonne avec largeur reglable dans largeur_liste :
+            texte "Les conversations"
+        colonne :
+            texte "La conversation ouverte"
+```
+
 ## Le même programme en site statique
 
 Rien ne change non plus : `--cible web --statique` écrit un site en HTML, CSS et
@@ -1033,6 +1086,10 @@ page "catalogue" :
   règle de route garde les octets et leur type dans la variable (utilisable avec
   `audio …`, `image …` et `jouer le son …`) ; `et rend une image` vérifie les
   premiers octets (JPEG, PNG, WebP, GIF).
+- Une réponse qui arrive peu à peu (NDJSON, `text/event-stream`) : `creer question et rend une suite de evenement` dans la
+  route, puis `envoyer requete vers "discuter" de la source "assistant" avec message = champ "Message" et recevoir chaque
+  evenement :` et le bloc joué à chaque fiche. `arreter la reponse` la coupe sans erreur ; `refuser …` dans le bloc passe à
+  `si erreur`. Pas sur le site statique, ni avec un jeton secret.
 - **Jetons.** `jeton public "pk_…"` part dans le code envoyé (refusé s'il
   ressemble à un secret : `sk_live_`, `ghp_`…). Un secret ne s'écrit jamais :
   `jeton secret "valeur"` est une erreur ; `jeton secret depuis
@@ -1050,6 +1107,11 @@ page "catalogue" :
 - Un seul objet, sans liste : `modifier p dans "projets/:id/droits" de la source "api" avec droits = "lecture"`,
   `supprimer p de "projets/:id/secret" de la source "api"` (`:id` prend l'identifiant de `p`), et
   `modifier moi dans "profil" de la source "api" avec prenom = "Ada"` quand la route dit `lire un profil`.
+- Une API qui rend la session dans une réponse ordinaire (« rester connecté », un second code, une inscription) :
+  `envoyer requete vers "auth/login" de la source "entrees" avec … dans reponse`, puis `ouvrir la session avec reponse`.
+  La donnée déclare `token` et `refreshToken`.
+- Un bouton « micro » sans fenêtre : `si un enregistrement est en cours :` → `arreter l'enregistrement`, sinon
+  `enregistrer audio dans note sans fenetre` ; la ligne d'après a le fichier. Web, bureau, Apple, Android et Windows.
 - Une API qui veut une confirmation : `supprimer projet de "projets" de la
   source "api" avec confirmation = nom_tape`. Les champs partent dans le corps
   du DELETE, sous leur nom exact ; une preuve récente les renvoie aussi.
@@ -1126,6 +1188,8 @@ page "equipe" avec parametre equipe et parametre projet :
 - Chaque valeur part en **un seul morceau** : « a/b » devient `a%2Fb`, jamais
   deux morceaux. Une valeur vide ou `rien`, `.` ou `..` n'envoie rien, et
   l'erreur le dit (`erreur de problemes`, « si erreur », ou un message).
+- Dans `si erreur`, `erreur.statut` donne le statut du refus : `si erreur.statut est 401 :`, `si erreur.statut est rien :`
+  quand il n'y a pas eu de réponse.
 - Une valeur est un texte ou un nombre, envoyé tel quel (1000, pas « 1 000 »).
 - Refusé à la compilation : `:equipe` dans une requête, `{equipe}` dans une
   route, une valeur à la place de l'hôte, et les accolades vers une route du
@@ -1566,9 +1630,14 @@ page "profil" :
 
 - `fichier "Choisir une photo" dans photo` : le libellé est le texte du
   bouton ; `photo` reçoit le fichier choisi, ou `rien`. Un fichier choisi a
-  quatre champs, en lecture seule : `nom`, `taille` (en octets), `type` (un
-  mot : `image`, `audio`, `video`, `pdf`, `document`) et `apercu` (une
-  adresse locale, seulement pour des images, des sons et des vidéos).
+  cinq champs, en lecture seule : `nom`, `taille` (en octets), `type` (un
+  mot : `image`, `audio`, `video`, `pdf`, `document`), `mime` (son type exact,
+  `image/png`) et `apercu` (une adresse locale, seulement pour des images, des
+  sons et des vidéos).
+- Son contenu se met aussi dans du JSON : `envoyer requete vers "pieces" de la
+  source "api" avec contenu = en base64 de photo`. `octets de photo` donne ses
+  octets, `empreinte de photo` son empreinte. Dans une action seulement, 25 Mo
+  au plus.
 - `accepte` prend des mots d'une liste fermée : `images`, `audio`, `videos`,
   `pdf`, `documents` (`accepte images ou pdf`). Le SVG n'est pas une image
   acceptée : il peut contenir du script. `maximum 5 Mo` (ou `500 Ko`) fixe la
@@ -1715,7 +1784,8 @@ page "accueil" :
 ```
 
 `langue` est la langue choisie par la personne : `si langue est anglais :`
-la lit, `changer langue par francais` la change.
+la lit, `changer langue par francais` la change. `changer langue par automatique` efface ce choix :
+la langue de l'appareil revient, et `si langue est automatique :` le dit.
 
 ```humalis
 langues :

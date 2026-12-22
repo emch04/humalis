@@ -337,7 +337,7 @@ export class Valeurs {
       // Le multijoueur (Salons.kt).
       // Une conversation, un son, un fil remonté (Voix.kt, Sons.kt, fil.ts).
       case 'voix':
-        return v.etat === 'microCoupe' ? 'ConversationHumalis.microCoupe' : v.etat === 'sonJoue' ? 'SonsHumalis.joue' : `FilsHumalis.fil(${chaineKotlin(v.fil ?? '')}).remonte`;
+        return v.etat === 'microCoupe' ? 'ConversationHumalis.microCoupe' : v.etat === 'sonJoue' ? 'SonsHumalis.joue' : v.etat === 'enregistre' ? 'EnregistrementHumalis.enCours' : `FilsHumalis.fil(${chaineKotlin(v.fil ?? '')}).remonte`;
       case 'salon':
         switch (v.operation) {
           case 'joueurs': return `SalonHumalis.joueurs(${defautsKotlin(v.typeValeur?.genre === 'liste' ? v.typeValeur.de : undefined)})`;
@@ -372,6 +372,8 @@ export class Valeurs {
         return 'Apparence.sombre()';
       case 'themeAutomatique':
         return 'Apparence.automatique()';
+      case 'langueAutomatique':
+        return 'Langues.automatique';
       case 'experience':
         // La variante tirée pour cette personne (Experiences.kt) ; la première lecture compte l'affichage.
         return `ExperiencesHumalis.variante(${chaineKotlin(v.nom)})`;
@@ -536,7 +538,7 @@ export class Valeurs {
         return `estVide(${g})`;
       case 'vrai':
         // Ce qui vaut déjà vrai ou faux n'a pas besoin d'être converti.
-        return ['booleen', 'utilisateur', 'etatRequete', 'test', 'themeSombre', 'themeAutomatique', 'mouvementReduit'].includes(test.gauche.type) ? g : `vrai(${g})`;
+        return ['booleen', 'utilisateur', 'etatRequete', 'test', 'themeSombre', 'themeAutomatique', 'langueAutomatique', 'mouvementReduit'].includes(test.gauche.type) ? g : `vrai(${g})`;
       case 'faux':
         return `!vrai(${g})`;
       case 'rien':

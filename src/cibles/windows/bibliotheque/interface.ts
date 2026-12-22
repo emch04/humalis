@@ -902,8 +902,18 @@ public static class UI
         t.LostKeyboardFocus += (_, _) => sortie = false;
     }
 
-    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<object?>? etiquettes = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null)
+    public static FrameworkElement Champ(string id, string libelle, Signal valeur, string sorte = "texte", string? indice = null, Func<object?>? parmi = null, Func<object?>? etiquettes = null, Func<bool>? desactive = null, Action? entree = null, Func<object?>? depart = null, Action? change = null)
     {
+        // « quand l'utilisateur change … » : ce que la personne choisit, jamais ce que la page pose dans le champ.
+        var posee = false;
+        void Poser(Action poser) { var avant = posee; posee = true; try { poser(); } finally { posee = avant; } }
+        void Choisir(object? choisie)
+        {
+            if (posee) return;
+            var nouvelle = V.T(valeur.Valeur) != V.T(choisie);
+            valeur.Ecrire(choisie);
+            if (nouvelle) change?.Invoke();
+        }
         // « "Haute" valeur "haute" » : chaque valeur, et ce que la personne lit (la valeur elle-même sans texte à part).
         List<ChoixPossible> Choix()
         {
@@ -932,9 +942,9 @@ public static class UI
             case "case":
             {
                 var c = new CheckBox { Content = libelle };
-                c.Checked += (_, _) => valeur.Ecrire(true);
-                c.Unchecked += (_, _) => valeur.Ecrire(false);
-                new Effet(() => c.IsChecked = V.B(valeur.Lire()));
+                c.Checked += (_, _) => Choisir(true);
+                c.Unchecked += (_, _) => Choisir(false);
+                new Effet(() => { var v = V.B(valeur.Lire()); Poser(() => c.IsChecked = v); });
                 saisie = c;
                 break;
             }
@@ -942,20 +952,17 @@ public static class UI
             {
                 var c = new ComboBox { MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left };
                 // La liste refaite (une autre langue) perd un instant son choix : la valeur gardée le redonne.
-                var refaite = false;
                 new Effet(() =>
                 {
                     var actuel = V.T(valeur.Lire());
                     var choix = Choix();
-                    refaite = true;
-                    try
+                    Poser(() =>
                     {
                         if (c.ItemsSource is not List<ChoixPossible> avant || !avant.SequenceEqual(choix)) c.ItemsSource = choix;
                         c.SelectedItem = choix.FirstOrDefault(x => x.Valeur == actuel);
-                    }
-                    finally { refaite = false; }
+                    });
                 });
-                c.SelectionChanged += (_, _) => { if (!refaite && c.SelectedItem is ChoixPossible s) valeur.Ecrire(s.Valeur); };
+                c.SelectionChanged += (_, _) => { if (c.SelectedItem is ChoixPossible s) Choisir(s.Valeur); };
                 saisie = c;
                 break;
             }
@@ -969,7 +976,7 @@ public static class UI
                     foreach (var (option, texte) in Choix())
                     {
                         var r = new RadioButton { Content = texte, GroupName = id, IsChecked = option == actuel };
-                        r.Checked += (_, _) => valeur.Ecrire(option);
+                        r.Checked += (_, _) => Choisir(option);
                         groupe.Children.Add(r);
                     }
                 });
@@ -983,11 +990,12 @@ public static class UI
             case "date":
             {
                 var d = new DatePicker { HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 200 };
-                d.SelectedDateChanged += (_, _) => valeur.Ecrire(d.SelectedDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "");
+                d.SelectedDateChanged += (_, _) => Choisir(d.SelectedDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "");
                 new Effet(() =>
                 {
                     var texte = V.T(valeur.Lire());
-                    d.SelectedDate = DateTime.TryParseExact(texte, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var jour) ? jour : null;
+                    DateTime? choisie = DateTime.TryParseExact(texte, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var jour) ? jour : null;
+                    Poser(() => d.SelectedDate = choisie);
                 });
                 saisie = d;
                 break;
@@ -1012,8 +1020,9 @@ public static class UI
                 }
                 else
                 {
-                    t.TextChanged += (_, _) => valeur.Ecrire(t.Text);
-                    new Effet(() => { var v = V.T(valeur.Lire()); if (t.Text != v) t.Text = v; });
+                    // Une heure se tape : elle a changé une fois entière, ou effacée.
+                    t.TextChanged += (_, _) => { if (sorte == "heure" && change is not null && (t.Text.Length == 0 || System.Text.RegularExpressions.Regex.IsMatch(t.Text, @"^\d{2}:\d{2}$"))) Choisir(t.Text); else valeur.Ecrire(t.Text); };
+                    new Effet(() => { var v = V.T(valeur.Lire()); if (t.Text != v) Poser(() => t.Text = v); });
                 }
                 saisie = t;
                 break;

@@ -151,6 +151,7 @@ export function parcourir(corps: Instruction[]): Instruction[] {
     // « essayer : … si erreur : … » et « en supposant que ça marche : » : ce qu'ils contiennent compte comme le reste.
     else if (i.type === 'Essayer') toutes.push(...parcourir(i.corps), ...parcourir(i.siErreur));
     else if (i.type === 'Supposant') toutes.push(...parcourir(i.corps));
+    else if (i.type === 'Requete' && i.corps) toutes.push(...parcourir(i.corps));
     else if (i.type === 'Boucle' || i.type === 'TantQue' || i.type === 'Repeter' || i.type === 'Minuterie' || i.type === 'Bloc' || i.type === 'Formulaire' || i.type === 'Fenetre') {
       toutes.push(...parcourir(i.corps));
     }
@@ -332,15 +333,29 @@ export function verifierTouches(hote: Hote, texte: string, ligne: number, place:
 
 /** « ecrit dans "x" », « arrete d'ecrire dans "x" » : un champ où l'on écrit. */
 export function verifierSaisie(hote: Hote, evenement: Evenement, sorte: string | undefined, dansUneBoucle: boolean): void {
+  if (evenement.genre === 'collage') {
+    if (dansUneBoucle) hote.erreur('« colle un fichier dans » suit un seul champ : placez le champ et son événement hors de la boucle.', evenement.ligne);
+    else if (['case', 'choix', 'liste', 'date', 'heure', 'motDePasse'].includes(sorte ?? 'texte')) hote.erreur(`on ne colle pas de fichier dans « ${evenement.cible} » : cet événement va avec un champ où l’on écrit, par exemple champ texte long "Message".`, evenement.ligne);
+    return;
+  }
   if (dansUneBoucle) {
     hote.erreur(`« ${evenement.genre === 'saisie' ? 'ecrit dans' : 'arrete d’ecrire dans'} » suit un seul champ : placez le champ et son événement hors de la boucle.`, evenement.ligne);
     return;
   }
   if (sorte === 'case' || sorte === 'choix' || sorte === 'liste') {
-    hote.erreur(`on ne tape pas dans « ${evenement.cible} » (une case à cocher, un choix ou une liste) : « ecrit » et « arrete d’ecrire » vont avec un champ où l’on écrit.`, evenement.ligne);
+    hote.erreur(`on ne tape pas dans « ${evenement.cible} » (une case à cocher, un choix ou une liste) : écrivez quand l'utilisateur change "${evenement.cible}" :`, evenement.ligne);
   }
   if (evenement.genre === 'pauseSaisie') verifierPauseSaisie(hote, evenement);
   avertirSaisie(hote, evenement, sorte === 'motDePasse');
+}
+
+/** « change "Niveau" » : ce qui se choisit d'un geste. Dans un champ où l'on tape, chaque lettre compte : il a ses propres mots. */
+export function verifierChangement(hote: Hote, evenement: Evenement, visee: { element: string; sorte?: string } | undefined): void {
+  if (!visee) return;
+  if (visee.element !== 'champ') hote.erreur(`« change "${evenement.cible}" » attend une case à cocher, un choix, une liste déroulante, une date ou une heure.`, evenement.ligne);
+  else if (!['case', 'choix', 'liste', 'date', 'heure'].includes(visee.sorte ?? 'texte')) {
+    hote.erreur(`on écrit dans « ${evenement.cible} » : utilisez « ecrit dans "${evenement.cible}" » (à chaque frappe) ou « arrete d'ecrire dans "${evenement.cible}" » (après une pause).`, evenement.ligne);
+  }
 }
 
 /** « arrete d'ecrire dans … apres … » : de 100 millisecondes à 5 secondes. */

@@ -16,7 +16,7 @@ export const emploieCaptures = (code: string): boolean => /\b(enregistrerMedia|s
 
 /** Ce que l'application demandera au système, d'après son code. */
 export const besoinsCaptures = (code: string): { micro: boolean; camera: boolean } => ({
-  micro: /\bawait enregistrerMedia\(/.test(code),
+  micro: /\bawait (enregistrerMedia|EnregistrementHumalis\.commun\.enregistrer)\(/.test(code),
   camera: /\bawait (enregistrerMedia\("video"\)|scannerDocument\()/.test(code),
 });
 

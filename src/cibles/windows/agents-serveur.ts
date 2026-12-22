@@ -419,9 +419,9 @@ public static class AgentsServeur
         }
         return code switch
         {
-            401 => new ErreurHumalis("Connectez-vous pour parler à cet agent."),
-            403 => new ErreurHumalis("Vous n'avez pas le droit de parler à cet agent."),
-            429 => new ErreurHumalis("Trop de questions pour le moment. Patientez un instant, puis réessayez."),
+            401 => new ErreurHumalis("Connectez-vous pour parler à cet agent.", statut: 401),
+            403 => new ErreurHumalis("Vous n'avez pas le droit de parler à cet agent.", statut: 403),
+            429 => new ErreurHumalis("Trop de questions pour le moment. Patientez un instant, puis réessayez.", statut: 429),
             _ => new ErreurHumalis(Serveur.PasDeReponse),
         };
     }
@@ -444,7 +444,7 @@ public static class AgentsServeur
             {
                 using var req = await Preparer(route, HttpMethod.Post, envoi, "text/event-stream");
                 reponse = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-                if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.Renouveler())
+                if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.JetonNeuf(req.Headers.Authorization?.ToString()) is not null)
                 {
                     reponse.Dispose();
                     using var req2 = await Preparer(route, HttpMethod.Post, envoi, "text/event-stream");
@@ -573,7 +573,7 @@ public static class AgentsServeur
             {
                 using var req = await Preparer(chemin, HttpMethod.Post, envoi, "text/event-stream");
                 reponse = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-                if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.Renouveler())
+                if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.JetonNeuf(req.Headers.Authorization?.ToString()) is not null)
                 {
                     reponse.Dispose();
                     using var req2 = await Preparer(chemin, HttpMethod.Post, envoi, "text/event-stream");
@@ -643,7 +643,7 @@ public static class AgentsServeur
             HttpResponseMessage? seconde = null;
             try
             {
-                if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.Renouveler())
+                if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.JetonNeuf(req.Headers.Authorization?.ToString()) is not null)
                 {
                     using var req2 = await Preparer(chemin, HttpMethod.Get, null, "application/json");
                     finale = seconde = await http.SendAsync(req2, HttpCompletionOption.ResponseHeadersRead, delai.Token);

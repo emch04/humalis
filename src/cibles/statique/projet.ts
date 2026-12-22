@@ -1,3 +1,4 @@
+import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { experiencesStatiqueJs } from '../commun/experiences-js.js';
 import { destinationDesMesures } from '../../ri/experiences.js';
@@ -14,6 +15,7 @@ import { CHEMIN_RELAIS, RELAIS_APERCU_HTML, vuesDocument } from '../commun/vue-d
 import { GENERALISTE_JS, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { camel } from '../web/noms.js';
 import { gestesJs } from '../commun/gestes-web.js';
+import { largeurJs } from '../commun/largeur-web.js';
 import { codeAvantEnvoi, limitesDesRoutes } from '../serveur/bornes.js';
 import { entetesDuSite, noteEntetes, peutEcrireLesEntetes } from '../commun/entetes-site.js';
 import { adresseDuLienJs, imageDuSiteJs } from '../commun/liens-et-champs.js';
@@ -101,7 +103,8 @@ export function fichiersDesPages(application: Application): Map<string, string> 
 }
 
 /** Les fichiers du site statique, prêts à déposer chez un hébergeur. */
-export function genererProjetStatique(application: Application, options: OptionsStatique): Map<string, string> {
+export function genererProjetStatique(complete: Application, options: OptionsStatique): Map<string, string> {
+  const application = sansCalculsFragiles(complete);
   const fichiers = new Map<string, string>();
   const captureErreurs = application.formes?.erreurArrive ? codeCaptureNavigateur(captureClient(application.formes), application.site?.version ?? '1.0.0') : undefined;
   if (captureErreurs) fichiers.set('humalis/capture-erreurs.js', captureErreurs);
@@ -201,7 +204,7 @@ ${fonctions.join('\n')}`,
   // Copier et partager, les fenêtres et les questions, seulement si une page s'en sert.
   const scriptsDesPages = [...fichiers.entries()].filter(([nom]) => nom.endsWith('.js')).map(([, contenu]) => contenu);
   const emploie = (motif: RegExp) => scriptsDesPages.some((contenu) => motif.test(contenu));
-  const interactions = { pressePapier: emploie(/\b(copier|partager|telechargerCsv)\(/), fenetres: emploie(/\bfenetre\(/), questions: emploie(/\bconfirmer\(/), bas: emploie(/\bonbas:/), gestes: emploie(/\b(glisserHumalis|zoomHumalis)\(/) };
+  const interactions = { pressePapier: emploie(/\b(copier|partager|telechargerCsv)\(/), fenetres: emploie(/\bfenetre\(/), questions: emploie(/\bconfirmer\(/), bas: emploie(/\bonbas:/), gestes: emploie(/\b(glisserHumalis|zoomHumalis)\(/), largeurs: emploie(/\blargeurReglable\(/) };
   fichiers.set('humalis/humalis.js', (application.experiences?.length ? (t: string) => t + experiencesStatiqueJs(application.experiences!) : (t: string) => t)(avecDureeDesErreurs(humalisJs(options.source, pagesFichiers, serveur, session, bascule ? modeTheme ?? '' : undefined, usage, application.langues, interactions, serveur ? codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel)) : '').replace("'humalis:jeu:'", JSON.stringify(site.cle + ':jeu:')), application)));
   // « menu repliable » : un seul écouteur pour tous les menus, ceux du HTML de départ comme ceux redessinés.
   if ([...fichiers.values()].some((contenu) => contenu.includes('humalis-menu-bouton'))) {
@@ -804,7 +807,7 @@ function humalisJs(
   theme?: string,
   elements?: UsageElements,
   langues?: LangueRI[],
-  interactions = { pressePapier: false, fenetres: false, questions: false, bas: false, gestes: false },
+  interactions = { pressePapier: false, fenetres: false, questions: false, bas: false, gestes: false, largeurs: false },
   /** La vérification des limites avant l'envoi (codeAvantEnvoi), quand la page parle à un serveur. */
   avantEnvoi = '',
 ): string {
@@ -822,6 +825,7 @@ function humalisJs(
     'retirerPremier',
     ...NOMS_GENERALISTE,
     'elementHumalis',
+    'fichierColle',
     'raisonHumalis',
     'entierHumalis',
     'bornesHumalis',
@@ -857,9 +861,11 @@ function humalisJs(
     'lireMemoire',
     'garderMemoire',
     ...(theme !== undefined ? ['definirTheme'] : []),
-    ...(langues ? ['t', 'langue', 'changerLangue'] : []),
+    ...(langues ? ['t', 'langue', 'changerLangue', 'langueAutomatique'] : []),
     ...(elements ? exportsElements(elements) : []),
     ...(interactions.pressePapier ? ['copier', 'partager', 'telechargerCsv'] : []),
+    ...(interactions.gestes ? ['glisserHumalis', 'zoomHumalis'] : []),
+    ...(interactions.largeurs ? ['largeurReglable'] : []),
     ...(interactions.fenetres ? ['fenetre'] : []),
     ...(interactions.questions ? ['confirmer'] : []),
     ...(serveur ? ['serveur', 'derniereRequete'] : []),
@@ -903,7 +909,7 @@ ${tablePages}
     const element = document.createElement(balise);
     for (const [nom, valeur] of Object.entries(attributs)) {
       // « ecrit dans », « arrete d'ecrire dans » : posés après la saisie de la valeur, plus bas.
-      if (nom === 'onfrappe' || nom === 'onpause') continue;
+      if (nom === 'onfrappe' || nom === 'onpause' || nom === 'oncollage') continue;
       // « arrive en bas de » : la sentinelle garde sa fonction, observée après chaque dessin.
       if (nom === 'onbas') {
         element.humalisBas = valeur;
@@ -929,6 +935,7 @@ ${tablePages}
     for (const enfant of enfants) element.append(enfant instanceof Node ? enfant : String(enfant));
     if (attributs.onfrappe) element.addEventListener('input', () => executer(attributs.onfrappe));
     if (attributs.onpause) ecouterLaPause(element, attributs.onpause);
+    if (attributs.oncollage) ecouterLeCollage(element, attributs.oncollage);
     return element;
   }
 
@@ -946,6 +953,34 @@ ${tablePages}
       if (evenement.key !== 'Enter') return;
       clearTimeout(attente);
       executer(faire);
+    });
+  }
+
+  /** Le fichier que la personne vient de coller : lu tout de suite par l'événement, avant toute attente. */
+  let colle = null;
+  function fichierColle() {
+    return colle;
+  }
+
+  /**
+   * « quand l'utilisateur colle un fichier dans … » : un tour par fichier. Un texte collé reste un collage ordinaire, même
+   * quand une image l'accompagne (un tableur copie les deux) : c'est le texte que la personne attend dans le champ.
+   */
+  function ecouterLeCollage(el, faire) {
+    el.addEventListener('paste', async (evenement) => {
+      const fichiers = [...(evenement.clipboardData?.files ?? [])];
+      if (fichiers.length === 0 || evenement.clipboardData.getData('text/plain') !== '') return;
+      evenement.preventDefault();
+      for (const f of fichiers) {
+        const mime = f.type || 'application/octet-stream';
+        const image = mime.startsWith('image/');
+        const apercu = ['image', 'audio', 'video'].includes(mime.split('/')[0]) ? URL.createObjectURL(f) : null;
+        const choisi = { nom: f.name || 'fichier', taille: f.size, type: image ? 'image' : 'fichier', mime, apercu, brut: f, ...(image ? { octets: new Uint8Array(await f.arrayBuffer()) } : {}) };
+        await executer(() => {
+          colle = choisi;
+          return faire();
+        });
+      }
     });
   }
 
@@ -1161,7 +1196,7 @@ ${langues ? FORMAT_JS_LANGUES : FORMAT_JS}
 ${TAILLE_JS}
 ${DATES_JS}
 ${FORMES_TEXTE_JS}
-${STOCKAGE_JS}${theme !== undefined ? themeJs(theme) : ''}${langues ? langueJs(langues) : ''}${elements ? elementsJs(elements) : ''}${interactions.pressePapier ? PRESSE_PAPIER_JS : ''}${interactions.bas ? BAS_JS : ''}${interactions.gestes ? gestesJs((faire) => `executer(${faire})`) : ''}${interactions.fenetres ? FENETRES_JS : ''}${interactions.questions ? QUESTIONS_JS : ''}${serveur || session ? SERVEUR_JS : ''}${session ? SESSION_JS : ''}
+${STOCKAGE_JS}${theme !== undefined ? themeJs(theme) : ''}${langues ? langueJs(langues) : ''}${elements ? elementsJs(elements) : ''}${interactions.pressePapier ? PRESSE_PAPIER_JS : ''}${interactions.bas ? BAS_JS : ''}${interactions.gestes ? gestesJs((faire) => `executer(${faire})`) : ''}${interactions.largeurs ? largeurJs('(n) => executer(() => ecrire(n))') : ''}${interactions.fenetres ? FENETRES_JS : ''}${interactions.questions ? QUESTIONS_JS : ''}${serveur || session ? SERVEUR_JS : ''}${session ? SESSION_JS : ''}
   return { ${exportes.join(', ')} };
 })();
 `;
@@ -1445,6 +1480,8 @@ export const SERVEUR_JS = `
   const PAS_DE_REPONSE = "Le serveur n'a pas répondu.";
   /** La raison du dernier échec, que reçoit « si erreur » (« raison ») : la phrase du serveur quand il refuse. */
   let derniereRaison = PAS_DE_REPONSE;
+  /** Le statut de ce refus (« erreur.statut »), ou rien sans réponse. */
+  let dernierStatut = null;
 
 ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
   async function appeler(adresse, options, actuelle, temoin) {
@@ -1457,7 +1494,7 @@ ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
       if (!reponse.ok) {
         // Un refus du serveur (« le champ « prix » doit être un nombre ») : sa raison, pour « si erreur ».
         const corps = await reponse.json().catch(() => null);
-        throw new Error(typeof corps?.erreur === 'string' && corps.erreur !== '' ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : PAS_DE_REPONSE);
+        throw Object.assign(new Error(typeof corps?.erreur === 'string' && corps.erreur !== '' ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : PAS_DE_REPONSE), { statut: reponse.status });
       }
       const texte = await reponse.text();
       if (texte === '') return actuelle;
@@ -1469,6 +1506,7 @@ ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
       // L'envoi dont dépend la suite d'un événement : elle ne s'exécute pas s'il est refusé.
       if (temoin) temoin.refuse = true;
       // Jamais le texte anglais du navigateur (« Failed to fetch ») ni celui d'une réponse illisible.
+      dernierStatut = erreur?.statut ?? null;
       derniereRaison = erreur instanceof Error && !(erreur instanceof TypeError) && !(erreur instanceof SyntaxError) ? erreur.message : PAS_DE_REPONSE;
       // Une raison précise (une limite dépassée, un refus du serveur) se lit telle quelle, comme sur le site web.
       if (silence === 0) afficherMessage(derniereRaison === PAS_DE_REPONSE ? "Le serveur n'a pas répondu. Réessayez dans un instant." : derniereRaison, 'erreur');
@@ -1493,6 +1531,7 @@ ${ADRESSES_JS.replace(/^export /gm, '').replace(/^(?=.)/gm, '  ')}
       silence += oui ? 1 : -1;
     },
     raison: () => derniereRaison,
+    statut: () => dernierStatut,
     lire: (adresse, actuelle) => appeler(adresse, { method: 'GET' }, actuelle),
     // « avec id dans produit » : un seul élément, par son identifiant.
     lireUn: async (adresse, id, actuelle) => (id === null || id === undefined || id === '' ? actuelle : appeler(avecId(adresse, id), { method: 'GET' }, actuelle)),
@@ -1541,8 +1580,8 @@ export const SESSION_JS = `
 
   /** Vrai si la connexion a réussi ; sinon un message d'erreur s'affiche (dans « essayer », l'erreur est levée : « si erreur » la reçoit). */
   async function seConnecter(email, motDePasse, lever = false) {
-    const refuser = (message) => {
-      if (lever) throw new Error(message);
+    const refuser = (message, statut = null) => {
+      if (lever) throw Object.assign(new Error(message), { statut });
       afficherMessage(message, 'erreur');
       return false;
     };
@@ -1557,9 +1596,9 @@ export const SESSION_JS = `
     } catch {
       return refuser("Le serveur n'a pas répondu. Réessayez dans un instant.");
     }
-    if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.');
+    if (reponse.status === 429) return refuser('Trop de tentatives de connexion. Réessayez dans quelques minutes.', reponse.status);
     // Jamais lequel des deux est faux : on ne dit pas si un compte existe.
-    if (!reponse.ok) return refuser('Email ou mot de passe incorrect.');
+    if (!reponse.ok) return refuser('Email ou mot de passe incorrect.', reponse.status);
     // La réponse contient aussi un jeton : il n'est pas gardé, le cookie du pack suffit.
     await relireSession();
     return true;
@@ -1567,8 +1606,8 @@ export const SESSION_JS = `
 
   /** « supprimer mon compte » : réussie, la session se ferme comme avec « se deconnecter ». */
   async function supprimerMonCompte(motDePasse, lever = false) {
-    const refuser = (message) => {
-      if (lever) throw new Error(message);
+    const refuser = (message, statut = null) => {
+      if (lever) throw Object.assign(new Error(message), { statut });
       afficherMessage(message, 'erreur');
       return false;
     };
@@ -1583,11 +1622,11 @@ export const SESSION_JS = `
     } catch {
       return refuser("Le serveur n'a pas répondu. Réessayez dans un instant.");
     }
-    if (reponse.status === 429) return refuser('Trop de tentatives. Réessayez dans quelques minutes.');
+    if (reponse.status === 429) return refuser('Trop de tentatives. Réessayez dans quelques minutes.', reponse.status);
     if (!reponse.ok) {
       const corps = await reponse.json().catch(() => null);
       const raison = corps?.erreur ?? "le compte n'a pas été supprimé";
-      return refuser(raison.charAt(0).toUpperCase() + raison.slice(1) + '.');
+      return refuser(raison.charAt(0).toUpperCase() + raison.slice(1) + '.', reponse.status);
     }
     globalThis.dispatchEvent?.(new CustomEvent('humalis:compte-supprime'));
     globalThis.dispatchEvent?.(new CustomEvent('humalis:deconnexion'));
@@ -1597,8 +1636,8 @@ export const SESSION_JS = `
 
   /** Un appel aux routes des comptes : vrai si le serveur l'a pris, sinon son message (ou celui donné). */
   async function envoyerAuCompte(chemin, donnees, lever, sansRaison) {
-    const refuser = (message) => {
-      if (lever) throw new Error(message);
+    const refuser = (message, statut = null) => {
+      if (lever) throw Object.assign(new Error(message), { statut });
       afficherMessage(message, 'erreur');
       return false;
     };
@@ -1608,10 +1647,10 @@ export const SESSION_JS = `
     } catch {
       return refuser("Le serveur n'a pas répondu. Réessayez dans un instant.");
     }
-    if (reponse.status === 429) return refuser('Trop de tentatives. Réessayez dans quelques minutes.');
+    if (reponse.status === 429) return refuser('Trop de tentatives. Réessayez dans quelques minutes.', reponse.status);
     if (!reponse.ok) {
       const corps = await reponse.json().catch(() => null);
-      return refuser(corps?.erreur ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : sansRaison);
+      return refuser(corps?.erreur ? corps.erreur.charAt(0).toUpperCase() + corps.erreur.slice(1) + '.' : sansRaison, reponse.status);
     }
     return true;
   }
@@ -1702,19 +1741,28 @@ const langueJs = (langues: LangueRI[]) => `
   /** Les langues du site : la première est celle des textes écrits et du HTML de départ. */
   const LANGUES = [${langues.map((l) => `'${l.code}'`).join(', ')}];
 
-  /** Le choix gardé, sinon la première langue du site que demande le navigateur, sinon la première. */
-  function langueDeDepart() {
-    try {
-      const gardee = localStorage.getItem('${CLE_LANGUE}');
-      if (LANGUES.includes(gardee)) return gardee;
-    } catch {
-      // Stockage refusé : on suit le navigateur.
-    }
+  /** La personne n'a pas choisi : la langue suit le navigateur (« si langue est automatique »). */
+  let suitLeNavigateur = true;
+  const langueAutomatique = () => suitLeNavigateur;
+
+  /** La première langue du site que demande le navigateur, sinon la première. */
+  function langueDuNavigateur() {
     for (const demandee of navigator.languages ?? [navigator.language]) {
       const code = String(demandee).slice(0, 2).toLowerCase();
       if (LANGUES.includes(code)) return code;
     }
     return LANGUES[0];
+  }
+
+  /** Le choix gardé, sinon la langue du navigateur. */
+  function langueDeDepart() {
+    try {
+      const gardee = localStorage.getItem('${CLE_LANGUE}');
+      if (LANGUES.includes(gardee)) { suitLeNavigateur = false; return gardee; }
+    } catch {
+      // Stockage refusé : on suit le navigateur.
+    }
+    return langueDuNavigateur();
   }
 
   let langueCourante = langueDeDepart();
@@ -1731,12 +1779,14 @@ const langueJs = (langues: LangueRI[]) => `
     return langueCourante;
   }
 
-  /** Change la langue, la garde dans ce navigateur (c'est un choix de la personne), puis redessine la page. */
+  /** Change la langue, la garde dans ce navigateur (« automatique » efface ce choix), puis redessine la page. */
   function changerLangue(code) {
-    langueCourante = code;
-    document.documentElement.lang = code;
+    suitLeNavigateur = code === 'automatique';
+    langueCourante = suitLeNavigateur ? langueDuNavigateur() : code;
+    document.documentElement.lang = langueCourante;
     try {
-      localStorage.setItem('${CLE_LANGUE}', code);
+      if (suitLeNavigateur) localStorage.removeItem('${CLE_LANGUE}');
+      else localStorage.setItem('${CLE_LANGUE}', code);
     } catch {
       // Sans stockage, le choix vaut jusqu'au rechargement.
     }

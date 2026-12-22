@@ -207,6 +207,9 @@ struct MicroRefuseHumalis: Error {}
         return url
     }
 
+    /** Le compte qui a ouvert la conversation : elle ne se rouvre pas avec un autre. */
+    private var partie: String?
+
     private func ouvrir() async {
         guard let url = try? Self.adresse(source, adresse, parametres) else { return terminer("indisponible") }
         var r = URLRequest(url: url)
@@ -214,6 +217,7 @@ struct MicroRefuseHumalis: Error {}
         if source.session {
             r.setValue("1", forHTTPHeaderField: "x-humalis-mobile")
             if let jeton = Session.commun.jeton { r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization") }
+            partie = r.value(forHTTPHeaderField: "Authorization")
         } else if let jeton = source.jeton {
             if case .entete(let nom) = jeton.place { r.setValue(jeton.valeur, forHTTPHeaderField: nom) } else { r.setValue("Bearer \(jeton.valeur)", forHTTPHeaderField: "Authorization") }
         }
@@ -239,7 +243,7 @@ struct MicroRefuseHumalis: Error {}
                 if code == 4401, source.session, !renouvelee, raison.isEmpty {
                     renouvelee = true
                     prete = false
-                    if await Session.commun.renouveler(), !fini { return await ouvrir() }
+                    if await Session.commun.jetonNeuf(partie) != nil, !fini { return await ouvrir() }
                     if fini { return }
                 }
                 let hors: [URLError.Code] = [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff]

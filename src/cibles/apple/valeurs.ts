@@ -629,6 +629,8 @@ export class Valeurs {
       case 'themeAutomatique':
         // Le choix gardé par l'appareil (Apparence est observée : la vue suit).
         return { code: '(Apparence.commun.mode == .automatique)', type: BOOLEEN, opt: false };
+      case 'langueAutomatique':
+        return { code: 'Langues.commun.automatique', type: BOOLEEN, opt: false };
       case 'experience':
         // La variante tirée pour cette personne (Humalis/Experiences.swift) ; la première lecture compte l'affichage.
         return { code: `ExperiencesHumalis.variante(${chaineSwift(valeur.nom)})`, type: TEXTE, opt: false };
@@ -637,7 +639,7 @@ export class Valeurs {
         return this.valeurSalon(valeur);
       // Une conversation, un son, un fil remonté (Humalis/Voix.swift).
       case 'voix':
-        return { code: valeur.etat === 'microCoupe' ? 'ConversationHumalis.commune.microCoupe' : valeur.etat === 'sonJoue' ? 'SonsHumalis.communs.joue' : `FilsHumalis.communs.fil(${chaineSwift(valeur.fil ?? '')}).remonte`, type: BOOLEEN, opt: false };
+        return { code: valeur.etat === 'microCoupe' ? 'ConversationHumalis.commune.microCoupe' : valeur.etat === 'sonJoue' ? 'SonsHumalis.communs.joue' : valeur.etat === 'enregistre' ? 'EnregistrementHumalis.commun.enCours' : `FilsHumalis.communs.fil(${chaineSwift(valeur.fil ?? '')}).remonte`, type: BOOLEEN, opt: false };
       case 'localeChargee': {
         const cache = this.expr(valeur.cache);
         const depart = this.expr(valeur.depart, attendu ?? cache.type);

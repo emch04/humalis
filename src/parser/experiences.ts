@@ -7,7 +7,7 @@
  *       gagnante "nuit"                     (facultatif : la fin du test)
  *
  *   experience "connexion" entre "nuit" et "rouge"            (à parts égales)
- *   experience "connexion" depuis la source "centrale" :      (les poids et les mesures passent par la source)
+ *   experience "connexion" depuis la source "atelier" :      (les poids et les mesures passent par la source)
  *
  * Dans une page ou une action : la valeur « l'experience "connexion" » (le nom de la variante tirée), que « selon » et
  * « si … est … » lisent comme une autre valeur ; et l'action « compter la reussite de l'experience "connexion" ».
@@ -64,11 +64,11 @@ export function analyserExperience(flux: FluxTokens): Experience {
     return experience;
   }
 
-  // « depuis la source "centrale" » : les poids viennent de la source, les mesures y vont.
+  // « depuis la source "atelier" » : les poids viennent de la source, les mesures y vont.
   if (estLeMot(flux.actuel(), 'depuis')) {
     flux.avancer();
     if (!estLeMot(flux.actuel(), 'source')) {
-      throw new ErreurSyntaxique(`après « depuis », on attend la source : experience "${nom}" depuis la source "centrale" :`, flux.actuel().ligne);
+      throw new ErreurSyntaxique(`après « depuis », on attend la source : experience "${nom}" depuis la source "atelier" :`, flux.actuel().ligne);
     }
     flux.avancer();
     const source = flux.attendre('CHAINE', undefined, 'le nom de la source entre guillemets');

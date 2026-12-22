@@ -43,13 +43,13 @@ suspend fun seConnecterParAPI(fournisseur: String, prefixe: String, code: String
     val identifiant = texte(champ(google, "web")).ifEmpty { texte(champ(google, "android")) }
     if (reglage.first !in 200..299 || !vrai(champ(reglage.second, "disponible")) || identifiant.isEmpty()) throw ErreurHumalis(nonRegle)
     val lu = Session.brut(base + "/nonce", "POST", fiche()) ?: throw ErreurHumalis(PAS_DE_REPONSE)
-    if (lu.first == 429) throw ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.")
+    if (lu.first == 429) throw ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut = 429)
     val nonce = texte(champ(lu.second, "nonce"))
     if (lu.first !in 200..299 || nonce.isEmpty()) throw ErreurHumalis(texte(champ(lu.second, "message")).ifEmpty { nonRegle })
     val jeton = jetonGoogle(identifiant, nonce)
     val envoi = if (code.isNullOrEmpty()) fiche("idToken" to jeton, "nonce" to nonce) else fiche("idToken" to jeton, "nonce" to nonce, "code" to code)
     val r = Session.brut(base + "/google", "POST", envoi) ?: throw ErreurHumalis(PAS_DE_REPONSE)
-    if (r.first == 429) throw ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.")
+    if (r.first == 429) throw ErreurHumalis("Trop de tentatives de connexion. Réessayez dans quelques minutes.", statut = 429)
     if (r.first !in 200..299) {
         // Un refus de l'API (« non_invite », « autre_adresse ») est dit tel qu'elle l'écrit.
         val raison = texte(champ(r.second, "message")).ifEmpty { texte(champ(r.second, "erreur")) }.ifEmpty { "la connexion avec Google a été refusée" }

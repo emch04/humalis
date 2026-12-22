@@ -1,16 +1,12 @@
-import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { genererProjetAndroid } from '../src/cibles/android/projet.js';
-import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { FICHIERS_CS } from '../src/cibles/windows/bibliotheque/fichiers.js';
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { compiler } from '../src/compilateur.js';
 import { programme } from './analyse/aide.js';
-import { outilsJvm } from './aide-kotlin-jvm.js';
+import { avecSwift, jouerKotlin, jouerSwift, jvm } from './aide-serveur-natif.js';
 import { avecDotnet, lancerCs, siteSimple } from './api-existante/api-simple.js';
 
 /**
@@ -30,6 +26,7 @@ const REFUS: Record<string, [number, string]> = {
   '/504-dit': [504, '{"message":"amont 10.0.0.4 muet"}'],
   '/401-dit': [401, JSON.stringify({ message: MOT_DE_PASSE })],
   '/401-nu': [401, '{}'],
+  '/401-ensemble': [401, JSON.stringify({ message: MOT_DE_PASSE })],
 };
 /** L'état de la session, l'adresse demandée, et ce que la personne lit (« GENERAL » : le message général de la plateforme). */
 const CAS: [session: string, adresse: string, attendu: string][] = [
@@ -44,11 +41,12 @@ const general = (t: string) => (t.startsWith("Le serveur n'a pas répondu.") ? '
 
 const application = (base: string) => {
   const c = compiler(programme(
-    'source "api" :', `>adresse "${base}"`, '>session astratra', '>essais 0', '>donnee avis :', '>>id : texte', '>route "avis" :', '>>lire une liste de avis', '>>creer avis',
+    'source "api" :', `>adresse "${base}"`, '>session astratra', '>essais 0', '>donnee avis :', '>>id : texte', '>route "avis" :', '>>lire une liste de avis', '>>creer avis', '>route "suite" :', '>>creer avis et rend une suite de avis',
     'source "publique" :', `>adresse "${base}"`, '>jeton public "pk_essai"', '>erreur dans "message"', '>essais 0', '>donnee note :', '>>id : texte', '>route "notes" :', '>>creer note',
     'page "a" :', '>variable f = rien', '>titre "A"', '>fichier "Une image" dans f accepte images',
     '>bouton "Envoyer"', '>quand l\'utilisateur clique sur "Envoyer" :', '>>envoyer fichier f vers "avis" de la source "api"',
     '>bouton "Exporter"', '>quand l\'utilisateur clique sur "Exporter" :', '>>telecharger "avis" de la source "api" dans le fichier "avis.json"',
+    '>bouton "Suivre"', '>quand l\'utilisateur clique sur "Suivre" :', '>>envoyer requete vers "suite" de la source "api" et recevoir chaque recu :', '>>>afficher recu.id',
   ));
   expect(c.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
   return c.application!;
@@ -56,16 +54,26 @@ const application = (base: string) => {
 
 let api: Server, base = '', session = 'ouverte';
 let recus: string[] = [];
+const ensemble: (() => void)[] = [];
 beforeAll(async () => {
   api = createServer((req, res) => {
     req.resume().on('end', () => {
       const adresse = req.url!.split('?')[0]!;
       const repondre = (statut: number, corps: string) => { res.writeHead(statut, { 'content-type': corps.startsWith('<') ? 'text/html' : 'application/json', connection: 'close' }); res.end(corps); };
       const regle = /^\/session-(\w+)$/.exec(adresse);
-      if (regle) { session = regle[1]!; return repondre(200, '{"data":{}}'); }
+      if (regle) { session = regle[1]!; recus.push(`session ${session}`); return repondre(200, '{"data":{}}'); }
+      // Un jeton périmé : seul celui du renouvellement passe.
+      const perime = session === 'perimee' && req.headers.authorization !== 'Bearer jeton-2';
       recus.push(`${req.method} ${adresse}`);
-      if (adresse === '/auth/me') return session === 'ouverte' ? repondre(200, '{"data":{"id":"p1"}}') : session === 'panne' ? repondre(500, '{}') : repondre(401, '{"message":"Non connecté"}');
+      if (adresse === '/permis') return perime ? repondre(401, JSON.stringify({ message: 'Jeton périmé' })) : repondre(200, '{"data":{}}');
+      if (adresse === '/auth/me') return session === 'ouverte' || (session === 'perimee' && !perime) ? void setTimeout(() => repondre(200, '{"data":{"id":"p1"}}'), 60) : session === 'panne' ? repondre(500, '{}') : repondre(401, '{"message":"Non connecté"}');
       if (adresse === '/auth/refresh') return session === 'finie' ? repondre(401, '{}') : repondre(200, '{"data":{"token":"jeton-2","refreshToken":"suite-2"}}');
+      // Trois envois partis ensemble sont refusés ensemble, quelle que soit la vitesse de la machine.
+      if (adresse === '/401-ensemble') {
+        ensemble.push(() => repondre(...REFUS[adresse]!));
+        if (ensemble.length === 3) for (const f of ensemble.splice(0)) f();
+        return;
+      }
       return repondre(...(REFUS[adresse] ?? [404, '{}']));
     });
   });
@@ -76,18 +84,27 @@ beforeEach(() => { session = 'ouverte'; recus = []; });
 afterAll(() => { api.close(); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-/** Un programme lancé à côté : l'API de l'essai doit pouvoir lui répondre. */
-const lancer = (commande: string, args: string[], cwd: string) => new Promise<string[]>((ok, rate) => {
-  const p = spawn(commande, args, { cwd });
-  let sortie = '', erreurs = '';
-  p.stdout.on('data', (d) => { sortie += d; });
-  p.stderr.on('data', (d) => { erreurs += d; });
-  p.on('error', rate);
-  p.on('close', (statut) => (statut === 0 ? ok(sortie.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1))) : rate(new Error(erreurs + sortie))));
-});
 /** Ce que chaque application écrit : chaque cas pour un envoi, puis un fichier envoyé et un fichier téléchargé, puis une source sans session. */
 const ATTENDU = [...CAS.flatMap(([, , t]) => [t, t, t]), CONNEXION, REPRISE];
 const lu = (lignes: string[]) => lignes.map(general);
+/** Puis, dans les applications : trois envois refusés ensemble, un envoi au jeton périmé, et les deux mêmes pour une réponse reçue peu à peu. */
+const SUITE = [MOT_DE_PASSE, MOT_DE_PASSE, MOT_DE_PASSE, 'accepté', MOT_DE_PASSE, 'accepté'];
+/** Session ouverte, un 401 est la réponse de l'API : l'envoi n'est jamais rejoué, et sa session ne tourne pas. */
+const verifierLesRequetes = () => {
+  const parts: string[][] = [];
+  for (const r of recus) { if (r.startsWith('session ')) parts.push([r]); else parts.at(-1)?.push(r); }
+  for (const p of parts.filter((q) => q[0] === 'session ouverte' && q.includes('GET /auth/me'))) {
+    expect(p.filter((r) => r === 'POST /auth/refresh')).toEqual([]);
+    // Un envoi, un fichier envoyé, un fichier téléchargé : trois requêtes, jamais quatre.
+    if (p.some((r) => r.startsWith('GET /401'))) expect(p.filter((r) => /^(POST|GET) \/401/.test(r)).length).toBe(3);
+  }
+  // Trois refus ensemble : une seule relecture de la session.
+  expect(parts.at(-4)!.toSorted()).toEqual(['GET /auth/me', 'POST /401-ensemble', 'POST /401-ensemble', 'POST /401-ensemble', 'session ouverte']);
+  const renouvele = ['session perimee', 'POST /permis', 'GET /auth/me', 'POST /auth/refresh', 'POST /permis'];
+  expect(parts.at(-3)).toEqual(renouvele);
+  expect(parts.at(-2)).toEqual(['session ouverte', 'POST /401-dit', 'GET /auth/me']);
+  expect(parts.at(-1)).toEqual(renouvele);
+};
 
 describe('le message d’un refus, sur le web', () => {
   const site = async () => {
@@ -142,12 +159,23 @@ describe('le message d’un refus, sur le web', () => {
 });
 
 describe('le message d’un refus, dans les applications', () => {
+  const projet = () => genererProjetWindows(application(base), { nom: 'Essai', source: 'a.humalis' } as never).fichiers;
+  it('Android : une source à passerelle emploie la session du serveur, sans être celle qui la donne', () => {
+    const source = (reglage: string) => compiler(programme(...(reglage.includes('secret') ? ['serveur "relais" :', '>roles vendeur'] : []), `source "api" :`, '>adresse "https://api.exemple.org"', reglage, '>donnee avis :', '>>id : texte', '>route "avis" :', reglage.includes('secret') ? '>>connecte peut creer avis' : '>>creer avis', 'page "a" :', '>titre "A"')).application!;
+    const kt = (reglage: string) => String([...genererProjetAndroid(source(reglage), { nom: 'Essai', source: 'a.humalis' } as never).fichiers].find(([n]) => n.endsWith('/Sources.kt'))![1]);
+    expect(kt('>jeton secret depuis l\'environnement "CLE"')).toContain('session = true, compte = false');
+    expect(kt('>session astratra')).toMatch(/session = true(?!, compte)/);
+  });
+
   it.skipIf(!avecDotnet)('C#, par le Serveur.cs produit', async () => {
     const envoi = FICHIERS_CS.slice(FICHIERS_CS.indexOf('    /// <summary>Un contenu qui dit combien'));
     const lignes = await lancerCs(application(base), `
 Configuration.Serveur = "${base}";
 Coffre.Ecrire("humalis.jeton", "jeton-1");
 Coffre.Ecrire("humalis.renouvellement", "suite-1");
+// L'application demande une fois qui est connecté, comme à son ouverture.
+_ = Session.IdCompte;
+await System.Threading.Tasks.Task.Delay(300);
 var chemin = System.IO.Path.GetTempFileName();
 async System.Threading.Tasks.Task Dire(System.Threading.Tasks.Task t) { try { await t; Console.WriteLine("§accepté"); } catch (ErreurHumalis e) { Console.WriteLine("§" + e.Message); } }
 foreach (var (etat, adresse) in new[] { ${CAS.map(([s, a]) => `("${s}", "${a}")`).join(', ')} })
@@ -158,34 +186,30 @@ foreach (var (etat, adresse) in new[] { ${CAS.map(([s, a]) => `("${s}", "${a}")`
     await Dire(Serveur.TelechargerDeLaSource(adresse, Sources.Api, "a.json", _ => null));
 }
 await Serveur.Appel("/session-ouverte", source: Sources.Publique);
-foreach (var adresse in new[] { "/401-dit", "/503-dit" }) await Dire(Serveur.Appel(adresse, envoi: new Fiche(), source: Sources.Publique));`, {
+foreach (var adresse in new[] { "/401-dit", "/503-dit" }) await Dire(Serveur.Appel(adresse, envoi: new Fiche(), source: Sources.Publique));
+Coffre.Ecrire("humalis.jeton", "jeton-1");
+await Serveur.Appel("/session-ouverte", source: Sources.Publique);
+await System.Threading.Tasks.Task.WhenAll(Dire(Serveur.Appel("/401-ensemble", envoi: new Fiche(), source: Sources.Api)), Dire(Serveur.Appel("/401-ensemble", envoi: new Fiche(), source: Sources.Api)), Dire(Serveur.Appel("/401-ensemble", envoi: new Fiche(), source: Sources.Api)));
+Coffre.Ecrire("humalis.jeton", "jeton-1");
+Coffre.Ecrire("humalis.renouvellement", "suite-1");
+await Serveur.Appel("/session-perimee", source: Sources.Publique);
+await Dire(Serveur.Appel("/permis", envoi: new Fiche(), source: Sources.Api));
+foreach (var (etat, adresse) in new[] { ("ouverte", "/401-dit"), ("perimee", "/permis") })
+{
+    Coffre.Ecrire("humalis.jeton", "jeton-1");
+    Coffre.Ecrire("humalis.renouvellement", "suite-1");
+    await Serveur.Appel("/session-" + etat, source: Sources.Publique);
+    await Dire(Serveur.RecevoirOuEchouer(adresse, new Fiche(), Sources.Api, new ReponsesOuvertesHumalis(), _ => System.Threading.Tasks.Task.CompletedTask));
+}`, {
+      'Suites.cs': String(projet().get('Humalis/Suites.cs')), 'FluxBornes.cs': String(projet().get('Humalis/FluxBornes.cs')),
       'Fichiers.cs': `using System;\nusing System.Collections.Generic;\nusing System.IO;\nusing System.Linq;\nusing System.Net;\nusing System.Net.Http;\nusing System.Net.Http.Headers;\nusing System.Threading.Tasks;\nnamespace Humalis;\npublic static class Fichiers\n{\n${envoi.replace('System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => progression(p));', 'progression(p);').replace('Chemins.DUneFiche(chemin)', 'chemin')}`,
     });
-    expect(lu(lignes)).toEqual(ATTENDU);
+    expect(lu(lignes)).toEqual([...ATTENDU, ...SUITE]);
+    verifierLesRequetes();
   }, 240_000);
 
-  it.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version']).status !== 0)('Swift, par le Serveur.swift produit', async () => {
-    const { fichiers } = genererProjetApple(application(base), { nom: 'Essai', source: 'a.humalis' });
-    const fichier = (nom: string) => [...fichiers].find(([c]) => c.endsWith(`/${nom}`))![1] as string;
-    const dossier = mkdtempSync(join(tmpdir(), 'humalis-refus-swift-'));
-    try {
-      const noms = ['Valeurs.swift', 'Formats.swift', 'Couleurs.swift', 'Configuration.swift', 'Messages.swift', 'Minuteries.swift', 'Systeme.swift', 'Limites.swift', 'Serveur.swift', 'Sources.swift'];
-      for (const nom of noms) writeFileSync(join(dossier, nom), fichier(nom));
-      writeFileSync(join(dossier, 'Bouchons.swift'), `import SwiftUI
-@MainActor enum Coffre {
-    private static var garde: [String: Data] = [:]
-    static func lire(_ cle: String) -> Data? { garde[cle] }
-    static func ecrire(_ cle: String, _ donnees: Data) { garde[cle] = donnees }
-    static func effacer(_ cle: String) { garde.removeValue(forKey: cle) }
-}
-extension SwiftUI.View { func identifiantHumalis(_ v: String) -> some SwiftUI.View { self } }
-func couleurHumalis(_ clair: UInt32, _ sombre: UInt32) -> SwiftUI.Color { .blue }
-struct FichierChoisi: Codable, Hashable, Sendable { var nom = "a.png"; var taille = 1.0; var type = "image"; var apercu: String? = nil; var mime = "image/png"; var url: URL }
-enum Route: Sendable {}
-@MainActor final class Routeur { static let commun = Routeur(); func remplacerPourConnexion(_ s: Route, puis: Route) {} }
-`);
-      writeFileSync(join(dossier, 'main.swift'), `import Foundation
-Coffre.ecrire("humalis.jeton", Data("jeton-1".utf8))
+  it.skipIf(!avecSwift)('Swift, par le Serveur.swift produit', async () => {
+    expect(lu(await jouerSwift(application(base), `Coffre.ecrire("humalis.jeton", Data("jeton-1".utf8))
 Coffre.ecrire("humalis.renouvellement", Data("suite-1".utf8))
 let image = URL(fileURLWithPath: CommandLine.arguments[1])
 func dire(_ action: () async throws -> Void) async { do { try await action(); print("§accepté") } catch { print("§" + raisonDe(error)) } }
@@ -197,78 +221,53 @@ for (etat, adresse) in [${CAS.map(([s, a]) => `("${s}", "${a}")`).join(', ')}] {
 }
 try await Serveur.commun.appelSansReponse("/session-ouverte", source: Sources.publique)
 for adresse in ["/401-dit", "/503-dit"] { await dire { try await Serveur.commun.appelSansReponse(adresse, envoi: ["id": .texte("x")], source: Sources.publique) } }
-exit(0)
-`);
-      writeFileSync(join(dossier, 'a.png'), 'x');
-      const c = spawnSync('swiftc', ['-swift-version', '5', '-module-cache-path', join(dossier, 'cache'), '-o', 'essai', ...noms, 'Bouchons.swift', 'main.swift'], { cwd: dossier, encoding: 'utf8', env: { ...process.env, CFFIXED_USER_HOME: dossier } });
-      expect(c.status, c.stderr.split('\n').filter((l) => l.includes('error')).slice(0, 12).join('\n')).toBe(0);
-      expect(lu(await lancer(join(dossier, 'essai'), [join(dossier, 'a.png')], dossier))).toEqual(ATTENDU);
-    } finally { rmSync(dossier, { recursive: true, force: true }); }
+Coffre.ecrire("humalis.jeton", Data("jeton-1".utf8))
+try await Serveur.commun.appelSansReponse("/session-ouverte", source: Sources.publique)
+await withTaskGroup(of: Void.self) { g in for _ in 1...3 { g.addTask { @MainActor in await dire { try await Serveur.commun.appelSansReponse("/401-ensemble", envoi: ["id": .texte("x")], source: Sources.api) } } } }
+Coffre.ecrire("humalis.jeton", Data("jeton-1".utf8))
+Coffre.ecrire("humalis.renouvellement", Data("suite-1".utf8))
+try await Serveur.commun.appelSansReponse("/session-perimee", source: Sources.publique)
+await dire { try await Serveur.commun.appelSansReponse("/permis", envoi: ["id": .texte("x")], source: Sources.api) }
+for (etat, adresse) in [("ouverte", "/401-dit"), ("perimee", "/permis")] {
+    Coffre.ecrire("humalis.jeton", Data("jeton-1".utf8))
+    Coffre.ecrire("humalis.renouvellement", Data("suite-1".utf8))
+    try await Serveur.commun.appelSansReponse("/session-" + etat, source: Sources.publique)
+    await dire { try await Serveur.commun.recevoirOuEchouer(adresse, comme: ValeurHumalis.self, envoi: [:], source: Sources.api, page: ReponsesOuvertesHumalis()) { _ in } }
+}`))).toEqual([...ATTENDU, ...SUITE]);
+    verifierLesRequetes();
   }, 300_000);
 
-  const jvm = outilsJvm(true);
   it.skipIf('raison' in jvm)('Kotlin, par le Serveur.kt produit', async () => {
-    if ('raison' in jvm) return;
-    const { fichiers } = genererProjetAndroid(application(base), { nom: 'Essai', source: 'a.humalis' } as never);
-    const fichier = (nom: string) => [...fichiers].find(([c]) => c.endsWith(`/${nom}`))![1] as string;
-    const paquet = fichier('Valeurs.kt').match(/^package (.+)$/m)![1]!;
-    const dossier = mkdtempSync(join(tmpdir(), 'humalis-refus-kotlin-'));
-    try {
-      mkdirSync(join(dossier, 'fichiers'));
-      writeFileSync(join(dossier, 'a.png'), 'x');
-      const ecrire = (nom: string, texte: string) => writeFileSync(join(dossier, nom), texte);
-      ecrire('Os.kt', 'package android.os\nclass Looper { companion object { fun getMainLooper() = Looper() } }\nclass Handler(val l: Looper) { fun post(r: Runnable) = r.run() }\n');
-      ecrire('Compose.kt', `package androidx.compose.runtime
-fun <T> mutableStateOf(v: T) = State(v)
-class State<T>(var value: T)
-operator fun <T> State<T>.getValue(ici: Any?, prop: kotlin.reflect.KProperty<*>): T = value
-operator fun <T> State<T>.setValue(ici: Any?, prop: kotlin.reflect.KProperty<*>, v: T) { value = v }
-`);
-      const importer = (texte: string) => texte.replace(/^import androidx\.compose\..*$/gm, '').replace(/^package .+$/m, (m) => `${m}\nimport androidx.compose.runtime.getValue\nimport androidx.compose.runtime.setValue\nimport androidx.compose.runtime.mutableStateOf`);
-      ecrire('Valeurs.kt', fichier('Valeurs.kt'));
-      ecrire('Formats.kt', fichier('Formats.kt'));
-      ecrire('Sources.kt', fichier('Sources.kt').replaceAll('10.0.2.2', '127.0.0.1'));
-      // Une JVM d'ordinateur cache le corps d'un 401 quand l'envoi part en flux ; Android le donne.
-      ecrire('Serveur.kt', importer(fichier('Serveur.kt')).replace('connexion.setFixedLengthStreamingMode(total)', '').replaceAll('android.util.Base64.encodeToString(octets, android.util.Base64.NO_WRAP)', 'java.util.Base64.getEncoder().encodeToString(octets)').replaceAll('Dispatchers.Main.immediate', 'Dispatchers.Unconfined').replaceAll('Dispatchers.Main', 'Dispatchers.Unconfined'));
-      ecrire('Essai.kt', `package ${paquet}
-import java.io.File
-import kotlinx.coroutines.runBlocking
-object Appli { val contexte = Contexte() }
-class Contexte { val cacheDir = File(${JSON.stringify(join(dossier, 'fichiers'))}) }
-object FichiersGardes { fun ouvrir(chemin: String): File? = File(chemin) }
-object Coffre {
-    private val garde = HashMap<String, String>()
-    fun lire(nom: String): String? = garde[nom]
-    fun ecrire(nom: String, valeur: String) { garde[nom] = valeur }
-    fun effacer(nom: String) { garde.remove(nom) }
-}
-object Configuration { const val SERVEUR = "${base}"; const val LANGUE_ENVOYEE = "fr"; val ERREUR_DE_L_API: String? = "message" }
-object Messages { fun afficher(t: String, g: String) {} }
-data class EtatRequete(val statut: String = "repos", val message: String = "")
-object Limites { fun faute(a: String, v: String, id: String?, e: Map<String, Any?>): String? = null }
-fun ouvrirExterne(u: String) {}
-fun montrerFichier(f: File, m: String) {}
-fun octetsBornes(flux: java.io.InputStream, octetsMax: Int = 67_108_864): ByteArray = flux.readBytes()
-suspend fun dire(action: suspend () -> Unit) { try { action(); println("§accepté") } catch (e: ErreurHumalis) { println("§" + e.raison) } }
-fun main(): Unit = runBlocking {
-    System.setOut(java.io.PrintStream(System.out, true, "UTF-8"))
-    Coffre.ecrire("humalis.jeton", "jeton-1")
+    expect(lu(await jouerKotlin(application(base), base, `    Coffre.ecrire("humalis.jeton", "jeton-1")
     Coffre.ecrire("humalis.renouvellement", "suite-1")
     for ((etat, adresse) in listOf(${CAS.map(([s, a]) => `"${s}" to "${a}"`).join(', ')})) {
         Serveur.appel("/session-" + etat, source = Sources.publique)
         dire { Serveur.appel(adresse, envoi = mapOf("id" to "x"), source = Sources.api) }
-        dire { Serveur.televerserOuEchouer(mapOf("chemin" to ${JSON.stringify(join(dossier, 'a.png'))}, "nom" to "a.png"), adresse, Sources.api) }
+        dire { Serveur.televerserOuEchouer(mapOf("chemin" to image, "nom" to "a.png"), adresse, Sources.api) }
         dire { Serveur.telechargerDeLaSourceOuEchouer(adresse, Sources.api, "a.json") }
     }
     Serveur.appel("/session-ouverte", source = Sources.publique)
     for (adresse in listOf("/401-dit", "/503-dit")) dire { Serveur.appel(adresse, envoi = mapOf("id" to "x"), source = Sources.publique) }
-    System.out.flush()
-    Runtime.getRuntime().halt(0)
-}
-`);
-      const c = spawnSync(jvm.commande, [...jvm.options, '-cp', jvm.dependances.join(delimiter), '-d', 'essai.jar', 'Os.kt', 'Compose.kt', 'Valeurs.kt', 'Formats.kt', 'Sources.kt', 'Serveur.kt', 'Essai.kt'], { cwd: dossier, encoding: 'utf8', timeout: 180_000 });
-      expect(c.status, c.stderr.split('\n').filter((l) => l.includes('error')).slice(0, 12).join('\n')).toBe(0);
-      expect(lu(await lancer(jvm.java, ['-cp', ['essai.jar', ...jvm.dependances].join(delimiter), `${paquet}.EssaiKt`], dossier))).toEqual(ATTENDU);
-    } finally { rmSync(dossier, { recursive: true, force: true }); }
+    // Une passerelle du serveur : son 401 vient d'une autre API, à qui on ne demande jamais « /auth/me ».
+    Coffre.ecrire("humalis.jeton", "jeton-1")
+    Coffre.ecrire("humalis.renouvellement", "suite-1")
+    Serveur.appel("/session-passerelle", source = Sources.publique)
+    dire { Serveur.appel("/401-dit", envoi = mapOf("id" to "x"), source = Sources.api.copy(compte = false)) }
+    Coffre.ecrire("humalis.jeton", "jeton-1")
+    Serveur.appel("/session-ouverte", source = Sources.publique)
+    kotlinx.coroutines.coroutineScope { for (i in 1..3) launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { dire { Serveur.appel("/401-ensemble", envoi = mapOf("id" to "x"), source = Sources.api) } } }
+    Coffre.ecrire("humalis.jeton", "jeton-1")
+    Coffre.ecrire("humalis.renouvellement", "suite-1")
+    Serveur.appel("/session-perimee", source = Sources.publique)
+    dire { Serveur.appel("/permis", envoi = mapOf("id" to "x"), source = Sources.api) }
+    for ((etat, adresse) in listOf("ouverte" to "/401-dit", "perimee" to "/permis")) {
+        Coffre.ecrire("humalis.jeton", "jeton-1")
+        Coffre.ecrire("humalis.renouvellement", "suite-1")
+        Serveur.appel("/session-" + etat, source = Sources.publique)
+        dire { Serveur.recevoirOuEchouer(adresse, mapOf(), Sources.api, page = ReponsesOuvertesHumalis()) { } }
+    }`))).toEqual([...ATTENDU, CONNEXION, ...SUITE]);
+    verifierLesRequetes();
+    const passerelle = recus.slice(recus.indexOf('session passerelle') + 1);
+    expect(passerelle.slice(0, passerelle.indexOf('session ouverte'))).not.toContain('GET /auth/me');
   }, 300_000);
 });

@@ -99,5 +99,5 @@ export const bibliothequeEnLangues = (swift: string, codes: string[]): string =>
   });
 
 /** Un message de Humalis en Swift, dans chaque langue de l'application. */
-export const messageSwift = (fr: string, application: Application): string =>
+export const messageSwift = (fr: string, application: Pick<Application, 'langues'>): string =>
   messageNatif(fr, application, { chaine: chaineSwift, langues: (v) => `t([${v.map((m) => `${chaineSwift(m.code)}: ${chaineSwift(m.texte)}`).join(', ')}])` });

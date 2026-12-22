@@ -42,7 +42,7 @@ describe('Apple, page dessinée : « :has(…) » suit les conditions de ce qu�
   });
 });
 
-/** Comme la Centrale : le bouton « Reprendre » visé par son identifiant (« [data-humalis="…"] »), sous le « sinon ». */
+/** Le bouton « Reprendre » visé par son identifiant (« [data-humalis="…"] »), sous le « sinon ». */
 describe('« :has([data-humalis=\"…\"]) » : l’élément de cet identifiant, sous sa condition', () => {
   const css = '.activite-direct h2::before { content:""; width:8px; height:8px; background:#00ff00; }\n.activite-direct:has([data-humalis="bouton_reprendre"]) h2::before { background:#808080; }';
   const r = genererProjetApple(compiler(SOURCE).application!, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./page.css', css]]) }).fichiers;

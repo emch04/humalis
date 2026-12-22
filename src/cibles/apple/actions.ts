@@ -3,6 +3,7 @@
  * Une variable SwiftUI est à jour dès qu'on l'écrit :
  * les actions s'écrivent donc simplement, l'une après l'autre.
  */
+import { litLeStatut, STATUT_DE_L_ERREUR } from '../../analyse/statut-erreur.js';
 import { decouperAdresse } from '../commun/adresses.js';
 import { ecrireNoyau } from '../commun/gpu.js';
 import type { Action, ActionVoixRI, ArgumentsPage, MorceauAdresseRI, TypeValeur, Valeur } from '../../ri/types.js';
@@ -203,6 +204,13 @@ export class EcrivainActions {
         const nom = nomSwift(a.nom);
         e.ligne(`${vars.has(a.nom) ? 'var' : 'let'} ${nom}: ${this.v.types.swift(type, valeur.opt)} = ${code}`);
         this.v.portee.variables.set(a.nom, { code: nom, type, opt: valeur.opt, ...(valeur.origine ? { origine: valeur.origine } : {}) });
+        return;
+      }
+      case 'lectureFichier': {
+        const nom = nomSwift(a.nom), fichier = this.x(a.fichier).code;
+        if (c.essai) e.ligne(`let ${nom}: OctetsHumalis = try octetsDuFichierHumalis(${fichier})`);
+        else e.ligne(`guard let ${nom} = octetsDuFichierOuDire(${fichier}) else { ${sortie(c)} }`);
+        this.v.portee.variables.set(a.nom, { code: nom, type: { genre: 'octets' }, opt: false });
         return;
       }
       case 'ajout': {
@@ -418,7 +426,7 @@ export class EcrivainActions {
         e.ligne(`Apparence.commun.definir(.${a.valeur})`);
         return;
       case 'langue':
-        e.ligne(`Langues.commun.changer(${chaineSwift(a.code)})`);
+        e.ligne(a.code === 'automatique' ? 'Langues.commun.suivreAppareil()' : `Langues.commun.changer(${chaineSwift(a.code)})`);
         return;
       case 'copie': {
         const message = a.message === null ? 'nil' : a.texte ? this.v.texte(a.texte) : chaineSwift(a.message);
@@ -457,6 +465,13 @@ export class EcrivainActions {
       }
       case 'connexion':
         return this.compte(e, c, `seConnecter(email: ${this.v.texte(a.email)}, motDePasse: ${this.motDePasse(e, a.motDePasse)})`);
+      case 'retraitJetons': {
+        const lue = this.variable(a.nom);
+        if (lue?.type.genre === 'inconnu') e.ligne(lue.opt ? `${lue.code} = ${lue.code}.map(Session.sansJetons)` : `${lue.code} = Session.sansJetons(${lue.code})`);
+        return;
+      }
+      case 'ouvertureSession':
+        return this.compte(e, c, `ouvrirAvecReponse(ValeurHumalis(${this.x(a.reponse).code}))`);
       case 'connexionGoogle':
       case 'connexionApple': {
         const fournisseur = a.type === 'connexionGoogle' ? 'google' : 'apple';
@@ -563,7 +578,7 @@ export class EcrivainActions {
         const phrase = { enregistrerAudio: `enregistrer audio dans ${a.variable}`, enregistrerVideo: `enregistrer video dans ${a.variable}`, scannerDocument: `scanner document dans ${a.variable}`, recadrerPhoto: `recadrer ${a.variable}` }[a.type];
         if (!cible) return this.hote.refuser(this.hote.ligne, `« ${phrase} » : cette variable est inconnue ici`);
         if (cible.type.genre === 'liste') return this.hote.refuser(this.hote.ligne, `« ${phrase} » : cette variable contient plusieurs fichiers`);
-        const appel = { enregistrerAudio: 'enregistrerMedia("audio")', enregistrerVideo: 'enregistrerMedia("video")', scannerDocument: 'scannerDocument()', recadrerPhoto: `recadrerPhoto(${cible.code})` }[a.type];
+        const appel = { enregistrerAudio: a.type === 'enregistrerAudio' && a.sansFenetre ? 'EnregistrementHumalis.commun.enregistrer()' : 'enregistrerMedia("audio")', enregistrerVideo: 'enregistrerMedia("video")', scannerDocument: 'scannerDocument()', recadrerPhoto: `recadrerPhoto(${cible.code})` }[a.type];
         e.bloc(`if let humalisMedia = await ${appel} {`, () => e.ligne(`${cible.code} = humalisMedia`));
         return;
       }
@@ -751,6 +766,9 @@ export class EcrivainActions {
       case 'jouerSequence':
         e.ligne(`Sequence3dHumalis.jouer(${chaineSwift(a.nom)})`);
         return;
+      case 'fichierColle':
+        // Coller un fichier vit dans le navigateur : la commande le refuse avant (appareil.ts).
+        return;
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;
@@ -778,7 +796,7 @@ export class EcrivainActions {
         e.ligne(`FilsHumalis.communs.fil(${chaineSwift(a.fil)}).allerEnBas()`);
         return;
       default:
-        e.ligne({ raccrocher: 'ConversationHumalis.commune.raccrocher()', couperMicro: 'ConversationHumalis.commune.couperMicro()', activerMicro: 'ConversationHumalis.commune.activerMicro()', couperParole: 'ConversationHumalis.commune.couperParole()', arreterSons: 'SonsHumalis.communs.arreter()', arreterEnregistrement: '' }[a.operation]);
+        e.ligne({ raccrocher: 'ConversationHumalis.commune.raccrocher()', couperMicro: 'ConversationHumalis.commune.couperMicro()', activerMicro: 'ConversationHumalis.commune.activerMicro()', couperParole: 'ConversationHumalis.commune.couperParole()', arreterSons: 'SonsHumalis.communs.arreter()', arreterEnregistrement: 'EnregistrementHumalis.commun.arreter()', arreterReponse: 'ReponsesOuvertesHumalis.arreterTout()' }[a.operation]);
     }
   }
 
@@ -845,7 +863,7 @@ export class EcrivainActions {
     for (const champ of a.champs) lue = this.v.lireChamp(lue, champ);
     const valeur = this.x(a.valeur, lue.type);
     if (cible.type.genre === 'inconnu') {
-      e.ligne(`${cible.code}${a.champs.map((c) => `[${chaineSwift(cleJson(c))}]`).join('')} = ${this.v.vers(valeur, { genre: 'inconnu' })}`);
+      e.ligne(`${cible.code}${cible.opt ? '?' : ''}${a.champs.map((c) => `[${chaineSwift(cleJson(c))}]`).join('')} = ${this.v.vers(valeur, { genre: 'inconnu' })}`);
       return;
     }
     // « changer accueil.phrase par rien » : le champ lui-même peut ne plus avoir de valeur (`chaine` : seul un maillon d'avant manque).
@@ -890,11 +908,17 @@ export class EcrivainActions {
     this.v.portee.variables.set('raison', { code: 'raison', type: TEXTE, opt: false });
     e.indenter(() => {
       e.ligne('let raison = raisonDe(error)');
+      // « erreur.statut » : écrit seulement si « si erreur » le lit.
+      if (litLeStatut(a.siErreur)) {
+        this.v.portee.variables.set(STATUT_DE_L_ERREUR, { code: 'statutErreur', type: { genre: 'nombre' }, opt: true });
+        e.ligne('let statutErreur: Double? = statutDe(error)');
+      }
       if (a.siErreur.length === 0) e.ligne('_ = raison');
       // Dans un formulaire, la suite s'exécute, mais les champs restent remplis pour corriger.
       if (c.formulaire) e.ligne('garder.refuse = true');
       this.dansBranche(e, a.siErreur, c, vars);
     });
+    this.v.portee.variables.delete(STATUT_DE_L_ERREUR);
     if (avant) this.v.portee.variables.set('raison', avant);
     else this.v.portee.variables.delete('raison');
     e.ligne('}');
@@ -902,7 +926,7 @@ export class EcrivainActions {
 
   /** Vrai si le corps fait un appel qui peut échouer : on écrit donc « try ». */
   private dernierCorps(actions: Action[]): string {
-    return contient(actions, ['requete', 'suppression', 'modification', 'connexion', 'connexionGoogle', 'connexionApple', 'compteSecurise', 'changementMotDePasse', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'envoiFichier', 'telechargementBon']) ? 'try await' : '';
+    return contient(actions, ['requete', 'suppression', 'modification', 'connexion', 'ouvertureSession', 'connexionGoogle', 'connexionApple', 'compteSecurise', 'changementMotDePasse', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'envoiFichier', 'telechargementBon']) ? 'try await' : '';
   }
 
   private message(e: Ecrivain, a: Extract<Action, { type: 'message' }>, c: Cadre): void {
@@ -1001,7 +1025,28 @@ export class EcrivainActions {
     return `adresseAvec([${textes.map(chaineSwift).join(', ')}], ${valeurs.map((v) => `morceauDe(${this.v.expr(v).code})`).join(', ')})`;
   }
 
+  /** « … et recevoir chaque evenement : » : le bloc se joue à chaque fiche ; la page ferme la réponse en partant. */
+  private recevoirChaque(e: Ecrivain, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
+    const type = a.recu!.type.genre === 'inconnu' ? INCONNU_SWIFT : a.recu!.type;
+    const nom = nomSwift(a.recu!.nom);
+    const filtres = (a.filtrant ?? []).map((f) => { const lue = this.v.expr(f.valeur); return `(${chaineSwift(f.cle)}, ${lue.type.genre === 'texte' && !lue.opt ? lue.code : `parametreDe(${lue.code})`})`; });
+    const reglages = `${this.adresse(a)}, comme: ${this.v.types.swift(type, false)}.self, envoi: ${this.donnees(a.donnees, a.cles, false)}, source: Sources.${nomSwift(a.source!)}${filtres.length ? `, filtres: [${filtres.join(', ')}]` : ''}, page: suites`;
+    const corps = a.corps!, recu = `reception${++this.numero}`;
+    if (c.essai) e.ligne(`try await Serveur.commun.recevoirOuEchouer(${reglages}) { ${nom} in`);
+    else e.ligne(`let ${recu} = await Serveur.commun.recevoir(${reglages}) { ${nom} in`);
+    e.indenter(() => {
+      const avant = this.v.portee.variables.get(a.recu!.nom);
+      this.v.portee.variables.set(a.recu!.nom, { code: nom, type, opt: false });
+      this.dansBranche(e, corps, { ...c, formulaire: false, minuterie: false, ensemble: undefined }, modifies(corps));
+      if (avant) this.v.portee.variables.set(a.recu!.nom, avant);
+      else this.v.portee.variables.delete(a.recu!.nom);
+    });
+    e.ligne('}');
+    if (!c.essai) e.ligne(`guard ${recu} else { ${sortie(c)} }`);
+  }
+
   private requete(e: Ecrivain, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {
+    if (a.corps) return this.recevoirChaque(e, a, c);
     const resultat = a.resultat !== undefined ? this.variable(a.resultat) : undefined;
     if (a.resultat !== undefined && !resultat) return this.hote.refuser(this.hote.ligne, `« dans ${a.resultat} » : cette variable est inconnue ici`);
     const suivie = a.resultat !== undefined && this.hote.etatsRequetes.has(a.resultat);

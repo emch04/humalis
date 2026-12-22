@@ -25,6 +25,7 @@ function commeUnFichierChoisi(fichier) {
   return Object.defineProperties(fichier, {
     nom: { value: fichier.name || 'fichier' },
     taille: { value: fichier.size },
+    mime: { value: fichier.type || 'application/octet-stream' },
     brut: { value: fichier },
     apercu: { get: () => (apercu ??= URL.createObjectURL(fichier)) },
   });

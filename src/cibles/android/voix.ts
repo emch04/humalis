@@ -207,6 +207,9 @@ private class EchangeHumalis(private val source: SourceHumalis, private val adre
         publier()
     }
 
+    /** Le compte qui a ouvert la conversation : elle ne se rouvre pas avec un autre. */
+    private var partie: String? = null
+
     private fun ouvrir() {
         val url = ConversationHumalis.adresse(source, adresse, parametres) ?: return terminer("indisponible")
         val demande = Request.Builder().url(url)
@@ -215,7 +218,8 @@ private class EchangeHumalis(private val source: SourceHumalis, private val adre
             source.entetes.forEach { (nom, valeur) -> demande.header(nom, valeur) }
             if (source.session) {
                 demande.header("x-humalis-mobile", "1")
-                Session.jeton?.let { demande.header("Authorization", "Bearer " + it) }
+                partie = Session.jeton?.let { "Bearer " + it }
+                partie?.let { demande.header("Authorization", it) }
             } else if (source.jeton != null) {
                 if (source.placeJeton == "entete") demande.header(source.nomJeton, source.jeton) else demande.header("Authorization", "Bearer " + source.jeton)
             }
@@ -244,7 +248,7 @@ private class EchangeHumalis(private val source: SourceHumalis, private val adre
             renouvelee = true
             prete = false
             socket = null
-            if (Session.renouveler() && !fini) return ouvrir()
+            if (Session.jetonNeuf(partie) != null && !fini) return ouvrir()
             if (fini) return
         }
         terminer(CalculsVoixHumalis.fin(code, raison, prete, horsLigne))
