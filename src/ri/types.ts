@@ -119,6 +119,8 @@ export interface Application {
   liensProfonds?: { schema: string; domaine?: string; ligne: number };
   /** « mises a jour depuis "https://…" » : l'adresse des nouvelles versions de l'application de bureau, sans « / » à la fin. */
   misesAJour?: { adresse: string; ligne: number };
+  /** « mises a jour par le magasin » : Google Play, sur Android. */
+  misesAJourMagasin?: { ligne: number };
   /** Les composants écrits en Humalis : des écrans qui reçoivent des paramètres. */
   composants: ComposantHumalis[];
   /** Les serveurs : données, routes et droits. */
