@@ -140,3 +140,11 @@ describe('Apple, page dessinée : « fenetre » sur Mac', () => {
     expect(dessin).toContain('clavier = la && NSApp.currentEvent?.type == .keyDown');
   });
 });
+
+it('Apple, page dessinée : une police déjà sur l’appareil s’emploie par son nom ; « -apple-system » reste celle du système', () => {
+  const { dessin } = page('body{font-family:-apple-system}.petit{font-family:"Helvetica Neue",sans-serif;font-weight:700}.autre{font-family:"Inconnue","Avenir Next",sans-serif}.code{font-family:ui-monospace}', '>texte "A" avec style "petit"', '>texte "B" avec style "autre"', '>texte "C" avec style "code"', '>texte "D"');
+  expect(dessin).toContain('"f":"Helvetica Neue"');
+  expect(dessin).toContain('"f":"Avenir Next"');
+  expect(dessin).toContain('"f":"monospace"');
+  expect(dessin).not.toMatch(/"f":"(Inconnue|-apple-system)"/);
+});

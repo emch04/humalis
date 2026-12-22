@@ -758,6 +758,9 @@ interface ArbrePage { vue: NoeudVue[]; cadre: Cadre; os: 'ios' | 'macos'; html: 
 const HERITE_DE_BASE: Herite = { t: 16, g: 400, c: [0, 0, 0, 1], vars: new Map() };
 
 /** Les conditions de style d'une page, rangées une fois pour tous ses éléments. */
+/** Les polices que chaque Mac, iPhone et iPad a déjà : un site qui les nomme les y trouve, l'application aussi. */
+const POLICES_DU_SYSTEME = new Set(['Helvetica Neue', 'Helvetica', 'Avenir Next', 'Avenir', 'Arial', 'Verdana', 'Trebuchet MS', 'Futura', 'Gill Sans', 'Optima', 'Georgia', 'Times New Roman', 'Palatino', 'Baskerville', 'Charter', 'Cochin', 'Didot', 'Hoefler Text', 'Menlo', 'Courier New']);
+
 interface ConditionsRangees { parBoite: Map<Boite, ClassesSi[]>; duHas: ClassesSi[] }
 
 export class CssExact {
@@ -2192,8 +2195,8 @@ export class CssExact {
     };
     const famille = (v: string) => {
       // La première famille que l'application a ; une famille générique (« sans-serif ») arrête la recherche : le système.
-      const connue = parVirgules(v).map((f) => f.replace(/^["']|["']$/g, '').trim()).find((f) => this.polices.has(f) || /^(serif|sans-serif|monospace|system-ui|-apple-system|ui-[a-z-]+|cursive|fantasy)$/.test(f));
-      if (connue && this.polices.has(connue)) h.f = connue;
+      const connue = parVirgules(v).map((f) => f.replace(/^["']|["']$/g, '').trim()).find((f) => this.polices.has(f) || POLICES_DU_SYSTEME.has(f) || /^(serif|sans-serif|monospace|system-ui|-apple-system|ui-[a-z-]+|cursive|fantasy)$/.test(f));
+      if (connue && (this.polices.has(connue) || POLICES_DU_SYSTEME.has(connue))) h.f = connue;
       else if (connue && /^(ui-)?monospace$/.test(connue)) h.f = CHASSE_FIXE;
       else delete h.f;
     };
