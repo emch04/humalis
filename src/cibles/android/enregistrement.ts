@@ -93,9 +93,12 @@ object EnregistrementHumalis {
             arreter()
         }
         var fini = false
-        fun terminer(garder: Boolean) {
-            if (fini) return
+        // Le système annonce une panne sur un de ses fils, et la page peut s'en aller sur un autre : tout finit sur celui de
+        // l'écran, une seule fois.
+        fun terminer(garder: Boolean, panne: Boolean = false) = portee.launch(Dispatchers.Main.immediate) {
+            if (fini) return@launch
             fini = true
+            if (panne) Messages.afficher("L'enregistrement a échoué.", "erreur")
             cycle?.removeObserver(derriere)
             // Arrêté tout de suite après le départ, le système n'a rien écrit et le dit par une erreur.
             val ecrit = try { micro.stop(); true } catch (_: RuntimeException) { false }
@@ -109,8 +112,7 @@ object EnregistrementHumalis {
         }
         finir = { terminer(it) }
         micro.setOnErrorListener { _, _, _ ->
-            Messages.afficher("L'enregistrement a échoué.", "erreur")
-            terminer(false)
+            terminer(false, panne = true)
         }
         cycle?.addObserver(derriere)
         suite.invokeOnCancellation { terminer(false) }

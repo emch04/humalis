@@ -29,7 +29,7 @@ const page = (f: Map<string, unknown>, nom: RegExp) => String([...f].find(([n]) 
 
 describe('un calcul de bloc qui peut échouer, dans l’affichage', () => {
   it.each([
-    ['Apple', () => page(genererProjetApple(application(), o).fichiers, /PageAccueil\.swift$/), /elementHumalis\(/, /if \(?total > 0/],
+    ['Apple', () => page(genererProjetApple(application(), o).fichiers, /PageAccueil\.swift$/), /elementHumalis\(/, /\(total > 0/],
     ['Android', () => page(genererProjetAndroid(application(), o).fichiers, /PageAccueil\.kt$/), /elementHumalis\(/, /if \(/],
     ['Windows', () => page(genererProjetWindows(application(), o).fichiers, /PageAccueil\.cs$/), /V\.Element\(/, /UI\.Si\(|\? /],
     ['site statique', () => page(genererProjetStatique(application(), o), /index\.js$|accueil\.js$/), /elementHumalis\(/, /total > 0/],
@@ -40,16 +40,16 @@ describe('un calcul de bloc qui peut échouer, dans l’affichage', () => {
     expect(vue.search(lecture)).toBeGreaterThan(vue.search(garde));
     expect(vue).toMatch(/(?:let|val|const|object\?) premier_?\b[^\n]* = /);
   });
-  it('lu sans condition, il reste où il est écrit ; sous plusieurs conditions, il suit chaque branche', () => {
+  it('lu sans condition, il reste où il est écrit ; sous plusieurs conditions, il se fait une fois si l’une d’elles est vraie', () => {
     const page2 = (...lignes: string[]) => page(genererProjetApple(compiler(programme('page "accueil" :', '>variable lignes = ["a"]', '>variable n = 1', '>titre "A"', '>bloc :', '>>calcul premier = element 1 de lignes', ...lignes)).application!, o).fichiers, /PageAccueil\.swift$/);
     const libre = page2('>>texte premier', '>>si n est superieur a 0 :', '>>>texte premier');
     expect(libre.match(/elementHumalis\(/g)!.length).toBe(1);
     expect(libre.search(/elementHumalis\(/)).toBeLessThan(libre.search(/if \(?n > 0/));
     const branches = page2('>>si n est superieur a 0 :', '>>>texte premier', '>>>si n est superieur a 1 :', '>>>>texte "{premier} !"', '>>sinon :', '>>>texte "rien"', '>>si n est egal a 5 :', '>>>texte premier');
-    expect(branches.match(/let premier\b[^\n]* = elementHumalis\(/g)!.length).toBe(2);
+    expect(branches.match(/elementHumalis\(/g)!.length).toBe(1);
+    expect(branches).toMatch(/let premier\b[^\n]* = [^\n]*n > 0[^\n]*\|\|[^\n]*n == 5[^\n]*\?[^\n]*elementHumalis\(/);
     const choix = page2('>>texte ("{premier}" si n est superieur a 0 sinon "aucun")');
     expect(choix).toMatch(/n > 0\)? \? [^:]*elementHumalis\(/);
-    expect(choix).not.toMatch(/let premier/);
   });
   it('un calcul sans risque garde son nom et n’est fait qu’une fois', () => {
     expect(page(genererProjetApple(application(), o).fichiers, /PageAccueil\.swift$/)).toMatch(/let double: Double = /);

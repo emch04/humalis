@@ -7620,7 +7620,12 @@ page "connexion" :
   ces noms.
 - La session est relue sur le serveur avant la suite. Sans jeton, ou si le serveur ne la reconnaît pas, la phrase
   passe à `si erreur` ; hors d'un `essayer`, un message s'affiche et la suite ne s'exécute pas.
-- Les jetons vont dans le coffre de l'appareil et sortent de la variable. Ceux du compte d'avant s'effacent d'abord.
+- Les jetons sortent de la variable, même si l'ouverture échoue, et vont dans le coffre de l'appareil. Ceux du compte
+  d'avant s'effacent d'abord. Une session que le serveur ne reconnaît pas n'est pas gardée.
+- Une requête garde le compte qui l'a envoyée. Si quelqu'un d'autre se connecte pendant qu'elle est en route, elle ne
+  repart jamais avec son jeton. Se déconnecter ferme aussi les réponses reçues peu à peu.
+- Sur le web, si une session était déjà ouverte et que le compte ne change pas, le jeton de la réponse dit à qui elle est.
+  Sans jeton lisible, la phrase passe à `si erreur`.
 - Une seconde source, sans `session astratra`, porte les routes de connexion : un mauvais mot de passe y garde le
   message de l'API.
 - Sur le web, ce sont les cookies de la réponse qui font la session : la requête doit passer par la source

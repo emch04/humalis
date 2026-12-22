@@ -152,7 +152,7 @@ print("§oublié : \\(r) \\(e.enCours)")
       expect(code).toContain('10 * 60 * 1000L');
       const paquet = code.match(/^package (.+)$/m)![1]!;
       const ecrire = (nom: string, texte: string) => writeFileSync(join(dossier, nom), texte);
-      ecrire('Enregistrement.kt', code.replace('10 * 60 * 1000L', 'Faux.duree').replaceAll('Dispatchers.Main', 'Dispatchers.Unconfined').replace('private const val', 'private val').replace('private val DUREE_MAX = Faux.duree', 'private val DUREE_MAX get() = Faux.duree'));
+      ecrire('Enregistrement.kt', code.replace('10 * 60 * 1000L', 'Faux.duree').replaceAll('Dispatchers.Main.immediate', 'Faux.immediat').replaceAll('Dispatchers.Main', 'Dispatchers.Unconfined').replace('private const val', 'private val').replace('private val DUREE_MAX = Faux.duree', 'private val DUREE_MAX get() = Faux.duree'));
       ecrire('Android.kt', 'package android\nobject Manifest { object permission { const val RECORD_AUDIO = "micro" } }\n');
       ecrire('Pm.kt', 'package android.content.pm\nobject PackageManager { const val FEATURE_MICROPHONE = "micro" }\n');
       ecrire('Os.kt', 'package android.os\nobject Build { object VERSION { val SDK_INT = 36 } }\n');
@@ -191,7 +191,9 @@ class Lifecycle {
     enum class Event { ON_PAUSE, ON_STOP }
     val suivent = mutableListOf<LifecycleEventObserver>()
     fun addObserver(o: LifecycleEventObserver) { suivent.add(o) }
-    fun removeObserver(o: LifecycleEventObserver) { suivent.remove(o) }
+    /** Android le refuse hors du fil de l'écran, et l'application se ferme. */
+    fun removeObserver(o: LifecycleEventObserver) { check(Thread.currentThread() === ecran) { "removeObserver hors du fil de l'écran" }; suivent.remove(o) }
+    companion object { lateinit var ecran: Thread }
     fun dire(e: Event) { for (o in suivent.toList()) o.onStateChanged(null, e) }
 }
 `);
@@ -200,7 +202,13 @@ import java.io.File
 import android.media.MediaRecorder
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.*
-object Faux { var duree = 60_000L; var refuse = false; var lent = false; var vide = false; var micros = 0; var rendus = 0; var dernier: MediaRecorder? = null }
+/** Le fil de l'écran : celui de l'essai. */
+object Fil : CoroutineDispatcher() {
+    lateinit var file: CoroutineDispatcher
+    override fun isDispatchNeeded(context: kotlin.coroutines.CoroutineContext) = Thread.currentThread() !== Lifecycle.ecran
+    override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) = file.dispatch(context, block)
+}
+object Faux { val immediat: CoroutineDispatcher = Fil; var duree = 60_000L; var refuse = false; var lent = false; var vide = false; var micros = 0; var rendus = 0; var dernier: MediaRecorder? = null }
 class Systeme { fun hasSystemFeature(n: String) = true }
 class Contexte { val cacheDir = File(${JSON.stringify(dossier)}); val packageManager = Systeme() }
 object Appli { val contexte = Contexte() }
@@ -220,6 +228,8 @@ suspend fun CoroutineScope.un(faire: suspend () -> Unit): String {
 fun reste() = File(${JSON.stringify(dossier)}, "humalis").listFiles().orEmpty().size
 fun main(): Unit = runBlocking {
     System.setOut(java.io.PrintStream(System.out, true, "UTF-8"))
+    Lifecycle.ecran = Thread.currentThread()
+    Fil.file = coroutineContext[kotlin.coroutines.ContinuationInterceptor] as CoroutineDispatcher
     var r = un { println("§commence : \${e.enCours}"); println("§deuxième : " + if (e.enregistrer() == null) "rien" else "fichier"); e.arreter() }
     println("§fini : $r \${e.enCours}"); println("§micros : \${Faux.micros}")
     r = un { e.jeter() }
@@ -241,6 +251,20 @@ fun main(): Unit = runBlocking {
     val page = launch { e.enregistrer(); println("§jamais") }
     delay(30); page.cancelAndJoin()
     println("§portée annulée : \${e.enCours} \${Faux.micros == Faux.rendus} \${reste()}")
+    // Le système annonce la panne sur ses fils, pendant que la personne arrête : une seule fin.
+    val pannes = java.util.concurrent.CopyOnWriteArrayList<String>()
+    repeat(20) {
+        r = un {
+            val micro = Faux.dernier!!
+            val fils = List(4) { kotlin.concurrent.thread { try { micro.panne!!(micro, 1, 0) } catch (x: Throwable) { pannes.add(x.message ?: "?") } } }
+            e.arreter()
+            fils.forEach { it.join() }
+        }
+    }
+    println("§sur d'autres fils : \${pannes.toSet()} \${e.enCours} \${Faux.micros == Faux.rendus} \${cycle.suivent.size}")
+    val autre = CoroutineScope(Dispatchers.IO).launch { e.enregistrer() }
+    delay(60); autre.cancelAndJoin(); delay(30)
+    println("§annulée ailleurs : \${Faux.micros == Faux.rendus} \${cycle.suivent.size}")
     System.out.flush()
     Runtime.getRuntime().halt(0)
 }
@@ -250,7 +274,7 @@ fun main(): Unit = runBlocking {
       return lancer(jvm.java, ['-cp', ['essai.jar', ...jvm.dependances].join(delimiter), `${paquet}.EssaiKt`], dossier);
     });
     // Trois fichiers gardés : fini, oublié, passée derrière.
-    expect(lignes).toEqual([...ATTENDU, 'encore : true', 'passée derrière : audio 5 audio/mp4 false 0', 'portée annulée : false true 3']);
+    expect(lignes).toEqual([...ATTENDU, 'encore : true', 'passée derrière : audio 5 audio/mp4 false 0', 'portée annulée : false true 3', "sur d'autres fils : [] false true 0", 'annulée ailleurs : true 0']);
   }, 180_000);
 
   it.skipIf(!avecDotnet)('C#', () => {

@@ -31,14 +31,20 @@ private final class ReponseOuverteHumalis: RedirectionsSuresHumalis, @unchecked 
 /** Les réponses qu'une page (ou un composant) reçoit encore : elles se ferment avec elle. */
 @MainActor final class ReponsesOuvertesHumalis {
     private static var toutes: [ReponseOuverteHumalis] = []
+    private static var avecSession: [ReponseOuverteHumalis] = []
     private var ouvertes: [ReponseOuverteHumalis] = []
 
     /** « arreter la reponse ». */
     static func arreterTout() { for suite in toutes { suite.arreter() } }
     func arreter() { for suite in ouvertes { suite.arreter() } }
 
-    fileprivate func ouvrir() -> ReponseOuverteHumalis {
+    fileprivate func ouvrir(deLaSession: Bool) -> ReponseOuverteHumalis {
         let suite = ReponseOuverteHumalis()
+        if deLaSession {
+            Self.avecSession.append(suite)
+            // La session finie, ou celle d'un autre compte : ces réponses se ferment sans attendre leur prochaine ligne.
+            Session.commun.fermerLesReponses = { for suite in Self.avecSession { suite.arreter() } }
+        }
         ouvertes.append(suite)
         Self.toutes.append(suite)
         return suite
@@ -48,6 +54,7 @@ private final class ReponseOuverteHumalis: RedirectionsSuresHumalis, @unchecked 
         suite.arreter()
         ouvertes.removeAll { $0 === suite }
         Self.toutes.removeAll { $0 === suite }
+        Self.avecSession.removeAll { $0 === suite }
     }
 }
 
@@ -102,7 +109,7 @@ extension Serveur {
         r.timeoutInterval = Swift.max(${SILENCE_DE_SUITE / 1000}, source.delai / 1000)
         if !source.entetes.contains(where: { $0.0.lowercased() == "accept" }) { r.setValue("application/x-ndjson, text/event-stream, application/json", forHTTPHeaderField: "Accept") }
         if source.session { r = await identifiee(r) }
-        let suite = page.ouvrir()
+        let suite = page.ouvrir(deLaSession: source.session && Session.commun.jeton != nil)
         defer { page.fermer(suite) }
         let compte = source.session ? Session.commun.compteGarde : nil
         func finie() -> Bool { suite.arretee || Task.isCancelled || (compte != nil && Session.commun.compteGarde != compte) }
@@ -113,7 +120,7 @@ extension Serveur {
             var refusee = Data()
             if lue.1.statusCode == 401, source.session {
                 refusee = try await debutDuFluxHumalis(lue.0)
-                if try await peutRepartir(r, refusee, source: source), let jeton = Session.commun.jeton {
+                if let jeton = try await jetonNeuf(r, refusee, source: source) {
                     r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
                     lue = try await ouvrirSuite(r, suite)
                     refusee = Data()

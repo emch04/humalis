@@ -1143,10 +1143,16 @@ class Construction {
     });
   }
 
-  /** Une fois la session ouverte, ses jetons sont dans le coffre de l'appareil : ils ne restent pas dans la variable de la page. */
-  private sansSesJetons(reponse: Expression): Action[] {
-    const champs = this.analyse.jetonsDeSession.get(reponse) ?? [];
-    return champs.flatMap((champ) => this.actionsSansLigne([{ type: 'Affectation', nom: (reponse as { nom: string }).nom, champs: [champ], valeur: { type: 'Chaine', parties: [], ligne: reponse.ligne }, ligne: reponse.ligne }]));
+  /**
+   * « ouvrir la session avec reponse » : la réponse est prise à part et ses jetons sortent de la variable de la page, puis la
+   * session s'ouvre. Ratée, « si erreur » ne les voit pas non plus.
+   */
+  private ouvertureSession(reponse: Expression): Action[] {
+    const { champs, type } = this.analyse.jetonsDeSession.get(reponse)!;
+    const nom = `session_recue_${reponse.ligne}`;
+    // Une réponse de forme inconnue garde ses clés telles que l'API les écrit : elles en sont retirées à l'exécution.
+    const vides: Action[] = !champs ? [{ type: 'retraitJetons', nom: (reponse as { nom: string }).nom }] : champs.flatMap((champ) => this.actionsSansLigne([{ type: 'Affectation', nom: (reponse as { nom: string }).nom, champs: [champ], valeur: { type: 'Chaine', parties: [], ligne: reponse.ligne }, ligne: reponse.ligne }]));
+    return [{ type: 'locale', nom, typeValeur: type, valeur: this.valeur(reponse) }, ...vides, { type: 'ouvertureSession', reponse: { type: 'variable', nom } }];
   }
 
   private actionsSansLigne(instructions: Instruction[]): Action[] {
@@ -1427,7 +1433,7 @@ class Construction {
           break;
 
         case 'OuvertureSession':
-          actions.push({ type: 'ouvertureSession', reponse: this.valeur(instruction.reponse) }, ...this.sansSesJetons(instruction.reponse));
+          actions.push(...this.ouvertureSession(instruction.reponse));
           break;
 
         case 'ConnexionCleAcces':

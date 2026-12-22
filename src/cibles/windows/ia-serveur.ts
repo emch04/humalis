@@ -143,7 +143,7 @@ public static class IaServeur
         {
             using var req = await PreparerPostSse("/auth/ia", envoi);
             reponse = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, annulation);
-            if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.Renouveler())
+            if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Session.JetonNeuf(req.Headers.Authorization?.ToString()) is not null)
             {
                 reponse.Dispose();
                 using var req2 = await PreparerPostSse("/auth/ia", envoi);

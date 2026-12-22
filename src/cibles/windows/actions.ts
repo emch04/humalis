@@ -592,6 +592,8 @@ export class EcrivainActions {
         if (c.essai) e.ligne(`if (!await Session.SeConnecter(${this.x.enTexte(a.email)}, ${this.x.enTexte(a.motDePasse)})) return;`);
         else this.compte(e, c, `Session.SeConnecter(${this.x.enTexte(a.email)}, ${this.x.enTexte(a.motDePasse)})`);
         return;
+      case 'retraitJetons':
+        return this.ecrireAffectation(e, a.nom, (actuel) => `Session.SansJetons(${actuel})`);
       case 'ouvertureSession':
         if (!this.hote.dansUnePage) return this.hote.refuser('ouvrir la session dans une fonction');
         return this.compte(e, c, `Session.OuvrirAvecReponse(${this.x.expr(a.reponse)})`);

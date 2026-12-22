@@ -27,17 +27,24 @@ public sealed class ReponseOuverteHumalis
 public sealed class ReponsesOuvertesHumalis : IDisposable
 {
     private static readonly List<ReponseOuverteHumalis> toutes = new();
+    private static readonly List<ReponseOuverteHumalis> avecSession = new();
     private readonly List<ReponseOuverteHumalis> ouvertes = new();
 
     /// <summary>« arreter la reponse ».</summary>
     public static void ArreterTout() { foreach (var suite in toutes.ToList()) suite.Arreter(); }
     public void Dispose() { foreach (var suite in ouvertes.ToList()) suite.Arreter(); }
 
-    internal ReponseOuverteHumalis Ouvrir()
+    internal ReponseOuverteHumalis Ouvrir(bool deLaSession)
     {
         var suite = new ReponseOuverteHumalis();
         ouvertes.Add(suite);
         toutes.Add(suite);
+        // La session finie, ou celle d'un autre compte : ces réponses se ferment sans attendre leur prochaine ligne.
+        if (deLaSession)
+        {
+            avecSession.Add(suite);
+            Session.FermerLesReponses = () => { foreach (var s in avecSession.ToList()) s.Arreter(); };
+        }
         return suite;
     }
 
@@ -46,6 +53,7 @@ public sealed class ReponsesOuvertesHumalis : IDisposable
         suite.Arreter();
         ouvertes.Remove(suite);
         toutes.Remove(suite);
+        avecSession.Remove(suite);
     }
 }
 
@@ -90,7 +98,8 @@ public static partial class Serveur
     {
         var uri = Adresse(adresse, null, source, filtres);
         var silence = TimeSpan.FromMilliseconds(Math.Max(${SILENCE_DE_SUITE}, source.Delai ?? 0));
-        var suite = page.Ouvrir();
+        var parti = source.Session ? Session.Jeton : null;
+        var suite = page.Ouvrir(deLaSession: parti is not null);
         var compte = source.Session ? Session.IdCompte : null;
         bool Finie() => suite.Arretee || (compte is not null && Session.IdCompte != compte);
         var depuis = PreuveRecente.Combien;
@@ -106,7 +115,7 @@ public static partial class Serveur
                 requete.Headers.Remove("Accept");
                 requete.Headers.TryAddWithoutValidation("Accept", "application/x-ndjson, text/event-stream, application/json");
             }
-            if (source.Session && Session.Jeton is { } jeton) requete.Headers.TryAddWithoutValidation("Authorization", "Bearer " + jeton);
+            if (parti is { } jeton) requete.Headers.TryAddWithoutValidation("Authorization", "Bearer " + jeton);
             suite.Veiller(silence);
             try { reponse = await httpDesSuites.SendAsync(requete, HttpCompletionOption.ResponseHeadersRead, suite.Jeton); }
             catch (Exception) { throw new ErreurHumalis("Pas de connexion au serveur. Vérifiez le réseau, puis réessayez.", sansReseau: true); }
@@ -116,7 +125,11 @@ public static partial class Serveur
             try
             {
                 await Ouvrir();
-                if ((int)reponse!.StatusCode == 401 && source.Session && await PeutRepartir(envoyee!, reponse, source)) await Ouvrir();
+                if ((int)reponse!.StatusCode == 401 && source.Session && await JetonNeuf(envoyee!, reponse, source) is { } neuf)
+                {
+                    parti = neuf;
+                    await Ouvrir();
+                }
                 if (!reponse!.IsSuccessStatusCode)
                 {
                     var corps = await CorpsBorneHumalis.Lire(reponse, annulation: suite.Jeton);

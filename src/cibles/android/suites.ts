@@ -28,20 +28,31 @@ class ReponseOuverteHumalis {
 
 /** Les réponses qu'une page (ou un composant) reçoit encore : elles se ferment avec elle. */
 class ReponsesOuvertesHumalis {
-    private val ouvertes = mutableListOf<ReponseOuverteHumalis>()
+    private val ouvertes = java.util.concurrent.CopyOnWriteArrayList<ReponseOuverteHumalis>()
 
-    fun ouvrir(): ReponseOuverteHumalis = ReponseOuverteHumalis().also { ouvertes.add(it); toutes.add(it) }
+    fun ouvrir(deLaSession: Boolean): ReponseOuverteHumalis = ReponseOuverteHumalis().also {
+        ouvertes.add(it)
+        toutes.add(it)
+        // La session finie, ou celle d'un autre compte : ces réponses se ferment sans attendre leur prochaine ligne.
+        if (deLaSession) {
+            avecSession.add(it)
+            Session.fermerLesReponses = { avecSession.toList().forEach { suite -> suite.arreter() } }
+        }
+    }
 
     fun fermer(suite: ReponseOuverteHumalis) {
         suite.arreter()
         ouvertes.remove(suite)
         toutes.remove(suite)
+        avecSession.remove(suite)
     }
 
     fun arreter() = ouvertes.toList().forEach { it.arreter() }
 
     companion object {
-        private val toutes = mutableListOf<ReponseOuverteHumalis>()
+        // Une page peut se fermer, ou la session finir, pendant qu'une réponse s'ouvre sur un autre fil.
+        private val toutes = java.util.concurrent.CopyOnWriteArrayList<ReponseOuverteHumalis>()
+        private val avecSession = java.util.concurrent.CopyOnWriteArrayList<ReponseOuverteHumalis>()
 
         /** « arreter la reponse ». */
         fun arreterTout() = toutes.toList().forEach { it.arreter() }
@@ -96,7 +107,7 @@ export const SUITES_SERVEUR_KT = String.raw`
         val entetes = entetesDe(url, "POST", source)
         if (source.entetes.none { it.first.equals("accept", ignoreCase = true) }) entetes["Accept"] = "application/x-ndjson, text/event-stream, application/json"
         val delai = maxOf(${SILENCE_DE_SUITE}, source.delai)
-        val suite = page.ouvrir()
+        val suite = page.ouvrir(source.session && entetes["Authorization"] != null)
         val compte = if (source.session) Session.compteGarde else null
         fun finie() = suite.arretee || (compte != null && Session.compteGarde != compte)
         val depuis = PreuveRecente.combien
@@ -112,9 +123,10 @@ export const SUITES_SERVEUR_KT = String.raw`
                 }
                 if (finie()) return
                 if (r.code in 200..299) return lireSuite(connexion, source, ::finie, surFiche)
-                if (r.code == 401 && source.session && !renouvelee && peutRepartir(entetes, r, source)) {
+                val neuf = if (r.code == 401 && source.session && !renouvelee) jetonNeuf(entetes, r, source) else null
+                if (neuf != null) {
                     renouvelee = true
-                    Session.jeton?.let { entetes["Authorization"] = "Bearer " + it }
+                    entetes["Authorization"] = "Bearer " + neuf
                 } else if (!prouvee && PreuveRecente.demandee(r.code, r.corps, source)) {
                     prouvee = true
                     PreuveRecente.assurer(depuis)

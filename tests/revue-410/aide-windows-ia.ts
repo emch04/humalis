@@ -51,6 +51,7 @@ public static class Session
     public static string? Jeton = "jeton-test";
     public static string? IdCompte = "compte-alice";
     public static Task<bool> Renouveler() => Task.FromResult(false);
+    public static Task<string?> JetonNeuf(string? parti) => Task.FromResult<string?>(null);
 }
 
 public static class Serveur
