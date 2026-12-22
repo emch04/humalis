@@ -129,7 +129,13 @@ export function executerApple(cas: Cas[], fichiers: [string, string][] = []): st
     ecrire(dossier, [...fichiers, ...sources.map(([c, t]): [string, string] => [c.split('/').pop()!, t]),
       ['modules/COptimHumalis/module.modulemap', 'module COptimHumalis { header "humalis-optim.h" export * }'], ['modules/COptimHumalis/humalis-optim.h', HUMALIS_OPTIM_H],
       ['modules/HumalisSymbolique/module.modulemap', 'module HumalisSymbolique { header "humalis-symbolique.h" export * }'], ['modules/HumalisSymbolique/humalis-symbolique.h', HUMALIS_SYMBOLIQUE_H],
+      // Un refus que rien ne rattrape s'affiche : ici, il arrête le programme avec son message.
       ['main.swift', `import Foundation
+@MainActor final class Messages {
+  enum Genre { case info, erreur }
+  static let commun = Messages()
+  func afficher(_ texte: String, _ genre: Genre = .info) { fatalError(texte) }
+}
 @MainActor final class Essai {
   var lignes: [String] = []
 ${methodes.map(([, m]) => m.replace('private func', 'func')).join('\n')}
@@ -168,6 +174,7 @@ export function executerAndroid(cas: Cas[], fichiers: [string, string][] = []): 
     }
     const sources = [...projet].filter(([c, t]) => /\/java\/.*\.kt$/.test(c) && !/(PageEssai|Lectures)\.kt$/.test(c) && !/^import androidx?\./m.test(t as string));
     ecrire(dossier, [...fichiers, ...sources.map(([c, t]): [string, string] => [c.split('/').pop()!, t as string]), ['Essai.kt', `package ${paquet}
+object Messages { fun afficher(texte: String, genre: String = "info") { throw Exception(texte) } }
 class Essai {
     var lignes: Any? = listOf<Any?>()
 ${methodes.map(([, m]) => m).join('\n')}
@@ -212,6 +219,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Humalis;
 
+public static class Messages { public static void Afficher(string texte, string genre = "info") => throw new Exception(texte); }
 public sealed class Signal { public object? Valeur = new Liste(); public void Ecrire(object? v) => Valeur = v; }
 public sealed class Essai
 {
