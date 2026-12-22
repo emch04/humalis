@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -104,14 +106,29 @@ fun ColonneBorneeHumalis(modifier: Modifier = Modifier, espacement: Dp = 12.dp, 
     }
 }
 
+/** Un fil nommé : la personne est-elle remontée (« "fil" est remonte ») ; « aller en bas de "fil" » l'y ramène. */
+class FilHumalis {
+    var remonte by mutableStateOf(false)
+        internal set
+    var demandes by mutableIntStateOf(0)
+        private set
+    fun allerEnBas() { demandes++ }
+}
+
+object FilsHumalis {
+    private val fils = HashMap<String, FilHumalis>()
+    fun fil(nom: String): FilHumalis = fils.getOrPut(nom) { FilHumalis() }
+}
+
 /**
  * « defilement interne » : le bloc défile seul, au doigt. « depuis le bas » : il s'ouvre sur sa fin et suit ce qui s'ajoute,
  * un dernier message qui grandit compris, tant que la personne n'est pas remontée.
  */
 @Composable
-fun ZoneDefilanteHumalis(modifier: Modifier = Modifier, depuisLeBas: Boolean = false, contenu: @Composable () -> Unit) {
+fun ZoneDefilanteHumalis(modifier: Modifier = Modifier, depuisLeBas: Boolean = false, suiviPar: FilHumalis? = null, contenu: @Composable () -> Unit) {
     val etat = rememberScrollState(if (depuisLeBas) Int.MAX_VALUE else 0)
-    if (depuisLeBas) LaunchedEffect(etat) { suivreLaFin(etat) }
+    if (depuisLeBas) LaunchedEffect(etat, suiviPar) { suivreLaFin(etat, suiviPar) }
+    if (suiviPar != null) DisposableEffect(suiviPar) { onDispose { suiviPar.remonte = false } }
     Box(modifier.hauteurBornee().nestedScroll(remember(etat) { SansEntrainer(etat) }).verticalScroll(etat)) { contenu() }
 }
 
@@ -124,16 +141,20 @@ private class SansEntrainer(private val etat: ScrollState) : NestedScrollConnect
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = if (defile) Velocity(0f, available.y) else Velocity.Zero
 }
 
-private suspend fun suivreLaFin(etat: ScrollState) {
+private suspend fun suivreLaFin(etat: ScrollState, suiviPar: FilHumalis?) {
     var enBas = true
     var dernier = etat.value
-    snapshotFlow { etat.value to etat.maxValue }.collect { (haut, fin) ->
+    var demandes = suiviPar?.demandes ?: 0
+    snapshotFlow { Triple(etat.value, etat.maxValue, suiviPar?.demandes ?: 0) }.collect { (haut, fin, demande) ->
         // Avant la première mesure, la fin n'est pas connue.
         if (fin == Int.MAX_VALUE) return@collect
         // Vers le haut : la personne relit. Vers le bas, jusqu'à la fin : elle revient, et le fil repart.
         if (haut < dernier) enBas = fin - haut <= 1
         else if (fin - haut <= 48) enBas = true
+        // « aller en bas de "fil" » : le fil suit sa fin de nouveau.
+        if (demande != demandes) { demandes = demande; enBas = true }
         dernier = haut
+        if (suiviPar != null && suiviPar.remonte == enBas) suiviPar.remonte = !enBas
         if (!enBas || haut >= fin) return@collect
         try {
             etat.scrollTo(fin)

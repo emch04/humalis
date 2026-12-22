@@ -8,6 +8,7 @@ import { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import { normaliser } from '../lexer/motsCles.js';
 import { chaqueLigne, analyserDonnee, estLeMot, analyserOperande } from './parser.js';
+import { lireRouteEnDirect } from './voix.js';
 import type { ActionDonnee, Expression, JetonSource, PlaceJeton, Qui, RegleSource, RouteSource, Source } from './ast.js';
 
 const mot = (token: Token) => normaliser(token.original ?? token.valeur);
@@ -187,8 +188,13 @@ function analyserRouteSource(flux: FluxTokens): RouteSource {
   const adresse = flux.attendre('CHAINE', undefined, "l'adresse de la route entre guillemets").valeur;
   flux.attendre('PONCTUATION', ':', 'deux-points après l\'adresse de la route');
   const regles: RegleSource[] = [];
-  chaqueLigne(flux, () => regles.push(analyserRegleSource(flux)));
-  return { type: 'RouteSource', adresse, regles, ligne: debut.ligne };
+  let direct = false;
+  chaqueLigne(flux, () => {
+    if (lireRouteEnDirect(flux)) direct = true;
+    else regles.push(analyserRegleSource(flux));
+  });
+  if (direct && regles.length > 0) throw new ErreurSyntaxique(`la route « ${adresse} » ouvre une conversation (« parler en direct ») : elle ne lit et n'écrit rien d'autre. Déclarez une autre route pour le reste.`, debut.ligne);
+  return { type: 'RouteSource', adresse, regles, ...(direct ? { direct: true as const } : {}), ligne: debut.ligne };
 }
 
 /** « [tout le monde peut] lire une liste de produit dans "products" ». */

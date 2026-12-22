@@ -118,7 +118,7 @@ export function genererProjetDesktop(application: Application, options: OptionsD
   const { relais, origines } = adressesDuServeur(application);
   const misesAJour = adresseDesMisesAJour(application);
   const actionsMedias = JSON.stringify([application.ecrans, application.composants]);
-  const captureAudio = /"type":"enregistrerAudio"|"type":"enregistrerVideo"/.test(actionsMedias);
+  const captureAudio = /"type":"enregistrerAudio"|"type":"enregistrerVideo"|"type":"voix","operation":"parler"/.test(actionsMedias);
   const captureVideo = /"type":"enregistrerVideo"/.test(actionsMedias);
   fichiers.set('package.json', packageJson(slug, options, misesAJour, formes, application.site?.adresse, captureAudio, captureVideo, utiliseReunion(application), cles, application.site?.version));
   const menusWindows = scriptNsis(formes, slug);
@@ -187,6 +187,9 @@ export function genererProjetDesktop(application: Application, options: OptionsD
  * serveur. Une adresse absolue (https://…) n'est pas relayée : son origine
  * est permise dans la politique de contenu.
  */
+/** Une page ouvre une conversation en direct avec cette source. */
+const parleA = (application: Application, source: string): boolean => JSON.stringify([application.ecrans, application.composants]).includes(`"type":"voix","operation":"parler","source":${JSON.stringify(source)}`);
+
 export function adressesDuServeur(application: Application): { relais: string[]; origines: string[] } {
   const relais = ['/api', '/auth'];
   const origines: string[] = [];
@@ -208,6 +211,9 @@ export function adressesDuServeur(application: Application): { relais: string[];
     if (/^https?:\/\//.test(source.adresse)) {
       const origine = new URL(source.adresse).origin;
       if (!origines.includes(origine)) origines.push(origine);
+      // « parler en direct » : la même adresse, en WebSocket.
+      const direct = origine.replace(/^http/, 'ws');
+      if (parleA(application, source.nom) && !origines.includes(direct)) origines.push(direct);
     } else {
       const chemin = `/${source.adresse.replace(/^\/+/, '')}`.replace(/\/+$/, '');
       if (chemin !== '' && !relais.some((r) => chemin === r || chemin.startsWith(`${r}/`))) relais.push(chemin);
@@ -689,7 +695,7 @@ ${o.captureAudio || o.captureVideo || o.reunion ? `    // Seules les captures d�
       if (!permissionMedia(contenu, permission, details)) return repondre(false);
       if (process.platform !== 'darwin' || permission !== 'media') return repondre(true);
       // Sur Mac, le système demande aussi son accord, une fois.
-      void Promise.all([systemPreferences.askForMediaAccess('camera'), systemPreferences.askForMediaAccess('microphone')]).then(([camera, micro]) => repondre(camera || micro));
+      void Promise.all([${o.captureVideo || o.reunion ? "systemPreferences.askForMediaAccess('camera')" : 'false'}, systemPreferences.askForMediaAccess('microphone')]).then(([camera, micro]) => repondre(camera || micro));
     });
     session.defaultSession.setPermissionCheckHandler((contenu, permission, _origine, details) => permissionMedia(contenu, permission, details));${o.reunion ? `
     // Partager son écran : la personne choisit ce qu'elle montre (un écran ou une fenêtre), ou renonce.

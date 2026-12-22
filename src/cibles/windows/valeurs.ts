@@ -395,6 +395,9 @@ export class ExpressionsCs {
         return `Sources.${v.source.replace(/(^|[_-])(\w)/g, (_: string, __: string, c: string) => c.toUpperCase())}.Adresse`;
       case 'jeu':
         return this.valeurJeu(v);
+      // Une conversation, un son, un fil remonté (Humalis/Voix.cs, Humalis/Sons.cs, Interface.cs).
+      case 'voix':
+        return `V.B(${v.etat === 'microCoupe' ? 'ConversationHumalis.MicroCoupe' : v.etat === 'sonJoue' ? 'SonsHumalis.Joue' : `FilsHumalis.Fil(${chaineCs(v.fil ?? '')}).Remonte`}.Lire())`;
       // Le multijoueur (Humalis/Salons.cs).
       case 'salon':
         switch (v.operation) {

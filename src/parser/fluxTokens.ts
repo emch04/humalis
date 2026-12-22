@@ -123,6 +123,21 @@ export class FluxTokens {
     return nom;
   }
 
+  /** Vrai si cette suite de mots (« "" » pour un texte entre guillemets) est écrite dans le programme, ou dans le bloc du premier niveau (une page, un composant) où l'on est. */
+  contient(mots: string[], portee: 'bloc' | 'tout'): boolean {
+    let debut = 0;
+    let fin = this.tokens.length;
+    if (portee === 'bloc') {
+      debut = Math.min(this.position, this.tokens.length - 1);
+      while (debut > 0 && this.niveaux[debut]! > 0) debut--;
+      fin = this.position;
+      while (fin < this.tokens.length && this.niveaux[fin]! > 0) fin++;
+    }
+    const estMot = (token: Token | undefined, mot: string) => mot.startsWith('"') ? token?.type === 'CHAINE' : (token?.type === 'IDENTIFIANT' || token?.type === 'MOT_CLE') && token.valeur.toLowerCase() === mot;
+    for (let i = debut; i < fin; i++) if (mots.every((mot, k) => estMot(this.tokens[i + k], mot))) return true;
+    return false;
+  }
+
   actuel(): Token {
     return this.tokens[Math.min(this.position, this.tokens.length - 1)];
   }

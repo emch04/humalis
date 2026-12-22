@@ -170,6 +170,12 @@ export interface Application {
   ouverture?: DispositionRI & { duree: number };
 }
 
+/** Une phrase de conversation en direct, de son ou de fil. `parler` porte la source, l'adresse, les valeurs et la variable qui suit l'appel. */
+export type ActionVoixRI =
+  | { type: 'voix'; operation: 'parler'; source: string; adresse: string; morceaux?: MorceauAdresseRI[]; parametres: { cle: string; valeur: Valeur }[]; variable: string }
+  | { type: 'voix'; operation: 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' }
+  | { type: 'voix'; operation: 'basDuFil'; fil: string };
+
 /** Une API existante : ce que le code produit doit savoir pour l'appeler. Un jeton secret n'y figure jamais. */
 export interface SourceRI {
   nom: string;
@@ -1262,6 +1268,8 @@ type ActionSeule =
   | { type: 'persistance'; valeur: Extract<Valeur, { type: 'generaliste' }> }
   /** Le multijoueur (salons.ts) : entrer dans un salon (creer, rejoindre), le quitter, partager une fiche, envoyer un événement. */
   | { type: 'salon'; operation: 'creer' | 'rejoindre' | 'quitter' | 'partager' | 'evenement'; salon?: string; code?: Valeur; valeur?: Valeur; evenement?: string }
+  /** Parler en direct avec une IA, arrêter les sons, revenir en bas d'un fil (src/parser/voix.ts). */
+  | ActionVoixRI
   /** « jouer le son "…" », « jouer la musique "…" en boucle », « arreter la musique » (jeux.ts). */
   | ActionSonRI
   | ActionPhysiqueRI
@@ -1648,6 +1656,8 @@ export type Valeur =
   | { type: 'erreurRequete'; variable: string }
   /** « mouvement est reduit » : la personne a demandé de réduire les animations. */
   | { type: 'mouvementReduit' }
+  /** « micro est coupe » d'une conversation, « un son joue », « "fil" est remonte » (`fil` : l'identifiant du bloc). */
+  | { type: 'voix'; etat: 'microCoupe' | 'sonJoue' | 'filRemonte'; fil?: string }
   /** « verification humaine » dans une action : le jeton du contrôle anti-robots de la page. */
   | { type: 'jetonVerification' }
   /** « adresse de la source "centrale" » : l'adresse de base de la source, telle que réglée pour la construction. */

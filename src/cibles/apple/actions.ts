@@ -5,7 +5,7 @@
  */
 import { decouperAdresse } from '../commun/adresses.js';
 import { ecrireNoyau } from '../commun/gpu.js';
-import type { Action, ArgumentsPage, MorceauAdresseRI, TypeValeur, Valeur } from '../../ri/types.js';
+import type { Action, ActionVoixRI, ArgumentsPage, MorceauAdresseRI, TypeValeur, Valeur } from '../../ri/types.js';
 import { actionsQuiLevent, sousActions } from '../../ri/actions.js';
 import { lireCible } from '../../analyse/navigation.js';
 import { Ecrivain } from '../web/ecrivain.js';
@@ -191,6 +191,9 @@ export class EcrivainActions {
         else e.ligne(`${leve ? 'try' : 'try?'} SalonHumalis.partage.envoyer(${JSON.stringify(a.evenement ?? '')}${a.valeur ? `, ValeurHumalis(${this.x(a.valeur).code})` : ''})`);
         return;
       }
+      // Parler en direct avec une IA, les sons, les fils (Humalis/Voix.swift).
+      case 'voix':
+        return this.voix(e, a);
       case 'affectation':
         return this.affectation(e, a);
       case 'locale': {
@@ -753,6 +756,29 @@ export class EcrivainActions {
         const oubliee: never = a;
         void oubliee;
       }
+    }
+  }
+
+  private voix(e: Ecrivain, a: ActionVoixRI): void {
+    switch (a.operation) {
+      case 'parler': {
+        const cible = this.variable(a.variable);
+        if (!cible) return this.hote.refuser(this.hote.ligne, `« dans ${a.variable} » : cette variable est inconnue ici`);
+        const parametre = (v: Valeur) => {
+          const lue = this.v.expr(v);
+          return lue.type.genre === 'texte' && !lue.opt ? lue.code : `parametreDe(${lue.code})`;
+        };
+        const fiche: Expr = { code: 'fiche', type: { genre: 'inconnu' }, opt: false };
+        e.bloc(`ConversationHumalis.commune.parler(Sources.${nomSwift(a.source)}, ${this.adresse(a)}, [${a.parametres.map((p) => `(${chaineSwift(p.cle)}, ${parametre(p.valeur)})`).join(', ')}]) { fiche in`, () => {
+          e.ligne(`${cible.code} = ${this.v.vers(fiche, cible.type)}`);
+        });
+        return;
+      }
+      case 'basDuFil':
+        e.ligne(`FilsHumalis.communs.fil(${chaineSwift(a.fil)}).allerEnBas()`);
+        return;
+      default:
+        e.ligne({ raccrocher: 'ConversationHumalis.commune.raccrocher()', couperMicro: 'ConversationHumalis.commune.couperMicro()', activerMicro: 'ConversationHumalis.commune.activerMicro()', couperParole: 'ConversationHumalis.commune.couperParole()', arreterSons: 'SonsHumalis.communs.arreter()' }[a.operation]);
     }
   }
 

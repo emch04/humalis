@@ -41,6 +41,7 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
     case 'utilisateur':
     case 'etatRequete':
     case 'mouvementReduit':
+    case 'voix':
     case 'themeSombre':
     case 'themeAutomatique':
       return { genre: 'booleen' };

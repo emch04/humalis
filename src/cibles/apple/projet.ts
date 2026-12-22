@@ -64,6 +64,8 @@ import { fichiersElements } from './elements.js';
 import { emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
 import { besoinsCaptures } from './captures.js';
 import { SALONS_SWIFT } from './salons.js';
+import { avecSonsSuivisSwift, sansReprendreLeMicro, SONS_SWIFT, VOIX_SWIFT } from './voix.js';
+import { suitLesFils, suitLesSons } from '../commun/voix-web.js';
 import { nomIcone } from './icones.js';
 import { bibliothequeEnLangues, chaineSwift, cleJson, nomApplication, nomComposant, nomPage, nomRoute, nomSwift } from './noms.js';
 import { GenerateurPage, type ContexteApple } from './page.js';
@@ -1386,6 +1388,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     ...(options.mesurer ? { mesurer: true } : {}),
     ...(options.cadres ?? process.env.HUMALIS_ESSAI_CADRES === '1' ? { cadres: true } : {}),
     ...(cssExact ? { cssExact } : {}),
+    ...(suitLesFils([application.ecrans, application.composants, application.disposition]) ? { filsSuivis: true } : {}),
     ...(application.iconesDessinees?.length ? { iconesDessinees: new Set(application.iconesDessinees.map((i) => i.nom)) } : {}),
     types,
     partages: application.partages,
@@ -1623,6 +1626,11 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   const reseau = /\b(Serveur\.commun|Session\.commun|GardeHumalis|SalonHumalis)\b/.test(pagesCode) || captureClient(application.formes).relais || avecRepliIa;
   // Le multijoueur : les salons du serveur Humalis (salons.ts).
   if (/\bSalonHumalis\b/.test(pagesCode)) ecrire('Humalis/Salons.swift', SALONS_SWIFT);
+  // Parler en direct avec une IA, et les sons en cours (voix.ts).
+  const sonsSuivis = suitLesSons([application.ecrans, application.composants, application.disposition]);
+  const enDirect = /\bConversationHumalis\b/.test(pagesCode);
+  if (enDirect) ecrire('Humalis/Voix.swift', VOIX_SWIFT);
+  if (sonsSuivis) ecrire('Humalis/Sons.swift', SONS_SWIFT);
   // La session est lue par le serveur : les deux vont ensemble.
   const avecParlerAgent = /\bparlerAgent(?:OuEchouer)?\(/.test(pagesCode);
   // Les expériences : le seau recopié, la clé dans UserDefaults, les mesures par le client réseau (experiences-natif.ts).
@@ -1637,7 +1645,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     ecrire('Humalis/Limites.swift', limitesSwift(limitesDesRoutes(application.serveurs, camelJson)));
   }
   if (emploieSonValeur(application)) {
-    ecrire('Humalis/LecteurMedia.swift', lecteurMediaSourceSwift((reseau || application.sources.length > 0) && emploieRendSource(application)));
+    ecrire('Humalis/LecteurMedia.swift', avecSonsSuivisSwift(lecteurMediaSourceSwift((reseau || application.sources.length > 0) && emploieRendSource(application)), sonsSuivis));
   }
   if (avecParlerAgent) {
     // Les routes d'agents que les pages appellent : leurs demandes encore en attente reviennent à l'ouverture.
@@ -1721,7 +1729,10 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     'Humalis/Jeux.swift', 'Humalis/Jeux3D.swift', 'Humalis/Physique.swift', 'Humalis/Mesures.swift',
     'Humalis/CartesTuiles.swift', 'Humalis/Dessins3D.swift', 'Humalis/TexturesKtx2.swift', 'Humalis/Realiste.swift',
   ]);
-  for (const [chemin, contenu] of fichiersElements(tout, avecMesures, emploieLesMatieresFines(application, options.medias), emploieLaRefraction(application, options.medias))) ecrire(chemin, contenu);
+  for (const [chemin, contenu] of fichiersElements(tout, avecMesures, emploieLesMatieresFines(application, options.medias), emploieLaRefraction(application, options.medias))) {
+    const suivi = chemin === 'Humalis/Jeux.swift' ? avecSonsSuivisSwift(contenu, sonsSuivis) : contenu;
+    ecrire(chemin, chemin === 'Humalis/Jeux.swift' && enDirect ? sansReprendreLeMicro(suivi) : suivi);
+  }
   // La physique : Humalis/Physique.swift, et Jolt compilé dans le paquet local JoltHumalis.
   const physique = /\b(PhysiqueHumalis|MondePhysiqueHumalis)\b/.test(tout);
   if (physique) {
@@ -1862,7 +1873,7 @@ import TexturesHumalis
   const avecFichiers = /\b(ChoixFichierHumalis|prendrePhoto)\b|\bawait scannerDocument\(/.test(tout);
   // Une réunion prend la caméra et le micro.
   const reunion = avecReunion(application);
-  const appareilsCaptures = reunion ? { ...besoinsCaptures(tout), camera: true, micro: true } : besoinsCaptures(tout);
+  const appareilsCaptures = reunion ? { ...besoinsCaptures(tout), camera: true, micro: true } : enDirect ? { ...besoinsCaptures(tout), micro: true } : besoinsCaptures(tout);
   const avecPosition = /\blirePosition\(/.test(tout);
   // Sans équipe, l'application ne peut pas être signée avec ce droit : elle ne se construirait plus.
   const domaineLiens = options.equipe ? application.liensProfonds?.domaine : undefined;
@@ -1892,7 +1903,7 @@ import TexturesHumalis
   for (const adresse of new Set(adresses)) {
     if (/^http:\/\//i.test(adresse) && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(adresse)) avertir(1, `l'application Apple ne peut pas appeler « ${adresse} » : le système bloque http://. Utilisez https://.`);
   }
-  fichiers.set('Info.plist', infoSupplementaire(serveurLocal, { reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: USAGE_RECONNAISSANCE } : {}), identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) }));
+  fichiers.set('Info.plist', infoSupplementaire(serveurLocal, { reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, voix: enDirect, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: USAGE_RECONNAISSANCE } : {}), identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) }));
   const jeuxExclus = [...fichiersJeux].filter((chemin) => fichiers.has(`${dossier}/${chemin}`));
   if (jeuxExclus.length) {
     for (const chemin of fichiers.keys()) {

@@ -68,6 +68,8 @@ import { APPAREIL_KT, CHEMINS_FICHIERS, FICHIERS_KT, LECTURES_KT, SCANNER_KT, SY
 import { CssAndroid, type Portee as PorteeCss } from './css.js';
 import { FORMATS_KT } from './formats.js';
 import { DEPENDANCE_SALONS, SALONS_KT } from './salons.js';
+import { avecSonsSuivisKotlin, SONS_KT, VOIX_KT } from './voix.js';
+import { suitLesFils, suitLesSons } from '../commun/voix-web.js';
 import { sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { FIL_KT } from './fil.js';
 import { MISE_EN_FORME_ANDROID } from './mise-en-forme.js';
@@ -894,6 +896,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     const portee: PorteeCss = f.plateforme === 'android' ? 'android' : f.plateforme === 'application' ? 'application' : 'commun';
     return css === undefined ? [] : [{ css, portee }];
   });
+  // « un son joue », « "fil" est remonte » : suivis seulement quand le programme le demande.
+  const sonsSuivis = suitLesSons([application.ecrans, application.composants, application.disposition]);
   const css = new CssAndroid([...application.css.map((c) => ({ css: c, portee: 'commun' as PorteeCss })), ...feuilles]);
   if (css.total > 0) {
     avertir(application.fichiersStyle[0]?.ligne ?? 1, `CSS : ${css.traduites} déclarations sur ${css.total} traduites en Compose (${Math.round((css.traduites * 100) / css.total)} %). Le reste est listé, avec sa raison, dans CSS-SUR-ANDROID.md.`);
@@ -902,6 +906,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   const app: ContexteAndroid = {
     entrees: entreesDuMenu(application),
     css,
+    filsSuivis: suitLesFils([application.ecrans, application.composants, application.disposition]),
     paquet,
     pages: new Map(application.ecrans.map((e) => [e.nom, { parametres: e.parametresAdresse ?? [], filtres: e.filtres ?? [] }])),
     route: (page, parametres, filtres) => routeKotlin(routes.get(page)!, parametres, filtres),
@@ -1185,7 +1190,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   ecrireCode('Memoire.kt', kotlin(paquet, MEMOIRE_KT));
   const avecRendSource = emploieRendSource(application);
   ecrireCode('Serveur.kt', kotlin(paquet, serveurKotlin(avecRendSource)));
-  if (emploieSonValeur(application)) ecrireCode('LecteurMedia.kt', kotlin(paquet, lecteurMediaSourceKotlin(avecRendSource)));
+  if (emploieSonValeur(application)) ecrireCode('LecteurMedia.kt', kotlin(paquet, avecSonsSuivisKotlin(lecteurMediaSourceKotlin(avecRendSource), sonsSuivis)));
   // Les expériences : le seau recopié, la clé dans les préférences, les mesures par le client réseau (experiences-natif.ts).
   if (application.experiences?.length) ecrireCode('Experiences.kt', experiencesKotlin(application, paquet));
   // Les limites des données, vérifiées avant l'envoi comme sur le serveur.
@@ -1237,7 +1242,11 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     // Un fichier écrit par l'application (photo, bon, CSV) s'ouvre ailleurs par le fournisseur de fichiers.
     fichiers: /\b(prendrePhoto|telechargerBon|telechargerBonOuEchouer|telechargerCsv)\(/.test(codePages),
   };
-  const avecAppareil = besoins.photo || besoins.position || besoins.identite || besoins.vibration || /\bSignatureHumalis\(/.test(codePages);
+  // Parler en direct avec une IA (Voix.kt) : par OkHttp, comme les salons.
+  const enDirect = /\bConversationHumalis\b/.test(codePages);
+  if (enDirect) ecrireCode('Voix.kt', kotlin(paquet, VOIX_KT));
+  if (sonsSuivis) ecrireCode('Sons.kt', kotlin(paquet, SONS_KT));
+  const avecAppareil = besoins.photo || besoins.position || besoins.identite || besoins.vibration || enDirect || /\bSignatureHumalis\(/.test(codePages);
   if (avecAppareil) ecrireCode('Appareil.kt', kotlin(paquet, APPAREIL_KT));
   if (besoins.scanner) ecrireCode('Scanner.kt', kotlin(paquet, SCANNER_KT));
   // Les réunions et les appels (LiveKit) : seulement si une page s'en sert.
@@ -1273,7 +1282,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     if (avecMesures) ecrireCode('Mesures.kt', kotlin(paquet, filtrerEffetsMesures(MESURES_KT, avecRealiste, emploieLeR3(application))));
   }
   if (/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|boucleDeJeu|ParDessusHumalis)\b/.test(codePages)) {
-    ecrireCode('Jeux.kt', kotlin(paquet, filtrerMesures(JEUX_KT, avecMesures)));
+    ecrireCode('Jeux.kt', kotlin(paquet, avecSonsSuivisKotlin(filtrerMesures(JEUX_KT, avecMesures), sonsSuivis)));
     // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données, et leurs images recopiées dans assets/.
     ecrireCode('CartesTuiles.kt', kotlin(paquet, cartesKotlin(application.cartesTuiles, (c) => app.ressource(nomDeLaCopie(c)))));
   }
@@ -1507,8 +1516,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   fichiers.set('build.gradle.kts', CONSTRUCTION_RACINE);
   fichiers.set('gradle.properties', PROPRIETES_GRADLE);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
-  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(whisperAndroid ? { whisper: true } : {}), ...(avecVisionAndroid ? { vision: true } : {}), ...(avecOptimAndroid ? { optim: true } : {}), ...(avecSymboliqueAndroid ? { symbolique: true } : {}), ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons ? [DEPENDANCE_SALONS] : [])])] }));
-  fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, onnx: avecIaOnnx, notifications: avecNotifications, micro: captures.son || captures.video || avecReunion, camera: captures.video || avecReunion, audio: avecReunion, ecranCapture: captures.son || captures.video || captures.recadrage, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: true } : {}), ...(emploiDeLaParole(application).lire !== undefined ? { voix: true } : {}) }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
+  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(whisperAndroid ? { whisper: true } : {}), ...(avecVisionAndroid ? { vision: true } : {}), ...(avecOptimAndroid ? { optim: true } : {}), ...(avecSymboliqueAndroid ? { symbolique: true } : {}), ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons || enDirect ? [DEPENDANCE_SALONS] : [])])] }));
+  fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, onnx: avecIaOnnx, notifications: avecNotifications, micro: captures.son || captures.video || avecReunion || enDirect, camera: captures.video || avecReunion, audio: avecReunion || enDirect, ecranCapture: captures.son || captures.video || captures.recadrage, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: true } : {}), ...(emploiDeLaParole(application).lire !== undefined ? { voix: true } : {}) }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
   if (besoins.fichiers) fichiers.set('app/src/main/res/xml/chemins_fichiers.xml', CHEMINS_FICHIERS);
   const domaine = application.liensProfonds?.domaine;
   if (domaine && options.empreinte) {

@@ -113,6 +113,25 @@ export class EcrivainActions {
         else e.ligne(`SalonHumalis.Envoyer(${chaineCs(a.evenement ?? '')}${a.valeur ? `, ${this.x.expr(a.valeur)}` : ''});`);
         return;
       }
+      // Parler en direct avec une IA, les sons, les fils (Humalis/Voix.cs, Humalis/Sons.cs, Interface.cs).
+      case 'voix':
+        switch (a.operation) {
+          case 'parler': {
+            const lieu = this.lieu(a.variable);
+            if (!lieu) return;
+            const ecrit = this.affecter(lieu, a.variable, 'fiche');
+            if (!ecrit) return;
+            const valeurs = a.parametres.map((p) => `(${chaineCs(p.cle)}, ${this.x.expr(p.valeur)})`);
+            e.ligne(`ConversationHumalis.Parler(${sourceCs(a.source)}, ${this.adresse(a)}, new (string, object?)[] { ${valeurs.join(', ')} }, fiche => ${ecrit.replace(/;$/, '')});`);
+            return;
+          }
+          case 'basDuFil':
+            e.ligne(`FilsHumalis.Fil(${chaineCs(a.fil)}).AllerEnBas();`);
+            return;
+          default:
+            e.ligne({ raccrocher: 'ConversationHumalis.Raccrocher();', couperMicro: 'ConversationHumalis.CouperMicro();', activerMicro: 'ConversationHumalis.ActiverMicro();', couperParole: 'ConversationHumalis.CouperParole();', arreterSons: 'SonsHumalis.Arreter();' }[a.operation]);
+            return;
+        }
       case 'affectation': {
         // « changer valeur de cle dans d par v » : sur place pour un dictionnaire de la fonction, sinon un nouveau dictionnaire.
         const cle = a.cle;

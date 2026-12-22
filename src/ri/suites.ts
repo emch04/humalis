@@ -110,6 +110,7 @@ function valeurPure(v: Valeur, fonctions: ReadonlyMap<string, FonctionRI>, visit
     case 'jetonVerification':
     case 'adresseSource':
     case 'mouvementReduit':
+    case 'voix':
     case 'themeSombre':
     case 'themeAutomatique':
       return true;

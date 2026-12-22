@@ -22,6 +22,9 @@ export const slugTempsReel = (nom: string): string => simplifier(nom).replace(/[
 /** Le nom de la page d'un appel en cours : ajoutée au programme qui appelle. */
 export const PAGE_APPEL = 'appel_en_cours';
 
+/** Vrai pendant la lecture du programme de la personne, faux pour les phrases que Humalis déplie lui-même. */
+export const phrasesDeLaPersonne = (): boolean => etat.profondeur <= 1;
+
 interface Etat {
   profondeur: number;
   /** Les discussions et salles nommées dans les pages, à vérifier une fois le programme lu. */

@@ -1094,7 +1094,15 @@ export function sceneHumalis(toile, options) {
 `;
 
 export const JEUX_JS = filtrerMesures(JEUX_JS_SOURCE, false);
-export const jeuxJs = (avecMesures = false): string => filtrerMesures(JEUX_JS_SOURCE, avecMesures);
+export const jeuxJs = (avecMesures = false, sonsSuivis = false): string => {
+  const code = filtrerMesures(JEUX_JS_SOURCE, avecMesures);
+  if (!sonsSuivis) return code;
+  // « un son joue », « arreter le son » : chaque son d'un fichier est suivi par humalis/sons.js.
+  const suivi = code
+    .replace('    source.start();\n', '    source.onended = suivreUnSon(() => source.stop());\n    source.start();\n')
+    .replace('    v.source.start();\n', '    v.source.onended = suivreUnSon(() => v.source.stop());\n    v.source.start();\n');
+  return `import { suivreUnSon } from './sons.js';\n${suivi}`;
+};
 
 /**
  * « par-dessus la scene » : le cadre suit le canevas (sa largeur est l'unité cqw de la vue de dessus) ; les

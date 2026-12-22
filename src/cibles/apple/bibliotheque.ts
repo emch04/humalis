@@ -2004,6 +2004,8 @@ private final class SuiviDuFilHumalis {
     private var avant: Place?
     /** L'instant où l'on a demandé de rejoindre la fin : d'ici là, la fin du rebond ne compte pas pour un geste. */
     private var demande: Date?
+    var remonte: Bool { !enBas }
+    func revenir() { enBas = true; demande = Date() }
 
     func doitRejoindre(_ place: Place) -> Bool {
         let reste = place.contenu - place.vue - place.haut
@@ -2024,12 +2026,31 @@ private final class SuiviDuFilHumalis {
     }
 }
 
+/** Un fil nommé : la personne est-elle remontée (« "fil" est remonte ») ; « aller en bas de "fil" » l'y ramène. */
+@MainActor @Observable final class FilHumalis {
+    fileprivate(set) var remonte = false
+    fileprivate(set) var demandes = 0
+    func allerEnBas() { demandes += 1 }
+}
+
+@MainActor final class FilsHumalis {
+    static let communs = FilsHumalis()
+    private var fils: [String: FilHumalis] = [:]
+    func fil(_ nom: String) -> FilHumalis {
+        if let fil = fils[nom] { return fil }
+        let neuf = FilHumalis()
+        fils[nom] = neuf
+        return neuf
+    }
+}
+
 /**
  * « defilement interne » : le bloc défile seul, au doigt. « depuis le bas » : il s'ouvre sur sa fin et suit ce qui s'ajoute,
  * un dernier message qui grandit compris, tant que la personne n'est pas remontée.
  */
 struct ZoneDefilanteHumalis<Contenu: View>: View {
     var depuisLeBas = false
+    var suiviPar: FilHumalis? = nil
     @ViewBuilder var contenu: () -> Contenu
     @State private var plafond: CGFloat = 480
     @State private var suivi = SuiviDuFilHumalis()
@@ -2043,9 +2064,15 @@ struct ZoneDefilanteHumalis<Contenu: View>: View {
                         .init(haut: -g.frame(in: .scrollView).minY, contenu: g.size.height, vue: g.bounds(of: .scrollView)?.height ?? 0)
                     } action: { place in
                         if suivi.doitRejoindre(place) { lecteur.scrollTo("humalis-fil", anchor: .bottom) }
+                        if let suiviPar, suiviPar.remonte != suivi.remonte { suiviPar.remonte = suivi.remonte }
                     }
             }
             .defaultScrollAnchor(.bottom)
+            .onChange(of: suiviPar?.demandes) {
+                suivi.revenir()
+                lecteur.scrollTo("humalis-fil", anchor: .bottom)
+            }
+            .onDisappear { suiviPar?.remonte = false }
         }
     }
 

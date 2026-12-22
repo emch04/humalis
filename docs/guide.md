@@ -1051,6 +1051,23 @@ Autour de la zone, le bloc a une hauteur limitée (`hauteur ecran`) : les autres
 gardent la leur, et le fil prend la place qui reste. C'est pareil sur le web, le bureau,
 iPhone, iPad, Mac, Android et Windows.
 
+Avec un nom, la zone dit où en est la personne. `si "fil" est remonte :` est vrai dès qu'elle a
+quitté la fin, et `aller en bas de "fil"` l'y ramène :
+
+```humalis
+page "conversation" :
+    variable messages = ["Bonjour", "Bonjour, que puis-je faire ?"]
+    titre "Conversation"
+    colonne avec hauteur ecran :
+        colonne "fil" avec defilement interne depuis le bas :
+            pour chaque m dans messages :
+                texte m
+        si "fil" est remonte :
+            bouton "Revenir en bas"
+            quand l'utilisateur clique sur "Revenir en bas" :
+                aller en bas de "fil"
+```
+
 ### Un texte mis en forme par une IA
 
 Une réponse d'IA arrive avec ses signes : `**gras**`, `- liste`, des blocs de code.
@@ -1556,6 +1573,20 @@ page "ecouter" :
 
 Un son ne démarre jamais tout seul. Une parole a sa transcription, pour les
 personnes qui n'entendent pas.
+
+Un son lancé par `jouer le son` se suit et s'arrête : `si un son joue :` et `arreter le son`.
+
+```humalis
+page "accueil" :
+    titre "La cloche"
+    bouton "Sonner"
+    quand l'utilisateur clique sur "Sonner" :
+        jouer le son "cloche.mp3"
+    si un son joue :
+        bouton "Silence"
+        quand l'utilisateur clique sur "Silence" :
+            arreter le son
+```
 
 ### Les vidéos
 
@@ -8353,6 +8384,73 @@ source "centrale" :
     route "serveurs" :
         lire une liste de machine
 ```
+
+### Parler en direct avec une IA
+
+Une personne parle, l'IA répond à voix haute, et l'une peut couper la parole à l'autre. La route
+de l'API se déclare dans sa source avec `parler en direct` ; un geste ouvre la conversation, et
+une variable de la page la suit :
+
+```humalis
+source "api" :
+    adresse "https://api.exemple.org"
+    session astratra
+    route "assistant/direct" :
+        parler en direct
+
+page "assistant" :
+    variable appel = rien
+    titre "Assistant"
+    bouton "En direct"
+    quand l'utilisateur clique sur "En direct" :
+        parler en direct avec "assistant/direct" de la source "api" dans appel
+    si appel n'est pas rien :
+        si appel.etat est "ecoute" :
+            texte "Je t'écoute."
+        si appel.etat est "reflechit" :
+            texte "Je cherche…"
+        texte appel.entendu
+        texte appel.dit
+        si appel.etat est "parle" :
+            bouton "Chut"
+            quand l'utilisateur clique sur "Chut" :
+                couper la parole
+        si appel.fin est "micro refuse" :
+            texte "Autorise le micro dans les réglages de l'appareil."
+        si appel.fin est "quota" :
+            texte "La limite du jour est atteinte."
+    si micro est coupe :
+        bouton "Rouvrir le micro"
+        quand l'utilisateur clique sur "Rouvrir le micro" :
+            activer micro
+    sinon :
+        bouton "Couper le micro"
+        quand l'utilisateur clique sur "Couper le micro" :
+            couper micro
+    bouton "Raccrocher"
+    quand l'utilisateur clique sur "Raccrocher" :
+        raccrocher
+```
+
+| Phrase | Ce qu'elle donne |
+|---|---|
+| `appel.etat` | `"connexion"`, `"ecoute"`, `"reflechit"`, `"parle"` ou `"fini"` |
+| `appel.entendu`, `appel.dit` | ce que la personne, puis l'IA, viennent de dire |
+| `appel.niveau` | la force de la voix qui parle, de 0 à 1 : de quoi animer un rond |
+| `appel.fin` | pourquoi c'est fini : `"raccroche"`, `"silence"`, `"limite"`, `"quota"`, `"micro refuse"`, `"indisponible"` ou `"reseau"` |
+| `couper la parole` | l'IA se tait, la conversation continue |
+| `raccrocher`, `couper micro`, `activer micro`, `si micro est coupe` | les mêmes que pour un appel entre personnes |
+
+- `avec conversation = c.id` ajoute une valeur à l'ouverture, pour reprendre une conversation :
+  `parler en direct avec "assistant/direct" de la source "api" dans appel avec conversation = c.id`.
+- Le micro est demandé à ce moment, jamais avant. Une seule conversation est ouverte à la fois, et
+  quitter la page la termine.
+- La connexion de la personne (`session astratra`) ou un `jeton public` part avec la connexion,
+  jamais dans l'adresse.
+- L'API parle le protocole de `@astratra/live` ; elle choisit la voix et le modèle.
+- C'est pareil sur le web, le bureau, iPhone, iPad, Mac, Android et Windows. L'écho du haut-parleur
+  est retiré par le navigateur ou le système ; là où il ne sait pas le faire, le micro attend que
+  l'IA ait fini, et `couper la parole` reste là pour l'interrompre.
 
 ### Recevoir un son, une image ou un fichier dans une variable
 

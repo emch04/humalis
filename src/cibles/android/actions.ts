@@ -100,6 +100,23 @@ export class EcrivainActions {
         }
         return;
       }
+      // Parler en direct avec une IA, les sons, les fils (Voix.kt, Sons.kt, fil.ts).
+      case 'voix':
+        switch (a.operation) {
+          case 'parler': {
+            const cible = this.variable(a.variable);
+            if (!cible) return this.hote.refuser(`« dans ${a.variable} » : cette variable est inconnue ici`);
+            const valeurs = a.parametres.map((p) => `${chaineKotlin(p.cle)} to ${p.valeur.type === 'texte' ? this.v.t(p.valeur) : `parametre(${this.v.x(p.valeur)})`}`);
+            e.ligne(`ConversationHumalis.parler(Sources.${nomKotlin(a.source)}, ${this.adresse(a)}, ${valeurs.length ? `listOf(${valeurs.join(', ')})` : 'emptyList()'}) { fiche -> ${cible} = fiche }`);
+            return;
+          }
+          case 'basDuFil':
+            e.ligne(`FilsHumalis.fil(${chaineKotlin(a.fil)}).allerEnBas()`);
+            return;
+          default:
+            e.ligne({ raccrocher: 'ConversationHumalis.raccrocher()', couperMicro: 'ConversationHumalis.couperMicro()', activerMicro: 'ConversationHumalis.activerMicro()', couperParole: 'ConversationHumalis.couperParole()', arreterSons: 'SonsHumalis.arreter()' }[a.operation]);
+            return;
+        }
       case 'affectation': {
         const cible = this.variable(a.nom);
         if (!cible) return this.hote.refuser(`« changer ${a.nom} » : cette variable est inconnue ici`);

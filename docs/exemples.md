@@ -2618,6 +2618,57 @@ page "conversation" :
         ajouter champ "Message" a messages
 ```
 
+Avec un nom, la zone dit si la personne est remontée, et l'y ramène.
+
+```humalis
+page "conversation" :
+    variable messages = ["Bonjour", "Bonjour, que puis-je faire ?"]
+    titre "Conversation"
+    colonne "fil" avec defilement interne depuis le bas :
+        pour chaque m dans messages :
+            texte m
+    si "fil" est remonte :
+        bouton "Revenir en bas"
+        quand l'utilisateur clique sur "Revenir en bas" :
+            aller en bas de "fil"
+```
+
+## Une conversation à voix haute avec une IA
+
+La route se déclare avec `parler en direct` ; un geste ouvre la conversation, et la variable la suit :
+`etat`, `entendu`, `dit`, `niveau` et `fin`. Le micro n'est demandé qu'à ce moment, et quitter la page
+termine la conversation. Un son lancé par `jouer le son` se suit aussi, avec `si un son joue :`.
+
+```humalis
+source "api" :
+    adresse "https://api.exemple.org"
+    session astratra
+    route "assistant/direct" :
+        parler en direct
+
+page "assistant" :
+    variable appel = rien
+    variable numero = "c1"
+    titre "Assistant"
+    bouton "En direct"
+    quand l'utilisateur clique sur "En direct" :
+        parler en direct avec "assistant/direct" de la source "api" dans appel avec conversation = numero
+    si appel n'est pas rien :
+        texte "{appel.etat} : {appel.dit}"
+        si appel.fin est "silence" :
+            texte "Tu ne disais plus rien : j'ai raccroché."
+    bouton "Chut"
+    quand l'utilisateur clique sur "Chut" :
+        couper la parole
+    bouton "Raccrocher"
+    quand l'utilisateur clique sur "Raccrocher" :
+        raccrocher
+    si un son joue :
+        bouton "Silence"
+        quand l'utilisateur clique sur "Silence" :
+            arreter le son
+```
+
 ## Une réponse d'IA mise en forme
 
 `avec mise en forme` lit le gras, l'italique, le code, les listes, les titres et les liens écrits dans une

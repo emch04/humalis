@@ -100,6 +100,8 @@ import { reglesDeClasses, styleDesDeclarations } from './styles.js';
 import { ExpressionsCs, type Lieu } from './valeurs.js';
 import { lireVueNatifCs, type VueNatifCs } from './natifs.js';
 import { langueDuStyle, stylesXamlDu } from '../commun/styles-natifs.js';
+import { avecSonsSuivisCs, SONS_CS, VOIX_CS, VOIX_SON_CS } from './voix.js';
+import { suitLesFils, suitLesSons } from '../commun/voix-web.js';
 import { PAQUETS_REUNION_WINDOWS, REUNION_CS } from './bibliotheque/reunion.js';
 import { CHARGEMENT_NATIF_CS } from './chargement-natif.js';
 import { copieDllMsbuild, nomsDllWindows, type MoteurWindows } from './dll-pretes.js';
@@ -660,6 +662,7 @@ export function genererProjetWindows(application: Application, options: OptionsW
   if (application.langues?.length && !partages.has('langue')) partages.set('langue', { lire: 'Langues.Actuelle' });
   const ctx: ContexteWindows = {
     partages,
+    ...(suitLesFils([application.ecrans, application.composants, application.disposition]) ? { filsSuivis: true } : {}),
     ...(options.mesurer ? { mesurer: true } : {}),
     fonctions: fonctionsConnues(application),
     composants: new Map(application.composants.map((c) => [c.nom, c])),
@@ -810,6 +813,8 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set(MARQUE_WINDOWS, 'Ce dossier a été produit par Humalis (cible Windows). Recompiler le fichier .humalis le remplace.\n');
   // « enregistrer audio dans … » : Windows.Media.Capture demande un .NET qui connaît les API de Windows.
   const codePages = [...fichiers.values()].join('\n');
+  const enDirect = /\bConversationHumalis\./.test(codePages);
+  const sonsSuivis = suitLesSons([application.ecrans, application.composants, application.disposition]);
   const avecEnregistrement = /\bEnregistrement\.Media\(/.test(codePages);
   if (avecEnregistrement) fichiers.set('Humalis/Enregistrement.cs', ENREGISTREMENT_CS);
   // « lire a voix haute … » / « transcrire … » : API WinRT de Windows (même TargetFramework).
@@ -906,7 +911,13 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/Fichiers.cs', FICHIERS_CS);
   fichiers.set('Humalis/Qr.cs', QR_CS);
   fichiers.set('Humalis/Medias.cs', MEDIAS_CS);
-  if (emploieSonValeur(application)) fichiers.set('Humalis/LecteurMedia.cs', LECTEUR_MEDIA_SOURCE_CS);
+  if (emploieSonValeur(application)) fichiers.set('Humalis/LecteurMedia.cs', avecSonsSuivisCs(LECTEUR_MEDIA_SOURCE_CS, sonsSuivis));
+  // Parler en direct avec une IA (voix.ts), et les sons en cours.
+  if (enDirect) {
+    fichiers.set('Humalis/Voix.cs', VOIX_CS);
+    fichiers.set('Humalis/VoixSon.cs', VOIX_SON_CS);
+  }
+  if (sonsSuivis) fichiers.set('Humalis/Sons.cs', SONS_CS);
   // Le multijoueur : les salons du serveur Humalis (salons.ts).
   if ([...fichiers.values()].some((c) => /\bSalonHumalis\./.test(c))) fichiers.set('Humalis/Salons.cs', SALONS_CS);
   // Les jeux : scènes, « a chaque image », clavier, manettes, souris et sons (jeux.ts). Une scène 3d s'en sert aussi
@@ -917,7 +928,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const avecRealiste = emploieLeRenduRealiste(application);
   if (avecMesures && aDesJeux) fichiers.set('Humalis/Mesures.cs', filtrerEffetsMesures(MESURES_CS, avecRealiste, emploieLeR3(application)));
   if ([...fichiers.values()].some((c) => /\bJeuHumalis\.|\bScene3dHumalis\(/.test(c))) {
-    fichiers.set('Humalis/Jeux.cs', filtrerMesures(JEUX_CS, avecMesures));
+    fichiers.set('Humalis/Jeux.cs', avecSonsSuivisCs(filtrerMesures(JEUX_CS, avecMesures), sonsSuivis));
     // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données ; leurs images sont recopiées avec les autres médias.
     fichiers.set('Humalis/CartesTuiles.cs', cartesCs(application.cartesTuiles));
   }
@@ -1085,7 +1096,7 @@ internal static class InitTexturesKtx2Humalis
   ];
   // À la main, la DLL des textures garde sa construction automatique par MSBuild et CMake.
   const texturesConstruites = avecKtx2 && Boolean(options.dllALaMain);
-  let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion || avecParole, donnees, avecReunion, texturesConstruites, options.icone !== undefined, copieDllMsbuild(moteurs, options.dllALaMain));
+  let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion || avecParole || enDirect, donnees, avecReunion, texturesConstruites, options.icone !== undefined, copieDllMsbuild(moteurs, options.dllALaMain));
   if (avecTableaux && options.donneesTableaux?.size) {
     projetCs = projetCs.replace('</Project>', `  <!-- Les fichiers que lisent les tableaux des pages : à côté de l'application, hors du fichier unique publié. -->
   <ItemGroup>
@@ -1118,7 +1129,7 @@ internal static class InitTexturesKtx2Humalis
   fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, texturesConstruites, application.site?.version, moteurs, options.dllALaMain));
   fichiers.set('.config/dotnet-tools.json', OUTILS_DOTNET);
   fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche, texturesConstruites, application.site?.version, nomsDllWindows(moteurs, options.dllALaMain)));
-  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement || avecParole, donnees, texturesConstruites, application.site?.version, moteurs) + (fichiers.has('Humalis/Son3D.cs')
+  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement || avecReunion || avecParole || enDirect, donnees, texturesConstruites, application.site?.version, moteurs) + (fichiers.has('Humalis/Son3D.cs')
     ? lisezmoiSon3d('il est déjà compilé dans le paquet Hexa.NET.MiniAudio, pour Windows x64 (`win-x64`) et ARM64 (`win-arm64`) ; `dotnet publish -r …` met dans le `.exe` la bibliothèque `miniaudio.dll` de cette architecture.', [{ ...PAQUET_SON_WINDOWS, licence: 'MIT' }, { ...PAQUET_RUNTIME_SON_WINDOWS, licence: 'MIT' }])
     : ''));
   // Le débogueur de Visual Studio (« Uniquement mon code ») ne s'arrête pas dans la bibliothèque produite.
