@@ -79,6 +79,8 @@ export const CODES: Record<string, string> = {
   "petit-mot-valeur": "HUM-0060",
   "variable-non-declaree": "HUM-0061",
   "variable-avant-declaration": "HUM-0062",
+  "variable-partagee-dans-fonction": "HUM-3757",
+  "ajouter-type-non-declare": "HUM-3758",
   "variable-existe-deja": "HUM-0063",
   "variable-hors-boucle": "HUM-0064",
   "interpolation-inconnue": "HUM-0065",

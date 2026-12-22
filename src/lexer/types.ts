@@ -18,6 +18,8 @@ export type TokenType =
 export interface PartieChaine {
   type: 'texte' | 'variable' | 'accent' | 'code';
   valeur: string;
+  /** Dans une fonction d'actions recopiée : les nouveaux noms des valeurs que lit ce calcul (« {en json de numero} »). */
+  renommes?: Record<string, string>[];
 }
 
 export interface Token {

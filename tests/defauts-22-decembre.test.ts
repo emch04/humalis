@@ -328,3 +328,39 @@ describe('un projet en plusieurs fichiers', () => {
     expect(deux.diagnostics.map((d) => d.message).join('\n')).toMatch(/un seul bloc « langues » par application/);
   });
 });
+
+describe('dans une fonction', () => {
+  it('« {en json de x} » lit une valeur reçue et une variable locale', () => {
+    const source = programme('fonction agir avec x (texte) et nombre (texte) :', '>variable numero = x', '>variable l = [1, 2]', '>afficher reussite "Question {en json de numero} {en json de x} {nombre de l} {nombre}"', 'page "accueil" :', '>titre "A"', '>bouton "B"', '>quand l\'utilisateur clique sur "B" :', '>>agir("a", "b")');
+    expect(erreurs(source)).toEqual([]);
+    expect(web(source)).toMatch(/Question \$\{.*JSON.*numeroAgir.*\} \$\{.*JSON.*xAgir/i);
+  });
+  it('une variable partagée, un type absent : le message dit la vraie règle', () => {
+    expect(erreurs(programme('variable brouillon = "" avec partagee', 'fonction vide rend booleen :', '>rendre brouillon est vide', 'page "accueil" :', '>titre "A"', '>si vide() est vrai :', '>>texte "a"'))[0]).toMatch(/« brouillon » est une variable partagée/);
+    expect(() => erreurs(page('>variable l = []', '>bouton "B"', '>quand l\'utilisateur clique sur "B" :', '>>ajouter piece avec nom "a" à l'))).toThrow(/« type piece : » n'est pas déclaré/);
+  });
+});
+
+it('un paramètre du même nom que la valeur reçue se construit, dans une page dessinée', () => {
+  const swift = lire(apple(programme('composant "Bas" :', '>parametre site', '>texte site', 'composant "Haut" :', '>calcul site = "exemple.org"', '>Bas avec site site', 'page "accueil" dessinee pour 900 par 700 :', '>titre "A"', '>Haut')), /\.swift$/);
+  expect(swift).toContain('let siteRecu: String = site');
+  expect(swift).not.toContain('let site: String = site\n');
+});
+
+describe('modifier ou supprimer une fiche absente', () => {
+  const source = (action: string) => programme('source "s" :', '>adresse "https://exemple.org"', '>donnee piece :', '>>nom : texte', '>route "pieces" :', '>>lire une liste de piece', '>route "pieces/:id" :', '>>modifier piece', '>>supprimer piece', 'page "accueil" :', '>variable neuve = rien', '>titre "A"', '>bouton "B"', '>quand l\'utilisateur clique sur "B" :', '>>essayer :', `>>>${action}`, '>>>afficher "Fait"', '>>si erreur :', '>>>afficher erreur "{raison}"');
+  it('sans identifiant, c’est un refus que « si erreur » reçoit, sur toutes les cibles', () => {
+    for (const [action, dit] of [['supprimer neuve de "pieces" de la source "s"', 'Il n\'y a rien à supprimer.'], ['modifier neuve dans "pieces" de la source "s" avec nom = "x"', 'Il n\'y a rien à modifier.']] as const) {
+      expect(erreurs(source(action))).toEqual([]);
+      expect(lire(apple(source(action)), /PageAccueil\.swift$/)).toContain(`throw ErreurHumalis.refus("${dit}")`);
+      expect(kotlin(source(action))).toContain(dit);
+      expect(lire(windows(source(action)).fichiers, /PageAccueil\.cs$/)).toContain(dit);
+      expect(web(source(action))).toContain(dit.replace("'", "\\'"));
+    }
+  });
+  it('avec l’adresse écrite en entier, l’envoi part', () => {
+    const swift = lire(apple(source('modifier neuve dans "pieces/{1}" de la source "s" avec nom = "x"')), /PageAccueil\.swift$/);
+    expect(swift).not.toMatch(/if neuve != nil|rien à modifier/);
+    expect(swift).toContain('methode: "PATCH"');
+  });
+});

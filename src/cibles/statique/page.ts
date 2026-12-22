@@ -1219,10 +1219,7 @@ ${prise}${code}}
               : `await serveur.modifier(${chaine(action.adresse)}, ${x(action.objet)}.id, { ${action.changements
                   .map((c) => (camel(c.champ) === x(c.valeur) ? x(c.valeur) : `${camel(c.champ)}: ${x(c.valeur)}`))
                   .join(', ')} }${options});`;
-          // Une variable « = rien » pas encore lue n'a pas d'identifiant : rien n'est envoyé.
-          const facultatif = action.objet.type === 'variable' && this.contexte.facultatives?.has(action.objet.nom);
-          if (facultatif) e.bloc(`if (${x(action.objet)} !== null) {`, () => e.ligne(appel));
-          else e.ligne(appel);
+          e.ligne(appel);
           if (this.essaiEnCours) e.ligne(`if (serveur.echecs() > ${this.essaiEnCours}) return serveur.raison();`);
           else if (suivi) e.ligne(`if (${suivi}.refuse) ${this.arret}`);
           break;

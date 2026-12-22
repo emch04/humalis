@@ -1077,6 +1077,55 @@ page "accueil" :
     texte score
 `),
     'avant d\'être déclarée'),
+  e('variable-partagee-dans-fonction', 'sens', 'Une variable partagée lue dans une fonction qui rend une valeur',
+    'Une fonction qui rend une valeur ne lit que ce qu’on lui donne : la même question reçoit toujours la même réponse. Une suite d’actions (sans « rendre ») lit les variables partagées, elle.',
+    'Ajoute la variable aux valeurs reçues, et donne-la à l’appel.',
+    p(`
+variable brouillon = "" avec partagee
+
+fonction est_pret rend booleen :
+    rendre brouillon n'est pas vide
+
+page "accueil" :
+    titre "Brouillon"
+    si est_pret() est vrai :
+        texte "Prêt"
+`),
+    p(`
+variable brouillon = "" avec partagee
+
+fonction est_pret avec contenu (texte) rend booleen :
+    rendre contenu n'est pas vide
+
+page "accueil" :
+    titre "Brouillon"
+    si est_pret(brouillon) est vrai :
+        texte "Prêt"
+`),
+    'est une variable partagée : une fonction qui rend une valeur'),
+  e('ajouter-type-non-declare', 'syntaxe', 'Créer une valeur d’un type qui n’est pas déclaré',
+    '« ajouter piece avec nom "…" à pieces » crée une valeur du type « piece ». Une donnée du serveur n’est pas un type du programme : elle se crée sur le serveur.',
+    'Déclare un type avec les mêmes champs.',
+    p(`
+page "accueil" :
+    variable pieces = []
+    titre "Pièces"
+    bouton "Ajouter"
+    quand l'utilisateur clique sur "Ajouter" :
+        ajouter piece avec nom "cours.txt" à pieces
+`),
+    p(`
+type piece :
+    nom : texte
+
+page "accueil" :
+    variable pieces (liste de pieces) = []
+    titre "Pièces"
+    bouton "Ajouter"
+    quand l'utilisateur clique sur "Ajouter" :
+        ajouter piece avec nom "cours.txt" à pieces
+`),
+    'crée une valeur d\'un type du programme'),
   e('variable-existe-deja', 'sens', 'Une variable déclarée deux fois',
     'Une variable se déclare une seule fois. Pour changer sa valeur ensuite, on utilise « changer ».',
     'Remplace la seconde déclaration par : changer clics par 1.',

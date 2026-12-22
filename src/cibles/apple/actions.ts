@@ -1140,9 +1140,7 @@ export class EcrivainActions {
       else if (c.essai) e.ligne(`try await Serveur.commun.appelSansReponse(${adresse}, ${appel})`);
       else e.ligne(`guard await Serveur.commun.appelReussi(${adresse}, ${appel}) else { ${sortie(c)} }`);
     };
-    if (objet.opt && a.seul) {
-      e.bloc(`if ${objet.code} != nil {`, ecrire);
-    } else if (objet.opt) {
+    if (objet.opt && !a.seul) {
       const lu = this.v.vers(this.v.lireChamp({ code: 'objet', type: objet.type, opt: false }, 'id'), TEXTE);
       e.bloc(`if let objet = ${objet.code} {`, () => {
         e.ligne(`let ${id} = ${lu}`);

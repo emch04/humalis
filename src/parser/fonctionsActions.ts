@@ -43,7 +43,7 @@ function declarees(instructions: Instruction[], noms = new Set<string>()): Set<s
 }
 
 /** Une copie du corps où chaque valeur reçue porte son nouveau nom (« nom » → « nom_saluer »). */
-function renommer<T>(valeur: T, noms: Map<string, string>): T {
+export function renommer<T>(valeur: T, noms: Map<string, string>): T {
   const copie = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(copie);
     if (!v || typeof v !== 'object') return v;
@@ -74,7 +74,10 @@ function renommer<T>(valeur: T, noms: Map<string, string>): T {
     if (objet.type === 'TelechargementCsv' && liste?.type === 'Reference' && noms.has(liste.nom!)) resultat.fichier ??= liste.nom;
     // « {nom} », « {client.ville} », « {prix en FC} » dans un texte.
     if (objet.type === 'variable' && typeof objet.valeur === 'string') {
-      resultat.valeur = objet.valeur.replace(/^[^.\s]+/, (debut) => noms.get(debut) ?? debut);
+      // Un mot du langage peut porter le nom d'une valeur reçue : « {nombre de l} » ne lit pas la valeur « nombre ».
+      if (!/^\S+\s+(?:de|du|des)\s/.test(objet.valeur.trim())) resultat.valeur = objet.valeur.replace(/^[^.\s]+/, (debut) => noms.get(debut) ?? debut);
+      // « {en json de nom} » : un calcul, lu par l'analyse ; ses noms sont changés une fois lu.
+      if (/[\s*+/()-]/.test(objet.valeur.trim())) resultat.renommes = [...((objet.renommes as Record<string, string>[] | undefined) ?? []), Object.fromEntries(noms)];
     }
     return resultat;
   };

@@ -1654,12 +1654,18 @@ export class GenerateurPage implements HotePage {
     }
     const avant = new Map(this.portee.variables);
     e.bloc('Group {', () => {
-      for (const p of composant.parametres) {
+      const valeurs = composant.parametres.map((p) => {
         const donne = noeud.proprietes.find((x) => cleJson(x.nom) === cleJson(p.nom));
-        const valeur = donne ? this.argument(donne.valeur, p) : p.ouRien ? 'nil' : this.app.types.defaut(p.type);
-        e.ligne(`let ${nomSwift(p.nom)}: ${this.app.types.swift(p.type, p.ouRien === true)} = ${valeur}`);
-      }
-      for (const p of composant.parametres) this.portee.variables.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: p.ouRien === true, origine: origineParametre(`composant ${composant.nom}`, p.nom) });
+        return donne ? this.argument(donne.valeur, p) : p.ouRien ? 'nil' : this.app.types.defaut(p.type);
+      });
+      // « Lien avec site site » : la constante ne peut pas porter le nom de la valeur qu'elle reçoit.
+      const noms = composant.parametres.map((p) => {
+        let nom = nomSwift(p.nom);
+        while (valeurs.some((v) => new RegExp(`(?<![\\w.])${nom.replace(/`/g, '')}\\b`).test(v))) nom = `${nom.replace(/`/g, '')}Recu`;
+        return nom;
+      });
+      composant.parametres.forEach((p, i) => e.ligne(`let ${noms[i]}: ${this.app.types.swift(p.type, p.ouRien === true)} = ${valeurs[i]}`));
+      for (const [i, p] of composant.parametres.entries()) this.portee.variables.set(p.nom, { code: noms[i]!, type: p.type, opt: p.ouRien === true, origine: origineParametre(`composant ${composant.nom}`, p.nom) });
       this.ecrireCorps(e, contenuDeLAppel(noeud, composant));
     });
     this.restaurer(avant);

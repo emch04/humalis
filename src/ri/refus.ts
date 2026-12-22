@@ -1,4 +1,5 @@
-import type { Action, Application } from './types.js';
+import { messageEnLangues } from '../i18n/messages.js';
+import type { Action, Application, Ecran, Valeur } from './types.js';
 
 /**
  * Un « refuser » que rien ne rattrape, dans un événement : son message s'affiche et l'événement s'arrête, comme après un
@@ -55,8 +56,47 @@ function dire(actions: Action[], fonctions: ReadonlySet<string>, muet: boolean):
   return [...actions.slice(0, debut), { type: 'essayer', implicite: true, corps, siErreur, ...(corps[0]?.ligne !== undefined ? { ligne: corps[0].ligne } : {}) }];
 }
 
+/**
+ * « modifier fiche dans "…" », « supprimer fiche de "…" » avec une fiche qui n'est encore rien : l'envoi n'a pas d'identifiant.
+ * C'est un refus, que « si erreur » reçoit ; avant, la suite annonçait un succès. Quand l'adresse est écrite en entier
+ * (`seul`), la fiche ne sert pas à la former : l'envoi part.
+ */
+function avecFichesPresentes(application: Application): Application {
+  const codes = (application.langues ?? []).map((l) => l.code);
+  const refus = (fr: string): Action => {
+    const lu = codes.length > 1 ? messageEnLangues(fr, codes) : undefined;
+    const message: Valeur = { type: 'texte', parties: [{ texte: fr }], ...(lu ? { versions: lu.map((v) => ({ code: v.code, parties: [{ texte: v.texte }] })) } : {}) };
+    return { type: 'refus', message };
+  };
+  const ecran = <E extends Ecran>(e: E): E => {
+    const absentes = new Set([...e.etat, ...e.calculs].filter((v) => v.facultatif).map((v) => v.nom));
+    if (absentes.size === 0) return e;
+    const changer = (objet: unknown): unknown => {
+      if (Array.isArray(objet)) {
+        const neuf = objet.flatMap((o: unknown) => {
+          const a = changer(o) as Action;
+          if (!a || typeof a !== 'object' || (a.type !== 'suppression' && a.type !== 'modification') || a.seul || a.objet.type !== 'variable' || !absentes.has(a.objet.nom)) return [a];
+          return [{ type: 'si', test: { gauche: a.objet, operateur: 'rien' }, alors: [refus(a.type === 'suppression' ? "Il n'y a rien à supprimer." : "Il n'y a rien à modifier.")], sinon: [] } as Action, a];
+        });
+        return neuf.length !== objet.length || neuf.some((v, i) => v !== objet[i]) ? neuf : objet;
+      }
+      if (!objet || typeof objet !== 'object' || Object.getPrototypeOf(objet) !== Object.prototype) return objet;
+      let neuf = objet as Record<string, unknown>;
+      for (const [cle, valeur] of Object.entries(objet)) {
+        const v = changer(valeur);
+        if (v !== valeur) neuf = { ...neuf, [cle]: v };
+      }
+      return neuf;
+    };
+    return changer(e) as E;
+  };
+  const ecrans = application.ecrans.map(ecran), composants = application.composants.map(ecran);
+  return ecrans.some((e, i) => e !== application.ecrans[i]) || composants.some((c, i) => c !== application.composants[i]) ? { ...application, ecrans, composants } : application;
+}
+
 /** L'application dont chaque événement dit ses refus. Sans « refuser », c'est la même. */
-export function avecRefusDits(application: Application): Application {
+export function avecRefusDits(recue: Application): Application {
+  const application = avecFichesPresentes(recue);
   const fonctions = fonctionsQuiRefusent(application);
   const changer = (objet: unknown): unknown => {
     if (Array.isArray(objet)) {

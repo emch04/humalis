@@ -147,6 +147,8 @@ export const AUTRES_LANGUES: Record<string, AutresLangues> = {
   "Le fichier n'a pas pu être lu.": { es: 'No se ha podido leer el archivo.', pt: 'Não foi possível ler o ficheiro.', sw: 'Faili haikuweza kusomwa.', ln: 'Fichier ekokaki kotangama te.' },
   'Ce fichier est trop gros : 25 Mo au plus.': { es: 'Este archivo es demasiado grande: 25 MB como máximo.', pt: 'Este ficheiro é demasiado grande: 25 MB no máximo.', sw: 'Faili hii ni kubwa mno: isizidi MB 25.', ln: 'Fichier oyo eleki monene: 25 Mo na suka.' },
   "Choisissez d'abord un fichier.": { es: 'Elija primero un archivo.', pt: 'Escolha primeiro um ficheiro.', sw: 'Chagua faili kwanza.', ln: 'Pona liboso fichier moko.' },
+  "Il n'y a rien à modifier.": { es: 'No hay nada que modificar.', pt: 'Não há nada para alterar.', sw: 'Hakuna cha kubadilisha.', ln: 'Eloko ya kobongola ezali te.' },
+  "Il n'y a rien à supprimer.": { es: 'No hay nada que eliminar.', pt: 'Não há nada para eliminar.', sw: 'Hakuna cha kufuta.', ln: 'Eloko ya kolongola ezali te.' },
   'AAAA-MM-JJ': { es: 'AAAA-MM-DD', pt: 'AAAA-MM-DD', sw: 'YYYY-MM-DD', ln: 'AAAA-MM-JJ' },
   'Fermer le message': { es: 'Cerrar el mensaje', pt: 'Fechar a mensagem', sw: 'Funga ujumbe', ln: 'Kanga nsango' },
   'Aller au contenu': { es: 'Ir al contenido', pt: 'Ir para o conteúdo', sw: 'Nenda kwenye maudhui', ln: 'Kende na makambo ya lokasa' },

@@ -16,7 +16,7 @@ import { estChargement, estEssaiPersistance } from '../parser/persistance.js';
 import { verifierFuseaux } from './fuseaux.js';
 import { verifierFonctionParallele } from './parallele.js';
 import { analyserPublication } from './site.js';
-import { nomsLances } from '../parser/fonctionsActions.js';
+import { nomsLances, renommer } from '../parser/fonctionsActions.js';
 import { analyserFormes } from './formes.js';
 import { analyserTempsReel, estRouteTempsReel } from './temps-reel.js';
 import { estStyleDefini } from '../cibles/commun/styles-natifs.js';
@@ -164,6 +164,10 @@ import { lireStatutDeLErreur, STATUT_DE_L_ERREUR } from './statut-erreur.js';
 import { type Dimension, DIMENSION_ANGLE, SANS_UNITE, mesureEcrite, uniteComposee, multiplierDimensions, diviserDimensions, memesDimensions, sansDimension, decrireDimension, symboleDe, motDeLUnite } from './unites.js';
 
 /** Un nombre de cette dimension ; un nombre sans unité quand la dimension s'annule (« distance / distance »). */
+/** Le calcul d'un texte, dans une fonction d'actions recopiée : il lit ses valeurs sous leur nouveau nom. */
+const avecNoms = (expression: Expression, partie: PartieChaine): Expression =>
+  (partie.renommes ?? []).reduce((lue, noms) => renommer(lue, new Map(Object.entries(noms))), expression);
+
 function nombreEn(dimension: Dimension | undefined): TypeValeur {
   return dimension && !sansDimension(dimension) ? { genre: 'nombre', unite: dimension } : NOMBRE;
 }
@@ -434,6 +438,8 @@ interface Liens {
   ia?: { noms: string[]; serveur: string; droit?: boolean; donnees?: Donnee[] };
   /** Les IA déclarées sur l'appareil, par nom. */
   iasAppareil?: Map<string, DeclarationIaAppareil>;
+  /** Les variables partagées du programme : une fonction qui rend une valeur ne les lit pas. */
+  partagees?: Set<string>;
   /** Les agents déclarés en haut du fichier, qui tournent sur l'appareil, par nom. */
   agentsAppareil?: Map<string, AgentAppareil>;
   /** Les agents déclarés sur les serveurs et leurs routes ouvertes (« connecte peut parler a agent "…" »). */
@@ -702,6 +708,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   const comptesDuProjet = serviceDesComptes(programme.serveurs) ?? programme.serveurs[0];
   const liens: Liens = { actionsParametres: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, (a.parametres ?? []).map((p) => p.nom)] as [string, string[]])))), resumes: new Set(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.resumes ?? []).map((x) => `${adresseNormalisee(r.adresse)}/${simplifier(x.nom).replace(/_/g, '-')}`)))), champsCompte: programme.serveurs.flatMap((s) => (s.champsCompte ?? []).map((c) => c.nom)), payees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.apresPaiement ? [[r.apresPaiement.donnee, r.adresse] as [string, string]] : [])))), ia: ((s) => (s ? { noms: [...(s.ia ? [''] : []), ...(s.iasNommees ?? []).map((n) => n.nom)], serveur: s.nom, droit: s.droitIa !== undefined, donnees: s.donnees } : undefined))(programme.serveurs.find((s) => s.ia || s.iasNommees?.length)), agents: (() => { const noms: string[] = []; const routes = new Map<string, string>(); let serveur = ''; for (const s of programme.serveurs) { if (s.agents?.length) { if (!serveur) serveur = s.nom; for (const a of s.agents) noms.push(a.nom); } for (const r of s.routes) if (r.droitAgent) routes.set(r.droitAgent.agent, adresseRouteAgent(r.adresse)); } return noms.length ? { noms, routes, serveur } : undefined; })(), typesIa: programme.typesDeclares ?? [], serveursSens: programme.serveurs, actionsDonnees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, a.donnee] as [string, string])))), documentsDonnees: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).map((d) => [d.nom, d.donnee] as [string, string]))), documents: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).flatMap((d) => { const route = s.routes.find((r) => r.regles.some((x) => x.donnee === d.donnee && x.actions.includes('lire'))); return route ? [[d.nom, route.adresse] as [string, string]] : []; }))), actions: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, r.adresse] as [string, string])))), sources: new Map(), parleEnDirect: parleEnDirect(programme), serveur: programme.serveurs[0]?.nom, connexionGoogle: comptesDuProjet?.connexionGoogle !== undefined, connexionApple: comptesDuProjet?.connexionApple !== undefined, connexionCleAcces: comptesDuProjet?.connexionCleAcces !== undefined, doubleAuthentification: comptesDuProjet?.doubleAuthentification !== undefined, suppressionCompte: (comptesDuProjet?.routes ?? []).some((r) => r.regles.some((x) => x.soi && x.actions.includes('supprimer'))), comptes: { invitations: comptesDuProjet?.invitations !== undefined, oublie: comptesDuProjet?.motDePasseOublie !== undefined, inscription: comptesDuProjet?.inscriptionLibre !== undefined }, fidelite: programme.serveurs[0]?.fidelite, routes: new Map(), donnees: new Map() };
   liens.services = programme.serveurs.map((s) => s.nom);
+  liens.partagees = new Set(programme.partages.map((p) => p.nom));
   liens.salons = new Map(programme.serveurs.flatMap((s) => (s.salons ?? []).map((x) => [x.nom, s.nom] as [string, string])));
   liens.servicesDesRoutes = new Map(programme.serveurs.flatMap((s) => s.routes.map((r) => [adresseNormalisee(r.adresse), s.nom] as [string, string])));
   for (const serveur of programme.serveurs) {
@@ -5804,7 +5811,7 @@ class AnalysePage {
   private calculDuTexte(partie: PartieChaine, habillage: { chemin: string; devise?: FormatDevise; forme?: 'dateLongue' | 'lettres' }, ligne: number): void {
     let expression: Expression;
     try {
-      expression = lireExpressionDuTexte(habillage.chemin, ligne, this.typesConstructibles());
+      expression = avecNoms(lireExpressionDuTexte(habillage.chemin, ligne, this.typesConstructibles()), partie);
     } catch (erreur) {
       if (!(erreur instanceof ErreurSyntaxique)) throw erreur;
       this.erreur(`le texte utilise {${partie.valeur}}, que Humalis ne sait pas lire : ${erreur.message}.`, ligne);
@@ -5832,7 +5839,7 @@ class AnalysePage {
     if (!lu || !unite) return false;
     let expression: Expression;
     try {
-      expression = lireExpressionDuTexte(lu[1]!, ligne, this.typesConstructibles());
+      expression = avecNoms(lireExpressionDuTexte(lu[1]!, ligne, this.typesConstructibles()), partie);
     } catch (erreur) {
       if (!(erreur instanceof ErreurSyntaxique)) throw erreur;
       this.erreur(`le texte utilise {${partie.valeur}}, que Humalis ne sait pas lire : ${erreur.message}.`, ligne);
@@ -6550,6 +6557,9 @@ class AnalysePage {
       );
     } else if (boucle !== undefined) {
       this.erreur(`« ${nom} » n'existe que dans la boucle de la ligne ${boucle}.`, ligne);
+    } else if (this.fonctionOuverte && this.liens.partagees?.has(nom)) {
+      const fonction = this.fonctionOuverte.info.definition.nom;
+      this.erreur(`« ${nom} » est une variable partagée : une fonction qui rend une valeur ne lit que ce qu'on lui donne. Ajoutez-la à ses valeurs (« fonction ${fonction} avec … et ${nom} … »), et donnez-la à chaque appel.`, ligne);
     } else if (languesActives.size === 0 && (simplifier(nom) === 'langue' || langueDuMot(nom)?.disponible)) {
       // « si langue est anglais » sans bloc « langues » : le bloc manque, pas une variable.
       this.sansBlocLangues(nom, ligne);
