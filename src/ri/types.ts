@@ -173,7 +173,7 @@ export interface Application {
 /** Une phrase de conversation en direct, de son ou de fil. `parler` porte la source, l'adresse, les valeurs et la variable qui suit l'appel. */
 export type ActionVoixRI =
   | { type: 'voix'; operation: 'parler'; source: string; adresse: string; morceaux?: MorceauAdresseRI[]; parametres: { cle: string; valeur: Valeur }[]; variable: string }
-  | { type: 'voix'; operation: 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' }
+  | { type: 'voix'; operation: 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'arreterEnregistrement' }
   | { type: 'voix'; operation: 'basDuFil'; fil: string };
 
 /** Une API existante : ce que le code produit doit savoir pour l'appeler. Un jeton secret n'y figure jamais. */
@@ -1495,7 +1495,7 @@ type ActionSeule =
   | { type: 'activationNotifications' }
   /** « photo dans image ». */
   | { type: 'prisePhoto'; variable: string }
-  | { type: 'enregistrerAudio' | 'enregistrerVideo' | 'scannerDocument' | 'recadrerPhoto'; variable: string }
+  | { type: 'enregistrerAudio' | 'enregistrerVideo' | 'scannerDocument' | 'recadrerPhoto'; variable: string; sansFenetre?: boolean }
   /** « position dans lieu ». */
   | { type: 'localisation'; variable: string }
   /** « scanner code dans valeur ». */
@@ -1655,7 +1655,7 @@ export type Valeur =
   /** « mouvement est reduit » : la personne a demandé de réduire les animations. */
   | { type: 'mouvementReduit' }
   /** « micro est coupe » d'une conversation, « un son joue », « "fil" est remonte » (`fil` : l'identifiant du bloc). */
-  | { type: 'voix'; etat: 'microCoupe' | 'sonJoue' | 'filRemonte'; fil?: string }
+  | { type: 'voix'; etat: 'microCoupe' | 'sonJoue' | 'filRemonte' | 'enregistre'; fil?: string }
   /** « verification humaine » dans une action : le jeton du contrôle anti-robots de la page. */
   | { type: 'jetonVerification' }
   /** « adresse de la source "centrale" » : l'adresse de base de la source, telle que réglée pour la construction. */

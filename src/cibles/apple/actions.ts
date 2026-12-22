@@ -778,7 +778,7 @@ export class EcrivainActions {
         e.ligne(`FilsHumalis.communs.fil(${chaineSwift(a.fil)}).allerEnBas()`);
         return;
       default:
-        e.ligne({ raccrocher: 'ConversationHumalis.commune.raccrocher()', couperMicro: 'ConversationHumalis.commune.couperMicro()', activerMicro: 'ConversationHumalis.commune.activerMicro()', couperParole: 'ConversationHumalis.commune.couperParole()', arreterSons: 'SonsHumalis.communs.arreter()' }[a.operation]);
+        e.ligne({ raccrocher: 'ConversationHumalis.commune.raccrocher()', couperMicro: 'ConversationHumalis.commune.couperMicro()', activerMicro: 'ConversationHumalis.commune.activerMicro()', couperParole: 'ConversationHumalis.commune.couperParole()', arreterSons: 'SonsHumalis.communs.arreter()', arreterEnregistrement: '' }[a.operation]);
     }
   }
 

@@ -2953,6 +2953,9 @@ class AnalysePage {
       this.sousBloc(instruction.sinon, contexte, place);
     } else if (['PrisePhoto', 'EnregistrementMedia', 'ScanDocument', 'RecadragePhoto'].includes(instruction.type)) {
       const fichier = instruction as PrisePhoto | EnregistrementMedia | ScanDocument | RecadragePhoto;
+      // Sans fenêtre, rien à l'écran ne demande l'accord de la personne : le micro ne s'ouvre que sur son geste.
+      const { sansGeste } = fichier.type === 'EnregistrementMedia' && fichier.sansFenetre ? this.placeGeste(contexte) : { sansGeste: undefined };
+      if (sansGeste) this.erreur(`« enregistrer audio … sans fenetre » ouvre le micro : il lui faut le geste de la personne (un clic), pas ${sansGeste === 'chargement' ? 'l’ouverture de la page' : 'une minuterie'}.`, fichier.ligne);
       const symbole = this.variable(fichier.variable, fichier.ligne);
       if (!symbole) return;
       const type = typeFichierChoisi(false);
@@ -6455,7 +6458,7 @@ class AnalysePage {
       this.fil(action);
       return;
     }
-    if (action.operation === 'arreterSons') return;
+    if (action.operation === 'arreterSons' || action.operation === 'arreterEnregistrement') return;
     if (action.operation !== 'parler') {
       this.conversationAttendue(phrase, action.ligne);
       return;
@@ -6595,7 +6598,7 @@ const TYPE_FIDELITE: TypeValeur = {
 
 const PHRASES_VOIX: Record<ActionVoix['operation'], string> = {
   parler: 'parler en direct', raccrocher: 'raccrocher', couperMicro: 'couper micro', activerMicro: 'activer micro',
-  couperParole: 'couper la parole', arreterSons: 'arreter le son', basDuFil: 'aller en bas de',
+  couperParole: 'couper la parole', arreterSons: 'arreter le son', basDuFil: 'aller en bas de', arreterEnregistrement: 'arreter l\'enregistrement',
 };
 
 /** Ce qu'une fonction ne peut pas faire (elle calcule une valeur) : le nom de l'action, ou rien. */

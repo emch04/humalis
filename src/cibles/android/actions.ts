@@ -114,7 +114,7 @@ export class EcrivainActions {
             e.ligne(`FilsHumalis.fil(${chaineKotlin(a.fil)}).allerEnBas()`);
             return;
           default:
-            e.ligne({ raccrocher: 'ConversationHumalis.raccrocher()', couperMicro: 'ConversationHumalis.couperMicro()', activerMicro: 'ConversationHumalis.activerMicro()', couperParole: 'ConversationHumalis.couperParole()', arreterSons: 'SonsHumalis.arreter()' }[a.operation]);
+            e.ligne({ raccrocher: 'ConversationHumalis.raccrocher()', couperMicro: 'ConversationHumalis.couperMicro()', activerMicro: 'ConversationHumalis.activerMicro()', couperParole: 'ConversationHumalis.couperParole()', arreterSons: 'SonsHumalis.arreter()', arreterEnregistrement: '' }[a.operation]);
             return;
         }
       case 'affectation': {

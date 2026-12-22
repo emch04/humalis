@@ -10,6 +10,7 @@
  *     raccrocher      couper micro      activer micro      couper la parole      si micro est coupe :
  *     si un son joue :      arreter le son
  *     si "fil" est remonte :      aller en bas de "fil"
+ *     si un enregistrement est en cours :      arreter l'enregistrement
  *
  * Les petits mots (« un », « le », « la », « de ») sont écartés par le lexer.
  */
@@ -19,7 +20,7 @@ import { ErreurSyntaxique } from './erreurs.js';
 import type { FluxTokens } from './fluxTokens.js';
 import { estLeMot } from './parser.js';
 
-export type OperationVoix = 'parler' | 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'basDuFil';
+export type OperationVoix = 'parler' | 'raccrocher' | 'couperMicro' | 'activerMicro' | 'couperParole' | 'arreterSons' | 'basDuFil' | 'arreterEnregistrement';
 
 export interface ActionVoix {
   type: 'ActionVoix';
@@ -39,7 +40,7 @@ export interface ActionVoix {
 /** « micro est coupe » (d'une conversation), « un son joue », « "fil" est remonte » : vrai ou faux. */
 export interface ValeurVoix {
   type: 'ValeurVoix';
-  etat: 'microCoupe' | 'sonJoue' | 'filRemonte';
+  etat: 'microCoupe' | 'sonJoue' | 'filRemonte' | 'enregistre';
   fil?: string;
   bloc?: string;
   ligne: number;
@@ -126,7 +127,7 @@ export function analyserActionVoix(flux: FluxTokens, outils: Outils, deLaPersonn
     for (let i = 0; i < mots.length; i++) flux.avancer();
     return { type: 'ActionVoix', operation, ligne };
   };
-  const neuve = seule('couperParole', 'couper', 'parole') ?? seule('arreterSons', 'arreter', 'son');
+  const neuve = seule('couperParole', 'couper', 'parole') ?? seule('arreterSons', 'arreter', 'son') ?? seule('arreterEnregistrement', 'arreter', 'enregistrement');
   if (neuve) return neuve;
   if (suite(flux, 'aller', 'en', 'bas') && flux.regarder(3).type === 'CHAINE') {
     for (let i = 0; i < 3; i++) flux.avancer();
@@ -139,9 +140,18 @@ export function analyserActionVoix(flux: FluxTokens, outils: Outils, deLaPersonn
   return undefined;
 }
 
+/** « un enregistrement est en cours » (« n'est pas en cours ») : combien de mots, et si c'est l'inverse. */
+function enregistrementEnCours(flux: FluxTokens, i: number): { mots: number; pas: boolean } | undefined {
+  if (!estLeMot(flux.regarder(i), 'enregistrement') || !estLeMot(flux.regarder(i + 1), 'est')) return undefined;
+  const pas = estLeMot(flux.regarder(i + 2), 'pas');
+  const suivant = i + (pas ? 3 : 2);
+  return estLeMot(flux.regarder(suivant), 'en') && estLeMot(flux.regarder(suivant + 1), 'cours') ? { mots: pas ? 5 : 4, pas } : undefined;
+}
+
 /** « son joue », « "fil" est remonte » (« n'est pas remonte ») commencent ici. */
 export function commenceTestVoix(flux: FluxTokens, i: number): boolean {
   if (estLeMot(flux.regarder(i), 'son') && estLeMot(flux.regarder(i + 1), 'joue')) return true;
+  if (enregistrementEnCours(flux, i) !== undefined) return true;
   if (flux.regarder(i).type !== 'CHAINE' || !estLeMot(flux.regarder(i + 1), 'est')) return false;
   return estLeMot(flux.regarder(i + 2), 'remonte') || (estLeMot(flux.regarder(i + 2), 'pas') && estLeMot(flux.regarder(i + 3), 'remonte'));
 }
@@ -149,6 +159,11 @@ export function commenceTestVoix(flux: FluxTokens, i: number): boolean {
 export function analyserTestVoix(flux: FluxTokens, deLaPersonne: boolean): Comparaison | undefined {
   const { ligne } = flux.actuel();
   const test = (gauche: ValeurVoix, pas = false): Comparaison => ({ type: 'Comparaison', gauche, operateur: pas ? 'faux' : 'vrai', seule: true, ligne });
+  const enregistre = enregistrementEnCours(flux, 0);
+  if (enregistre) {
+    for (let i = 0; i < enregistre.mots; i++) flux.avancer();
+    return test({ type: 'ValeurVoix', etat: 'enregistre', ligne }, enregistre.pas);
+  }
   if (commenceTestVoix(flux, 0)) {
     const debut = flux.avancer();
     flux.avancer();

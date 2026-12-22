@@ -10611,6 +10611,37 @@ Each recording opens a screen with the duration, Start, Stop, playback, Start ov
 
 A scanned document is always a PDF; `facture.apercu` shows an image of its first page.
 
+### Recording the voice without a window
+
+For a "mic" button next to a field, a whole screen is too much. Write **`sans fenetre`**: the page's own button is
+enough.
+
+```humalis
+page "message" :
+    titre "Message"
+    variable note = rien
+    bouton "Parler"
+    si un enregistrement est en cours :
+        texte "Je t'écoute…"
+    quand l'utilisateur clique sur "Parler" :
+        si un enregistrement est en cours :
+            arreter l'enregistrement
+        sinon :
+            changer note par rien
+            enregistrer audio dans note sans fenetre
+            si note n'est pas rien :
+                afficher "Message enregistré."
+```
+
+- The rest of the event waits for the end: the next line has the file. It is sent like a chosen file
+  (`envoyer fichier note vers …`).
+- `arreter l'enregistrement` ends it and hands over the file; `si un enregistrement est en cours :` (or `n'est pas en cours`)
+  changes the page meanwhile. One recording at a time, ten minutes at most.
+- Mic refused, or nothing recorded: the variable does not change, and the person reads why if the mic is refused.
+  Leaving the page throws the recording away and turns the mic off.
+- The mic only opens on a gesture from the person: never when the page opens, nor from a timer.
+- **Targets**: web and desktop. The others refuse the sentence, with its line; `enregistrer audio dans note` works there.
+
 ## 36. Debugging
 
 ### An error shows its Humalis line

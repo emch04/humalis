@@ -1461,7 +1461,7 @@ class Construction {
           actions.push({ type: 'prisePhoto', variable: instruction.variable });
           break;
         case 'EnregistrementMedia':
-          actions.push({ type: instruction.media === 'audio' ? 'enregistrerAudio' : 'enregistrerVideo', variable: instruction.variable });
+          actions.push({ type: instruction.media === 'audio' ? 'enregistrerAudio' : 'enregistrerVideo', variable: instruction.variable, ...(instruction.sansFenetre ? { sansFenetre: true } : {}) });
           break;
         case 'EnregistrerImage':
           actions.push({ type: 'enregistrerImage', image: this.valeur(instruction.image), chemin: this.valeur(instruction.chemin), ligne: instruction.ligne });

@@ -3179,7 +3179,13 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     const debut = flux.avancer();
     const media = flux.avancer().valeur as 'audio' | 'video';
     flux.avancer();
-    return { type: 'EnregistrementMedia', media, variable: flux.attendreNom('la variable qui reçoit le fichier').nom, ligne: debut.ligne };
+    const variable = flux.attendreNom('la variable qui reçoit le fichier').nom;
+    const sansFenetre = estLeMot(flux.actuel(), 'sans') && estLeMot(flux.regarder(1), 'fenetre');
+    if (sansFenetre) {
+      if (media === 'video') throw new ErreurSyntaxique('« sans fenetre » enregistre la voix seule : une vidéo montre ce que la caméra voit. Écrivez enregistrer video dans clip.', debut.ligne);
+      flux.avancer(); flux.avancer();
+    }
+    return { type: 'EnregistrementMedia', media, ...(sansFenetre ? { sansFenetre } : {}), variable, ligne: debut.ligne };
   }
   if (estEnregistrerImage(flux)) return analyserEnregistrerImage(flux, analyserExpression);
   if (estEtalonnerCamera(flux)) return analyserEtalonnerCamera(flux, analyserFacteurSeul);

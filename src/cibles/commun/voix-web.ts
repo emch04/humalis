@@ -363,11 +363,12 @@ export function actionVoixJs(a: ActionVoixRI, x: (v: Valeur) => string, adresse:
     case 'basDuFil':
       return `allerEnBasDuFil(${JSON.stringify(a.fil)});`;
     default:
-      return `${{ raccrocher: 'raccrocherDirect', couperMicro: 'couperMicroDirect', activerMicro: 'activerMicroDirect', couperParole: 'couperParoleDirect', arreterSons: 'arreterLesSons' }[a.operation]}();`;
+      return `${{ raccrocher: 'raccrocherDirect', couperMicro: 'couperMicroDirect', activerMicro: 'activerMicroDirect', couperParole: 'couperParoleDirect', arreterSons: 'arreterLesSons', arreterEnregistrement: 'arreterEnregistrement' }[a.operation]}();`;
   }
 }
 
 export function valeurVoixJs(v: Extract<Valeur, { type: 'voix' }>): string {
   if (v.etat === 'filRemonte') return `filRemonte(${JSON.stringify(v.fil ?? '')})`;
+  if (v.etat === 'enregistre') return 'unEnregistrementEnCours()';
   return v.etat === 'microCoupe' ? 'microDirectCoupe()' : 'unSonJoue()';
 }

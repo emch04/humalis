@@ -10675,6 +10675,37 @@ Chaque enregistrement ouvre un écran avec la durée, Démarrer, Arrêter, la r�
 
 Un document scanné est toujours un PDF ; `facture.apercu` montre l’image de sa première page.
 
+### Enregistrer la voix sans fenêtre
+
+Pour un bouton « micro » à côté d'un champ, un écran entier est de trop. Écrivez **`sans fenetre`** : le bouton de
+la page suffit.
+
+```humalis
+page "message" :
+    titre "Message"
+    variable note = rien
+    bouton "Parler"
+    si un enregistrement est en cours :
+        texte "Je t'écoute…"
+    quand l'utilisateur clique sur "Parler" :
+        si un enregistrement est en cours :
+            arreter l'enregistrement
+        sinon :
+            changer note par rien
+            enregistrer audio dans note sans fenetre
+            si note n'est pas rien :
+                afficher "Message enregistré."
+```
+
+- La suite de l'événement attend la fin : la ligne d'après a le fichier. Il s'envoie comme un fichier choisi
+  (`envoyer fichier note vers …`).
+- `arreter l'enregistrement` finit et rend le fichier ; `si un enregistrement est en cours :` (ou `n'est pas en cours`)
+  change la page pendant ce temps. Un seul enregistrement à la fois, dix minutes au plus.
+- Micro refusé, ou rien d'enregistré : la variable ne change pas, et la personne lit pourquoi si le micro est refusé.
+  Quitter la page jette l'enregistrement et éteint le micro.
+- Le micro ne s'ouvre que sur un geste de la personne : jamais à l'ouverture de la page, ni par une minuterie.
+- **Cibles** : le web et le bureau. Les autres refusent la phrase, avec sa ligne ; `enregistrer audio dans note` y marche.
+
 ## 36. Déboguer
 
 ### Une erreur montre sa ligne Humalis

@@ -58,7 +58,7 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
   mot({
     mot: 'enregistrer', categorie: 'action', concept: 'action.enregistrerMedia',
     cibles: ecran('MediaRecorder et getUserMedia', null), couvre: [],
-    description: '« enregistrer audio dans note » ou « enregistrer video dans clip » : capture un fichier après validation.',
+    description: '« enregistrer audio dans note » ou « enregistrer video dans clip » : capture un fichier après validation. « enregistrer audio dans note sans fenetre » : le bouton de la page suffit, « arreter l\'enregistrement » finit.',
     exemple: AU_CLIC('        enregistrer audio dans note', '    variable note = rien\n'),
   }),
   mot({

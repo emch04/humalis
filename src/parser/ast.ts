@@ -1679,10 +1679,11 @@ export interface Localisation {
   ligne: number;
 }
 
-/** « enregistrer audio/video dans fichier » : le résultat est un fichier. */
+/** « enregistrer audio/video dans fichier » : le résultat est un fichier. « sans fenetre » : aucun écran, « arreter l'enregistrement » le termine. */
 export interface EnregistrementMedia {
   type: 'EnregistrementMedia';
   media: 'audio' | 'video';
+  sansFenetre?: boolean;
   variable: string;
   ligne: number;
 }

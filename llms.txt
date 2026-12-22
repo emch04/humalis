@@ -2751,6 +2751,9 @@ serveur "boutique" :
 - HUM-3714 Un jeton dans l’adresse de la conversation : partirait dans l'adresse de la conversation
 - HUM-3715 Un jeton secret pour une conversation en direct : ne porte pas de conversation en direct
 - HUM-3716 Un jeton public rangé ailleurs que dans la connexion : un jeton part par la connexion elle-même
+- HUM-3719 Une vidéo enregistrée sans fenêtre : enregistre la voix seule
+- HUM-3720 Un enregistrement sans fenêtre qui part tout seul : il lui faut le geste de la personne
+- HUM-3721 Une cible sans enregistrement sans fenêtre : n'est pas encore produit pour la cible
 - HUM-3717 Une cible sans conversation en direct : n'est pas produit pour la cible
 - HUM-3718 Une source sans adresse complète dans une application installée : demande une adresse complète pour la cible
 - HUM-3800 Image manquante après « niveaux de gris de » : il manque l’image après « niveaux de gris de »
