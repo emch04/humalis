@@ -1906,10 +1906,12 @@ private func boiteSeuleHumalis(_ s: StyleHumalis) -> StyleHumalis {
 }
 
 private struct VoileHumalis: View {
+    /** « ::backdrop » écrit par le projet ; sans lui, celui du site. */
+    var style: StyleHumalis? = nil
     let fermer: (() -> Void)?
     var body: some View {
         // « ::backdrop » du site : rgb(0 0 0 / 0.45).
-        Color.black.opacity(0.45).ignoresSafeArea().contentShape(Rectangle()).onTapGesture { fermer?() }.accessibilityHidden(true)
+        (style.map { $0.fo?.first?.c?.couleurHumalis ?? .clear } ?? Color.black.opacity(0.45)).ignoresSafeArea().contentShape(Rectangle()).onTapGesture { fermer?() }.accessibilityHidden(true)
     }
 }
 
@@ -2050,7 +2052,7 @@ struct FenetreDessineeHumalis<Contenu: View>: View {
             let x = ContexteDessin(z: z, vue: g.size)
             let (coin, marges) = place(x, g.size)
             ZStack {
-                VoileHumalis(fermer: obligatoire ? nil : { ouverte = false })
+                VoileHumalis(style: styles["voile"], fermer: obligatoire ? nil : { ouverte = false })
                 #if os(macOS)
                 if !obligatoire { Button("") { ouverte = false }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
                 #endif

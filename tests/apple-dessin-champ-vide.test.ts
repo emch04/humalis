@@ -148,3 +148,12 @@ it('Apple, page dessinée : une police déjà sur l’appareil s’emploie par s
   expect(dessin).toContain('"f":"monospace"');
   expect(dessin).not.toMatch(/"f":"(Inconnue|-apple-system)"/);
 });
+
+it('Apple, page dessinée : « ::backdrop » fait le voile d’une fenêtre, et l’aperçu donne le titre de la fenêtre du Mac', () => {
+  const r = compiler(programme('utiliser style "./page.css"', '', 'page "reglages" en pleine fenetre dessinee pour 1440 par 900 :', '>apercu :', '>>titre "Réglages"', '>titre "A"', '>bouton "Ouvrir"', '>quand l\'utilisateur clique sur "Ouvrir" :', '>>montrer "Menu"', '>fenetre "Menu" avec style "leger" :', '>>texte "T"'));
+  expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+  const { fichiers } = genererProjetApple(r.application!, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./page.css', 'dialog.leger::backdrop{background:transparent}']]) });
+  const code = String(fichiers.get('Essai/Pages/PageReglages.swift'));
+  expect(code).toMatch(/titre: "Réglages"\)/);
+  expect(code).toMatch(/styles: \[[^\n]*"voile": /);
+});

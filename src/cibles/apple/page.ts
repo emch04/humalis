@@ -1146,6 +1146,8 @@ export class GenerateurPage implements HotePage {
   }
 
   private titreCode(titre: string): string {
+    // « apercu : titre "Réglages" » : le titre que la page se donne, dans l'onglet du site comme dans la fenêtre.
+    if (this.ecran.apercu?.titre) return this.valeurs.texte(this.ecran.apercu.titre);
     const premier = (noeuds: NoeudVue[]): Valeur | undefined => {
       for (const n of noeuds) {
         if (n.type === 'element' && n.genre === 'titre') return n.contenu;

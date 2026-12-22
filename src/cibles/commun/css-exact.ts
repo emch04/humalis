@@ -89,7 +89,7 @@ export interface StyleJ {
 interface ChoixHas { c: Compose; direct: boolean; suivant?: true }
 interface Selecteur { parties: Compose[]; liens: string[]; pseudo?: Pseudo }
 /** « valeur » et « piste » : les deux parties d'une barre de progression (« ::-webkit-progress-value », « ::-webkit-progress-bar »). */
-type Pseudo = 'before' | 'after' | 'placeholder' | 'valeur' | 'piste';
+type Pseudo = 'before' | 'after' | 'placeholder' | 'valeur' | 'piste' | 'voile';
 /**
  * Une partie d'un sélecteur. « impossible » : le traducteur ne sait pas la lire (la règle est écartée) ;
  * « jamais » : elle ne convient à aucun élément d'un dessin, qui n'a ni attribut ni état (survol, focus…).
@@ -352,6 +352,9 @@ function lireSelecteur(brut: string): Selecteur | undefined {
   if (avant) { pseudo = avant[1] as Pseudo; texte = texte.slice(0, avant.index); }
   const barre = /::-webkit-progress-(value|bar)\s*$/.exec(texte);
   if (barre) { pseudo = barre[1] === 'value' ? 'valeur' : 'piste'; texte = texte.slice(0, barre.index); }
+  // « dialog::backdrop » : le voile derrière une fenêtre.
+  const voile = /::backdrop\s*$/.exec(texte);
+  if (voile) { pseudo = 'voile'; texte = texte.slice(0, voile.index); }
   const morceaux: string[] = [];
   const liens: string[] = [];
   let courant = '', profondeur = 0;
@@ -1114,6 +1117,8 @@ export class CssExact {
           const entree = calcul.entree!;
           resolution.ajouter(enfant.noeud, entree);
           if (entree.selon) this.noterEtats(resolution, conds, [entree.selon.cas, entree.selon.avant ?? [], entree.selon.apres ?? []]);
+          const voile = enfant.noeud.type === 'fenetre' ? this.declarationsDe(enfant, DEDANS, 'voile') : [];
+          if (voile.length) resolution.ajouterPartie(enfant.noeud, 'voile', this.ref(this.appliquer(voile, milieu.herite, dessin, 'block').style));
         }
         if (enfant.iconeDe) {
           const codes = cas.milieux.map((m) => this.ref(m.style));
