@@ -7570,6 +7570,11 @@ page "connexion" :
 - `si utilisateur est connecte :`, `si utilisateur est admin :`,
   `se connecter`, `se deconnecter` gèrent la session.
 
+Dans une application iPhone, iPad, Mac, Android ou Windows, une coupure ne ferme pas la session. Si le serveur ne
+répond pas, la personne reste connectée, avec son rôle, et ses pages `reservee a connecte` s'ouvrent ; chaque requête dit
+elle-même que le serveur n'a pas répondu. L'application redemande seule, et seul un refus du serveur ramène à la
+connexion. Les jetons s'effacent alors de l'appareil. Sur un site, la page demande au serveur qui est là à chaque ouverture.
+
 ### Réagir à un échec
 
 ```humalis

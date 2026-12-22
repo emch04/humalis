@@ -1791,11 +1791,13 @@ import java.net.URLEncoder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 const val PAS_DE_REPONSE = "Le serveur n'a pas répondu."
 
@@ -2483,15 +2485,21 @@ object Session {
     private const val CLE_JETON = "humalis.jeton"
     private const val CLE_RENOUVELLEMENT = "humalis.renouvellement"
     private const val CLE_COMPTE = "humalis.compte"
+    private const val CLE_PERSONNE = "humalis.personne"
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     var personne by mutableStateOf<Map<*, *>?>(null)
         private set
-    /** Vrai dès que /auth/me a répondu : avant, la page ne sait pas encore qui est là. */
+    /** Vrai dès que /auth/me a répondu, ou qu'il tarde trop : avant, la page ne sait pas encore qui est là. */
     var pret by mutableStateOf(false)
         private set
     private var demande: Deferred<Unit>? = null
     private var renouvellement: Deferred<Boolean>? = null
+    /** Vrai tant que le serveur n'a pas pu dire si la session est toujours ouverte. */
+    private var coupee = false
+    private var reessai: Job? = null
+    /** Change à chaque session ouverte ou fermée : une réponse demandée avant ne parle plus de celle-ci. */
+    private var ouverture = 0
 
     val connecte: Boolean get() { demander(); return personne != null }
     val admin: Boolean get() { demander(); return texte(personne?.get("role")) == "admin" }
@@ -2514,16 +2522,32 @@ object Session {
     val quandSessionFermee = mutableListOf<() -> Unit>()
 
     private fun oublier() {
+        ouverture++
         personne = null
         compteDeLAppareil = null
         Coffre.effacer(CLE_COMPTE)
+        Coffre.effacer(CLE_PERSONNE)
         Coffre.effacer(CLE_JETON)
         Coffre.effacer(CLE_RENOUVELLEMENT)
         quandSessionFermee.forEach { it() }
     }
 
     private fun demander() {
-        if (demande == null) demande = portee.async { relire() }
+        if (demande != null) return
+        demande = portee.async {
+            val lecture = portee.async { relire() }
+            // Quelqu'un est connu : un serveur muet ne retient pas la page plus de trois secondes. Sa réponse compte dès qu'elle arrive.
+            if (personneGardee() != null) {
+                withTimeoutOrNull(3000L) { lecture.await() }
+                val gardee = personneGardee()
+                if (!pret && gardee != null) {
+                    personne = gardee
+                    compteDeLAppareil = compteGarde
+                    pret = true
+                }
+            }
+            if (!pret) lecture.await()
+        }
     }
 
     suspend fun attendre() {
@@ -2559,18 +2583,87 @@ object Session {
         }
     }
 
+    private fun sessionGardee() = jeton != null || Coffre.lire(CLE_RENOUVELLEMENT) != null
+
+    /** La personne reconnue la dernière fois, tant que sa session est au coffre : le serveur ne l'a pas refusée. */
+    private fun personneGardee(): Map<*, *>? {
+        val compte = compteGarde ?: return null
+        if (!sessionGardee()) return null
+        val lue = Coffre.lire(CLE_PERSONNE)?.let { lireJson(it) } as? Map<*, *>
+        // Reconnue avant que l'application garde son rôle : son compte seul.
+        return if (lue != null && identifiant(lue["id"]) == compte) lue else mapOf("id" to compte)
+    }
+
+    /** Ce que le serveur dit de la session. COUPURE : pas de réseau, un serveur en panne, la page d'accueil d'un wifi ; rien n'en est dit. */
+    private enum class Lecture { CONNUE, VISITEUR, REFUS, COUPURE }
+
+    private suspend fun lireSession(renouvelee: Boolean = false): Pair<Lecture, Map<*, *>?> {
+        val r = brut("/auth/me", "GET") ?: return Lecture.COUPURE to null
+        if (r.first == 401) {
+            if (renouvelee) return Lecture.REFUS to null
+            if (renouveler()) return lireSession(true)
+            // Un renouvellement refusé efface son jeton ; s'il est encore là, c'est le réseau qui a manqué.
+            return (if (Coffre.lire(CLE_RENOUVELLEMENT) == null) Lecture.REFUS else Lecture.COUPURE) to null
+        }
+        val corps = r.second as? Map<*, *> ?: return Lecture.COUPURE to null
+        if (r.first == 403) return Lecture.REFUS to null
+        if (r.first !in 200..299) return Lecture.COUPURE to null
+        val lue = champ(corps, "data") as? Map<*, *>
+        return if (lue?.get("id") != null) Lecture.CONNUE to lue else Lecture.VISITEUR to null
+    }
+
     private suspend fun relire() {
-        val r = brut("/auth/me", "GET")
-        if (r?.first == 401 && renouveler()) return relire()
-        val lue = champ(r?.second, "data") as? Map<*, *>
-        personne = if (lue?.get("id") != null) lue else null
-        // Le compte reconnu reste connu de l'appareil, même sans réseau : ses envois gardés lui appartiennent.
-        if (r != null) {
-            if (personne != null) Coffre.ecrire(CLE_COMPTE, identifiant(personne?.get("id"))) else if (r.first == 401 || r.first in 200..299) Coffre.effacer(CLE_COMPTE)
+        val numero = ouverture
+        val (lecture, lue) = lireSession()
+        // Une session s'est ouverte ou fermée pendant la demande : cette réponse est celle d'avant.
+        if (numero != ouverture) {
+            pret = true
+            return
+        }
+        coupee = false
+        when (lecture) {
+            // Le compte reconnu reste connu de l'appareil, même sans réseau : ses envois gardés lui appartiennent.
+            Lecture.CONNUE -> {
+                personne = lue
+                Coffre.ecrire(CLE_COMPTE, identifiant(lue?.get("id")))
+                Coffre.ecrire(CLE_PERSONNE, versJson(lue))
+            }
+            Lecture.VISITEUR -> {
+                personne = null
+                Coffre.effacer(CLE_COMPTE)
+                Coffre.effacer(CLE_PERSONNE)
+            }
+            Lecture.REFUS -> {
+                val etaitConnecte = personne != null
+                if (sessionGardee() || compteGarde != null) oublier()
+                personne = null
+                if (etaitConnecte) Messages.afficher("Votre session a expiré. Connectez-vous de nouveau.", "avertissement")
+            }
+            Lecture.COUPURE -> {
+                coupee = true
+                val gardee = personneGardee()
+                if (identifiant(personne?.get("id")) != identifiant(gardee?.get("id"))) personne = gardee
+                reessayer()
+            }
         }
         compteDeLAppareil = compteGarde
         pret = true
-        if (personne != null) quandCompteConnu?.invoke()
+        if (lecture == Lecture.CONNUE) quandCompteConnu?.invoke()
+    }
+
+    /** Le serveur est redemandé, de moins en moins souvent, tant qu'il n'a pas dit si la session est toujours ouverte. */
+    private fun reessayer() {
+        if (reessai != null || !sessionGardee()) return
+        reessai = portee.launch {
+            var delai = 3000L
+            while (true) {
+                delay(delai)
+                if (!coupee) break
+                relire()
+                delai = minOf(delai * 2, 30_000L)
+            }
+            reessai = null
+        }
     }
 
     /** L'identifiant du compte de la personne, gardé sur l'appareil ; rien pour un visiteur. */
@@ -2580,9 +2673,9 @@ object Session {
     var compteDeLAppareil by mutableStateOf<String?>(null)
         private set
 
-    /** Lancée sans réseau, l'application reconnaît la personne quand il revient. */
+    /** Le serveur n'avait pas pu répondre : le retour du réseau relit la session. */
     suspend fun relireSiHorsLigne() {
-        if (pret && personne == null && compteGarde != null) relire()
+        if (pret && coupee) relire()
     }
 
     /** Appelée quand une personne est reconnue : ce qui attendait pour elle peut partir. */
@@ -2640,6 +2733,11 @@ object Session {
 
     /** La réponse d'une connexion (mot de passe, code, clé d'accès) : la session s'ouvre. */
     suspend fun ouvrir(donnees: Any?) {
+        ouverture++
+        // Tant que la personne n'est pas reconnue, rien de ce qui attendait pour une autre ne part avec sa session.
+        personne = null
+        Coffre.effacer(CLE_COMPTE)
+        Coffre.effacer(CLE_PERSONNE)
         // Les jetons du compte d'avant s'effacent d'abord : une session sans renouvellement garderait le sien, et il reviendrait.
         Coffre.effacer(CLE_JETON)
         Coffre.effacer(CLE_RENOUVELLEMENT)
@@ -2705,8 +2803,7 @@ object Session {
     /** Un jeton d'identité (Google, Apple) : le serveur le vérifie et ouvre la session d'un compte déjà connu. */
     suspend fun ouvrirAvecJeton(chemin: String, jeton: String, nonce: String) {
         val corps = Serveur.appel(chemin, "POST", fiche("idToken" to jeton, "nonce" to nonce))
-        garder(if (texte(champ(corps, "token")).isEmpty()) champ(corps, "data") else corps)
-        relire()
+        ouvrir(if (texte(champ(corps, "token")).isEmpty()) champ(corps, "data") else corps)
     }
 
     /** « supprimer mon compte » : le mot de passe s'il y en a un ; réussie, la session se ferme comme avec « se deconnecter ». */

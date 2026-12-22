@@ -7549,6 +7549,11 @@ page "login" :
   est admin :`, `se connecter` (log in) and `se deconnecter` (log out) handle
   the session.
 
+In an iPhone, iPad, Mac, Android or Windows app, an outage does not close the session. If the server does not answer, the
+person stays logged in, with their role, and their `reservee a connecte` pages open; each request says itself that the
+server did not answer. The app asks again on its own, and only a refusal from the server leads back to the login page. The
+tokens are then erased from the device. On a website, the page asks the server who is there each time it opens.
+
 ### Handling a failure
 
 ```humalis

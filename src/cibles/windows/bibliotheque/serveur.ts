@@ -533,11 +533,32 @@ public static class Session
     private static readonly Signal recue = new(false);
     private static Task? demande;
     private static Task<bool>? renouvellement;
+    /// <summary>Vrai tant que le serveur n'a pas pu dire si la session est toujours ouverte.</summary>
+    private static bool coupee;
+    private static Task? reessai;
+    /// <summary>Change à chaque session ouverte ou fermée : une réponse demandée avant ne parle plus de celle-ci.</summary>
+    private static int ouverture;
     private static readonly HttpClient http = new(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 8_388_608 };
 
     public static string? Jeton => Coffre.Lire(CleJeton);
 
-    private static void Demander() => demande ??= Relire();
+    private static void Demander() => demande ??= Premiere();
+
+    private static async Task Premiere()
+    {
+        var lecture = Relire();
+        // Quelqu'un est connu : un serveur muet ne retient pas la page plus de trois secondes. Sa réponse compte dès qu'elle arrive.
+        if (PersonneConnue() is not null)
+        {
+            await Task.WhenAny(lecture, Task.Delay(TimeSpan.FromSeconds(3)));
+            if (!V.B(recue.Valeur) && PersonneConnue() is { } gardee)
+            {
+                personne.Ecrire(gardee);
+                recue.Ecrire(true);
+            }
+        }
+        if (!V.B(recue.Valeur)) await lecture;
+    }
 
     public static async Task Attendre()
     {
@@ -590,45 +611,89 @@ public static class Session
 
     private static void Oublier()
     {
+        ouverture++;
         Coffre.Effacer(CleJeton);
         Coffre.Effacer(CleRenouvellement);
         Coffre.Effacer(ClePersonne);
         SessionFermee?.Invoke();
     }
 
-    /// <summary>Sans réseau, la session n'est pas finie : on reste le compte qu'on était, et ses données restent là.</summary>
-    private static object? PersonneConnue() => Coffre.Lire(CleRenouvellement) is not null && Coffre.Lire(ClePersonne) is { } texte ? V.LireJson(texte) : null;
+    private static bool SessionGardee => Coffre.Lire(CleJeton) is not null || Coffre.Lire(CleRenouvellement) is not null;
 
-    private static async Task Relire()
+    /// <summary>Sans réseau, la session n'est pas finie : on reste le compte qu'on était, et ses données restent là.</summary>
+    private static object? PersonneConnue() => SessionGardee && Coffre.Lire(ClePersonne) is { } texte ? V.LireJson(texte) : null;
+
+    /// <summary>Coupure : pas de réseau, un serveur en panne, la page d'accueil d'un wifi ; rien n'est dit de la session.</summary>
+    private enum Lecture { Connue, Visiteur, Refus, Coupure }
+
+    private static async Task<(Lecture, object?)> LireSession(bool renouvelee = false)
     {
         try
         {
             using var r = Requete("/auth/me", HttpMethod.Get);
             using var reponse = await http.SendAsync(r);
-            if (reponse.StatusCode == HttpStatusCode.Unauthorized && await Renouveler())
+            if (reponse.StatusCode == HttpStatusCode.Unauthorized)
             {
-                await Relire();
-                return;
+                if (renouvelee) return (Lecture.Refus, null);
+                if (await Renouveler()) return await LireSession(true);
+                // Un renouvellement refusé efface son jeton ; s'il est encore là, c'est le réseau qui a manqué.
+                return (Coffre.Lire(CleRenouvellement) is null ? Lecture.Refus : Lecture.Coupure, null);
             }
-            // Le renouvellement n'a pas pu se faire sans être refusé : une coupure.
-            if (reponse.StatusCode == HttpStatusCode.Unauthorized && Coffre.Lire(CleRenouvellement) is not null)
-            {
-                personne.Ecrire(PersonneConnue());
-                return;
-            }
-            // Un serveur en panne ou débordé ne dit pas qui est là : comme une coupure, on reste le compte qu'on était.
-            if ((int)reponse.StatusCode is 429 or >= 500)
-            {
-                personne.Ecrire(PersonneConnue());
-                return;
-            }
-            var lue = V.Champ(V.LireJson(await reponse.Content.ReadAsStringAsync()), "data");
-            var connue = reponse.IsSuccessStatusCode && V.Champ(lue, "id") is not null;
-            if (connue) Coffre.Ecrire(ClePersonne, V.EnJson(lue));
-            personne.Ecrire(connue ? lue : null);
+            if (V.LireJson(await reponse.Content.ReadAsStringAsync()) is not Fiche corps) return (Lecture.Coupure, null);
+            if (reponse.StatusCode == HttpStatusCode.Forbidden) return (Lecture.Refus, null);
+            if (!reponse.IsSuccessStatusCode) return (Lecture.Coupure, null);
+            var lue = V.Champ(corps, "data");
+            return V.Champ(lue, "id") is not null ? (Lecture.Connue, lue) : (Lecture.Visiteur, null);
         }
-        catch (Exception) { personne.Ecrire(PersonneConnue()); }
+        catch (Exception) { return (Lecture.Coupure, null); }
+    }
+
+    private static async Task Relire()
+    {
+        try
+        {
+            var numero = ouverture;
+            var (lecture, lue) = await LireSession();
+            // Une session s'est ouverte ou fermée pendant la demande : cette réponse est celle d'avant.
+            if (numero != ouverture) return;
+            coupee = false;
+            switch (lecture)
+            {
+                case Lecture.Connue:
+                    Coffre.Ecrire(ClePersonne, V.EnJson(lue));
+                    personne.Ecrire(lue);
+                    break;
+                case Lecture.Visiteur:
+                    Coffre.Effacer(ClePersonne);
+                    personne.Ecrire(null);
+                    break;
+                case Lecture.Refus:
+                    var etaitConnecte = personne.Valeur is Fiche;
+                    if (SessionGardee) Oublier();
+                    personne.Ecrire(null);
+                    if (etaitConnecte) Messages.Afficher("Votre session a expiré. Connectez-vous de nouveau.", "avertissement");
+                    break;
+                default:
+                    coupee = true;
+                    var gardee = PersonneConnue();
+                    if (V.T(V.Champ(personne.Valeur, "id")) != V.T(V.Champ(gardee, "id"))) personne.Ecrire(gardee);
+                    if (SessionGardee) reessai ??= Reessayer();
+                    break;
+            }
+        }
         finally { recue.Ecrire(true); }
+    }
+
+    /// <summary>Le serveur est redemandé, de moins en moins souvent, tant qu'il n'a pas dit si la session est toujours ouverte.</summary>
+    private static async Task Reessayer()
+    {
+        for (var delai = 3; ; delai = Math.Min(delai * 2, 30))
+        {
+            await Task.Delay(TimeSpan.FromSeconds(delai));
+            if (!coupee) break;
+            await Relire();
+        }
+        reessai = null;
     }
 
     /// <summary>Le jeton d'accès dure 15 minutes ; le jeton de renouvellement en donne un autre. Plusieurs refus, un seul renouvellement.</summary>
@@ -722,6 +787,7 @@ public static class Session
     /// <summary>Une session vient d'être donnée : on oublie d'abord le compte d'avant, pour que ses données ne partent pas avec ce jeton.</summary>
     public static async Task Ouvrir(object? donnees)
     {
+        ouverture++;
         personne.Ecrire(null);
         // Ses jetons aussi : une session sans renouvellement garderait le sien, et il reviendrait.
         Coffre.Effacer(CleJeton);

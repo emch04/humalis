@@ -335,18 +335,28 @@ private enum CleBaseHumalis {
         let statut = SecItemCopyMatching(q as CFDictionary, &resultat)
         if statut == errSecItemNotFound { return nil }
         guard statut == errSecSuccess, let donnees = resultat as? Data else { throw ErreurBaseHumalis.coffre(statut) }
-        return donnees
+        return donnees == effacee ? nil : donnees
     }
 
+    /** Ce qui remplace une clé que le système refuse de supprimer : sans elle, la base ne se relit plus. */
+    private static let effacee = Data([0])
+
     static func effacer(_ nom: String) {
-        SecItemDelete(requete(nom) as CFDictionary)
+        let q = requete(nom) as CFDictionary
+        let statut = SecItemDelete(q)
+        guard statut != errSecSuccess, statut != errSecItemNotFound else { return }
+        SecItemUpdate(q, [kSecValueData as String: effacee] as CFDictionary)
     }
 
     static func creer(_ nom: String, _ donnees: Data) throws {
         var ajout = requete(nom)
         ajout[kSecValueData as String] = donnees
         ajout[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let statut = SecItemAdd(ajout as CFDictionary, nil)
+        var statut = SecItemAdd(ajout as CFDictionary, nil)
+        // La place d'une clé écrasée : la nouvelle s'y range.
+        if statut == errSecDuplicateItem, try lire(nom) == nil {
+            statut = SecItemUpdate(requete(nom) as CFDictionary, [kSecValueData as String: donnees] as CFDictionary)
+        }
         guard statut == errSecSuccess else { throw ErreurBaseHumalis.coffre(statut) }
     }
 }

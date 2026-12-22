@@ -281,8 +281,8 @@ enum Coffre {
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var resultat: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &resultat) == errSecSuccess else { return nil }
-        return resultat as? Data
+        guard SecItemCopyMatching(q as CFDictionary, &resultat) == errSecSuccess, let donnees = resultat as? Data, donnees != effacee else { return nil }
+        return donnees
     }
 
     static func ecrire(_ cle: String, _ donnees: Data) {
@@ -296,7 +296,16 @@ enum Coffre {
         }
     }
 
-    static func effacer(_ cle: String) { SecItemDelete(requete(cle) as CFDictionary) }
+    /** Ce qui remplace une valeur que le système refuse de supprimer : elle ne se lit plus, nulle part. */
+    private static let effacee = Data([0])
+
+    /** macOS peut refuser de supprimer une entrée qu'une construction signée autrement a créée, et la laisser réécrire : la valeur est alors écrasée. */
+    static func effacer(_ cle: String) {
+        let q = requete(cle) as CFDictionary
+        let statut = SecItemDelete(q)
+        guard statut != errSecSuccess, statut != errSecItemNotFound else { return }
+        SecItemUpdate(q, [kSecValueData as String: effacee] as CFDictionary)
+    }
 }
 
 /** Une variable gardée : sa valeur revient au prochain lancement. */
@@ -1394,7 +1403,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
 @MainActor @Observable final class Session {
     static let commun = Session()
 
-    private struct Personne: Decodable {
+    private struct Personne: Codable {
         let id: ValeurHumalis?
         let email: String?
         let role: String?
@@ -1404,6 +1413,7 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     private static let cleRenouvellement = "humalis.renouvellement"
 
     private static let cleCompte = "humalis.compte"
+    private static let clePersonne = "humalis.personne"
 
     private var personne: Personne? {
         didSet {
@@ -1419,11 +1429,16 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     private(set) var compteGarde: String? = Coffre.lire(Session.cleCompte).flatMap { String(data: $0, encoding: .utf8) }
     /** Appelée quand une personne est reconnue : ce qui attendait pour elle peut partir. */
     var quandCompteConnu: (@MainActor () -> Void)?
-    /** Vrai dès que /auth/me a répondu : avant, la page ne sait pas encore qui est là. */
+    /** Vrai dès que /auth/me a répondu, ou qu'il tarde trop : avant, la page ne sait pas encore qui est là. */
     private var reponseRecue = false
     var pret: Bool { demander(); return reponseRecue }
     private var demande: Task<Void, Never>?
     private var renouvellement: Task<Bool, Never>?
+    /** Vrai tant que le serveur n'a pas pu dire si la session est toujours ouverte. */
+    @ObservationIgnored private var coupee = false
+    @ObservationIgnored private var reessai: Task<Void, Never>?
+    /** Change à chaque session ouverte ou fermée : une réponse demandée avant ne parle plus de celle-ci. */
+    @ObservationIgnored private var ouverture = 0
 
     var connecte: Bool { demander(); return personne != nil }
     var admin: Bool { demander(); return personne?.role == "admin" }
@@ -1447,9 +1462,11 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     var quandSessionFermee: [@MainActor () -> Void] = []
 
     private func oublier() {
+        ouverture += 1
         compteGarde = nil
         personne = nil
         Coffre.effacer(Session.cleCompte)
+        Coffre.effacer(Session.clePersonne)
         Coffre.effacer(Session.cleJeton)
         Coffre.effacer(Session.cleRenouvellement)
         for fermee in quandSessionFermee { fermee() }
@@ -1476,7 +1493,22 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     /** Demande /auth/me une seule fois, à la première lecture de la session. */
     private func demander() {
         guard demande == nil else { return }
-        demande = Task { await relire() }
+        demande = Task {
+            let lecture = Task { await relire() }
+            // Quelqu'un est connu : un serveur muet ne retient pas la page plus de trois secondes. Sa réponse compte dès qu'elle arrive.
+            if personneGardee != nil {
+                let (premiere, fin) = AsyncStream.makeStream(of: Void.self)
+                let patience = Task { try? await Task.sleep(for: .seconds(3)); fin.finish() }
+                Task { await lecture.value; fin.finish() }
+                for await _ in premiere {}
+                patience.cancel()
+                if !reponseRecue, let gardee = personneGardee {
+                    personne = gardee
+                    reponseRecue = true
+                }
+            }
+            if !reponseRecue { await lecture.value }
+        }
     }
 
     /** Attend de savoir qui est connecté. */
@@ -1485,24 +1517,86 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
         await demande?.value
     }
 
-    private func relire() async {
-        defer { reponseRecue = true }
-        guard let r = requete("/auth/me", methode: "GET"), let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(r, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse else {
-            personne = nil
-            return
-        }
-        if http.statusCode == 401, await renouveler() {
-            await relire()
-            return
-        }
-        struct Reponse: Decodable { let data: Personne? }
-        let lue = (try? JSONDecoder().decode(Reponse.self, from: donnees))?.data
-        personne = lue?.id != nil ? lue : nil
+    /** La personne reconnue la dernière fois, tant que sa session est au Keychain : le serveur ne l'a pas refusée. */
+    private var personneGardee: Personne? {
+        guard let compteGarde, jeton != nil || jetonRenouvellement != nil else { return nil }
+        if let octets = Coffre.lire(Session.clePersonne), let lue = try? JSONDecoder().decode(Personne.self, from: octets), lue.id?.enTexte == compteGarde { return lue }
+        // Reconnue avant que l'application garde son rôle.
+        return Personne(id: .texte(compteGarde), email: nil, role: nil)
     }
 
-    /** La session n'a pas pu être lue au lancement (pas de réseau) : le retour du réseau la relit. */
+    private enum Lecture {
+        case connue(Personne)
+        /** Le serveur répond, et personne n'est connecté. */
+        case visiteur
+        case refus
+        /** Pas de réseau, un serveur en panne, la page d'accueil d'un wifi : rien n'est dit de la session. */
+        case coupure
+    }
+
+    private func lireSession(renouvelee: Bool = false) async -> Lecture {
+        guard let r = requete("/auth/me", methode: "GET"), let (donnees, reponse) = try? await ReponseBorneeHumalis.lire(r, Serveur.commun.sessionReseau, octetsMax: 8_388_608), let http = reponse as? HTTPURLResponse else { return .coupure }
+        if http.statusCode == 401 {
+            if renouvelee { return .refus }
+            if await renouveler() { return await lireSession(renouvelee: true) }
+            // Un renouvellement refusé efface son jeton ; s'il est encore là, c'est le réseau qui a manqué.
+            return jetonRenouvellement == nil ? .refus : .coupure
+        }
+        guard let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees), case .fiche = corps else { return .coupure }
+        if http.statusCode == 403 { return .refus }
+        guard (200..<300).contains(http.statusCode) else { return .coupure }
+        struct Reponse: Decodable { let data: Personne? }
+        if let lue = (try? JSONDecoder().decode(Reponse.self, from: donnees))?.data, lue.id?.enTexte.isEmpty == false { return .connue(lue) }
+        return .visiteur
+    }
+
+    private func relire() async {
+        defer { reponseRecue = true }
+        let numero = ouverture
+        let lecture = await lireSession()
+        // Une session s'est ouverte ou fermée pendant la demande : cette réponse est celle d'avant.
+        guard numero == ouverture else { return }
+        coupee = false
+        switch lecture {
+        case .connue(let lue):
+            personne = lue
+            if let octets = try? JSONEncoder().encode(lue) { Coffre.ecrire(Session.clePersonne, octets) }
+        case .visiteur:
+            personne = nil
+            compteGarde = nil
+            Coffre.effacer(Session.cleCompte)
+            Coffre.effacer(Session.clePersonne)
+        case .refus:
+            let etaitConnecte = personne != nil
+            if jeton != nil || jetonRenouvellement != nil || compteGarde != nil { oublier() }
+            personne = nil
+            if etaitConnecte { Messages.commun.afficher("Votre session a expiré. Connectez-vous de nouveau.", .avertissement) }
+        case .coupure:
+            coupee = true
+            let gardee = personneGardee
+            if personne?.id?.enTexte != gardee?.id?.enTexte { personne = gardee }
+            reessayer()
+        }
+    }
+
+    /** Le serveur est redemandé, de moins en moins souvent, tant qu'il n'a pas dit si la session est toujours ouverte. */
+    private func reessayer() {
+        guard reessai == nil, jeton != nil || jetonRenouvellement != nil else { return }
+        reessai = Task { [weak self] in
+            var delai = 3.0
+            while true {
+                try? await Task.sleep(for: .seconds(delai))
+                guard let self, self.coupee else { break }
+                await self.relire()
+                delai = min(delai * 2, 30)
+            }
+            self?.reessai = nil
+        }
+    }
+
+    /** Le serveur n'avait pas pu répondre : le retour du réseau relit la session. */
     func relireSiHorsLigne() async {
-        if reponseRecue, personne == nil, compteGarde != nil { await relire() }
+        if reponseRecue, coupee { await relire() }
     }
 
     /** Le jeton d'accès dure 15 minutes ; le jeton de renouvellement, gardé au Keychain, en donne un autre. Plusieurs requêtes refusées, un seul renouvellement. */
@@ -1571,9 +1665,11 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
 
     /** La session reçue (mot de passe, code à six chiffres, clé d'accès). */
     func ouvrirSession(_ corps: ValeurHumalis) async {
+        ouverture += 1
         // Tant que la personne n'est pas reconnue, rien de ce qui attendait ne part avec sa session.
         compteGarde = nil
         Coffre.effacer(Session.cleCompte)
+        Coffre.effacer(Session.clePersonne)
         // Les jetons du compte d'avant s'effacent d'abord : une session sans renouvellement garderait le sien, et il reviendrait.
         Coffre.effacer(Session.cleJeton)
         Coffre.effacer(Session.cleRenouvellement)
@@ -1618,11 +1714,8 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
             if raison.hasSuffix(".") { raison.removeLast() }
             throw ErreurHumalis.refus(raison.prefix(1).uppercased() + raison.dropFirst() + ".")
         }
-        // Tant que la personne n'est pas reconnue, rien de ce qui attendait ne part avec sa session.
-        compteGarde = nil
-        Coffre.effacer(Session.cleCompte)
-        if let corps { garder(corps["token"].enTexte.isEmpty ? corps["data"] : corps) }
-        await relire()
+        guard let corps else { return await relire() }
+        await ouvrirSession(corps["token"].enTexte.isEmpty ? corps : .fiche(["data": corps]))
     }
 
     func changerMotDePasse(actuel: String, nouveau: String) async throws {
