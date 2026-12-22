@@ -1112,6 +1112,8 @@ page "catalogue" :
   La donnée déclare `token` et `refreshToken`.
 - Un bouton « micro » sans fenêtre : `si un enregistrement est en cours :` → `arreter l'enregistrement`, sinon
   `enregistrer audio dans note sans fenetre` ; la ligne d'après a le fichier. Web, bureau, Apple, Android et Windows.
+- Dicter dans un champ : `si une dictee est en cours :` → `arreter la dictee`, sinon `dicter dans champ "Message"`. La voix
+  reste sur l'appareil ; `sinon en ligne` accepte un service extérieur, et Windows le demande.
 - Une API qui veut une confirmation : `supprimer projet de "projets" de la
   source "api" avec confirmation = nom_tape`. Les champs partent dans le corps
   du DELETE, sous leur nom exact ; une preuve récente les renvoie aussi.

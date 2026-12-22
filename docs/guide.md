@@ -6777,7 +6777,7 @@ Un fichier dont l'empreinte ne correspond pas, dont le téléchargement est coup
 
 #### La parole
 
-Deux phrases font parler l'application et la font écouter, **sur l'appareil** : dans une page, la voix n'est jamais envoyée à un service.
+Ces phrases font parler l'application et la font écouter, **sur l'appareil** : dans une page, la voix n'est jamais envoyée à un service sans `sinon en ligne`, écrit en toutes lettres dans le programme. Pour écrire au fil de la voix, voir **Dicter dans un champ**, plus loin.
 
 ```humalis
 page "dictee" :
@@ -10977,6 +10977,48 @@ page "message" :
 - **Cibles** : le web, le bureau, Apple (iPhone, iPad, Mac), Android et Windows, avec les mêmes règles. Le fichier est
   un `.m4a` sur les trois dernières. Sur un téléphone, un appel qui arrive ou l'application qui passe derrière finit
   l'enregistrement, et le fichier est rendu. Les jeux refusent la phrase, avec sa ligne.
+
+### Dicter dans un champ
+
+Un bouton « micro » écrit ce que la personne dit, **au fil de sa voix**. Écrivez **`dicter dans champ "…"`**.
+
+```humalis
+page "message" :
+    titre "Message"
+    champ texte long "Message"
+    si la dictee est possible :
+        bouton "Micro"
+    si une dictee est en cours :
+        texte "Je t'écoute…"
+    quand l'utilisateur clique sur "Micro" :
+        si une dictee est en cours :
+            arreter la dictee
+        sinon :
+            dicter dans champ "Message"
+```
+
+- **`dicter dans brouillon`** écrit dans une variable. `dicter en anglais dans champ "Message"` choisit la langue ; sans elle, c'est
+  celle de l'application, celle que la personne a choisie s'il y en a plusieurs.
+- Le texte s'ajoute à la fin de ce qui est écrit. La personne peut corriger ou vider le champ en même temps : ses mots restent, et
+  la suite s'ajoute après.
+- `arreter la dictee` finit. 30 secondes de silence, dix minutes, la page quittée, l'onglet caché ou, sur un téléphone, l'application
+  passée derrière finissent aussi. Ce qui est écrit reste. La ligne d'après s'exécute à la fin.
+- `si la dictee est possible :` ne montre le bouton que là où elle marche. Un refus du micro ou une langue absente s'affiche à la
+  personne, et passe à `si erreur :` dans un bloc `essayer`.
+- Le micro ne s'ouvre que sur un geste, et ne sert qu'à une chose à la fois : enregistrer un son finit la dictée.
+
+**Où va la voix.** Elle reste **sur l'appareil**. Ajoutez **`sinon en ligne`** pour accepter un service extérieur quand l'appareil ne
+sait pas faire seul : `dicter dans champ "Message" sinon en ligne`. La compilation vous rappelle alors de le dire dans votre page de
+confidentialité.
+
+| | Sur l'appareil | Avec `sinon en ligne` |
+| --- | --- | --- |
+| iPhone, iPad, Mac | la reconnaissance du système ; la langue s'installe au premier usage à partir de la version 26 | le service d'Apple, sur un appareil plus ancien |
+| Android | la reconnaissance du téléphone, s'il l'a (Android 12 et plus) | le service du téléphone, souvent celui de Google |
+| Web | Chrome, Edge et Firefox récents, sur ordinateur | le service du navigateur, aussi dans Safari et Chrome sur téléphone |
+| Windows | non : la phrase demande `sinon en ligne` | le service de Microsoft ; la personne active « Reconnaissance vocale en ligne » dans les Paramètres |
+
+L'application de bureau Linux, le site statique, le programme en ligne de commande et les jeux refusent la phrase, avec sa ligne.
 
 ## 36. Déboguer
 
