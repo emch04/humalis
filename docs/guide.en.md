@@ -278,6 +278,7 @@ page "offer" :
 
 `{a la ligne}` starts a new line inside a text. `{saut de ligne}` does the
 same. The name of a page, a scene or a server, however, stays on a single line.
+`\n` has no special meaning here: it is two characters, and `humalis verifier` points it out.
 
 ```humalis
 page "hours" :
@@ -2640,6 +2641,26 @@ page "cart" :
         changer quantity par quantity + 1
 ```
 
+A `calcul` can also be written inside a `si`, a block or a `pour chaque`, next to what uses it.
+The events of the same place read it, and so does the starting value of a field:
+
+```humalis
+page "orders" :
+    variable orders = [fiche avec nom "Table" et prix 80, fiche avec nom "Lamp" et prix 20]
+    variable choice = ""
+    titre "Orders"
+    pour chaque c dans orders :
+        calcul discount = c.prix * 0,1
+        texte "{c.nom}: {discount en euros} off"
+        bouton "Choose {c.nom}" avec nom "choose"
+        quand l'utilisateur clique sur "choose" :
+            changer choice par "{c.nom}, {discount en euros} less"
+    texte choice
+```
+
+`quand la page se charge`, a keyboard key and the closing of a window happen for the whole page:
+inside a `pour chaque`, they do not know the row. Put the row in a component.
+
 Operations: `+`, `-`, `*`, `/` and parentheses. Numbers are displayed the
 French way: `14 000`, `4,5`.
 
@@ -3389,6 +3410,10 @@ page "cart" :
 Types: `texte`, `nombre`, `booleen`, `date`, `liste de …` (`liste de nombres`, `liste de
 articles`), `dictionnaire`, `fonction`, or a declared type. A type cannot yet contain a value of
 its own type.
+
+A `date` received by a function is formatted in a text, like a date read in the page: `rendre
+"Created on {day}"` gives "Created on 4 mars 2026" ("4 March 2026" in the English version of a site). To keep it as it is (`2026-03-04`), receive it
+as a `texte`.
 
 ### A function passed as a value
 
@@ -7949,6 +7974,8 @@ page "product_page" avec parametre id :
 - `est introuvable`: the API answers 404, the record does not exist. It is not an error: `est en erreur` stays false,
   and so does `est en chargement`. Without this case, the page would wait forever for a product that does not exist.
 - A page that mentions the state of a variable shows the error itself: Humalis adds no message of its own.
+- `adresse API`: the address comes from a constant at the top of the file (`constante API =
+  "https://api.example.com"`). Before publishing, that line is the only one to change.
 - `enveloppe "data"`: the API wraps its data under `data`.
 - `erreur dans "message"`: where the API writes its error messages.
 - `session astratra`: the API uses the Astratra packs' login. Its answers are then expected under

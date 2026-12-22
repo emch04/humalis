@@ -28,7 +28,9 @@ export function analyserSource(flux: FluxTokens): Source {
     switch (m) {
       case 'adresse':
         flux.avancer();
-        source.adresse = flux.attendre('CHAINE', undefined, "l'adresse de l'API entre guillemets").valeur;
+        // « adresse API » : une constante du projet, lue quand tous les fichiers sont réunis.
+        if (flux.actuel().type === 'IDENTIFIANT') source.adresseConstante = flux.attendreNom("l'adresse de l'API").nom;
+        else source.adresse = flux.attendre('CHAINE', undefined, "l'adresse de l'API entre guillemets, ou le nom d'une constante").valeur;
         break;
       case 'session':
         flux.avancer();

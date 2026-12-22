@@ -639,6 +639,8 @@ export interface Source {
   type: 'Source';
   nom: string;
   adresse?: string;
+  /** « adresse API » : le nom d'une constante, lue avant l'analyse (src/analyse/sources.ts). */
+  adresseConstante?: string;
   /** « session astratra » : cette API donne la session (cookie et CSRF des packs). */
   session: boolean;
   enveloppe?: string;

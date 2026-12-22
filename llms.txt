@@ -1456,8 +1456,11 @@ serveur "boutique" :
 - HUM-3560 Une donnée, un champ ou une route déclaré deux fois dans une source : est déjà déclarée dans la source
 - HUM-3561 Un en-tête de source écrit deux fois avec des valeurs différentes : définit l’en-tête
 - HUM-3562 Un type de réponse binaire inconnu après « rend » : après « rend », écrivez « un son », « une image » ou « un fichier »
+- HUM-3708 L’adresse d’une source n’est pas une constante : qui n'est pas une constante du projet
+- HUM-3709 L’adresse d’une source est une constante qui n’est pas un texte : qui n'est pas un texte écrit
 - HUM-3525 Une variable de ligne changée par un événement : est déclarée dans une boucle
 - HUM-3526 Une valeur de départ qui n’existe qu’ici : qui n'existe qu'ici
+- HUM-3707 Un événement de toute la page lit la ligne d’une boucle : a lieu pour toute la page, pas pour une ligne
 - HUM-1448 Une capture déjà écrite dans l’application : est déjà écrit ligne
 - HUM-1448 Une capture déjà écrite dans le serveur : est déjà écrit ligne
 - HUM-0684 La destination de la requête manque : on écrit : envoyer requete vers
@@ -3107,3 +3110,5 @@ serveur "boutique" :
 - HUM-4562 Blender introuvable pour « humalis importer-blender » : Blender (5.2 LTS ou plus récent) est introuvable sur cette machine
 - HUM-4563 Extension invalide pour « humalis importer-blender » : doit porter l'extension .blend.
 - HUM-4564 Échec d’export glTF par Blender : Blender n'a pas pu exporter
+- HUM-3710 Un « \n » écrit dans un texte : écrivez {saut de ligne}
+- HUM-3711 Un « \t » écrit dans un texte : avec la touche Tab

@@ -269,6 +269,7 @@ page "offre" :
 
 `{a la ligne}` passe à la ligne dans un texte. `{saut de ligne}` fait la même
 chose. Le nom d'une page, d'une scène ou d'un serveur, lui, tient sur une seule ligne.
+`\n` n'a pas de sens particulier ici : ce sont deux caractères, et `humalis verifier` le signale.
 
 ```humalis
 page "horaires" :
@@ -2623,6 +2624,26 @@ page "panier" :
 Les opérations : `+`, `-`, `*`, `/` et les parenthèses. Les nombres
 s'affichent à la française : `14 000`, `4,5`.
 
+Un `calcul` s'écrit aussi dans un `si`, un bloc ou un `pour chaque`, à côté de ce qui s'en sert.
+Les événements du même endroit le lisent, comme la valeur de départ d'un champ :
+
+```humalis
+page "commandes" :
+    variable commandes = [fiche avec nom "Table" et prix 80, fiche avec nom "Lampe" et prix 20]
+    variable choix = ""
+    titre "Commandes"
+    pour chaque c dans commandes :
+        calcul remise = c.prix * 0,1
+        texte "{c.nom} : {remise en euros} de remise"
+        bouton "Choisir {c.nom}" avec nom "choisir"
+        quand l'utilisateur clique sur "choisir" :
+            changer choix par "{c.nom}, {remise en euros} de moins"
+    texte choix
+```
+
+`quand la page se charge`, une touche du clavier et la fermeture d'une fenêtre ont lieu pour toute
+la page : dans un `pour chaque`, ils ne connaissent pas la ligne. Mets la ligne dans un composant.
+
 ### La valeur au choix
 
 `… si … sinon …` choisit une valeur selon une condition. Seule en bout de ligne
@@ -3344,6 +3365,10 @@ page "panier" :
 Types : `texte`, `nombre`, `booleen`, `date`, `liste de …` (`liste de nombres`, `liste de
 articles`), `dictionnaire`, `fonction`, ou un type déclaré. Un type ne contient pas encore une
 valeur de son propre type.
+
+Une `date` reçue se met en forme dans un texte, comme une date lue dans la page : `rendre "Créée le
+{jour}"` donne « Créée le 4 mars 2026 ». Pour la garder telle quelle (`2026-03-04`), reçois-la comme
+un `texte`.
 
 ### Une fonction passée comme valeur
 
@@ -7971,6 +7996,8 @@ page "produit" avec parametre id :
 - `est introuvable` : l'API répond 404, la fiche n'existe pas. Ce n'est pas une erreur : `est en erreur` reste faux,
   et `est en chargement` aussi. Sans ce cas, la page attendrait sans fin un produit qui n'existe pas.
 - Une page qui parle de l'état d'une variable montre l'erreur elle-même : Humalis n'ajoute pas son message.
+- `adresse API` : l'adresse vient d'une constante du haut du fichier (`constante API =
+  "https://api.exemple.fr"`). Avant de publier, il n'y a que cette ligne à changer.
 - `enveloppe "data"` : la réponse de l'API range ses données sous `data`.
 - `erreur dans "message"` : où l'API écrit ses messages d'erreur.
 - `session astratra` : l'API utilise la connexion des packs Astratra. Ses réponses sont alors

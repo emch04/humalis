@@ -509,6 +509,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     serveurs: [],
     ...(premier.iasAppareil?.length ? { iasAppareil: [...premier.iasAppareil] } : {}),
     sources: [...premier.sources],
+    ...(programmes.some((p) => p.calculsPartages) ? { calculsPartages: programmes.flatMap((p) => p.calculsPartages ?? []) } : {}),
     // Toutes les expériences du projet : une expérience déclarée deux fois est signalée par l'analyse.
     ...(programmes.some((p) => p.experiences?.length) ? { experiences: programmes.flatMap((p) => p.experiences ?? []) } : {}),
     fonctions: [...premier.fonctions],

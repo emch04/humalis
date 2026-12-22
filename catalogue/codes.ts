@@ -834,6 +834,8 @@ export const CODES: Record<string, string> = {
   "source-element-doublon": "HUM-3560",
   "source-entete-doublon": "HUM-3561",
   "source-rend-inconnu": "HUM-3562",
+  "source-adresse-pas-constante": "HUM-3708",
+  "source-adresse-constante-texte": "HUM-3709",
   "variable-de-ligne-changee": "HUM-3525",
   "variable-de-bloc-depart": "HUM-3526",
   "evenement-page-ligne": "HUM-3707",
@@ -2486,6 +2488,8 @@ export const CODES: Record<string, string> = {
   "unreal-blender-absent": "HUM-4562",
   "unreal-blender-extension": "HUM-4563",
   "unreal-blender-echec": "HUM-4564",
+  "barre-retour-ligne": "HUM-3710",
+  "barre-tabulation": "HUM-3711",
 };
 
 /** Les codes des messages retirés : jamais redonnés. */

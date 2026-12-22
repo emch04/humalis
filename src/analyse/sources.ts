@@ -3,7 +3,7 @@
  * les doublons, la session, les jetons (un secret ne part jamais dans le
  * navigateur), les données et les routes.
  */
-import type { ActionDonnee, Donnee, InstructionServeur, MorceauAdresse, Modification, RegleSource, Requete, RouteSource, Serveur, Source, Suppression } from '../parser/ast.js';
+import type { ActionDonnee, DeclarationVariable, Donnee, InstructionServeur, MorceauAdresse, Modification, RegleSource, Requete, RouteSource, Serveur, Source, Suppression } from '../parser/ast.js';
 import { listeDe, type TypeValeur } from './types.js';
 import type { Diagnostic } from './erreurs.js';
 import { proposerNom } from './suggestions.js';
@@ -188,6 +188,28 @@ export function fusionnerSources(sources: Source[], diagnostics: Diagnostic[]): 
     cible.routes.push(...source.routes);
   }
   return fusionnees;
+}
+
+/** « adresse API » : la valeur de la constante du haut du fichier, « {AUTRE}/v1 » compris. */
+export function lireAdressesConstantes(sources: Source[], declarees: DeclarationVariable[], diagnostics: Diagnostic[]): void {
+  const erreur = (message: string, ligne: number) => diagnostics.push({ gravite: 'erreur', message, ligne });
+  const constantes = new Map(declarees.filter((d) => d.constante).map((d) => [d.nom, d.valeur]));
+  const texte = (nom: string, dessus: string[]): string | undefined => {
+    const valeur = constantes.get(nom);
+    if (valeur?.type !== 'Chaine' || dessus.includes(nom)) return undefined;
+    const parties = valeur.parties.map((p) => (p.type === 'texte' ? p.valeur : p.type === 'variable' ? texte(p.valeur, [...dessus, nom]) : undefined));
+    return parties.includes(undefined) ? undefined : parties.join('');
+  };
+  for (const source of sources) {
+    const nom = source.adresseConstante;
+    if (nom === undefined) continue;
+    source.adresse = texte(nom, []);
+    if (source.adresse !== undefined) continue;
+    // L'erreur suffit : pas de seconde sur l'adresse qui manque.
+    source.adresse = '';
+    if (constantes.has(nom)) erreur(`l'adresse de la source « ${source.nom} » est la constante « ${nom} », qui n'est pas un texte écrit : donnez-lui une adresse entre guillemets (constante ${nom} = "https://…").`, source.ligne);
+    else erreur(`l'adresse de la source « ${source.nom} » est « ${nom} », qui n'est pas une constante du projet. Une source garde la même adresse : écrivez-la entre guillemets, ou en haut du fichier avec constante ${nom} = "https://…".`, source.ligne);
+  }
 }
 
 export function analyserSources(sources: Source[], serveurs: Serveur[], diagnostics: Diagnostic[]): void {
