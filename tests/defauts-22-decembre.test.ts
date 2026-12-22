@@ -338,6 +338,7 @@ describe('dans une fonction', () => {
   it('une variable partagée, un type absent : le message dit la vraie règle', () => {
     expect(erreurs(programme('variable brouillon = "" avec partagee', 'fonction vide rend booleen :', '>rendre brouillon est vide', 'page "accueil" :', '>titre "A"', '>si vide() est vrai :', '>>texte "a"'))[0]).toMatch(/« brouillon » est une variable partagée/);
     expect(() => erreurs(page('>variable l = []', '>bouton "B"', '>quand l\'utilisateur clique sur "B" :', '>>ajouter piece avec nom "a" à l'))).toThrow(/« type piece : » n'est pas déclaré/);
+    expect(erreurs(page('>variable l = []', '>bouton "B"', '>quand l\'utilisateur clique sur "B" :', '>>ajouter fiche avec nom "a" à l'))).toEqual([]);
   });
 });
 
