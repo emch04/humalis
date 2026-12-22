@@ -119,7 +119,7 @@ import { encreSur } from '../analyse/couleurs.js';
 import { lireCible } from '../analyse/navigation.js';
 import { imageDe, REGLAGES_IMAGE, choixFichierDe } from './medias.js';
 import { changerDansLaListe, changerDepuisLaVue } from './boucles.js';
-import { avecCalculsDeBloc, departSansCalculsDeBloc, testSansCalculsDeBloc, type CalculDeBloc } from './calculs-de-bloc.js';
+import { avecCalculsDeBloc, departSansCalculsDeBloc, testSansCalculsDeBloc, type CalculDeBloc, sansCalculsMuets } from './calculs-de-bloc.js';
 import { graphiqueDe } from './graphique.js';
 import { messageEnLangues } from '../i18n/messages.js';
 import type { PartieChaine } from '../lexer/types.js';
@@ -818,7 +818,7 @@ class Construction {
 
   /** Les actions d'un événement, avec les calculs du bloc où il est écrit. */
   private avecSesCalculs(actions: Action[]): Action[] {
-    return this.calculsDeBloc.length === 0 ? actions : avecCalculsDeBloc(actions, this.calculsDeBloc, this.calculsDeLaPage());
+    return avecCalculsDeBloc(actions, this.calculsDeBloc);
   }
 
   /** Une branche d'un « si » de la vue. */
@@ -1029,7 +1029,7 @@ class Construction {
     }
 
     this.calculsDeBloc.length = avant;
-    return noeuds;
+    return sansCalculsMuets(noeuds);
   }
 
   private element(element: Element): NoeudVue {

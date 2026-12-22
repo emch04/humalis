@@ -6381,7 +6381,6 @@ function analyserChoixAvecValeurs(flux: FluxTokens): { valeurs: LitteralListe; e
       if (ecrite.type !== 'CHAINE' || (ecrite.parties ?? []).some((p) => p.type !== 'texte')) {
         throw new ErreurSyntaxique('la valeur d\'un choix s\'écrit entre guillemets, sans {variable} : "Haute" valeur "haute"', ecrite.ligne);
       }
-      if (ecrite.valeur.trim() === '') throw new ErreurSyntaxique('une valeur vide est déjà celle de la liste quand rien n\'est choisi : pour nommer ce cas, écrivez avec indice "Toutes".', ecrite.ligne);
       if (lireVersions(flux)) throw new ErreurSyntaxique('la traduction s\'écrit avant la valeur : "Haute" en anglais "High" valeur "haute"', ecrite.ligne);
       valeur = { type: 'Chaine', parties: [{ type: 'texte', valeur: ecrite.valeur }], sansTraduction: true, ligne: ecrite.ligne };
     } else if (texte.type === 'Chaine' && texte.parties.every((p) => p.type === 'texte')) {
@@ -6391,6 +6390,7 @@ function analyserChoixAvecValeurs(flux: FluxTokens): { valeurs: LitteralListe; e
       throw new ErreurSyntaxique('dans cette liste, ce choix n\'a pas de valeur : écrivez-la après son texte, par exemple "Haute" valeur "haute".', texte.ligne);
     }
     const cle = valeur.parties.map((p) => p.valeur).join('');
+    if (cle.trim() === '') throw new ErreurSyntaxique('une valeur vide est déjà celle de la liste quand rien n\'est choisi : pour nommer ce cas, écrivez avec indice "Toutes".', valeur.ligne);
     if (vues.has(cle)) throw new ErreurSyntaxique(`deux choix ont la valeur « ${cle} » : donnez à chacun la sienne.`, valeur.ligne);
     vues.add(cle);
     valeurs.push(valeur);

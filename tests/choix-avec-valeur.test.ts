@@ -58,8 +58,17 @@ describe('un choix qui a sa valeur — les fautes', () => {
     expect(() => analyserSyntaxe(analyser(liste('["Haute" valeur 3, "Basse" valeur "b"]')))).toThrow(/la valeur d'un choix s'écrit entre guillemets/);
     expect(() => analyserSyntaxe(analyser(liste('["Haute" valeur "{x}", "Basse" valeur "b"]')))).toThrow(/la valeur d'un choix s'écrit entre guillemets, sans \{variable\}/);
     expect(() => analyserSyntaxe(analyser(liste('["Haute" valeur "", "Basse" valeur "b"]')))).toThrow(/avec indice "Toutes"/);
+    // Sans « valeur », le texte est la valeur : vide, il se confondrait avec « rien choisi ».
+    for (const vide of ['""', '"   "']) expect(() => analyserSyntaxe(analyser(liste(`[${vide}, "Haute" valeur "haute"]`)))).toThrow(/avec indice "Toutes"/);
     expect(() => analyserSyntaxe(analyser(liste('["Haute" valeur "h", "Basse" valeur "h"]')))).toThrow(/deux choix ont la valeur « h »/);
     expect(() => analyserSyntaxe(analyser(liste('["Haute" valeur "h" en anglais "High", "Basse" valeur "b"]')))).toThrow(/la traduction s'écrit avant la valeur/);
+  });
+
+  it('l’entête et le pied sont vérifiés comme les pages', () => {
+    for (const place of ['entete', 'pied']) {
+      const source = programme(...LANGUES, `${place} :`, '>liste deroulante "Tri" en anglais "Sort" parmi ["Récent" en anglais "Recent", "Ancien" en anglais "Old"]', 'page "a" :', '>titre "A" en anglais "A"');
+      expect(erreurs(source).join('\n'), place).toMatch(/elle ne se traduit pas\. Donnez-lui une valeur/);
+    }
   });
 
   it('un choix montré sans version est signalé comme les autres textes', () => {
@@ -144,4 +153,25 @@ describe.skipIf(SANS_NAVIGATEUR).each(['web', 'statique'] as const)('un choix qu
     await p.getByText('[haute/tous]').waitFor();
     expect(fautes).toEqual([]);
   }, 60_000);
+});
+
+describe.skipIf(SANS_NAVIGATEUR).each(['web', 'statique'] as const)('l’étiquette d’un choix lit les variables de la page, cible %s', (cible) => {
+  it('même quand elles s’appellent « valeur » ou « rang »', async () => {
+    const source = programme('page "accueil" :', '>titre "Essai"', '>variable valeur = "Urgent"', '>variable rang = 5',
+      '>liste deroulante "Niveau" parmi ["{valeur} {rang}" valeur "haute", "Basse" valeur "basse"]', '>choix "Pour" parmi ["{valeur} {rang}" valeur "moi", "Tous" valeur "tous"]',
+      '>bouton "Monter"', '>quand l\'utilisateur clique sur "Monter" :', '>>changer rang par 6');
+    const site = await servir(cible === 'web' ? await construireWeb('choix-noms', projetWeb(source)) : ecrireStatique('choix-noms-statique', siteStatique(source)), { entetes: false });
+    const nav = await (playwright() as any).chromium.launch();
+    try {
+      const p = await nav.newPage();
+      await p.goto(site.url);
+      await p.waitForLoadState('networkidle');
+      for (const attendu of ['Urgent 5', 'Urgent 6']) {
+        expect((await p.locator('select option').allTextContents()).slice(1)).toEqual([attendu, 'Basse']);
+        expect(await p.locator('fieldset label').allTextContents()).toEqual([attendu, 'Tous']);
+        await p.getByRole('button', { name: 'Monter' }).click();
+        await p.waitForTimeout(150);
+      }
+    } finally { await nav.close(); await site.fermer(); }
+  }, 180_000);
 });
