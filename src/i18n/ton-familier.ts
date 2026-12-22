@@ -31,6 +31,12 @@ export const TON_FAMILIER: readonly (readonly [poli: string, familier: string])[
   ["L'enregistrement a échoué. Réessayez.", "L'enregistrement a échoué. Réessaie."],
   ["L'enregistrement est vide. Réessayez.", "L'enregistrement est vide. Réessaie."],
   ['Le scan a échoué. Réessayez.', 'Le scan a échoué. Réessaie.'],
+  // ─── Dictée ───
+  ["La dictée s'est arrêtée : réessayez.", "La dictée s'est arrêtée : réessaie."],
+  ['Le micro sert déjà : finissez la conversation en cours, puis réessayez.', 'Le micro sert déjà : finis la conversation en cours, puis réessaie.'],
+  ['Activez « Reconnaissance vocale en ligne » dans les Paramètres de Windows (Confidentialité et sécurité, Voix), puis réessayez.', 'Active « Reconnaissance vocale en ligne » dans les Paramètres de Windows (Confidentialité et sécurité, Voix), puis réessaie.'],
+  ['écrit ce que vous dictez', 'écrit ce que tu dictes'],
+  ['écrire ce que vous dictez', 'écrire ce que tu dictes'],
   ["n'a pas pu s'ouvrir. Réessayez.", "n'a pas pu s'ouvrir. Réessaie."],
   ["Vos fichiers n'ont pas pu s'ouvrir. Réessayez.", "Tes fichiers n'ont pas pu s'ouvrir. Réessaie."],
   ['a été modifiée pendant la transcription : réessayez.', 'a été modifiée pendant la transcription : réessaie.'],
