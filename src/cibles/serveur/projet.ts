@@ -4371,6 +4371,7 @@ const ROUTE_APPLE = `
           res.json(await issueSession(res, lie));
         } catch (erreur) {
           if (erreur instanceof IdTokenError) {
+            console.warn("Connexion Apple : le jeton d'identité n'a pas passé le contrôle (" + erreur.code + ').');
             res.status(401).json({ erreur: "la connexion avec Apple n'a pas pu être vérifiée" });
             return;
           }
@@ -4439,6 +4440,7 @@ const ROUTE_GOOGLE = `
           res.json(await issueSession(res, lie));
         } catch (erreur) {
           if (erreur instanceof IdTokenError) {
+            console.warn("Connexion Google : le jeton d'identité n'a pas passé le contrôle (" + erreur.code + ').');
             res.status(401).json({ erreur: "la connexion avec Google n'a pas pu être vérifiée" });
             return;
           }
@@ -4464,6 +4466,7 @@ const ROUTE_GOOGLE = `
           return;
         }
         let jeton = '';
+        const muet = (): void => { res.status(502).json({ erreur: "Google n'a pas répondu. Réessayez dans un instant" }); };
         try {
           const reponse = await fetch('https://oauth2.googleapis.com/token', {
             method: 'POST',
@@ -4472,11 +4475,18 @@ const ROUTE_GOOGLE = `
             redirect: 'error',
             signal: AbortSignal.timeout(10_000),
           });
-          const lu = (await reponse.json()) as { id_token?: unknown } | null;
+          const lu = (await reponse.json().catch(() => null)) as { id_token?: unknown; error?: unknown; error_description?: unknown } | null;
           if (reponse.ok && typeof lu?.id_token === 'string') jeton = lu.id_token;
-        } catch {
-          res.status(502).json({ erreur: "Google n'a pas répondu. Réessayez dans un instant" });
-          return;
+          else {
+            // La raison de Google va au journal : la personne ne voit qu'un refus, et ce qui est secret n'est jamais écrit.
+            const dire = (valeur: unknown) => [secret, code, codeVerifier].reduce((texte, cache) => texte.replaceAll(cache, '…'), typeof valeur === 'string' ? valeur : '').replace(/[\\p{Cc}\\u2028\\u2029]+/gu, ' ').trim().slice(0, 200);
+            const aide = lu?.error === 'invalid_client' ? ' Vérifiez GOOGLE_CLIENT_ID_BUREAU et GOOGLE_CLIENT_SECRET_BUREAU.' : '';
+            console.warn(\`Connexion Google : l'échange du code a été refusé (\${[reponse.status, dire(lu?.error)].filter(Boolean).join(' ')}). \${dire(lu?.error_description)}\`.trim() + aide);
+          }
+          if (reponse.status >= 500) return muet();
+        } catch (erreur) {
+          console.warn("Connexion Google : Google n'a pas répondu à l'échange du code (" + (erreur instanceof Error ? erreur.name : 'erreur') + ').');
+          return muet();
         }
         if (!jeton) {
           res.status(401).json({ erreur: "la connexion avec Google n'a pas pu être vérifiée" });

@@ -1083,6 +1083,11 @@ page "antiseche" a l'adresse "/antiseche" :
                     code humalis :
                         se connecter avec google
                 bloc avec style "aide-entree" :
+                    texte "Demander l'accord de Google (Mac et Windows)" en anglais "Ask for Google's agreement (Mac and Windows)" avec style "aide-besoin"
+                    code humalis :
+                        demander un accord a google dans accord
+                        demander un accord a google avec identifiant nom dans accord
+                bloc avec style "aide-entree" :
                     texte "Inviter, gérer le mot de passe" en anglais "Invite, manage the password" avec style "aide-besoin"
                     code humalis :
                         inviter champ "Email" comme admin

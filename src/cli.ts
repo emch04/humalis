@@ -114,7 +114,7 @@ import { origineWebSocketUnreal } from './cibles/unreal/jeu-projet.js';
 import { scenesDe } from './ri/jeux.js';
 import { cheminsRes, DOSSIER_NATIF, estTexteGodot, placeDuFichierJoint, placeNatif } from './cibles/godot/natifs.js';
 import { iconeWindows } from './cibles/windows/icone.js';
-import { verifierAppareilPourLaCible, verifierCollagePourLaCible, verifierLargeurPourLaCible } from './cibles/appareil.js';
+import { verifierAccordPourLaCible, verifierAppareilPourLaCible, verifierCollagePourLaCible, verifierLargeurPourLaCible } from './cibles/appareil.js';
 import { verifierFormesPourLaCible } from './cibles/formes.js';
 import { verifierFormesBureau } from './cibles/desktop/formes.js';
 import { verifierTempsReelPourLaCible } from './cibles/temps-reel.js';
@@ -649,7 +649,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   if (cible === 'web' || cible === 'statique' || cible === 'desktop' || cible === 'android' || cible === 'windows') afficherDiagnostics(prevenirDesTuiles(application));
 
   // Les formes d'application spéciales (widget, tuile, clavier…) : refusées là où elles ne sont pas encore écrites.
-  const formes = [...verifierFormesPourLaCible(application, cible), ...verifierTempsReelPourLaCible(application, cible), ...verifierSalonsPourLaCible(application, cible), ...verifierVoixPourLaCible(application, cible), ...verifierCollagePourLaCible(application, cible), ...verifierLargeurPourLaCible(application, cible), ...verifierTableauxPourLaCible(application, cible), ...verifierOptimPourLaCible(application, cible), ...verifierSymboliquePourLaCible(application, cible), ...verifierSimulationPourLaCible(application, cible)];
+  const formes = [...verifierFormesPourLaCible(application, cible), ...verifierTempsReelPourLaCible(application, cible), ...verifierSalonsPourLaCible(application, cible), ...verifierVoixPourLaCible(application, cible), ...verifierCollagePourLaCible(application, cible), ...verifierAccordPourLaCible(application, cible), ...verifierLargeurPourLaCible(application, cible), ...verifierTableauxPourLaCible(application, cible), ...verifierOptimPourLaCible(application, cible), ...verifierSymboliquePourLaCible(application, cible), ...verifierSimulationPourLaCible(application, cible)];
   if (formes.length > 0) afficherDiagnostics(formes);
   if (formes.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');

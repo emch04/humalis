@@ -1112,6 +1112,16 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     exemple: 'serveur "s" :\n    connexion par cle d\'acces\n    donnee n :\n        t : texte\n    route "n" :\n        connecte peut lire n\npage "p" :\n    variable defi = rien\n    variable signature = rien\n    titre "P"\n    bouton "Go"\n    quand l\'utilisateur clique sur "Go" :\n        signer defi avec cle d\'acces dans signature',
   }),
   mot({
+    mot: 'demander un accord',
+    categorie: 'action',
+    concept: 'compte.accordGoogle',
+    contextes: ['tournure'],
+    cibles: { ...ecran('le navigateur du système et un retour sur 127.0.0.1, sur Mac et Windows seulement', null) },
+    couvre: ['oauth:google'],
+    description: '« demander un accord a google dans accord » : la page de Google s’ouvre dans le navigateur de l’ordinateur ; la variable reçoit code, preuve et retour, que le serveur échange. Aucun jeton n’arrive dans l’application.',
+    exemple: 'serveur "s" :\n    connexion google\n    donnee n :\n        t : texte\n    route "n" :\n        connecte peut lire n\npage "p" :\n    variable accord = rien\n    titre "P"\n    bouton "Go"\n    quand l\'utilisateur clique sur "Go" :\n        demander un accord a google dans accord',
+  }),
+  mot({
     mot: 'acces',
     categorie: 'action',
     concept: 'compte.cleAccesMot',

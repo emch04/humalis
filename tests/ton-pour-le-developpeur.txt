@@ -215,6 +215,7 @@ serveur/projet.ts | dans la base : sauvegardez et remettez à part le dossier H
 serveur/projet.ts | e exemplaires et les verrous. Donnez l'adresse directe d
 serveur/projet.ts | es ne sont pas dans la base : sauvegardez et remettez à part
 serveur/projet.ts | ont réglées toutes les deux : gardez-en une seule.');
+serveur/projet.ts | rror === 'invalid_client' ? ' Vérifiez GOOGLE_CLIENT_ID_BU
 serveur/projet.ts | répondu par une redirection. Configurez son adresse finale.
 serveur/projet.ts | s les changements en direct : donnez l'adresse directe d
 serveur/sens.ts | ice de plongements choisi par vous. Rien par défaut :'

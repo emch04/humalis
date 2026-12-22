@@ -1466,6 +1466,10 @@ class Construction {
           });
           break;
 
+        case 'AccordGoogle':
+          actions.push({ type: 'accordGoogle', ...(instruction.identifiant ? { identifiant: this.valeur(instruction.identifiant) } : {}), resultat: instruction.resultat });
+          break;
+
         case 'SignatureDefi':
           actions.push({ type: 'signatureDefi', options: this.valeur(instruction.options), resultat: instruction.resultat });
           break;
