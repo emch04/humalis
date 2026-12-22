@@ -130,6 +130,8 @@ public static class ConversationHumalis
         _ = enCours.Demarrer();
     }
 
+    /// <summary>Une conversation tient le micro.</summary>
+    public static bool Active => enCours is { Fini: false };
     public static void Raccrocher() => enCours?.Terminer("raccroche");
     public static void CouperMicro() => enCours?.Micro(true);
     public static void ActiverMicro() => enCours?.Micro(false);

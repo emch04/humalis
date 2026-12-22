@@ -4,6 +4,7 @@
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
 import { recoitUneSuite } from '../commun/suites-recues.js';
+import { dicte } from '../commun/dictee-web.js';
 import { enregistreSansFenetre } from '../commun/enregistrement-web.js';
 import { parleEnDirect } from '../commun/voix-web.js';
 import { codeDuChoix } from '../commun/icone-choix.js';
@@ -452,6 +453,7 @@ export class GenerateurBloc implements HoteActions {
       }
       // Un enregistrement sans fenêtre aussi : rien n'est gardé, le micro s'éteint.
       if (enregistreSansFenetre([ecran.vue, ecran.gestionnaires])) this.chargements.unshift('Arreter(EnregistrementSansFenetre.DeLaPage);');
+      if (dicte([ecran.vue, ecran.gestionnaires])) this.chargements.unshift('Arreter(DicteeHumalis.DeLaPage);');
       if (this.chargements.length) {
         e.ligne();
         e.ligne('public override async Task Charger()');

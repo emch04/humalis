@@ -86,6 +86,7 @@ import { captureClient } from '../capture-erreurs.js';
 import { captureErreursSwift } from './capture-erreurs.js';
 import { avecClesAcces, avecCompteSecurise, avecDonneesLocales, COMPTE_SECURISE_SWIFT, domaineDesCles, DONNEES_LOCALES_SWIFT, identifierFichesLocales, lisezmoiDonneesComptes, localesDuProgramme } from './donnees-comptes.js';
 import { CONFIDENTIALITE, assets, associationSite, infoSupplementaire, type PaquetSwift, droits, projetXcode, schemaXcode } from './xcode.js';
+import { dicteeSwift, usageDeLaDictee } from './dictee.js';
 import { PAQUET_WHISPER_APPLE, USAGE_RECONNAISSANCE, paquetWhisperApple, paroleSwift, utiliseParoleApple } from './parole.js';
 import { avertissementModeleNatif, emploiDeLaParole, modeleDeTranscription } from '../commun/parole.js';
 import { EMPREINTE_WHISPER_APPLE, PUBLICATION_WHISPER_APPLE } from '../commun/whisper-natif.js';
@@ -1634,6 +1635,9 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   const sonsSuivis = suitLesSons([application.ecrans, application.composants, application.disposition]);
   const enDirect = /\bConversationHumalis\b/.test(pagesCode);
   if (enDirect) ecrire('Humalis/Voix.swift', VOIX_SWIFT);
+  // « dicter dans champ "Message" ».
+  const avecDictee = /\bDicteeHumalis\b|\bdicteePossibleHumalis\(/.test(pagesCode);
+  if (avecDictee) ecrire('Humalis/Dictee.swift', dicteeSwift(application, /\bEnregistrementHumalis\b/.test(pagesCode)));
   if (sonsSuivis) ecrire('Humalis/Sons.swift', SONS_SWIFT);
   // La session est lue par le serveur : les deux vont ensemble.
   const avecParlerAgent = /\bparlerAgent(?:OuEchouer)?\(/.test(pagesCode);
@@ -1907,7 +1911,7 @@ import TexturesHumalis
   for (const adresse of new Set(adresses)) {
     if (/^http:\/\//i.test(adresse) && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(adresse)) avertir(1, `l'application Apple ne peut pas appeler « ${adresse} » : le système bloque http://. Utilisez https://.`);
   }
-  fichiers.set('Info.plist', infoSupplementaire(serveurLocal, { reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, voix: enDirect, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: USAGE_RECONNAISSANCE } : {}), identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) }));
+  fichiers.set('Info.plist', infoSupplementaire(serveurLocal, { reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, dictee: avecDictee, voix: enDirect, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: USAGE_RECONNAISSANCE } : avecDictee ? { reconnaissance: usageDeLaDictee(application) } : {}), identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) }));
   const jeuxExclus = [...fichiersJeux].filter((chemin) => fichiers.has(`${dossier}/${chemin}`));
   if (jeuxExclus.length) {
     for (const chemin of fichiers.keys()) {

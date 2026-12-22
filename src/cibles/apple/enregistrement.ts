@@ -92,7 +92,7 @@ import UIKit
         }.value
     }
 
-    private static var fermeture: Task<Void, Never>?
+    static private(set) var fermeture: Task<Void, Never>?
     private static func rendreSession() {
         if AVAudioSession.sharedInstance().mode == .voiceChat { return }
         fermeture = Task.detached { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }

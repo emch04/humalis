@@ -3775,6 +3775,11 @@ class AnalysePage {
   }
 
   private laComparaison(test: Test): void {
+    // « la dictee est possible » : pareil pour deux variables « dictee » et « possible ».
+    if (test.type === 'Comparaison' && test.gauche.type === 'ValeurVoix' && test.gauche.etat === 'dicteePossible' && this.portees.chercher('dictee')) {
+      const { ligne } = test.gauche;
+      Object.assign(test, { gauche: { type: 'Reference', nom: 'dictee', ligne }, operateur: test.operateur === 'faux' ? 'different' : 'egal', droite: { type: 'Reference', nom: 'possible', ligne }, seule: undefined });
+    }
     // « langue est automatique » : deux variables du programme qui portent ces noms se comparent entre elles, comme les autres.
     if (test.type === 'Comparaison' && test.gauche.type === 'LangueAutomatique' && (this.portees.chercher('langue') || this.portees.chercher('automatique'))) {
       const { ligne } = test.gauche;
@@ -6624,7 +6629,8 @@ class AnalysePage {
       this.fil(action);
       return;
     }
-    if (action.operation === 'arreterSons' || action.operation === 'arreterEnregistrement' || action.operation === 'arreterReponse') return;
+    if (action.operation === 'arreterSons' || action.operation === 'arreterEnregistrement' || action.operation === 'arreterReponse' || action.operation === 'arreterDictee') return;
+    if (action.operation === 'dicter') return this.dictee(action, contexte);
     if (action.operation !== 'parler') {
       this.conversationAttendue(phrase, action.ligne);
       return;
@@ -6650,6 +6656,18 @@ class AnalysePage {
     } else if (!compatibles(symbole.type, TYPE_APPEL_DIRECT)) {
       this.erreur(`« ${action.variable} » est ${decrireType(symbole.type)} ; elle suit l'appel (etat, entendu, dit, niveau, fin). Déclarez variable ${action.variable} = rien.`, action.ligne);
     }
+  }
+
+  /** « dicter dans champ "Message" » : le micro s'ouvre sur un geste, et le texte va dans un champ de texte ou une variable. */
+  private dictee(action: ActionVoix, contexte: Contexte): void {
+    const { sansGeste } = this.placeGeste(contexte);
+    if (sansGeste) this.erreur(`« dicter » ouvre le micro : il lui faut le geste de la personne (un clic), pas ${sansGeste === 'chargement' ? 'l’ouverture de la page' : 'une minuterie'}.`, action.ligne);
+    if (action.champ?.type === 'Champ') {
+      this.typeDe(action.champ);
+      const sorte = this.sorteDuChamp(action.champ);
+      if (sorte !== undefined && !CHAMPS_DICTES.has(sorte)) this.erreur(`le champ « ${action.champ.nom} » n'est pas un champ de texte, et la dictée écrit du texte : choisissez un champ "…" ou un champ texte long "…".`, action.ligne);
+    } else if (action.variable !== undefined) this.variableDeTexte(action.variable, action.ligne, 'le texte dicté');
+    if (action.enLigne) this.avertissement('« sinon en ligne » : quand l\'appareil ne reconnaît pas la voix seul, la voix peut partir vers un service extérieur (Apple, Google, Microsoft, ou l\'éditeur du navigateur). Dites-le dans votre page de confidentialité.', action.ligne);
   }
 
   /** « micro est coupe », « un son joue », « "fil" est remonte ». */
@@ -6765,8 +6783,11 @@ const TYPE_FIDELITE: TypeValeur = {
 const PHRASES_VOIX: Record<ActionVoix['operation'], string> = {
   parler: 'parler en direct', raccrocher: 'raccrocher', couperMicro: 'couper micro', activerMicro: 'activer micro',
   couperParole: 'couper la parole', arreterSons: 'arreter le son', basDuFil: 'aller en bas de', arreterEnregistrement: 'arreter l\'enregistrement',
-  arreterReponse: 'arreter la reponse',
+  arreterReponse: 'arreter la reponse', dicter: 'dicter', arreterDictee: 'arreter la dictee',
 };
+
+/** Les champs où la voix s'écrit. */
+const CHAMPS_DICTES = new Set(['texte', 'texteLong', 'recherche']);
 
 /** Ce qu'une fonction ne peut pas faire (elle calcule une valeur) : le nom de l'action, ou rien. */
 function actionInterditeDansUneFonction(instruction: Instruction): string | undefined {

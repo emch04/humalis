@@ -960,7 +960,7 @@ export class GenerateurPage implements HotePage {
       }
       for (const { touches: t, fonction } of this.raccourcis) e.ligne(`.background { Button("") { ${this.appel(fonction)} }${touches(t)}.opacity(0).accessibilityHidden(true) }`);
       const code = this.fonctions.map((f) => f.code).join('') + chargements.join('');
-      const fermer = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : []), ...(/, page: suites[,)]/.test(code) ? ['suites.arreter()'] : []), ...(/\bConversationHumalis\.commune\.parler\(/.test(code) ? ['ConversationHumalis.commune.raccrocher()'] : []), ...(/\bEnregistrementHumalis\.commun\.enregistrer\(/.test(code) ? ['EnregistrementHumalis.commun.jeter()'] : [])];
+      const fermer = [...(/planificateur\./.test(code) ? ['planificateur.annuler()'] : []), ...(/\bdirects\./.test(code) ? ['directs.annuler()'] : []), ...(/, page: suites[,)]/.test(code) ? ['suites.arreter()'] : []), ...(/\bConversationHumalis\.commune\.parler\(/.test(code) ? ['ConversationHumalis.commune.raccrocher()'] : []), ...(/\bEnregistrementHumalis\.commun\.enregistrer\(/.test(code) ? ['EnregistrementHumalis.commun.jeter()'] : []), ...(/\bDicteeHumalis\.commune\.dicter/.test(code) ? ['DicteeHumalis.commune.arreter()'] : [])];
       if (fermer.length > 0) e.ligne(`.onDisappear { ${fermer.join('; ')} }`);
     });
     return e.texte();

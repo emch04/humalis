@@ -194,7 +194,7 @@ export class EcrivainActions {
       }
       // Parler en direct avec une IA, les sons, les fils (Humalis/Voix.swift).
       case 'voix':
-        return this.voix(e, a);
+        return this.voix(e, a, c);
       case 'affectation':
         return this.affectation(e, a);
       case 'locale': {
@@ -777,8 +777,19 @@ export class EcrivainActions {
     }
   }
 
-  private voix(e: Ecrivain, a: ActionVoixRI): void {
+  private voix(e: Ecrivain, a: ActionVoixRI, c: Cadre): void {
     switch (a.operation) {
+      // « dicter dans champ "Message" » (Humalis/Dictee.swift) : la suite de l'événement attend la fin de la dictée.
+      case 'dicter': {
+        const variable = a.variable !== undefined ? this.variable(a.variable) : undefined;
+        const cible = a.champ !== undefined ? this.v.portee.champs.get(a.champ)?.variable : variable?.code;
+        if (!cible) return this.hote.refuser(this.hote.ligne, `« dicter dans ${a.variable ?? 'champ'} » : cette variable est inconnue ici`);
+        const langue = a.suitLaLangue ? 'Configuration.langueEnvoyee' : chaineSwift(a.langue);
+        const occupe = a.apresConversation ? ', occupe: ConversationHumalis.commune.active' : '';
+        const appel = (nom: string) => `DicteeHumalis.commune.${nom}(langue: ${langue}${a.enLigne ? ', enLigne: true' : ''}${occupe}, lire: { ${variable?.opt ? `${cible} ?? ""` : cible} }, ecrire: { ${cible} = $0 })`;
+        e.ligne(c.essai ? `try await ${appel('dicterOuEchouer')}` : `guard await ${appel('dicter')} else { ${sortie(c)} }`);
+        return;
+      }
       case 'parler': {
         const cible = this.variable(a.variable);
         if (!cible) return this.hote.refuser(this.hote.ligne, `« dans ${a.variable} » : cette variable est inconnue ici`);
@@ -792,6 +803,9 @@ export class EcrivainActions {
         });
         return;
       }
+      case 'arreterDictee':
+        e.ligne(a.attendre ? 'await DicteeHumalis.commune.finir()' : 'DicteeHumalis.commune.arreter()');
+        return;
       case 'basDuFil':
         e.ligne(`FilsHumalis.communs.fil(${chaineSwift(a.fil)}).allerEnBas()`);
         return;

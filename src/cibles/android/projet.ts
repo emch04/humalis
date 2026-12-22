@@ -63,6 +63,7 @@ import { DIRECT_KT, ENVOIS_KT, fondKotlin } from './temps-reel.js';
 import { DEPOT_JITPACK, REUNION_KT, VERSION_LIVEKIT_ANDROID } from './reunion.js';
 import { langueDuStyle } from '../commun/styles-natifs.js';
 import { CARTES_KT, GRAPHIQUES_KT, LECTEURS_KT, MENUS_KT, MOUVEMENT_KT, NATIFS_KT, QR_KT, VUE_WEB_KT } from './medias.js';
+import { dicteeKotlin, MOTEUR_DICTEE_KT } from './dictee.js';
 import { ENREGISTREMENT_KT } from './enregistrement.js';
 import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
 import { emploieLesSuites } from '../commun/suites-recues.js';
@@ -1283,6 +1284,12 @@ export function genererProjetAndroid(recue: Application, options: OptionsAndroid
   // « enregistrer audio dans note sans fenetre ».
   const sansFenetre = /\bEnregistrementHumalis\b/.test(codePages);
   if (sansFenetre) ecrireCode('Enregistrement.kt', kotlin(paquet, ENREGISTREMENT_KT));
+  // « dicter dans champ "Message" ».
+  const avecDictee = /\bDicteeHumalis\b/.test(codePages);
+  if (avecDictee) {
+    ecrireCode('Dictee.kt', kotlin(paquet, dicteeKotlin(application)));
+    ecrireCode('MoteurDictee.kt', kotlin(paquet, MOTEUR_DICTEE_KT));
+  }
   // La réécoute avant validation emploie les lecteurs de l'application.
   // Captures.kt contient toujours l'écran du micro, qui fait réécouter le son : recadrer ou scanner demande aussi Lecteurs.kt.
   if (avecCaptures) medias.lecteurs = true;
@@ -1535,7 +1542,7 @@ export function genererProjetAndroid(recue: Application, options: OptionsAndroid
   fichiers.set('gradle.properties', PROPRIETES_GRADLE);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
   fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { version: application.site?.version, numero: application.site?.numero, physique, ktx2: avecKtx2, son: avecSon3d, matrices: utiliseMatrices(application), appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, iaAppareil: avecIaSysteme, iaGguf: avecIaGguf, iaOnnx: avecIaOnnx, ...(whisperAndroid ? { whisper: true } : {}), ...(avecVisionAndroid ? { vision: true } : {}), ...(avecOptimAndroid ? { optim: true } : {}), ...(avecSymboliqueAndroid ? { symbolique: true } : {}), ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : []), ...(avecSalons || enDirect ? [DEPENDANCE_SALONS] : [])])] }));
-  fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, onnx: avecIaOnnx, notifications: avecNotifications, micro: captures.son || captures.video || sansFenetre || avecReunion || enDirect, camera: captures.video || avecReunion, audio: avecReunion || enDirect, ecranCapture: captures.son || captures.video || captures.recadrage, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: true } : {}), ...(emploiDeLaParole(application).lire !== undefined ? { voix: true } : {}) }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
+  fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, onnx: avecIaOnnx, notifications: avecNotifications, micro: captures.son || captures.video || sansFenetre || avecDictee || avecReunion || enDirect, camera: captures.video || avecReunion, audio: avecReunion || enDirect, ecranCapture: captures.son || captures.video || captures.recadrage, ...(avecDictee || emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: true } : {}), ...(emploiDeLaParole(application).lire !== undefined ? { voix: true } : {}) }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
   if (besoins.fichiers) fichiers.set('app/src/main/res/xml/chemins_fichiers.xml', CHEMINS_FICHIERS);
   const domaine = application.liensProfonds?.domaine;
   if (domaine && options.empreinte) {

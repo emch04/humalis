@@ -114,6 +114,17 @@ export class EcrivainActions {
             e.ligne(`ConversationHumalis.parler(Sources.${nomKotlin(a.source)}, ${this.adresse(a)}, ${valeurs.length ? `listOf(${valeurs.join(', ')})` : 'emptyList()'}) { fiche -> ${cible} = fiche }`);
             return;
           }
+          // « dicter dans champ "Message" » (Dictee.kt) : la suite de l'événement attend la fin de la dictée.
+          case 'dicter': {
+            const cible = a.champ !== undefined ? this.v.portee.champs.get(a.champ)?.variable : this.variable(a.variable!);
+            if (!cible) return this.hote.refuser(`« dicter dans ${a.variable ?? 'champ'} » : cette variable est inconnue ici`);
+            const appel = `(${a.suitLaLangue ? 'Configuration.LANGUE_ENVOYEE' : chaineKotlin(a.langue)}${a.enLigne ? ', enLigne = true' : ''}${a.apresConversation ? ', occupe = ConversationHumalis.active' : ''}, lire = { ${a.champ !== undefined ? cible : `texte(${cible})`} }, ecrire = { ${cible} = it })`;
+            e.ligne(c.essai ? `DicteeHumalis.dicterOuEchouer${appel}` : `if (!DicteeHumalis.dicter${appel}) ${sortie(c)}`);
+            return;
+          }
+          case 'arreterDictee':
+            e.ligne(a.attendre ? 'DicteeHumalis.finir()' : 'DicteeHumalis.arreter()');
+            return;
           case 'basDuFil':
             e.ligne(`FilsHumalis.fil(${chaineKotlin(a.fil)}).allerEnBas()`);
             return;

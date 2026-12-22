@@ -2796,7 +2796,7 @@ export function analyserBloc(flux: FluxTokens, intercepter?: (flux: FluxTokens) 
 
 /** Une phrase de conversation, de son ou de fil (voix.ts), avant les appels entre personnes qui partagent des mots. */
 function phraseVoix(flux: FluxTokens): Instruction[] | undefined {
-  const voix = analyserActionVoix(flux, { expression: analyserExpression, adresse: lireAdresse }, phrasesDeLaPersonne());
+  const voix = analyserActionVoix(flux, { expression: analyserExpression, operande: analyserOperande, adresse: lireAdresse }, phrasesDeLaPersonne());
   return voix ? [voix] : undefined;
 }
 

@@ -4,6 +4,7 @@
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
 import { recoitUneSuite } from '../commun/suites-recues.js';
+import { dicte } from '../commun/dictee-web.js';
 import { enregistreSansFenetre } from '../commun/enregistrement-web.js';
 import { parleEnDirect } from '../commun/voix-web.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
@@ -420,6 +421,7 @@ export class GenerateurPage implements HoteActions {
       }
       // Un enregistrement sans fenêtre aussi : rien n'est gardé, le micro s'éteint.
       if (enregistreSansFenetre([this.ecran.vue, this.ecran.gestionnaires])) e.ligne('DisposableEffect(Unit) { onDispose { EnregistrementHumalis.jeter() } }');
+      if (dicte([this.ecran.vue, this.ecran.gestionnaires])) e.ligne('DisposableEffect(Unit) { onDispose { DicteeHumalis.arreter() } }');
       e.ligne('val relances = remember { HashMap<String, suspend () -> Unit>() }');
       e.ligne('val jetons = remember { JetonsRequetes() }');
       for (const f of this.ecran.filtres ?? []) {

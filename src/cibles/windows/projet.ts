@@ -77,6 +77,7 @@ import { GRAPHIQUE_CS } from './bibliotheque/graphique.js';
 import { FICHIERS_CS } from './bibliotheque/fichiers.js';
 import { ENREGISTREMENT_CS, RECADRAGE_CS } from './bibliotheque/captures.js';
 import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
+import { dicteeCs, MOTEUR_DICTEE_CS } from './bibliotheque/dictee.js';
 import { ENREGISTREMENT_SANS_FENETRE_CS } from './bibliotheque/enregistrement.js';
 import { emploieLesSuites } from '../commun/suites-recues.js';
 import { SUITES_CS } from './bibliotheque/suites.js';
@@ -825,6 +826,12 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const avecEnregistrement = avecFenetre || sansFenetre;
   if (avecFenetre) fichiers.set('Humalis/Enregistrement.cs', ENREGISTREMENT_CS);
   if (sansFenetre) fichiers.set('Humalis/EnregistrementSansFenetre.cs', ENREGISTREMENT_SANS_FENETRE_CS);
+  // « dicter dans champ "Message" sinon en ligne ».
+  const avecDictee = /\bDicteeHumalis\./.test(codePages);
+  if (avecDictee) {
+    fichiers.set('Humalis/Dictee.cs', dicteeCs(application));
+    fichiers.set('Humalis/MoteurDictee.cs', MOTEUR_DICTEE_CS);
+  }
   // « lire a voix haute … » / « transcrire … » : API WinRT de Windows (même TargetFramework).
   const emploiParole = emploiDeLaParole(application);
   const avecParole = /\bParole\.(LireAVoixHaute|Transcrire)\(/.test(codePages);
@@ -1106,7 +1113,7 @@ internal static class InitTexturesKtx2Humalis
   ];
   // À la main, la DLL des textures garde sa construction automatique par MSBuild et CMake.
   const texturesConstruites = avecKtx2 && Boolean(options.dllALaMain);
-  let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion || avecParole || enDirect, donnees, avecReunion, texturesConstruites, options.icone !== undefined, copieDllMsbuild(moteurs, options.dllALaMain));
+  let projetCs = csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecDictee || avecReunion || avecParole || enDirect, donnees, avecReunion, texturesConstruites, options.icone !== undefined, copieDllMsbuild(moteurs, options.dllALaMain));
   if (avecTableaux && options.donneesTableaux?.size) {
     projetCs = projetCs.replace('</Project>', `  <!-- Les fichiers que lisent les tableaux des pages : à côté de l'application, hors du fichier unique publié. -->
   <ItemGroup>
@@ -1139,7 +1146,7 @@ internal static class InitTexturesKtx2Humalis
   fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, texturesConstruites, application.site?.version, moteurs, options.dllALaMain));
   fichiers.set('.config/dotnet-tools.json', OUTILS_DOTNET);
   fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche, texturesConstruites, application.site?.version, nomsDllWindows(moteurs, options.dllALaMain)));
-  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement || avecReunion || avecParole || enDirect, donnees, texturesConstruites, application.site?.version, moteurs) + (fichiers.has('Humalis/Son3D.cs')
+  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement || avecDictee || avecReunion || avecParole || enDirect, donnees, texturesConstruites, application.site?.version, moteurs) + (fichiers.has('Humalis/Son3D.cs')
     ? lisezmoiSon3d('il est déjà compilé dans le paquet Hexa.NET.MiniAudio, pour Windows x64 (`win-x64`) et ARM64 (`win-arm64`) ; `dotnet publish -r …` met dans le `.exe` la bibliothèque `miniaudio.dll` de cette architecture.', [{ ...PAQUET_SON_WINDOWS, licence: 'MIT' }, { ...PAQUET_RUNTIME_SON_WINDOWS, licence: 'MIT' }])
     : ''));
   // Le débogueur de Visual Studio (« Uniquement mon code ») ne s'arrête pas dans la bibliothèque produite.
