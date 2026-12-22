@@ -1670,12 +1670,14 @@ ${this.avecPlanificateur(corps.texte())}}
     const seule = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
     // « icone ("soleil" si theme est sombre sinon "lune") » : une zone suivie dans le même élément ; seul le dessin change.
     const choix = noeud.reglages?.iconeValeur;
+    // Sans texte à côté, l'icône n'a pas de marge.
+    const classeIcone = seule !== undefined ? 'humalis-icone humalis-icone-seule' : 'humalis-icone';
     const icone: M | undefined = choix
       ? {
-          zone: `[${codeDuChoix(choix, (t) => conditionJs(t, this.contexte), (nom) => `icone(${chaine(lucideDe(nom))}, 'humalis-icone')`)}]`,
-          initial: env ? iconeHtml(lucideDe(String(evaluer(choix, env))), 'humalis-icone') : '',
+          zone: `[${codeDuChoix(choix, (t) => conditionJs(t, this.contexte), (nom) => `icone(${chaine(lucideDe(nom))}, ${chaine(classeIcone)})`)}]`,
+          initial: env ? iconeHtml(lucideDe(String(evaluer(choix, env))), classeIcone) : '',
         }
-      : lucideIcone ? { brut: iconeHtml(lucideIcone, 'humalis-icone') } : undefined;
+      : lucideIcone ? { brut: iconeHtml(lucideIcone, classeIcone) } : undefined;
     const contenu: M[] = [...(icone ? [icone] : []), ...(seule !== undefined ? [] : this.contenuM(noeud.contenu, noeud.genre, env, noeud.id))];
     switch (noeud.genre) {
       case 'titre':

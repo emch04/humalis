@@ -102,6 +102,9 @@ export function conditionMedia(requete: string): Condition | undefined {
     if (m === '' || m === 'screen' || m === 'all' || m === 'only screen') continue;
     const theme = /^\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)$/.exec(m);
     if (theme) { c.sombre = theme[1] === 'dark'; continue; }
+    // « (hover: hover) » : une souris ; « (pointer: coarse) » : un doigt.
+    const souris = /^\(\s*(?:any-)?(?:hover\s*:\s*(hover|none)|pointer\s*:\s*(fine|coarse))\s*\)$/.exec(m);
+    if (souris) { c.os = souris[1] === 'hover' || souris[2] === 'fine' ? 'macos' : 'ios'; continue; }
     const l = /^\(\s*(min|max)-width\s*:\s*([\d.]+)\s*(px|em|rem)?\s*\)$/.exec(m);
     if (!l) return undefined;
     const v = Number(l[2]) * (l[3] === 'em' || l[3] === 'rem' ? 16 : 1);
@@ -152,6 +155,18 @@ function nier(t: Test): Test {
 
 /** La marque d'une branche présente (« si … » vrai, ou son « sinon ») : posée par une condition de style, lue par « :has ». */
 const MARQUE_PRESENCE = '§presente';
+
+/**
+ * Les états d'un élément, posés comme des classes : le survol et le focus, que la vue suit elle-même ; « desactive » et
+ * « enfonce », que le programme donne.
+ */
+const SURVOL = '§survol', FOCUS = '§focus', BLOQUE = '§bloque', ENFONCE = '§enfonce', BASCULE = '§bascule';
+const ETATS_SUIVIS: Record<string, string> = { hover: SURVOL, focus: FOCUS, 'focus-visible': FOCUS, 'focus-within': FOCUS, disabled: BLOQUE };
+
+/** La condition « l'élément est survolé », « il a le focus » : lue de la vue qui l'entoure (EtatVueHumalis), jamais du programme. */
+export interface EtatVue { type: 'etatVue'; numero: number; etat: 'survol' | 'focus' }
+const enEtat = (si: Test): EtatVue | undefined => ((si as unknown as EtatVue).type === 'etatVue' ? (si as unknown as EtatVue) : undefined);
+export const conditionDEtat = (si: Test): string | undefined => { const lu = enEtat(si); return lu && `etat${lu.numero}.${lu.etat}`; };
 
 /** Les conditions de style qui touchent un élément, et le calcul d'un de leurs cas (le cas n° k : les conditions dont le bit est à 1). */
 interface CasDeClasses { conds: ClassesSi[]; avec: <T>(k: number, faire: () => T) => T; hParent: (k: number) => Herite; milieux: { style: StyleJ; herite: Herite }[] }
@@ -348,6 +363,9 @@ function lireCompose(m: string): Compose | undefined {
       const identifiant = /^data-humalis\s*=\s*["']?([^"'\]]+)["']?$/.exec(attribut)?.[1];
       if (theme) c.theme = theme === 'sombre' || theme === 'dark' ? 'sombre' : 'clair';
       else if (identifiant !== undefined) c.dataHumalis = identifiant;
+      else if (attribut === 'disabled') c.classes.push(BLOQUE);
+      else if (/^aria-pressed(\s*=\s*["']?true["']?)?$/.test(attribut)) c.classes.push(attribut === 'aria-pressed' ? BASCULE : ENFONCE);
+      else if (/^aria-pressed\s*=\s*["']?false["']?$/.test(attribut)) { c.classes.push(BASCULE); c.non.push({ classes: [ENFONCE], non: [], a: [] }); }
       else if (attribut !== 'data-humalis') c.jamais = true;
     }
     else if (s === ':') {
@@ -360,7 +378,8 @@ function lireCompose(m: string): Compose | undefined {
         argument = m.slice(i + 1, j - 1);
         i = j;
       }
-      if (ETATS.has(p)) c.jamais = true;
+      if (ETATS_SUIVIS[p]) c.classes.push(ETATS_SUIVIS[p]!);
+      else if (ETATS.has(p)) c.jamais = true;
       else if (p === 'first-child') c.premier = true;
       else if (p === 'last-child') c.dernier = true;
       else if (p === 'only-child') c.seul = true;
@@ -687,7 +706,8 @@ export class CssExact {
     let rang = 0;
     for (const { css, os, projet } of [{ css: BASE }, { css: base }, ...feuilles.map((f) => ({ ...f, projet: true }))] as { css: string; os?: 'ios' | 'macos'; projet?: boolean }[]) {
       for (const { selecteur, corps, condition: media } of this.blocs(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
-        const condition: Condition = { ...media, ...(os ? { os } : {}) };
+        // La feuille d'un appareil, et une règle réservée à l'autre : jamais.
+        const condition: Condition = { ...media, ...(os ? { os } : {}), ...(os && media.os && media.os !== os ? { jamais: true } : {}) };
         const declarations = separer(corps, (c) => c === ';').flatMap((d): [string, string, boolean][] => {
           const deux = d.indexOf(':');
           if (deux <= 0) return [];
@@ -730,7 +750,7 @@ export class CssExact {
           const sombre = c.sombre ?? condition.sombre;
           // « (prefers-color-scheme: dark) » dans « (prefers-color-scheme: light) » : jamais.
           if (c.sombre === undefined || condition.sombre === undefined || c.sombre === condition.sombre) {
-            sortie.push(...this.blocs(corps, { min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(sombre !== undefined ? { sombre } : {}) }));
+            sortie.push(...this.blocs(corps, { min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(sombre !== undefined ? { sombre } : {}), ...(c.os ?? condition.os ? { os: c.os ?? condition.os } : {}) }));
           }
         }
       } else if (selecteur.startsWith('@container')) {
@@ -824,7 +844,12 @@ export class CssExact {
       if (apres !== aucun) entree.apres = apres;
       resolution.ajouter(noeud, entree);
     }
-    for (const [noeud] of lues[0].toutesLesIcones()) resolution.ajouterIcone(noeud, choisir(lues.map((l) => l.icone(noeud)!)));
+    for (const [noeud] of lues[0].toutesLesIcones()) {
+      const entrees = lues.map((l) => l.icone(noeud)!);
+      const selon = entrees.find((x) => x.selon)?.selon;
+      resolution.ajouterIcone(noeud, { code: choisir(entrees.map((x) => x.code)), masque: false, ...(selon ? { selon: { si: selon.si, cas: selon.cas.map((_, k) => choisir(entrees.map((x) => x.selon?.cas[k] ?? x.code))) } } : {}) });
+    }
+    for (const l of lues) for (const [noeud, numero] of l.etats) resolution.etats.set(noeud, numero);
     for (const [noeud, parties] of lues[0].toutesLesParties()) for (const cle of parties.keys()) resolution.ajouterPartie(noeud, cle, choisir(lues.map((l) => l.partiesDe(noeud)?.get(cle) ?? aucun)));
     for (const [noeud] of lues[0].toutesLesEtoiles()) resolution.ajouterEtoile(noeud, choisir(lues.map((l) => l.etoile(noeud)!)), lues.every((l) => l.etoileCachee(noeud)));
     for (const [noeud] of lues[0].tousLesLibelles()) resolution.ajouterLibelle(noeud, { texte: choisir(lues.map((l) => l.libelle(noeud)!.texte)), masque: lues.every((l) => l.libelle(noeud)!.masque) });
@@ -887,8 +912,16 @@ export class CssExact {
         const cles = cas.milieux.map((m) => cleHerite(m.herite));
         const changent = new Set(conds.filter((_, i) => cles.some((c, k) => (k >> i) & 1 && c !== cles[k & ~(1 << i)])));
         casDe.set(enfant, { conds, herites: cas.milieux.map((m) => m.herite), changent });
-        if (enfant.noeud) resolution.ajouter(enfant.noeud, this.entree(enfant, h, milieu.style, dessin, milieu.herite, cas));
-        if (enfant.iconeDe) resolution.ajouterIcone(enfant.iconeDe, this.ref(milieu.style));
+        if (enfant.noeud) {
+          const entree = this.entree(enfant, h, milieu.style, dessin, milieu.herite, cas);
+          resolution.ajouter(enfant.noeud, entree);
+          if (entree.selon) this.noterEtats(resolution, conds, [entree.selon.cas, entree.selon.avant ?? [], entree.selon.apres ?? []]);
+        }
+        if (enfant.iconeDe) {
+          const codes = cas.milieux.map((m) => this.ref(m.style));
+          resolution.ajouterIcone(enfant.iconeDe, { code: codes[0]!, masque: false, ...(new Set(codes).size > 1 ? { selon: { si: conds.map((c) => c.si), cas: codes } } : {}) });
+          this.noterEtats(resolution, conds, [codes]);
+        }
         if (enfant.boutonFichierDe) resolution.ajouterBoutonFichier(enfant.boutonFichierDe, this.ref(milieu.style));
         if (enfant.etoileDe) resolution.ajouterEtoile(enfant.etoileDe, this.ref(milieu.style), invisible(milieu.style));
         if (enfant.libelleDe) resolution.ajouterLibelle(enfant.libelleDe, { texte: this.ref(styleDuTexte(milieu.style)), masque: invisible(milieu.style) });
@@ -1021,6 +1054,7 @@ export class CssExact {
     const visiter = (b: Boite) => {
       const n = b.noeud;
       if (n && (n.type === 'element' || n.type === 'bloc') && n.classesSi?.length && b.tag !== 'label') for (const c of n.classesSi) trouvees.push({ boite: b, classes: c.classes, si: c.si });
+      if (n && !b.partieDe) trouvees.push(...this.etatsDe(b, n));
       b.enfants.forEach(visiter);
     };
     visiter(racine);
@@ -1054,6 +1088,45 @@ export class CssExact {
     };
     presences(racine);
     return trouvees;
+  }
+
+  /** Les états qu'une règle peut lire sur cet élément. */
+  private etatsDe(b: Boite, n: NoeudVue): ClassesSi[] {
+    const { toutes } = this.classesVisees();
+    const etats: ClassesSi[] = [];
+    for (const [classe, etat] of [[SURVOL, 'survol'], [FOCUS, 'focus']] as const) {
+      if (toutes.has(classe) && this.regles.some((r) => this.litEtat(r, classe, b))) etats.push({ boite: b, classes: [classe], si: { type: 'etatVue', numero: this.numeroDEtat(n), etat } as unknown as Test });
+    }
+    if (n.type === 'element') {
+      if (n.desactive && n.desactive !== true && toutes.has(BLOQUE)) etats.push({ boite: b, classes: [BLOQUE], si: n.desactive });
+      if (n.enfonce && n.enfonce !== true && toutes.has(ENFONCE)) etats.push({ boite: b, classes: [ENFONCE], si: n.enfonce });
+    }
+    return etats;
+  }
+
+  /** Vrai si une partie de cette règle lit cet état, et convient à cet élément dans cet état ou hors de lui. */
+  private litEtat(r: Regle, classe: string, b: Boite): boolean {
+    const nomme = (c: Compose): boolean => c.classes.includes(classe) || c.non.some(nomme) || (c.ou?.some(nomme) ?? false);
+    return r.selecteur.parties.some((p) => {
+      if (!nomme(p)) return false;
+      if (this.convient(p, b, DEDANS)) return true;
+      const ajoutees = [SURVOL, FOCUS, BLOQUE, ENFONCE].filter((c) => !b.classes.has(c));
+      ajoutees.forEach((c) => b.classes.add(c));
+      try { return this.convient(p, b, DEDANS); } finally { ajoutees.forEach((c) => b.classes.delete(c)); }
+    });
+  }
+
+  private readonly numerosDEtat = new Map<NoeudVue, number>();
+  private numeroDEtat(n: NoeudVue): number {
+    if (!this.numerosDEtat.has(n)) this.numerosDEtat.set(n, this.numerosDEtat.size + 1);
+    return this.numerosDEtat.get(n)!;
+  }
+  /** Les états qui changent un des styles de chaque cas : la vue les suit, elle seule. */
+  private noterEtats(resolution: ResolutionPage, conds: ClassesSi[], listes: string[][]): void {
+    conds.forEach((c, i) => {
+      const lu = enEtat(c.si);
+      if (lu && listes.some((l) => l.some((code, k) => l[k ^ (1 << i)] !== undefined && l[k ^ (1 << i)] !== code))) resolution.etats.set(c.boite.noeud!, lu.numero);
+    });
   }
 
   /** La porteuse de la marque d'une branche (condition, côté), pour le calcul en cours ; sans clé texte. */
@@ -1216,9 +1289,12 @@ export class CssExact {
       if (marque ? !utiles.has(c.boite) : !c.classes.some((cl) => visees.toutes.has(cl))) continue;
       if (!lisible(c)) continue;
       if (!marque && !duParent.has(c) && !c.classes.some((cl) => nommees.has(cl))) continue;
+      // Un état ne compte que si une règle le lit sur l'élément qui le porte, et change celui-ci.
+      const etat = enEtat(c.si);
+      if (etat && !duParent.has(c) && !cles.some((cle) => (this.parFin.get(cle) ?? []).some((r) => this.litEtat(r, c.classes[0]!, c.boite)))) continue;
       if (c.boite === b) siennes.push(c);
       else if (ancetres.has(c.boite)) plusHaut.unshift(c);
-      else if (marque || c.classes.some((cl) => visees.aHas.has(cl))) {
+      else if (!etat && (marque || c.classes.some((cl) => visees.aHas.has(cl)))) {
         // Dans une boucle qui ne contient pas l'élément, la condition lit la ligne : elle n'a pas de sens ici.
         let dansUneBoucle = false;
         // Une marque lit la ligne de la boucle où sa condition est écrite : seulement pour un élément de cette ligne.
@@ -1228,7 +1304,8 @@ export class CssExact {
         if (!dansUneBoucle) ailleurs.push(c);
       }
     }
-    const lues = [...siennes, ...plusHaut, ...ailleurs];
+    // Les états en dernier : au-delà de quatre conditions, celles du programme passent avant.
+    const lues = [...siennes, ...plusHaut, ...ailleurs].sort((x, y) => Number(Boolean(enEtat(x.si))) - Number(Boolean(enEtat(y.si))));
     if (lues.length > 4) this.noter('avec style … si …', 'plus de quatre conditions de style touchent le même élément : au-delà de quatre, elles ne changent pas son style');
     return lues.slice(0, 4);
   }
@@ -1392,6 +1469,11 @@ export class CssExact {
       const lue = /^(ios|macos):(.+)$/.exec(c);
       return !lue ? [c] : lue[1] === this.courant.os ? [lue[2]] : [];
     }));
+    if (n.type === 'element') {
+      if (n.desactive === true) classes.add(BLOQUE);
+      if (n.enfonce) classes.add(BASCULE);
+      if (n.enfonce === true) classes.add(ENFONCE);
+    }
     let tag = 'div';
     if (n.type === 'bloc') {
       // Comme sur le site : le contenu d'un onglet est son panneau ; « .humalis-onglet » est le bouton.
@@ -1442,7 +1524,7 @@ export class CssExact {
     if (classes.has('humalis-barre-laterale')) { tag = 'header'; classes.add('humalis-entete'); }
     const b: Boite = { noeud: n, tag, classes, parent, enfants: [], ...(boucle ? { boucle } : {}), branches, portee: this.porteeCourante, locales: this.localesVues };
     parent.enfants.push(b);
-    if (n.type === 'element' && n.reglages?.icone) b.enfants.push({ iconeDe: n, tag: 'svg', classes: new Set(['humalis-icone']), parent: b, enfants: [], branches: [] });
+    if (n.type === 'element' && n.reglages?.icone) b.enfants.push({ iconeDe: n, tag: 'svg', classes: new Set(n.reglages.seule ? ['humalis-icone', 'humalis-icone-seule'] : ['humalis-icone']), parent: b, enfants: [], branches: [] });
     if (n.type === 'widget' && n.genre === 'fichier') {
       const icone = typeof n.reglages.icone === 'string';
       b.enfants.push({ boutonFichierDe: n, tag: 'label', classes: new Set(icone ? ['humalis-fichier-bouton', 'humalis-fichier-icone'] : ['humalis-fichier-bouton']), parent: b, enfants: [], branches: [] });
@@ -2091,10 +2173,12 @@ export class ResolutionPage {
   ajouter(noeud: NoeudVue, entree: EntreeStyle): void { this.entrees.set(noeud, entree); }
   de(noeud: NoeudVue): EntreeStyle | undefined { return this.entrees.get(noeud); }
   toutes(): IterableIterator<[NoeudVue, EntreeStyle]> { return this.entrees.entries(); }
-  private readonly icones = new Map<NoeudVue, string>();
-  ajouterIcone(noeud: NoeudVue, code: string): void { this.icones.set(noeud, code); }
-  icone(noeud: NoeudVue): string | undefined { return this.icones.get(noeud); }
-  toutesLesIcones(): IterableIterator<[NoeudVue, string]> { return this.icones.entries(); }
+  /** Les éléments dont le survol ou le focus change un style, et le numéro de leur état. */
+  readonly etats = new Map<NoeudVue, number>();
+  private readonly icones = new Map<NoeudVue, EntreeStyle>();
+  ajouterIcone(noeud: NoeudVue, entree: EntreeStyle): void { this.icones.set(noeud, entree); }
+  icone(noeud: NoeudVue): EntreeStyle | undefined { return this.icones.get(noeud); }
+  toutesLesIcones(): IterableIterator<[NoeudVue, EntreeStyle]> { return this.icones.entries(); }
   private readonly parties = new Map<NoeudVue, Map<string, string>>();
   ajouterPartie(noeud: NoeudVue, cle: string, code: string): void { this.parties.set(noeud, (this.parties.get(noeud) ?? new Map()).set(cle, code)); }
   partiesDe(noeud: NoeudVue): Map<string, string> | undefined { return this.parties.get(noeud); }

@@ -13,7 +13,8 @@ import { CSS_VERIFICATION } from '../commun/verification-humaine.js';
 const BASE: Record<string, string> = {
   carte: CARTE_CSS,
   icone: `.humalis-icone { width: 1.25em; height: 1.25em; vertical-align: -0.25em; flex: none; }
-button .humalis-icone, a .humalis-icone { margin-right: 0.4em; }`,
+button .humalis-icone, a .humalis-icone { margin-right: 0.4em; }
+button .humalis-icone-seule, a .humalis-icone-seule { margin-right: 0; }`,
   badge: `.humalis-badge { display: inline-block; min-width: 1.5em; padding: 0.1em 0.6em; border-radius: 999px; background: var(--humalis-rouge); color: var(--humalis-rouge-encre); font-size: 0.8em; font-weight: 600; line-height: 1.5; text-align: center; }`,
   avatar: `.humalis-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.5em; height: 2.5em; border-radius: 50%; overflow: hidden; background: var(--humalis-bleu); color: var(--humalis-bleu-encre); font-weight: 600; font-size: 1rem; user-select: none; }
 .humalis-avatar img { width: 100%; height: 100%; object-fit: cover; max-width: none; }

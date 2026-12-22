@@ -29,7 +29,7 @@ import { chaineSwift, cleJson, messageSwift, nomComposant, nomPage, nomSwift } f
 import { clavier, modificateurs, touches, ESPACES, type Option } from './styles.js';
 import type { CssApple } from './css.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
-import type { CssExact, EntreeStyle, ResolutionPage } from './css-exact.js';
+import { conditionDEtat, type CssExact, type EntreeStyle, type ResolutionPage } from './css-exact.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import { composantDessinable, contenuDeLAppel } from './composants-dessines.js';
 import { refusStyleConditionnel } from '../commun/styles-conditionnels.js';
@@ -1224,6 +1224,14 @@ export class GenerateurPage implements HotePage {
 
   private ecrireNoeud(e: Ecrivain, noeud: NoeudVue): void {
     this.ligne = noeud.ligne;
+    const etat = this.exact?.etats.get(noeud);
+    if (etat !== undefined) {
+      // Un style change au survol ou avec le focus : la vue qui entoure l'élément suit son état.
+      this.exact!.etats.delete(noeud);
+      e.bloc(`EtatVueHumalis { etat${etat} in`, () => this.ecrireNoeud(e, noeud));
+      this.exact!.etats.set(noeud, etat);
+      return;
+    }
     if (this.exact && this.ecrireExact(e, noeud)) return;
     if (this.exact) this.direAlluresOrdinaire(noeud);
     switch (noeud.type) {
@@ -1309,7 +1317,7 @@ export class GenerateurPage implements HotePage {
       if (i === si.length) return rang(cas[k]!);
       const alors = choix(i + 1, k | (1 << i));
       const sinon = choix(i + 1, k);
-      return alors === sinon ? sinon : `(${this.valeurs.condition(si[i]!)} ? ${alors} : ${sinon})`;
+      return alors === sinon ? sinon : `(${conditionDEtat(si[i]!) ?? this.valeurs.condition(si[i]!)} ? ${alors} : ${sinon})`;
     };
     return choix(0, 0);
   }
@@ -1351,7 +1359,8 @@ export class GenerateurPage implements HotePage {
   private texteExact(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, code: string): void {
     const icone = noeud.reglages?.icone;
     if (icone) {
-      const style = this.exact!.icone(noeud) ?? 'StyleHumalis.racine';
+      const entreeIcone = this.exact!.icone(noeud);
+      const style = entreeIcone ? this.codeExact(entreeIcone) : 'StyleHumalis.racine';
       e.ligne(`BoiteHumalis(${style}) { ${this.dessinIcone(noeud.reglages!, '.resizable().scaledToFit()')}.foregroundStyle(couleurHumalis(${style})).accessibilityHidden(true).itemHumalis(StyleHumalis.plein) }.itemHumalis(${style})`);
     }
     // « bouton icone "…" avec nom "…" » : l'icône seule, comme sur le site ; le nom est donné à VoiceOver par le bouton.
@@ -1533,7 +1542,7 @@ export class GenerateurPage implements HotePage {
           e.ligne('}');
           // Un texte que le CSS cache (« font-size: 0 », le logo venant d'un ::before) reste le nom lu par VoiceOver.
           const nomSeul = noeud.reglages?.description !== undefined ? this.descriptionLue(noeud.reglages) : (noeud.reglages?.seule && noeud.reglages.icone) || entree.texteCache ? [`.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : [];
-          e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), `.buttonStyle(.plain)`, `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...this.desactive(noeud), ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
+          e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), noeud.desactive ? '.buttonStyle(BoutonDessineHumalis())' : '.buttonStyle(.plain)', `.itemHumalis(${style})`, ...this.colle(style), ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...this.desactive(noeud), ...(noeud.enfonce ? [`.accessibilityAddTraits(${noeud.enfonce === true ? 'true' : this.valeurs.condition(noeud.enfonce)} ? .isSelected : [])`] : []), ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
         });
         return true;
       }
@@ -2134,7 +2143,8 @@ export class GenerateurPage implements HotePage {
       const pleineBoite = '.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)';
       const cadre = (lu ?? ajustement) === 'remplir' ? `${pleineBoite}.clipped()` : lu === 'contenir' ? pleineBoite : '';
       const zoomExact = image?.zoom ? `.zoomHumalis(${this.valeurs.enTexte(noeud.contenu)})` : '';
-      this.boiteExacte(e, noeud, () => e.ligne(`${imageExacte}${cadre}${zoomExact}.itemHumalis(StyleHumalis.plein)`), [id, ...ancre, ...(image?.zoom ? ['.clipped()'] : [])]);
+      // « border-radius » : une image est toujours coupée par ses coins, comme dans un navigateur.
+      this.boiteExacte(e, noeud, () => e.ligne(`${imageExacte}${cadre}${zoomExact}.modifier(CoinsImageHumalis(s: ${this.exact!.de(noeud) ? this.codeExact(this.exact!.de(noeud)!) : 'StyleHumalis.racine'})).itemHumalis(StyleHumalis.plein)`), [id, ...ancre, ...(image?.zoom ? ['.clipped()'] : [])]);
       return;
     }
     e.ligne(image?.zoom ? `${ligneImage}.zoomHumalis(${this.valeurs.enTexte(noeud.contenu)})` : ligneImage);

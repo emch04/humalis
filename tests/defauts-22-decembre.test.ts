@@ -268,3 +268,43 @@ describe('une page dessinée « en pleine fenetre », sur Mac', () => {
     expect(swift).toContain('static let debuts: [CGFloat] = [0]\n');
   });
 });
+
+describe('une page dessinée suit l’état de ses éléments, sur Apple', () => {
+  const css = ['style :', '>.b:disabled { background: #999999; }', '>.b[aria-pressed="true"] { background: #222222; }', '>.ligne:hover .geste { opacity: 1; }', '>.geste { opacity: 0; }', '>@media (hover: hover) { .b:hover { color: #d02060; } }', '>.s:focus { border: 3px solid #d02060; }'];
+  const vue = (...lignes: string[]) => lire(apple(programme(...css, 'page "accueil" dessinee pour 900 par 700 :', '>variable n = 0', '>titre "A"', ...lignes)), /PageAccueil\.swift$/);
+  it('un bouton bloqué l’est vraiment, et prend son style « :disabled »', () => {
+    const swift = vue('>bouton "B" avec style "b" et desactive si n est egal a 0', '>quand l\'utilisateur clique sur "B" :', '>>afficher "a"');
+    expect(swift).toMatch(/\.disabled\(\(?n == 0/);
+    expect(swift).toMatch(/BoiteHumalis\(.*\(n == 0\)? \? .*StylesDessines/);
+    expect(swift).toContain('.buttonStyle(BoutonDessineHumalis())');
+  });
+  it('« avec enfonce si … » est lu par VoiceOver, et vu', () => {
+    const swift = vue('>bouton "B" avec style "b" et enfonce si n est egal a 1');
+    expect(swift).toMatch(/\.accessibilityAddTraits\(\(?n == 1\)? \? \.isSelected : \[\]\)/);
+    expect(swift).toMatch(/BoiteHumalis\(.*\(n == 1\)? \? .*StylesDessines/);
+  });
+  it('un survol change ce que contient la ligne survolée, et elle seule', () => {
+    const swift = vue('>pour chaque r dans ["a", "b"] :', '>>ligne avec style "ligne" :', '>>>texte r', '>>>bouton "Ouvrir" avec style "geste"', '>texte "Sans état"');
+    expect(swift).toMatch(/EtatVueHumalis \{ etat1 in\n\s*BoiteHumalis\((?!\(etat)/);
+    expect(swift).toMatch(/BoiteHumalis\(\(etat1\.survol \? .* : .*\)\) \{/);
+    // Une fois pour le Mac, une fois pour l'iPhone.
+    expect(swift.match(/EtatVueHumalis/g)).toHaveLength(2);
+  });
+  it('le focus d’un champ change sa bordure ; sans règle d’état, rien ne s’ajoute', () => {
+    expect(vue('>champ "Nom" avec style "s"')).toMatch(/SaisieDessineeHumalis\(s: \(etat\d+\.focus \?/);
+    expect(vue('>champ "Nom"', '>bouton "B"')).not.toContain('EtatVueHumalis');
+  });
+  it('« (hover: hover) » ne vaut que pour une souris', () => {
+    const swift = vue('>bouton "B" avec style "b"');
+    const [mac, ios] = swift.split('#else');
+    expect(mac).toContain('EtatVueHumalis');
+    expect(ios).not.toContain('EtatVueHumalis');
+  });
+});
+
+it('une icône seule dans son bouton n’a pas de marge à droite', () => {
+  const source = page('>bouton icone "fermer" avec nom "Fermer"', '>bouton "Ajouter" avec icone "plus"');
+  const fichiers = genererProjetMoteur(application(source), options);
+  expect(lire(fichiers, /index\.html$/).match(/humalis-icone-seule/g)).toHaveLength(1);
+  expect(lire(fichiers, /\.css$/)).toMatch(/button \.humalis-icone-seule, a \.humalis-icone-seule \{ margin-right: 0; \}/);
+});

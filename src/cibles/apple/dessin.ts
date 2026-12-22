@@ -1400,6 +1400,16 @@ struct BoiteHumalis<Contenu: View>: View {
     }
 }
 
+/** Une image dans sa boîte : coupée par ses coins arrondis, moins l'épaisseur de sa bordure. */
+struct CoinsImageHumalis: ViewModifier {
+    let s: StyleHumalis
+    @Environment(\.echelleHumalis) private var z
+    func body(content: Content) -> some View {
+        let a = (s.ar ?? [0, 0, 0, 0]).enumerated().map { max(0, $1 - (s.bd?[$0]?.e ?? 0) - (s.pa?[$0] ?? 0)) * z }
+        content.clipShape(UnevenRoundedRectangle(topLeadingRadius: a[0], bottomLeadingRadius: a[3], bottomTrailingRadius: a[2], topTrailingRadius: a[1], style: .circular))
+    }
+}
+
 extension ImageFondHumalis {
     /** La place d'une image de fond dans sa boîte, comme « background-size » et « background-position » la décrivent. */
     func cadre(_ image: CGSize, dans t: CGSize, _ c: ContexteDessin) -> CGRect {
@@ -1765,6 +1775,8 @@ struct QuestionDessineeHumalis: View {
                         .itemHumalis(st["question-boutons"] ?? .racine)
                     }
                     .frame(width: boite.la?.en(g.size.width, ContexteDessin(z: 1, vue: g.size)))
+                    // La hauteur de son contenu, comme un <dialog>.
+                    .fixedSize(horizontal: boite.la == nil, vertical: boite.ha == nil)
                     .accessibilityElement(children: .contain)
                     .accessibilityAddTraits(.isModal)
                 }
@@ -1965,6 +1977,27 @@ struct SaisieDessineeHumalis: View {
         .simultaneousGesture(TapGesture().onEnded { actif = true })
         .itemHumalis(s)
     }
+}
+
+/** L'état d'un élément dont un style dépend : le pointeur est dessus, ou il a le focus. */
+struct EtatDeVueHumalis { var survol = false; var focus = false }
+
+/** L'élément et ce qu'il contient, écrits d'après son état (« :hover », « :focus », « :focus-within »). */
+struct EtatVueHumalis<Contenu: View>: View {
+    @ViewBuilder let contenu: (EtatDeVueHumalis) -> Contenu
+    @State private var survol = false
+    @FocusState private var focus: Bool
+    var body: some View {
+        contenu(EtatDeVueHumalis(survol: survol, focus: focus))
+            .contentShape(Rectangle())
+            .onHover { survol = $0 }
+            .focused($focus)
+    }
+}
+
+/** Un bouton qui peut être bloqué : son CSS (« :disabled ») dit son allure, le système n'y ajoute rien. */
+struct BoutonDessineHumalis: ButtonStyle {
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.75 : 1) }
 }
 
 /** Le nom d'une saisie dont le libellé est caché à l'œil : VoiceOver le lit à sa place. */

@@ -887,7 +887,8 @@ function baseDuSite(application: Application): string {
   // Les fenêtres et la question oui ou non, comme le site les pose.
   const fenetres = cssInteractions(['humalis-fenetre confirmer(']);
   const graphiques = cssGraphique([vues.includes('"type":"graphique"') ? 'humalis-graphique' : ''], application.theme?.couleurs.map((c) => c.nom));
-  const defilement = vues.includes('"nom":"defilement"') ? cssEcran(['humalis-defilement-interne']) : '';
+  // « avec desactive », « avec enfonce » : l'allure que le site leur donne.
+  const defilement = cssEcran([vues.includes('"nom":"defilement"') ? 'humalis-defilement-interne' : '', vues.includes('"desactive":') ? "'disabled'" : '']) + cssElements([vues.includes('"enfonce":') ? 'aria-pressed="' : '']);
   return stylesDuSite(formulaires, blocs) + defilement + elements + fenetres + graphiques + cssTheme(theme as ThemeRI | undefined, false);
 }
 

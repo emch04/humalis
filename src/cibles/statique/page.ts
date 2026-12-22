@@ -1671,7 +1671,9 @@ ${prise}${code}}
       : seule !== undefined ? chaine(seule) : undefined;
     // « icone ("soleil" si theme est sombre sinon "lune") » : le choix, refait à chaque dessin.
     const choix = noeud.reglages?.iconeValeur;
-    const iconeJs = choix ? codeDuChoix(choix, (t) => conditionJs(t, this.contexte), (nom) => `icone(${chaine(lucideDe(nom))}, 'humalis-icone')`) : lucideIcone ? `icone(${chaine(lucideIcone)}, 'humalis-icone')` : undefined;
+    // Sans texte à côté, l'icône n'a pas de marge.
+    const classeIcone = chaine(seule !== undefined ? 'humalis-icone humalis-icone-seule' : 'humalis-icone');
+    const iconeJs = choix ? codeDuChoix(choix, (t) => conditionJs(t, this.contexte), (nom) => `icone(${chaine(lucideDe(nom))}, ${classeIcone})`) : lucideIcone ? `icone(${chaine(lucideIcone)}, ${classeIcone})` : undefined;
     const contenu = seule !== undefined && iconeJs ? iconeJs :
       (iconeJs ? `${iconeJs}, ` : '') +
       (this.textesChanges.has(noeud.id)
@@ -2329,7 +2331,7 @@ ${prise}${code}}
     const lucideHtml = noeud.reglages?.iconeValeur ? lucideDe(String(evaluer(noeud.reglages.iconeValeur, env))) : noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
     const seuleHtml = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
     const nomLuHtml = noeud.genre === 'bouton' && noeud.reglages?.description !== undefined ? this.descriptionLue(noeud.reglages, env).description?.initial ?? noeud.reglages.description : seuleHtml;
-    const contenu = (lucideHtml ? iconeHtml(lucideHtml, 'humalis-icone') : '') + (seuleHtml !== undefined && lucideHtml ? '' : this.contenuAccentHtml(noeud.contenu, noeud.genre, env));
+    const contenu = (lucideHtml ? iconeHtml(lucideHtml, seuleHtml !== undefined ? 'humalis-icone humalis-icone-seule' : 'humalis-icone') : '') + (seuleHtml !== undefined && lucideHtml ? '' : this.contenuAccentHtml(noeud.contenu, noeud.genre, env));
     switch (noeud.genre) {
       case 'titre':
       case 'soustitre': {
