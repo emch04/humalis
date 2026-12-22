@@ -84,7 +84,75 @@ sealed class Fin(Action a) : IDisposable { public void Dispose() => a(); }
   });
 });
 
+describe('une session refusée, sur Windows', () => {
+  const systeme = lire('Humalis/Systeme.cs');
+  it('la page réservée laisse la place à celle de « sinon », sans attendre qu’on la rouvre', () => {
+    expect(/private static async void Ouvrir\([\s\S]*?\n {4}\}/.exec(systeme)![0]).toMatch(/Page = page;\s*Garder\(page, nom, arguments\);/);
+    const garder = /private static void Garder\(PageHumalis page[\s\S]*?\n {4}\}/.exec(systeme)![0];
+    expect(garder).toMatch(/garde\?\.Dispose\(\);/);
+    expect(garder).toMatch(/Session\.Pret && !Session\.Autorise\(qui\)/);
+    // Une déconnexion suivie de « aller a "…" » : la page a déjà changé, rien à faire.
+    expect(garder).toMatch(/Page != page \|\| Session\.Autorise\(qui\)\) return;/);
+    // La page voulue revient après la connexion ; « revenir » ne ramène pas à la page réservée.
+    expect(garder).toMatch(/voulue = \(nom, arguments\);\s*Ouvrir\(sinon, new Arguments\(\)\);/);
+    expect(garder).not.toContain('historique.Add');
+  });
+  it.skipIf(spawnSync(dotnet, ['--version']).status !== 0)('le retour à la connexion, puis à la page voulue (exécuté)', () => {
+    const d = mkdtempSync(join(tmpdir(), 'humalis-session-refusee-'));
+    try {
+      writeFileSync(join(d, 'Essai.csproj'), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup></Project>');
+      writeFileSync(join(d, 'Reactif.cs'), lire('Humalis/Reactif.cs'));
+      const routeur = /public static class Routeur\n\{[\s\S]*?\n\}\n/.exec(systeme)![0];
+      writeFileSync(join(d, 'Routeur.cs'), `using System; using System.Collections.Generic; using System.Linq; using System.Threading.Tasks;
+namespace Humalis;
+${routeur}
+public class FrameworkElement { public event Action<object, object>? Loaded; public void BringIntoView() => Loaded?.Invoke(this, this); }
+public class Arguments { }
+public enum DispatcherPriority { Background }
+public class File { public readonly Queue<Action> Attente = new(); public void InvokeAsync(Action a, DispatcherPriority p) => Attente.Enqueue(a); public void Vider() { while (Attente.TryDequeue(out var a)) a(); } }
+public class Application { public static Application? Current = new(); public File Dispatcher = new(); }
+public static class UI { public static void Lancer(Func<Task>? a) => a?.Invoke(); public static Task OuvrirExterne(string a) => Task.CompletedTask; }
+public static class Messages { public static void Afficher(string t, string g) => Console.WriteLine("§" + t); }
+public static class Session
+{
+    public static readonly Signal Qui = new(); public static bool Pret => true; public static Task Attendre() => Task.CompletedTask;
+    public static bool Autorise(string q) => Qui.Lire() is string r && (q == "connecte" || q == "role:" + r);
+}
+public class PageHumalis(string nom, string? reservee, string? sinon) { public string Nom => nom; public string? Reservee => reservee; public string? Sinon => sinon; public void Quitter() { } public Task Charger() => Task.CompletedTask; }
+`);
+      writeFileSync(join(d, 'Programme.cs'), `using Humalis; using System; using System.Collections.Generic;
+Routeur.Fabrique = (nom, _) => nom switch { "app" => new PageHumalis("app", "connecte", "connexion"), "gestion" => new PageHumalis("gestion", "role:gerant", "app"), _ => new PageHumalis(nom, null, null) };
+var vues = new List<string>(); Routeur.Montrer += p => vues.Add(p.Nom);
+void Dire(string quand) { Application.Current!.Dispatcher.Vider(); Console.WriteLine("§" + quand + " : " + string.Join(" ", vues)); vues.Clear(); }
+Session.Qui.Ecrire("gerant"); Routeur.Aller("app"); Dire("ouverte");
+Session.Qui.Ecrire(null); Dire("refusée");
+Session.Qui.Ecrire("gerant"); Routeur.Continuer("autre"); Dire("reconnectée");
+Session.Qui.Ecrire(null); Routeur.Aller("adieu"); Dire("déconnexion puis aller");
+Session.Qui.Ecrire("gerant"); Routeur.Aller("gestion"); Dire("gérant");
+Session.Qui.Ecrire("vendeur"); Dire("rôle retiré");
+Routeur.Aller("libre"); Dire("libre"); Session.Qui.Ecrire(null); Dire("page libre");
+`);
+      const r = spawnSync(dotnet, ['run', '--project', join(d, 'Essai.csproj'), '-v', 'q', '-p:UseSharedCompilation=false'], { encoding: 'utf8', timeout: 230_000 });
+      expect(r.status, r.stdout + r.stderr).toBe(0);
+      expect(r.stdout.split('\n').filter((l) => l.startsWith('§')).map((l) => l.slice(1).trimEnd())).toEqual([
+        'ouverte : app', 'refusée : connexion', 'reconnectée : app', 'déconnexion puis aller : adieu', 'gérant : gestion', 'rôle retiré : app', 'libre : libre', 'page libre : ',
+      ].map((l) => l.trimEnd()));
+    } finally { rmSync(d, { recursive: true, force: true }); }
+  }, 240_000);
+  it('le même message déjà à l’écran ne s’empile pas, dessiné ou non', () => {
+    expect(/public static void Afficher\([\s\S]*?\n {4}\}/.exec(systeme)![0]).toMatch(/if \(DejaMontre\(texte, genre, libelle\)\) return;[\s\S]*Dessinees\.Message/);
+    expect(/static void Message\([\s\S]*?\n {4}\}/.exec(lire('Humalis/Dessin.cs'))![0]).toMatch(/Messages\.Oublie\([\s\S]*Messages\.Montre\(/);
+  });
+});
+
 describe('la fenêtre et ses champs, sur Windows', () => {
+  it('le texte d’un champ et d’une liste suit l’échelle : chaque style qui la lit repart quand elle change', () => {
+    const dessin = lire('Humalis/Dessin.cs');
+    // Dans une réaction, l'échelle se lit par « ContexteSuivi » ; « Contexte » seul n'abonne personne.
+    for (const [, corps] of dessin.matchAll(/new Effet\(\(\) =>\s*\{([\s\S]*?)\n {8}\}\);/g)) expect(corps).not.toMatch(/\bContexte\b/);
+    expect(dessin.match(/ContexteSuivi/g)!.length).toBeGreaterThanOrEqual(5);
+    expect(dessin).toMatch(/public static ContexteDessin ContexteSuivi => \(ContexteDessin\)echelle\.Lire\(\)!;/);
+  });
   it('s’ouvre au milieu de la place libre, jamais sous la barre des tâches', () => {
     const systeme = lire('Humalis/Systeme.cs');
     expect(systeme).toMatch(/Loaded \+= \(_, _\) => Dispatcher\.InvokeAsync\(Rentrer/);

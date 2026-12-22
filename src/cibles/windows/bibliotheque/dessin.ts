@@ -182,7 +182,10 @@ public static class Dessin
     public static StyleDessine? StyleDe(UIElement e) => (StyleDessine?)e.GetValue(StyleProperty);
 
     /// <summary>L'échelle du dessin et la place visible, et le numéro de la dernière taille connue.</summary>
-    public static ContexteDessin Contexte { get; internal set; } = new(1, 1280, 820);
+    public static ContexteDessin Contexte { get => (ContexteDessin)echelle.Valeur!; internal set => echelle.Ecrire(value); }
+    /// <summary>Le même, lu dans une réaction : elle repart quand la fenêtre change de taille (le texte d'un champ, la place d'une fenêtre).</summary>
+    public static ContexteDessin ContexteSuivi => (ContexteDessin)echelle.Lire()!;
+    private static readonly Signal echelle = new(new ContexteDessin(1, 1280, 820));
 
     // ─── Les variantes : la largeur (« @media ») et le mode sombre ───
 
@@ -398,7 +401,7 @@ public static class Dessin
             var s = style();
             System.Windows.Documents.TextElement.SetForeground(element, s.Pinceau);
             System.Windows.Documents.TextElement.SetFontFamily(element, s.Police.FontFamily);
-            System.Windows.Documents.TextElement.SetFontSize(element, Math.Max(1, s.Taille * Contexte.Z));
+            System.Windows.Documents.TextElement.SetFontSize(element, Math.Max(1, s.Taille * ContexteSuivi.Z));
         });
         return Poser(element, () => StyleDessine.Ligne);
     }
@@ -448,7 +451,7 @@ public static class Dessin
         new Effet(() =>
         {
             var s = style();
-            var z = Contexte.Z;
+            var z = ContexteSuivi.Z;
             var ligne = TexteDessine.HauteurDeLigne(s, z);
             foreach (var c in saisies)
             {
@@ -460,8 +463,8 @@ public static class Dessin
             // « field-sizing: content » : la hauteur du texte, jusqu'à la plus grande que le CSS permet ; il défile au-delà.
             if (s.AuContenu && lignes > 1)
             {
-                var (dedans, tour) = (s.Interieur(null, Contexte), (s.BordsEp[0] + s.BordsEp[2]) * z);
-                (couche.Height, couche.MinHeight, couche.MaxHeight) = (double.NaN, ligne, s.HM?.En(null, Contexte) is { } haut ? Math.Max(ligne, haut - dedans[0] - dedans[2] - tour) : double.PositiveInfinity);
+                var (dedans, tour) = (s.Interieur(null, ContexteSuivi), (s.BordsEp[0] + s.BordsEp[2]) * z);
+                (couche.Height, couche.MinHeight, couche.MaxHeight) = (double.NaN, ligne, s.HM?.En(null, ContexteSuivi) is { } haut ? Math.Max(ligne, haut - dedans[0] - dedans[2] - tour) : double.PositiveInfinity);
             }
             else couche.Height = ligne * lignes;
             gris.Allure = s.Teinter(s.Indice ?? Color.FromRgb(0x75, 0x75, 0x75), lignes == 1);
@@ -535,7 +538,7 @@ public static class Dessin
         new Effet(() =>
         {
             var s = style();
-            champ.Foreground = s.Pinceau; champ.FontFamily = s.Police.FontFamily; champ.FontSize = Math.Max(1, s.Taille * Contexte.Z); champ.FontWeight = s.Police.Weight;
+            champ.Foreground = s.Pinceau; champ.FontFamily = s.Police.FontFamily; champ.FontSize = Math.Max(1, s.Taille * ContexteSuivi.Z); champ.FontWeight = s.Police.Weight;
         });
         return Boite(style, Poser(champ, () => StyleDessine.Plein));
     }
@@ -599,7 +602,7 @@ public static class Dessin
     {
         StyleDessine S(string partie) => Systeme!($"message-{genre}{partie}");
         BoiteDessinee? ici = null;
-        void Retirer() { if (ici is not null && montres.Remove(ici)) messages.Remplacer(montres.ToArray()); }
+        void Retirer() { if (ici is null || !montres.Remove(ici)) return; if (libelle is null) Messages.Oublie(texte, genre); messages.Remplacer(montres.ToArray()); }
         ici = Boite(() => S(""), Texte(() => S("-texte"), () => texte),
             libelle is not null && action is not null ? Bouton(() => S("-texte"), () => libelle, () => { Retirer(); return action(); }, null, new object?[] { Texte(() => S("-texte"), () => libelle) }) : null,
             Bouton(() => S("-fermer"), () => "Fermer le message", () => { Retirer(); return Task.CompletedTask; }, null, new object?[] { Texte(() => S("-fermer"), () => "×") }));
@@ -607,8 +610,9 @@ public static class Dessin
         AutomationProperties.SetName(ici, texte);
         montres.Add(ici);
         messages.Remplacer(montres.ToArray());
-        if (persistant) return;
-        var minuterie = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(millisecondes) };
+        var minuterie = persistant ? null : new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(millisecondes) };
+        if (libelle is null) Messages.Montre(texte, genre, minuterie);
+        if (minuterie is null) return;
         minuterie.Tick += (_, _) => { minuterie.Stop(); Retirer(); };
         minuterie.Start();
     }
@@ -702,7 +706,7 @@ public static class Dessin
         // Une marge « auto » laisse la place libre de son côté ; un bord seul tient la fenêtre contre lui.
         static StyleDessine Coin(StyleDessine s)
         {
-            var x = Contexte;
+            var x = ContexteSuivi;
             double? Au(MesureDessin? bord, int i, double taille) => s.Ma is { } m && m[i] is null ? null : bord?.En(taille, x) is { } v ? v + (s.Ma?[i]?.En(x.VueL, x) ?? 0) : null;
             double? gauche = Au(s.Le, 3, x.VueL), droite = Au(s.Ri, 1, x.VueL), haut = Au(s.To, 0, x.VueH), bas = Au(s.Bo, 2, x.VueH);
             string Ou(double? debut, double? fin) => debut is not null && fin is null ? "s" : fin is not null && debut is null ? "e" : "c";
@@ -1108,6 +1112,8 @@ public sealed class PageDessinee : Grid
             Dessin.Contexte = new ContexteDessin(pleine ? 1 : Math.Max(0.5, Math.Min(ici.Width / largeur, ici.Height / hauteur)), ici.Width, ici.Height);
             Dessin.Regler(ici.Width);
             Rafraichir(this);
+            // Les fenêtres et les messages sont posés par-dessus la page, pas dedans.
+            if (Window.GetWindow(this)?.Content is DependencyObject tout) Rafraichir(tout, this);
         }
         var voulue = racine.MesurerExact(ici.Width, null).H;
         var place = new Size(ici.Width, pleine ? Math.Max(voulue, ici.Height) : ici.Height);
@@ -1122,14 +1128,15 @@ public sealed class PageDessinee : Grid
     }
 
     /// <summary>La fenêtre a changé de taille : tout se mesure et se peint de nouveau.</summary>
-    private static void Rafraichir(DependencyObject d)
+    private static void Rafraichir(DependencyObject d, DependencyObject? sauf = null)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
         {
             var e = VisualTreeHelper.GetChild(d, i);
+            if (e == sauf) continue;
             if (e is BoiteDessinee b) b.ToutChanger();
             else if (e is TexteDessine t) t.Relire();
-            Rafraichir(e);
+            Rafraichir(e, sauf);
         }
     }
 }

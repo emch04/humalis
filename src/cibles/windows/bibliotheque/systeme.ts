@@ -217,9 +217,22 @@ public static class Messages
         return true;
     }
 
+    /// <summary>Les messages à l'écran, sans bouton : le même, redemandé, ne s'empile pas ; il reste, et son délai repart de zéro.</summary>
+    private static readonly Dictionary<(string texte, string genre), DispatcherTimer?> aLEcran = new();
+    internal static void Montre(string texte, string genre, DispatcherTimer? fin) => aLEcran[(texte, genre)] = fin;
+    internal static void Oublie(string texte, string genre) => aLEcran.Remove((texte, genre));
+    private static bool DejaMontre(string texte, string genre, string? libelle)
+    {
+        if (libelle is not null || !aLEcran.TryGetValue((texte, genre), out var fin)) return false;
+        fin?.Stop();
+        fin?.Start();
+        return true;
+    }
+
     public static void Afficher(string texte, string genre = "info", double millisecondes = 4000, bool persistant = false, string? libelle = null, Func<Task>? action = null)
     {
         if (Zone is null) { MessageBox.Show(texte, Configuration.Nom); return; }
+        if (DejaMontre(texte, genre, libelle)) return;
         if (Dessinees.Message is { } dessiner) { dessiner(texte, genre, millisecondes, persistant, libelle, action); return; }
         var couleur = genre switch { "erreur" => "#C42B1C", "reussite" => "#0F7B0F", "avertissement" => "#9D5D00", _ => "#005FB8" };
         var ligne = new DockPanel { LastChildFill = true };
@@ -243,14 +256,18 @@ public static class Messages
         };
         AutomationProperties.SetLiveSetting(carte, genre == "erreur" ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
         Zone.Children.Add(carte);
-        void Retirer() => Zone?.Children.Remove(carte);
-        fermer.Click += (_, _) => Retirer();
-        if (!persistant)
+        var minuterie = persistant ? null : new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(millisecondes) };
+        if (libelle is null) Montre(texte, genre, minuterie);
+        void Retirer()
         {
-            var minuterie = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(millisecondes) };
-            minuterie.Tick += (_, _) => { minuterie.Stop(); Retirer(); };
-            minuterie.Start();
+            minuterie?.Stop();
+            if (libelle is null) Oublie(texte, genre);
+            Zone?.Children.Remove(carte);
         }
+        fermer.Click += (_, _) => Retirer();
+        if (minuterie is null) return;
+        minuterie.Tick += (_, _) => Retirer();
+        minuterie.Start();
     }
 
     /// <summary>« confirmer "…" » : une question, deux boutons.</summary>
@@ -741,6 +758,26 @@ public static class Routeur
         if (Page is not null) Montrer?.Invoke(Page);
     }
 
+    /// <summary>Ce qui surveille la session tant qu'une page réservée est montrée.</summary>
+    private static Effet? garde;
+
+    /// <summary>La session se ferme, ou le rôle change, sur une page réservée : elle laisse la place à celle de « sinon », et revient après la connexion.</summary>
+    private static void Garder(PageHumalis page, string nom, Arguments arguments)
+    {
+        garde?.Dispose();
+        garde = page.Reservee is not { } qui || page.Sinon is not { } sinon || sinon == nom ? null : Effet.Racine(() => new Effet(() =>
+        {
+            if (!(Session.Pret && !Session.Autorise(qui))) return;
+            // Après la suite de l'action en cours : une déconnexion suivie de « aller a "…" » a déjà changé de page.
+            Application.Current?.Dispatcher.InvokeAsync(() =>
+            {
+                if (Page != page || Session.Autorise(qui)) return;
+                voulue = (nom, arguments);
+                Ouvrir(sinon, new Arguments());
+            }, DispatcherPriority.Background);
+        }));
+    }
+
     private static async void Ouvrir(string nom, Arguments arguments)
     {
         var page = Fabrique(nom, arguments);
@@ -764,6 +801,7 @@ public static class Routeur
         actuelle = (nom, arguments);
         PeutRevenir.Ecrire(historique.Count > 0);
         Page = page;
+        Garder(page, nom, arguments);
         Montrer?.Invoke(page);
         UI.Lancer(page.Charger);
     }
