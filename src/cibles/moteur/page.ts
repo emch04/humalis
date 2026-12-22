@@ -204,6 +204,8 @@ export interface ContexteMoteur extends ContexteSite {
 const ACTIONS_LUES = new Set<Action['type']>(['affectation', 'ajout', 'retrait', 'visibilite', 'changerTexte', 'navigation', 'locale', 'repetition']);
 
 export class GenerateurMoteur extends GenerateurPage {
+  /** Vrai pendant l'écriture de « quand la page se charge ». */
+  private auChargement = false;
   /** Les noms qui ne sont pas des boîtes ici : les paramètres et les variables locales d'une fonction. */
   declare private horsBoites?: Set<string>;
   private gabarits: { nom: string; html: string }[] = [];
@@ -563,6 +565,11 @@ export class GenerateurMoteur extends GenerateurPage {
     }, '}');
   }
 
+  protected override ecrireChargements(e: Ecrivain): void {
+    this.auChargement = true;
+    try { super.ecrireChargements(e); } finally { this.auChargement = false; }
+  }
+
   /** Un envoi gardé sans réseau : la suite continue ; refusé par le serveur, elle s'arrête. */
   private horsLigne(e: Ecrivain, appel: string): void {
     if (this.dansEssai) e.ligne(`await appareil.envoyerHorsLigne(${appel}${appel.startsWith("'DELETE'") ? ', undefined' : ''}, true);`);
@@ -614,6 +621,8 @@ export class GenerateurMoteur extends GenerateurPage {
             ...(action.rend !== undefined ? [`rend: ${chaine(action.rend)}`] : []),
             ...(lecture && action.resultat !== undefined ? ['contourner', `relancer: () => $charger${n}(true)`] : []),
             ...(suivie ? [`suivi: (etat) => { if ($derniere${this.dernieres + 1}()) ${camel(action.resultat!)}Req.v = etat; }`, 'silencieux: true'] : []),
+            // À l'ouverture : la dernière réponse connue s'affiche tout de suite, la nouvelle la remplace.
+            ...(this.auChargement && lecture && action.resultat !== undefined && action.rend === undefined ? [`deja: (connue) => { if ($derniere${this.dernieres + 1}()) ${this.lu(action.resultat)} = connue; }`] : []),
           );
         }
         // Vers une route « avec verification humaine » : le jeton du contrôle part dans l'en-tête que lit le serveur.
