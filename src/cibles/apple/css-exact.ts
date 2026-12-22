@@ -126,6 +126,8 @@ export function conditionMedia(requete: string): Condition | undefined {
   return c;
 }
 
+/** Un composant écrit à sa place : les noms de ses paramètres, et l'appel qui l'entoure. */
+interface AppelDeComposant { noms: Set<string>; dans?: AppelDeComposant }
 /** Un élément de la page, avec ce qui l'entoure. */
 interface Boite {
   noeud?: NoeudVue;
@@ -151,6 +153,8 @@ interface Boite {
   portee?: object;
   /** Les « calcul » locaux déjà déclarés là où l'élément est écrit : une condition ne lit qu'eux, pas ceux d'après. */
   locales?: ReadonlySet<string>;
+  /** L'appel de composant où l'élément est écrit : ses paramètres n'existent que là. « null » : la page elle-même. */
+  instance?: AppelDeComposant | null;
 }
 
 /** « avec style "lecture" si lecture » : l'élément qui reçoit les classes, les classes, et la condition. */
@@ -1039,6 +1043,7 @@ export class CssExact {
     this.boiteDesConditions = new WeakMap();
     this.boucleDesConditions = new WeakMap();
     this.porteeDesConditions = new WeakMap();
+    this.instanceDesConditions = new WeakMap();
     this.porteeCourante = {};
     this.titreVu = false;
     const html: Boite = { tag: 'html', classes: new Set(), enfants: [], branches: [] };
@@ -1290,7 +1295,8 @@ export class CssExact {
           // Neuve à chaque calcul : elle se rattache aux boîtes de ce calcul-ci (sa portée, ses boucles).
           const boucleIci = this.boucleDesConditions.get(condition);
           const porteeIci = this.porteeDesConditions.get(condition);
-          const porteuse: Boite = { tag: '§', classes: new Set(), parent: this.boiteDesConditions.get(condition) ?? b, enfants: [], branches: [], ...(boucleIci ? { boucle: boucleIci } : {}), ...(porteeIci ? { portee: porteeIci } : {}) };
+          const appelIci = this.instanceDesConditions.get(condition);
+          const porteuse: Boite = { tag: '§', classes: new Set(), parent: this.boiteDesConditions.get(condition) ?? b, enfants: [], branches: [], ...(boucleIci ? { boucle: boucleIci } : {}), ...(porteeIci ? { portee: porteeIci } : {}), instance: appelIci ?? null };
           this.presences.set(cle, porteuse);
           const deux = this.porteusesParCondition.get(condition) ?? [];
           deux[cote] = porteuse;
@@ -1537,8 +1543,9 @@ export class CssExact {
     const nomsVus = (t: unknown, noms: string[] = []): string[] => {
       if (Array.isArray(t)) t.forEach((x) => nomsVus(x, noms));
       else if (t && typeof t === 'object') {
-        const o = t as { type?: unknown; nom?: unknown };
+        const o = t as { type?: unknown; nom?: unknown; variable?: unknown };
         if (o.type === 'variable' && typeof o.nom === 'string') noms.push(o.nom);
+        if (typeof o.variable === 'string') noms.push(o.variable);
         Object.values(t).forEach((x) => nomsVus(x, noms));
       }
       return noms;
@@ -1549,7 +1556,8 @@ export class CssExact {
       if (marque && !lisibleIci(c)) continue;
       if (marque ? !utiles.has(c.boite) : !c.classes.some((cl) => visees.toutes.has(cl))) continue;
       if (!marque && !duParent.has(c) && !c.classes.some((cl) => nommees.has(cl))) continue;
-      if (!lisible(c)) {
+      // Un paramètre de composant n'existe que dans son appel ; ailleurs, le même nom dirait autre chose.
+      if (!lisible(c) || nomsVus(c.si).some((n) => this.origineDuNom(c.boite, n) !== this.origineDuNom(b, n))) {
         this.noter(marque ? ':has(…) autour d’un composant' : 'avec style … si … autour d’un composant', 'la condition se calcule dans la page ou le composant qui appelle : le composant dessiné à part ne la voit pas, et garde le style sans elle');
         continue;
       }
@@ -1636,6 +1644,17 @@ export class CssExact {
   private boucleDesConditions = new WeakMap<object, object>();
   /** La portée où chaque condition est écrite : dans un composant à vue propre, elle ne se lit pas depuis la page. */
   private porteeDesConditions = new WeakMap<object, object>();
+  private instanceDesConditions = new WeakMap<object, AppelDeComposant>();
+  private instanceCourante: AppelDeComposant | undefined;
+
+  /** L'appel de composant qui donne ce nom à cet endroit ; rien : la page, ou une variable partagée. */
+  private origineDuNom(b: Boite, nom: string): AppelDeComposant | undefined {
+    let p: Boite | undefined = b;
+    while (p && p.instance === undefined) p = p.parent;
+    let appel = p?.instance ?? undefined;
+    while (appel && !appel.noms.has(nom)) appel = appel.dans;
+    return appel;
+  }
   /** Les « calcul » locaux visibles à l'endroit en cours de la vue, et tous ceux de la page. */
   private localesVues: ReadonlySet<string> = new Set();
   private readonly nomsLocaux = new Set<string>();
@@ -1673,6 +1692,7 @@ export class CssExact {
           this.boiteDesConditions.set(n, parent);
           if (boucle) this.boucleDesConditions.set(n, boucle);
           if (this.porteeCourante) this.porteeDesConditions.set(n, this.porteeCourante);
+          if (this.instanceCourante) this.instanceDesConditions.set(n, this.instanceCourante);
           this.construire(n.alors, parent, boucle, [...branches, [n, 0]]);
           this.construire(n.sinon, parent, boucle, [...branches, [n, 1]]);
           break;
@@ -1687,7 +1707,10 @@ export class CssExact {
             // Un composant qui garde des données a sa vue à part : les conditions de la page n'y sont pas lisibles.
             const avant = this.porteeCourante;
             if (!composantDessinable(composant)) this.porteeCourante = {};
+            const appelAvant = this.instanceCourante;
+            this.instanceCourante = { noms: new Set(composant.parametres.map((x) => x.nom)), ...(appelAvant ? { dans: appelAvant } : {}) };
             this.construire(contenuDeLAppel(n, composant), parent, boucle, branches);
+            this.instanceCourante = appelAvant;
             this.porteeCourante = avant;
             this.profondeurComposants--;
           } else this.ajouter(n, parent, boucle, branches);
@@ -1782,7 +1805,7 @@ export class CssExact {
     if (n.type === 'element' && n.genre === 'champ') {
       const sorte = n.saisie?.sorte ?? 'texte';
       if (sorte === 'choix') {
-        const f: Boite = { noeud: n, tag: 'fieldset', classes: new Set([...classes].filter((c) => c !== 'humalis-champ').concat('humalis-choix')), parent, enfants: [], ...(boucle ? { boucle } : {}), branches, portee: this.porteeCourante, locales: this.localesVues };
+        const f: Boite = { noeud: n, tag: 'fieldset', classes: new Set([...classes].filter((c) => c !== 'humalis-champ').concat('humalis-choix')), parent, enfants: [], ...(boucle ? { boucle } : {}), branches, portee: this.porteeCourante, locales: this.localesVues, instance: this.instanceCourante ?? null };
         parent.enfants.push(f);
         return f;
       }
@@ -1791,7 +1814,7 @@ export class CssExact {
       // Obligatoire : le libellé et son étoile sont dans un <span> (avant la saisie, après la case), comme sur le web.
       const libelle: Boite | undefined = n.saisie?.obligatoire ? { libelleDe: n, tag: 'span', classes: new Set(), parent: label, enfants: [], branches: [] } : undefined;
       if (libelle) libelle.enfants.push({ etoileDe: n, tag: 'span', classes: new Set(['humalis-obligatoire']), parent: libelle, enfants: [], branches: [] });
-      const saisie: Boite = { noeud: n, tag: sorte === 'texteLong' || sorte === 'code' ? 'textarea' : sorte === 'liste' ? 'select' : 'input', classes: new Set([...classes].filter((c) => c !== 'humalis-champ')), parent: label, enfants: [], branches: [], portee: this.porteeCourante, locales: this.localesVues };
+      const saisie: Boite = { noeud: n, tag: sorte === 'texteLong' || sorte === 'code' ? 'textarea' : sorte === 'liste' ? 'select' : 'input', classes: new Set([...classes].filter((c) => c !== 'humalis-champ')), parent: label, enfants: [], branches: [], portee: this.porteeCourante, locales: this.localesVues, instance: this.instanceCourante ?? null };
       if (libelle && sorte !== 'case') label.enfants.push(libelle);
       label.enfants.push(saisie);
       if (libelle && sorte === 'case') label.enfants.push(libelle);
@@ -1799,7 +1822,7 @@ export class CssExact {
     }
     // La barre latérale est l'en-tête du site : header.humalis-entete.humalis-barre-laterale.
     if (classes.has('humalis-barre-laterale')) { tag = 'header'; classes.add('humalis-entete'); }
-    const b: Boite = { noeud: n, tag, classes, parent, enfants: [], ...(boucle ? { boucle } : {}), branches, portee: this.porteeCourante, locales: this.localesVues };
+    const b: Boite = { noeud: n, tag, classes, parent, enfants: [], ...(boucle ? { boucle } : {}), branches, portee: this.porteeCourante, locales: this.localesVues, instance: this.instanceCourante ?? null };
     parent.enfants.push(b);
     if (n.type === 'element' && n.reglages?.icone) b.enfants.push({ iconeDe: n, tag: 'svg', classes: new Set(n.reglages.seule ? ['humalis-icone', 'humalis-icone-seule'] : ['humalis-icone']), parent: b, enfants: [], branches: [] });
     if (n.type === 'widget' && n.genre === 'fichier') {

@@ -97,3 +97,17 @@ describe('Apple, page dessinée : « largeur reglable »', () => {
     expect(lire('rien', '>>bloc avec style "menu" et largeur reglable dans l :', '>>>texte "A"')).not.toContain('PoigneeLargeurHumalis');
   });
 });
+
+/** Un composant écrit à sa place garde ses paramètres pour lui : une condition qui les lit ne sort pas de son appel. */
+it('Apple, page dessinée : le paramètre d’un composant ne se lit pas dans son voisin', () => {
+  const r = compiler(programme('utiliser style "./page.css"', 'composant "MontantVu" :', '>parametre montant', '>si montant est superieur a 3 :', '>>texte "Cher" avec style "cher"', '>sinon :', '>>texte "Peu"', '', 'page "accueil" dessinee pour 1440 par 900 :', '>titre "A"', '>variable prix = 5', '>bloc avec style "lieu" :', '>>texte "Coût" avec style "nom"', '>>MontantVu avec montant prix', '>>texte "Fin" avec style "fin"'));
+  expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+  const refus: string[] = [];
+  const { fichiers, diagnostics } = genererProjetApple(r.application!, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./page.css', '.lieu:has(.cher) .nom{color:red}.lieu > .nom:last-child{margin:0}.lieu > .cher + .fin{color:blue}.lieu > p:nth-of-type(2){color:green}']]) }) as { fichiers: Map<string, unknown>; diagnostics?: { gravite: string; message: string }[] };
+  refus.push(...(diagnostics ?? []).filter((d) => d.gravite === 'erreur').map((d) => d.message));
+  expect(refus).toEqual([]);
+  const code = String(fichiers.get('Essai/Pages/PageAccueil.swift'));
+  // « montant » n'est lu qu'après sa déclaration, dans l'appel.
+  const avant = code.slice(code.indexOf('#if os(macOS)'), code.indexOf('let montant'));
+  expect(avant).not.toMatch(/\bmontant\b/);
+});
