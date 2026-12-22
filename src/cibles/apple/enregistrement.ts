@@ -82,15 +82,20 @@ import UIKit
 
     #if os(iOS)
     /** Hors du fil de l'écran : le système peut prendre un moment. Une conversation en direct garde ses réglages. */
-    nonisolated private static func ouvrirSession() async throws {
-        let session = AVAudioSession.sharedInstance()
-        if session.mode != .voiceChat { try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP]) }
-        try session.setActive(true)
+    private static func ouvrirSession() async throws {
+        // La session rendue par l'enregistrement d'avant finit de se fermer d'abord : sinon elle couperait celui-ci.
+        await fermeture?.value
+        try await Task.detached {
+            let session = AVAudioSession.sharedInstance()
+            if session.mode != .voiceChat { try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP]) }
+            try session.setActive(true)
+        }.value
     }
 
+    private static var fermeture: Task<Void, Never>?
     private static func rendreSession() {
         if AVAudioSession.sharedInstance().mode == .voiceChat { return }
-        Task.detached { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        fermeture = Task.detached { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     }
 
     private func ecouter(_ nom: Notification.Name) {

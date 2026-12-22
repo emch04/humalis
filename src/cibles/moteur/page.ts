@@ -532,6 +532,8 @@ export class GenerateurMoteur extends GenerateurPage {
       const { optimiste, reste, arret } = this;
       Object.assign(this, { optimiste: undefined, reste: false, arret: 'return;' });
       this.avecHors([nom], () => this.ecrireActions(e, corps, new Set([...locales, nom]), modif));
+      // Allé jusqu'au bout : la fiche suivante se lit.
+      e.ligne('return true;');
       Object.assign(this, { optimiste, reste, arret });
     }, `}, { source: ${chaine(a.source ?? '')}, page: $suites${filtres.length ? `, filtres: { ${filtres.join(', ')} }` : ''}${suivi ? `, temoin: ${suivi}` : ''} });`);
     this.apresAppel(e, true, suivi);

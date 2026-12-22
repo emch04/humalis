@@ -54,6 +54,9 @@ const retour = (c: Cadre): string => (c.etiquette ? `return@${c.etiquette}` : c.
 /** Après un envoi refusé, la suite de l'événement ne s'exécute pas. */
 const sortie = (c: Cadre): string => (c.ensemble ? `{ ${c.ensemble} = true; ${retour(c)} }` : retour(c));
 
+/** Après « ?: », des accolades seules seraient une fonction : « run » les exécute. */
+const sinonSortie = (c: Cadre): string => (c.ensemble ? `run ${sortie(c)}` : sortie(c));
+
 export class EcrivainActions {
   private numero = 0;
   private jetonsEcrits = 0;
@@ -146,7 +149,7 @@ export class EcrivainActions {
       }
       case 'lectureFichier': {
         const nom = this.nomLocal(a.nom), fichier = this.v.x(a.fichier);
-        e.ligne(`val ${nom}: Any? = ${c.essai ? `octetsDuFichierHumalis(${fichier})` : `octetsDuFichierOuDire(${fichier}) ?: ${sortie(c)}`}`);
+        e.ligne(`val ${nom}: Any? = ${c.essai ? `octetsDuFichierHumalis(${fichier})` : `octetsDuFichierOuDire(${fichier}) ?: ${sinonSortie(c)}`}`);
         this.v.portee.variables.set(a.nom, nom);
         return;
       }
@@ -548,7 +551,7 @@ export class EcrivainActions {
         if (c.essai) e.ligne(`${cible} = signerDefi(${this.v.x(a.options)})`);
         else {
           const n = `signee${++this.numero}`;
-          e.ligne(`val ${n} = signerDefiOuDire(${this.v.x(a.options)}) ?: ${sortie(c)}`);
+          e.ligne(`val ${n} = signerDefiOuDire(${this.v.x(a.options)}) ?: ${sinonSortie(c)}`);
           e.ligne(`${cible} = ${n}`);
         }
         return;
@@ -829,16 +832,19 @@ export class EcrivainActions {
     const nom = this.nomLocal(a.recu!.nom), n = ++this.numero, corps = a.corps!;
     const filtres = (a.filtrant ?? []).map((f) => `${chaineKotlin(f.cle)} to ${f.valeur.type === 'texte' ? this.v.t(f.valeur) : `parametre(${this.v.x(f.valeur)})`}`);
     const reglages = `${this.adresse(a)}, ${this.donnees(a.donnees, a.cles, false)}, Sources.${nomKotlin(a.source!)}${filtres.length ? `, filtres = listOf(${filtres.join(', ')})` : ''}, page = suites`;
-    e.ligne(`${c.essai ? 'Serveur.recevoirOuEchouer' : `val recu${n} = Serveur.recevoir`}(${reglages}) suite${n}@{ ${nom} ->`);
-    e.indenter(() => {
-      const avant = this.v.portee.variables.get(a.recu!.nom);
-      this.v.portee.variables.set(a.recu!.nom, nom);
-      this.branche(e, corps, { ...c, formulaire: false, ensemble: undefined, etiquette: `suite${n}` });
-      if (avant !== undefined) this.v.portee.variables.set(a.recu!.nom, avant);
-      else this.v.portee.variables.delete(a.recu!.nom);
-    });
+    // Hors de « essayer », un envoi refusé dans le bloc arrête l'événement : la réponse se ferme, la suite n'est pas jouée.
+    const refus = `refus${n}`, bloc = new EcrivainKotlin();
+    const avant = this.v.portee.variables.get(a.recu!.nom);
+    this.v.portee.variables.set(a.recu!.nom, nom);
+    this.branche(bloc, corps, { ...c, formulaire: false, ensemble: c.essai ? undefined : refus, etiquette: `suite${n}` });
+    if (avant !== undefined) this.v.portee.variables.set(a.recu!.nom, avant);
+    else this.v.portee.variables.delete(a.recu!.nom);
+    const texte = bloc.texte().trimEnd(), arrete = texte.includes(`${refus} = true`);
+    if (arrete) e.ligne(`var ${refus} = false`);
+    e.ligne(`${c.essai ? 'Serveur.recevoirOuEchouer' : `val recu${n} = Serveur.recevoir`}(${reglages}${arrete ? `, tantQue = { !${refus} }` : ''}) suite${n}@{ ${nom} ->`);
+    if (texte) e.indenter(() => texte.split('\n').forEach((l) => e.ligne(l)));
     e.ligne('}');
-    if (!c.essai) e.ligne(`if (!recu${n}) ${sortie(c)}`);
+    if (!c.essai) e.ligne(`if (!recu${n}${arrete ? ` || ${refus}` : ''}) ${sortie(c)}`);
   }
 
   private requete(e: EcrivainKotlin, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {

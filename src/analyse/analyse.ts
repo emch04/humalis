@@ -997,7 +997,7 @@ const NOMS_OPERATEURS: Record<string, string> = {
 };
 
 /** Les valeurs qui se calculent toujours, une fois : un fichier peut s'y lire (« lecturePermise »). */
-const VALEURS_QUI_LISENT = new Set<Expression['type']>(['Chaine', 'Calcul', 'OperationGeneraliste', 'OperationTexte', 'Remplacement', 'Fiche', 'Liste']);
+const VALEURS_QUI_LISENT = new Set<Expression['type']>(['Chaine', 'Calcul', 'OperationGeneraliste', 'OperationTexte', 'Remplacement', 'Fiche', 'Liste', 'Appel']);
 
 class AnalysePage {
   private readonly portees = new Portees();
@@ -1542,7 +1542,8 @@ class AnalysePage {
         this.portees.ouvrir();
         this.declarer('raison', instruction.ligne, TEXTE);
         // « erreur.statut » : le statut de la réponse refusée (401, 429…), ou rien sans réponse. Une variable « erreur » du programme passe avant.
-        if (!this.portees.chercher('erreur') && lireStatutDeLErreur(instruction.siErreur)) {
+        const declaree = this.portees.chercher('erreur') || instruction.siErreur.some((i) => i.type === 'Variable' && i.nom === 'erreur');
+        if (!declaree && lireStatutDeLErreur(instruction.siErreur)) {
           this.portees.declarerSymbole({ nom: STATUT_DE_L_ERREUR, ligne: instruction.ligne, type: NOMBRE });
           const symbole = this.portees.chercher(STATUT_DE_L_ERREUR);
           if (symbole) this.facultatifs.add(symbole);
@@ -3774,6 +3775,11 @@ class AnalysePage {
   }
 
   private laComparaison(test: Test): void {
+    // « langue est automatique » : deux variables du programme qui portent ces noms se comparent entre elles, comme les autres.
+    if (test.type === 'Comparaison' && test.gauche.type === 'LangueAutomatique' && (this.portees.chercher('langue') || this.portees.chercher('automatique'))) {
+      const { ligne } = test.gauche;
+      Object.assign(test, { gauche: { type: 'Reference', nom: 'langue', ligne }, operateur: test.operateur === 'faux' ? 'different' : 'egal', droite: { type: 'Reference', nom: 'automatique', ligne } });
+    }
     // « … et … », « … ou … » : chaque morceau est vérifié.
     if (test.type === 'Combinaison') {
       this.comparaison(test.gauche);

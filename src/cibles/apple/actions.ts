@@ -208,8 +208,8 @@ export class EcrivainActions {
       }
       case 'lectureFichier': {
         const nom = nomSwift(a.nom), fichier = this.x(a.fichier).code;
-        if (c.essai) e.ligne(`let ${nom}: OctetsHumalis = try octetsDuFichierHumalis(${fichier})`);
-        else e.ligne(`guard let ${nom} = octetsDuFichierOuDire(${fichier}) else { ${sortie(c)} }`);
+        if (c.essai) e.ligne(`let ${nom}: OctetsHumalis = try await octetsDuFichierHumalis(${fichier})`);
+        else e.ligne(`guard let ${nom} = await octetsDuFichierOuDire(${fichier}) else { ${sortie(c)} }`);
         this.v.portee.variables.set(a.nom, { code: nom, type: { genre: 'octets' }, opt: false });
         return;
       }
@@ -1031,18 +1031,23 @@ export class EcrivainActions {
     const nom = nomSwift(a.recu!.nom);
     const filtres = (a.filtrant ?? []).map((f) => { const lue = this.v.expr(f.valeur); return `(${chaineSwift(f.cle)}, ${lue.type.genre === 'texte' && !lue.opt ? lue.code : `parametreDe(${lue.code})`})`; });
     const reglages = `${this.adresse(a)}, comme: ${this.v.types.swift(type, false)}.self, envoi: ${this.donnees(a.donnees, a.cles, false)}, source: Sources.${nomSwift(a.source!)}${filtres.length ? `, filtres: [${filtres.join(', ')}]` : ''}, page: suites`;
-    const corps = a.corps!, recu = `reception${++this.numero}`;
-    if (c.essai) e.ligne(`try await Serveur.commun.recevoirOuEchouer(${reglages}) { ${nom} in`);
-    else e.ligne(`let ${recu} = await Serveur.commun.recevoir(${reglages}) { ${nom} in`);
-    e.indenter(() => {
+    const n = ++this.numero, corps = a.corps!, recu = `reception${n}`, refus = `refus${n}`;
+    // Hors de « essayer », un envoi refusé dans le bloc arrête l'événement : la réponse se ferme, la suite n'est pas jouée.
+    const bloc = new Ecrivain();
+    bloc.indenter(() => {
       const avant = this.v.portee.variables.get(a.recu!.nom);
       this.v.portee.variables.set(a.recu!.nom, { code: nom, type, opt: false });
-      this.dansBranche(e, corps, { ...c, formulaire: false, minuterie: false, ensemble: undefined }, modifies(corps));
+      this.dansBranche(bloc, corps, { ...c, formulaire: false, minuterie: false, ensemble: c.essai ? undefined : refus }, modifies(corps));
       if (avant) this.v.portee.variables.set(a.recu!.nom, avant);
       else this.v.portee.variables.delete(a.recu!.nom);
     });
+    const texte = bloc.texte().trimEnd(), arrete = texte.includes(`${refus}.refuse`);
+    if (arrete) e.ligne(`let ${refus} = EnsembleHumalis()`);
+    if (c.essai) e.ligne(`try await Serveur.commun.recevoirOuEchouer(${reglages}) { ${nom} in`);
+    else e.ligne(`let ${recu} = await Serveur.commun.recevoir(${reglages}${arrete ? `, tantQue: { !${refus}.refuse }` : ''}) { ${nom} in`);
+    if (texte) texte.split('\n').forEach((l) => e.ligne(l));
     e.ligne('}');
-    if (!c.essai) e.ligne(`guard ${recu} else { ${sortie(c)} }`);
+    if (!c.essai) e.ligne(`guard ${recu}${arrete ? `, !${refus}.refuse` : ''} else { ${sortie(c)} }`);
   }
 
   private requete(e: Ecrivain, a: Extract<Action, { type: 'requete' }>, c: Cadre): void {

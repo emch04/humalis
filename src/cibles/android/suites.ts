@@ -11,6 +11,8 @@ class ReponseOuverteHumalis {
     private var connexion: HttpURLConnection? = null
 
     @Synchronized fun suivre(nouvelle: HttpURLConnection) {
+        // Une reprise (jeton neuf, preuve récente) : la connexion refusée se ferme.
+        connexion?.disconnect()
         connexion = nouvelle
         if (arretee) nouvelle.disconnect()
     }
@@ -72,8 +74,11 @@ private class LecteurDeSuiteHumalis(private val enEvenements: Boolean) {
             return null
         }
         val texte = ligne.substring(5).trimStart()
-        garde += (if (garde.isEmpty()) "" else "\n") + texte
-        return (fiche(texte) ?: fiche(garde))?.also { garde = "" }
+        // Une fiche écrite sur plusieurs lignes ; ce qui n'en commence pas une (« ping », « [DONE] ») n'attend pas de suite.
+        garde = if (garde.isEmpty()) texte else garde + "\n" + texte
+        val lue = fiche(garde)
+        if (lue != null || !garde.startsWith("{")) garde = ""
+        return lue
     }
 }
 `;
@@ -101,7 +106,7 @@ export const SUITES_SERVEUR_KT = String.raw`
      * « … et recevoir chaque evenement : » : le bloc se joue à chaque fiche, dans l'ordre. « arreter la reponse », la page
      * quittée ou un autre compte ferment la connexion sans erreur. Rien n'est jamais renvoyé tout seul.
      */
-    suspend fun recevoirOuEchouer(adresse: String, envoi: Map<String, Any?>, source: SourceHumalis, filtres: List<Pair<String, String>> = emptyList(), page: ReponsesOuvertesHumalis, surFiche: suspend (Any?) -> Unit) {
+    suspend fun recevoirOuEchouer(adresse: String, envoi: Map<String, Any?>, source: SourceHumalis, filtres: List<Pair<String, String>> = emptyList(), page: ReponsesOuvertesHumalis, tantQue: () -> Boolean = { true }, surFiche: suspend (Any?) -> Unit) {
         val url = adresseComplete(adresse, null, source, filtres)
         val corps = versJson(source.noms.envoyes(envoi))
         val entetes = entetesDe(url, "POST", source)
@@ -122,7 +127,7 @@ export const SUITES_SERVEUR_KT = String.raw`
                     throw ErreurHumalis(PAS_DE_REPONSE, sansReseau = true)
                 }
                 if (finie()) return
-                if (r.code in 200..299) return lireSuite(connexion, source, ::finie, surFiche)
+                if (r.code in 200..299) return lireSuite(connexion, source, ::finie, tantQue, surFiche)
                 val neuf = if (r.code == 401 && source.session && !renouvelee) jetonNeuf(entetes, r, source) else null
                 if (neuf != null) {
                     renouvelee = true
@@ -137,7 +142,7 @@ export const SUITES_SERVEUR_KT = String.raw`
         }
     }
 
-    private suspend fun lireSuite(connexion: HttpURLConnection, source: SourceHumalis, finie: () -> Boolean, surFiche: suspend (Any?) -> Unit) = withContext(Dispatchers.IO) {
+    private suspend fun lireSuite(connexion: HttpURLConnection, source: SourceHumalis, finie: () -> Boolean, tantQue: () -> Boolean, surFiche: suspend (Any?) -> Unit) = withContext(Dispatchers.IO) {
         val lecteur = LecteurDeSuiteHumalis((connexion.contentType ?: "").contains("text/event-stream", ignoreCase = true))
         var lues = 0
         var illisibles = 0
@@ -152,14 +157,15 @@ export const SUITES_SERVEUR_KT = String.raw`
                 continue
             }
             lues++
-            withContext(Dispatchers.Main) { surFiche(source.noms.recus(fiche)) }
-            if (finie()) return@withContext
+            // Un envoi du bloc est refusé : l'événement s'arrête, la réponse aussi.
+            val suit = withContext(Dispatchers.Main) { surFiche(source.noms.recus(fiche)); tantQue() }
+            if (finie() || !suit) return@withContext
         }
         if (lignes.tropLong) throw ErreurHumalis("${SUITE_TROP_LONGUE}")
         if (lues == 0 && illisibles > 0) throw ErreurHumalis("${PAS_DU_JSON}")
     }
 
     /** La même, hors de « essayer » : vrai si la suite de l'événement continue ; sinon un message s'affiche. */
-    suspend fun recevoir(adresse: String, envoi: Map<String, Any?>, source: SourceHumalis, filtres: List<Pair<String, String>> = emptyList(), page: ReponsesOuvertesHumalis, surFiche: suspend (Any?) -> Unit): Boolean =
-        tenter { recevoirOuEchouer(adresse, envoi, source, filtres, page, surFiche) } != null
+    suspend fun recevoir(adresse: String, envoi: Map<String, Any?>, source: SourceHumalis, filtres: List<Pair<String, String>> = emptyList(), page: ReponsesOuvertesHumalis, tantQue: () -> Boolean = { true }, surFiche: suspend (Any?) -> Unit): Boolean =
+        tenter { recevoirOuEchouer(adresse, envoi, source, filtres, page, tantQue, surFiche) } != null
 `;

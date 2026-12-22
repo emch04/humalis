@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 
-export type Reponse = { statut?: number; corps?: unknown; coupure?: true; attente?: number };
+export type Reponse = { statut?: number; corps?: unknown; /** La réponse telle quelle. */ texte?: string; coupure?: true; attente?: number };
 
 /**
  * Une page du site produit, jouée sans navigateur : ses événements et son vrai transport (src/humalis/serveur.js), devant
@@ -59,6 +59,7 @@ export async function pageJouable(source: string, repondre: (methode: string, ch
     const r = repondre(o.method ?? 'GET', chemin, corps, new Headers(o.headers));
     if (r.attente) await new Promise((fin) => setTimeout(fin, r.attente));
     if (r.coupure) throw new TypeError('Failed to fetch');
+    if (r.texte !== undefined) return new Response(r.texte, { status: r.statut ?? 200 });
     return new Response(r.corps === undefined ? (r.statut ?? 200) < 400 ? '{}' : '{"erreur":"refusé"}' : JSON.stringify(r.corps), { status: r.statut ?? 200 });
   });
   const importe = (await import(/* @vite-ignore */ pathToFileURL(join(dossier, 'page.js')).href)) as Record<string, (r: unknown, adresse: unknown) => { auChargement?: () => Promise<void> } | undefined>;

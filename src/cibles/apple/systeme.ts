@@ -593,7 +593,8 @@ struct LignesBorneesHumalis: AsyncSequence, Sendable {
                 if reste < 0 { throw ErreurHumalis.refus(tropLong) }
                 if octet != 10 { ligne.append(octet); continue }
                 if ligne.last == 13 { ligne.removeLast() }
-                if !ligne.isEmpty { return String(decoding: ligne, as: UTF8.self) }
+                // Une ligne vide compte : elle finit un événement.
+                return String(decoding: ligne, as: UTF8.self)
             }
             return ligne.isEmpty ? nil : String(decoding: ligne, as: UTF8.self)
         }
