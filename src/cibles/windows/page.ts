@@ -589,6 +589,10 @@ export class GenerateurBloc implements HoteActions {
       visible: (id) => this.visibles.has(id),
       libelleEnfonce: () => message('enfoncé'), message,
       signal: (nom) => this.portee.variables.get(nom)?.signal,
+      textesDeFenetre: (n) => {
+        const enLangues = (texte: string, langues?: { code: string; texte: string }[]) => (langues?.length ? `Langues.T(${langues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs(texte));
+        return { titre: enLangues(n.titre, n.titreLangues), ...(n.description !== undefined ? { description: enLangues(n.description, n.descriptionLangues) } : {}) };
+      },
       description: (n) => this.descriptionLue(n),
       boucleAChamps: (n) => this.bouclesAChamps.get(n),
       ligneIci: () => this.ligneIci,

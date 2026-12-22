@@ -619,6 +619,85 @@ public static class Dessin
     }
     private static readonly StyleDessine milieu = StyleDessine.Lire("{\"d\":\"flex\",\"ai\":\"c\",\"jc\":\"c\",\"la\":{\"w\":100},\"ha\":{\"v\":100}}");
 
+    /// <summary>
+    /// « fenetre "…" : » dans une page dessinée : le &lt;dialog&gt; du site. Sa boîte se pose au milieu, ou contre le bord que son CSS
+    /// choisit (« inset: auto auto 82px 14px ») ; derrière elle, le voile (« ::backdrop »). Échap et un clic à côté la ferment.
+    /// </summary>
+    public static FrameworkElement Fenetre(Signal ouverte, Func<string> titre, Func<string>? description, bool obligatoire, Func<StyleDessine> boite, Func<string, StyleDessine> partie, Func<object?[]> contenu)
+    {
+        Border? posee = null;
+        IInputElement? avant = null;
+        void Fermer() => ouverte.Ecrire(false);
+        void Retirer()
+        {
+            if (posee is null) return;
+            FenetrePrincipale.Courante?.Couche.Children.Remove(posee);
+            posee = null;
+            avant?.Focus();
+        }
+        new Effet(() =>
+        {
+            var montree = V.B(ouverte.Lire());
+            if (montree && posee is null)
+            {
+                avant = Keyboard.FocusedElement;
+                posee = Effet.SansSuivre(Construire);
+                FenetrePrincipale.Courante?.Couche.Children.Add(posee);
+            }
+            else if (!montree) Retirer();
+        });
+        Effet.Attacher(new Fermeture(Retirer));
+        return Poser(new Border(), () => StyleDessine.Absent);
+
+        Border Construire()
+        {
+            var dedans = new List<object?> { Texte(() => partie("titre"), titre, null, 2) };
+            if (description is not null) dedans.Add(Texte(() => partie("description"), description));
+            dedans.AddRange(contenu());
+            if (!obligatoire) dedans.Add(Bouton(() => partie("fermer"), () => "Fermer", () => { Fermer(); return Task.CompletedTask; }, null, new object?[] { Texte(() => partie("fermer"), () => "×") }));
+            // Ses bords et ses marges la placent dans l'écran (Coin) ; la boîte elle-même garde sa taille et son dessin.
+            StyleDessine Seule() { var s = boite().Copie(); s.Ab = s.Fx = false; s.To = s.Ri = s.Bo = s.Le = null; s.Ma = null; return s; }
+            var carte = Boite(Seule, Boite(() => partie("contenu"), dedans.ToArray()));
+            new Effet(() => AutomationProperties.SetName(carte, titre()));
+            if (description is not null) new Effet(() => AutomationProperties.SetHelpText(carte, description()));
+            KeyboardNavigation.SetTabNavigation(carte, KeyboardNavigationMode.Cycle);
+            var fond = new BoiteDessinee(() => Couvrir(partie("voile")), Array.Empty<object?>()) { IsHitTestVisible = false };
+            var pile = new Grid();
+            pile.Children.Add(fond);
+            pile.Children.Add(new BoiteDessinee(() => Coin(boite()), new object?[] { carte }));
+            var voile = new Border { Background = Brushes.Transparent, Child = pile };
+            if (!obligatoire)
+            {
+                voile.MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == voile) Fermer(); };
+                voile.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Fermer(); } };
+            }
+            // Le clavier entre dans la fenêtre : son premier champ ou son premier bouton.
+            carte.Loaded += (_, _) => carte.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+            return voile;
+        }
+        static StyleDessine Couvrir(StyleDessine s)
+        {
+            var t = s.Copie();
+            (t.D, t.La, t.Ha, t.Ma, t.Pa) = ("block", new MesureDessin { W = 100 }, new MesureDessin { V = 100 }, null, null);
+            if (t.Fonds.Length == 0) t.Fonds = new[] { new FondDessin(Color.FromArgb(0x73, 0, 0, 0), 0, null, null, null, null) };
+            return t;
+        }
+        // Une marge « auto » laisse la place libre de son côté ; un bord seul tient la fenêtre contre lui.
+        static StyleDessine Coin(StyleDessine s)
+        {
+            var x = Contexte;
+            double? Au(MesureDessin? bord, int i, double taille) => s.Ma is { } m && m[i] is null ? null : bord?.En(taille, x) is { } v ? v + (s.Ma?[i]?.En(x.VueL, x) ?? 0) : null;
+            double? gauche = Au(s.Le, 3, x.VueL), droite = Au(s.Ri, 1, x.VueL), haut = Au(s.To, 0, x.VueH), bas = Au(s.Bo, 2, x.VueH);
+            string Ou(double? debut, double? fin) => debut is not null && fin is null ? "s" : fin is not null && debut is null ? "e" : "c";
+            var (h, v) = (Ou(gauche, droite), Ou(haut, bas));
+            return new StyleDessine
+            {
+                D = "flex", Jc = h, Ai = v, La = new MesureDessin { W = 100 }, Ha = new MesureDessin { V = 100 },
+                Pa = new[] { v == "s" ? haut!.Value : 0, h == "e" ? droite!.Value : 0, v == "e" ? bas!.Value : 0, h == "s" ? gauche!.Value : 0 }.Select(p => p / x.Z).ToArray(),
+            };
+        }
+    }
+
     /// <summary>« avec interrupteur » : la glissière de Windows, à la place que le CSS lui donne.</summary>
     public static FrameworkElement Interrupteur(Func<StyleDessine> style, FrameworkElement champ) => Boite(style, champ);
 

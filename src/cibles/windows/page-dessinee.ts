@@ -39,6 +39,8 @@ export interface HoteDessin {
   /** Le champ sans son libellé : la saisie seule. */
   saisie(n: Element, formulaire?: string, libelle?: string): string;
   visible(id: string): boolean;
+  /** Le titre et la description d'une fenêtre, dans la langue choisie. */
+  textesDeFenetre(n: Extract<NoeudVue, { type: 'fenetre' }>): { titre: string; description?: string };
   /** Une variable de la page qui se lit et s'écrit : son signal. */
   signal(nom: string): string | undefined;
   libelleEnfonce(): string;
@@ -180,6 +182,13 @@ export class EcrivainDessin {
       case 'widget': {
         const lu = this.widget(n, boucles, formulaire);
         return lu === undefined ? [] : [lu];
+      }
+      case 'fenetre': {
+        const entree = this.h.exact.de(n), parties = this.h.exact.partiesDe(n);
+        if (!entree || !parties) return this.ordinaire(n, boucles, formulaire);
+        const { titre, description } = this.h.textesDeFenetre(n);
+        const choix = `partie => partie switch { ${[...parties].map(([cle, code]) => `${chaineCs(cle)} => ${this.code(code)}`).join(', ')}, _ => StyleDessine.Racine }`;
+        return [appel('Dessin.Fenetre', [`Visibilite(${chaineCs(n.id)}, false)`, `() => ${titre}`, description === undefined ? 'null' : `() => ${description}`, String(n.obligatoire === true), this.style(entree), choix, `() => ${this.contenu(n.corps, boucles, formulaire)}`])];
       }
       default: return this.ordinaire(n, boucles, formulaire);
     }

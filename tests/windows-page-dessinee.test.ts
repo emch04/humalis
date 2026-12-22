@@ -122,6 +122,21 @@ describe('les listes, les champs et les composants', () => {
   });
 });
 
+describe('une fenêtre', () => {
+  it('est dessinée comme le <dialog> du site : sa boîte, son titre, son bouton qui ferme, et son voile', () => {
+    const { fichiers, avis } = projet(programme('titre "T"', 'bouton "Ouvrir"', 'fenetre "Détails" :', '    texte "Dedans" avec style "d"', 'quand l\'utilisateur clique sur "Ouvrir" :', '    afficher "Détails"'), '.humalis-fenetre{background:#123456;width:420px}.humalis-fenetre::backdrop{background:#ff000080}.d{color:#00ff00}');
+    const lu = page(fichiers);
+    expect(lu).toMatch(/Dessin\.Fenetre\(\s*Visibilite\("[^"]+", false\),\s*\(\) => "Détails",\s*null,\s*false,/);
+    const code = lu.slice(lu.indexOf('Dessin.Fenetre('));
+    const de = (motif: RegExp) => style(fichiers, motif.exec(code)![1]!);
+    expect(de(/false,\s*\(\) => (?:Dessin\.varianteHumalis\()?StylesDessines\.(s\d+)/)).toMatchObject({ fo: [{ c: [0.071, 0.204, 0.337, 1] }], la: { p: 420 } });
+    expect(de(/"voile" => (?:Dessin\.varianteHumalis\()?StylesDessines\.(s\d+)/)).toMatchObject({ fo: [{ c: [1, 0, 0, expect.closeTo(0.5, 2)] }] });
+    for (const partie of ['contenu', 'titre', 'fermer']) expect(code).toContain(`"${partie}" => `);
+    expect(code).toMatch(/"Dedans"/);
+    expect(avis).not.toContain('page dessinée');
+  });
+});
+
 describe('les messages et la question', () => {
   it('prennent le CSS du projet, comme sur le site', () => {
     const { fichiers } = projet(programme('titre "T"'), '.humalis-message{background:#123456}');
