@@ -7652,6 +7652,9 @@ an address only this computer can see. Create a "desktop app" client ID, then se
 - `GOOGLE_CLIENT_ID_BUREAU`: that client ID;
 - `GOOGLE_CLIENT_SECRET_BUREAU`: its secret. It stays on the server: the app never gets it.
 
+When Google refuses, the person only sees that the login could not be verified. The server log says why, for
+example `401 invalid_client` for a secret copied wrong. The secret is never written there.
+
 Without them, the Windows app says that sign-in is not offered; the Mac app keeps the system
 window and `GOOGLE_CLIENT_ID_APPLE`. The person has five minutes to finish.
 

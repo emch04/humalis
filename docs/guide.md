@@ -7693,6 +7693,9 @@ de type « application de bureau », puis écris dans le serveur :
 - `GOOGLE_CLIENT_SECRET_BUREAU` : son secret. Il reste sur le serveur : l'application ne le
   reçoit jamais.
 
+Quand Google refuse, la personne voit seulement que la connexion n'a pas pu être vérifiée. Le journal du
+serveur dit pourquoi, par exemple `401 invalid_client` pour un secret mal recopié. Le secret n'y est jamais écrit.
+
 Sans eux, l'application Windows dit que la connexion n'est pas proposée ; celle du Mac garde
 la fenêtre du système et `GOOGLE_CLIENT_ID_APPLE`. La personne a cinq minutes pour terminer.
 
