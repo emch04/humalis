@@ -1588,11 +1588,11 @@ private func graisseHumalis(_ g: Double) -> Font.Weight {
 func hauteurNaturelleHumalis(_ s: StyleHumalis, _ z: CGFloat) -> CGFloat {
     let t = (s.t ?? 16) * z
     #if os(macOS)
-    let p = s.f == "monospace" ? NSFont.monospacedSystemFont(ofSize: t, weight: .regular) : s.f.flatMap { NSFont(name: PolicesHumalis.vrai($0), size: t) } ?? NSFont.systemFont(ofSize: t)
+    let p = s.f == "monospace" ? NSFont.monospacedSystemFont(ofSize: t, weight: .regular) : s.f.flatMap { NSFont(name: PolicesHumalis.vrai($0, s.g ?? 400), size: t) } ?? NSFont.systemFont(ofSize: t)
     // Sur Mac, SwiftUI arrondit une ligne au point entier supérieur (mesuré : 11,54 donne 12, 18,84 donne 19).
     return (p.ascender - p.descender + p.leading).rounded(.up)
     #else
-    let p = s.f == "monospace" ? UIFont.monospacedSystemFont(ofSize: t, weight: .regular) : s.f.flatMap { UIFont(name: PolicesHumalis.vrai($0), size: t) } ?? UIFont.systemFont(ofSize: t)
+    let p = s.f == "monospace" ? UIFont.monospacedSystemFont(ofSize: t, weight: .regular) : s.f.flatMap { UIFont(name: PolicesHumalis.vrai($0, s.g ?? 400), size: t) } ?? UIFont.systemFont(ofSize: t)
     return p.lineHeight
     #endif
 }
@@ -1628,8 +1628,7 @@ struct StyleTexteHumalis: ViewModifier {
 
     private func texte(_ content: Content) -> some View {
         let t = (s.t ?? 16) * z
-        let base: Font = s.f == "monospace" ? .system(size: t, design: .monospaced) : s.f.map { .custom(PolicesHumalis.vrai($0), fixedSize: t) } ?? .system(size: t)
-        var police = base.weight(graisseHumalis(s.g ?? 400))
+        var police: Font = s.f == "monospace" ? .system(size: t, design: .monospaced).weight(graisseHumalis(s.g ?? 400)) : s.f.map { PolicesHumalis.police($0, s.g ?? 400, t, graisseHumalis(s.g ?? 400)) } ?? .system(size: t).weight(graisseHumalis(s.g ?? 400))
         if s.it == true { police = police.italic() }
         if s.nb == true { police = police.monospacedDigit() }
         let voulue: CGFloat? = s.lp.map { $0 * z } ?? s.li.map { $0 * t }
@@ -2040,8 +2039,17 @@ struct SaisieDessineeHumalis: View {
     /** Le gris du texte indicatif d'un navigateur. */
     private var invite: Text? { indice.map { Text(verbatim: $0).foregroundStyle(s.ph?.couleurHumalis ?? Color(white: 0.46)) } }
 
+    @State private var visible = false
+    /** Comme sur le site : l'œil est dans le champ, à droite, et le texte s'arrête avant lui. */
+    private var placeDeLOeil: CGFloat { max(0, 44 - (s.pa?[1] ?? 0) - (s.bd?[1]?.e ?? 0)) * z }
+
     @ViewBuilder private var saisie: some View {
-        if secret {
+        if secret && visible {
+            TextField("", text: $texte, prompt: invite)
+                #if os(iOS)
+                .textContentType(nouveau ? .newPassword : .password).textInputAutocapitalization(.never).autocorrectionDisabled()
+                #endif
+        } else if secret {
             SecureField("", text: $texte, prompt: invite)
                 #if os(iOS)
                 .textContentType(nouveau ? .newPassword : .password)
@@ -2071,11 +2079,35 @@ struct SaisieDessineeHumalis: View {
                 .focused($actif)
                 .modifier(StyleTexteHumalis(s))
                 .frame(minHeight: hauteurLigneHumalis(s, z) * CGFloat(auContenu ? 1 : lignes), maxHeight: auContenu ? nil : hauteurLigneHumalis(s, z) * CGFloat(lignes))
+                .padding(.trailing, secret ? placeDeLOeil : 0)
+                // Un champ prend toute sa boîte, une vingtaine de lettres quand rien ne dit sa largeur. À la taille de
+                // son texte, un mot de passe caché n'aurait aucune place : le système lui donne une largeur nulle.
+                .frame(minWidth: 0, idealWidth: 10 * (s.t ?? 16) * z, maxWidth: .infinity, alignment: .leading)
+                .itemHumalis(.ligne)
         }
         // Comme dans le navigateur : toucher la boîte, même hors de la ligne de texte, y met le curseur. Un geste
         // simultané laisse au champ les siens (le menu Coller, la loupe, la sélection).
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded { actif = true })
+        .overlay(alignment: .trailing) {
+            if secret {
+                OeilHumalis(visible: $visible)
+                    .font(.system(size: 15 * z)).foregroundStyle(couleurHumalis(s).opacity(visible ? 1 : 0.7))
+                    .frame(width: 36 * z, height: 36 * z).padding(.trailing, 4 * z)
+                    // Le champ montré n'est pas le même que le champ caché : le curseur y revient, à la fin du texte.
+                    .onChange(of: visible) {
+                        guard actif else { return }
+                        Task {
+                            actif = true
+                            #if os(macOS)
+                            // Un champ du Mac qui prend le focus sélectionne tout : la frappe suivante effacerait le mot de passe.
+                            try? await Task.sleep(for: .milliseconds(50))
+                            if let editeur = NSApp.keyWindow?.firstResponder as? NSTextView, editeur.isFieldEditor { editeur.setSelectedRange(NSRange(location: editeur.string.utf16.count, length: 0)) }
+                            #endif
+                        }
+                    }
+            }
+        }
         .itemHumalis(s)
     }
 }
@@ -2214,6 +2246,18 @@ struct PoigneeLargeurHumalis: View {
     }
 }
 #endif
+
+/** « avec interrupteur » dans une page dessinée : l'interrupteur du système, à la place et à la couleur du site. */
+struct InterrupteurDessineHumalis: View {
+    let s: StyleHumalis
+    @Binding var coche: Bool
+    var body: some View {
+        Toggle(isOn: $coche) { EmptyView() }
+            .labelsHidden().toggleStyle(.switch)
+            .tint(s.aa.map(\.couleurHumalis))
+            .itemHumalis(s)
+    }
+}
 
 /** Une liste déroulante dessinée par son CSS : la valeur choisie, la flèche, puis le menu du système. */
 struct ListeDessineeHumalis: View {

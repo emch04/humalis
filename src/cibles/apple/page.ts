@@ -3,6 +3,7 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
+import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import { versUneEntree } from '../commun/entrees.js';
 import { cite, contientAncre, montreToujours } from './ancres.js';
@@ -12,6 +13,7 @@ import { contientEssai, finitToujours } from '../../ri/actions.js';
 import { nomsChanges } from '../../ri/actions.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { simplifier } from '../../analyse/elements.js';
+import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { verificationsDuChamp, libellesEnLangues } from '../../i18n/messages.js';
 import type { ComposantHumalis, Ecran, Etat, Gestionnaire, LangueRI, NoeudVue, Reglages, Saisie, Test, TypeValeur, Valeur } from '../../ri/types.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
@@ -97,6 +99,8 @@ export interface ContexteApple {
   session: boolean;
   /** La police des titres du bloc « theme ». */
   policeTitres?: string;
+  /** « police titres "…" graisse 500 ». */
+  graisseTitres?: number;
   /** La page d'entrée : elle reste sous les autres, et se relit quand on y revient. */
   pageEntree?: string;
 }
@@ -559,12 +563,14 @@ export class GenerateurPage implements HotePage {
   }
 
   /** Une fonction d'événement : `async` seulement si elle attend quelque chose. */
+  private secrets?: Set<string>;
   private ecrireFonction(f: Fonction, variables: Map<string, Lecture>): void {
     this.restaurer(variables);
     for (const p of f.parametres) this.portee.variables.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: p.opt });
     this.ligne = f.gestionnaire.ligne;
     const corps = new Ecrivain();
     corps.indenter(() => {
+      if (litUnSecret(f.gestionnaire, (this.secrets ??= champsSecrets(this.ecran.vue)))) corps.ligne('SecretsHumalis.commun.cacher()');
       if (f.formulaire !== undefined) this.ecrireVerifications(corps, f.formulaire);
       const rattrape = f.formulaire !== undefined && contientEssai(f.gestionnaire.actions);
       if (rattrape) corps.ligne('let garder = EnsembleHumalis()');
@@ -1468,7 +1474,7 @@ export class GenerateurPage implements HotePage {
         return true;
       }
       if (!['section', 'bloc', 'contenu', 'entete', 'pied', 'colonne', 'ligne', 'grille', 'menu'].includes(noeud.genre)) return false;
-      this.boiteExacte(e, noeud, () => this.ecrireCorps(e, noeud.corps), [...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id)], undefined, defilementDe(noeud.options)?.depuisLeBas ? `, ${this.filSuivi(noeud)}` : '');
+      this.boiteExacte(e, noeud, () => this.ecrireCorps(e, sansBoutonDuBloc(noeud).corps), [...this.clicDuBloc(noeud), ...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id)], undefined, defilementDe(noeud.options)?.depuisLeBas ? `, ${this.filSuivi(noeud)}` : '');
       return true;
     }
     if (noeud.type === 'widget' && noeud.genre === 'icone') {
@@ -1517,7 +1523,7 @@ export class GenerateurPage implements HotePage {
         e.ligne('} else {');
         e.indenter(initiales);
         e.ligne('}');
-      }, ['.accessibilityElement(children: .ignore)', `.accessibilityLabel(Text(verbatim: ${noeud.nom !== undefined ? chaineSwift(noeud.nom) : nom}))`, ...this.toucher(clics), `.accessibilityIdentifier(${chaineSwift(noeud.id)})`]));
+      }, ['.accessibilityElement(children: .ignore)', `.accessibilityLabel(Text(verbatim: ${noeud.nomLu ? this.valeurs.enTexte(noeud.nomLu) : nom}))`, ...this.toucher(clics), `.accessibilityIdentifier(${chaineSwift(noeud.id)})`]));
       return true;
     }
     if (noeud.type === 'composant') return this.composantExact(e, noeud);
@@ -1803,7 +1809,16 @@ export class GenerateurPage implements HotePage {
     return cite(corps, this.app.porteursAncres) ? [`.environment(\\.ecartHumalis, ${espace})`] : [];
   }
 
-  private ecrireBloc(e: Ecrivain, noeudLu: Extract<NoeudVue, { type: 'bloc' }>): void {
+  /** « ligne avec nom "…" et cliquable : » : le bloc entier reçoit le toucher, le clavier et VoiceOver sous ce nom. */
+  private clicDuBloc(noeud: Extract<NoeudVue, { type: 'bloc' }>): string[] {
+    const bouton = boutonDuBloc(noeud);
+    if (!bouton) return [];
+    const clics = this.clics.get(bouton.id) ?? [];
+    return [`.modifier(BlocCliquableHumalis(nom: ${this.valeurs.enTexte(bouton.contenu)}, identifiant: ${chaineSwift(bouton.id)}) { ${clics.map((f) => this.appel(f)).join('; ')} })`];
+  }
+
+  private ecrireBloc(e: Ecrivain, noeudRecu: Extract<NoeudVue, { type: 'bloc' }>): void {
+    const auClic = this.clicDuBloc(noeudRecu), noeudLu = sansBoutonDuBloc(noeudRecu);
     if (noeudLu.natif && this.ecrireNatif(e, noeudLu)) return;
     // « sur ios : », « sur macos : », « sur montre : », « sur tele : » : le projet Xcode est commun à tous.
     const systemes: Record<string, string> = { ios: 'iOS', macos: 'macOS', montre: 'watchOS', tele: 'tvOS' };
@@ -1838,7 +1853,7 @@ export class GenerateurPage implements HotePage {
         const pile = noeud.corps.some((n) => n.type === 'repetition') && noeud.ancre === undefined && !defilement?.depuisLeBas && !dansLigneAvant && !contientAncre(noeud.corps, this.app.composantsAncres) ? 'LazyVStack' : 'VStack';
         zone(() => e.bloc(`${pile}(alignment: ${alignement}, spacing: ${espace ?? 12}) {`, () => this.ecrireCorps(e, noeud.corps)));
         this.dansLigne = dansLigneAvant;
-        this.modifieurs(e, options, 'bloc', [...this.ecart(noeud.corps, espace ?? 12), ...avecAncre], noeud.classesSi);
+        this.modifieurs(e, options, 'bloc', [...this.ecart(noeud.corps, espace ?? 12), ...auClic, ...avecAncre], noeud.classesSi);
         break;
       }
       case 'ligne':
@@ -1858,7 +1873,7 @@ export class GenerateurPage implements HotePage {
           zone(() => e.bloc(`LigneHumalis(espacement: ${espace ?? 12}, alignement: ${alignement}, repartition: .${repartition}) {`, () => this.ecrireCorps(e, noeud.corps)));
           this.dansLigne = dansLigneAvant;
         }
-        this.modifieurs(e, options, 'bloc', [...this.ecart(noeud.corps, espace ?? 12), ...avecAncre], noeud.classesSi);
+        this.modifieurs(e, options, 'bloc', [...this.ecart(noeud.corps, espace ?? 12), ...auClic, ...avecAncre], noeud.classesSi);
         break;
       }
       case 'grille':
@@ -1999,8 +2014,9 @@ export class GenerateurPage implements HotePage {
         e.indenter(() => {
           const aTaille = noeud.options.some((o) => o.nom === 'taille');
           const police = this.app.policeTitres;
-          if (!aTaille) e.ligne(police ? `.font(.custom(PolicesHumalis.vrai(${chaineSwift(police)}), size: ${premier ? 34 : 22}, relativeTo: ${premier ? '.largeTitle' : '.title2'}))` : premier ? '.font(.largeTitle)' : '.font(.title2)');
-          e.ligne('.bold()');
+          if (!aTaille) e.ligne(police ? `.font(.custom(PolicesHumalis.vrai(${chaineSwift(police)}${this.app.graisseTitres !== undefined ? `, ${this.app.graisseTitres}` : ''}), size: ${premier ? 34 : 22}, relativeTo: ${premier ? '.largeTitle' : '.title2'}))` : premier ? '.font(.largeTitle)' : '.font(.title2)');
+          // La graisse du fichier des titres, s'il dit la sienne ; le gras sinon.
+          if (this.app.graisseTitres === undefined) e.ligne('.bold()');
           e.ligne('.accessibilityAddTraits(.isHeader)');
         });
         this.modifieurs(e, noeud.options, 'texte', [...this.toucher(clics), ...survol, ...annonce, id, ...ancre], noeud.classesSi);
@@ -2236,7 +2252,7 @@ export class GenerateurPage implements HotePage {
       if (sorte === 'case' || (span?.masque && sorte === 'liste')) apres.unshift(`.accessibilityLabel(Text(verbatim: ${libelle}))`);
       const indiceLu = saisie?.indice !== undefined || saisie?.indiceValeur || saisie?.indiceLangues ? indice.replace(/^, indice: /, '') : 'nil';
       const saisieCode = sorte === 'case'
-        ? `CaseDessineeHumalis(s: ${s}, coche: ${lien})`
+        ? `${saisie?.interrupteur ? 'InterrupteurDessineHumalis' : 'CaseDessineeHumalis'}(s: ${s}, coche: ${lien})`
         : sorte === 'liste'
           ? `ListeDessineeHumalis(s: ${s}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}, indice: ${indiceLu === 'nil' ? messageSwift('Choisissez…', this.app) : indiceLu})`
           : sorte === 'date' || sorte === 'heure'
@@ -2257,6 +2273,7 @@ export class GenerateurPage implements HotePage {
     switch (sorte) {
       case 'case':
         e.ligne(`Toggle(isOn: ${lien}) { Text(verbatim: ${libelle}${saisie?.obligatoire ? ' + " *"' : ''}) }`);
+        if (saisie?.interrupteur) e.indenter(() => e.ligne('.toggleStyle(.switch)'));
         break;
       case 'choix':
         e.ligne(`ChoixHumalis(libelle: ${libelle}, valeurs: ${valeurs}${etiquettes}, choisi: ${lien}${obligatoire})`);
@@ -2317,7 +2334,7 @@ export class GenerateurPage implements HotePage {
           e.ligne(`Button { ${clics.map((f) => this.appel(f)).join('; ')} } label: {`);
           e.indenter(() => e.ligne(avatar));
           e.ligne('}');
-          this.modifieurs(e, noeud.options, 'bloc', ['.buttonStyle(.plain)', `.accessibilityLabel(Text(verbatim: ${chaineSwift(noeud.nom!)}))`, id]);
+          this.modifieurs(e, noeud.options, 'bloc', ['.buttonStyle(.plain)', `.accessibilityLabel(Text(verbatim: ${this.valeurs.enTexte(noeud.nomLu!)}))`, id]);
           return;
         }
         e.ligne(avatar);

@@ -452,6 +452,48 @@ page "calendar" :
         changer open par faux
 ```
 
+A component can receive an icon: its call gives it by name, or by a choice.
+
+```humalis
+composant "Shortcut" :
+    parametre drawing
+    parametre label
+    ligne :
+        icone drawing
+        texte label
+
+page "desk" :
+    variable night = faux
+    titre "Desk"
+    Shortcut avec drawing "maison" et label "Home"
+    Shortcut avec drawing ("lune" si night sinon "soleil") et label "Theme"
+```
+
+The parameter works wherever an icon is written: `icone drawing`, `bouton icone drawing avec
+nom "Open"`, `texte label avec icone drawing`. An icon that does not exist is reported on the
+line of the call.
+
+A whole block can be clicked: give it a `nom`, then `cliquable` ("clickable"). It works with
+`bloc`, `ligne` and `colonne`.
+
+```humalis
+page "planets" :
+    variable vu = ""
+    titre "Planets"
+    pour chaque p dans ["Lune", "Mars"] :
+        ligne avec nom "Open {p}" et cliquable :
+            texte p
+            bouton icone "corbeille" avec nom "Delete {p}"
+            quand l'utilisateur clique sur "Delete {p}" :
+                changer vu par "Deleted: {p}"
+        quand l'utilisateur clique sur "Open {p}" :
+            changer vu par "Opened: {p}"
+    texte vu
+```
+
+The `nom` is what a screen reader reads and what the event targets. Tab reaches the block,
+Enter opens it. A button, a link or a field inside keeps its own click.
+
 A button whose text is too short to be understood alone (one letter, a sign)
 gets a `description`: that is what a screen reader reads instead of the text.
 The text stays visible, and the event still targets it.
@@ -573,7 +615,8 @@ page "signup" :
 Each target picks the right input: the right keyboard on a phone, the right
 field type in the browser. The kinds: `email`, `telephone`, `nombre` (number),
 `date`, `heure` (time), `mot de passe` (password), `texte long` (long text),
-`adresse web` (URL). The options: `obligatoire` (required), `indice "…"` (the
+`adresse web` (URL). A `mot de passe` field has its eye on every target: it shows what
+is typed, and hides it again on submit. The options: `obligatoire` (required), `indice "…"` (the
 grey hint of an empty field), and for a number `minimum` and `maximum`.
 
 `champ code` is a code area: monospaced, no autocorrect or automatic capitals,
@@ -645,6 +688,18 @@ page "alert" :
     liste deroulante "Severity" parmi ["High" valeur "high", "Low" valeur "low"]
     si champ "Severity" est "high" :
         texte "Someone will be told right away."
+```
+
+`avec interrupteur` ("with a switch") draws a checkbox as a sliding switch. It is the same
+box: its value is `vrai` or `faux`, and the same events follow it. Apps show the system
+switch, and a screen reader announces it as one.
+
+```humalis
+page "settings" :
+    titre "Settings"
+    case a cocher "Notifications" avec interrupteur
+    si champ "Notifications" est vrai :
+        texte "You will get one message a day."
 ```
 
 The person reads "High"; the page compares and sends `high`. In an app in several languages, the value
@@ -871,8 +926,9 @@ then reads that name on the input. An SVG (icon, background, mask) is read the w
 a browser reads it: its groups pass on colour, stroke and placement, its `<style>`
 counts, its gradients, blur and dashes are drawn, and its `@keyframes`
 (`stroke-dashoffset`, `opacity`, `transform`) play, unless the person asks for less
-motion. What is not carried over (hover, an attribute the app does
-not have) is listed with its reason in `DESSIN-SUR-APPLE.md`, and an element the
+motion. States are followed: `:hover` on Mac, `:focus`,
+`:focus-within`, `:disabled`, and `[aria-pressed="true"]` for an `enfonce` button. What is
+not carried over (an attribute the app does not have) is listed with its reason in `DESSIN-SUR-APPLE.md`, and an element the
 CSS does not draw yet is reported by the compiler: nothing keeps the ordinary look
 silently.
 
@@ -1227,6 +1283,26 @@ page "home" :
 A font can be shipped with the site, without relying on an outside service:
 `police titres "Space Grotesk" depuis "./polices/space-grotesk.woff2"` (`.woff2`,
 `.woff`, `.ttf` or `.otf` files).
+
+A font often has one file per weight. `graisse` ("weight") says which one the file
+holds, from 100 to 900 (400: normal, 700: bold; 400 when omitted). A font without a
+role is added to the others: the same one in another weight, or another one that the
+style names with `font-family`.
+
+```text
+theme :
+    police titres "Atelier" graisse 500 depuis "./polices/atelier-500.ttf"
+    police texte "Atelier" depuis "./polices/atelier-400.ttf"
+    police "Atelier" graisse 600 depuis "./polices/atelier-600.ttf"
+    police "Carnet" depuis "./polices/carnet.ttf"
+
+style :
+    .price { font-weight: 600; }
+    .quote { font-family: "Carnet", serif; }
+```
+
+Each text takes the file of its weight, or the closest one, on the web and in the apps.
+Write `font-weight: 600` and the real semi-bold is shown, not a thickened normal.
 
 Visitors can also switch themes. `basculer theme` ("toggle theme") switches to
 the opposite of the theme being shown, and `si theme est sombre :` (or `clair`)
@@ -2769,7 +2845,7 @@ page "player" :
 - A choice can follow another: `"a" si x sinon "b" si y sinon "c"`.
 - The button stays the same: only its icon and the name read aloud change, so
   keyboard focus and screen readers keep their place. Each icon of the choice is
-  written by its name; an icon taken from a variable is refused.
+  written by its name; an icon taken from a variable is refused. A component can receive its own.
 
 ### Constants
 
@@ -3115,6 +3191,24 @@ page "result" :
         texte "Passed"
 ```
 
+`sinon si` ("otherwise if") adds a case. The first one that is true wins, and `sinon`
+comes once, at the end. It works in a page, an event, a function, a program and a
+server rule:
+
+```humalis
+page "honours" :
+    variable grade = 13
+    titre "Honours"
+    si grade est superieur ou egal a 16 :
+        texte "Excellent"
+    sinon si grade est superieur ou egal a 14 :
+        texte "Good"
+    sinon si grade est superieur ou egal a 10 :
+        texte "Passed"
+    sinon :
+        texte "Needs work"
+```
+
 `si` means "if", `sinon` "otherwise".
 
 ### Comparisons
@@ -3131,6 +3225,8 @@ page "result" :
 | the name alone (`si actif :`) | same as `est vrai` |
 | `est dans [ … ]` | is one of the list |
 | `contient` | the text or list contains |
+| `commence par`, `finit par` | the start or the end of the text |
+| `ne contient pas`, `ne commence pas par`, `ne finit pas par` | the opposite |
 
 The feminine forms `supérieure` and `inférieure` work too.
 
@@ -4965,6 +5061,10 @@ starting value: if `name` arrives later, after reading the server for example,
 the field fills in. Once they have typed in it, what they typed stays. After the
 form is sent, the field goes back to its starting value instead of being
 emptied.
+
+An event can store what is typed in the same variable
+(`changer draft par champ "Message"`). The field and the variable then stay equal, and the field
+still follows it: `changer draft par ""` empties it once the message is sent.
 
 The value follows the kind of field: a number is written as is, a date as
 `YYYY-MM-DD`, and a checkbox expects `vrai` or `faux`. A field inside
@@ -7540,6 +7640,16 @@ You need a Google OAuth client ID ("Web application"), in the server's
 system window: also create an "Android" client ID (the application's name and the SHA-1
 fingerprint of its certificate); the server keeps the Web client ID.
 
+**On Windows, and on Mac.** The same sentence opens Google's page in the computer's browser,
+where the person may already be signed in. Google then hands over to the app on `127.0.0.1`,
+an address only this computer can see. Create a "desktop app" client ID, then set on the server:
+
+- `GOOGLE_CLIENT_ID_BUREAU`: that client ID;
+- `GOOGLE_CLIENT_SECRET_BUREAU`: its secret. It stays on the server: the app never gets it.
+
+Without them, the Windows app says that sign-in is not offered; the Mac app keeps the system
+window and `GOOGLE_CLIENT_ID_APPLE`. The person has five minutes to finish.
+
 ### A session returned by an existing API
 
 `se connecter avec champ … et champ …` sends the email and the password. An API may want more ("stay signed in"), a
@@ -7586,7 +7696,7 @@ page "connexion" :
 
 Under the prefix, the API answers three routes:
 
-- `GET fournisseurs`: `{ disponible, google: { web, ios, mac, android, windows, windowsSecret }, apple: { web, ios, mac } }`,
+- `GET fournisseurs`: `{ disponible, google: { web, ios, mac, android, bureau, windows, windowsSecret }, apple: { web, ios, mac } }`,
   the client identifiers per device (they are not secrets; `windowsSecret`, the one of the Google
   "desktop app" client, is not a secret for Google either). Without the device's one, the person
   reads that sign-in is not offered, and nothing is sent.
@@ -7596,10 +7706,17 @@ Under the prefix, the API answers three routes:
   password sign-in. A refusal (`403` with `message`, for example `non_invite`) is shown as the API
   writes it; a closed window sends nothing.
 
-Web, iPhone, iPad, Mac, Android (Google) and Windows (Google). On Windows, the system browser opens
+For Mac and Windows apps, the safest is to give `google.bureau`, the "desktop app" client ID, and a
+fourth route:
+
+- `POST google/echange`: `{ code, codeVerifier, redirectUri, nonce, invitation }`. The API exchanges the
+  code with Google using that client's secret, verifies the token it gets and its `nonce`, then opens
+  the session. Neither the secret nor the token goes through the app, and `POST nonce` is not called.
+
+Web, iPhone, iPad, Mac, Android (Google) and Windows (Google). Without `bureau`, on Windows, the system browser opens
 Google's page, which sends a code back to a local listener (127.0.0.1) with the API's PKCE challenge
 and a checked `state`; the app exchanges that code for the token and sends it to the API, which
-verifies it. Without an answer within three minutes (a closed window), nothing is sent. Apple is
+verifies it. Without an answer within five minutes (a closed window), nothing is sent. Apple is
 offered neither on Android nor on Windows: these routes have no identifier or no https return
 address there; the app tells the person, and the compiler warns. Without `par …`, the sentence is
 still the one for a Humalis server.
@@ -8235,6 +8352,43 @@ page "team_page" avec parametre team :
 - Braces also work in a full address, after the host:
   `"https://api.example.org/cities/{city}"`. For a route of the server in the same file,
   write `avec id` instead.
+
+### Deleting everything
+
+A route can empty a list at once. Say so in the source, then in the page:
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee memory :
+        id : nombre
+        texte : texte
+    route "memories" :
+        lire une liste de memory
+        supprimer tout
+    route "memories/:id" :
+        supprimer memory
+
+page "memories" :
+    titre "Memories"
+    variable liste = []
+    quand la page se charge :
+        envoyer requete vers "memories" de la source "atelier" dans liste
+    pour chaque s dans liste :
+        texte s.texte
+    bouton "Delete all"
+    quand l'utilisateur clique sur "Delete all" :
+        confirmer "Delete all the memories?" avec oui "Delete" et non "Keep" :
+            supprimer tout dans "memories" de la source "atelier"
+            changer liste par []
+```
+
+- `supprimer tout` ("delete everything") always goes under `confirmer`: the person answers first.
+- One element is deleted by its own route (`memories/:id`). `supprimer s de "memories"` therefore
+  never empties the list.
+- An API that asks for a confirmation gets it: `supprimer tout dans "memories" de la source
+  "atelier" avec confirmation = champ "Type YES"`.
+- This is for an existing API. With the server of the file, delete the records one by one.
 
 ### Changing or deleting a single object
 
@@ -9449,6 +9603,23 @@ Use a square PNG of at least 1024×1024 for Apple or 512×512 for Android. For
 Windows, the same square PNG is scaled down to 256×256 at compile time (an ICO containing a 256×256 image is also accepted), so a single 1024×1024 logo serves every target.
 For the web, use a square PNG of at least 512×512 or a square SVG.
 
+Humalis says a few sentences by itself: an expired session, a forgotten field, a server that does
+not answer. In French, Spanish and Portuguese they are formal. `ton familier` ("familiar tone")
+makes them informal:
+
+```humalis
+site :
+    nom "The Counter"
+    ton familier
+
+page "home" :
+    titre "Welcome"
+```
+
+This covers the pages, the apps, the server's messages and its emails. Your own texts never
+change. An API that already exists keeps its sentences. English has a single form: nothing changes.
+`ton poli` ("polite tone") is the default.
+
 `hors ligne` (offline), a line of the `site :` block, keeps the site's pages on the device:
 
 ```humalis
@@ -9659,6 +9830,19 @@ A platform without its view stops with the line to add: here, the website has no
 "Carte". For the website, write the component in Humalis
 (`composant "Carte" :`), or a JavaScript module: `utiliser module "Carte" depuis
 "./modules/Carte.js"`, followed by the same `sur …`.
+
+A view that opens the microphone, the camera, the position or speech recognition says so, with
+its reason. The system shows it to the person before accepting:
+
+```text
+utiliser composant "Dictation" sur apple "./native/Dictation.swift" et sur android "./native/Dictation.kt" avec microphone "To write what you say." et parole "To read your voice."
+```
+
+- The four accesses: `microphone`, `camera`, `position` and `parole` (speech).
+- On Apple, Humalis writes the reason and adds the entitlement the Mac asks for. Without them,
+  the system closes the app on the first try.
+- On Android, it adds the permission. The view itself asks the person.
+- On Windows, a desktop app has nothing to declare.
 
 The libraries for these views are added at the top of the file: `paquet swift
 "https://…" version "1.2"` for Apple (see above), `paquet windows "Humanizer.Core"
@@ -10604,7 +10788,7 @@ At compile time, Humalis downloads the prebuilt library (DLL), and only the one 
   pending reload), `ia … sur l'appareil` (llama.cpp `.gguf` and ONNX Runtime `.onnx` via P/Invoke,
   bounded SHA-256 download, server fallback), on-device agents, `transcrire` (local decoding
   and whisper.cpp via P/Invoke) and `lire a voix haute`.
-- Not on Windows yet: signing in with Google or Apple, invitations,
+- Not on Windows yet: signing in with Apple, invitations,
   notifications sent by the server. Compilation stops and says which line needs them.
 
 The app-specific forms work without an MSIX package: the app registers itself with Windows

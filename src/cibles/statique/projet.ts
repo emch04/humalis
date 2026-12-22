@@ -1,3 +1,6 @@
+import { avecTon } from '../commun/ton.js';
+import { cssInterrupteur } from '../commun/interrupteur.js';
+import { cssBlocCliquable } from '../commun/bloc-cliquable.js';
 import { sansCalculsFragiles } from '../../ri/calculs-de-bloc.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { experiencesStatiqueJs } from '../commun/experiences-js.js';
@@ -105,6 +108,10 @@ export function fichiersDesPages(application: Application): Map<string, string> 
 
 /** Les fichiers du site statique, prêts à déposer chez un hébergeur. */
 export function genererProjetStatique(complete: Application, options: OptionsStatique): Map<string, string> {
+  return avecTon(complete.site?.ton, complete, options, produireProjetStatique);
+}
+
+function produireProjetStatique(complete: Application, options: OptionsStatique): Map<string, string> {
   const application = avecRefusDits(sansCalculsFragiles(complete));
   const fichiers = new Map<string, string>();
   const captureErreurs = application.formes?.erreurArrive ? codeCaptureNavigateur(captureClient(application.formes), application.site?.version ?? '1.0.0') : undefined;
@@ -157,7 +164,7 @@ export function genererProjetStatique(complete: Application, options: OptionsSta
   const formulaires = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue)).match(/"type":"formulaire"|"saisie":/) !== null;
   // L'en-tête, le pied et la barre comptent aussi : un menu posé seulement dans l'en-tête reste en ligne.
   const blocs = JSON.stringify([...application.ecrans, ...application.composants, ...[application.disposition?.entete, application.disposition?.pied, application.disposition?.barre].filter((x) => x).map((x) => x!.ecran)].map((e) => e.vue)).includes('"type":"bloc"');
-  fichiers.set('humalis/styles.css', styles(formulaires, blocs));
+  fichiers.set('humalis/styles.css', styles(formulaires, blocs) + cssInterrupteur(application) + cssBlocCliquable(application));
   if (codeDesFonctions !== undefined) fichiers.set('fonctions.js', application.fonctions.some((f) => f.calculNatif?.web) ? CARTE_JS + codeDesFonctions : codeDesFonctions);
   if (application.composants.length > 0) {
     const fonctions = application.composants.map((c) => genererComposantStatique(c, site));
@@ -933,6 +940,8 @@ ${tablePages}
       else if (nom === 'onsubmit') {
         element.addEventListener('submit', (evenement) => {
           evenement.preventDefault();
+          // Envoyé, un mot de passe montré se cache de nouveau.
+          for (const oeil of element.querySelectorAll('.humalis-mot-de-passe-oeil[aria-pressed="true"]')) oeil.click();
           executer(valeur);
         });
       }

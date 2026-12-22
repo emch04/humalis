@@ -1548,7 +1548,7 @@ ${prise}${code}}
           break;
         }
         case 'widget':
-          this.ecrireEnfantJs(e, this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aide(noeud, this.environnement()))));
+          this.ecrireEnfantJs(e, this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aide(noeud, this.environnement())), this.environnement()));
           break;
         case 'carte':
           this.carteJs(e, noeud);
@@ -1661,17 +1661,17 @@ ${prise}${code}}
     const objet = (liste: [string, string][]) => `{ ${liste.map(([n, v]) => `${n}: ${v}`).join(', ')} }`;
     // Une icône avant le texte (avec icone "panier") : un enfant de plus, avant le contenu.
     const lucideIcone = noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
-    const seule = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
+    const seule = noeud.reglages?.seule === true;
     // « bouton "E" avec description "Ouvrir le profil" » : le nom lu, dans la langue courante ; sinon celui d'une icône seule.
     const nomLu = noeud.genre === 'bouton' && noeud.reglages?.description !== undefined
       ? (noeud.reglages.descriptionValeur ? contenuJs(noeud.reglages.descriptionValeur, this.contexte) : noeud.reglages.descriptionLangues ? messageEnCode(noeud.reglages.descriptionLangues, chaine) : chaine(noeud.reglages.description))
-      : seule !== undefined ? chaine(seule) : undefined;
+      : seule ? contenuJs(noeud.contenu, this.contexte) : undefined;
     // « icone ("soleil" si theme est sombre sinon "lune") » : le choix, refait à chaque dessin.
     const choix = noeud.reglages?.iconeValeur;
     // Sans texte à côté, l'icône n'a pas de marge.
-    const classeIcone = chaine(seule !== undefined ? 'humalis-icone humalis-icone-seule' : 'humalis-icone');
+    const classeIcone = chaine(seule ? 'humalis-icone humalis-icone-seule' : 'humalis-icone');
     const iconeJs = choix ? codeDuChoix(choix, (t) => conditionJs(t, this.contexte), (nom) => `icone(${chaine(lucideDe(nom))}, ${classeIcone})`) : lucideIcone ? `icone(${chaine(lucideIcone)}, ${classeIcone})` : undefined;
-    const contenu = seule !== undefined && iconeJs ? iconeJs :
+    const contenu = seule && iconeJs ? iconeJs :
       (iconeJs ? `${iconeJs}, ` : '') +
       (this.textesChanges.has(noeud.id)
         ? `textes[${chaine(noeud.id)}] ?? ${contenuJs(noeud.contenu, this.contexte)}`
@@ -1764,9 +1764,9 @@ ${prise}${code}}
     const rang = saisie?.etiquettes ? ', $rang' : '', texteLu = saisie?.etiquettes ? `(${expressionJs(saisie.etiquettes, this.contexte)})[$rang]` : '$valeur';
     switch (sorte) {
       case 'case': {
-        const liste = options(commun([['type', "'checkbox'"]]));
+        const liste = options(commun([['type', "'checkbox'"], ...(saisie?.interrupteur ? [['role', "'switch'"] as [string, string]] : [])]));
         liste.push(['checked', variable], ['oninput', `(evenement) => { ${variable} = evenement.target.checked; }`]);
-        return `creer('label', { class: 'humalis-case' }, creer('input', ${objet(liste)}), ${libelle})`;
+        return `creer('label', { class: 'humalis-case${saisie?.interrupteur ? ' humalis-interrupteur' : ''}' }, creer('input', ${objet(liste)}), ${libelle})`;
       }
       case 'choix': {
         const parmi = saisie?.parmi ? expressionJs(saisie.parmi, this.contexte) : '[]';
@@ -1877,7 +1877,7 @@ ${prise}${code}}
           break;
         }
         case 'widget':
-          this.ecrireEnfantHtml(this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aide(noeud, env))), env, lignes);
+          this.ecrireEnfantHtml(this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aide(noeud, env)), env), env, lignes);
           break;
         case 'carte':
           this.carteHtml(noeud, env, lignes);
@@ -2184,12 +2184,12 @@ ${prise}${code}}
    * « quand l'utilisateur clique sur "Ouvrir le profil" » vise un avatar par son nom : il devient un bouton
    * qui porte ce nom pour le lecteur d'écran. Les autres widgets restent tels quels.
    */
-  protected avatarCliquable(noeud: Extract<NoeudVue, { type: 'widget' }>, enfant: Enfant): Enfant {
+  protected avatarCliquable(noeud: Extract<NoeudVue, { type: 'widget' }>, enfant: Enfant, env: Environnement | null): Enfant {
     const appels = noeud.genre === 'avatar' && noeud.nom !== undefined ? this.evenements.get(noeud.id)?.get('onclick') : undefined;
     if (!appels?.length) return enfant;
     const reference = appels.length === 1 && !appels[0].includes('(');
     const clic = reference ? appels[0] : appels.length === 1 ? `() => ${appels[0]}` : `async () => { ${appels.map((a) => `await ${a.includes('(') ? a : `${a}()`};`).join(' ')} }`;
-    return { tag: 'button', attrs: [['type', 'button'], ['class', 'humalis-avatar-bouton'], ['aria-label', noeud.nom!], ['onclick', clic]], enfants: [enfant] };
+    return { tag: 'button', attrs: [['type', 'button'], ['class', 'humalis-avatar-bouton'], ['aria-label', texteLitteral(noeud.nomLu!) ?? { js: contenuJs(noeud.nomLu!, this.contexte), initial: env ? String(evaluer(noeud.nomLu!, env) ?? '') : '' }], ['onclick', clic]], enfants: [enfant] };
   }
 
   /** Un arbre de widgets.ts, en JavaScript : `creer('tag', { … }, enfants…),`. */
@@ -2280,7 +2280,7 @@ ${prise}${code}}
     };
     switch (sorte) {
       case 'case':
-        return `<label class="humalis-case"><input${attributs(options([['type', 'checkbox'], ...base, ['checked', depart === true ? 'true' : undefined]]))}>${libelle}</label>`;
+        return `<label class="humalis-case${saisie?.interrupteur ? ' humalis-interrupteur' : ''}"><input${attributs(options([['type', 'checkbox'], ...(saisie?.interrupteur ? [['role', 'switch'] as [string, string]] : []), ...base, ['checked', depart === true ? 'true' : undefined]]))}>${libelle}</label>`;
       case 'choix': {
         const radios = parmi()
           .map(({ v, texte }) => `<label><input${attributs([['type', 'radio'], ['name', noeud.id], ['value', v]])}>${echapperTexte(texte)}</label>`)
@@ -2326,7 +2326,7 @@ ${prise}${code}}
     const commun = (avant: [string, string | undefined][] = []) =>
       attributs([this.repereHtml(noeud.ligne), ...avant, ['data-humalis', noeud.id], ['class', classes], ...(noeud.annonce ? ([['aria-live', 'polite'], ['aria-atomic', 'true']] as [string, string][]) : []), ...attributsRaccourci(noeud)]);
     const lucideHtml = noeud.reglages?.iconeValeur ? lucideDe(String(evaluer(noeud.reglages.iconeValeur, env))) : noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
-    const seuleHtml = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
+    const seuleHtml = noeud.reglages?.seule ? texteLitteral(noeud.contenu) ?? String(evaluer(noeud.contenu, env) ?? '') : undefined;
     const nomLuHtml = noeud.genre === 'bouton' && noeud.reglages?.description !== undefined ? this.descriptionLue(noeud.reglages, env).description?.initial ?? noeud.reglages.description : seuleHtml;
     const contenu = (lucideHtml ? iconeHtml(lucideHtml, seuleHtml !== undefined ? 'humalis-icone humalis-icone-seule' : 'humalis-icone') : '') + (seuleHtml !== undefined && lucideHtml ? '' : this.contenuAccentHtml(noeud.contenu, noeud.genre, env));
     switch (noeud.genre) {

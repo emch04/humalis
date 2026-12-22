@@ -314,6 +314,26 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
   }),
 
   mot({
+    mot: 'interrupteur',
+    categorie: 'option',
+    concept: 'option.interrupteur',
+    contextes: ['option'],
+    cibles: ecran('<input type="checkbox" role="switch">', '<input type="checkbox" role="switch">'),
+    couvre: ['aria:role=switch'],
+    description: '« case a cocher "Notifications" avec interrupteur » : la même case, dessinée en glissière. Les applications montrent l’interrupteur du système.',
+    exemple: PAGE('    case a cocher "Notifications" avec interrupteur'),
+  }),
+  mot({
+    mot: 'cliquable',
+    categorie: 'option',
+    concept: 'option.cliquable',
+    contextes: ['option'],
+    cibles: ecran('un <button> qui couvre le bloc', 'un <button> qui couvre le bloc'),
+    couvre: [],
+    description: '« ligne avec nom "Ouvrir {p}" et cliquable : » : tout le bloc se clique, sous ce nom. Un bouton, un lien ou un champ posé dedans garde son propre clic.',
+    exemple: PAGE('    variable vu = faux\n    ligne avec nom "Ouvrir la Lune" et cliquable :\n        texte "Lune"\n    quand l\'utilisateur clique sur "Ouvrir la Lune" :\n        changer vu par vrai'),
+  }),
+  mot({
     mot: 'mise en forme',
     categorie: 'option',
     concept: 'option.miseEnForme',

@@ -98,7 +98,7 @@ export interface Application {
   partages: Etat[];
   /** Les modules JavaScript (« utiliser module … depuis … ») et les vues natives (« utiliser composant … sur … »). */
   /** « utiliser composant » et « utiliser module » : le fichier du web (« depuis ») et les vues natives écrites à la main. */
-  composantsExternes: { nom: string; /** Absent : le composant n'a que des vues natives. */ chemin?: string; ligne: number; module?: true; /** « sur apple "Carte.swift" ». */ apple?: string; /** « sur android "Carte.kt" ». */ android?: string; /** « sur windows "Carte.cs" ». */ windows?: string }[];
+  composantsExternes: { nom: string; /** Absent : le composant n'a que des vues natives. */ chemin?: string; ligne: number; module?: true; /** « sur apple "Carte.swift" ». */ apple?: string; /** « sur android "Carte.kt" ». */ android?: string; /** « sur windows "Carte.cs" ». */ windows?: string; /** « avec microphone "Pour écrire ce que tu dis." » : l'accès, et la raison lue par la personne. */ acces?: Partial<Record<AccesNatif, string>> }[];
   /** « paquet swift "https://…" version "1.2" ». */
   paquetsSwift?: { adresse: string; version: string; produit?: string; ligne: number }[];
   /** « paquet android "groupe:nom" version "1.2" ». */
@@ -247,7 +247,8 @@ export interface ThemeRI {
   page?: { clair: string; sombre: string };
   /** « couleur texte clair "…" sombre "…" » : l'encre (le texte) de toutes les pages. */
   encre?: { clair: string; sombre: string };
-  polices: { role: 'titres' | 'texte' | 'code'; nom: string; fichier?: string }[];
+  /** Sans `role` : une police en plus, que le CSS nomme. `graisse` : celle de ce fichier (400 sans rien). */
+  polices: { role?: 'titres' | 'texte' | 'code'; nom: string; graisse?: number; fichier?: string }[];
   /** Le mode au départ : « automatique » suit le système. */
   mode: 'automatique' | 'clair' | 'sombre';
   largeur: 'etroite' | 'normale' | 'large' | 'pleine';
@@ -548,6 +549,8 @@ export interface ProjetServicesRI {
 }
 
 export interface ServeurRI {
+  /** « ton familier » du bloc « site » : ses messages et ses e-mails tutoient. */
+  ton?: 'familier';
   calculsNatifs?: FonctionRI[];
   /** Les expériences dont ce serveur reçoit les mesures (POST /api/experiences/mesures) et donne les résultats. */
   experiences?: ExperienceRI[];
@@ -790,7 +793,12 @@ export interface Ecran {
 }
 
 /** Le bloc « site : ». Les chemins d'images sont ceux du projet (« ./logo.svg »). */
+/** Ce qu'une vue écrite à la main peut demander à l'appareil. */
+export type AccesNatif = 'microphone' | 'camera' | 'position' | 'parole';
+
 export interface SiteRI {
+  /** « ton familier » : les phrases que Humalis dit lui-même tutoient la personne. */
+  ton?: 'familier';
   nom?: string;
   version?: string;
   numero?: number;
@@ -890,6 +898,8 @@ export interface Reglages {
   commandes?: boolean;
   /** « bouton icone "fermer" avec nom "…" » : seule l'icône se voit ; le texte reste pour le lecteur d'écran. */
   seule?: boolean;
+  /** Le bouton d'un bloc « cliquable » : il le couvre, et porte son nom. */
+  couvre?: boolean;
   /** L'image d'un avatar. */
   photo?: Valeur;
   modifiable?: boolean;
@@ -1053,6 +1063,8 @@ export type NoeudVue =
       textes?: { description?: Valeur; transcription?: Valeur };
       /** « avatar … avec nom "Ouvrir le profil" » : le nom qu'un clic vise, lu sur le bouton que l'avatar devient alors. */
       nom?: string;
+      /** Ce nom, avec ses {valeurs} : ce que lit le lecteur d'écran. */
+      nomLu?: Valeur;
       ligne: number;
     }
   /**
@@ -1182,13 +1194,15 @@ export interface Saisie {
   etiquettes?: Valeur;
   /** Vérifié avant l'envoi du formulaire, comme les bornes d'un nombre. */
   obligatoire?: boolean;
+  /** Une case dessinée en glissière (« avec interrupteur »). */
+  interrupteur?: true;
   /** Le texte gris d'un champ vide. */
   indice?: string;
   /** Le même texte dans chaque langue du site, s'il en a plusieurs versions. */
   indiceLangues?: TexteEnLangues;
   /** Un indice avec des {variables} (« {reglage.boutique} ») : sa valeur, calculée à l'affichage. */
   indiceValeur?: Valeur;
-  /** « avec valeur nom » : ce que le champ contient au départ (et tant que la personne n'y a rien changé). */
+  /** « avec valeur nom » : ce que le champ contient au départ ; il suit cette valeur tant qu'il lui est égal. */
   valeur?: Valeur;
   minimum?: number;
   maximum?: number;

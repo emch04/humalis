@@ -12,7 +12,7 @@ import { uniteDe } from './interactions.js';
 import { lireVersions } from './langues.js';
 
 const LIGNES_SITE = ['nom', 'description', 'image', 'logo', 'adresse'] as const;
-const REGLAGES_SITE = [...LIGNES_SITE, 'version', 'numero', 'indexation', 'erreurs'].join(', ') + ' ou hors ligne';
+const REGLAGES_SITE = [...LIGNES_SITE, 'ton', 'version', 'numero', 'indexation', 'erreurs'].join(', ') + ' ou hors ligne';
 const LIGNES_APERCU = ['titre', 'description', 'image'] as const;
 
 const suiviDeDeuxPoints = (flux: FluxTokens) => flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === ':';
@@ -94,6 +94,16 @@ export function analyserSite(flux: FluxTokens): Site {
     if (genre === 'erreurs') {
       if (site.erreurs) throw new ErreurSyntaxique(`« erreurs » est déjà donné dans le bloc « site » (ligne ${site.erreurs.ligne}).`, ligne);
       site.erreurs = dureeDesErreurs(flux);
+      return;
+    }
+    // « ton familier » : les phrases que Humalis dit lui-même tutoient la personne.
+    if (genre === 'ton') {
+      if (site.ton) throw new ErreurSyntaxique(`« ton » est déjà donné dans le bloc « site » (ligne ${site.ton.ligne}).`, ligne);
+      const lu = flux.actuel();
+      const ton = estLeMot(lu, 'familier') ? 'familier' : estLeMot(lu, 'poli') ? 'poli' : undefined;
+      if (!ton) throw new ErreurSyntaxique('« ton » est suivi de « familier » (les phrases de Humalis disent « tu ») ou de « poli » (« vous », comme sans cette ligne).', ligne);
+      flux.avancer();
+      site.ton = { valeur: ton, ligne };
       return;
     }
     if (genre === 'version' || genre === 'numero') {

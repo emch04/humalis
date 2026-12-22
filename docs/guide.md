@@ -444,6 +444,48 @@ page "agenda" :
         changer ouvert par faux
 ```
 
+Un composant peut recevoir une icône : son appel la donne par son nom, ou par un choix.
+
+```humalis
+composant "Raccourci" :
+    parametre dessin
+    parametre nom
+    ligne :
+        icone dessin
+        texte nom
+
+page "bureau" :
+    variable nuit = faux
+    titre "Bureau"
+    Raccourci avec dessin "maison" et nom "Accueil"
+    Raccourci avec dessin ("lune" si nuit sinon "soleil") et nom "Thème"
+```
+
+Le paramètre s'emploie partout où une icône s'écrit : `icone dessin`, `bouton icone dessin avec
+nom "Ouvrir"`, `texte nom avec icone dessin`. Une icône qui n'existe pas est signalée à la
+ligne de l'appel.
+
+Un bloc entier peut se cliquer : donne-lui un `nom`, puis `cliquable`. Cela marche avec `bloc`,
+`ligne` et `colonne`.
+
+```humalis
+page "planetes" :
+    variable vu = ""
+    titre "Planètes"
+    pour chaque p dans ["Lune", "Mars"] :
+        ligne avec nom "Ouvrir {p}" et cliquable :
+            texte p
+            bouton icone "corbeille" avec nom "Supprimer {p}"
+            quand l'utilisateur clique sur "Supprimer {p}" :
+                changer vu par "Supprimé : {p}"
+        quand l'utilisateur clique sur "Ouvrir {p}" :
+            changer vu par "Ouvert : {p}"
+    texte vu
+```
+
+Le `nom` est lu par le lecteur d'écran et visé par l'événement. Tab atteint le bloc, Entrée
+l'ouvre. Un bouton, un lien ou un champ posé dedans garde son propre clic.
+
 Un bouton dont le texte est trop court pour être compris seul (une lettre, un
 signe) reçoit une `description` : c'est elle que lit le lecteur d'écran, à la
 place du texte. Le texte reste visible, et c'est toujours lui que vise
@@ -565,7 +607,8 @@ page "inscription" :
 ```
 
 Chaque cible choisit la bonne saisie : le bon clavier sur un téléphone, le bon
-type de champ dans le navigateur. Les options : `obligatoire`, `indice "…"` (le
+type de champ dans le navigateur. Un champ `mot de passe` a son œil sur toutes les
+cibles : il montre ce qui est écrit, et le cache de nouveau à l'envoi. Les options : `obligatoire`, `indice "…"` (le
 texte gris d'un champ vide), et pour un nombre `minimum` et `maximum`.
 
 `champ code` est une zone de code : chasse fixe, ni correction ni majuscule
@@ -635,6 +678,18 @@ page "alerte" :
     liste deroulante "Gravité" parmi ["Haute" valeur "haute", "Basse" valeur "basse"]
     si champ "Gravité" est "haute" :
         texte "Quelqu'un sera prévenu tout de suite."
+```
+
+`avec interrupteur` dessine une case en glissière. C'est la même case : elle vaut `vrai` ou
+`faux`, et les mêmes événements la suivent. Les applications montrent l'interrupteur du
+système, et un lecteur d'écran l'annonce comme tel.
+
+```humalis
+page "reglages" :
+    titre "Réglages"
+    case a cocher "Notifications" avec interrupteur
+    si champ "Notifications" est vrai :
+        texte "Tu recevras un message par jour."
 ```
 
 La personne lit « Haute » ; la page compare et envoie `haute`. Dans une application en plusieurs
@@ -858,9 +913,10 @@ champ obligatoire est le `<span>` du site, premier enfant du `<label>` :
 saisie. Un SVG (icône, fond, masque) est lu comme un navigateur le lit : ses groupes
 transmettent couleur, trait et place, son `<style>` compte, ses dégradés, son flou
 et ses tirets sont dessinés, et ses `@keyframes` (`stroke-dashoffset`, `opacity`,
-`transform`) se jouent, sauf si la personne demande moins d'animations. Ce qui n'est pas repris (un survol,
-un attribut que l'application n'a pas) est listé avec sa raison dans
-`DESSIN-SUR-APPLE.md`, et un élément que le CSS ne dessine pas encore est dit par
+`transform`) se jouent, sauf si la personne demande moins d'animations. Les états sont suivis :
+`:hover` sur Mac, `:focus`, `:focus-within`, `:disabled`, et `[aria-pressed="true"]` pour un
+bouton `enfonce`. Ce qui n'est pas repris (un attribut que l'application n'a pas) est
+listé avec sa raison dans `DESSIN-SUR-APPLE.md`, et un élément que le CSS ne dessine pas encore est dit par
 le compilateur : rien ne garde l'allure ordinaire en silence.
 
 Pour le vérifier, `node scripts/essai-apple-dessin.mjs page.humalis` mesure la
@@ -1205,6 +1261,26 @@ page "accueil" :
 Une police peut être livrée avec le site, sans dépendre d'un service extérieur :
 `police titres "Space Grotesk" depuis "./polices/space-grotesk.woff2"` (fichiers
 `.woff2`, `.woff`, `.ttf` ou `.otf`).
+
+Une police a souvent un fichier par graisse. `graisse` dit celle du fichier, de 100 à
+900 (400 : normale, 700 : grasse ; sans rien, 400). Une police sans rôle s'ajoute aux
+autres : la même dans une autre graisse, ou une autre que le style nomme par `font-family`.
+
+```text
+theme :
+    police titres "Atelier" graisse 500 depuis "./polices/atelier-500.ttf"
+    police texte "Atelier" depuis "./polices/atelier-400.ttf"
+    police "Atelier" graisse 600 depuis "./polices/atelier-600.ttf"
+    police "Carnet" depuis "./polices/carnet.ttf"
+
+style :
+    .prix { font-weight: 600; }
+    .citation { font-family: "Carnet", serif; }
+```
+
+Chaque texte prend le fichier de sa graisse, ou le plus proche, sur le web comme dans
+les applications. Écris `font-weight: 600` et le vrai demi-gras s'affiche, au lieu d'un
+normal épaissi.
 
 Le visiteur peut aussi passer d'un thème à l'autre. `basculer theme` passe au
 thème inverse de celui qu'on voit, et `si theme est sombre :` (ou `clair`)
@@ -2748,7 +2824,7 @@ page "lecteur" :
 - Un choix peut en suivre un autre : `"a" si x sinon "b" si y sinon "c"`.
 - Le bouton reste le même : seuls son icône et le nom lu changent, si bien que le
   focus du clavier et le lecteur d'écran gardent leur place. Chaque icône du
-  choix s'écrit par son nom ; une icône prise dans une variable est refusée.
+  choix s'écrit par son nom ; une icône prise dans une variable est refusée. Un composant, lui, peut recevoir la sienne.
 
 ### Les constantes
 
@@ -3086,6 +3162,24 @@ page "resultat" :
         texte "Réussi"
 ```
 
+`sinon si` ajoute un cas. Le premier qui est vrai l'emporte, et `sinon` vient une
+seule fois, à la fin. Cela marche dans une page, un événement, une fonction, un
+programme et une règle de serveur :
+
+```humalis
+page "mention" :
+    variable note = 13
+    titre "Mention"
+    si note est superieur ou egal a 16 :
+        texte "Très bien"
+    sinon si note est superieur ou egal a 14 :
+        texte "Bien"
+    sinon si note est superieur ou egal a 10 :
+        texte "Reçu"
+    sinon :
+        texte "À retravailler"
+```
+
 ### Les comparaisons
 
 | On écrit | Ça veut dire |
@@ -3100,6 +3194,8 @@ page "resultat" :
 | le nom seul (`si actif :`) | comme `est vrai` |
 | `est dans [ … ]` | fait partie de la liste |
 | `contient` | le texte ou la liste contient |
+| `commence par`, `finit par` | le début ou la fin du texte |
+| `ne contient pas`, `ne commence pas par`, `ne finit pas par` | le contraire |
 
 `supérieure` et `inférieure` au féminin marchent aussi.
 
@@ -4963,6 +5059,10 @@ avec `champ "Nom"`. Tant qu'elle n'a rien changé au champ, il suit sa valeur de
 départ : si `nom` arrive plus tard, après une lecture du serveur par exemple, le
 champ se remplit. Dès qu'elle y a écrit, ce qu'elle a écrit reste. Après l'envoi
 du formulaire, le champ reprend sa valeur de départ au lieu d'être vidé.
+
+Un événement peut ranger la saisie dans la même variable
+(`changer brouillon par champ "Message"`). Le champ et la variable restent alors égaux, et le
+champ la suit encore : `changer brouillon par ""` le vide, une fois le message parti.
 
 La valeur suit la sorte du champ : un nombre s'écrit tel quel, une date au format
 `AAAA-MM-JJ`, et une case à cocher attend `vrai` ou `faux`. Un champ placé dans
@@ -7579,6 +7679,18 @@ variable `GOOGLE_CLIENT_ID` du serveur, avec l'adresse de redirection
 fenêtre du système : crée aussi un ID client de type « Android » (le nom de l'application
 et l'empreinte SHA-1 de son certificat) ; le serveur garde l'ID client Web.
 
+**Sur Windows, et sur Mac.** La même phrase ouvre la page de Google dans le navigateur de
+l'ordinateur, là où la personne est peut-être déjà connectée. Google rend ensuite la main à
+l'application sur `127.0.0.1`, une adresse que seul cet ordinateur voit. Crée un ID client
+de type « application de bureau », puis écris dans le serveur :
+
+- `GOOGLE_CLIENT_ID_BUREAU` : cet ID client ;
+- `GOOGLE_CLIENT_SECRET_BUREAU` : son secret. Il reste sur le serveur : l'application ne le
+  reçoit jamais.
+
+Sans eux, l'application Windows dit que la connexion n'est pas proposée ; celle du Mac garde
+la fenêtre du système et `GOOGLE_CLIENT_ID_APPLE`. La personne a cinq minutes pour terminer.
+
 ### Une session rendue par une API existante
 
 `se connecter avec champ … et champ …` envoie l'email et le mot de passe. Une API peut demander plus (« rester
@@ -7655,7 +7767,7 @@ page "connexion" :
 
 Sous le préfixe, l'API répond à trois routes :
 
-- `GET fournisseurs` : `{ disponible, google: { web, ios, mac, android, windows, windowsSecret }, apple: { web, ios, mac } }`,
+- `GET fournisseurs` : `{ disponible, google: { web, ios, mac, android, bureau, windows, windowsSecret }, apple: { web, ios, mac } }`,
   les identifiants de client par appareil (ce ne sont pas des secrets ; `windowsSecret`, celui du
   client Google « application de bureau », n'est pas secret non plus pour Google). Sans celui de
   l'appareil, la personne lit que la connexion n'est pas proposée, et rien ne part.
@@ -7665,10 +7777,17 @@ Sous le préfixe, l'API répond à trois routes :
   connexion par mot de passe. Un refus (`403` avec `message`, par exemple `non_invite`) est dit tel
   que l'API l'écrit ; une fenêtre fermée ne fait rien partir.
 
-Web, iPhone, iPad, Mac, Android (Google) et Windows (Google). Sur Windows, le navigateur du système
+Pour les applications Mac et Windows, le plus sûr est de donner `google.bureau`, l'ID client de type
+« application de bureau », et une quatrième route :
+
+- `POST google/echange` : `{ code, codeVerifier, redirectUri, nonce, invitation }`. L'API échange le code
+  chez Google avec le secret de ce client, vérifie le jeton reçu et son `nonce`, puis ouvre la session.
+  Ni le secret ni le jeton ne passent par l'application, et `POST nonce` n'est pas appelé.
+
+Web, iPhone, iPad, Mac, Android (Google) et Windows (Google). Sans `bureau`, le navigateur du système de Windows
 s'ouvre sur la page de Google, qui renvoie un code sur une écoute locale (127.0.0.1) avec le défi
 PKCE de l'API et un `state` vérifié ; l'application échange ce code contre le jeton et l'envoie à
-l'API, qui le vérifie. Sans réponse dans les trois minutes (une fenêtre fermée), rien ne part.
+l'API, qui le vérifie. Sans réponse dans les cinq minutes (une fenêtre fermée), rien ne part.
 Apple n'est proposé ni sur Android ni sur Windows : ces routes n'y ont pas d'identifiant ou pas
 d'adresse de retour en https ; l'application le dit à la personne, et la compilation le signale.
 Sans `par …`, la phrase reste celle d'un serveur Humalis.
@@ -8311,6 +8430,43 @@ page "equipe" avec parametre equipe :
 - Les accolades servent aussi dans une adresse complète, après l'hôte :
   `"https://api.exemple.org/villes/{ville}"`. Vers une route du serveur du même fichier,
   écris plutôt `avec id`.
+
+### Tout supprimer
+
+Une route peut vider une liste d'un coup. Dis-le dans la source, puis dans la page :
+
+```humalis
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+        texte : texte
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "souvenirs" :
+    titre "Souvenirs"
+    variable liste = []
+    quand la page se charge :
+        envoyer requete vers "souvenirs" de la source "atelier" dans liste
+    pour chaque s dans liste :
+        texte s.texte
+    bouton "Tout effacer"
+    quand l'utilisateur clique sur "Tout effacer" :
+        confirmer "Effacer tous les souvenirs ?" avec oui "Effacer" et non "Garder" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+            changer liste par []
+```
+
+- `supprimer tout` se place toujours sous `confirmer` : la personne répond avant.
+- L'élément se supprime par sa propre route (`souvenirs/:id`). `supprimer s de "souvenirs"` ne
+  vide donc jamais la liste.
+- Une API qui demande une confirmation la reçoit : `supprimer tout dans "souvenirs" de la source
+  "atelier" avec confirmation = champ "Tape OUI"`.
+- Cela vaut pour une API existante. Avec le serveur du fichier, supprime les fiches une par une.
 
 ### Modifier ou supprimer un seul objet
 
@@ -9553,6 +9709,22 @@ ICO qui contient une image de 256×256 est aussi accepté). Un seul logo de 1024
 sert donc toutes les cibles. Sur le web, indique un PNG carré d’au moins
 512×512 ou un SVG carré.
 
+Humalis dit lui-même quelques phrases : une session expirée, un champ oublié, un serveur qui ne
+répond pas. Elles disent « vous ». `ton familier` les fait passer au « tu » :
+
+```humalis
+site :
+    nom "Le Comptoir"
+    ton familier
+
+page "accueil" :
+    titre "Bienvenue"
+```
+
+Cela vaut pour les pages, les applications, les messages du serveur et ses e-mails, en français,
+en espagnol et en portugais. Tes propres textes ne changent jamais. Une API qui existe déjà garde
+ses phrases. `ton poli` revient au « vous », comme sans la ligne.
+
 `hors ligne`, une ligne du bloc `site :`, garde les pages du site sur l'appareil :
 
 ```humalis
@@ -9769,6 +9941,19 @@ Une plateforme sans sa vue s'arrête avec la ligne à ajouter : ici, le site n'a
 « Carte ». Pour le site, écris le composant en Humalis
 (`composant "Carte" :`), ou un module JavaScript : `utiliser module "Carte" depuis
 "./modules/Carte.js"`, suivi des mêmes `sur …`.
+
+Une vue qui ouvre le micro, la caméra, la position ou la reconnaissance de la voix le dit, avec
+sa raison. Le système la montre à la personne avant d'accepter :
+
+```text
+utiliser composant "Dictee" sur apple "./natif/Dictee.swift" et sur android "./natif/Dictee.kt" avec microphone "Pour écrire ce que tu dis." et parole "Pour lire ta voix."
+```
+
+- Les quatre accès : `microphone`, `camera`, `position` et `parole`.
+- Sur Apple, Humalis écrit la raison et ajoute le droit que demande le Mac. Sans eux, le système
+  ferme l'application au premier essai.
+- Sur Android, il ajoute la permission. C'est la vue qui la demande à la personne.
+- Sur Windows, une application de bureau n'a rien à déclarer.
 
 Les bibliothèques de ces vues s'ajoutent en haut du fichier : `paquet swift "https://…"
 version "1.2"` pour Apple (voir plus haut), `paquet windows "Humanizer.Core" version
@@ -10725,7 +10910,7 @@ ton programme a besoin :
   rechargement), `ia … sur l'appareil` (llama.cpp `.gguf` et ONNX Runtime `.onnx` par P/Invoke,
   téléchargement borné vérifié SHA-256, repli serveur), agents de l'appareil, `transcrire`
   (décodage local et whisper.cpp par P/Invoke) et `lire a voix haute`.
-- Pas encore sur Windows : connexion avec Google ou Apple, invitations,
+- Pas encore sur Windows : connexion avec Apple, invitations,
   notifications envoyées par le serveur. La compilation s'arrête et dit quelle ligne en a besoin.
 
 Les formes propres aux applications marchent sans paquet MSIX : l'application s'inscrit

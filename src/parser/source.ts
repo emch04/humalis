@@ -193,6 +193,8 @@ function analyserRouteSource(flux: FluxTokens): RouteSource {
     if (lireRouteEnDirect(flux)) direct = true;
     else regles.push(analyserRegleSource(flux));
   });
+  const videTout = regles.find((r) => r.tout), unSeul = regles.find((r) => r.action === 'supprimer' && !r.tout);
+  if (videTout && unSeul) throw new ErreurSyntaxique(`la route « ${adresse} » supprime tout et supprime « ${unSeul.donnee} » : une seule adresse ne peut pas dire les deux. Écrivez l'élément sous sa route : route "${adresse.replace(/\/+$/, '')}/:id" : puis supprimer ${unSeul.donnee}.`, Math.max(videTout.ligne, unSeul.ligne));
   if (direct && regles.length > 0) throw new ErreurSyntaxique(`la route « ${adresse} » ouvre une conversation (« parler en direct ») : elle ne lit et n'écrit rien d'autre. Déclarez une autre route pour le reste.`, debut.ligne);
   return { type: 'RouteSource', adresse, regles, ...(direct ? { direct: true as const } : {}), ligne: debut.ligne };
 }
@@ -217,6 +219,11 @@ function analyserRegleSource(flux: FluxTokens): RegleSource {
   const action = mot(verbe) as ActionDonnee;
   if (!ACTIONS.includes(action)) {
     throw new ErreurSyntaxique(`« ${ecrit(verbe)} » n'est pas une action. Actions possibles : ${ACTIONS.join(', ')}.`, verbe.ligne);
+  }
+  // « supprimer tout » : la route vide la liste ; l'élément se supprime par une autre route (« souvenirs/:id »).
+  if (action === 'supprimer' && estLeMot(flux.actuel(), 'tout')) {
+    flux.avancer();
+    return { type: 'RegleSource', qui, action, liste: false, donnee: '', tout: true, dans: undefined, ligne: debut.ligne };
   }
   const liste = estLeMot(flux.actuel(), 'liste');
   if (liste) flux.avancer();

@@ -1421,7 +1421,7 @@ ${this.avecPlanificateur(corps.texte())}}
           sortie.push(el('div', [], [], [`choixFichier(@, { ${reglages.join(', ')} });`]));
           break;
         }
-        sortie.push(...this.enfantM(this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aideMoteur(noeud, env))), env));
+        sortie.push(...this.enfantM(this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aideMoteur(noeud, env)), env), env));
         break;
       case 'carte': {
         const e = new Ecrivain();
@@ -1681,18 +1681,18 @@ ${this.avecPlanificateur(corps.texte())}}
   private elementM(noeud: Element, env: Environnement | null): MElement {
     const lucideIcone = noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
     // « bouton icone "…" avec nom "…" » : l'icône seule ; le nom va dans aria-label.
-    const seule = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
+    const seule = noeud.reglages?.seule === true;
     // « icone ("soleil" si theme est sombre sinon "lune") » : une zone suivie dans le même élément ; seul le dessin change.
     const choix = noeud.reglages?.iconeValeur;
     // Sans texte à côté, l'icône n'a pas de marge.
-    const classeIcone = seule !== undefined ? 'humalis-icone humalis-icone-seule' : 'humalis-icone';
+    const classeIcone = seule ? 'humalis-icone humalis-icone-seule' : 'humalis-icone';
     const icone: M | undefined = choix
       ? {
           zone: `[${codeDuChoix(choix, (t) => conditionJs(t, this.contexte), (nom) => `icone(${chaine(lucideDe(nom))}, ${chaine(classeIcone)})`)}]`,
           initial: env ? iconeHtml(lucideDe(String(evaluer(choix, env))), classeIcone) : '',
         }
       : lucideIcone ? { brut: iconeHtml(lucideIcone, classeIcone) } : undefined;
-    const contenu: M[] = [...(icone ? [icone] : []), ...(seule !== undefined ? [] : this.contenuM(noeud.contenu, noeud.genre, env, noeud.id))];
+    const contenu: M[] = [...(icone ? [icone] : []), ...(seule ? [] : this.contenuM(noeud.contenu, noeud.genre, env, noeud.id))];
     switch (noeud.genre) {
       case 'titre':
       case 'soustitre': {
@@ -1728,12 +1728,15 @@ ${this.avecPlanificateur(corps.texte())}}
    * Le nom lu par le lecteur d'écran : « bouton "E" avec description "…" » (dans la langue courante),
    * sinon celui d'un « bouton icone "…" avec nom "…" ».
    */
-  private nomLuM(noeud: Element, seule: string | undefined, env: Environnement | null): [string, Attr][] {
+  private nomLuM(noeud: Element, seule: boolean, env: Environnement | null): [string, Attr][] {
     const r = noeud.reglages;
     const lue = this.descriptionLue(r, env ?? new Environnement(this.contexte.types)).description;
     if (lue) return [['aria-label', lue]];
     if (r?.description !== undefined) return [['aria-label', r.descriptionLangues ? { js: messageEnCode(r.descriptionLangues, chaine), initial: r.description } : r.description]];
-    return seule !== undefined ? [['aria-label', seule]] : [];
+    if (!seule) return [];
+    // « avec nom "Supprimer {p.nom}" » : le nom suit sa valeur, dans la langue courante.
+    const fixe = texteLitteral(noeud.contenu);
+    return [['aria-label', fixe ?? { js: contenuJs(noeud.contenu, this.contexte), initial: env ? this.txt(noeud.contenu, env) : '' }]];
   }
 
   /** Les classes d'un bloc ; « ligne avec style "nuit" si nuit : » : la classe suit la condition pendant que la page vit. */
@@ -1850,7 +1853,7 @@ ${this.avecPlanificateur(corps.texte())}}
     };
     switch (sorte) {
       case 'case':
-        return el('label', [['class', 'humalis-case']], [el('input', options(this.communM(noeud, [['type', 'checkbox']])), [], [`modele(@, ${boite}, 'checked');`]), ...libelle]);
+        return el('label', [['class', saisie?.interrupteur ? 'humalis-case humalis-interrupteur' : 'humalis-case']], [el('input', options(this.communM(noeud, [['type', 'checkbox'], ...(saisie?.interrupteur ? [['role', 'switch'] as [string, Attr]] : [])])), [], [`modele(@, ${boite}, 'checked');`]), ...libelle]);
       case 'choix': {
         const classes = this.classes(noeud);
         const radios = parmi((v, initial, texte, texteInitial) => el('label', [], [

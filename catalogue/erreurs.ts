@@ -1103,6 +1103,518 @@ page "accueil" :
         texte "Prêt"
 `),
     'est une variable partagée : une fonction qui rend une valeur'),
+  e('ton-inconnu', 'grammaire', 'Un ton qui n’existe pas',
+    '« ton » choisit entre deux formes : « familier » dit « tu », « poli » dit « vous ».',
+    'Écris ton familier, ou retire la ligne pour garder le « vous ».',
+    p(`
+site :
+    nom "Le Comptoir"
+    logo "./logo.svg"
+    ton amical
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
+`),
+    p(`
+site :
+    nom "Le Comptoir"
+    logo "./logo.svg"
+    ton familier
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
+`),
+    '« ton » est suivi de « familier »'),
+  e('ton-en-double', 'grammaire', 'Le ton donné deux fois',
+    'Une application parle d’une seule façon à la personne.',
+    'Garde une seule des deux lignes.',
+    p(`
+site :
+    nom "Le Comptoir"
+    logo "./logo.svg"
+    ton familier
+    ton poli
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
+`),
+    p(`
+site :
+    nom "Le Comptoir"
+    logo "./logo.svg"
+    ton familier
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
+`),
+    '« ton » est déjà donné'),
+  e('interrupteur-hors-case', 'sens', '« interrupteur » ailleurs que sur une case',
+    'Un interrupteur est une case à cocher dessinée en glissière : il vaut vrai ou faux.',
+    'Écris une case à cocher.',
+    p(`
+page "accueil" :
+    titre "Accueil"
+    champ "Notifications" avec interrupteur
+`),
+    p(`
+page "accueil" :
+    titre "Accueil"
+    case a cocher "Notifications" avec interrupteur
+`),
+    's’applique à une case à cocher'),
+  e('cliquable-autre-bloc', 'syntaxe', '« cliquable » sur un bloc qui ne peut pas l’être',
+    'Une grille, un menu ou une section contiennent plusieurs choses à viser : ce sont elles qui se cliquent.',
+    'Mets « cliquable » sur chaque ligne ou bloc de l’intérieur.',
+    p(`
+page "accueil" :
+    titre "Accueil"
+    grille avec nom "Ouvrir" et cliquable :
+        texte "Lune"
+`),
+    p(`
+page "accueil" :
+    titre "Accueil"
+    variable vu = faux
+    bloc avec nom "Ouvrir" et cliquable :
+        texte "Lune"
+    quand l'utilisateur clique sur "Ouvrir" :
+        changer vu par vrai
+`),
+    '« cliquable » va avec'),
+  e('cliquable-sans-nom', 'syntaxe', 'Un bloc cliquable sans nom',
+    'Le lecteur d’écran doit pouvoir dire ce que fait le clic, et l’événement doit savoir quel bloc viser.',
+    'Ajoute « avec nom » et ce que fait le clic.',
+    p(`
+page "accueil" :
+    titre "Accueil"
+    ligne avec cliquable :
+        texte "Lune"
+`),
+    p(`
+page "accueil" :
+    titre "Accueil"
+    variable vu = faux
+    ligne avec nom "Ouvrir la Lune" et cliquable :
+        texte "Lune"
+    quand l'utilisateur clique sur "Ouvrir la Lune" :
+        changer vu par vrai
+`),
+    'un bloc cliquable a un nom'),
+  e('acces-natif-inconnu', 'syntaxe', 'Un accès qu’une vue ne peut pas demander',
+    'Une vue écrite à la main demande le micro, la caméra, la position ou la reconnaissance de la voix.',
+    'Écris « microphone », « camera », « position » ou « parole ».',
+    p(`
+utiliser composant "Dictee" sur apple "./Dictee.swift" avec contacts "Pour les retrouver."
+
+page "accueil" :
+    titre "Accueil"
+    Dictee
+`),
+    p(`
+utiliser composant "Dictee" sur apple "./Dictee.swift" avec microphone "Pour écrire ce que tu dis."
+
+page "accueil" :
+    titre "Accueil"
+    Dictee
+`),
+    'une vue écrite à la main demande'),
+  e('acces-natif-sans-raison', 'syntaxe', 'Un accès demandé sans sa raison',
+    'L’appareil montre cette raison à la personne avant qu’elle accepte. Apple refuse une application qui ne la donne pas.',
+    'Écris la raison entre guillemets.',
+    p(`
+utiliser composant "Dictee" sur apple "./Dictee.swift" avec microphone
+
+page "accueil" :
+    titre "Accueil"
+    Dictee
+`),
+    p(`
+utiliser composant "Dictee" sur apple "./Dictee.swift" avec microphone "Pour écrire ce que tu dis."
+
+page "accueil" :
+    titre "Accueil"
+    Dictee
+`),
+    'donne sa raison entre guillemets'),
+  e('acces-natif-en-double', 'syntaxe', 'Le même accès demandé deux fois',
+    'Une seule raison est montrée pour chaque accès.',
+    'Garde une seule raison.',
+    p(`
+utiliser composant "Dictee" sur apple "./Dictee.swift" avec micro "Pour dicter." et microphone "Pour enregistrer."
+
+page "accueil" :
+    titre "Accueil"
+    Dictee
+`),
+    p(`
+utiliser composant "Dictee" sur apple "./Dictee.swift" avec microphone "Pour dicter et enregistrer."
+
+page "accueil" :
+    titre "Accueil"
+    Dictee
+`),
+    'est demandé deux fois pour'),
+  e('acces-natif-pour-le-web', 'syntaxe', 'Un accès demandé pour un module du web',
+    'Dans un navigateur, c’est la page qui demande le micro ou la caméra, au moment de s’en servir.',
+    'Retire l’accès de la ligne du module.',
+    p(`
+utiliser module "Carte" depuis "./carte.js" avec microphone "Pour dicter."
+
+page "accueil" :
+    titre "Accueil"
+    Carte
+`),
+    p(`
+utiliser module "Carte" depuis "./carte.js"
+
+page "accueil" :
+    titre "Accueil"
+    Carte
+`),
+    'c\'est la page qui demande l\'accès'),
+  e('supprimer-tout-et-un', 'syntaxe', 'Une route qui supprime tout et un seul élément',
+    'La même adresse ne peut pas dire les deux : une faute viderait la liste.',
+    'Écris l’élément sous sa propre route, avec « /:id ».',
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+        supprimer souvenir
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        confirmer "Tout effacer ?" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+`),
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        confirmer "Tout effacer ?" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+`),
+    'une seule adresse ne peut pas dire les deux'),
+  e('supprimer-tout-non-permis', 'sens', '« supprimer tout » sur une route qui ne le dit pas',
+    'La source dit ce que chaque route permet. Celle-ci ne dit pas qu’elle vide la liste.',
+    'Ajoute « supprimer tout » sous la route, si l’API le permet.',
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        confirmer "Tout effacer ?" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+`),
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        confirmer "Tout effacer ?" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+`),
+    'ne dit pas « supprimer tout »'),
+  e('supprimer-tout-sans-source', 'sens', '« supprimer tout » sans source',
+    'Cette phrase vide la liste d’une API existante, déclarée par une source.',
+    'Ajoute « de la source » et son nom.',
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        confirmer "Tout effacer ?" :
+            supprimer tout dans "souvenirs"
+`),
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        confirmer "Tout effacer ?" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+`),
+    'vide la liste d’une API existante'),
+  e('supprimer-tout-sans-question', 'sens', '« supprimer tout » sans question',
+    'La personne doit pouvoir renoncer avant de vider une liste.',
+    'Place la ligne sous « confirmer ».',
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        supprimer tout dans "souvenirs" de la source "atelier"
+`),
+    p(`
+source "atelier" :
+    adresse "https://api.exemple.org"
+    donnee souvenir :
+        id : nombre
+    route "souvenirs" :
+        lire une liste de souvenir
+        supprimer tout
+    route "souvenirs/:id" :
+        supprimer souvenir
+
+page "accueil" :
+    titre "Accueil"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Vider" :
+        confirmer "Tout effacer ?" :
+            supprimer tout dans "souvenirs" de la source "atelier"
+`),
+    'se place dans une question, sous « confirmer »'),
+  e('sinon-pas-en-dernier', 'syntaxe', 'Un « sinon : » suivi d’un autre cas',
+    '« sinon : » prend tous les cas qui restent : après lui, plus rien ne peut être vrai.',
+    'Écris les autres cas avant lui, avec « sinon si … : ».',
+    p(`
+page "accueil" :
+    variable n = 1
+    titre "Accueil"
+    si n est egal a 1 :
+        texte "un"
+    sinon :
+        texte "autre"
+    sinon si n est egal a 2 :
+        texte "deux"
+`),
+    p(`
+page "accueil" :
+    variable n = 1
+    titre "Accueil"
+    si n est egal a 1 :
+        texte "un"
+    sinon si n est egal a 2 :
+        texte "deux"
+    sinon :
+        texte "autre"
+`),
+    'prend tous les cas qui restent'),
+  e('ne-sans-pas', 'syntaxe', '« ne contient » sans « pas »',
+    'La négation s’écrit en deux mots, autour du verbe : « ne contient pas », « ne commence pas par », « ne finit pas par ».',
+    'Ajoute « pas » après le verbe.',
+    p(`
+page "accueil" :
+    variable nom = "cours.pdf"
+    titre "Accueil"
+    si nom ne contient "pdf" :
+        texte "Un autre fichier"
+`),
+    p(`
+page "accueil" :
+    variable nom = "cours.pdf"
+    titre "Accueil"
+    si nom ne contient pas "pdf" :
+        texte "Un autre fichier"
+`),
+    'se finit par « pas »'),
+  e('police-sans-fichier', 'syntaxe', 'Une police en plus, sans son fichier',
+    'Une police sans rôle, ou avec une graisse, est livrée avec l’application : il faut dire où est son fichier.',
+    'Ajoute « depuis » et le chemin du fichier.',
+    p(`
+theme :
+    police "Atelier" graisse 600
+
+style :
+    .prix { font-weight: 600; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "12 €" avec style "prix"
+`),
+    p(`
+theme :
+    police "Atelier" graisse 600 depuis "./atelier-600.ttf"
+    police texte "Atelier" depuis "./atelier.ttf"
+
+style :
+    .prix { font-weight: 600; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "12 €" avec style "prix"
+`),
+    'a besoin de son fichier', { sites: 0 }),
+  e('police-graisse-hors-bornes', 'syntaxe', 'Une graisse de police impossible',
+    'La graisse d’une police va de 100 (très fine) à 900 (très grasse), comme « font-weight ».',
+    'Donne la graisse du fichier : 400 pour une normale, 700 pour une grasse.',
+    p(`
+theme :
+    police texte "Atelier" graisse 50 depuis "./atelier.ttf"
+
+style :
+    .prix { font-weight: 600; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "12 €" avec style "prix"
+`),
+    p(`
+theme :
+    police texte "Atelier" graisse 400 depuis "./atelier.ttf"
+
+style :
+    .prix { font-weight: 600; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "12 €" avec style "prix"
+`),
+    'la graisse d’une police va de 100 à 900', { sites: 0 }),
+  e('police-graisse-en-double', 'syntaxe', 'Deux fichiers pour la même graisse',
+    'Deux fichiers portent le même nom et la même graisse : rien ne dit lequel prendre. Sans « graisse », un fichier vaut 400.',
+    'Donne à chaque fichier sa graisse.',
+    p(`
+theme :
+    police texte "Atelier" depuis "./atelier.ttf"
+    police "Atelier" depuis "./atelier-600.ttf"
+
+style :
+    .prix { font-weight: 600; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "12 €" avec style "prix"
+`),
+    p(`
+theme :
+    police texte "Atelier" depuis "./atelier.ttf"
+    police "Atelier" graisse 600 depuis "./atelier-600.ttf"
+
+style :
+    .prix { font-weight: 600; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "12 €" avec style "prix"
+`),
+    'a déjà un fichier pour la graisse', { sites: 0 }),
+  e('icone-recue-sans-nom', 'sens', 'Un composant qui reçoit une icône prise dans une variable',
+    'Les dessins des icônes sont ajoutés à la compilation : il faut connaître leur nom dès l’écriture. Une variable ne le dit pas.',
+    'Donne le nom de l’icône entre guillemets, ou un choix entre deux noms.',
+    p(`
+composant "Raccourci" :
+    parametre dessin
+    parametre nom
+    icone dessin
+    texte nom
+
+page "accueil" :
+    variable choisie = "maison"
+    titre "Accueil"
+    Raccourci avec dessin choisie et nom "Un"
+`),
+    p(`
+composant "Raccourci" :
+    parametre dessin
+    parametre nom
+    icone dessin
+    texte nom
+
+page "accueil" :
+    variable nuit = faux
+    titre "Accueil"
+    Raccourci avec dessin "maison" et nom "Un"
+    Raccourci avec dessin ("lune" si nuit sinon "soleil") et nom "Deux"
+`),
+    'dessine une icône avec'),
+  e('police-jamais-nommee', 'avertissement', 'Une police livrée que rien n’emploie',
+    'Une police sans rôle ne sert que si un style la nomme : sinon son fichier alourdit l’application pour rien.',
+    'Nomme-la dans un style, ou retire-la du thème.',
+    p(`
+theme :
+    police "Carnet" depuis "./carnet.ttf"
+
+style :
+    .citation { font-style: italic; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "Une phrase." avec style "citation"
+`),
+    p(`
+theme :
+    police "Carnet" depuis "./carnet.ttf"
+
+style :
+    .citation { font-family: "Carnet", serif; }
+
+page "accueil" :
+    titre "Accueil"
+    texte "Une phrase." avec style "citation"
+`),
+    'est livrée, mais aucun style ne la nomme', { gravite: 'avertissement', sites: 0 }),
   e('ajouter-type-non-declare', 'syntaxe', 'Créer une valeur d’un type qui n’est pas déclaré',
     '« ajouter piece avec nom "…" à pieces » crée une valeur du type « piece ». Une donnée du serveur n’est pas un type du programme : elle se crée sur le serveur.',
     'Déclare un type avec les mêmes champs.',
@@ -5412,7 +5924,7 @@ page "accueil" :
 `),
     'est suivi de « non »'),
   e('site-ligne-inconnue', 'grammaire', 'Une ligne inconnue dans le bloc site',
-    'Le bloc « site » accepte nom, description, image, logo, adresse, version, numero, indexation, erreurs et hors ligne. Les couleurs se donnent dans le bloc « theme ».',
+    'Le bloc « site » accepte nom, description, image, logo, adresse, ton, version, numero, indexation, erreurs et hors ligne. Les couleurs se donnent dans le bloc « theme ».',
     'Garde seulement les lignes connues ; mets les couleurs dans « theme : ».',
     p(`
 site :

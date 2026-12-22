@@ -11,6 +11,8 @@ type Longueur = number | 'infini';
 
 interface Rendu {
   taille?: number;
+  /** Une police du thème, nommée par « font-family » : son code. */
+  police?: string;
   graisse?: string;
   couleur?: string;
   espaceLettres?: number;
@@ -108,7 +110,7 @@ const quatre = (parties: string[]): [string, string, string, string] | undefined
 };
 
 /** Ajoute une déclaration au rendu ; le texte rendu dit pourquoi elle ne passe pas. */
-function appliquer(r: Rendu, propriete: string, valeurBrute: string): string | undefined {
+function appliquer(r: Rendu, propriete: string, valeurBrute: string, polices: ReadonlyMap<string, string>): string | undefined {
   const valeur = valeurBrute.replace(/\s*!important\s*$/, '').trim();
   const taille = r.taille ?? 16;
   const pasLisible = 'valeur que Compose ne sait pas lire (calcul, taille d’écran, dégradé…)';
@@ -239,8 +241,12 @@ function appliquer(r: Rendu, propriete: string, valeurBrute: string): string | u
       return valeur === 'none' ? undefined : 'casse du texte : écrivez le texte comme il doit s’afficher';
     case 'display':
       return valeur === 'none' ? 'cacher un élément : écrivez « cacher … » ou « si … »' : 'agencement : ce sont ligne, colonne et grille qui le décident';
-    case 'font-family':
-      return 'police : elle vient du thème';
+    case 'font-family': {
+      const nom = separer(valeurBrute, /,/).map((f) => f.trim().replace(/^["']|["']$/g, '')).find((f) => polices.has(f));
+      if (nom === undefined) return 'police : elle vient du thème';
+      r.police = polices.get(nom)!;
+      return;
+    }
     default:
       if (AGENCEMENT.test(propriete)) return 'agencement : ce sont ligne, colonne et grille qui le décident';
       if (PLACEMENT.test(propriete)) return 'placement libre, sans équivalent dans une colonne Compose';
@@ -297,7 +303,7 @@ export class CssAndroid {
   /** Pourquoi une déclaration ne passe pas → ce qui n'est pas passé. */
   readonly restes = new Map<string, string[]>();
 
-  constructor(feuilles: { css: string; portee: Portee }[]) {
+  constructor(feuilles: { css: string; portee: Portee }[], private readonly polices: ReadonlyMap<string, string> = new Map()) {
     let rang = 0;
     const blocs: { selecteur: string; corps: string; portee: Portee }[] = [];
     for (const feuille of feuilles) {
@@ -316,7 +322,7 @@ export class CssAndroid {
           this.reste('sélecteur composé, de balise ou d’état (survol…)', `${b.selecteur} { ${p}: ${v} }`);
           continue;
         }
-        const raison = appliquer({}, p, v);
+        const raison = appliquer({}, p, v, this.polices);
         if (raison) this.reste(raison, `${b.selecteur} { ${p}: ${v} }`);
         else this.traduites++;
       }
@@ -379,7 +385,7 @@ export class CssAndroid {
     const r: Rendu = {};
     const choisies = this.regles.filter((regle) => regle.classes.some((c) => voulues.has(c)));
     for (const regle of choisies.sort((a, b) => POIDS_PORTEE[a.portee] - POIDS_PORTEE[b.portee] || a.rang - b.rang)) {
-      for (const [p, v] of regle.declarations) appliquer(r, p, v);
+      for (const [p, v] of regle.declarations) appliquer(r, p, v, this.polices);
     }
     return r;
   }
@@ -395,6 +401,7 @@ export class CssAndroid {
     if (sorte === 'bloc') Object.assign(r, { hauteur: undefined, hauteurMin: undefined, hauteurMax: undefined });
     const texte = new Map<string, string>();
     if (r.taille !== undefined) texte.set('fontSize', `${nombre(r.taille)}.sp`);
+    if (r.police) texte.set('fontFamily', r.police);
     if (r.graisse) texte.set('fontWeight', r.graisse);
     if (r.couleur) texte.set('color', r.couleur);
     if (r.espaceLettres !== undefined) texte.set('letterSpacing', `${nombre(r.espaceLettres)}.sp`);

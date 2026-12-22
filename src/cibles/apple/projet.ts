@@ -1,3 +1,5 @@
+import { avecTon } from '../commun/ton.js';
+import { accesDesComposants } from '../commun/acces-natifs.js';
 import { entreesDuMenu as pagesEntrees } from '../commun/entrees.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { composantsAncres, porteursAncres } from './ancres.js';
@@ -892,7 +894,7 @@ function baseDuSite(application: Application): string {
   return stylesDuSite(formulaires, blocs) + defilement + elements + fenetres + graphiques + cssTheme(theme as ThemeRI | undefined, false);
 }
 
-function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; pleine?: true; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: { titre: string; route: string; icone: string }[]; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number } = {}): string {
+function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string; graisse?: number }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; pleine?: true; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: { titre: string; route: string; icone: string }[]; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number } = {}): string {
   // Par la route, et non la page directement : une page d'entrée réservée garde sa protection.
   const racine = entree.reservee ? 'Route.accueilHumalis.vue' : `${nomPage(entree.nom)}()`;
   // Par le nom de la page : une page qui prend un filtre a une route à paramètre, qu'on ne peut pas comparer.
@@ -1049,13 +1051,13 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
   const inscrire = polices.length
     ? `
     init() {
-        for (fichier, nom) in [${polices.map((p) => `(${chaineSwift(p.fichier)}, ${chaineSwift(p.nom)})`).join(', ')}] {
+        for (fichier, nom, graisse) in [${polices.map((p) => `(${chaineSwift(p.fichier)}, ${chaineSwift(p.nom)}, ${p.graisse ?? 400}.0)`).join(', ')}] {
             guard let url = Bundle.main.url(forResource: fichier, withExtension: nil) else { continue }
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
             // Le nom écrit dans le thème n'est pas toujours celui que porte le fichier.
             let descripteurs = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor] ?? []
             let noms = descripteurs.compactMap { CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String }
-            if let vrai = noms.first(where: { $0.lowercased().contains("regular") }) ?? noms.first { PolicesHumalis.noms[nom] = vrai }
+            if let vrai = noms.first(where: { $0.lowercased().contains("regular") }) ?? noms.first { PolicesHumalis.fichiers[nom, default: []].append((graisse, vrai)) }
         }
     }
 `
@@ -1333,6 +1335,10 @@ function composantsAvecListe(application: Application): Set<string> {
 
 /** Les fichiers du projet, ou les refus : rien n'est écrit tant qu'une construction manque. */
 export function genererProjetApple(complete: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
+  return avecTon(complete.site?.ton, complete, options, produireProjetApple);
+}
+
+function produireProjetApple(complete: Application, options: OptionsApple): { fichiers: Map<string, string>; diagnostics: Diagnostic[] } {
   const application = avecRefusDits(sansCalculsFragiles(complete));
   // Ce qui est comparé à « rien » se découvre en écrivant : on recommence tant qu'il s'en ajoute (riens.ts).
   const riens = new Riens();
@@ -1378,7 +1384,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     fichiersSwift.push({ nom: nomFichier, contenu: os ? `#if os(${os === 'ios' ? 'iOS' : 'macOS'})\n${contenu}\n#endif\n` : contenu });
   }
   const feuilles = application.fichiersStyle.filter((f) => langueDuStyle(f.chemin) === 'css').flatMap((f) => (options.fichiersStyle?.has(f.chemin) ? [{ css: options.fichiersStyle.get(f.chemin)!, ...(f.plateforme === 'ios' || f.plateforme === 'macos' ? { os: f.plateforme } : {}) }] : []));
-  const css = new CssApple([...application.css.map((c) => ({ css: c })), ...feuilles]);
+  const css = new CssApple([...application.css.map((c) => ({ css: c })), ...feuilles], new Set((application.theme?.polices ?? []).filter((p) => p.fichier).map((p) => p.nom)));
   if (css.total > 0) {
     avertir(application.fichiersStyle[0]?.ligne ?? 1, `CSS : ${css.traduites} déclarations sur ${css.total} traduites en SwiftUI (${Math.round((css.traduites * 100) / css.total)} %). Le reste est listé, avec sa raison, dans CSS-SUR-APPLE.md.`);
   }
@@ -1422,7 +1428,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     refuser,
     avertir,
     session: false,
-    ...(application.theme?.polices.find((p) => p.role === 'titres') ? { policeTitres: application.theme.polices.find((p) => p.role === 'titres')!.nom } : {}),
+    ...(application.theme?.polices.find((p) => p.role === 'titres') ? { policeTitres: application.theme.polices.find((p) => p.role === 'titres')!.nom, graisseTitres: application.theme.polices.find((p) => p.role === 'titres')!.graisse } : {}),
   };
 
   const portee: Portee = { variables: new Map(), champs: new Map(), fonctions, etatsRequetes: new Set(), besoins: new Set(), langues: application.langues !== undefined };
@@ -1564,8 +1570,8 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
     else fichiers.set(chemin, contenu);
   }
   if (notifications && !options.equipe) avertir(1, "« activer notifications » : sans --equipe, l'application demande la permission mais ne peut pas recevoir de notification d'Apple. Compilez avec --equipe pour qu'elle les reçoive.");
-  const policesCopiees = (application.theme?.polices ?? []).flatMap((p) => (p.fichier && /\.(ttf|otf|woff2?)$/i.test(p.fichier) && options.polices?.has(p.fichier) ? [{ fichier: p.fichier, nom: p.nom }] : [])).filter((p, i, toutes) => toutes.findIndex((q) => q.fichier === p.fichier && q.nom === p.nom) === i);
-  let codeApplication = applicationSwift(nom, application.site?.nom ?? options.nom, entree, disposition, policesCopiees.map((p) => ({ fichier: nomFichierPlat(p.fichier), nom: p.nom })), application.theme?.polices.find((p) => p.role === 'texte')?.nom, notifications, { ...(dessinPrincipal ? { dessin: { ...dessinPrincipal, barre: application.disposition?.barre !== undefined, ...(barreVisible ? { barreVisible } : {}) } } : {}), barreLaterale: application.barreLaterale, liens: application.liensProfonds !== undefined, domaine: application.liensProfonds?.domaine !== undefined, envois: avecEnvois, arrierePlan: avecArrierePlan, locales: avecDonneesLocales(application), compteSecurise: avecCompteSecurise(application), ...(ongletsSwift ? { onglets: ongletsSwift } : {}), ...(application.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}), ...(commandesEcrites.menus.length ? { menus: commandesEcrites.menus } : {}), ...(pageReglages ? { reglages: `Route${routeSimple(pageReglages.nom, app)}` } : {}), ...(formes ? { formes: formes.app } : {}), ...(application.ouverture ? { ouverture: application.ouverture.duree } : {}) });
+  const policesCopiees = (application.theme?.polices ?? []).flatMap((p) => (p.fichier && /\.(ttf|otf|woff2?)$/i.test(p.fichier) && options.polices?.has(p.fichier) ? [{ fichier: p.fichier, nom: p.nom, ...(p.graisse !== undefined ? { graisse: p.graisse } : {}) }] : [])).filter((p, i, toutes) => toutes.findIndex((q) => q.fichier === p.fichier && q.nom === p.nom && q.graisse === p.graisse) === i);
+  let codeApplication = applicationSwift(nom, application.site?.nom ?? options.nom, entree, disposition, policesCopiees.map((p) => ({ ...p, fichier: nomFichierPlat(p.fichier) })), application.theme?.polices.find((p) => p.role === 'texte')?.nom, notifications, { ...(dessinPrincipal ? { dessin: { ...dessinPrincipal, barre: application.disposition?.barre !== undefined, ...(barreVisible ? { barreVisible } : {}) } } : {}), barreLaterale: application.barreLaterale, liens: application.liensProfonds !== undefined, domaine: application.liensProfonds?.domaine !== undefined, envois: avecEnvois, arrierePlan: avecArrierePlan, locales: avecDonneesLocales(application), compteSecurise: avecCompteSecurise(application), ...(ongletsSwift ? { onglets: ongletsSwift } : {}), ...(application.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}), ...(commandesEcrites.menus.length ? { menus: commandesEcrites.menus } : {}), ...(pageReglages ? { reglages: `Route${routeSimple(pageReglages.nom, app)}` } : {}), ...(formes ? { formes: formes.app } : {}), ...(application.ouverture ? { ouverture: application.ouverture.duree } : {}) });
   if (application.formes?.erreurArrive) {
     ecrire('Humalis/CaptureErreurs.swift', captureErreursSwift(captureClient(application.formes)));
     // La page en cours, pour « erreur.page ».
@@ -1886,10 +1892,13 @@ import TexturesHumalis
   const droitsFichiers = /"type":"telechargement(Csv|Bon|Source)"/.test(JSON.stringify([application.ecrans, application.composants, application.fonctions])) ? 'ecrire' as const : avecFichiers;
   // Une réunion prend la caméra et le micro.
   const reunion = avecReunion(application);
-  const appareilsCaptures = reunion ? { ...besoinsCaptures(tout), camera: true, micro: true } : enDirect ? { ...besoinsCaptures(tout), micro: true } : besoinsCaptures(tout);
+  const acces = accesDesComposants(application, 'apple');
+  const pourElle = reunion ? { ...besoinsCaptures(tout), camera: true, micro: true } : enDirect ? { ...besoinsCaptures(tout), micro: true } : besoinsCaptures(tout);
+  // Une vue écrite à la main demande le micro ou la caméra : le Mac a besoin du droit, et tous de la raison.
+  const appareilsCaptures = { ...pourElle, ...(acces.microphone || acces.parole ? { micro: true } : {}), ...(acces.camera ? { camera: true } : {}) };
   // « se connecter avec google » sur Mac : le navigateur rend son code à l'application sur 127.0.0.1.
   const captures = { ...appareilsCaptures, ...(/\bseConnecterAvecGoogle\(|\bseConnecterParAPI\("google"/.test(codeAvecNatifs) ? { retourLocal: true } : {}) };
-  const avecPosition = /\blirePosition\(/.test(tout);
+  const avecPosition = /\blirePosition\(/.test(tout) || acces.position !== undefined;
   // Sans équipe, l'application ne peut pas être signée avec ce droit : elle ne se construirait plus.
   const domaineLiens = options.equipe ? application.liensProfonds?.domaine : undefined;
   const avecConnexionApple = /\bseConnecterAvecApple\(|\bseConnecterParAPI\("apple"/.test(codeAvecNatifs);
@@ -1918,7 +1927,7 @@ import TexturesHumalis
   for (const adresse of new Set(adresses)) {
     if (/^http:\/\//i.test(adresse) && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(adresse)) avertir(1, `l'application Apple ne peut pas appeler « ${adresse} » : le système bloque http://. Utilisez https://.`);
   }
-  fichiers.set('Info.plist', infoSupplementaire(serveurLocal, { reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, voix: enDirect, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: USAGE_RECONNAISSANCE } : {}), identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) }));
+  fichiers.set('Info.plist', infoSupplementaire(serveurLocal, { acces, reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, voix: enDirect, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: USAGE_RECONNAISSANCE } : {}), identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) }));
   const jeuxExclus = [...fichiersJeux].filter((chemin) => fichiers.has(`${dossier}/${chemin}`));
   if (jeuxExclus.length) {
     for (const chemin of fichiers.keys()) {

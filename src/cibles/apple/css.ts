@@ -7,6 +7,8 @@ type Longueur = number | 'infini';
 
 interface Rendu {
   taille?: number;
+  /** Une police du thème, nommée par « font-family ». */
+  police?: string;
   graisse?: string;
   couleur?: Couleur;
   casse?: string;
@@ -99,7 +101,7 @@ const quatre = (parties: string[]): [string, string, string, string] | undefined
 };
 
 /** Ajoute une déclaration au rendu ; le texte rendu dit pourquoi elle ne passe pas. */
-function appliquer(r: Rendu, propriete: string, valeurBrute: string): string | undefined {
+function appliquer(r: Rendu, propriete: string, valeurBrute: string, polices: ReadonlySet<string>): string | undefined {
   const valeur = valeurBrute.replace(/\s*!important\s*$/, '').trim();
   const taille = r.taille ?? 16;
   const pasLisible = 'valeur que SwiftUI ne sait pas lire (calcul, taille d’écran, dégradé…)';
@@ -239,8 +241,12 @@ function appliquer(r: Rendu, propriete: string, valeurBrute: string): string | u
     case 'display':
       if (valeur === 'none') { r.masque = true; return; }
       return 'agencement : ce sont ligne, colonne et grille qui le décident';
-    case 'font-family':
-      return 'police : elle vient du thème';
+    case 'font-family': {
+      const nom = separer(valeurBrute, /,/).map((f) => f.trim().replace(/^["']|["']$/g, '')).find((f) => polices.has(f));
+      if (nom === undefined) return 'police : elle vient du thème';
+      r.police = nom;
+      return;
+    }
     default:
       if (AGENCEMENT.test(propriete)) return 'agencement : ce sont ligne, colonne et grille qui le décident';
       if (PLACEMENT.test(propriete)) return 'placement libre, sans équivalent dans une pile SwiftUI';
@@ -258,7 +264,7 @@ export class CssApple {
   /** Pourquoi une déclaration ne passe pas → ce qui n'est pas passé. */
   readonly restes = new Map<string, string[]>();
 
-  constructor(feuilles: { css: string; os?: 'ios' | 'macos' }[]) {
+  constructor(feuilles: { css: string; os?: 'ios' | 'macos' }[], private readonly polices: ReadonlySet<string> = new Set()) {
     let rang = 0;
     const blocs: { selecteur: string; corps: string; os?: 'ios' | 'macos' }[] = [];
     for (const feuille of feuilles) {
@@ -278,7 +284,7 @@ export class CssApple {
           this.reste('sélecteur composé, de balise ou d’état (survol…)', `${b.selecteur} { ${p}: ${v} }`);
           continue;
         }
-        const raison = appliquer({}, p, v);
+        const raison = appliquer({}, p, v, this.polices);
         if (raison) this.reste(raison, `${b.selecteur} { ${p}: ${v} }`);
         else this.traduites++;
       }
@@ -351,7 +357,7 @@ export class CssApple {
     const choisies = this.regles.filter((regle) => (regle.os === undefined || regle.os === os) && regle.classes.some((c) => communes.has(c) || propres.has(c)));
     const precise = (regle: Regle) => (regle.os !== undefined || regle.classes.some((c) => propres.has(c)) ? 1 : 0);
     for (const regle of [...choisies].sort((a, b) => precise(a) - precise(b) || a.rang - b.rang)) {
-      for (const [p, v] of regle.declarations) appliquer(r, p, v);
+      for (const [p, v] of regle.declarations) appliquer(r, p, v, this.polices);
     }
     return r;
   }
@@ -383,7 +389,8 @@ export class CssApple {
 
   private lignes(r: Rendu): string[] {
     const l: string[] = [];
-    if (r.taille !== undefined) l.push(`.font(.system(size: ${nombre(r.taille)}))`);
+    if (r.police !== undefined) l.push(`.font(.custom(PolicesHumalis.vrai(${JSON.stringify(r.police)}), size: ${nombre(r.taille ?? 17)}))`);
+    else if (r.taille !== undefined) l.push(`.font(.system(size: ${nombre(r.taille)}))`);
     if (r.graisse) l.push(`.fontWeight(${r.graisse})`);
     if (r.couleur) l.push(`.foregroundStyle(${r.couleur})`);
     if (r.casse) l.push(`.textCase(${r.casse})`);

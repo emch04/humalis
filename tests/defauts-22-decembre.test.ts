@@ -366,3 +366,43 @@ describe('modifier ou supprimer une fiche absente', () => {
     expect(swift).toContain('methode: "PATCH"');
   });
 });
+
+describe('Windows : ce qu’un vrai essai a montré', () => {
+  const pageCs = (source: string, plus: object = {}) => lire(windows(source, plus).fichiers, /PageAccueil\.cs$/);
+  it('« icone "sac" » montre cette icône ; celles du projet et celles que Windows n’a pas sont dessinées', () => {
+    const c = compiler(page('>variable v = vrai', '>icone "sac"', '>icone "maison"', '>bouton icone "corbeille" avec nom "Peindre"', '>quand l\'utilisateur clique sur "Peindre" :', '>>changer v par faux'));
+    const { fichiers } = genererProjetWindows(c.application!, options);
+    expect(lire(fichiers, /PageAccueil\.cs$/)).toMatch(/Icones\.Element\("sac", 20\)[\s\S]*Icones\.Element\("maison", 20\)/);
+    const app = lire(fichiers, /App\.cs$/);
+    expect(app).toMatch(/Icones\.Dessins\["sac"\] = "<path/);
+    expect(app).not.toContain('Icones.Dessins["maison"]');
+  });
+  it('« avec valeur » : le champ suit sa variable tant qu’il lui est égal, sur Windows et Android comme sur le site', () => {
+    const s = page('>variable brouillon = ""', '>champ "Message" avec valeur brouillon', '>quand l\'utilisateur ecrit dans "Message" :', '>>changer brouillon par champ "Message"');
+    const { fichiers } = windows(s);
+    const interfaceCs = lire(fichiers, /Interface\.cs$/);
+    expect(interfaceCs).toMatch(/var avant = suivie;\s+suivie = Depart\(depart\(\), sorte\);\s+if \(V\.Egal\(valeur\.Valeur, avant\)\) valeur\.Ecrire\(suivie\);/);
+    expect(kotlin(s)).toMatch(/LaunchedEffect\(champMessageDepart\) \{ if \(champMessage == champMessageSuivi\) champMessage = champMessageDepart; champMessageSuivi = champMessageDepart \}/);
+    expect(kotlin(s)).not.toContain('Touche');
+  });
+  it('un libellé que le style cache ne se voit pas ; les autres restent', () => {
+    const s = (css: string) => programme('style :', `>${css}`, ...page('>bloc avec style "recherche" :', '>>ligne :', '>>>champ "Chercher" avec indice "Chercher"', '>champ "Nom"').split('\n'));
+    for (const css of ['.recherche .humalis-champ { font-size: 0; }', '.recherche .humalis-ligne .humalis-champ > span:first-child { display: none; }']) {
+      expect(pageCs(s(css)).match(/sansLibelle: true/g), css).toHaveLength(1);
+      expect(pageCs(s(css))).toMatch(/"Chercher"[^\n]*sansLibelle: true/);
+    }
+    for (const css of ['.recherche .humalis-champ { font-size: 12px; }', '.autre .humalis-champ { font-size: 0; }', '.recherche .humalis-champ input { font-size: 0; }']) expect(pageCs(s(css)), css).not.toContain('sansLibelle');
+  });
+  it('« menu options » est un petit bouton, ou celui écrit juste au-dessus', () => {
+    const seul = pageCs(page('>variable v = 1', '>texte "x"', '>menu options :', '>>option "Copier" :', '>>>changer v par 2'));
+    expect(seul).toMatch(/UI\.MenuOptions\(null, "options-\d+", \(\(\) => "Copier", \(\) => \w+\(\)\)\)/);
+    const bouton = pageCs(page('>variable v = 1', '>bouton "Plus"', '>menu options :', '>>option "Copier" :', '>>>changer v par 2'));
+    expect(bouton).toMatch(/UI\.MenuOptions\(UI\.Bouton\(\(\) => "Plus"/);
+    expect(bouton.match(/UI\.Bouton\(/g)).toHaveLength(1);
+  });
+  it('« text-decoration » et « accent-color » passent dans les styles', () => {
+    const styles = lire(windows(programme('style :', '>.lien { color: #1a7f4b; text-decoration: none; }', '>.jauge { accent-color: #1a7f4b; }', ...page('>lien "A" vers "https://exemple.org" avec style "lien"', '>progression 4 avec style "jauge"').split('\n'))).fichiers, /Styles\.cs$/);
+    expect(styles).toMatch(/Lien => new\(\) \{[^}]*Souligne = false/);
+    expect(styles).toMatch(/Jauge => new\(\) \{[^}]*Accent = /);
+  });
+});

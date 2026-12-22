@@ -3,6 +3,7 @@
  * des Signal, les calculs des propriétés, les événements des méthodes `async Task`, et
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
+import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
 import { recoitUneSuite } from '../commun/suites-recues.js';
 import { enregistreSansFenetre } from '../commun/enregistrement-web.js';
 import { parleEnDirect } from '../commun/voix-web.js';
@@ -22,6 +23,9 @@ import { contientEssai, finitToujours, sousActions } from '../../ri/actions.js';
 import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
 import { GENRES_3D } from '../../analyse/jeux3d.js';
+import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
+import { libelleEstCache } from './libelles-caches.js';
+import { nomDeLIcone } from './icones.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
@@ -53,6 +57,8 @@ export interface ContexteWindows {
   diagnostics: Diagnostic[];
   /** Les options qui ne se dessinent pas encore, rencontrées (dites une fois). */
   nonDessinees: Set<string>;
+  /** Les styles qui cachent le libellé d'un champ (libelles-caches.ts). */
+  libellesCaches?: string[][][];
   /** Les codes des langues du bloc « langues », la langue de base en premier. */
   langues?: string[];
 }
@@ -88,6 +94,7 @@ export class GenerateurBloc implements HoteActions {
   private readonly survols = new Map<string, Methode[]>();
   private readonly changements = new Map<string, Methode[]>();
   private readonly soumissions = new Map<string, Methode>();
+  private secrets?: Set<string>;
   private readonly formulaires = new Map<string, string[]>();
   private readonly saisies = new Map<string, Saisie | undefined>();
   private readonly libellesLangues = new Map<string, Map<string, string>>();
@@ -287,6 +294,7 @@ export class GenerateurBloc implements HoteActions {
     e.indenter(() => {
       const noms: [string, Lieu][] = m.boucles.map((b) => [b, { lire: nomCs(b), locale: nomCs(b) }]);
       this.x.avec(noms, () => {
+        if (litUnSecret(g, (this.secrets ??= champsSecrets(this.ecran.vue)))) e.ligne('UI.CacherSecrets();');
         if (g.declencheur === 'soumission') for (const id of g.cibles) this.verifications(e, id);
         // Une page qui lit la session attend de savoir qui est connecté.
         const corps = new Ecrivain();
@@ -546,6 +554,17 @@ export class GenerateurBloc implements HoteActions {
         elements.push(`UI.Zone(() =>\n{\n  object? ${nom} = ${valeur};\n  return ${decaler(reste)};\n})`);
         break;
       }
+      // « menu d'options » : le bouton écrit juste au-dessus l'ouvre, s'il n'a pas d'action à lui ; sinon un bouton « … ».
+      const options = noeuds[i + 1];
+      if (n.type === 'element' && n.genre === 'bouton' && options?.type === 'bloc' && options.natif?.genre === 'options' && !this.clics.get(n.id)?.length && formulaire === undefined) {
+        elements.push(this.menuOptions(options, this.noeud(n, boucles, formulaire)));
+        i++;
+        continue;
+      }
+      if (n.type === 'bloc' && n.natif?.genre === 'options') {
+        elements.push(this.menuOptions(n));
+        continue;
+      }
       const code = this.noeud(n, boucles, formulaire);
       if (code !== undefined) elements.push(code);
     }
@@ -557,6 +576,11 @@ export class GenerateurBloc implements HoteActions {
     }
     if (conteneur.startsWith('UI.GrilleDe(')) return appel('UI.GrilleDe', [/\d+/.exec(conteneur)![0], ...elements]);
     return appel(conteneur, elements);
+  }
+
+  private menuOptions(n: Extract<NoeudVue, { type: 'bloc' }>, bouton?: string): string {
+    const entrees = n.corps.filter((o): o is Extract<NoeudVue, { type: 'element' }> => o.type === 'element' && o.genre === 'bouton').map((o) => `(${this.texteDe(o)}, ${this.appelMethodes(this.clics.get(o.id)) ?? 'null'})`);
+    return `UI.MenuOptions(${bouton ?? 'null'}, ${chaineCs(`options-${n.ligne}`)}${entrees.map((x) => `, ${x}`).join('')})`;
   }
 
   private noeud(n: NoeudVue, boucles: string[], formulaire: string | undefined): string | undefined {
@@ -1035,6 +1059,8 @@ export class GenerateurBloc implements HoteActions {
     if (soumission) nommes.push(`entree: () => UI.Lancer(${this.appelMethodes([soumission])})`);
     const changements = this.appelMethodes(this.changements.get(n.id));
     if (changements) nommes.push(`change: () => UI.Lancer(${changements})`);
+    if (saisie?.interrupteur) nommes.push('interrupteur: true');
+    if (libelleEstCache(this.ctx.libellesCaches ?? [], this.blocsOuverts)) nommes.push('sansLibelle: true');
     if (saisie?.valeur) nommes.push(`depart: () => ${this.x.expr(saisie.valeur)}`);
     return `UI.Champ(${[...args, ...nommes].join(', ')})`;
   }
@@ -1048,7 +1074,10 @@ export class GenerateurBloc implements HoteActions {
     let code: string;
     switch (n.genre) {
       case 'icone':
-        code = `Icones.Element(${chaineCs(n.reglages.icone ?? 'info')}, 20)`;
+        // « icone "panier" » : le nom est le contenu ; « icone (… si … sinon …) », un choix redessiné avec sa condition.
+        code = n.reglages.iconeValeur
+          ? `UI.IconeAuChoix(() => ${codeDuChoix(n.reglages.iconeValeur, (t) => this.x.condition(t), (nom) => chaineCs(nom), (c, a, b) => `(${c} ? ${a} : ${b})`)})`
+          : `Icones.Element(${chaineCs(n.reglages.icone ?? nomDeLIcone(n) ?? 'info')}, 20)`;
         break;
       case 'badge':
         code = `UI.Badge(() => ${this.x.enTexte(n.contenu)})`;
@@ -1114,11 +1143,20 @@ export class GenerateurBloc implements HoteActions {
     }
     // « quand l'utilisateur clique sur "…" » vise un avatar par son nom : un bouton que le Narrateur lit sous ce nom.
     const clics = n.genre === 'avatar' && n.nom !== undefined ? this.appelMethodes(this.clics.get(n.id)) : undefined;
-    if (clics) return this.styler(`UI.BoutonAutour(${code}, ${clics}, ${chaineCs(n.nom!)}, ${chaineCs(n.id)})`, n.classes, n.options, 'bouton');
+    if (clics) return this.styler(`UI.BoutonAutour(${code}, ${clics}, () => ${this.x.enTexte(n.nomLu!)}, ${chaineCs(n.id)})`, n.classes, n.options, 'bouton');
     return this.styler(code, n.classes, n.options, 'texte');
   }
 
-  private bloc(n: Extract<NoeudVue, { type: 'bloc' }>, boucles: string[], formulaire: string | undefined): string | undefined {
+  private bloc(recu: Extract<NoeudVue, { type: 'bloc' }>, boucles: string[], formulaire: string | undefined): string | undefined {
+    this.blocsOuverts.push([`humalis-${recu.genre}`, ...recu.classes]);
+    try { return this.blocOuvert(recu, boucles, formulaire); } finally { this.blocsOuverts.pop(); }
+  }
+
+  /** Les classes des blocs qui entourent ce qu'on écrit, du plus lointain au plus proche. */
+  private readonly blocsOuverts: string[][] = [];
+
+  private blocOuvert(recu: Extract<NoeudVue, { type: 'bloc' }>, boucles: string[], formulaire: string | undefined): string | undefined {
+    const bouton = boutonDuBloc(recu), n = sansBoutonDuBloc(recu);
     if (n.natif && !['vide', 'groupe', 'outils', 'actualiser', 'recherche', 'options'].includes(n.natif.genre)) {
       this.refuser(n.natif.genre === 'table' ? 'une table native' : `« ${n.natif.genre} »`);
       return undefined;
@@ -1189,6 +1227,8 @@ export class GenerateurBloc implements HoteActions {
     if (defilement) code = `UI.ZoneDefilante(${defilement.depuisLeBas}, ${code}${defilement.depuisLeBas && n.id !== undefined && this.ctx.filsSuivis ? `, FilsHumalis.Fil(${chaineCs(n.id)})` : ''})`;
     const hauteurEcran = n.options.some((o) => o.nom === 'hauteur' && o.valeur === 'ecran');
     code = this.styler(code, n.classes, hauteurEcran ? n.options.filter((o) => o.nom !== 'hauteur') : n.options, 'bloc', n.classesSi);
+    // « ligne avec nom "…" et cliquable : » : tout le bloc se clique, sauf ses propres boutons.
+    if (bouton) code = `UI.Cliquable(${code}, ${this.texteDe(bouton)}, ${this.appelMethodes(this.clics.get(bouton.id)) ?? 'null'}, ${chaineCs(bouton.id)})`;
     if (hauteurEcran) code = `UI.HauteurEcran(${code}${borne ? ', exacte: true' : ''})`;
     if (borne) code = `UI.Bornee(${code})`;
     if (n.ancre !== undefined) code = `Routeur.Ancre(${chaineCs(n.ancre)}, ${code})`;

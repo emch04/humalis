@@ -91,14 +91,22 @@ export function analyserTheme(flux: FluxTokens): Theme {
       }
       theme.couleurs.push({ nom, clair, ...(sombre ? { sombre } : {}), ligne });
     } else if (genre === 'police') {
-      const role = mot(flux, 'le rôle de la police (titres, texte ou code)');
-      if (!ROLES_POLICE.includes(role)) {
-        throw new ErreurSyntaxique(`« ${role} » n’est pas un rôle de police. Rôles possibles : ${ROLES_POLICE.join(', ')}.`, ligne);
+      // « police "Geist" graisse 600 depuis "…" » : une police en plus, sans rôle, que le CSS nomme.
+      const role = flux.actuel().type === 'CHAINE' ? undefined : mot(flux, 'le rôle de la police (titres, texte ou code)');
+      if (role !== undefined && !ROLES_POLICE.includes(role)) {
+        throw new ErreurSyntaxique(`« ${role} » n’est pas un rôle de police. Rôles possibles : ${ROLES_POLICE.join(', ')}. Une police en plus s’écrit sans rôle : police "Geist" graisse 600 depuis "./geist-600.ttf"`, ligne);
       }
-      if (theme.polices.some((p) => p.role === role)) {
-        throw new ErreurSyntaxique(`la police « ${role} » est déjà déclarée dans le thème.`, ligne);
+      if (role !== undefined && theme.polices.some((p) => p.role === role)) {
+        throw new ErreurSyntaxique(`la police « ${role} » est déjà déclarée dans le thème. Une autre graisse, ou une autre police, s’écrit sans rôle : police "Geist" graisse 600 depuis "./geist-600.ttf"`, ligne);
       }
       const nom = flux.attendre('CHAINE', undefined, 'le nom de la police entre guillemets').valeur;
+      let graisse: number | undefined;
+      if (estLeMot(flux.actuel(), 'graisse')) {
+        flux.avancer();
+        const lue = flux.attendre('NOMBRE', undefined, 'la graisse de la police, de 100 à 900 : police "Geist" graisse 600 depuis "./geist-600.ttf"');
+        graisse = Number(lue.valeur);
+        if (!Number.isInteger(graisse) || graisse < 100 || graisse > 900) throw new ErreurSyntaxique(`la graisse d’une police va de 100 à 900 (400 : normale, 700 : grasse) ; ici, ${lue.valeur}.`, ligne);
+      }
       let fichier: string | undefined;
       if (estLeMot(flux.actuel(), 'depuis')) {
         flux.avancer();
@@ -107,7 +115,10 @@ export function analyserTheme(flux: FluxTokens): Theme {
           throw new ErreurSyntaxique(`le fichier de police « ${fichier} » doit finir par .woff2, .woff, .ttf ou .otf.`, ligne);
         }
       }
-      theme.polices.push({ role, nom, ...(fichier ? { fichier } : {}), ligne });
+      if (fichier === undefined && (role === undefined || graisse !== undefined)) throw new ErreurSyntaxique(`« police ${role === undefined ? '' : `${role} `}"${nom}"${graisse === undefined ? '' : ` graisse ${graisse}`} » a besoin de son fichier : ajoutez depuis "./${nom.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ttf"`, ligne);
+      const double = theme.polices.find((p) => p.nom.toLowerCase() === nom.toLowerCase() && (p.graisse ?? 400) === (graisse ?? 400) && p.fichier !== fichier);
+      if (double && (role === undefined || double.role === undefined || graisse !== undefined || double.graisse !== undefined)) throw new ErreurSyntaxique(`la police « ${nom} » a déjà un fichier pour la graisse ${graisse ?? 400} (ligne ${double.ligne}) : donnez à chacune sa graisse.`, ligne);
+      theme.polices.push({ ...(role !== undefined ? { role } : {}), nom, ...(graisse !== undefined ? { graisse } : {}), ...(fichier ? { fichier } : {}), ligne });
     } else if (genre === 'mode' || genre === 'largeur') {
       const permis = genre === 'mode' ? MODES : LARGEURS;
       const valeur = mot(flux, `la valeur de « ${genre} »`);

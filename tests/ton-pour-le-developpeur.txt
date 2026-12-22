@@ -1,0 +1,309 @@
+android/agents-appareil.ts | emin] ?: throw ErreurHumalis("Renseignez l'adresse https://
+android/bibliotheque.ts | ’annonce pas ce qu’elle rend. Ajoutez « et rend un son »,
+android/css.ts | 'none' ? 'cacher un élément : écrivez « cacher … » ou « s
+android/css.ts | undefined : 'casse du texte : écrivez le texte comme il d
+android/edo.ts | résolution n'a pas convergé (essayez avec « methode raid
+android/formes.ts | es pour les développeurs ; ou lancez le Desktop Head Uni
+android/formes.ts | ici). Pour l\'essayer avant, activez le mode développeur
+android/formes.ts | léphone, ouvrez Android Auto, touchez dix fois « Version
+android/formes.ts | n'est commencée nulle part : écrivez « commencer activit
+android/formes.ts | page ni poser une question ; écrivez ces actions dans un
+android/formes.ts | puis cochez « Sources inconnues
+android/formes.ts | rs' : 'sa valeur'} de départ. Ajoutez « avec memorisee »
+android/formes.ts | yer avant : sur le téléphone, ouvrez Android Auto, touch
+android/ia-appareil.ts | ) ; pour un modèle de langue, prenez un fichier .gguf."
+android/ia-appareil.ts | emin] ?: throw ErreurHumalis("Renseignez l'adresse https://
+android/ia-appareil.ts | sortie structurée dynamique ; utilisez un modèle .gguf ou
+android/jeux.ts | xte » n’est pas une couleur : écrivez \"#e63946\" (ou \"#
+android/natifs.ts | de « ${nom} » ne se lit pas : écrivez « titre: String »,
+android/optim.ts | ntrouvable pour Android NDK : fournissez HIGHS_ANDROID_DIR o
+android/optim.ts | urnissez HIGHS_ANDROID_DIR ou copiez les sources HiGHS d
+android/page.ts | s l'afficher comme une photo. Utilisez un PNG, un JPEG ou
+android/page.ts | ssi ${manquants.join(', ')} : donnez-${manquants.length
+android/projet.ts | 'module' : 'composant'} », ou écrivez-le en Humalis (« co
+android/projet.ts | , `« domaine "${domaine}" » : publiez a-publier-sur-le-si
+android/projet.ts | : le système bloque http://. Utilisez https://.`);
+android/projet.ts | compilez avec \`--serveur ht
+android/projet.ts | ec Android Studio : « Open », choisissez ce dossier, puis ▶
+android/projet.ts | er avec apple » sur Android : réglez APPLE_RETOUR_ANDROI
+android/projet.ts | ion Humalis d'Android Studio, ouvrez aussi le fichier Hu
+android/projet.ts | l les propose dans une liste. Compilez avec --empreinte (l
+android/projet.ts | n'exécute pas de JavaScript : ajoutez « sur android "./na
+android/projet.ts | n} » ne déclare aucun style : écrivez « fun Modifier.cart
+android/projet.ts | oint d'arrêt dans sa marge et lancez « Debug 'app' » : l
+android/projet.ts | ossier à chaque compilation : changez le fichier Humalis,
+android/projet.ts | pas recevoir de notification. Compilez avec --firebase goo
+android/projet.ts | posez un point d'arrêt da
+android/projet.ts | puis la console Firebase), et réglez HUMALIS_FCM_COMPTE
+android/projet.ts | r avec google » sur Android : créez aussi, dans la Goog
+android/projet.ts | rveur arrivent par Firebase : écrivez « activer notificat
+android/projet.ts | tème est utilisée à la place. Ajoutez une version .ttf de
+android/projet.ts | xion-apple sur le serveur, et ajoutez ${serveurPublic(opt
+android/salons.ts | iche partagée dépasse 4 Kio : partagez seulement ce que le
+android/salons.ts | oyer evenement … au salon » : rejoignez un salon d'abord.")
+android/salons.ts | partager … avec le salon » : rejoignez un salon d'abord.")
+android/symbolique.ts | trouvables pour Android NDK : fournissez SYMENGINE_ANDROID_D
+android/vision.ts | absolu ou adresse interdits : utilisez un chemin relatif d
+android/vision.ts | extension d'image manquante : utilisez .png, .jpg, .jpeg,
+android/vision.ts | format d'image non autorisé : utilisez .png, .jpg, .jpeg,
+android/vision.ts | min de modèle ONNX interdit : utilisez un chemin relatif .
+apple/agents-appareil.ts | throw ErreurHumalis.refus("Renseignez l'adresse https://
+apple/donnees-comptes.ts | les droits de l'application. Réglez sur le serveur \`WE
+apple/edo.ts | résolution n'a pas convergé (essayez avec « methode raid
+apple/formes.ts | le Mac ne peut pas l'ouvrir. Compilez avec --equipe.");
+apple/ia-appareil.ts | throw ErreurHumalis.refus("Renseignez l'adresse https://
+apple/jeux.ts | te) » n’est pas une couleur : écrivez \"#e63946\" (ou \"#
+apple/jeux3d.ts | a pas de fichier pour Apple : ajoutez « sur apple \"./nat
+apple/projet.ts | 'module' : 'composant'} », ou écrivez-le en Humalis (« co
+apple/projet.ts | ). Une fois le droit accordé, ajoutez la clé à \`${nom}/$
+apple/projet.ts | : le système bloque http://. Utilisez https://.`);
+apple/projet.ts | Apple doit d'abord accorder à votre compte le droit \`c
+apple/projet.ts | EQUIPE` (les 10 caractères de votre compte Apple Develo
+apple/projet.ts | Mac App Store, donnez aussi \`HUMALIS_SIG
+apple/projet.ts | Ouvrez \`${nom}.xcodeproj\
+apple/projet.ts | S, Keychain). Si vous ajoutez votre propre chiffrement
+apple/projet.ts | domaine "${domaineLiens}" » : publiez a-publier-sur-le-si
+apple/projet.ts | e Swift pour la cible Apple : ajoutez « sur apple "./nati
+apple/projet.ts | ermet aussi le réseau local : compilez avec \`--serveur ht
+apple/projet.ts | ication le dit à la personne. Compilez avec --equipe.");
+apple/projet.ts | imulateur ou « My Mac », puis lancez. Ou en ligne de com
+apple/projet.ts | le site et pas l'application. Compilez avec --equipe.`);
+apple/projet.ts | les mises à jour du serveur. Compilez avec --equipe.");
+apple/projet.ts | me (HTTPS, Keychain). Si vous ajoutez votre propre chiffr
+apple/projet.ts | n} » ne déclare aucun style : écrivez « struct StyleCarte
+apple/projet.ts | our du Swift écrit à la main, utilisez \`sur apple "Vue.sw
+apple/projet.ts | pe \`${options.equipe}\`.` : "Recompilez avec `--equipe VOTR
+apple/projet.ts | propre chiffrement en Swift, changez cette déclaration.
+apple/projet.ts | sert que pour vos propres Mac. Apple
+apple/projet.ts | système (HTTPS, Keychain). Si vous ajoutez votre propr
+apple/projet.ts | tensions : Xcode le crée avec votre équipe (\`--equipe\
+apple/projet.ts | ur qu'il ouvre l'application, ajoutez « liens profonds \"
+apple/projet.ts | voir de notification d'Apple. Compilez avec --equipe pour
+apple/projet.ts | {nom}.xcodeproj\` dans Xcode, choisissez un simulateur ou «
+apple/publier.ts | URE_INSTALLEUR manque) : pour vos propres Mac seuleme
+apple/salons.ts | iche partagée dépasse 4 Kio : partagez seulement ce que le
+apple/salons.ts | oyer evenement … au salon » : rejoignez un salon d'abord.")
+apple/salons.ts | partager … avec le salon » : rejoignez un salon d'abord.")
+apple/valeurs.ts | employée comme une fonction (écrivez son type : avec f (
+apple/valeurs.ts | pas connu comme une fonction (écrivez-le : avec ${valeur.
+apple/vision.ts | absolu ou adresse interdits : utilisez un chemin relatif d
+apple/vision.ts | extension d'image manquante : utilisez .png, .jpg, .jpeg,
+apple/vision.ts | format d'image non autorisé : utilisez .png, .jpg, .jpeg,
+apple/vision.ts | min de modèle ONNX interdit : utilisez un chemin relatif .
+commun/agents-appareil.ts | as encore possible ${cible} : compilez pour le web, le bur
+commun/bibliotheques-web.ts | bibliothèque avec le site et écrivez son adresse, « /… »
+commun/bibliotheques-web.ts | d' ? 'Android' : 'Windows'} ; écrivez ce morceau dans une
+commun/bibliotheques-web.ts | groupe ni paquet ni fichier ; déposez la bibliothèque ave
+commun/bibliotheques-web.ts | rivez son adresse, « /… » (ou compilez avec --cible web).`
+commun/entetes-site.ts | Netlify le lisent tout seuls. Chez un autre hébergeur
+commun/envois-serveur.ts | ible web ou --cible linux, ou essayez-le avec humalis lan
+commun/envois-serveur.ts | nible sur la cible ${cible} : compilez avec --cible web ou
+commun/ia-appareil.ts | èle n'en lirait que le début. Retirez ce caractère avant
+commun/ia-natif.ts | : vérifiez la connexion, puis recompilez.`);
+commun/ia-natif.ts | par exemple « en_US.UTF-8 ». Convertissez de nouveau le modèl
+commun/ia-natif.ts | éléchargé depuis ${adresse} : vérifiez la connexion, puis
+commun/jeux-web.ts | + ' » n’est pas une couleur : écrivez "#e63946" (ou "#e34
+commun/jeux3d-web.ts | + ' » n’est pas une couleur : écrivez "#e63946" (ou "#e34
+commun/jeux3d-web.ts | pas de fichier pour le web : ajoutez « sur web "./natif/
+commun/liens-fichiers.ts | ur, faute d'adresse du site : écrivez-la dans le bloc « s
+commun/medias-sources.ts | ’annonce pas ce qu’elle rend. Ajoutez « et rend un son »,
+commun/modeles-vision.ts | / 1024 / 1024} Mo au plus) : vérifiez la connexion et l'a
+commun/modeles-vision.ts | dans humalis.modeles.json, ou posez le fichier à côté d
+commun/optim-js.ts | ompile --cible programme » ou placez le dossier « highs
+commun/optim-js.ts | ompile --cible programme » ou placez le dossier « ortool
+commun/optim-js.ts | rtools-cli) est introuvable : compilez avec « humalis comp
+commun/optim-js.ts | s » 1.16.0) est introuvable : compilez avec « humalis comp
+commun/optim-natif.ts | 'Android NDK est introuvable (définissez ANDROID_NDK_HOME).'
+commun/optim-natif.ts | : vérifiez la connexion, puis recompilez.`);
+commun/optim-natif.ts | HS ${VERSION_HIGHS} a échoué (vérifiez cmake et le compila
+commun/optim-natif.ts | éléchargé depuis ${adresse} : vérifiez la connexion, puis
+commun/optim-ortools-natif.ts | pour ${platform()}-${arch()} (définissez HUMALIS_ORTOOLS_C).
+commun/optim-web.ts | dans une action du serveur ou compilez avec HUMALIS_ORTOOL
+commun/optim-web.ts | t pas embarqué dans ce site : placez ce calcul dans une
+commun/physique-natif.ts | : vérifiez la connexion, puis recompilez.`);
+commun/physique-natif.ts | gées depuis ${ADRESSE_JOLT} : vérifiez la connexion, puis
+commun/salons-js.ts | iche partagée dépasse 4 Kio : partagez seulement ce que le
+commun/salons-js.ts | w Error('« ' + phrase + ' » : rejoignez un salon d\'abord.'
+commun/son-natif.ts | : vérifiez la connexion, puis recompilez.`);
+commun/son-natif.ts | depuis ${ADRESSE_MINIAUDIO} : vérifiez la connexion, puis
+commun/styles-conditionnels.ts | au plus sur un même élément. Écrivez deux éléments, l'un
+commun/symbolique-js.ts | lique.wasm) est introuvable : recompilez le programme avec H
+commun/symbolique-meta.ts | formule dans le domaine réel. Vérifiez notamment le signe
+commun/symbolique-natif.ts | 'Android NDK est introuvable (définissez ANDROID_NDK_HOME).'
+commun/symbolique-natif.ts | : vérifiez la connexion, puis recompilez.`);
+commun/symbolique-natif.ts | e a partir de « ") + c + " » (pensez au signe « * » pour
+commun/symbolique-natif.ts | erreur_ = "ecrivez des parentheses apr
+commun/symbolique-natif.ts | rreur_ = "pour une puissance, ecrivez « ^ » plutot que «
+commun/symbolique-natif.ts | {VERSION_SYMENGINE} a échoué (vérifiez EMSDK/emcmake) : ${
+commun/symbolique-natif.ts | {VERSION_SYMENGINE} a échoué (vérifiez cmake et le compila
+commun/symbolique-natif.ts | éléchargé depuis ${adresse} : vérifiez la connexion, puis
+commun/symbolique-y5-cpp.ts | t definie que d'un seul cote (precisez « par la droite » o
+commun/tableaux-js.ts | chier Parquet demande DuckDB. Installez-le à côté du progra
+commun/tableaux-js.ts | emande plus de 38 décimales : convertissez un des facteurs (en
+commun/tableaux-js.ts | pas : son démarrage a échoué. Relancez avec HUMALIS_DONNEE
+commun/tableaux-js.ts | rgule : dans une requête SQL, écrivez CAST(… AS DECIMAL(1
+commun/tableaux-js.ts | st CONSEIL_DUCKDB_HUMALIS = ' Installez-le à côté du progra
+commun/textures-natif.ts | : vérifiez la connexion, puis recompilez.`);
+commun/textures-natif.ts | ées depuis ${ADRESSE_BASIS} : vérifiez la connexion, puis
+commun/verification-humaine.ts | Choisissez un fournisseur et écrivez, avant de compiler,
+commun/verification-humaine.ts | mulaire ne pourra pas partir. Choisissez un fournisseur et é
+commun/verification-humaine.ts | t} ») n’est pas une adresse : écrivez l’adresse https://
+commun/vision-js.ts | ${chemin} » n'est pas chargé (vérifiez humalis.modeles.jso
+commun/vision-js.ts | extension d'image manquante : utilisez .png, .jpg, .jpeg,
+commun/vision-js.ts | format d'image non autorisé : utilisez .png, .jpg, .jpeg,
+commun/vision-js.ts | min d'image absolu interdit : utilisez un chemin relatif d
+commun/vision-js.ts | min de modèle ONNX interdit : utilisez un chemin relatif .
+commun/vision-js.ts | min de modèle ONNX interdit : utilisez un chemin relatif d
+commun/vision-natif.ts | : vérifiez la connexion, puis recompilez.`);
+commun/vision-natif.ts | absolu ou adresse interdits : utilisez un chemin relatif d
+commun/vision-natif.ts | ble dans les images fournies (vérifiez le nombre de cases
+commun/vision-natif.ts | extension d'image manquante : utilisez .png, .jpg, .jpeg,
+commun/vision-natif.ts | format d'image non autorisé : utilisez .png, .jpg, .jpeg,
+commun/vision-natif.ts | lis (ressources/vision-web) : reconstruisez-le ou réinstallez H
+commun/vision-natif.ts | min d'image absolu interdit : utilisez un chemin relatif d
+commun/vision-natif.ts | on-web) : reconstruisez-le ou réinstallez Humalis.`);
+commun/vision-natif.ts | uire OpenCV, une seule fois : installez-le (cmake.org, ou «
+commun/vision-natif.ts | « brew install cmake »), puis recompilez.");
+commun/vision-natif.ts | éléchargé depuis ${adresse} : vérifiez la connexion, puis
+commun/whisper-natif.ts | : vérifiez la connexion, puis recompilez.`);
+commun/whisper-natif.ts | ERSION_WHISPER} introuvable : compilez avec humalis compil
+commun/whisper-natif.ts | est abîmé ou a été remplacé. Réinstallez Humalis.`);
+commun/whisper-natif.ts | is (ressources/whisper-web) : réinstallez Humalis.`);
+commun/whisper-natif.ts | pilez avec humalis compile ou définissez HUMALIS_WHISPER_WIN
+commun/whisper-natif.ts | éléchargé depuis ${adresse} : vérifiez la connexion, puis
+desktop/projet.ts | 'Electron n'est pas installé, lancez une fois
+desktop/projet.ts | la main, supprimez le fichier \`${MARQ
+i18n/messages.ts | cocher: { fr: (l: string) => `Cochez « ${l} » pour conti
+i18n/messages.ts | ’annonce pas ce qu’elle rend. Ajoutez « et rend un son »,
+moteur/ia-appareil.ts | ) ; pour un modèle de langue, prenez un fichier .gguf.";
+moteur/projet.ts | vec des contenus différents : renommez l'un des deux fichi
+moteur/projet.ts | vec des contenus différents : renommez l'un des deux`);
+moteur/serveur.ts | ’annonce pas ce qu’elle rend. Ajoutez « et rend un son »,
+serveur/agents.ts | return { manque: 'renseignez ' + manquants.join(
+serveur/agents.ts | s.status(400).json({ erreur: 'précisez « decision » : "app
+serveur/api-externe.ts | I externe : adresse invalide. Indiquez une adresse HTTPS o
+serveur/api-externe.ts | Indiquez une adresse HTTPS ou réglez une adresse HTTP(S)
+serveur/api-externe.ts | hrow new Refus(`API externe : réglez « ${cle.variable} »
+serveur/api-externe.ts | hrow new Refus(`API externe : réglez « ${environnement}
+serveur/chiffrement-mysql.ts | , si la base ne chiffre pas : écrivez ssl-mode=REQUIRED,
+serveur/chiffrement-mysql.ts | =' + mode + ' » est inconnu : écrivez REQUIRED, VERIFY_CA
+serveur/chiffrement-mysql.ts | e à la fois ssl-mode et ssl : gardez-en un seul.');
+serveur/comptes.ts | : le serveur d'envoi SMTP de votre choix. Rien par déf
+serveur/comptes.ts | MTP a changé dans le coffre : redonnez-y aussi le mot de p
+serveur/comptes.ts | e-mails ne sont pas réglés : renseignez ' + manque.join(',
+serveur/comptes.ts | help: "L'hôte SMTP de votre service d'envoi. Sa
+serveur/comptes.ts | help: "Si votre service d'envoi en
+serveur/comptes.ts | help: "Une adresse que votre service d'envoi acc
+serveur/comptes.ts | ion) ou 587 (STARTTLS), selon votre service.',
+serveur/comptes.ts | where: "Les réglages SMTP de votre service d'envoi",
+serveur/comptes.ts | where: "Les réglages de votre service d'envoi",
+serveur/connexion-postgres.ts | + valeur + ' » est inconnu : écrivez require, prefer ou
+serveur/connexion-postgres.ts | ande une connexion chiffrée : ajoutez sslmode=verify-full
+serveur/fichiers.ts | gle.champ} » est un fichier : envoyez la fiche en formula
+serveur/ia.ts | + format + ' demande une clé, renseignez ' + racine + '_CLE'
+serveur/ia.ts | ia ») : un service choisi par vous, au format de discu
+serveur/ia.ts | th) return { manque: refus + 'renseignez ' + manque.join(' e
+serveur/logique.ts | 'existe pas : rien à changer (vérifiez d'abord « si ${i.fi
+serveur/logique.ts | ) : un relais de paiement, le vôtre, qui parle à votre
+serveur/logique.ts | iement, le vôtre, qui parle à votre service de paiement
+serveur/logique.ts | r && erreur.message.includes('réglez « '));
+serveur/logique.ts | t pas réglés sur ce serveur : renseignez ' + [...r.manque, .
+serveur/mcp.ts | ource + ' » n’est pas réglé : renseignez ' + v + '_ADRESSE d
+serveur/mcp.ts | pas contenir d’identifiants (utilisez ' + v + '_JETON)' }
+serveur/mcp.ts | s.status(400).json({ erreur: 'précisez « decision » : "app
+serveur/projet.ts | dans la base : sauvegardez et remettez à part le dossier H
+serveur/projet.ts | e exemplaires et les verrous. Donnez l'adresse directe d
+serveur/projet.ts | es ne sont pas dans la base : sauvegardez et remettez à part
+serveur/projet.ts | ont réglées toutes les deux : gardez-en une seule.');
+serveur/projet.ts | répondu par une redirection. Configurez son adresse finale.
+serveur/projet.ts | s les changements en direct : donnez l'adresse directe d
+serveur/sens.ts | ice de plongements choisi par vous. Rien par défaut :'
+serveur/sens.ts | ongements a rendu ' + v + ' : vérifiez HUMALIS_PLONGEMENTS
+serveur/sens.ts | ormat gemini demande une clé, renseignez HUMALIS_PLONGEMENTS
+serveur/sens.ts | th) return { manque: refus + 'renseignez ' + manque.join(' e
+serveur/separation.ts | aleur: demande } : { erreur: 'précisez « ' + separation.ch
+serveur/sqlite.ts | + '). Mettez Node à jour, ou utilisez PostgreSQL (DATABAS
+serveur/sqlite.ts | + process.versions.node + '). Mettez Node à jour, ou uti
+serveur/tableaux.ts | st CONSEIL_DUCKDB_HUMALIS = ' Installez-le dans le serveur
+serveur/temps-reel.ts | Les réunions et les appels : votre serveur de réunions
+serveur/temps-reel.ts | e logiciel libre LiveKit, que vous hébergez).
+serveur/temps-reel.ts | iciel libre LiveKit, que vous hébergez).
+serveur/temps-reel.ts | pas réglées sur ce serveur : renseignez HUMALIS_REUNIONS_AD
+serveur/transcription.ts | t pas réglée sur ce serveur : renseignez HUMALIS_TRANSCRIPTI
+serveur/transcription.ts | veur) : un service choisi par vous, au format /v1/audi
+serveur/verification.ts | ) : le fournisseur choisi par vous, rien par
+statique/disposition.ts | l'en-tête ou le pied commun : donnez-lui un autre libell
+statique/disposition.ts | ne peuvent pas se confondre. Renommez l'une des deux vari
+statique/projet.ts | - Pour le publier : déposez tout le dossier che
+statique/projet.ts | - Pour le voir : ouvrez \`index.html\` dans
+statique/projet.ts | `/auth\` vers le serveur), ou réglez
+statique/projet.ts | html\` dans un navigateur, ou servez le
+statique/projet.ts | la main, supprimez le fichier \`${MARQ
+statique/projet.ts | rveur\`), à la même origine : servez ce dossier et le se
+statique/projet.ts | ur rien : la valeur est vide. Vérifiez-la avant avec « si
+web/edo.ts | résolution n'a pas convergé (essayez avec « methode raid
+web/projet.ts | es garde déjà sa session), ou compilez pour une applicatio
+web/projet.ts | re sûr pour garder un secret. Laissez-le au serveur (la c
+windows/agents-appareil.ts | dans humalis.modeles.json, ou ajoutez « sinon sur le serv
+windows/agents-appareil.ts | dows 11 avec Windows App SDK. Déclarez un modèle local (.g
+windows/agents-appareil.ts | pas à côté de l'application : construisez natif/llama (voir L
+windows/agents-appareil.ts | throw new ErreurHumalis("Renseignez l'adresse https://
+windows/bibliotheque/edo.ts | résolution n'a pas convergé (essayez avec « methode raid
+windows/bibliotheque/parole.ts | pas à côté de l'application : construisez natif/whisper (voir
+windows/bibliotheque/valeurs.ts | ionException($"« {chemin} » : indiquez un chemin relatif,
+windows/dll-pretes.ts | 'a pas de DLL toutes prêtes : choisissez win-x64 ou win-arm6
+windows/dll-pretes.ts | : vérifiez la connexion, puis recompilez. Vous pouvez aussi
+windows/dll-pretes.ts | Text="Bibliothèques natives : choisissez une architecture (-
+windows/dll-pretes.ts | a connexion, puis recompilez. Vous pouvez aussi donner
+windows/dll-pretes.ts | ain » pour construire les DLL vous-même.`);
+windows/dll-pretes.ts | nexion, puis recompilez. Vous pouvez aussi donner un dos
+windows/dll-pretes.ts | nte : %(DllHumalis.Identity). Recompilez le programme avec H
+windows/dll-pretes.ts | pour « $(CibleDllHumalis) ». Choisissez win-x64 ou win-arm6
+windows/dll-pretes.ts | requise la première fois), ou construisez-la (LISEZMOI.md, «
+windows/dll-pretes.ts | venance.adresse}/${fichier} : vérifiez la connexion, puis
+windows/ia-appareil.ts | N_ONNX_RUNTIME} introuvable : définissez HUMALIS_ONNX_WIN ou
+windows/ia-appareil.ts | SION_LLAMA_CPP} introuvable : définissez llama_DIR ou HUMALI
+windows/ia-appareil.ts | dans humalis.modeles.json, ou ajoutez « sinon sur le serv
+windows/ia-appareil.ts | dows 11 avec Windows App SDK. Déclarez un modèle local (.g
+windows/ia-appareil.ts | pas à côté de l'application : construisez natif/llama (voir L
+windows/ia-appareil.ts | pas à côté de l'application : construisez natif/onnx (voir LI
+windows/ia-appareil.ts | throw new ErreurHumalis("Renseignez l'adresse https://
+windows/ia-appareil.ts | éfinissez HUMALIS_ONNX_WIN ou compilez avec humalis compil
+windows/installateur.ts | l) { throw "signtool manque : installez le SDK Windows (« W
+windows/jeux.ts | te} » n’est pas une couleur : écrivez \"#e63946\" (ou \"#
+windows/natifs.ts | de « ${nom} » ne se lit pas : écrivez « string titre », «
+windows/natifs.ts | ieurs constructeurs publics : gardez-en un seul, celui q
+windows/optim.ts | ERSION_ORTOOLS} introuvable : définissez ortools_DIR ou HUMA
+windows/optim.ts | {VERSION_HIGHS} introuvable : définissez HIGHS_DIR ou HUMALI
+windows/page.ts | => `« ${m} »`).join(', ')} : donnez-${manquants.length
+windows/page.ts | encore sur la cible Windows : compilez avec une autre cibl
+windows/page.ts | ilez avec une autre cible, ou retirez cette ligne.`
+windows/page.ts | oi} ne se traduit pas en C# : vérifiez cette ligne.`;
+windows/projet.ts | != '0'" Text="Textures KTX2 : installez CMake et ajoutez-le
+windows/projet.ts | 'module' : 'composant'} », ou écrivez-le en Humalis (« co
+windows/projet.ts | , qui n'a pas de navigateur : ajoutez « sur windows "./na
+windows/projet.ts | == ''" Text="Textures KTX2 : choisissez une cible Windows x
+windows/projet.ts | ArchitectureTexturesHumalis). Utilisez une version de CMak
+windows/projet.ts | Compilez le programme avec \
+windows/projet.ts | Installez les outils de const
+windows/projet.ts | LIS_DLL_WINDOWS=a-la-main\` : construisez ses bibliothèques a
+windows/projet.ts | ` (le serveur d'horodatage de votre autorité de certifi
+windows/projet.ts | de Visual Studio, puis posez-les dans \`natif/dl
+windows/projet.ts | de la cible. Installez CMake et ajoutez-le
+windows/projet.ts | ec de la configuration CMake. Installez les outils de const
+windows/projet.ts | la cible. Installez CMake et ajoutez-le au PATH (CMake 4
+windows/projet.ts | nction sur la cible Windows : écrivez-la dans un événemen
+windows/projet.ts | nstruit textures_humalis.dll. Vérifiez les erreurs ci-dess
+windows/projet.ts | n} » ne déclare aucun style : écrivez <Style x:Key="carte
+windows/projet.ts | recompilez le fichier Humalis.
+windows/projet.ts | res KTX2 : installez CMake et ajoutez-le au PATH." />
+windows/projet.ts | sans navigateur embarqué. Ne modifiez pas ces fichiers à
+windows/projet.ts | sion de CMake compatible avec votre version de Visual S
+windows/projet.ts | staller sur le PC. ${aCote ? `Gardez ${aCote} à côté du
+windows/salons.ts | iche partagée dépasse 4 Kio : partagez seulement ce que le
+windows/salons.ts | oyer evenement … au salon » : rejoignez un salon d'abord.")
+windows/salons.ts | partager … avec le salon » : rejoignez un salon d'abord.")
+windows/symbolique.ts | SION_SYMENGINE} introuvable : définissez SymEngine_DIR ou HU
+windows/vision.ts | extension d'image manquante : utilisez .png, .jpg, .jpeg,
+windows/vision.ts | format d'image non autorisé : utilisez .png, .jpg, .jpeg,
+windows/vision.ts | min de modèle ONNX interdit : utilisez un chemin relatif .

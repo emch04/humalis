@@ -53,7 +53,6 @@ import kotlinx.coroutines.withContext
 class Contexte(val filesDir: File, val cacheDir: File)
 object Messages { fun afficher(texte: String, genre: String) {} }
 object Appli { lateinit var contexte: Contexte }
-object Messages { fun afficher(texte: String, genre: String) {} }
 class Noms { fun recus(v: Any?) = v }
 class SourceHumalis { val enveloppe: String? = null; val noms = Noms() }
 fun lireReponse(corps: String, enveloppe: String?): Any? = lireJson(corps)

@@ -3,6 +3,7 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { champsSecrets, litUnSecret } from '../commun/secrets-lus.js';
 import { recoitUneSuite } from '../commun/suites-recues.js';
 import { enregistreSansFenetre } from '../commun/enregistrement-web.js';
 import { parleEnDirect } from '../commun/voix-web.js';
@@ -18,6 +19,7 @@ import type { FonctionsConnues } from '../commun/entiers-natifs.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { simplifier } from '../../analyse/elements.js';
 import { lireCible } from '../../analyse/navigation.js';
+import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
@@ -457,10 +459,10 @@ export class GenerateurPage implements HoteActions {
         if (c.lignes) e.ligne(`val ${c.lignes} = remember { ChampsDeLignes(${depart}) }`);
         else e.ligne(`var ${c.variable} by remember { mutableStateOf(${depart}) }`);
         if (c.saisie?.valeur) {
-          // La valeur de départ, suivie tant que la personne n'y a rien changé.
+          // La valeur de départ : le champ la suit tant qu'il lui est égal, comme sur le site (un message envoyé le vide).
           const valeur = c.sorte === 'case' ? `vrai(${this.valeurs.x(c.saisie.valeur)})` : this.valeurs.t(c.saisie.valeur);
-          e.ligne(`var ${c.variable}Touche by remember { mutableStateOf(false) }`);
-          departs.push(`val ${c.variable}Depart = ${valeur}`, `LaunchedEffect(${c.variable}Depart) { if (!${c.variable}Touche) ${c.variable} = ${c.variable}Depart }`);
+          e.ligne(`var ${c.variable}Suivi by remember { mutableStateOf(${depart}) }`);
+          departs.push(`val ${c.variable}Depart = ${valeur}`, `LaunchedEffect(${c.variable}Depart) { if (${c.variable} == ${c.variable}Suivi) ${c.variable} = ${c.variable}Depart; ${c.variable}Suivi = ${c.variable}Depart }`);
         }
       }
       for (const id of this.saisiesSuivies.keys()) {
@@ -571,6 +573,7 @@ export class GenerateurPage implements HoteActions {
   }
 
   /** Chaque événement devient une fonction `suspend` locale ; dans une boucle, elle reçoit ses variables. */
+  private secrets?: Set<string>;
   private ecrireFonctions(): string[] {
     const lignes: string[] = [];
     for (const f of this.fonctions) {
@@ -579,6 +582,7 @@ export class GenerateurPage implements HoteActions {
       for (const p of f.parametres) this.portee.variables.set(p, nomKotlin(p));
       const corps = new EcrivainKotlin();
       corps.indenter(() => {
+        if (litUnSecret(f.gestionnaire, (this.secrets ??= champsSecrets(this.ecran.vue)))) corps.ligne('SecretsHumalis.cacher()');
         if (f.gestionnaire.declencheur === 'soumission') this.ecrireVerifications(corps, f.gestionnaire.cibles[0] ?? '');
         if (f.gestionnaire.tantQue) corps.ligne(`if (!(${this.valeurs.b(f.gestionnaire.tantQue)})) return`);
         const rattrape = f.gestionnaire.declencheur === 'soumission' && contientEssai(f.gestionnaire.actions);
@@ -591,7 +595,7 @@ export class GenerateurPage implements HoteActions {
           for (const id of this.champsDuFormulaire.get(f.gestionnaire.cibles[0] ?? '') ?? []) {
             const champ = this.champs.find((c) => c.id === id);
             // Un champ « avec valeur … » revient à sa valeur de départ ; les autres sont vidés.
-            if (champ?.saisie?.valeur) corps.ligne(`${champ.variable} = ${champ.variable}Depart; ${champ.variable}Touche = false`);
+            if (champ?.saisie?.valeur) corps.ligne(`${champ.variable} = ${champ.variable}Depart`);
             else if (champ) corps.ligne(`${champ.variable} = ${champ.sorte === 'case' ? 'false' : '""'}`);
           }
         }
@@ -1362,7 +1366,6 @@ export class GenerateurPage implements HoteActions {
     const sorte = saisie?.sorte ?? 'texte';
     const suivies = this.saisiesSuivies.get(noeud.id) ?? [];
     const apres = [
-      ...(saisie?.valeur ? [`${v}Touche = true`] : []),
       ...suivies.filter((s) => s.pause === undefined).map((s) => `portee.launch { ${s.fonction.nom}() }`),
       ...(suivies.some((s) => s.pause !== undefined) ? [`frappes${majuscule(base)}++`] : []),
     ];
@@ -1383,8 +1386,8 @@ export class GenerateurPage implements HoteActions {
     const indice = saisie?.indiceValeur ? this.valeurs.t(saisie.indiceValeur) : saisie?.indice ? this.enLangues(saisie.indice, saisie.indiceLangues) : undefined;
     switch (sorte) {
       case 'case':
-        e.bloc(`Row(Modifier.toggleable(value = ${v}, role = Role.Checkbox, ${desactive}onValueChange = ${changer})${m}, verticalAlignment = Alignment.CenterVertically) {`, () => {
-          e.ligne(`Checkbox(checked = ${v}, onCheckedChange = null${desactive ? `, ${desactive.replace(/, $/, '')}` : ''})`);
+        e.bloc(`Row(Modifier.toggleable(value = ${v}, role = Role.${saisie?.interrupteur ? 'Switch' : 'Checkbox'}, ${desactive}onValueChange = ${changer})${m}, verticalAlignment = Alignment.CenterVertically) {`, () => {
+          e.ligne(`${saisie?.interrupteur ? 'Switch' : 'Checkbox'}(checked = ${v}, onCheckedChange = null${desactive ? `, ${desactive.replace(/, $/, '')}` : ''})`);
           e.ligne('Spacer(Modifier.width(8.dp))');
           e.ligne(`Text(${libelle})`);
         });
@@ -1415,6 +1418,12 @@ export class GenerateurPage implements HoteActions {
         return;
       }
       default: {
+        // L'œil : montrer ce qu'on a tapé, jusqu'à l'envoi.
+        const oeil = this.nomUnique(`${base}Visible`);
+        if (sorte === 'motDePasse') {
+          this.app.icones.add('oeil').add('oeil_barre');
+          e.ligne(`val ${oeil} = remember(SecretsHumalis.tour) { mutableStateOf(false) }`);
+        }
         const clavier = { email: 'KeyboardType.Email', telephone: 'KeyboardType.Phone', nombre: 'KeyboardType.Decimal', motDePasse: 'KeyboardType.Password', adresseWeb: 'KeyboardType.Uri', date: 'KeyboardType.Number', heure: 'KeyboardType.Number' }[sorte as string];
         const reglages = [
           `label = { Text(${libelle}) }`,
@@ -1422,7 +1431,7 @@ export class GenerateurPage implements HoteActions {
           ...(clavier ? [`keyboardOptions = KeyboardOptions(keyboardType = ${clavier})`] : []),
           // « champ code » : chasse fixe, ni correction ni majuscule.
           ...(sorte === 'code' ? ['keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii)', 'textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace)'] : []),
-          ...(sorte === 'motDePasse' ? ['visualTransformation = PasswordVisualTransformation()'] : []),
+          ...(sorte === 'motDePasse' ? [`visualTransformation = if (${oeil}.value) VisualTransformation.None else PasswordVisualTransformation()`, `trailingIcon = { OeilHumalis(${oeil}, if (${oeil}.value) Icones.${nomKotlin('oeil_barre')} else Icones.oeil) }`] : []),
           sorte === 'texteLong' ? 'minLines = 3' : sorte === 'code' ? 'minLines = 8' : 'singleLine = true',
         ];
         e.ligne(`OutlinedTextField(${v}, ${changer}, ${desactive}${reglages.join(', ')}, modifier = Modifier.fillMaxWidth()${m})`);
@@ -1452,7 +1461,7 @@ export class GenerateurPage implements HoteActions {
         });
         // « quand l'utilisateur clique sur "…" » vise l'avatar par son nom : un bouton que TalkBack lit sous ce nom.
         const action = noeud.nom !== undefined ? this.auClic(noeud.id) : undefined;
-        if (action) e.bloc(`Box(Modifier.clickable(role = Role.Button) { ${action} }.semantics { contentDescription = ${chaineKotlin(noeud.nom!)} }) {`, avatar);
+        if (action) e.bloc(`Box(Modifier.clickable(role = Role.Button) { ${action} }.semantics { contentDescription = ${this.valeurs.t(noeud.nomLu!)} }) {`, avatar);
         else avatar();
         return;
       }
@@ -1551,8 +1560,11 @@ export class GenerateurPage implements HoteActions {
     }
   }
 
-  private ecrireBloc(e: EcrivainKotlin, noeud: Extract<NoeudVue, { type: 'bloc' }>): void {
-    if (noeud.natif && this.ecrireNatif(e, noeud)) return;
+  private ecrireBloc(e: EcrivainKotlin, noeudRecu: Extract<NoeudVue, { type: 'bloc' }>): void {
+    if (noeudRecu.natif && this.ecrireNatif(e, noeudRecu)) return;
+    // « ligne avec nom "…" et cliquable : » : le bloc entier reçoit le toucher, et TalkBack lit son nom.
+    const bouton = boutonDuBloc(noeudRecu), noeud = sansBoutonDuBloc(noeudRecu);
+    const auClic = bouton ? `.semantics { contentDescription = ${this.valeurs.t(bouton.contenu)} }.clickable(role = Role.Button) { ${(this.clics.get(bouton.id) ?? []).map((f) => `portee.launch { ${this.appelFonction(f)} }`).join('; ')} }` : '';
     // « defilement interne » : la zone défile seule. Elle, et les blocs qui la tiennent, prennent la place qui reste.
     const defilement = defilementDe(noeud.options);
     const borne = contientZoneDefilante(noeud);
@@ -1562,7 +1574,7 @@ export class GenerateurPage implements HoteActions {
     const espace = { aucune: 0, petite: 8, moyenne: 16, grande: 32 }[valeur('espacement') ?? ''] ?? (css.ecartSelon ? css.ecartSelon(noeud.genre === 'grille' ? 16 : 12) : css.ecart !== undefined ? Number(css.ecart.toFixed(2)) : noeud.genre === 'grille' ? 16 : 12);
     const gestes = noeud.id !== undefined ? this.gestes.get(noeud.id) : undefined;
     const sens = (['gauche', 'droite', 'haut', 'bas'] as const).filter((s) => gestes?.[s]);
-    const exterieur = (borne ? '.borneeHumalis()' : '') + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '');
+    const exterieur = (borne ? '.borneeHumalis()' : '') + auClic + modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '');
     // Le style entoure la zone ; ce qui défile est dedans, avec sa propre colonne.
     const m = defilement ? '' : exterieur;
     const zone = (ecrire: () => void, plein = '') => (defilement ? e.bloc(`ZoneDefilanteHumalis(Modifier${plein}${exterieur}${defilement.depuisLeBas ? `, depuisLeBas = true${noeud.id !== undefined && this.app.filsSuivis ? `, suiviPar = FilsHumalis.fil(${chaineKotlin(noeud.id)})` : ''}` : ''}) {`, ecrire) : ecrire());
@@ -1919,6 +1931,7 @@ export const IMPORTS = [
   'androidx.compose.ui.text.input.KeyboardCapitalization',
   'androidx.compose.ui.text.input.KeyboardType',
   'androidx.compose.ui.text.input.PasswordVisualTransformation',
+  'androidx.compose.ui.text.input.VisualTransformation',
   'androidx.compose.ui.text.style.TextAlign',
   'androidx.compose.ui.text.style.TextDecoration',
   'androidx.compose.ui.unit.dp',

@@ -691,6 +691,21 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
         if (p !== 'godot' && !minuscule.endsWith(extension)) throw new ErreurSyntaxique(`« ${fichierNatif} » : sur ${p}, la vue s'écrit en ${langue}, dans un fichier ${extension}.`, jeton.ligne);
         natifs[p] = fichierNatif;
       }
+      // « avec microphone "Pour écrire ce que tu dis." et camera "…" » : ce que la vue demande à l'appareil.
+      const acces: NonNullable<ComposantExterne['acces']> = {};
+      if (flux.accepter('MOT_CLE', 'avec')) {
+        do {
+          const jeton = flux.avancer();
+          const lu = normaliser(jeton.original ?? jeton.valeur);
+          const demande = lu === 'micro' ? 'microphone' : lu;
+          if (demande !== 'microphone' && demande !== 'camera' && demande !== 'position' && demande !== 'parole') throw new ErreurSyntaxique(`« ${jeton.original ?? jeton.valeur} » : une vue écrite à la main demande « microphone », « camera », « position » ou « parole » (la reconnaissance de la voix), suivi de sa raison : avec microphone "Pour écrire ce que tu dis."`, jeton.ligne);
+          if (acces[demande] !== undefined) throw new ErreurSyntaxique(`« ${demande} » est demandé deux fois pour « ${nom} ».`, jeton.ligne);
+          const raison = flux.actuel().type === 'CHAINE' ? flux.avancer().valeur.trim() : '';
+          if (raison === '') throw new ErreurSyntaxique(`« avec ${demande} » donne sa raison entre guillemets, que l'appareil montre à la personne : avec ${demande} "Pour écrire ce que tu dis."`, jeton.ligne);
+          acces[demande] = raison;
+        } while (flux.accepter('MOT_CLE', 'et'));
+        if (natifs.apple === undefined && natifs.android === undefined && natifs.windows === undefined) throw new ErreurSyntaxique(`« avec ${Object.keys(acces)[0]} » va avec une vue écrite pour apple, android ou windows ; dans un navigateur, c'est la page qui demande l'accès.`, debut.ligne);
+      }
       if (!estModule && (natifs.web !== undefined || natifs.godot !== undefined || natifs.unreal !== undefined)) {
         // Le composant d'une scène : il rejoint les dessins écrits à la main (même place, mêmes réglages).
         if (!/^[A-Z][A-Za-z0-9]*$/.test(nom)) throw new ErreurSyntaxique(`un composant posé dans une scène a un nom qui commence par une majuscule, sans espace ni accent (« Ocean », « Fanion ») : c'est aussi son nom dans la scène (« ${nom.charAt(0).toUpperCase()}${nom.slice(1)} a 0, 0, 0 »).`, debut.ligne);
@@ -699,7 +714,7 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
         continue;
       }
       if (natifs.web !== undefined || natifs.godot !== undefined || natifs.unreal !== undefined) throw new ErreurSyntaxique(`« sur web », « sur godot » et « sur unreal » vont avec « utiliser composant » : un module a déjà son fichier JavaScript (depuis "…").`, debut.ligne);
-      composantsExternes.push({ type: 'ComposantExterne', nom, ...(chemin !== undefined ? { chemin } : {}), ligne: debut.ligne, ...(estModule ? { module: true as const } : {}), ...natifs });
+      composantsExternes.push({ type: 'ComposantExterne', nom, ...(chemin !== undefined ? { chemin } : {}), ligne: debut.ligne, ...(estModule ? { module: true as const } : {}), ...natifs, ...(Object.keys(acces).length > 0 ? { acces } : {}) });
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -3635,7 +3650,7 @@ export function analyserValeurOuTest(flux: FluxTokens, lire: (f: FluxTokens) => 
   // (un nom, un champ, un appel, vrai ou faux) jointes par « et » ou « ou ».
   const VRAI_OU_FAUX = ['Reference', 'AccesChamp', 'Appel', 'AppelMethode', 'Booleen'];
   const jointe = VRAI_OU_FAUX.includes(valeur.type) && suite.type === 'MOT_CLE' && (suite.valeur === 'et' || suite.valeur === 'ou');
-  if (jointe || (suite.type === 'MOT_CLE' && suite.valeur === 'est') || estLeMot(suite, 'contient') || estLeMot(suite, 'commence') || estLeMot(suite, 'finit') || estLeMot(suite, 'correspond')) {
+  if (jointe || (suite.type === 'MOT_CLE' && suite.valeur === 'est') || estLeMot(suite, 'contient') || estLeMot(suite, 'commence') || estLeMot(suite, 'finit') || estLeMot(suite, 'correspond') || neVerbe(flux, 0)) {
     flux.revenir(m);
     return { type: 'TestValeur', test: analyserTestCombine(flux), ligne };
   }
@@ -3868,6 +3883,8 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
   let ancre: string | undefined;
   let nom: string | undefined;
   let largeurReglable: string | undefined;
+  let nomLu: Expression | undefined;
+  let cliquable = false;
   if (GENRES_NOMMES.includes(genre) && flux.verifier('CHAINE')) nom = flux.avancer().valeur;
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
@@ -3885,7 +3902,12 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
       } else if (flux.verifier('IDENTIFIANT', 'nom') && flux.regarder(1).type === 'CHAINE') {
         // « avec nom "catalogue" » : pour viser le bloc (« arrive en bas de "catalogue" »).
         flux.avancer();
-        nom = flux.avancer().valeur;
+        nom = flux.actuel().valeur;
+        nomLu = analyserFacteurSeul(flux);
+      } else if (estLeMot(flux.actuel(), 'cliquable')) {
+        // « ligne avec nom "Ouvrir {p.nom}" et cliquable : » : tout le bloc se clique, sous ce nom.
+        cliquable = true;
+        flux.avancer();
       } else if (estLeMot(flux.actuel(), 'largeur') && estLeMot(flux.regarder(1), 'reglable')) {
         // « largeur reglable dans largeur_menu » : le bord du bloc se glisse, la variable garde sa largeur.
         flux.avancer();
@@ -3897,10 +3919,17 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
       }
     } while (flux.accepter('MOT_CLE', 'et'));
   }
+  if (cliquable) {
+    if (!['bloc', 'ligne', 'colonne'].includes(genre)) throw new ErreurSyntaxique(`« cliquable » va avec « bloc », « ligne » ou « colonne », pas avec « ${genre} ».`, debut.ligne);
+    if (nomLu === undefined) throw new ErreurSyntaxique(`un bloc cliquable a un nom, lu par le lecteur d'écran et visé par l'événement : ${genre} avec nom "Ouvrir la fiche" et cliquable :`, debut.ligne);
+    // Le bouton qui le porte : le clic, le clavier et le lecteur d'écran passent par lui, comme pour tout bouton.
+    titre.unshift({ type: 'Element', element: 'bouton', contenu: nomLu, styles: [{ propriete: 'couvre', valeur: 'oui' }], classes: [], ligne: debut.ligne });
+    nom = undefined;
+  }
   // « bloc avec style "tuile" » sans deux-points : une forme purement visuelle, sans contenu.
   const sansContenu = ['bloc', 'ligne', 'colonne'].includes(genre) && (classes.length > 0 || styles.length > 0 || stylesSi.length > 0) && (flux.estFini() || (flux.verifier('FIN_LIGNE') && flux.regarder(1).type !== 'INDENT'));
   if (!sansContenu) flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne « ${genre} », puis son contenu en dessous, décalé`);
-  return { type: 'Bloc', genre, styles, classes, ...(largeurReglable !== undefined ? { largeurReglable } : {}), ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
+  return { type: 'Bloc', genre, styles, classes, ...(cliquable ? { cliquable: true as const } : {}), ...(largeurReglable !== undefined ? { largeurReglable } : {}), ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
 }
 
 function lireNombre(flux: FluxTokens, description: string): number {
@@ -3928,7 +3957,10 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
     iconeChoisie = analyserFacteurSeul(flux);
     iconeSeule = '';
   } else if (debut.valeur === 'bouton' && estLeMot(flux.actuel(), 'icone') && estUnNom(flux.regarder(1))) {
-    throw new ErreurSyntaxique('une icône s’écrit par son nom, pour que le compilateur la vérifie et l’embarque. Pour la changer, écrivez un choix : bouton icone ("soleil" si theme est sombre sinon "lune")', debut.ligne);
+    // « bouton icone dessin avec nom "…" » : dans un composant, l'icône que son paramètre reçoit (src/analyse/icones-recues.ts).
+    flux.avancer();
+    iconeChoisie = analyserFacteurSeul(flux);
+    iconeSeule = '';
   }
   // « chargement » seul est un indicateur sans texte.
   let contenu: Expression = iconeSeule !== undefined ? { type: 'Chaine', parties: [], ligne: debut.ligne } :
@@ -3978,9 +4010,11 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   const classes: string[] = [];
   const arguments_: ArgumentPage[] = [];
   let nom: string | undefined;
+  /** Le nom d'un bouton qui n'a qu'une icône, avec ses {valeurs} et ses langues. */
+  let nomLu: Expression | undefined;
   let ancre: string | undefined;
   let nouvelOnglet = false;
-  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'maximumValeur' | 'raccourci' | 'annonce' | 'miseEnForme' | 'desactive' | 'enfonce' | 'stylesSi'> = {};
+  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'maximumValeur' | 'raccourci' | 'annonce' | 'miseEnForme' | 'desactive' | 'enfonce' | 'interrupteur' | 'stylesSi'> = {};
   let niveau: number | undefined;
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
@@ -4009,11 +4043,10 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
         nouvelOnglet = true;
       } else if (flux.verifier('IDENTIFIANT', 'nom')) {
         flux.avancer();
-        nom = flux.attendre(
-          'CHAINE',
-          undefined,
-          "le nom de l'élément entre guillemets",
-        ).valeur;
+        if ((iconeSeule !== undefined || debut.valeur === 'avatar') && flux.actuel().type === 'CHAINE') {
+          nom = flux.actuel().valeur;
+          nomLu = analyserFacteurSeul(flux);
+        } else nom = flux.attendre('CHAINE', undefined, "le nom de l'élément entre guillemets").valeur;
       } else if (option === 'obligatoire' || option === 'obligatoires') {
         flux.avancer();
         saisie.obligatoire = true;
@@ -4055,6 +4088,10 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
         // « avec enfonce si gras » : un bouton à deux états ; la condition s'arrête au prochain « et ».
         flux.avancer();
         saisie.enfonce = flux.accepter('MOT_CLE', 'si') ? analyserTestCombine(flux, () => flux.verifier('MOT_CLE', 'ou')) : true;
+      } else if (option === 'interrupteur') {
+        // « case a cocher "Notifications" avec interrupteur » : la même case, en glissière.
+        flux.avancer();
+        saisie.interrupteur = true;
       } else if (option === 'annonce' || option === 'annonces') {
         // « avec annonce » : un lecteur d'écran lit ce texte quand il change.
         flux.avancer();
@@ -4081,7 +4118,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   if (iconeSeule !== undefined) {
     if (nom === undefined) throw new ErreurSyntaxique(`un bouton qui n'a qu'une icône a besoin d'un nom, lu par le lecteur d'écran : bouton icone "${iconeSeule || 'fermer'}" avec nom "Fermer la fenêtre"`, debut.ligne);
     // Le nom devient le texte du bouton : caché à l'écran, lu à voix haute, et visé par « quand l'utilisateur clique sur ».
-    contenu = { type: 'Chaine', parties: [{ type: 'texte', valeur: nom }], ligne: debut.ligne };
+    contenu = nomLu ?? { type: 'Chaine', parties: [{ type: 'texte', valeur: nom }], ligne: debut.ligne };
     styles.push({ propriete: 'icone', valeur: iconeSeule, ...(iconeChoisie ? { expression: iconeChoisie } : {}) }, { propriete: 'seule', valeur: 'oui' });
   }
 
@@ -4094,6 +4131,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
     ...(niveau !== undefined ? { niveau } : {}),
     classes,
     nom,
+    ...(debut.valeur === 'avatar' && nomLu ? { nomLu } : {}),
     cible,
     ...(cibleParties ? { cibleParties } : {}),
     ...(cibleValeur ? { cibleValeur } : {}),
@@ -4110,7 +4148,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
 }
 
 /** Les options d'un élément (« couleur bleu », « nom "…" ») : tout autre nom est un paramètre de page. */
-const NOMS_OPTIONS = new Set([...Object.keys(OPTIONS), 'nom', 'desactive', 'enfonce', 'style', 'ancre', 'nouvel', 'obligatoire', 'obligatoires', 'indice', 'indices', 'minimum', 'maximum', 'raccourci', 'annonce', 'mise']);
+const NOMS_OPTIONS = new Set([...Object.keys(OPTIONS), 'nom', 'desactive', 'enfonce', 'style', 'ancre', 'nouvel', 'obligatoire', 'obligatoires', 'indice', 'indices', 'minimum', 'maximum', 'raccourci', 'annonce', 'mise', 'interrupteur']);
 
 function estArgumentPage(flux: FluxTokens): boolean {
   const token = flux.actuel();
@@ -4139,6 +4177,10 @@ function analyserStyle(flux: FluxTokens): Style {
   // « description ("Mettre en pause" si lecture sinon "Lire") », « icone ("micro_coupe" si coupe sinon "micro") » :
   // une valeur entre parenthèses, la valeur au choix le plus souvent.
   if (['description', 'transcription', 'icone'].includes(normaliser(propriete.original ?? propriete.valeur)) && flux.verifier('PONCTUATION', '(')) {
+    return { propriete: propriete.valeur, valeur: '', expression: analyserFacteurSeul(flux) };
+  }
+  // « avec icone dessin » : l'icône reçue par le composant.
+  if (normaliser(propriete.original ?? propriete.valeur) === 'icone' && estUnNom(flux.actuel())) {
     return { propriete: propriete.valeur, valeur: '', expression: analyserFacteurSeul(flux) };
   }
 
@@ -4183,9 +4225,9 @@ function analyserAction(
     return { type: 'Affectation', nom, cle, retraitCle: true, valeur: { type: 'Rien', ligne: debut.ligne }, ligne: debut.ligne };
   }
   if (debut.valeur === 'ajouter' || debut.valeur === 'retirer') {
-    // « ajouter piece avec nom "x" à pieces » : « piece » n'est pas un type du programme. (« fiche avec … » n'en demande pas.)
+    // « ajouter piece avec nom "x" à pieces » : « piece » n'est pas un type du programme (« fiche avec … » est une valeur).
     const cree = flux.actuel();
-    if (debut.valeur === 'ajouter' && estUnNom(cree) && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'avec' && estUnNom(flux.regarder(2)) && !['fiche', ...typesConnus].includes(normaliser(cree.original ?? cree.valeur))) {
+    if (debut.valeur === 'ajouter' && estUnNom(cree) && !estLeMot(cree, 'fiche') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'avec' && estUnNom(flux.regarder(2)) && !typesConnus.has(normaliser(cree.original ?? cree.valeur))) {
       const nom = cree.original ?? cree.valeur;
       throw new ErreurSyntaxique(`« ${nom} avec … » crée une valeur d'un type du programme, et « type ${nom} : » n'est pas déclaré. Une donnée du serveur se crée sur le serveur ; pour en préparer une ici, déclarez un type qui a les mêmes champs.`, debut.ligne);
     }
@@ -4429,6 +4471,15 @@ function lireChampsEnvoyes(flux: FluxTokens, attendu: (champ: string) => string)
 function analyserOperationServeur(flux: FluxTokens): Suppression | Modification {
   const debut = flux.avancer();
   const suppression = estLeMot(debut, 'supprimer');
+  // « supprimer tout dans "souvenirs" de la source "api" » : la route entière.
+  if (suppression && estLeMot(flux.actuel(), 'tout') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'dans') {
+    flux.avancer();
+    flux.avancer();
+    const visee = lireAdresse(flux, 'la route entre guillemets');
+    const source = analyserSourceSeule(flux);
+    const confirmations = flux.accepter('MOT_CLE', 'avec') ? lireChampsEnvoyes(flux, (champ) => `« = » suivi de la valeur de « ${champ} »`) : undefined;
+    return { type: 'Suppression', tout: true, objet: { type: 'Rien', ligne: debut.ligne }, adresse: visee.adresse, ...(visee.morceaux ? { morceaux: visee.morceaux } : {}), ...(source !== undefined ? { source } : {}), ...(confirmations ? { confirmations } : {}), ligne: debut.ligne };
+  }
   const { nom } = flux.attendreNom('le nom de la donnée');
   const objet: Expression = { type: 'Reference', nom, ligne: debut.ligne };
   // « de » est un mot de liaison, déjà écarté ; « dans » est attendu après « modifier ».
@@ -4595,6 +4646,12 @@ function analyserTelechargementBon(flux: FluxTokens): TelechargementBon {
   return { type: 'TelechargementBon', donnee, objet: analyserOperande(flux), ligne: debut.ligne };
 }
 
+/** Après « sinon : », plus rien : il prend tous les cas qui restent. */
+export function refuserUnAutreSinon(flux: FluxTokens): void {
+  flux.sauterFinsDeLigne();
+  if (flux.verifier('MOT_CLE', 'sinon')) throw new ErreurSyntaxique('« sinon : » prend tous les cas qui restent : il vient une seule fois, en dernier. Écrivez les autres cas avant lui, avec « sinon si … : ».', flux.actuel().ligne);
+}
+
 function analyserCondition(flux: FluxTokens): Condition {
   const debut = flux.avancer();
   const test = analyserTestCombine(flux);
@@ -4605,8 +4662,13 @@ function analyserCondition(flux: FluxTokens): Condition {
 
   flux.sauterFinsDeLigne();
   if (flux.accepter('MOT_CLE', 'sinon')) {
-    flux.attendre('PONCTUATION', ':', 'deux-points après « sinon »');
-    sinon = analyserBloc(flux);
+    // « sinon si … : » : le cas suivant, comme un « si » écrit sous « sinon : ».
+    if (flux.verifier('MOT_CLE', 'si')) sinon = [analyserCondition(flux)];
+    else {
+      flux.attendre('PONCTUATION', ':', 'deux-points après « sinon »');
+      sinon = analyserBloc(flux);
+      refuserUnAutreSinon(flux);
+    }
   }
 
   return { type: 'Condition', test, alors, sinon, ligne: debut.ligne };
@@ -4618,7 +4680,12 @@ function lectureComparee(flux: FluxTokens, decalage: number): boolean {
   let suite = decalage + 1;
   while (flux.regarder(suite).valeur === '.') suite += 2;
   const mot = flux.regarder(suite);
-  return (mot.type === 'MOT_CLE' && mot.valeur === 'est') || estLeMot(mot, 'contient') || estLeMot(mot, 'commence') || estLeMot(mot, 'finit');
+  return (mot.type === 'MOT_CLE' && mot.valeur === 'est') || estLeMot(mot, 'contient') || estLeMot(mot, 'commence') || estLeMot(mot, 'finit') || neVerbe(flux, suite);
+}
+
+/** « ne contient », « ne commence », « ne finit », `decalage` plus loin. */
+function neVerbe(flux: FluxTokens, decalage: number): boolean {
+  return estLeMot(flux.regarder(decalage), 'ne') && ['contient', 'commence', 'finit'].some((verbe) => estLeMot(flux.regarder(decalage + 1), verbe));
 }
 
 /**
@@ -4677,7 +4744,7 @@ function groupeDeComparaisons(flux: FluxTokens): boolean {
     if (token.type === 'PONCTUATION' && token.valeur === '(') profondeur++;
     else if (token.type === 'PONCTUATION' && token.valeur === ')') {
       profondeur--;
-      if (profondeur === 0) return compare && !motDeComparaison(flux.regarder(i + 1));
+      if (profondeur === 0) return compare && !motDeComparaison(flux.regarder(i + 1)) && !neVerbe(flux, i + 1);
     } else if (motDeComparaison(token) || comparaisonDeMots(flux, i)) compare = true;
   }
 }
@@ -4885,6 +4952,15 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
     flux.avancer();
     const cle = analyserFacteurSeul(flux);
     return { type: 'Comparaison', gauche: { type: 'OperationGeneraliste', operation: 'aLaCle', arguments: [cle, gauche], ligne: gauche.ligne }, operateur: 'vrai', ligne: gauche.ligne };
+  }
+  // « adresse ne contient pas "@" », « nom ne commence pas par "A" », « fichier ne finit pas par ".pdf" ».
+  if (neVerbe(flux, 0)) {
+    flux.avancer();
+    const verbe = flux.avancer().valeur;
+    if (!estLeMot(flux.actuel(), 'pas')) throw new ErreurSyntaxique(`« ne ${verbe} » se finit par « pas » : si texte ne ${verbe} pas ${verbe === 'contient' ? '"b"' : 'par "b"'}`, gauche.ligne);
+    flux.avancer();
+    if (verbe !== 'contient') flux.attendre('MOT_CLE', 'par', `« par » après « ne ${verbe} pas »`);
+    return nier({ type: 'Comparaison', gauche, operateur: verbe === 'contient' ? 'contient' : verbe === 'commence' ? 'commencePar' : 'finitPar', droite: analyserExpression(flux), ligne: gauche.ligne });
   }
   // « panier contient "Livre" », « nom contient "Liv" ».
   if (estLeMot(flux.actuel(), 'contient')) {

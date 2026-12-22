@@ -65,6 +65,8 @@ export function optionCanonique(propriete: string, valeur: string, couleursTheme
   if (nom === 'degrade') return degrade(valeur, couleursTheme);
   // Posée par « bouton icone "…" avec nom "…" » : l'icône seule se voit.
   if (nom === 'seule') return { propriete: 'seule', valeur };
+  // Posée par « ligne avec nom "…" et cliquable : » : le bouton qui couvre le bloc.
+  if (nom === 'couvre') return { propriete: 'couvre', valeur };
   if (LIBRES.has(nom)) return { propriete: nom, valeur };
   // « delai 100 ms » : le délai exact (ou un nombre sans unité, refusé avec l'animation).
   if (nom === 'delai' && /^\d+(ms)?$/.test(valeur)) return { propriete: nom, valeur };

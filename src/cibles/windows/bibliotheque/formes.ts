@@ -284,13 +284,24 @@ public static class IconesFichier
     {
         var glyphe = Icones.Glyphe(nom);
         if (glyphe.Length == 0) glyphe = Configuration.Nom.Length > 0 ? Configuration.Nom[..1].ToUpperInvariant() : "H";
+        var dessine = Icones.Dessins.TryGetValue(nom, out var svg);
         var police = Icones.Glyphe(nom).Length > 0 ? new Typeface(Icones.Police, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal) : new Typeface("Segoe UI Semibold");
         var visuel = new DrawingVisual();
         using (var dc = visuel.RenderOpen())
         {
             if (fond is Color f) dc.DrawRoundedRectangle(new SolidColorBrush(f), null, new Rect(0, 0, taille, taille), taille * 0.2, taille * 0.2);
+            if (dessine)
+            {
+                var cote = taille * (fond is null ? 0.85 : 0.6);
+                dc.PushTransform(new TranslateTransform((taille - cote) / 2, (taille - cote) / 2));
+                Svg.Tracer(dc, svg!, new SolidColorBrush(couleur), cote);
+                dc.Pop();
+            }
+            else
+            {
             var texte = new FormattedText(glyphe, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, police, taille * (fond is null ? 0.85 : 0.6), new SolidColorBrush(couleur), 1.0);
             dc.DrawText(texte, new Point((taille - texte.Width) / 2, (taille - texte.Height) / 2));
+            }
         }
         var rendu = new RenderTargetBitmap(taille, taille, 96, 96, PixelFormats.Pbgra32);
         rendu.Render(visuel);
