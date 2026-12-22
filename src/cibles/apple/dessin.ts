@@ -1821,6 +1821,9 @@ struct PageDessineeHumalis<Contenu: View>: View {
             }
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)
+            // Une fenêtre dessinée commence sous la barre de titre : sans cette coupe, la page qui défile se voit, floue, derrière le titre.
+            .frame(width: g.size.width, height: g.size.height)
+            .clipped()
         }
         .background { BoiteHumalis(fond) { EmptyView() } }
         .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width, theme == .dark))) } }
