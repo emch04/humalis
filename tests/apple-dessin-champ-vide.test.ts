@@ -111,3 +111,16 @@ it('Apple, page dessinée : le paramètre d’un composant ne se lit pas dans so
   const avant = code.slice(code.indexOf('#if os(macOS)'), code.indexOf('let montant'));
   expect(avant).not.toMatch(/\bmontant\b/);
 });
+
+describe('Apple, page dessinée : la fenêtre et ses zones', () => {
+  const { dessin } = page('.a{overflow-y:auto;height:100px}.b{overflow-y:auto;height:100px;scrollbar-width:none}', '>bloc avec style "a" :', '>>texte "T"', '>bloc avec style "b" :', '>>texte "U"');
+  it('une zone qui défile montre sa barre, sauf « scrollbar-width: none »', () => {
+    const zones = dessin.split('\n').filter((l) => l.includes('"sc":true'));
+    expect(zones.filter((l) => l.includes('"sn":true')).length * 2).toBe(zones.length);
+    expect(dessin).toContain('.scrollIndicators(s.sn == true ? .never : .automatic)');
+  });
+  it('la barre de titre s’ajoute à la page : « 1440 par 900 » donne 900 points dessous', () => {
+    expect(dessin).toContain('.background(FenetreAuDessinHumalis(hauteur: hauteur))');
+    expect(dessin).toContain('cadre.size.height = min(hauteur + barre, ecran.height)');
+  });
+});

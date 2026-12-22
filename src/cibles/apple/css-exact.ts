@@ -60,8 +60,8 @@ export interface StyleJ {
   pz?: number;
   /** La couleur de la valeur d'une barre de progression ; « appearance: none » d'une liste déroulante. */
   pv?: CouleurJ; an?: true;
-  /** « field-sizing: content » d'une zone de texte. */
-  au?: true;
+  /** « field-sizing: content » d'une zone de texte ; « scrollbar-width: none ». */
+  au?: true; sn?: true;
   /** « mask-image » fait d'un dégradé : il efface le fond. */
   mk?: Fond;
   /** Une image de fond SVG (data:), tracée sous le contenu : son rang dans la table des masques. */
@@ -2314,6 +2314,7 @@ export class CssExact {
           if (colonnes) s.co = lirePistes(colonnes, ctx); else delete s.co;
           break;
         }
+        case 'scrollbar-width': if (v === 'none') s.sn = true; else delete s.sn; break;
         case 'grid-template-columns': s.co = lirePistes(v, ctx); break;
         case 'grid-template-rows': s.ro = lirePistes(v, ctx); break;
         // Les rangées créées au fil des cases, et le placement serré (« dense ») qui comble les trous.
