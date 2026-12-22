@@ -38,7 +38,7 @@ describe('un calcul de bloc qui peut échouer, dans l’affichage', () => {
     // Une seule fois dans la page, et après la garde.
     expect(vue.match(new RegExp(lecture.source, 'g'))!.length).toBe(1);
     expect(vue.search(lecture)).toBeGreaterThan(vue.search(garde));
-    expect(vue).toMatch(/(?:let|val|const|object\?) premier_?\b[^\n]* = /);
+    expect(vue).toMatch(/(?:let|val|const|var) premier_?\b[^\n]* = /);
   });
   it('lu sans condition, il reste où il est écrit ; sous plusieurs conditions, il se fait une fois si l’une d’elles est vraie', () => {
     const page2 = (...lignes: string[]) => page(genererProjetApple(compiler(programme('page "accueil" :', '>variable lignes = ["a"]', '>variable n = 1', '>titre "A"', '>bloc :', '>>calcul premier = element 1 de lignes', ...lignes)).application!, o).fichiers, /PageAccueil\.swift$/);

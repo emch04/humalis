@@ -70,7 +70,7 @@ describe('un calcul gardé par ce qui le lit, dans les applications', () => {
   it('le repère d’une carte lit un calcul du bloc : les trois projets le déclarent', () => {
     const a = app(['>calcul premier = element 1 de lignes', '>carte "Plan" :', '>>si montrer est vrai :', '>>>marqueur premier avec latitude 48.85 et longitude 2.35']);
     for (const vue of [page(genererProjetApple(a, o).fichiers, /PageAccueil\.swift$/), page(genererProjetAndroid(a, o).fichiers, /PageAccueil\.kt$/), page(genererProjetWindows(a, o).fichiers, /PageAccueil\.cs$/)]) {
-      const declare = vue.search(/(?:let|val|object\?) premier_?\b/);
+      const declare = vue.search(/(?:let|val|var) premier_?\b/);
       expect(declare).toBeGreaterThan(0);
       expect(vue.indexOf('premier', declare + 20)).toBeGreaterThan(declare);
       expect(declare).toBeLessThan(vue.search(/48\.85/));
