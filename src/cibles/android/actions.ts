@@ -61,6 +61,8 @@ const sinonSortie = (c: Cadre): string => (c.ensemble ? `run ${sortie(c)}` : sor
 
 export class EcrivainActions {
   private numero = 0;
+  /** La prochaine minuterie est posée par la page : elle attend sa condition au lieu de finir. */
+  minuterieDePage = false;
   private jetonsEcrits = 0;
   private readonly v: Valeurs;
 
@@ -294,11 +296,13 @@ export class EcrivainActions {
         return this.message(e, a);
       case 'minuterie': {
         const f = `minuterie${++this.numero}`;
+        const dePage = this.minuterieDePage;
+        this.minuterieDePage = false;
         const ms = `${this.v.n(a.millisecondes)}.toLong()`;
         e.bloc(`suspend fun ${f}() {`, () => this.branche(e, a.corps, { essai: false, fonction: false }));
         const tantQue = a.tantQue ? this.v.b(a.tantQue) : 'true';
         if (a.mode === 'apres') e.ligne(`vieHumalis.affichage.launch { delay(${ms}); vieHumalis.devant(); if (${tantQue}) ${f}() }`);
-        else e.ligne(`vieHumalis.affichage.launch { while (${tantQue}) { delay(${ms}); vieHumalis.devant(); if (${tantQue}) ${f}() } }`);
+        else e.ligne(`vieHumalis.affichage.launch { while (${dePage ? 'true' : tantQue}) { delay(${ms}); vieHumalis.devant(); if (${tantQue}) ${f}() } }`);
         return;
       }
       case 'copie':

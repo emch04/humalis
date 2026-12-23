@@ -605,7 +605,10 @@ export class GenerateurPage implements HoteActions {
       for (const [i, g] of this.chargements.entries()) {
         const corps = new EcrivainKotlin();
         this.ligneCourante = g.ligne;
+        // Une minuterie de la page reprend quand sa condition redevient vraie ; lancée par un geste, elle finit avec elle.
+        this.actions.minuterieDePage = g.declencheur === 'minuterie';
         const refuse = this.refuseDans(() => corps.indenter(() => this.actions.ecrire(corps, g.actions)));
+        this.actions.minuterieDePage = false;
         // Le chargement repart au retour de la page : ses minuteries d'avant s'arrêtent. Celles de la page, elles, tournent toujours.
         const brut = corps.texte(), minuterie = g.declencheur === 'minuterie';
         const texte = minuterie ? brut : brut.replace(/\bvieHumalis\.affichage\.launch \{ (?=delay\(|while \()/g, 'departHumalis.launch { ');
