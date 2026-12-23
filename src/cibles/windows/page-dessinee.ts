@@ -57,6 +57,8 @@ export interface HoteDessin {
   suitLesFils: boolean;
   composantNatif(n: Appel): string | undefined;
   compteur(n: Widget, styles: string): string | undefined;
+  /** Un graphique : ses données, puis ses mots et ses réglages ; le style de chaque partie s'écrit entre les deux. */
+  graphique(n: Extract<NoeudVue, { type: 'graphique' }>): { donnees: string[]; reglages: string[] };
   /** La ligne Humalis de ce qui s'écrit, pour les messages. */
   ligne(n: NoeudVue): void;
 }
@@ -197,6 +199,14 @@ export class EcrivainDessin {
 // Son état (« :hover », « :focus ») est celui de la boîte posée par-dessus la page.
         const etat = this.h.exact.etats.get(n);
         return [this.avecEtat(n, appel('Dessin.Fenetre', [`Visibilite(${chaineCs(n.id)}, false)`, `() => ${titre}`, description === undefined ? 'null' : `() => ${description}`, String(n.obligatoire === true), this.style(entree), choix, `() => ${this.contenu(n.corps, boucles, formulaire)}`, ...(etat === undefined ? [] : [`etat: etat${etat}`])]))];
+      }
+      case 'graphique': {
+        const entree = this.h.exact.de(n), parties = this.h.exact.partiesDe(n);
+        if (!entree || !parties) return this.ordinaire(n, boucles, formulaire);
+        if (entree.masque) return [];
+        const { donnees, reglages } = this.h.graphique(n);
+        const styles = `() => new()\n{\n  ${[...parties].map(([cle, code]) => `[${chaineCs(cle)}] = ${this.code(code)},`).join('\n  ')}\n}`;
+        return [this.avecEtat(n, appel('GraphiquesDessines.Creer', [this.style(entree, n.id), ...donnees, styles, ...reglages]))];
       }
       default: return this.ordinaire(n, boucles, formulaire);
     }

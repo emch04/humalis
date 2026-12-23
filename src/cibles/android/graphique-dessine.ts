@@ -263,7 +263,7 @@ private fun DrawScope.forme(f: FormeGraphe, g: Graphe, cle: String, k: Float, st
     when (f.type) {
         "ligne" -> drawLine(trait, p(f.x, f.y), p(f.x2, f.y2), epaisseur, alpha = opacite)
         "texte" -> {
-            val style = (s ?: StyleDessine.racine).avec("t" to g.taille, "li" to null, "lp" to null).ecriture(k.toDouble()).copy(color = plein ?: encre)
+            val style = (s ?: StyleDessine.racine.avec("t" to g.taille)).avec("li" to null, "lp" to null).ecriture(k.toDouble()).copy(color = plein ?: encre)
             val t = mesureur.measure(f.texte, style, maxLines = 1, softWrap = false, density = Density(1f, 1f))
             val decale = when (f.ancre) { "end" -> t.size.width.toFloat(); "middle" -> t.size.width / 2f; else -> 0f }
             drawText(t, topLeft = p(f.x, f.y) - Offset(decale, t.firstBaseline), alpha = opacite)
