@@ -33,7 +33,7 @@ import { clavier, modificateurs, touches, ESPACES, type Option } from './styles.
 import type { CssApple } from './css.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
 import { reglablesDeLaLigne } from '../commun/largeur-native.js';
-import { conditionDEtat, conditionDuParent, ConditionsRecues, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
+import { conditionDEtat, conditionDuParent, PARTIES_DU_CODE, ConditionsRecues, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import { composantDessinable, contenuDeLAppel, menuGarde } from '../commun/composants-dessines.js';
 import { refusStyleConditionnel, seExcluent, tropDeStyles } from '../commun/styles-conditionnels.js';
@@ -1526,7 +1526,9 @@ export class GenerateurPage implements HotePage {
     // « bouton icone "…" avec nom "…" » : l'icône seule, comme sur le site ; le nom est donné à VoiceOver par le bouton.
     if (icone && noeud.reglages?.seule) return;
     if (noeud.miseEnForme) {
-      e.ligne(`TexteMisEnFormeHumalis(texte: ${this.texteMisEnForme(noeud)}).foregroundStyle(couleurHumalis(${code}))`);
+      const parties = this.exact!.partiesDe(noeud);
+      const styles = parties && PARTIES_DU_CODE.map((cle) => `, ${cle}: ${parties.get(`mef-${cle}`)!.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1')}`).join('');
+      e.ligne(`${styles ? 'TexteMisEnFormeDessineHumalis' : 'TexteMisEnFormeHumalis'}(texte: ${this.texteMisEnForme(noeud)}${styles ?? ''}).foregroundStyle(couleurHumalis(${code}))`);
       return;
     }
     const texte = this.contenuTexte(noeud.contenu, noeud.id), mots = /^Text\(verbatim: ([\s\S]*)\)$/.exec(texte)?.[1];

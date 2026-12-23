@@ -14,22 +14,35 @@ using System.Windows.Media;
 
 namespace Humalis;
 
+/// <summary>L'allure du code : celle de Windows, ou celle que le CSS d'une page dessinée donne au bloc, à son texte, aux lignes d'une différence et à un mot.</summary>
+public sealed record AllureDuCode(Brush? Fond, double Rayon, Thickness Marges, FontFamily Police, double? Taille, Brush? Encre, AllureDuCode.Teinte Ajoute, AllureDuCode.Teinte Retire, AllureDuCode.Teinte Mot, bool Defile = false)
+{
+    public sealed record Teinte(Brush? Encre, Brush? Fond);
+    private static SolidColorBrush Pinceau(byte a, byte r, byte v, byte b) { var p = new SolidColorBrush(Color.FromArgb(a, r, v, b)); p.Freeze(); return p; }
+    private static readonly Teinte vert = new(null, Pinceau(41, 46, 160, 67)), rouge = new(null, Pinceau(41, 218, 54, 51));
+    public static AllureDuCode DeWindows => new(Apparence.FondDiscret, 6, new Thickness(12), Polices.Code, null, null, vert, rouge, new(null, null));
+}
+
 /// <summary>Un TextBlock par paragraphe ; seuls les blocs qui ont changé sont refaits quand le texte s'allonge.</summary>
 public static class TexteMisEnForme
 {
-    public static FrameworkElement Vue(Func<string> texte, string? id = null)
+    public static FrameworkElement Vue(Func<string> texte, string? id = null, Func<AllureDuCode>? allure = null)
     {
         var pile = new StackPanel();
         if (id is not null) AutomationProperties.SetAutomationId(pile, id);
         var cles = new List<string>();
+        AllureDuCode? avant = null;
         new Effet(() =>
         {
             var blocs = MiseEnForme.Analyser(texte());
+            var a = allure?.Invoke();
+            // Une autre allure (le mode sombre, la taille de la fenêtre) : tout se refait.
+            if (!Equals(a, avant)) { pile.Children.Clear(); cles.Clear(); avant = a; }
             for (var i = 0; i < blocs.Count; i++)
             {
                 var cle = Cle(blocs[i]);
                 if (i < cles.Count && cles[i] == cle) continue;
-                var vue = Bloc(blocs[i]);
+                var vue = Bloc(blocs[i], a);
                 vue.Margin = new Thickness(blocs[i].Retrait * 22, i == 0 ? 0 : 8, 0, 0);
                 if (i < cles.Count) { pile.Children.RemoveAt(i); pile.Children.Insert(i, vue); cles[i] = cle; }
                 else { pile.Children.Add(vue); cles.Add(cle); }
@@ -47,12 +60,38 @@ public static class TexteMisEnForme
 
     private static string Cle(MorceauMisEnForme m) => $"{m.Gras}{m.Italique}{m.Code}{m.Lien}\u0002{m.Texte}";
 
-    private static FrameworkElement Bloc(BlocMisEnForme b)
+    /// <summary>Les lignes d'un bloc de code ; dans une différence (une ligne au moins est ajoutée), « ajoute » et « retire ». La même règle que le site.</summary>
+    internal static (string Texte, string Sorte)[] LignesDuCode(string code)
+    {
+        var lignes = code.Split('\n');
+        if (!lignes.Any(l => l.StartsWith('+')) || !lignes.All(l => l.Length == 0 || "+-@ ".Contains(l[0]))) return lignes.Select(l => (l, "")).ToArray();
+        return lignes.Select(l => (l, l.StartsWith('+') ? "ajoute" : l.StartsWith('-') ? "retire" : "")).ToArray();
+    }
+    private static FrameworkElement Code(string code, AllureDuCode a)
+    {
+        var t = new TextBlock { FontFamily = a.Police, TextWrapping = a.Defile ? TextWrapping.NoWrap : TextWrapping.Wrap };
+        if (a.Taille is { } taille) t.FontSize = taille;
+        if (a.Encre is { } encre) t.Foreground = encre;
+        foreach (var (ligne, sorte) in LignesDuCode(code))
+        {
+            if (t.Inlines.Count > 0) t.Inlines.Add(new LineBreak());
+            var run = new Run(ligne);
+            if ((sorte == "ajoute" ? a.Ajoute : sorte == "retire" ? a.Retire : null) is { } teinte) { run.Background = teinte.Fond; if (teinte.Encre is { } sienne) run.Foreground = sienne; }
+            t.Inlines.Add(run);
+        }
+        return new Border
+        {
+            Padding = a.Marges, CornerRadius = new CornerRadius(a.Rayon), Background = a.Fond,
+            Child = a.Defile ? new ScrollViewer { Content = t, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false } : t,
+        };
+    }
+
+    private static FrameworkElement Bloc(BlocMisEnForme b, AllureDuCode? a)
     {
         switch (b.Genre)
         {
             case "titre":
-                var titre = EnLigne(b.Morceaux);
+                var titre = EnLigne(b.Morceaux, a);
                 titre.FontSize = b.Nombre == 1 ? 22 : b.Nombre == 2 ? 18 : 15;
                 titre.FontWeight = FontWeights.SemiBold;
                 AutomationProperties.SetHeadingLevel(titre, (AutomationHeadingLevel)Math.Min(6, b.Nombre + 2));
@@ -62,12 +101,12 @@ public static class TexteMisEnForme
                 var marque = new TextBlock { Text = b.Numerote ? b.Nombre + "." : "•", MinWidth = 16, Margin = new Thickness(0, 0, 6, 0) };
                 DockPanel.SetDock(marque, Dock.Left);
                 ligne.Children.Add(marque);
-                ligne.Children.Add(EnLigne(b.Morceaux));
+                ligne.Children.Add(EnLigne(b.Morceaux, a));
                 return ligne;
-            case "code": return UI.Code(b.Code);
+            case "code": return Code(b.Code, a ?? AllureDuCode.DeWindows);
             case "tableau": return Tableau(b);
             case "trait": return new Border { Height = 1, Background = Brushes.Gray, Opacity = 0.35 };
-            default: return EnLigne(b.Morceaux);
+            default: return EnLigne(b.Morceaux, a);
         }
     }
 
@@ -96,7 +135,7 @@ public static class TexteMisEnForme
         return new ScrollViewer { Content = grille, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalAlignment = HorizontalAlignment.Left };
     }
 
-    private static TextBlock EnLigne(List<MorceauMisEnForme> morceaux)
+    private static TextBlock EnLigne(List<MorceauMisEnForme> morceaux, AllureDuCode? a = null)
     {
         var t = new TextBlock { TextWrapping = TextWrapping.Wrap };
         foreach (var m in morceaux)
@@ -104,7 +143,7 @@ public static class TexteMisEnForme
             var run = new Run(m.Texte);
             if (m.Gras) run.FontWeight = FontWeights.Bold;
             if (m.Italique) run.FontStyle = FontStyles.Italic;
-            if (m.Code) { run.FontFamily = Polices.Code; run.Background = Apparence.FondDiscret; }
+            if (m.Code) { run.FontFamily = a?.Police ?? Polices.Code; run.Background = a is null ? Apparence.FondDiscret : a.Mot.Fond; if (a?.Mot.Encre is { } encre) run.Foreground = encre; }
             if (m.Lien == "") { t.Inlines.Add(run); continue; }
             // L'adresse a été vérifiée (https, mailto, tel) ; elle l'est encore avant de quitter l'application.
             var lien = new Hyperlink(run);
@@ -116,3 +155,37 @@ public static class TexteMisEnForme
 }
 
 ${MISE_EN_FORME_CS}`;
+
+/** Le même texte dans une page dessinée : le CSS donne l'allure du code (Humalis/CodeDessine.cs). */
+export const CODE_DESSINE_CS = String.raw`// Produit par Humalis : le code d'un texte mis en forme, dans une page dessinée.
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
+
+namespace Humalis;
+
+public static class TexteMisEnFormeDessine
+{
+    public static FrameworkElement Vue(Func<string> texte, string? id, Func<StyleDessine[]> parties)
+    {
+        // La même allure tant que rien ne change : le texte qui s'allonge ne refait que ses derniers blocs.
+        (StyleDessine[] De, ContexteDessin X, AllureDuCode Allure)? garde = null;
+        return TexteMisEnForme.Vue(texte, id, () =>
+        {
+            var (l, x) = (parties(), Dessin.ContexteSuivi);
+            if (garde is not { } g || !g.De.SequenceEqual(l) || g.X != x) garde = g = (l, x, Lire(l, x));
+            return g.Allure;
+        });
+    }
+
+    private static AllureDuCode Lire(StyleDessine[] l, ContexteDessin x)
+    {
+        var (pre, code) = (l[0], l[1]);
+        static Brush? Fond(StyleDessine s) => s.Fonds.FirstOrDefault()?.C is { } c ? StyleDessine.Geler(new SolidColorBrush(c)) : null;
+        AllureDuCode.Teinte Teinte(StyleDessine s) => new(s.Pinceau, Fond(s));
+        var p = pre.Interieur(null, x);
+        return new AllureDuCode(Fond(pre), pre.Coins[0] * x.Z, new Thickness(p[3], p[0], p[1], p[2]), code.Police.FontFamily, Math.Max(1, code.Taille * x.Z), code.Pinceau, Teinte(l[2]), Teinte(l[3]), Teinte(l[4]), pre.DefileCote);
+    }
+}
+`;

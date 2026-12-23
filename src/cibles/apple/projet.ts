@@ -7,7 +7,7 @@ import { entreesDuMenu as pagesEntrees } from '../commun/entrees.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
 import { composantsAncres, porteursAncres } from './ancres.js';
 import { avecRiens, origineParametre, originePartage, Riens } from './riens.js';
-import { MISE_EN_FORME_APPLE } from './mise-en-forme.js';
+import { CODE_DESSINE_APPLE, MISE_EN_FORME_APPLE } from './mise-en-forme.js';
 import { experiencesParlentAuReseau, experiencesSwift } from '../commun/experiences-natif.js';
 import { NOM_TELECHARGEMENT_SWIFT, TELECHARGEMENT_BORNE_SWIFT } from './telechargement.js';
 import { parametresNoyau } from '../commun/calcul-natif.js';
@@ -1687,7 +1687,8 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   }
   const pagesCode = [...fichiers.values()].join('\n');
   ecrire('Humalis/Valeurs.swift', VALEURS_SWIFT + NOTES_SWIFT);
-  if (pagesCode.includes('TexteMisEnFormeHumalis(')) ecrire('Humalis/MiseEnForme.swift', MISE_EN_FORME_APPLE);
+  if (/TexteMisEnForme(Dessine)?Humalis\(/.test(pagesCode)) ecrire('Humalis/MiseEnForme.swift', MISE_EN_FORME_APPLE);
+  if (pagesCode.includes('TexteMisEnFormeDessineHumalis(')) ecrire('Humalis/CodeDessine.swift', CODE_DESSINE_APPLE);
   if (pagesCode.includes('HumalisJournal.')) ecrire('Humalis/Journal.swift', JOURNAL_SWIFT);
   const avecMatrices = utiliseMatrices(application);
   if (avecMatrices) ecrire('Humalis/Matrices.swift', MATRICES_SWIFT);

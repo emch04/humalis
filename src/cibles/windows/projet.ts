@@ -4,7 +4,7 @@ import { avecTon } from '../commun/ton.js';
 import { etatsPartagesCs } from './noms.js';
 import { CONNEXION_GOOGLE_CS } from './bibliotheque/connexion-google.js';
 import { partagesDuServeur } from '../commun/partages-serveur.js';
-import { MISE_EN_FORME_WPF } from './bibliotheque/mise-en-forme.js';
+import { CODE_DESSINE_CS, MISE_EN_FORME_WPF } from './bibliotheque/mise-en-forme.js';
 import { experiencesCs } from '../commun/experiences-natif.js';
 import { entiersDuCorps, fonctionsConnues, rendEntierNatif, retourEntier, signatureNative } from '../commun/entiers-natifs.js';
 import { FICHIER_ICONE_WINDOWS } from './icone.js';
@@ -982,7 +982,8 @@ ${misesAJour ? '        MisesAJour.InstallerALaFermeture();\n' : ''}    }
   if (avecWhisper) {
     for (const [chemin, contenu] of fichiersWhisperWindows('natif/whisper')) fichiers.set(chemin, contenu);
   }
-  if (/\bTexteMisEnForme\.Vue\(/.test(codePages)) fichiers.set('Humalis/MiseEnForme.cs', MISE_EN_FORME_WPF);
+  if (/\bTexteMisEnForme(Dessine)?\.Vue\(/.test(codePages)) fichiers.set('Humalis/MiseEnForme.cs', MISE_EN_FORME_WPF);
+  if (/\bTexteMisEnFormeDessine\.Vue\(/.test(codePages)) fichiers.set('Humalis/CodeDessine.cs', CODE_DESSINE_CS);
   if (/\bRecadrage\.Photo\(/.test(codePages)) fichiers.set('Humalis/Recadrage.cs', RECADRAGE_CS);
   if (/\bIconeApplication\.Nombre\(/.test(codePages)) fichiers.set('Humalis/NombreIcone.cs', NOMBRE_ICONE_CS);
   // Les réunions et les appels : LiveKit natif (livekit_ffi.dll), la caméra par Windows.Media.Capture.

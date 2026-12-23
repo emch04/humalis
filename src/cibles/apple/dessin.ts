@@ -2412,6 +2412,10 @@ struct TexteCalculeHumalis: View {
     init(_ texte: String, _ s: StyleHumalis) { self.texte = texte; self.s = s }
     var body: some View { Text(verbatim: texte).modifier(StyleTexteHumalis(s, mots: texte)) }
 }
+/** La police d'un style, à cette taille. */
+func policeHumalis(_ s: StyleHumalis, _ t: CGFloat) -> Font {
+    s.f == "monospace" ? .system(size: t, design: .monospaced).weight(graisseHumalis(s.g ?? 400)) : s.f.map { PolicesHumalis.police($0, s.g ?? 400, t, graisseHumalis(s.g ?? 400)) } ?? .system(size: t).weight(graisseHumalis(s.g ?? 400))
+}
 /** La graisse du CSS, sur l'échelle des polices du système. */
 private func poidsHumalis(_ g: Double) -> CGFloat { g < 450 ? 0 : g < 550 ? 0.23 : g < 650 ? 0.3 : g < 750 ? 0.4 : 0.56 }
 
@@ -2468,7 +2472,7 @@ struct StyleTexteHumalis: ViewModifier {
 
     private func texte(_ content: Content) -> some View {
         let t = (s.t ?? 16) * z
-        var police: Font = s.f == "monospace" ? .system(size: t, design: .monospaced).weight(graisseHumalis(s.g ?? 400)) : s.f.map { PolicesHumalis.police($0, s.g ?? 400, t, graisseHumalis(s.g ?? 400)) } ?? .system(size: t).weight(graisseHumalis(s.g ?? 400))
+        var police = policeHumalis(s, t)
         if s.it == true { police = police.italic() }
         if s.nb == true { police = police.monospacedDigit() }
         let voulue: CGFloat? = s.lp.map { $0 * z } ?? s.li.map { $0 * t }

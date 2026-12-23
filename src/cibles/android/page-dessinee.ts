@@ -7,7 +7,7 @@ import { appareilsDuBloc } from '../commun/actions-de-ligne.js';
 import type { ComposantHumalis, NoeudVue, Test, Valeur } from '../../ri/types.js';
 import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { composantDessinable, contenuDeLAppel, menuGarde } from '../commun/composants-dessines.js';
-import { conditionDEtat, conditionDuParent, ConditionsRecues, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
+import { conditionDEtat, conditionDuParent, PARTIES_DU_CODE, ConditionsRecues, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { defilementDe } from '../commun/fil.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import type { EcrivainKotlin } from './ecrivain.js';
@@ -290,7 +290,8 @@ export class EcrivainDessin {
       this.icone(e, entree ? this.lire(entree) : 'StyleDessine.plein', r.icone, r.iconeValeur);
       if (r.seule) return;
     }
-    if (n.miseEnForme) e.ligne(`RicheDessine(${style}) { TexteMisEnFormeHumalis(${this.h.texteDe(n)}) }`);
+    const parties = n.miseEnForme ? this.h.exact.partiesDe(n) : undefined;
+    if (n.miseEnForme) e.ligne(`RicheDessine(${style}) { ${parties ? 'TexteMisEnFormeDessine' : 'TexteMisEnFormeHumalis'}(${[this.h.texteDe(n), ...(parties ? PARTIES_DU_CODE.map((cle) => this.code(parties.get(`mef-${cle}`)!)) : [])].join(', ')}) }`);
     else e.ligne(`TexteDessine(${style}, ${this.h.texteDe(n)})`);
   }
 

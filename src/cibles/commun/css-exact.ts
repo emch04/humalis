@@ -262,6 +262,8 @@ const ETATS_SUIVIS: Record<string, string> = { hover: SURVOL, focus: FOCUS, 'foc
 /** La condition « l'élément est survolé », « il a le focus » : lue de la vue qui l'entoure (EtatVueHumalis), jamais du programme. */
 export interface EtatVue { type: 'etatVue'; numero: number; etat: 'survol' | 'focus' | 'descend' | 'remonte' | 'toujours' | 'largeur'; /** « @container » : la mesure du bloc et sa limite, en pixels. */ limite?: string }
 const enEtat = (si: Test): EtatVue | undefined => ((si as unknown as EtatVue).type === 'etatVue' ? (si as unknown as EtatVue) : undefined);
+/** Les parties du code d'un texte mis en forme, dans l'ordre où les applications les reçoivent. */
+export const PARTIES_DU_CODE = ['pre', 'code', 'ajoute', 'retire', 'mot'] as const;
 export const conditionDEtat = (si: Test): string | undefined => { const lu = enEtat(si); return lu && (lu.etat === 'toujours' ? TOUJOURS : lu.etat === 'largeur' ? `largeur${lu.numero}.${lu.limite}` : deLaPage(lu) ? `DefilementHumalis.${lu.etat}` : `etat${lu.numero}.${lu.etat}`); };
 /** Le sens du défilement est celui de la page entière : aucune vue ne le porte. */
 const deLaPage = (e: EtatVue): boolean => e.numero < 0;
@@ -2346,6 +2348,14 @@ export class CssExact {
         }
         case 'element': case 'widget': {
           const w = this.ajouter(n, parent, boucle, branches);
+          // « avec mise en forme » : <div class="humalis-mise-en-forme"><pre><code>…, une ligne « + », une ligne « - », et un mot de code.
+          if (n.type === 'element' && n.miseEnForme) {
+            const partie = (tag: string, classes: string[], dans: Boite, cle: string): Boite => { const b: Boite = { partieDe: { noeud: n, cle }, tag, classes: new Set(classes), parent: dans, enfants: [], branches: [] }; dans.enfants.push(b); return b; };
+            const corps = partie('div', ['humalis-mise-en-forme', ...(n.classes ?? [])], w, 'mef'), code = partie('code', [], partie('pre', [], corps, 'mef-pre'), 'mef-code');
+            partie('span', ['humalis-mef-ajoute'], code, 'mef-ajoute');
+            partie('span', ['humalis-mef-retire'], code, 'mef-retire');
+            partie('code', ['humalis-code-ligne'], partie('p', [], corps, 'mef-p'), 'mef-mot');
+          }
           // Comme sur le site : <div class="humalis-compteur"><button>−</button><output>3</output><button>+</button></div>.
           if ((this.courant.os === 'windows' || this.courant.os === 'android') && n.type === 'widget' && n.genre === 'compteur') {
             for (const [cle, tag] of [['moins', 'button'], ['valeur', 'output'], ['plus', 'button']] as const) w.enfants.push({ partieDe: { noeud: n, cle }, tag, classes: new Set(), parent: w, enfants: [], branches: [] });
