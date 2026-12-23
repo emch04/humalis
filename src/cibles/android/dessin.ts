@@ -362,7 +362,8 @@ private class NoeudTexte : NoeudDessin(), MeasurePolicy {
 
     override fun oublier() { coupes.clear(); plusLongMot = -1.0 }
     private fun couper(l: Double?): TextLayoutResult {
-        val large = if (l == null) Constraints.Infinity else ceil(l - 0.01).toInt().coerceIn(0, 200000)
+        // Comme dans un navigateur : un mot plus long que sa place reste entier et dépasse, sauf si le CSS le coupe (« overflow-wrap »).
+        val large = if (l == null) Constraints.Infinity else ceil(max(l, if (allure.uneLigne || allure.j.has("cm")) 0.0 else motLePlusLong()) - 0.01).toInt().coerceIn(0, 200000)
         return coupes.getOrPut(large) {
             val limite = if (allure.uneLigne && allure.points) 1 else allure.lignes ?: Int.MAX_VALUE
             mesureur!!.measure(texte, allure.ecriture(echelle), if (allure.points || allure.lignes != null) TextOverflow.Ellipsis else TextOverflow.Visible, softWrap = !allure.uneLigne, maxLines = max(1, limite),
@@ -380,7 +381,9 @@ private class NoeudTexte : NoeudDessin(), MeasurePolicy {
     override fun minimum(hauteur: Boolean, l: Double?): Double {
         if (hauteur) return mesurer(l, null).h
         if (allure.uneLigne) return mesurer(null, null).l
-        if (allure.j.opt("cm") == "a") return 1.0
+        return if (allure.j.opt("cm") == "a") 1.0 else motLePlusLong()
+    }
+    private fun motLePlusLong(): Double {
         if (plusLongMot < 0) plusLongMot = ceil(couper(null).multiParagraph.minIntrinsicWidth.toDouble())
         return plusLongMot
     }
@@ -592,19 +595,22 @@ private fun allure(s: StyleDessine, opacite: Float = 1f, coupeAussi: Boolean = f
 
 /** Une boîte du CSS et ce qu'elle contient. */
 @Composable
-fun BoiteDessinee(style: StyleDessine, modifier: Modifier = Modifier, opacite: Float = 1f, coupeSonContenu: Boolean = false, depuisLeBas: Boolean = false, suiviPar: FilHumalis? = null, photo: TailleDessin? = null, contenu: @Composable () -> Unit = {}) {
+fun BoiteDessinee(style: StyleDessine, modifier: Modifier = Modifier, opacite: Float = 1f, coupeSonContenu: Boolean = false, depuisLeBas: Boolean = false, suiviPar: FilHumalis? = null, photo: TailleDessin? = null, menu: String? = null, contenu: @Composable () -> Unit = {}) {
     if (style.absent) return
     // « display: contents » : la boîte s'efface, ses enfants se rangent dans celle d'au-dessus.
     if (style.d == "contents") { contenu(); return }
     val page = LocalPageDessinee.current
     if (style.fx && page != null) {
         // « position: fixed » : posé sur l'écran, devant ce qui défile et hors de ce qui coupe.
-        val lue by rememberUpdatedState<@Composable () -> Unit> { BoiteNue(style, modifier, opacite, coupeSonContenu, depuisLeBas, suiviPar, photo, contenu) }
+        val lue by rememberUpdatedState<@Composable () -> Unit> { BoiteNue(style, modifier, opacite, coupeSonContenu, depuisLeBas, suiviPar, photo, menu, contenu) }
         DisposableEffect(page) { val posee = PoseeDessin { lue() }; page.fixes += posee; onDispose { page.fixes -= posee } }
         return
     }
-    BoiteNue(style, modifier, opacite, coupeSonContenu, depuisLeBas, suiviPar, photo, contenu)
+    BoiteNue(style, modifier, opacite, coupeSonContenu, depuisLeBas, suiviPar, photo, menu, contenu)
 }
+
+/** Où en est chaque menu qui défile : le même composant, sur une autre page, s'ouvre à cette place. */
+private object PlacesDesMenus { val places = HashMap<String, Int>() }
 
 /** Le défilement le plus proche : la page, ou la zone autour. */
 private val LocalDefilementDessin = compositionLocalOf<ScrollState?> { null }
@@ -785,7 +791,7 @@ private object GesteRetenu : NestedScrollConnection {
 }
 
 @Composable
-private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, coupeSonContenu: Boolean, depuisLeBas: Boolean, suiviPar: FilHumalis?, photo: TailleDessin?, contenu: @Composable () -> Unit) {
+private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, coupeSonContenu: Boolean, depuisLeBas: Boolean, suiviPar: FilHumalis?, photo: TailleDessin?, menu: String?, contenu: @Composable () -> Unit) {
     val x = LocalContexteDessin.current
     val style = auDefilement(auSensDuDefilement(enAnimation(ecrit)))
     val noeud = remember { NoeudBoite() }
@@ -796,7 +802,17 @@ private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, co
     var m = Modifier.then(LienDessin(noeud)).then(if (trajet != null) Modifier.graphicsLayer { translationX = trajet.value } else Modifier).then(allure(style, opacite, coupeSonContenu)).then(modifier)
     if (style.retientLeGeste) m = m.nestedScroll(GesteRetenu).then(if (style.defile) Modifier else Modifier.scrollable(rememberScrollableState { it }, Orientation.Vertical))
     if (style.defile || style.defileCote) {
-        val etat = rememberScrollState(if (depuisLeBas) Int.MAX_VALUE else 0)
+        val etat = if (menu != null) remember(menu) { ScrollState(PlacesDesMenus.places[menu] ?: 0) } else rememberScrollState(if (depuisLeBas) Int.MAX_VALUE else 0)
+        // Seul un geste déplace la place gardée : un menu encore vide, plus court que sa place, ne l'efface pas.
+        if (menu != null) LaunchedEffect(etat) {
+            var touche = false
+            snapshotFlow { Triple(etat.value, etat.isScrollInProgress, etat.maxValue) }.collect { (y, geste, fin) ->
+                val gardee = PlacesDesMenus.places[menu]
+                if (geste) { touche = true; PlacesDesMenus.places[menu] = y }
+                // Son contenu vient d'arriver : il reprend sa place.
+                else if (!touche && gardee != null && fin != Int.MAX_VALUE && y < min(gardee, fin)) etat.scrollTo(min(gardee, fin))
+            }
+        }
         noeud.defilement = etat
         m = if (style.defileCote) m.horizontalScroll(etat) else m.verticalScroll(etat)
         if (depuisLeBas) LaunchedEffect(etat, suiviPar) { suivreLaFin(etat, suiviPar) }

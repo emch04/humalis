@@ -1372,9 +1372,10 @@ object ErreursRattrapees {
     private val dites = HashSet<String>()
     var signaler: ((Throwable) -> Unit)? = null
 
-    /** La même raison ne s'écrit qu'une fois. */
+    /** La raison, et la ligne Humalis qui l'a demandée ; la même ne s'écrit qu'une fois. */
     fun noter(erreur: Throwable) {
-        val raison = erreur.message ?: erreur.javaClass.simpleName
+        val ligne = HumalisLignes.ligne(erreur)
+        val raison = (erreur.message ?: erreur.javaClass.simpleName) + if (ligne.isEmpty()) "" else " (" + ligne + ")"
         if (synchronized(dites) { dites.size < 200 && dites.add(raison) }) android.util.Log.w("Humalis", raison)
     }
 }

@@ -5,7 +5,7 @@
  */
 import type { Valeur } from '../../ri/types.js';
 
-const PEUVENT_REFUSER = new Set<Valeur['type']>(['appel', 'generaliste', 'element', 'listeRepetee', 'operationNombre', 'listeAvecFonction', 'dateDecalee', 'joursEntre', 'intervalle', 'symbolique']);
+const PEUVENT_REFUSER = new Set<Valeur['type']>(['appel', 'generaliste', 'element', 'listeRepetee', 'operationNombre', 'listeAvecFonction', 'dateDecalee', 'joursEntre', 'intervalle', 'symbolique', 'gpu', 'optimiser', 'affecter', 'fichierModele']);
 
 /** Vrai si le calcul de cette valeur peut refuser celle qu'on lui donne. */
 export const peutRefuser = (v: Valeur): boolean => PEUVENT_REFUSER.has(v.type);

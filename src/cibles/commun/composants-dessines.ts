@@ -8,6 +8,33 @@ import type { ComposantHumalis, NoeudVue } from '../../ri/types.js';
 
 const copies = new WeakMap<object, NoeudVue[]>();
 
+const menus = new WeakMap<object, string>();
+
+/** Combien de liens vers des pages contient cette partie ; une boucle n'en écrit qu'un, quel que soit le nombre de ses lignes. */
+function liensVersDesPages(noeud: unknown): number {
+  if (Array.isArray(noeud)) return noeud.reduce((n: number, x) => n + liensVersDesPages(x), 0);
+  if (!noeud || typeof noeud !== 'object') return 0;
+  const o = noeud as { type?: unknown; genre?: unknown; cible?: unknown };
+  if (o.type === 'element' && o.genre === 'lien') return typeof o.cible === 'string' ? 1 : 0;
+  return Object.values(noeud).reduce((n: number, x) => n + liensVersDesPages(x), 0);
+}
+function nommerLesMenus(vue: NoeudVue[], composant: string): void {
+  let numero = 0;
+  const visiter = (noeud: unknown): void => {
+    if (Array.isArray(noeud)) return noeud.forEach(visiter);
+    if (!noeud || typeof noeud !== 'object') return;
+    if ((noeud as { type?: unknown }).type === 'bloc') { numero++; if (liensVersDesPages(noeud) >= 2) menus.set(noeud, `${composant}/${numero}`); }
+    Object.values(noeud).forEach(visiter);
+  };
+  visiter(vue);
+}
+
+/**
+ * Le menu d'un composant (un bloc avec au moins deux liens vers des pages) : s'il défile, il garde sa place d'une page à l'autre, comme
+ * un menu fixe. La clé est la même partout où le composant est appelé. Rien pour une liste : elle repart du haut.
+ */
+export const menuGarde = (bloc: NoeudVue): string | undefined => menus.get(bloc);
+
 const dessinables = new WeakMap<ComposantHumalis, boolean>();
 
 /**
@@ -31,6 +58,7 @@ export function contenuDeLAppel(appel: Extract<NoeudVue, { type: 'composant' }>,
   if (!lu) {
     lu = structuredClone(composant.vue);
     copies.set(appel, lu);
+    nommerLesMenus(lu, composant.nom);
   }
   return lu;
 }

@@ -1725,20 +1725,41 @@ private struct AuMoinsLaVueHumalis: Layout {
 }
 
 /** Une boîte CSS : sa mise en page, puis ce qui la décore. */
+/** Où en est chaque menu qui défile : le même composant, sur une autre page ou au retour, s'y replace. */
+@MainActor private enum PlacesDesMenusHumalis { static var places: [String: CGFloat] = [:] }
+private struct PlaceDuMenuHumalis: ViewModifier {
+    let menu: String
+    @State private var place: ScrollPosition
+    init(_ menu: String) {
+        self.menu = menu
+        _place = State(initialValue: ScrollPosition(y: PlacesDesMenusHumalis.places[menu] ?? 0))
+    }
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($place)
+            // Seul un geste déplace la place gardée : un menu encore vide, plus court que sa place, ne l'efface pas.
+            .onScrollPhaseChange { _, phase, contexte in if phase == .idle { PlacesDesMenusHumalis.places[menu] = contexte.geometry.contentOffset.y + contexte.geometry.contentInsets.top } }
+            .onAppear { if let y = PlacesDesMenusHumalis.places[menu] { place.scrollTo(y: y) } }
+    }
+}
+
 struct BoiteHumalis<Contenu: View>: View {
     let s: StyleHumalis
     /** « defilement interne depuis le bas » : la zone s'ouvre sur sa fin et la suit ; nommée, le fil dit si la personne est remontée. */
     let depuisLeBas: Bool
     let suiviPar: FilHumalis?
+    /** Le menu d'un composant : s'il défile, il garde sa place d'une page à l'autre. */
+    let menu: String?
     @ViewBuilder let contenu: () -> Contenu
     @Environment(\.echelleHumalis) private var z
     @Environment(\.vueHumalis) private var vue
     @Environment(\.fondEtenduHumalis) private var fondEtendu
 
-    init(_ s: StyleHumalis, depuisLeBas: Bool = false, suiviPar: FilHumalis? = nil, @ViewBuilder contenu: @escaping () -> Contenu) {
+    init(_ s: StyleHumalis, depuisLeBas: Bool = false, suiviPar: FilHumalis? = nil, menu: String? = nil, @ViewBuilder contenu: @escaping () -> Contenu) {
         self.s = s
         self.depuisLeBas = depuisLeBas
         self.suiviPar = suiviPar
+        self.menu = menu
         self.contenu = contenu
     }
 
@@ -1762,7 +1783,7 @@ struct BoiteHumalis<Contenu: View>: View {
     @ViewBuilder private var corps: some View {
         if s.sc == true {
             Group {
-                if depuisLeBas { DefilementDuFilHumalis(suiviPar: suiviPar) { deroule } } else { ScrollView(.vertical) { deroule } }
+                if depuisLeBas { DefilementDuFilHumalis(suiviPar: suiviPar) { deroule } } else if let menu { ScrollView(.vertical) { deroule }.modifier(PlaceDuMenuHumalis(menu)) } else { ScrollView(.vertical) { deroule } }
             }
             .scrollIndicators(s.sn == true ? .never : .automatic)
             #if os(iOS)
@@ -1822,19 +1843,21 @@ struct BoiteEffaceeHumalis<Contenu: View, Autour: View>: View {
     let s: StyleHumalis
     let depuisLeBas: Bool
     let suiviPar: FilHumalis?
+    let menu: String?
     let contenu: () -> Contenu
     let autour: (BoiteHumalis<Contenu>) -> Autour
 
-    init(_ s: StyleHumalis, depuisLeBas: Bool = false, suiviPar: FilHumalis? = nil, @ViewBuilder contenu: @escaping () -> Contenu, @ViewBuilder autour: @escaping (BoiteHumalis<Contenu>) -> Autour) {
+    init(_ s: StyleHumalis, depuisLeBas: Bool = false, suiviPar: FilHumalis? = nil, menu: String? = nil, @ViewBuilder contenu: @escaping () -> Contenu, @ViewBuilder autour: @escaping (BoiteHumalis<Contenu>) -> Autour) {
         self.s = s
         self.depuisLeBas = depuisLeBas
         self.suiviPar = suiviPar
+        self.menu = menu
         self.contenu = contenu
         self.autour = autour
     }
 
     var body: some View {
-        if s.d == "contents" { contenu() } else { autour(BoiteHumalis(s, depuisLeBas: depuisLeBas, suiviPar: suiviPar, contenu: contenu)) }
+        if s.d == "contents" { contenu() } else { autour(BoiteHumalis(s, depuisLeBas: depuisLeBas, suiviPar: suiviPar, menu: menu, contenu: contenu)) }
     }
 }
 

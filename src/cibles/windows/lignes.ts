@@ -65,6 +65,7 @@ public static class HumalisLignes
 
     public static void Installer(Application application)
     {
+        V.NoterRefus = Journaliser;
         application.DispatcherUnhandledException += (_, evenement) => Journaliser(evenement.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, evenement) => Journaliser(evenement.ExceptionObject as Exception);
     }

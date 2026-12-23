@@ -35,7 +35,7 @@ import { nomStyleNatif } from '../commun/styles-natifs.js';
 import { reglablesDeLaLigne } from '../commun/largeur-native.js';
 import { conditionDEtat, conditionDuParent, ConditionsRecues, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
-import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
+import { composantDessinable, contenuDeLAppel, menuGarde } from '../commun/composants-dessines.js';
 import { refusStyleConditionnel, seExcluent, tropDeStyles } from '../commun/styles-conditionnels.js';
 
 /** « avec style "choisi" si … » : des classes et leur condition. */
@@ -1597,7 +1597,7 @@ export class GenerateurPage implements HotePage {
         return true;
       }
       if (!['section', 'bloc', 'contenu', 'entete', 'pied', 'colonne', 'ligne', 'grille', 'menu'].includes(noeud.genre)) return false;
-      this.boiteExacte(e, noeud, () => this.ecrireCorps(e, sansBoutonDuBloc(noeud).corps), [...this.clicDuBloc(noeud), ...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id)], undefined, defilementDe(noeud.options)?.depuisLeBas ? `, ${this.filSuivi(noeud)}` : '');
+      this.boiteExacte(e, noeud, () => this.ecrireCorps(e, sansBoutonDuBloc(noeud).corps), [...this.clicDuBloc(noeud), ...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id)], undefined, defilementDe(noeud.options)?.depuisLeBas ? `, ${this.filSuivi(noeud)}` : menuGarde(noeud) ? `, menu: ${chaineSwift(menuGarde(noeud)!)}` : '');
       return true;
     }
     if (noeud.type === 'widget' && noeud.genre === 'icone') {

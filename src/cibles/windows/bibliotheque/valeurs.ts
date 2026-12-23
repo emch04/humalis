@@ -102,6 +102,8 @@ ${DECIMAUX_OCTETS_CS}
     };
 
     private static readonly HashSet<string> refusDits = new();
+    /// <summary>Écrit un refus au journal ; l'application y met la ligne Humalis (HumalisLignes.Installer).</summary>
+    public static Action<Exception> NoterRefus = e => System.Diagnostics.Trace.WriteLine("Humalis : " + e.Message);
 
     /// <summary>Une valeur lue pendant l'affichage : une date illisible, une position hors de la liste, un texte qui n'est pas un nombre donnent une valeur vide, et le journal dit pourquoi. Dans une action, la même erreur arrive à « essayer », ou s'affiche.</summary>
     public static object? OuVide(Func<object?> lire) => OuVide<object?>(lire, null);
@@ -111,7 +113,9 @@ ${DECIMAUX_OCTETS_CS}
         try { return lire(); }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            lock (refusDits) if (refusDits.Count < 200 && refusDits.Add(e.Message)) System.Diagnostics.Trace.WriteLine("Humalis : " + e.Message);
+            bool neuf;
+            lock (refusDits) neuf = refusDits.Count < 200 && refusDits.Add(e.Message);
+            if (neuf) NoterRefus(e);
             return vide;
         }
     }

@@ -607,7 +607,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             else if (libre < 0) {
                 // Trop large : comme en CSS, une piste « auto » se resserre vers son contenu minimal pour tenir dans la place.
                 val reste = max(0.0, w - ecartsC - (0 until nc).filter { pistes[it].m != null }.sumOf { largeurs[it] })
-                pistesAuto(autos.map { contenu(it, 0.0) }, autos.map { largeurs[it] }, reste).forEachIndexed { i, v -> largeurs[autos[i]] = v }
+                pistesAuto(autos.map { contenuMinimal(it) }, autos.map { largeurs[it] }, reste).forEachIndexed { i, v -> largeurs[autos[i]] = v }
             }
         } else if (totalFr > 0) for (k in 0 until nc) if (pistes[k].fr != null) largeurs[k] = contenu(k, null)
         // Les rangées.
