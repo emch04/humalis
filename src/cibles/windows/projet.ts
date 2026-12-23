@@ -1,3 +1,4 @@
+import { NOMBRE_ICONE_CS } from '../commun/nombre-icone.js';
 import { avecTon } from '../commun/ton.js';
 import { etatsPartagesCs } from './noms.js';
 import { CONNEXION_GOOGLE_CS } from './bibliotheque/connexion-google.js';
@@ -978,6 +979,7 @@ ${misesAJour ? '        MisesAJour.InstallerALaFermeture();\n' : ''}    }
   }
   if (/\bTexteMisEnForme\.Vue\(/.test(codePages)) fichiers.set('Humalis/MiseEnForme.cs', MISE_EN_FORME_WPF);
   if (/\bRecadrage\.Photo\(/.test(codePages)) fichiers.set('Humalis/Recadrage.cs', RECADRAGE_CS);
+  if (/\bIconeApplication\.Nombre\(/.test(codePages)) fichiers.set('Humalis/NombreIcone.cs', NOMBRE_ICONE_CS);
   // Les réunions et les appels : LiveKit natif (livekit_ffi.dll), la caméra par Windows.Media.Capture.
   const avecReunion = /\bReunion\.(Vue|Rejoindre|Quitter)\(/.test(codePages);
   if (avecReunion) fichiers.set('Humalis/Reunion.cs', REUNION_CS);

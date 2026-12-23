@@ -387,6 +387,9 @@ export class EcrivainActions {
       case 'vibration':
         e.ligne('vibrer()');
         return;
+      case 'nombreIcone':
+        e.ligne(`nombreSurIcone(nombre(${this.v.x(a.valeur)}))`);
+        return;
       case 'activationNotifications':
         e.ligne('activerNotifications()');
         return;

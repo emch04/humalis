@@ -1553,6 +1553,8 @@ type ActionSeule =
   | { type: 'verificationIdentite'; alors: Action[]; sinon: Action[] }
   /** « vibrer ». */
   | { type: 'vibration' }
+  /** « afficher nonLues sur l'icone » : zéro efface le nombre. */
+  | { type: 'nombreIcone'; valeur: Valeur }
   /** Un geste sur la réunion en cours : micro, caméra, écran, main ; « rejoindre » porte le nom de la salle. */
   | { type: 'gesteReunion'; geste: 'rejoindre' | 'quitter' | 'couperMicro' | 'activerMicro' | 'couperCamera' | 'activerCamera' | 'partagerEcran' | 'arreterPartage' | 'leverMain' | 'baisserMain'; valeur?: Valeur }
   /** « commencer activite "livraison" », « terminer activite … ». */

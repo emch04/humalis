@@ -844,6 +844,9 @@ export class GenerateurMoteur extends GenerateurPage {
       case 'vibration':
         e.ligne('appareil.vibrer();');
         return true;
+      case 'nombreIcone':
+        e.ligne(`appareil.nombreSurIcone(${x(action.valeur)});`);
+        return true;
       case 'son':
         if (action.valeur && this.moteur.sonsSuivis) {
           e.ligne(`jouerSonSuivi(${x(action.valeur)}${action.volume ? `, ${x(action.volume)}` : ''});`);

@@ -6184,6 +6184,31 @@ commande.client` makes these accounts' live activity refresh while the app is cl
 iPhone through the activity's token (which the app sends to `/auth/activites`), on Android
 through a Firebase data message.
 
+#### The number on the icon
+
+`afficher nonLus sur l'icone` puts a number on the app's icon, like the count of unread
+messages. Zero clears it. Write it in an event, an action, a timer, `quand la page se charge :`
+or `en arriere plan :`.
+
+```humalis
+page "accueil" :
+    titre "Courrier"
+    variable nonLus = 3
+    bouton "Tout lire"
+    quand l'utilisateur clique sur "Tout lire" :
+        changer nonLus par 0
+        afficher nonLus sur l'icone
+```
+
+| Where | What happens |
+|---|---|
+| iPhone, iPad | the number on the home screen, if the person accepted notifications (`activer notifications`) |
+| Mac | the number in the Dock; without that permission, it goes away with the app |
+| Android | the icon counts the notifications present: the latest one carries the number, zero removes them. Depending on the phone, it is a dot or a number |
+| Windows | a badge on the taskbar, while the app is open ("99+" above 99) |
+| Desktop (`--cible linux`) | the Mac Dock, the Windows taskbar, and the Linux desktops that can show it |
+| Web | the icon of a site installed as an app, if the browser supports it; nothing in a tab |
+
 #### Device features
 
 On the Apple and Android targets, and on the web, a page can use the device. These phrases are written in an event,

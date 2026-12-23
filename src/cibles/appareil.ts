@@ -11,12 +11,14 @@ import { reglablesSansBord } from './commun/largeur-native.js';
 
 /** `android` : la construction existe aussi sur la cible Android. */
 /** `windows` : la construction existe aussi sur la cible Windows. */
+/** `bureau` : le bureau (Electron) la prend aussi. */
 /** `web` : le navigateur la prend aussi (la cible web). */
-const CONSTRUCTIONS: { motif: RegExp; nom: string; android?: true; windows?: true; web?: true }[] = [
+const CONSTRUCTIONS: { motif: RegExp; nom: string; android?: true; windows?: true; web?: true; bureau?: true }[] = [
   { motif: /"type":"prisePhoto"/, android: true, web: true, nom: '« photo dans … »' },
   { motif: /"type":"scanCode"/, android: true, web: true, nom: '« scanner code dans … »' },
   { motif: /"type":"verificationIdentite"/, android: true, web: true, nom: '« verifier identite »' },
   { motif: /"type":"vibration"/, android: true, web: true, nom: '« vibrer »' },
+  { motif: /"type":"nombreIcone"/, android: true, windows: true, web: true, bureau: true, nom: '« afficher … sur l’icone »' },
   { motif: /"genre":"signature"/, android: true, web: true, nom: '« signature dans … »' },
   { motif: /"horsLigne":true/, android: true, web: true, nom: '« avec hors ligne »' },
   { motif: /"type":"localisation"/, android: true, web: true, nom: '« position dans … »' },
@@ -81,7 +83,8 @@ export function verifierAppareilPourLaCible(application: Application, cible: str
   if (cible === 'web') return [...sansWeb, ...verifierPourLeNavigateur(application)];
   const diagnostics: Diagnostic[] = [...sansWeb];
   const lieux = [...application.ecrans, ...application.composants, ...[application.disposition?.entete?.ecran, application.disposition?.pied?.ecran, application.ouverture?.ecran].flatMap((e) => (e ? [e] : []))];
-  for (const { motif, nom, android, windows, web } of CONSTRUCTIONS) {
+  for (const { motif, nom, android, windows, web, bureau } of CONSTRUCTIONS) {
+    if (bureau && cible === 'desktop') continue;
     if (android && cible === 'android') continue;
     if (windows && cible === 'windows') continue;
     const lieu = lieux.find((e) => motif.test(JSON.stringify(e)));

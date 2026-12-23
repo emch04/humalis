@@ -763,6 +763,16 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     exemple: 'page "p" :\n    titre "P"\n    variable v = ""\n    bouton "Go"\n    quand l\'utilisateur clique sur "Go" :\n        vibrer',
   }),
   mot({
+    mot: 'afficher sur l’icone', accentue: 'afficher sur l’icône',
+    categorie: 'action',
+    concept: 'action.nombreIcone',
+    contextes: ['option'],
+    cibles: ecran('navigator.setAppBadge', null),
+    couvre: [],
+    description: '« afficher nonLues sur l’icone » : le nombre posé sur l’icône de l’application ; zéro l’efface.',
+    exemple: 'page "p" :\n    titre "P"\n    variable n = 3\n    bouton "Go"\n    quand l\'utilisateur clique sur "Go" :\n        afficher n sur l\'icone',
+  }),
+  mot({
     mot: 'identite', accentue: 'identité',
     categorie: 'action',
     concept: 'action.verifierIdentite',
