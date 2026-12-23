@@ -63,6 +63,8 @@ public sealed partial class StyleDessine
     /// <summary>Une partie de graphique : « stroke », « fill », « stroke-width », et « vector-effect: non-scaling-stroke ».</summary>
     public Color? ContourTrait, Remplissage;
     public double? EpaisseurTrait;
+    /// <summary>« text-underline-offset », sous la ligne de base.</summary>
+    public double? SousLeTexte;
     public bool TraitFixe;
     /// <summary>La couleur de la valeur d'une barre de progression.</summary>
     public Color? Valeur;
@@ -125,7 +127,7 @@ public sealed partial class StyleDessine
         double[]? Deux(string nom) => j.TryGetProperty(nom, out var l) && l.ValueKind == JsonValueKind.Array ? l.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null;
         Echelle = Deux("ec"); PointFixe = Deux("oo");
         Cache = B("cach"); Traverse = B("pe");
-        Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
+        Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); ContourTrait = C("st"); Remplissage = C("fl"); EpaisseurTrait = N("sw"); SousLeTexte = N("uo"); TraitFixe = B("ve"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); SansBarre = B("sn"); Accroche = B("sp"); EnPlace = B("ep"); AccrochePar = T("sa");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
         Famille = T("f"); Casse = T("cas"); Encre = C("c") ?? Colors.Black;
         UneLigne = B("nw"); Points = B("el"); Italique = B("it"); Tabulaire = B("nb"); Coupure = T("cm");

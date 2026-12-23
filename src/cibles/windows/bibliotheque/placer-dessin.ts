@@ -50,6 +50,20 @@ public static class LettresDessin
         for (var i = 0; i < t.Length; i++) a[i] = (avance(t[i]) + (i + 1 < t.Length ? crenage(t[i], t[i + 1]) : 0)) * taille + ecart;
         return a;
     }
+
+    /// <summary>« text-underline-offset », ou la place qu'un navigateur donne au trait : juste sous la ligne de base. En points, sous elle.</summary>
+    public static double PlaceDuTrait(double? voulue, double epais) => voulue ?? Math.Max(1, Math.Ceiling(epais / 2));
+
+    /// <summary>Le trait sous un texte s'interrompt autour des jambages (« p », « j ») au lieu de les barrer : ses morceaux, de gauche à droite.</summary>
+    public static IEnumerable<(double De, double A)> Morceaux(double debut, double fin, IEnumerable<(double De, double A)> jambages, double marge)
+    {
+        foreach (var (de, a) in jambages.OrderBy(j => j.De))
+        {
+            if (de - marge > debut) yield return (debut, Math.Min(fin, de - marge));
+            debut = Math.Max(debut, a + marge);
+        }
+        if (fin > debut) yield return (debut, fin);
+    }
 }
 
 /// <summary>Une mesure du CSS : des points, un pourcentage, une part de l'écran, ou la plus grande et la plus petite de plusieurs.</summary>

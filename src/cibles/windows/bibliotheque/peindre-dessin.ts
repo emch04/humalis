@@ -495,7 +495,7 @@ public sealed class TexteDessine : FrameworkElement
     /// <summary>« letter-spacing » : les avances de chaque lettre, les mêmes pour mesurer et pour dessiner. Null : WPF pose le texte lui-même.</summary>
     private (GlyphTypeface Police, ushort[] Rangs, double[] Avances)? LettreALettre(string t)
     {
-        if (allure.Espacement == 0 || !allure.Police.TryGetGlyphTypeface(out var police)) return null;
+        if ((allure.Espacement == 0 && allure.Trait is null) || !allure.Police.TryGetGlyphTypeface(out var police)) return null;
         var (signes, largeursDeLettre) = (police.CharacterToGlyphMap, police.AdvanceWidths);
         if (!t.All(c => signes.ContainsKey(c))) return null;
         double Seule(char c) => largeursDeLettre[signes[c]];
@@ -604,6 +604,19 @@ public sealed class TexteDessine : FrameworkElement
         }
     }
 
+    /// <summary>Ce que chaque lettre occupe à la hauteur du trait : la queue d'un « p », le bas d'une virgule.</summary>
+    private static IEnumerable<(double De, double A)> Jambages(GlyphTypeface police, ushort[] rangs, double[] avances, double x, double t, double sous, double epais)
+    {
+        for (var i = 0; i < rangs.Length; x += avances[i++])
+        {
+            var lettre = police.GetGlyphOutline(rangs[i], t, t);
+            var tour = lettre.Bounds;
+            if (tour.IsEmpty || tour.Bottom <= sous) continue;
+            var dedans = Geometry.Combine(lettre, new RectangleGeometry(new Rect(tour.Left, sous, tour.Width, epais)), GeometryCombineMode.Intersect, null).Bounds;
+            if (!dedans.IsEmpty) yield return (x + dedans.Left, x + dedans.Right);
+        }
+    }
+
     private void Ecrire(DrawingContext dc, string ligne, double x, double pied)
     {
         if (LettreALettre(ligne) is { } lettres)
@@ -612,10 +625,15 @@ public sealed class TexteDessine : FrameworkElement
             var t = allure.Taille * Z;
             var ppp = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             dc.DrawGlyphRun(allure.Pinceau, new GlyphRun(police, 0, false, t, (float)ppp, rangs, new Point(x, pied), avances, null, null, null, null, null, null));
-            // Le trait sous le texte, ou celui qui le barre, à la place et à l'épaisseur que donne la police.
-            void Trait(double y, double epais) => dc.DrawRectangle(allure.Pinceau, null, new Rect(x, y, Math.Max(0, avances.Sum()), Math.Max(epais * t, 1 / ppp)));
-            if (allure.Trait == "u") Trait(pied + Math.Abs(police.UnderlinePosition) * t, police.UnderlineThickness);
-            else if (allure.Trait == "b") Trait(pied - Math.Abs(police.StrikethroughPosition) * t, police.StrikethroughThickness);
+            var fin = x + avances.Sum();
+            if (allure.Trait == "u")
+            {
+                var epais = Math.Max(Z, t / 10);
+                var sous = LettresDessin.PlaceDuTrait(allure.SousLeTexte, epais / Z) * Z;
+                foreach (var (de, a) in LettresDessin.Morceaux(x, fin, Jambages(police, rangs, avances, x, t, sous, epais), epais))
+                    dc.DrawRectangle(allure.Pinceau, null, new Rect(de, pied + sous, a - de, epais));
+            }
+            else if (allure.Trait == "b") dc.DrawRectangle(allure.Pinceau, null, new Rect(x, pied - Math.Abs(police.StrikethroughPosition) * t, Math.Max(0, fin - x), Math.Max(police.StrikethroughThickness * t, 1 / ppp)));
             return;
         }
         var f = Mettre(ligne);

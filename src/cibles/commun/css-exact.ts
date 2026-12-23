@@ -89,6 +89,8 @@ export interface StyleJ {
   sk?: Mesure;
   /** « order », « text-decoration: underline », « pointer-events: none ». */
   or?: number; td?: string; pe?: boolean;
+  /** Windows : « text-underline-offset », en pixels sous la ligne de base. */
+  uo?: number;
   /** La couleur du texte indicatif (« ::placeholder »). */
   ph?: CouleurJ;
   /** « accent-color » : la couleur d'une case cochée, ou de l'action vers la droite d'une ligne qui glisse. */
@@ -3075,6 +3077,8 @@ export class CssExact {
         case 'order': s.or = Number(v) || 0; break;
         case 'pointer-events': if (v === 'none') s.pe = true; else delete s.pe; break;
         case 'text-decoration': case 'text-decoration-line': if (/\bunderline\b/.test(v)) s.td = 'u'; else if (/\bline-through\b/.test(v)) s.td = 'b'; else delete s.td; break;
+        // Les autres systèmes placent le trait eux-mêmes.
+        case 'text-underline-offset': { const m = this.courant.os === 'windows' ? mesure(v, { ...contexte0, taille: h.t }) : undefined; if (m?.p !== undefined) s.uo = m.p; else delete s.uo; break; }
         case 'display': {
           if (v === 'none') { s.d = 'none'; break; }
           // La boîte s'efface : ses enfants se rangent dans celle d'au-dessus. Sous Windows, elle reste une boîte simple.
