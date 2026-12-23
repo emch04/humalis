@@ -25,6 +25,12 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.core.Spring
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.layout.onSizeChanged
@@ -670,27 +676,62 @@ private fun auDefilement(style: StyleDessine): StyleDessine {
 /** Le trajet d'une ligne qui glisse : sa boîte entière le suit, fond compris, sans se remettre en page. */
 private val LocalTrajetDessin = compositionLocalOf<State<Float>?> { null }
 private val ligneGlissee = StyleDessine.lire("{\"d\":\"block\",\"as\":\"x\"}")
-private val actionsGlissees = StyleDessine.lire("{\"d\":\"flex\",\"ab\":true,\"z\":-1,\"to\":{\"p\":0},\"ri\":{\"p\":0},\"bo\":{\"p\":0}}")
-private val actionGlissee = StyleDessine.lire("{\"d\":\"flex\",\"ai\":\"c\",\"jc\":\"c\",\"pa\":[0,22,0,22],\"fo\":[{\"c\":[0.82,0.16,0.18,1]}],\"c\":[1,1,1,1],\"t\":15,\"g\":600,\"li\":1.3,\"nw\":true}")
+private val actionsGlissees = StyleDessine.lire("{\"d\":\"flex\",\"jc\":\"e\",\"ab\":true,\"oh\":true,\"z\":-1,\"to\":{\"p\":0},\"ri\":{\"p\":0},\"bo\":{\"p\":0},\"le\":{\"p\":0}}")
+private val rouge = org.json.JSONArray("[{\"c\":[0.82,0.16,0.18,1]}]")
+private val actionGlissee = StyleDessine.lire("{\"d\":\"flex\",\"ai\":\"c\",\"jc\":\"c\",\"pa\":[0,22,0,22],\"c\":[1,1,1,1],\"t\":15,\"g\":600,\"li\":1.3,\"nw\":true}")
+private val iconeGlissee = StyleDessine.lire("{\"d\":\"block\",\"la\":{\"p\":22},\"ha\":{\"p\":22},\"c\":[1,1,1,1]}")
 
-/** « action en glissant » dans une page dessinée : la ligne glisse vers la gauche et montre ses actions ; TalkBack les propose. */
+/**
+ * « action en glissant » dans une page dessinée : la ligne suit le doigt vers la gauche, son action apparaît dessous. Passé le tiers de la
+ * largeur, l'appareil vibre et relâcher la joue ; relâcher avant remet la ligne en place. Plusieurs actions restent ouvertes, au choix.
+ * TalkBack les propose.
+ */
 @Composable
-fun GlisserDessine(actions: List<ActionHumalis>, contenu: @Composable () -> Unit) {
+fun GlisserDessine(ligne: StyleDessine, actions: List<ActionHumalis>, contenu: @Composable () -> Unit) {
+    val seule = actions.size == 1
     var largeur by remember { mutableFloatStateOf(0f) }
+    var toute by remember { mutableFloatStateOf(0f) }
     var decalage by remember { mutableFloatStateOf(0f) }
     var tenue by remember { mutableStateOf(false) }
-    val trajet = animateFloatAsState(decalage, if (tenue) snap() else spring(), label = "glisser")
-    val geste = Modifier.semantics { customActions = actions.map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } } }.pointerInput(Unit) {
+    var franchi by remember { mutableStateOf(false) }
+    val portee = rememberCoroutineScope()
+    val vibreur = LocalHapticFeedback.current
+    val lues by rememberUpdatedState(actions)
+    val trajet = animateFloatAsState(decalage, if (tenue) snap() else spring(stiffness = Spring.StiffnessMediumLow), label = "glisser")
+    val geste = Modifier.onSizeChanged { toute = it.width.toFloat() }.semantics { customActions = actions.map { a -> CustomAccessibilityAction(a.titre) { a.faire(); true } } }.pointerInput(seule) {
         detectHorizontalDragGestures(
             onDragStart = { tenue = true },
-            // Passé la moitié, les actions restent ouvertes ; sinon la ligne revient.
-            onDragEnd = { tenue = false; decalage = if (-decalage > largeur / 2) -largeur else 0f },
-            onDragCancel = { tenue = false; decalage = 0f },
-        ) { c, de -> c.consume(); decalage = (decalage + de).coerceIn(-largeur, 0f) }
+            onDragEnd = {
+                tenue = false
+                if (!seule) decalage = if (-decalage > largeur / 2) -largeur else 0f
+                else if (!franchi) decalage = 0f
+                else {
+                    decalage = -toute
+                    lues.firstOrNull()?.faire?.invoke()
+                    // La ligne que l'action n'a pas retirée revient.
+                    portee.launch { delay(450); franchi = false; decalage = 0f }
+                }
+            },
+            onDragCancel = { tenue = false; franchi = false; decalage = 0f },
+        ) { c, de ->
+            c.consume()
+            decalage = (decalage + de).coerceIn(if (seule) -toute else -largeur, 0f)
+            val passe = seule && -decalage > toute / 3
+            if (passe != franchi) { franchi = passe; if (passe) vibreur.performHapticFeedback(HapticFeedbackType.LongPress) }
+        }
     }
+    val fond = remember(ligne, seule) { actionsGlissees.avec("ar" to ligne.j.opt("ar"), "fo" to if (seule) rouge else null) }
     BoiteDessinee(ligneGlissee, geste) {
-        BoiteDessinee(actionsGlissees, Modifier.onSizeChanged { largeur = it.width.toFloat() }.alpha(if (decalage == 0f && trajet.value == 0f) 0f else 1f).clearAndSetSemantics { }) {
-            for (a in actions) BoutonDessine(actionGlissee, { decalage = 0f; a.faire() }) { TexteDessine(actionGlissee, a.titre) }
+        // Au repos, rien ne se voit et rien ne se touche.
+        if (decalage != 0f || trajet.value != 0f) BoiteDessinee(fond, Modifier.clearAndSetSemantics { }) {
+            if (seule) BoiteDessinee(actionGlissee) {
+                val a = actions[0]
+                if (a.icone != null) IconeDessinee(iconeGlissee, "", a.icone, modifier = Modifier.graphicsLayer { val k = if (franchi) 1.2f else 1f; scaleX = k; scaleY = k }) else TexteDessine(actionGlissee, a.titre)
+            }
+        }
+        // Mesurées dès le départ : la ligne s'arrête à leur largeur.
+        if (!seule) BoiteDessinee(remember(fond) { fond.avec("fo" to null, "le" to null) }, Modifier.onSizeChanged { largeur = it.width.toFloat() }.alpha(if (decalage == 0f && trajet.value == 0f) 0f else 1f).clearAndSetSemantics { }) {
+            for (a in actions) BoutonDessine(remember { actionGlissee.avec("fo" to rouge) }, { decalage = 0f; a.faire() }) { TexteDessine(actionGlissee, a.titre) }
         }
         CompositionLocalProvider(LocalTrajetDessin provides trajet) { contenu() }
     }

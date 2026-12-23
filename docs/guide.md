@@ -1535,6 +1535,13 @@ web avec un équivalent simple.
 | `page "x" dessinee pour 1440 par 900 :` | son CSS au point près, à la largeur de l'écran | son CSS au point près, à l'échelle de la fenêtre | page (sans effet) | page (son CSS) |
 | `barre d'outils :` | barre du haut | barre d'outils | rangée | rangée |
 
+Dans une page `dessinee pour`, `action en glissant "Supprimer" avec icone "corbeille" :` fait
+suivre le doigt à la ligne, sur iPhone, iPad et Android : son action apparaît dessous, dans les
+coins de la ligne. Passé le tiers de la largeur, l'appareil vibre, et relâcher joue l'action ;
+relâcher avant remet la ligne en place. Avec plusieurs actions, elles restent ouvertes, au
+choix. Sur la même ligne, n'écris pas aussi `quand l'utilisateur glisse vers la gauche` : les
+deux joueraient.
+
 Sur Windows, `page "x" en pleine fenetre` va aussi jusqu'aux bords, sans marge, largeur limitée
 ni bouton « Revenir » (Alt+← revient toujours). `page "x" dessinee pour 1280 par 820`
 y donne la taille de la fenêtre à l'ouverture.

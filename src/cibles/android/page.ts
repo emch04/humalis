@@ -763,11 +763,13 @@ export class GenerateurPage implements HoteActions {
   }
 
   /** Les boutons d'un composant natif (glisser, options) : leur titre et ce que leur clic fait. */
-  private actionsSysteme(noeuds: NoeudVue[]): string {
+  private actionsSysteme(noeuds: NoeudVue[], avecIcones = false): string {
     const actions = noeuds.flatMap((n) => {
       if (n.type !== 'element' || n.genre !== 'bouton') return [];
       const faire = (this.clics.get(n.id) ?? []).map((f) => this.appelFonction(f)).join('; ');
-      return [`ActionHumalis(${this.valeurs.t(n.contenu)}) { ${faire ? `portee.launch { ${faire} }` : ''} }`];
+      const icone = avecIcones ? n.reglages?.icone : undefined;
+      if (icone) this.app.icones.add(icone);
+      return [`ActionHumalis(${this.valeurs.t(n.contenu)}${icone ? `, Icones.${nomKotlin(icone)}` : ''}) { ${faire ? `portee.launch { ${faire} }` : ''} }`];
     });
     return `listOf(${actions.join(', ')})`;
   }
@@ -862,7 +864,9 @@ export class GenerateurPage implements HoteActions {
           // « action en glissant » : la ligne glisse vers la gauche et montre ses actions.
           if (glisser.length) {
             const avant = this.dansGlisser;
-            e.bloc(`${this.dessine ? 'GlisserDessine' : 'GlisserHumalis'}(${this.actionsSysteme(glisser.flatMap((g) => g.corps))}) {`, () => {
+            const siennes = this.actionsSysteme(glisser.flatMap((g) => g.corps), this.dessine);
+            const bloc = noeud.corps.find((n) => n.type === 'bloc' && !n.natif), entree = this.dessine && bloc ? this.dessin!.styleDe(bloc) : undefined;
+            e.bloc(`${this.dessine ? `GlisserDessine(${entree ?? 'StyleDessine.racine'}, ` : 'GlisserHumalis('}${siennes}) {`, () => {
               this.dansGlisser = true;
               this.ecrireCorps(e, noeud.corps);
               this.dansGlisser = avant;

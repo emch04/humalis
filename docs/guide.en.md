@@ -1563,6 +1563,12 @@ equivalent.
 | `page "x" dessinee pour 1440 par 900 :` | its CSS to the point, at the screen width | its CSS to the point, scaled to the window | page (no effect) | page (its CSS) |
 | `barre d'outils :` | top bar | toolbar | row | row |
 
+In a `dessinee pour` page, `action en glissant "Delete" avec icone "corbeille" :` makes the row
+follow the finger, on iPhone, iPad and Android: its action appears underneath, within the
+row's corners. Past a third of the width, the device vibrates, and releasing plays the action;
+releasing earlier puts the row back. With several actions, they stay open to choose from. On the
+same row, do not also write `quand l'utilisateur glisse vers la gauche`: both would play.
+
 The application menu has no web equivalent: the compiler refuses it.
 
 On Windows, `page "x" en pleine fenetre` also reaches the edges, with no margin, limited width

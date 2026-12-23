@@ -210,11 +210,13 @@ const SURVOL = '§survol', FOCUS = '§focus', BLOQUE = '§bloque', ENFONCE = '§
 const ETATS_SUIVIS: Record<string, string> = { hover: SURVOL, focus: FOCUS, 'focus-visible': FOCUS, 'focus-within': FOCUS, disabled: BLOQUE, 'placeholder-shown': VIDE, checked: COCHE };
 
 /** La condition « l'élément est survolé », « il a le focus » : lue de la vue qui l'entoure (EtatVueHumalis), jamais du programme. */
-export interface EtatVue { type: 'etatVue'; numero: number; etat: 'survol' | 'focus' | 'descend' | 'remonte' }
+export interface EtatVue { type: 'etatVue'; numero: number; etat: 'survol' | 'focus' | 'descend' | 'remonte' | 'toujours' }
 const enEtat = (si: Test): EtatVue | undefined => ((si as unknown as EtatVue).type === 'etatVue' ? (si as unknown as EtatVue) : undefined);
-export const conditionDEtat = (si: Test): string | undefined => { const lu = enEtat(si); return lu && (deLaPage(lu) ? `DefilementHumalis.${lu.etat}` : `etat${lu.numero}.${lu.etat}`); };
+export const conditionDEtat = (si: Test): string | undefined => { const lu = enEtat(si); return lu && (lu.etat === 'toujours' ? TOUJOURS : deLaPage(lu) ? `DefilementHumalis.${lu.etat}` : `etat${lu.numero}.${lu.etat}`); };
 /** Le sens du défilement est celui de la page entière : aucune vue ne le porte. */
 const deLaPage = (e: EtatVue): boolean => e.numero < 0;
+/** Une condition toujours vraie : son cas s'écrit seul, sans question. */
+export const TOUJOURS = 'true';
 
 /** Les conditions de style qui touchent un élément, et le calcul d'un de leurs cas (le cas n° k : les conditions dont le bit est à 1). */
 interface CasDeClasses { conds: ClassesSi[]; avec: <T>(k: number, faire: () => T) => T; hParent: (k: number) => Herite; /** Le cas à la place de celui-ci, quand deux de ses conditions ne sont jamais vraies ensemble. */ possible: (k: number) => number; milieux: { style: StyleJ; herite: Herite }[] }
@@ -1839,6 +1841,14 @@ export class CssExact {
       if (!marque && !duParent.has(c) && !c.classes.some((cl) => nommees.has(cl))) continue;
       // Un paramètre de composant n'existe que dans son appel ; ailleurs, le même nom dirait autre chose.
       const lu = enEtat(c.si);
+      // Un champ d'un autre composant : sa saisie ne se lit pas d'ici. Il compte comme vide, ce qu'il est au départ.
+      if (c.classes.includes(VIDE) && !lisible(c) && !(c.boite.noeud as { saisie?: { valeur?: unknown } } | undefined)?.saisie?.valeur) {
+        let vide = this.videsDAilleurs.get(c);
+        if (!vide) this.videsDAilleurs.set(c, (vide = { ...c, si: { type: 'etatVue', numero: -1, etat: 'toujours' } as unknown as Test }));
+        this.noter(':placeholder-shown autour d’un composant', 'le champ est dans un autre composant, qui garde sa saisie pour lui : il compte comme vide');
+        if (ancetres.has(c.boite)) plusHaut.unshift(vide); else ailleurs.push(vide);
+        continue;
+      }
       if (!(lu && deLaPage(lu)) && !lisible(c) || nomsVus(c.si).some((n) => this.origineDuNom(c.boite, n) !== this.origineDuNom(b, n))) {
         this.noter(marque ? ':has(…) autour d’un composant' : 'avec style … si … autour d’un composant', 'la condition se calcule dans la page ou le composant qui appelle : le composant dessiné à part ne la voit pas, et garde le style sans elle');
         continue;
@@ -1868,6 +1878,7 @@ export class CssExact {
     return gardees;
   }
 
+  private readonly videsDAilleurs = new WeakMap<ClassesSi, ClassesSi>();
   private readonly classesParRegle = new WeakMap<Regle, Set<string>>();
   /** Les classes qu'une condition pose quelque part dans la page. */
   private readonly mobilesDe = new WeakMap<ConditionsRangees, Set<string>>();

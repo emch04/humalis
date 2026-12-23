@@ -703,7 +703,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /** Une action proposée par le système : son titre et ce qu'elle fait. */
-class ActionHumalis(val titre: String, val faire: () -> Unit)
+class ActionHumalis(val titre: String, val icone: androidx.compose.ui.graphics.vector.ImageVector? = null, val faire: () -> Unit)
 
 /** « actualiser en tirant : » : tirer la page vers le bas relance l'action ; le rond tourne tant qu'elle dure. */
 @OptIn(ExperimentalMaterial3Api::class)

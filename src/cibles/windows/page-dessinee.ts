@@ -5,7 +5,7 @@
 import type { ComposantHumalis, NoeudVue, Test, Valeur } from '../../ri/types.js';
 import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
-import { conditionDEtat, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
+import { conditionDEtat, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { defilementDe } from '../commun/fil.js';
 import { codeDuChoix } from '../commun/icone-choix.js';
 import { chaineCs, nomCs } from './noms.js';
@@ -98,6 +98,7 @@ export class EcrivainDessin {
       const { si, cas } = entree.selon!;
       if (i === si.length) return this.code(cas[k]!);
       const alors = choix(i + 1, k | (1 << i)), sinon = choix(i + 1, k);
+      if (conditionDEtat(si[i]!) === TOUJOURS) return alors;
       return alors === sinon ? sinon : `(${this.condition(si[i]!)} ? ${alors} : ${sinon})`;
     };
     const lu = entree.selon ? choix(0, 0) : this.code(entree.code);

@@ -6,7 +6,7 @@
 import type { ComposantHumalis, NoeudVue, Test, Valeur } from '../../ri/types.js';
 import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
-import { conditionDEtat, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
+import { conditionDEtat, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { defilementDe } from '../commun/fil.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import type { EcrivainKotlin } from './ecrivain.js';
@@ -96,6 +96,7 @@ export class EcrivainDessin {
       const { si, cas } = entree.selon!;
       if (i === si.length) return this.code(cas[k]!);
       const alors = choix(i + 1, k | (1 << i)), sinon = choix(i + 1, k);
+      if (conditionDEtat(si[i]!) === TOUJOURS) return alors;
       return alors === sinon ? sinon : `(if (${this.condition(si[i]!)}) ${alors} else ${sinon})`;
     };
     return entree.selon ? choix(0, 0) : this.code(entree.code);
@@ -231,6 +232,12 @@ export class EcrivainDessin {
       const partie = `{ partie -> when (partie) { ${[...parties].map(([cle, code]) => `${chaineKotlin(cle)} -> ${this.code(code)}`).join('; ')}; else -> StyleDessine.racine } }`;
       e.bloc(`FenetreDessinee({ ${visible} = false }, ${this.h.enLangues(n.titre, n.titreLangues)}, ${n.description ? this.h.enLangues(n.description, n.descriptionLangues) : 'null'}, ${n.obligatoire === true}, ${style}, ${partie}${this.modificateur(suivi, true)}) {`, () => this.h.corps(e, n.corps));
     }));
+  }
+
+  /** Le style d'un bloc, pour ce qui l'entoure. */
+  styleDe(n: NoeudVue): string | undefined {
+    const entree = this.h.exact.de(n);
+    return entree && !entree.masque ? this.lire(entree) : undefined;
   }
 
   private bloc(e: EcrivainKotlin, recu: Bloc): void {

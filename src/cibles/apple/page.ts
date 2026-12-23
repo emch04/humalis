@@ -33,7 +33,7 @@ import { clavier, modificateurs, touches, ESPACES, type Option } from './styles.
 import type { CssApple } from './css.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
 import { reglablesDeLaLigne } from '../commun/largeur-native.js';
-import { conditionDEtat, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
+import { conditionDEtat, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { contientZoneDefilante, defilementDe } from '../commun/fil.js';
 import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
 import { refusStyleConditionnel, seExcluent, tropDeStyles } from '../commun/styles-conditionnels.js';
@@ -1231,7 +1231,8 @@ export class GenerateurPage implements HotePage {
     if (this.exact) {
       const codes = actions.flatMap((n) => (n.type === 'element' && n.genre === 'bouton' ? [`ActionGlisseeHumalis(titre: ${this.valeurs.enTexte(n.contenu)}, icone: ${n.reglages?.icone ? chaineSwift(nomIcone(n.reglages.icone)) : 'nil'}) { ${(this.clics.get(n.id) ?? []).map((f) => this.appel(f)).join('; ')} }`] : []));
       e.bloc('Group {', () => this.ecrireCorps(e, noeud.corps));
-      e.indenter(() => e.ligne(`.modifier(ActionsEnGlissantHumalis([${codes.join(', ')}]))`));
+      const ligne = noeud.corps.find((n) => n.type === 'bloc' && !n.natif), entree = ligne && this.exact.de(ligne);
+      e.indenter(() => e.ligne(`.modifier(ActionsEnGlissantHumalis(${entree ? this.codeExact(entree) : 'StyleHumalis.racine'}, [${codes.join(', ')}]))`));
       return;
     }
     if (!this.noeudsDirects().includes(noeud)) this.app.avertir(noeud.ligne, "« action en glissant » : la boucle n'est pas directement dans la page, l'action est proposée au toucher prolongé.");
@@ -1375,6 +1376,7 @@ export class GenerateurPage implements HotePage {
       if (si.some((s, j) => (k >> j) & 1 && seExcluent(s, si[i]!))) return choix(i + 1, k);
       const alors = choix(i + 1, k | (1 << i));
       const sinon = choix(i + 1, k);
+      if (conditionDEtat(si[i]!) === TOUJOURS) return alors;
       return alors === sinon ? sinon : `(${conditionDEtat(si[i]!) ?? this.valeurs.condition(si[i]!)} ? ${alors} : ${sinon})`;
     };
     return choix(0, 0);
