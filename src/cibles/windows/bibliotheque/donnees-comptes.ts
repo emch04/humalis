@@ -1201,6 +1201,7 @@ public static class CompteSecurise
             pile.Children.Add(new TextBlock { Text = titre, FontSize = 20, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
             pile.Children.Add(Corps);
             pile.Children.Add(alerte);
+            pile.LayoutTransform = FenetrePrincipale.Zoom;
             fenetre.Content = pile;
             fenetre.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; fenetre.Close(); } };
             fenetre.Closed += (_, _) =>

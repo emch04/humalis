@@ -5002,6 +5002,12 @@ chiffre, `/`, `?`, `\\`, `plus`, `moins`, `entree`, `echap`, `espace`, `tab`, `s
   place le remplace.
 - Un signe suit le clavier de la personne : `?` marche avec ou sans Maj.
 
+Sur ordinateur, toute application s'agrandit et rétrécit, comme un site dans un navigateur, sans rien
+écrire : ⌘ + , ⌘ − et ⌘ 0 sur un Mac (aussi dans le menu Présentation) ; Ctrl + `+`, Ctrl + `-` et
+Ctrl + `0` ailleurs, ou Ctrl et la molette sur Windows. De 50 % à 200 % ; le choix reste d'une ouverture
+à l'autre. Agrandie, la page a moins de place : elle prend ses règles d'écran étroit. Un raccourci écrit
+par le programme sur ces touches passe d'abord.
+
 ### Le défilement infini
 
 ```humalis

@@ -294,6 +294,8 @@ export const MESSAGES: Versions[] = [
   { fr: 'Votre session a expiré. Confirmez que c’est bien vous.', en: 'Your session has expired. Confirm that it is you.' },
   { fr: 'Application d’authentification', en: 'Authenticator app' },
   { fr: 'Utiliser mon application d’authentification', en: 'Use my authenticator app' },
+  { fr: 'Rétrécir', en: 'Zoom out' },
+  { fr: 'Taille réelle', en: 'Actual size' },
 ];
 
 /** Le texte d'un message dans une langue : sa version, sinon le français. */

@@ -5003,6 +5003,12 @@ digit, `/`, `?`, `\\`, `plus`, `moins` (minus), `entree` (Enter), `echap` (Escap
   keyboard without a key of its own for it, the key in its place is used.
 - A sign follows the person's keyboard: `?` works with or without Shift.
 
+On a computer, every application zooms in and out like a site in a browser, with nothing to write: ⌘ + ,
+⌘ − and ⌘ 0 on a Mac (also in the View menu); Ctrl + `+`, Ctrl + `-` and Ctrl + `0` elsewhere, or Ctrl
+and the wheel on Windows. From 50% to 200%; the choice is kept from one opening to the next. Zoomed in,
+the page has less room: it takes its narrow-screen rules. A shortcut your program puts on these keys
+comes first.
+
 ### Infinite scroll
 
 ```humalis

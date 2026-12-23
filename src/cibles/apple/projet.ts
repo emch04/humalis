@@ -1013,17 +1013,19 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
             ${groupes[simplifier(m.menu)] ? `CommandGroup(after: ${groupes[simplifier(m.menu)]})` : `CommandMenu(${chaineSwift(m.menu)})`} {${m.commandes.map((c) => `
                 Button(${chaineSwift(c.titre)}) { Task { await ${c.fonction}() } }${c.raccourci ? touches(c.raccourci) : ''}`).join('')}
             }`).join('');
-  const commandes = menu || menusEcrits
-    ? `
-        .commands {${menu ? `
+  // ⌘ +, ⌘ − et ⌘ 0 : dans toute application Mac, sans rien écrire.
+  const commandes = `
+        .commands {
+            #if os(macOS)
+            CommandesZoomHumalis()
+            #endif${menu ? `
             CommandMenu("Aller à") {
                 ForEach(entreesDuMenu.prefix(9)) { entree in
                     Button(entree.titre) { Routeur.commun.allerAuMenu(entree.route) }
                         .keyboardShortcut(KeyEquivalent(Character("\\(entree.id + 1)")), modifiers: .command)
                 }
             }` : ''}${menusEcrits}
-        }`
-    : '';
+        }`;
   const ongletsVue = fonds.onglets
     ? `    /** Sur iPhone, la vraie barre d'onglets ; chaque onglet garde sa page de départ. Sans barre latérale, une page du menu ouverte par-dessus garde son bouton retour. */
     private var ongletsCompacts: some View {
@@ -1174,7 +1176,7 @@ ${fonds.ouverture ? `        .overlay { OuvertureHumalis(duree: ${fonds.ouvertur
         .modifier(QuestionHumalis())${notifications ? '\n        .modifier(SuivreLeLienHumalis())' : ''}${fonds.dessin ? '\n        .overlay { if StylesSysteme.actifs { QuestionDessineeHumalis() } }' : ''}
         .preferredColorScheme(Apparence.commun.schema)${policeTexte ? `
         .font(.custom(PolicesHumalis.vrai(${chaineSwift(policeTexte)}), size: 17, relativeTo: .body))` : ''}
-        #if os(macOS)
+        #if os(macOS)${fonds.dessin ? '' : '\n        .modifier(ZoomNatifHumalis())'}
         .frame(minWidth: ${fonds.dessin ? 720 : 480}, minHeight: ${fonds.dessin ? 450 : 400})
         #endif
     }
@@ -1406,7 +1408,8 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   for (const c of application.composants) if (cssExact && !application.composantsExternes.some((x) => x.nom === c.nom)) cssExact.composants.set(c.nom, c);
   if (cssExact) cssExact.fenetreLibre = application.ecrans.some((e) => e.dessin?.pleine);
   // La fenêtre principale a au moins 720 points de large, celle des réglages 480 (applicationSwift) ; une barre latérale prend sur la page.
-  if (cssExact && application.disposition?.barre === undefined && !application.barreLaterale) cssExact.fenetreMinimale = application.ecrans.some((e) => e.reglages) ? 480 : 720;
+  // Agrandie au double (⌘ +), elle n'offre plus que la moitié : la page prend alors ses règles d'écran étroit, comme dans un navigateur.
+  if (cssExact && application.disposition?.barre === undefined && !application.barreLaterale) cssExact.fenetreMinimale = (application.ecrans.some((e) => e.reglages) ? 480 : 720) / 2;
   if (cssExact) cssExact.partagees = new Set(application.partages.map((p) => p.nom));
   const ancres = composantsAncres(application);
   const app: ContexteApple = {

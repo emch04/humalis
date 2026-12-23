@@ -348,6 +348,8 @@ export const AUTRES_LANGUES: Record<string, AutresLangues> = {
   'Votre session a expiré. Confirmez que c’est bien vous.': { es: 'Su sesión ha caducado. Confirme que es usted.', pt: 'A sua sessão expirou. Confirme que é você.', sw: 'Kipindi chako kimeisha. Thibitisha kuwa ni wewe.', ln: 'Session na yo esili. Ndimisa ete ezali yo.' },
   'Application d’authentification': { es: 'Aplicación de autenticación', pt: 'Aplicação de autenticação', sw: 'Programu ya uthibitishaji', ln: 'Application ya authentification' },
   'Utiliser mon application d’authentification': { es: 'Usar mi aplicación de autenticación', pt: 'Usar a minha aplicação de autenticação', sw: 'Tumia programu yangu ya uthibitishaji', ln: 'Salela application na ngai ya authentification' },
+  'Rétrécir': { es: 'Reducir', pt: 'Reduzir', sw: 'Punguza', ln: 'Kokomisa moke' },
+  'Taille réelle': { es: 'Tamaño real', pt: 'Tamanho real', sw: 'Ukubwa halisi', ln: 'Bonene ya solo' },
 };
 
 /** Les erreurs de champ avant l'envoi d'un formulaire (`l` : le libellé du champ ; `n` : la borne). */
