@@ -1098,6 +1098,8 @@ public sealed class BoiteDessinee : Panel, IElementDessin
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Group;
         protected override bool IsControlElementCore() => AutomationProperties.GetName(Owner).Length > 0 || AutomationProperties.GetAutomationId(Owner).Length > 0;
         protected override bool IsContentElementCore() => IsControlElementCore();
+        /// <summary>« Qu'y a-t-il sous ce point ? » : une boîte que le Narrateur ne lit pas laisse répondre ce qui est derrière elle.</summary>
+        protected override AutomationPeer GetPeerFromPointCore(Point point) => base.GetPeerFromPointCore(point) is { } trouve && (trouve != this || IsControlElementCore()) ? trouve : null!;
     }
 
     internal void ToutChanger()
