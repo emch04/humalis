@@ -41,11 +41,13 @@ describe('le sens du défilement', () => {
   }, 180_000);
   it.skipIf('raison' in jvm)('Kotlin : entre deux styles, chaque nombre fait son chemin', () => {
     const d = mkdtempSync(join(tmpdir(), 'entre-kt-'));
-    const de = { op: 1, la: { p: 140 }, pa: [16, 16, 16, 16], d: 'flex' }, vers = { op: 0.5, la: { p: 52 }, ty: { c: 60 }, ec: [0.8, 0.8], pa: [8, 8, 8, 8], d: 'block' };
+    // Une couche de fond s'écrit « c » comme une part : sa couleur reste une couleur, sinon le fond disparaît.
+    const fo = [{ c: [0.2, 0.1, 0.1, 1] }];
+    const de = { op: 1, la: { p: 140 }, pa: [16, 16, 16, 16], d: 'flex', fo }, vers = { op: 0.5, la: { p: 52 }, ty: { c: 60 }, ec: [0.8, 0.8], pa: [8, 8, 8, 8], d: 'block', fo: [{ c: [0.4, 0.3, 0.1, 1] }] };
     try {
       writeFileSync(join(d, 'Essai.kt'), `import kotlin.math.max\nimport kotlin.math.min\n${SENS_DU_DEFILEMENT_KT}\nfun main() {\n    val de = org.json.JSONObject(${JSON.stringify(JSON.stringify(de))}); val vers = org.json.JSONObject(${JSON.stringify(JSON.stringify(vers))})\n    println(entreStyles(de, vers, 0.5))\n    println(entreStyles(vers, de, 1.0))\n}\n`);
       const [moitie, retour] = executerKotlinJvm(jvm, d, ['Essai.kt'], 'EssaiKt').trim().split('\n').map((l) => JSON.parse(l) as unknown);
-      expect(moitie).toEqual({ op: 0.75, la: { p: 96 }, ty: { p: 0, c: 30 }, ec: [0.9, 0.9], pa: [12, 12, 12, 12], d: 'block' });
+      expect(moitie).toEqual({ op: 0.75, la: { p: 96 }, ty: { p: 0, c: 30 }, ec: [0.9, 0.9], pa: [12, 12, 12, 12], d: 'block', fo: [{ c: [expect.closeTo(0.3), expect.closeTo(0.2), 0.1, 1] }] });
       expect(retour).toEqual({ ...de, ty: { p: 0, c: 0 }, ec: [1, 1] });
     } finally { rmSync(d, { recursive: true, force: true }); }
   }, 180_000);

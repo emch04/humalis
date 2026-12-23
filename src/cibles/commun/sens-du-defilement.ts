@@ -47,13 +47,17 @@ class SensDuDefilement {
 
 /** Entre deux styles : chaque nombre à cette part du chemin ; ce qui n'a pas de milieu (un mot, une taille absente) prend l'arrivée. */
 internal fun entreStyles(de: org.json.JSONObject, vers: org.json.JSONObject, part: Double): org.json.JSONObject {
+    // Une longueur : des points « p » et une part « c », deux nombres. La couleur d'un fond s'écrit aussi « c », mais c'est une liste.
+    fun longueur(o: org.json.JSONObject) = o.keys().asSequence().all { (it == "p" || it == "c") && o.opt(it) is Number }
     fun milieu(a: Any?, b: Any?): Any? = when {
         a is Number && b is Number -> a.toDouble() + (b.toDouble() - a.toDouble()) * part
         a is org.json.JSONArray && b is org.json.JSONArray && a.length() == b.length() -> org.json.JSONArray().also { l -> for (i in 0 until b.length()) l.put(milieu(a.opt(i), b.opt(i))) }
         // Une longueur et une part s'additionnent : une valeur absente y compte pour zéro.
-        a is org.json.JSONObject && b is org.json.JSONObject && (a.keys().asSequence() + b.keys().asSequence()).all { it == "p" || it == "c" } -> org.json.JSONObject().also { o ->
+        a is org.json.JSONObject && b is org.json.JSONObject && longueur(a) && longueur(b) -> org.json.JSONObject().also { o ->
             for (cle in listOf("p", "c")) if (a.has(cle) || b.has(cle)) o.put(cle, a.optDouble(cle, 0.0) + (b.optDouble(cle, 0.0) - a.optDouble(cle, 0.0)) * part)
         }
+        // Une couche de fond ou une ombre, de la même forme des deux côtés : chacune de ses valeurs fait son chemin.
+        a is org.json.JSONObject && b is org.json.JSONObject && a.keys().asSequence().toSet() == b.keys().asSequence().toSet() -> org.json.JSONObject().also { o -> for (cle in b.keys()) o.put(cle, milieu(a.opt(cle), b.opt(cle))) }
         else -> b
     }
     // Ce qu'un style n'écrit pas vaut ceci.
