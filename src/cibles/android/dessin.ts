@@ -610,7 +610,7 @@ fun JaugeDessinee(style: StyleDessine, part: Double, nom: String?, modifier: Mod
 
 /** « chargement » : l'anneau du site, qui tourne ; immobile quand la personne a coupé les animations. */
 @Composable
-fun ChargementDessine(style: StyleDessine, nom: String, modifier: Modifier = Modifier) {
+fun ChargementDessine(style: StyleDessine, nom: String, ecrit: Boolean = false, modifier: Modifier = Modifier) {
     val x = LocalContexteDessin.current
     val animees = remember { android.provider.Settings.Global.getFloat(Appli.contexte.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
     val tour = if (animees) rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(800, easing = LinearEasing))) else null
@@ -624,6 +624,7 @@ fun ChargementDessine(style: StyleDessine, nom: String, modifier: Modifier = Mod
             drawCircle(Color(0x598A8A90), t / 2, style = Stroke(e))
             drawArc(accent, (tour?.value ?: 0f) - 135f, 90f, false, Offset((size.width - t) / 2, (size.height - t) / 2), Size(t, t), style = Stroke(e))
         })
+        if (ecrit) TexteDessine(style, nom, Modifier.clearAndSetSemantics { })
     }
 }
 

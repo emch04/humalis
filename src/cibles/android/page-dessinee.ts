@@ -365,8 +365,8 @@ export class EcrivainDessin {
       return dessiner((m) => { const s = this.style(e, entree); e.bloc(`BoiteDessinee(${s}${suite(m)}) {`, () => e.ligne(`TexteDessine(${s}, ${x.t(n.contenu)})`)); });
     }
     if (entree && n.genre === 'chargement') {
-      const nom = n.contenu.type === 'texte' && n.contenu.parties.length ? x.t(n.contenu) : this.h.message('Chargement');
-      return dessiner((m) => e.ligne(`ChargementDessine(${this.lire(entree)}, ${nom}${suite(m)})`));
+      const ecrit = n.contenu.type !== 'texte' || n.contenu.parties.length > 0;
+      return dessiner((m) => e.ligne(`ChargementDessine(${this.lire(entree)}, ${ecrit ? `${x.t(n.contenu)}, ecrit = true` : this.h.message('Chargement')}${this.modificateur(m)})`));
     }
     if (entree && n.genre === 'avatar') {
       return dessiner((m) => {
