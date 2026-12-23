@@ -116,13 +116,18 @@ interface ElementDessin {
     fun minimum(hauteur: Boolean, l: Double?): Double
     /** La largeur de la boîte qui le contient : son espace intérieur en pourcentage s'y mesure. */
     fun contenir(largeur: Double?)
+    /** Une image : sans largeur choisie, elle garde la sienne au lieu de prendre toute la place. */
+    val remplace: Boolean get() = false
 }
 
 class PlaceDessin(val rang: Int, val cadre: CadreDessin)
 class PlacesDessin(val taille: TailleDessin, val places: List<PlaceDessin>)
 
-/** La place de chaque enfant d'une boîte, comme un navigateur la calcule. */
-class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, private val sub: List<ElementDessin>, private val contenant: Double? = null) {
+/**
+ * La place de chaque enfant d'une boîte, comme un navigateur la calcule. « naturelle » : la taille d'une image en pixels, zéro tant
+ * qu'elle n'est pas arrivée ; rien pour une boîte ordinaire.
+ */
+class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, private val sub: List<ElementDessin>, private val contenant: Double? = null, private val naturelle: TailleDessin? = null) {
     /** La hauteur vient du contenu, ou de « min-height » : elle place les enfants, mais leurs pourcentages ne s'y mesurent pas. */
     private var hauteurMinimale = false
     private fun hauteurDe(t: BoiteDuStyle?, h: Double?): Double? = t?.ha?.en(if (hauteurMinimale) null else h, x)
@@ -138,7 +143,50 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
 
     private fun moins(v: Double?, n: Double): Double? = v?.let { max(0.0, it - n) }
 
+    /**
+     * La boîte d'une image : sa taille naturelle, réduite ou agrandie dans ses proportions par les limites du CSS. Une seule dimension
+     * choisie donne l'autre. Sans largeur choisie, elle ne dépasse pas la boîte qui la contient, comme le veut la feuille de base du site.
+     */
+    private fun image(l: Double?, h: Double?, n: TailleDessin): PlacesDessin {
+        val pa = s.interieur(contenant ?: l, x)
+        val bd = DoubleArray(4) { s.bords[it] * x.z }
+        val horiz = pa[1] + pa[3] + bd[1] + bd[3]
+        val vert = pa[0] + pa[2] + bd[0] + bd[2]
+        var maxL = s.lM?.en(contenant, x) ?: Double.POSITIVE_INFINITY
+        val maxH = s.hM?.en(null, x) ?: Double.POSITIVE_INFINITY
+        if (s.la == null && contenant != null) { val m = marges(s, contenant); maxL = min(maxL, max(0.0, contenant - m[1] - m[3])) }
+        val minL = max(horiz, s.lm?.en(contenant, x) ?: 0.0)
+        val minH = max(vert, s.hm?.en(null, x) ?: 0.0)
+        fun large(v: Double) = max(minL, min(maxL, v))
+        fun haute(v: Double) = max(minH, min(maxH, v))
+        val rapport = s.rt?.takeIf { it > 0 } ?: if (n.l > 0 && n.h > 0) n.l / n.h else 0.0
+        val voulueL = l ?: s.la?.en(contenant, x)
+        val voulueH = h ?: s.ha?.en(null, x)
+        val w: Double
+        val t: Double
+        if (voulueL != null) {
+            w = large(voulueL)
+            t = haute(voulueH ?: if (rapport > 0) max(0.0, w - horiz) / rapport + vert else vert)
+        } else if (voulueH != null) {
+            t = haute(voulueH)
+            w = large(max(0.0, t - vert) * rapport + horiz)
+        } else {
+            val nl = n.l * x.z
+            val nh = if (rapport > 0) nl / rapport else 0.0
+            var k = 1.0
+            if (nl > 0 && nh > 0) {
+                k = min(1.0, min(max(0.0, maxL - horiz) / nl, max(0.0, maxH - vert) / nh))
+                if (k == 1.0) k = max(1.0, max((minL - horiz) / nl, (minH - vert) / nh))
+            }
+            w = large(nl * k + horiz)
+            t = haute(nh * k + vert)
+        }
+        val dedans = CadreDessin(pa[3] + bd[3], pa[0] + bd[0], max(0.0, w - horiz), max(0.0, t - vert))
+        return PlacesDessin(TailleDessin(w, t), sub.indices.map { PlaceDessin(it, dedans) })
+    }
+
     fun calculer(voulueL: Double?, voulueH: Double?, libre: Boolean = false): PlacesDessin {
+        if (naturelle != null) return image(voulueL, voulueH, naturelle)
         hauteurMinimale = libre
         val pa = s.interieur(contenant ?: voulueL, x)
         val bd = DoubleArray(4) { s.bords[it] * x.z }
@@ -183,6 +231,8 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
 
     /** La place que le contenu demande au moins, espace intérieur et bords compris (« min-width: auto » d'un élément flexible). */
     fun minimum(hauteur: Boolean, l: Double?): Double {
+        // Une image se réduit en largeur ; sa hauteur est celle qu'elle prend.
+        if (naturelle != null) return if (hauteur) image(l, null, naturelle).taille.h else 0.0
         val pa = s.interieur(contenant ?: l, x)
         val horiz = pa[1] + pa[3] + (s.bords[1] + s.bords[3]) * x.z
         val vert = pa[0] + pa[2] + (s.bords[0] + s.bords[2]) * x.z
@@ -199,7 +249,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
     }
 
     private fun disposer(w: Double?, h: Double?): Disposition {
-        for (e in sub) if (e.style?.pm != null) e.contenir(w)
+        for (e in sub) if (e.style?.pm != null || e.remplace) e.contenir(w)
         var flot = flot()
         // « order » : l'ordre de la rangée ou de la grille ; à égalité, celui de la page.
         if ((s.d == "flex" || s.d == "grid") && flot.any { (sub[it].style?.ordre ?: 0) != 0 }) flot = flot.sortedBy { sub[it].style?.ordre ?: 0 }
@@ -257,7 +307,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
                 continue
             }
             viderLigne()
-            val pris = sub[i].mesurer(t.la?.en(w, x) ?: moins(w, m[1] + m[3]), fh)
+            val pris = sub[i].mesurer(t.la?.en(w, x) ?: if (sub[i].remplace) null else moins(w, m[1] + m[3]), fh)
             var ox = m[3]
             if (w != null && auto(t, 3)) {
                 val reste = w - pris.l - m[1]
@@ -311,7 +361,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
                 axeP(mesure)
             }
             // « flex: 1 » part de zéro, mais jamais sous ce que son contenu demande.
-            val plancher = if (fb != null && principal != null) plancher(i, t, colonne, fixeP, fixeC ?: moins(croise, mc)) else null
+            val plancher = if (fb != null && principal != null) plancher(i, t, colonne, fixeP, fixeC ?: if (sub[i].remplace && !etire) null else moins(croise, mc)) else null
             val base = borner(max(depart, plancher ?: 0.0), if (colonne) t?.hm else t?.lm, if (colonne) t?.hM else t?.lM, principal)
             ItemFlex(i, t, m, mp, mc, depart, base, plancher, fixeP, fixeC, etire, t?.fg ?: 0.0, t?.fs ?: 1.0)
         }
@@ -418,7 +468,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
     private fun etirer(l: List<ItemFlex>, place: Double, colonne: Boolean, principal: Double?, croise: Double?) {
         fun autourDe(k: ItemFlex) = autour(k.t, colonne, if (colonne) croise else principal)
         fun bas(k: ItemFlex): Double = max(autourDe(k), (if (colonne) k.t?.hm else k.t?.lm)?.en(principal, x)
-            ?: if (!colonne && k.t?.ins == true) k.base else k.plancher ?: plancher(k.rang, k.t, colonne, k.fixeP, k.fixeC ?: moins(croise, k.mc)).also { k.plancher = it })
+            ?: if (!colonne && k.t?.ins == true) k.base else k.plancher ?: plancher(k.rang, k.t, colonne, k.fixeP, k.fixeC ?: if (sub[k.rang].remplace && !k.etire) null else moins(croise, k.mc)).also { k.plancher = it })
         fun haut(k: ItemFlex): Double = (if (colonne) k.t?.hM else k.t?.lM)?.en(principal, x) ?: Double.POSITIVE_INFINITY
         val grandit = l.sumOf { it.base + it.mp } < place
         // Ce qui rétrécit est le contenu : l'espace intérieur et les bords n'y comptent pas.
@@ -567,7 +617,7 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
         fun tailleItem(c: Case, lc: Double): TailleDessin {
             val fw = c.t?.la?.en(lc, x)
             val fh = c.t?.ha?.en(null, x)
-            if ((c.t?.js ?: s.ji ?: "x") == "x" || fw != null) return sub[c.rang].mesurer(fw ?: max(0.0, lc), fh)
+            if ((c.t?.js ?: s.ji ?: if (sub[c.rang].remplace) "s" else "x") == "x" || fw != null) return sub[c.rang].mesurer(fw ?: max(0.0, lc), fh)
             val t = sub[c.rang].mesurer(null, fh)
             return if (t.l > lc) sub[c.rang].mesurer(lc, fh) else t
         }
@@ -605,8 +655,10 @@ class PlacerDessin(private val s: BoiteDuStyle, private val x: ContexteDessin, p
             val m = marges(c.t, lc)
             val px = dx + (0 until c.c).sumOf { largeurs[it] } + c.c * ecartC
             val py = dy + (0 until c.l).sumOf { hauteurs[it] } + c.l * ecartL
-            val enL = c.t?.js ?: s.ji ?: "x"
-            val enH = c.t?.alignSelf ?: s.ai ?: "x"
+            // Une image ne s'étire dans sa case que si le CSS le demande.
+            val debut = if (sub[c.rang].remplace) "s" else "x"
+            val enL = c.t?.js ?: s.ji ?: debut
+            val enH = c.t?.alignSelf ?: s.ai ?: debut
             val dispoL = max(0.0, lc - m[1] - m[3])
             val dispoH = max(0.0, hc - m[0] - m[2])
             val fw = c.t?.la?.en(lc, x)
