@@ -169,6 +169,7 @@ private final class EpoqueDesLectures: @unchecked Sendable {
     private func toutOublier() {
         epoque.suivante()
         memoire = [:]
+        vaines = [:]
         ordre = []
         dernierEnvoi = .distantPast
         FichiersDesLectures.toutEffacer()
@@ -400,12 +401,16 @@ private final class EpoqueDesLectures: @unchecked Sendable {
         #endif
     }
 
+    private var vaines: [String: Date] = [:]
+
     /** Une lecture d'une page préparée : ce qui est encore frais ne se redemande pas. */
     func preparer<T: Decodable>(_ adresse: String, comme type: T.Type, id: String? = nil, source: SourceHumalis? = nil, filtres: [(String, String)] = [], dans: String? = nil) async -> T? {
         guard let cle = cle(adresse, id, source, filtres, dans) else { return nil }
         let gardee = await lue(cle)
         func rendre(_ v: ValeurHumalis?) -> T? { v.flatMap { Serveur.decoder($0, T.self) } }
         if let gardee, gardee.lueA >= dernierEnvoi, Date().timeIntervalSince(gardee.lueA) < 900 { return rendre(gardee.valeur) }
+        // Une réponse que le serveur réserve (« no-store ») ou refuse ne se garde pas : la redemander à chaque page ne servirait à rien.
+        if let vaine = vaines[cle], vaine >= dernierEnvoi, Date().timeIntervalSince(vaine) < 900 { return rendre(gardee?.valeur) }
         if interrompu { return rendre(gardee?.valeur) }
         await calme()
         guard moment else { interrompu = true; return rendre(gardee?.valeur) }
@@ -413,10 +418,10 @@ private final class EpoqueDesLectures: @unchecked Sendable {
         var prive = false
         do {
             let lue = try await Serveur.commun.appel(adresse, comme: ValeurHumalis.self, id: id, source: source, filtres: filtres, dans: dans, prive: { prive = $0 })
-            if let lue, !prive { garder(cle, lue, partie) }
+            if prive { vaines[cle] = Date() } else if let lue { garder(cle, lue, partie) }
             return rendre(lue)
         } catch {
-            if coupure(error) { interrompu = true } else if retiree(error) { oublier(cle) }
+            if coupure(error) { interrompu = true } else if retiree(error) { oublier(cle); vaines[cle] = Date() }
             return rendre(gardee?.valeur)
         }
     }

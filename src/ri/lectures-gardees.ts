@@ -89,10 +89,31 @@ export function garderLesLectures(application: Application): Application {
 
   const preparations = gardees.preparer.flatMap((nom) => {
     const page = application.ecrans.find((e) => e.nom === nom);
-    const actions = page ? new Preparation(application, composants, gardable).page(page) : [];
+    const actions = page ? new Preparation(application, composants, gardable).page(page, ouvertures(application, page)) : [];
     return actions.length ? [{ page: nom, actions }] : [];
   });
   return { ...application, ...(preparations.length ? { preparations } : {}) };
+}
+
+/** Les liens de l'application vers une page à filtres : « vers "parametres" avec vue "equipe" » ouvre une vue de plus, à préparer aussi. */
+function ouvertures(application: Application, page: Ecran): Map<string, Set<string>> {
+  const vues = new Map<string, Set<string>>();
+  if (!page.filtres?.length) return vues;
+  const ecrite = (v: unknown): string | undefined => {
+    const parties = (v as { type?: string; parties?: { texte?: string }[] } | undefined)?.type === 'texte' ? (v as { parties: { texte?: string }[] }).parties : undefined;
+    return parties?.length === 1 ? parties[0]!.texte : undefined;
+  };
+  objets([application.ecrans, application.composants, application.disposition], (o) => {
+    const arguments_ = o.arguments as { nom: string; valeur: Valeur }[] | undefined;
+    if (!Array.isArray(arguments_) || arguments_.length !== 1) return;
+    if ((o.type === 'navigation' ? ecrite(o.ecran) : o.cible) !== page.nom) return;
+    const [{ nom, valeur }] = arguments_ as [{ nom: string; valeur: Valeur }], texte = ecrite(valeur);
+    if (!texte || !page.filtres!.some((f) => f.nom === nom)) return;
+    const dejaVues = vues.get(nom) ?? new Set<string>();
+    if (dejaVues.size < VUES_AU_PLUS) dejaVues.add(texte);
+    vues.set(nom, dejaVues);
+  });
+  return vues;
 }
 
 /** Toutes les actions, les minuteries non comprises : elles repartent seules, et lisent le serveur d'abord. */
@@ -152,6 +173,9 @@ function rejouable(actions: Action[]): boolean {
   return oui;
 }
 
+/** Une page se prépare sous ses vues écrites dans l'application, jusqu'à ce nombre. */
+const VUES_AU_PLUS = 24;
+
 const VIDE: Valeur = { type: 'rien' } as Valeur;
 const FAUX: Valeur = { type: 'booleen', valeur: false } as Valeur;
 
@@ -167,9 +191,21 @@ class Preparation {
 
   constructor(private readonly application: Application, private readonly composants: Map<string, ComposantHumalis>, private readonly gardable: (a: Action) => a is Requete) {}
 
-  page(page: Ecran): Action[] {
-    const corps = this.ecran(page, new Map(), []);
+  page(page: Ecran, vues: Map<string, Set<string>>): Action[] {
+    const corps = vues.size ? [...vues].flatMap(([filtre, valeurs], i) => this.sousChaqueVue(page, filtre, [...(i ? [] : ['']), ...valeurs])) : this.ecran(page, new Map(), []);
     return this.lit(corps) ? sansInutiles([...this.departs, ...corps]) : [];
+  }
+
+  /** La même page, une fois par vue. Chaque tour repart des variables partagées telles qu'elles sont : le tour d'avant a pu changer ses copies. */
+  private sousChaqueVue(page: Ecran, filtre: string, valeurs: string[]): Action[] {
+    const texte = { genre: 'texte' } as never, variable = this.neuf(`vue_${filtre}`);
+    const corps = this.ecran(page, new Map([[filtre, { type: 'variable', nom: variable } as Valeur]]), []);
+    if (!this.lit(corps)) return [];
+    const changees = new Set<string>();
+    parcourir(corps, (a) => { if (a.type === 'affectation') changees.add(a.nom); else if (a.type === 'ajout' || a.type === 'retrait') changees.add(a.liste); else if (a.type === 'requete') changees.add(a.resultat!); });
+    const remises = this.departs.flatMap((d): Action[] => (d.type === 'locale' && changees.has(d.nom) ? [{ type: 'affectation', nom: d.nom, valeur: d.valeur } as Action] : []));
+    const liste = { type: 'liste', elements: valeurs.map((v) => ({ type: 'texte', parties: v ? [{ texte: v }] : [] })) } as Valeur;
+    return [{ type: 'repetition', variable, typeVariable: texte, liste, corps: [...remises, ...corps] } as Action];
   }
 
   private lit(actions: Action[]): boolean {
@@ -190,8 +226,8 @@ class Preparation {
       noms.set(nom, neuf);
     };
     for (const p of (e as ComposantHumalis).parametres ?? []) poser(p.nom, p.type, recus.get(p.nom) ?? VIDE);
-    // Une page à filtres s'ouvre sans filtre.
-    for (const { nom } of e.filtres ?? []) poser(nom, { genre: 'texte' } as never, { type: 'texte', parties: [] } as Valeur);
+    // Une page à filtres s'ouvre sans filtre, ou sous la vue qu'on prépare.
+    for (const { nom } of e.filtres ?? []) poser(nom, { genre: 'texte' } as never, recus.get(nom) ?? ({ type: 'texte', parties: [] } as Valeur));
     const portee = { noms, calculs };
     for (const etat of e.etat) poser(etat.nom, etat.type, this.valeur(etat.initiale, portee));
     for (const c of e.calculs) calculs.set(c.nom, c);

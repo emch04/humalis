@@ -81,6 +81,9 @@ func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
         s.prives = ["/p"]; s.reponses["/p"] = t(["secret"])
         _ = await LecturesGardees.commun.lire("/p", comme: [String].self); s.coupe = true
         dire("réponse privée, hors ligne", await LecturesGardees.commun.lire("/p", comme: [String].self) ?? ["rien"]); s.coupe = false
+        LecturesGardees.commun.demarrer([]) { [] }; await pause(300); let avant = s.demandes.count
+        for _ in 0..<3 { _ = await LecturesGardees.commun.preparer("/p", comme: [String].self) }
+        dire("trois pages préparées lisent une réponse privée", "\(s.demandes.count - avant) demande")
         await pause(2100); s.refus["/l"] = 403
         p = Page(); await p.ouvrir("montrer"); await pause(60); dire("droit retiré", "\(p.vues) \(p.etat)"); s.coupe = true
         dire("puis hors ligne", await LecturesGardees.commun.lire("/l", comme: [String].self) ?? ["rien"]); s.coupe = false; s.refus = [:]
@@ -122,6 +125,7 @@ describe('les lectures gardées, sur Apple', () => {
         'une lecture sans rien de gardé : 1 message, daté : true',
         'le serveur revient : 0 message',
         'réponse privée, hors ligne : ["rien"]',
+        'trois pages préparées lisent une réponse privée : 1 demande',
         'droit retiré : ["e", ""] erreur',
         'puis hors ligne : ["rien"]',
         'un autre compte : ["rien"]',
