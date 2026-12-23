@@ -1014,8 +1014,12 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
             ${groupes[simplifier(m.menu)] ? `CommandGroup(after: ${groupes[simplifier(m.menu)]})` : `CommandMenu(${chaineSwift(m.menu)})`} {${m.commandes.map((c) => `
                 Button(${chaineSwift(c.titre)}) { Task { await ${c.fonction}() } }${c.raccourci ? touches(c.raccourci) : ''}`).join('')}
             }`).join('');
-  // ⌘ +, ⌘ − et ⌘ 0 : dans toute application Mac, sans rien écrire.
-  const commandes = `
+  // ⌘ +, ⌘ − et ⌘ 0 : dans toute application Mac, sans rien écrire. Sans autre menu, l'iPhone n'a pas de « .commands » : vide, il
+  // n'est lu qu'à partir d'iOS 27.
+  const commandes = !menu && !menusEcrits ? `
+        #if os(macOS)
+        .commands { CommandesAgrandirHumalis() }
+        #endif` : `
         .commands {
             #if os(macOS)
             CommandesAgrandirHumalis()
