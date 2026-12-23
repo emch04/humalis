@@ -21,3 +21,22 @@ describe('la sorte de saisie dans un sélecteur', () => {
     expect(vises('.f input', os)).toEqual(['email', 'motDePasse', 'texte', 'case']);
   });
 });
+
+describe('un champ sans couleur écrite, dans une page sombre', () => {
+  // Noir sur noir sur une vraie tablette : le fond suivait le thème, pas le texte. Un navigateur l'écrit en blanc.
+  const encre = (feuille: string, sombre: boolean) => {
+    const exact = new CssExact([{ css: feuille }], new Set());
+    const lu = exact.resoudre(vue, { largeur: 1280, hauteur: 820 }, 'page', 'android' as never, sombre);
+    const code = lu.de(champs[1]!)?.code;
+    return { c: JSON.parse(exact.table.find((x) => code?.endsWith(`.${x.nom}`))!.json).c, deux: exact.aDuSombre };
+  };
+  const THEME = ':root{--doux:#eeeeee} @media (prefers-color-scheme:dark){:root{--doux:#1c1c1e}} .f input{background:var(--doux)}';
+  it('s\'écrit en blanc en sombre, en noir en clair', () => {
+    expect(encre(THEME, true)).toEqual({ c: [1, 1, 1, 1], deux: true });
+    expect(encre(THEME, false).c).toEqual([0, 0, 0, 1]);
+  });
+  it('la couleur du projet passe devant, et une page sans mode sombre n\'en gagne pas un', () => {
+    expect(encre(`${THEME} .f input{color:#ff0000}`, true).c).toEqual([1, 0, 0, 1]);
+    expect(encre('.f input{background:#eeeeee}', false).deux).toBe(false);
+  });
+});

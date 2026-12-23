@@ -347,6 +347,7 @@ legend{padding:0 2px}
 .humalis-case > input{box-sizing:border-box;width:13px;height:13px;margin:3px 3px 3px 4px;padding:0;border:none;background:transparent}
 .humalis-interrupteur > input{width:auto;height:auto;margin:0}
 dialog{display:block;padding:1em;border:2px solid #000000;background:#ffffff;color:#000000}
+@media (prefers-color-scheme:dark){input,textarea,select{border-color:#858585;background:#3b3b3b;color:#ffffff} dialog{border-color:#ffffff;background:#121212;color:#ffffff}}
 svg{display:inline-block;width:1em;height:1em} button{display:inline-block;text-align:center} a,span,label{display:inline} img,input,textarea,select{display:inline-block}
 .humalis-ligne{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem}
 .humalis-colonne{display:flex;flex-direction:column;gap:.75rem}
@@ -1073,7 +1074,8 @@ export class CssExact {
   /** Vrai si une règle change en mode sombre : la page se résout alors deux fois. */
   get aDuSombre(): boolean {
     const theme = (c: Compose): boolean => c.theme !== undefined || c.non.some(theme) || (c.ou?.some(theme) ?? false);
-    return this.regles.some((r) => r.condition.sombre !== undefined || r.selecteur.parties.some(theme));
+    // La base du navigateur a les siennes (un champ sombre s'écrit en blanc) : seules, elles ne donnent pas de mode sombre à une page.
+    return this.regles.some((r) => r.specificite >= 0 && (r.condition.sombre !== undefined || r.selecteur.parties.some(theme)));
   }
 
   /** Vrai si l'un de ces styles efface sa boîte (« display: contents »). */
