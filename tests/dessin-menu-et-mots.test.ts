@@ -1,4 +1,8 @@
 /** Pages dessinées : un menu qui défile garde sa place d'une page à l'autre, et un mot trop long pour sa place reste entier, comme dans un navigateur. */
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
@@ -67,3 +71,15 @@ it('Android : un mot plus long que sa place reste entier, sauf si le CSS le coup
 });
 
 it.skipIf(manqueCompose())('le Kotlin produit se compile', () => { expect(compilerCompose(produire(genererProjetAndroid))).toEqual([]); }, 300_000);
+
+/** Les plus anciens systèmes que l'application accepte (xcode.ts) : un outil plus récent y est refusé, alors qu'il compile pour le Mac de l'essai. */
+const SDK = process.platform === 'darwin' ? ['macosx', 'iphonesimulator'].map((s) => spawnSync('xcrun', ['--sdk', s, '--show-sdk-path'], { encoding: 'utf8' }).stdout?.trim()) : [];
+it.skipIf(!SDK[0]).each([['macOS 14', 'arm64-apple-macos14.0', SDK[0]], ['iOS 17', 'arm64-apple-ios17.0-simulator', SDK[1]]])('le Swift produit se compile pour %s', (_, cible, sdk) => {
+  if (!sdk) return;
+  const d = mkdtempSync(join(tmpdir(), 'humalis-ancien-'));
+  try {
+    const sources = [...produire(genererProjetApple)].filter(([c]) => c.endsWith('.swift')).map(([c, t]) => { const x = join(d, c); mkdirSync(dirname(x), { recursive: true }); writeFileSync(x, String(t)); return x; });
+    const r = spawnSync('swiftc', ['-typecheck', '-swift-version', '6', '-sdk', sdk, '-target', cible, '-module-cache-path', join(d, 'cache'), ...sources], { encoding: 'utf8', timeout: 300_000 });
+    expect(r.stderr.split('\n').filter((l) => l.includes('error:'))).toEqual([]);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+}, 400_000);

@@ -1729,6 +1729,15 @@ private struct AuMoinsLaVueHumalis: Layout {
 /** Une boîte CSS : sa mise en page, puis ce qui la décore. */
 /** Où en est chaque menu qui défile : le même composant, sur une autre page ou au retour, s'y replace. */
 @MainActor private enum PlacesDesMenusHumalis { static var places: [String: CGFloat] = [:] }
+private struct MenuGardeHumalis: ViewModifier {
+    let menu: String
+    init(_ menu: String) { self.menu = menu }
+    func body(content: Content) -> some View {
+        // Avant iOS 18 et macOS 15, le système ne dit pas où en est un défilement : le menu s'ouvre en haut.
+        if #available(iOS 18.0, macOS 15.0, *) { content.modifier(PlaceDuMenuHumalis(menu)) } else { content }
+    }
+}
+@available(iOS 18.0, macOS 15.0, *)
 private struct PlaceDuMenuHumalis: ViewModifier {
     let menu: String
     @State private var place: ScrollPosition
@@ -1785,7 +1794,7 @@ struct BoiteHumalis<Contenu: View>: View {
     @ViewBuilder private var corps: some View {
         if s.sc == true {
             Group {
-                if depuisLeBas { DefilementDuFilHumalis(suiviPar: suiviPar) { deroule } } else if let menu { ScrollView(.vertical) { deroule }.modifier(PlaceDuMenuHumalis(menu)) } else { ScrollView(.vertical) { deroule } }
+                if depuisLeBas { DefilementDuFilHumalis(suiviPar: suiviPar) { deroule } } else if let menu { ScrollView(.vertical) { deroule }.modifier(MenuGardeHumalis(menu)) } else { ScrollView(.vertical) { deroule } }
             }
             .scrollIndicators(s.sn == true ? .never : .automatic)
             #if os(iOS)
@@ -2268,6 +2277,13 @@ private struct MotsEntiersHumalis: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Memoire) {
         subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: place(ProposedViewSize(width: bounds.width, height: proposal.height), cache))
     }
+}
+/** Un texte que le programme calcule, dans son style. */
+struct TexteCalculeHumalis: View {
+    let texte: String
+    let s: StyleHumalis
+    init(_ texte: String, _ s: StyleHumalis) { self.texte = texte; self.s = s }
+    var body: some View { Text(verbatim: texte).modifier(StyleTexteHumalis(s, mots: texte)) }
 }
 /** La graisse du CSS, sur l'échelle des polices du système. */
 private func poidsHumalis(_ g: Double) -> CGFloat { g < 450 ? 0 : g < 550 ? 0.23 : g < 650 ? 0.3 : g < 750 ? 0.4 : 0.56 }

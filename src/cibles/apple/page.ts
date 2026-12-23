@@ -1518,6 +1518,8 @@ export class GenerateurPage implements HotePage {
       return;
     }
     const texte = this.contenuTexte(noeud.contenu, noeud.id), mots = /^Text\(verbatim: ([\s\S]*)\)$/.exec(texte)?.[1];
+    // Un texte calculé n'est écrit qu'une fois : la vue le lit pour l'écrire et pour mesurer ses mots.
+    if (mots !== undefined && !/^"[^"\\]*"$/.test(mots)) { e.ligne(`TexteCalculeHumalis(${mots}, ${code})`); return; }
     e.ligne(texte);
     e.indenter(() => e.ligne(`.modifier(StyleTexteHumalis(${code}${mots === undefined ? '' : `, mots: ${mots}`}))`));
   }
