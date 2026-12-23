@@ -76,11 +76,12 @@ describe.skipIf(process.platform !== 'darwin' || spawnSync('swiftc', ['--version
   }, 400_000);
 
   it('« .barre button::after { inset:0 } » sans fond : toute la barre positionnée répond, la page à côté non', () => {
-    const carte = `.barre { position:absolute; left:20px; right:20px; top:300px; height:100px; background:#eeeeee; }
+    // « position:relative », comme presque toutes les cartes : la page la pousse à sa place par une marge.
+    const carte = `.barre { position:relative; margin:280px 20px 0; height:100px; background:#eeeeee; }
 .barre button { width:60px; height:30px; border:0; margin:0; background:none; }
 .barre button::after { content:""; position:absolute; inset:0; }`;
     // Sur le mot, en bas à droite de la barre, puis dehors.
-    expect(cliquer(carte, [[40, 312], [350, 390], [195, 350], [195, 420], [195, 280]])).toEqual([true, true, true, false, false]);
+    expect(cliquer(carte, [[40, 340], [350, 390], [195, 360], [195, 460], [195, 280]])).toEqual([true, true, true, false, false]);
   }, 400_000);
 
   it('« pointer-events: none » : il laisse passer le toucher', () => {

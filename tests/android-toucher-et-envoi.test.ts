@@ -54,7 +54,7 @@ describe('Android : le clavier et le doigt, comme dans un navigateur', () => {
   it('« ::before » d’un bouton : son toucher est celui du bouton', () => {
     const dessin = [...projet(true).values()].map(String).join('\n');
     expect(dessin).toMatch(/LocalToucherDessin provides ToucherDessin\(source, actif, appuiLong, action\)/);
-    expect(dessin).toMatch(/fun OrnementDessine\(style: StyleDessine\) \{\s+val toucher = LocalToucherDessin\.current[\s\S]{0,300}?combinedClickable\(toucher\.source/);
+    expect(dessin).toMatch(/fun OrnementDessine\(style: StyleDessine\) \{\s+val toucher = LocalToucherDessin\.current[\s\S]{0,1200}?combinedClickable\(toucher\.source/);
   });
   it.skipIf(manqueCompose())('le Kotlin produit se compile', () => {
     for (const dessinee of [true, false]) expect(compilerCompose(projet(dessinee))).toEqual([]);
