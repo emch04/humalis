@@ -13,7 +13,8 @@ private typealias PartiesDecimalesHumalis = (chiffres: String, echelle: Int, neg
 
 private let erreurPrecisionDecimaleHumalis = "un décimal exact est limité à 28 chiffres et à 28 décimales."
 
-struct DecimalHumalis: Codable, Hashable, Sendable, AffichableHumalis {
+struct DecimalHumalis: Codable, Hashable, Sendable, AffichableHumalis, VideHumalis {
+    static var videHumalis: DecimalHumalis { DecimalHumalis() }
     private let valeur: Decimal
 
     init() { valeur = 0 }
@@ -50,8 +51,7 @@ struct DecimalHumalis: Codable, Hashable, Sendable, AffichableHumalis {
 }
 
 private func sansLeverDecimalHumalis<T>(_ calcul: () throws -> T) -> T {
-    do { return try calcul() }
-    catch { fatalError(error.localizedDescription) }
+    sansArretHumalis(videDeHumalis(), calcul)
 }
 
 /** Enlève les zéros inutiles avant de vérifier les deux limites du décimal exact. */
@@ -263,7 +263,8 @@ func formaterDecimalHumalis(_ valeur: DecimalHumalis, _ devise: String? = nil) -
     return ecrit
 }
 
-struct OctetsHumalis: Codable, Hashable, Sendable, AffichableHumalis {
+struct OctetsHumalis: Codable, Hashable, Sendable, AffichableHumalis, VideHumalis {
+    static var videHumalis: OctetsHumalis { OctetsHumalis() }
     let donnees: Data
 
     init(_ donnees: Data = Data()) { self.donnees = donnees }

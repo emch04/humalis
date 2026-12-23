@@ -27,10 +27,19 @@ describe('les notifications compilent avec Swift 6', () => {
   it('compile', () => {
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
   });
-  it('« willPresent » est nonisolated', () => {
-    const { fichiers } = genererProjetApple(application!, { nom: 'essai', source: 'essai.humalis' });
-    const notifications = [...fichiers.entries()].find(([chemin]) => chemin.endsWith('Notifications.swift'))?.[1] ?? '';
-    expect(notifications).toContain('final class DelegueNotifications');
-    expect(notifications).toMatch(/nonisolated func userNotificationCenter\(_ centre: UNUserNotificationCenter, willPresent notification: UNNotification\) async/);
-  });
+  const BOUTONS = `${SOURCE}\nquand l'utilisateur touche "Accepter" dans une notification :\n    afficher "Accepté"\n`;
+  for (const [quoi, source, fichier, classe] of [['sans bouton', SOURCE, 'Notifications.swift', 'DelegueNotifications'], ['avec des boutons', BOUTONS, 'Formes.swift', 'DelegueFormesHumalis']] as const) {
+    // UIKit refuse que la fin d'une réponse vienne d'un autre fil que le principal : une méthode « async » la dit de là où elle finit,
+    // et l'application touchée en arrière-plan se ferme.
+    it(`${quoi} : la réponse se termine sur le fil principal`, () => {
+      const lu = compiler(source);
+      expect(lu.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+      const { fichiers } = genererProjetApple(lu.application!, { nom: 'essai', source: 'essai.humalis' });
+      const code = String([...fichiers].find(([c]) => c.endsWith(fichier))?.[1] ?? '');
+      expect(code).toContain(`final class ${classe}`);
+      expect(code).toMatch(/nonisolated func userNotificationCenter\(_ centre: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler repondre: /);
+      expect(code).toMatch(/nonisolated func userNotificationCenter\(_ centre: UNUserNotificationCenter, didReceive reponse: UNNotificationResponse, withCompletionHandler finir: [\s\S]{0,400}?Task \{ @MainActor in[\s\S]{0,300}?fin\.dire\(\)\n {8}\}/);
+      expect(code).not.toMatch(/userNotificationCenter\([^\n]*\) async/);
+    });
+  }
 });

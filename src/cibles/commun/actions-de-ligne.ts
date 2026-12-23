@@ -23,3 +23,8 @@ export function actionsDeLaLigne(corps: NoeudVue[], dessinee: boolean, sens?: 'd
 export function couleursDesActions(theme: ThemeRI | undefined): ('rouge' | 'marque')[] {
   return (['rouge', 'marque'] as const).filter((nom) => theme?.couleurs.some((c) => c.nom === nom));
 }
+
+/** « sur telephone : », « sur tablette : », « sur ordinateur : » : les appareils que ce bloc nomme. */
+export function appareilsDuBloc(bloc: Extract<NoeudVue, { type: 'bloc' }>): string[] {
+  return bloc.options.filter((o) => o.nom === 'sur').map((o) => String(o.valeur));
+}

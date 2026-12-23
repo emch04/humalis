@@ -126,6 +126,30 @@ ${['si alerte.lue :', '    action en glissant vers la droite "Marquer comme non 
       }
     });
   });
+  it('la ligne écrite dans un « si » garde ses coins et sa couleur ; dans le « sinon », ceux de l’autre bloc', () => {
+    const page = (g: unknown, fichier: string, autre: boolean) => {
+      const { application, diagnostics } = compiler(`utiliser style "./p.css"
+
+page "accueil" en pleine fenetre dessinee pour 1440 par 900 :
+    variable alertes = [(fiche avec nom "un" et lue faux)]
+    variable dit = "rien"
+    titre "Notifications {dit}"
+    pour chaque alerte dans alertes :
+        si alerte.lue est faux :
+            bloc avec style "ligne" :
+                texte alerte.nom
+                action en glissant vers la droite "Lue" :
+                    changer dit par "lue"
+${autre ? '        sinon :\n            bloc avec style "calme" :\n                texte alerte.nom\n' : ''}`);
+      expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+      const css = '.ligne { border-radius:9px; accent-color:#000000; }\n.calme { border-radius:4px; }';
+      return String([...(g as (...a: unknown[]) => { fichiers: Map<string, unknown> })(application, { nom: 'Essai', source: 'a.humalis', fichiersStyle: new Map([['./p.css', css]]) }).fichiers].find(([c]) => c.endsWith(fichier))![1]);
+    };
+    expect(page(genererProjetApple, 'PageAccueil.swift', false)).toMatch(/ActionsEnGlissantHumalis\((varianteHumalis\([^)]*\)|StylesDessines\.s\d+), /);
+    expect(page(genererProjetAndroid, 'PageAccueil.kt', false)).toMatch(/GlisserDessine\((Dessin\.varianteHumalis\([^)]*\)|StylesDessines\.s\d+), /);
+    expect(page(genererProjetApple, 'PageAccueil.swift', true)).toMatch(/ActionsEnGlissantHumalis\(\([^\n]*lue[^\n]* \? (varianteHumalis\([^)]*\)|StylesDessines\.s\d+) : (varianteHumalis\([^)]*\)|StylesDessines\.s\d+)\), /);
+    expect(page(genererProjetAndroid, 'PageAccueil.kt', true)).toMatch(/GlisserDessine\(\(if \([^\n]*lue[^\n]*\) (Dessin\.varianteHumalis\([^)]*\)|StylesDessines\.s\d+) else (Dessin\.varianteHumalis\([^)]*\)|StylesDessines\.s\d+)\), /);
+  });
   it('dans un bloc « sur … » de la ligne : seuls ces appareils ont l’action', () => {
     const page = (g: unknown, dessinee: boolean, sur: string, fichier: string) => {
       const { application, diagnostics } = compiler(`${dessinee ? 'utiliser style "./p.css"\n\npage "accueil" en pleine fenetre dessinee pour 1440 par 900 :' : 'page "accueil" :'}

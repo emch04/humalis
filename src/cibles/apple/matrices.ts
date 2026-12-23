@@ -4,7 +4,7 @@
  * Accelerate n'est pas disponible. Émis uniquement dans les projets qui utilisent des matrices ou
  * le produit scalaire.
  */
-import { variantesQuiLevent } from './bibliotheque.js';
+import { sansArret, variantesQuiLevent } from './bibliotheque.js';
 import { ALGEBRE_SWIFT_BASE } from './algebre.js';
 
 const MATRICES_SWIFT_BASE = String.raw`// Produit par Humalis : les matrices, accélérées par Accelerate (BLAS, LAPACK, vDSP).
@@ -533,4 +533,4 @@ func elementMatriceHumalis(_ a: [[Double]], _ ligne: Double, _ colonne: Double) 
 }
 `;
 
-export const MATRICES_SWIFT = MATRICES_SWIFT_BASE + ALGEBRE_SWIFT_BASE + variantesQuiLevent(MATRICES_SWIFT_BASE + ALGEBRE_SWIFT_BASE);
+export const MATRICES_SWIFT = sansArret(MATRICES_SWIFT_BASE + ALGEBRE_SWIFT_BASE) + variantesQuiLevent(MATRICES_SWIFT_BASE + ALGEBRE_SWIFT_BASE);
