@@ -85,7 +85,7 @@ import { sourceDeSession } from '../commun/donnees-comptes-web.js';
 import { FIL_KT } from './fil.js';
 import { LARGEUR_KT } from './largeur.js';
 import { PAGES_GARDEES_KT } from './pages-gardees.js';
-import { MISE_EN_FORME_ANDROID } from './mise-en-forme.js';
+import { CODE_DESSINE_ANDROID, MISE_EN_FORME_ANDROID } from './mise-en-forme.js';
 import { LECTURES_GARDEES_KT, preparationsKotlin, serveurAvecLectures } from './lectures-gardees.js';
 import { AGENTS_KT, AGENTS_SERVEUR_KT, GESTES_KT, LANGUES_KT, lecteurMediaSourceKotlin, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, serveurKotlin, VALEURS_KT, kotlin } from './bibliotheque.js';
 import { emploieRendSource, emploieSonValeur } from '../commun/medias-sources.js';
@@ -1365,7 +1365,8 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   const donneesComptes = ecrireDonneesComptes({ application, paquet, ecrireCode, code: [...fichiers.values()].join('\n') });
   // Ce que les pages emploient, lu avant d'ajouter la bibliothèque qui le définit.
   const codePages = [...fichiers.values()].join('\n');
-  if (/TexteMisEnFormeHumalis\(/.test(codePages)) ecrireCode('MiseEnForme.kt', kotlin(paquet, MISE_EN_FORME_ANDROID));
+  if (/TexteMisEnForme(Humalis|Dessine)\(/.test(codePages)) ecrireCode('MiseEnForme.kt', kotlin(paquet, MISE_EN_FORME_ANDROID));
+  if (/TexteMisEnFormeDessine\(/.test(codePages)) ecrireCode('CodeDessine.kt', kotlin(paquet, CODE_DESSINE_ANDROID));
   if (/ZoneDefilanteHumalis\(/.test(codePages) || app.dessin) ecrireCode('Fil.kt', kotlin(paquet, FIL_KT));
   ecrireCode('PagesGardees.kt', kotlin(paquet, PAGES_GARDEES_KT));
   if (/BlocReglableHumalis\(/.test(codePages)) ecrireCode('LargeurReglable.kt', kotlin(paquet, LARGEUR_KT));

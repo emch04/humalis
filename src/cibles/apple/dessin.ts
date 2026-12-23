@@ -962,7 +962,10 @@ struct LayoutBoiteHumalis: Layout {
             let mini = af * x.z
             var n = max(1, Int(((w ?? mini) + ecartC) / (mini + ecartC)))
             // « auto-fit » : les colonnes sans élément disparaissent, les autres prennent leur place.
-            if premiere.ft == true { n = min(n, max(1, flot.count)) }
+            // Toutes restent si un élément va jusqu'à la dernière (« 1 / -1 »).
+            let styles = flot.map { sub[$0][CleItemHumalis.self] }
+            func large(_ t: StyleHumalis?) -> Int { guard let e = t?.gce else { return 1 }; return e >= 1000 ? e / 1000 : e > 0 ? max(1, e - (t?.gcs ?? e - 1)) : 1 }
+            if premiere.ft == true, !styles.contains(where: { ($0?.gce ?? 0) < 0 }) { n = min(n, max(1, styles.reduce(0) { $0 + large($1) }, styles.map { t in t?.gcs.map { $0 - 1 + large(t) } ?? 0 }.max() ?? 0)) }
             pistes = Array(repeating: PisteHumalis(fr: 1), count: n)
         }
         if pistes.isEmpty { pistes = [PisteHumalis()] }
@@ -2412,6 +2415,10 @@ struct TexteCalculeHumalis: View {
     init(_ texte: String, _ s: StyleHumalis) { self.texte = texte; self.s = s }
     var body: some View { Text(verbatim: texte).modifier(StyleTexteHumalis(s, mots: texte)) }
 }
+/** La police d'un style, à cette taille. */
+func policeHumalis(_ s: StyleHumalis, _ t: CGFloat) -> Font {
+    s.f == "monospace" ? .system(size: t, design: .monospaced).weight(graisseHumalis(s.g ?? 400)) : s.f.map { PolicesHumalis.police($0, s.g ?? 400, t, graisseHumalis(s.g ?? 400)) } ?? .system(size: t).weight(graisseHumalis(s.g ?? 400))
+}
 /** La graisse du CSS, sur l'échelle des polices du système. */
 private func poidsHumalis(_ g: Double) -> CGFloat { g < 450 ? 0 : g < 550 ? 0.23 : g < 650 ? 0.3 : g < 750 ? 0.4 : 0.56 }
 
@@ -2468,7 +2475,7 @@ struct StyleTexteHumalis: ViewModifier {
 
     private func texte(_ content: Content) -> some View {
         let t = (s.t ?? 16) * z
-        var police: Font = s.f == "monospace" ? .system(size: t, design: .monospaced).weight(graisseHumalis(s.g ?? 400)) : s.f.map { PolicesHumalis.police($0, s.g ?? 400, t, graisseHumalis(s.g ?? 400)) } ?? .system(size: t).weight(graisseHumalis(s.g ?? 400))
+        var police = policeHumalis(s, t)
         if s.it == true { police = police.italic() }
         if s.nb == true { police = police.monospacedDigit() }
         let voulue: CGFloat? = s.lp.map { $0 * z } ?? s.li.map { $0 * t }

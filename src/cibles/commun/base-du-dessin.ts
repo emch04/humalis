@@ -22,7 +22,7 @@ export function baseDuSite(application: Application): string {
   const blocs = vues.includes('"type":"bloc"');
   const theme = application.theme ? { ...application.theme, polices: application.theme.polices.map(({ fichier: _f, ...p }) => p) } : undefined;
   // La base des éléments d'écran que la page utilise (icône, badge, avatar…), comme le site la pose.
-  const elements = cssElements([vues.replace(/"genre":"([\w-]+)"/g, ' humalis-$1 '), /"icone":/.test(vues) ? 'humalis-icone' : '']);
+  const elements = cssElements([vues.replace(/"genre":"([\w-]+)"/g, ' humalis-$1 '), /"icone":/.test(vues) ? 'humalis-icone' : '', vues.includes('"miseEnForme":true') ? 'humalis-mise-en-forme' : '']);
   // Les graphiques, comme le site les pose (le dessin large, puis l'étroit dans un conteneur étroit).
   // Les fenêtres et la question oui ou non, comme le site les pose.
   const fenetres = cssInteractions(['humalis-fenetre confirmer(']);

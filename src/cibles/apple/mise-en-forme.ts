@@ -23,6 +23,7 @@ struct TexteMisEnFormeHumalis: View {
 
 private struct VueBlocMisEnForme: View {
     let bloc: BlocMisEnForme
+    @Environment(\.allureDuCodeHumalis) private var allure
 
     var body: some View {
         switch bloc.genre {
@@ -33,7 +34,7 @@ private struct VueBlocMisEnForme: View {
                 if bloc.numerote { Text(verbatim: "\(bloc.nombre).").monospacedDigit() } else { Text(verbatim: "•").accessibilityHidden(true) }
                 enLigne
             }
-        case "code": CodeHumalis(code: bloc.code)
+        case "code": BlocDeCodeHumalis(code: bloc.code)
         case "trait": Divider()
         case "tableau": tableau
         default: enLigne
@@ -81,6 +82,7 @@ private struct VueBlocMisEnForme: View {
             if m.italique { sens.insert(.emphasized) }
             if m.code { sens.insert(.code) }
             if !sens.isEmpty { partie.inlinePresentationIntent = sens }
+            if m.code, let allure { partie.font = allure.police; partie.foregroundColor = allure.mot.encre; partie.backgroundColor = allure.mot.fond }
             if !m.lien.isEmpty, let adresse = URL(string: m.lien) {
                 partie.link = adresse
                 partie.underlineStyle = .single
@@ -88,6 +90,50 @@ private struct VueBlocMisEnForme: View {
             tout += partie
         }
         return Text(tout)
+    }
+}
+
+/** L'allure du code dans une page dessinée : son bloc, son texte, une ligne ajoutée, une ligne retirée, un mot. Sans elle, celle du système. */
+struct AllureDuCodeHumalis {
+    struct Teinte { var encre: Color?; var fond: Color? }
+    var fond: Color?
+    var rayon: CGFloat = 8
+    var marges = EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
+    var police: Font = .system(.callout, design: .monospaced)
+    var encre: Color?
+    var ajoute = Teinte(encre: nil, fond: Color(.sRGB, red: 0.18, green: 0.627, blue: 0.263, opacity: 0.16))
+    var retire = Teinte(encre: nil, fond: Color(.sRGB, red: 0.855, green: 0.212, blue: 0.2, opacity: 0.16))
+    var mot = Teinte()
+}
+private struct CleAllureDuCode: EnvironmentKey { static let defaultValue: AllureDuCodeHumalis? = nil }
+extension EnvironmentValues { var allureDuCodeHumalis: AllureDuCodeHumalis? { get { self[CleAllureDuCode.self] } set { self[CleAllureDuCode.self] = newValue } } }
+
+/** Un bloc de code, qui défile de côté ; dans une différence, ce qui part et ce qui arrive ont leur couleur. */
+private struct BlocDeCodeHumalis: View {
+    let code: String
+    @Environment(\.allureDuCodeHumalis) private var allure
+    private var texte: AttributedString {
+        let a = allure ?? AllureDuCodeHumalis()
+        return MiseEnFormeHumalis.lignesDuCode(code).enumerated().reduce(into: AttributedString()) { tout, l in
+            var ligne = AttributedString((l.offset > 0 ? "\n" : "") + l.element.texte)
+            if let encre = a.encre { ligne.foregroundColor = encre }
+            if let teinte = l.element.sorte == "ajoute" ? a.ajoute : l.element.sorte == "retire" ? a.retire : nil {
+                ligne.backgroundColor = teinte.fond
+                if let encre = teinte.encre { ligne.foregroundColor = encre }
+            }
+            tout += ligne
+        }
+    }
+    var body: some View {
+        let a = allure ?? AllureDuCodeHumalis()
+        ScrollView(.horizontal) {
+            Text(texte).font(a.police)
+                #if !os(watchOS) && !os(tvOS)
+                .textSelection(.enabled)
+                #endif
+                .padding(a.marges)
+        }
+        .background { if let fond = a.fond { RoundedRectangle(cornerRadius: a.rayon).fill(fond) } else if allure == nil { RoundedRectangle(cornerRadius: a.rayon).fill(.secondary.opacity(0.12)) } }
     }
 }
 
@@ -104,4 +150,35 @@ private struct CelluleBorneeHumalis: Layout {
     }
 }
 
+extension MiseEnFormeHumalis {
+    /** Les lignes d'un bloc de code ; dans une différence (une ligne au moins est ajoutée), « ajoute » et « retire ». La même règle que le site. */
+    static func lignesDuCode(_ code: String) -> [(texte: String, sorte: String)] {
+        let lignes = code.components(separatedBy: "\n")
+        guard lignes.contains(where: { $0.hasPrefix("+") }), lignes.allSatisfy({ $0.isEmpty || "+-@ ".contains($0.first!) }) else { return lignes.map { ($0, "") } }
+        return lignes.map { ($0, $0.hasPrefix("+") ? "ajoute" : $0.hasPrefix("-") ? "retire" : "") }
+    }
+}
+
 ${MISE_EN_FORME_SWIFT}`;
+
+/** Le même texte dans une page dessinée : le CSS donne l'allure du code (Humalis/CodeDessine.swift). */
+export const CODE_DESSINE_APPLE = String.raw`// Produit par Humalis : le code d'un texte mis en forme, dans une page dessinée.
+import SwiftUI
+
+struct TexteMisEnFormeDessineHumalis: View {
+    let texte: String
+    let pre: StyleHumalis, code: StyleHumalis, ajoute: StyleHumalis, retire: StyleHumalis, mot: StyleHumalis
+    @Environment(\.echelleHumalis) private var echelle
+    @Environment(\.dynamicTypeSize) private var reglage
+
+    private func teinte(_ s: StyleHumalis) -> AllureDuCodeHumalis.Teinte { .init(encre: s.c?.couleurHumalis, fond: s.fo?.first?.c?.couleurHumalis) }
+    private var allure: AllureDuCodeHumalis {
+        let z = echelle * reglage.lettresHumalis, t = (code.t ?? 16) * z, p = pre.pa ?? [0, 0, 0, 0]
+        return AllureDuCodeHumalis(
+            fond: pre.fo?.first?.c?.couleurHumalis, rayon: (pre.ar?.first ?? 0) * echelle,
+            marges: EdgeInsets(top: p[0] * echelle, leading: p[3] * echelle, bottom: p[2] * echelle, trailing: p[1] * echelle),
+            police: policeHumalis(code, t), encre: code.c?.couleurHumalis, ajoute: teinte(ajoute), retire: teinte(retire), mot: teinte(mot))
+    }
+    var body: some View { TexteMisEnFormeHumalis(texte: texte).environment(\.allureDuCodeHumalis, allure) }
+}
+`;

@@ -90,6 +90,13 @@ describe('Windows, page dessinée : un graphique suit le CSS', () => {
     expect(page).toContain('"Erreurs"');
     expect(lire('Humalis/GraphiqueDessine.cs')).toMatch(/AutomationProperties\.SetName\([^\n]*titre\(\) \+ "\. " \+ d/);
   });
+  it('« letter-spacing » : un texte du dessin se mesure et s’écrit avec les mêmes avances', () => {
+    const { style, lire } = projet(GRAPHIQUE, '.humalis-graphique-etiquette{letter-spacing:2px}');
+    expect(style('l:etiquette')).toMatchObject({ tr: 2 });
+    const dessin = lire('Humalis/GraphiqueDessine.cs');
+    expect(dessin).toMatch(/var lettres = TexteDessine\.LettreALettre\(a, f\.Texte, [^;]*a\.Espacement \* k\);\n\s*var large = lettres\?\.Avances\.Sum\(\)/);
+    expect(dessin).toMatch(/new GlyphRun\(l\.Police, [^;]*l\.Rangs, pied, l\.Avances/);
+  });
   it('une page ordinaire garde le graphique de Windows', () => {
     const { application } = compiler('page "accueil" :\n    variable points = [3, 8, 2]\n    graphique en courbe points avec description "Erreurs"\n');
     const { fichiers } = genererProjetWindows(application!, { nom: 'Essai', source: 'a.humalis' });

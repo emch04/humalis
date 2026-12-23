@@ -10,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 
@@ -50,11 +52,12 @@ import androidx.compose.ui.unit.dp
 fun TexteMisEnFormeHumalis(
     texte: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, color: Color = Color.Unspecified, textAlign: TextAlign? = null,
     fontWeight: FontWeight? = null, fontSize: TextUnit = TextUnit.Unspecified, letterSpacing: TextUnit = TextUnit.Unspecified, lineHeight: TextUnit = TextUnit.Unspecified,
+    allure: AllureDuCode = AllureDuCode(MaterialTheme.colorScheme.surfaceVariant, encre = MaterialTheme.colorScheme.onSurfaceVariant, police = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)),
 ) {
     val blocs = remember(texte) { MiseEnForme.analyser(texte) }
     val base = style.merge(TextStyle(color = color, textAlign = textAlign ?: TextAlign.Unspecified, fontWeight = fontWeight, fontSize = fontSize, letterSpacing = letterSpacing, lineHeight = lineHeight))
     val lien = MaterialTheme.colorScheme.primary
-    val discret = MaterialTheme.colorScheme.surfaceVariant
+    val discret = allure.mot.fond ?: MaterialTheme.colorScheme.surfaceVariant
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (bloc in blocs) {
             val place = Modifier.padding(start = (bloc.retrait * 22).dp)
@@ -65,12 +68,36 @@ fun TexteMisEnFormeHumalis(
                     if (bloc.numerote) Text(bloc.nombre.toString() + ".", style = base) else Text("•", Modifier.clearAndSetSemantics { }, style = base)
                     Text(contenu, style = base)
                 }
-                "code" -> Text(bloc.code, place.clip(RoundedCornerShape(8.dp)).background(discret).horizontalScroll(rememberScrollState()).padding(12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, softWrap = false)
+                "code" -> Text(
+                    remember(bloc, allure) { texteDuCode(bloc.code, allure) }, place.clip(RoundedCornerShape(allure.rayon)).background(allure.fond).horizontalScroll(rememberScrollState()).padding(allure.marges),
+                    style = allure.police, color = allure.encre, softWrap = false,
+                )
                 "trait" -> HorizontalDivider(place)
                 "tableau" -> TableauMisEnForme(bloc, place, base, lien, discret)
                 else -> Text(contenu, place, style = base)
             }
         }
+    }
+}
+
+/** L'allure du code : celle d'Android, ou celle que le CSS d'une page dessinée donne au bloc, à son texte, aux lignes d'une différence et à un mot. */
+data class AllureDuCode(
+    val fond: Color, val rayon: Dp = 8.dp, val marges: PaddingValues = PaddingValues(12.dp), val encre: Color, val police: TextStyle,
+    val ajoute: Teinte = Teinte(null, Color(0x292EA043)), val retire: Teinte = Teinte(null, Color(0x29DA3633)), val mot: Teinte = Teinte(null, null),
+) {
+    data class Teinte(val encre: Color?, val fond: Color?)
+}
+/** Les lignes d'un bloc de code ; dans une différence (une ligne au moins est ajoutée), « ajoute » et « retire ». La même règle que le site. */
+internal fun lignesDuCode(code: String): List<Pair<String, String>> {
+    val lignes = code.split("\n")
+    if (lignes.none { it.startsWith("+") } || !lignes.all { it.isEmpty() || it[0] in "+-@ " }) return lignes.map { it to "" }
+    return lignes.map { it to (if (it.startsWith("+")) "ajoute" else if (it.startsWith("-")) "retire" else "") }
+}
+private fun texteDuCode(code: String, allure: AllureDuCode): AnnotatedString = buildAnnotatedString {
+    lignesDuCode(code).forEachIndexed { i, (ligne, sorte) ->
+        if (i > 0) append("\n")
+        val teinte = when (sorte) { "ajoute" -> allure.ajoute; "retire" -> allure.retire; else -> null }
+        if (teinte == null) append(ligne) else withStyle(SpanStyle(color = teinte.encre ?: Color.Unspecified, background = teinte.fond ?: Color.Unspecified)) { append(ligne) }
     }
 }
 
@@ -121,3 +148,31 @@ private fun enLigne(morceaux: List<MorceauMisEnForme>, couleur: Color, fondDuCod
 }
 
 ${MISE_EN_FORME_KT}`;
+
+/** Le même texte dans une page dessinée : le CSS donne l'allure du code (CodeDessine.kt). */
+export const CODE_DESSINE_ANDROID = String.raw`// Produit par Humalis : le code d'un texte mis en forme, dans une page dessinée.
+package PAQUET
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.TextUnitType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+
+@Composable
+fun TexteMisEnFormeDessine(texte: String, pre: StyleDessine, code: StyleDessine, ajoute: StyleDessine, retire: StyleDessine, mot: StyleDessine) {
+    val x = LocalContexteDessin.current
+    val d = LocalDensity.current.density
+    fun teinte(s: StyleDessine) = AllureDuCode.Teinte(s.encre, s.fonds.firstOrNull()?.c)
+    // Le style est en pixels de l'écran, le texte d'Android en points.
+    fun points(v: TextUnit) = if (v.isSp) TextUnit(v.value / d, TextUnitType.Sp) else v
+    val p = pre.interieur(null, x).map { (it / d).dp }
+    val e = code.ecriture(x.z)
+    TexteMisEnFormeHumalis(texte, allure = AllureDuCode(
+        pre.fonds.firstOrNull()?.c ?: Color.Transparent, (pre.coins[0] * x.z / d).dp, PaddingValues(p[3], p[0], p[1], p[2]), code.encre,
+        e.copy(fontSize = points(e.fontSize), letterSpacing = points(e.letterSpacing), lineHeight = points(e.lineHeight)), teinte(ajoute), teinte(retire), teinte(mot),
+    ))
+}
+`;

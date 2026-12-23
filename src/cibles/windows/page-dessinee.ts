@@ -6,7 +6,7 @@ import { appareilsDuBloc } from '../commun/actions-de-ligne.js';
 import type { ComposantHumalis, NoeudVue, Test, Valeur } from '../../ri/types.js';
 import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { composantDessinable, contenuDeLAppel, menuGarde } from '../commun/composants-dessines.js';
-import { conditionDEtat, conditionDuParent, ConditionsRecues, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
+import { conditionDEtat, conditionDuParent, PARTIES_DU_CODE, ConditionsRecues, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { defilementDe } from '../commun/fil.js';
 import { codeDuChoix } from '../commun/icone-choix.js';
 import { chaineCs, nomCs } from './noms.js';
@@ -310,6 +310,13 @@ export class EcrivainDessin {
     return [`Dessin.Icone(${entree ? this.style(entree) : '() => StyleDessine.Plein'}, () => ${nom})`];
   }
 
+  /** Un texte mis en forme : le CSS donne l'allure de son code. */
+  private miseEnForme(n: Element, id: string): string {
+    const parties = this.h.exact.partiesDe(n);
+    if (!parties) return `TexteMisEnForme.Vue(${this.h.texteDe(n)}, ${id})`;
+    return `TexteMisEnFormeDessine.Vue(${this.h.texteDe(n)}, ${id}, () => new[] { ${PARTIES_DU_CODE.map((cle) => this.code(parties.get(`mef-${cle}`)!)).join(', ')} })`;
+  }
+
   private titre(n: Element): number {
     return n.genre === 'titre' ? 1 : n.genre === 'soustitre' ? (n.niveau ?? 2) : 0;
   }
@@ -320,7 +327,7 @@ export class EcrivainDessin {
     if (!entree) return this.ordinaire(n, [], formulaire)[0];
     if (entree.masque) return undefined;
     const style = this.style(entree, n.id), id = chaineCs(n.id), clics = this.h.clics(n.id), survols = this.h.survols(n.id);
-    const contenuTexte = (nu: string): string[] => [...this.icone(n), ...(n.reglages?.seule && n.reglages.icone ? [] : [n.miseEnForme ? `Dessin.Riche(${nu}, TexteMisEnForme.Vue(${this.h.texteDe(n)}, ${id}))` : `Dessin.Texte(${nu}, ${this.h.texteDe(n)}${this.titre(n) ? `, titre: ${this.titre(n)}` : ''})`])];
+    const contenuTexte = (nu: string): string[] => [...this.icone(n), ...(n.reglages?.seule && n.reglages.icone ? [] : [n.miseEnForme ? `Dessin.Riche(${nu}, ${this.miseEnForme(n, id)})` : `Dessin.Texte(${nu}, ${this.h.texteDe(n)}${this.titre(n) ? `, titre: ${this.titre(n)}` : ''})`])];
     const nu = this.style(entree);
     let code: string;
     switch (n.genre) {

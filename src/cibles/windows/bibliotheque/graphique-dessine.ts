@@ -336,8 +336,13 @@ public sealed class DessinDuGraphique : FrameworkElement, IDessinEtirable
             case "texte":
                 var a = s ?? StyleDessine.Racine;
                 var t = new FormattedText(f.Texte, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, a.Police, Math.Max(0.1, a.Taille * k), Pinceau(plein ?? encre), VisualTreeHelper.GetDpi(this).PixelsPerDip);
-                var decale = f.Ancre switch { "end" => t.WidthIncludingTrailingWhitespace, "middle" => t.WidthIncludingTrailingWhitespace / 2, _ => 0 };
-                dc.DrawText(t, P(f.X, f.Y) - new Vector(decale, t.Baseline));
+                // « letter-spacing » : les mêmes avances pour mesurer et pour dessiner.
+                var lettres = TexteDessine.LettreALettre(a, f.Texte, Math.Max(0.1, a.Taille * k), a.Espacement * k);
+                var large = lettres?.Avances.Sum() ?? t.WidthIncludingTrailingWhitespace;
+                var decale = f.Ancre switch { "end" => large, "middle" => large / 2, _ => 0 };
+                var pied = P(f.X, f.Y) - new Vector(decale, 0);
+                if (lettres is { } l) dc.DrawGlyphRun(Pinceau(plein ?? encre), new GlyphRun(l.Police, 0, false, Math.Max(0.1, a.Taille * k), (float)VisualTreeHelper.GetDpi(this).PixelsPerDip, l.Rangs, pied, l.Avances, null, null, null, null, null, null));
+                else dc.DrawText(t, pied - new Vector(0, t.Baseline));
                 break;
             case "rect": dc.DrawRectangle(Pinceau(plein ?? trait), null, new Rect(P(f.X, f.Y), new Size(f.X2 * k, f.Y2 * k))); break;
             case "cercle": dc.DrawEllipse(Pinceau(plein ?? trait), null, P(f.X, f.Y), f.X2 * k, f.X2 * k); break;
