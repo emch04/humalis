@@ -139,9 +139,10 @@ describe('Android — le code à six chiffres', () => {
   it('après le mot de passe, l\'étape « code » ouvre l\'écran, sans session', () => {
     const serveur = kt(f, 'Serveur');
     expect(serveur).toContain('if (texte(champ(donnees, "etape")) == "code")');
-    expect(serveur).toContain('if (!demander(texte(champ(donnees, "jeton"))))');
+    // L'étape entière : le jeton, les moyens de ce compte et la durée d'un appareil de confiance.
+    expect(serveur).toContain('if (!demander(donnees))');
     expect(kt(f, 'MainActivity')).toContain('Session.demanderCode = { demanderCodeDeConnexion(it) }');
-    expect(double).toContain('Session.brut("/auth/double/verifier", "POST", fiche("jeton" to jeton, "code" to code.trim()))');
+    expect(double).toMatch(/val corps = fiche\("jeton" to jeton, "code" to code\.trim\(\)\)[\s\S]{0,400}Session\.brut\("\/auth\/double\/verifier", "POST", corps\)/);
     expect(double).toContain('Session.ouvrir(champ(reponse.second, "data"))');
     expect(double).toContain('Utiliser un code de secours');
   });
@@ -151,7 +152,7 @@ describe('Android — le code à six chiffres', () => {
     expect(double).toContain('demanderMotDePasse("Confirmez votre mot de passe")');
     expect(double).toContain('Serveur.echange("/auth/double/activer", "POST", preuve)');
     expect(double).toContain('QrHumalis(uri,');
-    expect(double).toContain('Clé à saisir à la main : ${secret}');
+    expect(double).toContain('"Clé à saisir à la main : " + secret');
     expect(double).toContain('"/auth/double/confirmer"');
     expect(double).toContain('"codesSecours"');
     expect(double).toContain('"/auth/double/codes"');
