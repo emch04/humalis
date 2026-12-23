@@ -124,11 +124,11 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?, sp: Bool?, sa: String?
-    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, ka: AnimationDuCssHumalis?
+    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?, dz: TrajetHumalis?, bl: CGFloat?, lg: Int?, ka: AnimationDuCssHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?, cm: String?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, re, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, re, lg, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, sp, sa, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, dz, bl, ka, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb, cm
         case as_ = "as"
     }
 }
@@ -235,6 +235,10 @@ struct StyleHumalis: Codable, Hashable {
     var st: [Double]? { get { stockage.v.st } set { ecrire { $0.st = newValue } } }
     var ka: AnimationDuCssHumalis? { stockage.v.ka }
     var bl: CGFloat? { get { stockage.v.bl } set { ecrire { $0.bl = newValue } } }
+    /** « Liquid Glass » : 1 répond au doigt, 2 reste calme. */
+    var lg: Int? { get { stockage.v.lg } set { ecrire { $0.lg = newValue } } }
+    /** Ce système a le verre d'Apple : il remplace le fond, le trait et l'ombre écrits pour les autres. */
+    var enVerre: Bool { if lg != nil, #available(iOS 26.0, macOS 26.0, *) { return true } else { return false } }
     var dz: TrajetHumalis? { get { stockage.v.dz } set { ecrire { $0.dz = newValue } } }
     var ec: [CGFloat]? { get { stockage.v.ec } set { ecrire { $0.ec = newValue } } }
     var oo: [CGFloat]? { get { stockage.v.oo } set { ecrire { $0.oo = newValue } } }
@@ -1664,6 +1668,19 @@ private func coteHumalis(_ i: Int, _ r: CGRect, _ e: [CGFloat]) -> Path {
 }
 
 /** Le fond, les bordures et les ombres d'une boîte, dessinés comme un navigateur. */
+/** « -apple-visual-effect: -apple-system-glass-material » : le Liquid Glass du système, dans les coins du CSS. Avant la version 26, rien. */
+private struct VerreHumalis: ViewModifier {
+    let sorte: Int?
+    let forme: UnevenRoundedRectangle
+    func body(content: Content) -> some View {
+        if let sorte, #available(iOS 26.0, macOS 26.0, *) {
+            content.glassEffect(sorte == 1 ? .regular.interactive() : .regular, in: forme)
+        } else {
+            content
+        }
+    }
+}
+
 private struct DecorHumalis: View {
     let s: StyleHumalis
     let x: ContexteDessin
@@ -2013,7 +2030,8 @@ struct BoiteHumalis<Contenu: View>: View {
         corps
             // Une zone qui défile coupe ce qui en sort, coins arrondis compris, comme sur le site.
             .modifier(CoupeHumalis(actif: s.oh == true || s.sc == true || s.sx == true, forme: forme))
-            .background { DecorHumalis(s: s, x: x).ignoresSafeArea(.container, edges: fondEtendu ? .vertical : []) }
+            .background { if !s.enVerre { DecorHumalis(s: s, x: x).ignoresSafeArea(.container, edges: fondEtendu ? .vertical : []) } }
+            .modifier(VerreHumalis(sorte: s.lg, forme: forme))
             .modifier(PolygoneCoupe(points: s.po, x: x))
             .modifier(BoitePositionneeHumalis(positionnee: s.positionnee))
             .opacity(s.cach == true ? 0 : (s.op ?? 1))

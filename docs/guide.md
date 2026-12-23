@@ -936,6 +936,12 @@ change rien), avec un vrai flou sur Android 12 et plus pour un élément en `pos
 Ailleurs, l'application rend le fond presque opaque, pour que le texte reste lisible ;
 Windows garde la couleur écrite.
 
+Le vrai verre d'Apple (« Liquid Glass », à partir de la version 26 de ses systèmes) s'écrit
+avec la propriété d'Apple : `-apple-visual-effect: -apple-system-glass-material` pour un
+bouton, qui répond au doigt, et `-apple-system-glass-material-subdued` pour une barre, qui
+reste calme. Il prend la forme de l'élément et remplace son fond, son trait et son ombre ;
+ailleurs, et sur les versions d'avant, ce sont eux qui se voient. Écrivez donc les deux.
+
 Une animation sans défilement se joue quand l'élément arrive, sur iPhone, iPad, Mac et
 Android :
 
@@ -1894,8 +1900,13 @@ plus) : des images découpées dans un même cadre se recomposent exactement. Le
 - Une seule ouverture par application. Pour une image claire et une sombre :
   `si theme est sombre :` dans l'ouverture.
 - « Réduire les animations » : un simple fondu, 0,6 seconde au plus.
-- Jouée sur iPhone, iPad, Mac, le web et le bureau (une fois par session) ; pas
-  encore sur Android ni Windows, et le compilateur le dit.
+- Sa couleur, si ce n'est pas celle des pages, s'écrit dans la feuille de style :
+  `.humalis-ouverture { background: #E1262D; }`. Sur iPhone, iPad et Android, l'écran
+  que le système montre avant l'application prend la même. `display: none` la retire,
+  par exemple dans une feuille `sur site` ou `sur macos`.
+- Jouée sur iPhone, iPad, Mac, Android, le web et le bureau (une fois par session) ;
+  pas encore sur Windows, et le compilateur le dit. Sur Android, ses images sont des
+  .png, .jpg ou .webp.
 
 ### Les jeux : la scène
 

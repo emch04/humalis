@@ -79,6 +79,7 @@ import { GenerateurPage, type ContexteApple } from './page.js';
 import { CssApple } from './css.js';
 import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
 import { CssExact } from '../commun/css-exact.js';
+import { styleOuverture } from '../commun/style-ouverture.js';
 import { contenuDeLAppel } from '../commun/composants-dessines.js';
 import { DESSIN_SWIFT, tablesDessin } from './dessin.js';
 import { touches } from './styles.js';
@@ -1445,6 +1446,8 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   if (css.total > 0) {
     avertir(application.fichiersStyle[0]?.ligne ?? 1, `CSS : ${css.traduites} déclarations sur ${css.total} traduites en SwiftUI (${Math.round((css.traduites * 100) / css.total)} %). Le reste est listé, avec sa raison, dans CSS-SUR-APPLE.md.`);
   }
+  // « .humalis-ouverture { background: … } » : la couleur de l'ouverture et de l'écran de lancement.
+  const styleOuvertureDe = (os: 'ios' | 'macos') => styleOuverture(feuilles.filter((f) => !('os' in f) || f.os === os).map((f) => f.css));
   const dessinPrincipal = application.ecrans.find((e) => e.dessin)?.dessin;
   const cssExact = dessinPrincipal
     ? new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set((application.theme?.polices ?? []).map((p) => p.nom)), baseDuSite(application), fichiersDuCss(options.medias))
@@ -1575,7 +1578,7 @@ function ecrireProjetApple(application: Application, options: OptionsApple, rien
   // qui le joue, OuvertureHumalis, par-dessus la première page).
   if (application.ouverture) {
     ecrire('Composants/OuvertureApp.swift', new GenerateurPage({ ...application.ouverture.ecran, nom: 'OuvertureApp' }, app, [], 'OuvertureApp').generer());
-    ecrire('Humalis/Ouverture.swift', OUVERTURE_SWIFT);
+    ecrire('Humalis/Ouverture.swift', ouvertureSwift(styleOuvertureDe('ios').clair !== undefined, styleOuvertureDe('ios').cachee, styleOuvertureDe('macos').cachee));
   }
   // « barre laterale » : une racine qui porte ses styles, écrite comme une page, à l'échelle de la fenêtre.
   const barre = application.disposition?.barre;
@@ -1966,7 +1969,9 @@ import TexturesHumalis
   for (const [chemin, contenu] of assets(octetsLogo !== undefined, marqueDe(application.theme))) ecrire(chemin, contenu);
   if (octetsLogo !== undefined) ecrire('Assets.xcassets/AppIcon.appiconset/icone.png', contenuBinaire(octetsLogo));
   // « couleur fond … » : l'écran de lancement du système prend le fond des pages, en clair et en sombre (pas d'éclair blanc).
-  if (application.theme?.page) ecrire('Assets.xcassets/FondLancement.colorset/Contents.json', couleurDuCatalogue(application.theme.page.clair, application.theme.page.sombre));
+  const lancement = application.ouverture ? styleOuvertureDe('ios') : undefined;
+  const fondLancement = lancement?.clair && !lancement.cachee ? { clair: lancement.clair, sombre: lancement.sombre ?? lancement.clair } : application.theme?.page;
+  if (fondLancement) ecrire('Assets.xcassets/FondLancement.colorset/Contents.json', couleurDuCatalogue(fondLancement.clair, fondLancement.sombre));
   const avecFichiers = /\b(ChoixFichierHumalis|prendrePhoto)\b|\bawait scannerDocument\(/.test(tout);
   // « telecharger … » : « Enregistrer sous » écrit dans le fichier choisi.
   const droitsFichiers = /"type":"telechargement(Csv|Bon|Source)"/.test(JSON.stringify([application.ecrans, application.composants, application.fonctions])) ? 'ecrire' as const : avecFichiers;
@@ -2008,7 +2013,7 @@ import TexturesHumalis
   for (const adresse of new Set(adresses)) {
     if (/^http:\/\//i.test(adresse) && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(adresse)) avertir(1, `l'application Apple ne peut pas appeler « ${adresse} » : le système bloque http://. Utilisez https://.`);
   }
-  const info = infoSupplementaire(serveurLocal, { acces, reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, dictee: avecDictee, voix: enDirect, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: USAGE_RECONNAISSANCE } : avecDictee ? { reconnaissance: usageDeLaDictee(application) } : {}), identite: /\bverifierIdentite\(/.test(tout) || application.serveurs.some((s) => s.appareilsConfiance), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) });
+  const info = infoSupplementaire(serveurLocal, { acces, reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, dictee: avecDictee, voix: enDirect, ...(emploiDeLaParole(application).transcrire !== undefined ? { reconnaissance: USAGE_RECONNAISSANCE } : avecDictee ? { reconnaissance: usageDeLaDictee(application) } : {}), identite: /\bverifierIdentite\(/.test(tout) || application.serveurs.some((s) => s.appareilsConfiance), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(fondLancement ? { fondLancement: true } : {}) });
   fichiers.set('Info.plist', misesAJour ? info.replace('\n</dict>\n</plist>', `${reglagesMisesAJour(misesAJour)}\n</dict>\n</plist>`) : info);
   const jeuxExclus = [...fichiersJeux].filter((chemin) => fichiers.has(`${dossier}/${chemin}`));
   if (jeuxExclus.length) {
@@ -2112,6 +2117,15 @@ export function typesDesNatifs(natifs?: Map<string, { nom: string; contenu: stri
  * (360 points au plus) : des images découpées dans un même cadre se recomposent exactement. Les 300 dernières
  * millisecondes, tout remonte un peu et s'efface. « Réduire les animations » : un fondu, 0,6 seconde au plus.
  */
+const ouvertureSwift = (couleur: boolean, cacheeIOS: boolean, cacheeMac: boolean): string => {
+  let swift = OUVERTURE_SWIFT;
+  if (couleur) swift = swift.replace(/    #if os\(macOS\)\n    private var fond[\s\S]*?#endif\n/, '    /// La couleur de « .humalis-ouverture », la même que celle de l\'écran de lancement.\n    private var fond: Color { Color("FondLancement") }\n');
+  // « display: none » pour l'un des appareils : la première page y est là tout de suite.
+  const sans = [...(cacheeIOS ? ['os(iOS)'] : []), ...(cacheeMac ? ['os(macOS)'] : [])];
+  if (sans.length) swift = swift.replace('        if visible {\n', `        #if ${sans.join(' || ')}\n        Color.clear.allowsHitTesting(false).onAppear { racineVisible = true }\n        #else\n        if visible {\n`).replace('                visible = false\n            }\n        }\n', '                visible = false\n            }\n        }\n        #endif\n');
+  return swift;
+};
+
 const OUVERTURE_SWIFT = String.raw`// Produit par Humalis : l'ouverture de l'application, jouée une fois au lancement.
 import SwiftUI
 

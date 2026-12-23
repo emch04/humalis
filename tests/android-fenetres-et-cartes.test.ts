@@ -37,7 +37,7 @@ describe('Android, pages dessinées', () => {
   it('une fenêtre plus haute que l\'écran défile, une liste aussi', () => {
     const d = lire('/Dessin.kt');
     expect(d.slice(d.indexOf('fun FenetreDessinee'))).toMatch(/verticalScroll\(defilement\)/);
-    expect(d).toMatch(/DropdownMenu\(ouvert, fermer, Modifier\.heightIn\(max = /);
+    expect(d).toMatch(/DropdownMenu\(ouvert, fermer, auToucherDesCouches\(\)\.heightIn\(max = /);
   });
   it('tourner l\'appareil ne relance pas l\'application', () => {
     expect(lire('AndroidManifest.xml')).toMatch(/configChanges="orientation\|screenSize/);

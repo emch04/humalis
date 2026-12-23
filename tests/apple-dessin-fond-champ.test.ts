@@ -36,7 +36,8 @@ describe('le fond SVG d’un champ dessiné garde sa taille et sa place', () => 
   it('la taille et la place sont écrites avec l’icône, aussi après « background-image »', () => {
     expect(c.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const avecIcone = styles.filter((s) => s.fi !== undefined);
-    expect(avecIcone.length).toBe(2);
+    // Deux champs, chacun en clair et en sombre (son texte devient blanc).
+    expect(avecIcone.map((s) => [s.fi, s.c?.[0]]).sort()).toEqual([[0, 0], [0, 1], [1, 0], [1, 1]]);
     for (const s of avecIcone) expect(s.fip).toMatchObject({ w: { p: 22 }, h: { p: 22 }, x: { p: 0 }, y: { c: 50 } });
   });
 

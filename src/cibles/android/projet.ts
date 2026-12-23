@@ -99,6 +99,8 @@ import { lienDeNotificationKotlin } from '../commun/lien-de-notification.js';
 import { BORDS_DE_PAGE_KT } from '../commun/bords-de-page.js';
 import { SENS_DU_DEFILEMENT_KT } from '../commun/sens-du-defilement.js';
 import { BARRE_ETAT_KT } from './barre-etat.js';
+import { couleurOuverture, ICONE_VIDE, OUVERTURE_KT, themeOuverture } from './ouverture.js';
+import { styleOuverture } from '../commun/style-ouverture.js';
 import { DESSIN_KT, tableDesIconesKt } from './dessin.js';
 import { GEOMETRIE_GRAPHIQUE_KT, GRAPHIQUE_DESSINE_KT } from './graphique-dessine.js';
 import { PEINDRE_DESSIN_KT } from './peindre-dessin.js';
@@ -544,7 +546,7 @@ function routeKotlin(r: RouteAndroid, parametres: string[], filtres: string[]): 
   return `"${texte}"`;
 }
 
-function applicationKotlin(paquet: string, application: Application, routes: Map<string, RouteAndroid>, entree: Ecran, disposition: { entete?: string; sansEntete: string[]; pied?: string; sansPied: string[] }, onglets: { titre: string; route: string; icone?: string }[], avecApple = false, avecMenus = false, ecransDessines = false): string {
+function applicationKotlin(paquet: string, application: Application, routes: Map<string, RouteAndroid>, entree: Ecran, disposition: { entete?: string; sansEntete: string[]; pied?: string; sansPied: string[] }, onglets: { titre: string; route: string; icone?: string }[], avecApple = false, avecMenus = false, ecransDessines = false, ouverture?: string): string {
   const e = new EcrivainKotlin();
   const parentDe = (x: Ecran) => (x.parent !== undefined ? application.ecrans.find((p) => p.nom === x.parent) : undefined);
   const liensProfonds = liensProfondsDe(application, routes, entree);
@@ -588,7 +590,8 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       if (application.liensProfonds) e.ligne('lireLien(intent)');
       // Les fenêtres dessinées sont posées à part de la page : elles écoutent aussi.
       if (application.vibrationAuToucher && ecransDessines) e.ligne('auToucherDesCouches = { Modifier.vibrationAuToucher(androidx.compose.ui.platform.LocalView.current) }');
-      e.ligne(application.vibrationAuToucher ? 'setContent { VibrationHumalis { ApplicationHumalis() } }' : 'setContent { ApplicationHumalis() }');
+      const racine = ouverture ? `${ouverture} { ApplicationHumalis() }` : 'ApplicationHumalis()';
+      e.ligne(application.vibrationAuToucher ? `setContent { VibrationHumalis { ${racine} } }` : `setContent { ${racine} }`);
     });
     e.ligne();
     e.bloc('override fun onDestroy() {', () => {
@@ -814,6 +817,7 @@ function pourAppareil(application: Application, appareil?: 'montre' | 'tele'): A
     delete resultat.formes;
     delete resultat.liensProfonds;
     delete resultat.ongletsApplication;
+    delete resultat.ouverture;
     if (appareil === 'montre') delete resultat.disposition;
   }
   return resultat;
@@ -1003,8 +1007,6 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   const avertir = (ligne: number, message: string) => {
     if (!diagnostics.some((d) => d.message === message)) diagnostics.push({ gravite: 'avertissement', ligne, message });
   };
-  // « ouverture pendant … : » : jouée sur iPhone, Mac et le web ; pas encore sur Android.
-  if (application.ouverture) avertir(application.ouverture.ecran.ligne, '« ouverture » n’est pas encore jouée sur Android : l’application s’ouvre directement sur sa première page.');
 
   const nom = nomApplication(options.nom);
   const identifiant = identifiantDe(options.nom, options.identifiant);
@@ -1123,6 +1125,19 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     const sans = application.ecrans.filter((e) => (genre === 'entete' ? e.sansEntete : e.sansPied)).map((e) => routes.get(e.nom)!.motif);
     if (genre === 'entete') Object.assign(disposition, { entete: composant, sansEntete: sans });
     else Object.assign(disposition, { pied: composant, sansPied: sans });
+  }
+
+  // « ouverture pendant … : » : ses éléments sont un composant, joué par-dessus la première page.
+  const ouverte = application.ouverture ? styleOuverture(feuilles.map((f) => f.css)) : undefined;
+  const fondOuverture = ouverte && !ouverte.cachee ? { clair: ouverte.clair ?? application.theme?.page?.clair, sombre: ouverte.sombre ?? ouverte.clair ?? application.theme?.page?.sombre } : undefined;
+  let ouverture: string | undefined;
+  if (application.ouverture && fondOuverture) {
+    const o = application.ouverture;
+    const code = new GenerateurPage({ ...o.ecran, nom: 'OuvertureApp' }, app, [], 'OuvertureApp').generer();
+    ecrireCode('OuvertureApp.kt', code);
+    ecrireCode('Ouverture.kt', kotlin(paquet, OUVERTURE_KT));
+    const images = [...new Set([...code.matchAll(/\bImageHumalis\(("(?:[^"\\]|\\.)*")/g)].map((m) => m[1]!))];
+    ouverture = `OuvertureHumalis(${o.duree}L, ${fondOuverture.clair ? 'androidx.compose.ui.res.colorResource(R.color.fond_ouverture)' : 'null'}, listOf(${images.join(', ')}), { OuvertureApp(rememberNavController()) })`;
   }
 
   // Les onglets en bas de l'écran.
@@ -1327,7 +1342,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   const avecApple = application.liensProfonds !== undefined && /\bseConnecterAvecApple\(/.test([...fichiers.values()].join('\n'));
   if (application.misesAJourMagasin) ecrireCode('MisesAJour.kt', misesAJourKt(paquet));
   if (application.vibrationAuToucher) ecrireCode('Vibration.kt', vibrationKt(paquet));
-  ecrireCode('MainActivity.kt', applicationKotlin(paquet, application, routes, entree, disposition, onglets, avecApple, menus.length > 0, app.dessin !== undefined));
+  ecrireCode('MainActivity.kt', applicationKotlin(paquet, application, routes, entree, disposition, onglets, avecApple, menus.length > 0, app.dessin !== undefined, ouverture));
   // Les lignes Humalis : la table est remplie quand le projet est écrit (cibles/lignes-humalis.ts).
   ecrireCode('HumalisLignes.kt', tableKotlin(paquet, [], []));
   const cheminActiviteLignes = `${dossierCode}/MainActivity.kt`;
@@ -1764,7 +1779,13 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
   } else if (domaine) {
     avertir(application.liensProfonds!.ligne, `« domaine "${domaine}" » : sans --empreinte, Android ne peut pas vérifier que le site confie ses liens https:// à l'application ; il les propose dans une liste. Compilez avec --empreinte (l'empreinte SHA-256 du certificat, donnée par « keytool -list -v »).`);
   }
-  fichiers.set('app/src/main/res/values/themes.xml', THEME_XML);
+  fichiers.set('app/src/main/res/values/themes.xml', fondOuverture?.clair ? themeOuverture(false) : THEME_XML);
+  if (fondOuverture?.clair) {
+    fichiers.set('app/src/main/res/values-v31/themes.xml', themeOuverture(true));
+    fichiers.set('app/src/main/res/drawable/ouverture_vide.xml', ICONE_VIDE);
+    fichiers.set('app/src/main/res/values/fond_ouverture.xml', couleurOuverture(fondOuverture.clair));
+    if (fondOuverture.sombre && fondOuverture.sombre !== fondOuverture.clair) fichiers.set('app/src/main/res/values-night/fond_ouverture.xml', couleurOuverture(fondOuverture.sombre));
+  }
   fichiers.set('app/src/main/res/xml/network_security_config.xml', SECURITE_RESEAU);
   // Le rapport d'un arrêt fatal n'existe que dans une application qui capture ses erreurs : les autres gardent les mêmes règles qu'avant.
   const regles = (xml: string): string => (application.formes?.erreurArrive ? xml : xml.replace(/^.*humalis_capture_erreurs\.xml.*\n/gm, ''));

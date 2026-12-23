@@ -949,6 +949,12 @@ there), with a real blur on Android 12 and later for a `position: fixed` element
 the app makes the background almost opaque so that the text stays readable; Windows keeps the
 colour as written.
 
+Apple's real glass ("Liquid Glass", from version 26 of its systems) is written with Apple's
+own property: `-apple-visual-effect: -apple-system-glass-material` for a button, which reacts
+to the finger, and `-apple-system-glass-material-subdued` for a bar, which stays still. It
+takes the shape of the element and replaces its background, border and shadow; elsewhere,
+and on earlier versions, those are what people see. So write both.
+
 An animation without scrolling plays when the element arrives, on iPhone, iPad, Mac and
 Android:
 
@@ -1924,8 +1930,13 @@ milliseconds, everything rises a little and fades out.
 - One opening per app. For a light and a dark image: `si theme est sombre :` inside
   the opening.
 - "Reduce motion": a simple fade, 0.6 second at most.
-- Played on iPhone, iPad, Mac, the web and the desktop app (once per session); not
-  yet on Android or Windows, and the compiler says so.
+- Its color, when it is not the page color, goes in the stylesheet:
+  `.humalis-ouverture { background: #E1262D; }`. On iPhone, iPad and Android, the screen
+  the system shows before the app takes the same one. `display: none` removes the
+  opening, for example in a stylesheet `sur site` or `sur macos`.
+- Played on iPhone, iPad, Mac, Android, the web and the desktop app (once per session);
+  not yet on Windows, and the compiler says so. On Android, its images are .png, .jpg or
+  .webp files.
 
 ### Games: the scene
 

@@ -7,6 +7,7 @@ import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { erreurs } from './analyse/aide.js';
+import { styleOuverture } from '../src/cibles/commun/style-ouverture.js';
 import { mediasLocaux } from '../src/ri/medias.js';
 
 /**
@@ -157,10 +158,51 @@ describe('ouverture — le web et le bureau (moteur Humalis)', () => {
   });
 });
 
-describe('ouverture — les autres cibles', () => {
-  it('Android compile et dit que l’ouverture n’y est pas encore jouée', () => {
-    const { diagnostics } = genererProjetAndroid(compile(SOURCE), { nom: 'e', source: 'e.humalis', identifiant: 'cd.e' } as any);
-    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    expect(diagnostics.map((d) => d.message).join('\n')).toMatch(/« ouverture » n’est pas encore jouée/);
+describe('ouverture — Android', () => {
+  const android = (source: string, css?: string) => genererProjetAndroid(compile(css ? `utiliser style "./e.css"\n\n${source}` : source), { nom: 'e', source: 'e.humalis', identifiant: 'cd.e', ...(css ? { fichiersStyle: new Map([['./e.css', css]]) } : {}) } as any);
+  const produit = android(SOURCE.replaceAll('.svg', '.png'));
+  const lire = (fin: string) => String([...produit.fichiers].find(([n]) => n.endsWith(fin))?.[1] ?? '');
+  it('la joue par-dessus la première page, ses images lues avant', () => {
+    expect(produit.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    expect(produit.diagnostics.map((d) => d.message).join('\n')).not.toMatch(/« ouverture » n’est pas/);
+    expect(lire('MainActivity.kt')).toMatch(/setContent \{ OuvertureHumalis\(1800L, androidx\.compose\.ui\.res\.colorResource\(R\.color\.fond_ouverture\), listOf\("[^"]*logo-tome\.png", "[^"]*logo-ruban\.png"\), \{ OuvertureApp\(rememberNavController\(\)\) \}\) \{ ApplicationHumalis\(\) \} \}/);
+    expect(lire('OuvertureApp.kt')).toMatch(/animeHumalis\("montee"/);
+    expect(lire('Ouverture.kt')).toContain('fun OuvertureHumalis(');
+  });
+  it('l’écran de lancement du système prend sa couleur, sans l’icône qu’Android pose d’office', () => {
+    expect(lire('values-v31/themes.xml')).toMatch(/windowSplashScreenBackground">@color\/fond_ouverture[\s\S]*windowSplashScreenAnimatedIcon">@drawable\/ouverture_vide/);
+    expect(lire('values/themes.xml')).toContain('android:windowBackground');
+    expect(lire('values/fond_ouverture.xml')).toMatch(/#F4F6F8/i);
+    expect(lire('values-night/fond_ouverture.xml')).toMatch(/#0A0C0F/i);
+  });
+  it('sans ouverture, le thème et le démarrage restent les mêmes', () => {
+    const sans = android('page "accueil" :\n    titre "Accueil"\n').fichiers;
+    expect([...sans.keys()].filter((n) => /ouverture|values-v31/i.test(n))).toEqual([]);
+    expect(String([...sans].find(([n]) => n.endsWith('MainActivity.kt'))![1])).toContain('setContent { ApplicationHumalis() }');
+  });
+  it('« .humalis-ouverture » donne la couleur, ou la retire', () => {
+    const rouge = android(SOURCE, '.humalis-ouverture { background: #E1262D; }').fichiers;
+    expect(String([...rouge].find(([n]) => n.endsWith('values/fond_ouverture.xml'))![1])).toContain('#e1262d');
+    expect([...rouge.keys()].some((n) => n.endsWith('values-night/fond_ouverture.xml'))).toBe(false);
+    expect([...android(SOURCE, '.humalis-ouverture { display: none; }').fichiers.keys()].some((n) => n.endsWith('Ouverture.kt'))).toBe(false);
+  });
+});
+
+describe('ouverture — sa couleur, dans la feuille de style', () => {
+  const apple = (css: string, plateforme = '') => genererProjetApple(compile(`utiliser style "./e.css"${plateforme}\n\n${SOURCE}`), { nom: 'e', source: 'e.humalis', fichiersStyle: new Map([['./e.css', css]]) }).fichiers as unknown as Map<string, string>;
+  it('iPhone et iPad : l’écran de lancement et l’ouverture ont la même couleur', () => {
+    const f = apple('.humalis-ouverture { background: #E1262D; }');
+    const couleur = JSON.parse(fichier(f, 'FondLancement.colorset/Contents.json'));
+    for (const c of couleur.colors) expect(c.color.components).toMatchObject({ red: '0xE1', green: '0x26', blue: '0x2D' });
+    expect(fichier(f, 'Humalis/Ouverture.swift')).toContain('private var fond: Color { Color("FondLancement") }');
+    expect(fichier(f, 'Humalis/Ouverture.swift')).not.toContain('Couleurs.page');
+  });
+  it('retirée du Mac seulement : l’iPhone la garde', () => {
+    const swift = fichier(apple('.humalis-ouverture { display: none; }', ' sur macos'), 'Humalis/Ouverture.swift');
+    expect(swift).toMatch(/#if os\(macOS\)\n\s*Color\.clear[^\n]*racineVisible = true[^\n]*\n\s*#else\n\s*if visible/);
+    expect(swift.match(/#if/g)!.length).toBe(swift.match(/#endif/g)!.length);
+  });
+  it('lit la couleur sombre, les trois chiffres, et laisse les autres conditions', () => {
+    expect(styleOuverture(['/* .humalis-ouverture { background:#000 } */ .a{color:red} .humalis-ouverture{background:#e12}@media (prefers-color-scheme: dark){.b{x:y}.humalis-ouverture{background-color:#200000;}}@media (max-width:300px){.humalis-ouverture{display:none}}'])).toEqual({ clair: '#ee1122', sombre: '#200000', cachee: false });
   });
 });
