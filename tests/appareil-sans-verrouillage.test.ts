@@ -52,6 +52,9 @@ describe('Android', () => {
     expect(v).toMatch(/isDeviceSecure == true/);
     expect(v.indexOf('ACTION_BIOMETRIC_ENROLL')).toBeLessThan(v.indexOf('ACTION_SET_NEW_PASSWORD'));
     expect(v).toMatch(/Activite\.demander\(ActivityResultContracts\.StartActivityForResult\(\), ecran\)[\s\S]*return verrouille\(\)/);
+    // Un écran que l'appareil referme sans rien montrer : le suivant s'ouvre, jusqu'aux réglages eux-mêmes.
+    expect(v).toMatch(/elapsedRealtime\(\) - depart > 800\) break[\s\S]*delay\(400\)\s+if \(devant\(\)\) continue/);
+    expect(v.indexOf('ACTION_SECURITY_SETTINGS')).toBeLessThan(v.indexOf('Settings.ACTION_SETTINGS)'));
     expect(v).toContain('Une clé d\'accès a besoin du verrouillage de votre appareil.');
     expect(v).toContain('A passkey needs your device to be locked.');
   });

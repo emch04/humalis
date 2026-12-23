@@ -146,6 +146,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -1225,7 +1226,27 @@ internal val LocalPleinEcran = compositionLocalOf { false }
 private fun contexteDeLEcran(largeur: Int, hauteur: Int, plein: Boolean): ContexteDessin {
     val d = LocalDensity.current
     val barres = WindowInsets.statusBars.union(WindowInsets.displayCutout)
-    return ContexteDessin(d.density.toDouble(), largeur.toDouble(), hauteur.toDouble(), if (plein) barres.getTop(d).toDouble() else 0.0, if (plein) WindowInsets.navigationBars.getBottom(d).toDouble() else 0.0)
+    val haut = barres.getTop(d)
+    val bas = WindowInsets.navigationBars.getBottom(d)
+    val ouverture = barresALOuverture(haut > 0 || bas > 0)
+    return ContexteDessin(d.density.toDouble(), largeur.toDouble(), hauteur.toDouble(), if (plein) max(haut, ouverture.top).toDouble() else 0.0, if (plein) max(bas, ouverture.bottom).toDouble() else 0.0)
+}
+
+/**
+ * Le système ne dit la place de ses barres qu'après le premier dessin : la page s'ouvrait sous l'heure, puis descendait d'un coup. À
+ * l'ouverture, la fenêtre la donne tout de suite ; dès que le système a parlé, lui seul compte (une barre cachée ne prend plus de place).
+ */
+@Composable
+private fun barresALOuverture(annoncees: Boolean): androidx.core.graphics.Insets {
+    val vue = LocalView.current
+    var ouverte by remember { mutableStateOf(false) }
+    LaunchedEffect(annoncees) { if (annoncees) ouverte = true }
+    val connues = remember(vue) {
+        val fenetre = generateSequence(vue.context) { (it as? android.content.ContextWrapper)?.baseContext }.firstNotNullOfOrNull { it as? android.app.Activity }?.windowManager
+        val donnees = if (android.os.Build.VERSION.SDK_INT >= 30) fenetre?.currentWindowMetrics?.windowInsets?.let { androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(it) } else androidx.core.view.ViewCompat.getRootWindowInsets(vue)
+        donnees?.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout()) ?: androidx.core.graphics.Insets.NONE
+    }
+    return if (ouverte) androidx.core.graphics.Insets.NONE else connues
 }
 
 /**

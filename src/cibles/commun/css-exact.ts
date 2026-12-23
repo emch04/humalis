@@ -259,6 +259,9 @@ function marquesDeConteneur(selecteur: string): string[] | undefined {
   return marques;
 }
 const SURVOL = '§survol', FOCUS = '§focus', BLOQUE = '§bloque', ENFONCE = '§enfonce', BASCULE = '§bascule', VIDE = '§vide', COCHE = '§coche';
+/** « input[type="checkbox"] » : la sorte de saisie, comme sur le web. Une case n'a pas le fond ni la hauteur des autres champs. */
+const TYPES_DE_SAISIE: Record<string, string> = { case: 'checkbox', motDePasse: 'password', email: 'email' };
+const typeDeSaisie = (type: string): string => `§type-${type}`;
 const ETATS_SUIVIS: Record<string, string> = { hover: SURVOL, focus: FOCUS, 'focus-visible': FOCUS, 'focus-within': FOCUS, disabled: BLOQUE, 'placeholder-shown': VIDE, checked: COCHE };
 
 /** La condition « l'élément est survolé », « il a le focus » : lue de la vue qui l'entoure (EtatVueHumalis), jamais du programme. */
@@ -502,9 +505,11 @@ function lireCompose(m: string): Compose | undefined {
       const attribut = m.slice(debut, i - 1).trim();
       const theme = /^data-theme\s*=\s*["']?(clair|sombre|light|dark)["']?$/.exec(attribut)?.[1];
       const identifiant = /^data-humalis\s*=\s*["']?([^"'\]]+)["']?$/.exec(attribut)?.[1];
+      const type = /^type\s*=\s*["']?([\w-]+)["']?$/.exec(attribut)?.[1];
       if (theme) c.theme = theme === 'sombre' || theme === 'dark' ? 'sombre' : 'clair';
       else if (identifiant !== undefined) c.dataHumalis = identifiant;
       else if (attribut === 'disabled') c.classes.push(BLOQUE);
+      else if (type !== undefined && Object.values(TYPES_DE_SAISIE).includes(type)) c.classes.push(typeDeSaisie(type));
       else if (/^aria-pressed(\s*=\s*["']?true["']?)?$/.test(attribut)) c.classes.push(attribut === 'aria-pressed' ? BASCULE : ENFONCE);
       else if (/^aria-pressed\s*=\s*["']?false["']?$/.test(attribut)) { c.classes.push(BASCULE); c.non.push({ classes: [ENFONCE], non: [], a: [] }); }
       else if (attribut !== 'data-humalis') c.jamais = true;
@@ -2463,7 +2468,7 @@ export class CssExact {
       // Obligatoire : le libellé et son étoile sont dans un <span> (avant la saisie, après la case), comme sur le web.
       const libelle: Boite | undefined = n.saisie?.obligatoire ? { libelleDe: n, tag: 'span', classes: new Set(), parent: label, enfants: [], branches: [] } : undefined;
       if (libelle) libelle.enfants.push({ etoileDe: n, tag: 'span', classes: new Set(['humalis-obligatoire']), parent: libelle, enfants: [], branches: [] });
-      const saisie: Boite = { noeud: n, tag: sorte === 'texteLong' || sorte === 'code' ? 'textarea' : sorte === 'liste' ? 'select' : 'input', classes: new Set([...classes].filter((c) => c !== 'humalis-champ')), parent: label, enfants: [], branches: [], portee: this.porteeCourante, locales: this.localesVues, instance: this.instanceCourante ?? null };
+      const saisie: Boite = { noeud: n, tag: sorte === 'texteLong' || sorte === 'code' ? 'textarea' : sorte === 'liste' ? 'select' : 'input', classes: new Set([...[...classes].filter((c) => c !== 'humalis-champ'), ...(TYPES_DE_SAISIE[sorte] ? [typeDeSaisie(TYPES_DE_SAISIE[sorte])] : [])]), parent: label, enfants: [], branches: [], portee: this.porteeCourante, locales: this.localesVues, instance: this.instanceCourante ?? null };
       if (libelle && sorte !== 'case') label.enfants.push(libelle);
       label.enfants.push(saisie);
       if (libelle && sorte === 'case') label.enfants.push(libelle);
