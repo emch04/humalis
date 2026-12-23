@@ -804,6 +804,9 @@ public static class Session
     /// <summary>Le compte a le code : l'écran qui le demande (branché seulement si le serveur a la double authentification).</summary>
     public static Func<object?, Task<bool>>? DemanderCode;
 
+    /// <summary>L'écran du code envoyé avant de changer le mot de passe ; null si la personne renonce.</summary>
+    public static Func<string, Func<string, Task<(int statut, object? corps)>>, Task<object?>>? DemanderCodeMotDePasse;
+
     /// <summary>Un appel du compte sans rejeu : un code faux répond 401, et ne doit compter qu'une fois.</summary>
     public static async Task<(int statut, object? corps)> Direct(string chemin, string methode, Fiche? corps, bool renouveler = false)
     {
@@ -910,6 +913,13 @@ public static class Session
     {
         var (reponse, corps) = await Envoyer("/auth/mot-de-passe", V.FicheDe(("actuel", actuel), ("nouveau", nouveau)));
         if ((int)reponse.StatusCode == 429) throw new ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut: 429);
+        if ((int)reponse.StatusCode == 403 && V.B(V.Champ(corps, "codeRequis")) && DemanderCodeMotDePasse is not null)
+        {
+            var change = await DemanderCodeMotDePasse(V.T(V.Champ(corps, "indice")), code => Direct("/auth/mot-de-passe", "POST", V.FicheDe(("actuel", actuel), ("nouveau", nouveau), ("code", code))));
+            if (change is null) throw new ErreurHumalis("Le mot de passe n'a pas été changé.");
+            Garder(change);
+            return;
+        }
         if (!reponse.IsSuccessStatusCode)
         {
             var raison = V.T(V.Champ(corps, "erreur"));

@@ -31,7 +31,7 @@ export function donneesComptesWindows(application: Application, diagnostics: Dia
   const fichiers = new Map<string, string>();
   const locales = application.partages.filter((p) => p.locale);
   const texte = JSON.stringify([application.ecrans, application.composants]);
-  const securite = application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces) || /"type":"(compteSecurise|signatureDefi)"/.test(texte);
+  const securite = application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces || s.codeMotDePasse) || /"type":"(compteSecurise|signatureDefi)"/.test(texte);
   const hello = application.serveurs.some((s) => s.appareilsConfiance);
   if (locales.length === 0 && !securite) return { fichiers, sqlite: false, hello: false, actif: false };
 
@@ -58,6 +58,7 @@ export function donneesComptesWindows(application: Application, diagnostics: Dia
     e.ligne('{');
     e.indenter(() => {
       if (securite) e.ligne('Session.DemanderCode = CompteSecurise.DemanderCode;');
+      if (application.serveurs.some((s) => s.codeMotDePasse)) e.ligne('Session.DemanderCodeMotDePasse = CompteSecurise.DemanderCodeDuMotDePasse;');
       if (hello) e.ligne('Session.ConfirmerLaPersonne = WindowsHello.Confirmer;');
       // Une API existante : avant une action sensible, elle demande une preuve récente.
       if (securite && sourceDeSession(application)) e.ligne('PreuveRecente.Demander = CompteSecurise.Prouver;');

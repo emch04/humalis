@@ -2790,6 +2790,9 @@ object Session {
     /** L'écran du code à six chiffres, quand l'application l'a. */
     var demanderCode: (suspend (Any?) -> Boolean)? = null
 
+    /** L'écran du code envoyé avant de changer le mot de passe ; rien si la personne renonce. */
+    var demanderCodeMotDePasse: (suspend (String, suspend (String) -> Pair<Int, Any?>) -> Any?)? = null
+
     /** La réponse d'une connexion (mot de passe, code, clé d'accès) : la session s'ouvre. */
     suspend fun ouvrir(donnees: Any?) {
         ouverture++
@@ -2828,8 +2831,15 @@ object Session {
     }
 
     suspend fun changerMotDePasse(actuel: String, nouveau: String) {
-        val r = brut("/auth/mot-de-passe", "POST", fiche("actuel" to actuel, "nouveau" to nouveau)) ?: throw ErreurHumalis(PAS_DE_REPONSE)
+        val envoi = fiche("actuel" to actuel, "nouveau" to nouveau)
+        val r = brut("/auth/mot-de-passe", "POST", envoi) ?: throw ErreurHumalis(PAS_DE_REPONSE)
         if (r.first == 429) throw ErreurHumalis("Trop de tentatives. Réessayez dans quelques minutes.", statut = 429)
+        val demander = demanderCodeMotDePasse
+        if (r.first == 403 && champ(r.second, "codeRequis") == true && demander != null) {
+            demander(texte(champ(r.second, "indice"))) { code -> brut("/auth/mot-de-passe", "POST", envoi + ("code" to code)) ?: throw ErreurHumalis(PAS_DE_REPONSE) }
+                ?: throw ErreurHumalis("Le mot de passe n'a pas été changé.")
+            return
+        }
         if (r.first !in 200..299) {
             val raison = texte(champ(r.second, "erreur")).ifEmpty { "le mot de passe n'a pas été changé" }
             throw ErreurHumalis(raison.substring(0, 1).uppercase() + raison.substring(1).removeSuffix(".") + ".")

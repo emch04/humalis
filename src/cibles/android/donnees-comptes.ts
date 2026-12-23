@@ -1142,6 +1142,10 @@ suspend fun demanderCodeDeConnexion(etape: Any?): Boolean = demanderDansFenetre(
     if (!secours) OutlinedButton(onClick = { secours = true; code = ""; fenetre.alerte = "" }, modifier = Modifier.fillMaxWidth()) { Text("Utiliser un code de secours") }
 }
 
+/** « code avant de changer le mot de passe » : le code vient de partir ; la réponse du serveur, ou rien si la personne renonce. */
+suspend fun demanderCodeDuMotDePasse(indice: String, action: suspend (String) -> Pair<Int, Any?>): Any? =
+    demanderCodeEnvoye("Changer le mot de passe", MoyenHumalis("email", true, indice).phrase, "Changer", action)
+
 /** Un code demandé une fois : la fenêtre reste tant qu'il est refusé. Rend la réponse, ou rien si la personne ferme. */
 private suspend fun demanderCodeEnvoye(titre: String, explication: String, valider: String, action: suspend (String) -> Pair<Int, Any?>): Any? = demanderDansFenetre<Any?>(titre, null) { fenetre, fin ->
     var code by remember { mutableStateOf("") }
@@ -1577,7 +1581,8 @@ export function ecrireDonneesComptes(contexte: { application: Application; paque
 
   const avecCle = /\b(seConnecterParCle|ajouterCleAcces|signerDefi|signerDefiOuDire)\(/.test(code);
   // Le code à six chiffres : demandé à la connexion dès que le serveur l'a, ou activé depuis une page.
-  const avecDouble = /\bactiverDoubleAuthentification\(/.test(code) || (application.serveurs.some((s) => s.doubleAuthentification) && /\bseConnecter\(/.test(code));
+  const codeMotDePasse = application.serveurs.some((s) => s.codeMotDePasse) && /\bchangerMotDePasse\(/.test(code);
+  const avecDouble = /\bactiverDoubleAuthentification\(/.test(code) || (application.serveurs.some((s) => s.doubleAuthentification) && /\bseConnecter\(/.test(code)) || codeMotDePasse;
   if (avecCle || avecDouble) {
     ecrireCode('FenetresSecurite.kt', kotlin(paquet, FENETRES_SECURITE_KT));
     sortie.aTraduire.push('FenetresSecurite.kt');
@@ -1587,6 +1592,7 @@ export function ecrireDonneesComptes(contexte: { application: Application; paque
     ecrireCode('DoubleAuthentification.kt', kotlin(paquet, DOUBLE_KT));
     sortie.aTraduire.push('DoubleAuthentification.kt');
     sortie.demarrage.push('Session.demanderCode = { demanderCodeDeConnexion(it) }');
+    if (codeMotDePasse) sortie.demarrage.push('Session.demanderCodeMotDePasse = { indice, action -> demanderCodeDuMotDePasse(indice, action) }');
     if (application.serveurs.some((s) => s.appareilsConfiance)) sortie.demarrage.push('Session.confirmerLaPersonne = { verifierIdentite("Votre session a expiré : confirmez que c\'est bien vous", discret = true) }');
   }
   if (avecCle) {

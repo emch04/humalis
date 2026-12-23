@@ -1462,6 +1462,10 @@ public static class CompteSecurise
         return fin.Task;
     }
 
+    /// <summary>« code avant de changer le mot de passe » : le code vient de partir ; la réponse du serveur, ou null si la personne renonce.</summary>
+    public static Task<object?> DemanderCodeDuMotDePasse(string indice, Func<string, Task<(int statut, object? corps)>> action) =>
+        DemanderCodeEnvoye("Changer le mot de passe", new Moyen("email", true, indice).Phrase, "Changer", action);
+
     /// <summary>Un code demandé une fois : la fenêtre reste tant qu'il est refusé. Rend la réponse, ou null si la personne ferme.</summary>
     private static Task<object?> DemanderCodeEnvoye(string titre, string explication, string valider, Func<string, Task<(int statut, object? corps)>> action)
     {

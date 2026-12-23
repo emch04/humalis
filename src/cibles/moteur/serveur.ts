@@ -54,12 +54,12 @@ const SOURCES = {\n${configuration}\n};\n${adresses}\n${avecRend ? SOURCES_AVEC_
 ${sessionDuServeur ? RENOUVELLEMENT : ''}
 ${codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel))}
 ${sources || fichiers ? REFUS_SESSION + preuveJs(session && sourceSession !== undefined) : ''}${serveurTexte(sources, sessionDuServeur, sources && emploieLesSuites(application))}
-${emploieLesSuites(application) ? (sources ? SUITES_JS : 'export const arreterLesReponses = () => {};\n') : ''}${session ? sessionTexte(baseSession, sourceSession, sessionDuServeur, avecSecuriteWeb(application), avecParlerAgent, [...routesAgents]) : ''}
+${emploieLesSuites(application) ? (sources ? SUITES_JS : 'export const arreterLesReponses = () => {};\n') : ''}${session ? sessionTexte(baseSession, sourceSession, sessionDuServeur, avecSecuriteWeb(application), avecParlerAgent, [...routesAgents], application.serveurs.some((s) => s.codeMotDePasse)) : ''}
 ${avecLocalesSynchro(application) ? reseauLocal(sessionDuServeur) : ''}
 ${fichiers ? (sources ? TELEVERSER : `const SOURCES = {};\nconst suivre = (valeur, chemin) => (chemin ? chemin.split('.').reduce((v, cle) => v?.[cle], valeur) : valeur);\n${TELEVERSER}`) : ''}${application.experiences?.length ? experiencesServeurJs(sources) : ''}${parleEnDirect([application.ecrans, application.composants]) ? OUVERTURE_DIRECT_JS : ''}`;
 }
 
-function sessionTexte(base: string, source: SourceRI | undefined, renouveler: boolean, securite: boolean, avecAgents = false, routesAgents: [string, string][] = []): string {
+function sessionTexte(base: string, source: SourceRI | undefined, renouveler: boolean, securite: boolean, avecAgents = false, routesAgents: [string, string][] = [], codeMotDePasse = false): string {
   return ((avecAgents ? SESSION.replace('imageEnvoyee, payer,', 'imageEnvoyee, parlerAgent, payer,') : SESSION) + (avecAgents ? `const ROUTES_AGENTS = ${JSON.stringify(routesAgents)};\n` + AGENTS_SESSION : '') + (securite ? securiteSession(source) : '') + (source ? SUIVRE_SESSION_JS : ''))
     .replace('ETAPE_CODE', securite ? "const etape = await reponse.clone().json().catch(() => null);\n  if (etape?.data?.etape === 'code') return securite.demanderCode(etape.data.jeton, etape.data);" : '')
     .replace('BASE_SESSION', base)
@@ -74,7 +74,9 @@ function sessionTexte(base: string, source: SourceRI | undefined, renouveler: bo
     .replace('ERREUR_SORTIE', renouveler ? '!(erreur instanceof SessionFinie)' : 'true')
     .replace('SUPPRIMER_SESSION', renouveler ? 'avecSession(lancer)' : 'lancer()')
     .replace('ERREUR_SUPPRIMER', renouveler ? 'erreur instanceof SessionFinie ? erreur.message : REESSAYER()' : 'REESSAYER()')
-    .replace('SUPPRIME_TRACE', renouveler ? 'tracer(false);' : '');
+    .replace('SUPPRIME_TRACE', renouveler ? 'tracer(false);' : '')
+    // « code avant de changer le mot de passe » : le code vient de partir, une fenêtre le demande.
+    .replace("  CODE_MOT_DE_PASSE\n", codeMotDePasse ? "    if (reponse.status === 403 && corps?.codeRequis) return (await securite.codeDuMotDePasse(corps.indice, { actuel, nouveau })) || refuser(\"Le mot de passe n'a pas été changé.\", dansUnEssai);\n" : '');
 }
 
 const BASE = String.raw`const BASE = import.meta.env.VITE_HUMALIS_SERVEUR ?? '';
@@ -999,6 +1001,7 @@ async function changerMotDePasse(actuel, nouveau, dansUnEssai = false) {
   if (reponse.status === 429) return refuser('Trop de tentatives. Réessayez dans quelques minutes.', dansUnEssai, reponse.status);
   if (!reponse.ok) {
     const corps = await reponse.json().catch(() => null), raison = corps?.erreur ?? "le mot de passe n'a pas été changé";
+  CODE_MOT_DE_PASSE
     return refuser(raison.charAt(0).toUpperCase() + raison.slice(1) + '.', dansUnEssai, reponse.status);
   }
   return true;

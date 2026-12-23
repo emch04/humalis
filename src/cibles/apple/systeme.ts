@@ -1890,6 +1890,8 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
 
     /** Appelée après un mot de passe juste, quand le compte a le code : vraie si la session est ouverte. */
     var quandCodeDemande: (@MainActor (ValeurHumalis) async -> Bool)?
+    /** Appelée quand un code part avant de changer le mot de passe : la réponse du serveur, ou rien si la personne renonce. */
+    var quandCodeMotDePasse: (@MainActor (String, @escaping @MainActor (String) async throws -> (statut: Int, corps: ValeurHumalis)) async -> ValeurHumalis?)?
 
     /** La session reçue (mot de passe, code à six chiffres, clé d'accès). */
     func ouvrirSession(_ corps: ValeurHumalis) async {
@@ -1964,9 +1966,18 @@ private final class SuiviEnvoi: NSObject, URLSessionTaskDelegate, Sendable {
     }
 
     func changerMotDePasse(actuel: String, nouveau: String) async throws {
-        let (donnees, http) = try await envoyer("/auth/mot-de-passe", ["actuel": actuel, "nouveau": nouveau])
+        let envoi = ["actuel": actuel, "nouveau": nouveau]
+        let (donnees, http) = try await envoyer("/auth/mot-de-passe", envoi)
         if http.statusCode == 429 { throw ErreurHumalis.refusDuServeur("Trop de tentatives. Réessayez dans quelques minutes.", statut: 429) }
         let corps = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)
+        if http.statusCode == 403, let corps, corps["codeRequis"].enBooleen, let quandCodeMotDePasse {
+            let change = await quandCodeMotDePasse(corps["indice"].enTexte) { [self] code in
+                let (donnees, http) = try await envoyer("/auth/mot-de-passe", envoi.merging(["code": code]) { $1 })
+                return (http.statusCode, (try? JSONDecoder().decode(ValeurHumalis.self, from: donnees)) ?? .rien)
+            }
+            guard let change else { throw ErreurHumalis.annulee }
+            return garder(change)
+        }
         guard (200..<300).contains(http.statusCode) else {
             var raison = corps?["erreur"].enTexte ?? ""
             if raison.isEmpty { raison = "le mot de passe n'a pas été changé" }

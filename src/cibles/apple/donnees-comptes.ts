@@ -10,7 +10,7 @@ import { chaineSwift, cleJson, nomSwift } from './noms.js';
 import type { Types } from './valeurs.js';
 
 export const avecDonneesLocales = (application: Application): boolean => application.partages.some((p) => p.locale);
-export const avecCompteSecurise = (application: Application): boolean => avecClesDeLApi(application) || application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces);
+export const avecCompteSecurise = (application: Application): boolean => avecClesDeLApi(application) || application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces || s.codeMotDePasse);
 export const avecClesAcces = (application: Application): boolean => avecClesDeLApi(application) || application.serveurs.some((s) => s.connexionCleAcces);
 
 /** Une fiche d'une donnée locale porte son identifiant, comme toute ligne de la base. */
@@ -968,6 +968,10 @@ private func enHexaHumalis(_ valeur: ValeurHumalis) -> ValeurHumalis {
     static func brancher() {
         Session.commun.quandCodeDemande = { await demanderCode($0) }
         #if !HUMALIS_SANS_FENETRE
+        // « code avant de changer le mot de passe » : le code vient de partir, la fenêtre reste tant qu'il est refusé.
+        Session.commun.quandCodeMotDePasse = { indice, action in
+            await demanderCodeEnvoye("Changer le mot de passe", MoyenHumalis.Genre.email.phrase(indice), valider: "Changer", action)
+        }
         // Sans son explication dans les réglages de l'application, iOS ferme celle qui demande Face ID.
         if Bundle.main.object(forInfoDictionaryKey: "NSFaceIDUsageDescription") != nil {
             Session.commun.confirmerLaPersonne = { (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Votre session a expiré. Confirmez que c’est bien vous.")) ?? false }

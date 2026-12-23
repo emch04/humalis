@@ -27,7 +27,7 @@ export const proposeUneCle = (application: Application): boolean => {
 const parleDUneCle = (application: Application) => /"quoi":"(connexionCle|ajoutCle)"|"type":"signatureDefi"/.test(JSON.stringify([application.ecrans, application.composants]));
 /** Une application native sait signer pour une API existante quand une page propose une clé : c'est elle qui la relie au domaine. */
 export const avecClesDeLApi = (application: Application) => sourceDeSession(application) !== undefined && proposeUneCle(application);
-export const avecSecuriteWeb = (application: Application) => sourceDeSession(application) !== undefined || application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces);
+export const avecSecuriteWeb = (application: Application) => sourceDeSession(application) !== undefined || application.serveurs.some((s) => s.doubleAuthentification || s.connexionCleAcces || s.codeMotDePasse);
 export const avecDoubleWeb = (application: Application) => application.serveurs.some((s) => s.doubleAuthentification);
 export const avecLocalesSynchro = (application: Application) => application.partages.some((p) => p.locale?.synchronisee !== undefined);
 
@@ -1193,6 +1193,10 @@ export function creerCompteSecurise(o) {
     },
   };
 
-  return { demanderCode, activer, ajouterCle, seConnecterParCle, signerDefi, preuve };
+  /** « code avant de changer le mot de passe » : le code vient de partir ; vrai si le mot de passe a changé. */
+  const codeDuMotDePasse = async (indice, envoi) =>
+    (await demanderJusquAuBout('Changer le mot de passe', 'Saisissez le code envoyé par e-mail à ' + indice + '. Regardez aussi dans les indésirables.', saisieCode(), 'Changer', (code) => appeler('/auth/mot-de-passe', { ...envoi, code }), 'Ce code est incorrect.')) !== null;
+
+  return { demanderCode, codeDuMotDePasse, activer, ajouterCle, seConnecterParCle, signerDefi, preuve };
 }
 `;
