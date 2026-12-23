@@ -777,8 +777,8 @@ function produireProjetWindows(complete: Application, options: OptionsWindows): 
     // Un composant qui garde des données, dessiné à l'endroit de chaque appel ; il peut lui-même en appeler d'autres.
     const demandes = (ctx.demandes ??= []);
     for (let i = 0; i < demandes.length; i++) {
-      const { composant, vue, exact, classe } = demandes[i]!;
-      fichiers.set(`Composants/${classe}.cs`, new GenerateurBloc({ ...composant, vue }, ctx, 'composant', classe, undefined, exact).generer(app));
+      const { composant, vue, exact, classe, recues } = demandes[i]!;
+      fichiers.set(`Composants/${classe}.cs`, new GenerateurBloc({ ...composant, vue }, ctx, 'composant', classe, undefined, exact, recues).generer(app));
     }
     fichiers.set('Humalis/PlacerDessin.cs', PLACER_DESSIN_CS);
     fichiers.set('Humalis/PeindreDessin.cs', PEINDRE_DESSIN_CS);

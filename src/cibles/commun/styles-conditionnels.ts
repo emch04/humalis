@@ -8,7 +8,10 @@ import { estCombine, type Test, type Valeur } from '../../ri/types.js';
 export interface ClassesSi { classes: string[]; si: Test }
 
 /** « mode est egal a "a" » et « mode est egal a "b" » : jamais vraies ensemble. */
-export function seExcluent(a: Test, b: Test): boolean {
+export function seExcluent(x1: Test, x2: Test): boolean {
+  // La condition qu'un composant reçoit de son appel (css-exact.ts) : celle que la page a écrite.
+  const ecrite = (t: Test): Test => ((t as { type?: unknown }).type === 'duParent' ? (t as unknown as { si: Test }).si : t);
+  const a = ecrite(x1), b = ecrite(x2);
   if (estCombine(a) || estCombine(b) || a.operateur !== 'egal' || b.operateur !== 'egal' || a.negation || b.negation) return false;
   const fixe = (v: Valeur | undefined): string | undefined => {
     if (v?.type === 'nombre') return `n${v.valeur}`;

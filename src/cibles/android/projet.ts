@@ -1087,8 +1087,8 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
     // Un composant qui garde des données, dessiné à l'endroit de chaque appel ; il peut lui-même en appeler d'autres.
     const { demandes } = app.dessin;
     for (let i = 0; i < demandes.length; i++) {
-      const { composant, vue, exact: place, fonction, page } = demandes[i]!;
-      ecrireCode(`${fonction}.kt`, new GenerateurPage({ ...composant, vue }, app, composant.parametres, fonction, { exact: place, page }).generer());
+      const { composant, vue, exact: place, fonction, page, recues } = demandes[i]!;
+      ecrireCode(`${fonction}.kt`, new GenerateurPage({ ...composant, vue }, app, composant.parametres, fonction, { exact: place, page, recues }).generer());
     }
     ecrireCode('PlacerDessin.kt', kotlin(paquet, PLACER_DESSIN_KT + BORDS_DE_PAGE_KT + SENS_DU_DEFILEMENT_KT));
     ecrireCode('PeindreDessin.kt', kotlin(paquet, PEINDRE_DESSIN_KT) + tableDesIconesKt(application.iconesDessinees ?? [], app.dessin.css.iconesDeMasque));

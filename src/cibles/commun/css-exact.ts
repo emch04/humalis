@@ -164,7 +164,10 @@ export function conditionMedia(requete: string): Condition | undefined {
 const conditionsMedia = (requete: string): Condition[] => requete.replace(/^@media\s*/i, '').split(',').flatMap((r) => conditionMedia(r) ?? []);
 
 /** Un composant écrit à sa place : les noms de ses paramètres, et l'appel qui l'entoure. */
-interface AppelDeComposant { noms: Set<string>; dans?: AppelDeComposant }
+interface AppelDeComposant { noms: Set<string>; /** Ceux qui reçoivent la valeur du même nom (« avec site site ») : ils ne la cachent pas. */ passent: Set<string>; dans?: AppelDeComposant }
+export type AppelDeVue = Extract<NoeudVue, { type: 'composant' }>;
+/** Une vue à part : la page, ou l'appel d'un composant qui garde des données. `instance` : le composant écrit à sa place qui l'appelle. */
+interface Vue { appel?: AppelDeVue; dans?: Vue; instance?: AppelDeComposant }
 /** Un élément de la page, avec ce qui l'entoure. */
 interface Boite {
   noeud?: NoeudVue;
@@ -189,7 +192,7 @@ interface Boite {
   boucle?: object;
   branches: [object, number][];
   /** La vue Swift où l'élément est écrit : la page, ou l'appel d'un composant qui garde des données (sa vue à part). */
-  portee?: object;
+  portee?: Vue;
   /** Les « calcul » locaux déjà déclarés là où l'élément est écrit : une condition ne lit qu'eux, pas ceux d'après. */
   locales?: ReadonlySet<string>;
   /** L'appel de composant où l'élément est écrit : ses paramètres n'existent que là. « null » : la page elle-même. */
@@ -198,6 +201,22 @@ interface Boite {
 
 /** « avec style "lecture" si lecture » : l'élément qui reçoit les classes, les classes, et la condition. */
 interface ClassesSi { boite: Boite; classes: string[]; si: Test }
+
+/**
+ * La condition d'un bloc de la page, lue dans un composant qui garde des données : sa vue à part ne la voit pas, l'appel la lui donne
+ * (« duParent1 »). `appel` : la vue où elle se calcule, rien pour la page.
+ */
+export interface ConditionDuParent { type: 'duParent'; cle: string; si: Test; appel?: AppelDeVue }
+export const conditionDuParent = (si: Test): ConditionDuParent | undefined => ((si as unknown as ConditionDuParent).type === 'duParent' ? (si as unknown as ConditionDuParent) : undefined);
+
+/** Les conditions qu'un composant reçoit, et le nom de chacune dans sa vue : « duParent1 », dans l'ordre où elles arrivent. */
+export class ConditionsRecues {
+  private readonly noms = new Map<string, string>();
+  constructor(conditions: ConditionDuParent[] = []) { this.ajouter(conditions); }
+  ajouter(conditions: ConditionDuParent[]): void { for (const c of conditions) if (!this.noms.has(c.cle)) this.noms.set(c.cle, `duParent${this.noms.size + 1}`); }
+  nom(c: ConditionDuParent): string | undefined { return this.noms.get(c.cle); }
+  tous(): string[] { return [...this.noms.values()]; }
+}
 
 /** Le contraire d'un test : « non (a et b) » vaut « non a ou non b ». */
 function nier(t: Test): Test {
@@ -898,7 +917,7 @@ export class CssExact {
   readonly nonRepris = new Map<string, string>();
   /** Les variables partagées : une condition de style qui ne lit qu'elles vaut dans toutes les vues. */
   partagees = new Set<string>();
-  private porteeCourante: object = {};
+  private porteeCourante: Vue = {};
   private visees?: { toutes: Set<string>; aHas: Set<string>; idsHas: Set<string>; tagsHas: Set<string> };
   private readonly declareesParLeProjet = new Set<string>();
   private readonly regles: Regle[] = [];
@@ -1426,7 +1445,7 @@ export class CssExact {
         }
         if (enfant.iconeDe) {
           const codes = cas.milieux.map((m) => this.ref(m.style));
-          resolution.ajouterIcone(enfant.iconeDe, { code: codes[0]!, masque: false, ...(new Set(codes).size > 1 ? { selon: { si: conds.map((c) => c.si), cas: codes } } : {}) });
+          resolution.ajouterIcone(enfant.iconeDe, { code: codes[0]!, masque: false, ...(new Set(codes).size > 1 ? { selon: { si: this.conditionsLues(enfant, conds), cas: codes } } : {}) });
           this.noterEtats(resolution, conds, [codes]);
         }
         if (enfant.boutonFichierDe) resolution.ajouterBoutonFichier(enfant.boutonFichierDe, this.ref(milieu.style));
@@ -1595,7 +1614,7 @@ export class CssExact {
     const codes = parCas((k) => (!boucle && cas ? this.ref(cas.milieux[k]!.style) : dans(k, (hk) => selon((rang) => this.calculer(b, rang, hk, dessin).style))));
     entree.code = codes[0]!;
     if (nCas > 1) {
-      if (new Set(codes).size > 1) entree.selon = { si: cas!.conds.map((c) => c.si), cas: codes };
+      if (new Set(codes).size > 1) entree.selon = { si: this.conditionsLues(b, cas!.conds), cas: codes };
       // Caché seulement s'il l'est dans tous les cas : une classe peut aussi le montrer.
       entree.masque = cas!.milieux.every((m) => m.style.d === 'none');
     }
@@ -1612,7 +1631,7 @@ export class CssExact {
         return selon((rang) => this.pseudo(b, quoi, sien, dessin, rang) ?? CACHE);
       }));
       if (lus[0] !== aucun) entree[cle] = lus[0];
-      if (new Set(lus).size > 1) entree.selon = { ...(entree.selon ?? { si: cas!.conds.map((c) => c.si), cas: codes }), [cle]: lus };
+      if (new Set(lus).size > 1) entree.selon = { ...(entree.selon ?? { si: this.conditionsLues(b, cas!.conds), cas: codes }), [cle]: lus };
     }
     return entree;
   }
@@ -1975,9 +1994,7 @@ export class CssExact {
     } finally { this.changeantes = avant; }
     const ancetres = new Set<Boite>();
     for (let p: Boite | undefined = b; p; p = p.parent) ancetres.add(p);
-    const porteeDe = (x: Boite) => { for (let p: Boite | undefined = x; p; p = p.parent) if (p.portee) return p.portee; return undefined; };
-    const ici = porteeDe(b);
-    const lisible = (c: ClassesSi) => porteeDe(c.boite) === ici || this.neLitQueDesPartagees(c.si);
+    const lisible = (c: ClassesSi) => this.vueDe(c.boite) === this.vueDe(b) || this.neLitQueDesPartagees(c.si);
     const siennes: ClassesSi[] = [], plusHaut: ClassesSi[] = [], ailleurs: ClassesSi[] = [];
     // Les marques de présence qui peuvent changer une règle à « :has(…) » visant cet élément, et elles seules.
     const utiles = this.presenceSi.size ? this.presencesUtiles(b, cles) : new Set<Boite>();
@@ -1987,29 +2004,13 @@ export class CssExact {
     // Une marque dont la condition lit un « calcul » local déclaré plus loin ne se lit pas ici (Swift le refuserait).
     let localesIci: ReadonlySet<string> = new Set();
     for (let p: Boite | undefined = b; p; p = p.parent) if (p.locales) { localesIci = p.locales; break; }
-    const nomsVus = (t: Test): string[] => {
-      let lus = this.nomsDesTests.get(t as object);
-      if (!lus) this.nomsDesTests.set(t as object, (lus = nomsDe(t)));
-      return lus;
-    };
-    const nomsDe = (t: unknown, noms: string[] = []): string[] => {
-      if (Array.isArray(t)) t.forEach((x) => nomsDe(x, noms));
-      else if (t && typeof t === 'object') {
-        const o = t as { type?: unknown; nom?: unknown; variable?: unknown };
-        if (o.type === 'variable' && typeof o.nom === 'string') noms.push(o.nom);
-        if (typeof o.variable === 'string') noms.push(o.variable);
-        Object.values(t).forEach((x) => nomsDe(x, noms));
-      }
-      return noms;
-    };
+    const nomsVus = (t: Test) => this.nomsVus(t);
     const lisibleIci = (c: ClassesSi) => nomsVus(c.si).every((n) => !this.nomsLocaux.has(n) || localesIci.has(n));
     for (const c of avecMarques) {
       const marque = c.classes.includes(MARQUE_PRESENCE);
       if (marque && !lisibleIci(c)) continue;
       if (marque ? !utiles.has(c.boite) : !c.classes.some((cl) => visees.toutes.has(cl))) continue;
       if (!marque && !duParent.has(c) && !c.classes.some((cl) => nommees.has(cl))) continue;
-      // Un paramètre de composant n'existe que dans son appel ; ailleurs, le même nom dirait autre chose.
-      const lu = enEtat(c.si);
       // Un champ d'un autre composant : sa saisie ne se lit pas d'ici. Il compte comme vide, ce qu'il est au départ.
       if (c.classes.includes(VIDE) && !lisible(c) && !(c.boite.noeud as { saisie?: { valeur?: unknown } } | undefined)?.saisie?.valeur) {
         let vide = this.videsDAilleurs.get(c);
@@ -2018,8 +2019,8 @@ export class CssExact {
         if (ancetres.has(c.boite)) plusHaut.unshift(vide); else ailleurs.push(vide);
         continue;
       }
-      if (!(lu && deLaPage(lu)) && !lisible(c) || nomsVus(c.si).some((n) => this.origineDuNom(c.boite, n) !== this.origineDuNom(b, n))) {
-        this.noter(marque ? ':has(…) autour d’un composant' : 'avec style … si … autour d’un composant', 'la condition se calcule dans la page ou le composant qui appelle : le composant dessiné à part ne la voit pas, et garde le style sans elle');
+      if (!this.lectureDe(b, c)) {
+        this.noter(marque ? ':has(…) autour d’un composant' : 'avec style … si … autour d’un composant', 'la condition ne se lit ni dans le composant dessiné à part, ni là où il est appelé : il garde le style sans elle');
         continue;
       }
       // Un état ne compte que si une règle le lit sur l'élément qui le porte, et change celui-ci.
@@ -2109,7 +2110,7 @@ export class CssExact {
   /** La boucle (« pour chaque … ») où chaque condition est écrite : elle lit sa ligne. */
   private boucleDesConditions = new WeakMap<object, object>();
   /** La portée où chaque condition est écrite : dans un composant à vue propre, elle ne se lit pas depuis la page. */
-  private porteeDesConditions = new WeakMap<object, object>();
+  private porteeDesConditions = new WeakMap<object, Vue>();
   private instanceDesConditions = new WeakMap<object, AppelDeComposant>();
   private instanceCourante: AppelDeComposant | undefined;
 
@@ -2117,9 +2118,75 @@ export class CssExact {
   private origineDuNom(b: Boite, nom: string): AppelDeComposant | undefined {
     let p: Boite | undefined = b;
     while (p && p.instance === undefined) p = p.parent;
-    let appel = p?.instance ?? undefined;
-    while (appel && !appel.noms.has(nom)) appel = appel.dans;
+    return this.origineDepuis(p?.instance ?? undefined, nom);
+  }
+  private origineDepuis(depart: AppelDeComposant | undefined, nom: string): AppelDeComposant | undefined {
+    let appel = depart;
+    while (appel && (!appel.noms.has(nom) || appel.passent.has(nom))) appel = appel.dans;
     return appel;
+  }
+
+  /** La vue où un élément est écrit. */
+  private vueDe(b: Boite): Vue | undefined { for (let p: Boite | undefined = b; p; p = p.parent) if (p.portee) return p.portee; return undefined; }
+  /**
+   * Où se lit cette condition pour cet élément : dans sa propre vue, ou là où son composant est appelé, qui la lui donne. Rien si
+   * aucun des deux ne la voit : un état suivi par une autre vue, la saisie d'un autre composant, un nom qui y désigne autre chose.
+   */
+  private lectureDe(b: Boite, c: ClassesSi): 'ici' | 'appel' | undefined {
+    const etat = enEtat(c.si), noms = this.nomsVus(c.si), ici = this.vueDe(b), sienne = this.vueDe(c.boite);
+    if (etat && deLaPage(etat)) return 'ici';
+    if ((sienne === ici || this.neLitQueDesPartagees(c.si)) && noms.every((n) => this.origineDuNom(c.boite, n) === this.origineDuNom(b, n))) return 'ici';
+    if (etat || !sienne) return undefined;
+    let appel = ici;
+    while (appel?.dans && appel.dans !== sienne) appel = appel.dans;
+    return appel?.dans && noms.every((n) => this.origineDuNom(c.boite, n) === this.origineDepuis(appel.instance, n)) ? 'appel' : undefined;
+  }
+  /** Les conditions d'un élément, telles que sa vue les lit. */
+  private conditionsLues(b: Boite, conds: ClassesSi[]): Test[] {
+    return conds.map((c) => {
+      if (this.lectureDe(b, c) !== 'appel') return c.si;
+      let lue = this.duParent.get(c.si);
+      if (!lue) {
+        const appel = this.vueDe(c.boite)?.appel;
+        this.duParent.set(c.si, (lue = { type: 'duParent', cle: `${appel ? this.numeroDe(appel) : 0} ${JSON.stringify(c.si)}`, si: c.si, ...(appel ? { appel } : {}) }));
+      }
+      return lue as unknown as Test;
+    });
+  }
+  private readonly duParent = new WeakMap<Test, ConditionDuParent>();
+  /** La vue où chaque élément est écrit. */
+  private readonly vuesDesNoeuds = new WeakMap<NoeudVue, Vue>();
+  /** Les conditions que la page donne à un composant appelé : celles qu'il lit, et celles que lisent les composants qu'il montre. */
+  conditionsDonnees(resolution: ResolutionPage, appel: AppelDeVue): ConditionDuParent[] {
+    let lues = this.donnees.get(resolution);
+    if (!lues) {
+      this.donnees.set(resolution, (lues = new Map()));
+      for (const [noeud, entree] of [...resolution.toutes(), ...resolution.toutesLesIcones()]) {
+        for (const si of entree.selon?.si ?? []) {
+          const c = conditionDuParent(si);
+          for (let v = this.vuesDesNoeuds.get(noeud); c && v?.appel && v.appel !== c.appel; v = v.dans) lues.set(v.appel, (lues.get(v.appel) ?? new Map<string, ConditionDuParent>()).set(c.cle, c));
+        }
+      }
+    }
+    return [...(lues.get(appel)?.values() ?? [])];
+  }
+  private readonly donnees = new WeakMap<ResolutionPage, Map<AppelDeVue, Map<string, ConditionDuParent>>>();
+
+  /** Les noms qu'une condition lit. */
+  private nomsVus(t: Test): string[] {
+    const nomsDe = (x: unknown, noms: string[] = []): string[] => {
+      if (Array.isArray(x)) x.forEach((y) => nomsDe(y, noms));
+      else if (x && typeof x === 'object') {
+        const o = x as { type?: unknown; nom?: unknown; variable?: unknown };
+        if (o.type === 'variable' && typeof o.nom === 'string') noms.push(o.nom);
+        if (typeof o.variable === 'string') noms.push(o.variable);
+        Object.values(x).forEach((y) => nomsDe(y, noms));
+      }
+      return noms;
+    };
+    let lus = this.nomsDesTests.get(t);
+    if (!lus) this.nomsDesTests.set(t, (lus = nomsDe(t)));
+    return lus;
   }
   /** Les « calcul » locaux visibles à l'endroit en cours de la vue, et tous ceux de la page. */
   private localesVues: ReadonlySet<string> = new Set();
@@ -2176,9 +2243,11 @@ export class CssExact {
             this.profondeurComposants++;
             // Un composant qui garde des données a sa vue à part : les conditions de la page n'y sont pas lisibles.
             const avant = this.porteeCourante;
-            if (!composantDessinable(composant)) this.porteeCourante = {};
             const appelAvant = this.instanceCourante;
-            this.instanceCourante = { noms: new Set(composant.parametres.map((x) => x.nom)), ...(appelAvant ? { dans: appelAvant } : {}) };
+            if (!composantDessinable(composant)) this.porteeCourante = { appel: n, dans: avant, ...(appelAvant ? { instance: appelAvant } : {}) };
+            const noms = composant.parametres.map((x) => x.nom);
+            const passent = noms.filter((nom) => n.proprietes.some((p) => p.nom === nom && p.valeur.type === 'variable' && p.valeur.nom === nom));
+            this.instanceCourante = { noms: new Set(noms), passent: new Set(passent), ...(appelAvant ? { dans: appelAvant } : {}) };
             // Comme sur le site : un composant compte ses propres titres, et la page les siens.
             const titreAvant = this.titreVu;
             this.titreVu = false;
@@ -2245,6 +2314,7 @@ export class CssExact {
   }
 
   private ajouter(n: NoeudVue, parent: Boite, boucle: object | undefined, branches: [object, number][]): Boite {
+    this.vuesDesNoeuds.set(n, this.porteeCourante);
     // « ios:carte », « macos:carte » : la classe ne vaut que sur son appareil.
     const classes = new Set<string>(((n as { classes?: string[] }).classes ?? []).flatMap((c) => {
       const lue = /^(ios|macos|windows|android):(.+)$/.exec(c);

@@ -7,7 +7,7 @@ import { appareilsDuBloc } from '../commun/actions-de-ligne.js';
 import type { ComposantHumalis, NoeudVue, Test, Valeur } from '../../ri/types.js';
 import { boutonDuBloc, sansBoutonDuBloc } from '../commun/bloc-cliquable.js';
 import { composantDessinable, contenuDeLAppel } from '../commun/composants-dessines.js';
-import { conditionDEtat, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
+import { conditionDEtat, conditionDuParent, ConditionsRecues, TOUJOURS, type CssExact, type EntreeStyle, type ResolutionPage } from '../commun/css-exact.js';
 import { defilementDe } from '../commun/fil.js';
 import { codeDuChoix, iconesDuChoix } from '../commun/icone-choix.js';
 import type { EcrivainKotlin } from './ecrivain.js';
@@ -21,7 +21,7 @@ type Appel = Extract<NoeudVue, { type: 'composant' }>;
 type Fenetre = Extract<NoeudVue, { type: 'fenetre' }>;
 
 /** Un composant qui garde des données, dessiné pour un appel : ses styles sont ceux de l'endroit où il est écrit. */
-export interface DemandeDessinKt { composant: ComposantHumalis; vue: NoeudVue[]; exact: ResolutionPage; fonction: string; page: string }
+export interface DemandeDessinKt { composant: ComposantHumalis; vue: NoeudVue[]; exact: ResolutionPage; fonction: string; page: string; /** Les conditions de style que l'appel lui donne. */ recues: ConditionsRecues }
 
 /** Ce que la saisie d'un champ sait déjà d'elle-même dans une page ordinaire. */
 export interface PartiesDuChamp { variable: string; changer: string; actif?: string; libelle: string; indice?: string; choix: string; clavier?: string; oeil?: string }
@@ -38,7 +38,7 @@ export interface HoteDessin {
   corps(e: EcrivainKotlin, noeuds: NoeudVue[]): void;
   /** L'élément tel qu'une page ordinaire l'écrit : ce qui n'a pas de dessin à lui. */
   ordinaire(e: EcrivainKotlin, n: NoeudVue): void;
-  demander(appel: Appel, composant: ComposantHumalis): string;
+  demander(appel: Appel, composant: ComposantHumalis, recues: ConditionsRecues): string;
   /** Pendant l'écriture d'un composant : ses paramètres sont ces variables. */
   avecVariables(variables: [string, string][], faire: () => void): void;
   avertir(message: string, ligne: number): void;
@@ -80,8 +80,8 @@ export class EcrivainDessin {
   /** Le menu à ouvrir depuis l'élément qui s'écrit, et ses options. */
   private menu?: { ouvert: string; options: string };
 
-  constructor(private readonly h: HoteDessin, dansUnComposant = false) {
-    if (dansUnComposant) this.rangs.push('placeDessin.first, placeDessin.second');
+  constructor(private readonly h: HoteDessin, private readonly recues?: ConditionsRecues) {
+    if (recues) this.rangs.push('placeDessin.first, placeDessin.second');
   }
 
   /** Le code Kotlin d'un style choisi par le compilateur : la variante de l'écran, le rang de la ligne. */
@@ -90,7 +90,9 @@ export class EcrivainDessin {
   }
 
   private condition(si: Test): string {
-    return conditionDEtat(si) ?? this.h.valeurs.b(si);
+    const duParent = conditionDuParent(si);
+    // La classe d'un bloc qui entoure l'appel (« avec style … si … ») : sa condition est reçue, ou se calcule ici.
+    return conditionDEtat(si) ?? (duParent && this.recues?.nom(duParent)) ?? this.h.valeurs.b(duParent?.si ?? si);
   }
 
   /** Le style d'un élément, dans le cas où sont les conditions vraies (« avec style "choisi" si … »). */
@@ -219,7 +221,8 @@ export class EcrivainDessin {
       return donnee ? this.h.valeurs.x(donnee) : 'null';
     };
     if (!composantDessinable(composant)) {
-      e.ligne(`${this.h.demander(n, composant)}(${['nav', ...composant.parametres.map((p) => `${nomKotlin(p.nom)} = ${valeur(p.nom)}`), ...(this.rangs.length ? [`placeDessin = Pair(${this.rangs.at(-1)})`] : [])].join(', ')})`);
+      const donnees = this.h.css.conditionsDonnees(this.h.exact, n), recues = new ConditionsRecues(donnees);
+      e.ligne(`${this.h.demander(n, composant, recues)}(${['nav', ...composant.parametres.map((p) => `${nomKotlin(p.nom)} = ${valeur(p.nom)}`), ...(this.rangs.length ? [`placeDessin = Pair(${this.rangs.at(-1)})`] : []), ...donnees.map((c) => `${recues.nom(c)} = ${this.condition(c as unknown as Test)}`)].join(', ')})`);
       return;
     }
     // Sans données à lui : son contenu est écrit ici, ses paramètres lus là où il est appelé.

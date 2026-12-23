@@ -39,7 +39,7 @@ import { ExpressionsCs, type ChampPage, type Lieu, type Portee } from './valeurs
 import { utiliseTableaux } from '../commun/tableaux-js.js';
 import { convertir, parametreDe, type VueNatifCs } from './natifs.js';
 import { contenuDeLAppel } from '../commun/composants-dessines.js';
-import type { CssExact, ResolutionPage } from '../commun/css-exact.js';
+import type { ConditionsRecues, CssExact, ResolutionPage } from '../commun/css-exact.js';
 import { EcrivainDessin, type DemandeDessinCs } from './page-dessinee.js';
 
 /** Ce que toutes les pages partagent : le reste du programme. */
@@ -143,6 +143,8 @@ export class GenerateurBloc implements HoteActions {
     private readonly racine?: { classes: string[]; options: Option[] },
     /** Un composant dessiné à l'endroit de son appel : les styles résolus là. */
     private readonly dessin?: ResolutionPage,
+    /** Les conditions de style que cet appel lui donne : celles des blocs qui l'entourent. */
+    private readonly recues?: ConditionsRecues,
   ) {
     this.ligne = ecran.ligne;
     this.portee = { variables: new Map(ctx.partages), champs: new Map(), fonctions: ctx.fonctions };
@@ -375,7 +377,7 @@ export class GenerateurBloc implements HoteActions {
     const initialisations: string[] = [];
 
     // Les paramètres d'un composant : des valeurs lues à chaque dessin.
-    if (this.dessin) champsEtat.push('private readonly (int, int) placeDessin;');
+    if (this.dessin) champsEtat.push('private readonly (int, int) placeDessin;', ...(this.recues?.tous() ?? []).map((nom) => `private readonly Func<bool> ${nom};`));
     const parametres = this.genre === 'composant' ? (ecran as ComposantHumalis).parametres ?? [] : [];
     for (const p of parametres) {
       const nom = nomCs(p.nom);
@@ -443,7 +445,7 @@ export class GenerateurBloc implements HoteActions {
     for (const { suivi } of this.bouclesAChamps.values()) champsEtat.push(`private readonly LignesHumalis ${suivi} = new();`);
     this.ligne = ecran.ligne;
     const dessinee = this.genre === 'page' && ecran.dessin && this.ctx.css ? this.ctx.css.resoudreVariantes(ecran.vue, ecran.dessin, 'windows') : this.dessin;
-    const ecrivain = dessinee ? new EcrivainDessin(this.hoteDessin(dessinee), this.genre === 'composant') : undefined;
+    const ecrivain = dessinee ? new EcrivainDessin(this.hoteDessin(dessinee), this.genre === 'composant', this.recues) : undefined;
     const contenuDessine = ecrivain?.contenu(ecran.vue);
     const vue = ecrivain ? '' : this.racine ? this.styler(this.vue(ecran.vue, [], undefined), this.racine.classes, this.racine.options, 'bloc') : this.vue(ecran.vue, [], undefined);
 
@@ -470,11 +472,12 @@ export class GenerateurBloc implements HoteActions {
       if (this.genre === 'page') {
         e.ligne(`public ${this.classe}(Arguments arguments)`);
       } else {
-        e.ligne(`public ${this.classe}(${[...parametres.map((p) => `Func<object?> ${nomCs(p.nom)}`), ...(this.dessin ? ['(int, int) placeDessin = default'] : [])].join(', ')})`);
+        e.ligne(`public ${this.classe}(${[...parametres.map((p) => `Func<object?> ${nomCs(p.nom)}`), ...(this.recues?.tous() ?? []).map((nom) => `Func<bool> ${nom}`), ...(this.dessin ? ['(int, int) placeDessin = default'] : [])].join(', ')})`);
       }
       e.ligne('{');
       e.indenter(() => {
         for (const p of parametres) e.ligne(`this.${nomCs(p.nom)} = ${nomCs(p.nom)};`);
+        for (const nom of this.recues?.tous() ?? []) e.ligne(`this.${nom} = ${nom};`);
         if (this.dessin) e.ligne('this.placeDessin = placeDessin;');
         for (const i of initialisations) e.ligne(i);
         for (const c of this.constructeur) e.ligne(c);
@@ -564,14 +567,14 @@ export class GenerateurBloc implements HoteActions {
     const message = (fr: string) => messageNatif(fr, { langues: (this.ctx.langues ?? ['fr']).map((code) => ({ code }) as never) }, { chaine: chaineCs, langues: (v) => `Langues.T(${v.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` });
     return {
       x: this.x, css: this.ctx.css!, exact, suitLesFils: Boolean(this.ctx.filsSuivis),
-      demander: (appel, composant) => {
+      demander: (appel, composant, recues) => {
         const demandes = (this.ctx.demandes ??= []);
         const vue = contenuDeLAppel(appel, composant);
         // Le même appel, écrit deux fois (une boucle dans une autre variante) : la même classe.
         const lue = demandes.find((d) => d.vue === vue && d.exact === exact);
         if (lue) return lue.classe;
         const classe = `${nomComposant(composant.nom)}Dessine${demandes.length + 1}`;
-        demandes.push({ composant, vue, exact, classe });
+        demandes.push({ composant, vue, exact, classe, recues });
         return classe;
       },
       avertir: (message, ligne) => this.avertir(message, ligne),
