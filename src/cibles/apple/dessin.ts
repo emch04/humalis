@@ -2204,10 +2204,33 @@ func hauteurLigneHumalis(_ s: StyleHumalis, _ z: CGFloat) -> CGFloat {
     s.lp.map { $0 * z } ?? s.li.map { $0 * (s.t ?? 16) * z } ?? hauteurNaturelleHumalis(s, z)
 }
 
-/** Le texte : police, graisse, couleur, interligne, à l'échelle. */
+/**
+ * La taille du texte choisie dans les réglages de l'iPhone ou de l'iPad (toujours 1 sur Mac) : les lettres et leurs lignes la suivent,
+ * les boîtes gardent leurs mesures. Les mêmes rapports que le texte courant du système, deux fois plus grand au plus.
+ */
+extension DynamicTypeSize {
+    var lettresHumalis: CGFloat {
+        switch self {
+        case .xSmall: return 14 / 17
+        case .small: return 15 / 17
+        case .medium: return 16 / 17
+        case .large: return 1
+        case .xLarge: return 19 / 17
+        case .xxLarge: return 21 / 17
+        case .xxxLarge: return 23 / 17
+        case .accessibility1: return 28 / 17
+        case .accessibility2: return 33 / 17
+        default: return 2
+        }
+    }
+}
+
+/** Le texte : police, graisse, couleur, interligne, à l'échelle et à la taille choisie par la personne. */
 struct StyleTexteHumalis: ViewModifier {
     let s: StyleHumalis
-    @Environment(\.echelleHumalis) private var z
+    @Environment(\.echelleHumalis) private var echelle
+    @Environment(\.dynamicTypeSize) private var reglage
+    private var z: CGFloat { echelle * reglage.lettresHumalis }
     @Environment(\.displayScale) private var pixels
     /** Une ligne de ce texte, mesurée telle que SwiftUI la dessine : la référence de l'interligne. */
     @State private var mesuree: CGFloat?
@@ -2853,12 +2876,15 @@ struct SaisieDessineeHumalis: View {
     }
 
     @Environment(\.echelleHumalis) private var z
+    @Environment(\.dynamicTypeSize) private var reglage
+    /** L'échelle des lettres : celle de la page, et la taille du texte choisie par la personne. */
+    private var lettres: CGFloat { z * reglage.lettresHumalis }
     @FocusState private var actif: Bool
     #if os(macOS)
     @Environment(\.premierChampHumalis) private var premier
     #endif
     private var auContenu: Bool { lignes > 1 && s.au == true }
-    private var lignesAuPlus: Int { s.hM?.p.map { Swift.max(1, Int($0 * z / hauteurLigneHumalis(s, z))) } ?? 200 }
+    private var lignesAuPlus: Int { s.hM?.p.map { Swift.max(1, Int($0 * z / hauteurLigneHumalis(s, lettres))) } ?? 200 }
 
     var body: some View {
         BoiteHumalis(s) {
@@ -2868,11 +2894,11 @@ struct SaisieDessineeHumalis: View {
                 .textFieldStyle(.plain)
                 .focused($actif)
                 .modifier(StyleTexteHumalis(s))
-                .frame(minHeight: hauteurLigneHumalis(s, z) * CGFloat(auContenu ? 1 : lignes), maxHeight: auContenu ? nil : hauteurLigneHumalis(s, z) * CGFloat(lignes))
+                .frame(minHeight: hauteurLigneHumalis(s, lettres) * CGFloat(auContenu ? 1 : lignes), maxHeight: auContenu ? nil : hauteurLigneHumalis(s, lettres) * CGFloat(lignes))
                 .padding(.trailing, secret ? placeDeLOeil : 0)
                 // Un champ prend toute sa boîte, une vingtaine de lettres quand rien ne dit sa largeur. À la taille de
                 // son texte, un mot de passe caché n'aurait aucune place : le système lui donne une largeur nulle.
-                .frame(minWidth: 0, idealWidth: 10 * (s.t ?? 16) * z, maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: 0, idealWidth: 10 * (s.t ?? 16) * lettres, maxWidth: .infinity, alignment: .leading)
                 .itemHumalis(.ligne)
         }
         // Comme dans le navigateur : toucher la boîte, même hors de la ligne de texte, y met le curseur. Un geste
