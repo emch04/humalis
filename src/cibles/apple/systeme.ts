@@ -494,16 +494,16 @@ import UIKit
  * Agrandir ou rétrécir ce que montre la fenêtre, comme dans un navigateur : ⌘ +, ⌘ − et ⌘ 0 sur Mac. Le choix reste d'une
  * ouverture à l'autre. Sur iPhone et iPad, la taille du texte est celle des réglages de l'appareil.
  */
-@MainActor @Observable final class ZoomHumalis {
-    static let commun = ZoomHumalis()
+@MainActor @Observable final class AgrandissementHumalis {
+    static let commun = AgrandissementHumalis()
     private static let pas: [Double] = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
     private static let cle = "humalis.zoom"
     private(set) var facteur: CGFloat = 1
     #if os(macOS)
     @ObservationIgnored private var ecoute: Any?
     private init() {
-        let garde = UserDefaults.standard.double(forKey: ZoomHumalis.cle)
-        if ZoomHumalis.pas.contains(garde) { facteur = garde }
+        let garde = UserDefaults.standard.double(forKey: AgrandissementHumalis.cle)
+        if AgrandissementHumalis.pas.contains(garde) { facteur = garde }
         // Le menu entend ⌘ +, ⌘ − et ⌘ 0. « + » demande la touche Maj sur beaucoup de claviers : la même touche sans elle compte aussi.
         ecoute = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { touche in
             guard touche.modifierFlags.intersection([.command, .option, .control]) == .command else { return touche }
@@ -512,7 +512,7 @@ import UIKit
             return MainActor.assumeIsolated {
                 // Un raccourci écrit par le programme, ou le menu lui-même, passe d'abord.
                 if NSApp.mainMenu?.performKeyEquivalent(with: touche) == true { return true }
-                if ecrit.contains("+") || ecrit.contains("=") { ZoomHumalis.commun.agrandir() } else if ecrit.contains("-") { ZoomHumalis.commun.retrecir() } else { ZoomHumalis.commun.tailleReelle() }
+                if ecrit.contains("+") || ecrit.contains("=") { AgrandissementHumalis.commun.agrandir() } else if ecrit.contains("-") { AgrandissementHumalis.commun.retrecir() } else { AgrandissementHumalis.commun.tailleReelle() }
                 return true
             } ? nil : touche
         }
@@ -521,10 +521,10 @@ import UIKit
     private init() {}
     #endif
     private func choisir(_ i: Int) {
-        facteur = ZoomHumalis.pas[max(0, min(ZoomHumalis.pas.count - 1, i))]
-        UserDefaults.standard.set(Double(facteur), forKey: ZoomHumalis.cle)
+        facteur = AgrandissementHumalis.pas[max(0, min(AgrandissementHumalis.pas.count - 1, i))]
+        UserDefaults.standard.set(Double(facteur), forKey: AgrandissementHumalis.cle)
     }
-    private var rang: Int { ZoomHumalis.pas.lastIndex { $0 <= facteur + 0.001 } ?? 5 }
+    private var rang: Int { AgrandissementHumalis.pas.lastIndex { $0 <= facteur + 0.001 } ?? 5 }
     func agrandir() { choisir(rang + 1) }
     func retrecir() { choisir(rang - 1) }
     func tailleReelle() { choisir(5) }
@@ -532,25 +532,25 @@ import UIKit
 
 #if os(macOS)
 /** Menu Présentation : les trois gestes, avec leurs touches. */
-struct CommandesZoomHumalis: Commands {
+struct CommandesAgrandirHumalis: Commands {
     var body: some Commands {
         CommandGroup(after: .toolbar) {
-            Button("Agrandir") { ZoomHumalis.commun.agrandir() }.keyboardShortcut("+", modifiers: .command)
-            Button("Rétrécir") { ZoomHumalis.commun.retrecir() }.keyboardShortcut("-", modifiers: .command)
-            Button("Taille réelle") { ZoomHumalis.commun.tailleReelle() }.keyboardShortcut("0", modifiers: .command)
+            Button("Agrandir") { AgrandissementHumalis.commun.agrandir() }.keyboardShortcut("+", modifiers: .command)
+            Button("Rétrécir") { AgrandissementHumalis.commun.retrecir() }.keyboardShortcut("-", modifiers: .command)
+            Button("Taille réelle") { AgrandissementHumalis.commun.tailleReelle() }.keyboardShortcut("0", modifiers: .command)
             Divider()
         }
     }
 }
 
 /** Une fenêtre qui n'est pas dessinée par un CSS : ses vues reçoivent moins de place, puis se montrent plus grandes. */
-struct ZoomNatifHumalis: ViewModifier {
+struct AgrandirVueHumalis: ViewModifier {
     func body(content: Content) -> some View {
-        let z = ZoomHumalis.commun.facteur
-        PlaceZoomHumalis(z: z) { content.scaleEffect(z, anchor: .topLeading) }
+        let z = AgrandissementHumalis.commun.facteur
+        PlaceAgrandieHumalis(z: z) { content.scaleEffect(z, anchor: .topLeading) }
     }
 }
-private struct PlaceZoomHumalis: Layout {
+private struct PlaceAgrandieHumalis: Layout {
     let z: CGFloat
     private func reduite(_ p: ProposedViewSize) -> ProposedViewSize { ProposedViewSize(width: p.width.map { $0 / z }, height: p.height.map { $0 / z }) }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
