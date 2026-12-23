@@ -906,6 +906,29 @@ forms therefore follow their CSS. On the website, a sidebar fixed to the left
 leaves room through a margin on the page; in the app, the sidebar already sits
 beside it, and that margin loses its width.
 
+`env(safe-area-inset-bottom)` does the same at the bottom: the page reaches the edge of
+the screen, and the value is the height of the home bar. When the keyboard opens, the page
+stops at its edge: `100dvh` and `bottom: 0` follow it, and this value becomes 0.
+`height: 100dvh` and `padding-bottom: max(10px, env(safe-area-inset-bottom))` therefore keep
+a field ten points above the keyboard, on iPhone, iPad and Android.
+
+An element fixed to the screen can react to the scroll direction, on iPhone, iPad, Mac and
+Android, with the CSS of the web:
+
+```css
+html { container-type: scroll-state; }
+.barre { position: fixed; bottom: 0; transform-origin: 50% 100%; transition: transform .3s, opacity .3s; }
+@container scroll-state(scrolled: block-end) {
+  .barre { transform: translateY(40%) scale(.8); opacity: .7; }
+}
+```
+
+The bar folds when the page goes down and comes back when it goes up. In the app, it takes
+eight points of travel to change direction, and the top of the page (the first twenty-four
+points) counts as going up; a browser changes its mind at the slightest pixel. A browser that
+does not know this rule yet, and Windows, keep the full bar. The longest duration written in
+`transition` applies to the whole element, and "reduce motion" makes the change immediate.
+
 A component is drawn where it is called, as on the website, even when it keeps
 data (variables, computations, events, fields, forms): each call follows the CSS
 of its ancestors, and two calls with the same drawing share one view. Charts reuse

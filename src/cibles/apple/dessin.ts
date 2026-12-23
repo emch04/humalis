@@ -4,6 +4,7 @@
  */
 import type { IconeDessinee } from '../../icones-svg.js';
 import { BORDS_DE_PAGE_SWIFT } from '../commun/bords-de-page.js';
+import { SENS_DU_DEFILEMENT_SWIFT } from '../commun/sens-du-defilement.js';
 
 export const DESSIN_SWIFT = String.raw`// Produit par Humalis : le rendu au point près des pages « dessinee pour ».
 import SwiftUI
@@ -65,6 +66,15 @@ struct TuileHumalis: Codable, Hashable {
 struct ImageFondHumalis: Codable, Hashable { var n: String; var s: String?; var w: MesureHumalis?; var h: MesureHumalis?; var x: MesureHumalis; var y: MesureHumalis }
 struct FondHumalis: Codable, Hashable { var im: ImageFondHumalis?; var c: [Double]?; var l: LineaireHumalis?; var r: RadialHumalis?; var t: TuileHumalis? }
 struct OmbreHumalis: Codable, Hashable { var x: CGFloat; var y: CGFloat; var f: CGFloat; var e: CGFloat; var c: [Double]; var i: Bool? }
+/** « transition » : la durée, l'attente et la courbe d'un changement de style. */
+struct TransitionHumalis: Codable, Hashable {
+    let d: Double; var r: Double?; var c: [Double]?
+    var animation: Animation {
+        let c = c ?? [0.25, 0.1, 0.25, 1]
+        return .timingCurve(c[0], c[1], c[2], c[3], duration: d).delay(r ?? 0)
+    }
+}
+
 struct BordHumalis: Codable, Hashable {
     var e: CGFloat
     var c: [Double]
@@ -92,11 +102,11 @@ struct DonneesStyleHumalis: Codable, Hashable {
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
     var ic: Int?, fi: Int?, fip: ImageFondHumalis?, cv: Bool?, ins: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?, sx: Bool?
-    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?
+    var fx: Bool?, sk: MesureHumalis?, or: Int?, td: String?, pe: Bool?, ph: [Double]?, aa: [Double]?, st: [Double]?, sw: Double?, ve: Bool?, fl: [Double]?, ec: [CGFloat]?, oo: [CGFloat]?, tn: TransitionHumalis?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, fl, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pv, an, au, lr, sn, pa, pm, ma, mk, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, fip, cv, ins, lc, ra, dn, pz, rt, sx, fx, sk, or, td, pe, ph, aa, st, sw, ve, fl, ec, oo, tn, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 }
@@ -196,6 +206,9 @@ struct StyleHumalis: Codable, Hashable {
     var ph: [Double]? { get { stockage.v.ph } set { ecrire { $0.ph = newValue } } }
     var aa: [Double]? { get { stockage.v.aa } set { ecrire { $0.aa = newValue } } }
     var st: [Double]? { get { stockage.v.st } set { ecrire { $0.st = newValue } } }
+    var ec: [CGFloat]? { get { stockage.v.ec } set { ecrire { $0.ec = newValue } } }
+    var oo: [CGFloat]? { get { stockage.v.oo } set { ecrire { $0.oo = newValue } } }
+    var tn: TransitionHumalis? { get { stockage.v.tn } set { ecrire { $0.tn = newValue } } }
     var ve: Bool? { get { stockage.v.ve } set { ecrire { $0.ve = newValue } } }
     var sw: Double? { get { stockage.v.sw } set { ecrire { $0.sw = newValue } } }
     var fl: [Double]? { get { stockage.v.fl } set { ecrire { $0.fl = newValue } } }
@@ -408,6 +421,56 @@ extension EnvironmentValues {
     var fondEtenduHumalis: Bool { get { self[CleFondEtendu.self] } set { self[CleFondEtendu.self] = newValue } }
     /** La largeur de la barre dessinée à côté de la page, en points. */
     var largeurBarreHumalis: CGFloat { get { self[CleLargeurBarre.self] } set { self[CleLargeurBarre.self] = newValue } }
+}
+
+${SENS_DU_DEFILEMENT_SWIFT}
+/** Le sens du défilement de la page affichée. Il ne change qu'avec le sens : les vues qui le lisent ne se refont pas à chaque image. */
+@MainActor @Observable final class DefilementHumalis {
+    static let commun = DefilementHumalis()
+    private(set) var sens = 0
+    static var descend: Bool { commun.sens == 1 }
+    static var remonte: Bool { commun.sens == 2 }
+    func poser(_ n: Int, anime: Bool) {
+        guard n != sens else { return }
+        #if os(macOS)
+        let sansMouvement = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        #else
+        let sansMouvement = UIAccessibility.isReduceMotionEnabled
+        #endif
+        var t = Transaction()
+        t[CleAuDefilement.self] = anime && !sansMouvement
+        withTransaction(t) { sens = n }
+    }
+}
+private struct CleAuDefilement: TransactionKey { static let defaultValue = false }
+
+/** Un changement dû au sens du défilement suit la « transition » de l'élément ; sans elle, il est immédiat, comme dans un navigateur. */
+struct TransitionAuDefilementHumalis: ViewModifier {
+    let tn: TransitionHumalis?
+    init(_ s: StyleHumalis) { tn = s.tn }
+    func body(content: Content) -> some View {
+        content.transaction { t in if t[CleAuDefilement.self] { t.animation = tn?.animation } }
+    }
+}
+
+/** Suit le défilement d'une page : elle seule sait où elle en est, et le dit quand elle est affichée. */
+private struct SuiviDuDefilementHumalis: ViewModifier {
+    @State private var suivi = Suivi()
+    @MainActor private final class Suivi { var sens = SensDuDefilementHumalis() }
+    private struct Place: Equatable { let y: CGFloat, fin: CGFloat }
+    func body(content: Content) -> some View {
+        if PlagesDessinees.defilement {
+            content
+                .onGeometryChange(for: Place.self) { g in
+                    let f = g.frame(in: .scrollView)
+                    return Place(y: -f.minY, fin: f.height - (g.bounds(of: .scrollView)?.height ?? f.height))
+                } action: { p in
+                    suivi.sens.lire(p.y, fin: p.fin)
+                    DefilementHumalis.commun.poser(suivi.sens.sens, anime: true)
+                }
+                .onAppear { DefilementHumalis.commun.poser(suivi.sens.sens, anime: false) }
+        } else { content }
+    }
 }
 
 struct CleItemHumalis: LayoutValueKey { static let defaultValue: StyleHumalis? = nil }
@@ -1664,6 +1727,7 @@ struct BoiteHumalis<Contenu: View>: View {
             .modifier(PolygoneCoupe(points: s.po, x: x))
             .opacity(s.cach == true ? 0 : (s.op ?? 1))
             .rotationEffect(.degrees(s.ro2 ?? 0))
+            .scaleEffect(x: s.ec?[0] ?? 1, y: s.ec?[1] ?? 1, anchor: UnitPoint(x: (s.oo?[0] ?? 50) / 100, y: (s.oo?[1] ?? 50) / 100))
             .allowsHitTesting(s.cach != true && s.pe != true)
     }
 }
@@ -2030,6 +2094,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
                     .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: 1))
                     .frame(width: g.size.width, alignment: .topLeading)
                     .frame(minHeight: g.size.height, alignment: .topLeading)
+                    .modifier(SuiviDuDefilementHumalis())
             }
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)
@@ -2074,6 +2139,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
                     .frame(width: g.size.width, alignment: .topLeading)
                     .frame(minHeight: bords.hauteur, alignment: .topLeading)
                     .modifier(QuitterLaSaisieHumalis())
+                    .modifier(SuiviDuDefilementHumalis())
             }
             .coordinateSpace(.named("vueHumalis"))
             .scrollBounceBehavior(.basedOnSize)

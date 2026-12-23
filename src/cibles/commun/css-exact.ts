@@ -37,7 +37,8 @@ export interface StyleJ {
   la?: Mesure; ha?: Mesure; lm?: Mesure; hm?: Mesure; lM?: Mesure; hM?: Mesure;
   ab?: boolean; to?: Mesure; ri?: Mesure; bo?: Mesure; le?: Mesure; z?: number;
   fg?: number; fs?: number; fb?: Mesure;
-  tx?: Mesure; ty?: Mesure; ro2?: number;
+  tx?: Mesure; ty?: Mesure; ro2?: number; /** « scale(…) », et son point fixe en pour cent (« transform-origin »). */ ec?: [number, number]; oo?: [number, number];
+  /** « transition », quand la page dit le sens de son défilement : sa durée en secondes, son attente, sa courbe. */ tn?: { d: number; r?: number; c?: [number, number, number, number] };
   fo?: Fond[]; ar?: [number, number, number, number];
   bd?: ([number, CouleurJ] | null)[]; om?: Ombre[]; po?: [Mesure, Mesure][]; op?: number; oh?: boolean; sc?: boolean; cach?: boolean;
   ic?: number;
@@ -118,7 +119,7 @@ export type Appareil = 'ios' | 'macos' | 'windows' | 'android';
 /** Un écran que l'on touche, de la taille de l'appareil : iPhone, iPad, Android. */
 const auDoigt = (os: Appareil): boolean => os === 'ios' || os === 'android';
 
-interface Condition { /** « (hover: hover) » : avec une souris, ou sans. */ souris?: boolean; min?: number; max?: number; sombre?: boolean; os?: Appareil; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean }
+interface Condition { /** « (hover: hover) » : avec une souris, ou sans. */ souris?: boolean; min?: number; max?: number; sombre?: boolean; os?: Appareil; /** « @container (max-width: 34rem) » : seulement dans un conteneur aussi étroit. */ conteneurMax?: number; /** Une requête de conteneur que le dessin ne lit pas. */ jamais?: boolean; /** « @container scroll-state(scrolled: block-end) » : la page vient de descendre ; « block-start » : de remonter. */ defile?: typeof DESCEND | typeof REMONTE }
 
 /** Une façon de voir la page : une largeur d'écran, en clair ou en sombre. */
 export interface Variante { largeur: number; sombre: boolean }
@@ -200,13 +201,16 @@ const MARQUE_PRESENCE = '§presente';
  * Les états d'un élément, posés comme des classes : le survol et le focus, que la vue suit elle-même ; « desactive » et
  * « enfonce », que le programme donne.
  */
+const DESCEND = '§descend', REMONTE = '§remonte';
 const SURVOL = '§survol', FOCUS = '§focus', BLOQUE = '§bloque', ENFONCE = '§enfonce', BASCULE = '§bascule', VIDE = '§vide', COCHE = '§coche';
 const ETATS_SUIVIS: Record<string, string> = { hover: SURVOL, focus: FOCUS, 'focus-visible': FOCUS, 'focus-within': FOCUS, disabled: BLOQUE, 'placeholder-shown': VIDE, checked: COCHE };
 
 /** La condition « l'élément est survolé », « il a le focus » : lue de la vue qui l'entoure (EtatVueHumalis), jamais du programme. */
-export interface EtatVue { type: 'etatVue'; numero: number; etat: 'survol' | 'focus' }
+export interface EtatVue { type: 'etatVue'; numero: number; etat: 'survol' | 'focus' | 'descend' | 'remonte' }
 const enEtat = (si: Test): EtatVue | undefined => ((si as unknown as EtatVue).type === 'etatVue' ? (si as unknown as EtatVue) : undefined);
-export const conditionDEtat = (si: Test): string | undefined => { const lu = enEtat(si); return lu && `etat${lu.numero}.${lu.etat}`; };
+export const conditionDEtat = (si: Test): string | undefined => { const lu = enEtat(si); return lu && (deLaPage(lu) ? `DefilementHumalis.${lu.etat}` : `etat${lu.numero}.${lu.etat}`); };
+/** Le sens du défilement est celui de la page entière : aucune vue ne le porte. */
+const deLaPage = (e: EtatVue): boolean => e.numero < 0;
 
 /** Les conditions de style qui touchent un élément, et le calcul d'un de leurs cas (le cas n° k : les conditions dont le bit est à 1). */
 interface CasDeClasses { conds: ClassesSi[]; avec: <T>(k: number, faire: () => T) => T; hParent: (k: number) => Herite; /** Le cas à la place de celui-ci, quand deux de ses conditions ne sont jamais vraies ensemble. */ possible: (k: number) => number; milieux: { style: StyleJ; herite: Herite }[] }
@@ -359,6 +363,13 @@ function deplierIs(selecteur: string): string[] {
     }
     return suite(avant, apres, tete + dernier + autres);
   });
+}
+
+/** La même règle, lue seulement sous une page qui vient de défiler dans ce sens ; sa priorité ne change pas. */
+function sousLaPage(s: Selecteur, sens: string): Selecteur {
+  const [premier, ...suite] = s.parties;
+  if (premier && (premier.tag === 'html' || premier.racine)) return { ...s, parties: [{ ...premier, classes: [...premier.classes, sens] }, ...suite] };
+  return { ...s, parties: [{ tag: 'html', classes: [sens], non: [], a: [] }, ...s.parties], liens: [' ', ...s.liens] };
 }
 
 function lireSelecteur(brut: string): Selecteur | undefined {
@@ -657,6 +668,26 @@ function tuile(couche: string, ctx: Contexte): Pick<Fond, 't'> {
   return { t: { ...(w ? { w } : {}), ...(h ? { h } : {}), ...(place ? placeFond(place, ctx) : { x: { c: 0 }, y: { c: 0 } }) } };
 }
 
+/** « scale(.8) », « scale(80%) ». */
+const facteur = (v: string): number | undefined => { const n = parseFloat(v); return Number.isNaN(n) ? undefined : v.trim().endsWith('%') ? n / 100 : n; };
+
+const COURBES: Record<string, [number, number, number, number]> = { ease: [0.25, 0.1, 0.25, 1], linear: [0, 0, 1, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out': [0, 0, 0.58, 1], 'ease-in-out': [0.42, 0, 0.58, 1] };
+/** « transform .25s cubic-bezier(…) .1s, opacity .2s » : la plus longue vaut pour l'élément entier. */
+function transitionDe(p: string, v: string, avant: StyleJ['tn']): StyleJ['tn'] {
+  const lire = (texte: string) => {
+    const mots = parEspaces(texte), temps = mots.filter((m) => /^-?[\d.]+m?s$/.test(m)).map((m) => parseFloat(m) / (m.endsWith('ms') ? 1000 : 1));
+    const cubique = /cubic-bezier\(([^)]*)\)/.exec(texte)?.[1]?.split(',').map(Number);
+    const c = cubique?.length === 4 && cubique.every((n) => !Number.isNaN(n)) ? (cubique as [number, number, number, number]) : COURBES[mots.find((m) => COURBES[m]) ?? ''];
+    return { temps, c };
+  };
+  if (p === 'transition-timing-function') { const { c } = lire(parVirgules(v)[0] ?? ''); return avant && c ? { ...avant, c } : avant; }
+  const toutes = parVirgules(v).map(lire).filter((t) => (t.temps[0] ?? 0) > 0).sort((a, b) => b.temps[0]! - a.temps[0]!);
+  const longue = toutes[0];
+  if (!longue) return undefined;
+  if (p === 'transition-duration') return { ...(avant ?? {}), d: longue.temps[0]! };
+  return { d: longue.temps[0]!, ...(longue.temps[1] ? { r: longue.temps[1] } : {}), c: longue.c ?? COURBES.ease! };
+}
+
 function lireFond(valeur: string, ctx: Contexte, image: (url: string) => string | undefined = () => undefined): Fond[] | undefined {
   if (valeur === 'none' || valeur === 'transparent') return [];
   const couches: Fond[] = [];
@@ -774,9 +805,9 @@ function iconeDUnMasque(valeur: string, fichiers?: FichiersCss, masque = false):
 export interface FichiersCss { svg(url: string): string | undefined; photo(url: string): string | undefined }
 
 /** Les propriétés sans objet dans une application, ou dont SwiftUI fait déjà le travail : elles ne manquent à personne. */
-const SANS_OBJET = /^(--.*|cursor|transition.*|animation.*|appearance|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|user-select|-webkit-user-select|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|mask-(size|position|repeat)|-webkit-mask-(size|position|repeat)|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
+const SANS_OBJET = /^(--.*|cursor|container.*|transition.*|animation.*|appearance|-webkit-appearance|resize|scroll-.*|overscroll-.*|field-sizing|font-display|src|isolation|will-change|contain|content|content-visibility|-webkit-box-orient|-webkit-tap-highlight-color|-webkit-font-smoothing|-moz-osx-font-smoothing|text-rendering|font-feature-settings|font-optical-sizing|color-scheme|overflow-wrap|word-break|word-wrap|hyphens|text-wrap|text-underline-offset|text-decoration-.*|text-size-adjust|-webkit-text-size-adjust|touch-action|user-select|-webkit-user-select|background-repeat|background-origin|background-clip|-webkit-overflow-scrolling|list-style.*|vertical-align|outline.*|caret-color|mask-(size|position|repeat)|-webkit-mask-(size|position|repeat)|quotes|print-color-adjust|-webkit-print-color-adjust|border-(collapse|spacing)|table-layout|box-decoration-break)$/;
 /** Celles que « appliquer » sait lire. */
-const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
+const LUES = /^(display|flex(-.*)?|justify-.*|align-.*|place-.*|order|gap|row-gap|column-gap|grid-gap|grid-(template(-(columns|rows))?|auto-(rows|flow)|column|row)|padding(-.*)?|margin(-.*)?|box-sizing|(min-|max-)?(width|height)|position|top|right|bottom|left|inset|z-index|background(-color|-image|-size|-position)?|border(-.*)?|box-shadow|clip-path|opacity|visibility|overflow(-[xy])?|text-overflow|aspect-ratio|object-fit|(-webkit-)?line-clamp|transform|transform-origin|scale|translate|transition(-duration|-timing-function)?|(-webkit-)?mask(-image)?|pointer-events|text-decoration|color|font(-size|-weight|-family|-style|-variant-numeric)?|line-height|letter-spacing|text-align|text-transform|white-space|stroke|stroke-width|stroke-opacity|vector-effect|stop-color|fill|accent-color)$/;
 
 /** La police à chasse fixe du système (« monospace ») : le dessin la connaît sous ce nom. */
 const CHASSE_FIXE = 'monospace';
@@ -857,7 +888,8 @@ export class CssExact {
           const deplies = deplierIs(ecrit);
           const lus = deplies.map(lireSelecteur);
           if (lus.every((lu) => !lu) && projet) this.noter(ecrit.replace(/\s+/g, ' '), raisonDuSelecteur(ecrit));
-          for (const lu of lus) if (lu) this.ajouterRegle({ selecteur: lu, // La feuille du navigateur passe toujours après celles du site, même avec un sélecteur plus précis.
+          if (lus.some((lu) => lu?.parties.length === 1 && (lu.parties[0]!.tag === 'html' || lu.parties[0]!.racine)) && declarations.some(([p, v]) => /^container(-type)?$/.test(p) && /\bscroll-state\b/.test(v))) this.pageConteneur = true;
+          for (const lu of lus) if (lu) this.ajouterRegle({ selecteur: condition.defile ? sousLaPage(lu, condition.defile) : lu, // La feuille du navigateur passe toujours après celles du site, même avec un sélecteur plus précis.
             specificite: specificiteDe(lu) - (navigateur ? 1e6 : 0), rang: rang++, declarations, condition });
         }
       }
@@ -884,9 +916,14 @@ export class CssExact {
           const sombre = c.sombre ?? condition.sombre;
           // « (prefers-color-scheme: dark) » dans « (prefers-color-scheme: light) » : jamais.
           if (c.sombre === undefined || condition.sombre === undefined || c.sombre === condition.sombre) {
-            sortie.push(...this.blocs(corps, { min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(sombre !== undefined ? { sombre } : {}), ...((c.souris ?? condition.souris) !== undefined ? { souris: c.souris ?? condition.souris } : {}) }));
+            sortie.push(...this.blocs(corps, { ...(condition.defile ? { defile: condition.defile } : {}), min: Math.max(condition.min ?? 0, c.min ?? 0), max: Math.min(condition.max ?? Infinity, c.max ?? Infinity), ...(sombre !== undefined ? { sombre } : {}), ...((c.souris ?? condition.souris) !== undefined ? { souris: c.souris ?? condition.souris } : {}) }));
           }
         }
+      } else if (/^@container\b.*\bscroll-state\(/s.test(selecteur)) {
+        // « scrolled: block-end » : le sens du dernier défilement de la page ; les autres états d'un conteneur ne se lisent pas.
+        const sens = /^@container\s+(?:[\w-]+\s+)?scroll-state\(\s*scrolled\s*:\s*(block-end|bottom|block-start|top)\s*\)$/.exec(selecteur)?.[1];
+        if (!sens) this.noter(selecteur.replace(/\s+/g, ' '), 'le dessin lit « scroll-state(scrolled: block-end) » et « scroll-state(scrolled: block-start) » ; cette règle ne vaut jamais');
+        sortie.push(...this.blocs(corps, sens ? { ...condition, defile: /end|bottom/.test(sens) ? DESCEND : REMONTE } : { ...condition, jamais: true }));
       } else if (selecteur.startsWith('@container')) {
         // « @container humalis-graphique (max-width: 34rem) » : la largeur du conteneur, que seul un graphique connaît.
         const m = /\(\s*max-width\s*:\s*([\d.]+)\s*(px|rem|em)?\s*\)\s*$/.exec(selecteur);
@@ -911,10 +948,21 @@ export class CssExact {
     return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.effaces.has(nom));
   }
 
+  private readonly enTransition = new Set<string>();
+  /** Vrai si l'un de ces styles change avec une « transition » quand la page défile dans l'autre sens. */
+  aUneTransition(code: string): boolean {
+    return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.enTransition.has(nom));
+  }
+
   /** Vrai si l'un de ces styles suit l'écran ou le défilement (« fixed », « sticky »). */
   estColle(code: string): boolean {
     return [...code.matchAll(/StylesDessines\.[sv]\d+/g)].some(([nom]) => this.colles.has(nom));
   }
+
+  /** « html { container-type: scroll-state } » : la page dit à ses éléments dans quel sens elle vient de défiler. */
+  pageConteneur = false;
+  /** Vrai si une règle suit le sens du défilement de la page. */
+  get suitLeDefilement(): boolean { return this.pageConteneur && this.regles.some((r) => r.condition.defile); }
 
   /** Le CSS du projet lit « env(safe-area-inset-bottom) » : ses pages descendent jusqu'au bord de l'écran. */
   basLu = false;
@@ -1138,7 +1186,7 @@ export class CssExact {
     const page: Boite = cadre === 'page' ? { tag: 'main', classes: new Set(['humalis-page']), parent: racine, enfants: [], branches: [] } : racine;
     if (cadre === 'page') racine.enfants.push(page);
     this.construire(vue, page, undefined, []);
-    const conditions = this.classesSi(page);
+    const conditions = [...this.sensDeLaPage(html), ...this.classesSi(page)];
     return (this.arbre = { vue, cadre, os, html, body, racine, page, rangees: this.ranger(conditions), conditionnee: conditions.length > 0 || this.presenceSi.size > 0, conditions });
   }
   private arbre?: ArbrePage;
@@ -1291,6 +1339,7 @@ export class CssExact {
     if (!nom) {
       this.choix.set(cle, (nom = `StylesDessines.v${this.choix.size}`));
       if (codes.some((c) => this.colles.has(c))) this.colles.add(nom);
+      if (codes.some((c) => this.enTransition.has(c))) this.enTransition.add(nom);
       if (codes.some((c) => this.effaces.has(c))) this.effaces.add(nom);
     }
     return nom;
@@ -1303,6 +1352,7 @@ export class CssExact {
     if (!nom) {
       this.styles.set(cle, (nom = `StylesDessines.s${this.styles.size}`));
       if (/"fx":true|"sk":/.test(cle)) this.colles.add(nom);
+      if (cle.includes('"tn":')) this.enTransition.add(nom);
       if (cle.includes('"d":"contents"')) this.effaces.add(nom);
     }
     return nom;
@@ -1365,6 +1415,13 @@ export class CssExact {
       if (new Set(lus).size > 1) entree.selon = { ...(entree.selon ?? { si: cas!.conds.map((c) => c.si), cas: codes }), [cle]: lus };
     }
     return entree;
+  }
+
+  /** Le sens du défilement se pose sur la racine : ses règles le lisent de là, comme d'un ancêtre. */
+  private sensDeLaPage(html: Boite): ClassesSi[] {
+    if (!this.suitLeDefilement || this.courant.os === 'windows') return [];
+    return ([[DESCEND, 'descend'], [REMONTE, 'remonte']] as const).filter(([classe]) => this.classesVisees().toutes.has(classe))
+      .map(([classe, etat]) => ({ boite: html, classes: [classe], si: { type: 'etatVue', numero: -1, etat } as unknown as Test }));
   }
 
   /** Les classes ajoutées par une condition (« avec style "lecture" si lecture »), dans l'ordre de la page. */
@@ -1456,7 +1513,7 @@ export class CssExact {
     return (vise ? r.selecteur.parties.slice(-1) : r.selecteur.parties.slice(0, -1)).some((p) => {
       if (!nomme(p)) return false;
       if (this.convient(p, b, DEDANS)) return true;
-      const ajoutees = [SURVOL, FOCUS, BLOQUE, ENFONCE].filter((c) => !b.classes.has(c));
+      const ajoutees = [SURVOL, FOCUS, BLOQUE, ENFONCE, DESCEND, REMONTE].filter((c) => !b.classes.has(c));
       ajoutees.forEach((c) => b.classes.add(c));
       try { return this.convient(p, b, DEDANS); } finally { ajoutees.forEach((c) => b.classes.delete(c)); }
     });
@@ -1471,7 +1528,7 @@ export class CssExact {
   private noterEtats(resolution: ResolutionPage, conds: ClassesSi[], listes: string[][]): void {
     conds.forEach((c, i) => {
       const lu = enEtat(c.si);
-      if (lu && listes.some((l) => l.some((code, k) => l[k ^ (1 << i)] !== undefined && l[k ^ (1 << i)] !== code))) resolution.etats.set(c.boite.noeud!, lu.numero);
+      if (lu && !deLaPage(lu) && listes.some((l) => l.some((code, k) => l[k ^ (1 << i)] !== undefined && l[k ^ (1 << i)] !== code))) resolution.etats.set(c.boite.noeud!, lu.numero);
     });
   }
 
@@ -1733,7 +1790,8 @@ export class CssExact {
       if (marque ? !utiles.has(c.boite) : !c.classes.some((cl) => visees.toutes.has(cl))) continue;
       if (!marque && !duParent.has(c) && !c.classes.some((cl) => nommees.has(cl))) continue;
       // Un paramètre de composant n'existe que dans son appel ; ailleurs, le même nom dirait autre chose.
-      if (!lisible(c) || nomsVus(c.si).some((n) => this.origineDuNom(c.boite, n) !== this.origineDuNom(b, n))) {
+      const lu = enEtat(c.si);
+      if (!(lu && deLaPage(lu)) && !lisible(c) || nomsVus(c.si).some((n) => this.origineDuNom(c.boite, n) !== this.origineDuNom(b, n))) {
         this.noter(marque ? ':has(…) autour d’un composant' : 'avec style … si … autour d’un composant', 'la condition se calcule dans la page ou le composant qui appelle : le composant dessiné à part ne la voit pas, et garde le style sans elle');
         continue;
       }
@@ -2717,6 +2775,7 @@ export class CssExact {
           break;
         }
         case 'transform': {
+          delete s.ec;
           if (v === 'none') { delete s.tx; delete s.ty; delete s.ro2; break; }
           for (const f of v.matchAll(/([a-zA-Z]+)\(([^)]*)\)/g)) {
             const a = parVirgules(f[2]);
@@ -2725,9 +2784,14 @@ export class CssExact {
             else if (nom === 'translatex') { const x = lg(a[0]); if (x) s.tx = x; }
             else if (nom === 'translatey') { const y = lg(a[0]); if (y) s.ty = y; }
             else if (nom === 'rotate') s.ro2 = parseFloat(a[0]);
+            else if (/^scale[xy]?$/.test(nom)) { const [x, y = x] = a.map(facteur); if (x !== undefined && y !== undefined) s.ec = nom === 'scalex' ? [x, 1] : nom === 'scaley' ? [1, x] : [x, y]; }
           }
           break;
         }
+        case 'scale': { const [x, y = x] = parEspaces(v).map(facteur); if (x === undefined || y === undefined) delete s.ec; else s.ec = [x, y]; break; }
+        case 'translate': { const [x, y] = v === 'none' ? [] : parEspaces(v).map(lg); if (x) s.tx = x; else delete s.tx; if (y) s.ty = y; else delete s.ty; break; }
+        case 'transform-origin': { const o = placeFond(v, ctx); if (o.x.p || o.y.p) this.noter('transform-origin', 'le point fixe se donne en part de l’élément (« 50% 100% », « bottom ») : des pixels sont laissés de côté'); s.oo = [o.x.c ?? 0, o.y.c ?? 0]; break; }
+        case 'transition': case 'transition-duration': case 'transition-timing-function': if (this.suitLeDefilement) { const t = transitionDe(p, v, s.tn); if (t) s.tn = t; else delete s.tn; } break;
         case 'mask': case '-webkit-mask': case 'mask-image': case '-webkit-mask-image': {
           const ic = this.imageDeFond(v, true);
           if (ic !== undefined) { s.ic = ic; delete s.mk; }
@@ -2833,6 +2897,7 @@ export class CssExact {
     static let debuts: [CGFloat] = [${this.fenetreLibre ? liste(this.debutsDesPlages('macos')) : '0'}]
     #endif
     static let sombre = ${this.aDuSombre}
+    static let defilement = ${this.suitLeDefilement}
 }
 `;
     const choix = this.choixNommes.map(({ nom, themes }) => `    @MainActor static var ${nom}: StyleHumalis { choixHumalis(${themes.map((t) => `[${t.debuts.join(', ')}], [${t.styles.join(', ')}]`).join(', ')}) }`);

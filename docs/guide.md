@@ -892,6 +892,30 @@ déroulantes, les cases à cocher et les formulaires suivent donc leur CSS. Sur 
 site, une barre latérale fixée à gauche laisse sa place par une marge de la page ;
 dans l'application, la barre est déjà à côté, et cette marge perd sa largeur.
 
+`env(safe-area-inset-bottom)` fait la même chose en bas : la page descend jusqu'au bord de
+l'écran, et la valeur est la hauteur de la barre d'accueil. Quand le clavier s'ouvre, la
+page s'arrête à son bord : `100dvh` et `bottom: 0` le suivent, et cette valeur devient 0.
+`height: 100dvh` et `padding-bottom: max(10px, env(safe-area-inset-bottom))` tiennent donc
+une saisie à dix points du clavier, sur iPhone, iPad et Android.
+
+Un élément posé dans l'écran peut réagir au sens du défilement, sur iPhone, iPad, Mac et
+Android, avec le CSS du web :
+
+```css
+html { container-type: scroll-state; }
+.barre { position: fixed; bottom: 0; transform-origin: 50% 100%; transition: transform .3s, opacity .3s; }
+@container scroll-state(scrolled: block-end) {
+  .barre { transform: translateY(40%) scale(.8); opacity: .7; }
+}
+```
+
+La barre se replie quand la page descend et revient quand elle remonte. Dans l'application,
+il faut huit points de trajet pour changer de sens, et le haut de la page (les
+vingt-quatre premiers points) compte comme une remontée ; un navigateur change d'avis au
+moindre pixel. Un navigateur qui ne connaît pas encore cette règle, et Windows, gardent la
+barre entière. La plus longue durée écrite dans `transition` vaut pour tout l'élément, et
+« réduire les animations » rend le changement immédiat.
+
 Un composant est dessiné à l'endroit où il est appelé, comme sur le site, même
 quand il garde des données (variables, calculs, événements, champs, formulaires) :
 chaque appel suit le CSS de ses ancêtres, et deux appels de même dessin partagent

@@ -25,6 +25,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -483,7 +486,12 @@ private fun allure(s: StyleDessine, opacite: Float = 1f, coupeAussi: Boolean = f
     val x = LocalContexteDessin.current
     val visible = (if (s.cache) 0f else (s.opacite ?: 1.0).toFloat()) * opacite
     var m: Modifier = Modifier
-    if (visible < 1f || s.rotation != 0.0) m = m.graphicsLayer { alpha = visible; rotationZ = s.rotation.toFloat() }
+    if (visible < 1f || s.rotation != 0.0 || s.echelle != null) m = m.graphicsLayer {
+        alpha = visible
+        rotationZ = s.rotation.toFloat()
+        s.echelle?.let { scaleX = it[0].toFloat(); scaleY = it[1].toFloat() }
+        s.pointFixe?.let { transformOrigin = androidx.compose.ui.graphics.TransformOrigin((it[0] / 100).toFloat(), (it[1] / 100).toFloat()) }
+    }
     val vers = s.auDefilement
     val etat = LocalDefilementDessin.current
     // L'échelle et l'opacité suivent le doigt sans refaire la mise en page.
@@ -520,6 +528,53 @@ fun BoiteDessinee(style: StyleDessine, modifier: Modifier = Modifier, opacite: F
 /** Le défilement le plus proche : la page, ou la zone autour. */
 private val LocalDefilementDessin = compositionLocalOf<ScrollState?> { null }
 
+/** Le sens du défilement de la page affichée. Il ne change qu'avec le sens : rien ne se refait à chaque image. */
+object DefilementHumalis {
+    internal var sens by mutableIntStateOf(0)
+    val descend: Boolean get() = sens == 1
+    val remonte: Boolean get() = sens == 2
+}
+
+/** La page dit dans quel sens elle vient de défiler, quand elle est affichée. */
+@Composable
+private fun SuivreLeSens(etat: ScrollState) {
+    val z = LocalDensity.current.density.toDouble()
+    LaunchedEffect(etat, z) {
+        val suivi = SensDuDefilement()
+        snapshotFlow { etat.value to etat.maxValue }.collect { (y, fin) -> DefilementHumalis.sens = suivi.lire(y / z, if (fin == Int.MAX_VALUE) 0.0 else fin / z) }
+    }
+}
+
+/** Un changement de style dû au sens du défilement suit la « transition » de l'élément ; sans elle, il est immédiat. */
+@Composable
+private fun auSensDuDefilement(cible: StyleDessine): StyleDessine {
+    val t = cible.transition ?: return cible
+    val passage = remember { PassageDessin(cible, DefilementHumalis.sens) }
+    val sens = DefilementHumalis.sens
+    if (cible !== passage.vers) {
+        if (sens != passage.sens) { passage.de = passage.ici(); passage.pret = false; passage.tour++ } else passage.de = cible
+        passage.vers = cible
+    }
+    passage.sens = sens
+    // La durée suit le réglage du système : sans animations, le changement est immédiat.
+    LaunchedEffect(passage.tour) {
+        if (passage.tour == 0) return@LaunchedEffect
+        passage.part.snapTo(0f)
+        passage.pret = true
+        passage.part.animateTo(1f, tween((t.duree * 1000).roundToInt(), (t.attente * 1000).roundToInt(), CubicBezierEasing(t.courbe[0], t.courbe[1], t.courbe[2], t.courbe[3])))
+    }
+    return passage.ici()
+}
+
+private class PassageDessin(var vers: StyleDessine, var sens: Int) {
+    var de = vers
+    var tour by mutableIntStateOf(0)
+    /** L'arrivée est notée, mais le trajet n'est pas encore parti : l'élément reste où il était. */
+    var pret by mutableStateOf(true)
+    val part = Animatable(1f)
+    fun ici(): StyleDessine = when { de === vers -> vers; !pret -> de; part.value >= 1f -> vers; else -> StyleDessine(entreStyles(de.j, vers.j, part.value.toDouble())) }
+}
+
 /** « animation-timeline: scroll() » : la taille de l'élément à cet endroit de la page ; refaite seulement quand elle change d'un point. */
 @Composable
 private fun auDefilement(style: StyleDessine): StyleDessine {
@@ -540,7 +595,7 @@ private fun auDefilement(style: StyleDessine): StyleDessine {
 @Composable
 private fun BoiteNue(ecrit: StyleDessine, modifier: Modifier, opacite: Float, coupeSonContenu: Boolean, depuisLeBas: Boolean, suiviPar: FilHumalis?, contenu: @Composable () -> Unit) {
     val x = LocalContexteDessin.current
-    val style = auDefilement(ecrit)
+    val style = auDefilement(auSensDuDefilement(ecrit))
     val noeud = remember { NoeudBoite() }
     noeud.allure = style
     noeud.contexte = x
@@ -858,6 +913,7 @@ fun PageDessinee(fond: () -> StyleDessine, page: () -> StyleDessine, sousLaBarre
         val posees = remember { PoseesDessin() }
         val ecritures = memoireDesEcritures()
         val defilement = rememberScrollState()
+        if (StylesDessines.suitLeDefilement) SuivreLeSens(defilement)
         CompositionLocalProvider(LocalContexteDessin provides x, LocalEcritures provides ecritures, LocalNoeudDessin provides null) {
             RacineDessinee(fond(), Modifier.fillMaxSize()) {}
             CompositionLocalProvider(LocalPageDessinee provides posees) {

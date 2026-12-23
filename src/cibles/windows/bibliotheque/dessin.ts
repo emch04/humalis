@@ -55,6 +55,8 @@ public sealed partial class StyleDessine
     public int? Masque, IconeFond, Lignes;
     public double? Opacite, Plan;
     public double Rotation;
+    /// <summary>« scale(…) », et son point fixe en pour cent.</summary>
+    public double[]? Echelle, PointFixe;
     public bool Cache, Traverse;
     public string? Ajustement, Trait;
     public Color? Indice, Accent;
@@ -111,6 +113,8 @@ public sealed partial class StyleDessine
         if (j.TryGetProperty("fip", out var fip)) PlaceIcone = Image(fip);
         Masque = (int?)N("ic"); IconeFond = (int?)N("fi"); Lignes = (int?)N("lc");
         Opacite = N("op"); Plan = N("z"); Rotation = N("ro2") ?? 0;
+        double[]? Deux(string nom) => j.TryGetProperty(nom, out var l) && l.ValueKind == JsonValueKind.Array ? l.EnumerateArray().Select(v => v.GetDouble()).ToArray() : null;
+        Echelle = Deux("ec"); PointFixe = Deux("oo");
         Cache = B("cach"); Traverse = B("pe");
         Ajustement = T("of"); Trait = T("td"); Indice = C("ph"); Accent = C("aa"); Valeur = C("pv"); SansAllure = B("an"); AuContenu = B("au"); SansBarre = B("sn");
         Taille = N("t") ?? 16; Graisse = N("g") ?? 400; Espacement = N("tr") ?? 0; Interligne = N("li"); HauteurLigne = N("lp");
@@ -285,7 +289,11 @@ public static class Dessin
             element.IsHitTestVisible = !s.Cache && !s.Traverse;
             // Un élément placé (« position: absolute ») passe devant ses voisins, même sans « z-index ».
             Panel.SetZIndex(element, (int)((s.Plan ?? 0) * 2) + (s.Ab || s.Sk is not null ? 1 : 0));
-            if (s.Rotation != 0) { element.RenderTransformOrigin = new Point(0.5, 0.5); element.RenderTransform = new RotateTransform(s.Rotation); }
+            if (s.Rotation != 0 || s.Echelle is not null)
+            {
+                element.RenderTransformOrigin = s.PointFixe is { } o ? new Point(o[0] / 100, o[1] / 100) : new Point(0.5, 0.5);
+                element.RenderTransform = new TransformGroup { Children = { new ScaleTransform(s.Echelle?[0] ?? 1, s.Echelle?[1] ?? 1), new RotateTransform(s.Rotation) } };
+            }
             else element.ClearValue(UIElement.RenderTransformProperty);
             BoiteDessinee.Changer(element);
         });

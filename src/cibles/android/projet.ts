@@ -92,6 +92,7 @@ import { iconesKotlin } from './icones.js';
 import { baseDuSite, fichiersDuCss, rapportDuDessin } from '../commun/base-du-dessin.js';
 import { CssExact } from '../commun/css-exact.js';
 import { BORDS_DE_PAGE_KT } from '../commun/bords-de-page.js';
+import { SENS_DU_DEFILEMENT_KT } from '../commun/sens-du-defilement.js';
 import { BARRE_ETAT_KT } from './barre-etat.js';
 import { DESSIN_KT, tableDesIconesKt } from './dessin.js';
 import { GEOMETRIE_GRAPHIQUE_KT, GRAPHIQUE_DESSINE_KT } from './graphique-dessine.js';
@@ -241,6 +242,7 @@ function stylesDessinesKotlin(paquet: string, application: Application, css: Css
     e.ligne('/** Le début de chaque plage de largeur (« @media ») ; « sombre » : une règle change en mode sombre. */');
     e.ligne(`val plages = doubleArrayOf(${css.debutsDesPlages('android').map((n) => (Number.isInteger(n) ? `${n}.0` : String(n))).join(', ')})`);
     e.ligne(`const val sombre = ${css.aDuSombre}`);
+    e.ligne(`const val suitLeDefilement = ${css.suitLeDefilement}`);
     e.ligne('/** Les polices du projet et celles d\'Android, par le nom que le CSS leur donne. */');
     e.ligne(`val familles: Map<String, FontFamily> = mapOf("serif" to FontFamily.Serif, "monospace" to FontFamily.Monospace, "cursive" to FontFamily.Cursive${[...polices].map(([nom, lue]) => `, ${chaineKotlin(nom)} to ${lue}`).join('')}${application.theme?.polices.some((p) => p.role === 'texte') ? ', "" to Polices.texte' : ''})`);
     e.ligne('/** La question oui ou non et les messages, dessinés comme sur le site : le style de chaque partie. */');
@@ -1072,7 +1074,7 @@ function produireProjetAndroid(recue: Application, options: OptionsAndroid): { f
       const { composant, vue, exact: place, fonction, page } = demandes[i]!;
       ecrireCode(`${fonction}.kt`, new GenerateurPage({ ...composant, vue }, app, composant.parametres, fonction, { exact: place, page }).generer());
     }
-    ecrireCode('PlacerDessin.kt', kotlin(paquet, PLACER_DESSIN_KT + BORDS_DE_PAGE_KT));
+    ecrireCode('PlacerDessin.kt', kotlin(paquet, PLACER_DESSIN_KT + BORDS_DE_PAGE_KT + SENS_DU_DEFILEMENT_KT));
     ecrireCode('PeindreDessin.kt', kotlin(paquet, PEINDRE_DESSIN_KT) + tableDesIconesKt(application.iconesDessinees ?? [], app.dessin.css.iconesDeMasque));
     ecrireCode('Dessin.kt', kotlin(paquet, DESSIN_KT));
     ecrireCode('BarreDEtat.kt', kotlin(paquet, BARRE_ETAT_KT));

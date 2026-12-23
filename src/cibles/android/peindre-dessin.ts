@@ -100,6 +100,8 @@ class ArriveeDessin(val de: Double, val a: Double, val echelle: Double?, val la:
     fun part(defile: Int, z: Double): Double = ((defile / z - de) / (a - de)).coerceIn(0.0, 1.0)
 }
 
+class TransitionDessin(val duree: Double, val attente: Double, val courbe: FloatArray)
+
 private fun JSONArray.objets(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
 internal fun couleurDessin(lu: Any?): Color? {
     val c = lu as? JSONArray ?: return null
@@ -121,6 +123,11 @@ class StyleDessine(val j: JSONObject) : BoiteDuStyle(j) {
     val voile: FondDessin? = j.optJSONObject("mk")?.let(::fond)
     val masque = j.nombre("ic")?.toInt(); val iconeFond = j.nombre("fi")?.toInt(); val lignes = j.nombre("lc")?.toInt()
     val opacite = j.nombre("op"); val plan = j.nombre("z"); val rotation = j.nombre("ro2") ?: 0.0
+    /** « scale(…) », et son point fixe en pour cent. */
+    val echelle: DoubleArray? = j.optJSONArray("ec")?.let { doubleArrayOf(it.optDouble(0, 1.0), it.optDouble(1, 1.0)) }
+    val pointFixe: DoubleArray? = j.optJSONArray("oo")?.let { doubleArrayOf(it.optDouble(0, 50.0), it.optDouble(1, 50.0)) }
+    /** « transition » : la durée, l'attente et la courbe d'un changement de style. */
+    val transition: TransitionDessin? = j.optJSONObject("tn")?.let { t -> TransitionDessin(t.optDouble("d"), t.optDouble("r", 0.0), t.optJSONArray("c")?.let { c -> FloatArray(4) { i -> c.optDouble(i).toFloat() } } ?: floatArrayOf(0.25f, 0.1f, 0.25f, 1f)) }
     val cache = j.vrai("cach"); val traverse = j.vrai("pe")
     val ajustement = j.mot("of"); val trait = j.mot("td")
     val indice = couleurDessin(j.opt("ph")); val accent = couleurDessin(j.opt("aa"))
